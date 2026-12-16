@@ -274,7 +274,7 @@ pub const FREYALISE_COMMANDERS: &[CardFactory] = &[freyalise_llanowars_fury];
 
 /// Freyalise mono-G: 72 nonbasic cards + 27 basics = 99.
 ///
-/// Built from the measurement in `DECK_FEATURES.md` rather than from taste: a
+/// Built from the measurement in `docs/DECK_FEATURES.md` rather than from taste: a
 /// one-ply material evaluator prices removal, card advantage and fat, and
 /// cannot price a value engine — so this is ramp into big bodies, with the
 /// removal green actually has (Beast Within, Krosan Grip, Song of the Dryads)

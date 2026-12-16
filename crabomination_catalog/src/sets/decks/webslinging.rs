@@ -3,7 +3,7 @@
 //! to its owner's hand rather than paying its mana cost." Modeled on the shared
 //! alternative-cost primitive (`AlternativeCost.mana_cost` + `return_to_hand` of
 //! one tapped creature) — `GameAction::CastSpellAlternative` already pays the
-//! web-slinging cost and bounces the tapped creature. Tracked in `DECK_FEATURES.md`.
+//! web-slinging cost and bounces the tapped creature. Tracked in `docs/DECK_FEATURES.md`.
 
 use crate::card::{ActivatedAbility, TokenDefinition};
 use crate::card::{

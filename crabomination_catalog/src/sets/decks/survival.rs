@@ -2,7 +2,7 @@
 //! beginning of your second main phase, if this creature is tapped, [effect]."
 //! Modeled as a `StepBegins(PostCombatMain)` / `ActivePlayer` trigger whose
 //! body runs under an intervening-`if` that the source is tapped. Tracked in
-//! `DECK_FEATURES.md`.
+//! `docs/DECK_FEATURES.md`.
 
 use crate::card::{
     CardDefinition, CardType, CounterType, CreatureType, Effect, EventKind, EventScope, EventSpec,

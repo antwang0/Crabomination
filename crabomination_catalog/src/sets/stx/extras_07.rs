@@ -4,7 +4,7 @@
 //! Cards added here typically need only existing engine primitives
 //! (ETB triggers, simple targeted effects, search/learn). Cards that
 //! depend on Mentor/Mutate/Lesson-sideboard primitives ship as their
-//! body half only and are marked 🟡 in `STRIXHAVEN2.md`.
+//! body half only and are marked 🟡 in `docs/CARD_BACKLOG.md` (Strixhaven section).
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType,
@@ -953,7 +953,7 @@ pub fn silverquill_strategist() -> CardDefinition {
 // flavor cards — 22 new factories with one functional test each. Each
 // card uses existing engine primitives only (Magecraft, Repartee, ETB
 // triggers, Lessons, etc.) and slots into the existing
-// `STRIXHAVEN2.md` table at the bottom of the school sections.
+// `docs/CARD_BACKLOG.md` (Strixhaven section) table at the bottom of the school sections.
 // ─────────────────────────────────────────────────────────────────────────────
 
 // ── Lorehold Scholar ───────────────────────────────────────────────────────

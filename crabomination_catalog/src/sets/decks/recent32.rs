@@ -1,7 +1,7 @@
 //! Aristocrats / sacrifice-matters supplement: sac-fodder payoffs and drain
 //! engines. Sacrifice-as-a-cost activated abilities pay it as a COST
 //! (`sac_other_filter`, CR 602.5b) — see `sac_creature_cost` for what they did
-//! before and why it was wrong. Tracked in `DECK_FEATURES.md`; tests in
+//! before and why it was wrong. Tracked in `docs/DECK_FEATURES.md`; tests in
 //! `tests/recent32.rs`.
 
 use crate::card::{

@@ -138,3 +138,7 @@ cg.out
 # binaries must never be the ones a PERF reading comes from.
 /target-census/
 scripts/.mtgjson_decks/
+
+# FRA tournament pools, decks and reports are local-only (never commit).
+/fra_sealed*.txt
+/fra_pool_report*.html

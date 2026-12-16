@@ -1,7 +1,7 @@
 //! Bloomburrow **Gift** cards (CR 702.165). Each spell may promise its gift to
 //! an opponent as it's cast (`GameAction::CastGift`); if promised, the opponent
 //! receives the gift and the spell resolves its enhanced `gifted_effect`
-//! instead of the printed base `effect`. Tracked in `DECK_FEATURES.md`.
+//! instead of the printed base `effect`. Tracked in `docs/DECK_FEATURES.md`.
 
 use crate::card::{
     AdditionalCastCost, CardDefinition, CardType, CreatureType, Effect, Gift, Keyword,

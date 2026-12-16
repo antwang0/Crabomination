@@ -1,0 +1,586 @@
+\documentclass[11pt]{article}
+\usepackage[a4paper,margin=2.4cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usetikzlibrary{positioning}
+\usepackage[colorlinks=true,linkcolor=blue!50!black,urlcolor=blue!50!black,citecolor=blue!50!black]{hyperref}
+\setlist{itemsep=2pt,topsep=4pt}
+\setlength{\emergencystretch}{3em}
+\newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\notes}[1]{{\small\textcolor{black!55}{[ML\_NOTES L#1]}}}
+
+\title{Learning to Play Magic: The Gathering in Crabomination\\[4pt]
+\large Design and results of a self-play value net, a policy-guided Monte Carlo search, and learned sealed deck building}
+\author{The Crabomination project}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Crabomination is a Rust implementation of the Magic: The Gathering rules with
+over 32{,}000 hand-written cards. This report describes the machine-learning
+system that drives its opponents and summarises the measured results. Those
+results come from about ninety numbered experiment rounds and fifty follow-up
+experiments, recorded in \code{ML\_NOTES.md}.
+
+The shipped opponent has four parts. The first is a root-level Monte Carlo
+search with 256 determinized rollouts over a three-turn horizon. The second is
+a deep-sets value net with self-attention, trained by TD($\lambda$) on
+self-play, as the search's leaf. The third is a policy head, trained by expert
+iteration, that chooses which moves to search. The fourth is a learned sealed
+deck builder.
+
+The most important results are these:
+\begin{itemize}
+\item As a stand-alone pilot, the value net never beat the hand-written
+  heuristic. As the leaf of a search it is worth $+4.25$ points of paired win
+  rate over a material count.
+\item Expert iteration added $+6.9$ points over the previous client pilot, then
+  went flat after one or two generations.
+\item A same-pool value net is the first learned deck selector to beat the
+  rated builder.
+\item Hiding the opponent's cards behind an evidence-weighted deck posterior
+  costs about $1.2$ points, and the shipped bot accepts that cost.
+\end{itemize}
+Measurement shaped the project as much as modelling did. Antithetic seat pairs,
+pre-registered gates, and a twin-controlled blunder benchmark overturned a
+number of early ``wins''. We report the negative results alongside the
+positive ones.
+\end{abstract}
+
+\section{Introduction}
+
+Magic is hard for game-playing AI. It has hidden information (both hands and
+both libraries) and stochastic draws. Its action space is huge and
+compositional: targets, modes, costs, and combat assignments. Thousands of
+distinct cards each rewrite the rules locally. Crabomination's engine
+implements the Comprehensive Rules directly, including the stack, priority,
+state-based actions, the layer system, replacement effects, combat and
+multiplayer Commander. Its catalog defines each card as a Rust factory
+function. The engine is also the simulator: every bot, rollout and training
+game runs on the same \code{GameState}.
+
+The ML work had one practical goal: a strong, fast, honest opponent for the
+client's duels, especially limited play (sealed decks from \emph{Secrets of
+Strixhaven}, SOS, and \emph{Reality Fracture}, FRA). The work runs in rounds.
+Each round pre-registers a gate, measures a candidate against the incumbent in
+paired games, and adopts only what passes. Section~\ref{sec:system} describes
+the system as shipped. Section~\ref{sec:eval} describes how it is measured,
+Section~\ref{sec:results} what was found, and Section~\ref{sec:negative} the
+leads that were closed.
+
+\section{System overview}\label{sec:system}
+
+\subsection{Bots and how they compose}
+\begin{description}[leftmargin=1.2em,style=nextline]
+\item[Heuristic (scored) bot.] A hand-written pilot. In main phases it ranks
+  candidate moves with \code{score\_candidate}. Dedicated scored pickers
+  handle attacks and blocks. An \code{EvalWeights} structure values the board,
+  and it carries every adopted behaviour flag. A variant,
+  \code{uniform\_baseline}, keeps the same move enumeration and combat logic
+  but picks among castable moves uniformly at random. It is the rollout policy.
+\item[Value net.] Any heuristic profile can replace its board evaluation with
+  a value net's win probability (\code{EvalWeights.net\_slot}).
+\item[Monte Carlo search (\code{MctsBot}).] Root-level Monte Carlo with
+  depth-limited rollouts: one level of tree, not full MCTS. It has two root
+  modes. The first is UCB1 over the heuristic's main-phase candidates plus
+  Pass. The second, the \emph{menu search}, runs Sequential Halving over the
+  complete legal-move list with policy-net priors. Windows the search does not
+  cover fall back to the heuristic.
+\item[Policy pilot.] A net-only pilot (argmax or softmax of the policy head
+  over every move's successor state). It is used for experiments and not
+  shipped.
+\item[Deck builders.] A rated builder (card values measured by play) and a
+  learned builder (a policy proposes, a value net selects;
+  Section~\ref{sec:deck}).
+\end{description}
+
+Nets are loaded into numbered slots (the champion value net, the policy net,
+the FRA leaf, and two A/B slots). Each thread caches the slot table. A
+comma-separated path loads an \emph{ensemble} whose value is the members'
+mean (an optional $-\kappa\cdot\mathrm{std}$ term defaults to $\kappa=0$).
+
+\subsection{The shipped opponent}
+Client duels play a \code{MctsBot} with 256 rollouts and a three-turn horizon.
+The leaf is \code{nets/champion.safetensors}, a mixed-format net trained on
+SOS, FRA and cube games in the ratio 2:1:1. FRA games instead use a four-net
+ensemble of encoder-v9 nets (``EV9''). Sealed, Cube and FRA games add the menu
+search over main-phase and combat windows, with priors from
+\code{nets/policy-champion} (expert-iteration generation~3). They also add a
+series of adopted correctness bundles (combat fix, search fixes, hold arm,
+audit and review fixes) and the evidence-weighted redeal of hidden cards.
+Decisions have a 2-second deadline, and the root search uses up to four
+worker threads. The lobby server plays the same pilot in two-seat Modern, SOS
+and Cube duels. Multiplayer pods use the heuristic bot.
+
+\section{State encoding}\label{sec:encoding}
+
+The encoding is seat-relative and strictly observable. The opponent's hand and
+both libraries' contents never enter it; only their sizes do. A state is a set
+of eight object groups plus a global vector:
+\begin{itemize}
+\item \textbf{Groups:} own battlefield, opponent battlefield, own hand, own
+  graveyard, opponent graveyard, own library, own stack items, and opponent
+  stack items. The own-library group is a multiset with one object per
+  distinct name in vocabulary order, so the shuffle cannot leak. Stack objects
+  carry their depth.
+\item \textbf{Objects} are a vocabulary index (0 for unknown cards and tokens)
+  plus 59 features. These cover mana value and type flags; effective
+  power/toughness; tapped, summoning-sick, attacking and token bits; loyalty;
+  keywords; castability (a Hall's-condition check of colour requirements
+  against available sources); and relation flags (blocking, blocked, attached,
+  targeted by the stack). Later versions added combat counterparts, marked
+  damage, temporary P/T, and counter kinds.
+\item \textbf{Globals} (65): life, zone sizes, turn and phase, available mana
+  by colour for both sides, the combat step, turn-scoped history counters, and
+  land drops. Encoder v9 (December 2026) added poison, library-empty bits,
+  deck-out proximity $(5-\min(\ell,5))/5$, and a ``decks first'' bit.
+\end{itemize}
+Encoder generations widen the feature vectors without reordering them: (37,
+36) objects/globals at v5, then (45, 43), (53, 55), (59, 57) at v8, and 65
+globals at v9. Older nets load with zero-widened columns and compute
+bit-identical outputs, and training shards upgrade exactly. The card
+vocabulary is a frozen snapshot with append-only indices: 2{,}549 names plus
+the unknown row, covering SOS, the cube and FRA.
+
+\section{Networks}\label{sec:nets}
+
+\paragraph{Play/value net.} A deep-sets architecture
+(Figure~\ref{fig:net}):
+\begin{itemize}
+\item Each object becomes $h_o=\mathrm{relu}(W_{\mathrm{obj}}[\,e(c_o)\oplus x_o\,])\in\mathbb{R}^{64}$,
+  with a 32-dimensional card embedding~$e$.
+\item An optional single four-head self-attention layer, with learned
+  per-group tags and a residual, mixes objects across groups.
+\item Each group is mean- and max-pooled.
+\item A trunk of $[\,8\cdot2\cdot64\oplus65\,]\to512\to256$ feeds a sigmoid
+  win head.
+\end{itemize}
+Auxiliary heads predict the life difference and the remaining game length
+during training. Optional heads add a policy logit (with a 32-row
+decision-kind table), an action head, and an opponent-hand belief head.
+
+\begin{figure}[t]
+\centering\small
+\begin{tikzpicture}[node distance=6mm and 9mm, every node/.style={draw,rounded corners,align=center,minimum height=7mm,fill=blue!4}]
+\node (obj) {8 object groups\\{\scriptsize vocab id + 59 feats}};
+\node[right=of obj] (emb) {embed (32) $\oplus$ feats\\{\scriptsize$\to$ 64, ReLU}};
+\node[right=of emb] (att) {self-attention\\{\scriptsize 4 heads, group tags}};
+\node[right=of att] (pool) {mean $\oplus$ max\\{\scriptsize per group}};
+\node[below=of pool] (glob) {$\oplus$ 65 globals};
+\node[left=of glob] (trunk) {trunk\\{\scriptsize 1081$\to$512$\to$256}};
+\node[left=of trunk] (heads) {win (sigmoid)\\{\scriptsize + life, length, policy}};
+\draw[->] (obj)--(emb); \draw[->] (emb)--(att); \draw[->] (att)--(pool);
+\draw[->] (pool)--(glob); \draw[->] (glob)--(trunk); \draw[->] (trunk)--(heads);
+\end{tikzpicture}
+\caption{The play/value net. The trunk input is $8\cdot2\cdot64+57=1081$ for
+v8 nets and 1089 for v9.}\label{fig:net}
+\end{figure}
+
+\paragraph{Implementation.} Inference is hand-written and dependency-light
+(\code{crabomination\_nn}, only \code{safetensors}). It works under
+WebAssembly and builds at opt-level~3 even in debug profiles. Training mirrors
+the net in candle (\code{crabomination\_ml}), with a vendored
+\code{candle-core} patched in its backward pass. A test holds the two
+implementations within $10^{-4}$ of each other.
+
+\begin{table}[t]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}l r X@{}}
+\toprule
+Shipped net & Parameters & Role \\
+\midrule
+\code{champion} & 790{,}723 & Value leaf for SOS, cube and Modern (mixed-format, v8, attention) \\
+\code{fra-v9-s\{43,97,151,199\}} & 794{,}819 each & FRA value leaf, four-seed ensemble (EV9) \\
+\code{policy-champion} & 799{,}204 & Priors for the menu search (expert iteration gen.~3) \\
+\code{deck-policy.json} & --- & Sealed build proposer, 443 cards \\
+\code{deck-value-\{fra,sos\}.json} & --- & Same-pool deck selector, 279 / 161 cards \\
+\bottomrule
+\end{tabularx}
+\caption{Nets in \code{nets/}. Value nets are f32 and about 3.2\,MB. The first
+trunk layer ($512\times1081\approx553$k) dominates; the card embedding is
+$2550\times32$.}\label{tab:nets}
+\end{table}
+
+\paragraph{TableNet.} An $N$-seat generalisation built for a one-net-for-every-mode
+plan. Per-slot pooled zones pass through a shared seat layer. The trunk sees
+$[\,\mathrm{me}\oplus\mathrm{mean}(\mathrm{opps})\oplus\max(\mathrm{opps})\oplus\mathrm{globals}\,]$
+and outputs one logit per seat, softmaxed over living seats; for a duel this
+is $\sigma(\ell_0-\ell_1)$. Hashed descriptor tokens (16{,}384 buckets) let
+unseen cards describe themselves. Its best run was $-3.05$ against the
+champion on SOS, so it is not adopted. Its belief head serves only an
+off-by-default ``honest'' redeal.
+
+\section{Search}\label{sec:search}
+
+\paragraph{Rollouts.} Each rollout first determinizes hidden information
+(below). It then plays both seats with \code{uniform\_baseline} until the
+horizon (three turns as shipped), the end of the game, or an action budget.
+Pending prompts are answered by a fixed decider. The reward is 1/0/0.5 for a
+decided game. Otherwise it is the leaf's win probability. Without a net, the
+leaf is the material score squashed as $0.5+0.5\tanh(m/60)$. The shipped
+search fixes move a decided reward $0.02$ per remaining turn toward $0.5$.
+
+\paragraph{Menu search.} The policy's top eight legal moves become arms. A
+Sequential Halving plan spreads the 256 rollouts over
+$\lceil\log_2 8\rceil$ rounds and ranks arms by $\mathrm{logit}+\sigma(\hat q)$,
+where $\sigma=(c_{\mathrm{visit}}+\max N)\,c_{\mathrm{scale}}\,\hat q_{\min\max}$
+with $c_{\mathrm{visit}}=50$ and $c_{\mathrm{scale}}=0.1$. Gumbel noise is off
+at play time. Three additions were each adopted as correctness fixes:
+\begin{itemize}
+\item In combat, the heuristic's own declaration enters as an anchor arm that
+  a searched alternative must beat by $0.10$.
+\item In main phases, a \emph{hold} arm's rollouts cast nothing this turn.
+\item Every pick passes the scored bot's final legality and sanity guards.
+\end{itemize}
+Root parallelism splits the rollout budget rather than multiplying it. At
+256 rollouts a decision took 61\,ms serial and 20.6\,ms on four workers in the
+benchmark position. Busy boards take longer.
+
+\paragraph{Hidden information.} Every rollout reshuffles the libraries and
+redeals the opponent's hidden cards. The shipped redeal is an
+\emph{evidence-weighted deck posterior}:
+\begin{enumerate}
+\item Keep a bank of candidate decks, built the way the format builds decks.
+\item Weight each by the likelihood of the cards seen so far, mixed with a
+  same-colour background.
+\item Sample a deck, conform it to the observations, and deal the unknown
+  slots.
+\item Assign cards to the hand using behavioural evidence, such as a missed
+  land drop or unused open mana. Known cards stay pinned.
+\end{enumerate}
+Constructed formats have no deck universe and fall back to redealing from the
+true unseen cards.
+
+\section{Training}\label{sec:training}
+
+\paragraph{Process.} A single process runs $N$ actor threads and one learner
+thread, KataGo-style. Actors stream rows into a sliding window (250k rows by
+default, 500k in recent recipes). In each game, two sealed pools are rolled
+and built into 40-card decks, and identical pilots play them. The first 0--12
+actions of each game are uniformly random for exploration. Snapshots are taken
+at turn start, after combat and at end of turn, for both seats.
+
+\paragraph{Targets and loss.} The win label is 1/0/0.5. The training target
+is the TD($\lambda$) return $G_t=(1-\lambda)V(s_{t+1})+\lambda G_{t+1}$, with
+$\lambda=0.7$ in current recipes and relabelling every 200 steps. The loss is
+$\mathrm{MSE}(\mathrm{win})+0.25\,[\mathrm{MSE}(\mathrm{life})+\mathrm{MSE}(\mathrm{length})]$.
+The optimizer is AdamW (a fused CUDA kernel per tensor) with a cosine
+schedule. The learner republishes \code{best.safetensors} whenever AUC on a
+frozen 20{,}000-row holdout improves.
+
+\paragraph{The FRA v9 recipe} is attention, $\lambda=0.7$, 250k games, a 500k
+window, learning rate $10^{-4}$ with cosine decay, and actors on rated decks.
+A teacher ensemble weights row sampling toward hard positions, in proportion
+to $1+\beta\min(\mathrm{spread}/\mathrm{mean},4)$ with $\beta=2$; the target
+stays the $\lambda$-return. One seed took 250{,}000 games at 48.3 games/s:
+32.0M rows, 74{,}313 learner steps, 86 minutes. The four seeds reached holdout
+AUCs of 0.8470, 0.8478, 0.8479 and 0.8475.
+
+\paragraph{Expert iteration.} Actors play the menu search and record its
+improved policy $\mathrm{logit}+\sigma(\hat q)$ as the policy target.
+Windows that aren't searched contribute imitation rows. Each generation is
+6{,}000 games and warm-starts from the previous one.
+
+\subsection{Deck building}\label{sec:deck}
+\begin{itemize}
+\item \textbf{Deck policy:} adds one pool card at a time or stops, between 20
+  and 25 spells; lands come from the rated builder. It is trained by imitating
+  the rated builder, then DAgger, then one generation labelled by race outcomes.
+\item \textbf{Deck value:} a pairwise model,
+  $P(A\succ B)=\sigma(f(A)-f(B))$ with
+  $f=\sum_c n_c\,(a_c+b_c\cdot g(\mathrm{ctx}))+h(\mathrm{ctx})$. It uses
+  64-dimensional card vectors, a rank-16 interaction, and a context of deck and
+  mana features.
+\item \textbf{Shipped builder:} the policy proposes 32 sampled builds, the
+  same-pool value net picks one, and three polish swaps follow.
+\end{itemize}
+
+\section{Evaluation methodology}\label{sec:eval}
+
+\paragraph{The paired ladder.} \code{bot\_ladder} plays mirror matches with
+\emph{antithetic seat pairs}: each shuffle is played twice with the seats
+swapped. Results are reported as the candidate's win share, so 50 is parity,
+with Wilson intervals. Under a true null, 2{,}032 of 2{,}400 sealed pairs
+split one game each. So only about 13\% of games were decided by anything the
+pilot could influence \notes{2637}. The within-pair correlation of $-0.63$ to
+$-0.74$ gives 14{,}400 paired games the precision of about 35{,}000--40{,}000
+unpaired ones. Several early ``gains'' did not survive this. For example, a
+look-ahead flag read 50.6 and then 50.1, and smart-tapping read 50.9 and then
+49.7 \notes{2649}.
+
+\paragraph{Gates.} Every adoption is pre-registered. A typical gate runs 120
+games on each of 12 sealed decks per cell, at two fresh seeds:
+\begin{itemize}
+\item \emph{Gain:} pooled $\ge+1.0$ (or $\ge50.5$), with both seeds above 50.
+\item \emph{No loss:} pooled $\ge49.5$ and no cell below 48.5.
+\item \emph{Blunder clause:} the blunder score must stay within 0.5 of the
+  incumbent's.
+\end{itemize}
+Scored-pilot cells (1000 games $\times$ 12 decks) resolve about $\pm0.6$
+points, and search cells (500 $\times$ 12) about $\pm0.95$ \notes{3999}. A
+Haybittle--Peto rule ($z=3$) stops runs early.
+
+\paragraph{The blunder benchmark.} \code{bot\_puzzles} holds fixed positions
+and checks the move made. Each ``never do X'' item has a twin in which X is
+correct, and the pair scores only if both pass. This keeps a pilot that
+simply never does X from scoring. The set grew from 22 items to 98.
+
+\paragraph{Offline metrics.} Calibration (log-loss, Brier score, AUC by ply)
+and a frozen-holdout AUC. The holdout AUC tracks ladder strength with
+$r\approx0.68$--$0.80$, too loosely to replace the ladder.
+
+\section{Results}\label{sec:results}
+
+Table~\ref{tab:milestones} lists the milestones. The sections below give the
+context each number needs.
+
+\begin{table}[t]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}l X r l@{}}
+\toprule
+When & Change & Measured & Outcome \\
+\midrule
+r1--4 & Deep-sets value net as pilot vs heuristic & 42.3--48.8 & rejected \\
+Phase C & Deck net as judge of 32 builds vs static judge & 60.0 / 61.8 & adopted \\
+r17 & New regime (500k window, lr $10^{-4}$, 250k games) & 52.5 pooled & adopted \\
+r20 & Cosine learning rate & 51.8 / 54.4 & adopted \\
+r26--27 & Search on the net leaf, 64 iterations & 53.4 / 52.5 & adopted \\
+r47--48 & Blocking flags restored to net profiles & 53.2 pilot & adopted \\
+r74 & Net leaf in the 256-search vs material leaf & $+4.25$ pooled & adopted \\
+r76b--77b & X chosen by outcome; shortlist of 4 & 51.0; 52.4 / 53.0 & adopted \\
+r81 & Value retrain on current actors & $+1.36$ scored & adopted \\
+r82 & Builder rated by measured card values (FRA) & 62.2 / 62.5 & adopted \\
+Nov 2 & Expert iteration gen.~3 menu search vs client & 58.0 / 55.8 & adopted \\
+Nov 7 & Same-pool deck value as selector & FRA 51.5, SOS 52.7 & adopted \\
+Nov 10--12 & Combat fix; search-fix bundle & no loss, 35/35; 60/60 & adopted \\
+Nov 26 & Mixed-format champion (SOS:FRA:cube 2:1:1) & 51.2--54.7 & adopted$^\dagger$ \\
+x20--x31 & FRA leaf: 4-net ensemble, then hard-row nets (EH4) & 51.2; 51.45 & adopted \\
+x36--37 & Encoder v9 (EV9) vs EH4 & 50.65 & adopted \\
+x40--43 & Evidence redeal (honest) vs leaking redeal & 48.85 & adopted$^\ddagger$ \\
+\bottomrule
+\end{tabularx}
+\caption{Milestones. Numbers are paired win \% against the incumbent (50 =
+parity) unless marked as points. A pair ``a / b'' is two ladder seeds. Each
+row has its own baseline, so the rows don't add up. $^\dagger$Adopted despite
+failing its blunder clause (64.7 vs 69.0). $^\ddagger$A deliberate cost: the
+shipped bot no longer reads hidden cards.}\label{tab:milestones}
+\end{table}
+
+\subsection{From predictor to leaf}
+The first value net predicted outcomes better than a material count (holdout
+AUC $0.798$ vs $0.760$), yet played worse as a pilot: 44.8\% [43.7, 45.9]
+against the heuristic \notes{2445}. Early on, out-of-sample log-loss was
+\emph{worse} than predicting 0.5 (1.121 vs 0.693). Data volume and the
+training regime fixed that, not architecture. Round~17's gain came entirely
+from the regime (500k window, lr $10^{-4}$, 250k games); the transformer
+blocks added nothing \notes{2107}.
+
+Placed inside a search instead of picking moves, the net became the
+project's largest single gain. A 256-rollout search with the net leaf beat the
+same search with a material leaf by $+4.25$ pooled (53.3 [52.4, 54.3] / 55.2
+[54.3, 56.2]; \notes{5046}). In rounds 62--64, by contrast, a much stronger
+heuristic default had made the net leaf look worthless (52.6 vs 52.35 at 64
+iterations), and the lobby briefly went net-free. Round~69 found the cause:
+the comparison pilot was unfair. The calibrated champion predicts 0.442 on
+average on a 0.500 base rate, an offset that varies by training seed because
+$\lambda=0.7$ bootstraps its own level. Its AUC is 0.797, against 0.730 for
+material.
+
+\subsection{Search}
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=0.47\linewidth,height=5.2cm,xmode=log,log basis x=2,
+  xlabel={rollouts per decision},ylabel={win \%},xtick={24,64,128,256},
+  xticklabels={24,64,128,256},ymin=48,ymax=57,grid=major,
+  legend style={font=\scriptsize,at={(0.97,0.03)},anchor=south east},
+  title={\small strength}]
+\addplot+[mark=*] coordinates {(24,49.4)(64,53.0)(128,54.35)(256,55.0)};
+\addlegendentry{net leaf (r27)}
+\addplot+[mark=square*] coordinates {(64,52.35)(128,54.75)(256,55.25)};
+\addlegendentry{material leaf (r63)}
+\end{axis}
+\end{tikzpicture}\hfill
+\begin{tikzpicture}
+\begin{axis}[width=0.47\linewidth,height=5.2cm,
+  xlabel={rollouts per decision},ylabel={s / game (1 thread)},
+  xtick={64,128,256,512},grid=major,title={\small cost},ymin=0]
+\addplot+[mark=*] coordinates {(64,33.0)(128,56.8)(256,121.9)(512,249.4)};
+\end{axis}
+\end{tikzpicture}
+\caption{Left: search strength against the heuristic pilot of the time. The
+two series come from different rounds with different opponents and are each
+$\pm\sim$2.8 per point. Round~27 predates later hashing and determinization
+fixes, so compare shapes, not levels. Right: cost is linear, about
+$2.1+0.48\cdot\text{iterations}$ seconds per game \notes{670}, so strength
+grows roughly with $\log(\text{iterations})$.}\label{fig:search}
+\end{figure}
+
+Head-to-head, 256 rollouts beat 64 by 52.4\% pooled over 48{,}000 games
+\notes{670}. Going on to 512 on the net leaf gave only $+0.6$ (50.2 / 51.0),
+so the search was judged \emph{judgement-limited}: more rollouts of the same
+evaluator stop paying. Only raw iterations pay. P-UCT priors (46.3\%), the
+exploration constant, and an adaptive budget were null or worse. The rollout
+horizon is a bias correction: a one-turn horizon loses (42.9\%), and tripling
+iterations recovers only $0.3$ points.
+
+\subsection{Policy learning}
+\paragraph{Policy gradient.} In round~72, head-only, off-policy policy
+gradient with truncated importance sampling moved its own pilot by
+$+6.80\pm3.07$ over four seeds. But that pilot sat at 31.4\% against the
+default, because of a $-26.4$ ``consumption hole'' \notes{4862}. Round~73
+scored a settled successor instead: the hole closed and the gradient's gain
+vanished ($+0.05\pm1.20$). The $+6.8$ had been the head learning a crude
+combat model, which is a representation gap, not a policy gap.
+
+\paragraph{The ``net decides all'' plan.} By imitation, the policy alone
+reached only 34.5 / 36.6\% against the default. As a source of search priors
+it did much better. Phase~4 menu search over the complete move list (top 8
+arms, 256 rollouts) read 57.1 / 54.1 against the client pilot. Policy-played
+rollouts matched heuristic rollouts at equal budget and cost more, so
+rollouts stay heuristic. Phase~5 expert iteration moved in generations 1 and
+3 ($+1.25$ each) and was flat in 2 and 4. Generation~3 beat generation~0
+head-to-head by $+2.3$, and beat the client pilot 58.0 [56.0, 59.9] / 55.8
+[53.9, 57.8], i.e.\ $+6.9$ \notes{7128}. It transferred without retraining:
+$+7.55$ on FRA and $+4.05$ on the cube. It was adopted on 2 November 2026.
+
+\subsection{Deck building}
+A deck net judging the best of 32 builds was the first learned component to
+clear the house bar: 60.0\% [59.1, 61.0] and 61.8\% [60.8, 62.7] against the
+static judge over 9{,}600 games each. It still lost to the simulation judge's
+pick (55.8--56.1\% for the simulation), and hill-climbing directly on it was
+adversarial (11.6\%). Rating FRA cards by measured play value, rather than
+external ratings, made the rated builder $+12$ points better than the
+previous builder (62.24\% [61.57, 62.92]). Those values correlate with
+Draftsim's ratings at Spearman 0.28, about as well as Draftsim agrees with
+17lands (0.31). A same-pool value net used as the \emph{selector} was the
+first learned builder to beat the rated builder: FRA 51.47, SOS 52.72 over
+four seeds. Three polish swaps added $+1.66$ on SOS. Expert iteration on the
+deck policy was flat in four configurations. The selector is the lever, not
+the proposer.
+
+\subsection{The FRA leaf}
+For FRA, averaging four nets of one recipe beat the single FRA champion
+(51.2 pooled) at 1.21$\times$ latency. Eight nets were no better (49.85). A
+single net distilled from the ensemble tied it (50.3). Nets trained with
+rows weighted toward positions where the teachers disagree (``hard rows'')
+matched ensemble strength individually. An ensemble of four of them (EH4)
+beat the distilled net (51.45), while one-net students of EH4 failed (49.85,
+49.55, 49.15). Encoder v9 added deck-out and poison globals, and four v9 nets
+(EV9) beat EH4 50.65. Two training-economy results followed: half the
+training budget (125k games) costs nothing (49.75), and a 4$\times$ games
+retrain improved the scored pilot ($+1.32$) but not the search (50.25).
+
+\subsection{Honesty}
+Until December 2026 the search's redeal drew the opponent's hidden cards from
+the true unseen set, which leaks information. The evidence posterior
+(Section~\ref{sec:search}) beat a popularity-only redeal by 51.22. Two
+leaks were then fixed in it. After that, the honest bot scores 48.85 against
+the leaking one (minimum cell 47.7). Honesty costs about $1.2$ points, and
+the shipped bot pays it. For comparison, a perfect-information ceiling
+experiment found only $+0.3$ (50.3) from knowing everything \notes{10270}.
+
+\subsection{The blunder benchmark}
+The benchmark disagreed with the ladder at an important moment. The phase-5
+menu search dropped to 15.9/22 blunder items while the ladder said $+6.9$.
+That led to the combat fix and search-fix bundles, after which the client
+scored 35/35 and then 60/60. On the current 98-item set the client scores
+89.9 on the EV9 leaf, and the scored heuristic bot 80.0. Blunder scores for
+multi-net leaves before 9 December 2026 were measured with no net loaded
+because of a loader bug. Ladder results are unaffected.
+
+\section{Negative results and closed leads}\label{sec:negative}
+\begin{itemize}
+\item \textbf{Searching combat declarations} lost 11 points (39.4 / 38.4\%).
+  Today combat is searched only with the heuristic's declaration as an anchor
+  arm.
+\item \textbf{Distillation does not remove search.} All 10 cells favoured
+  search, and distillation made search \emph{more} valuable (55.0 vs 53.9).
+\item \textbf{Search improves play, not labels.} Labels from search-piloted
+  games were null (AUC 0.8180 vs 0.8130), and so was self-play promotion.
+\item \textbf{Capacity is not the bottleneck:} doubling widths gave
+  $+0.01\pm0.3$.
+\item \textbf{Simulating mulligans} cost 2.5 points.
+\item \textbf{Expert iteration plateaus} after one or two generations. This
+  was first read as ``representation-bound''. Two later corrections weaken
+  that reading: the train/held-out gap was mostly a metric bug, and the
+  search's target differs from the prior only 15.9\% of the time, against 42\%
+  for its actual picks.
+\item \textbf{Variance reduction:} common random numbers in the menu search
+  gave about 2.7$\times$ sampling efficiency, but the gate read 50.5 / 50.6.
+  AIVAT changed variance by a factor of 0.97--1.11, because seat pairing
+  already cancels draw luck.
+\item \textbf{Net-only pilots:} a root-only policy (FRA 45.6 / 48.5), hybrid
+  move scoring (42.5--44.7), policy-answered prompts (44.8), and TableNet
+  ($-3.05$) were all rejected.
+\item \textbf{Instrument disagreement:} the scored pilot and the search
+  disagreed four times. For example, a retrain scored $+1.32$ as a pilot but
+  50.25 in the search. Candidates are therefore gated in the configuration
+  that ships.
+\end{itemize}
+
+\section{Throughput}
+\begin{itemize}
+\item The early self-play loop ran about 10.6 games/s in debug builds and 82 in
+  release. Batched GPU inference reached 95.7 games/s net-piloted (231k games
+  in 40 minutes).
+\item In searching actors, rollouts are 94.7\% of search time and the leaf net
+  5.2\%. A later instruction census put rollouts at 96.7\%, with the
+  heuristic's attack picker alone at 40.6\%. That makes it the next
+  optimisation target.
+\item The net forward pass became 3.4$\times$ faster ($-28\%$ thread time per
+  searched decision).
+\item The learner's step at batch 256 went from 24.6\,ms to 8.8\,ms
+  (2.85$\times$) after three candle backward paths were rewritten and rows
+  were packed. It had not been kernel-launch-bound.
+\item Profile-guided optimisation raised actor throughput from 171 to 269
+  games/s.
+\item An FRA round of four 250k-game runs now takes 36 minutes, against about
+  3.4 hours before.
+\item Optimized builds matter: PGO is 23.8\% faster than the default
+  optimized profile, and release + PGO 27.6\%.
+\end{itemize}
+
+\section{Discussion}
+Four lessons recur.
+\begin{enumerate}
+\item \textbf{Where a learned evaluator goes decides whether it pays.} The
+  value net was a better predictor than material from early on. It became a
+  better \emph{player} only as a search leaf, where its errors average out
+  over rollouts.
+\item \textbf{Most claimed gains were noise until measured properly.} Paired
+  seats, pre-registered bars, fresh seeds, and twin-controlled puzzles turned
+  many apparent wins into nulls. They also caught regressions the ladder
+  alone would have shipped.
+\item \textbf{The policy is a prior, not a pilot.} Every net-only pilot lost
+  to the heuristic. The same policy, used to choose which moves the search
+  examines, added about seven points.
+\item \textbf{Remaining strength is in judgement and representation.} More
+  rollouts, more capacity, and more policy generations each plateau.
+\end{enumerate}
+
+The open directions follow from these. One is a single model for every
+format and seat count: TableNet, an arbitrary card pool as input, and
+Commander. Another is a better hidden-information model through the belief
+head. A third is a net that chooses every move with heavy GPU batching. A
+measurement of this last option found move-list construction (51\%) and the
+forward pass (43\%) dominate a net move, with batching worth at most
+1.75$\times$.
+
+\paragraph{Reproducibility.} Every number above cites \code{ML\_NOTES.md}
+(the line references in brackets), which records each gate's
+pre-registration, command lines, per-cell results, and the decision taken.
+\code{docs/ML\_PIPELINE.md} documents the machinery, and \code{PERF.md} the
+simulator's performance record.
+
+\end{document}

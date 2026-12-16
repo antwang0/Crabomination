@@ -2,6 +2,16 @@
 
 MTG engine (Rust) targeting full-card coverage plus ML training; Bevy client.
 
+## Docs map
+
+Working files at the root: `TODO.md` (handoff), `ENGINE_BACKLOG.md`,
+`FEATURE_ROADMAP.md`, `INCOMPLETE_CARDS.md` (generated), `PERF.md`,
+`ML_NOTES.md`. Reference and slower-moving trackers are in `docs/`:
+`CARD_BACKLOG.md` (incl. Strixhaven status), `DECK_FEATURES.md` (incl. the
+cube), `CLIENT_BACKLOG.md`, `SHIPPED.md`, `ML_PIPELINE.md`, and the generated
+`COMMANDER_BACKLOG.md` / `CR_COVERAGE.md`. Don't recreate a moved file at the
+root.
+
 ## Builds
 
 - Always use debug builds. Never pass `--release` unless explicitly asked.
@@ -47,7 +57,7 @@ MTG engine (Rust) targeting full-card coverage plus ML training; Bevy client.
 - Install `cargo-nextest`: `curl -sSLf https://get.nexte.st/latest/linux | tar
   zx -C ~/.cargo/bin`.
 - The suite is `cargo nextest run --workspace --exclude crabomination_client`.
-  The client needs four apt packages to build (listed in `CLIENT_BACKLOG.md`'s
+  The client needs four apt packages to build (listed in `docs/CLIENT_BACKLOG.md`'s
   header) and pulls in all of Bevy.
 - **Build `profiling-fast`/`overflow` with nothing else compiling** — two rustc
   on the engine is a memcg OOM (`signal: 9`) that cargo reports as a compile

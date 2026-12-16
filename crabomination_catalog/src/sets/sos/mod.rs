@@ -1,6 +1,6 @@
 //! Secrets of Strixhaven (SOS) — the Strixhaven setting's revisit.
 //!
-//! Cards listed in `STRIXHAVEN2.md`. Each module groups cards by primary
+//! Cards listed in `docs/CARD_BACKLOG.md` (Strixhaven section). Each module groups cards by primary
 //! type to mirror the rest of the catalog. The set introduces the five
 //! two-color "schools" (Lorehold, Prismari, Quandrix, Silverquill,
 //! Witherbloom); cards from a single school are kept together within their

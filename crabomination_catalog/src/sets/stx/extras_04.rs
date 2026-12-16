@@ -4,7 +4,7 @@
 //! Cards added here typically need only existing engine primitives
 //! (ETB triggers, simple targeted effects, search/learn). Cards that
 //! depend on Mentor/Mutate/Lesson-sideboard primitives ship as their
-//! body half only and are marked 🟡 in `STRIXHAVEN2.md`.
+//! body half only and are marked 🟡 in `docs/CARD_BACKLOG.md` (Strixhaven section).
 
 use super::super::no_abilities;
 use crate::card::{

@@ -1,6 +1,6 @@
 //! More aristocrats / sacrifice-outlet staples. Sacrifice-as-cost activated
 //! abilities fold the sacrifice as the effect's first step (the catalog
-//! convention). Tracked in `DECK_FEATURES.md`; tests in `tests/recent33.rs`.
+//! convention). Tracked in `docs/DECK_FEATURES.md`; tests in `tests/recent33.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CreatureType, Effect, EventKind, EventScope,

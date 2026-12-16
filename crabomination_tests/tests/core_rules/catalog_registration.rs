@@ -1662,7 +1662,7 @@ fn every_card_has_the_activation_limit_it_prints() {
 fn every_card_has_the_trigger_limit_it_prints() {
     /// Cards printing a once-a-turn trigger limit on an ability that isn't
     /// modeled at all. Adding the flag here would be a lie; implementing the
-    /// ability is the fix, and is filed in `CARD_BACKLOG.md`.
+    /// ability is the fix, and is filed in `docs/CARD_BACKLOG.md`.
     const TRIGGER_LIMIT_ABILITY_DROPPED: &[&str] = &[];
 
     let cache_path =

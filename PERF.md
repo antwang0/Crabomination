@@ -3173,7 +3173,9 @@ values are gone the floor of the current shape is ~60 KB.
 
 ## Baseline
 
-Closing states from the `(-185)` tip down are in `PERF_ARCHIVE.md`, verbatim.
+Closing states from the `(-185)` tip down were in `PERF_ARCHIVE.md`, verbatim
+(removed 2026-12-16; `git log --diff-filter=D -1 -- PERF_ARCHIVE.md`, read it
+at that commit's parent).
 
 The toolchain is pinned by `rust-toolchain.toml` (**1.99.0** since 2026-10-11,
 the Bevy 0.20 upgrade), so a pin bump invalidates the Ir columns and has to re-take
@@ -15502,7 +15504,7 @@ short to say so.
 
 ## Log
 
-Entries `(-249)` and older are in `PERF_ARCHIVE.md`, verbatim.
+Entries `(-249)` and older were in `PERF_ARCHIVE.md`, verbatim (removed 2026-12-16; in git).
 
 ### ML 2026-12-10 — `(-374)` the hidden-information model on the TRAINING actor: +0.027 %; the evidence deal −15 %
 

@@ -2,7 +2,7 @@
 //! whose card may instead be cast from hand as an instant/sorcery "Omen" half
 //! for the listed cost (`GameAction::CastOmen`); on resolution or counter the
 //! card is shuffled into its owner's library. The creature lives on the parent
-//! [`CardDefinition`]; the Omen half lives in `omen`. Tracked in `DECK_FEATURES.md`.
+//! [`CardDefinition`]; the Omen half lives in `omen`. Tracked in `docs/DECK_FEATURES.md`.
 
 use crate::card::LandType;
 use crate::card::{

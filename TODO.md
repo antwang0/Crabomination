@@ -12,11 +12,12 @@ index table at the top (triaged at the sixty-seventh pass — don't re-take that
   taxonomy, the `cap` bucket's four shapes, the sweep-table discipline, the
   closed-with-a-reason leads, the `EventKind` fan-out census, the modal census,
   the collision log and the seed discipline. Findings go there, not into NEXT.
-- `CARD_BACKLOG.md` — per-set card residuals, titled by subject, open first.
-- `CLIENT_BACKLOG.md` — the Bevy GUI backlog. The client builds here after four
+- `docs/CARD_BACKLOG.md` — per-set card residuals, titled by subject, open first.
+- `docs/CLIENT_BACKLOG.md` — the Bevy GUI backlog. The client builds here after four
   apt packages; that file's header has the command and the disk caveat.
 - `PERF.md` — how to measure, the standing rules, baseline, log, profile of
-  record, candidates. `PERF_ARCHIVE.md` holds, verbatim, the Log from `(-249)`
+  record, candidates. The old `PERF_ARCHIVE.md` (removed 2026-12-16; `git log
+  --diff-filter=D -1 -- PERF_ARCHIVE.md`, read it at that commit's parent) held, verbatim, the Log from `(-249)`
   down, the Baseline's closing states from `(-185)` down, and the candidates
   from `(-192)` down (incl. the `(-90)`/`(-92)` maps and `(-174)`'s open half).
 
@@ -230,7 +231,7 @@ install -y libwayland-dev libasound2-dev libudev-dev libxkbcommon-dev`, then
 ## Client — defects from the 2026-11-23 code audit
 
 Ten read-only auditors over `crabomination_client`; the detail (file:line,
-scenario, evidence, fix) is `CLIENT_BACKLOG.md`'s "Code audit, ten areas
+scenario, evidence, fix) is `docs/CLIENT_BACKLOG.md`'s "Code audit, ten areas
 (2026-11-23)" section, **(V)** = confirmed by a second read. The five that
 changed game actions are fixed (trample split, keyboard selection eating
 clicks, choose-N modes, stuck pass-until, sticky audit target).

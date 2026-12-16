@@ -1,6 +1,6 @@
 //! Tarkir: Dragonstorm (TDM) — assorted non-Omen cards. The set's Omen Dragon
 //! cycle lives in `decks::omen`; this module collects the straightforward
-//! spells/creatures that ride existing primitives. Tracked in `DECK_FEATURES.md`.
+//! spells/creatures that ride existing primitives. Tracked in `docs/DECK_FEATURES.md`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, Effect, EventKind,

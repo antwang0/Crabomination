@@ -1,4 +1,4 @@
-"""Generate COMMANDER_BACKLOG.md — Commander cards the catalog is missing,
+"""Generate docs/COMMANDER_BACKLOG.md — Commander cards the catalog is missing,
 ranked by how much Commander actually plays them.
 
 Three lists, all against the live catalog (`cargo run --bin dump_cards`):
@@ -29,7 +29,7 @@ import urllib.request
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
-OUT = REPO / "COMMANDER_BACKLOG.md"
+OUT = REPO / "docs/COMMANDER_BACKLOG.md"
 HEADERS = {"User-Agent": "crabomination-fetch/1.0", "Accept": "application/json"}
 EDHREC = "https://json.edhrec.com/pages/"
 COMMANDER_PAGES = 6  # 100 commanders a page (widened from 3 once the top 300 were seated)

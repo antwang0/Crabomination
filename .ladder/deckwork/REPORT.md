@@ -1,5 +1,10 @@
 # Deck work report: `real_build_converge3.txt` against deep-pool bots
 
+> The per-cell deck lists and logs (`r2/`, `r3/`, `gen*_*/`, `field/`, `variants/`, ...)
+> were removed on 2026-12-16; the results are in this report, `results*.txt` and
+> `ML_NOTES.md`. To recover one: `git log --diff-filter=D -1 -- .ladder/deckwork/r3`,
+> then check the path out from that commit's parent.
+
 2026-09-06. Pre-registration in `PLAN.md`, the run log in `JOURNAL.md`,
 every cell in `results.txt` (`RESULT` lines; `scripts/gauntlet_summary.py`
 reads them). Base commit f250eb488 plus this session's tooling.

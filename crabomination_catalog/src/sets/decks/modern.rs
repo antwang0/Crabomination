@@ -4,7 +4,7 @@
 //! existing engine primitives; some batches ship small reusable primitives
 //! alongside their cards.
 //!
-//! Cards in this file are tracked in `DECK_FEATURES.md` under the **Modern
+//! Cards in this file are tracked in `docs/DECK_FEATURES.md` under the **Modern
 //! supplement** section.
 
 use crate::card::{
@@ -6954,7 +6954,7 @@ pub fn raucous_theater() -> CardDefinition {
 }
 
 /// Elegant Parlor — RG surveil land (Murders at Karlov Manor). ETB tapped,
-/// surveil 1, taps for {R} or {G}. (CUBE_FEATURES.md tags this RW; the
+/// surveil 1, taps for {R} or {G}. (The cube list in `docs/DECK_FEATURES.md` tags this RW; the
 /// printed card is in fact RG — Gruul slot of the MKM cycle.)
 pub fn elegant_parlor() -> CardDefinition {
     use crate::card::LandType;
@@ -12678,7 +12678,7 @@ pub fn collective_brutality() -> CardDefinition {
 /// protection from permanents with corruption counters, a +1 that drains 2
 /// and corrupts, a −3 that corrupts what it steals and a −7 that takes every
 /// corrupted permanent — none of which the engine can spell without a
-/// corruption counter. Filed in `CARD_BACKLOG.md`; the starting loyalty is
+/// corruption counter. Filed in `docs/CARD_BACKLOG.md`; the starting loyalty is
 /// fixed here because that half needed no primitive.
 /// **+1**: Each opponent loses 1 life and you draw a card. Then if you
 /// have less life than an opponent, this PW's loyalty is reset to its

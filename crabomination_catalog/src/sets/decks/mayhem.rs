@@ -3,7 +3,7 @@
 //! paying its mayhem cost rather than its mana cost." Wired through the
 //! flashback machinery (`GameAction::CastMayhem` → `cast_flashback`), gated on
 //! `Player.discarded_this_turn`; the spell is exiled if it would leave the
-//! stack. Tracked in `DECK_FEATURES.md`.
+//! stack. Tracked in `docs/DECK_FEATURES.md`.
 
 use crate::card::{
     CardDefinition, CardType, CounterType, CreatureType, Effect, Keyword, Predicate,

@@ -2,7 +2,7 @@
 //! binary; the server skips mulligans, so this also deals 7-card hands.
 //!
 //! P0 plays **BRG combo** (Cosmogoyf + Thud), P1 **Goryo's Vengeance**
-//! reanimator. Many cards are stubs — see `DECK_FEATURES.md`.
+//! reanimator. Many cards are stubs — see `docs/DECK_FEATURES.md`.
 
 
 use crate::card::CardDefinition;

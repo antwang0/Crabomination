@@ -1,4 +1,4 @@
-//! The EDHREC Commander-staple gap — cards `COMMANDER_BACKLOG.md`'s top-1000
+//! The EDHREC Commander-staple gap — cards `docs/COMMANDER_BACKLOG.md`'s top-1000
 //! slice named and which needed **no new primitive**, only the card.
 //!
 //! The rule for what lands here rather than in `sets::cmdr`: `cmdr.rs` is for

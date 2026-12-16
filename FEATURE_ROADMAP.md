@@ -2,8 +2,8 @@
 
 A prioritized capabilities roadmap (engine fidelity + UX + infra), derived from
 a codebase analysis against the three reference clients. Per-card status lives
-in `CUBE_FEATURES.md` / `DECK_FEATURES.md` / `STRIXHAVEN2.md`; the
-approximations log is `CARD_BACKLOG.md`.
+in `docs/DECK_FEATURES.md` (Cube section) / `docs/DECK_FEATURES.md` / `docs/CARD_BACKLOG.md` (Strixhaven section); the
+approximations log is `docs/CARD_BACKLOG.md`.
 
 Legend: ✅ done · 🟡 partial · ⏳ not started. Markers are a point-in-time read —
 re-verify before picking up an item.
@@ -12,14 +12,14 @@ re-verify before picking up an item.
 
 ## Already shipped (don't re-propose)
 
-Moved to `SHIPPED.md` (size trigger). Check it before proposing anything.
+Moved to `docs/SHIPPED.md` (size trigger). Check it before proposing anything.
 
 ## Commander status (CR 903 + the 800-series it rests on)
 
 The map for the next Commander run — audited 2026-09-18 against the tree and
 the shipped CR text (now `crabomination/MagicCompRules_20261106.txt`, re-pinned
 2026-11-26: 713 Meld inserted, 713-733 cited as 714-734, 903.5e / 903.5f). Don't re-audit; update rows as they
-move. Per-deck card completion lives in `DECK_FEATURES.md`; what each Commander session changed lives in
+move. Per-deck card completion lives in `docs/DECK_FEATURES.md`; what each Commander session changed lives in
 ENGINE_BACKLOG under its session id or `modern_decks` run ordinal (git is the record; a run that moves no row is not
 listed here).
 
@@ -225,7 +225,7 @@ listed here).
 | "A spell or ability you control causes cards to be exiled from an opponent's library" | ✅ *2026-11-27* | `exile_from::OPPONENT_LIBRARY_BY_YOU`, synthesized after an outermost resolution, listener-gated, fans out per card; searches now announce their library exiles (CR 400.7); The Madcap Jester (seat 6282) |
 | "Whenever you … at random" (discard, modes, coins, dice) | 🟡 *2026-11-27* | `KeywordAct::DidAtRandom` (`effects/commander.rs`), once per kind per resolution; random targets: Grip of Chaos's reselection is heard (2026-12-13), `Selector::RandomAmong` (Goblin Test Pilot, unseated) is not (INCOMPLETE_CARDS); Chira, All In (seat 6283) |
 | Assist (CR 702.132) | ✅ *since 2026-11-27 (`01WRuXc4uj`)* | `game/assist.rs` (`take_assist`, hooked before the caster's payment in `cast_spell_with_convoke` and `cast_from_command_zone_as`; not with convoke / delve). Headless: a teammate pays what it can; an opponent pays {1} only for a reward (`Predicate::SpellWasAssisted` trigger — Yume) with a source spare. `StaticEffect::GrantAssistToSpells`, `PlayerRef::AssisterOfTriggerSpell`. Tests `core_rules::cr_recent122`. ⏳ the other zone cast paths (flashback, foretell, alternative costs) don't offer it |
-| Most-built commanders and top-1000 staples in the catalog | 🟡 *2026-09-26* | `decks::cmdr_legends`, `decks::cmdr_legends2`, `decks::cmdr_top1000`. Coverage: `COMMANDER_BACKLOG.md` (re-run `scripts/commander_backlog.py`). Rounded-off parts in INCOMPLETE_CARDS' session `015BCEt5` table |
+| Most-built commanders and top-1000 staples in the catalog | 🟡 *2026-09-26* | `decks::cmdr_legends`, `decks::cmdr_legends2`, `decks::cmdr_top1000`. Coverage: `docs/COMMANDER_BACKLOG.md` (re-run `scripts/commander_backlog.py`). Rounded-off parts in INCOMPLETE_CARDS' session `015BCEt5` table |
 | Sneak permanents enter attacking (CR 702.190b) | ✅ *2026-10-11* | `AlternativeCost::sneak` + `GameState::sneak_defenders` (Raphael, the Nightwatcher; Dark Leo & Shredder; seat 393) |
 | Granted and land mayhem (CR 702.187) | ✅ *2026-10-11* | `StaticEffect::GraveyardNonlandHaveMayhem` via `GameState::effective_mayhem_cost`; a land with mayhem is played from the graveyard the turn it was discarded (Green Goblin, Oscorp Industries; seat 394) |
 | Excess noncombat damage as a trigger (CR 120.10) | ✅ *2026-10-11* | `EventKind::DealtExcessNoncombatDamage` / `GameEvent::ExcessNoncombatDamage` (Fall of Cair Andros; seat 397) |
@@ -877,7 +877,7 @@ P/T hole, the feature-occupancy precondition, the next-round candidates).
 - ⏳ **Set / Scryfall import pipeline** (`scripts/verify_cards.py` exists — extend).
 - ⏳ **Card art / image pipeline**.
 - ✅ **Rules-engine conformance suite** mapped to CR sections — `scripts/
-  cr_coverage.py` generates `CR_COVERAGE.md` (section → title, subrules tested,
+  cr_coverage.py` generates `docs/CR_COVERAGE.md` (section → title, subrules tested,
   test count, plus the untested-section gap list) from the `cr_<section>_` test
   names. Regenerate it after adding conformance tests; do not hand-edit.
 - ✅ **Operator telemetry endpoint** — `CRAB_STATUS_BIND` HTTP `/healthz` +
@@ -889,7 +889,7 @@ P/T hole, the feature-occupancy precondition, the next-round candidates).
 
 0. **Next set to close.** **Mirage (MIR) is the live front** (`set_gaps.py mir`
    at 17, `sets::mir`–`mir5`); each of its last 17 is blocked on one primitive —
-   CARD_BACKLOG.md → "Mirage residue" names them card by card. Coldsnap (CSP) is open
+   docs/CARD_BACKLOG.md → "Mirage residue" names them card by card. Coldsnap (CSP) is open
    in parallel. At zero (`set_gaps.py` empty): BLB, DSK, OTJ, EOE, FIN, CNS,
    CN2, MKM, the Odyssey, Onslaught (ONS / LGN / SCG), Mirrodin (MRD / DST /
    5DN), Kamigawa, Scars (incl. MBS, NPH) and Tempest (TMP / STH / EXO) blocks,
@@ -945,4 +945,4 @@ rule; `git log -p -- FEATURE_ROADMAP.md` is the record. What closed, terse:
   ratchet `audit_strip_reads.py`). CR 115.7 retargets ask the item's controller.
 
 Open work lives in the tiers above; residual per-set approximations live in
-`CARD_BACKLOG.md`.
+`docs/CARD_BACKLOG.md`.

@@ -1,73 +1,128 @@
 # Crabomination
 
-A Magic: The Gathering game engine and client written in Rust.
+**A Magic: The Gathering rules engine, 3D client and self-play AI, written in Rust.**
 
-## Workspace
+![A two-player game in the Crabomination client](docs/media/duel.jpg)
 
-| Crate | Description |
+Crabomination is a from-scratch implementation of the Comprehensive Rules,
+with a hand-written catalog of over 32,000 cards, a Bevy client that plays
+duels and four-player Commander pods, and bots trained by self-play.
+
+- **Rules engine:** the stack, priority, state-based actions, the layer system,
+  replacement effects, combat and multiplayer Commander. It is pure Rust with no
+  rendering dependencies. 3,074 conformance tests are named after the 147
+  Comprehensive Rules sections they cover ([coverage](docs/CR_COVERAGE.md)).
+- **Card catalog:** 32,867 card definitions, each a Rust factory function,
+  checked against Scryfall's oracle data by audit scripts and about 30,000 tests.
+- **Formats:** Modern, a Modern-style Cube, Sealed (Secrets of Strixhaven and
+  Reality Fracture), Draft, and Commander for 2 to 4 players.
+- **Client:** a 3D table with targeting arrows, combat planning, stack and
+  decision modals, a game log, undo/take-back, puzzles, and a deck importer.
+  It runs natively or [in the browser](web/README.md) (WebAssembly, lobby play).
+- **Multiplayer:** a TCP/WebSocket lobby server for LAN games, which fills empty
+  seats with bots.
+- **AI:** determinized Monte Carlo tree search with a learned value net as its
+  leaf evaluator, trained on self-play. Separate nets learn to build sealed
+  decks. The [ML design and results paper](docs/paper/ml_design.pdf) explains
+  how it all works and what was measured.
+
+## Screenshots
+
+| | |
 | --- | --- |
-| [`crabomination`](crabomination) | Pure-Rust rules engine — no rendering dependencies. Stack, priority, state-based actions, the layer system, combat, and a large hand-written card catalog. |
-| [`crabomination_client`](crabomination_client) | Bevy-based 3D client: board, game-log panel, targeting/decision UI, animations. |
-| [`crabomination_server`](crabomination_server) | Networked TCP multiplayer server plus the singleplayer bot. |
+| ![Four-player Commander pod](docs/media/pod4.jpg) | ![Casting Lightning Bolt at a creature, with a targeting arrow](docs/media/target.jpg) |
+| A four-player Commander pod | Targeting: Lightning Bolt aimed at a Serra Angel |
+| ![Three spells on the stack](docs/media/stack.jpg) | ![Attackers and blocks in a pod](docs/media/podcombat.jpg) |
+| Responding to a three-deep stack | Combat across a pod: three seats attacked at once |
+| ![The scry decision modal](docs/media/scry.jpg) | ![Planning blocks](docs/media/blocks.jpg) |
+| Decisions (here a scry) open as modals over the board | Planning blocks against an incoming attack |
 
-## Building & testing
+Combat damage, deaths and mana, animated:
+
+![Damage numerals, death bursts and mana effects playing out on the board](docs/media/effects.gif)
+
+<img src="docs/media/menu.jpg" alt="The main menu" width="480" align="right">
+
+## Quick start
 
 ```sh
-cargo check                 # fast iteration on the engine
-cargo nextest run           # run the test suite
-cargo run -p crabomination_client
+cargo play                  # the client, with the engine optimized (alias in .cargo/config.toml)
+cargo run -p crabomination_server            # a LAN lobby server on :7777
+cargo nextest run --workspace --exclude crabomination_client   # the test suite
 ```
 
-## Playing your own deck against a bot
+`cargo play` is `cargo run --profile play -p crabomination_client`. A plain
+`cargo run` leaves the engine at opt-level 0, where the bot thinks about 47 times
+slower. The client needs a GPU; building it on Linux needs the system packages
+listed in [`docs/CLIENT_BACKLOG.md`](docs/CLIENT_BACKLOG.md).
 
-The client runs single-player matches in-process — no server needed.
-Decklists are Arena/MTGO text (`4 Lightning Bolt`, `4x Name`, bare names
-= 1 copy, `Deck` / `Sideboard` / `SB:` sections, `#` comments); unknown
-card names are reported rather than silently dropped.
+From the menu, pick a format and press **Play vs Bot**, **Draft**,
+**Spectate Bot vs Bot**, or **Host / Join LAN Game**.
 
-**From the menu:** pick a format (Modern, Cube, SoS, Sealed, Commander),
-type a path into the *Deck file* field, and press **Play Deck vs Bot**. Under
-Sealed the opponent is a fresh random sealed build each match (six SoS packs);
-under the other formats it is the stock Modern deck. Lists are validated
-against the selected format: Sealed/Cube/SoS as limited-legal 40-card decks,
-Commander as 100-card singleton.
+<br clear="right">
 
-**From the command line**, skipping the menu:
+## Playing your own deck
+
+Decklists are Arena/MTGO text: `4 Lightning Bolt`, `4x Name`, a bare name
+for one copy, `Deck` / `Sideboard` / `SB:` sections and `#` comments. Unknown
+card names are reported, not silently dropped. Load one with **From File**,
+**From Clipboard** or **Your Decks** in the menu, or skip the menu:
 
 ```sh
 CRAB_SEALED_DECK=/path/to/mydeck.txt cargo play -- --play sealed
+CRAB_SEALED_SET=fra CRAB_SEALED_DECK=mydeck.txt cargo play -- --play sealed   # Reality Fracture
 ```
 
-`cargo play` (an alias for `cargo run --profile play -p crabomination_client`)
-builds the engine optimized; plain `cargo run` leaves it at opt-level 0, where
-the bot thinks ~47x slower (`[profile.play]` in `Cargo.toml` has the numbers).
-For a Reality Fracture (FRA) deck add `CRAB_SEALED_SET=fra`, so the opponent
-is an FRA sealed build too.
+Lists are validated against the format: 40-card limited decks for
+Sealed/Cube/SoS, 100-card singleton for Commander. A missing or invalid list
+falls back to a generated build and prints the reason on stderr. Under Sealed
+the opponent gets a fresh sealed build each match.
 
-`decks/sealed.txt` is the default deck when `CRAB_SEALED_DECK` is unset.
-A missing, unparseable, or under-40-card list is not fatal — the seat
-falls back to a generated build, with the reason on stderr.
+**The opponent** searches 256 determinized Monte Carlo iterations over a 3-turn
+horizon and scores positions with the champion value net
+(`nets/champion.safetensors`, or `CRAB_NET`). Expect about half a second per
+decision, and a few seconds on a busy board. Without the net file it falls back
+to a material-count evaluation and says so.
 
-**The opponent** is the lobby's pilot: a determinized Monte Carlo search
-at 256 iterations over a 3-turn horizon, scoring rollouts with the
-champion value net (`nets/champion.safetensors`, or `CRAB_NET`) as the
-leaf (measurements in `ML_NOTES.md`, rounds 64 and 74). A checkout without
-the net file plays a material-count leaf and says so on stderr. Expect about
-half a second per searched decision, a few seconds on a busy board.
+## Workspace
 
-## Status & roadmap
+| Crate | What it is |
+| --- | --- |
+| [`crabomination`](crabomination) | The rules engine, bots, Monte Carlo search, the match server core, and the tools `bot_ladder` (paired bot-vs-bot evaluation), `bot_puzzles` (the blunder benchmark) and `fra_card_eval`. |
+| [`crabomination_base`](crabomination_base) | The slow-changing data model shared by the engine and the catalog. |
+| [`crabomination_catalog`](crabomination_catalog) | Every card, as a factory function, grouped by set. |
+| [`crabomination_client`](crabomination_client) | The Bevy 3D client (native and WebAssembly). |
+| [`crabomination_server`](crabomination_server) | The standalone TCP/WebSocket lobby server. |
+| [`crabomination_nn`](crabomination_nn) | Dependency-light inference and training-row plumbing for the nets. |
+| [`crabomination_ml`](crabomination_ml) | Candle-based training: value, policy and deck-building nets. |
+| [`crabomination_art`](crabomination_art) | Card art lookup and caching. |
+| [`crabomination_tests`](crabomination_tests) | The integration test suite, grouped into eight binaries. |
 
-Feature status and planning live in the tracking docs:
+## Documentation
 
-- [`FEATURE_ROADMAP.md`](FEATURE_ROADMAP.md) — prioritized engine/UX/infra capabilities.
-- [`CUBE_FEATURES.md`](CUBE_FEATURES.md), [`DECK_FEATURES.md`](DECK_FEATURES.md), [`STRIXHAVEN2.md`](STRIXHAVEN2.md) — per-card implementation status.
-- [`TODO.md`](TODO.md) — the working handoff: `NEXT`, plus the open engine /
-  bot / infra backlog.
-- [`PERF.md`](PERF.md) — simulator perf record: bench baseline, before/after
-  log, profile of record, candidate queue.
-- [`ML_NOTES.md`](ML_NOTES.md) — bot/net experiment history and documented
-  dead ends.
-- [`ML_PIPELINE.md`](ML_PIPELINE.md) — how self-play data, the encoder, the
-  nets, and the training loop fit together.
-- [`ENGINE_BACKLOG.md`](ENGINE_BACKLOG.md), [`CARD_BACKLOG.md`](CARD_BACKLOG.md),
-  [`SHIPPED.md`](SHIPPED.md) — archives split out of the trackers for size.
+- [**ML design and results**](docs/paper/ml_design.pdf) ([LaTeX source](docs/paper/ml_design.tex)):
+  the self-play pipeline, encoder, nets, search and evaluation method, and what
+  each round of experiments found.
+- [`docs/ML_PIPELINE.md`](docs/ML_PIPELINE.md): how self-play data, the
+  encoder, the nets and the training loop fit together.
+- [`ML_NOTES.md`](ML_NOTES.md): the full experiment log, including dead ends.
+- [`FEATURE_ROADMAP.md`](FEATURE_ROADMAP.md) and [`docs/SHIPPED.md`](docs/SHIPPED.md):
+  planned and finished capabilities.
+- [`TODO.md`](TODO.md), [`ENGINE_BACKLOG.md`](ENGINE_BACKLOG.md),
+  [`docs/CARD_BACKLOG.md`](docs/CARD_BACKLOG.md),
+  [`INCOMPLETE_CARDS.md`](INCOMPLETE_CARDS.md): open engine and card work.
+- [`docs/DECK_FEATURES.md`](docs/DECK_FEATURES.md),
+  [`docs/COMMANDER_BACKLOG.md`](docs/COMMANDER_BACKLOG.md): deck, cube and
+  Commander coverage.
+- [`PERF.md`](PERF.md): the simulator performance record (baseline,
+  before/after log, profiles).
+- [`CLAUDE.md`](CLAUDE.md): build, test and measurement conventions for
+  contributors.
+
+## Legal
+
+Crabomination is unofficial Fan Content permitted under the
+[Wizards of the Coast Fan Content Policy](https://company.wizards.com/en/legal/fancontentpolicy).
+It is not approved or endorsed by Wizards. Portions of the materials used are
+property of Wizards of the Coast. ©Wizards of the Coast LLC. Card images are
+fetched from Scryfall at runtime.

@@ -4,7 +4,7 @@
 //! Cards added here typically need only existing engine primitives
 //! (ETB triggers, simple targeted effects, search/learn). Cards that
 //! depend on Mentor/Mutate/Lesson-sideboard primitives ship as their
-//! body half only and are marked 🟡 in `STRIXHAVEN2.md`.
+//! body half only and are marked 🟡 in `docs/CARD_BACKLOG.md` (Strixhaven section).
 
 use crate::card::{
     ActivatedAbility, AdditionalCastCost, CardDefinition, CardType, CounterType, CreatureType,
@@ -453,7 +453,7 @@ pub fn enthusiastic_study() -> CardDefinition {
 //
 // Run Behind's "top or bottom of library, owner's choice" prompt is
 // the only remaining gap on the STA / STX reprints. Tracked in
-// TODO.md and STRIXHAVEN2.md notes.
+// TODO.md and docs/CARD_BACKLOG.md (Strixhaven section) notes.
 
 // ── Strixhaven Stadium activated ability (rivalry counter) ──────────────────
 //

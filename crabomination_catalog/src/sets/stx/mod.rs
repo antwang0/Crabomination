@@ -1,6 +1,6 @@
 //! Strixhaven: School of Mages (STX) — 2021.
 //!
-//! See `STRIXHAVEN2.md` at the repo root for the per-card status table and the
+//! See the Strixhaven section of `docs/CARD_BACKLOG.md` for the per-card status table and the
 //! engine features that gate full implementations. The cards here are
 //! grouped by college (Silverquill / Witherbloom / Lorehold / Prismari /
 //! Quandrix) and most use the engine's existing primitives (Magecraft via

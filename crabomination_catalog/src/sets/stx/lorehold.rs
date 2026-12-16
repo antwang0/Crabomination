@@ -5,7 +5,7 @@
 //! reference exile-from-graveyard or "card left your graveyard"). The
 //! engine doesn't yet support exile-as-cost on activated abilities or a
 //! `LeavesGraveyard` event, so the riders that lean on those primitives
-//! are stubbed and the body/keyword half ships only — see STRIXHAVEN2.md
+//! are stubbed and the body/keyword half ships only — see docs/CARD_BACKLOG.md (Strixhaven section)
 //! for the per-card status.
 
 use crate::card::{

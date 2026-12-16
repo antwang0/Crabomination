@@ -1,5 +1,5 @@
 //! The most-built **commanders** the catalog was missing —
-//! `COMMANDER_BACKLOG.md`'s section 1 rather than its staples list.
+//! `docs/COMMANDER_BACKLOG.md`'s section 1 rather than its staples list.
 //!
 //! The split from `sets::cmdr` is the one that file's header draws: `cmdr.rs`
 //! is for cards whose printed text is *about* the format (it reads the command
@@ -15,7 +15,7 @@
 //! ⚠⚠ **Check the catalog before writing one.** Ayara, First of Locthwain was
 //! drafted for this module and dropped: the concurrent session had already
 //! shipped it in `recent330` while this file was being written, and the
-//! generated `COMMANDER_BACKLOG.md` a batch is sized from is a snapshot, not
+//! generated `docs/COMMANDER_BACKLOG.md` a batch is sized from is a snapshot, not
 //! a lock. `grep -rn "pub fn <slug>" crabomination_catalog/src` costs one
 //! second; the ambiguous-glob error that catches it otherwise costs a build.
 //!

@@ -381,7 +381,7 @@ fn sos_color_pool(target: Color, college: College) -> Vec<CardFactory> {
     v
 }
 
-/// Mono-color ✅ SoS cards in `c`. Sourced from `STRIXHAVEN2.md`'s ✅ rows
+/// Mono-color ✅ SoS cards in `c`. Sourced from the former `STRIXHAVEN2.md`'s ✅ rows
 /// in the matching color section.
 fn mono_color_pool(c: Color) -> Vec<CardFactory> {
     match c {

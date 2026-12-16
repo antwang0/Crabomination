@@ -3,7 +3,7 @@
 //! library manipulation, X-cost tutors — so they compose against the
 //! engine without leaning on Magecraft / Lesson / cast-from-graveyard.
 //!
-//! See `STRIXHAVEN2.md` ("Strixhaven base set (STX)" section) for the
+//! See the Strixhaven section of `docs/CARD_BACKLOG.md` for the
 //! per-card status table.
 
 use crate::card::{
