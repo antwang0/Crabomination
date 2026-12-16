@@ -731,12 +731,55 @@ Claimed: `apply_enters_as_choice` / `apply_enters_mode_choice` asking the AutoDe
 Clay, Primal Plasma, Corrupted Shapeshifter; the Siege cycle), the census of any other entry-time `decider.decide`,
 and the bugs pod seeds 31800-31809 find.
 
-## CLAIMED 2026-12-16 (Commander run, `modern_decks` hundred-twenty-eighth, `01WRuXc5LD`) — release pod sweeps at the tip
+## LANDED 2026-12-16 (Commander run, `modern_decks` hundred-twenty-eighth, `01WRuXc5LD`) — the growth watch's false draws; Chancellor of the Annex; threshold counts
 
-Claimed: release `--pod-random` sweeps at the tip and the bugs they find; pod seeds 31790-31799. (Not the CR 613.7e
-restamp-into-funnels lead: the hundred-twenty-seventh chose one mechanism, `0720700`.)
+Claimed: release `--pod-random` sweeps at the tip and the bugs they find; pod seeds 31790-31799 (31790-31798 used,
+31799 released; the audit build ran too). Not the CR 613.7e restamp-into-funnels lead: the hundred-twenty-seventh chose one mechanism, `0720700`.
 
-### The Commander NEXT's lines 3 and 5 as hundred-twenty-seventh (`01WRuXc6Mb`) found them (moved verbatim, 2026-12-16)
+- ✅ **CR 104.4b — the growth-loop watch drew finite cascades** (`d815809`, after `199b48d`'s chain-wide trough
+  proved too weak). It drew a chain once 400 growing resolutions each came back, per 32-resolution window, to the
+  chain's first-window *peak*. A finite base under a widening fan-out does that: 15 Orvar, the All-Form copies'
+  triggers each minted a Nesting Dovehawk that every Dovehawk counted, so each refill peaked as high as the last while
+  the base drained (audit pod seed 3183910, 7 seats, FUZZ=1000: drawn with two seats alive); the hundred-twenty-seventh's
+  filed Scute Swarm landfall doubling (release 31783 5 seats game 59) is the same shape. Now each window's *trough* is
+  compared with the last window's: any 32 consecutive growing resolutions of a loop hold a whole cycle, so a loop's
+  troughs are equal, while a draining base or a one-event fan-out lowers it → the chain restarts. This replaces the
+  peak test (the 450-Scute cascade and deep fan-out tests are caught by the trough). Both games are now decided; the
+  genuine loops stay drawn (Kate Stewart + Soultether Golem at depth 1, 31791 5 seats game 74; Sporemound / Life and
+  Limb). State: 12-bit depths in `mandatory_loop_watch` (floor in `.2`'s high half, trough in its bits 4..16 above
+  `since` ≤ `MANDATORY_LOOP_MAX_PERIOD`; `GameState` is at its 1,680-byte cap). Only ever removes draws.
+  `growth_loop::tests::a_draining_base_under_a_widening_fan_out_does_not_draw` fails on both older rules.
+- ✅ **Chancellor of the Annex's reveal is the printed trigger** (`babd86a`, `f5da154`): "when each opponent casts
+  their first spell of the game, counter that spell unless that player pays {1}" — `DelayedTriggerKind::
+  EachOpponentsFirstSpell` registers one `DelayedKind::PlayersNextSpell` watcher per opponent at the reveal
+  (`cast_watch.rs`). It was a {1} cost tax: a seat holding exactly the printed cost couldn't cast at all, and an
+  uncounterable spell was taxed. `Effect::AddFirstSpellTax` / `Player::first_spell_tax_charges` had no other card and
+  are removed (wire, snapshot, view). CR 103.6's test keeps its Dross half; the "frozen `decks/creatures.rs`" note at
+  the hundred-something was wrong — the card is in no two-player pool.
+- 🔎 Sweeps at the session tip `0720700` (release unless noted): `--pod-random` 2..8 × 300 (31790), × 3,000 (31791),
+  × 3,000 CONCEDE=20 (31792) — 44,100 games, 0 panics, 15 undecided, every one read: 9 CR 104.4a all-dead draws, the
+  Kate Stewart loop, 5 legal board caps (Miirym + Astral Dragon + 10 Parallel Lives; Charismatic Conqueror vs a Doubling
+  Season Treasure engine; Hollowhenge Overlord behind Ghostly Prison; 85 Ojer Taq under Sakashima; Storm-Kiln Artist +
+  Thousand-Year Storm). Audit build, strict: 31793 3+5 FUZZ=300 (3,400: 2 draws), 31794 4+8 FUZZ=150 CONCEDE=20 (2,391,
+  clean), 31795 6+7 FUZZ=1000 (1,974: Divine Intervention's draw, the Dovehawk find), 31796 4 seats `--a dflt` decks
+  1-3200 (800: 1 board cap, Extravagant Replication under token doublers); 2-player ladder 31797 all pools × 200
+  `CRAB_LADDER_FUZZ=200` (3,400, clean). At the fix: 31798 2..8 × 1,000 (7,000: 0 panics; a CR 104.4a draw; a
+  stack-4,096 Dualcaster Mage copy board, the same on the old binary) — and one **1,954 s** 4-seat game, below.
+- ✅ **A board-count threshold counts only to the threshold** (`ValueAtLeast` / `ValueAtMost` over
+  `PermanentCountControlledByMatching`, `effects/eval.rs`). 31798 game 699: 696 Phoenix Fleet Airships each ask
+  "eight or more permanents named Phoenix Fleet Airship" in every layer gather, and Chandra's Ignition's ~700 damage
+  marks each re-gather — 1,954 s for one game, all in bot probes of that spell; now 63.7 s, the same game. Pure
+  reads, so behaviour-identical: `--bench`, pools and Ir flat (PERF). 🔎 Filed as a PERF candidate: the per-recipient
+  re-gather in the damage funnel (the 63.7 s left), and `Value::CountOf` thresholds (47 uses) that resolve a whole
+  selector.
+
+## The Commander NEXT's lines 3 and 5 as hundred-twenty-eighth (`01WRuXc5LD`) found them (moved verbatim, 2026-12-16)
+
+3. **Hundred-twenty-seventh (`01WRuXc6Mb`, beside the hundred-twenty-fifth's second half and the hundred-twenty-eighth): audit sweeps 31780-31782** — fixed **every pod and sim-duel copier entering as itself** (CR 707.2: `apply_enters_as_copy` asked the AutoDecider synchronously for a prompting seat; now `ask_entering` → the bot's `copy_pick`; cube 751,002 -> 751,390, pod golden 0xC0FFEE re-blessed) and **stripped permanents activating printed keyword abilities** (CR 113.10b: equip / reconfigure / fortify / crew / saddle via `printed_keyword_cost`); a CR 613.7e pre-sweep stamp landed beside the hundred-twenty-fifth's restamp sweep and was reverted to theirs. 24,152 audit + 14,000 release pod games, 0 panics after the fixes (ENGINE_BACKLOG). **State: 6,374 seats, no new seats.** Commander rules: every FEATURE_ROADMAP row ✅ bar CR 117.3c (🟡, duels wait for a net retrain: flip `priority_to_actor` then). 💡 Open leads: the growth-loop watch draws a finite cascade (Scute Swarm, ENGINE_BACKLOG); the CR 613.7e restamp into the attach funnels (every `attached_to =` site); `apply_enters_as_choice` (Corrupted Shapeshifter) still takes the AutoDecider's mode 0 for a prompting seat. Earlier: ENGINE_BACKLOG sixty-ninth..hundred-twenty-seventh.
+
+5. **Gates (hundred-twenty-seventh, `01WRuXc6Mb`):** full suite 30,993 / 1 / 15 strict before the pod-golden re-bless (the one failure was that table; it and 45 copy tests pass after); clippy — see the line below; `--bench` 194,086 identical, determinism + thread determinism ok; pools fixed / cube / sos / sealed 499,324 / **751,390** / 463,388 / 1,066,286; release pods 31783 × 300, 31784 × 1,000 FUZZ=100, 31785 × 700 CONCEDE=20 at 2..8 seats (14,000 games): 0 panics, 11 undecided (7 draws, 4 board caps) (PERF). **Next seed: claim past 31799** (31786-31789 released; the hundred-twenty-eighth holds 31790-31799). Cold builds on this box: suite 7m14s, release `bot_ladder` 18-36 min (36 beside an audit sweep), overflow audit 19m48s cold / 7m after an engine edit. ⚠ **The audit build is `RUSTFLAGS="-C debug-assertions=yes" CARGO_TARGET_DIR=target-audit cargo build --profile overflow`.** ⚠ **Sim seats prompt (`wants_ui`, `build_match_template`), duels too** — an off-stack ask that reads `self.decider` for a prompting seat gets the AutoDecider; use `ask_entering`. ⚠ `pod_sweep.py --classify` replays an undecided game under `CRAB_POD_TRACE=0` with no timeout — a runaway board takes 20+ min on the audit build; classify by hand on release with `CRAB_CAP_DIAG=1`. Standing ⚠ list unchanged — ENGINE_BACKLOG "The Commander NEXT's lines 3 and 5 as hundred-twenty-seventh found them".
+
+## The Commander NEXT's lines 3 and 5 as hundred-twenty-seventh (`01WRuXc6Mb`) found them (moved verbatim, 2026-12-16)
 
 3. **Hundred-twenty-fifth (`01WRuXc3sF`, concurrent with the hundred-twenty-fourth): audit sweeps 31750-31759** — fixed an equip cost's sacrificed token surviving the action (CR 704.5d), the bot crewing at printed power (`crew_power_of`), and (seeds 31770-31774) a resolution's attach / transform restamp landing after its SBA sweep (CR 613.7e: the pass gate re-sweeps; 🔎 the restamp itself still lands at dispatch); 19,188 audit pod + 5,800 audit ladder + 14,000 release pod games, 0 panics after the fixes (ENGINE_BACKLOG); gates: suite 30,990 / 0 / 15 strict at the restamp fix, clippy 0 (workspace 84 min cold; `-p crabomination --lib` again after the fix), release-fast typecheck clean, `--bench` identical, cube 751,316 -> 751,002 (crew fix; PERF). **State (2026-12-16, `modern_decks` hundred-twenty-sixth `01WRuXc58F`): 6,374 seats, no new seats.** Commander rules: every FEATURE_ROADMAP row ✅ bar one 🟡 — **CR 117.3c landed for Commander / Brawl**: the caster / activator (cast, activation, keyword / loyalty / ninjutsu activations) keeps priority (`give_priority_after_action`), and a special action (CR 116.2, `GameAction::is_special_action`) restarts the round of passes; gated by `GameState::priority_to_actor` (set in `apply_format`), so duels, `--bench`, the four pools and the nets are untouched. 💡 **At the next net retrain flip `priority_to_actor` for every format** (moves every pool and trace; re-pin them in that commit). The hundred-twenty-fifth (`01WRuXc3sF`) claimed the debug-assertions audit sweep — check its LANDED block before re-running it. Earlier: ENGINE_BACKLOG sixty-ninth..hundred-twenty-sixth.
 
@@ -776,7 +819,7 @@ Claimed: release `--pod-random` and audit `pod_sweep.py` blocks at the current t
   Darksteel finds); 31781 4+6+8 x2 FUZZ=100 (6,908: the Evil Twin loop; 1 board cap — 896 Mondrak copies, Endless Evil
   + Mirror Box); at the fixes 31782 3+5+7 x2 FUZZ=100 CONCEDE=20 (8,622: 0 panics; 2 CR 104.4a draws, 2 board caps —
   998 Ojer Taq copies via Springheart Nantuko; Mondrak + Lazav). Every undecided game read: no rules bug.
-- 🔎 Filed: **the growth-loop watch draws a finite cascade** (`growth_loop.rs`, `GROWTH_LOOP_DRAW_RESOLUTIONS`). Release
+- ✅ ~~Filed~~ fixed by the hundred-twenty-eighth (`d815809`, per-window trough): **the growth-loop watch draws a finite cascade** (`growth_loop.rs`, `GROWTH_LOOP_DRAW_RESOLUTIONS`). Release
   pod 31783 5 seats game 59 (`--pod-decks 1825,4141,3169,5611,505 --first 59`): earthbent lands die in first-strike
   combat and return, each landfall triggers every Scute Swarm, so the copies double per landfall — finite, but each
   resolution grows the board and the watch calls a CR 104.4b draw with two seats alive (56 / 12 life, 429 Scutes).

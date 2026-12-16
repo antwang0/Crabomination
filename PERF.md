@@ -3232,6 +3232,36 @@ audit            pod_sweep.py 31780-31782 (24,152 games): ENGINE_BACKLOG hundred
 build            release bot_ladder 18m17s warm-deps; overflow audit 7m23s after an engine edit
 ```
 
+### 2026-12-16 (Commander run, `modern_decks` hundred-twenty-eighth `01WRuXc5LD`) — guardrail; growth-watch trough, Chancellor, threshold counts
+
+`release`, 4-core box. A = session base `0720700`; B = + Chancellor of the Annex's trigger + the per-window
+trough (`d815809`), merged over the hundred-twenty-seventh (`1ff70d9`); C = + threshold counts stop at the threshold:
+
+```
+--bench          A, B, C 194,086 decisions, 27.74 turns, 606.5 dec/game, 0 stalls — identical; determinism ok;
+                 B thread_determinism ok (3 vs 1)
+pools            --decks fixed|cube|sos|sealed --games 200 --seed 30710: A 499,324 / 751,002 / 463,388 / 1,066,286;
+                 B = C 499,324 / 751,390 / 463,388 / 1,066,286 (cube: the hundred-twenty-seventh's copier fix, merged)
+Ir               callgrind --a gang --b gang --games 6 --threads 1 --seed 1: fixed A 1,100,789,680 -> B 1,100,756,011
+                 -> C 1,100,755,212 (flat); cube A 4,417,734,127 -> B 4,509,370,001 (workload: the merged copier
+                 fix moves cube's games, fixed is the control) -> C 4,509,362,860
+pod game         31798 4 seats game 699 (696 Phoenix Fleet Airships, Chandra's Ignition): B 1,953.6 s -> C 63.7 s,
+                 same game (4,436 actions, same winner). Each Airship's "eight or more named …" counted the whole
+                 board in every layer gather, and every damage mark re-gathers (`battlefield.writes()`)
+pods             --pod-random 2..8 at A: 31790 x 300, 31791 x 3,000, 31792 x 3,000 CONCEDE=20 — 44,100 games, 0
+                 panics, 15 undecided (9 CR 104.4a draws, the Kate Stewart + Soultether Golem loop, 5 board caps).
+                 At B: 31798 x 1,000 — 7,000 games, 0 panics, 2 undecided (a CR 104.4a draw; a stack-4,096 Dualcaster
+                 Mage copy board, same at A). Turns/game (31791) 18.95 / 28.92 / 38.97 / 49.45 / 59.82 / 70.34 / 80.41
+audit            overflow + debug-assertions, strict: 31793-31796 — 8,565 pod games (one `--a dflt` block); ladder
+                 31797 all pools x 200 CRAB_LADDER_FUZZ=200 — 3,400 games, clean
+build            release bot_ladder 19m54s cold, 17m39s-21m12s warm; overflow audit 33m40s cold (beside two sweeps);
+                 clippy --workspace --exclude crabomination_client --all-targets 131m44s cold (beside a pod sweep)
+```
+
+Candidate (filed): the damage funnel re-gathers once per recipient (every mark bumps `battlefield.writes()`), so a
+"deals damage to each creature" spell is one gather per creature — C's 63.7 s game is still mostly that. A
+`Value::CountOf` threshold (47 catalog uses) still resolves its whole selector.
+
 ### 2026-12-16 (Commander run, `modern_decks` hundred-twenty-fifth `01WRuXc3sF`) — guardrail; equip-cost sweep, crew reads computed power
 
 `release`, 4-core box, base = `bfb0cdb6` (session base; the hundred-twenty-fourth's crew-on-cost / ninjutsu / Cyclone
@@ -23239,6 +23269,19 @@ is a `--bench` reading and none of it belongs in the Baseline.
   62,906,974 -> 63,040,789 (+0.2 %), D1 19,765,134 -> 19,715,948, LL flat, cond mispredicts 19,423,868 -> 19,379,547,
   indirect 1,569,919 -> 1,625,606 (+3.5 %): the simulated deltas are well under 1 % of cycles, so the simulator doesn't
   see it either. No `perf` on this box; needs real counters.
+
+### 2026-12-16 (`modern_decks` hundred-twenty-eighth) — a "damage to each" spell re-gathers once per recipient, 64 s (Commander only)
+
+`bot_ladder --commander --seats 4 --pod-decks 1389,1789,2472,1804 --first 699 --games 1 --seed 31798 --threads 1`:
+**63.7 s** (`release`, after the threshold-count fix took it from 1,953.6 s). gdb samples all sat in a bot probe's
+`settle_to_quiescence` → Chandra's Ignition → `deal_damage_to_from_inner` → `computed_is_creature_slow` → a full
+gather: every damage mark bumps `battlefield.writes()`, the `gather_key` moves, and the next computed read (Blood of
+the Martyr's redirect check reads creature-ness before its cheap player flag; the source's keywords; planeswalker
+routing) re-gathers — ~700 gathers for 696 Airships. Levers: test the player flag first at `movement.rs`'s martyr
+check; read every recipient's computed view once before marking; or leave damage
+marks out of what the gather witnesses (damage-reading statics would then need their own witness). Also: a
+`Value::CountOf` threshold (47 catalog uses) resolves its whole selector — cap it like
+`PermanentCountControlledByMatching` if a sweep shows one slow.
 
 ### 2026-12-14 (`modern_decks` hundred-fifth) — `ability_strip_possible` is 8 % of a Commander pod's Ir (Commander only)
 
