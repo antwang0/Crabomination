@@ -490,6 +490,7 @@ fn kaito_ninjutsus_in_as_a_planeswalker() {
     g.step = TurnStep::DeclareBlockers;
     g.perform_action(GameAction::Ninjutsu { ninja: kaito, returning: sneaker })
         .expect("ninjutsu");
+    drain_stack(&mut g);
     assert!(g.battlefield_find(kaito).unwrap().tapped, "entered tapped");
     assert!(g.attacking.iter().any(|a| a.attacker == kaito), "and attacking");
     assert!(g.players[0].hand.iter().any(|c| c.id == sneaker), "the attacker bounced");

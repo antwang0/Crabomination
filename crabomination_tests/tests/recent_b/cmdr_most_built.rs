@@ -734,6 +734,7 @@ fn satoru_grants_ninjutsu_and_digs_on_activation() {
     let hand = g.players[0].hand.len();
     g.perform_action(GameAction::Ninjutsu { ninja: dragon, returning: sneaker }).expect("granted ninjutsu");
     drain_stack(&mut g);
+    drain_stack(&mut g);
     assert!(g.attacking.iter().any(|a| a.attacker == dragon));
     assert_eq!(g.players[0].hand.len(), hand - 1 + 1 + 1, "the dragon left, the Memnite came back, one card dug");
 }

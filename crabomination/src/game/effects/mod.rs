@@ -34962,6 +34962,16 @@ impl GameState {
                 self.resolve_become_saddled(riders, ctx, events);
                 Ok(())
             }
+            Effect::NinjutsuEnter { seat, object, battle, command } => {
+                use crate::game::types::AttackTarget;
+                let defender = match *object {
+                    None => AttackTarget::Player(*seat),
+                    Some(id) if *battle => AttackTarget::Battle(id),
+                    Some(id) => AttackTarget::Planeswalker(id),
+                };
+                self.resolve_ninjutsu_enter(defender, *command, ctx, events);
+                Ok(())
+            }
 
             Effect::LicidAttach { host, .. } => {
                 let Some(src) = ctx.source else { return Ok(()) };

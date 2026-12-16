@@ -1663,6 +1663,7 @@ mod recent99 {
         g.players[0].mana_pool.add(crabomination::mana::Color::Blue, 1);
         g.perform_action(GameAction::Ninjutsu { ninja, returning: bear })
             .expect("{U} is enough");
+        drain_stack(&mut g);
         assert!(g.battlefield_find(ninja).is_some());
     }
 

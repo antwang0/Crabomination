@@ -3639,6 +3639,7 @@ fn magma_opus_discard_mode_makes_a_treasure() {
         "discard-Treasure mode is offered while affordable");
     g.perform_action(GameAction::ActivateDiscardAbility { card_id: id })
         .expect("discard Magma Opus for a Treasure");
+    drain_stack(&mut g);
     assert!(g.players[0].graveyard.iter().any(|c| c.id == id), "Magma Opus discarded");
     assert!(g.battlefield.iter().any(|c| c.controller == 0
         && c.definition.name == "Treasure"), "Treasure token minted");

@@ -27096,6 +27096,8 @@ fn pick_ninjutsu(state: &GameState, seat: usize) -> Option<GameAction> {
         .chain(state.players[seat].command.iter().filter(|c| {
             c.definition.keywords.iter().any(|k| matches!(k, Keyword::CommanderNinjutsu(_)))
         }))
+        // CR 602.2a — its ninjutsu is already on the stack.
+        .filter(|c| !state.keyword_ability_pending(c.id))
         .collect();
     if carriers.is_empty() {
         return None;

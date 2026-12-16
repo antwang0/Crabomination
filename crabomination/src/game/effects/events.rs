@@ -1570,12 +1570,19 @@ pub(crate) fn event_actor(state: &GameState, event: &GameEvent) -> Option<usize>
     }
     // CR 602.1 — an ability whose cost exiled its own card from a graveyard
     // (embalm, eternalize, scavenge, encore) was activated by that card's
-    // owner, the only player who could (Vizier of the Anointed).
+    // owner, the only player who could (Vizier of the Anointed); one whose
+    // card waits in a hand or command zone (ninjutsu, CR 702.49) by that seat.
     if let GameEvent::AbilityActivated { source, .. } = event
         && state.battlefield_find(*source).is_none()
-        && let Some(c) = state.exile.iter().find(|c| c.id == *source)
     {
-        return Some(c.owner);
+        if let Some(c) = state.exile.iter().find(|c| c.id == *source) {
+            return Some(c.owner);
+        }
+        if let Some(p) = state.players.iter().position(|pl| {
+            pl.hand.iter().any(|c| c.id == *source) || pl.command.iter().any(|c| c.id == *source)
+        }) {
+            return Some(p);
+        }
     }
     // Damage to a permanent was *caused* by its source's controller — the
     // trigger player of "that source's controller" (Elesh Norn). Scope

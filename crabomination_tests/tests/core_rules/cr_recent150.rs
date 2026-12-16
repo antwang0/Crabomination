@@ -1,7 +1,7 @@
-//! The hundred-twenty-third Commander run: CR 602.2 — equip, fortify,
-//! reconfigure and cycling are activated abilities that use the stack; they
-//! attach / draw as they resolve, and an illegal target by then does nothing
-//! (CR 608.2b).
+//! The hundred-twenty-third / -fourth Commander runs: CR 602.2 — equip,
+//! fortify, reconfigure, crew, saddle, cycling and ninjutsu are activated
+//! abilities that use the stack; they attach / animate / draw / deploy as
+//! they resolve, and an illegal target by then does nothing (CR 608.2b).
 
 use crabomination::card::{CardId, CounterType};
 use crabomination::catalog;
@@ -391,4 +391,49 @@ fn stubborn_burrowfiend_triggers_on_becoming_saddled() {
     assert_eq!(g.players[0].graveyard.len(), 3, "milled two");
     let c = g.computed_permanent(fiend).unwrap();
     assert_eq!((c.power, c.toughness), (5, 5), "+X/+X, X = 3 creature cards");
+}
+
+/// CR 702.49a / 702.49c / 602.2a — ninjutsu is an activated ability: the
+/// unblocked attacker returns to hand as the cost, and the ninja enters
+/// tapped and attacking the same defender (here the second opponent of a
+/// three-seat pod) only as the ability resolves. Stifled, the attacker stays
+/// in hand and the ninja never leaves it.
+#[test]
+fn cr_702_49a_ninjutsu_uses_the_stack() {
+    use crabomination::game::types::{Attack, AttackTarget};
+    for countered in [false, true] {
+        let mut g = multi_player_game(3);
+        let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+        g.clear_sickness(bear);
+        let kappa = g.add_card_to_hand(0, catalog::kappa_tech_wrecker());
+        let stifle = g.add_card_to_hand(2, catalog::stifle());
+        g.attacking = vec![Attack { attacker: bear, target: AttackTarget::Player(2) }];
+        g.step = TurnStep::DeclareBlockers;
+        g.active_player_idx = 0;
+        g.priority.player_with_priority = 0;
+        g.players[0].mana_pool.add(crabomination::mana::Color::Green, 1);
+        g.players[0].mana_pool.add_colorless(1);
+        g.perform_action(GameAction::Ninjutsu { ninja: kappa, returning: bear }).expect("ninjutsu");
+        assert!(g.players[0].hand.iter().any(|c| c.id == bear), "the attacker returned as the cost");
+        assert!(g.players[0].hand.iter().any(|c| c.id == kappa), "the ninja waits in hand");
+        assert_eq!(activated_on_stack(&g, kappa), 1);
+        if countered {
+            g.perform_action(GameAction::PassPriority).expect("pass");
+            g.perform_action(GameAction::PassPriority).expect("pass");
+            g.players[2].mana_pool.add(crabomination::mana::Color::Blue, 1);
+            let ability = g.top_ability_of(kappa).expect("the ninjutsu ability");
+            g.perform_action(GameAction::CastSpell {
+                card_id: stifle,
+                target: Some(Target::Permanent(ability)),
+                additional_targets: vec![],
+                mode: None,
+                x_value: None,
+            })
+            .expect("Stifle");
+        }
+        drain_stack(&mut g);
+        assert_eq!(g.players[0].hand.iter().any(|c| c.id == kappa), countered);
+        assert_eq!(g.attack_for(kappa).map(|a| a.target), (!countered).then_some(AttackTarget::Player(2)));
+        assert_eq!(g.battlefield_find(kappa).map(|c| c.tapped), (!countered).then_some(true));
+    }
 }

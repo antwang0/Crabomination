@@ -3621,6 +3621,7 @@ fn cr_702_49d_commander_ninjutsu_comes_off_the_command_zone() {
 
     g.perform_action(GameAction::Ninjutsu { ninja: yuriko, returning: bear })
         .expect("commander ninjutsu off the command zone");
+    drain_stack(&mut g);
     assert!(g.players[0].command.iter().all(|c| c.id != yuriko), "she left the command zone");
     let on_board = g.battlefield.iter().find(|c| c.id == yuriko).expect("Yuriko is in play");
     assert!(on_board.tapped, "CR 702.49d — she enters tapped");

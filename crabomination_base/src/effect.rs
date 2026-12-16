@@ -9162,6 +9162,11 @@ pub enum Effect {
     /// CR 702.171a — a saddle ability resolving: its Mount becomes saddled
     /// until end of turn by `riders`. Pushed, never printed.
     BecomeSaddled { riders: Vec<crate::card::CardId> },
+    /// CR 702.49a / 702.49c — a ninjutsu ability resolving: its source card
+    /// enters from its controller's hand (`command`: command zone, CR 702.49d)
+    /// tapped and attacking the returned creature's defender — player `seat`,
+    /// or the planeswalker / battle `object`. Pushed, never printed.
+    NinjutsuEnter { seat: usize, object: Option<crate::card::CardId>, battle: bool, command: bool },
     /// Licid: becomes an Aura with enchant creature attached to `host`; pay
     /// `end_cost` to end it. The creature definition is stashed and the live one
     /// is an Aura with one `LicidDetach` ability; the riders sit on the printed

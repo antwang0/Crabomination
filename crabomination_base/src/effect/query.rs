@@ -966,6 +966,7 @@ impl Effect {
             | Effect::LicidDetach
             | Effect::BecomeCrewed { .. }
             | Effect::BecomeSaddled { .. }
+            | Effect::NinjutsuEnter { .. }
             | Effect::SearchEachBasicLandType { .. }
             | Effect::SearchAnyNumber { .. }
             | Effect::CounterOnMatchingOfEachColor { .. }

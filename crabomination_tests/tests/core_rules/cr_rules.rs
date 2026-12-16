@@ -7725,6 +7725,7 @@ fn cr_602_2b_ninjutsu_cost_auto_taps_lands() {
     assert_eq!(g.players[0].mana_pool.total(), 0);
     g.perform_action(GameAction::Ninjutsu { ninja: kappa, returning: bear })
         .expect("the {1}{G} ninjutsu cost taps the lands itself");
+    drain_stack(&mut g);
     assert!(g.battlefield.iter().any(|c| c.id == kappa), "the ninja is in play");
     assert!(
         [forest, island].iter().any(|&l| g.battlefield_find(l).is_some_and(|c| c.tapped)),

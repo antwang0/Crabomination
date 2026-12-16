@@ -916,6 +916,7 @@ fn fallen_shinobi_ninjutsu_swaps_in_for_an_unblocked_attacker() {
 
     g.perform_action(GameAction::Ninjutsu { ninja: shinobi, returning: bear })
         .expect("Ninjutsu activates on an unblocked attacker");
+    drain_stack(&mut g);
 
     assert!(g.players[0].hand.iter().any(|c| c.id == bear),
         "the unblocked attacker returns to hand");

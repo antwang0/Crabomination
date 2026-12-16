@@ -112,4 +112,34 @@ impl GameState {
     pub(crate) fn keyword_ability_pending(&self, source: CardId) -> bool {
         self.stack.iter().any(|it| matches!(it, super::StackItem::Trigger { source: s, activated: true, .. } if *s == source))
     }
+
+    /// `Effect::NinjutsuEnter` — CR 702.49c: the ninja enters tapped and
+    /// attacking `defender` (bypassing the declare-attackers gates), if it is
+    /// still in the zone it was revealed from (CR 400.7). A command-zone ninja
+    /// (CR 702.49d) is taken by hand: `move_card_to` doesn't scan that zone.
+    pub(crate) fn resolve_ninjutsu_enter(
+        &mut self,
+        defender: super::types::AttackTarget,
+        command: bool,
+        ctx: &EffectContext,
+        events: &mut Vec<GameEvent>,
+    ) {
+        use crate::effect::{PlayerRef, ZoneDest};
+        let (Some(ninja), p) = (ctx.source, ctx.controller) else { return };
+        let Some(pl) = self.players.get(p) else { return };
+        let dest = ZoneDest::Battlefield { controller: PlayerRef::Seat(p), tapped: true };
+        if command {
+            let Some(pos) = pl.command.iter().position(|c| c.id == ninja) else { return };
+            let card = self.players[p].command.remove(pos);
+            self.offboard_keyword_grants = true;
+            self.place_card_in_dest(card, p, &dest, events);
+        } else {
+            if !pl.hand.iter().any(|c| c.id == ninja) {
+                return;
+            }
+            let ninja_ctx = EffectContext::for_trigger(ninja, p, None, 0);
+            self.move_card_to(ninja, &dest, &ninja_ctx, events);
+        }
+        self.put_into_combat_attacking(ninja, defender);
+    }
 }

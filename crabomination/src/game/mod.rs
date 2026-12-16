@@ -22460,7 +22460,9 @@ impl GameState {
     }
 
     /// Activate a card's `discard_activated` ability from the hand: pay the
-    /// cost, discard the card, then resolve its (targetless) effect.
+    /// cost, put its (targetless) effect on the stack (CR 602.2a), then
+    /// discard the card as the rest of the cost — its discard triggers go
+    /// above the ability (CR 603.3).
     fn activate_discard_ability(
         &mut self,
         card_id: crate::card::CardId,
@@ -22479,9 +22481,8 @@ impl GameState {
             .ok_or(GameError::CardNotInHand(card_id))?;
         let cost = self.with_nonmana_activation_tax(seat, card_id, &cost);
         let mut events = self.pay_action_mana(seat, &cost)?;
+        self.push_keyword_ability(seat, card_id, effect, None, (false, 0), &mut events);
         self.discard_card_not_effect(seat, card_id, &mut events);
-        self.note_keyword_activation(seat, card_id, false, 0, true, &mut events);
-        self.continue_ability_resolution_x_into(card_id, seat, &effect, None, 0, false, &mut events)?;
         Ok(events)
     }
 
@@ -24716,9 +24717,9 @@ impl GameState {
     }
 
     /// CR 702.49 — Ninjutsu. During the declare-blockers step, the active
-    /// player returns an unblocked attacker (`returning`) to hand and puts
-    /// `ninja` from hand onto the battlefield tapped and attacking the same
-    /// defender, paying the ninjutsu cost.
+    /// player pays the ninjutsu cost and returns an unblocked attacker
+    /// (`returning`) to hand as its cost; `ninja` enters from hand tapped and
+    /// attacking the same defender as the ability resolves (CR 602.2a).
     ///
     /// CR 702.49d — commander ninjutsu reads the command zone as well, and
     /// pays no commander tax: CR 903.8 taxes casting, and this is not a cast.
@@ -24805,6 +24806,27 @@ impl GameState {
         let ninjutsu_treasure = receipt.pool_before.treasure_amount() > self.players[p].mana_pool.treasure_amount();
 
         let mut events = receipt.auto_events;
+        // Return the unblocked attacker to its owner's hand — a cost (this
+        // prunes it from `attacking` via `remove_from_combat`).
+        let owner = self.find_card_owner(returning).unwrap_or(p);
+        let ctx = crate::game::effects::EffectContext::for_trigger(returning, p, None, 0);
+        self.move_card_to(
+            returning,
+            &crate::effect::ZoneDest::Hand(crate::effect::PlayerRef::Seat(owner)),
+            &ctx,
+            &mut events,
+        );
+        // CR 602.2a / 702.49c — the ninja enters attacking the returned
+        // creature's defender as the ability resolves (`NinjutsuEnter`).
+        use crate::game::types::AttackTarget;
+        let (seat, object, battle) = match atk.target {
+            AttackTarget::Player(d) => (d, None, false),
+            AttackTarget::Planeswalker(id) => (0, Some(id), false),
+            AttackTarget::Battle(id) => (0, Some(id), true),
+        };
+        let command = self.players[p].command.iter().any(|c| c.id == ninja);
+        let ability = crate::effect::Effect::NinjutsuEnter { seat, object, battle, command };
+        self.push_stack(TriggerPush::new(ninja, p, ability).activated(true).build());
         // CR 702.49a — ninjutsu is an activated ability.
         events.push(GameEvent::AbilityActivated {
             source: ninja,
@@ -24820,40 +24842,9 @@ impl GameState {
             embalm: false,
             treasure: ninjutsu_treasure,
             boast: false,
-            stackless: true,
+            stackless: false,
         });
-        // Return the unblocked attacker to its owner's hand (this prunes it
-        // from `attacking` via `remove_from_combat` inside `move_card_to`).
-        let owner = self.find_card_owner(returning).unwrap_or(p);
-        let ctx = crate::game::effects::EffectContext::for_trigger(returning, p, None, 0);
-        self.move_card_to(
-            returning,
-            &crate::effect::ZoneDest::Hand(crate::effect::PlayerRef::Seat(owner)),
-            &ctx,
-            &mut events,
-        );
-        // Put the ninja onto the battlefield tapped (ETB fires here).
-        let dest = crate::effect::ZoneDest::Battlefield {
-            controller: crate::effect::PlayerRef::Seat(p),
-            tapped: true,
-        };
-        // CR 702.49d — a commander-ninjutsu ninja comes out of the command
-        // zone, which `move_card_to` deliberately does not scan: a card there
-        // is a new object (CR 400.7), so an effect that named it on the
-        // battlefield — a linked exile's return, a delayed bounce — must not
-        // reach in and pull it back out. This caller *means* to, so it takes
-        // the card itself and hands it to the same placer the hand arm uses.
-        if let Some(pos) = self.players[p].command.iter().position(|c| c.id == ninja) {
-            let card = self.players[p].command.remove(pos);
-            self.offboard_keyword_grants = true;
-            self.place_card_in_dest(card, p, &dest, &mut events);
-        } else {
-            let ninja_ctx = crate::game::effects::EffectContext::for_trigger(ninja, p, None, 0);
-            self.move_card_to(ninja, &dest, &ninja_ctx, &mut events);
-        }
-        // It enters attacking the same defender the returned creature was
-        // attacking — bypassing the declare-attackers timing/sickness gates.
-        self.put_into_combat_attacking(ninja, atk.target);
+        self.give_priority_to_active();
         Ok(events)
     }
 
