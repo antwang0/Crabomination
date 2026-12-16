@@ -16378,7 +16378,7 @@ impl GameState {
                     controller: ctx.controller,
                     source: cid,
                     kind: DelayedKind::YourNextUpkeep,
-                    effect: Effect::Seq(vec![
+                    effect: linked_return::exiled_card_only(Effect::Seq(vec![
                         Effect::Move {
                             what: Selector::Target(0),
                             to: ZoneDest::Battlefield {
@@ -16391,7 +16391,7 @@ impl GameState {
                             keyword: crate::card::Keyword::Haste,
                             duration: Duration::EndOfTurn,
                         },
-                    ]),
+                    ])),
                     target: Some(Target::Permanent(cid)),
                     bound_token: None,
                     bound_subject: None,
@@ -32143,14 +32143,22 @@ impl GameState {
                     self.move_card_to(cid, &dest, ctx, events);
                     if self.battlefield.find_by_id(cid).is_some() {
                         self.grant_keyword_eot(cid, Keyword::Haste);
+                        // CR 400.7 — one that died meanwhile is a new object.
+                        let effect = self.only_while_captured_object(
+                            cid,
+                            Effect::Move {
+                                what: Selector::MatchingAmong {
+                                    inner: Box::new(Selector::Target(0)),
+                                    filter: crate::card::SelectionRequirement::OnBattlefield,
+                                },
+                                to: ZoneDest::Hand(crate::effect::PlayerRef::OwnerOfMoved),
+                            },
+                        );
                         self.delayed_triggers.push(crate::game::types::DelayedTrigger {
                             controller: p,
                             source: ctx.source.unwrap_or(CardId(0)),
                             kind: crate::game::types::DelayedKind::NextEndStep,
-                            effect: Effect::Move {
-                                what: Selector::Target(0),
-                                to: ZoneDest::Hand(crate::effect::PlayerRef::OwnerOfMoved),
-                            },
+                            effect,
                             target: Some(Target::Permanent(cid)),
                             bound_token: None,
                             bound_subject: None,

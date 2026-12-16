@@ -5675,12 +5675,20 @@ fn random_encounter_deploys_then_bounces() {
         .filter(|c| c.definition.name == "Grizzly Bears").map(|c| c.id).collect();
     assert_eq!(bears.len(), 4, "all four milled creatures deployed");
     assert!(g.computed_permanent(bears[0]).unwrap().keywords().contains(&Keyword::Haste));
+    // CR 400.7 — one that dies first is a new object in the graveyard and stays
+    // there (bug fix: the end-step return moved it to hand).
+    let ctx = crabomination::game::effects::EffectContext::for_spell(1, None, 0, 0);
+    let kill = crabomination::effect::Effect::Destroy {
+        what: crabomination::effect::Selector::ExactObjects(vec![bears[0]]),
+    };
+    g.resolve_effect(&kill, &ctx).unwrap();
     advance_to(&mut g, TurnStep::End);
     drain_stack(&mut g);
     assert!(g.battlefield.iter().all(|c| c.definition.name != "Grizzly Bears"),
         "bounced at the end step");
     assert_eq!(g.players[0].hand.iter()
-        .filter(|c| c.definition.name == "Grizzly Bears").count(), 4, "back in hand");
+        .filter(|c| c.definition.name == "Grizzly Bears").count(), 3, "back in hand");
+    assert!(g.players[0].graveyard.iter().any(|c| c.id == bears[0]), "the dead one stays");
 }
 
 /// Quina rides every token mint under your control with an extra 1/1 Frog,

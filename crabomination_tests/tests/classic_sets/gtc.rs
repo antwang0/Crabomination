@@ -2178,6 +2178,27 @@ fn gtc15_obzedat_drains_and_blinks() {
     assert!(g.computed_permanent(back.id).unwrap().keywords().contains(&Keyword::Haste), "returns with haste");
 }
 
+/// CR 400.7 / 903.9a — Obzedat returns only from exile: once it has left
+/// (a commander moved to the command zone, here a graveyard) it is a new
+/// object and stays (bug fix: the upkeep return pulled it from anywhere).
+#[test]
+fn gtc15_obzedat_that_left_exile_stays_gone() {
+    use crabomination::decision::{DecisionAnswer, ScriptedDecider};
+    use crabomination::effect::{Effect, Selector, ZoneDest};
+    let mut g = two_player_game();
+    let obz = g.add_card_to_battlefield(0, catalog::obzedat_ghost_council());
+    g.active_player_idx = 0;
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true)]));
+    g.fire_step_triggers(TurnStep::End);
+    drain_stack(&mut g);
+    let ctx = crabomination::game::effects::EffectContext::for_spell(1, None, 0, 0);
+    let away = Effect::Move { what: Selector::ExactObjects(vec![obz]), to: ZoneDest::Graveyard };
+    g.resolve_effect(&away, &ctx).unwrap();
+    g.fire_step_triggers(TurnStep::Upkeep);
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(obz).is_none());
+}
+
 /// Ooze Flux removes +1/+1 counters to mint an Ooze sized to the number removed.
 #[test]
 fn gtc15_ooze_flux_makes_sized_ooze() {
