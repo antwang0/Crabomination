@@ -781,7 +781,7 @@ Claimed: release `--pod-random` and audit `pod_sweep.py` blocks at the current t
   Darksteel finds); 31781 4+6+8 x2 FUZZ=100 (6,908: the Evil Twin loop; 1 board cap — 896 Mondrak copies, Endless Evil
   + Mirror Box); at the fixes 31782 3+5+7 x2 FUZZ=100 CONCEDE=20 (8,622: 0 panics; 2 CR 104.4a draws, 2 board caps —
   998 Ojer Taq copies via Springheart Nantuko; Mondrak + Lazav). Every undecided game read: no rules bug.
-- 🔎 Filed: **the growth-loop watch draws a finite cascade** (`growth_loop.rs`, `GROWTH_LOOP_DRAW_RESOLUTIONS`). Release
+- ✅ *(taken by `199b48d` / `d815809`, the hundred-twenty-eighth: a window-trough test)* Filed: **the growth-loop watch draws a finite cascade** (`growth_loop.rs`, `GROWTH_LOOP_DRAW_RESOLUTIONS`). Release
   pod 31783 5 seats game 59 (`--pod-decks 1825,4141,3169,5611,505 --first 59`): earthbent lands die in first-strike
   combat and return, each landfall triggers every Scute Swarm, so the copies double per landfall — finite, but each
   resolution grows the board and the watch calls a CR 104.4b draw with two seats alive (56 / 12 life, 429 Scutes).
