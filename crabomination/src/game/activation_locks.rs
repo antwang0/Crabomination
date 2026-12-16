@@ -228,19 +228,18 @@ impl GameState {
     }
 
     /// CR 602.1 — a keyword activation (equip, reconfigure, crew, saddle,
-    /// cycling, landcycling, reinforce, a discard ability) is an activation:
+    /// cycling, landcycling, reinforce, ninjutsu, a discard ability) is an
+    /// activation:
     /// "whenever a player activates an ability" hears it (Harsh Mentor). The
-    /// actor is the event's source's controller (or owner, off the
-    /// battlefield). `stackless` when the engine resolves it at once rather
-    /// than on the stack. An artifact source spends `p`'s first artifact
-    /// ability of the turn (Tezzeret).
+    /// actor is the event's source's controller (or the seat holding the
+    /// card, off the battlefield). An artifact source spends `p`'s first
+    /// artifact ability of the turn (Tezzeret).
     pub(crate) fn note_keyword_activation(
         &mut self,
         p: usize,
         source: CardId,
         sacrificed: bool,
         paid: u32,
-        stackless: bool,
         events: &mut Vec<super::GameEvent>,
     ) {
         if self.players.get(p).is_some_and(|pl| !pl.artifact_ability_activated_this_turn)
@@ -262,7 +261,6 @@ impl GameState {
             embalm: false,
             treasure: false,
             boast: false,
-            stackless,
         });
     }
 

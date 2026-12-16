@@ -2736,7 +2736,7 @@ pub fn kurkesh_onakke_ancient() -> CardDefinition {
     CardDefinition {
         supertypes: vec![Supertype::Legendary],
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::AbilityActivated, EventScope::YourControl).on_the_stack()
+            event: EventSpec::new(EventKind::AbilityActivated, EventScope::YourControl)
                 .with_filter(Predicate::EntityMatches {
                     what: Selector::TriggerSource,
                     filter: R::Artifact,

@@ -152,7 +152,7 @@ pub fn glava_five_advents_mage() -> CardDefinition {
                 Predicate::CastSpellHasX,
                 Predicate::CastSpellMatches(R::PermanentCard),
             ]))),
-            five(EventSpec::new(EventKind::AbilityActivated, EventScope::YourControl).on_the_stack().with_filter(Predicate::ActivationCostHasX)),
+            five(EventSpec::new(EventKind::AbilityActivated, EventScope::YourControl).with_filter(Predicate::ActivationCostHasX)),
         ],
         ..Default::default()
     }

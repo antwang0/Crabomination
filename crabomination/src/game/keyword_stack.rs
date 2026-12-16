@@ -23,7 +23,7 @@ impl GameState {
         self.push_stack(
             TriggerPush::new(source, p, effect).target(target.map(Target::Permanent)).activated(true).build(),
         );
-        self.note_keyword_activation(p, source, sacrificed, life_paid, false, events);
+        self.note_keyword_activation(p, source, sacrificed, life_paid, events);
         if let Some(t) = target {
             self.dispatch_triggers_for_events(&[GameEvent::BecameTarget { target: t, caster: p, by: Some(source) }]);
             events.push(GameEvent::ChoseTargets { chooser: p, object: source });

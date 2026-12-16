@@ -511,7 +511,7 @@ pub fn rowan_kenrith() -> CardDefinition {
                     who: PlayerRef::Target(0),
                     name: "Rowan Kenrith".into(),
                     triggered: vec![TriggeredAbility {
-                        event: EventSpec::new(EventKind::AbilityActivated, EventScope::YourControl).on_the_stack(),
+                        event: EventSpec::new(EventKind::AbilityActivated, EventScope::YourControl),
                         effect: Effect::CopyActivatedAbilityMayChooseTargets,
                     }],
                     statics: vec![],

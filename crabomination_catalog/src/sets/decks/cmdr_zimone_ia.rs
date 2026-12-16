@@ -531,7 +531,7 @@ pub fn unbound_flourishing() -> CardDefinition {
                 Effect::CopySpellMayChooseTargets { what: Selector::TriggerSource, count: Value::ONE },
             ),
             TriggeredAbility {
-                event: EventSpec::new(EventKind::AbilityActivated, EventScope::YourControl).on_the_stack()
+                event: EventSpec::new(EventKind::AbilityActivated, EventScope::YourControl)
                     .with_filter(Predicate::ActivationCostHasX),
                 effect: Effect::CopyActivatedAbilityMayChooseTargets,
             },

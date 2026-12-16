@@ -367,7 +367,7 @@ pub fn illusionists_bracers() -> CardDefinition {
         keywords: vec![Keyword::Equip(cost(&[generic(3)]))],
         equipped_bonus: Some(EquipBonus {
             triggered_abilities: vec![TriggeredAbility {
-                event: EventSpec::new(EventKind::AbilityActivated, EventScope::SelfSource).on_the_stack(),
+                event: EventSpec::new(EventKind::AbilityActivated, EventScope::SelfSource),
                 effect: Effect::CopyActivatedAbilityMayChooseTargets,
             }],
             ..Default::default()

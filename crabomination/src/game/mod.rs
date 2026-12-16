@@ -24804,7 +24804,6 @@ impl GameState {
             embalm: false,
             treasure: ninjutsu_treasure,
             boast: false,
-            stackless: false,
         });
         self.give_priority_to_active();
         Ok(events)
@@ -29452,7 +29451,6 @@ impl GameState {
                 embalm: false,
                 treasure: false,
                 boast: false,
-                stackless: false,
             },
             GameEvent::LoyaltyChanged {
                 card_id,
