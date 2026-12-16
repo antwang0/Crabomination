@@ -3210,6 +3210,24 @@ pods             release A --pod-random x 2..8: 31457 x 300, 31458 x 2,000, 3145
                  legal-growth board caps). Turns/game (31458) 18.88 / 29.18 / 39.13 / 49.23 / 59.75 / 69.66 / 80.47
 ```
 
+### 2026-12-16 (Commander run, `modern_decks` hundred-twenty-third `01WRuXc3ta`) — guardrail; keyword activations on the stack
+
+`release`, 4-core box, A = `374d56c41` (session base) vs B = equip on the stack vs C = + cycling / landcycling /
+reinforce vs D = + crew / saddle (`0785443e5`):
+
+```
+--bench          A = D 194,086 decisions, determinism ok; alternating A/D/A/D 140,432 / 167,555 / 186,665 / 160,775
+                 dec/s (noise)
+pools            --decks fixed|cube|sos|sealed --games 200 --seed 30710: A 499,324 / 748,564 / 463,388 / 1,066,286;
+                 B = C 499,324 / 750,416 / 463,388 / 1,066,286 — cube 467.9 -> 469.0 dec/game by B (a rules fix: an
+                 equip costs a round of priority passes); rest identical
+Ir               callgrind --games 6 --threads 1 --seed 1 (release, mimalloc in both): A -> D fixed 1,100,433,922 ->
+                 1,100,170,336 (-0.024 %), cube 4,414,542,062 -> 4,415,045,385 (+0.011 %)
+pods             --pod-random: 31730 x 300 (4 seats) and 31731 x 1,000 (2..8) at B, 31732 x 1,000 (2..8, CONCEDE=20)
+                 at C, 31733 x 600 (2..8) at D — 18,500 games, 0 panics, 9 undecided (0.049 %: 7 CR 104.4a draws,
+                 2 exponential boards — 1,005 Myrel Soldiers, 937 Hare Apparent Rabbits). Turns/game (31733) 18.49 /
+                 38.33 / 59.44 / 80.75 at 2 / 4 / 6 / 8 seats
+build            release bot_ladder 19m24s cold, 16m-18m warm
 ### 2026-12-16 (Commander run, `modern_decks` hundred-twenty-second `01WRuXc6kS`) — guardrail; activation cost class, keyword `AbilityActivated`
 
 `release`, 4-core box, base = `492476d8a` (session base) vs B = `24a19ef13` (taxes / Zirda / CR 109.2 / CR 601.2f) vs C =

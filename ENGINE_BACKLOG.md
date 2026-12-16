@@ -770,10 +770,47 @@ Spellskite; the CR 113.10b strip vs non-layer static readers (new); pod seeds 31
 
 3. **State (2026-12-15, `modern_decks` hundred-twentieth `01WRuXc5FB`): 6,374 seats, no new seats** (no Commander set after Star Trek Commander; Nauctis Feb 2027). Commander rules: every FEATURE_ROADMAP row ✅. This run: **CR 115.7a — Silver Wyvern** retargets a spell *or ability*, only to a creature (`ChangeSpell{,Creature}Target` gained a stack-ability arm; Quicksilver Dragon creature-only); **bot: `auto_target_for_ability` read source-relative filters with no source** — "targets only this creature" never found a target (Torchling), "another target creature" (`OtherThanSource`, 1,694 uses) could name the source; it now re-asks with the source when the sourceless pick fails the slot filter; **Clarion Conqueror locks mana abilities** (`{Artifact,Creature}ActivatedAbilitiesLockedInclMana`, on the `MANA_STATIC` lane). 🔎 **Description census** (static `description` qualifiers vs oracle) found 8 real bugs, every one cube-frozen: Collector Ouphe / Cursed Totem / Null Rod / Stony Silence / Phyrexian Revoker (no mana exception), Kinsbaile Cavalier, Terror of Kruin Pass, Goblin King (INCOMPLETE_CARDS frozen pile). 💡 Left: the frozen pile (land at the retrain); Volrath's Shapeshifter / Vesuva / Clone under a strip (murky); Runestone Caverns' play window. Earlier: ENGINE_BACKLOG sixty-ninth..hundred-twentieth.
 
-## CLAIMED 2026-12-15 (Commander run, `modern_decks` hundred-twenty-third, `01WRuXc3ta`) — equip / fortify / reconfigure on the stack
+## LANDED 2026-12-15 (Commander run, `modern_decks` hundred-twenty-third, `01WRuXc3ta`) — keyword activations use the stack (CR 602.2a)
 
-Claimed: the hundred-twenty-second's 💡 "equip / crew / cycling resolve at once" (CR 602.2) — equip, fortify and
-reconfigure first; crew / saddle / cycling if time allows. Pod seeds 31730-31739.
+Claimed: the hundred-twenty-second's 💡 "equip / crew / cycling resolve at once" and pod seeds 31730-31739. Used
+31730-31733; 31734-31739 released.
+
+- ✅ **Equip / fortify / reconfigure** (`game/keyword_stack.rs`): paid, the ability is pushed (`push_keyword_ability`:
+  a non-stackless `AbilityActivated`, `BecameTarget`, `ChoseTargets`) and attaches as `Effect::KeywordAttach`
+  resolves; its filter ("creature / land you control", or the printed "Equip [quality]" one) is re-checked (CR
+  608.2b), so a target that died or was stolen in response, or a departed Equipment, does nothing. One host check
+  (`keyword_attach_barred`) at activation and resolution. Reconfigure's unattach is `Effect::Unattach`, which now
+  announces `AttachmentMoved`. Fixed by it: Rings of Brighthearth copies an equip; valiant (Heartfire Hero) and
+  Professor Hojo ("becomes the target of an activated ability") hear one — both were silent.
+- ✅ **Cycling / landcycling / reinforce**: the ability goes on the stack before the discard cost, so "when you cycle"
+  and discard triggers resolve above it (Krosan Tusker now searches before the draw). Landcycling pushes
+  `Effect::Search` to hand: the pre-cost pick (`ResumeContext::ActionSearchPick`, `pending_landcycle_pick`) and the
+  bot's `landcycle_accepted` are gone; x46's "landcycler's own pips" bot fix is structural (`CRAB_AUDIT46_OFF` bit 8
+  is dead). Unpredictable Cyclone's replacement is read at activation.
+- ✅ **Crew / saddle**: the crew / riders tap as the cost (`crewed_by` / `saddled_by` there, CR 702.122c); the Vehicle
+  becomes a creature (`Effect::BecomeCrewed`) / the Mount saddled (`BecomeSaddled`) on resolution, which emits
+  `VehicleCrewed` / `MountSaddled` — "becomes crewed" (CR 702.122e) is exact. ⚠ "Whenever this crews / saddles"
+  (CR 702.122b: on the cost) hears the same resolution event, so a countered crew loses it; `EventKind` is full.
+- ✅ Bot: `pick_equip` resolves its probe's stack before scoring a move; `pick_equip` / `pick_crew` /
+  `pick_crew_vehicle` / `pick_saddle` skip a source whose ability is pending (`keyword_ability_pending`).
+- ✅ `drain_stack` (test helper) passes one seat at a time: in pairs it left priority mid-round in a 3-seat pod.
+- Tests: `core_rules::cr_recent150` (15), each failing on the old inline resolution; `cr_recent149`'s Rings test now
+  asserts the copy. Corrected tests whose premise was the old order: Mabel (the Hero's valiant counter), Hojo
+  (draws), Krosan Tusker, landcycling's UI pick, Skullclamp's CR 117.5 sweep (a drain the script added decked it).
+- Re-blessed: pod outcome table (43 3608 -> 3627, 4242 2900 -> 2909 actions), pod digest 0x9030001 (1709 -> 1716):
+  priority passes per equip; winners, turns, plays unmoved. Two-player golden traces unmoved.
+- Pools (`--games 200 --seed 30710`): fixed / sos / sealed 499,324 / 463,388 / 1,066,286 identical through the
+  three commits; **cube 748,564 -> 750,416** at the equip commit (Equipment in the cube), unmoved by cycling.
+- Gates: suite 30,982 / 0 / 15 strict; `--bench` byte-identical; Ir fixed −0.024 % / cube +0.011 %; pods 31730-31733
+  (18,500 games at 2..8 seats, one block CONCEDE=20): 0 panics, 9 undecided (7 CR 104.4a draws, 2 exponential boards).
+- 🔎 Left, filed: **ninjutsu** still resolves at once (the ninja's defender would ride in an `Effect`, and the base
+  crate can't name `AttackTarget`); crewer triggers on the cost (above).
+
+## The Commander NEXT's lines 3 and 5 as `modern_decks` hundred-twenty-third found them (moved verbatim, 2026-12-15)
+
+3. **State (2026-12-15, `modern_decks` hundred-twenty-second `01WRuXc6kS`): 6,374 seats, no new seats.** Commander rules: every FEATURE_ROADMAP row ✅. This run closed the activation-cost class (`game/activation_locks.rs` is the funnel): **CR 602.2b** — crew / saddle / loyalty / life-, sacrifice- and {0}-cycling pay the tax; Skyseer's Chariot and Kopala reach every activation; **Zirda / Forensic Gadgeteer / Power Artifact / Training Grounds** cut equip, cycling, ninjutsu, reconfigure… (`activation_cost_cuts`); **CR 601.2f** — `activate_ability` adds increases before the floored cuts; **CR 109.2** — artifact / creature locks read permanents only (Cursed Totem's ruling); **CR 602.1** — keyword actions emit `AbilityActivated` (`stackless`), stack-reading listeners carry `EventSpec::on_the_stack()` (audited both ways). 💡 Left: equip / crew / cycling resolve at once, not on the stack (CR 602.2) — no responses, no copies; a stack move would shift every pool. The hundred-twenty-first's lines 3 / 5: ENGINE_BACKLOG "moved verbatim". Earlier: ENGINE_BACKLOG sixty-ninth..hundred-twenty-second.
+
+5. **Gates (hundred-twenty-second, `01WRuXc6kS`):** full suite 30,967 / 0 / 15 strict at `5a860bc8d` (554 s run; precon long pole excluded); `--bench` 194,086 identical, determinism + thread determinism ok; pools fixed / cube / sos / sealed 499,324 / 748,564 / 463,388 / 1,066,286 **identical** at `24a19ef13` and `96eeda451` (taxes, cuts, the stackless `AbilityActivated` — none of it moves a pool); release pods 31720 × 300, 31721 × 1,000 (CONCEDE), 31722 × 1,000 at 2..8 seats (16,100 games): 0 panics, 9 undecided, all CR 104.4a draws (PERF). **Next seed: claim past 31729** (31723-31729 released). Cold builds on this box: release `bot_ladder` 21m41s, suite build ~10 min. ⚠ **The audit build is `RUSTFLAGS="-C debug-assertions=yes" CARGO_TARGET_DIR=target-audit cargo build --profile overflow`** (not run this session). ⚠ `pgrep -f "cargo nextest"` misses the running suite — the process is `cargo-nextest nextest run`. ⚠ **A suite started right after an edit rebuilds first** — finish every `.rs` edit before launching it. Standing ⚠ list unchanged — ENGINE_BACKLOG "The Commander NEXT's lines 3 and 5 as hundred-thirteenth found them"; ⚠ **a new ability stored as a `CardDefinition` field asks `lost_all_abilities(id)`, never `statics_live` / `live_statics`**; ⚠ **a new trigger on `EventKind::AbilityActivated` that reads the activation off the stack needs `.on_the_stack()`** (`structural_audit` fails otherwise).
 
 ## LANDED 2026-12-15 (Commander run, `modern_decks` hundred-twenty-second, `01WRuXc6kS`) — activation cost modifiers and the activation event on every keyword action
 
