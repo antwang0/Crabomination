@@ -725,10 +725,22 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 
 5. **Gates (ninety-ninth):** full suite **30,811 / 0 / 15** strict at `0c521c340`+Get Lost (precon long pole excluded); clippy `-p crabomination_base -p crabomination_catalog -p crabomination -p crabomination_tests --all-targets` **0**; `--bench` 606.5 dec/game byte-identical, `determinism ok`; pools fixed / sos / sealed decision-identical, cube 747,812 (+80, intended: Get Lost / Sip of Hemlock); release pods 31457-31460: 26,600 games, 0 panics, 0 action caps, undecided 0.10 % (21 draws, 5 legal-growth board caps) (PERF ninety-ninth row). **Next seed 31477** (31461-31466 released; the hundred-first claimed 31467-31476). ⚠ **The audit build is `RUSTFLAGS="-C debug-assertions=yes" cargo build --profile overflow`** — the bare `overflow` profile has overflow checks only. ⚠ Compare rates only within one box. ⚠ A pod bug that a cloned state's sweep fixes but the live one didn't is a *gate* or a *silent action*, not a cache — instrument `perform_action_inner`'s gate first. ⚠ `aura_enchant_filter` is `None` for Auras that attach through a trigger (Animate Dead family) — ask `attach_hosts_for` / `enchants_a_graveyard_card`. ⚠ A new resolution-time ask through `ask_seat_cards_logged` must `clear_answer_log()` after its last ask. ⚠ A new hop-into-hand cast must call `unhop_suspended` after its inner cast. ⚠ A new delayed body naming a permanent: wrap it in `only_while_same_object`. ⚠ `growth_loop.rs`'s state lives in 16-bit halves of `mandatory_loop_watch` — no room for a second depth. ⚠ A new counter write on a battlefield permanent goes through `scaled_counter_count_on` / `place_counters` or asks `counters_locked_on` (the gate is in the suite).
 
-## CLAIMED 2026-12-16 (Commander run, `modern_decks` hundred-twenty-sixth, `01WRuXc9ZG`) — CR 117.3c in Commander
+## LANDED 2026-12-16 (Commander run, `modern_decks` hundred-twenty-sixth, `01WRuXc58F`) — CR 117.3c in Commander
 
-Claimed: the hundred-twenty-fourth's filed CR 117.3c (the caster / activator receives priority), gated to Commander /
-Brawl games (`GameState::priority_to_actor`) so the duel pools and their nets don't move; pod seeds 31760-31769.
+Claimed: the hundred-twenty-fourth's filed CR 117.3c, gated to Commander / Brawl; pod seeds 31760-31769 (used
+31760-31762; 31763-31769 released).
+
+- ✅ **CR 117.3c — the caster / activator receives priority** (`e8d61b9`): `GameState::give_priority_after_action(p)`
+  at `finalize_cast`, ability activation, `push_keyword_ability` (equip .. ninjutsu), `ninjutsu` and loyalty
+  activations; **special actions** (CR 116.2 — `GameAction::is_special_action`: land plays, turning face up,
+  suspend, foretell, plot, unlocking a door, companion to hand, conspiracy reveal, planar die) reset the round of
+  passes in `perform_action_inner`, so the active player is asked again before the step ends (the passes before a
+  non-active seat's morph used to count). Both behind `priority_to_actor`, set by `apply_format` for Commander /
+  Brawl and carried across a restart. Tests: `cr_recent150::cr_117_3c_*` (a non-active seat's Bolt + cycling in a
+  3-seat Commander game; Zombie Cutthroat's morph).
+- Duels unchanged: `--bench` 194,086 byte-identical, determinism ok; the four pinned pod digests didn't move
+  (every seat passing gives the same pass count in either order). 💡 **Flip `priority_to_actor` for every format at
+  the next net retrain** (one line in `GameState::new` / `apply_format`) and re-pin the traces then.
 
 ## CLAIMED 2026-12-16 (Commander run, `modern_decks` hundred-twenty-fifth, `01WRuXc3sF`) — the audit-build pod sweep
 
@@ -769,7 +781,8 @@ hundred-twenty-third had landed it first, `4f12f4b` — it dropped its own and p
   `--workspace --exclude crabomination_client --all-targets` 0 at `bfb0cdb`.
 - 💡 Left, filed: **CR 117.3c** — after a spell or ability, priority goes to the active player
   (`give_priority_to_active`, actions.rs), not the player who cast / activated it; a non-active activator can't hold
-  priority. Every pool and trace would move, so it waits for a retrain.
+  priority. Every pool and trace would move, so it waits for a retrain. (Landed for Commander / Brawl by the
+  hundred-twenty-sixth, `priority_to_actor`; duels still wait.)
 
 ## LANDED 2026-12-13 (Commander run, `modern_decks` hundred-third, `01WRuXc66eMZ`) — a stripped permanent's funnel-read statics; retarget legality
 
