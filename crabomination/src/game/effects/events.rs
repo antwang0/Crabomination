@@ -918,6 +918,19 @@ fn event_matches_spec_rest(
         return false;
     }
 
+    // CR 702.122e — outside `SelfSource` (a crew member's own "crews a
+    // Vehicle"), a crew / saddle trigger is the Vehicle's "becomes crewed":
+    // it hears the resolution, not the payment.
+    if matches!(spec.kind, EventKind::CrewsOrSaddles { .. })
+        && spec.scope != EventScope::SelfSource
+        && matches!(
+            event,
+            GameEvent::VehicleCrewed { resolved: false, .. } | GameEvent::MountSaddled { resolved: false, .. }
+        )
+    {
+        return false;
+    }
+
     // CR 702.122/702.171 — a "during your main phase" crew/saddle trigger:
     // the controller must be the active player in a main phase.
     if matches!(spec.kind, EventKind::CrewsOrSaddles { main_phase_only: true })
@@ -1144,13 +1157,19 @@ fn event_matches_spec_rest(
             event,
             GameEvent::PermanentLeftBattlefield { card_id, .. } if *card_id == source.id
         ) || matches!(
-            // CR 702.122/702.171 — "Whenever this creature crews a Vehicle or
-            // saddles a Mount." The source must be among the crew / riders.
+            // CR 702.122b / 702.171c — "Whenever this creature crews a
+            // Vehicle or saddles a Mount": it was tapped to pay the cost.
             event,
-            GameEvent::VehicleCrewed { crew, .. } if crew.contains(&source.id)
+            GameEvent::VehicleCrewed { crew, resolved: false, .. } if crew.contains(&source.id)
         ) || matches!(
             event,
-            GameEvent::MountSaddled { riders, .. } if riders.contains(&source.id)
+            GameEvent::MountSaddled { riders, resolved: false, .. } if riders.contains(&source.id)
+        ) || matches!(
+            // CR 702.122e — "whenever this Vehicle becomes crewed / this
+            // becomes saddled": its ability resolved (Stubborn Burrowfiend).
+            event,
+            GameEvent::VehicleCrewed { vehicle: id, resolved: true, .. }
+                | GameEvent::MountSaddled { mount: id, resolved: true, .. } if *id == source.id
         ) || matches!(
             // CR 800.4 — "when you gain control of this permanent" (Risky
             // Move). The kind arm above already pinned the new controller.
@@ -2253,7 +2272,8 @@ mod tests {
             },
             E::PermanentTapped { card_id: c, actor: None, as_attacker: false },
             E::PermanentUntapped { card_id: c },
-            E::MountSaddled { mount: c, riders: vec![mine] },
+            E::MountSaddled { mount: c, riders: vec![mine], resolved: false },
+            E::MountSaddled { mount: c, riders: vec![mine], resolved: true },
             E::PermanentPhasedOut { card_id: c },
             E::PermanentPhasedIn { card_id: c },
             E::CumulativeUpkeepUnpaid { card_id: c, player: 0 },
@@ -2295,7 +2315,8 @@ mod tests {
             E::AttachmentMoved { attachment: c, attached_to: Some(mine) },
             E::AttachmentMoved { attachment: c, attached_to: None },
             E::AuraAttached { aura: c, attached_to: mine },
-            E::VehicleCrewed { vehicle: c, crew: vec![mine] },
+            E::VehicleCrewed { vehicle: c, crew: vec![mine], resolved: false },
+            E::VehicleCrewed { vehicle: c, crew: vec![mine], resolved: true },
             E::RoomFullyUnlocked { room: c, controller: 0 },
             E::CommanderPutIntoCommandZone { card_id: c, owner: 0 },
             E::CaseSolved { case: c, controller: 0 },

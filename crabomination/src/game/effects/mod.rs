@@ -17219,7 +17219,7 @@ impl GameState {
                         && let Some(c) = self.battlefield_find_mut(cid)
                         && !c.saddled {
                             c.saddled = true;
-                            events.push(GameEvent::MountSaddled { mount: cid, riders: vec![] });
+                            events.push(GameEvent::MountSaddled { mount: cid, riders: vec![], resolved: true });
                         }
                 }
                 Ok(())

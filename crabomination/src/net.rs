@@ -3112,6 +3112,8 @@ pub fn wire_events(events: &[GameEvent]) -> Vec<GameEventWire> {
         .iter()
         .filter(|e| {
             !matches!(e, GameEvent::DeathStepEnded | GameEvent::LifeLostToOwnEffect { .. } | GameEvent::DidAtRandom { .. } | GameEvent::FacedDilemma { .. })
+                // The crew / saddle payment: the client hears the resolution.
+                && !matches!(e, GameEvent::VehicleCrewed { resolved: false, .. } | GameEvent::MountSaddled { resolved: false, .. })
         })
         .map(Into::into)
         .collect()

@@ -3053,9 +3053,10 @@ pub enum GameEvent {
         as_attacker: bool,
     },
     PermanentUntapped { card_id: CardId },
-    /// CR 702.171 — a Mount was saddled; `riders` lists the tapped creatures.
-    /// Powers `EventKind::CrewsOrSaddles` (the riders' triggers).
-    MountSaddled { mount: CardId, riders: Vec<CardId> },
+    /// CR 702.171 — saddle: `riders` were tapped to pay it (CR 702.171c, the
+    /// riders' "saddles a Mount" triggers), or with `resolved` the ability
+    /// resolved and `mount` became saddled ("becomes saddled" triggers).
+    MountSaddled { mount: CardId, riders: Vec<CardId>, resolved: bool },
     /// CR 702.26 — a permanent phased out (moved to `GameState.phased_out`).
     PermanentPhasedOut { card_id: CardId },
     /// CR 702.26 — a permanent phased in (returned from `phased_out` during its
@@ -3143,10 +3144,10 @@ pub enum GameEvent {
     /// a reattach). Drives "whenever an Aura you control becomes attached …"
     /// triggers (Siona, Captain of the Pyleas).
     AuraAttached { aura: CardId, attached_to: CardId },
-    /// CR 702.122 — a Vehicle was crewed and became an artifact creature
-    /// until end of turn. `crew` lists the tapped crew members (their
-    /// `EventKind::CrewsOrSaddles` triggers fire).
-    VehicleCrewed { vehicle: CardId, crew: Vec<CardId> },
+    /// CR 702.122 — crew: `crew` were tapped to pay it (CR 702.122b, the crew
+    /// members' "crews a Vehicle" triggers), or with `resolved` the ability
+    /// resolved and `vehicle` "becomes crewed" (CR 702.122e).
+    VehicleCrewed { vehicle: CardId, crew: Vec<CardId>, resolved: bool },
     /// DSK Eerie — `room`'s second door was just unlocked (both doors now
     /// open). `controller` is the unlocking player. Drives "whenever you fully
     /// unlock a Room" triggers.

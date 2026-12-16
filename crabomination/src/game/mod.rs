@@ -24633,6 +24633,8 @@ impl GameState {
                 }
             }
         }
+        // CR 702.122b — the crew members' "crews a Vehicle" triggers.
+        events.push(GameEvent::VehicleCrewed { vehicle, crew: crew_creatures.to_vec(), resolved: false });
         // CR 602.2a — the Vehicle becomes a creature as the ability resolves.
         let ability = Effect::BecomeCrewed { crew: crew_creatures.to_vec() };
         self.push_keyword_ability(p, vehicle, ability, None, (false, 0), &mut events);
@@ -24705,6 +24707,8 @@ impl GameState {
                 }
             }
         }
+        // CR 702.171c — the riders' "saddles a Mount" triggers.
+        events.push(GameEvent::MountSaddled { mount, riders: creatures.to_vec(), resolved: false });
         // CR 602.2a — the Mount becomes saddled as the ability resolves.
         let ability = Effect::BecomeSaddled { riders: creatures.to_vec() };
         self.push_keyword_ability(p, mount, ability, None, (false, 0), &mut events);

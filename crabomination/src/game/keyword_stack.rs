@@ -80,8 +80,8 @@ impl GameState {
     }
 
     /// `Effect::BecomeCrewed` — CR 702.122a / 702.122e: the Vehicle becomes an
-    /// artifact creature until end of turn and becomes crewed. Its crewers'
-    /// "whenever this crews" triggers hear the same event.
+    /// artifact creature until end of turn and becomes crewed (its crewers'
+    /// "whenever this crews" heard the payment, CR 702.122b).
     pub(crate) fn resolve_become_crewed(&mut self, crew: &[CardId], ctx: &EffectContext, events: &mut Vec<GameEvent>) {
         use super::layers::{AffectedPermanents, ContinuousEffect, EffectDuration, Layer, Modification};
         let Some(vehicle) = ctx.source.filter(|&v| self.battlefield.find_by_id(v).is_some()) else { return };
@@ -95,7 +95,7 @@ impl GameState {
             duration: EffectDuration::UntilEndOfTurn,
             modification: Modification::AddCardType(crate::card::CardType::Creature),
         });
-        events.push(GameEvent::VehicleCrewed { vehicle, crew: crew.to_vec() });
+        events.push(GameEvent::VehicleCrewed { vehicle, crew: crew.to_vec(), resolved: true });
     }
 
     /// `Effect::BecomeSaddled` — CR 702.171a: the Mount becomes saddled until
@@ -104,7 +104,7 @@ impl GameState {
         let Some(mount) = ctx.source else { return };
         let Some(m) = self.battlefield.find_by_id_mut(mount) else { return };
         m.saddled = true;
-        events.push(GameEvent::MountSaddled { mount, riders: riders.to_vec() });
+        events.push(GameEvent::MountSaddled { mount, riders: riders.to_vec(), resolved: true });
     }
 
     /// An activated ability of `source` is waiting on the stack — a bot's

@@ -332,3 +332,63 @@ fn cr_702_171a_saddle_uses_the_stack() {
     drain_stack(&mut g);
     assert!(g.battlefield_find(grizzly).unwrap().saddled);
 }
+
+/// CR 702.122b / 702.122c / 702.122e — Stifle counters a crew ability: the
+/// crew still "crewed" it (Speedway Fanatic's "whenever it crews a Vehicle"
+/// hears the payment, so the Vehicle has haste; `crewed_by` holds both), but the
+/// Vehicle never "becomes crewed" (Mobilizer Mech's trigger hears only the
+/// resolution). Uncountered, the Mech animates the other Vehicle.
+#[test]
+fn cr_702_122b_crews_at_payment_becomes_crewed_at_resolution() {
+    use crabomination::card::{CardType, Keyword, KeywordSlice};
+    for countered in [false, true] {
+        let mut g = two_player_game();
+        let mech = g.add_card_to_battlefield(0, catalog::mobilizer_mech()); // Crew 3
+        let chariot = g.add_card_to_battlefield(0, catalog::thundering_chariot());
+        let fanatic = g.add_card_to_battlefield(0, catalog::speedway_fanatic()); // 2/1
+        let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+        let stifle = g.add_card_to_hand(1, catalog::stifle());
+        main_phase(&mut g, 0);
+        g.perform_action(GameAction::Crew { vehicle: mech, crew_creatures: vec![fanatic, bear] }).expect("crew");
+        if countered {
+            g.perform_action(GameAction::PassPriority).expect("pass");
+            g.players[1].mana_pool.add(crabomination::mana::Color::Blue, 1);
+            let ability = g.top_ability_of(mech).expect("the crew ability");
+            g.perform_action(GameAction::CastSpell {
+                card_id: stifle,
+                target: Some(Target::Permanent(ability)),
+                additional_targets: vec![],
+                mode: None,
+                x_value: None,
+            })
+            .expect("Stifle");
+        }
+        drain_stack(&mut g);
+        let creature = |id| g.computed_permanent(id).is_some_and(|c| c.card_types().contains(&CardType::Creature));
+        assert_eq!(g.battlefield_find(mech).unwrap().crewed_by, vec![fanatic, bear], "CR 702.122c");
+        let haste = g.computed_permanent(mech).unwrap().keywords().has_kw(&Keyword::Haste);
+        assert!(haste, "Speedway Fanatic crewed it (countered: {countered})");
+        assert_eq!(creature(mech), !countered);
+        assert_eq!(creature(chariot), !countered, "Mobilizer Mech's becomes-crewed trigger");
+    }
+}
+
+/// CR 702.171a — "the first time it becomes saddled each turn" hears the
+/// saddle ability resolving (Stubborn Burrowfiend's trigger only matched a
+/// Burrowfiend saddling another Mount, never its own saddling).
+#[test]
+fn stubborn_burrowfiend_triggers_on_becoming_saddled() {
+    let mut g = two_player_game();
+    let fiend = g.add_card_to_battlefield(0, catalog::stubborn_burrowfiend()); // 2/2, Saddle 2
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.add_card_to_graveyard(0, catalog::grizzly_bears());
+    for _ in 0..2 {
+        g.add_card_to_library(0, catalog::grizzly_bears());
+    }
+    main_phase(&mut g, 0);
+    g.perform_action(GameAction::Saddle { mount: fiend, creatures: vec![bear] }).expect("saddle");
+    drain_stack(&mut g);
+    assert_eq!(g.players[0].graveyard.len(), 3, "milled two");
+    let c = g.computed_permanent(fiend).unwrap();
+    assert_eq!((c.power, c.toughness), (5, 5), "+X/+X, X = 3 creature cards");
+}
