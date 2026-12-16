@@ -725,10 +725,30 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 
 5. **Gates (ninety-ninth):** full suite **30,811 / 0 / 15** strict at `0c521c340`+Get Lost (precon long pole excluded); clippy `-p crabomination_base -p crabomination_catalog -p crabomination -p crabomination_tests --all-targets` **0**; `--bench` 606.5 dec/game byte-identical, `determinism ok`; pools fixed / sos / sealed decision-identical, cube 747,812 (+80, intended: Get Lost / Sip of Hemlock); release pods 31457-31460: 26,600 games, 0 panics, 0 action caps, undecided 0.10 % (21 draws, 5 legal-growth board caps) (PERF ninety-ninth row). **Next seed 31477** (31461-31466 released; the hundred-first claimed 31467-31476). ⚠ **The audit build is `RUSTFLAGS="-C debug-assertions=yes" cargo build --profile overflow`** — the bare `overflow` profile has overflow checks only. ⚠ Compare rates only within one box. ⚠ A pod bug that a cloned state's sweep fixes but the live one didn't is a *gate* or a *silent action*, not a cache — instrument `perform_action_inner`'s gate first. ⚠ `aura_enchant_filter` is `None` for Auras that attach through a trigger (Animate Dead family) — ask `attach_hosts_for` / `enchants_a_graveyard_card`. ⚠ A new resolution-time ask through `ask_seat_cards_logged` must `clear_answer_log()` after its last ask. ⚠ A new hop-into-hand cast must call `unhop_suspended` after its inner cast. ⚠ A new delayed body naming a permanent: wrap it in `only_while_same_object`. ⚠ `growth_loop.rs`'s state lives in 16-bit halves of `mandatory_loop_watch` — no room for a second depth. ⚠ A new counter write on a battlefield permanent goes through `scaled_counter_count_on` / `place_counters` or asks `counters_locked_on` (the gate is in the suite).
 
-## CLAIMED 2026-12-16 (Commander run, `modern_decks` hundred-twenty-fifth, `01WRuXc3sF`) — the audit-build pod sweep
+## LANDED 2026-12-16 (Commander run, `modern_decks` hundred-twenty-fifth, `01WRuXc3sF`) — the audit-build pod sweep
 
-Claimed: the debug-assertions audit sweep (`target-audit` overflow `bot_ladder`, `scripts/pod_sweep.py`; not run
-since the hundred-twenty-second) and the bugs it finds; pod seeds 31750-31759. Not the CR 602.2 leftovers (above).
+Claimed: the debug-assertions audit sweep and the bugs it finds; pod seeds 31750-31759, all used.
+
+- ✅ **CR 704.5d — an equip cost's sacrifice reaches the action's SBA sweep** (`game/mod.rs::equip`). Demonmail
+  Hauberk / Shredder's Armor / Piston Sledge / Dissection Tools / Pierce Strider dispatched the sacrifice's events
+  locally and dropped them, so the gated sweep in `perform_action_inner` saw only the activation's inert events and a
+  sacrificed token (an Elf Warrior; a Jace planeswalker token) sat in the graveyard until some later action swept —
+  the pod invariant's panic (audit seeds 3179098, 3178670). The events now ride the action's own. Census: the only
+  other local-dispatch sacrifice is Land Equilibrium's, inside a land entry (non-inert, swept).
+  `core_rules::cr_audit_sweep` (new home for sweep regressions), failing on the old code.
+- ✅ **Bot: crew / saddle count computed power** (`GameState::crew_power_of`, shared by the engine's crew / saddle
+  legality and `pick_crew` / `pick_crew_vehicle` / `pick_saddle`). `pick_crew` / `pick_saddle` read printed power and
+  printed type: a printed 0/0 Biowaste Blob pumped by its siblings counted 0, so the bot tapped ~250 Blobs to crew
+  Esika's Chariot every turn, nobody attacked, and the board doubled each upkeep (audit block 3175564 HUNG past
+  1,200 s; with the fix the same game is decided on turn 35 in 2.3 s release). `bot::bot_crews_with_computed_power`.
+- 🔎 Sweeps (`pod_sweep.py`, audit build, strict): 31750 3+5 FUZZ=100 CONCEDE=20 (3,400 games: the Hauberk panic);
+  31751 4+6+8 x2 FUZZ=100 (6,908: the Jace panic, the Blob hang, 3 draws, 2 exponential boards — 25 legend-rule-exempt
+  Galadriel, Light of Valinor (stack 4,096); Academy Manufactor + Grinding Station 999 permanents); at the fixes,
+  31754 2+7 FUZZ=100 CONCEDE=20 (4,098, clean); 31755 4 seats `--a dflt` decks 1-3200 (800: 1 HUNG = 989 Ojer Taq
+  tokens under Sakashima, board cap at 156 s release); 31758 `--a dflt` decks 3201-6374 (794, 1 CR 104.4a draw); 31759
+  3+6 FUZZ=1000 CONCEDE=20 (3,188, clean). Two-player audit
+  ladder, `CRAB_LADDER_FUZZ`: 31756 cube x300 (2,400, clean), 31757 all pools x200 (3,400, 4 draws).
+- Release `--pod-random` 2..8 x 1,000: 31752, 31753 (FUZZ=100 + CONCEDE=20) — 14,000 games, 0 panics (PERF).
 
 ## CLAIMED 2026-12-16 (Commander run, `modern_decks` hundred-twenty-fourth, `01WRuXc3vF`) — the CR 602.2 leftovers
 

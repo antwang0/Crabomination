@@ -3210,6 +3210,22 @@ pods             release A --pod-random x 2..8: 31457 x 300, 31458 x 2,000, 3145
                  legal-growth board caps). Turns/game (31458) 18.88 / 29.18 / 39.13 / 49.23 / 59.75 / 69.66 / 80.47
 ```
 
+### 2026-12-16 (Commander run, `modern_decks` hundred-twenty-fifth `01WRuXc3sF`) — guardrail; equip-cost sweep, crew reads computed power
+
+`release`, 4-core box, base = `bfb0cdb6` (session base; the hundred-twenty-fourth's crew-on-cost / ninjutsu / Cyclone
+commits already in) vs B = + equip cost's sacrifice swept (`CR 704.5d`) vs C = + bot crew / saddle at computed power:
+
+```
+--bench          C 194,086 decisions, 27.74 turns, 606.5 dec/game, 0 stalls, determinism ok — identical
+pools            --decks fixed|cube|sos|sealed --games 200 --seed 30710: C 499,324 / 751,002 / 463,388 / 1,066,286;
+                 cube: hundred-twenty-third 750,416 -> B 751,316 (the hundred-twenty-fourth's commits; no
+                 equip-sacrifice card is in the cube) -> C 751,002 (bot crew / saddle count computed power); rest identical
+pods             --pod-random 2..8 x 1,000 at C: 31752 plain, 31753 FUZZ=100 + CONCEDE=20 — 14,000 games, 0 panics,
+                 13 undecided (11 CR 104.4a draws, 2 board caps). Turns/game (31752) 18.49 / 38.82 / 59.36 / 79.85 at
+                 2 / 4 / 6 / 8 seats
+build            release bot_ladder 16m cold (deps cached), 14m18s warm; overflow audit 12m30s cold
+```
+
 ### 2026-12-16 (Commander run, `modern_decks` hundred-twenty-third `01WRuXc3ta`) — guardrail; keyword activations on the stack
 
 `release`, 4-core box, A = `374d56c41` (session base) vs B = equip on the stack vs C = + cycling / landcycling /
