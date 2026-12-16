@@ -12520,6 +12520,10 @@ pub enum DelayedTriggerKind {
     /// on that card's `SpellCast` by the registering player; lapses at cleanup
     /// or when the card leaves its zone some other way (CR 400.7).
     WhenYouCastTargetThisTurn,
+    /// "When each opponent casts their first spell of the game, …" (Chancellor
+    /// of the Annex's reveal): one watcher per opponent, fired by that
+    /// player's next `SpellCast` with the spell as the trigger source.
+    EachOpponentsFirstSpell,
     /// "Whenever you attack this turn, …" (Jaya, Fiery Negotiator's −2): fires
     /// on each of the controller's attack declarations, not once, with the
     /// captured object still the body's `Target(0)`; lapses at cleanup.

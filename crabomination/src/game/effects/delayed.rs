@@ -26,6 +26,10 @@ pub(crate) fn delayed_kind_from_effect(
         DelayedTriggerKind::WhenYouCastTargetThisTurn => {
             DelayedKind::WhenPlayerCastsCard { card: target_card.unwrap_or(crate::card::CardId(0)), player: controller }
         }
+        // One watcher per opponent; the registrar names each in `target_player`.
+        DelayedTriggerKind::EachOpponentsFirstSpell => {
+            DelayedKind::PlayersNextSpell { player: target_player.unwrap_or(controller) }
+        }
         // `after_turn` one back lets this turn's end step count when it is
         // the controller's and hasn't begun yet.
         DelayedTriggerKind::YourNextEndStep => {
