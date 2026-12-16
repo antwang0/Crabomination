@@ -3210,6 +3210,25 @@ pods             release A --pod-random x 2..8: 31457 x 300, 31458 x 2,000, 3145
                  legal-growth board caps). Turns/game (31458) 18.88 / 29.18 / 39.13 / 49.23 / 59.75 / 69.66 / 80.47
 ```
 
+### 2026-12-16 (Commander run, `modern_decks` hundred-twenty-second `01WRuXc6kS`) — guardrail; activation cost class, keyword `AbilityActivated`
+
+`release`, 4-core box, base = `492476d8a` (session base) vs B = `24a19ef13` (taxes / Zirda / CR 109.2 / CR 601.2f) vs C =
+`96eeda451` (+ stackless `AbilityActivated`, shared cuts) vs tip = `2e4624f92` (+ Tezzeret, Tithe Taker teams, clippy):
+
+```
+--bench          B = C 194,086 decisions, 27.74 turns, 606.5 dec/game, 0 stalls, determinism ok, thread_determinism ok
+pools            --decks fixed|cube|sos|sealed --games 200 --seed 30710: B = C 499,324 / 748,564 / 463,388 / 1,066,286 —
+                 identical to the hundred-twenty-first
+Ir               callgrind --a gang --b gang --games 6 --threads 1 --seed 1: base -> tip fixed 1,100,426,942 ->
+                 1,100,430,234 (+0.0003 %), cube 4,414,650,257 -> 4,414,515,135 (-0.003 %)
+wall             bench_ab.py 12 pairs: base/tip median 282.87 / 275.55 games/s, paired -3.12 % (sd 2.22); swapped
+                 order tip/base 274.52 / 282.10, paired +1.92 % for base (sd 1.23) — a real ~2-3 % wall-clock loss at
+                 flat Ir: layout / cache, not work. Under the 5 % bar; filed as candidate (U)
+pods             --pod-random 2..8 seats: 31720 x 300 + 31721 x 1,000 (CRAB_POD_CONCEDE=20) at B, 31722 x 1,000 at C —
+                 16,100 games, 0 panics, 9 undecided (all CR 104.4a draws)
+build            release bot_ladder 21m41s / 21m49s cold-ish, 16m18s warm; base in a fresh target 18m52s
+```
+
 ### 2026-12-15 (Commander run, `modern_decks` hundred-twenty-first `01WRuXc3To`) — guardrail; activation locks and taxes on every activation action
 
 `release`, 4-core box, A = `92edc595a` (session base) vs B = `9553ac600` (Sen Triplets) vs C = `a41f69f5e` (mana-inclusive
@@ -23114,6 +23133,16 @@ were re-read on a quiet box; the serial cells reproduce to ~2 %. Nothing here
 is a `--bench` reading and none of it belongs in the Baseline.
 
 ## Perf candidates
+
+- **(U) A ~2-3 % wall-clock loss at flat Ir (hundred-twenty-second, `492476d8a` -> `2e4624f92`).** Both orders of
+  `bench_ab.py` agree (-3.12 % / -1.92 %), callgrind `fixed` +0.0003 % and `cube` -0.003 % Ir. The diff adds no hot
+  work on `fixed` (no taxes, no Zirda), so suspect layout: `activate_ability_inner` lost three inline cost blocks to
+  `activation_locks.rs` helpers and gained a call; `GameEvent::AbilityActivated` gained `stackless`. Next: callgrind
+  `--cache-sim=yes` on both, or `perf stat` (cycles / branch-misses) if the box allows; try `#[inline]` on
+  `activation_cost_cuts` / `targeted_ability_tax`. Taken: `--cache-sim=yes --branch-sim=yes` on `fixed` x 6 — I1 misses
+  62,906,974 -> 63,040,789 (+0.2 %), D1 19,765,134 -> 19,715,948, LL flat, cond mispredicts 19,423,868 -> 19,379,547,
+  indirect 1,569,919 -> 1,625,606 (+3.5 %): the simulated deltas are well under 1 % of cycles, so the simulator doesn't
+  see it either. No `perf` on this box; needs real counters.
 
 ### 2026-12-14 (`modern_decks` hundred-fifth) — `ability_strip_possible` is 8 % of a Commander pod's Ir (Commander only)
 
