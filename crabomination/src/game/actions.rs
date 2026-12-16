@@ -13483,7 +13483,7 @@ impl GameState {
     /// bump `spells_cast_this_turn` (Storm); consume a Chancellor of the Annex
     /// charge; stamp `uncounterable` (Cavern of Souls or the card itself);
     /// push the spell, then its `SpellCast`/`SelfSource` triggers above it;
-    /// reset priority to the active player.
+    /// give priority back (CR 117.3c, `give_priority_after_action`).
     // Wide argument list: each path hands its payment-time scalars
     // (`x_value`, `converged_value`, `mana_spent`) straight in.
     #[allow(clippy::too_many_arguments)]
@@ -13919,7 +13919,7 @@ impl GameState {
         // CR 700.13 — committing a crime by targeting an opponent / their
         // permanents / cards with this spell (Kaervek, Gisa).
         self.dispatch_crime_for_targets(p, &cast_targets);
-        self.give_priority_to_active();
+        self.give_priority_after_action(p);
     }
 
     /// CR 700.13 — does choosing `t` as a target for a spell/ability cast by
@@ -26849,7 +26849,7 @@ impl GameState {
                 self.players[p].committed_crime_this_turn = true;
                 events.push(GameEvent::CommittedCrime { player: p });
             }
-            self.give_priority_to_active();
+            self.give_priority_after_action(p);
         }
 
         // CR 704.3 — the state-based sweep that a self-killing counter cost

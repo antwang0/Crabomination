@@ -28,7 +28,7 @@ impl GameState {
             self.dispatch_triggers_for_events(&[GameEvent::BecameTarget { target: t, caster: p, by: Some(source) }]);
             events.push(GameEvent::ChoseTargets { chooser: p, object: source });
         }
-        self.give_priority_to_active();
+        self.give_priority_after_action(p);
     }
 
     /// The host checks an equip / fortify / reconfigure shares at activation

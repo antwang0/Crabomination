@@ -2044,6 +2044,28 @@ impl GameAction {
         )
     }
 
+    /// CR 116.2 — a special action: a land play, turning a face-down permanent
+    /// face up, suspend, foretell, plot, unlocking a door, companion to hand,
+    /// revealing a conspiracy, rolling the planar die.
+    pub(crate) fn is_special_action(&self) -> bool {
+        use GameAction as A;
+        matches!(
+            self,
+            A::PlayLand(_)
+                | A::PlayLandBack(_)
+                | A::TurnFaceUp { .. }
+                | A::TurnFaceUpForX { .. }
+                | A::Suspend { .. }
+                | A::SuspendX { .. }
+                | A::Foretell { .. }
+                | A::Plot { .. }
+                | A::UnlockRoomDoor { .. }
+                | A::CompanionToHand(_)
+                | A::RevealConspiracy { .. }
+                | A::RollPlanarDie
+        )
+    }
+
     /// True for every `Cast*` action variant — the CR 601 "cast a spell"
     /// surface, gated by one-spell-per-turn locks (Rule of Law).
     pub(crate) fn is_cast(&self) -> bool {
