@@ -21186,12 +21186,18 @@ impl GameState {
         // CR 704.3 — a pass that resolved an attach is swept too: the dispatch
         // makes the "as attached" choice (Metamorphic Alteration's copy, after
         // the resolution's own sweep), which can leave an Aura illegal (a copy
-        // of an uncrewed TARDIS isn't a creature; pod seed 3169736).
+        // of an uncrewed TARDIS isn't a creature; pod seed 3169736). CR 613.7e-g
+        // — so does the dispatch's restamp of an attached, transformed or
+        // turned-up object, which reorders layer 6 after that sweep (Commander's
+        // Plate stamped before a host's ability strip lost its protection until
+        // the next action; audit pod seed 3181444).
         if let Ok(events) = result.as_mut()
             && (!passes
                 || events.iter().any(|e| match *e {
-                    GameEvent::AuraAttached { aura: a, .. }
-                    | GameEvent::AttachmentMoved { attachment: a, attached_to: Some(_) } => self.makes_as_attached_choice(a),
+                    GameEvent::AuraAttached { aura: a, .. } => self.makes_as_attached_choice(a),
+                    GameEvent::AttachmentMoved { attached_to: Some(_), .. }
+                    | GameEvent::Transformed { .. }
+                    | GameEvent::TurnedFaceUp { .. } => true,
                     _ => false,
                 }))
             && self.pending_decision.is_none()

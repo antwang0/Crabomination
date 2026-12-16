@@ -417,6 +417,32 @@ fn cr_903_4_commanders_plate_grants_the_pump_and_the_off_identity_protection() {
     assert!(!g.damage_prevented_by_protection(white, cmd), "white is inside W/U");
 }
 
+/// CR 613.7e / 704.5m — attaching gives the Plate a new timestamp, so its
+/// protection lands after an older Elk strip (Kenrith's Transformation) on the
+/// host and the green Auras fall off once the equip resolves. The restamp is
+/// the dispatch's, after the resolution's own sweep, which saw the old order
+/// (audit pod seed 3181444: both Auras stayed on until the next action).
+#[test]
+fn cr_613_7e_commanders_plate_restamped_on_attach_sheds_off_identity_auras() {
+    let mut g = azorius_commander_game();
+    let cmd = g.add_card_to_battlefield(0, azorius_commander());
+    g.players[0].commanders.push(cmd);
+    let plate = g.add_card_to_battlefield(0, catalog::commanders_plate());
+    let host = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let armor = g.add_card_to_battlefield(1, catalog::blanchwood_armor());
+    let elk = g.add_card_to_battlefield(1, catalog::kenriths_transformation());
+    for a in [armor, elk] {
+        g.battlefield_find_mut(a).unwrap().attached_to = Some(host);
+    }
+    g.players[0].mana_pool.add_colorless(5);
+    g.perform_action(GameAction::Equip { equipment: plate, target: host }).expect("Equip {5}");
+    g.perform_action(GameAction::PassPriority).unwrap();
+    g.perform_action(GameAction::PassPriority).unwrap();
+    assert_eq!(g.battlefield_find(plate).and_then(|c| c.attached_to), Some(host));
+    assert!(g.battlefield_find(armor).is_none(), "green is outside W/U: the Aura falls off");
+    assert!(g.battlefield_find(elk).is_none(), "and the Elk Aura with it");
+}
+
 /// "Equip commander {3}. Equip {5}." — the restricted cost is the whole point
 /// of the card and it is five mana cheaper than the printed one, so three
 /// colourless equips the commander and refuses anything else.
