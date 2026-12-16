@@ -3167,6 +3167,11 @@ pub struct GameState {
     pub(crate) blocks_declared_this_turn: crate::copyvec::CopyVec<[(CardId, CardId); 2]>,
     /// Skip the draw on the very first turn (turn 1, first player).
     pub skip_first_draw: bool,
+    /// CR 117.3c — after a cast or activation its player, not the active
+    /// player, receives priority. Set by `apply_format` for Commander / Brawl
+    /// only: flipping duels moves every trained net's games (flip at a retrain).
+    #[serde(default)]
+    pub priority_to_actor: bool,
     /// Count of spells cast this turn (for Storm and related effects).
     pub spells_cast_this_turn: u32,
     /// Seat mask: bit `s` is set while an opponent of `s` has cast a spell since
@@ -4628,6 +4633,7 @@ impl Clone for GameState {
             combat_damage_plan_step: self.combat_damage_plan_step,
             blockers_declared: self.blockers_declared,
             skip_first_draw: self.skip_first_draw,
+            priority_to_actor: self.priority_to_actor,
             spells_cast_this_turn: self.spells_cast_this_turn,
             opponent_cast_since_your_turn: self.opponent_cast_since_your_turn,
             combat_damaged_since_your_turn: self.combat_damaged_since_your_turn,
@@ -4849,6 +4855,7 @@ impl GameState {
             // Multiplayer (3+) doesn't skip the first draw — only the 2-player
             // starting player does.
             skip_first_draw: n <= 2,
+            priority_to_actor: false,
             spells_cast_this_turn: 0,
             opponent_cast_since_your_turn: 0,
             combat_damaged_since_your_turn: 0,
@@ -6295,6 +6302,7 @@ impl GameState {
             p.life_at_turn_start = life;
         }
         self.skip_first_draw = self.players.len() <= 2;
+        self.priority_to_actor = matches!(format, crate::format::Format::Commander | crate::format::Format::Brawl);
 
         // Two-Headed Giant — Phase F. Pair consecutive seats into teams (0+1, 2+3,
         // …; CR 810.1) and seed each team's shared life. Callers can re-pair with
@@ -13187,6 +13195,17 @@ impl GameState {
         self.priority.consecutive_passes = 0;
     }
 
+    /// CR 117.3c — after `actor` casts a spell or activates an ability, they
+    /// receive priority (under [`Self::priority_to_actor`]; else the active
+    /// player, the duel pools' trained behaviour).
+    pub(crate) fn give_priority_after_action(&mut self, actor: usize) {
+        if !self.priority_to_actor {
+            return self.give_priority_to_active();
+        }
+        self.priority.player_with_priority = self.priority_recipient(actor);
+        self.priority.consecutive_passes = 0;
+    }
+
     // ── Layer system ──────────────────────────────────────────────────────────
 
     /// Compute the current derived state of all battlefield permanents after
@@ -20056,8 +20075,8 @@ impl GameState {
         let teams = self.teams.clone();
         // The format's table settings (`apply_format`, CR 801 / 805) are not
         // game state either: the new game is played under the same options.
-        let (skip_first_draw, shared_team_turns, range) =
-            (self.skip_first_draw, self.shared_team_turns, self.range_of_influence);
+        let (skip_first_draw, shared_team_turns, range, priority_to_actor) =
+            (self.skip_first_draw, self.shared_team_turns, self.range_of_influence, self.priority_to_actor);
         // The stream's *position*, so the restart's own shuffles continue it
         // rather than starting a new one — the same contract `Clone` states.
         let rng = self.rng.clone();
@@ -20072,6 +20091,7 @@ impl GameState {
         self.rng = rng;
         self.decider = decider;
         self.skip_first_draw = skip_first_draw;
+        self.priority_to_actor = priority_to_actor;
         self.shared_team_turns = shared_team_turns;
         if range.is_some() {
             self.range_of_influence = range;
@@ -21148,7 +21168,13 @@ impl GameState {
         // so it sweeps ungated; a duel's bot seats never answer, so this
         // costs `--bench` nothing.
         let answers = matches!(action, GameAction::SubmitDecision(_));
+        let special = self.priority_to_actor && action.is_special_action();
         let mut result = self.perform_action_dispatch(action);
+        // CR 117.3c — a special action leaves its player holding priority, and
+        // the passes before it no longer count toward "all players passed".
+        if special && result.is_ok() {
+            self.priority.consecutive_passes = 0;
+        }
         // CR 117.3c / 117.5 — after a cast, activation, land drop or special action
         // the same player gets priority, with SBAs checked first. Only passes (and
         // cost moves) used to sweep, so a Skullclamped 1/1 or an emptied-hand
@@ -24810,7 +24836,7 @@ impl GameState {
             treasure: ninjutsu_treasure,
             boast: false,
         });
-        self.give_priority_to_active();
+        self.give_priority_after_action(p);
         Ok(events)
     }
 
@@ -29525,7 +29551,7 @@ impl GameState {
         if !became.is_empty() {
             self.dispatch_triggers_for_events(&became);
         }
-        self.give_priority_to_active();
+        self.give_priority_after_action(p);
 
         self.check_state_based_actions_into(&mut events);
         Ok(events)

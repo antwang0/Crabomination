@@ -2,6 +2,8 @@
 //! fortify, reconfigure, crew, saddle, cycling and ninjutsu are activated
 //! abilities that use the stack; they attach / animate / draw / deploy as
 //! they resolve, and an illegal target by then does nothing (CR 608.2b).
+//! The hundred-twenty-sixth: CR 117.3c — the caster / activator, not the
+//! active player, receives priority next (Commander games).
 
 use crabomination::card::{CardId, CounterType};
 use crabomination::catalog;
@@ -436,4 +438,78 @@ fn cr_702_49a_ninjutsu_uses_the_stack() {
         assert_eq!(g.attack_for(kappa).map(|a| a.target), (!countered).then_some(AttackTarget::Player(2)));
         assert_eq!(g.battlefield_find(kappa).map(|c| c.tapped), (!countered).then_some(true));
     }
+}
+
+/// CR 117.3c — "If a player has priority when they cast a spell, activate an
+/// ability, or take a special action, that player receives priority
+/// afterward." A non-active seat's Bolt and cycling leave it holding
+/// priority; the spell resolves once every seat passes in turn from there.
+/// Duels keep the active-player hand-off (`priority_to_actor` is off).
+#[test]
+fn cr_117_3c_the_caster_receives_priority_after_casting() {
+    for commander in [true, false] {
+        let mut g = multi_player_game(3);
+        if commander {
+            g.apply_format(crabomination::format::Format::Commander);
+        }
+        let bolt = g.add_card_to_hand(1, catalog::lightning_bolt());
+        let sandbar = g.add_card_to_hand(1, catalog::lonely_sandbar());
+        let hand = g.players[1].hand.len() - 1;
+        g.add_card_to_library(1, catalog::island());
+        main_phase(&mut g, 0);
+        g.priority.player_with_priority = 1;
+        g.priority.consecutive_passes = 1;
+        g.players[1].mana_pool.add(crabomination::mana::Color::Red, 1);
+        g.players[1].mana_pool.add(crabomination::mana::Color::Blue, 1);
+        let life = g.players[0].life;
+        g.perform_action(GameAction::CastSpell {
+            card_id: bolt,
+            target: Some(Target::Player(0)),
+            additional_targets: vec![],
+            mode: None,
+            x_value: None,
+        })
+        .expect("Bolt");
+        if !commander {
+            assert_eq!(g.priority.player_with_priority, 0, "a duel pool's hand-off");
+            continue;
+        }
+        assert_eq!(g.priority.player_with_priority, 1, "after the cast");
+        cycle(&mut g, sandbar);
+        assert_eq!(g.priority.player_with_priority, 1, "after the cycling");
+        assert_eq!(g.stack.len(), 2);
+        // Seats 1, 2, 0 pass in turn: the cycling resolves only on the third.
+        for _ in 0..2 {
+            g.perform_action(GameAction::PassPriority).expect("pass");
+            assert_eq!(g.stack.len(), 2, "resolved before every seat passed");
+        }
+        g.perform_action(GameAction::PassPriority).expect("pass");
+        assert_eq!(g.stack.len(), 1);
+        assert_eq!(g.players[1].hand.len(), hand, "the cycling drew (Bolt and Sandbar left)");
+        drain_stack(&mut g);
+        assert_eq!(g.players[0].life, life - 3);
+    }
+}
+
+/// CR 117.3c / 116.2b — turning a face-down creature face up is a special
+/// action: its player keeps priority and the passes before it start over, so
+/// the active player still gets a chance before the step ends.
+#[test]
+fn cr_117_3c_a_special_action_restarts_the_round_of_passes() {
+    let mut g = multi_player_game(3);
+    g.apply_format(crabomination::format::Format::Commander);
+    let cutthroat = g.add_card_to_hand(1, catalog::zombie_cutthroat());
+    main_phase(&mut g, 1);
+    g.players[1].mana_pool.add_colorless(3);
+    g.perform_action(GameAction::CastFaceDown { card_id: cutthroat }).expect("face down");
+    drain_stack(&mut g);
+    main_phase(&mut g, 0);
+    g.perform_action(GameAction::PassPriority).expect("seat 0 passes");
+    assert_eq!(g.priority.player_with_priority, 1);
+    g.perform_action(GameAction::TurnFaceUp { card_id: cutthroat }).expect("morph: pay 5 life");
+    assert_eq!(g.priority.player_with_priority, 1, "the actor keeps priority");
+    g.perform_action(GameAction::PassPriority).expect("seat 1 passes");
+    g.perform_action(GameAction::PassPriority).expect("seat 2 passes");
+    assert_eq!(g.step, TurnStep::PreCombatMain, "seat 0 hasn't passed since the special action");
+    assert_eq!(g.priority.player_with_priority, 0);
 }
