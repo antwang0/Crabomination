@@ -114,3 +114,43 @@ fn cr_614_12_a_prompting_seat_picks_its_entering_body() {
         assert_eq!(c.definition.toughness, if defender { 12 } else { 3 }, "life {life}");
     }
 }
+
+/// CR 733.2a — Wild Ricochets aimed at a Reverberate that is aimed back at one
+/// of them: each Ricochet copy re-aims the Reverberate at another Ricochet and
+/// copies it, whose copy copies that Ricochet, for ever (release pod seed
+/// 31802, 5 seats, game 661: 53,782 actions to the cap). Every "choose new
+/// targets" can stop it, so the default re-aim and repoint avoid the cycle.
+#[test]
+fn cr_733_2a_a_ricochet_reverberate_cycle_stops() {
+    use crabomination::game::types::{StackItem, Target};
+    let mut g = main_phase();
+    g.players[0].mana_pool.add(crabomination::mana::Color::Red, 30);
+    g.players[0].mana_pool.add_colorless(30);
+    let mut cast = |g: &mut GameState, card, target| {
+        let id = g.add_card_to_hand(0, card);
+        g.priority.player_with_priority = 0;
+        g.perform_action(GameAction::CastSpell { card_id: id, target, additional_targets: vec![], mode: None, x_value: None })
+            .expect("casts");
+        id
+    };
+    let shock = cast(&mut g, catalog::shock(), Some(Target::Player(1)));
+    let rev = cast(&mut g, catalog::reverberate(), Some(Target::Permanent(shock)));
+    let first = cast(&mut g, catalog::wild_ricochet(), Some(Target::Permanent(rev)));
+    for _ in 0..3 {
+        cast(&mut g, catalog::wild_ricochet(), Some(Target::Permanent(rev)));
+    }
+    for si in g.stack.iter_mut() {
+        if let StackItem::Spell { card, target, .. } = si
+            && card.id == rev
+        {
+            *target = Some(Target::Permanent(first));
+        }
+    }
+    for _ in 0..200 {
+        if g.stack.is_empty() {
+            break;
+        }
+        g.resolve_top_of_stack().expect("resolves");
+    }
+    assert!(g.stack.is_empty(), "the cycle ended: {} on the stack", g.stack.len());
+}
