@@ -2555,11 +2555,6 @@ pub struct ResolutionScratch {
     /// replaces only an effect's discard (2004-10-04 ruling: costs aren't effects).
     #[serde(skip)]
     pub(crate) discarding_as_cost: bool,
-    /// CR 613.7e — attachments a resolution already gave their new timestamp
-    /// before its own sweep (`stamp_resolution_attachments`); the dispatch of
-    /// that resolution's events skips them. Written only when one attaches.
-    #[serde(skip)]
-    pub(crate) attach_prestamped: Vec<CardId>,
     /// CR 113.7a — the resolving ability's (source, controller) when that
     /// source has left the battlefield (Mogg Fanatic sacrificed, a dies
     /// trigger): its damage is still from that source. Written only then.
@@ -25956,13 +25951,6 @@ impl GameState {
                 // CR 613.7e/f/g — attach, turn face up, and transform each
                 // give the object a new timestamp.
                 GameEvent::AttachmentMoved { attachment, attached_to: Some(_) } => {
-                    // Read before the write: `scratch` is a CoW group.
-                    if !self.scratch.attach_prestamped.is_empty()
-                        && let Some(i) = self.scratch.attach_prestamped.iter().position(|c| c == attachment)
-                    {
-                        self.scratch.attach_prestamped.swap_remove(i);
-                        continue;
-                    }
                     let ts = self.next_timestamp();
                     let mut old = None;
                     if let Some(c) = self.battlefield_find_mut(*attachment) {

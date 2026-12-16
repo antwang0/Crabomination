@@ -3831,33 +3831,9 @@ impl GameState {
             None => {}
         }
 
-        self.stamp_resolution_attachments(&events);
         self.check_state_based_actions_into(&mut events);
 
         Ok(events)
-    }
-
-    /// CR 613.7e — an Equipment or Aura attached by this resolution has its new
-    /// timestamp before the resolution's sweep (CR 704.3), so an effect it now
-    /// outranks applies there: a Sword's protection shedding an earlier "loses
-    /// all abilities" Aura (audit pod seed 3181954). Dispatch skips these.
-    fn stamp_resolution_attachments(&mut self, events: &[GameEvent]) {
-        // An earlier resolution's events that were never dispatched leave nothing behind.
-        if !self.scratch.attach_prestamped.is_empty() {
-            self.scratch.attach_prestamped.clear();
-        }
-        for e in events {
-            if let GameEvent::AttachmentMoved { attachment, attached_to: Some(_) } = *e
-                && self.battlefield_find(attachment).is_some()
-                && !self.scratch.attach_prestamped.contains(&attachment)
-            {
-                let ts = self.next_timestamp();
-                let Some(c) = self.battlefield_find_mut(attachment) else { continue };
-                let old = std::mem::replace(&mut c.battlefield_timestamp, ts);
-                self.rebind_object_stamp(attachment, [old, old], ts);
-                self.scratch.attach_prestamped.push(attachment);
-            }
-        }
     }
 
     /// CR 725.1 — end the turn: exile every spell and ability still on the

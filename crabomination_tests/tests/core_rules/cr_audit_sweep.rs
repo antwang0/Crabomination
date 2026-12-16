@@ -31,8 +31,8 @@ fn cr_704_5d_a_token_sacrificed_to_an_equip_cost_ceases_to_exist() {
 }
 
 /// CR 613.7e / 704.5m — the Sword's new timestamp outranks Frozen in Ice's
-/// "loses all abilities", so its protection from blue sheds the Aura at the
-/// equip's own sweep, not a later one. Audit pod seeds 3181954, 3183964.
+/// "loses all abilities", so its protection from blue sheds the Aura before
+/// anyone acts (the pass's restamp sweep, `1c78a79`). Audit pod seed 3181954.
 #[test]
 fn cr_704_5m_an_aura_falls_off_when_an_equip_grants_protection_from_it() {
     let mut g = main_phase();
