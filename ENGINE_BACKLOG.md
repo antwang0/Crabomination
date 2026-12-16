@@ -746,6 +746,9 @@ Claimed: the hundred-twenty-fourth's filed CR 117.3c, gated to Commander / Brawl
 - Duels unchanged: `--bench` 194,086 byte-identical, determinism ok; the four pinned pod digests didn't move
   (every seat passing gives the same pass count in either order). 💡 **Flip `priority_to_actor` for every format at
   the next net retrain** (one line in `GameState::new` / `apply_format`) and re-pin the traces then.
+- 💡 Left, filed: CR 116.2c-e special actions with no `GameAction` — Circling Vultures' "discard any time you could
+  cast an instant" (116.2e) is a from-hand activated ability (`wth2.rs`, `discard_self_cost`), so it uses the
+  stack where the rules have none; no seated card needs 116.2c/d. `is_special_action` lists every variant that exists.
 
 ## CLAIMED 2026-12-16 (Commander run, `modern_decks` hundred-twenty-fifth, second half, `01WRuXc3sF`) — audit sweep of CR 117.3c
 
