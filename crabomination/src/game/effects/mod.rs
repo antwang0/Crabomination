@@ -3022,7 +3022,8 @@ impl GameState {
     /// the controller picks a mode (`ChooseMode`) whose P/T overwrite the
     /// printed base and whose keywords are granted, before the first SBA sweep
     /// so a printed `*/*` never dies as 0/0. No-op without a spec. Corrupted
-    /// Shapeshifter.
+    /// Shapeshifter. A prompting seat can't be asked mid-entry: its pick is
+    /// [`entering_body_pick`](Self::entering_body_pick).
     pub(crate) fn apply_enters_as_choice(&mut self, card_id: CardId) -> bool {
         let modes = self
             .battlefield
@@ -3033,26 +3034,31 @@ impl GameState {
             return false;
         }
         use crate::decision::{Decision, DecisionAnswer};
-        let answer = self.decider.decide(&Decision::ChooseMode {
-            source: card_id,
-            num_modes: modes.len(),
-            mode_texts: modes
-                .iter()
-                .map(|m| {
-                    let kw = m
-                        .keywords
-                        .iter()
-                        .map(|k| format!("{k:?}").to_lowercase())
-                        .collect::<Vec<_>>()
-                        .join(", ");
-                    if kw.is_empty() {
-                        format!("{}/{}", m.power, m.toughness)
-                    } else {
-                        format!("{}/{} with {kw}", m.power, m.toughness)
-                    }
-                })
-                .collect(),
-        });
+        let ctrl = self.battlefield.find_by_id(card_id).map(|c| c.controller);
+        let answer = if let Some(seat) = ctrl.filter(|&p| self.seat_prompts(p)) {
+            DecisionAnswer::Mode(self.entering_body_pick(seat, &modes))
+        } else {
+            self.decider.decide(&Decision::ChooseMode {
+                source: card_id,
+                num_modes: modes.len(),
+                mode_texts: modes
+                    .iter()
+                    .map(|m| {
+                        let kw = m
+                            .keywords
+                            .iter()
+                            .map(|k| format!("{k:?}").to_lowercase())
+                            .collect::<Vec<_>>()
+                            .join(", ");
+                        if kw.is_empty() {
+                            format!("{}/{}", m.power, m.toughness)
+                        } else {
+                            format!("{}/{} with {kw}", m.power, m.toughness)
+                        }
+                    })
+                    .collect(),
+            })
+        };
         let idx = match answer {
             DecisionAnswer::Mode(i) => i.min(modes.len() - 1),
             // Bots/scripts that don't answer: default to the sturdiest mode

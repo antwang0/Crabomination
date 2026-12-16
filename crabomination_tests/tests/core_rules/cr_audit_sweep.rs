@@ -91,3 +91,26 @@ fn cr_707_2_an_unanswered_prompting_seat_still_enters_as_a_copy() {
     assert_eq!(g.battlefield_find(twin).map(|c| c.definition.name), Some("Grizzly Bears"), "not a second Thalia");
     assert!(g.battlefield_find(thalia).is_some());
 }
+
+/// CR 614.12 — a prompting seat's "as this enters, it becomes your choice of"
+/// is its own pick, not the headless mode 0. Pod seats prompt and the ask can't
+/// suspend mid-entry, so every pod Corrupted Shapeshifter entered as the 3/3
+/// flier; facing lethal on board it now walls up as the 0/12 defender.
+#[test]
+fn cr_614_12_a_prompting_seat_picks_its_entering_body() {
+    for (life, defender) in [(20, false), (3, true)] {
+        let mut g = main_phase();
+        g.players[0].wants_ui = true;
+        g.players[0].life = life;
+        g.add_card_to_battlefield(1, catalog::craw_wurm());
+        let shifter = g.add_card_to_hand(0, catalog::corrupted_shapeshifter());
+        g.players[0].mana_pool.add_colorless(3);
+        g.players[0].mana_pool.add(crabomination::mana::Color::Blue, 1);
+        g.perform_action(GameAction::CastSpell { card_id: shifter, target: None, additional_targets: vec![], mode: None, x_value: None })
+            .expect("casts");
+        drain_stack(&mut g);
+        let c = g.battlefield_find(shifter).expect("entered");
+        assert_eq!(c.definition.keywords.contains(&crabomination::card::Keyword::Defender), defender, "life {life}");
+        assert_eq!(c.definition.toughness, if defender { 12 } else { 3 }, "life {life}");
+    }
+}
