@@ -2526,12 +2526,12 @@ impl GameState {
                 legal = theirs;
                 legal.extend(ours);
                 legal.push(orig.clone());
-            } else if own
-                && !legal.is_empty()
-                && self.battlefield.iter().filter(|c| c.controller == caster).count() >= CROWDED_COPY_BOARD
+            } else if !legal.is_empty()
+                && ((own
+                    && self.battlefield.iter().filter(|c| c.controller == caster).count() >= CROWDED_COPY_BOARD)
+                    // CR 733.2a — keeping it would close a copy cycle.
+                    || self.closes_copy_cycle(orig, |c| c.definition.name == name))
             {
-                legal.push(orig.clone());
-            } else if !legal.is_empty() && self.closes_copy_cycle(orig, |c| c.definition.name == name) {
                 legal.push(orig.clone());
             } else {
                 legal.insert(0, orig.clone());

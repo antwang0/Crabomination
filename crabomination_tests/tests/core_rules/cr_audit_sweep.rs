@@ -126,7 +126,7 @@ fn cr_733_2a_a_ricochet_reverberate_cycle_stops() {
     let mut g = main_phase();
     g.players[0].mana_pool.add(crabomination::mana::Color::Red, 30);
     g.players[0].mana_pool.add_colorless(30);
-    let mut cast = |g: &mut GameState, card, target| {
+    let cast = |g: &mut GameState, card, target| {
         let id = g.add_card_to_hand(0, card);
         g.priority.player_with_priority = 0;
         g.perform_action(GameAction::CastSpell { card_id: id, target, additional_targets: vec![], mode: None, x_value: None })

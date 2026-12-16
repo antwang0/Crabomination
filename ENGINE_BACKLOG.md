@@ -725,11 +725,42 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 
 5. **Gates (ninety-ninth):** full suite **30,811 / 0 / 15** strict at `0c521c340`+Get Lost (precon long pole excluded); clippy `-p crabomination_base -p crabomination_catalog -p crabomination -p crabomination_tests --all-targets` **0**; `--bench` 606.5 dec/game byte-identical, `determinism ok`; pools fixed / sos / sealed decision-identical, cube 747,812 (+80, intended: Get Lost / Sip of Hemlock); release pods 31457-31460: 26,600 games, 0 panics, 0 action caps, undecided 0.10 % (21 draws, 5 legal-growth board caps) (PERF ninety-ninth row). **Next seed 31477** (31461-31466 released; the hundred-first claimed 31467-31476). ⚠ **The audit build is `RUSTFLAGS="-C debug-assertions=yes" cargo build --profile overflow`** — the bare `overflow` profile has overflow checks only. ⚠ Compare rates only within one box. ⚠ A pod bug that a cloned state's sweep fixes but the live one didn't is a *gate* or a *silent action*, not a cache — instrument `perform_action_inner`'s gate first. ⚠ `aura_enchant_filter` is `None` for Auras that attach through a trigger (Animate Dead family) — ask `attach_hosts_for` / `enchants_a_graveyard_card`. ⚠ A new resolution-time ask through `ask_seat_cards_logged` must `clear_answer_log()` after its last ask. ⚠ A new hop-into-hand cast must call `unhop_suspended` after its inner cast. ⚠ A new delayed body naming a permanent: wrap it in `only_while_same_object`. ⚠ `growth_loop.rs`'s state lives in 16-bit halves of `mandatory_loop_watch` — no room for a second depth. ⚠ A new counter write on a battlefield permanent goes through `scaled_counter_count_on` / `place_counters` or asks `counters_locked_on` (the gate is in the suite).
 
-## CLAIMED 2026-12-16 (Commander run, `modern_decks` hundred-twenty-ninth, `01WRuXc3c9`) — entry-time mode pickers for a prompting seat
+## LANDED 2026-12-16 (Commander run, `modern_decks` hundred-twenty-ninth, `01WRuXc3c9`) — off-stack asks for a prompting seat; a copy cycle
 
-Claimed: `apply_enters_as_choice` / `apply_enters_mode_choice` asking the AutoDecider for a prompting seat (Primal
-Clay, Primal Plasma, Corrupted Shapeshifter; the Siege cycle), the census of any other entry-time `decider.decide`,
-and the bugs pod seeds 31800-31809 find.
+Claimed: `apply_enters_as_choice` / `apply_enters_mode_choice` asking the AutoDecider for a prompting seat, the census
+of other synchronous asks, and the bugs pod seeds 31800-31809 find. Used 31800-31805; 31806-31809 released.
+
+- ✅ **CR 614.12 — a prompting seat picks its entering body** (`entering_body_pick`, static: no probe can run
+  mid-entry): every pod Primal Plasma / Corrupted Shapeshifter entered as mode 0; under lethal on board it now walls
+  up. `cr_audit_sweep::cr_614_12_*`.
+- ✅ **CR 508.1a / 606 — a prompting seat picks its own left / right** (`attack_direction_pick`): Mystic Barrier and
+  Pramikon (as they enter, Barrier at upkeep), Teyo's −2 turn the bigger board away; Aminatou's −6 rotates toward the
+  richer haul. Ties keep left, so two seats are unchanged. `cmdr_marath::mystic_barrier_prompting_*`,
+  `cmdr_aminatou::aminatou_ultimate_prompting_*`.
+- ✅ `audit_decision_plumbing.py` counts a `seat_prompts` branch as plumbing: 60 -> 46 bare (14 were already
+  guarded). Left by design: `apply_enters_mode_choice` (the Siege cycle, ~330 seats) keeps mode 0 for a prompting
+  seat — its modes are mostly triggers a static read can't price, and mode 0 is the value mode on every Siege;
+  `choose_a_card_type` (Vigean Intuition, Blood Oath, Fertile Imagination: unseated).
+- ✅ **CR 733.2a — a default re-aim or copy repoint avoids a copy cycle** (`closes_copy_cycle`): release pod 31802
+  5 seats FUZZ=100 game 661 hit the 53,782-action cap — four Wild Ricochets aimed at a Reverberate aimed back at one
+  of them; each Ricochet copy's must-move re-aim rotated the Reverberate among them. Cycle-closing targets sort last
+  in `repoint_copy_slot` / `retarget_slot_matching`, and a retarget whose every alternative closes one keeps its
+  target. `cr_audit_sweep::cr_733_2a_a_ricochet_reverberate_cycle_stops`. 🔎 Left: `retarget_spell` serves both
+  "change the target" (must) and "you may choose new targets" (Wild Ricochet, Redirect) with the must-move default.
+- ✅ Pod check: the debug-only end-of-turn hand-size check re-reads the maximum after a concession (audit seed
+  3180673: a departed seat's static moved it while the cleanup discard was posed; the engine was right).
+- 🔎 Sweeps: release 31800 × 300, 31801 × 2,000, 31802 × 1,000 FUZZ=100, 31803 × 1,000 CONCEDE=20 at 2..8 seats
+  (30,100 games): 0 panics, 24 undecided — 17 CR 104.4a draws (Descent into Avernus ×6 is the commonest: its upkeep
+  damage kills the last two seats at once), 6 board caps (Myrel / Hare Apparent / Ganax doubling boards), 1 action
+  cap (the copy cycle above); at the fix 31805 × 500 FUZZ=100 (3,500 games): 0 panics, 2 board caps, 1 draw. Audit
+  `pod_sweep.py` 31804 3+5+7 × 1 FUZZ=100 CONCEDE=20 (4,311 games): 1 debug
+  assertion (the hand-size check above), 1 undecided (a CR 104.4a draw: the last two seats died together, the rest had conceded).
+
+### The Commander NEXT's lines 3 and 5 as hundred-twenty-ninth (`01WRuXc3c9`) found them (moved verbatim, 2026-12-16)
+
+3. **Hundred-twenty-seventh (`01WRuXc6Mb`, beside the hundred-twenty-fifth's second half and the hundred-twenty-eighth): audit sweeps 31780-31782** — fixed **every pod and sim-duel copier entering as itself** (CR 707.2: `apply_enters_as_copy` asked the AutoDecider synchronously for a prompting seat; now `ask_entering` → the bot's `copy_pick`; cube 751,002 -> 751,390, pod golden 0xC0FFEE re-blessed) and **stripped permanents activating printed keyword abilities** (CR 113.10b: equip / reconfigure / fortify / crew / saddle via `printed_keyword_cost`); a CR 613.7e pre-sweep stamp landed beside the hundred-twenty-fifth's restamp sweep and was reverted to theirs. 24,152 audit + 14,000 release pod games, 0 panics after the fixes (ENGINE_BACKLOG). **State: 6,374 seats, no new seats.** Commander rules: every FEATURE_ROADMAP row ✅ bar CR 117.3c (🟡, duels wait for a net retrain: flip `priority_to_actor` then). 💡 Open leads: the growth-loop watch draws a finite cascade (Scute Swarm, ENGINE_BACKLOG); the CR 613.7e restamp into the attach funnels (every `attached_to =` site); `apply_enters_as_choice` (Corrupted Shapeshifter) still takes the AutoDecider's mode 0 for a prompting seat. Earlier: ENGINE_BACKLOG sixty-ninth..hundred-twenty-seventh.
+
+5. **Gates (hundred-twenty-seventh, `01WRuXc6Mb`):** full suite 30,993 / 1 / 15 strict before the pod-golden re-bless (the one failure was that table; it and 45 copy tests pass after); clippy — see the line below; `--bench` 194,086 identical, determinism + thread determinism ok; pools fixed / cube / sos / sealed 499,324 / **751,390** / 463,388 / 1,066,286; release pods 31783 × 300, 31784 × 1,000 FUZZ=100, 31785 × 700 CONCEDE=20 at 2..8 seats (14,000 games): 0 panics, 11 undecided (7 draws, 4 board caps) (PERF). **Next seed: claim past 31799** (31786-31789 released; the hundred-twenty-eighth holds 31790-31799). Cold builds on this box: suite 7m14s, release `bot_ladder` 18-36 min (36 beside an audit sweep), overflow audit 19m48s cold / 7m after an engine edit. ⚠ **The audit build is `RUSTFLAGS="-C debug-assertions=yes" CARGO_TARGET_DIR=target-audit cargo build --profile overflow`.** ⚠ **Sim seats prompt (`wants_ui`, `build_match_template`), duels too** — an off-stack ask that reads `self.decider` for a prompting seat gets the AutoDecider; use `ask_entering`. ⚠ `pod_sweep.py --classify` replays an undecided game under `CRAB_POD_TRACE=0` with no timeout — a runaway board takes 20+ min on the audit build; classify by hand on release with `CRAB_CAP_DIAG=1`. Standing ⚠ list unchanged — ENGINE_BACKLOG "The Commander NEXT's lines 3 and 5 as hundred-twenty-seventh found them".
 
 ## CLAIMED 2026-12-16 (Commander run, `modern_decks` hundred-twenty-eighth, `01WRuXc5LD`) — release pod sweeps at the tip
 
