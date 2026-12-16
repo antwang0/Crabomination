@@ -69,3 +69,25 @@ fn cr_113_10b_a_stripped_permanent_activates_no_printed_keyword_ability() {
     g.add_card_to_battlefield(1, catalog::humility());
     assert!(g.perform_action(GameAction::Saddle { mount, creatures: vec![rider] }).is_err());
 }
+
+/// CR 707.2 / 704.5j — a pod seat prompts, but an entering copier's ask is
+/// synchronous and the state's decider is the AutoDecider: its "none" made
+/// every pod Evil Twin enter as a 0/0, and under Solemnity Luminous Broodmoth
+/// returned it forever (audit pod seed 3182952). It now copies the best
+/// candidate that isn't a legend its seat holds, and declines only if all are.
+#[test]
+fn cr_707_2_an_unanswered_prompting_seat_still_enters_as_a_copy() {
+    let mut g = main_phase();
+    g.players[0].wants_ui = true;
+    let thalia = g.add_card_to_battlefield(0, catalog::thalia_guardian_of_thraben());
+    g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let twin = g.add_card_to_hand(0, catalog::evil_twin());
+    g.players[0].mana_pool.add_colorless(2);
+    g.players[0].mana_pool.add(crabomination::mana::Color::Blue, 1);
+    g.players[0].mana_pool.add(crabomination::mana::Color::Black, 1);
+    g.perform_action(GameAction::CastSpell { card_id: twin, target: None, additional_targets: vec![], mode: None, x_value: None })
+        .expect("casts");
+    drain_stack(&mut g);
+    assert_eq!(g.battlefield_find(twin).map(|c| c.definition.name), Some("Grizzly Bears"), "not a second Thalia");
+    assert!(g.battlefield_find(thalia).is_some());
+}

@@ -2701,7 +2701,10 @@ impl GameState {
         // none, and the card enters as itself (Deceptive Frostkite's own 1/1
         // flier). A headless seat always copies its best candidate.
         let optional = self.seat_prompts(controller);
-        let answer = self.decider.decide(&crate::decision::Decision::ChooseCards {
+        // A prompting seat can't park this off-stack ask, so its policy answers
+        // (`ask_entering`): the state's AutoDecider said "none" and every pod
+        // Evil Twin entered as a 0/0 (audit pod seed 3182952).
+        let answer = self.ask_entering(controller, &crate::decision::Decision::ChooseCards {
             source: card_id,
             prompt: "Enter as a copy of which permanent? (none: enter as itself)".to_string(),
             candidates: candidates.iter().map(|(id, n, _)| (*id, n.clone())).collect(),
