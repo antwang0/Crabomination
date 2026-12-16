@@ -8901,6 +8901,30 @@ impl GameState {
     }
 }
 
+impl GameState {
+    /// `Value::PermanentCountControlledByMatching`, counting no further than
+    /// `cap` (a threshold test needs only that many).
+    fn permanent_count_controlled_by_matching(
+        &self,
+        p: &crate::effect::PlayerRef,
+        filter: &crate::card::SelectionRequirement,
+        ctx: &EffectContext,
+        cap: usize,
+    ) -> i32 {
+        let Some(seat) = self.resolve_player(p, ctx) else { return 0 };
+        // `evaluate_requirement_static` (not `..._on_card`) so battlefield-state
+        // filters like `Untapped` are live.
+        self.battlefield
+            .iter()
+            .filter(|c| {
+                c.controller == seat
+                    && self.evaluate_requirement_static(filter, &crate::game::types::Target::Permanent(c.id), seat, None)
+            })
+            .take(cap)
+            .count() as i32
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use crate::card::Value;
@@ -8956,26 +8980,3 @@ mod tests {
     }
 }
 
-impl GameState {
-    /// `Value::PermanentCountControlledByMatching`, counting no further than
-    /// `cap` (a threshold test needs only that many).
-    fn permanent_count_controlled_by_matching(
-        &self,
-        p: &crate::effect::PlayerRef,
-        filter: &crate::card::SelectionRequirement,
-        ctx: &EffectContext,
-        cap: usize,
-    ) -> i32 {
-        let Some(seat) = self.resolve_player(p, ctx) else { return 0 };
-        // `evaluate_requirement_static` (not `..._on_card`) so battlefield-state
-        // filters like `Untapped` are live.
-        self.battlefield
-            .iter()
-            .filter(|c| {
-                c.controller == seat
-                    && self.evaluate_requirement_static(filter, &crate::game::types::Target::Permanent(c.id), seat, None)
-            })
-            .take(cap)
-            .count() as i32
-    }
-}
