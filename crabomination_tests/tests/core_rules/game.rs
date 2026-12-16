@@ -3888,48 +3888,56 @@ fn symmetric_discard_reaches_every_ui_seat() {
     }
 }
 
+/// Chancellor of the Annex's reveal: "when each opponent casts their first
+/// spell of the game, counter that spell unless that player pays {1}". The
+/// spell is cast at its printed cost (it used to be a {1} cost tax, which
+/// refused the cast outright and taxed an uncounterable spell); a seat that
+/// can't pay loses it; the second spell meets no watcher.
 #[test]
-fn chancellor_of_the_annex_taxes_opponents_first_spell() {
-    // Stock Chancellor in P0's opening hand. Start-of-game pass queues a
-    // YourNextUpkeep delayed trigger; the trigger resolution stamps a {1}
-    // tax on P1's first spell.
+fn chancellor_of_the_annex_counters_an_opponents_first_spell_unless_paid() {
     let mut g = two_player_game();
-    g.step = TurnStep::Untap;
     g.add_card_to_hand(0, catalog::chancellor_of_the_annex());
     g.fire_start_of_game_effects();
-    // Step into Upkeep so the delayed trigger fires + resolves.
-    for _ in 0..30 {
-        if g.players[1].first_spell_tax_charges > 0 { break; }
-        let _ = g.perform_action(GameAction::PassPriority);
-    }
-    assert_eq!(g.players[1].first_spell_tax_charges, 1);
-
-    let bolt1 = g.add_card_to_hand(1, catalog::lightning_bolt());
-    g.players[1].mana_pool.add(Color::Red, 1);
     g.active_player_idx = 1;
     g.priority.player_with_priority = 1;
-    let err = g.perform_action(GameAction::CastSpell {
-        card_id: bolt1, target: Some(Target::Player(0)), additional_targets: vec![], mode: None, x_value: None,
-    });
-    assert!(err.is_err(),
-        "First Bolt should require an extra {{1}} due to the Annex tax");
-
-    g.players[1].mana_pool.add_colorless(1);
+    let bolt1 = g.add_card_to_hand(1, catalog::lightning_bolt());
+    g.players[1].mana_pool.add(Color::Red, 1);
     g.perform_action(GameAction::CastSpell {
         card_id: bolt1, target: Some(Target::Player(0)), additional_targets: vec![], mode: None, x_value: None,
     })
-    .expect("First Bolt castable for {1}{R} under the tax");
+    .expect("the first Bolt casts for {R}: the reveal is a trigger, not a tax");
     drain_stack(&mut g);
-    assert_eq!(g.players[1].first_spell_tax_charges, 0,
-        "Tax should clear after the first cast");
+    assert_eq!(g.players[0].life, 20, "P1 couldn't pay {{1}}: the first Bolt was countered");
+    assert!(g.players[1].graveyard.iter().any(|c| c.id == bolt1));
 
-    // Second spell pays the regular {R} again.
     let bolt2 = g.add_card_to_hand(1, catalog::lightning_bolt());
     g.players[1].mana_pool.add(Color::Red, 1);
     g.perform_action(GameAction::CastSpell {
         card_id: bolt2, target: Some(Target::Player(0)), additional_targets: vec![], mode: None, x_value: None,
     })
-    .expect("Second Bolt should cast for {R} (no further tax)");
+    .expect("second Bolt");
+    drain_stack(&mut g);
+    assert_eq!(g.players[0].life, 17, "the second spell meets no watcher");
+}
+
+/// "Can't be countered" beats the reveal's counter: Abrupt Decay resolves.
+#[test]
+fn chancellor_of_the_annex_reveal_cannot_counter_an_uncounterable_spell() {
+    let mut g = two_player_game();
+    g.add_card_to_hand(0, catalog::chancellor_of_the_annex());
+    let bears = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.fire_start_of_game_effects();
+    g.active_player_idx = 1;
+    g.priority.player_with_priority = 1;
+    let decay = g.add_card_to_hand(1, catalog::abrupt_decay());
+    g.players[1].mana_pool.add(Color::Black, 1);
+    g.players[1].mana_pool.add(Color::Green, 1);
+    g.perform_action(GameAction::CastSpell {
+        card_id: decay, target: Some(Target::Permanent(bears)), additional_targets: vec![], mode: None, x_value: None,
+    })
+    .expect("Abrupt Decay casts at its printed {B}{G}");
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(bears).is_none(), "Abrupt Decay resolved");
 }
 
 #[test]
@@ -4514,8 +4522,9 @@ fn chancellor_of_the_tangle_adds_green_on_first_main() {
 /// CR 103.6 — a Chancellor revealed from the opening hand acts "at the beginning
 /// of the first upkeep": the game's, on the starting player's turn, not the
 /// revealer's own first upkeep. In a 4-seat pod a third-seat Dross drains on
-/// seat 0's turn-one upkeep; a fourth-seat Annex has taxed all three opponents
-/// before anyone can cast. (Both waited for the revealer's own upkeep.)
+/// seat 0's turn-one upkeep; a fourth-seat Annex watches all three opponents'
+/// first spells before anyone can cast. (Both waited for the revealer's own
+/// upkeep; the Annex's watchers now stand from the reveal.)
 #[test]
 fn cr_103_6_a_revealed_chancellor_acts_at_the_games_first_upkeep() {
     let mut g = crabomination::game::multi_player_game(4);
@@ -4531,15 +4540,22 @@ fn cr_103_6_a_revealed_chancellor_acts_at_the_games_first_upkeep() {
     assert_eq!((g.turn_number, g.active_player_idx), (1, 0), "still seat 0's first turn");
     let lost: Vec<i32> = g.players.iter().zip(&life).map(|(p, l)| l - p.life).collect();
     assert_eq!(lost, vec![3, 3, -9, 3], "Dross drained each opponent 3 at the first upkeep");
-    let charges: Vec<u32> = g.players.iter().map(|p| p.first_spell_tax_charges).collect();
-    assert_eq!(charges, vec![1, 1, 1, 0], "Annex taxed every opponent's first spell");
+    let mut watched: Vec<usize> = g
+        .delayed_triggers
+        .iter()
+        .filter_map(|dt| match dt.kind {
+            crabomination::game::types::DelayedKind::PlayersNextSpell { player } => Some(player),
+            _ => None,
+        })
+        .collect();
+    watched.sort_unstable();
+    assert_eq!(watched, vec![0, 1, 2], "Annex watches every opponent's first spell");
 }
 
+/// Through the real mulligan flow: P1 keeps a hand with Chancellor of the
+/// Annex; P0's first spell (paid {1} extra on the counter) still resolves.
 #[test]
-fn chancellor_of_the_annex_taxes_first_opponent_spell() {
-    // P1 has Chancellor of the Annex in opening hand → P0's first spell
-    // next turn costs {1} more. Cast Lightning Bolt with only {R}: it fails
-    // because the tax pushes it to {1}{R}.
+fn chancellor_of_the_annex_first_spell_resolves_when_its_caster_pays() {
     let mut g = two_player_game();
     g.add_card_to_library(1, catalog::chancellor_of_the_annex());
     for _ in 0..7 {
@@ -4551,39 +4567,25 @@ fn chancellor_of_the_annex_taxes_first_opponent_spell() {
     g.start_mulligan_phase();
     g.perform_action(GameAction::SubmitDecision(DecisionAnswer::Keep)).unwrap();
     g.perform_action(GameAction::SubmitDecision(DecisionAnswer::Keep)).unwrap();
-
-    // Walk to P0's first upkeep so the delayed reveal trigger fires and
-    // stamps the tax charge on P0.
     while !matches!(g.step, TurnStep::Upkeep) && !g.is_game_over() {
         g.perform_action(GameAction::PassPriority).unwrap();
     }
     drain_stack(&mut g);
-    assert_eq!(
-        g.players[0].first_spell_tax_charges, 1,
-        "Annex should stamp one tax charge on P0"
-    );
 
-    // P0 tries to cast Bolt on their own turn with exactly {R}. The {1}
-    // tax pushes the cost to {1}{R} — they can't afford it.
     let bolt = g.add_card_to_hand(0, catalog::lightning_bolt());
     g.players[0].mana_pool.add(Color::Red, 1);
+    g.players[0].mana_pool.add_colorless(1);
     g.step = TurnStep::PreCombatMain;
     g.priority.player_with_priority = 0;
     g.active_player_idx = 0;
-    let err = g.perform_action(GameAction::CastSpell {
-        card_id: bolt, target: Some(Target::Player(1)), additional_targets: vec![], mode: None, x_value: None,
-    });
-    assert!(err.is_err(), "Tax should make Bolt unaffordable with only {{R}}");
-
-    // Pay the extra and the cast succeeds; tax is consumed.
-    g.players[0].mana_pool.add_colorless(1);
     g.perform_action(GameAction::CastSpell {
         card_id: bolt, target: Some(Target::Player(1)), additional_targets: vec![], mode: None, x_value: None,
-    }).expect("Bolt castable with the {1} extra");
-    assert_eq!(
-        g.players[0].first_spell_tax_charges, 0,
-        "Tax should be consumed by the cast"
-    );
+    })
+    .expect("Bolt casts for {R}");
+    assert_eq!(g.players[0].mana_pool.total(), 1, "the {{1}} is still floating at cast");
+    drain_stack(&mut g);
+    assert_eq!(g.players[0].mana_pool.total(), 0, "the reveal's trigger took the {{1}}");
+    assert_eq!(g.players[1].life, 17, "P0 paid the {{1}}: Bolt resolved");
 }
 
 #[test]
@@ -4782,14 +4784,6 @@ fn mulligan_decision_lists_serum_powders() {
 }
 
 #[test]
-fn first_spell_tax_charges_default_zero() {
-    // Sanity check: a fresh player has no Annex tax pending.
-    let g = two_player_game();
-    assert_eq!(g.players[0].first_spell_tax_charges, 0);
-    assert_eq!(g.players[1].first_spell_tax_charges, 0);
-}
-
-#[test]
 fn reveal_until_find_caps_at_n_when_no_match() {
     // No matching card on top → mill `cap` cards, lose `cap * life` life.
     use crabomination::effect::{Effect, ZoneDest};
@@ -4820,25 +4814,6 @@ fn reveal_until_find_caps_at_n_when_no_match() {
         "milled cards land in graveyard");
     assert_eq!(g.players[0].life, life_before - 5,
         "5 cards revealed → 5 life lost");
-}
-
-#[test]
-fn add_first_spell_tax_increments_per_opponent() {
-    // `Effect::AddFirstSpellTax` against `EachOpponent` adds one charge to
-    // each opponent (not the controller).
-    let mut g = two_player_game();
-    let ctx = EffectContext::for_ability(crabomination::card::CardId(0), 0, None);
-    g.resolve_effect(
-        &Effect::AddFirstSpellTax {
-            who: PlayerRef::EachOpponent,
-            count: Value::Const(2),
-        },
-        &ctx,
-    ).unwrap();
-    assert_eq!(g.players[0].first_spell_tax_charges, 0,
-        "controller is not an opponent of themselves");
-    assert_eq!(g.players[1].first_spell_tax_charges, 2,
-        "opponent should receive 2 charges");
 }
 
 #[test]

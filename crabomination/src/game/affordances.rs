@@ -2320,7 +2320,7 @@ impl GameState {
     }
 
     /// Extra generic mana the caster owes on top of `card`'s printed
-    /// cost (Damping Sphere, Chancellor of the Annex). Public so the bot's
+    /// cost (Damping Sphere, Thalia). Public so the bot's
     /// affordability check matches the engine; ignoring it made the bot
     /// resubmit a rejected cast forever (a spectate-mode deadlock).
     pub fn extra_cost_for_card_in_hand(&self, caster: usize, card_id: CardId) -> u32 {

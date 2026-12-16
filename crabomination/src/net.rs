@@ -1009,12 +1009,6 @@ pub struct PlayerView {
     /// limit this turn (The Chain Veil).
     #[serde(default)]
     pub extra_loyalty_activations: u32,
-    /// Pending Chancellor-of-the-Annex-style tax charges. Each charge taxes
-    /// the player's next spell {1} more (consumed on the next successful
-    /// cast). Surfaced to the client so the cast UI can preview the bumped
-    /// cost before the player commits.
-    #[serde(default)]
-    pub first_spell_tax_charges: u32,
     /// Life this player has gained on the current turn (sum of every
     /// `Effect::GainLife`, `Effect::Drain` recipient side, and combat-
     /// lifelink resolution). Reset on the controller's untap. Surfaced

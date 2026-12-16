@@ -39210,18 +39210,6 @@ impl GameState {
                 Ok(())
             }
 
-            Effect::AddFirstSpellTax { who, count } => {
-                let n = self.evaluate_value(count, ctx).max(0) as u32;
-                if n == 0 {
-                    return Ok(());
-                }
-                for p in self.resolve_players(who, ctx) {
-                    self.players[p].first_spell_tax_charges =
-                        self.players[p].first_spell_tax_charges.saturating_add(n);
-                }
-                Ok(())
-            }
-
             Effect::GrantSorceriesAsFlash { who } => {
                 for p in self.resolve_players(who, ctx) {
                     self.players[p].sorceries_as_flash = true;

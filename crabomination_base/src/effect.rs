@@ -11037,13 +11037,6 @@ pub enum Effect {
         life_cost: u32,
     },
 
-    /// Chancellor of the Annex: `count` first-spell taxes on each player, each
-    /// adding {1} to their next spell (`consume_first_spell_tax`).
-    AddFirstSpellTax {
-        who: PlayerRef,
-        count: Value,
-    },
-
     /// Set `Player.sorceries_as_flash` on each resolved player so they may
     /// cast sorcery spells at instant speed until their next turn.
     /// Cleared in `do_untap`. Used by Teferi, Time Raveler's +1.
