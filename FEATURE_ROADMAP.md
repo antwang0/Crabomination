@@ -253,6 +253,7 @@ listed here).
 | Golden outcomes for fixed-seed Commander pods | ✅ | `pod::tests::cr_903_seeded_pod_outcomes_match_the_committed_table` — three seeds' (winner, turns, actions), cross-process. A per-action trace would be a ~400 KB file every Commander commit re-blesses |
 | Trigger chains off targets can't recurse without bound | ✅ *since 2026-09-26* | `GameState::push_pending_trigger` dispatches "becomes the target" events in place only eight deep, then queues them (CR 603.3b); `cr_603_3b_facing_scalelord_reckoners_do_not_recurse_forever` |
 | A spell-copy chain can't grow the stack without bound | ✅ *since 2026-09-26* | `recommend::MAX_STACK` (512 spells; triggers aren't counted): `copy_stack_spell_controlled` copies nothing past it and `stop_reason` ends the game as a `BoardCap` (`a_spell_copy_chain_stops_at_the_stack_bound`) |
+| An optional copy cycle ends (CR 733.2a) | ✅ *2026-12-16* | `effects/mod.rs::closes_copy_cycle`: a copy repoint / spell re-aim defaults away from a stack spell aimed back at the spell being moved (Wild Ricochets ↔ Reverberate, release pod 31802 game 661); `copy_loop.rs` caps a blink copier. `cr_audit_sweep::cr_733_2a_*` |
 | A token batch can't ask for an unbounded mint | ✅ *since 2026-09-26* | `GameState::doubled_token_count` / `scaled_token_count` — every mint loop doubles per CR 614.13 doubler, triples per Ojer Taq (`StaticEffect::TripleCreatureTokens`), and caps at `recommend::MAX_BATTLEFIELD` (`cr_614_13_forty_token_doublers_mint_a_bounded_batch`) |
 | A pod seat can't recast a legend it already controls without bound | ✅ *2026-10-16* | `pod/mod.rs::RepeatGuard::admit_duplicate_legend` — two such casts a turn (CR 704.5j); `pod::tests::duplicate_legend_casts_are_capped_per_turn` |
 | A Commander bot can't run an optional activation loop to the board cap | ✅ *2026-10-14* | `server/activation_cap.rs`: past 40 non-mana activations in one turn (`Player.nonmana_activations_this_turn`) a Commander seat passes — the activation twin of the twelve-combat attack brake (CR 104.4b). Mana abilities stay free; two-player play is unchanged (`--bench` byte-identical) |
@@ -943,6 +944,9 @@ rule; `git log -p -- FEATURE_ROADMAP.md` is the record. What closed, terse:
 - **Abilities**: CR 113.10b over the non-layer static readers — `active_static`,
   `live_statics` / `statics_live`, the static-source iterators (2026-12-13;
   ratchet `audit_strip_reads.py`). CR 115.7 retargets ask the item's controller.
+- **Abilities**: CR 113.10b over the keyword activations — equip, reconfigure,
+  fortify, crew and saddle read their printed cost through `printed_keyword_cost`
+  (2026-12-16; granted costs still apply).
 
 Open work lives in the tiers above; residual per-set approximations live in
 `docs/CARD_BACKLOG.md`.

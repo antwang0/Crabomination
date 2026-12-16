@@ -3212,6 +3212,23 @@ pods             release A --pod-random x 2..8: 31457 x 300, 31458 x 2,000, 3145
                  legal-growth board caps). Turns/game (31458) 18.88 / 29.18 / 39.13 / 49.23 / 59.75 / 69.66 / 80.47
 ```
 
+### 2026-12-16 (Commander run, `modern_decks` hundred-twenty-ninth `01WRuXc3c9`) — guardrail; prompting-seat picks, a copy cycle
+
+`release`, 4-core box, tip = `75b2124` (entering body / left-right picks; CR 733.2a `closes_copy_cycle`; merged with
+the devour and growth-trough fixes):
+
+```
+--bench          194,086 decisions, 606.5 dec/game, 0 stalls — identical; determinism ok
+pools            --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 751,390 / 463,388 / 1,066,286 —
+                 all identical (the picked cards are pod-only; no pool game reaches a copy cycle)
+pods             --pod-random 2..8 seats, pre-fix binary: 31800 x 300, 31801 x 2,000, 31802 x 1,000 FUZZ=100,
+                 31803 x 1,000 CONCEDE=20 — 30,100 games, 0 panics, 24 undecided (0.080 %): 17 CR 104.4a draws
+                 (Descent into Avernus x6), 6 board caps, 1 action cap (31802 5 seats game 661, the copy cycle;
+                 decides at the fix). Turns/game (31801) 18.91 / 28.83 / 39.10 / 49.38 / 58.92 / 69.49 / 80.18
+audit            pod_sweep.py 31804 3+5+7 x 1 FUZZ=100 CONCEDE=20 (4,311 games): ENGINE_BACKLOG hundred-twenty-ninth
+build            release bot_ladder 15m56s; overflow audit ~25 min beside a release sweep
+```
+
 ### 2026-12-16 (Commander run, `modern_decks` hundred-twenty-seventh `01WRuXc6Mb`) — guardrail; copies in sim games, stripped keyword activations
 
 `release`, 4-core box, tip = `c41eef4` (CR 113.10b `printed_keyword_cost`; CR 707.2 copier pick via `ask_entering`):

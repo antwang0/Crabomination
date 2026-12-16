@@ -2395,6 +2395,33 @@ impl GameState {
         )
     }
 
+    /// CR 733.2a — `t` is a spell on the stack that `back` accepts, or one
+    /// aimed at such a spell: repointing a copy or a retarget onto it closes a
+    /// copy cycle (Wild Ricochets aimed at a Reverberate aimed at one of them,
+    /// or a Reverberate copy aimed at a Reverberate, recopy for ever). Every
+    /// "choose new targets" in it can stop the loop, so a default pick avoids
+    /// one.
+    fn closes_copy_cycle(
+        &self,
+        t: &crate::game::types::Target,
+        back: impl Fn(&crate::card::CardInstance) -> bool,
+    ) -> bool {
+        use crate::game::types::{StackItem, Target};
+        let spell = |id: CardId| {
+            self.stack.iter().find_map(|si| match si {
+                StackItem::Spell { card, target, additional_targets, .. } if card.id == id => {
+                    Some((card, target, additional_targets))
+                }
+                _ => None,
+            })
+        };
+        let Target::Permanent(id) = t else { return false };
+        let Some((card, target, extra)) = spell(*id) else { return false };
+        back(card) || target.iter().chain(extra.iter()).any(|aim| {
+            matches!(aim, Target::Permanent(a) if spell(*a).is_some_and(|(c, ..)| back(c)))
+        })
+    }
+
     /// Helper for `copy_stack_spell`: enumerate legal targets for the
     /// copied spell's primary effect and ask `caster`'s decider to pick
     /// one (original offered first). Returns the chosen target, or the
@@ -2499,15 +2526,19 @@ impl GameState {
                 legal = theirs;
                 legal.extend(ours);
                 legal.push(orig.clone());
-            } else if own
-                && !legal.is_empty()
-                && self.battlefield.iter().filter(|c| c.controller == caster).count() >= CROWDED_COPY_BOARD
+            } else if !legal.is_empty()
+                && ((own
+                    && self.battlefield.iter().filter(|c| c.controller == caster).count() >= CROWDED_COPY_BOARD)
+                    // CR 733.2a — keeping it would close a copy cycle.
+                    || self.closes_copy_cycle(orig, |c| c.definition.name == name))
             {
                 legal.push(orig.clone());
             } else {
                 legal.insert(0, orig.clone());
             }
         }
+        // CR 733.2a — and no other default pick closes one either.
+        legal.sort_by_key(|t| Some(t) != original.as_ref() && self.closes_copy_cycle(t, |c| c.definition.name == name));
         let source = match original {
             Some(crate::game::types::Target::Permanent(c)) => *c,
             _ => crate::card::CardId(0),
@@ -2605,6 +2636,11 @@ impl GameState {
             }
         };
         legal.sort_by_key(|t| mine(t) != friendly);
+        legal.sort_by_key(|t| self.closes_copy_cycle(t, |c| c.id == source));
+        // CR 733.2a — every move left would close a copy cycle: stay put.
+        if original.is_some() && legal.first().is_some_and(|t| self.closes_copy_cycle(t, |c| c.id == source)) {
+            return original.clone();
+        }
         let answer = self.decider.decide(&Decision::ChooseTarget {
             optional: false,
             extra_cast_slot: false,
