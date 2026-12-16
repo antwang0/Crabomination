@@ -24395,6 +24395,15 @@ impl GameState {
         bonus
     }
 
+    /// CR 702.122a / 702.171a — the power `cp` crews (`saddle` false) or
+    /// saddles with: computed power (toughness under Interface Ace / Giant Ox),
+    /// times Sulu's factor when crewing, plus the riders; never below zero.
+    pub fn crew_power_of(&self, cp: &ComputedPermanent, saddle: bool) -> i32 {
+        let base = if self.crew_saddle_uses_toughness(cp.id, saddle) { cp.toughness } else { cp.power };
+        let base = if saddle { base } else { base.saturating_mul(self.crew_station_power_factor(cp.id)) };
+        base.saturating_add(self.crew_saddle_power_bonus(cp.id, saddle)).max(0)
+    }
+
     /// CR 702.122 / 702.171 — Interface Ace: a crewing/saddling creature that
     /// counts its toughness instead of its power (`SelfCrewsSaddlesWithToughness`;
     /// Giant Ox's `SelfCrewsWithToughness` only when `saddle` is false).
@@ -24550,10 +24559,7 @@ impl GameState {
             if tapped {
                 return Err(GameError::CardIsTapped(cid));
             }
-            let base = if self.crew_saddle_uses_toughness(cid, false) { cp.toughness } else { cp.power };
-            let base = base.saturating_mul(self.crew_station_power_factor(cid));
-            total_power = total_power
-                .saturating_add(base.saturating_add(self.crew_saddle_power_bonus(cid, false)).max(0));
+            total_power = total_power.saturating_add(self.crew_power_of(cp, false));
         }
         // Heart of Kiran — CR 118.9 alternative cost: no crew, one loyalty
         // counter off the controller's most-loyal planeswalker instead.
@@ -24647,9 +24653,7 @@ impl GameState {
             if tapped {
                 return Err(GameError::CardIsTapped(cid));
             }
-            let base = if self.crew_saddle_uses_toughness(cid, true) { cp.toughness } else { cp.power };
-            total_power = total_power
-                .saturating_add(base.saturating_add(self.crew_saddle_power_bonus(cid, true)).max(0));
+            total_power = total_power.saturating_add(self.crew_power_of(cp, true));
         }
         if (total_power as u32) < saddle_n {
             return Err(GameError::SelectionRequirementViolated);

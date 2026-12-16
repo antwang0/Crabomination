@@ -15156,7 +15156,7 @@ fn pick_crew_vehicle(state: &GameState, seat: usize) -> Option<GameAction> {
         .filter(|c| c.controller == seat && !c.tapped)
         .filter_map(|c| {
             let cp = state.computed_permanent(c.id)?;
-            cp.card_types().contains(&CardType::Creature).then_some((c.id, cp.power.max(0)))
+            cp.card_types().contains(&CardType::Creature).then(|| (c.id, state.crew_power_of(&cp, false)))
         })
         .collect();
     crewers.sort_by_key(|&(_, p)| p);
@@ -16274,21 +16274,18 @@ fn pick_crew(state: &GameState, seat: usize) -> Option<GameAction> {
         if let Some(action) = super::loyalty_crew::loyalty_crew(state, vehicle.id) {
             return Some(action);
         }
-        // Candidate crew members: the bot's untapped creatures, smallest first.
+        // Candidate crew members: the bot's untapped creatures, smallest first,
+        // each at the power the crew counts (computed, riders included): a
+        // printed 0/0 lord-pumped Ooze read as 0 tapped a whole board of them.
         let mut crew: Vec<(CardId, u32)> = state
             .battlefield
             .iter()
-            .filter(|c| {
-                c.controller == seat
-                    && c.id != vehicle.id
-                    && c.definition.is_creature()
-                    && !c.tapped
-            })
-            // CR 702.122b/702.171c — count the crew-power rider (Cloudspire
-            // Captain / Deathless Pilot crew "as though power N greater").
-            .map(|c| {
-                let base = c.power().saturating_mul(state.crew_station_power_factor(c.id));
-                (c.id, base.saturating_add(state.crew_saddle_power_bonus(c.id, false)).max(0) as u32)
+            .filter(|c| c.controller == seat && c.id != vehicle.id && !c.tapped)
+            .filter_map(|c| {
+                let cp = state.computed_permanent_on(c)?;
+                cp.card_types()
+                    .contains(&crate::card::CardType::Creature)
+                    .then(|| (c.id, state.crew_power_of(&cp, false) as u32))
             })
             .collect();
         crew.sort_by_key(|&(_, p)| p);
@@ -16305,7 +16302,7 @@ fn pick_crew(state: &GameState, seat: usize) -> Option<GameAction> {
             continue;
         }
         // Don't spend more board power than the Vehicle is worth.
-        if total > vehicle.power().max(0) as u32 {
+        if total > state.computed_permanent_on(vehicle).map_or(0, |cp| cp.power.max(0)) as u32 {
             continue;
         }
         let action = GameAction::Crew { vehicle: vehicle.id, crew_creatures: picked };
@@ -16356,18 +16353,12 @@ fn pick_saddle(state: &GameState, seat: usize) -> Option<GameAction> {
         let mut riders: Vec<(CardId, u32, bool)> = state
             .battlefield
             .iter()
-            .filter(|c| {
-                c.controller == seat
-                    && c.id != mount.id
-                    && c.definition.is_creature()
-                    && !c.tapped
-            })
-            .map(|c| {
-                (
-                    c.id,
-                    c.power().saturating_add(state.crew_saddle_power_bonus(c.id, true)).max(0) as u32,
-                    c.can_attack(),
-                )
+            .filter(|c| c.controller == seat && c.id != mount.id && !c.tapped)
+            .filter_map(|c| {
+                let cp = state.computed_permanent_on(c)?;
+                cp.card_types()
+                    .contains(&crate::card::CardType::Creature)
+                    .then(|| (c.id, state.crew_power_of(&cp, true) as u32, c.can_attack()))
             })
             .collect();
         // (can-attack ascending, then power ascending): free saddlers first.
@@ -16390,7 +16381,7 @@ fn pick_saddle(state: &GameState, seat: usize) -> Option<GameAction> {
         }
         // Don't tap real attackers worth more board power than the Mount is
         // worth. Idle (can't-attack) saddlers are free and don't count.
-        if attacker_power > mount.power().max(0) as u32 {
+        if attacker_power > state.computed_permanent_on(mount).map_or(0, |cp| cp.power.max(0)) as u32 {
             continue;
         }
         let action = GameAction::Saddle { mount: mount.id, creatures: picked };
@@ -29923,6 +29914,24 @@ mod tests {
         let dragon = g.add_card_to_battlefield(0, catalog::shivan_dragon()); // 5/5
         g.clear_sickness(dragon);
         assert!(pick_crew(&g, 0).is_none(), "won't tap a bigger body to crew a smaller Vehicle");
+    }
+
+    /// CR 702.122a — crew counts computed power: three printed-0/0 Biowaste
+    /// Blobs are 3/3s under each other's lord static, so one crews a Crew 1
+    /// Vehicle (audit pod seed 3175564 tapped ~250 Blobs, read as 0 each).
+    #[test]
+    fn bot_crews_with_computed_power() {
+        let mut g = two_player_game();
+        let chariot = g.add_card_to_battlefield(0, catalog::thundering_chariot()); // 3/3, Crew 1
+        let blobs: Vec<CardId> = (0..3).map(|_| g.add_card_to_battlefield(0, catalog::biowaste_blob())).collect();
+        blobs.iter().for_each(|&b| g.clear_sickness(b));
+        match pick_crew(&g, 0) {
+            Some(GameAction::Crew { vehicle, crew_creatures }) => {
+                assert_eq!(vehicle, chariot);
+                assert_eq!(crew_creatures.len(), 1, "one 3/3 Blob covers Crew 1");
+            }
+            other => panic!("expected a crew action, got {other:?}"),
+        }
     }
 
     /// The bot saddles a Mount it can attack with using a spare small creature,
