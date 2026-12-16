@@ -59,3 +59,16 @@ pub(super) fn exiled_card_only(body: Effect) -> Effect {
         else_: Box::new(Effect::Noop),
     }
 }
+
+/// [`exiled_card_only`] for a delayed "return it from your graveyard"
+/// (Phytotitan): a card that left the graveyard meanwhile is a new object.
+pub(super) fn graveyard_card_only(body: Effect) -> Effect {
+    Effect::If {
+        cond: Predicate::EntityMatches {
+            what: Selector::Target(0),
+            filter: SelectionRequirement::InGraveyard,
+        },
+        then: Box::new(body),
+        else_: Box::new(Effect::Noop),
+    }
+}

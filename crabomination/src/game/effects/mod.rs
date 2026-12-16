@@ -31550,6 +31550,18 @@ impl GameState {
                     // "It gains 'at the beginning of YOUR end step, return
                     // this to its owner's hand'" — cast on another seat's
                     // turn, it waits for p's end step.
+                    // CR 400.7 — "return this" names the object: one that died
+                    // meanwhile stays in the graveyard.
+                    let effect = self.only_while_captured_object(
+                        pid,
+                        Effect::Move {
+                            what: Selector::MatchingAmong {
+                                inner: Box::new(Selector::Target(0)),
+                                filter: crate::card::SelectionRequirement::OnBattlefield,
+                            },
+                            to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
+                        },
+                    );
                     self.delayed_triggers.push(crate::game::types::DelayedTrigger {
                         controller: p,
                         source: ctx.source.unwrap_or(pid),
@@ -31557,10 +31569,7 @@ impl GameState {
                             player: p,
                             after_turn: self.turn_number.saturating_sub(1),
                         },
-                        effect: Effect::Move {
-                            what: Selector::Target(0),
-                            to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
-                        },
+                        effect,
                         target: Some(Target::Permanent(pid)),
                         bound_token: None,
                         bound_subject: None,
@@ -41228,13 +41237,13 @@ impl GameState {
                     controller: owner,
                     source: cid,
                     kind: DelayedKind::YourNextUpkeep,
-                    effect: Effect::Move {
+                    effect: linked_return::graveyard_card_only(Effect::Move {
                         what: Selector::Target(0),
                         to: ZoneDest::Battlefield {
                             controller: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
                             tapped: true,
                         },
-                    },
+                    }),
                     target: Some(Target::Permanent(cid)),
                     bound_token: None,
                     bound_subject: None,
