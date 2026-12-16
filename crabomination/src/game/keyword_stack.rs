@@ -142,4 +142,36 @@ impl GameState {
         }
         self.put_into_combat_attacking(ninja, defender);
     }
+
+    /// `Effect::CycleDraw`'s body: "draw a card" (Dredge can replace it,
+    /// CR 702.52), or — when the cycled card was a nonland and `seat` controls
+    /// Unpredictable Cyclone now — exile until a card sharing a type, cast it
+    /// free, the rest on the bottom in a random order.
+    pub(crate) fn cycling_draw_body(&self, types: &[crate::card::CardType], seat: usize) -> Effect {
+        use crate::card::SelectionRequirement as R;
+        let cyclone = !types.is_empty()
+            && !types.contains(&crate::card::CardType::Land)
+            && self.battlefield.iter().any(|c| {
+                c.controller == seat
+                    && self.live_statics(c).iter().any(|sa| {
+                        matches!(sa.effect, crate::effect::StaticEffect::CyclingDrawBecomesSharedTypeCast)
+                    })
+            });
+        if !cyclone {
+            return crate::effect::shortcut::draw(1);
+        }
+        let shares = types.iter().map(|t| R::HasCardType(t.clone())).reduce(|a, b| a.or(b)).unwrap_or(R::Any);
+        Effect::Seq(vec![
+            Effect::ExileTopUntilMatching { filter: shares.clone() },
+            Effect::CastWithoutPayingImmediate {
+                what: Selector::ExiledThisResolution { filter: shares },
+                source_zone: crate::card::Zone::Exile,
+                exile_after: false,
+                copy: false,
+                reduce_generic: 0,
+                pay_own_cost: false,
+            },
+            Effect::BottomInRandomOrder { what: Selector::ExiledThisResolution { filter: R::Any } },
+        ])
+    }
 }

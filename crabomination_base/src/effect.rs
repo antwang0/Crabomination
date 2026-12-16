@@ -9162,6 +9162,10 @@ pub enum Effect {
     /// CR 702.171a — a saddle ability resolving: its Mount becomes saddled
     /// until end of turn by `riders`. Pushed, never printed.
     BecomeSaddled { riders: Vec<crate::card::CardId> },
+    /// CR 702.29a — a cycling ability's "draw a card" resolving; `types` are
+    /// the cycled card's. Unpredictable Cyclone's replacement (CR 614.1a) is
+    /// read here, as the draw would happen. Pushed, never printed.
+    CycleDraw { types: Vec<crate::card::CardType> },
     /// CR 702.49a / 702.49c — a ninjutsu ability resolving: its source card
     /// enters from its controller's hand (`command`: command zone, CR 702.49d)
     /// tapped and attacking the returned creature's defender — player `seat`,

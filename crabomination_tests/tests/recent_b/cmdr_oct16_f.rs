@@ -998,6 +998,23 @@ fn unpredictable_cyclone_turns_cycling_into_a_free_cast() {
     assert_eq!(g.players[0].library.last().map(|c| c.id), Some(land), "the Mountain went to the bottom");
 }
 
+/// CR 614.1a / 602.2a — the replacement applies as the draw would happen, as
+/// the cycling ability resolves: a Cyclone gone by then leaves a plain draw
+/// (it was read as the ability was activated).
+#[test]
+fn unpredictable_cyclone_gone_before_resolution_leaves_the_draw() {
+    let mut g = pod(2);
+    let cyclone = ready(&mut g, 0, catalog::unpredictable_cyclone());
+    let mako = g.add_card_to_hand(0, catalog::marauding_mako());
+    let wurm = on_top(&mut g, 0, catalog::craw_wurm());
+    g.players[0].mana_pool.add_colorless(2);
+    g.perform_action(GameAction::Cycle { card_id: mako, x_value: None }).expect("cycle");
+    g.remove_to_graveyard_with_triggers(cyclone);
+    drain_stack(&mut g);
+    assert!(g.players[0].hand.iter().any(|c| c.id == wurm), "drew the Wurm");
+    assert!(g.battlefield_find(wurm).is_none());
+}
+
 /// Shimmerwilds Growth: the enchanted land becomes the chosen color and taps
 /// for one extra mana of it.
 #[test]

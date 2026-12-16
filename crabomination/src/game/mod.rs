@@ -22340,48 +22340,10 @@ impl GameState {
         }
         // CR 602.2a / 702.29a — the ability ("draw a card") goes on the stack
         // first; the discard is its cost, and the cycle / discard triggers go
-        // above it. Unpredictable Cyclone replaces the draw of another
-        // nonland card's cycling (read as it is activated).
+        // above it. Unpredictable Cyclone is asked as it resolves.
         let mut events = paid;
-        let cycled_types: Vec<crate::card::CardType> =
-            self.find_card_anywhere(card_id).map(|c| c.definition.card_types.clone()).unwrap_or_default();
-        let cyclone = (!cycled_types.is_empty() && !cycled_types.contains(&crate::card::CardType::Land))
-            .then(|| {
-                self.battlefield
-                    .iter()
-                    .find(|c| {
-                        c.controller == seat
-                            && self.live_statics(c).iter().any(|sa| {
-                                matches!(sa.effect, crate::effect::StaticEffect::CyclingDrawBecomesSharedTypeCast)
-                            })
-                    })
-                    .map(|c| c.id)
-            })
-            .flatten();
-        let ability = match cyclone {
-            Some(_) => {
-                use crate::card::SelectionRequirement as R;
-                let shares = cycled_types
-                    .iter()
-                    .map(|t| R::HasCardType(t.clone()))
-                    .reduce(|a, b| a.or(b))
-                    .unwrap_or(R::Any);
-                Effect::Seq(vec![
-                    Effect::ExileTopUntilMatching { filter: shares.clone() },
-                    Effect::CastWithoutPayingImmediate {
-                        what: crate::effect::Selector::ExiledThisResolution { filter: shares },
-                        source_zone: crate::card::Zone::Exile,
-                        exile_after: false,
-                        copy: false,
-                        reduce_generic: 0,
-                        pay_own_cost: false,
-                    },
-                    Effect::BottomInRandomOrder { what: crate::effect::Selector::ExiledThisResolution { filter: R::Any } },
-                ])
-            }
-            // Dredge can replace this draw (CR 702.52).
-            None => crate::effect::shortcut::draw(1),
-        };
+        let types = self.find_card_anywhere(card_id).map(|c| c.definition.card_types.clone()).unwrap_or_default();
+        let ability = Effect::CycleDraw { types };
         self.push_keyword_ability(seat, card_id, ability, None, (sac.is_some() && !free, life_cost), &mut events);
         // Discard the card from hand via the centralized path (handles the
         // graveyard move, CardDiscarded, discard-matters counters, and the

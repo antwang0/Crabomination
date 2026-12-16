@@ -967,6 +967,7 @@ impl Effect {
             | Effect::BecomeCrewed { .. }
             | Effect::BecomeSaddled { .. }
             | Effect::NinjutsuEnter { .. }
+            | Effect::CycleDraw { .. }
             | Effect::SearchEachBasicLandType { .. }
             | Effect::SearchAnyNumber { .. }
             | Effect::CounterOnMatchingOfEachColor { .. }

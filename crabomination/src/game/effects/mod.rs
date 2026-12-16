@@ -34962,6 +34962,10 @@ impl GameState {
                 self.resolve_become_saddled(riders, ctx, events);
                 Ok(())
             }
+            Effect::CycleDraw { types } => {
+                let body = self.cycling_draw_body(types, ctx.controller);
+                self.run_effect(&body, ctx, events)
+            }
             Effect::NinjutsuEnter { seat, object, battle, command } => {
                 use crate::game::types::AttackTarget;
                 let defender = match *object {
