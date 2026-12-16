@@ -39630,6 +39630,18 @@ pub(crate) fn play_pod_game_observed(
                         }
                         let events = g.concede(quitter);
                         g.recycle_events(events);
+                        // CR 514.1 / 800.4a — a leave can move the maximum the
+                        // end-of-turn hand check compares against (a departed
+                        // seat's "each opponent's maximum hand size" static,
+                        // audit seed 3180673): the cleanup discard reads it
+                        // as it is answered, so the check re-reads it too.
+                        #[cfg(debug_assertions)]
+                        if let Some((t, p, _)) = last_turn
+                            && t == g.turn_number
+                            && p < g.players.len()
+                        {
+                            last_turn = Some((t, p, g.effective_max_hand_size(p)));
+                        }
                     }
                 }
                 if g.is_game_over() {
