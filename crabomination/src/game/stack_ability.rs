@@ -297,11 +297,11 @@ impl GameState {
         let owner = crate::game::effects::Retargeted { controller: *controller, source: *source };
         let (effect, source, orig, extra) = ((**effect).clone(), *source, target.clone(), additional_targets.clone());
         let name = self.find_card_anywhere(source).map_or("ability", |c| c.definition.name);
-        let first = self.retarget_slot(&effect, name, chooser, owner, 0, &orig, &[]);
+        let first = self.retarget_slot(&effect, name, chooser, owner, 0, &orig, &[], true);
         let mut taken: Vec<Target> = first.iter().cloned().collect();
         for (i, t) in extra.iter().enumerate() {
             let pick = self
-                .retarget_slot(&effect, name, chooser, owner, (i + 1) as u8, &Some(t.clone()), &taken)
+                .retarget_slot(&effect, name, chooser, owner, (i + 1) as u8, &Some(t.clone()), &taken, true)
                 .unwrap_or_else(|| t.clone());
             taken.push(pick);
         }

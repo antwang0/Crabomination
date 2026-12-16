@@ -513,3 +513,72 @@ fn cr_117_3c_a_special_action_restarts_the_round_of_passes() {
     assert_eq!(g.step, TurnStep::PreCombatMain, "seat 0 hasn't passed since the special action");
     assert_eq!(g.priority.player_with_priority, 0);
 }
+
+// ── The hundred-thirty-first: CR 115.7a "change the target" vs 115.7d "choose new targets" ──
+
+/// Seat 0's Lightning Bolt at seat 1's first bear (seat 1 has two), and seat
+/// 0's own repointing source.
+fn own_bolt_at_their_bear() -> (GameState, CardId, CardId, CardId) {
+    let mut g = two_player_game();
+    let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let bolt = g.add_card_to_hand(0, catalog::lightning_bolt());
+    g.players[0].mana_pool.add(crabomination::mana::Color::Red, 1);
+    main_phase(&mut g, 0);
+    g.perform_action(GameAction::CastSpell {
+        card_id: bolt, target: Some(Target::Permanent(bear)), additional_targets: vec![], mode: None, x_value: None,
+    })
+    .expect("bolt");
+    let src = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    (g, bolt, bear, src)
+}
+
+fn spell_target(g: &GameState, spell: CardId) -> Option<Target> {
+    g.stack.iter().find_map(|s| match s {
+        StackItem::Spell { card, target, .. } if card.id == spell => target.clone(),
+        _ => None,
+    })
+}
+
+/// CR 115.7d — "choose new targets" may leave a target unchanged; CR 115.7a —
+/// "change the target" must move it when another legal target exists. Both
+/// shared the must-move walk, so Redirect / Wild Ricochet / Psychic Battle's
+/// winner always moved a spell already aimed where they wanted it.
+#[test]
+fn cr_115_7d_choose_new_targets_may_keep_but_115_7a_change_must_move() {
+    use crabomination::effect::{Effect, Selector};
+    use crabomination::game::effects::EffectContext;
+    for (effect, moves) in [
+        (Effect::ChangeSpellTarget { what: Selector::Target(0) }, true),
+        (Effect::ChooseNewTargetsForSpell { what: Selector::Target(0) }, false),
+    ] {
+        let (mut g, bolt, bear, src) = own_bolt_at_their_bear();
+        g.resolve_effect(&effect, &EffectContext::for_ability(src, 0, Some(Target::Permanent(bolt)))).expect("repoint");
+        assert_eq!(spell_target(&g, bolt) != Some(Target::Permanent(bear)), moves, "{effect:?}");
+    }
+}
+
+/// CR 115.7d — the original may stay "even if illegal", but a default that
+/// keeps one would fizzle the spell: it moves to the spell's side instead.
+#[test]
+fn cr_115_7d_an_original_gone_illegal_moves_to_the_spells_side() {
+    use crabomination::effect::{Effect, Selector};
+    use crabomination::game::effects::EffectContext;
+    let (mut g, bolt, bear, src) = own_bolt_at_their_bear();
+    g.resolve_effect(
+        &Effect::Destroy { what: Selector::Target(0) },
+        &EffectContext::for_ability(src, 1, Some(Target::Permanent(bear))),
+    )
+    .expect("destroy");
+    g.resolve_effect(
+        &Effect::ChooseNewTargetsForSpell { what: Selector::Target(0) },
+        &EffectContext::for_ability(src, 0, Some(Target::Permanent(bolt))),
+    )
+    .expect("redirect");
+    let to = spell_target(&g, bolt).expect("a target");
+    let theirs = match &to {
+        Target::Player(p) => *p == 1,
+        Target::Permanent(id) => g.battlefield_find(*id).is_some_and(|c| c.controller == 1),
+    };
+    assert!(theirs, "moved onto seat 1's side, got {to:?}");
+}

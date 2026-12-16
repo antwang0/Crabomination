@@ -68,7 +68,7 @@ pub fn untimely_malfunction() -> CardDefinition {
             Effect::Destroy {
                 what: target_filtered(R::Artifact),
             },
-            Effect::ChooseNewTargetsForSpell {
+            Effect::ChangeSpellTarget {
                 what: target_filtered(R::IsSpellOnStack.or(R::HasAbilityOnStack).and(R::SpellWithSingleTarget)),
             },
             Effect::ApplyToTargets {

@@ -85,7 +85,7 @@ pub fn return_the_favor() -> CardDefinition {
             ),
             mode(
                 cost(&[generic(1)]),
-                Effect::ChooseNewTargetsForSpell {
+                Effect::ChangeSpellTarget {
                     what: target_filtered(R::IsSpellOnStack.or(R::HasAbilityOnStack).and(R::SpellWithSingleTarget)),
                 },
             ),

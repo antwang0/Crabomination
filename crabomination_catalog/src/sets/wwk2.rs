@@ -196,7 +196,7 @@ pub fn ricochet_trap() -> crate::card::CardDefinition {
                 types: vec![],
             },
         )),
-        effect: Effect::ChooseNewTargetsForSpell {
+        effect: Effect::ChangeSpellTarget {
             what: target_filtered(R::IsSpellOnStack.and(R::SpellWithSingleTarget)),
         },
         ..Default::default()

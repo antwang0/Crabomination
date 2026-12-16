@@ -2557,13 +2557,9 @@ impl GameState {
         }
     }
 
-    /// CR 115.7a — "change the target of target spell": pick a *different*
-    /// legal target for a spell already on the stack (Ricochet Trap,
-    /// Misdirection, Deflection). Unlike `repoint_copy_target`, which offers
-    /// the original first because a copy may legitimately keep it, this must
-    /// move the spell if it can; the original stands only when nothing else
-    /// is legal. The auto-pick sends a hostile spell away from the chooser
-    /// and a friendly one toward them.
+    /// CR 115.7 — repoint slot 0 of a spell already on the stack. `keep` off
+    /// is "change the target" (CR 115.7a: must move if it can; Ricochet Trap,
+    /// Misdirection); on is "choose new targets" (CR 115.7d: may stay; Redirect).
     fn retarget_spell(
         &mut self,
         effect: &crate::effect::Effect,
@@ -2571,8 +2567,9 @@ impl GameState {
         chooser: usize,
         owner: Retargeted,
         original: &Option<crate::game::types::Target>,
+        keep: bool,
     ) -> Option<crate::game::types::Target> {
-        self.retarget_slot(effect, name, chooser, owner, 0, original, &[])
+        self.retarget_slot(effect, name, chooser, owner, 0, original, &[], keep)
     }
 
     /// CR 115.7 — repoint one declared target slot. Slot 0 walks the effect's
@@ -2589,12 +2586,15 @@ impl GameState {
         slot: u8,
         original: &Option<crate::game::types::Target>,
         taken: &[crate::game::types::Target],
+        keep: bool,
     ) -> Option<crate::game::types::Target> {
-        self.retarget_slot_matching(effect, name, chooser, owner, slot, original, taken, None)
+        self.retarget_slot_matching(effect, name, chooser, owner, slot, original, taken, None, keep)
     }
 
     /// `retarget_slot` with the new target also matching `only` (Meddle's
-    /// "to another creature").
+    /// "to another creature"). With `keep` the original is offered too, even
+    /// if illegal by now (CR 115.7d), and leads when it is on the side the
+    /// spell wants.
     #[allow(clippy::too_many_arguments)]
     fn retarget_slot_matching(
         &mut self,
@@ -2606,25 +2606,23 @@ impl GameState {
         original: &Option<crate::game::types::Target>,
         taken: &[crate::game::types::Target],
         only: Option<&crate::card::SelectionRequirement>,
+        keep: bool,
     ) -> Option<crate::game::types::Target> {
         use crate::decision::{Decision, DecisionAnswer};
         use crate::game::types::Target;
         let slot_filter = effect.target_filter_for_slot(slot).cloned();
         // CR 601.2c — the slots of one spell must name different objects.
         let Retargeted { controller, source } = owner;
-        let mut legal: Vec<Target> = self
-            .enumerate_legal_targets_with_source(effect, controller, Some(source))
-            .into_iter()
-            .filter(|t| Some(t) != original.as_ref() && !taken.contains(t))
-            .filter(|t| {
-                slot_filter.as_ref().is_none_or(|f| {
-                    self.evaluate_requirement_static(f, t, controller, Some(source))
-                })
-            })
-            .filter(|t| self.check_target_legality_with_source(t, controller, Some(source)).is_ok())
-            .filter(|t| !self.retarget_protection_blocks(t, owner))
-            .filter(|t| only.is_none_or(|f| self.evaluate_requirement_static(f, t, controller, Some(source))))
-            .collect();
+        let ok = |t: &Target| {
+            slot_filter.as_ref().is_none_or(|f| self.evaluate_requirement_static(f, t, controller, Some(source)))
+                && self.check_target_legality_with_source(t, controller, Some(source)).is_ok()
+                && !self.retarget_protection_blocks(t, owner)
+                && only.is_none_or(|f| self.evaluate_requirement_static(f, t, controller, Some(source)))
+        };
+        let pool = self.enumerate_legal_targets_with_source(effect, controller, Some(source));
+        let orig_legal = original.as_ref().is_some_and(|o| pool.contains(o) && ok(o));
+        let mut legal: Vec<Target> =
+            pool.into_iter().filter(|t| Some(t) != original.as_ref() && !taken.contains(t)).filter(ok).collect();
         if legal.is_empty() {
             return original.clone();
         }
@@ -2635,9 +2633,20 @@ impl GameState {
                 self.battlefield_find(*c).is_some_and(|c| self.same_team(c.controller, chooser))
             }
         };
-        legal.sort_by_key(|t| mine(t) != friendly);
-        legal.sort_by_key(|t| self.closes_copy_cycle(t, |c| c.id == source));
-        // CR 733.2a — every move left would close a copy cycle: stay put.
+        let kept = original.as_ref().filter(|o| keep && !taken.contains(o));
+        if let Some(orig) = kept {
+            legal.push(orig.clone());
+        }
+        let is_orig = |t: &Target| Some(t) == kept;
+        // The spell's side first, the original leading it; an original gone
+        // illegal (it would fizzle) ranks between the two sides.
+        legal.sort_by_key(|t| match is_orig(t) && !orig_legal {
+            true => (1, false),
+            false => (2 * u8::from(mine(t) != friendly), !is_orig(t)),
+        });
+        // CR 733.2a — keeping never closes a copy cycle; a move may.
+        legal.sort_by_key(|t| !is_orig(t) && self.closes_copy_cycle(t, |c| c.id == source));
+        // …and when every move left would close one, the spell stays put.
         if original.is_some() && legal.first().is_some_and(|t| self.closes_copy_cycle(t, |c| c.id == source)) {
             return original.clone();
         }
@@ -2650,7 +2659,7 @@ impl GameState {
             },
             legal: legal.clone(),
             source_name: name.to_string(),
-            description: "change the target".to_string(),
+            description: if keep { "choose new targets" } else { "change the target" }.to_string(),
         });
         match answer {
             DecisionAnswer::Target(t) if legal.contains(&t) => Some(t),
@@ -40116,7 +40125,7 @@ impl GameState {
                 // excludes the original) rather than the copy repointer
                 // (which offers the original first and so never moved it).
                 let chosen =
-                    self.retarget_slot_matching(&eff, name, ctx.controller, owner, 0, &current, &[], only.as_ref());
+                    self.retarget_slot_matching(&eff, name, ctx.controller, owner, 0, &current, &[], only.as_ref(), false);
                 if chosen != current
                     && let Some(StackItem::Spell { target, .. } | StackItem::Trigger { target, .. }) =
                         self.stack.get_mut(idx)
@@ -40334,11 +40343,12 @@ impl GameState {
                 };
                 // CR 115.7c — "the target or targets": every declared slot is
                 // repointed, each against its own filter.
-                let new_target = self.retarget_spell(&eff, &name, who, owner, &orig);
+                // "may change": the winner may also leave them.
+                let new_target = self.retarget_spell(&eff, &name, who, owner, &orig, true);
                 let mut taken: Vec<Target> = new_target.iter().cloned().collect();
                 for (i, t) in extra.iter().enumerate() {
                     let pick = self
-                        .retarget_slot(&eff, &name, who, owner, (i + 1) as u8, &Some(t.clone()), &taken)
+                        .retarget_slot(&eff, &name, who, owner, (i + 1) as u8, &Some(t.clone()), &taken, true)
                         .unwrap_or_else(|| t.clone());
                     taken.push(pick);
                 }
@@ -40398,7 +40408,7 @@ impl GameState {
                         continue;
                     }
                     let new_target =
-                        self.retarget_spell(&def.effect, def.name, chooser, owner, &orig_target);
+                        self.retarget_spell(&def.effect, def.name, chooser, owner, &orig_target, true);
                     let mut taken: Vec<Target> = new_target.iter().cloned().collect();
                     for (i, t) in orig_extra.iter().enumerate() {
                         let pick = self
@@ -40410,6 +40420,7 @@ impl GameState {
                                 (i + 1) as u8,
                                 &Some(t.clone()),
                                 &taken,
+                                true,
                             )
                             .unwrap_or_else(|| t.clone());
                         taken.push(pick);

@@ -168,7 +168,7 @@ pub fn bolt_bend() -> CardDefinition {
                 amount: 3,
             },
         }],
-        effect: Effect::ChooseNewTargetsForSpell {
+        effect: Effect::ChangeSpellTarget {
             what: target_filtered(R::IsSpellOnStack.or(R::HasAbilityOnStack).and(R::SpellWithSingleTarget)),
         },
         ..Default::default()

@@ -2165,7 +2165,7 @@ pub fn willbender() -> CardDefinition {
         keywords: vec![Keyword::Morph(cost(&[generic(1), u()]))],
         // "Change the target of target spell or ability with a single target"
         // (CR 115.7d): Bolt Bend's shape, spells and abilities on the stack.
-        triggered_abilities: vec![on_turn_up(Effect::ChooseNewTargetsForSpell {
+        triggered_abilities: vec![on_turn_up(Effect::ChangeSpellTarget {
             what: target_filtered(R::IsSpellOnStack.or(R::HasAbilityOnStack).and(R::SpellWithSingleTarget)),
         })],
         ..creature(

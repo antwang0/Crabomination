@@ -6068,7 +6068,7 @@ pub fn redirect_lightning() -> CardDefinition {
         card_types: vec![CardType::Instant],
         subtypes: lesson(),
         additional_cast_cost: vec![crate::card::AdditionalCastCost::PayLifeOrPay { life: 5, pay: 2 }],
-        effect: Effect::ChooseNewTargetsForSpell {
+        effect: Effect::ChangeSpellTarget {
             what: target_filtered(SelectionRequirement::IsSpellOnStack.or(SelectionRequirement::HasAbilityOnStack).and(SelectionRequirement::SpellWithSingleTarget)),
         },
         ..Default::default()
