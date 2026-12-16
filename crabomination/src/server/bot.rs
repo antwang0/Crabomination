@@ -16443,11 +16443,13 @@ fn pick_equip(state: &GameState, seat: usize) -> Option<GameAction> {
         }
         // A granted Equipment (Arterial Alchemy's Blood, Bludgeon Brawl's
         // artifacts) carries its equip cost on the static, not the card.
-        let printed = eq.definition.is_equipment() && eq.definition.has_equip().is_some();
+        let printed = eq.definition.is_equipment()
+            && state.printed_keyword_cost(eq.id, eq.definition.has_equip()).is_some();
         // "Equip legendary creature {2}" as the only equip cost (Excalibur):
         // offered only onto a host that matches.
         let filtered_only = !printed
             && eq.definition.is_equipment()
+            && !state.lost_all_abilities(eq.id)
             && eq.definition.equip_filtered_cost.as_ref().is_some_and(|(f, _)| {
                 state.evaluate_requirement_static(f, &Target::Permanent(target), seat, None)
             });

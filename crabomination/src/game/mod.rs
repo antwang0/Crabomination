@@ -24041,6 +24041,10 @@ impl GameState {
             return Err(GameError::NotYourPriority);
         }
         let fortify = self.battlefield[equip_pos].definition.has_fortify().cloned();
+        let printed_live = !self.lost_all_abilities(equipment);
+        if fortify.is_some() && !printed_live {
+            return Err(GameError::NotEquipment(equipment));
+        }
         // Bludgeon Brawl grants both the subtype and an equip {X} cost.
         let brawl = self.granted_equipment(&self.battlefield[equip_pos]).map(|(c, _)| c);
         if !self.battlefield[equip_pos].definition.is_equipment()
@@ -24055,6 +24059,7 @@ impl GameState {
         let mut equip_cost = match (&fortify, brawl) {
             (Some(c), _) => c.clone(),
             (None, Some(granted)) => granted,
+            (None, None) if !printed_live => return Err(GameError::NotEquipment(equipment)),
             (None, None) => match self.battlefield[equip_pos].definition.has_equip() {
                 Some(c) => c.clone(),
                 // "Equip legendary creature {2}" as the *only* equip cost
@@ -24075,6 +24080,7 @@ impl GameState {
         // cost when the target is a token. Take it whenever it applies —
         // it's strictly cheaper on the printed cards.
         if fortify.is_none()
+            && printed_live
             && let Some(tok_cost) = &self.battlefield[equip_pos].definition.equip_token_cost
             && self.battlefield.find_by_id(target).is_some_and(|c| c.is_token)
         {
@@ -24087,6 +24093,7 @@ impl GameState {
                 .definition
                 .equip_filtered_cost
                 .clone()
+                .filter(|_| printed_live)
                 .or_else(|| self.granted_filtered_equip(&self.battlefield[equip_pos]))
             && self.evaluate_requirement_static(&filter, &Target::Permanent(target), p, None)
         {
@@ -24366,10 +24373,8 @@ impl GameState {
         if self.battlefield[pos].controller != p {
             return Err(GameError::NotYourPriority);
         }
-        let cost = self.battlefield[pos]
-            .definition
-            .has_reconfigure()
-            .cloned()
+        let cost = self
+            .printed_keyword_cost(equipment, self.battlefield[pos].definition.has_reconfigure().cloned())
             .ok_or(GameError::NotEquipment(equipment))?;
         match target {
             Some(t) => {
@@ -24484,12 +24489,19 @@ impl GameState {
         })
     }
 
+    /// CR 113.10b — a printed keyword ability's cost (crew, saddle, equip,
+    /// reconfigure, fortify), gone while a layer-6 "loses all abilities" strips
+    /// `id` (Darksteel Mutation on Acquisition Octopus; audit pod seed 3183964).
+    pub(crate) fn printed_keyword_cost<T>(&self, id: crate::card::CardId, cost: Option<T>) -> Option<T> {
+        cost.filter(|_| !self.lost_all_abilities(id))
+    }
+
     /// CR 702.122 — the cheapest crew N this permanent has, printed or
     /// granted (Kotori's "Vehicles you control have crew 2"; a permanent with
     /// several crew abilities may use any of them).
     pub fn effective_crew_cost(&self, vehicle: crate::card::CardId) -> Option<u32> {
         let c = self.battlefield_find(vehicle)?;
-        let printed = c.definition.crew_cost();
+        let printed = self.printed_keyword_cost(vehicle, c.definition.crew_cost());
         let granted = self.granted_crew_cost(vehicle);
         match (printed, granted) {
             (Some(a), Some(b)) => Some(a.min(b)),
@@ -24503,7 +24515,7 @@ impl GameState {
     fn granted_crew_cost(&self, vehicle: crate::card::CardId) -> Option<u32> {
         let c = self.battlefield_find(vehicle)?;
         let cp = self.computed_permanent_on(c)?;
-        let mut printed = c.definition.crew_cost();
+        let mut printed = self.printed_keyword_cost(vehicle, c.definition.crew_cost());
         cp.keywords()
             .iter()
             .filter_map(|k| if let Keyword::Crew(n) = k { Some(*n) } else { None })
@@ -24523,7 +24535,7 @@ impl GameState {
     /// whichever is cheaper — the `effective_crew_cost` of saddle.
     pub fn effective_saddle_cost(&self, mount: crate::card::CardId) -> Option<u32> {
         let c = self.battlefield_find(mount)?;
-        let printed = c.definition.saddle_cost();
+        let printed = self.printed_keyword_cost(mount, c.definition.saddle_cost());
         let granted = self
             .computed_permanent_on(c)?
             .keywords()

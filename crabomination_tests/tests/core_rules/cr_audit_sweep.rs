@@ -46,3 +46,26 @@ fn cr_704_5m_an_aura_falls_off_when_an_equip_grants_protection_from_it() {
     assert_eq!(g.battlefield_find(sword).unwrap().attached_to, Some(host));
     assert!(g.battlefield_find(ice).is_none(), "the blue Aura is put into its owner's graveyard");
 }
+
+/// CR 113.10b — a permanent stripped of all abilities has no printed keyword
+/// ability to activate: Darksteel Mutation's Acquisition Octopus can't
+/// reconfigure (or equip by its reconfigure cost), nor can a Humility'd Mount
+/// saddle. Audit pod seed 3183964 reconfigured the stripped Octopus.
+#[test]
+fn cr_113_10b_a_stripped_permanent_activates_no_printed_keyword_ability() {
+    let mut g = main_phase();
+    let octopus = g.add_card_to_battlefield(0, catalog::acquisition_octopus());
+    let host = g.add_card_to_battlefield(0, catalog::craw_wurm());
+    let mutation = g.add_card_to_battlefield(1, catalog::darksteel_mutation());
+    g.battlefield_find_mut(mutation).unwrap().attached_to = Some(octopus);
+    g.players[0].mana_pool.add_colorless(4);
+    assert!(g.perform_action(GameAction::Reconfigure { equipment: octopus, target: Some(host) }).is_err());
+    assert!(g.perform_action(GameAction::Equip { equipment: octopus, target: host }).is_err());
+    assert!(g.stack.is_empty());
+
+    let mut g = main_phase();
+    let mount = g.add_card_to_battlefield(0, catalog::drover_grizzly());
+    let rider = g.add_card_to_battlefield(0, catalog::craw_wurm());
+    g.add_card_to_battlefield(1, catalog::humility());
+    assert!(g.perform_action(GameAction::Saddle { mount, creatures: vec![rider] }).is_err());
+}
