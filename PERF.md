@@ -3224,6 +3224,24 @@ pods             --pod-random 2..8 x 1,000 at C: 31752 plain, 31753 FUZZ=100 + C
                  13 undecided (11 CR 104.4a draws, 2 board caps). Turns/game (31752) 18.49 / 38.82 / 59.36 / 79.85 at
                  2 / 4 / 6 / 8 seats
 build            release bot_ladder 16m cold (deps cached), 14m18s warm; overflow audit 12m30s cold
+### 2026-12-16 (Commander run, `modern_decks` hundred-twenty-fourth `01WRuXc3vF`) — guardrail; crews at payment, ninjutsu on the stack
+
+`release`, 4-core box, base = `2c3733c06` (the hundred-twenty-third's tip, its D) vs tip = `1381524b8` (+ crews-at-payment
+split, ninjutsu / discard abilities on the stack):
+
+```
+--bench          194,086 decisions, 27.74 turns, 606.5 dec/game, 0 stalls — identical; determinism ok,
+                 thread_determinism ok (3 vs 1)
+pools            --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 751,316 / 463,388 / 1,066,286 —
+                 fixed / sos / sealed identical; cube 750,416 -> 751,316 (Fallen Shinobi and Vehicles are in the cube:
+                 crew / ninjutsu resolve on the stack, a round of passes each; not bisected)
+Ir               callgrind --a gang --b gang --decks fixed --games 6 --threads 1 --seed 1: tip 1,100,287,886 vs the
+                 hundred-twenty-third's D 1,100,170,336 (+0.011 %) — flat
+pods             --pod-random 2..8 seats: 31740 x 300, 31741 x 2,000, 31742 x 1,500 (CRAB_POD_CONCEDE=20) — 26,600
+                 games, 0 panics, 14 undecided (0.053 %): 10 CR 104.4a draws, 4 runaway token boards (984 Ojer Taq
+                 copies, 981 Lightning Greaves off ten Doubling Season copies, 977 Jinnie Fay Cats, 973 Mycoloth
+                 Saprolings). Turns/game (31741) 18.98 / 28.84 / 39.21 / 49.24 / 59.50 / 70.02 / 80.47
+build            release bot_ladder 24m50s cold beside a suite run
 ```
 
 ### 2026-12-16 (Commander run, `modern_decks` hundred-twenty-third `01WRuXc3ta`) — guardrail; keyword activations on the stack
