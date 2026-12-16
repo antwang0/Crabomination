@@ -200,6 +200,27 @@ fn rally_the_ancestors_returns_then_exiles_at_your_upkeep() {
     assert!(g.exile.iter().any(|c| c.id == bears), "exiled at your next upkeep");
 }
 
+/// CR 400.7 — Rally's "exile those creatures" names the objects it returned:
+/// one that died and came back since is a new object and stays (bug fix: the
+/// upkeep delayed trigger, unlike its end-step siblings, wasn't object-bound).
+#[test]
+fn rally_the_ancestors_spares_a_creature_that_died_and_returned() {
+    use crabomination::effect::{PlayerRef, ZoneDest};
+    let mut g = pod(2);
+    let bears = g.add_card_to_graveyard(0, catalog::grizzly_bears());
+    let rally = g.add_card_to_hand(0, catalog::rally_the_ancestors());
+    cast_with(&mut g, rally, None, Some(2));
+    let ctx = EffectContext::for_spell(0, None, 0, 0);
+    g.resolve_effect(&Effect::Destroy { what: Selector::ExactObjects(vec![bears]) }, &ctx).unwrap();
+    assert!(g.players[0].graveyard.iter().any(|c| c.id == bears));
+    let back = ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false };
+    g.resolve_effect(&Effect::Move { what: Selector::ExactObjects(vec![bears]), to: back }, &ctx).unwrap();
+    assert!(g.battlefield_find(bears).is_some());
+    step_to(&mut g, 1, TurnStep::Upkeep);
+    step_to(&mut g, 0, TurnStep::Draw);
+    assert!(g.battlefield_find(bears).is_some(), "a new object isn't the one Rally returned");
+}
+
 /// Picard puts two counters on another creature of yours as he enters and as
 /// he attacks.
 #[test]

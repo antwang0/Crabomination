@@ -44948,11 +44948,14 @@ impl GameState {
                 };
                 for ent in self.resolve_selector(what, ctx) {
                     let Some(id) = ent.as_permanent_id() else { continue };
+                    // CR 400.7 — as the end-step siblings: a permanent that left and
+                    // came back meanwhile is a new object (Rally the Ancestors).
+                    let effect = self.only_while_same_object(id, then.clone());
                     self.delayed_triggers.push(crate::game::types::DelayedTrigger {
                         controller: ctx.controller,
                         source: id,
                         kind: kind.clone(),
-                        effect: then.clone(),
+                        effect,
                         target: None,
                         bound_token: None,
                         bound_subject: None,
