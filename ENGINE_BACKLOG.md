@@ -742,6 +742,11 @@ Claimed: the hundred-twenty-fourth's filed CR 117.3c, gated to Commander / Brawl
   (every seat passing gives the same pass count in either order). 💡 **Flip `priority_to_actor` for every format at
   the next net retrain** (one line in `GameState::new` / `apply_format`) and re-pin the traces then.
 
+## CLAIMED 2026-12-16 (Commander run, `modern_decks` hundred-twenty-fifth, second half, `01WRuXc3sF`) — audit sweep of CR 117.3c
+
+Claimed: the debug-assertions sweep at the tip carrying the hundred-twenty-sixth's CR 117.3c (`e4cb969`); pod seeds
+31770-31779.
+
 ## LANDED 2026-12-16 (Commander run, `modern_decks` hundred-twenty-fifth, `01WRuXc3sF`) — the audit-build pod sweep
 
 Claimed: the debug-assertions audit sweep and the bugs it finds; pod seeds 31750-31759, all used.
