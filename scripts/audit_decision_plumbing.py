@@ -59,6 +59,9 @@ MARKERS = (
     # headless path reaches `decide`.
     "pending_decision",
     "wants_ui",
+    # An off-stack ask (an entry, a direction pick) that can't suspend: a
+    # prompting seat gets the bot's policy or a static pick instead.
+    "seat_prompts",
     # An explicit `Auto` branch: the headless default is chosen here rather
     # than inherited from `AutoDecider`.
     "DeciderKind",
