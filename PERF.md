@@ -3251,10 +3251,12 @@ pod game         31798 4 seats game 699 (696 Phoenix Fleet Airships, Chandra's I
 pods             --pod-random 2..8 at A: 31790 x 300, 31791 x 3,000, 31792 x 3,000 CONCEDE=20 — 44,100 games, 0
                  panics, 15 undecided (9 CR 104.4a draws, the Kate Stewart + Soultether Golem loop, 5 board caps).
                  At B: 31798 x 1,000 — 7,000 games, 0 panics, 2 undecided (a CR 104.4a draw; a stack-4,096 Dualcaster
-                 Mage copy board, same at A). Turns/game (31791) 18.95 / 28.92 / 38.97 / 49.45 / 59.82 / 70.34 / 80.41
+                 Mage copy board, same at A). At C: 31799 x 1,000 FUZZ=100 CONCEDE=20 — 7,000 games, 0 panics, 1 CR
+                 104.4a draw. Turns/game (31791) 18.95 / 28.92 / 38.97 / 49.45 / 59.82 / 70.34 / 80.41
 audit            overflow + debug-assertions, strict: 31793-31796 — 8,565 pod games (one `--a dflt` block); ladder
                  31797 all pools x 200 CRAB_LADDER_FUZZ=200 — 3,400 games, clean
 build            release bot_ladder 19m54s cold, 17m39s-21m12s warm; overflow audit 33m40s cold (beside two sweeps);
+                 release-fast typecheck 1m51s;
                  clippy --workspace --exclude crabomination_client --all-targets 131m44s cold (beside a pod sweep)
 ```
 

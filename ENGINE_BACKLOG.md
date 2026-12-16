@@ -733,8 +733,8 @@ and the bugs pod seeds 31800-31809 find.
 
 ## LANDED 2026-12-16 (Commander run, `modern_decks` hundred-twenty-eighth, `01WRuXc5LD`) — the growth watch's false draws; Chancellor of the Annex; threshold counts
 
-Claimed: release `--pod-random` sweeps at the tip and the bugs they find; pod seeds 31790-31799 (31790-31798 used,
-31799 released; the audit build ran too). Not the CR 613.7e restamp-into-funnels lead: the hundred-twenty-seventh chose one mechanism, `0720700`.
+Claimed: release `--pod-random` sweeps at the tip and the bugs they find; pod seeds 31790-31799 (all used; the audit
+build ran too). Not the CR 613.7e restamp-into-funnels lead: the hundred-twenty-seventh chose one mechanism, `0720700`.
 
 - ✅ **CR 104.4b — the growth-loop watch drew finite cascades** (`d815809`, after `199b48d`'s chain-wide trough
   proved too weak). It drew a chain once 400 growing resolutions each came back, per 32-resolution window, to the
@@ -764,7 +764,8 @@ Claimed: release `--pod-random` sweeps at the tip and the bugs they find; pod se
   clean), 31795 6+7 FUZZ=1000 (1,974: Divine Intervention's draw, the Dovehawk find), 31796 4 seats `--a dflt` decks
   1-3200 (800: 1 board cap, Extravagant Replication under token doublers); 2-player ladder 31797 all pools × 200
   `CRAB_LADDER_FUZZ=200` (3,400, clean). At the fix: 31798 2..8 × 1,000 (7,000: 0 panics; a CR 104.4a draw; a
-  stack-4,096 Dualcaster Mage copy board, the same on the old binary) — and one **1,954 s** 4-seat game, below.
+  stack-4,096 Dualcaster Mage copy board, the same on the old binary) — and one **1,954 s** 4-seat game, below. At
+  the final tip: 31799 2..8 × 1,000 FUZZ=100 CONCEDE=20 (7,000: 0 panics, one all-seats-out CR 104.4a draw).
 - ✅ **A board-count threshold counts only to the threshold** (`ValueAtLeast` / `ValueAtMost` over
   `PermanentCountControlledByMatching`, `effects/eval.rs`). 31798 game 699: 696 Phoenix Fleet Airships each ask
   "eight or more permanents named Phoenix Fleet Airship" in every layer gather, and Chandra's Ignition's ~700 damage
