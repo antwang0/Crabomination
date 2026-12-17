@@ -3212,6 +3212,24 @@ pods             release A --pod-random x 2..8: 31457 x 300, 31458 x 2,000, 3145
                  legal-growth board caps). Turns/game (31458) 18.88 / 29.18 / 39.13 / 49.23 / 59.75 / 69.66 / 80.47
 ```
 
+### 2026-12-17 (Commander run, `modern_decks` hundred-thirty-seventh second half `01WRuXc5JG`) — guardrail; cost reservation
+
+`release`, 4-core box. A = `8aa56c0` (the first half's tip); B = `ee13dd8` (CR 601.2g-h `reserve_for_cost` in ninjutsu
+and every activation — one `peekable` check per activation that pays mana, a scratch write only when something is
+reserved); C = `df9da58` (+ the granted self-feed trim, + `cast_spell`'s fodder reservation):
+
+```
+--bench          194,086 decisions, 0 stalls — identical A, B, C; determinism ok
+throughput       bench_ab.py A vs B, 16 pairs: median +2.85 % games/s (mean +6.15 %, sd 17.4; one A run at 200) — noise
+pools            --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 751,390 / 463,388 / 1,065,888 at
+                 A, B and C — no pool game pays a cost with a sacrifice outlet on its own fodder
+pods             --pod-random 2..8: 31920 x 2,000 + 31921 x 1,000 CONCEDE=20 at A, 31923 x 1,000 at `23c20c8`, 31924 x
+                 1,000 at `986835b` — 35,000 games, 0 panics; 1 action cap (31920 game 926, the ninjutsu loop, fixed)
+audit            pod_sweep.py 31922 3+5+7 x 1 FUZZ=100 CONCEDE=20 at A (4,311 games): 0 debug assertions
+build            release bot_ladder 13-14 min warm-deps; `-p crabomination --all-targets` clippy 45m37s; suite 31,033 /
+                 0 / 15 strict at C (398 s run)
+```
+
 ### 2026-12-17 (Commander run, `modern_decks` hundred-thirty-seventh `01WRuXc5JG`) — guardrail; restricted-retry carry, shielded-opponent trim
 
 `release`, 4-core box. Base = `0213c74` (session start); A = `0a0a9ec` (CR 605.3b retry carry); B = `b6a6419` (+ the

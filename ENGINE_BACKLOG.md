@@ -781,9 +781,43 @@ Claimed: pod seeds 31870-31879 (all used); the hundred-eleventh's "a player cast
 
 5. **Gates (hundred-thirty-seventh, `01WRuXc5JG`, tip `b6a6419`):** full suite 31,028 / 0 / 15 strict (487 s run; precon long pole excluded); `--bench` 194,086 identical; pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical; `bench_ab.py` base vs tip -0.83 % (noise); release pods 31890-31896 at 2..8 seats, 0 panics; audit `pod_sweep.py` 31893 4+6+8 FUZZ=100 CONCEDE=20 (3,454 games) 0 assertions; clippy and release-fast typecheck: see the closing commit. **Next seed: claim past 31899** (31897-31899 released). Cold builds here: release `bot_ladder` 15 min, overflow audit 16 min, suite build ~6 min. ⚠ A test passing on the old code proves nothing — the restricted-retry test needed a mana-costing restricted source (the first attempt sacrifices every directly useful Spawn). Standing ⚠ list: ENGINE_BACKLOG "The Commander NEXT's lines 3 and 5 as hundred-thirty-seventh found them" and earlier.
 
-## CLAIMED 2026-12-17 (Commander run, `modern_decks` hundred-thirty-seventh, second half, `01WRuXc5JG`)
+## LANDED 2026-12-17 (Commander run, `modern_decks` hundred-thirty-seventh, second half, `01WRuXc5JG`) — costs a mana payment ate; a granted self-feed
 
-Claimed: pod seeds 31920-31929 (release `--pod-random` sweeps at the closing tip + replays of what they find).
+Claimed: pod seeds 31920-31929. Used 31920-31925 (31925: 300 games at 6 seats on the closing tip `df9da58`, 1 CR 104.4a draw); 31926-31929 released.
+
+- ✅ **CR 601.2g-h — ninjutsu's mana can't sacrifice the attacker the cost returns** (`23c20c8`): under Mycosynth
+  Lattice the auto-tapper paid Skullsnatcher's {B} by feeding the unblocked attacker to Ashnod's Altar, and `ninjutsu()`
+  then "returned" it from the graveyard — Skullsnatcher and Prosperous Thief paid for each other to the action cap
+  (release 31920, 5 seats, game 926: `--pod-decks 2077,2352,2304,5878,1698 --first 926`; decided at turn 64 now). The
+  attacker is reserved for the payment (`ResolutionScratch::cost_reserved`, read by `sacrificeable_for_cost`), and an
+  attacker gone after the payment fails the activation. `cr_recent150::cr_601_2h_ninjutsu_mana_cant_sacrifice_the_returned_attacker`.
+- ✅ **The same class in every activation** (`ee13dd8`): the activation path makes mana before paying sacrifice costs,
+  so Krark-Clan Ironworks paid Mind Stone's "{1}, {T}, Sacrifice Mind Stone" by sacrificing Mind Stone — the draw went
+  through, the Ironworks stayed, a free {C} floated. The source of a self-sacrificing ability and its pre-chosen
+  sacrifice-other picks are reserved too (`reserve_for_cost` / `release_cost_reserve`; nothing reserved, nothing
+  written). `cr_recent150::cr_601_2h_an_ability_cant_pay_its_mana_by_sacrificing_its_own_source`.
+- ✅ **…and in `cast_spell`** (`df9da58`): the mana is paid before the additional costs, so a manual-mana seat's chosen
+  Fling fodder was fair game for Ashnod's Altar (its lowest-power pick was the chosen Bear; Fling fell back to the
+  Hill Giant and dealt 3). The chosen sacrifices are reserved. Bot seats pick fodder after the mana, so pods never
+  reached it. `cr_recent150::cr_601_2h_a_spells_mana_cant_sacrifice_its_chosen_fodder`.
+- ✅ **CR 104.4b — a damage trigger isn't aimed back at its own unhurt source** (`986835b`, bot):
+  `trim_self_feed` read only printed "whenever this is dealt damage" triggers; Blazing Sunsteel grants one, so The Fifth
+  Doctor under Mithril Coat shot itself forever behind an opponent's Leyline of Sanctity (release 31923, 4 seats, game
+  103; decided now). The pending trigger's own source counts whatever printed the trigger.
+  `damage_pick::tests::a_granted_damage_trigger_does_not_feed_its_bearer`.
+- 🔎 Read and closed, legal: The Mindskinner turning Syr Konrad's damage into mills that re-mill Serra Avatar (31923 3
+  seats game 133); Beacon of Tomorrows on a one-card library behind Sphere of Safety (31920 8 seats game 846, the CR
+  104.4 no-progress watch); Ocelot Pride / Hollowhenge Overlord / Nuka-Cola growth boards; Atla Palani's egg reveal
+  putting Polyraptor beside Marauding Raptor (31924 7 seats game 54 — random, nobody chose it).
+- 💡 Open, bot: **All Will Be One aimed at The Incredible Hulk** (31924 7 seats game 502, `--pod-decks
+  4187,893,1525,3293,5395,5033,5691 --first 502`): each 1-damage hit puts a counter on The Red Terror, which re-fires
+  All Will Be One; Hulk's enrage counter outgrows the marked damage, so he never dies, while the face (52 life) was a
+  legal target that the same loop would have killed. Needs a "this damage can never kill it" read in `trim_unhurt`
+  (damage per event vs a self-growth enrage) — not taken: a targeting-preference change moves the duel pools.
+- 🔎 Release 31920 x 2,000, 31921 x 1,000 CONCEDE=20 (21,000 games) at `8aa56c0`, 31923 x 1,000 at `23c20c8`: 0
+  panics; audit `pod_sweep.py` 31922 3+5+7 FUZZ=100 CONCEDE=20 (4,311 games) at `8aa56c0`: 0 debug assertions, 2 legal.
+  31924 x 1,000 at `986835b`: 0 panics, 3 undecided (all read above). A worker restart killed one full-suite run at
+  30,493 / 31,030 (no failures to that point); rerun at `986835b`: 31,032 / 0 / 15 strict (522 s).
 
 ## LANDED 2026-12-17 (Commander run, `modern_decks` hundred-thirty-seventh, `01WRuXc5JG`) — the restricted retry's carry; a shielded opponent
 
@@ -827,6 +861,12 @@ Claimed: pod seeds 31890-31899; the hundred-thirty-fifth's open "a source sacrif
   0 panics; audit
   `pod_sweep.py` 31893 4+6+8 x 1 FUZZ=100 CONCEDE=20 (3,454 games): 0 debug assertions, 1 legal draw (three
   concessions, the last three seats dead to Descent together).
+
+### The Commander NEXT's lines 3 and 5 as the hundred-thirty-seventh's second half (`01WRuXc5JG`) found them (moved verbatim, 2026-12-17)
+
+3. **Hundred-thirty-sixth (`01WRuXc5cv`): CR 704.3 loss cover** (beside the hundred-thirty-seventh `01WRuXc5JG`: the CR 605.3b restricted-retry carry via Castle Garenbrig; the bot's CR 104.4b damage-trigger trim of a shielded opponent — ENGINE_BACKLOG) — the SBA pass destroyed a lethally damaged "can't lose" source (Herald of Eternal Dawn, Platinum Angel, an opponent's Abyssal Persecutor) before it read the player losses, so both seats lost (a draw) where the covered seat wins as its last opponent leaves (CR 104.2a; release 31876 7 seats game 732). `game/sba_loss_cover.rs` reads the cover before anything moves. Read: the 31874 Food board is a real combo (Nuka-Cola + Tippy-Toe + Ninja Pizza). **State: 6,374 seats, no new seats.** Commander rules: every FEATURE_ROADMAP row ✅ bar CR 117.3c (🟡, duels wait for a net retrain: flip `priority_to_actor` then) and CR 400.7 (🟡: a blink keeps the `CardId`). Sweeps near-dry: 28,000 release + 12,873 audit pod games + 51,000 fuzzed audit duels found one class. 💡 Open: Descent into Avernus draws with no answer in hand (legal); the two-Persecutor all-seats-dead stall (legal; 31834); the Siege cycle's `enter_modes` (by design); the CR 104.4b detector draws a loop a *target choice* could break (a non-damage trigger re-aimed at the same answerer is uncensused). Earlier: ENGINE_BACKLOG sixty-ninth..hundred-thirty-seventh.
+
+5. **Gates (hundred-thirty-sixth, `01WRuXc5cv`):** full suite 31,026 / 0 / 15 strict (443 s run; precon long pole excluded); clippy `--workspace --exclude crabomination_client --all-targets` 0 after fixing the new test's `type_complexity` (79 min cold); release-fast typecheck clean; `--bench` 194,086 identical, determinism ok; pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical; release pods 31878 x 1,000 + 31879 x 500 FUZZ=100 CONCEDE=20 at 2..8 seats (10,500 games, at the fix): 0 panics, 4 undecided (1 CR 104.4a Descent draw, 3 legal growth boards); audit `pod_sweep.py` 31872 / 31873 (12,873 games) 0 assertions. **Next seed: claim past 31909** (31880-31889 the hundred-thirty-fourth's second half, 31890-31899 the hundred-thirty-seventh's, 31900-31909 the hundred-thirty-sixth's audit `--a dflt` sweep: dry). Cold builds here: release `bot_ladder` 13 min, overflow audit 12 min, suite build ~8 min. ⚠ `pod_sweep.py` buffers its stdout: run it with `python3 -u` to watch it. Hundred-thirty-seventh's gates (closing tip `8aa56c0`): suite 31,028 / 0 / 15 strict, workspace clippy 0 bar the same `type_complexity`, release-fast clean, `--bench` and pools identical, `bench_ab.py` -0.83 % (noise), pods 31890-31898 (49,000 games) 0 panics, audit 31893 (3,454) 0 assertions (PERF). ⚠ A test passing on the old code proves nothing — the restricted-retry test needed a mana-costing restricted source. Standing ⚠ list: ENGINE_BACKLOG "The Commander NEXT's lines 3 and 5 as hundred-thirty-sixth / -seventh found them" and earlier.
 
 ### The Commander NEXT's lines 3 and 5 as hundred-thirty-seventh (`01WRuXc5JG`) found them (moved verbatim, 2026-12-17)
 
