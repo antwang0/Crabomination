@@ -7196,38 +7196,23 @@ impl GameState {
                 };
                 self.push_stack(copy);
                 let copy_pos = self.stack.len() - 1;
-                // Random retarget: legal picks are permanents you don't
-                // control and players other than you, matching the spell's
-                // own filter for permanents. Keeps the old target when none.
-                let filter = {
+                // CR 115.7 — the new targets are random *legal* targets for
+                // the spell under its new controller (hexproof, protection and
+                // the spell's own filter), never you or a permanent you control.
+                let effect = {
                     let StackItem::Spell { card, .. } = &self.stack[pos] else { return Ok(()) };
-                    card.definition.effect.primary_target_filter().cloned()
+                    card.definition.effect.clone()
                 };
-                let f = filter.unwrap_or(crate::card::SelectionRequirement::Any);
-                let mut candidates: Vec<Target> = Vec::new();
-                let ids: Vec<crate::card::CardId> = self
-                    .battlefield
-                    .iter()
-                    .filter(|c| c.controller != me)
-                    .map(|c| c.id)
+                let owner = Retargeted { controller: me, source: spell_id };
+                let candidates: Vec<Target> = self
+                    .enumerate_legal_targets_with_source(&effect, me, Some(spell_id))
+                    .into_iter()
+                    .filter(|t| match t {
+                        Target::Player(p) => *p != me && self.players[*p].is_alive(),
+                        Target::Permanent(id) => self.battlefield_find(*id).is_some_and(|c| c.controller != me),
+                    })
+                    .filter(|t| !self.retarget_protection_blocks(t, owner))
                     .collect();
-                for cid in ids {
-                    if self.evaluate_requirement_static(&f, &Target::Permanent(cid), me, None) {
-                        candidates.push(Target::Permanent(cid));
-                    }
-                }
-                // Player targets when the filter admits them.
-                if matches!(
-                    f,
-                    crate::card::SelectionRequirement::Player
-                        | crate::card::SelectionRequirement::Any
-                ) {
-                    for (i, pl) in self.players.iter().enumerate() {
-                        if i != me && pl.is_alive() {
-                            candidates.push(Target::Player(i));
-                        }
-                    }
-                }
                 for idx in [pos, copy_pos] {
                     let before = if idx == copy_pos { Vec::new() } else { self.stack_targets_at(idx) };
                     if let Some(pick) = candidates.choose(&mut self.rng.draw())
