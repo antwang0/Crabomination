@@ -64,8 +64,9 @@ impl GameState {
     /// CR 603.3d — push a triggered ability whose targets were just chosen and
     /// announce the ones it declares (`Effect::requires_target`; a bound "that
     /// creature" slot is not a target), as `push_pending_trigger_full` does:
-    /// listeners heard in place, then ward on top. Every dispatcher that
-    /// pushes a trigger with picked targets past that path uses this.
+    /// Grip of Chaos's reroll, listeners heard in place, then ward on top.
+    /// Every dispatcher that pushes a trigger with picked targets past that
+    /// path uses this.
     pub(crate) fn push_trigger_announced(&mut self, item: StackItem) {
         let declares = matches!(&item, StackItem::Trigger { effect, target, additional_targets, target_bound: false, .. }
             if (target.is_some() || !additional_targets.is_empty()) && effect.requires_target());
@@ -74,6 +75,8 @@ impl GameState {
         if !declares || self.stack.len() == before {
             return;
         }
+        // Grip of Chaos rerolls a single target as it goes on the stack.
+        self.randomize_single_target_on_stack();
         let Some((controller, by, fresh)) = self.fresh_targets(before, &[]) else { return };
         let became = self.became_target_events(controller, by, &fresh);
         self.hear_targeting(became);

@@ -725,11 +725,49 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 
 5. **Gates (ninety-ninth):** full suite **30,811 / 0 / 15** strict at `0c521c340`+Get Lost (precon long pole excluded); clippy `-p crabomination_base -p crabomination_catalog -p crabomination -p crabomination_tests --all-targets` **0**; `--bench` 606.5 dec/game byte-identical, `determinism ok`; pools fixed / sos / sealed decision-identical, cube 747,812 (+80, intended: Get Lost / Sip of Hemlock); release pods 31457-31460: 26,600 games, 0 panics, 0 action caps, undecided 0.10 % (21 draws, 5 legal-growth board caps) (PERF ninety-ninth row). **Next seed 31477** (31461-31466 released; the hundred-first claimed 31467-31476). ⚠ **The audit build is `RUSTFLAGS="-C debug-assertions=yes" cargo build --profile overflow`** — the bare `overflow` profile has overflow checks only. ⚠ Compare rates only within one box. ⚠ A pod bug that a cloned state's sweep fixes but the live one didn't is a *gate* or a *silent action*, not a cache — instrument `perform_action_inner`'s gate first. ⚠ `aura_enchant_filter` is `None` for Auras that attach through a trigger (Animate Dead family) — ask `attach_hosts_for` / `enchants_a_graveyard_card`. ⚠ A new resolution-time ask through `ask_seat_cards_logged` must `clear_answer_log()` after its last ask. ⚠ A new hop-into-hand cast must call `unhop_suspended` after its inner cast. ⚠ A new delayed body naming a permanent: wrap it in `only_while_same_object`. ⚠ `growth_loop.rs`'s state lives in 16-bit halves of `mandatory_loop_watch` — no room for a second depth. ⚠ A new counter write on a battlefield permanent goes through `scaled_counter_count_on` / `place_counters` or asks `counters_locked_on` (the gate is in the suite).
 
-## CLAIMED 2026-12-17 (Commander run, `modern_decks` hundred-thirty-second, `01WRuXc4Cehq`) — retarget legality census, pod sweeps
+## LANDED 2026-12-17 (Commander run, `modern_decks` hundred-thirty-second, `01WRuXc4Cehq`) — a changed or copied target becomes the target
 
 Claimed: the hundred-second's "can't be the target" / hexproof / shroud vs the retarget and copy-repoint legs census
 (beyond Spellskite: multi-target slots, ability retargets), and release + audit `pod_sweep.py` blocks at the tip with
-pod seeds 31830-31839.
+pod seeds 31830-31839. Used 31830-31833; 31834-31839 released.
+
+- ✅ **CR 115.7 / 707.10c — a target an item comes to name by a target change or as a copy's target "becomes the
+  target"** (`ad9dbd0`, `game/new_targets.rs::announce_new_targets`). Ward, the Glasskite / Kira counter and
+  `BecameTarget` listeners heard only a cast's, an activation's or a trigger push's announcement: a Spellskite /
+  Redirect / Bolt Bend / Psychic Battle / Reroute / Chef's Kiss move onto a warded permanent, or a copy aimed at one
+  (Twincast, Reverberate, storm, Mica, Zevlor, Mirrorwing Dragon, ability copies, Rowan's Talent / Magus Lucea Kane /
+  Dynaheir grant copies), was free. Five copy paths that re-aim the copy they just pushed take
+  `copy_stack_spell_unannounced` and announce after the re-aim. `cr_recent150::cr_702_21a_*`, `cr_707_10c_*`.
+  Parnesse's test moves (seat 1's copy at seat 0 now pays Parnesse's 4 life).
+- ✅ **CR 702.21a — an activated ability's ward walked slot 0 only** (Fire Shrine Keeper's second target charged no
+  toll; `push_ward_triggers_for_activated_ability` removed).
+- ✅ **CR 603.7d — a reflexive trigger pushed without a prompt announced no targets** (`push_reflexive_trigger`'s
+  direct branch: every bot / headless "when you do" payoff skipped ward and `BecameTarget`; the prompting branch's
+  queue already announced).
+  `cr_recent150::cr_603_7d_a_reflexive_trigger_aimed_at_a_warded_creature_triggers_ward`, failing on the old code.
+- ✅ **CR 603.3d / 702.21a — seventeen trigger dispatchers pushed a targeted trigger past the announcement**
+  (`push_trigger_announced`): self-ETB (`fire_self_etb_triggers` — Ravenous Chupacabra's ETB at a warded creature
+  was free), dies (`remove_to_graveyard_with_triggers`, Bogardan Firefiend), state / SBA triggers, cast and magecraft
+  listeners, combat-damage and attack triggers (a ninja's bounce), delayed watchers, token triggers, Room doors. Only
+  `push_pending_trigger_full` (the main path, which a prompting seat's queue takes) and the activation / loyalty /
+  cast paths charged ward; all but the ETB path also skipped `BecameTarget`. `hear_targeting` is the main path's
+  in-place / past-depth dispatch, now shared. ⚠ Queuing the events on `pending_cost_events` instead lost a Blood
+  Artist drain (`cr_recent116::cr_608_2c_a_death_in_a_later_step_is_not_seen_by_an_earlier_one`): that queue is
+  dispatched as a nested call *ahead* of the batch that queued it, which then takes the pending deaths out of order —
+  don't park trigger events there from inside a dispatch. `cr_recent150::cr_603_3d_etb_and_dies_triggers_*`,
+  failing on the old code.
+- ✅ **CR 115.7 — Chef's Kiss reselected among illegal targets** (`2ccc2b6`): the random walk read only the spell's
+  filter; now `enumerate_legal_targets_with_source` under the new controller. `mh2i::chefs_kiss_never_reselects_*`.
+- Read clean: Redirect's / Willbender's / Spellskite's legality (`retarget_slot_matching`'s `ok`); Reroute's
+  enumeration already drops a protected creature (a test proved it passes on the old code — not landed); keyword
+  activations (equip &c.) target only your own permanents, so no ward. 🔎 Left: loyalty-copy grants push before the
+  original's ward, so their toll comes after it (harmless: each is its own trigger).
+- ⚠ **`sealed` bench workload moved** at `ad9dbd0`: 1,066,286 -> 1,065,888 (Mica, Reader of Ruins' copy of
+  Homesickness keeps an opposing Emeritus of Ideation as target — its ward {2} now triggers; traced with
+  `CRAB_DUMP_TRACES`, 2 of 960 games differ). `fixed` / `cube` / `sos` and `--bench` identical.
+- 🔎 Release `--pod-random` 2..8 seats: 31830 x 300, 31831 x 2,000, 31832 x 1,000 FUZZ=100, 31833 x 1,000 CONCEDE=20
+  (30,100 games): 0 panics, 14 undecided (0.047 %: 10 draws, 4 board caps — 31831 3 seats game 842 is Adrix and Nev
+  doubling Equipment tokens under 73 Hammers of Nazahn, legal growth, 122 s).
 
 ## LANDED 2026-12-16 (Commander run, `modern_decks` hundred-thirty-first, `01WRuXc5Nd`) — "choose new targets" may keep
 
