@@ -725,9 +725,15 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 
 5. **Gates (ninety-ninth):** full suite **30,811 / 0 / 15** strict at `0c521c340`+Get Lost (precon long pole excluded); clippy `-p crabomination_base -p crabomination_catalog -p crabomination -p crabomination_tests --all-targets` **0**; `--bench` 606.5 dec/game byte-identical, `determinism ok`; pools fixed / sos / sealed decision-identical, cube 747,812 (+80, intended: Get Lost / Sip of Hemlock); release pods 31457-31460: 26,600 games, 0 panics, 0 action caps, undecided 0.10 % (21 draws, 5 legal-growth board caps) (PERF ninety-ninth row). **Next seed 31477** (31461-31466 released; the hundred-first claimed 31467-31476). ⚠ **The audit build is `RUSTFLAGS="-C debug-assertions=yes" cargo build --profile overflow`** — the bare `overflow` profile has overflow checks only. ⚠ Compare rates only within one box. ⚠ A pod bug that a cloned state's sweep fixes but the live one didn't is a *gate* or a *silent action*, not a cache — instrument `perform_action_inner`'s gate first. ⚠ `aura_enchant_filter` is `None` for Auras that attach through a trigger (Animate Dead family) — ask `attach_hosts_for` / `enchants_a_graveyard_card`. ⚠ A new resolution-time ask through `ask_seat_cards_logged` must `clear_answer_log()` after its last ask. ⚠ A new hop-into-hand cast must call `unhop_suspended` after its inner cast. ⚠ A new delayed body naming a permanent: wrap it in `only_while_same_object`. ⚠ `growth_loop.rs`'s state lives in 16-bit halves of `mandatory_loop_watch` — no room for a second depth. ⚠ A new counter write on a battlefield permanent goes through `scaled_counter_count_on` / `place_counters` or asks `counters_locked_on` (the gate is in the suite).
 
-## CLAIMED 2026-12-17 (Commander run, `modern_decks` hundred-thirty-sixth, second half, `01WRuXc5cv`)
+## LANDED 2026-12-17 (Commander run, `modern_decks` hundred-thirty-sixth, second half, `01WRuXc5cv`) — production-pilot audit sweep, dry
 
-Claimed: seeds 31900-31909 — audit-build `--a dflt` (production pilot) `pod_sweep.py` sweeps and their replays.
+Claimed: seeds 31900-31909. Used 31900; 31901-31909 released.
+
+- 🔎 Audit (`overflow` + debug-assertions, at `9b888c2`) `pod_sweep.py 31900 5 1 --a dflt` (every deck, 1,275 games): 0
+  assertions, 3 undecided, all legal — Scute Swarm under Ashaya (every creature a land, seed 3190160); Sin, Spira's
+  Punishment copying a graveyard Doubling Season under Parallel Lives + Adrix and Nev (four token Seasons, 964
+  Avenger Plants; seed 3194835 — a mandatory attack trigger, so `token_blowup` rightly doesn't gate it); a Descent
+  into Avernus table kill (seed 3193400).
 
 ## LANDED 2026-12-17 (Commander run, `modern_decks` hundred-thirty-sixth, `01WRuXc5cv`) — CR 704.3 loss cover; sweeps 31870-31879
 
