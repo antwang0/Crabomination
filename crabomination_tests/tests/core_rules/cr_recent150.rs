@@ -395,6 +395,41 @@ fn stubborn_burrowfiend_triggers_on_becoming_saddled() {
     assert_eq!((c.power, c.toughness), (5, 5), "+X/+X, X = 3 creature cards");
 }
 
+/// CR 601.2g-h / 702.49a — mana abilities are activated before ninjutsu's
+/// costs are paid, so none may sacrifice the attacker the cost returns. With
+/// Mycosynth Lattice spending colourless as black, the auto-tapper fed that
+/// attacker to Ashnod's Altar and the "return" fetched it from the graveyard:
+/// two ninjas paid for each other to the action cap (release pod 31920, 5
+/// seats, game 926). Alone, the attacker can't pay; beside another creature,
+/// the Altar takes that one.
+#[test]
+fn cr_601_2h_ninjutsu_mana_cant_sacrifice_the_returned_attacker() {
+    use crabomination::game::types::{Attack, AttackTarget};
+    for spare in [false, true] {
+        let mut g = two_player_game();
+        let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+        g.clear_sickness(bear);
+        g.add_card_to_battlefield(0, catalog::ashnods_altar());
+        g.add_card_to_battlefield(1, catalog::mycosynth_lattice());
+        let elf = spare.then(|| g.add_card_to_battlefield(0, catalog::llanowar_elves()));
+        let ninja = g.add_card_to_hand(0, catalog::skullsnatcher());
+        g.attacking = vec![Attack { attacker: bear, target: AttackTarget::Player(1) }];
+        g.step = TurnStep::DeclareBlockers;
+        g.active_player_idx = 0;
+        g.priority.player_with_priority = 0;
+        let res = g.perform_action(GameAction::Ninjutsu { ninja, returning: bear });
+        assert_eq!(res.is_ok(), spare, "{res:?}");
+        assert!(g.players[0].graveyard.iter().all(|c| c.id != bear), "the attacker was never sacrificed");
+        if let Some(elf) = elf {
+            assert!(g.players[0].hand.iter().any(|c| c.id == bear), "the attacker returned as the cost");
+            assert!(g.players[0].graveyard.iter().any(|c| c.id == elf), "the Altar took the other creature");
+        } else {
+            assert!(g.battlefield_find(bear).is_some(), "still attacking");
+            assert!(g.players[0].hand.iter().any(|c| c.id == ninja), "the ninja stays in hand");
+        }
+    }
+}
+
 /// CR 702.49a / 702.49c / 602.2a — ninjutsu is an activated ability: the
 /// unblocked attacker returns to hand as the cost, and the ninja enters
 /// tapped and attacking the same defender (here the second opponent of a

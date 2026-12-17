@@ -165,7 +165,8 @@ impl GameState {
     /// Jubilation — judged by its current types, so an artifact creature can't
     /// pay "Sacrifice an artifact" either (ruling 2012-05-01).
     pub(crate) fn sacrificeable_for_cost(&self, c: &CardInstance) -> bool {
-        self.can_be_sacrificed(c.id)
+        self.scratch.cost_reserved != Some(c.id)
+            && self.can_be_sacrificed(c.id)
             && !(self.cost_payments_restricted()
                 && (self.computed_is_creature(c)
                     || (!self.computed_has_card_type(c, crate::card::CardType::Land)

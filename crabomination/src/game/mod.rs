@@ -2557,6 +2557,11 @@ pub struct ResolutionScratch {
     /// replaces only an effect's discard (2004-10-04 ruling: costs aren't effects).
     #[serde(skip)]
     pub(crate) discarding_as_cost: bool,
+    /// CR 601.2g-h — a permanent another part of the cost being paid needs
+    /// (ninjutsu's returned attacker): no mana ability may sacrifice it.
+    /// Written only around such a payment.
+    #[serde(skip)]
+    pub(crate) cost_reserved: Option<crate::card::CardId>,
     /// CR 113.7a — the resolving ability's (source, controller) when that
     /// source has left the battlefield (Mogg Fanatic sacrificed, a dies
     /// trigger): its damage is still from that source. Written only then.
@@ -24839,7 +24844,17 @@ impl GameState {
         // cost auto-taps like every other one. Paying out of the pool alone
         // made the ability unreachable for a seat that doesn't pre-float.
         let forced_only = self.players[p].manual_mana;
-        let receipt = self.try_pay_with_auto_tap_mode(p, &cost, forced_only)?;
+        // CR 601.2g-h — mana abilities are activated before the costs are
+        // paid, so one may not sacrifice the attacker the cost returns: Ashnod's
+        // Altar ate it and the "return" fetched it from the graveyard, two
+        // ninjas paying for each other forever (release pod 31920, 5 seats).
+        self.scratch.cost_reserved = Some(returning);
+        let receipt = self.try_pay_with_auto_tap_mode(p, &cost, forced_only);
+        self.scratch.cost_reserved = None;
+        let receipt = receipt?;
+        if self.attack_for(returning).is_none() {
+            return Err(GameError::InvalidTarget);
+        }
         self.pay_life_cost(p, receipt.side_effects.life_lost);
         let ninjutsu_treasure = receipt.pool_before.treasure_amount() > self.players[p].mana_pool.treasure_amount();
 
