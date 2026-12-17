@@ -773,3 +773,43 @@ fn cr_605_3a_auto_tap_spends_two_sacrificed_mana_sources() {
         .expect("Mind Stone is paid by the two Spawns");
     assert!(g.battlefield.iter().all(|c| !c.is_token), "both Spawns were sacrificed");
 }
+
+/// CR 605.3b — a payment that comes up short after sacrificing a mana source
+/// keeps what it can't undo. Mana Leak's {3} auto-paid by a seat with two
+/// Eldrazi Spawns sacrifices both and still fails: the Spawns' {C}{C} floats
+/// and both deaths trigger Blood Artist. The rollback restored only the pool
+/// and the taps, so the mana and the death events vanished with the Spawns.
+#[test]
+fn cr_605_3b_a_short_payment_keeps_its_sacrificed_sources_mana_and_deaths() {
+    use crabomination::mana::Color;
+    let mut g = two_player_game();
+    main_phase(&mut g, 0);
+    let spawn = crabomination_base::tokens::eldrazi_spawn_token();
+    for _ in 0..2 {
+        g.add_token_to_battlefield(0, &spawn);
+    }
+    g.add_card_to_battlefield(0, catalog::blood_artist());
+    let bear = g.add_card_to_hand(0, catalog::grizzly_bears());
+    g.players[0].mana_pool.add(Color::Green, 1);
+    g.players[0].mana_pool.add_colorless(1);
+    g.perform_action(GameAction::CastSpell { card_id: bear, target: None, additional_targets: vec![], mode: None, x_value: None })
+        .expect("Bears cast");
+    g.priority.player_with_priority = 1;
+    let leak = g.add_card_to_hand(1, catalog::mana_leak());
+    g.players[1].mana_pool.add(Color::Blue, 1);
+    g.players[1].mana_pool.add_colorless(1);
+    g.perform_action(GameAction::CastSpell {
+        card_id: leak,
+        target: Some(Target::Permanent(bear)),
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    })
+    .expect("Mana Leak cast");
+    g.perform_action(GameAction::PassPriority).unwrap();
+    g.perform_action(GameAction::PassPriority).unwrap();
+    assert!(g.players[0].graveyard.iter().any(|c| c.id == bear), "two Spawns can't pay {{3}}");
+    assert!(g.battlefield.iter().all(|c| !c.is_token), "the tapper sacrificed both Spawns");
+    assert_eq!(g.players[0].mana_pool.total(), 2, "the Spawns' {{C}}{{C}} floats");
+    assert_eq!(g.stack.len(), 2, "both Spawn deaths trigger Blood Artist");
+}

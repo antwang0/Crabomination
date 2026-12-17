@@ -18965,7 +18965,7 @@ impl GameState {
         if self.payment_life_payable(payer, kind, first.side_effects.life_lost) {
             return Ok(first);
         }
-        self.restore_payment_state(payer, pre.clone());
+        self.restore_payment_keeping_departed(payer, pre, &first.auto_events);
         let mut last_err = None;
         for as_mana in 1..=phyrexian {
             let mut left = as_mana;
@@ -18986,17 +18986,25 @@ impl GameState {
                     })
                     .collect(),
             };
+            // A fresh base each try: a failed try keeps its departed sources'
+            // mana (CR 605.3b), which the next restore must not drop.
+            let base = self.snapshot_payment_state(payer);
             match self.try_pay_after_snapshot_mode_any_life(
-                payer, &attempt, pre.clone(), forced_only, kind, spend_float,
+                payer, &attempt, base.clone(), forced_only, kind, spend_float,
             ) {
                 Ok(r) if self.payment_life_payable(payer, kind, r.side_effects.life_lost) => {
                     return Ok(r);
                 }
-                Ok(_) => self.restore_payment_state(payer, pre.clone()),
+                Ok(r) => self.restore_payment_keeping_departed(payer, base, &r.auto_events),
                 Err(e) => last_err = Some(e),
             }
         }
-        self.restore_payment_state(payer, original);
+        // Every try rolled itself back, so the board is `pre`'s plus what a
+        // departed source kept, which restoring `original` would drop.
+        let departed = original.tapped.iter().any(|&(id, _)| self.battlefield_find(id).is_none());
+        if !departed {
+            self.restore_payment_state(payer, original);
+        }
         // The all-mana attempt pays no life, so it either succeeded above or
         // left its error here.
         Err(last_err.unwrap_or(GameError::InsufficientLife))
@@ -19121,7 +19129,11 @@ impl GameState {
             let only = match self.payment_requires_manual_choice(payer, cost, kind) {
                 // Leave the forced colored mana floating; the player taps
                 // the ambiguous remainder, then the cast completes.
-                ManualTapCheck::Ask => return Err(GameError::ManualTapRequired { cost: cost.summary() }),
+                // The eager taps stand (their mana floats), so do their events.
+                ManualTapCheck::Ask => {
+                    self.queue_payment_events(events);
+                    return Err(GameError::ManualTapRequired { cost: cost.summary() });
+                }
                 ManualTapCheck::Auto => None,
                 ManualTapCheck::AutoFrom(ids) => Some(ids),
             };
@@ -19151,12 +19163,12 @@ impl GameState {
                 // couldn't route the pips onto those sources: hand the
                 // (payable) cost to the player rather than refuse it.
                 Err(_) if only.is_some() => {
-                    self.restore_payment_state(payer, snapshot);
+                    self.restore_payment_keeping_departed(payer, snapshot, &events);
                     Err(GameError::ManualTapRequired { cost: cost.summary() })
                 }
                 Err(e) => {
                     crate::game::pay_census::record_kind(line!(), cost, kind, Some(&e));
-                    self.restore_payment_state(payer, snapshot);
+                    self.restore_payment_keeping_departed(payer, snapshot, &events);
                     Err(GameError::Mana(e))
                 }
             };
@@ -19233,10 +19245,74 @@ impl GameState {
                 if let Some(receipt) = self.pay_with_restricted_sources(payer, cost, kind, &snapshot, &auto_events) {
                     return Ok(receipt);
                 }
-                self.restore_payment_state(payer, snapshot);
+                self.restore_payment_keeping_departed(payer, snapshot, &auto_events);
                 Err(GameError::Mana(e))
             }
         }
+    }
+
+    /// The part of a failed attempt's auto-tap `events` a restore can't undo
+    /// (CR 605.3b: a mana ability resolved): every event of a source that has
+    /// left the battlefield (a sacrificed Treasure / Spawn) and every
+    /// non-tap / non-mana event, plus the mana those departed sources made.
+    fn departed_source_carry(
+        &self,
+        events: &[GameEvent],
+    ) -> (Vec<GameEvent>, SmallVec<[Option<ManaColor>; 2]>) {
+        let gone = |id: CardId| self.battlefield_find(id).is_none();
+        let mut carried: Vec<GameEvent> = Vec::new();
+        let mut regained: SmallVec<[Option<ManaColor>; 2]> = SmallVec::new();
+        for e in events {
+            match e {
+                GameEvent::ManaAdded { source: Some(s), color, .. } if gone(*s) => {
+                    regained.push(Some(*color));
+                    carried.push(e.clone());
+                }
+                GameEvent::ColorlessManaAdded { source: Some(s), .. } if gone(*s) => {
+                    regained.push(None);
+                    carried.push(e.clone());
+                }
+                GameEvent::PermanentTapped { card_id, .. } | GameEvent::TappedForMana { card_id, .. }
+                    if gone(*card_id) =>
+                {
+                    carried.push(e.clone());
+                }
+                // Undone by the restore (the source is still here).
+                GameEvent::ManaAdded { .. }
+                | GameEvent::ColorlessManaAdded { .. }
+                | GameEvent::PermanentTapped { .. }
+                | GameEvent::TappedForMana { .. } => {}
+                _ => carried.push(e.clone()),
+            }
+        }
+        (carried, regained)
+    }
+
+    fn regain_departed_mana(&mut self, payer: usize, regained: &[Option<ManaColor>]) {
+        for c in regained {
+            match c {
+                Some(c) => self.players[payer].mana_pool.add(*c, 1),
+                None => self.players[payer].mana_pool.add_colorless(1),
+            }
+        }
+    }
+
+    /// Roll a failed payment back to `snapshot`, keeping what its departed
+    /// sources did (CR 605.3b): their mana floats and their events are
+    /// queued for the action's dispatch, as a successful payment's would be.
+    fn restore_payment_keeping_departed(
+        &mut self,
+        payer: usize,
+        snapshot: PaymentSnapshot,
+        events: &[GameEvent],
+    ) {
+        self.restore_payment_state(payer, snapshot);
+        if events.is_empty() {
+            return;
+        }
+        let (carried, regained) = self.departed_source_carry(events);
+        self.regain_departed_mana(payer, &regained);
+        self.queue_payment_events(carried);
     }
 
     /// CR 106.6 — the auto-tapper never taps a source whose mana carries a
@@ -19258,40 +19334,8 @@ impl GameState {
         failed: &[GameEvent],
     ) -> Option<PaymentReceipt> {
         use crate::mana::{ColorSet, SpendRestriction as SR};
-        let gone = |g: &Self, id: CardId| g.battlefield_find(id).is_none();
-        let mut carried: Vec<GameEvent> = Vec::new();
-        let mut regained: SmallVec<[Option<ManaColor>; 2]> = SmallVec::new();
-        for e in failed {
-            match e {
-                GameEvent::ManaAdded { source: Some(s), color, .. } if gone(self, *s) => {
-                    regained.push(Some(*color));
-                    carried.push(e.clone());
-                }
-                GameEvent::ColorlessManaAdded { source: Some(s), .. } if gone(self, *s) => {
-                    regained.push(None);
-                    carried.push(e.clone());
-                }
-                GameEvent::PermanentTapped { card_id, .. } | GameEvent::TappedForMana { card_id, .. }
-                    if gone(self, *card_id) =>
-                {
-                    carried.push(e.clone());
-                }
-                // Undone by the restore below (the source is still here).
-                GameEvent::ManaAdded { .. }
-                | GameEvent::ColorlessManaAdded { .. }
-                | GameEvent::PermanentTapped { .. }
-                | GameEvent::TappedForMana { .. } => {}
-                _ => carried.push(e.clone()),
-            }
-        }
-        let regain = |g: &mut Self| {
-            for c in &regained {
-                match c {
-                    Some(c) => g.players[payer].mana_pool.add(*c, 1),
-                    None => g.players[payer].mana_pool.add_colorless(1),
-                }
-            }
-        };
+        let (carried, regained) = self.departed_source_carry(failed);
+        let regain = |g: &mut Self| g.regain_departed_mana(payer, &regained);
         // The failed attempt may have tapped a restricted source for its
         // ordinary mana (Castle Garenbrig's {G}): read the board it started from.
         self.restore_payment_state(payer, snapshot.clone());
