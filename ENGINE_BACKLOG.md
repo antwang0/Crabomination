@@ -789,8 +789,10 @@ pod seeds 31830-31839. Used 31830-31837; 31838-31839 released.
   - 🐛 **CR 704.5d — a token left in a graveyard** (audit seed 3190090, `--seats 5 --pod-decks 1628,902,1960,578,4207
     --games 1 --seed 3190090`, `CRAB_POD_FUZZ=100 CRAB_POD_CONCEDE=20`): "token Eldrazi Spawn CardId(502) survived in a
     graveyard" after action 1357, three actions after a resolution suspended on Ghost of Ramirez DePietro's
-    `CommanderRedirect` (action 1354, Flaming Tyrannosaurus's trigger) resumed. Suspect: the resumed resolution's
-    tail skips the SBA sweep that clears a token (`ResumeContext::CommanderReturn`). Debug invariant only.
+    `CommanderRedirect` (action 1354, Flaming Tyrannosaurus's trigger) resumed. Debug invariant only. Clue (a local
+    `EV {events:?}` print in the pod loop, not landed): no event in actions 1340-1356 names CardId(502) dying or
+    moving — the token reached the graveyard *silently*. Suspects: the pod adopting a probe's settled state
+    (`g = *settled`, taken at ~action 1345) or the resume path; print `settled`'s graveyard diff first.
   - 🐛 **CR 733.2a — Dualcaster Mage re-copies Ephemerate to the action cap** (release 31836 7 seats game 108, `--seats 7
     --pod-decks 5877,5385,4293,2996,5123,3327,5010 --first 108 --games 1 --seed 31836`, `CRAB_POD_FUZZ=100`; Krark, the
     Thumbless and three Ephemerates on the stack): `admit_copier_repeat` (`game/copy_loop.rs`) never trips. A unit
