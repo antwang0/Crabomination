@@ -81,7 +81,8 @@ pub(super) fn trim_unhurt(state: &GameState, seat: usize, legal: &[Target]) -> O
 /// CR 104.4b — the legal targets minus our own permanents a pending damage
 /// trigger can't hurt that answer damage with a trigger (Boros Reckoner aimed
 /// at itself once indestructible, opponents hexproof: drawn as a mandatory
-/// loop the pick could break). `None` when nothing is dropped or left.
+/// loop the pick could break), the trigger's own source among them. `None`
+/// when nothing is dropped or left.
 pub(super) fn trim_self_feed(state: &GameState, seat: usize, legal: &[Target]) -> Option<Vec<Target>> {
     use crate::effect::{EventKind, EventScope};
     let pd = state.pending_decision.as_ref()?;
@@ -89,13 +90,18 @@ pub(super) fn trim_self_feed(state: &GameState, seat: usize, legal: &[Target]) -
     if !deals_damage(&pending.effect) {
         return None;
     }
+    // The trigger's own source counts whatever printed it: Blazing Sunsteel
+    // grants its "dealt damage" trigger, so an indestructible Fifth Doctor
+    // aimed its equipment's damage at itself forever (release pod 31923, 4
+    // seats, game 103: the opponent behind Leyline of Sanctity).
     let feeds = |id: crate::card::CardId| {
         state.battlefield_find(id).is_some_and(|c| {
             c.controller == seat
-                && c.definition
-                    .triggered_abilities
-                    .iter()
-                    .any(|t| t.event.kind == EventKind::DealtDamage && t.event.scope == EventScope::SelfSource)
+                && (id == pending.source
+                    || c.definition
+                        .triggered_abilities
+                        .iter()
+                        .any(|t| t.event.kind == EventKind::DealtDamage && t.event.scope == EventScope::SelfSource))
         }) && unhurt(state, id)
     };
     let kept: Vec<Target> = legal.iter().filter(|t| !matches!(t, Target::Permanent(id) if feeds(*id))).cloned().collect();
@@ -327,5 +333,51 @@ mod tests {
             ..Default::default()
         });
         assert_eq!(super::lethal_face(&g, 0, legal), Some(Target::Player(2)), "not the shielded seat");
+    }
+
+    /// CR 104.4b — an equipment's granted "whenever equipped creature is
+    /// dealt damage, it deals that much damage to any target" (Blazing
+    /// Sunsteel) is not aimed back at its indestructible bearer: the printed-
+    /// trigger screen missed it, and The Fifth Doctor under Mithril Coat
+    /// shot itself forever with the opponent behind Leyline of Sanctity
+    /// (release pod 31923, 4 seats, game 103).
+    #[test]
+    fn a_granted_damage_trigger_does_not_feed_its_bearer() {
+        let mut g = crate::game::multi_player_game(2);
+        g.active_player_idx = 1;
+        g.step = TurnStep::PreCombatMain;
+        let mut def = crate::catalog::grizzly_bears();
+        def.keywords.push(crate::card::Keyword::Indestructible);
+        let bearer = g.add_card_to_battlefield(0, def);
+        let sunsteel = g.add_card_to_battlefield(0, crate::catalog::blazing_sunsteel());
+        g.battlefield_find_mut(sunsteel).expect("equipment").attached_to = Some(bearer);
+        let angel = g.add_card_to_battlefield(0, crate::catalog::serra_angel());
+        g.add_card_to_battlefield(1, crate::catalog::leyline_of_sanctity());
+        g.players[0].wants_ui = true;
+        let bolt = g.add_card_to_hand(1, crate::catalog::lightning_bolt());
+        g.players[1].mana_pool.add(crate::mana::Color::Red, 1);
+        g.priority.player_with_priority = 1;
+        g.perform_action(GameAction::CastSpell {
+            card_id: bolt,
+            target: Some(Target::Permanent(bearer)),
+            additional_targets: vec![],
+            mode: None,
+            x_value: None,
+        })
+        .expect("bolt");
+        for _ in 0..4 {
+            if g.pending_decision.is_some() {
+                break;
+            }
+            let _ = g.perform_action(GameAction::PassPriority);
+        }
+        let pd = g.pending_decision.clone().expect("the Sunsteel trigger asks for a target");
+        let crate::decision::Decision::ChooseTarget { legal, .. } = &pd.decision else { panic!("{:?}", pd.decision) };
+        assert!(legal.contains(&Target::Permanent(bearer)), "{legal:?}");
+        let kept = super::trim_self_feed(&g, 0, legal).expect("the bearer is trimmed");
+        assert!(!kept.contains(&Target::Permanent(bearer)) && kept.contains(&Target::Permanent(angel)));
+        let w = crate::server::bot::EvalWeights::default();
+        let answer = crate::server::bot::decide_pending_policy(&g, 0, &w, &pd.decision, true);
+        assert!(!matches!(answer, DecisionAnswer::Target(Target::Permanent(id)) if id == bearer), "{answer:?}");
     }
 }
