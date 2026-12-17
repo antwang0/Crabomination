@@ -728,7 +728,7 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 ## LANDED 2026-12-17 (Commander run, `modern_decks` hundred-thirty-seventh, `01WRuXc5JG`) — the restricted retry's carry; a shielded opponent
 
 Claimed: pod seeds 31890-31899; the hundred-thirty-fifth's open "a source sacrificed inside
-`pay_with_restricted_sources`' own retries". Used 31890-31896; 31897-31899 released.
+`pay_with_restricted_sources`' own retries". Used 31890-31898 (31898: 500 games at 5 seats on the closing tip, 1 legal Hollowhenge Overlord growth board); 31899 released.
 
 - ✅ **CR 605.3b — a restricted-source retry's sacrificed source stands** (`0a0a9ec`): the retry loop carried only the
   first attempt's departed sources. A retry that activates a mana-costing restricted source (Castle Garenbrig's
@@ -750,9 +750,21 @@ Claimed: pod seeds 31890-31899; the hundred-thirty-fifth's open "a source sacrif
   (31892 6 seats game 300 — every trigger's only legal target is that opponent: a real CR 104.4b loop); Repercussion
   with Pariah's Shield on an indestructible creature (31894 7 seats game 976, no choice anywhere); Archon of Sun's Grace
   under Enchanted Evening (31892 6 seats game 112); Three Blind Mice copying a Doubling Season token (31890 4 seats game
-  364, 980 Doubling Seasons — legal growth).
+  364, 980 Doubling Seasons — legal growth); Lorwyn Guile shuffling itself back under Undead Alchemist + Altar of the
+  Brood + Bruvac (31896 8 seats game 257: Guile's trigger resolves first by APNAP, the Alchemist still makes a Zombie —
+  no choice anywhere); Divine Intervention's printed draw (31896 game 474, 31897 game 541); Darksteel Angel holding a
+  -1,976-life seat in against 955 Treasures (31897 7 seats game 368, board cap); the Ganax + Draconic Visitor loop again
+  (31897 games 199, 906).
+- ✅ **CR 615.1 — `burn_for_lethal`'s face pick skips a shielded opponent** (`f325990`, bot, FRA weights only): `lethal_face` ran
+  before the trim and took the first opponent in reach of a fixed-damage trigger, shield or not.
+  `damage_pick::tests::a_lethal_face_behind_a_shield_is_not_lethal`.
+- 💡 Not taken: a general bot breaker for a trigger target pick the CR 104.4b watch sees repeating (drop the repeated
+  pick once `mandatory_loop_watch` repeats pass a quarter of the draw threshold). Without per-seat memory it flips
+  back after every re-anchor, trading a false draw for an action cap; no non-damage instance has been seen in 48,500
+  games this run.
 - 🔎 Gates: see PERF's hundred-thirty-seventh block. Release pods 31890 x 500, 31891 x 1,000 FUZZ=100 CONCEDE=20, 31892
-  x 1,000 at the base / first tip; 31894 x 1,000, 31895 x 1,000 FUZZ=100 CONCEDE=20 at `b6a6419` — 0 panics; audit
+  x 1,000 at the base / first tip; 31894 x 1,000, 31895 x 1,000 FUZZ=100 CONCEDE=20, 31896 x 2,000, 31897 x 1,000 FUZZ=1000 (3 / 5 / 7 seats) at `b6a6419` —
+  0 panics; audit
   `pod_sweep.py` 31893 4+6+8 x 1 FUZZ=100 CONCEDE=20 (3,454 games): 0 debug assertions, 1 legal draw (three
   concessions, the last three seats dead to Descent together).
 

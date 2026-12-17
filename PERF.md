@@ -3218,17 +3218,21 @@ pods             release A --pod-random x 2..8: 31457 x 300, 31458 x 2,000, 3145
 bot's damage-trigger trim of a shielded opponent):
 
 ```
---bench          194,086 decisions, 0 stalls — identical base, A, B
+--bench          194,086 decisions, 0 stalls — identical base, A, B and the closing tip C = `8aa56c0` (+ the FRA-only
+                 `lethal_face` shield check); determinism ok at C
 throughput       bench_ab.py base vs B, 16 pairs: median -0.83 % games/s (mean -0.12 %, sd 4.09) — noise
 pools            --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 751,390 / 463,388 / 1,065,888 at
-                 base, A and B — identical to the hundred-thirty-fifth
+                 base, A, B and C — identical to the hundred-thirty-fifth
 pods             --pod-random 2..8 seats: base 31890 x 500, 31891 x 1,000 FUZZ=100 CONCEDE=20; A 31892 x 1,000; B 31894
-                 x 1,000, 31895 x 1,000 FUZZ=100 CONCEDE=20 — 0 panics. Undecided at 31892: 9 / 7,000 (1 bot loop,
-                 fixed in B; the rest legal draws / growth); 31894: 6 / 7,000 (all legal); 31895: 0. Turns/game (31894)
-                 18.95 / 28.70 / 39.15 / 48.66 / 58.78 / 69.85 / 80.23
+                 x 1,000, 31895 x 1,000 FUZZ=100 CONCEDE=20, 31896 x 2,000, 31897 x 1,000 FUZZ=1000 at 3 / 5 / 7 —
+                 48,500 games, 0 panics. Undecided at 31892: 9 / 7,000 (1 bot loop, fixed in B; the rest legal draws /
+                 growth); 31894: 6 / 7,000; 31895: 0; 31896: 10 / 14,000; 31897: 6 / 3,000 (all legal). Turns/game
+                 (31896) 19.01 / 29.05 / 39.47 / 49.31 / 59.86 / 70.67 / 80.45
 audit            pod_sweep.py 31893 4+6+8 x 1 FUZZ=100 CONCEDE=20 (3,454 games): 0 debug assertions, 1 legal draw
 build            release bot_ladder 15m26s cold, 13m19s warm-deps; overflow audit 16m11s (beside a sweep); suite
-                 31,028 / 0 / 15 strict at B (487 s run)
+                 31,028 / 0 / 15 strict at B (487 s run); workspace clippy 89m16s cold (one pre-existing
+                 type_complexity, fixed); `-p crabomination_tests --test core_rules` clippy 48m51s after a
+                 crabomination edit
 ```
 
 ### 2026-12-17 (Commander run, `modern_decks` hundred-thirty-fourth `01WRuXc3oR`) — guardrail; copier stop, auto-tap, late payment drain
