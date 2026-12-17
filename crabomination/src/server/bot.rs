@@ -4649,6 +4649,9 @@ impl HeuristicBot {
         if let Some(a) = pick_break_own_win_lock(state, seat, &self.weights) {
             return Some(BotStep::plain(a));
         }
+        if let Some(a) = pick_break_table_burn(state, seat, &self.weights) {
+            return Some(BotStep::plain(a));
+        }
 
         match state.step {
             TurnStep::DeclareBlockers if state.may_declare_blocks(seat) => {
@@ -6362,6 +6365,80 @@ fn pick_break_own_win_lock(state: &GameState, seat: usize, w: &EvalWeights) -> O
             let action = GameAction::CastSpell {
                 card_id: c.id,
                 target: Some(Target::Permanent(lock)),
+                additional_targets: vec![],
+                mode: None,
+                x_value: None,
+            };
+            if ward_gate_ok(state, seat, &action) && state.would_accept(action.clone()) {
+                return Some(action);
+            }
+        }
+    }
+    None
+}
+
+/// Damage a permanent's own upkeep trigger deals to each player the next time
+/// it fires — the Descent into Avernus shape: put N counters on it, then deal
+/// damage equal to its counters of that kind to each player. 0 for any other
+/// permanent.
+fn next_upkeep_table_damage(c: &crate::card::CardInstance) -> u32 {
+    use crate::effect::{PlayerRef, Selector, Value};
+    for t in &c.definition.triggered_abilities {
+        if !matches!(t.event.kind, crate::effect::EventKind::StepBegins(TurnStep::Upkeep)) {
+            continue;
+        }
+        let Effect::Seq(steps) = &t.effect else { continue };
+        let mut added = None;
+        for e in steps {
+            match e {
+                Effect::AddCounter { what: Selector::This, kind, amount: Value::Const(n) } => {
+                    added = Some((*kind, *n));
+                }
+                Effect::DealDamage {
+                    to: Selector::Player(PlayerRef::EachPlayer),
+                    amount: Value::CountersOn { what, kind },
+                } if matches!(**what, Selector::This) => {
+                    let more = added.filter(|(k, _)| k == kind).map_or(0, |(_, n)| n.max(0) as u32);
+                    return c.counter_count(*kind) + more;
+                }
+                _ => {}
+            }
+        }
+    }
+    0
+}
+
+/// CR 104.4a — a symmetric upkeep burn (Descent into Avernus) will deal
+/// `seat` lethal damage at its controller's next upkeep: destroy it with a
+/// removal spell in hand, even when it is `seat`'s own (the polarity screens
+/// refuse a hostile spell at an own permanent). Its controller's own upkeep
+/// killing it and the last opponents together was the commonest undecided
+/// pod game (CR 104.4a draws; seed 31860, 8 seats, games 55 and 178).
+fn pick_break_table_burn(state: &GameState, seat: usize, w: &EvalWeights) -> Option<GameAction> {
+    let life = state.effective_life(seat);
+    let burns: smallvec::SmallVec<[CardId; 2]> = state
+        .battlefield
+        .iter()
+        .filter(|c| !c.definition.triggered_abilities.is_empty())
+        .filter(|c| {
+            let x = next_upkeep_table_damage(c);
+            x > 0 && x as i32 >= life
+        })
+        .map(|c| c.id)
+        .collect();
+    if burns.is_empty() {
+        return None;
+    }
+    let sweep = SweepMana::new(state, seat);
+    for c in state.players[seat].hand.iter().filter(|c| can_afford_in_state_with(state, seat, c, w, &sweep)) {
+        let Some(leaf) = removal_leaf(&c.definition.effect) else { continue };
+        for &burn in &burns {
+            if !removal_answers(state, leaf, burn) {
+                continue;
+            }
+            let action = GameAction::CastSpell {
+                card_id: c.id,
+                target: Some(Target::Permanent(burn)),
                 additional_targets: vec![],
                 mode: None,
                 x_value: None,

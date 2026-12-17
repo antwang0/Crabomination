@@ -843,3 +843,35 @@ fn cr_104_3d_the_bot_murders_its_own_persecutor_to_win() {
         "the bot removes its own Persecutor"
     );
 }
+
+/// CR 104.4a — a bot at 5 life whose own Descent into Avernus (four
+/// counters: six to each player next upkeep) would kill it destroys it with
+/// Naturalize rather than an opposing Sol Ring. Its table kills — the
+/// controller's own upkeep killing it and the last opponents — were the
+/// commonest undecided pod game (seed 31860, 8 seats, games 55 and 178).
+#[test]
+fn cr_104_4a_the_bot_answers_its_own_descent_before_it_kills_it() {
+    use crabomination::server::bot::{Bot, HeuristicBot};
+    let mut g = two_player_game();
+    main_phase(&mut g, 0);
+    for _ in 0..2 {
+        g.add_card_to_battlefield(0, catalog::forest());
+    }
+    let naturalize = g.add_card_to_hand(0, catalog::naturalize());
+    let descent = g.add_card_to_battlefield(0, catalog::descent_into_avernus());
+    g.battlefield_find_mut(descent).unwrap().add_counters(CounterType::Descent, 4);
+    g.add_card_to_battlefield(1, catalog::sol_ring());
+    g.players[0].life = 5;
+    let action = HeuristicBot::new().next_action(&g, 0);
+    assert_eq!(
+        action,
+        Some(GameAction::CastSpell {
+            card_id: naturalize,
+            target: Some(Target::Permanent(descent)),
+            additional_targets: vec![],
+            mode: None,
+            x_value: None,
+        }),
+        "lethal next upkeep: answer it"
+    );
+}
