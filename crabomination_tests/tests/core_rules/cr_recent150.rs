@@ -582,3 +582,89 @@ fn cr_115_7d_an_original_gone_illegal_moves_to_the_spells_side() {
     };
     assert!(theirs, "moved onto seat 1's side, got {to:?}");
 }
+
+/// Ward triggers on `spell` from `warded` sitting on the stack.
+fn ward_triggers_on(g: &GameState, warded: CardId, spell: CardId) -> usize {
+    g.stack
+        .iter()
+        .filter(|s| matches!(s, StackItem::Trigger { source, effect, target: Some(Target::Permanent(t)), .. }
+            if *source == warded && *t == spell && matches!(**effect, crabomination::effect::Effect::CounterUnless { .. })))
+        .count()
+}
+
+/// CR 115.7 / 702.21a — a spell whose target is changed to a warded permanent
+/// makes it "become the target": ward triggers (it heard only casts and
+/// activations, so a Spellskite-style redirect onto it was free).
+#[test]
+fn cr_702_21a_ward_triggers_when_a_target_is_changed_to_it() {
+    use crabomination::effect::{Effect, Selector};
+    use crabomination::game::effects::EffectContext;
+    let (mut g, bolt, _bear, _src) = own_bolt_at_their_bear();
+    let adrix = g.add_card_to_battlefield(1, catalog::adrix_and_nev_twincasters());
+    assert_eq!(ward_triggers_on(&g, adrix, bolt), 0);
+    g.resolve_effect(
+        &Effect::RedirectSpellTargetToSelf { what: Selector::Target(0) },
+        &EffectContext::for_ability(adrix, 1, Some(Target::Permanent(bolt))),
+    )
+    .expect("redirect");
+    assert_eq!(spell_target(&g, bolt), Some(Target::Permanent(adrix)));
+    assert_eq!(ward_triggers_on(&g, adrix, bolt), 1, "ward hears the target change");
+}
+
+/// CR 707.10c / 702.21a — a copy aimed at a warded permanent is a new spell
+/// that targets it: its ward triggers again, on the copy.
+#[test]
+fn cr_707_10c_a_copy_aimed_at_a_warded_permanent_triggers_ward() {
+    use crabomination::effect::{Effect, Selector, Value};
+    use crabomination::game::effects::EffectContext;
+    let mut g = two_player_game();
+    let adrix = g.add_card_to_battlefield(1, catalog::adrix_and_nev_twincasters());
+    let bolt = g.add_card_to_hand(0, catalog::lightning_bolt());
+    g.players[0].mana_pool.add(crabomination::mana::Color::Red, 1);
+    main_phase(&mut g, 0);
+    g.perform_action(GameAction::CastSpell {
+        card_id: bolt, target: Some(Target::Permanent(adrix)), additional_targets: vec![], mode: None, x_value: None,
+    })
+    .expect("bolt");
+    assert_eq!(ward_triggers_on(&g, adrix, bolt), 1, "the cast's ward");
+    let src = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.resolve_effect(
+        &Effect::CopySpell { what: Selector::Target(0), count: Value::ONE },
+        &EffectContext::for_ability(src, 0, Some(Target::Permanent(bolt))),
+    )
+    .expect("copy");
+    let copy = g
+        .stack
+        .iter()
+        .find_map(|s| match s {
+            StackItem::Spell { card, target: Some(Target::Permanent(t)), .. } if card.id != bolt && *t == adrix => {
+                Some(card.id)
+            }
+            _ => None,
+        })
+        .expect("a copy aimed at Adrix");
+    assert_eq!(ward_triggers_on(&g, adrix, copy), 1, "the copy's own ward");
+}
+
+/// CR 702.21a — ward hears every target an activated ability names: a warded
+/// creature as Fire Shrine Keeper's second target charged no toll.
+#[test]
+fn cr_702_21a_ward_triggers_on_an_activated_abilitys_second_target() {
+    let mut g = two_player_game();
+    let keeper = g.add_card_to_battlefield(0, catalog::fire_shrine_keeper());
+    g.clear_sickness(keeper);
+    let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let adrix = g.add_card_to_battlefield(1, catalog::adrix_and_nev_twincasters());
+    g.players[0].mana_pool.add(crabomination::mana::Color::Red, 8);
+    main_phase(&mut g, 0);
+    g.perform_action(GameAction::ActivateAbility {
+        card_id: keeper,
+        ability_index: 0,
+        target: Some(Target::Permanent(bear)),
+        additional_targets: vec![Target::Permanent(adrix)],
+        x_value: None,
+        mode: None,
+    })
+    .expect("activate");
+    assert_eq!(ward_triggers_on(&g, adrix, keeper), 1, "the second slot's ward");
+}

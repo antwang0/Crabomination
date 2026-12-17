@@ -58,6 +58,7 @@ impl GameState {
                 mana_spent: 0,
                 uncounterable: false,
             });
+            self.announce_new_targets(self.stack.len() - 1, &[], events);
             events.push(GameEvent::SpellsCopied { copy: new_id, count: 1, controller: caster });
         }
         Ok(())
@@ -79,7 +80,7 @@ impl GameState {
             return Ok(());
         };
         if crate::game::types::is_stack_ability_id(spell_id) {
-            self.copy_ability_for_each_other_legal_target(spell_id, ctx);
+            self.copy_ability_for_each_other_legal_target(spell_id, ctx, events);
             return Ok(());
         }
         let Some(idx) = self
@@ -123,6 +124,7 @@ impl GameState {
                 mana_spent: 0,
                 uncounterable: false,
             });
+            self.announce_new_targets(self.stack.len() - 1, &[], events);
             events.push(GameEvent::SpellsCopied { copy: new_id, count: 1, controller: me });
         }
         Ok(())
@@ -131,7 +133,7 @@ impl GameState {
     /// The ability half (CR 115.1 — the stack ability `aid` names): each copy
     /// is a clone of the ability, controlled by the resolving controller and
     /// aimed at one other permanent or player its effect could target.
-    fn copy_ability_for_each_other_legal_target(&mut self, aid: CardId, ctx: &EffectContext) {
+    fn copy_ability_for_each_other_legal_target(&mut self, aid: CardId, ctx: &EffectContext, events: &mut Vec<GameEvent>) {
         let Some(pos) = self.stack_ability_pos(aid, None) else { return };
         let item = self.stack[pos].clone();
         let StackItem::Trigger { source, effect, target: Some(current), additional_targets, .. } = &item else {
@@ -153,6 +155,7 @@ impl GameState {
                 *target = Some(t);
             }
             self.push_stack(copy);
+            self.announce_new_targets(self.stack.len() - 1, &[], events);
         }
     }
 

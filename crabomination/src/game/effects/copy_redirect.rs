@@ -73,13 +73,16 @@ impl GameState {
         };
         let Some(aim) = picked.first().copied() else { return Ok(()) };
         let before = self.stack.len();
-        self.copy_stack_spell_controlled(spell_id, 1, false, Some(me), None, events);
+        self.copy_stack_spell_unannounced(spell_id, 1, Some(me), events);
         if self.stack.len() > before
             && let Some(StackItem::Spell { target: t, .. }) = self.stack.last_mut()
         {
             *t = Some(Target::Permanent(aim));
         }
         self.remark_stack_targets(self.stack.len().saturating_sub(1));
+        if self.stack.len() > before {
+            self.announce_new_targets(self.stack.len() - 1, &[], events);
+        }
         Ok(())
     }
 
@@ -150,13 +153,16 @@ impl GameState {
                 break;
             }
             let before = self.stack.len();
-            self.copy_stack_spell_controlled(spell_id, 1, false, Some(caster), None, events);
+            self.copy_stack_spell_unannounced(spell_id, 1, Some(caster), events);
             if self.stack.len() > before
                 && let Some(StackItem::Spell { target: t, .. }) = self.stack.last_mut()
             {
                 *t = Some(Target::Permanent(aim));
             }
             self.remark_stack_targets(self.stack.len().saturating_sub(1));
+        if self.stack.len() > before {
+            self.announce_new_targets(self.stack.len() - 1, &[], events);
+        }
         }
         Ok(())
     }
@@ -231,13 +237,16 @@ impl GameState {
         self.clear_answer_log();
         for aim in aims {
             let before = self.stack.len();
-            self.copy_stack_spell_controlled(spell_id, 1, false, Some(me), None, events);
+            self.copy_stack_spell_unannounced(spell_id, 1, Some(me), events);
             if self.stack.len() > before
                 && let Some(StackItem::Spell { target: t, .. }) = self.stack.last_mut()
             {
                 *t = Some(aim);
             }
             self.remark_stack_targets(self.stack.len().saturating_sub(1));
+        if self.stack.len() > before {
+            self.announce_new_targets(self.stack.len() - 1, &[], events);
+        }
         }
         Ok(())
     }

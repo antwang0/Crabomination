@@ -288,7 +288,7 @@ impl GameState {
 
     /// CR 115.7d — `chooser` chooses new targets for the stack ability `aid`,
     /// each declared slot against the ability's own slot filter.
-    pub(crate) fn choose_new_targets_for_ability(&mut self, aid: CardId, chooser: usize) {
+    pub(crate) fn choose_new_targets_for_ability(&mut self, aid: CardId, chooser: usize, events: &mut Vec<crate::game::GameEvent>) {
         let Some(pos) = self.stack_ability_pos(aid, None) else { return };
         let StackItem::Trigger { effect, source, controller, target, additional_targets, .. } = &self.stack[pos] else { return };
         if target.is_none() {
@@ -306,10 +306,12 @@ impl GameState {
             taken.push(pick);
         }
         let new_extra = taken.split_off(first.iter().len());
+        let before = self.stack_targets_at(pos);
         if let StackItem::Trigger { target, additional_targets, .. } = &mut self.stack[pos] {
             *target = first;
             *additional_targets = new_extra;
         }
         self.remark_stack_targets(pos);
+        self.announce_new_targets(pos, &before, events);
     }
 }

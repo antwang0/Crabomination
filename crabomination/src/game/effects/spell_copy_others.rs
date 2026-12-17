@@ -108,6 +108,7 @@ impl GameState {
                 mana_spent: 0,
                 uncounterable: false,
             });
+            self.announce_new_targets(self.stack.len() - 1, &[], events);
             events.push(GameEvent::SpellsCopied {
                 copy: new_id,
                 count: 1,

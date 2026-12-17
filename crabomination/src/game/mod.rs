@@ -205,6 +205,7 @@ mod helper_cast;
 pub(crate) mod search_batch;
 mod move_spell;
 mod quest_copy;
+mod new_targets;
 mod discard_pick;
 mod growth_loop;
 mod drain_shortcut;
@@ -29553,7 +29554,9 @@ impl GameState {
                 .build(),
         );
         // Jaya's Phoenix / Leori / Repeated Reverberation copies.
+        let copies = self.stack.len();
         self.copy_loyalty_ability_for_grants(p, card_id);
+        let copies = copies..self.stack.len();
         // CR 702.21a — Ward fires on a spell *or ability* an opponent
         // controls, and a loyalty ability is an activated ability
         // (CR 606.1). Pushed above the just-queued ability so the ward
@@ -29569,6 +29572,11 @@ impl GameState {
                 Target::Player(q) => GameEvent::PlayerBecameTarget { player: *q, caster: p, by: Some(card_id) },
             })
             .collect();
+        let mut became = became;
+        // CR 707.10c — each copy targets them too (its own ward toll).
+        for idx in copies {
+            self.announce_new_targets(idx, &[], &mut became);
+        }
         if !became.is_empty() {
             self.dispatch_triggers_for_events(&became);
         }

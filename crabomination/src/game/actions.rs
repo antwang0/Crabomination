@@ -13806,6 +13806,7 @@ impl GameState {
             let mut aimed = Vec::new();
             Self::note_copy_aim(&def, x_value, &target, &mut aimed);
             let mut last = card_id;
+            let mut became = Vec::new();
             for _ in 0..n {
                 let copy_target = if target.is_some() {
                     let default = self.storm_copy_default(&def, card_id, p, &target, &aimed, x_value);
@@ -13836,6 +13837,10 @@ impl GameState {
                     mana_spent: 0,
                     uncounterable: false,
                 });
+                self.announce_new_targets(self.stack.len() - 1, &[], &mut became);
+            }
+            if !became.is_empty() {
+                self.dispatch_triggers_for_events(&became);
             }
             // "Whenever you copy a spell" (Kalamax) and "cast or copy"
             // magecraft hear storm copies like any other.
@@ -14112,25 +14117,9 @@ impl GameState {
         );
     }
 
-    /// CR 702.21 — Ward enforcement on activated-ability targeting. Hooked
-    /// into `activate_ability` immediately after the ability is pushed
-    /// onto the stack as a `StackItem::Trigger`. The Ward trigger's
-    /// `Effect::CounterUnless` walks the stack for the topmost matching
-    /// `Trigger` whose `source` is the activating permanent (identifying
-    /// the ability to counter).
-    pub(crate) fn push_ward_triggers_for_activated_ability(
-        &mut self,
-        activator: usize,
-        ability_source: CardId,
-        target: Option<Target>,
-    ) {
-        let targets: Vec<Target> = target.into_iter().collect();
-        self.push_ward_triggers_for_targets(activator, ability_source, &targets);
-    }
-
-    /// Multi-slot sibling of [`push_ward_triggers_for_activated_ability`] —
-    /// a loyalty ability can target more than once (Domri Rade's −2 fight),
-    /// and every warded target charges its own toll.
+    /// CR 702.21a — ward on an activated ability's targets, every slot (Domri
+    /// Rade's −2 fight): each warded target charges its own toll. The ward
+    /// trigger names the ability by its source (`CounterUnless`).
     pub(crate) fn push_ward_triggers_for_activated_ability_targets(
         &mut self,
         activator: usize,
@@ -26764,12 +26753,14 @@ impl GameState {
                 self.record_unchosen_mode(whole, card_id, *m);
             }
             self.randomize_single_target_on_stack();
+            let copies = self.stack.len();
             if ability.mana_cost.has_x() {
                 self.copy_x_ability_for_grants(p);
             }
             if activation_mana_total > 0 {
                 self.copy_costly_ability_for_grants(p, activation_mana_total);
             }
+            let copies = copies..self.stack.len();
             // CR 707.10 — Sunken Palace: "when you spend this mana to …
             // activate an ability, copy that ability" — above it, so the copy
             // trigger resolves first and copies it (`CopyAbility` names the
@@ -26802,18 +26793,23 @@ impl GameState {
             // an opp's Ward permanent (the "or ability" half of 702.21a).
             // Push Ward triggers above the just-queued ability so they
             // resolve first.
-            self.push_ward_triggers_for_activated_ability(p, card_id, ability_target.clone());
+            // Every slot: a warded second target charged nothing before.
+            let all_targets: Vec<Target> = ability_target.iter().chain(additional_targets.iter()).cloned().collect();
+            self.push_ward_triggers_for_activated_ability_targets(p, card_id, &all_targets);
             // BecameTarget — fire per target the activation chose, every
             // slot (CR 603.x). The unified dispatcher handles APNAP and the
             // trigger filter.
-            let evs: Vec<GameEvent> = ability_target
+            let mut evs: Vec<GameEvent> = all_targets
                 .iter()
-                .chain(additional_targets.iter())
                 .map(|t| match t {
                     Target::Permanent(id) => GameEvent::BecameTarget { target: *id, caster: p, by: Some(card_id) },
                     Target::Player(q) => GameEvent::PlayerBecameTarget { player: *q, caster: p, by: Some(card_id) },
                 })
                 .collect();
+            // CR 707.10c — a grant's copy (Magus Lucea Kane, Dynaheir) targets them too.
+            for idx in copies {
+                self.announce_new_targets(idx, &[], &mut evs);
+            }
             if !evs.is_empty() {
                 self.dispatch_triggers_for_events(&evs);
             }

@@ -2157,6 +2157,34 @@ impl GameState {
         riders: Option<(bool, bool)>,
         events: &mut Vec<GameEvent>,
     ) {
+        self.copy_stack_spell_announcing(cid, n, choose_new_targets, controller, riders, true, events);
+    }
+
+    /// `copy_stack_spell_controlled` for a caller that re-aims the copy it
+    /// just pushed (`stack.last_mut()`) and announces its targets itself.
+    pub(crate) fn copy_stack_spell_unannounced(
+        &mut self,
+        cid: CardId,
+        n: usize,
+        controller: Option<usize>,
+        events: &mut Vec<GameEvent>,
+    ) {
+        self.copy_stack_spell_announcing(cid, n, false, controller, None, false, events);
+    }
+
+    /// CR 707.10c — with `announce`, each copy's targets "become the target"
+    /// of it once every copy is on the stack (`announce_new_targets`).
+    #[allow(clippy::too_many_arguments)]
+    fn copy_stack_spell_announcing(
+        &mut self,
+        cid: CardId,
+        n: usize,
+        choose_new_targets: bool,
+        controller: Option<usize>,
+        riders: Option<(bool, bool)>,
+        announce: bool,
+        events: &mut Vec<GameEvent>,
+    ) {
         use crate::game::types::StackItem;
         // A simulator bound, not a rule (`recommend::MAX_STACK`): a copy
         // chain stops copying once the stack holds that many spells.
@@ -2259,6 +2287,7 @@ impl GameState {
         };
         let spreads = choose_new_targets && caster == orig_caster && Self::copy_spreads_removal(&orig_card_def.effect);
         let mut last = cid;
+        let first_copy = self.stack.len();
         for i in 0..n {
             let mut default_target = default_target.clone();
             if spreads && i > 0 && matches!(target, Some(Target::Permanent(_))) {
@@ -2323,6 +2352,11 @@ impl GameState {
                 uncounterable: false,
             });
         }
+        if announce {
+            for idx in first_copy..first_copy + n {
+                self.announce_new_targets(idx, &[], events);
+            }
+        }
         events.push(GameEvent::SpellsCopied { copy: last, count: n as u32, controller: caster });
     }
 
@@ -2333,6 +2367,7 @@ impl GameState {
         &mut self,
         snap: &crate::game::ResolvingSpell,
         seat: usize,
+        events: &mut Vec<GameEvent>,
     ) {
         use crate::game::types::StackItem;
         if snap.definition.keywords.has_kw(&crate::card::Keyword::CantBeCopied) {
@@ -2381,6 +2416,7 @@ impl GameState {
             mana_spent: 0,
             uncounterable: false,
         });
+        self.announce_new_targets(self.stack.len() - 1, &[], events);
     }
 
     /// A single-target removal effect whose self-copies each want a different
@@ -6607,6 +6643,7 @@ impl GameState {
                         *target = Some(Target::Permanent(other));
                     }
                     self.push_stack(copy);
+                    self.announce_new_targets(self.stack.len() - 1, &[], events);
                 }
                 Ok(())
             }
@@ -6679,6 +6716,7 @@ impl GameState {
                     }
                 }
                 self.push_stack(copy);
+                self.announce_new_targets(self.stack.len() - 1, &[], events);
                 Ok(())
             }
 
@@ -7191,12 +7229,14 @@ impl GameState {
                     }
                 }
                 for idx in [pos, copy_pos] {
+                    let before = if idx == copy_pos { Vec::new() } else { self.stack_targets_at(idx) };
                     if let Some(pick) = candidates.choose(&mut self.rng.draw())
                         && let StackItem::Spell { target, .. } = &mut self.stack[idx]
                     {
                         *target = Some(pick.clone());
                     }
                     self.remark_stack_targets(idx);
+                    self.announce_new_targets(idx, &before, events);
                 }
                 Ok(())
             }
@@ -22863,6 +22903,7 @@ impl GameState {
                     extras.push((slot, pick));
                 }
                 self.clear_answer_log();
+                let before = self.stack_targets_at(pos);
                 if let StackItem::Trigger { target, .. } = &mut self.stack[pos] {
                     *target = Some(chosen);
                 }
@@ -22872,6 +22913,7 @@ impl GameState {
                     }
                 }
                 self.remark_stack_targets(pos);
+                self.announce_new_targets(pos, &before, events);
                 Ok(())
             }
 
@@ -22957,13 +22999,16 @@ impl GameState {
                     return Ok(());
                 };
                 let before = self.stack.len();
-                self.copy_stack_spell(spell_id, 1, false, events);
+                self.copy_stack_spell_unannounced(spell_id, 1, None, events);
                 if self.stack.len() > before
                     && let Some(StackItem::Spell { target: t, .. }) = self.stack.last_mut()
                 {
                     *t = Some(Target::Permanent(aim));
                 }
                 self.remark_stack_targets(self.stack.len().saturating_sub(1));
+                if self.stack.len() > before {
+                    self.announce_new_targets(self.stack.len() - 1, &[], events);
+                }
                 Ok(())
             }
             Effect::CopySpellForEachOtherLegalCreature { what, casters_creatures } => {
@@ -23032,7 +23077,7 @@ impl GameState {
                         return Ok(());
                     }
                 }
-                self.copy_stack_spell(spell_id, others.len(), false, events);
+                self.copy_stack_spell_unannounced(spell_id, others.len(), None, events);
                 // Retarget the fresh copies, newest first, one creature each.
                 let mut fresh: Vec<usize> = Vec::new();
                 for (i, item) in self.stack.iter().enumerate().rev() {
@@ -23043,11 +23088,15 @@ impl GameState {
                         fresh.push(i);
                     }
                 }
-                for (slot, target) in fresh.into_iter().zip(others) {
+                let fresh: Vec<usize> = fresh.into_iter().zip(others).map(|(slot, target)| {
                     if let StackItem::Spell { target: t, .. } = &mut self.stack[slot] {
                         *t = Some(Target::Permanent(target));
                     }
                     self.remark_stack_targets(slot);
+                    slot
+                }).collect();
+                for slot in fresh {
+                    self.announce_new_targets(slot, &[], events);
                 }
                 Ok(())
             }
@@ -26463,6 +26512,7 @@ impl GameState {
                             }
                         }
                         self.push_stack(copy);
+                        self.announce_new_targets(self.stack.len() - 1, &[], events);
                     }
                 }
                 Ok(())
@@ -29208,12 +29258,14 @@ impl GameState {
                         } else {
                             false
                         };
+                        let before = self.stack_targets_at(tidx);
                         if legal
                             && let StackItem::Trigger { target, .. } = &mut self.stack[tidx]
                         {
                             *target = Some(Target::Permanent(src));
                         }
                         self.remark_stack_targets(tidx);
+                        self.announce_new_targets(tidx, &before, events);
                     }
                     return Ok(());
                 };
@@ -29250,6 +29302,7 @@ impl GameState {
                     return Ok(());
                 };
                 let _ = caster;
+                let before = self.stack_targets_at(idx);
                 if legal
                     && let StackItem::Spell { target, .. } = &mut self.stack[idx]
                     && target.is_some()
@@ -29257,6 +29310,7 @@ impl GameState {
                     *target = Some(Target::Permanent(src));
                 }
                 self.remark_stack_targets(idx);
+                self.announce_new_targets(idx, &before, events);
                 Ok(())
             }
 
@@ -34792,6 +34846,7 @@ impl GameState {
                         mana_spent: 0,
                         uncounterable: false,
                     });
+                    self.announce_new_targets(self.stack.len() - 1, &[], events);
                 }
                 if count > 0 {
                     events.push(GameEvent::SpellsCopied {
@@ -40139,6 +40194,7 @@ impl GameState {
                 // (which offers the original first and so never moved it).
                 let chosen =
                     self.retarget_slot_matching(&eff, name, ctx.controller, owner, 0, &current, &[], only.as_ref(), false);
+                let before = self.stack_targets_at(idx);
                 if chosen != current
                     && let Some(StackItem::Spell { target, .. } | StackItem::Trigger { target, .. }) =
                         self.stack.get_mut(idx)
@@ -40152,6 +40208,7 @@ impl GameState {
                     }
                 }
                 self.remark_stack_targets(idx);
+                self.announce_new_targets(idx, &before, events);
                 Ok(())
             }
 
@@ -40252,7 +40309,7 @@ impl GameState {
                 if let Some(toll) = toll {
                     self.run_effect(&toll, ctx, events)?;
                 }
-                self.copy_resolving_spell_for(&snap, seat);
+                self.copy_resolving_spell_for(&snap, seat, events);
                 Ok(())
             }
 
@@ -40366,6 +40423,7 @@ impl GameState {
                     taken.push(pick);
                 }
                 let new_extra: Vec<Target> = taken.split_off(new_target.iter().len());
+                let before = self.stack_targets_at(idx);
                 match &mut self.stack[idx] {
                     StackItem::Spell { target, additional_targets, .. }
                     | StackItem::Trigger { target, additional_targets, .. } => {
@@ -40374,6 +40432,7 @@ impl GameState {
                     }
                 }
                 self.remark_stack_targets(idx);
+                self.announce_new_targets(idx, &before, events);
                 Ok(())
             }
 
@@ -40399,7 +40458,7 @@ impl GameState {
                         // CR 115.7d — "spell or ability": an ability on the
                         // stack, by its own id, repointed slot by slot.
                         if crate::game::types::is_stack_ability_id(sid) {
-                            self.choose_new_targets_for_ability(sid, chooser);
+                            self.choose_new_targets_for_ability(sid, chooser, events);
                         }
                         continue;
                     };
@@ -40439,6 +40498,7 @@ impl GameState {
                         taken.push(pick);
                     }
                     let new_extra: Vec<Target> = taken.split_off(new_target.iter().len());
+                    let before = self.stack_targets_at(idx);
                     if let crate::game::types::StackItem::Spell {
                         target,
                         additional_targets,
@@ -40449,6 +40509,7 @@ impl GameState {
                         *additional_targets = new_extra;
                     }
                     self.remark_stack_targets(idx);
+                    self.announce_new_targets(idx, &before, events);
                 }
                 Ok(())
             }
