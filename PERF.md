@@ -3235,6 +3235,24 @@ build            release bot_ladder 15m26s cold, 13m19s warm-deps; overflow audi
                  crabomination edit
 ```
 
+### 2026-12-17 (Commander run, `modern_decks` hundred-thirty-sixth `01WRuXc5cv`) — guardrail; CR 704.3 loss cover
+
+`release`, 4-core box. Base = `3e9af5c`'s engine (the hundred-thirty-fifth's tip); tip = `4683020` (the SBA pass
+reads "can't lose" before its deaths, gated on `a_seat_stands_on_a_loss`):
+
+```
+--bench          194,086 decisions, 0 stalls — identical base vs tip; determinism ok. Base 202,542 dec/s (one run);
+                 tip 193,174 / 195,672 / 204,044 (idle box; noise). Not A/B'd: the new per-pass work is
+                 `a_seat_stands_on_a_loss` (two field reads a seat) unless a seat stands on a loss
+pools            --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 751,390 / 463,388 / 1,065,888 at
+                 the tip — identical to the hundred-thirty-fifth
+pods             --pod-random 2..8 seats, tip: 31878 x 1,000, 31879 x 500 FUZZ=100 CONCEDE=20 — 10,500 games,
+                 0 panics, 4 undecided (0.038 %: 1 CR 104.4a draw, 3 legal growth boards). Turns/game (31878)
+                 19.21 / 28.98 / 38.97 / 48.90 / 59.26 / 69.12 / 80.42
+build            release bot_ladder 13m27s-13m35s (deps warm); overflow audit 12m16s; workspace clippy 79m18s cold;
+                 suite 31,026 / 0 / 15 strict (443 s run)
+```
+
 ### 2026-12-17 (Commander run, `modern_decks` hundred-thirty-fourth `01WRuXc3oR`) — guardrail; copier stop, auto-tap, late payment drain
 
 `release`, 4-core box. Base = `590567d` (session start); A = `3ad1cb7` (CR 733.2a per-original copier stop, CR
