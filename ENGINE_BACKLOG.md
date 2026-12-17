@@ -734,7 +734,7 @@ non-<type> ...") against the encoded `SelectionRequirement`, and the bugs it fin
 
 Claimed: the hundred-second's "can't be the target" / hexproof / shroud vs the retarget and copy-repoint legs census
 (beyond Spellskite: multi-target slots, ability retargets), and release + audit `pod_sweep.py` blocks at the tip with
-pod seeds 31830-31839. Used 31830-31835; 31836-31839 released.
+pod seeds 31830-31839. Used 31830-31837; 31838-31839 released.
 
 - ✅ **CR 115.7 / 707.10c — a target an item comes to name by a target change or as a copy's target "becomes the
   target"** (`ad9dbd0`, `game/new_targets.rs::announce_new_targets`). Ward, the Glasskite / Kira counter and
@@ -782,6 +782,20 @@ pod seeds 31830-31839. Used 31830-31835; 31836-31839 released.
   31835 x 1,000 FUZZ=100 CONCEDE=20 (14,000 games): 0 panics, 4 undecided — 2 draws, 1 board cap, and 31834 6 seats
   game 26, a no-progress action cap: two Abyssal Persecutors, every seat at <= 0 life and none can lose (the session
   base plays it identically). 💡 A bot lever: destroy / sacrifice your own Persecutor when the table is lethal.
+- 🔎 At the merged tip `35415fb` (with the hundred-thirty-third's CR 613.7e restamp): release 31836 x 1,000 FUZZ=100
+  (7,000 games): 0 panics, 4 undecided (2 draws, 1 board cap, 1 action cap); audit `pod_sweep.py` 31837 3+5+7 x 1
+  FUZZ=100 CONCEDE=20 (4,311 games, every deck): 1 debug assertion. Both finds are **pre-existing** (the session base
+  plays each game action-for-action the same) and open:
+  - 🐛 **CR 704.5d — a token left in a graveyard** (audit seed 3190090, `--seats 5 --pod-decks 1628,902,1960,578,4207
+    --games 1 --seed 3190090`, `CRAB_POD_FUZZ=100 CRAB_POD_CONCEDE=20`): "token Eldrazi Spawn CardId(502) survived in a
+    graveyard" after action 1357, three actions after a resolution suspended on Ghost of Ramirez DePietro's
+    `CommanderRedirect` (action 1354, Flaming Tyrannosaurus's trigger) resumed. Suspect: the resumed resolution's
+    tail skips the SBA sweep that clears a token (`ResumeContext::CommanderReturn`). Debug invariant only.
+  - 🐛 **CR 733.2a — Dualcaster Mage re-copies Ephemerate to the action cap** (release 31836 7 seats game 108, `--seats 7
+    --pod-decks 5877,5385,4293,2996,5123,3327,5010 --first 108 --games 1 --seed 31836`, `CRAB_POD_FUZZ=100`; Krark, the
+    Thumbless and three Ephemerates on the stack): `admit_copier_repeat` (`game/copy_loop.rs`) never trips. A unit
+    test with Dualcaster + two or three Ephemerates stops (it passes on the old code, not landed) — the pod's
+    deciders / FUZZ path reach the loop some other way; trace it with `CRAB_POD_TRACE=0` on release.
 
 ### The Commander NEXT's lines 3 and 5 as hundred-thirty-second (`01WRuXc4Cehq`) found them (moved verbatim, 2026-12-17)
 

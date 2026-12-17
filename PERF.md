@@ -3233,7 +3233,13 @@ pods             --pod-random 2..8 seats: B 31830 x 300, 31831 x 2,000, 31832 x 
                  Nev doubling Equipment under 73 Hammers of Nazahn, 122 s), 1 no-progress action cap (31834 6 seats
                  game 26: two Abyssal Persecutors, every seat at <= 0 life unable to lose — A plays it identically).
                  Turns/game (31831) 18.98 / 28.68 / 38.72 / 49.11 / 59.31 / 70.27 / 80.24
-build            release bot_ladder 12m35s-15m10s warm; suite 31,016 / 0 / 15 strict (~400 s run)
+F                merged tip `35415fb` (+ the hundred-thirty-third's CR 613.7e restamp, + Psychic Battle's ChoseTargets):
+                 --bench and the four pools identical to E; release 31836 x 1,000 FUZZ=100 (7,000 games): 0 panics,
+                 4 undecided (2 draws, 1 board cap, 1 Dualcaster / Ephemerate action cap — pre-existing, ENGINE_BACKLOG)
+audit            pod_sweep.py 31837 3+5+7 x 1 FUZZ=100 CONCEDE=20 (4,311 games): 1 debug assertion, pre-existing
+                 (CR 704.5d token in a graveyard after a CommanderRedirect resume; ENGINE_BACKLOG)
+build            release bot_ladder 12m18s-15m10s warm; overflow audit 14m17s cold; workspace clippy 84m29s cold;
+                 suite 31,019 / 0 / 15 strict (~380-410 s run)
 ```
 
 ### 2026-12-16 (Commander run, `modern_decks` hundred-thirtieth `01WRuXc678`) — guardrail; CR 400.7 delayed triggers
