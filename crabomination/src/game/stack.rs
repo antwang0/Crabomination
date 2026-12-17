@@ -7440,6 +7440,9 @@ impl GameState {
         if sba_census::on() {
             self.sba_census_tick();
         }
+        // CR 704.3 — the loss checks at the end read "can't lose" as the pass
+        // found it: a protector destroyed below still covers its seat here.
+        let cover = if mid_resolution { Default::default() } else { self.loss_cover_at_pass_start() };
 
         // CR 904.10 — a face-up non-ongoing scheme is abandoned once no scheme
         // trigger is left on the stack.
@@ -9047,7 +9050,7 @@ impl GameState {
             // (poison / commander losses still apply). The check is a
             // whole-board static walk, so it runs only behind the
             // `effective_life(i) <= 0` test; `&Self` because `self` is `&mut`.
-            let unlife = |g: &Self| g.player_zero_life_waived(i);
+            let unlife = |g: &Self| cover.zero_life_waived(i) || g.player_zero_life_waived(i);
             // CR 104.3c — a player who tried to draw from an empty library
             // loses here, not inside the draw. `lose_to_empty_draw` arms the
             // flag; this is the only place it becomes an elimination, so a
@@ -9064,7 +9067,7 @@ impl GameState {
             // CR 704.7 — one loss replacement (Lich's Mirror) covers every
             // game-ending SBA at once, and refills the library, so the armed
             // deck-out is spent with it (inside `apply_loss_reset`).
-            if lost && !self.player_cant_lose_game(i) {
+            if lost && !(cover.cant_lose(i) || self.player_cant_lose_game(i)) {
                 if self.apply_loss_reset(i, events) {
                     // ⚠ The armed deck-out is spent INSIDE the reset now,
                     // before its own seven draws — which can arm a fresh one

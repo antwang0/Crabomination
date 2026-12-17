@@ -875,3 +875,32 @@ fn cr_104_4a_the_bot_answers_its_own_descent_before_it_kills_it() {
         "lethal next upkeep: answer it"
     );
 }
+
+/// CR 704.3 + 104.3d + 104.2a — state-based actions are checked against one
+/// board and performed together, so a "can't lose" source that dies in the
+/// same check still covers its player in that check: the other seat at 0 life
+/// loses alone, and the protected seat wins before a later check sees it at
+/// <= 0 life. The sweep destroyed the lethally damaged source first and read
+/// the protection after, so both seats lost — a draw (release pod 31876, 7
+/// seats game 732: a blocked Herald of Eternal Dawn and its last opponent).
+#[test]
+fn cr_704_3_a_cant_lose_source_dying_in_the_same_check_still_protects() {
+    // (protector, its controller, the protected seat)
+    let cases: [(fn() -> crabomination::card::CardDefinition, usize, usize); 3] = [
+        (catalog::herald_of_eternal_dawn, 0, 0),
+        (catalog::platinum_angel, 0, 0),
+        // "Your opponents can't lose the game": it protects the other seat.
+        (catalog::abyssal_persecutor, 0, 1),
+    ];
+    for (make, owner, safe) in cases {
+        let mut g = two_player_game();
+        let src = g.add_card_to_battlefield(owner, make());
+        let name = g.battlefield_find(src).unwrap().definition.name;
+        g.battlefield_find_mut(src).unwrap().damage = 99;
+        g.players[safe].life = -3;
+        g.players[1 - safe].life = 0;
+        g.check_state_based_actions();
+        assert!(g.battlefield_find(src).is_none(), "{name} died to its damage");
+        assert_eq!(g.game_over, Some(Some(safe)), "{name}: seat {safe} was covered when the check ran");
+    }
+}
