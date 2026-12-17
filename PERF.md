@@ -3212,6 +3212,25 @@ pods             release A --pod-random x 2..8: 31457 x 300, 31458 x 2,000, 3145
                  legal-growth board caps). Turns/game (31458) 18.88 / 29.18 / 39.13 / 49.23 / 59.75 / 69.66 / 80.47
 ```
 
+### 2026-12-17 (Commander run, `modern_decks` hundred-thirty-seventh `01WRuXc5JG`) — guardrail; restricted-retry carry, shielded-opponent trim
+
+`release`, 4-core box. Base = `0213c74` (session start); A = `0a0a9ec` (CR 605.3b retry carry); B = `b6a6419` (+ the
+bot's damage-trigger trim of a shielded opponent):
+
+```
+--bench          194,086 decisions, 0 stalls — identical base, A, B
+throughput       bench_ab.py base vs B, 16 pairs: median -0.83 % games/s (mean -0.12 %, sd 4.09) — noise
+pools            --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 751,390 / 463,388 / 1,065,888 at
+                 base, A and B — identical to the hundred-thirty-fifth
+pods             --pod-random 2..8 seats: base 31890 x 500, 31891 x 1,000 FUZZ=100 CONCEDE=20; A 31892 x 1,000; B 31894
+                 x 1,000, 31895 x 1,000 FUZZ=100 CONCEDE=20 — 0 panics. Undecided at 31892: 9 / 7,000 (1 bot loop,
+                 fixed in B; the rest legal draws / growth); 31894: 6 / 7,000 (all legal); 31895: 0. Turns/game (31894)
+                 18.95 / 28.70 / 39.15 / 48.66 / 58.78 / 69.85 / 80.23
+audit            pod_sweep.py 31893 4+6+8 x 1 FUZZ=100 CONCEDE=20 (3,454 games): 0 debug assertions, 1 legal draw
+build            release bot_ladder 15m26s cold, 13m19s warm-deps; overflow audit 16m11s (beside a sweep); suite
+                 31,028 / 0 / 15 strict at B (487 s run)
+```
+
 ### 2026-12-17 (Commander run, `modern_decks` hundred-thirty-fourth `01WRuXc3oR`) — guardrail; copier stop, auto-tap, late payment drain
 
 `release`, 4-core box. Base = `590567d` (session start); A = `3ad1cb7` (CR 733.2a per-original copier stop, CR
