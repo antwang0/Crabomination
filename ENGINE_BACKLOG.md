@@ -743,7 +743,7 @@ hundred-eleventh's open "a player cast of a targeted spell with `target: None` i
 ## LANDED 2026-12-17 (Commander run, `modern_decks` hundred-thirty-fifth, `01WRuXc5Cr`) — the auto-tap rollback, two bot levers
 
 Claimed: the hundred-thirty-fourth's open auto-tap rollback; the bot lever for a seat's own lethal-to-itself
-permanent (Abyssal Persecutor / Descent into Avernus); pod seeds 31860-31869. Used 31860-31861; 31862-31869 released.
+permanent (Abyssal Persecutor / Descent into Avernus); pod seeds 31860-31869. Used 31860-31862; 31863-31869 released.
 
 - ✅ **CR 605.3b — a short payment keeps its sacrificed sources' mana and events** (`f9a8328`): the failure paths of
   `try_pay_after_snapshot_mode_any_life` (the bot path's final `Err`, the forced-only branch, the Phyrexian retries)
@@ -752,7 +752,9 @@ permanent (Abyssal Persecutor / Descent into Avernus); pod seeds 31860-31869. Us
   standing eager taps' events. ⚠ **Reachable by bot seats, not only prompting ones:** Mana Leak's {3} auto-paid off
   two Spawns lost the {C}{C} and both deaths. A whole-action `Err` is undone by `perform_action`'s checkpoint, so only a
   payment inside a resolution leaked. `cr_recent150::cr_605_3b_a_short_payment_keeps_its_sacrificed_sources_mana_and_deaths`
-  (fails on the old code: pool 0). Left: a source sacrificed inside one of `pay_with_restricted_sources`' own retries.
+  (fails on the old code: pool 0). `2a291b8`: the carry drops a mana activation whose source is still here (the restore
+  undid it; a `ManaWithoutTap` listener would have heard the queued event). Left: a source sacrificed inside one of
+  `pay_with_restricted_sources`' own retries.
 - ✅ **CR 104.3d — the bot kills its own Persecutor when it alone keeps a dead opponent in** (`fdb3f34`,
   `pick_break_own_win_lock`): with an opposing creature on the board, Murder went to the creature. Not while the bot is
   at <= 0 life itself, so the all-seats-dead two-Persecutor stall (31834 6 seats game 26) stays legal and open.
@@ -771,6 +773,8 @@ permanent (Abyssal Persecutor / Descent into Avernus); pod seeds 31860-31869. Us
   simultaneous deckings off "each player draws"; 1 Divine Intervention; the rest the last seats dying together), 4
   legal exponential boards (Sai, Morophon, the Second Doctor, a Jaheira tokens board). Turns/game at 31861: 18.88 /
   28.69 / 38.85 / 49.15 / 59.41 / 69.28 / 80.22.
+  At `2a291b8`: `--bench` and the four pools identical again; 31862 x 500 at 3 / 5 / 7 seats all decided; full suite
+  31,025 / 0 / 15 strict.
 
 ### The Commander NEXT's lines 3 and 5 as hundred-thirty-fifth (`01WRuXc5Cr`) found them (moved verbatim, 2026-12-17)
 
