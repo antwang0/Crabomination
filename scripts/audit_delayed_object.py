@@ -41,9 +41,6 @@ REVIEWED = [
     ("effects/mod.rs", "source: tid,"),          # the same, a token id
     ("effects/mod.rs", "source: id,\n                            kind: crate::game::types::DelayedKind::NextEndStep"),  # mobilize tokens
     ("effects/mod.rs", "for tid in minted"),     # minted tokens' end-step exile
-    # OPEN: Sacred Boon's end-step counters (one seat) still reach a creature blinked since;
-    # `defer_prevention_counters` merges later soaks by matching the bare `AddCounter`.
-    ("effects/movement.rs", "AddCounter { what: Selector::ExactObjects(vec![cid])"),
 ]
 
 
