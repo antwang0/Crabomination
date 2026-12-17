@@ -3212,6 +3212,28 @@ pods             release A --pod-random x 2..8: 31457 x 300, 31458 x 2,000, 3145
                  legal-growth board caps). Turns/game (31458) 18.88 / 29.18 / 39.13 / 49.23 / 59.75 / 69.66 / 80.47
 ```
 
+### 2026-12-17 (Commander run, `modern_decks` hundred-thirty-fourth `01WRuXc3oR`) — guardrail; copier stop, auto-tap, late payment drain
+
+`release`, 4-core box. Base = `590567d` (session start); A = `3ad1cb7` (CR 733.2a per-original copier stop, CR
+605.3a auto-tap re-pick, CR 603.3 late payment drain); B = A + a local failed-payment events keep, dropped unlanded for
+the hundred-thirty-fifth's `f9a8328`:
+
+```
+--bench          194,086 decisions, 0 stalls — identical base, A, B; determinism ok
+throughput       bench_ab.py base vs A, 16 pairs: median +7.86 % games/s (mean +7.86 %, sd 9.53) — noise; the new
+                 per-action work is one `pending_cost_events.is_empty()` read
+pools            --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 751,390 / 463,388 / 1,065,888 at
+                 A and B — identical to the hundred-thirty-third (the auto-tap fix reaches only a payment that needs a
+                 second self-sacrificing source, which no pool game did)
+pods             --pod-random 2..8 seats: A 31850 x 1,000, 31851 x 500 FUZZ=100 CONCEDE=20; B 31852 x 300 — 12,600
+                 games, 0 panics, 6 undecided (0.048 %: 2 CR 104.4a draws, 4 legal growth boards). Turns/game (31850)
+                 18.58 / 28.63 / 38.85 / 48.48 / 59.52 / 70.49 / 79.12
+audit            pod_sweep.py 31853 3+5+7 x 1 FUZZ=100 CONCEDE=20 at B (4,311 games): 0 debug assertions, 2 legal draws
+build            overflow audit 15m46s cold; debug suite 6m31s cold; release bot_ladder 16m39s-19m05s warm-deps;
+                 workspace clippy -j2 >2 h (stopped at the tool's 2 h limit in the test crate; finished -j4 in
+                 41m17s: 0 at A); suite 31,022 / 0 / 15 strict at A (603 s), 31,023 at B (542 s)
+```
+
 ### 2026-12-17 (Commander run, `modern_decks` hundred-thirty-third `01WRuXc3GX`) — guardrail; Sacred Boon, attach restamps
 
 `release`, 4-core box, base = `c6c4f8c` (session start), tip = `b7d335b` (Sacred Boon's stamp binding; the
