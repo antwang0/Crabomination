@@ -19277,11 +19277,13 @@ impl GameState {
                 {
                     carried.push(e.clone());
                 }
-                // Undone by the restore (the source is still here).
+                // Undone by the restore (the source is still here), its
+                // mana activation too: a `ManaWithoutTap` listener heard it.
                 GameEvent::ManaAdded { .. }
                 | GameEvent::ColorlessManaAdded { .. }
                 | GameEvent::PermanentTapped { .. }
                 | GameEvent::TappedForMana { .. } => {}
+                GameEvent::AbilityActivated { source, mana: true, .. } if !gone(*source) => {}
                 _ => carried.push(e.clone()),
             }
         }
