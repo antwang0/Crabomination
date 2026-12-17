@@ -21174,6 +21174,27 @@ impl GameState {
         let answers = matches!(action, GameAction::SubmitDecision(_));
         let special = self.priority_to_actor && action.is_special_action();
         let mut result = self.perform_action_dispatch(action);
+        // CR 603.3 / 704.3 — a payment made inside the action's own dispatch
+        // (Strict Proctor's ETB-trigger tax paid by sacrificing an Eldrazi
+        // Spawn) queued its events after the dispatch drained the queue: they
+        // trigger before anyone gets priority, and the sweep below sees the
+        // sacrificed token (audit pod seed 3190090 left it in a graveyard).
+        // Bounded: a past-depth targeting chain parks here by design.
+        let mut late = false;
+        if let Ok(events) = result.as_mut() {
+            for _ in 0..4 {
+                if self.scratch.pending_cost_events.is_empty() || self.pending_decision.is_some() {
+                    break;
+                }
+                let queued = std::mem::take(&mut self.scratch.pending_cost_events);
+                self.dispatch_triggers_for_events(&queued);
+                if !self.scratch.quiet_events.is_empty() {
+                    events.extend(std::mem::take(&mut self.scratch.quiet_events));
+                }
+                events.extend(queued);
+                late = true;
+            }
+        }
         // CR 117.3c — a special action leaves its player holding priority, and
         // the passes before it no longer count toward "all players passed".
         if special && result.is_ok() {
@@ -21197,6 +21218,7 @@ impl GameState {
         // the next action; audit pod seed 3181444).
         if let Ok(events) = result.as_mut()
             && (!passes
+                || late
                 || events.iter().any(|e| match *e {
                     GameEvent::AuraAttached { aura: a, .. } => self.makes_as_attached_choice(a),
                     GameEvent::AttachmentMoved { attached_to: Some(_), .. }
