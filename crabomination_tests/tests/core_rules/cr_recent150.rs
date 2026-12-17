@@ -885,8 +885,9 @@ fn cr_104_4a_the_bot_answers_its_own_descent_before_it_kills_it() {
 /// seats game 732: a blocked Herald of Eternal Dawn and its last opponent).
 #[test]
 fn cr_704_3_a_cant_lose_source_dying_in_the_same_check_still_protects() {
+    type Make = fn() -> crabomination::card::CardDefinition;
     // (protector, its controller, the protected seat)
-    let cases: [(fn() -> crabomination::card::CardDefinition, usize, usize); 3] = [
+    let cases: [(Make, usize, usize); 3] = [
         (catalog::herald_of_eternal_dawn, 0, 0),
         (catalog::platinum_angel, 0, 0),
         // "Your opponents can't lose the game": it protects the other seat.
