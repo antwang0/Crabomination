@@ -725,11 +725,43 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 
 5. **Gates (ninety-ninth):** full suite **30,811 / 0 / 15** strict at `0c521c340`+Get Lost (precon long pole excluded); clippy `-p crabomination_base -p crabomination_catalog -p crabomination -p crabomination_tests --all-targets` **0**; `--bench` 606.5 dec/game byte-identical, `determinism ok`; pools fixed / sos / sealed decision-identical, cube 747,812 (+80, intended: Get Lost / Sip of Hemlock); release pods 31457-31460: 26,600 games, 0 panics, 0 action caps, undecided 0.10 % (21 draws, 5 legal-growth board caps) (PERF ninety-ninth row). **Next seed 31477** (31461-31466 released; the hundred-first claimed 31467-31476). ⚠ **The audit build is `RUSTFLAGS="-C debug-assertions=yes" cargo build --profile overflow`** — the bare `overflow` profile has overflow checks only. ⚠ Compare rates only within one box. ⚠ A pod bug that a cloned state's sweep fixes but the live one didn't is a *gate* or a *silent action*, not a cache — instrument `perform_action_inner`'s gate first. ⚠ `aura_enchant_filter` is `None` for Auras that attach through a trigger (Animate Dead family) — ask `attach_hosts_for` / `enchants_a_graveyard_card`. ⚠ A new resolution-time ask through `ask_seat_cards_logged` must `clear_answer_log()` after its last ask. ⚠ A new hop-into-hand cast must call `unhop_suspended` after its inner cast. ⚠ A new delayed body naming a permanent: wrap it in `only_while_same_object`. ⚠ `growth_loop.rs`'s state lives in 16-bit halves of `mandatory_loop_watch` — no room for a second depth. ⚠ A new counter write on a battlefield permanent goes through `scaled_counter_count_on` / `place_counters` or asks `counters_locked_on` (the gate is in the suite).
 
-## CLAIMED 2026-12-17 (Commander run, `modern_decks` hundred-thirty-fifth, `01WRuXc5Cr`)
+## LANDED 2026-12-17 (Commander run, `modern_decks` hundred-thirty-fifth, `01WRuXc5Cr`) — the auto-tap rollback, two bot levers
 
-Claimed: the hundred-thirty-fourth's open auto-tap rollback (a failed payment keeps a source it sacrificed); the
-bot lever for a seat's own lethal-to-itself permanent (Abyssal Persecutor / Descent into Avernus table kills); pod
-seeds 31860-31869.
+Claimed: the hundred-thirty-fourth's open auto-tap rollback; the bot lever for a seat's own lethal-to-itself
+permanent (Abyssal Persecutor / Descent into Avernus); pod seeds 31860-31869. Used 31860-31861; 31862-31869 released.
+
+- ✅ **CR 605.3b — a short payment keeps its sacrificed sources' mana and events** (`f9a8328`): the failure paths of
+  `try_pay_after_snapshot_mode_any_life` (the bot path's final `Err`, the forced-only branch, the Phyrexian retries)
+  restore and keep what a departed source did (`restore_payment_keeping_departed`, sharing
+  `departed_source_carry` with `pay_with_restricted_sources`); the forced-only `ManualTapCheck::Ask` exit queues its
+  standing eager taps' events. ⚠ **Reachable by bot seats, not only prompting ones:** Mana Leak's {3} auto-paid off
+  two Spawns lost the {C}{C} and both deaths. A whole-action `Err` is undone by `perform_action`'s checkpoint, so only a
+  payment inside a resolution leaked. `cr_recent150::cr_605_3b_a_short_payment_keeps_its_sacrificed_sources_mana_and_deaths`
+  (fails on the old code: pool 0). Left: a source sacrificed inside one of `pay_with_restricted_sources`' own retries.
+- ✅ **CR 104.3d — the bot kills its own Persecutor when it alone keeps a dead opponent in** (`fdb3f34`,
+  `pick_break_own_win_lock`): with an opposing creature on the board, Murder went to the creature. Not while the bot is
+  at <= 0 life itself, so the all-seats-dead two-Persecutor stall (31834 6 seats game 26) stays legal and open.
+  `cr_recent150::cr_104_3d_the_bot_murders_its_own_persecutor_to_win`.
+- ✅ **CR 104.4a — the bot answers a Descent into Avernus whose next upkeep kills it, its own included** (`dfcfd1c` +
+  two gates — counterless permanents, then a removal spell in hand first — `pick_break_table_burn`, `next_upkeep_table_damage` reads the shape off the definition): the
+  polarity screens refused a hostile spell at an own permanent, so a seat passed with Naturalize in hand.
+  `cr_recent150::cr_104_4a_the_bot_answers_its_own_descent_before_it_kills_it`. ⚠ The two 31860 Descent draws (8 seats
+  games 55, 178: the controller at 2 life) replay identically — those seats held no answer; the lever is a capability,
+  not yet seen deciding a pod game. A bot answering an *opponent's* lethal Descent already did so.
+- 🔎 Gates: full suite 31,025 / 0 / 15 strict (419 s; precon long pole excluded); release-fast typecheck clean;
+  `bench_ab.py` base `f9a8328` vs tip, 16 pairs: -0.82 % median (sd 3.4, noise) — the table-burn screen's battlefield
+  walk first priced -2.0 % (sd 1.5) and now reads the hand first; `--bench` 194,086 identical, determinism ok; pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388
+  / 1,065,888 identical; clippy `-p crabomination --lib` 0. Release `--pod-random` 2..8 seats: 31860 x 1,000 (at
+  `fdb3f34`) and 31861 x 1,000 (at the tip): 14,000 games, 0 panics, 16 undecided — 12 CR 104.4a draws (2 Descent; 2
+  simultaneous deckings off "each player draws"; 1 Divine Intervention; the rest the last seats dying together), 4
+  legal exponential boards (Sai, Morophon, the Second Doctor, a Jaheira tokens board). Turns/game at 31861: 18.88 /
+  28.69 / 38.85 / 49.15 / 59.41 / 69.28 / 80.22.
+
+### The Commander NEXT's lines 3 and 5 as hundred-thirty-fifth (`01WRuXc5Cr`) found them (moved verbatim, 2026-12-17)
+
+3. **Hundred-thirty-fourth (`01WRuXc3oR`): both pre-existing pod finds fixed** — CR 733.2a: `admit_copier_repeat` counts per (copier, original) (Dualcaster Mage alternating three Ephemerates reset a one-pair count; release 31836 7 seats game 108); CR 605.3a: the auto-tapper re-picked a sacrificed Spawn / Treasure and gave up after one mana (every {2}-off-two-Spawns payment failed); CR 603.3 / 704.3: a payment made inside an action's own dispatch (Strict Proctor's ETB tax) is drained and swept before priority (audit seed 3190090's token in a graveyard — the `CommanderRedirect` resume was a bystander). 🐛 Open: a failed auto-tap payment doesn't restore a source it sacrificed (ENGINE_BACKLOG hundred-thirty-fourth: the cheap fix is written there). 💡 Open: the Persecutor bot lever; Descent into Avernus table kills; the Siege cycle's `enter_modes` (by design). **State: 6,374 seats, no new seats.** Commander rules: every FEATURE_ROADMAP row ✅ bar CR 117.3c (🟡, duels wait for a net retrain: flip `priority_to_actor` then) and CR 400.7 (🟡: a blink keeps the `CardId`). The oracle-vs-definition census axis is mined out (hundred-thirty-third). Earlier: ENGINE_BACKLOG sixty-ninth..hundred-thirty-fourth.
+
+5. **Gates (hundred-thirty-fourth, `01WRuXc3oR`, tip `3ad1cb7`):** full suite 31,022 / 0 / 15 strict (603 s run; precon long pole excluded); `--bench` 194,086 identical, determinism ok; `bench_ab.py` base vs tip +7.9 % (noise); pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical; release pods 31850 x 1,000 + 31851 x 500 FUZZ=100 CONCEDE=20 at 2..8 seats (10,500 games): 0 panics, 5 undecided (2 CR 104.4a draws, 3 legal exponential boards). Clippy: see the closing commit. **Next seed: claim past 31859** (31852-31859 released). Cold builds here: debug suite 6.5 min, release `bot_ladder` 15-19 min. Standing ⚠ list: ENGINE_BACKLOG "The Commander NEXT's lines 3 and 5 as hundred-thirty-fourth found them" and earlier.
 
 ## LANDED 2026-12-17 (Commander run, `modern_decks` hundred-thirty-fourth, `01WRuXc3oR`) — the two pre-existing pod finds
 
