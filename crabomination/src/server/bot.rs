@@ -9614,6 +9614,33 @@ pub(crate) fn decide_choose_cards_for_test(
     decide_choose_cards(w, state, seat, value, candidates, min, max)
 }
 
+/// The land-drop board gate (the land play in `main_phase_action_with`)
+/// for an optional "put onto the battlefield" pick: a land whose landfall
+/// fan-out carries the board past `BOARD_GATE`, or adds to an optional loop's
+/// deep stack (`OPTIONAL_LOOP_STACK`), is held. Kodama of the East Tree put
+/// lands under ~190 Scute Swarms (8-seat pod seed 3196524, board cap).
+/// Estimated on the first land asked about.
+struct LandfallGate<'a> {
+    state: &'a GameState,
+    seat: usize,
+    over: std::cell::OnceCell<bool>,
+}
+
+impl<'a> LandfallGate<'a> {
+    fn new(state: &'a GameState, seat: usize) -> Self {
+        Self { state, seat, over: std::cell::OnceCell::new() }
+    }
+
+    fn holds(&self, def: &crate::card::CardDefinition) -> bool {
+        def.is_land()
+            && *self.over.get_or_init(|| {
+                let fan_out = self.state.landfall_token_estimate(self.seat);
+                self.state.battlefield.len() as i64 + 1 + fan_out > crate::recommend::BOARD_GATE as i64
+                    || (fan_out > 0 && self.state.stack.len() >= OPTIONAL_LOOP_STACK)
+            })
+    }
+}
+
 fn decide_choose_cards(
     w: &EvalWeights,
     state: &GameState,
@@ -9669,12 +9696,14 @@ fn decide_choose_cards(
         // one whose arrival starts a mandatory loop (Minion of the Mighty
         // putting Draconic Visitor beside Ganax: every Dragon's Treasure is a
         // Dragon, pod seed 10893 board-capped).
+        let land_held = LandfallGate::new(state, seat);
         let mut ranked: Vec<(crate::card::CardId, i32, i32)> = candidates
             .iter()
             .filter_map(|(id, _)| {
                 let c = state.players[seat].hand.iter().find(|c| c.id == *id)?;
-                (!super::loop_hazard::entry_starts_loop(state, seat, &c.definition.arc(), w))
-                    .then_some((*id, c.definition.cost.cmc() as i32, c.definition.power))
+                (!land_held.holds(&c.definition)
+                    && !super::loop_hazard::entry_starts_loop(state, seat, &c.definition.arc(), w))
+                .then_some((*id, c.definition.cost.cmc() as i32, c.definition.power))
             })
             .collect();
         // Biggest first: highest mana value, then highest power.
@@ -9699,12 +9728,14 @@ fn decide_choose_cards(
     if all_in_library && gain {
         // CR 104.4b — a card whose arrival starts a mandatory loop stays put
         // (Gishath revealing Polyraptor beside Marauding Raptor drew pods).
+        let land_held = LandfallGate::new(state, seat);
         let mut ranked: Vec<(crate::card::CardId, i32, i32)> = candidates
             .iter()
             .filter_map(|(id, _)| {
                 let c = in_a_library(*id)?;
-                (!super::loop_hazard::entry_starts_loop(state, seat, &c.definition.arc(), w))
-                    .then_some((*id, c.definition.cost.cmc() as i32, c.definition.power))
+                (!land_held.holds(&c.definition)
+                    && !super::loop_hazard::entry_starts_loop(state, seat, &c.definition.arc(), w))
+                .then_some((*id, c.definition.cost.cmc() as i32, c.definition.power))
             })
             .collect();
         ranked.sort_by(|a, b| b.1.cmp(&a.1).then(b.2.cmp(&a.2)));
@@ -35238,6 +35269,26 @@ mod tests {
             matches!(answers.last().unwrap(), Some(GameAction::SubmitDecision(DecisionAnswer::Amount(0)))),
             "past the cap the bot stops feeding the loop"
         );
+    }
+
+    /// A land put from hand by an optional pick is held where a land play
+    /// would be: past the board gate a board of Scute Swarms doubles off it
+    /// (Kodama of the East Tree, 8-seat pod seed 3196524, board cap). Bug fix.
+    #[test]
+    fn bot_holds_a_land_put_whose_landfall_fan_out_passes_the_board_gate() {
+        let mut g = two_player_game();
+        let forest = g.add_card_to_hand(0, catalog::forest());
+        let cands = vec![(forest, "Forest".to_string())];
+        let w = EvalWeights::default();
+        let pick = |g: &GameState| decide_choose_cards(&w, g, 0, crate::decision::PickValue::Gain, &cands, 0, 1);
+        assert_eq!(pick(&g), crate::decision::DecisionAnswer::Cards(vec![forest]), "a small board takes it");
+        for _ in 0..7 {
+            g.add_card_to_battlefield(0, catalog::forest());
+        }
+        for _ in 0..600 {
+            g.add_card_to_battlefield(0, catalog::scute_swarm());
+        }
+        assert_eq!(pick(&g), crate::decision::DecisionAnswer::Cards(vec![]));
     }
 
     /// CR 733.2 — a deep stack stops an optional loop before the yes cap: a

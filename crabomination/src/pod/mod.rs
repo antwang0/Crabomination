@@ -38956,6 +38956,26 @@ impl RepeatGuard {
     }
 }
 
+/// CR 733.2a — `action` accepting an optional pick of the pending decision:
+/// an "up to one target" (Wispweaver Angel's blink) or a non-empty answer to
+/// a min-0 card pick (Kodama of the East Tree's put from hand). Names the
+/// source and the answer that declines it.
+fn accepted_optional_pick(
+    g: &GameState,
+    action: &crate::game::GameAction,
+) -> Option<(&'static str, crate::decision::DecisionAnswer)> {
+    use crate::decision::{Decision, DecisionAnswer as A};
+    let crate::game::GameAction::SubmitDecision(answer) = action else { return None };
+    let (source, decline) = match (&g.pending_decision.as_ref()?.decision, answer) {
+        (Decision::ChooseTarget { source, optional: true, .. }, A::Target(_)) => (*source, A::DeclineTarget),
+        (Decision::ChooseCards { source, min: 0, .. }, A::Cards(ids)) if !ids.is_empty() => {
+            (*source, A::Cards(Vec::new()))
+        }
+        _ => return None,
+    };
+    Some((g.find_card_anywhere(source)?.definition.name, decline))
+}
+
 /// [`crate::recommend::TOKEN_DOUBLER_CEILING`], the pod loop's name for it.
 const POD_TOKEN_DOUBLER_CEILING: u32 = crate::recommend::TOKEN_DOUBLER_CEILING;
 
@@ -39410,14 +39430,11 @@ pub(crate) fn play_pod_game_observed(
                 action = crate::game::GameAction::PassPriority;
                 settled = None;
             }
-            // An accepted optional target pick, counted per source name.
-            if let crate::game::GameAction::SubmitDecision(crate::decision::DecisionAnswer::Target(_)) = action
-                && let Some(pd) = g.pending_decision.as_ref()
-                && let crate::decision::Decision::ChooseTarget { source, optional: true, .. } = pd.decision
-                && let Some(name) = g.find_card_anywhere(source).map(|c| c.definition.name)
+            // An accepted optional pick, counted per source name.
+            if let Some((name, decline)) = accepted_optional_pick(&g, &action)
                 && !repeats.admit_optional_pick(g.turn_number, seat, name)
             {
-                action = crate::game::GameAction::SubmitDecision(crate::decision::DecisionAnswer::DeclineTarget);
+                action = crate::game::GameAction::SubmitDecision(decline);
                 settled = None;
             }
             // CR 724.5 — a controlled seat plays the controller's policy; an
@@ -47419,6 +47436,39 @@ mod tests {
         assert!(guard.admit_optional_pick(33, 1, "Glimmerpoint Stag"), "another name");
         assert!(guard.admit_optional_pick(33, 2, "Wispweaver Angel"), "another seat");
         assert!(guard.admit_optional_pick(34, 1, "Wispweaver Angel"), "a new turn resets it");
+    }
+
+    /// CR 733.2a — a non-empty answer to a min-0 card pick is an optional
+    /// pick too, declined by the empty answer: two Kodamas of the East Tree
+    /// (one a Sakashima copy) and Cloudstone Curio hand lands back and forth
+    /// without end — each Kodama's intervening "if" skips only its own puts.
+    /// A forced pick (min > 0) and an empty answer are not counted.
+    #[test]
+    fn cr_733_2a_a_non_empty_optional_card_pick_is_an_optional_pick() {
+        use crate::decision::{Decision, DecisionAnswer as A, PickValue};
+        use crate::game::GameAction;
+        let mut g = GameState::new((0..2).map(|i| Player::new(i, format!("S{i}"))).collect());
+        let kodama = g.add_card_to_battlefield(0, crate::catalog::kodama_of_the_east_tree());
+        let pick = |min| {
+            Box::new(crate::game::types::PendingDecision {
+                decision: Decision::ChooseCards {
+                    source: kodama,
+                    prompt: String::new(),
+                    candidates: vec![(crate::card::CardId(9_999), String::new())],
+                    min,
+                    max: 1,
+                    eligible: None,
+                    value: PickValue::Gain,
+                },
+                resume: crate::game::types::ResumeContext::Mulligan { player: 0, mulligans_taken: 0, next_player: None },
+            })
+        };
+        let put = GameAction::SubmitDecision(A::Cards(vec![crate::card::CardId(9_999)]));
+        g.pending_decision = Some(pick(0));
+        assert_eq!(accepted_optional_pick(&g, &put), Some(("Kodama of the East Tree", A::Cards(vec![]))));
+        assert_eq!(accepted_optional_pick(&g, &GameAction::SubmitDecision(A::Cards(vec![]))), None);
+        g.pending_decision = Some(pick(1));
+        assert_eq!(accepted_optional_pick(&g, &put), None, "a forced pick is not optional");
     }
 
     /// The pod loop is reproducible: same seed, same outcome. Cross-process
