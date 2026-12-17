@@ -1969,17 +1969,8 @@ impl GameState {
             .event_amount(event_amount)
             .build();
         // CR 603.3d / 702.21a — its targets become targets as it goes on the
-        // stack, as the queued push's do (ward, `BecameTarget`); the events
-        // wait for the action's dispatch (CR 603.3b).
-        if body.requires_target() {
-            let mut became = Vec::new();
-            self.push_stack_announced(item, &mut became);
-            if !became.is_empty() {
-                self.scratch.pending_cost_events.extend(became);
-            }
-        } else {
-            self.push_stack(item);
-        }
+        // stack, as the queued push's do (ward, `BecameTarget`).
+        self.push_trigger_announced(item);
     }
 
     /// CR 603.7c — the scratch a reflexive trigger's body may read, as this

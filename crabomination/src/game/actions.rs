@@ -6248,6 +6248,13 @@ impl GameState {
             // Aboleth Spawn — an opponent's Probing Telepathy trigger goes on
             // top of each fire it may copy (2022-06-10 ruling), bound to it.
             let copiers = if multiplier > 0 { entering_trigger_copiers(self, controller, card_id) } else { Vec::new() };
+            // CR 702.21a — each fire that targets pays an opponent's ward (the
+            // `BecameTarget` events go out once, below).
+            let ward_slots: Vec<Target> = if effect.requires_target() {
+                auto_target.iter().chain(additional.iter()).cloned().collect()
+            } else {
+                Vec::new()
+            };
             for _ in 0..multiplier {
                 self.push_stack(
                     TriggerPush::new(card_id, controller, effect.clone())
@@ -6257,6 +6264,9 @@ impl GameState {
                         .x_value(cast_x)
                         .build(),
                 );
+                if !ward_slots.is_empty() {
+                    self.push_ward_triggers_for_targets(controller, card_id, &ward_slots);
+                }
                 for &(copier, aboleth) in &copiers {
                     let fire = self.probing_telepathy_target(card_id);
                     self.push_stack(
@@ -8940,7 +8950,7 @@ impl GameState {
                 continue;
             }
             let (mode, auto_target) = self.trigger_mode_and_target(&effect, controller, None);
-            self.push_stack(
+            self.push_trigger_announced(
                 TriggerPush::new(card_id, controller, effect)
                     .target(auto_target)
                     .mode(mode)
@@ -14275,7 +14285,7 @@ impl GameState {
                 controller,
                 auto_target.clone(),
             );
-            self.push_stack(
+            self.push_trigger_announced(
                 TriggerPush::new(source, controller, effect)
                     .target(auto_target)
                     .mode(mode)
@@ -18124,7 +18134,7 @@ impl GameState {
                     };
                     // X is the spells cast before the one it saw (CR 702.40a's
                     // storm count, fixed now — Crackling Spellslinger).
-                    self.push_stack(
+                    self.push_trigger_announced(
                         TriggerPush::new(dt.source, dt.controller, dt.effect.clone())
                             .trigger_source(Some(crate::game::effects::EntityRef::Card(cast_card)))
                             .event_amount(cast_mv)
@@ -18550,7 +18560,7 @@ impl GameState {
             // `repeat_n` yields the original last, so the ordinary board — no
             // doubler, `fires == 1` — pays no clone at all (PERF `(-361)`).
             for (effect, auto_target) in std::iter::repeat_n((effect, auto_target), fires) {
-                self.push_stack(
+                self.push_trigger_announced(
                     TriggerPush::new(source, listener_controller, effect)
                         .target(auto_target)
                         .additional_targets(additional.clone())

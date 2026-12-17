@@ -2779,7 +2779,7 @@ impl GameState {
                             // CR 115.1c — "any number of target …" (Nethroi).
                             let additional =
                                 self.auto_extra_targets_for(&effect, host_id, caster, auto_target.clone());
-                            self.push_stack(
+                            self.push_trigger_announced(
                                 TriggerPush::new(host_id, caster, effect)
                                     .target(auto_target)
                                     .additional_targets(additional)
@@ -7614,7 +7614,7 @@ impl GameState {
                     continue;
                 }
                 let target = self.auto_target_for_trigger_xc(&st.effect, ctrl, &[id], 0, 0, id);
-                self.push_stack(
+                self.push_trigger_announced(
                     crate::game::types::TriggerPush::new(id, ctrl, st.effect)
                         .target(target)
                         .build(),
@@ -8585,7 +8585,7 @@ impl GameState {
                     // other death funnel and `push_pending_trigger` fill them.
                     let additional =
                         self.auto_extra_targets_for(&effect, source, controller, auto_target.clone());
-                    self.push_stack(
+                    self.push_trigger_announced(
                         TriggerPush::new(source, controller, effect)
                             .target(auto_target)
                             .additional_targets(additional)
@@ -9587,7 +9587,7 @@ impl GameState {
                     return;
                 }
                 let (mode, auto_target) = self.trigger_mode_and_target(&effect, controller, None);
-                self.push_stack(
+                self.push_trigger_announced(
                     TriggerPush::new(id, controller, effect)
                         .target(auto_target)
                         .mode(mode)
@@ -10217,7 +10217,7 @@ impl GameState {
                 // fills them (Vindictive Lich's three opponents).
                 let additional =
                     self.auto_extra_targets_for(&effect, source, controller, auto_target.clone());
-                self.push_stack(
+                self.push_trigger_announced(
                     TriggerPush::new(source, controller, effect)
                         .target(auto_target)
                         .additional_targets(additional)

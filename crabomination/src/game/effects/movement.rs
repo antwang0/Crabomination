@@ -211,7 +211,7 @@ impl GameState {
             return;
         }
         let target = self.auto_target_for_trigger_xc(&redirect, controller, other.then_some(cid).as_slice(), 0, 0, cid);
-        self.push_stack(crate::game::types::TriggerPush::new(cid, controller, redirect).target(target).build());
+        self.push_trigger_announced(crate::game::types::TriggerPush::new(cid, controller, redirect).target(target).build());
     }
 
     /// CR 614.1 — damage that would be dealt to player `p` (by a source
@@ -2738,7 +2738,7 @@ impl GameState {
                 continue;
             }
             let auto_target = self.auto_target_for_trigger_xc(&effect, controller, &[listener], 0, 0, listener);
-            self.push_stack(
+            self.push_trigger_announced(
                 TriggerPush::new(listener, controller, effect)
                     .target(auto_target)
                     .event_amount(amount)

@@ -47,7 +47,7 @@ impl GameState {
                 continue;
             }
             let (slot0, additional) = self.auto_targets_for_effect_all_slots(body, controller, None);
-            self.push_stack(
+            self.push_trigger_announced(
                 crate::game::TriggerPush::new(id, controller, body.clone())
                     .target(slot0)
                     .additional_targets(additional)
