@@ -756,7 +756,7 @@ permanent (Abyssal Persecutor / Descent into Avernus); pod seeds 31860-31869. Us
 - 🔎 Gates: full suite 31,025 / 0 / 15 strict (419 s; precon long pole excluded); release-fast typecheck clean;
   `bench_ab.py` base `f9a8328` vs tip, 16 pairs: -0.82 % median (sd 3.4, noise) — the table-burn screen's battlefield
   walk first priced -2.0 % (sd 1.5) and now reads the hand first; `--bench` 194,086 identical, determinism ok; pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388
-  / 1,065,888 identical; clippy `-p crabomination --lib` 0. Release `--pod-random` 2..8 seats: 31860 x 1,000 (at
+  / 1,065,888 identical; clippy `--workspace --exclude crabomination_client --all-targets` 0 (79 min cold). Release `--pod-random` 2..8 seats: 31860 x 1,000 (at
   `fdb3f34`) and 31861 x 1,000 (at the tip): 14,000 games, 0 panics, 16 undecided — 12 CR 104.4a draws (2 Descent; 2
   simultaneous deckings off "each player draws"; 1 Divine Intervention; the rest the last seats dying together), 4
   legal exponential boards (Sai, Morophon, the Second Doctor, a Jaheira tokens board). Turns/game at 31861: 18.88 /
