@@ -11975,10 +11975,15 @@ impl GameState {
         } else {
             None
         };
+        // CR 601.2g-h — the mana is made before the additional costs are
+        // paid: a mana ability may not sacrifice the fodder already chosen
+        // for them (Ashnod's Altar eating Fling's creature).
+        let reserved = self.reserve_for_cost(chosen_sacrifices.iter().flatten().copied());
         let paid = match no_mana_float {
             Some(float) => self.pay_without_mana(p, &cost, &spell_kind, float, snapshot),
             None => self.try_pay_after_snapshot_mode(p, &cost, snapshot, forced_only, &spell_kind, spend_float_choice),
         };
+        self.release_cost_reserve(reserved);
         let receipt = match paid {
             Ok(r) => r,
             Err(e) => {

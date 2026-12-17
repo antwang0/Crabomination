@@ -456,6 +456,40 @@ fn cr_601_2h_an_ability_cant_pay_its_mana_by_sacrificing_its_own_source() {
     assert_eq!(g.stack.len(), 1, "the draw is on the stack");
 }
 
+/// CR 601.2g-h — a spell's mana is made before its additional costs are paid,
+/// so no mana ability may sacrifice the fodder already chosen for them. Fling
+/// with its Bear chosen and one {R} floating pays its {1} through Ashnod's
+/// Altar, whose lowest-power pick was that same Bear: Fling then took the
+/// Hill Giant and dealt 3. The Altar takes the Giant; Fling deals the Bear's 2.
+#[test]
+fn cr_601_2h_a_spells_mana_cant_sacrifice_its_chosen_fodder() {
+    use crabomination::decision::DecisionAnswer;
+    let mut g = two_player_game();
+    main_phase(&mut g, 0);
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let giant = g.add_card_to_battlefield(0, catalog::hill_giant());
+    g.add_card_to_battlefield(0, catalog::ashnods_altar());
+    let fling = g.add_card_to_hand(0, catalog::fling());
+    g.players[0].manual_mana = true;
+    g.players[0].mana_pool.add(crabomination::mana::Color::Red, 1);
+    g.perform_action(GameAction::CastSpell {
+        card_id: fling,
+        target: Some(Target::Player(1)),
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    })
+    .expect("Fling");
+    assert!(g.pending_decision.is_some(), "two creatures: the fodder is chosen");
+    g.perform_action(GameAction::SubmitDecision(DecisionAnswer::Target(Target::Permanent(bear)))).expect("the Bear");
+    assert!([bear, giant].iter().all(|&c| g.battlefield_find(c).is_none()), "one to the Altar, one to Fling");
+    let life = g.players[1].life;
+    while !g.stack.is_empty() {
+        g.perform_action(GameAction::PassPriority).expect("pass");
+    }
+    assert_eq!(life - g.players[1].life, 2, "Fling deals the chosen Bear's power");
+}
+
 /// CR 702.49a / 702.49c / 602.2a — ninjutsu is an activated ability: the
 /// unblocked attacker returns to hand as the cost, and the ninja enters
 /// tapped and attacking the same defender (here the second opponent of a
