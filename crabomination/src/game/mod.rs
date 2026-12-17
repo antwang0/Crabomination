@@ -1842,11 +1842,11 @@ pub struct ColdState {
     /// `exile_permanent_cost` — `Selector::ExiledForCost` (Curie).
     #[serde(default)]
     pub exiled_for_cost_card: Option<CardId>,
-    /// `(turn, copier, original spell, copies)`: the last trigger source to
-    /// copy a spell with new targets, for the CR 733.2a guard in
-    /// `copy_loop.rs`. Turn-stamped; written only by such a copy.
+    /// `(turn, copier, original spell, copies)` per pair a trigger source
+    /// copied with new targets, for the CR 733.2a guard in `copy_loop.rs`.
+    /// Turn-stamped; written only by such a copy.
     #[serde(default)]
-    pub copier_repeat: Option<(u32, CardId, CardId, u32)>,
+    pub copier_repeat: Vec<(u32, CardId, CardId, u32)>,
     /// `(turn, seat mask)`: who put a counter on a creature this turn (CR
     /// 122.6) — read by `Predicate::CounterPutOnCreatureThisTurn` (Lasting
     /// Tarfire, Lord Jyscal Guado). Turn-stamped, so no cleanup write: written
