@@ -14077,6 +14077,9 @@ impl GameState {
                 if let Some(c) = self.battlefield_find_mut(aura_id) {
                     c.attached_to = Some(host_id);
                 }
+                // CR 613.7e — the move restamps it (and "becomes attached"
+                // listeners hear it), as `attach_moved_aura` does for Aura Graft.
+                events.push(GameEvent::AttachmentMoved { attachment: aura_id, attached_to: Some(host_id) });
                 events.push(GameEvent::AuraAttached { aura: aura_id, attached_to: host_id });
                 Ok(())
             }
@@ -30612,6 +30615,8 @@ impl GameState {
                     && let Some(c) = self.battlefield_find_mut(src)
                 {
                     c.attached_to = Some(victim);
+                    // CR 613.7e — an Equipment that becomes attached restamps.
+                    events.push(GameEvent::AttachmentMoved { attachment: src, attached_to: Some(victim) });
                 }
                 Ok(())
             }
