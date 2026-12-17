@@ -3721,6 +3721,26 @@ fn sacred_boon_banks_toughness() {
     assert_eq!(pt(&g, bear), (2, 5), "three prevented, three +0/+1 counters");
 }
 
+/// CR 400.7 — Sacred Boon's end-step counters go on the creature whose damage
+/// was prevented: blinked since, it is a new object and gets none.
+#[test]
+fn cr_400_7_sacred_boon_payout_skips_a_blinked_creature() {
+    let mut g = pod(2);
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let boon = g.add_card_to_hand(0, catalog::sacred_boon());
+    cast(&mut g, boon, Some(Target::Permanent(bear)));
+    let shock = g.add_card_to_hand(0, catalog::shock());
+    cast(&mut g, shock, Some(Target::Permanent(bear)));
+    let blink = g.add_card_to_hand(0, catalog::cloudshift());
+    cast(&mut g, blink, Some(Target::Permanent(bear)));
+    while g.step != TurnStep::End {
+        let evs = g.advance_step(Vec::new()).unwrap();
+        g.dispatch_triggers_for_events(&evs);
+        drain_stack(&mut g);
+    }
+    assert_eq!(pt(&g, bear), (2, 2), "the blinked bear is a new object");
+}
+
 /// Merchant's Dockhand digs as deep as the artifacts it taps.
 #[test]
 fn merchants_dockhand_taps_artifacts_to_dig() {

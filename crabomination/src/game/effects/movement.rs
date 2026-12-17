@@ -152,18 +152,26 @@ pub(crate) fn prevent_static_scan(state: &GameState) -> u32 {
 
 impl GameState {
     /// Sacred Boon's payout: one next-end-step delayed trigger per shield
-    /// source and creature, its count raised by each later soak.
+    /// source and creature, its count raised by each later soak. CR 400.7 —
+    /// bound to the creature's entry stamp: a blinked creature is a new
+    /// object, so it neither collects the old payout nor merges into it.
     fn defer_prevention_counters(&mut self, controller: usize, source: CardId, cid: CardId, kind: CounterType, n: u32) {
         use crate::effect::{Effect, Selector, Value};
+        let body = |n: i32| Effect::AddCounter { what: Selector::ExactObjects(vec![cid]), kind, amount: Value::Const(n) };
+        let Effect::If { cond, .. } = self.only_while_captured_object(cid, body(0)) else { return };
+        let target = Some(crate::game::types::Target::Permanent(cid));
         let pending = self.delayed_triggers.iter_mut().find_map(|d| match &mut d.effect {
-            Effect::AddCounter { what: Selector::ExactObjects(ids), kind: k, amount: Value::Const(c) }
+            Effect::If { cond: c0, then, .. }
                 if d.source == source
                     && d.controller == controller
+                    && d.target == target
                     && matches!(d.kind, crate::game::types::DelayedKind::NextEndStep)
-                    && *k == kind
-                    && ids.as_slice() == [cid] =>
+                    && *c0 == cond =>
             {
-                Some(c)
+                match &mut **then {
+                    Effect::AddCounter { kind: k, amount: Value::Const(c), .. } if *k == kind => Some(c),
+                    _ => None,
+                }
             }
             _ => None,
         });
@@ -175,8 +183,8 @@ impl GameState {
             controller,
             source,
             kind: crate::game::types::DelayedKind::NextEndStep,
-            effect: Effect::AddCounter { what: Selector::ExactObjects(vec![cid]), kind, amount: Value::Const(n as i32) },
-            target: None,
+            effect: Effect::If { cond, then: Box::new(body(n as i32)), else_: Box::new(Effect::Noop) },
+            target,
             bound_token: None,
             bound_subject: None,
             fires_once: true,
