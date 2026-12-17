@@ -2464,7 +2464,7 @@ impl GameState {
                 continue;
             }
             let target = self.auto_target_for_trigger_xc(&effect, defender, &[src], 0, 0, src);
-            self.push_stack(
+            self.push_trigger_announced(
                 TriggerPush::new(src, defender, effect)
                     .target(target)
                     .trigger_source(Some(crate::game::effects::EntityRef::Permanent(id)))
@@ -2775,7 +2775,7 @@ impl GameState {
             for (effect, auto_target, additional) in
                 std::iter::repeat_n((effect, auto_target, additional), fires)
             {
-                self.push_stack(
+                self.push_trigger_announced(
                     TriggerPush::new(source, controller, effect)
                         .target(auto_target)
                         .additional_targets(additional)
@@ -2922,7 +2922,7 @@ impl GameState {
                 for (effect, auto_target, additional) in
                     std::iter::repeat_n((effect, auto_target, additional), fires)
                 {
-                    self.push_stack(
+                    self.push_trigger_announced(
                         TriggerPush::new(src, ctrl, effect)
                             .target(auto_target)
                             .additional_targets(additional)
@@ -7534,7 +7534,7 @@ impl GameState {
             // Bind the creature that dealt the damage as `Selector::TriggerSource`
             // so "whenever a creature deals combat damage to you, destroy it"
             // clauses can reference the dealer (Teysa, Envoy of Ghosts).
-            self.push_stack(
+            self.push_trigger_announced(
                 TriggerPush::new(listener, controller, effect)
                     .target(auto_target)
                     .mode(mode)
@@ -8456,7 +8456,7 @@ impl GameState {
             // cards", Niv-Mizzet, Guildpact), as the death funnels fill them.
             let additional = self.auto_extra_targets_for(&effect, trig_source, controller, target.clone());
             for _ in 0..extra {
-                self.push_stack(
+                self.push_trigger_announced(
                     TriggerPush::new(trig_source, controller, effect.clone())
                         .target(target.clone())
                         .target_bound(!picked)
@@ -8472,7 +8472,7 @@ impl GameState {
                         .build(),
                 );
             }
-            self.push_stack(
+            self.push_trigger_announced(
                 TriggerPush::new(trig_source, controller, effect)
                     .target(target)
                     // Unpicked, slot 0 is the damaged player or permanent

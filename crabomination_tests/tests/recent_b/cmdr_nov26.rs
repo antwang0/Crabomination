@@ -884,6 +884,23 @@ fn chira_grows_when_your_grip_of_chaos_reselects_a_target() {
     assert!(treasures(&g, 0) >= 1);
 }
 
+/// Chira: Grip of Chaos reselects a *triggered* ability's single target too —
+/// a dies trigger pushed by its own dispatcher (Bogardan Firefiend) skipped
+/// the reroll the main trigger path makes (CR 603.3d: its target is chosen as
+/// it goes on the stack, and Grip hears it then).
+#[test]
+fn chira_grows_when_grip_rerolls_a_dies_trigger() {
+    let mut g = pod(2);
+    g.add_card_to_battlefield(0, catalog::chira_all_in());
+    g.add_card_to_battlefield(0, catalog::grip_of_chaos());
+    g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let fiend = g.add_card_to_battlefield(0, catalog::bogardan_firefiend());
+    let ev = g.remove_to_graveyard_with_triggers(fiend);
+    g.dispatch_triggers_for_events(&ev);
+    drain_stack(&mut g);
+    assert!(treasures(&g, 0) >= 1, "Grip reselected the dies trigger's target at random");
+}
+
 /// Matoc: one noncombat event dealing exactly 2 to each of two creatures is
 /// "at least one permanent was dealt exactly 2" — Pyroclasm (2 to each, Matoc
 /// included) is one trigger, one exile.

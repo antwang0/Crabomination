@@ -1958,18 +1958,19 @@ impl GameState {
             additional.truncate(cap - 1);
         }
         let carried = self.carry_into_reflexive(body.clone());
-        self.push_stack(
-            crate::game::TriggerPush::new(src, ctx.controller, carried)
-                .target(slot0)
-                .additional_targets(additional)
-                .mode(mode)
-                .x_value(ctx.x_value)
-                .converged_value(ctx.converged_value)
-                .trigger_source(Some(subject))
-                .trigger_player(seat)
-                .event_amount(event_amount)
-                .build(),
-        );
+        let item = crate::game::TriggerPush::new(src, ctx.controller, carried)
+            .target(slot0)
+            .additional_targets(additional)
+            .mode(mode)
+            .x_value(ctx.x_value)
+            .converged_value(ctx.converged_value)
+            .trigger_source(Some(subject))
+            .trigger_player(seat)
+            .event_amount(event_amount)
+            .build();
+        // CR 603.3d / 702.21a — its targets become targets as it goes on the
+        // stack, as the queued push's do (ward, `BecameTarget`).
+        self.push_trigger_announced(item);
     }
 
     /// CR 603.7c — the scratch a reflexive trigger's body may read, as this
@@ -6642,8 +6643,7 @@ impl GameState {
                         *controller = me;
                         *target = Some(Target::Permanent(other));
                     }
-                    self.push_stack(copy);
-                    self.announce_new_targets(self.stack.len() - 1, &[], events);
+                    self.push_stack_announced(copy, events);
                 }
                 Ok(())
             }
@@ -6715,8 +6715,7 @@ impl GameState {
                         *additional_targets = new_extra;
                     }
                 }
-                self.push_stack(copy);
-                self.announce_new_targets(self.stack.len() - 1, &[], events);
+                self.push_stack_announced(copy, events);
                 Ok(())
             }
 
@@ -26499,8 +26498,7 @@ impl GameState {
                                 taken.push(slot.clone());
                             }
                         }
-                        self.push_stack(copy);
-                        self.announce_new_targets(self.stack.len() - 1, &[], events);
+                        self.push_stack_announced(copy, events);
                     }
                 }
                 Ok(())

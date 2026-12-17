@@ -668,3 +668,62 @@ fn cr_702_21a_ward_triggers_on_an_activated_abilitys_second_target() {
     .expect("activate");
     assert_eq!(ward_triggers_on(&g, adrix, keeper), 1, "the second slot's ward");
 }
+
+/// CR 603.7d / 702.21a — a reflexive "when you do" trigger's targets become
+/// targets as it goes on the stack: its ward triggers (a headless controller's
+/// payoff was pushed straight onto the stack, past the trigger path's ward).
+#[test]
+fn cr_603_7d_a_reflexive_trigger_aimed_at_a_warded_creature_triggers_ward() {
+    use crabomination::card::SelectionRequirement as R;
+    use crabomination::effect::{Effect, Selector, Value};
+    use crabomination::game::effects::EffectContext;
+    let mut g = two_player_game();
+    let adrix = g.add_card_to_battlefield(1, catalog::adrix_and_nev_twincasters());
+    let src = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    main_phase(&mut g, 0);
+    let body = Effect::DealDamage {
+        to: Selector::TargetFiltered { slot: 0, filter: R::Creature.and(R::ControlledByOpponent) },
+        amount: Value::Const(1),
+    };
+    g.resolve_effect(&Effect::ReflexiveTrigger { body: Box::new(body) }, &EffectContext::for_ability(src, 0, None))
+        .expect("reflexive");
+    assert_eq!(ward_triggers_on(&g, adrix, src), 1, "the payoff's ward");
+}
+
+/// CR 603.3d / 702.21a — a triggered ability's targets become targets as it
+/// goes on the stack, whichever dispatcher pushes it: a self-ETB trigger
+/// (Ravenous Chupacabra) and a dies trigger (Bogardan Firefiend) aimed at a
+/// warded creature pay its ward. The dispatchers that push a headless seat's
+/// trigger directly skipped the main trigger path's ward.
+#[test]
+fn cr_603_3d_etb_and_dies_triggers_aimed_at_a_warded_creature_trigger_ward() {
+    let mut g = two_player_game();
+    let adrix = g.add_card_to_battlefield(1, catalog::adrix_and_nev_twincasters());
+    let chupa = g.add_card_to_battlefield(0, catalog::ravenous_chupacabra());
+    main_phase(&mut g, 0);
+    g.fire_self_etb_triggers(chupa, 0);
+    assert_eq!(ward_triggers_on(&g, adrix, chupa), 1, "the ETB trigger's ward");
+
+    let mut g = two_player_game();
+    let adrix = g.add_card_to_battlefield(1, catalog::adrix_and_nev_twincasters());
+    let fiend = g.add_card_to_battlefield(0, catalog::bogardan_firefiend());
+    main_phase(&mut g, 0);
+    g.remove_to_graveyard_with_triggers(fiend);
+    assert_eq!(ward_triggers_on(&g, adrix, fiend), 1, "the dies trigger's ward");
+}
+
+/// CR 601.2c / 603.3d — Psychic Battle hears a player choose a triggered
+/// ability's targets whichever dispatcher pushes it (a dies trigger here).
+#[test]
+fn cr_603_3d_psychic_battle_hears_a_dies_trigger_choose_its_target() {
+    let mut g = two_player_game();
+    let battle = g.add_card_to_battlefield(1, catalog::psychic_battle());
+    g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let fiend = g.add_card_to_battlefield(0, catalog::bogardan_firefiend());
+    main_phase(&mut g, 0);
+    g.remove_to_graveyard_with_triggers(fiend);
+    assert!(
+        g.stack.iter().any(|s| matches!(s, StackItem::Trigger { source, .. } if *source == battle)),
+        "Psychic Battle triggered"
+    );
+}
