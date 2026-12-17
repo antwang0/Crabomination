@@ -20,11 +20,20 @@ impl GameState {
     /// loop and the copy is not made.
     pub(crate) fn admit_copier_repeat(&mut self, copier: CardId, original: CardId) -> bool {
         let turn = self.turn_number;
-        let n = match self.cold.copier_repeat {
-            Some((t, c, o, n)) if t == turn && c == copier && o == original => n + 1,
-            _ => 1,
+        let tally = &mut self.cold.copier_repeat;
+        // Per pair: a copier alternating among several originals on the stack
+        // (Dualcaster Mage over three Ephemerates) reset a single-pair count.
+        tally.retain(|&(t, ..)| t == turn);
+        let n = match tally.iter_mut().find(|(_, c, o, _)| *c == copier && *o == original) {
+            Some(e) => {
+                e.3 += 1;
+                e.3
+            }
+            None => {
+                tally.push((turn, copier, original, 1));
+                1
+            }
         };
-        self.cold.copier_repeat = Some((turn, copier, original, n));
         n <= COPIER_REPEATS_PER_TURN
     }
 }

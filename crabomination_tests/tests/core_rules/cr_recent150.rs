@@ -727,3 +727,49 @@ fn cr_603_3d_psychic_battle_hears_a_dies_trigger_choose_its_target() {
         "Psychic Battle triggered"
     );
 }
+
+/// CR 603.3 / 704.5d — a mana token sacrificed to pay Strict Proctor's tax on
+/// another permanent's ETB trigger is swept before anyone gets priority. The
+/// tax is paid inside the resolution's trigger dispatch, after that dispatch
+/// drained the payment queue: the token sat in the graveyard, unheard, until
+/// the next action (audit pod seed 3190090, Eldrazi Spawn paying for a trigger
+/// on an Alien Warrior's entry).
+#[test]
+fn cr_704_5d_a_token_sacrificed_for_an_etb_tax_is_swept_with_the_action() {
+    use crabomination::decision::{DecisionAnswer, ScriptedDecider};
+    let mut g = two_player_game();
+    main_phase(&mut g, 0);
+    g.decider = Box::new(ScriptedDecider::new(vec![DecisionAnswer::Bool(true)]));
+    g.add_card_to_battlefield(0, catalog::strict_proctor());
+    g.add_card_to_battlefield(0, catalog::soul_warden());
+    let spawn = crabomination_base::tokens::eldrazi_spawn_token();
+    let spawns = [g.add_token_to_battlefield(0, &spawn), g.add_token_to_battlefield(0, &spawn)];
+    let bears = g.add_card_to_hand(0, catalog::grizzly_bears());
+    g.players[0].mana_pool.add(crabomination::mana::Color::Green, 1);
+    g.players[0].mana_pool.add_colorless(1);
+    g.perform_action(GameAction::CastSpell { card_id: bears, target: None, additional_targets: vec![], mode: None, x_value: None })
+        .expect("cast");
+    while g.battlefield_find(bears).is_none() {
+        g.perform_action(GameAction::PassPriority).expect("pass");
+    }
+    assert!(spawns.iter().all(|&s| g.battlefield_find(s).is_none()), "both Spawns paid the {{2}} tax");
+    assert!(g.players.iter().all(|p| p.graveyard.iter().all(|c| !c.is_token)), "no token survives the action");
+}
+
+/// CR 605.3a / 106.4 — the auto-tapper reaches every self-sacrificing mana
+/// source: a {2} off two Eldrazi Spawns. The first Spawn, gone once
+/// sacrificed, was re-picked for the second pip and the payment gave up
+/// after one mana (every Spawn / Treasure board paid at most one of them).
+#[test]
+fn cr_605_3a_auto_tap_spends_two_sacrificed_mana_sources() {
+    let mut g = two_player_game();
+    main_phase(&mut g, 0);
+    let spawn = crabomination_base::tokens::eldrazi_spawn_token();
+    for _ in 0..2 {
+        g.add_token_to_battlefield(0, &spawn);
+    }
+    let stone = g.add_card_to_hand(0, catalog::mind_stone());
+    g.perform_action(GameAction::CastSpell { card_id: stone, target: None, additional_targets: vec![], mode: None, x_value: None })
+        .expect("Mind Stone is paid by the two Spawns");
+    assert!(g.battlefield.iter().all(|c| !c.is_token), "both Spawns were sacrificed");
+}

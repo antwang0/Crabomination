@@ -581,6 +581,9 @@ fn rowan_discounts_black_and_red_spells_by_life_lost() {
     assert_eq!(g.battlefield.iter().filter(|c| c.definition.name == "Treasure").count(), 3, "{{4}}{{R}} less 3");
     let stone = g.add_card_to_hand(0, catalog::mind_stone());
     g.players[0].mana_pool.empty();
+    // The Treasures would pay the {2} (CR 605.3a); one more mana must not.
+    g.battlefield.retain(|c| c.definition.name != "Treasure");
+    g.players[0].mana_pool.add_colorless(1);
     g.priority.player_with_priority = 0;
     assert!(g
         .perform_action(GameAction::CastSpell { card_id: stone, target: None, additional_targets: vec![], mode: None, x_value: None })

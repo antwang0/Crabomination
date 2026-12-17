@@ -1832,6 +1832,39 @@ fn cr_733_2a_a_copier_blinking_itself_stops_the_loop() {
     assert_eq!(g.players[0].graveyard.iter().filter(|c| c.definition.name == "Ghostly Flicker").count(), 2);
 }
 
+/// CR 733.2a — the copier's stop is counted per original: a Dualcaster Mage
+/// aimed in turn at each of three Ephemerates on the stack (each copy blinks
+/// it into a fresh ETB) made a copy every time, because a single remembered
+/// pair reset on each switch (release pod 31836, 7 seats, game 108: Krark +
+/// Dualcaster + three Ephemerates to the action cap).
+#[test]
+fn cr_733_2a_a_copier_alternating_originals_still_stops() {
+    let mut g = main_phase();
+    let mage = g.add_card_to_battlefield(0, catalog::dualcaster_mage());
+    let mut originals = Vec::new();
+    for _ in 0..3 {
+        let id = g.add_card_to_hand(0, catalog::ephemerate());
+        g.players[0].mana_pool.add(crabomination::mana::Color::White, 1);
+        g.perform_action(GameAction::CastSpell {
+            card_id: id,
+            target: Some(Target::Permanent(mage)),
+            additional_targets: vec![],
+            mode: None,
+            x_value: None,
+        })
+        .expect("cast Ephemerate");
+        originals.push(id);
+    }
+    let copy = catalog::dualcaster_mage().triggered_abilities[0].effect.clone();
+    let before = g.stack.len();
+    for round in 0..30 {
+        let target = Target::Permanent(originals[round % 3]);
+        g.resolve_effect(&copy, &EffectContext::for_ability(mage, 0, Some(target))).expect("copies");
+    }
+    // `COPIER_REPEATS_PER_TURN` (8) copies per original.
+    assert_eq!(g.stack.len() - before, 3 * 8, "each original stops at the cap");
+}
+
 /// CR 614.6 / 701.17c — a milled Blightsteel Colossus shuffles back into its
 /// owner's hidden library instead, where no effect can find it: Zellix's "mills
 /// one or more creature cards" never sees it. (Sweep seed 926094: Zellix +

@@ -20336,6 +20336,11 @@ impl GameState {
     /// pip, so the table carries the index it was built at and the scan is
     /// the fallback for the case that invalidates it (a mana ability that
     /// sacrifices its own source, shifting everything after it).
+    ///
+    /// `None` for a source gone since the table was built — sacrificed
+    /// for an earlier pip: every pick reads "live and untapped", or a
+    /// second Eldrazi Spawn was never reached (the first, gone, was
+    /// re-picked and the payment gave up after one mana).
     fn source_card(&self, s: &ManaSourceInfo) -> Option<&crate::card::CardInstance> {
         match self.battlefield.get(s.bf_idx) {
             Some(c) if c.id == s.id => Some(c),
@@ -20611,7 +20616,7 @@ impl GameState {
             // Painted Bluffs) eats pool mana, so a free source goes first.
             let source = sources
                 .iter()
-                .filter(|s| !self.source_card(s).is_some_and(|c| c.tapped))
+                .filter(|s| self.source_card(s).is_some_and(|c| !c.tapped))
                 .filter_map(|s| {
                     let idx = s.colors.contains(color).then(|| s.color_idx[color_index(color)])?;
                     let breadth = if smart { s.colors.len() } else { 0 };
@@ -20692,7 +20697,7 @@ impl GameState {
             let mut supply = [0u32; 5];
             if diverse && rarest {
                 for s in sources.iter() {
-                    if self.source_card(s).is_some_and(|c| c.tapped) {
+                    if !self.source_card(s).is_some_and(|c| !c.tapped) {
                         continue;
                     }
                     for c in ManaColor::ALL {
@@ -20705,7 +20710,7 @@ impl GameState {
             let source = sources
                 .iter()
                 .enumerate()
-                .filter(|(_, s)| s.x_idx.is_none() && !self.source_card(s).is_some_and(|c| c.tapped))
+                .filter(|(_, s)| s.x_idx.is_none() && self.source_card(s).is_some_and(|c| !c.tapped))
                 .map(|(i, s)| {
                     let keep = if smart { keep_by_idx[i] } else { 0 };
                     let fresh = if diverse && rarest {
@@ -20734,7 +20739,7 @@ impl GameState {
                             hand_need.contains(c)
                                 && s.colors.contains(c)
                                 && !sources.iter().enumerate().any(|(j, o)| {
-                                    j != i && o.colors.contains(c) && !self.source_card(o).is_some_and(|c| c.tapped)
+                                    j != i && o.colors.contains(c) && self.source_card(o).is_some_and(|c| !c.tapped)
                                 })
                         });
                     (unsnowy, fresh.is_none(), rarity, last_of_needed, s.rank, std::cmp::Reverse(keep), s.id, idx, fresh)
