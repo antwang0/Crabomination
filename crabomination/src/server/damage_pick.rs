@@ -119,14 +119,19 @@ fn target_damage(e: &Effect, x: u32) -> Option<i32> {
 /// `burn_for_lethal`: the opposing player a pending damage trigger kills
 /// outright, if one is a legal target. Ajani's Anguish for X=6 aimed its
 /// trigger at Gideon the Oathless with the opponent at 6 (FRA burn census,
-/// 2026-10-24).
+/// 2026-10-24). Never a face its damage can't reach (a Comeuppance seat).
 pub(super) fn lethal_face(state: &GameState, seat: usize, legal: &[Target]) -> Option<Target> {
     let pd = state.pending_decision.as_ref()?;
     let ResumeContext::TriggerTargetPick { pending, .. } = &pd.resume else { return None };
     let amount = target_damage(&pending.effect, pending.x_value)?;
     legal
         .iter()
-        .find(|t| matches!(t, Target::Player(p) if *p != seat && !state.same_team(*p, seat) && state.effective_life(*p) <= amount))
+        .find(|t| {
+            matches!(t, Target::Player(p) if *p != seat
+                && !state.same_team(*p, seat)
+                && state.effective_life(*p) <= amount
+                && !player_unhurt(state, *p, seat))
+        })
         .cloned()
 }
 
@@ -292,5 +297,35 @@ mod tests {
         let w = crate::server::bot::EvalWeights::default();
         let answer = crate::server::bot::decide_pending_policy(&g, 0, &w, &pd.decision, false);
         assert_eq!(answer, DecisionAnswer::Target(Target::Player(2)), "not the Comeuppance seat");
+    }
+
+    /// CR 615.1 — `burn_for_lethal`'s face pick skips an opponent in reach of
+    /// the damage but behind a whole-turn shield: Sparkmage Apprentice's 1
+    /// damage at a Comeuppance seat on 1 life is prevented (and thrown back).
+    #[test]
+    fn a_lethal_face_behind_a_shield_is_not_lethal() {
+        use crate::game::types::{PreventionShield, PreventionTarget};
+        let mut g = crate::game::multi_player_game(3);
+        g.step = TurnStep::PreCombatMain;
+        g.players[0].wants_ui = true;
+        g.players[1].life = 1;
+        g.players[2].life = 1;
+        let mage = g.add_card_to_battlefield(0, crate::catalog::sparkmage_apprentice());
+        g.fire_self_etb_triggers(mage, 0);
+        for _ in 0..4 {
+            if g.pending_decision.is_some() {
+                break;
+            }
+            let _ = g.perform_action(GameAction::PassPriority);
+        }
+        let pd = g.pending_decision.clone().expect("the Apprentice asks for a target");
+        let crate::decision::Decision::ChooseTarget { legal, .. } = &pd.decision else { panic!("{:?}", pd.decision) };
+        assert_eq!(super::lethal_face(&g, 0, legal), Some(Target::Player(1)), "the first face in reach");
+        g.turn.prevention_shields.push(PreventionShield {
+            target: PreventionTarget::Player(1),
+            not_from_controller: Some(1),
+            ..Default::default()
+        });
+        assert_eq!(super::lethal_face(&g, 0, legal), Some(Target::Player(2)), "not the shielded seat");
     }
 }
