@@ -195,6 +195,7 @@ mod vanishing;
 mod commander_return;
 mod legend_rule;
 mod simultaneous_deaths;
+mod sba_loss_cover;
 mod strive_slots;
 mod departed_listeners;
 mod attack_apnap;
