@@ -78,7 +78,10 @@ impl GameState {
         // Grip of Chaos rerolls a single target as it goes on the stack.
         self.randomize_single_target_on_stack();
         let Some((controller, by, fresh)) = self.fresh_targets(before, &[]) else { return };
-        let became = self.became_target_events(controller, by, &fresh);
+        // CR 601.2c / 603.3d — one "chose targets" event (Psychic Battle), then
+        // the per-object `BecameTarget`s.
+        let mut became = vec![GameEvent::ChoseTargets { chooser: controller, object: by }];
+        became.extend(self.became_target_events(controller, by, &fresh));
         self.hear_targeting(became);
         self.push_ward_triggers_for_targets(controller, by, &fresh);
     }

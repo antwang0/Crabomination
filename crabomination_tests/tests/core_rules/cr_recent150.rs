@@ -711,3 +711,19 @@ fn cr_603_3d_etb_and_dies_triggers_aimed_at_a_warded_creature_trigger_ward() {
     g.remove_to_graveyard_with_triggers(fiend);
     assert_eq!(ward_triggers_on(&g, adrix, fiend), 1, "the dies trigger's ward");
 }
+
+/// CR 601.2c / 603.3d — Psychic Battle hears a player choose a triggered
+/// ability's targets whichever dispatcher pushes it (a dies trigger here).
+#[test]
+fn cr_603_3d_psychic_battle_hears_a_dies_trigger_choose_its_target() {
+    let mut g = two_player_game();
+    let battle = g.add_card_to_battlefield(1, catalog::psychic_battle());
+    g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let fiend = g.add_card_to_battlefield(0, catalog::bogardan_firefiend());
+    main_phase(&mut g, 0);
+    g.remove_to_graveyard_with_triggers(fiend);
+    assert!(
+        g.stack.iter().any(|s| matches!(s, StackItem::Trigger { source, .. } if *source == battle)),
+        "Psychic Battle triggered"
+    );
+}

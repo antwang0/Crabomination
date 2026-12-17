@@ -761,6 +761,9 @@ pod seeds 31830-31839. Used 31830-31835; 31836-31839 released.
   dispatched as a nested call *ahead* of the batch that queued it, which then takes the pending deaths out of order —
   don't park trigger events there from inside a dispatch. `cr_recent150::cr_603_3d_etb_and_dies_triggers_*`,
   failing on the old code.
+- ✅ **Psychic Battle skipped the same dispatchers** — `push_trigger_announced` emits `ChoseTargets` first, as the
+  main path does. `cr_recent150::cr_603_3d_psychic_battle_hears_a_dies_trigger_choose_its_target`, failing on the old
+  code.
 - ✅ **Grip of Chaos skipped the same dispatchers** — `push_trigger_announced` asks
   `randomize_single_target_on_stack` as the main path does (a headless seat's dies trigger kept its pick; Chira never
   heard it). `cmdr_nov26::chira_grows_when_grip_rerolls_a_dies_trigger`, failing on the old code.
