@@ -6415,11 +6415,13 @@ fn next_upkeep_table_damage(c: &crate::card::CardInstance) -> u32 {
 /// killing it and the last opponents together was the commonest undecided
 /// pod game (CR 104.4a draws; seed 31860, 8 seats, games 55 and 178).
 fn pick_break_table_burn(state: &GameState, seat: usize, w: &EvalWeights) -> Option<GameAction> {
-    let life = state.effective_life(seat);
+    let life = state.players[seat].life;
+    // A fresh Descent (no counters yet) deals 2: skip the counterless
+    // permanents unless that kills.
     let burns: smallvec::SmallVec<[CardId; 2]> = state
         .battlefield
         .iter()
-        .filter(|c| !c.definition.triggered_abilities.is_empty())
+        .filter(|c| (life <= 2 || !c.counters.is_empty()) && !c.definition.triggered_abilities.is_empty())
         .filter(|c| {
             let x = next_upkeep_table_damage(c);
             x > 0 && x as i32 >= life
