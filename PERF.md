@@ -3212,6 +3212,25 @@ pods             release A --pod-random x 2..8: 31457 x 300, 31458 x 2,000, 3145
                  legal-growth board caps). Turns/game (31458) 18.88 / 29.18 / 39.13 / 49.23 / 59.75 / 69.66 / 80.47
 ```
 
+### 2026-12-16 (Commander run, `modern_decks` hundred-thirtieth `01WRuXc678`) — guardrail; CR 400.7 delayed triggers
+
+`release`, 4-core box, tip = `0be218b` (Nefarious Lich's draw events; delayed triggers bound to their object / zone;
+merged with the hundred-thirty-first's CR 115.7d split):
+
+```
+--bench          194,086 decisions, 0 stalls — identical; determinism ok, thread_determinism ok (3 vs 1)
+pools            --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 751,390 / 463,388 / 1,066,286 —
+                 all identical at the Lich commit, at the DelayUntil zone binding (the cube's Flickerwisp) and at
+                 the tip (no pool game sees a flickered card leave exile before the end step)
+pods             --pod-random 2..8 seats x 300: 31816, 31817 (CONCEDE=20) — 4,200 games, 0 panics, 1 undecided
+                 (0.024 %: a legal board cap, Myrel's Soldiers doubled by Isshin). Turns/game (31816) 18.51 / 28.46 /
+                 39.15 / 48.96 / 60.15 / 70.29 / 80.55
+audit            pod_sweep.py 31810-31813, 31815 + ladder 31814 (37,349 games, 0 panics): ENGINE_BACKLOG
+                 hundred-thirtieth
+build            release bot_ladder 20m27s / 23m28s beside clippy; overflow audit 16m23s cold; workspace clippy
+                 114 min cold beside builds; suite 31,006 / 0 / 15 strict (1,140 s run beside clippy)
+```
+
 ### 2026-12-16 (Commander run, `modern_decks` hundred-twenty-ninth `01WRuXc3c9`) — guardrail; prompting-seat picks, a copy cycle
 
 `release`, 4-core box, tip = `75b2124` (entering body / left-right picks; CR 733.2a `closes_copy_cycle`; merged with
