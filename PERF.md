@@ -3212,6 +3212,23 @@ pods             release A --pod-random x 2..8: 31457 x 300, 31458 x 2,000, 3145
                  legal-growth board caps). Turns/game (31458) 18.88 / 29.18 / 39.13 / 49.23 / 59.75 / 69.66 / 80.47
 ```
 
+### 2026-12-17 (Commander run, `modern_decks` hundred-thirty-third `01WRuXc3GX`) — guardrail; Sacred Boon, attach restamps
+
+`release`, 4-core box, base = `c6c4f8c` (session start), tip = `b7d335b` (Sacred Boon's stamp binding; the
+Enchantment Alteration / Scythe of the Wretched restamp):
+
+```
+--bench          194,086 decisions, 0 stalls — identical base vs tip; determinism ok. 201,381 / 213,556 (base) vs
+                 219,834 / 216,706 (tip) dec/s interleaved (noise)
+pools            --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 751,390 / 463,388 / 1,065,888,
+                 identical base vs tip. ⚠ sealed 1,066,286 -> 1,065,888 already at the base: the hundred-thirty-first /
+                 -second's retarget commits (`ad9dbd0` / `2ccc2b6`) moved it, not this run
+pods             --pod-random 2..8 seats: 31840 x 1,000, 31841 x 500 CONCEDE=20 — 10,500 games, 0 panics,
+                 6 undecided (0.057 %: 4 CR 104.4a draws, 2 legal exponential boards). Turns/game (31840) 18.73 /
+                 28.43 / 38.66 / 48.85 / 58.67 / 69.72 / 78.80
+build            release bot_ladder 16m03s cold, 12m01s warm-deps; suite 31,015 / 0 / 15 strict (378 s run)
+```
+
 ### 2026-12-16 (Commander run, `modern_decks` hundred-thirtieth `01WRuXc678`) — guardrail; CR 400.7 delayed triggers
 
 `release`, 4-core box, tip = `0be218b` (Nefarious Lich's draw events; delayed triggers bound to their object / zone;

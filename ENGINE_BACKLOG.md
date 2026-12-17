@@ -725,10 +725,36 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 
 5. **Gates (ninety-ninth):** full suite **30,811 / 0 / 15** strict at `0c521c340`+Get Lost (precon long pole excluded); clippy `-p crabomination_base -p crabomination_catalog -p crabomination -p crabomination_tests --all-targets` **0**; `--bench` 606.5 dec/game byte-identical, `determinism ok`; pools fixed / sos / sealed decision-identical, cube 747,812 (+80, intended: Get Lost / Sip of Hemlock); release pods 31457-31460: 26,600 games, 0 panics, 0 action caps, undecided 0.10 % (21 draws, 5 legal-growth board caps) (PERF ninety-ninth row). **Next seed 31477** (31461-31466 released; the hundred-first claimed 31467-31476). ⚠ **The audit build is `RUSTFLAGS="-C debug-assertions=yes" cargo build --profile overflow`** — the bare `overflow` profile has overflow checks only. ⚠ Compare rates only within one box. ⚠ A pod bug that a cloned state's sweep fixes but the live one didn't is a *gate* or a *silent action*, not a cache — instrument `perform_action_inner`'s gate first. ⚠ `aura_enchant_filter` is `None` for Auras that attach through a trigger (Animate Dead family) — ask `attach_hosts_for` / `enchants_a_graveyard_card`. ⚠ A new resolution-time ask through `ask_seat_cards_logged` must `clear_answer_log()` after its last ask. ⚠ A new hop-into-hand cast must call `unhop_suspended` after its inner cast. ⚠ A new delayed body naming a permanent: wrap it in `only_while_same_object`. ⚠ `growth_loop.rs`'s state lives in 16-bit halves of `mandatory_loop_watch` — no room for a second depth. ⚠ A new counter write on a battlefield permanent goes through `scaled_counter_count_on` / `place_counters` or asks `counters_locked_on` (the gate is in the suite).
 
-## CLAIMED 2026-12-17 (Commander run, `modern_decks` hundred-thirty-third, `01WRuXc3GX`) — printed target-qualifier census
+## LANDED 2026-12-17 (Commander run, `modern_decks` hundred-thirty-third, `01WRuXc3GX`) — qualifier censuses; CR 400.7 / 613.7e
 
-Claimed: a census of printed target qualifiers ("target nonland / nonbasic / tapped / untapped / attacking / blocking /
-non-<type> ...") against the encoded `SelectionRequirement`, and the bugs it finds; pod seeds 31840-31849.
+Claimed: a printed target-qualifier census and the bugs it finds; pod seeds 31840-31849. Used 31840-31841;
+31842-31849 released.
+
+- ✅ **CR 400.7 — Sacred Boon's end-step counters skip a creature blinked since** (`81f9981`):
+  `defer_prevention_counters` binds the payout to the creature's entry stamp (`TargetIsCapturedObject`, restamped by
+  `rebind_object_stamp`) and merges a later soak only into a payout with the same stamp. The hundred-thirtieth's
+  REVIEWED row in `audit_delayed_object.py` is gone. `cmdr_01e4_a::cr_400_7_sacred_boon_payout_skips_a_blinked_creature`.
+- ✅ **CR 613.7e — the restamp-into-the-attach-funnels lead, closed** (`7bd1cf6`): of the 26 engine `attached_to =
+  Some(..)` writes, two moved an attachment already on the battlefield without `GameEvent::AttachmentMoved` (the
+  restamp's and `BecameAttached`'s key): `ReattachTargetAura` (Enchantment Alteration, Greater Realm of Preservation)
+  and Scythe of the Wretched's re-equip. Both emit it now. The rest put a card onto the battlefield already attached
+  (its entry stamp is the attach stamp). `cr_recent145::cr_613_7e_enchantment_alteration_restamps_the_moved_aura`.
+- 🔎 Censuses over the built definitions (`dump_cards --grep ""` joined to the Scryfall cache), all clean bar one
+  unseated card: printed target qualifiers (29 shapes: nonland / noncreature / nonbasic / tapped / untapped /
+  attacking / blocking / legendary / colour / power / toughness / mana value / equipped / enchanted / token ...);
+  "each / all" scopes (26 shapes; every hit a bespoke effect carrying the qualifier); token specs (2,102 printed
+  "create N/M colour Type creature token with ..." vs the minted `TokenDefinition`'s P/T, colours, keywords); front-face
+  type line / supertypes / P/T / loyalty (hits are back-face cache keys and two-word "Time Lord"). Open: Talruum Piper's
+  "all creatures with flying" lure forces every creature (`AllMustBlock` has no filter; INCOMPLETE_CARDS).
+- 🔎 Release pods (`--pod-random`, 2..8 seats): 31840 x 1,000, 31841 x 500 `CRAB_POD_CONCEDE=20` (10,500 games):
+  0 panics; undecided 4 CR 104.4a draws (every seat at <= 0 together) and 2 legal exponential boards (993
+  Helm-of-the-Host Mondrak copies; 812 Scute Swarms).
+
+### The Commander NEXT's lines 3 and 5 as hundred-thirty-third (`01WRuXc3GX`) found them (moved verbatim, 2026-12-17)
+
+3. **Hundred-thirtieth (`01WRuXc678`): CR 400.7 in delayed triggers; audit sweeps 31810-31815** — a delayed trigger that moves / sacrifices / exiles a named object was unbound in sibling arms beside bound ones: Rally the Ancestors exiled a creature reanimated since; Aethermage's Touch / Random Encounter bounced a dead creature out of the graveyard; Phytotitan, Obzedat (an exiled commander gone home), Tatsu-Masa, Flickerwisp's and Lifeline's families returned a card that had left its zone; Phantasmal Mount sacrificed a blinked creature. All bound (`only_while_*`, `zone_bound_move`), gate `scripts/audit_delayed_object.py`. Also Nefarious Lich's draws fire draw triggers. Sweeps: 37,349 audit games, 0 panics, every undecided a Descent into Avernus table kill (CR 104.4a, 114 seats; a bot that removes it is the only lever). **State: 6,374 seats, no new seats.** Commander rules: every FEATURE_ROADMAP row ✅ bar CR 117.3c (🟡, duels wait for a net retrain: flip `priority_to_actor` then) and CR 400.7 (🟡: a blink keeps the `CardId`; a zone check isn't an object check). 💡 Open: Sacred Boon's merged end-step counters (INCOMPLETE); the hundred-twenty-ninth's leads (ENGINE_BACKLOG). Earlier: ENGINE_BACKLOG sixty-ninth..hundred-thirtieth.
+
+5. **Gates (hundred-thirtieth, `01WRuXc678`, tip `0be218b`):** full suite 31,006 / 0 / 15 strict at `ee2445b` (1,140 s beside clippy; precon long pole excluded) + the later delay fixes' 2,215 related tests; clippy `--workspace --exclude crabomination_client --all-targets` 0 after moving `5bab9fe`'s impl above eval.rs's test module (114 min cold; `-p crabomination --lib --tests` again at the tip, 0); release-fast typecheck clean; `--bench` 194,086 identical, determinism + thread_determinism ok; pools 499,324 / 751,390 / 463,388 / 1,066,286 identical; release pods 31816 x 300, 31817 x 300 CONCEDE=20 at 2..8 seats (4,200 games): 0 panics, 1 legal board cap (PERF). **Next seed: claim past 31829** (31818-31819 released; 31820-31829 the hundred-thirty-first's). Cold builds here: release `bot_ladder` 20 min, overflow audit 16 min, suite 6 min. ⚠ **Two heavy builds at once OOM-kill a rustc** (a debug test build beside clippy) — `--build-jobs 2` survives. ⚠ A test env without `CARGO_INCREMENTAL=0` rebuilds the workspace. Standing ⚠ list: ENGINE_BACKLOG "The Commander NEXT's lines 3 and 5 as hundred-thirtieth found them".
 
 ## CLAIMED 2026-12-17 (Commander run, `modern_decks` hundred-thirty-second, `01WRuXc4Cehq`) — retarget legality census, pod sweeps
 
