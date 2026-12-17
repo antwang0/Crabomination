@@ -729,7 +729,7 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 
 Claimed: the hundred-second's "can't be the target" / hexproof / shroud vs the retarget and copy-repoint legs census
 (beyond Spellskite: multi-target slots, ability retargets), and release + audit `pod_sweep.py` blocks at the tip with
-pod seeds 31830-31839. Used 31830-31833; 31834-31839 released.
+pod seeds 31830-31839. Used 31830-31835; 31836-31839 released.
 
 - ✅ **CR 115.7 / 707.10c — a target an item comes to name by a target change or as a copy's target "becomes the
   target"** (`ad9dbd0`, `game/new_targets.rs::announce_new_targets`). Ward, the Glasskite / Kira counter and
@@ -756,6 +756,9 @@ pod seeds 31830-31839. Used 31830-31833; 31834-31839 released.
   dispatched as a nested call *ahead* of the batch that queued it, which then takes the pending deaths out of order —
   don't park trigger events there from inside a dispatch. `cr_recent150::cr_603_3d_etb_and_dies_triggers_*`,
   failing on the old code.
+- ✅ **Grip of Chaos skipped the same dispatchers** — `push_trigger_announced` asks
+  `randomize_single_target_on_stack` as the main path does (a headless seat's dies trigger kept its pick; Chira never
+  heard it). `cmdr_nov26::chira_grows_when_grip_rerolls_a_dies_trigger`, failing on the old code.
 - ✅ **CR 115.7 — Chef's Kiss reselected among illegal targets** (`2ccc2b6`): the random walk read only the spell's
   filter; now `enumerate_legal_targets_with_source` under the new controller. `mh2i::chefs_kiss_never_reselects_*`.
 - Read clean: Redirect's / Willbender's / Spellskite's legality (`retarget_slot_matching`'s `ok`); Reroute's
@@ -767,7 +770,16 @@ pod seeds 31830-31839. Used 31830-31833; 31834-31839 released.
   `CRAB_DUMP_TRACES`, 2 of 960 games differ). `fixed` / `cube` / `sos` and `--bench` identical.
 - 🔎 Release `--pod-random` 2..8 seats: 31830 x 300, 31831 x 2,000, 31832 x 1,000 FUZZ=100, 31833 x 1,000 CONCEDE=20
   (30,100 games): 0 panics, 14 undecided (0.047 %: 10 draws, 4 board caps — 31831 3 seats game 842 is Adrix and Nev
-  doubling Equipment tokens under 73 Hammers of Nazahn, legal growth, 122 s).
+  doubling Equipment tokens under 73 Hammers of Nazahn, legal growth, 122 s). At the tip `2a989fa`: 31834 x 1,000,
+  31835 x 1,000 FUZZ=100 CONCEDE=20 (14,000 games): 0 panics, 4 undecided — 2 draws, 1 board cap, and 31834 6 seats
+  game 26, a no-progress action cap: two Abyssal Persecutors, every seat at <= 0 life and none can lose (the session
+  base plays it identically). 💡 A bot lever: destroy / sacrifice your own Persecutor when the table is lethal.
+
+### The Commander NEXT's lines 3 and 5 as hundred-thirty-second (`01WRuXc4Cehq`) found them (moved verbatim, 2026-12-17)
+
+3. **Hundred-thirtieth (`01WRuXc678`): CR 400.7 in delayed triggers; audit sweeps 31810-31815** — a delayed trigger that moves / sacrifices / exiles a named object was unbound in sibling arms beside bound ones: Rally the Ancestors exiled a creature reanimated since; Aethermage's Touch / Random Encounter bounced a dead creature out of the graveyard; Phytotitan, Obzedat (an exiled commander gone home), Tatsu-Masa, Flickerwisp's and Lifeline's families returned a card that had left its zone; Phantasmal Mount sacrificed a blinked creature. All bound (`only_while_*`, `zone_bound_move`), gate `scripts/audit_delayed_object.py`. Also Nefarious Lich's draws fire draw triggers. Sweeps: 37,349 audit games, 0 panics, every undecided a Descent into Avernus table kill (CR 104.4a, 114 seats; a bot that removes it is the only lever). **State: 6,374 seats, no new seats.** Commander rules: every FEATURE_ROADMAP row ✅ bar CR 117.3c (🟡, duels wait for a net retrain: flip `priority_to_actor` then) and CR 400.7 (🟡: a blink keeps the `CardId`; a zone check isn't an object check). 💡 Open: Sacred Boon's merged end-step counters (INCOMPLETE); the hundred-twenty-ninth's leads (ENGINE_BACKLOG). Earlier: ENGINE_BACKLOG sixty-ninth..hundred-thirtieth.
+
+5. **Gates (hundred-thirtieth, `01WRuXc678`, tip `0be218b`):** full suite 31,006 / 0 / 15 strict at `ee2445b` (1,140 s beside clippy; precon long pole excluded) + the later delay fixes' 2,215 related tests; clippy `--workspace --exclude crabomination_client --all-targets` 0 after moving `5bab9fe`'s impl above eval.rs's test module (114 min cold; `-p crabomination --lib --tests` again at the tip, 0); release-fast typecheck clean; `--bench` 194,086 identical, determinism + thread_determinism ok; pools 499,324 / 751,390 / 463,388 / 1,066,286 identical; release pods 31816 x 300, 31817 x 300 CONCEDE=20 at 2..8 seats (4,200 games): 0 panics, 1 legal board cap (PERF). **Next seed: claim past 31829** (31818-31819 released; 31820-31829 the hundred-thirty-first's). Cold builds here: release `bot_ladder` 20 min, overflow audit 16 min, suite 6 min. ⚠ **Two heavy builds at once OOM-kill a rustc** (a debug test build beside clippy) — `--build-jobs 2` survives. ⚠ A test env without `CARGO_INCREMENTAL=0` rebuilds the workspace. Standing ⚠ list: ENGINE_BACKLOG "The Commander NEXT's lines 3 and 5 as hundred-thirtieth found them".
 
 ## LANDED 2026-12-16 (Commander run, `modern_decks` hundred-thirty-first, `01WRuXc5Nd`) — "choose new targets" may keep
 

@@ -3212,6 +3212,30 @@ pods             release A --pod-random x 2..8: 31457 x 300, 31458 x 2,000, 3145
                  legal-growth board caps). Turns/game (31458) 18.88 / 29.18 / 39.13 / 49.23 / 59.75 / 69.66 / 80.47
 ```
 
+### 2026-12-17 (Commander run, `modern_decks` hundred-thirty-second `01WRuXc4Cehq`) — guardrail; a changed / copied / dispatched target becomes the target
+
+`release`, 4-core box. A = session base `0be218b`; B = + `ad9dbd0` (target changes and copies announce: ward,
+`BecameTarget`); C = + the reflexive push; D = + the seventeen trigger dispatchers (`push_trigger_announced`); E = +
+Grip of Chaos's reroll there (`2a989fa`):
+
+```
+--bench          194,086 decisions, 606.5 dec/game, 0 stalls — identical A..E; determinism ok
+throughput       bench_ab.py A vs E, 16 pairs: median -1.00 % games/s (mean -0.99 %, sd 2.61) — at the
+                 instrument's floor; the new per-push work is one requires_target walk and Grip's board walk on a
+                 targeted trigger pushed past the main path
+pools            --decks fixed|cube|sos|sealed --games 200 --seed 30710: A 499,324 / 751,390 / 463,388 / 1,066,286;
+                 B..E 499,324 / 751,390 / 463,388 / 1,065,888 — sealed moved at B (intended: Mica, Reader of
+                 Ruins' copy of Homesickness keeps an opposing Emeritus of Ideation as target and its ward {2} now
+                 triggers; CRAB_DUMP_TRACES, 2 of 960 games differ); C, D, E move nothing
+pods             --pod-random 2..8 seats: B 31830 x 300, 31831 x 2,000, 31832 x 1,000 FUZZ=100, 31833 x 1,000
+                 CONCEDE=20 (30,100 games); E 31834 x 1,000, 31835 x 1,000 FUZZ=100 CONCEDE=20 (14,000) — 44,100
+                 games, 0 panics, 18 undecided (0.041 %): 12 draws, 5 board caps (31831 3 seats game 842: Adrix and
+                 Nev doubling Equipment under 73 Hammers of Nazahn, 122 s), 1 no-progress action cap (31834 6 seats
+                 game 26: two Abyssal Persecutors, every seat at <= 0 life unable to lose — A plays it identically).
+                 Turns/game (31831) 18.98 / 28.68 / 38.72 / 49.11 / 59.31 / 70.27 / 80.24
+build            release bot_ladder 12m35s-15m10s warm; suite 31,016 / 0 / 15 strict (~400 s run)
+```
+
 ### 2026-12-16 (Commander run, `modern_decks` hundred-thirtieth `01WRuXc678`) — guardrail; CR 400.7 delayed triggers
 
 `release`, 4-core box, tip = `0be218b` (Nefarious Lich's draw events; delayed triggers bound to their object / zone;
