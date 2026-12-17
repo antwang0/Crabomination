@@ -19242,7 +19242,8 @@ impl GameState {
                     }
                 }
                 crate::game::pay_census::record_kind(line!(), cost, kind, Some(&e));
-                if let Some(receipt) = self.pay_with_restricted_sources(payer, cost, kind, &snapshot, &auto_events) {
+                let mut auto_events = auto_events;
+                if let Some(receipt) = self.pay_with_restricted_sources(payer, cost, kind, &snapshot, &mut auto_events) {
                     return Ok(receipt);
                 }
                 self.restore_payment_keeping_departed(payer, snapshot, &auto_events);
@@ -19277,11 +19278,13 @@ impl GameState {
                 {
                     carried.push(e.clone());
                 }
-                // Undone by the restore (the source is still here).
+                // Undone by the restore (the source is still here), its
+                // mana activation too: a `ManaWithoutTap` listener heard it.
                 GameEvent::ManaAdded { .. }
                 | GameEvent::ColorlessManaAdded { .. }
                 | GameEvent::PermanentTapped { .. }
                 | GameEvent::TappedForMana { .. } => {}
+                GameEvent::AbilityActivated { source, mana: true, .. } if !gone(*source) => {}
                 _ => carried.push(e.clone()),
             }
         }
@@ -19324,18 +19327,18 @@ impl GameState {
     ///
     /// `failed` is the short attempt's auto-tap events: a source it
     /// sacrificed (a Treasure) can't be restored, so its mana and events stand
-    /// (CR 605.3b) rather than vanishing (pod seed 819163).
+    /// (CR 605.3b) rather than vanishing (pod seed 819163). Each short retry
+    /// appends its own, so a source a retry sacrificed stands too.
     fn pay_with_restricted_sources(
         &mut self,
         payer: usize,
         cost: &crate::mana::ManaCost,
         kind: &crate::mana::SpellKind,
         snapshot: &PaymentSnapshot,
-        failed: &[GameEvent],
+        failed: &mut Vec<GameEvent>,
     ) -> Option<PaymentReceipt> {
         use crate::mana::{ColorSet, SpendRestriction as SR};
-        let (carried, regained) = self.departed_source_carry(failed);
-        let regain = |g: &mut Self| g.regain_departed_mana(payer, &regained);
+        let (mut carried, mut regained) = self.departed_source_carry(failed);
         // The failed attempt may have tapped a restricted source for its
         // ordinary mana (Castle Garenbrig's {G}): read the board it started from.
         self.restore_payment_state(payer, snapshot.clone());
@@ -19408,7 +19411,7 @@ impl GameState {
         sources.sort_by_key(|s| s.3);
         for k in 1..=sources.len() {
             self.restore_payment_state(payer, snapshot.clone());
-            regain(self);
+            self.regain_departed_mana(payer, &regained);
             let mut events = carried.clone();
             for &(id, idx, colors, _) in &sources[..k] {
                 let pool = &self.players[payer].mana_pool;
@@ -19444,6 +19447,12 @@ impl GameState {
             let pool_before = self.players[payer].mana_pool.clone();
             if let Ok(side_effects) = self.players[payer].mana_pool.pay_for_spell(cost, kind) {
                 return Some(PaymentReceipt { auto_events: events, side_effects, pool_before });
+            }
+            // CR 605.3b — what this try's sources did that no restore undoes
+            // (a Spawn it sacrificed) stands for the next try and the caller.
+            if events.len() > carried.len() {
+                failed.extend(events.drain(carried.len()..));
+                (carried, regained) = self.departed_source_carry(failed);
             }
         }
         None

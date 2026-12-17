@@ -32,8 +32,27 @@ fn unhurt(state: &GameState, id: crate::card::CardId) -> bool {
             })
 }
 
-/// The legal targets minus opposing permanents a pending damage trigger
-/// can't hurt — `None` when nothing is dropped or nothing would be left.
+/// No noncombat damage from `seat` reaches opposing `player` this turn: a
+/// blanket shield or protection (`no_damage_reaches`), or a whole-turn
+/// prevention shield on them (Comeuppance, which also throws it back).
+fn player_unhurt(state: &GameState, player: usize, seat: usize) -> bool {
+    use crate::game::types::PreventionTarget as PT;
+    state.no_damage_reaches(player, seat)
+        || !state.prevention_off()
+            && state.turn.prevention_shields.iter().any(|s| {
+                matches!(s.target, PT::Player(p) | PT::PlayerAndPermanents(p) if p == player)
+                    && s.remaining.is_none()
+                    && !s.one_event
+                    && !s.combat_only
+                    && s.source.is_none()
+                    && s.source_color.is_none()
+                    && s.not_from_controller != Some(seat)
+            })
+}
+
+/// The legal targets minus opposing permanents and players a pending damage
+/// trigger can't hurt — `None` when nothing is dropped or no hostile target
+/// would be left.
 pub(super) fn trim_unhurt(state: &GameState, seat: usize, legal: &[Target]) -> Option<Vec<Target>> {
     let pd = state.pending_decision.as_ref()?;
     let ResumeContext::TriggerTargetPick { pending, .. } = &pd.resume else { return None };
@@ -44,7 +63,9 @@ pub(super) fn trim_unhurt(state: &GameState, seat: usize, legal: &[Target]) -> O
         Target::Permanent(id) => {
             state.battlefield_find(*id).is_some_and(|c| c.controller != seat) && unhurt(state, *id)
         }
-        _ => false,
+        // CR 104.4b — Brash Taunter aimed at a Comeuppance-shielded opponent
+        // re-fired forever with three other opponents to pick (31892, 5 seats).
+        Target::Player(p) => *p != seat && !state.same_team(*p, seat) && player_unhurt(state, *p, seat),
     };
     let kept: Vec<Target> = legal.iter().filter(|t| !drop(t)).cloned().collect();
     // Never trimmed down to our own face or board: an unhurt opposing
@@ -229,5 +250,47 @@ mod tests {
             let answer = crate::server::bot::decide_pending_policy(&g, 0, &w, &pd.decision, eval_modes);
             assert!(!matches!(answer, DecisionAnswer::Target(Target::Permanent(id)) if id == reckoner), "{answer:?}");
         }
+    }
+
+    /// CR 104.4b — Brash Taunter's "that much damage to target opponent"
+    /// skips an opponent behind Comeuppance: the damage is prevented and
+    /// thrown back at the indestructible Taunter, which triggers again. The
+    /// bot re-picked the shielded seat forever with two others open (release
+    /// pod 31892, 5 seats, game 627: drawn at turn 25 with every seat alive).
+    #[test]
+    fn a_damage_trigger_skips_an_opponent_whose_damage_is_prevented() {
+        use crate::mana::Color;
+        let mut g = crate::game::multi_player_game(3);
+        g.active_player_idx = 1;
+        g.step = TurnStep::PreCombatMain;
+        let taunter = g.add_card_to_battlefield(0, crate::catalog::brash_taunter());
+        g.players[0].wants_ui = true;
+        g.players[1].life = 5;
+        g.priority.player_with_priority = 1;
+        let shield = g.add_card_to_hand(1, crate::catalog::comeuppance());
+        g.players[1].mana_pool.add(Color::White, 1);
+        g.players[1].mana_pool.add_colorless(3);
+        let cast = |g: &mut crate::game::GameState, card_id, target| {
+            g.perform_action(GameAction::CastSpell { card_id, target, additional_targets: vec![], mode: None, x_value: None })
+        };
+        cast(&mut g, shield, None).expect("Comeuppance");
+        while !g.stack.is_empty() {
+            g.perform_action(GameAction::PassPriority).expect("pass");
+        }
+        let bolt = g.add_card_to_hand(1, crate::catalog::lightning_bolt());
+        g.players[1].mana_pool.add(Color::Red, 1);
+        cast(&mut g, bolt, Some(Target::Permanent(taunter))).expect("bolt");
+        for _ in 0..6 {
+            if g.pending_decision.is_some() {
+                break;
+            }
+            let _ = g.perform_action(GameAction::PassPriority);
+        }
+        let pd = g.pending_decision.clone().expect("the Taunter asks for a target");
+        let crate::decision::Decision::ChooseTarget { legal, .. } = &pd.decision else { panic!("{:?}", pd.decision) };
+        assert_eq!(super::trim_unhurt(&g, 0, legal), Some(vec![Target::Player(2)]), "{legal:?}");
+        let w = crate::server::bot::EvalWeights::default();
+        let answer = crate::server::bot::decide_pending_policy(&g, 0, &w, &pd.decision, false);
+        assert_eq!(answer, DecisionAnswer::Target(Target::Player(2)), "not the Comeuppance seat");
     }
 }

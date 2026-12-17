@@ -196,3 +196,39 @@ pub(crate) fn mana_ability_output(eff: &Effect) -> (u32, crate::mana::ColorSet, 
     };
     (amount, colors, colorless)
 }
+
+#[cfg(test)]
+mod tests {
+    use crate::catalog;
+    use crate::game::*;
+    use crate::mana::{cost, g, SpellKind};
+
+    /// CR 605.3b — a source sacrificed by one of the restricted-source
+    /// retries (`pay_with_restricted_sources`) keeps its mana and its death
+    /// when the payment still comes up short. Castle Garenbrig's six-{G}
+    /// ability, tried only on the retry, sacrifices two Eldrazi Spawns for its
+    /// {2}; the seven-{G} cost still fails. Only the first attempt's
+    /// sacrifices were carried, so the Spawns' {C}{C} and deaths vanished.
+    #[test]
+    fn cr_605_3b_a_restricted_retrys_sacrificed_source_stands() {
+        let mut game = two_player_game();
+        game.add_card_to_battlefield(0, catalog::castle_garenbrig());
+        for _ in 0..2 {
+            game.add_card_to_battlefield(0, catalog::forest());
+        }
+        let spawn = crabomination_base::tokens::eldrazi_spawn_token();
+        let spawns = [game.add_token_to_battlefield(0, &spawn), game.add_token_to_battlefield(0, &spawn)];
+        let kind = SpellKind { creature: true, ..Default::default() };
+        let res = game.try_pay_with_auto_tap_kind(0, &cost(&[g(), g(), g(), g(), g(), g(), g()]), false, &kind);
+        assert!(res.is_err(), "six {{G}} can't pay seven");
+        assert!(spawns.iter().all(|&s| game.battlefield_find(s).is_none()), "the retry sacrificed both Spawns");
+        assert_eq!(game.players[0].mana_pool.total(), 2, "their {{C}}{{C}} floats");
+        let died = game
+            .scratch
+            .pending_cost_events
+            .iter()
+            .filter(|e| matches!(e, crate::game::types::GameEvent::CreatureDied { .. }))
+            .count();
+        assert_eq!(died, 2, "both deaths are queued");
+    }
+}
