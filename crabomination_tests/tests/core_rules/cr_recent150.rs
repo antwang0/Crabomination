@@ -813,3 +813,33 @@ fn cr_605_3b_a_short_payment_keeps_its_sacrificed_sources_mana_and_deaths() {
     assert_eq!(g.players[0].mana_pool.total(), 2, "the Spawns' {{C}}{{C}} floats");
     assert_eq!(g.stack.len(), 2, "both Spawn deaths trigger Blood Artist");
 }
+
+/// CR 104.3d — a bot whose own Abyssal Persecutor is all that keeps an
+/// opponent at 0 life in the game kills it: the removal-polarity screen
+/// aimed the Murder at the opponent's Serra Angel, so the opponent never lost.
+#[test]
+fn cr_104_3d_the_bot_murders_its_own_persecutor_to_win() {
+    use crabomination::server::bot::{Bot, HeuristicBot};
+    let mut g = two_player_game();
+    main_phase(&mut g, 0);
+    for _ in 0..3 {
+        g.add_card_to_battlefield(0, catalog::swamp());
+    }
+    let demon = g.add_card_to_battlefield(0, catalog::abyssal_persecutor());
+    let murder = g.add_card_to_hand(0, catalog::murder());
+    g.add_card_to_battlefield(1, catalog::serra_angel());
+    g.players[1].life = 0;
+    assert!(g.player_cant_lose_game(1));
+    let action = HeuristicBot::new().next_action(&g, 0);
+    assert_eq!(
+        action,
+        Some(GameAction::CastSpell {
+            card_id: murder,
+            target: Some(Target::Permanent(demon)),
+            additional_targets: vec![],
+            mode: None,
+            x_value: None,
+        }),
+        "the bot removes its own Persecutor"
+    );
+}

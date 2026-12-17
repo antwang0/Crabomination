@@ -4646,6 +4646,9 @@ impl HeuristicBot {
         {
             return Some(BotStep::plain(a));
         }
+        if let Some(a) = pick_break_own_win_lock(state, seat, &self.weights) {
+            return Some(BotStep::plain(a));
+        }
 
         match state.step {
             TurnStep::DeclareBlockers if state.may_declare_blocks(seat) => {
@@ -6321,6 +6324,54 @@ fn removal_answers(state: &GameState, leaf: &Effect, target: CardId) -> bool {
         }
         _ => false,
     }
+}
+
+/// CR 104.3d — an opponent at 0 or less life is still in the game only
+/// because of `seat`'s own "your opponents can't lose" permanent (Abyssal
+/// Persecutor): kill it with a removal spell in hand. The ordinary removal
+/// walk aims at the best opposing creature, so the opponent never lost. Not
+/// while `seat` is at 0 or less itself (another seat's lock may be what keeps
+/// it in the game: the all-seats-dead stall of pod seed 31834 stays legal).
+fn pick_break_own_win_lock(state: &GameState, seat: usize, w: &EvalWeights) -> Option<GameAction> {
+    use crate::effect::StaticEffect;
+    let losing_opponent = state
+        .players
+        .iter()
+        .enumerate()
+        .any(|(i, p)| i != seat && p.is_alive() && p.life <= 0 && !state.same_team(i, seat));
+    if !losing_opponent || state.players[seat].life <= 0 {
+        return None;
+    }
+    let locks: smallvec::SmallVec<[CardId; 2]> = state
+        .battlefield
+        .iter()
+        .filter(|c| c.controller == seat)
+        .filter(|c| state.live_statics(c).iter().any(|sa| matches!(sa.effect, StaticEffect::ControllerCantWinGame)))
+        .map(|c| c.id)
+        .collect();
+    if locks.is_empty() {
+        return None;
+    }
+    let sweep = SweepMana::new(state, seat);
+    for c in state.players[seat].hand.iter().filter(|c| can_afford_in_state_with(state, seat, c, w, &sweep)) {
+        let Some(leaf) = removal_leaf(&c.definition.effect) else { continue };
+        for &lock in &locks {
+            if !removal_answers(state, leaf, lock) {
+                continue;
+            }
+            let action = GameAction::CastSpell {
+                card_id: c.id,
+                target: Some(Target::Permanent(lock)),
+                additional_targets: vec![],
+                mode: None,
+                x_value: None,
+            };
+            if ward_gate_ok(state, seat, &action) && state.would_accept(action.clone()) {
+                return Some(action);
+            }
+        }
+    }
+    None
 }
 
 fn pick_defensive_removal(state: &GameState, seat: usize, w: &EvalWeights) -> Option<GameAction> {
