@@ -23418,6 +23418,15 @@ is a `--bench` reading and none of it belongs in the Baseline.
   indirect 1,569,919 -> 1,625,606 (+3.5 %): the simulated deltas are well under 1 % of cycles, so the simulator doesn't
   see it either. No `perf` on this box; needs real counters.
 
+### 2026-12-17 (`modern_decks` hundred-thirty-eighth) — 1,690 Council of Reeds copies, ~1-2 s a bot combat decision, 121 s (Commander only)
+
+`bot_ladder --commander --seats 8 --pod-decks 1268,5417,5128,1853,3213,2617,6109,1269 --first 91 --games 1 --seed
+31910` (`release`, `6708f96`): **120.9 s**, 20,053 actions, decided at turn 106. Council of Reeds copies itself each
+combat (printed: a doubling), 1,690 triggers on the stack at turn 72 (three 2.6 s gaps there). Then two seats are left
+for ~30 turns: every `DeclareAttackers` costs ~0.93 s and every `CombatDamage` assignment ~1.83 s (34 gaps > 0.5 s,
+timed per trace line). Not profiled; first read: the attack / block / damage pickers' cost per creature on a
+1,700-creature board.
+
 ### 2026-12-16 (`modern_decks` hundred-twenty-eighth) — a "damage to each" spell re-gathers once per recipient, 64 s (Commander only)
 
 `bot_ladder --commander --seats 4 --pod-decks 1389,1789,2472,1804 --first 699 --games 1 --seed 31798 --threads 1`:

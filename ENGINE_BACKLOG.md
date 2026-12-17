@@ -725,9 +725,27 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 
 5. **Gates (ninety-ninth):** full suite **30,811 / 0 / 15** strict at `0c521c340`+Get Lost (precon long pole excluded); clippy `-p crabomination_base -p crabomination_catalog -p crabomination -p crabomination_tests --all-targets` **0**; `--bench` 606.5 dec/game byte-identical, `determinism ok`; pools fixed / sos / sealed decision-identical, cube 747,812 (+80, intended: Get Lost / Sip of Hemlock); release pods 31457-31460: 26,600 games, 0 panics, 0 action caps, undecided 0.10 % (21 draws, 5 legal-growth board caps) (PERF ninety-ninth row). **Next seed 31477** (31461-31466 released; the hundred-first claimed 31467-31476). ⚠ **The audit build is `RUSTFLAGS="-C debug-assertions=yes" cargo build --profile overflow`** — the bare `overflow` profile has overflow checks only. ⚠ Compare rates only within one box. ⚠ A pod bug that a cloned state's sweep fixes but the live one didn't is a *gate* or a *silent action*, not a cache — instrument `perform_action_inner`'s gate first. ⚠ `aura_enchant_filter` is `None` for Auras that attach through a trigger (Animate Dead family) — ask `attach_hosts_for` / `enchants_a_graveyard_card`. ⚠ A new resolution-time ask through `ask_seat_cards_logged` must `clear_answer_log()` after its last ask. ⚠ A new hop-into-hand cast must call `unhop_suspended` after its inner cast. ⚠ A new delayed body naming a permanent: wrap it in `only_while_same_object`. ⚠ `growth_loop.rs`'s state lives in 16-bit halves of `mandatory_loop_watch` — no room for a second depth. ⚠ A new counter write on a battlefield permanent goes through `scaled_counter_count_on` / `place_counters` or asks `counters_locked_on` (the gate is in the suite).
 
-## CLAIMED 2026-12-17 (Commander run, `modern_decks` hundred-thirty-eighth, `01WRuXc6xz`)
+## LANDED 2026-12-17 (Commander run, `modern_decks` hundred-thirty-eighth, `01WRuXc6xz`) — sweeps 31910-31919, dry
 
-Claimed: pod seeds 31910-31919 — release and audit sweeps at 2..8 seats and the bugs they find.
+Claimed: pod seeds 31910-31919 (all used). No code changes: every undecided game read as legal. Binaries at `6708f96`
+(engine = `b6a6419` + the clippy alias).
+
+- 🔎 Release `--pod-random` (37,050 games, 0 panics): 31910 x 1,000 at 2..8 seats; 31911 x 1,000 FUZZ=100 CONCEDE=20;
+  31917 x 3,000 CONCEDE=20 (21,000 games); 31914 at 10 / 13 / 16 seats x 150 CONCEDE=20 and `--a dflt` at 3 / 4 / 7 / 8
+  x 300; 31915 at 12 / 16 x 200. 16 undecided (0.04 %): **8 Descent into Avernus table kills** (CR 104.4a; the
+  controller dies too, no answer in hand — the dominant undecided class, one with Torbran), board caps from printed
+  doublers (Hollowhenge Overlord, Mycoloth, Scute Swarm, Big Mother Mouser's 2,048 Robots off an Austere Command, a
+  Managorger Hydra / The Ooze board and a Sengir / Death's Presence board — the last two named by the classifier only),
+  and one play cap: Doppelgang at X = 12 copying Junk Winder ("whenever a token you control enters" is per token —
+  printed) under April O'Neil, ~4,600 targeted triggers in one main phase (31910 5 seats game 716).
+- 🔎 Audit (`overflow` + debug-assertions, `CRAB_ANSWER_LOG=strict`): `pod_sweep.py` 31912 3+5+7 x 2 FUZZ=100
+  CONCEDE=20 (8,622 games) and 31913 6 x 1 `--a dflt` (1,063 games): 0 assertions, 0 undecided. Duel ladder `--decks
+  all` `CRAB_LADDER_FUZZ=100` 31918 (5,100) + 31919 (51,000): 0 panics, 4 draws — all cube UR mirrors where a seat at
+  1-2 life cast Volcanic Fallout into an opponent at 1-2 (found with `CRAB_LADDER_ONLY=5 CRAB_DUMP_TRACES=<dir>`).
+- 🔎 Determinism: 31916 8 seats x 3 — two processes byte-identical bar the timing line; sorted action lines identical
+  at 1 and 3 threads.
+- 🔎 Slow: 31910 8 seats game 91, 121 s — 1,690 Council of Reeds copies (printed doubling); PERF candidate
+  "hundred-thirty-eighth".
 
 ## LANDED 2026-12-17 (Commander run, `modern_decks` hundred-thirty-sixth, second half, `01WRuXc5cv`) — production-pilot audit sweep, dry
 
