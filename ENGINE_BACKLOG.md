@@ -735,10 +735,47 @@ rollback and bot levers) and the bugs it finds; pod seeds 31880-31889. Used 3188
   copies under Parallel Lives, Rhys the Redeemed and 69 Bard, King of Dale copies — 931 Cats by turn 32) and a CR
   104.4a table kill (8 seats, seed 3191424: Blood Money / Pitiless Plunderer). Nothing to fix.
 
-## CLAIMED 2026-12-17 (Commander run, `modern_decks` hundred-thirty-sixth, `01WRuXc5cv`)
+## LANDED 2026-12-17 (Commander run, `modern_decks` hundred-thirty-sixth, `01WRuXc5cv`) — CR 704.3 loss cover; sweeps 31870-31879
 
-Claimed: pod seeds 31870-31879 (release `--pod-random` sweeps + replays of whatever they find); the
-hundred-eleventh's open "a player cast of a targeted spell with `target: None` is accepted" (CR 601.2c).
+Claimed: pod seeds 31870-31879 (all used); the hundred-eleventh's "a player cast with `target: None` is accepted"
+(CR 601.2c) — **released unworked: already closed** (`game/required_target.rs::announced_required_target`).
+
+- ✅ **CR 704.3 / 104.3d / 104.2a — a "can't lose" source dying in the same SBA check still covers its seat**
+  (`4683020`): `check_state_based_actions_pass` destroys lethally damaged permanents before it reaches the
+  player-loss conditions, so Herald of Eternal Dawn / Platinum Angel / an opponent's Abyssal Persecutor dying in
+  that pass no longer protected anyone — both seats lost together (a CR 104.4a draw) where the covered seat wins
+  as its last opponent leaves (CR 104.2a, "immediately"). Release 31876 7 seats game 732 (`--pod-decks
+  2786,1890,2405,1410,5536,195,1796 --first 732`): a blocked Herald and its last opponent; now the Reya seat wins.
+  `game/sba_loss_cover.rs::loss_cover_at_pass_start` reads each at-risk seat's cover and zero-life waiver before
+  anything moves, gated on `a_seat_stands_on_a_loss` (no seat on a loss: no extra walk).
+  `cr_recent150::cr_704_3_a_cant_lose_source_dying_in_the_same_check_still_protects` (Herald, Platinum Angel,
+  Persecutor; fails on the old code: `Some(None)`). Read for the same shape, no outcome change: indestructible /
+  toughness from a lord dying in the pass (the dependant dies one pass later either way); Lich's Mirror / Golden
+  Throne dying beside the loss (no seated path).
+- 🔎 Read, dropped: the hundred-thirty-fifth's "a source sacrificed inside one of `pay_with_restricted_sources`'
+  own retries". Each retry's auto-tap taps a subset of what the short first attempt already spent (and carried);
+  a retry-only sacrifice needs a *restricted* source with a sacrifice cost, and none is shipped (Jegantha + Spawn
+  under `MayPay {G}{G}{1}`: the first attempt sacrifices the Spawn and carries its {C}).
+- 🔎 Read: the 31874 8-seat board cap (Nuka-Cola Vending Machine + Tippy-Toe + Gourmand's Talent + Ninja Pizza) is
+  a real unbounded combo — every sacrificed Food makes a Treasure and a Food, and every Food taps for mana. The
+  per-permanent `RepeatGuard` doesn't see fresh tokens; a per-name cap wouldn't bound it either (+3 tokens per
+  activation, 64 per name per turn). Legal growth.
+- 🔎 Gates: full suite 31,026 / 0 / 15 strict (443 s; precon long pole excluded); `--bench` 194,086 identical,
+  determinism ok; pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical (at the
+  fix). Sweeps, 2..8 seats: release 31870 x 400 + 31874 x 300 + 31876 x 1,000 (pre-fix binaries) and 31878 x 1,000
+  (fixed) = 18,900 games; fuzzed (FUZZ=100 CONCEDE=20) 31871 x 300 + 31877 x 500 + 31879 x 500 = 9,100 games;
+  0 panics, 12 undecided — 7 CR 104.4a draws (Descent into Avernus x5, one of them at 31879 with the
+  hundred-thirty-fifth's lever in and no answer in hand; a Divine Intervention; the Herald draw fixed above), 5
+  legal growth boards (Scute Swarm x3, one beside 477 Foods; the Food combo; a Halana Insect swarm). Turns/game at 31878: 19.21 /
+  28.98 / 38.97 / 48.90 / 59.26 / 69.12 / 80.42. Audit (`overflow` + debug-assertions) `pod_sweep.py` 31872 4+6
+  x 1 (2,657 games) and 31873 3+5+7+8 x 2 FUZZ=100 CONCEDE=20 (10,216 games): 0 assertions, 1 Descent draw. Audit
+  duel ladder `--decks all` 31875 `CRAB_LADDER_FUZZ=100` (51,000 games): 0 panics, 0 undecided.
+
+### The Commander NEXT's lines 3 and 5 as hundred-thirty-sixth (`01WRuXc5cv`) found them (moved verbatim, 2026-12-17)
+
+3. **Hundred-thirty-fifth (`01WRuXc5Cr`): the auto-tap rollback, two bot levers** — CR 605.3b: a failed auto-tap payment keeps what a sacrificed source did (its mana floats, its events queue): a *bot* seat auto-paying Mana Leak off two Spawns lost both (`restore_payment_keeping_departed`; whole-action `Err`s are undone by `perform_action`'s checkpoint, so only mid-resolution payments leaked). Bot: `pick_break_own_win_lock` (kill your own Abyssal Persecutor when it alone keeps a dead opponent in, CR 104.3d) and `pick_break_table_burn` (answer a Descent into Avernus whose next upkeep kills you, your own included — the polarity screens refused it, CR 104.4a). ⚠ The 31860 Descent draws replay identically (no answer in hand): the lever is not yet seen deciding a game. **State: 6,374 seats, no new seats.** Commander rules: every FEATURE_ROADMAP row ✅ bar CR 117.3c (🟡, duels wait for a net retrain: flip `priority_to_actor` then) and CR 400.7 (🟡: a blink keeps the `CardId`). 💡 Open: the two-Persecutor all-seats-dead stall (legal; 31834); a source sacrificed inside `pay_with_restricted_sources`' own retries; the Siege cycle's `enter_modes` (by design). Earlier: ENGINE_BACKLOG sixty-ninth..hundred-thirty-fifth.
+
+5. **Gates (hundred-thirty-fifth, `01WRuXc5Cr`):** full suite 31,025 / 0 / 15 strict (419 s run; precon long pole excluded); clippy `--workspace --exclude crabomination_client --all-targets` 0 (79 min cold); `--bench` 194,086 identical, determinism ok; pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical; `bench_ab.py` base vs tip -0.82 % (noise; the first cut priced -2.0 %, sd 1.5: a rollout-path screen walks the hand before the board); release-fast typecheck clean; release pods 31860 + 31861 x 1,000 at 2..8 seats (14,000 games): 0 panics, 16 undecided (12 CR 104.4a draws, 4 legal exponential boards). **Next seed: claim past 31869** (31862-31869 released). Cold builds here: release `bot_ladder` 12-13 min (engine only), suite build ~6 min. ⚠ A background clippy holds the cargo lock: a test build queued behind it for 30+ min. Standing ⚠ list: ENGINE_BACKLOG "The Commander NEXT's lines 3 and 5 as hundred-thirty-fifth found them" and earlier. Hundred-thirty-fourth's closing (`01WRuXc3oR`): audit `pod_sweep.py` 31853 3+5+7 FUZZ=100 CONCEDE=20 (4,311 games) 0 assertions, 2 legal draws (one a real Ganax + Draconic Visitor CR 104.4b loop); release 31852 x 300 0 panics; workspace clippy 0 at `3ad1cb7`.
 
 ## LANDED 2026-12-17 (Commander run, `modern_decks` hundred-thirty-fifth, `01WRuXc5Cr`) — the auto-tap rollback, two bot levers
 
