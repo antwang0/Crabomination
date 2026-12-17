@@ -430,6 +430,32 @@ fn cr_601_2h_ninjutsu_mana_cant_sacrifice_the_returned_attacker() {
     }
 }
 
+/// CR 601.2g-h — an ability's mana is made before its costs are paid, so no
+/// mana ability may sacrifice what its sacrifice cost needs. Krark-Clan
+/// Ironworks paid Mind Stone's "{1}, {T}, Sacrifice Mind Stone: Draw a card"
+/// by sacrificing Mind Stone itself: the draw went through with the
+/// Ironworks still on the board and a free {C} floating. It sacrifices itself.
+#[test]
+fn cr_601_2h_an_ability_cant_pay_its_mana_by_sacrificing_its_own_source() {
+    let mut g = two_player_game();
+    main_phase(&mut g, 0);
+    let stone = g.add_card_to_battlefield(0, catalog::mind_stone());
+    let kci = g.add_card_to_battlefield(0, catalog::krark_clan_ironworks());
+    g.perform_action(GameAction::ActivateAbility {
+        card_id: stone,
+        ability_index: 1,
+        target: None,
+        additional_targets: vec![],
+        x_value: None,
+        mode: None,
+    })
+    .expect("the Ironworks can pay by sacrificing itself");
+    assert!(g.battlefield_find(kci).is_none(), "the Ironworks fed itself");
+    assert!(g.players[0].graveyard.iter().any(|c| c.id == stone), "Mind Stone paid its own sacrifice");
+    assert_eq!(g.players[0].mana_pool.total(), 1, "{{C}}{{C}} less the {{1}}");
+    assert_eq!(g.stack.len(), 1, "the draw is on the stack");
+}
+
 /// CR 702.49a / 702.49c / 602.2a — ninjutsu is an activated ability: the
 /// unblocked attacker returns to hand as the cost, and the ninja enters
 /// tapped and attacking the same defender (here the second opponent of a

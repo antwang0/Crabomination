@@ -25482,16 +25482,25 @@ impl GameState {
         let mut life_spent: u32 = 0;
         if let Some(snapshot) = pre_snapshot {
             let forced_only = self.players[p].manual_mana;
+            // CR 601.2g-h — the mana is made before the costs are paid, so
+            // no mana ability may sacrifice what the sacrifice costs need:
+            // Krark-Clan Ironworks ate Mind Stone to pay Mind Stone's own
+            // "{1}, {T}, Sacrifice" and the activation went through.
+            let reserved = self.reserve_for_cost(
+                ability.sac_cost.then_some(card_id).into_iter().chain(sac_other_picks.iter().copied()),
+            );
             // Restricted mana may fund this only per the source's spend
             // context (e.g. ArtifactOnly mana for an artifact's ability).
-            let receipt = match self.try_pay_after_snapshot_mode(
+            let paid = self.try_pay_after_snapshot_mode(
                 p,
                 &effective_mana_cost,
                 snapshot,
                 forced_only,
                 &ability_spend_kind,
                 spend_float,
-            ) {
+            );
+            self.release_cost_reserve(reserved);
+            let receipt = match paid {
                 Ok(r) => r,
                 Err(e) => {
                     // `ManualTapRequired` keeps eager-tapped mana floating (the
