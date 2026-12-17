@@ -781,6 +781,10 @@ Claimed: pod seeds 31870-31879 (all used); the hundred-eleventh's "a player cast
 
 5. **Gates (hundred-thirty-seventh, `01WRuXc5JG`, tip `b6a6419`):** full suite 31,028 / 0 / 15 strict (487 s run; precon long pole excluded); `--bench` 194,086 identical; pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical; `bench_ab.py` base vs tip -0.83 % (noise); release pods 31890-31896 at 2..8 seats, 0 panics; audit `pod_sweep.py` 31893 4+6+8 FUZZ=100 CONCEDE=20 (3,454 games) 0 assertions; clippy and release-fast typecheck: see the closing commit. **Next seed: claim past 31899** (31897-31899 released). Cold builds here: release `bot_ladder` 15 min, overflow audit 16 min, suite build ~6 min. ⚠ A test passing on the old code proves nothing — the restricted-retry test needed a mana-costing restricted source (the first attempt sacrifices every directly useful Spawn). Standing ⚠ list: ENGINE_BACKLOG "The Commander NEXT's lines 3 and 5 as hundred-thirty-seventh found them" and earlier.
 
+## CLAIMED 2026-12-17 (Commander run, `modern_decks` hundred-thirty-seventh, second half, `01WRuXc5JG`)
+
+Claimed: pod seeds 31920-31929 (release `--pod-random` sweeps at the closing tip + replays of what they find).
+
 ## LANDED 2026-12-17 (Commander run, `modern_decks` hundred-thirty-seventh, `01WRuXc5JG`) — the restricted retry's carry; a shielded opponent
 
 Claimed: pod seeds 31890-31899; the hundred-thirty-fifth's open "a source sacrificed inside
