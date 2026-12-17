@@ -771,7 +771,7 @@ permanent (Abyssal Persecutor / Descent into Avernus); pod seeds 31860-31869. Us
 ## LANDED 2026-12-17 (Commander run, `modern_decks` hundred-thirty-fourth, `01WRuXc3oR`) — the two pre-existing pod finds
 
 Claimed: the hundred-thirty-second's two open finds, the Abyssal Persecutor bot lever, pod seeds 31850-31859. Used
-31850-31851; 31852-31859 released. The Persecutor lever: not taken (1 game in ~14,000; left below).
+31850-31853; 31854-31859 released. The Persecutor lever: not taken here (the hundred-thirty-fifth took it, `fdb3f34`).
 
 - ✅ **CR 733.2a — the copier's stop is per original** (`8a69a60`): `admit_copier_repeat` remembered one (copier,
   original) pair, so Dualcaster Mage re-aimed in turn at three Ephemerates reset the count on every switch (release
@@ -789,19 +789,22 @@ Claimed: the hundred-thirty-second's two open finds, the Abyssal Persecutor bot 
   `CommanderRedirect` resume — were bystanders). `perform_action_inner` drains the leftovers (bounded at four rounds:
   the past-depth targeting chain parks there by design) and opens the sweep gate.
   `cr_recent150::cr_704_5d_a_token_sacrificed_for_an_etb_tax_is_swept_with_the_action`, failing without the drain.
-- 🐛 Open: **a failed auto-tap payment rolls back only the pool and the taps** — a source it sacrificed before giving
-  up stays gone with its events dropped (`try_pay_after_snapshot_mode_any_life`'s final `Err`; the human
-  `forced_only` branch too). Reached only by a seat that says "pay" to an unaffordable cost (scripted / prompting
-  deciders; bots probe first). Cheapest honest fix: on failure, if a snapshot source left the battlefield, queue the
-  non-tap / non-mana auto-tap events (as `pay_with_restricted_sources` keeps a failed attempt's Treasure).
-- 💡 Left: a bot that removes its own Abyssal Persecutor when every opponent is at <= 0 life (31834 6 seats game 26).
+- ✅ ~~Open: a failed auto-tap payment rolls back only the pool and the taps~~ — taken by the hundred-thirty-fifth
+  (`f9a8328`, CR 605.3b, which also keeps the departed sources' mana). A local events-only version here
+  (`keep_unrestorable_payment_events`) passed the suite and was dropped for it, unlanded.
+- ✅ ~~Left: the Persecutor bot lever~~ — the hundred-thirty-fifth (`fdb3f34`).
 - 🔎 Gates at `3ad1cb7`: `--bench` 194,086 identical, determinism ok; `bench_ab.py` base `590567d` vs tip, 16 pairs:
   median +7.9 % (sd 9.5: noise); pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical
   to the hundred-thirty-third. Release `--pod-random` 2..8 seats: 31850 x 1,000 (7,000 games): 0 panics, 4 undecided
   (1 draw; 3 legal exponential boards — Esix + Doubling Season + two Exalted Sunborns on Myr Battlesphere, 980 Bard,
   King of Dale copies, 979 Mondraks populated by Nesting Dovehawk). Turns/game 18.58 / 28.63 / 38.85 / 48.48 / 59.52
   / 70.49 / 79.12. 31851 x 500 FUZZ=100 CONCEDE=20 (3,500 games): 0 panics, 1 undecided (8 seats game 319: the last
-  two seats at <= 0 life together, CR 104.4a).
+  two seats at <= 0 life together, CR 104.4a). At `3ad1cb7` + the dropped local failed-payment patch: release 31852
+  x 300 (2,100 games), 0 panics, 1 legal growth board (Academy Manufactor + Anointed Procession, 939 Food / Treasure /
+  Clue by turn 107); audit `pod_sweep.py` 31853 3+5+7 x 1 FUZZ=100 CONCEDE=20 (4,311 games, every deck): **0 debug
+  assertions**, 2 draws — a Descent into Avernus table kill (CR 104.4a) and a real CR 104.4b mandatory loop: Ganax,
+  Astral Hunter's Treasure becomes a 5/5 Dragon under Draconic Visitor, whose entry triggers Ganax again (seed
+  3186630; legal — no choice in the loop).
 
 ### The Commander NEXT's lines 3 and 5 as hundred-thirty-fourth (`01WRuXc3oR`) found them (moved verbatim, 2026-12-17)
 
