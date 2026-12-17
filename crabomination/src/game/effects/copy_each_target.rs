@@ -154,8 +154,7 @@ impl GameState {
                 *controller = me;
                 *target = Some(t);
             }
-            self.push_stack(copy);
-            self.announce_new_targets(self.stack.len() - 1, &[], events);
+            self.push_stack_announced(copy, events);
         }
     }
 

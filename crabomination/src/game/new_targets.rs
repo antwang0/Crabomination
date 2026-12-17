@@ -38,6 +38,17 @@ impl GameState {
         self.push_ward_triggers_for_targets(controller, by, &fresh);
     }
 
+    /// Push `item` and announce every target it names (a copy, a reflexive
+    /// trigger). Nothing is announced when the push is refused (a departed
+    /// controller's trigger, CR 800.4a).
+    pub(crate) fn push_stack_announced(&mut self, item: StackItem, events: &mut Vec<GameEvent>) {
+        let before = self.stack.len();
+        self.push_stack(item);
+        if self.stack.len() > before {
+            self.announce_new_targets(before, &[], events);
+        }
+    }
+
     /// The targets stack item `idx` names right now, for a later
     /// [`Self::announce_new_targets`].
     pub(crate) fn stack_targets_at(&self, idx: usize) -> Vec<Target> {
