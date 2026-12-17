@@ -3704,3 +3704,14 @@ approximated):
 now creature-only too; the bot's `auto_target_for_ability` asks again with the source, so Torchling's redirect finds
 a target).
 
+
+## Printed qualifier censuses (2026-12-17, `modern_decks` hundred-thirty-third)
+
+Target qualifiers (nonland / nonbasic / tapped / attacking / legendary / colour / power / mana value ...), "each / all"
+scopes, token specs (2,102 printed "create a N/M colour Type token with ..." against the minted `TokenDefinition`:
+P/T, colours, keywords) and front-face type line / P/T / loyalty against the built definitions: no wrong encoding
+bar one row.
+
+| Card | Gap | Blocker |
+|---|---|---|
+| 🟡 Talruum Piper (unseated) | "all creatures **with flying** able to block this creature do so" forces every able creature | `Keyword::AllMustBlock` carries no filter; a filtered lure is a new keyword payload (vocab) for one card |
