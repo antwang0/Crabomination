@@ -30,7 +30,7 @@ impl GameState {
             .filter(|o| self.evaluate_requirement_static(req, &Target::Permanent(o.id), lock.controller, Some(lock.id)))
             .filter_map(|o| self.computed_permanent_on(o))
             .map(|cp| i64::from(cp.power.max(0)))
-            .sum()
+            .fold(0i64, |a, p| a.saturating_add(p))
     }
 
     /// The opposing attack lock `ok` accepts that keeps the most of

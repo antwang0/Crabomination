@@ -725,10 +725,40 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 
 5. **Gates (ninety-ninth):** full suite **30,811 / 0 / 15** strict at `0c521c340`+Get Lost (precon long pole excluded); clippy `-p crabomination_base -p crabomination_catalog -p crabomination -p crabomination_tests --all-targets` **0**; `--bench` 606.5 dec/game byte-identical, `determinism ok`; pools fixed / sos / sealed decision-identical, cube 747,812 (+80, intended: Get Lost / Sip of Hemlock); release pods 31457-31460: 26,600 games, 0 panics, 0 action caps, undecided 0.10 % (21 draws, 5 legal-growth board caps) (PERF ninety-ninth row). **Next seed 31477** (31461-31466 released; the hundred-first claimed 31467-31476). ⚠ **The audit build is `RUSTFLAGS="-C debug-assertions=yes" cargo build --profile overflow`** — the bare `overflow` profile has overflow checks only. ⚠ Compare rates only within one box. ⚠ A pod bug that a cloned state's sweep fixes but the live one didn't is a *gate* or a *silent action*, not a cache — instrument `perform_action_inner`'s gate first. ⚠ `aura_enchant_filter` is `None` for Auras that attach through a trigger (Animate Dead family) — ask `attach_hosts_for` / `enchants_a_graveyard_card`. ⚠ A new resolution-time ask through `ask_seat_cards_logged` must `clear_answer_log()` after its last ask. ⚠ A new hop-into-hand cast must call `unhop_suspended` after its inner cast. ⚠ A new delayed body naming a permanent: wrap it in `only_while_same_object`. ⚠ `growth_loop.rs`'s state lives in 16-bit halves of `mandatory_loop_watch` — no room for a second depth. ⚠ A new counter write on a battlefield permanent goes through `scaled_counter_count_on` / `place_counters` or asks `counters_locked_on` (the gate is in the suite).
 
-## CLAIMED 2026-12-18 (Commander run, `modern_decks` hundred-forty-sixth, `01WRuXc` routine `S1WRuX`) — the Biowaste Blob stall; sweeps
+## LANDED 2026-12-18 (Commander run, `modern_decks` hundred-forty-sixth, `01WRuXc2LF`) — the Peacekeeper stall, friendly triggers, a copied mint
 
 Claimed: the hundred-forty-third's open top lead "a 355-turn board stall, no one attacks" (6 seats 32001 game 98,
-Biowaste Blob); pod seeds 32020-32029 and their findings.
+Biowaste Blob); pod seeds 32020-32029. Every fix pods-only: `--bench` 194,086 identical, determinism ok; pools fixed /
+cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical.
+
+- ✅ **Bot, CR 508.1c — removal takes the attack lock that keeps the seat's board home** (`14c7236`): the stall was
+  not Biowaste Blob but **Peacekeeper** ("Creatures can't attack", paid each upkeep); every removal spell went to Slurrk
+  because a 1/1 ranks below every body. `game/attack_lock.rs::attack_lock_pick` — the opposing permanent whose live
+  `GrantKeyword { EachPermanent, CantAttack }` keeps the most of the seat's power home, only when that seat is the one it
+  holds back most (a smaller board is glad of the lock); `effect_removes_permanent` counts destroy / exile / zone moves,
+  constant damage and bites / fights by the seat's biggest creature. Read by both engine auto-target walkers and by a
+  prompting seat's removal trigger (`trigger_attack_lock_pick`). The game: 355 turns / 2,249 s -> 70 turns / 4 s.
+  `game::attack_lock::tests` (three).
+- ✅ **Bot, pods — a prompting seat's friendly trigger takes its own side** (`96453d1`): the generic `ChooseTarget` pick
+  takes the opponents' most valuable permanent, and the polarity trim ran only under the opt-in `RF_POLARITY` — every pod
+  seat is asked, so Tenured Inkcaster's +1/+1 counter and The Ozolith's counters went to an opponent's best creature
+  (both `baseline` and `dflt`). The trim now runs in every pod; "move all counters from this onto target" reads as
+  friendly when the source carries more +1/+1 than -1/-1. 💡 **Duels have the same bug** (sim seats prompt too): flip
+  it for every format with the next net retrain, beside CR 117.3c's `priority_to_actor`.
+  `bot::tests::a_pod_seats_friendly_trigger_takes_its_own_side`.
+- ✅ **Pod token gate, CR 707.2 — a token copy prices the copied permanent's own mints** (`7609741`): Romana II copied a
+  Koma, Cosmos Serpent token (The Sixth Doctor's nonlegendary copy) under six Mondraks: 64 Komas, 4,096 Coils at the next
+  upkeep (FUZZ=100 32022 7 seats game 818). `token_blowup` adds the copied permanent's upkeep / self-ETB mint estimate
+  per copy. `pod::tests::cr_707_2_a_token_copy_prices_the_copied_upkeep_mint`.
+- 💡 **Open:** FUZZ=100 32024 5 seats game 243 (`--pod-decks 3459,6275,615,513,1861 --first 243 --seed 32024 --seats 5`):
+  board cap, Academy Manufactor + Adrix and Nev + Piper Wright / Nuka-Cola / Nick Valentine minting Clues, Foods and
+  Treasures (the documented Manufactor growth family; 253 triggers on the stack). `effect_removes_permanent` doesn't
+  count -X/-X or `SetBasePT` kills; other lock shapes ("can't attack you", Propaganda taxes) aren't locks for this pick.
+- 🔎 Read, legal: every other undecided game is a CR 104.4a draw (The Brothers' War, Descent into Avernus).
+- 🔎 Sweeps (release, `--pod-random`): 32020 3/5/7 × 500, 32021 2..8 × 2,000, 32022 3/5/7 × 1,000 FUZZ=100 at the session
+  base; 32023 2..8 × 1,000, 32024 3/5/7 × 1,000 FUZZ=100, 32025 3/5/7 × 700 CONCEDE=20 at the fixes (~33,600 games): 0
+  panics; undecided 13 (11 CR 104.4a draws, 2 fuzzed board caps — game 818 fixed, game 243 open). Seeds 32026-32029
+  released.
 
 ## CLAIMED 2026-12-18 (Commander run, `modern_decks` hundred-forty-fifth, `01WRuXc` routine `oadgq4`) — Battletide Alchemist; sweeps
 
