@@ -84,8 +84,8 @@ impl GameState {
     }
 
     /// Does `eff`, cast by `seat`, take `c` off the battlefield — destroyed,
-    /// exiled, moved to another zone, or dealt damage at least its toughness
-    /// (a bite or fight by `seat`'s biggest creature)?
+    /// exiled, moved to another zone, dealt damage at least its toughness
+    /// (a bite or fight by `seat`'s biggest creature), or shrunk to 0?
     pub(crate) fn effect_removes_permanent(&self, seat: usize, eff: &Effect, c: &CardInstance) -> bool {
         let toughness = self.computed_permanent_on(c).map_or(i32::MAX, |cp| cp.toughness - c.damage as i32);
         let biggest = || {
@@ -105,6 +105,9 @@ impl GameState {
             | Effect::ExileWithSource { .. } => true,
             Effect::Move { to, .. } => !matches!(to, ZoneDest::Battlefield { .. } | ZoneDest::BattlefieldAttached { .. }),
             Effect::DealDamage { amount: Value::Const(n), .. } => *n >= toughness,
+            // CR 704.5f — a -X/-X that leaves no toughness (Dead Weight, Last Gasp).
+            Effect::PumpPT { toughness: Value::Const(n), .. } => *n < 0 && n.saturating_add(toughness) <= 0,
+            Effect::SetBasePT { toughness: Value::Const(n), .. } => *n <= 0,
             Effect::DealDamageEqualToPower { .. } | Effect::Fight { .. } => biggest() >= toughness,
             _ => false,
         })
@@ -161,6 +164,24 @@ mod tests {
         let fx = catalog::stump_stomp().effect;
         let (_, extra) = g.auto_targets_for_effect_all_slots_x(&fx, 0, None, false, None, None);
         assert_eq!(extra.first(), Some(&Target::Permanent(keeper)));
+    }
+
+    /// CR 704.5f — a -X/-X that kills is removal too: Disfigure takes the
+    /// 1/1 Peacekeeper, not the other seat's Bears (hundred-forty-sixth's gap).
+    #[test]
+    fn a_pod_shrink_takes_the_peacekeeper() {
+        let mut g = crate::game::multi_player_game(3);
+        for _ in 0..3 {
+            g.add_card_to_battlefield(0, catalog::grizzly_bears());
+        }
+        let keeper = g.add_card_to_battlefield(1, catalog::peacekeeper());
+        g.add_card_to_battlefield(2, catalog::grizzly_bears());
+        let angel = g.add_card_to_battlefield(2, catalog::serra_angel());
+        let fx = catalog::disfigure().effect;
+        assert_eq!(g.attack_lock_pick(0, |c| g.effect_removes_permanent(0, &fx, c)), Some(keeper));
+        assert_eq!(g.auto_target_for_effect(&fx, 0), Some(Target::Permanent(keeper)), "not the Bears");
+        let c = g.battlefield_find(angel).unwrap().clone();
+        assert!(!g.effect_removes_permanent(0, &fx, &c), "a 4/4 survives -2/-2");
     }
 
     /// The same pick for a prompting seat's removal trigger (Ravenous
