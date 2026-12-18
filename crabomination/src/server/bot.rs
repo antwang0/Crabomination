@@ -17361,10 +17361,21 @@ fn board_bound_attacks(state: &GameState, attacks: Vec<Attack>) -> Vec<Attack> {
         flat = 0;
         kept.push(*a);
     }
-    if kept.len() == attacks.len() || !state.would_accept(GameAction::DeclareAttackers(kept.clone())) {
-        return attacks;
+    if kept.len() == attacks.len() || state.would_accept(GameAction::DeclareAttackers(kept.clone())) {
+        return kept;
     }
-    kept
+    // CR 508.1d — a trim that drops an obliged attacker is illegal: put back
+    // only those (from the swing, aimed as it aimed them), not the whole swing.
+    if let Some(seat) = seat {
+        let caps = state.attack_power_caps(crate::game::combat::attack_static_scan(state));
+        let mut ids: Vec<CardId> = kept.iter().map(|a| a.attacker).collect();
+        restore_forced_attackers(state, seat, &caps, &mut ids);
+        let repaired: Vec<Attack> = attacks.iter().filter(|a| ids.contains(&a.attacker)).copied().collect();
+        if repaired.len() < attacks.len() && state.would_accept(GameAction::DeclareAttackers(repaired.clone())) {
+            return repaired;
+        }
+    }
+    attacks
 }
 
 pub fn pick_attacks(state: &GameState, seat: usize) -> Vec<Attack> {
@@ -40467,6 +40478,30 @@ mod stack_response_tests {
         assert_eq!(swing(10).0, 10, "forty Citizens fit");
         let (kept, start) = swing(400);
         assert!(kept < 400 && start + 4 * kept <= crate::recommend::BOARD_GATE, "{kept} kept");
+    }
+
+    /// CR 508.1d — a trim that drops an obliged attacker (Juggernaut, last in
+    /// the swing) is illegal; the gate put the whole swing back, 400 attackers
+    /// under Rabble Rousing. Now only Juggernaut rejoins the trim.
+    #[test]
+    fn board_bound_attacks_restores_only_the_obliged_attacker() {
+        let mut g = crate::game::multi_player_game(2);
+        g.active_player_idx = 0;
+        g.step = TurnStep::DeclareAttackers;
+        g.priority.player_with_priority = 0;
+        for def in [catalog::rabble_rousing(), catalog::anointed_procession(), catalog::parallel_lives()] {
+            g.add_card_to_battlefield(0, def);
+        }
+        let mut attacks: Vec<Attack> = (0..400)
+            .map(|i| {
+                let id = g.add_card_to_battlefield(0, if i == 399 { catalog::juggernaut() } else { catalog::grizzly_bears() });
+                g.clear_sickness(id);
+                Attack { attacker: id, target: AttackTarget::Player(1) }
+            })
+            .collect();
+        let jugg = attacks[399].attacker;
+        attacks = board_bound_attacks(&g, attacks);
+        assert!(attacks.len() < 400 && attacks.iter().any(|a| a.attacker == jugg), "{} kept", attacks.len());
     }
 
     /// CR 614.13 — a doubler copied by its own hit compounds the next copy:
