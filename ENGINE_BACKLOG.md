@@ -730,10 +730,43 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 Claimed: the hundred-forty-second's open "Ardenn attaches Helm of the Host to an opponent's Mondrak" (`--a dflt` 31975
 6 seats game 129); pod seeds 31990-31999 and their findings.
 
-## CLAIMED 2026-12-18 (Commander run, `modern_decks` hundred-forty-third, `01WRuXc4xo`) — sweeps; whatever they find
+## LANDED 2026-12-18 (Commander run, `modern_decks` hundred-forty-third, `01WRuXc4xo`) — a payment rollback, four bot / gate picks
 
-Claimed: pod seeds 31980-31989 (release `--pod-random` 2..8 seats, `--a dflt`, audit `pod_sweep.py`); the
-undecided / panic findings of those seeds.
+Claimed: pod seeds 31980-31989 and 32000-32003, and their findings. Every fix: pools fixed / cube / sos / sealed 499,324 / 751,390 /
+463,388 / 1,065,888 identical (`--bench --games 200 --seed 30710`).
+
+- ✅ **CR 734.1 — a failed payment keeps a mana ability that did more than add mana** (`94b4651`): a failed auto-tap
+  restored every source it tapped but kept the non-mana events, so Cryptolith Fragment ("each player loses 1 life")
+  came back untapped with the loss standing. Emet-Selch of the Third Seat's paid recast of Deadly Rollick failed that
+  way on every trigger and each loss re-triggered it: a 6-seat pod drained to a draw (31986 game 882). Painlands are
+  the same shape. `actions.rs::kept_rider_sources`: a still-present source whose mana ability carries a rider stays
+  tapped, its mana floating, carried like a departed source (`departed_source_carry`, both restore paths).
+  `core_rules::cr_recent150::cr_734_1_a_failed_payment_keeps_a_mana_ability_that_did_more_than_add_mana`.
+- ✅ **Bot, CR 104.4b — Pariah never enchants an opponent's creature that answers damage** (`6c4e500`): the generic
+  auto-targeter put Pariah on an opponent's Brash Taunter (the only opposing creature); every hit on the caster fed
+  Taunter, Taunter hit back, a draw (3 seats 31980 game 53). `server/aura_host.rs::redirect_aura_host`.
+- ✅ **Bot, CR 614.13 — an Aura that copies its host never goes on a token doubler** (`12e45b0`): Endless Evil on Adrix
+  and Nev made 920 Adrixes (4 seats 31983 game 613). `aura_host::copying_aura_host`; `copies_its_host` is now shared
+  with the hundred-forty-second's Helm of the Host guard in `pick_equip`.
+- ✅ **Bot, CR 614.13 — a small board's may-mint reads the doublers** (`0215d2a`): `may_body_passes_board_gate`
+  answered every board under 256 permanents unread; Ondu Spiritdancer's copy under eleven Anointed Processions made
+  2,048 Overgrowths (8 seats 31980 game 261). The shortcut holds below seven doublings.
+- ✅ **Pod token gate — a graveyard / exile / alternative cast is priced** (`ca4c7ee`): `token_blowup` matched only
+  hand and command-zone casts; Quasiduplicate's jump-start on Bard, King of Dale with three Bards out made 11
+  doublings and 979 Sidar Kondos (`--a dflt` 31982 5 seats game 78).
+- 💡 **Open:** Quantum Misalignment's rebound copied an Adrix and Nev token with three Adrixes out (11 doublings, 954
+  Alien Salamanders; 8 seats 31987 game 364, `--pod-decks 314,1358,4576,199,3072,5464,1191,323 --first 364 --seed
+  31987`). A unit replica (three Adrixes, a Bear, the rebound's upkeep `TriggerTargetPick`) picks the Bear under both
+  `HeuristicBot::new()` and the baseline weights, and `token_copy_is_runaway_doubler` reads true for each Adrix — so
+  the pod's pick runs a path the replica doesn't; a `play_pod_game_observed` hook never saw the ask (the observe runs
+  between seat polls). Next: instrument `decide_pending_policy` on the release replay.
+- 💡 **Open (still capping, legal-growth):** 31980 8 seats game 261 after the may-gate fix — City of Death's mandatory
+  chapter copies "target non-Saga token you control" with only Anointed Procession tokens legal (1,024 more).
+- 🔎 Read, legal: Descent into Avernus table kills (×5), Marauding Raptor + Polyraptor (31987 game 310), Zellix +
+  Altar of the Brood + Vigor's shuffle (31984 game 809, a mandatory loop), Themberchaud (31984 game 228), Chain
+  Reaction through Furnace of Rath into Brash Taunter (31987 game 752).
+- 🔎 PERF candidate, no build spent: 31984 2 seats game 559 — 164 s release for 1,771 actions, ~1 s a priority pass
+  on a Tangletrove Kelp + Soldier-token board (`--pod-decks 5458,1782 --first 559 --seed 31984`).
 
 ## LANDED 2026-12-18 (Commander run, `modern_decks` hundred-forty-second, `01WRuXc2PC`) — two board gates, a one-event payout
 

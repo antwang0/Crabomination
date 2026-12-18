@@ -56,7 +56,6 @@ pub(super) fn redirect_aura_host(state: &GameState, seat: usize, aura: &CardInst
     host.map(|c| Target::Permanent(c.id))
 }
 
-
 /// The host for an Aura that copies its host: a legal creature with no token
 /// multiplier, ours first, most valuable; `None` skips the cast. Endless Evil
 /// on Adrix and Nev, Twincasters made 920 Adrixes, a board cap (4-seat pod
