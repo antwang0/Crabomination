@@ -17172,11 +17172,38 @@ fn add_pressure_trades(state: &GameState, seat: usize, mut attacks: Vec<Attack>,
 
 fn board_bound_attacks(state: &GameState, attacks: Vec<Attack>) -> Vec<Attack> {
     use crate::recommend::BOARD_GATE;
+    // CR 508.1f — the triggers resolve after the declaration taps the
+    // attackers: Aang and Katara's "X = tapped artifacts and/or creatures"
+    // read 0 before it, and 41 copies made 949 Allies (audit 31959 5 seats).
+    let mints_on_attack = |id| {
+        state.battlefield_find(id).is_some_and(|c| {
+            c.definition.triggered_abilities.iter().any(|t| {
+                t.event.kind == crate::card::EventKind::Attacks
+                    && t.effect.any_nested(&|e| {
+                        matches!(e, crate::effect::Effect::CreateToken { .. } | crate::effect::Effect::CreateTokenAttacking { .. })
+                    })
+            })
+        })
+    };
+    let tapped;
+    let view = if attacks.iter().any(|a| mints_on_attack(a.attacker)) {
+        let mut g = state.clone();
+        for a in &attacks {
+            let vigilant = state.computed_permanent(a.attacker).is_some_and(|cp| cp.keywords().has_kw(&crate::card::Keyword::Vigilance));
+            if let Some(c) = g.battlefield_find_mut(a.attacker).filter(|c| !c.tapped && !vigilant) {
+                c.tapped = true;
+            }
+        }
+        tapped = g;
+        &tapped
+    } else {
+        state
+    };
     let start = state.battlefield.len() as i64;
     let mut board = start;
     let mut kept = Vec::with_capacity(attacks.len());
     for a in &attacks {
-        let (n, scales, fires) = state.attack_token_estimate(a.attacker);
+        let (n, scales, fires) = view.attack_token_estimate(a.attacker);
         if n == 0 {
             kept.push(*a);
             continue;
@@ -40120,6 +40147,29 @@ mod stack_response_tests {
         let kept = board_bound_attacks(&g, attacks);
         assert!(start + 2 * kept.len() <= crate::recommend::BOARD_GATE, "{} kept from {start}", kept.len());
         assert!(kept.len() > 100, "the trim keeps what fits");
+    }
+
+    /// CR 508.1f — Aang and Katara's attack trigger counts the tapped
+    /// artifacts and creatures after the declaration tapped the attackers:
+    /// 41 copies made 949 Allies (audit 31959 5 seats seed 3200895) while the
+    /// gate read X = 0 on the untapped board.
+    #[test]
+    fn board_bound_attacks_counts_the_attackers_it_taps() {
+        let mut g = crate::game::multi_player_game(2);
+        g.active_player_idx = 0;
+        g.step = TurnStep::DeclareAttackers;
+        let attacks: Vec<Attack> = (0..41)
+            .map(|_| {
+                let id = g.add_card_to_battlefield(0, catalog::aang_and_katara());
+                g.clear_sickness(id);
+                Attack { attacker: id, target: AttackTarget::Player(1) }
+            })
+            .collect();
+        let start = g.battlefield.len();
+        let kept = board_bound_attacks(&g, attacks);
+        assert!(kept.len() < 41, "41 fires of X >= 41 Allies is past the bound");
+        assert!(start + 41 * kept.len() <= crate::recommend::BOARD_GATE, "{} kept", kept.len());
+        assert!(!kept.is_empty(), "the trim keeps what fits");
     }
 
     /// CR 707.10 — Stella Lee copies the bot's own Divination with her
