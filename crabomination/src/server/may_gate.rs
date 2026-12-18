@@ -6,7 +6,7 @@
 use crate::decision::{Decision, OptionalKind};
 use crate::game::GameState;
 use crate::game::effects::EffectContext;
-use crate::game::types::ResumeContext;
+use crate::game::types::{ResumeContext, Target};
 
 /// The pending ask is a resolving trigger's `MayDo` whose body, beside the
 /// stack's own mints, carries the board past [`crate::recommend::BOARD_GATE`].
@@ -32,6 +32,37 @@ pub(super) fn may_body_passes_board_gate(state: &GameState) -> bool {
     let copies = body.any_nested(&|e| matches!(e, crate::effect::Effect::CopyAbility { .. }));
     state.battlefield.len() as i64 + state.pending_stack_tokens() + made * (1 + i64::from(copies))
         > crate::recommend::BOARD_GATE as i64
+}
+
+/// An optional blink slot ("you may exile target creature you control, then
+/// return it" — Conjurer's Closet) drops a creature whose own ETB mints,
+/// beside the stack's, would carry the board past the gate: five Closets on
+/// Avenger of Zendikar over ~70 lands made 855 Plants (5 seats 31997 game
+/// 914). `Some(rest)` when a candidate is dropped (`rest` may be empty).
+pub(super) fn trim_board_bound_blinks(state: &GameState, legal: &[Target]) -> Option<Vec<Target>> {
+    use crate::card::{EventKind, EventScope};
+    use crate::effect::Effect;
+    let pd = state.pending_decision.as_ref()?;
+    let ResumeContext::TriggerTargetPick { pending, .. } = &pd.resume else { return None };
+    if !pending.effect.any_nested(&|e| matches!(e, Effect::ExileAndReturnUnderYourControl { .. } | Effect::ExileAndReturnToOwner { .. })) {
+        return None;
+    }
+    let room = crate::recommend::BOARD_GATE as i64 - state.battlefield.len() as i64 - state.pending_stack_tokens();
+    let mints = |id| {
+        let Some(c) = state.battlefield_find(id) else { return 0 };
+        c.definition
+            .triggered_abilities
+            .iter()
+            .filter(|t| t.event.kind == EventKind::EntersBattlefield && t.event.scope == EventScope::SelfSource)
+            .map(|t| {
+                let mut ctx = EffectContext::for_trigger(id, c.controller, None, 0);
+                ctx.source = Some(id);
+                state.effect_token_estimate(&t.effect, &ctx)
+            })
+            .sum::<i64>()
+    };
+    let kept: Vec<Target> = legal.iter().filter(|t| !matches!(t, Target::Permanent(id) if mints(*id) > room)).cloned().collect();
+    (kept.len() < legal.len()).then_some(kept)
 }
 
 #[cfg(test)]
@@ -123,5 +154,42 @@ mod tests {
         let yes = Some(GameAction::SubmitDecision(DecisionAnswer::Bool(true)));
         assert_eq!(ask(1), yes, "two Overgrowths");
         assert_ne!(ask(11), yes, "2,048 Overgrowths");
+    }
+
+    /// Bug fix (31997 5 seats game 914): five Conjurer's Closets blinked
+    /// Avenger of Zendikar over ~70 lands each end step to 855 Plants. The
+    /// optional blink stays empty once Avenger's Plants pass the board gate;
+    /// on a small board it's taken.
+    #[test]
+    fn an_optional_blink_past_the_board_gate_stays_empty() {
+        let ask = |lands: usize| {
+            let mut g = crate::game::multi_player_game(2);
+            g.players[0].wants_ui = true;
+            g.add_card_to_battlefield(0, crate::catalog::conjurers_closet());
+            let avenger = g.add_card_to_battlefield(0, crate::catalog::avenger_of_zendikar());
+            for _ in 0..lands {
+                g.add_card_to_battlefield(0, crate::catalog::forest());
+            }
+            g.active_player_idx = 0;
+            g.priority.player_with_priority = 0;
+            g.step = TurnStep::PostCombatMain;
+            for _ in 0..20 {
+                if let Some(pd) = g.pending_decision.as_ref()
+                    && matches!(&pd.decision, Decision::ChooseTarget { .. })
+                {
+                    return (HeuristicBot::new().next_action(&g, 0), avenger);
+                }
+                let a = match g.pending_decision.as_ref() {
+                    Some(pd) => HeuristicBot::new().next_action(&g, pd.acting_player()).expect("an answer"),
+                    None => GameAction::PassPriority,
+                };
+                g.perform_action(a).expect("legal");
+            }
+            panic!("never asked for the Closet's target");
+        };
+        let (a, avenger) = ask(10);
+        let take = Some(GameAction::SubmitDecision(DecisionAnswer::Target(crate::game::Target::Permanent(avenger))));
+        assert_eq!(a, take, "ten Plants");
+        assert_eq!(ask(870).0, Some(GameAction::SubmitDecision(DecisionAnswer::DeclineTarget)), "870 Plants");
     }
 }
