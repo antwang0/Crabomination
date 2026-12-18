@@ -39047,6 +39047,17 @@ fn token_blowup(g: &GameState, seat: usize, action: &crate::game::GameAction) ->
             };
             (*card_id, target, &c.definition.effect, *x_value, c.definition.is_permanent().then_some(&c.definition))
         }
+        // So is a graveyard / exile / alternative-cost cast: Quasiduplicate's
+        // jump-start copied a Bard, King of Dale with three Bards out — 11
+        // doublings, 979 Sidar Kondos (`--a dflt` 31982 5 seats game 78).
+        GameAction::CastFlashback { card_id, target, x_value, .. }
+        | GameAction::CastMayhem { card_id, target, x_value, .. }
+        | GameAction::CastForetold { card_id, target, x_value, .. }
+        | GameAction::CastPlotted { card_id, target, x_value, .. }
+        | GameAction::CastSpellAlternative { card_id, target, x_value, .. } => {
+            let Some(c) = g.find_card_anywhere(*card_id).filter(|c| c.owner == seat) else { return false };
+            (*card_id, target, &c.definition.effect, *x_value, c.definition.is_permanent().then_some(&c.definition))
+        }
         _ => return false,
     };
     // CR 707.10f — a copy of a permanent spell is a token mint too.
@@ -47739,6 +47750,30 @@ mod tests {
             g.add_card_to_battlefield(0, crate::catalog::adrix_and_nev_twincasters());
         }
         assert!(token_blowup(&g, 0, &cast), "2,048 Coils");
+    }
+
+    /// CR 614.13 — a graveyard cast is gated like a hand cast: Quasiduplicate's
+    /// jump-start on Bard, King of Dale with three Bards out is 3 + 8 = 11
+    /// doublings (979 Sidar Kondos, `--a dflt` 31982 5 seats game 78); with
+    /// one Bard out it is 1 + 2. Bug fix: the gate matched only hand and
+    /// command-zone casts.
+    #[test]
+    fn cr_614_13_a_graveyard_copy_cast_at_a_runaway_doubler_is_passed() {
+        let mut g = crate::game::multi_player_game(4);
+        let bard = g.add_card_to_battlefield(0, crate::catalog::bard_king_of_dale());
+        let quasi = g.add_card_to_graveyard(0, crate::catalog::quasiduplicate());
+        let jump = crate::game::GameAction::CastFlashback {
+            card_id: quasi,
+            target: Some(crate::game::Target::Permanent(bard)),
+            additional_targets: vec![],
+            mode: None,
+            x_value: None,
+        };
+        assert!(!token_blowup(&g, 0, &jump), "one Bard: two copies");
+        for _ in 0..2 {
+            g.add_card_to_battlefield(0, crate::catalog::bard_king_of_dale());
+        }
+        assert!(token_blowup(&g, 0, &jump), "three Bards: eight more");
     }
 
     /// CR 614.13 — under Vesuvan Duplimancy any spell aimed at a doubler past
