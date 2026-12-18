@@ -1000,3 +1000,42 @@ fn cr_704_3_a_cant_lose_source_dying_in_the_same_check_still_protects() {
         assert_eq!(g.game_over, Some(Some(safe)), "{name}: seat {safe} was covered when the check ran");
     }
 }
+
+/// CR 734.1 / 605.3b — a payment that fails after tapping Cryptolith Fragment
+/// ("add one mana of any color; each player loses 1 life") keeps the whole
+/// activation: the Fragment stays tapped and its mana floats. It was untapped
+/// while the life loss stood, so Emet-Selch's paid recast of Deadly Rollick
+/// ({1}{B} after its discount, one source) failed, every player lost 1, and
+/// the loss re-triggered Emet-Selch ~30 times to a draw (6-seat pod 31986
+/// game 882). Bug fix.
+#[test]
+fn cr_734_1_a_failed_payment_keeps_a_mana_ability_that_did_more_than_add_mana() {
+    let mut g = multi_player_game(3);
+    main_phase(&mut g, 0);
+    g.add_card_to_battlefield(0, catalog::emet_selch_of_the_third_seat());
+    let frag = g.add_card_to_battlefield(0, catalog::cryptolith_fragment());
+    g.battlefield_find_mut(frag).unwrap().tapped = false;
+    let rollick = g.add_card_to_graveyard(0, catalog::deadly_rollick());
+    g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let bolt = g.add_card_to_hand(1, catalog::lightning_bolt());
+    g.players[1].mana_pool.add(crabomination::mana::Color::Red, 1);
+    g.priority.player_with_priority = 1;
+    g.perform_action(GameAction::CastSpell {
+        card_id: bolt,
+        target: Some(Target::Player(2)),
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    })
+    .expect("Lightning Bolt");
+    for _ in 0..200 {
+        if g.stack.is_empty() && g.pending_decision.is_none() {
+            break;
+        }
+        g.perform_action(GameAction::PassPriority).expect("pass");
+    }
+    let life: Vec<i32> = g.players.iter().map(|p| p.life).collect();
+    assert_eq!(life, vec![19, 19, 16], "one Fragment activation, not one per re-trigger");
+    assert!(g.battlefield_find(frag).unwrap().tapped, "the kept activation leaves it tapped");
+    assert!(g.players[0].graveyard.iter().any(|c| c.id == rollick), "the recast was never affordable");
+}

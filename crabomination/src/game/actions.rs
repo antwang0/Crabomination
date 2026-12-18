@@ -19259,13 +19259,15 @@ impl GameState {
 
     /// The part of a failed attempt's auto-tap `events` a restore can't undo
     /// (CR 605.3b: a mana ability resolved): every event of a source that has
-    /// left the battlefield (a sacrificed Treasure / Spawn) and every
-    /// non-tap / non-mana event, plus the mana those departed sources made.
+    /// left the battlefield (a sacrificed Treasure / Spawn) or that is kept
+    /// (`kept_rider_sources`), every non-tap / non-mana event, and the mana
+    /// those sources made.
     fn departed_source_carry(
         &self,
         events: &[GameEvent],
     ) -> (Vec<GameEvent>, SmallVec<[Option<ManaColor>; 2]>) {
-        let gone = |id: CardId| self.battlefield_find(id).is_none();
+        let kept = self.kept_rider_sources(events);
+        let gone = |id: CardId| self.battlefield_find(id).is_none() || kept.contains(&id);
         let mut carried: Vec<GameEvent> = Vec::new();
         let mut regained: SmallVec<[Option<ManaColor>; 2]> = SmallVec::new();
         for e in events {
@@ -19296,6 +19298,46 @@ impl GameState {
         (carried, regained)
     }
 
+    /// CR 734.1 — a failed attempt's sources still here whose mana ability
+    /// did more than add mana (Cryptolith Fragment's "each player loses 1
+    /// life", a painland's damage). Its rider can't be taken back while the
+    /// tap is, so the activation stands whole: tapped, its mana floating.
+    /// Untapping it under a kept life loss let Emet-Selch's paid recast fail
+    /// and re-trigger off the loss ~30 times (6-seat pod 31986 game 882).
+    fn kept_rider_sources(&self, events: &[GameEvent]) -> SmallVec<[CardId; 2]> {
+        fn rider(e: &Effect) -> bool {
+            match e {
+                Effect::AddMana { .. } | Effect::Noop => false,
+                Effect::Seq(v) => v.iter().any(rider),
+                Effect::If { then, else_, .. } => rider(then) || rider(else_),
+                _ => true,
+            }
+        }
+        let mut kept: SmallVec<[CardId; 2]> = SmallVec::new();
+        for e in events {
+            let GameEvent::TappedForMana { card_id, .. } = e else { continue };
+            if kept.contains(card_id) {
+                continue;
+            }
+            let Some(c) = self.battlefield_find(*card_id) else { continue };
+            if c.definition.activated_abilities.iter().any(|a| is_mana_ability(&a.effect) && rider(&a.effect)) {
+                kept.push(*card_id);
+            }
+        }
+        kept
+    }
+
+    /// Re-tap the kept rider sources after a restore (`kept_rider_sources`).
+    fn retap_kept_rider_sources(&mut self, events: &[GameEvent]) {
+        for id in self.kept_rider_sources(events) {
+            if let Some(c) = self.battlefield_find_mut(id)
+                && !c.tapped
+            {
+                c.tapped = true;
+            }
+        }
+    }
+
     fn regain_departed_mana(&mut self, payer: usize, regained: &[Option<ManaColor>]) {
         for c in regained {
             match c {
@@ -19318,6 +19360,7 @@ impl GameState {
         if events.is_empty() {
             return;
         }
+        self.retap_kept_rider_sources(events);
         let (carried, regained) = self.departed_source_carry(events);
         self.regain_departed_mana(payer, &regained);
         self.queue_payment_events(carried);
@@ -19347,6 +19390,7 @@ impl GameState {
         // The failed attempt may have tapped a restricted source for its
         // ordinary mana (Castle Garenbrig's {G}): read the board it started from.
         self.restore_payment_state(payer, snapshot.clone());
+        self.retap_kept_rider_sources(failed);
         // `(id, ability, colours, costs mana)` — a source whose ability costs
         // mana (Castle Garenbrig's {2}{G}{G} for six) is tried after the free
         // ones; its activation pays that from the rest of the board.
@@ -19416,6 +19460,7 @@ impl GameState {
         sources.sort_by_key(|s| s.3);
         for k in 1..=sources.len() {
             self.restore_payment_state(payer, snapshot.clone());
+            self.retap_kept_rider_sources(failed);
             self.regain_departed_mana(payer, &regained);
             let mut events = carried.clone();
             for &(id, idx, colors, _) in &sources[..k] {
