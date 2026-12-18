@@ -750,13 +750,13 @@ pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identi
   (`main_phase_candidates_for_mcts`), the adventure land half and the library-top plays skipped it; 853 Scute Swarms
   stacked 854 empty triggers a drop at ~70 ms a pass (audit 31973 4 seats seed 3201060: 336 s release, "HUNG" past the
   audit's 1,200 s; now 12.9 s). `land_drop_fits_board`; `every_land_drop_shares_the_landfall_board_gate`.
-- ✅ **A free "sacrifice any number" run stops at the board gate** (`262bcaa`): `SacrificeAnyNumber`'s `free` hint
+- ✅ **A free "sacrifice any number" run stops at the board gate** (`4fe4edd`): `SacrificeAnyNumber`'s `free` hint
   (every token) gave Campsite Cuisine 232 Foods under Nuka-Cola Vending Machine + Doubling Season + Peregrin Took, each
   a doubled Treasure and Food (7 seats 31974 game 147, board cap). `sacrifice_token_estimate` prices one sacrifice's
   "whenever you sacrifice" mints and caps the run at the board's room; `token_replacement_estimate` now reads Peregrin
   Took's `TokenCreationAddsToken`. `a_free_sacrifice_run_stops_at_the_board_gate`. Same shape: Swashbuckler
   Extraordinaire, Nyssa of Traken.
-- ✅ **Bot — Helm of the Host never goes on a token doubler** (`e8df278`): its mandatory copy each combat compounds.
+- ✅ **Bot — Helm of the Host never goes on a token doubler** (`a64c652`): its mandatory copy each combat compounds.
   `pick_equip` skips an Equipment whose trigger copies its host onto a `token_multiplier_weight` > 0 creature.
   `pick_equip_keeps_helm_of_the_host_off_a_token_doubler`. 💡 **Open:** the game that found it (`--a dflt` 31975 6
   seats game 129, `--pod-decks 1429,6033,5627,4948,5157,5364 --first 129`, 981 Mondraks) still caps — Ardenn,
@@ -768,6 +768,14 @@ pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identi
   copy the name (CR 707.2) — both left 🟡. Draws, legal: 31971 7 seats game 257 (every library empty under 403 Horrors
   and 457 Syr Konrad triggers), 31972 5 seats game 271 (FUZZ; the last two seats at 0 together, CR 104.4a). The claimed
   Aang replay no longer reproduces at the tip (decided in 0.2 s); the fix is pinned by the unit test.
+
+- 🔎 Sweeps (release `--pod-random` 2..8 seats): 31970 x 300, 31971 x 1,000, 31972 x 500 FUZZ=100 CONCEDE=20, 31974 x
+  1,500, 31976 x 500 (tip binary); `--a dflt` 31975 x 250; audit (`overflow` + debug-assertions, strict, binary at
+  `a58340b`) `pod_sweep.py` 31973 4+6 x 1 (2,657 games): 0 assertions, one "HUNG" (the Scute land drop above). 0
+  panics anywhere (~30,000 release games). Undecided left: simultaneous-loss draws only (CR 104.4a; ~0.1-0.3 % at 7-8
+  seats) bar the open Ardenn cap. Seeds 31977-31979 released.
+- Gates at `bb53c1d`: suite 31,053 / 0 / 15 strict (427 s; precon long pole excluded); workspace clippy 0 (80 min cold); release-fast typecheck clean;
+  `--bench` 194,086 identical, determinism ok, 325-361 vs 342-363 games/s (noise); pools identical at every commit.
 
 ## LANDED 2026-12-18 (Commander run, `modern_decks` hundred-forty-first, `01WRuXc3aaPG`) — a lethal swing first, own-side slots, four gate estimates, a scaled self-kill
 
