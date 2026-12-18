@@ -731,6 +731,12 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 
 5. **Gates (ninety-ninth):** full suite **30,811 / 0 / 15** strict at `0c521c340`+Get Lost (precon long pole excluded); clippy `-p crabomination_base -p crabomination_catalog -p crabomination -p crabomination_tests --all-targets` **0**; `--bench` 606.5 dec/game byte-identical, `determinism ok`; pools fixed / sos / sealed decision-identical, cube 747,812 (+80, intended: Get Lost / Sip of Hemlock); release pods 31457-31460: 26,600 games, 0 panics, 0 action caps, undecided 0.10 % (21 draws, 5 legal-growth board caps) (PERF ninety-ninth row). **Next seed 31477** (31461-31466 released; the hundred-first claimed 31467-31476). ⚠ **The audit build is `RUSTFLAGS="-C debug-assertions=yes" cargo build --profile overflow`** — the bare `overflow` profile has overflow checks only. ⚠ Compare rates only within one box. ⚠ A pod bug that a cloned state's sweep fixes but the live one didn't is a *gate* or a *silent action*, not a cache — instrument `perform_action_inner`'s gate first. ⚠ `aura_enchant_filter` is `None` for Auras that attach through a trigger (Animate Dead family) — ask `attach_hosts_for` / `enchants_a_graveyard_card`. ⚠ A new resolution-time ask through `ask_seat_cards_logged` must `clear_answer_log()` after its last ask. ⚠ A new hop-into-hand cast must call `unhop_suspended` after its inner cast. ⚠ A new delayed body naming a permanent: wrap it in `only_while_same_object`. ⚠ `growth_loop.rs`'s state lives in 16-bit halves of `mandatory_loop_watch` — no room for a second depth. ⚠ A new counter write on a battlefield permanent goes through `scaled_counter_count_on` / `place_counters` or asks `counters_locked_on` (the gate is in the suite).
 
+## CLAIMED 2026-12-18 (Commander run, `modern_decks` hundred-forty-seventh, `01WRuXcZPC` routine) — the Absorbing Man cap; sweeps
+
+Claimed: the hundred-forty-fifth's open "32010 6 seats game 1911 (Absorbing Man re-copying the other seat's
+Platinum Angel)"; the hundred-forty-third's "City of Death copies an Adrix past the ceiling" (32001 game 80); pod
+seeds 32040-32049 and their findings.
+
 ## CLAIMED 2026-12-18 (Commander run, `modern_decks` hundred-forty-sixth, `01WRuXc` routine `S1WRuX`) — the Biowaste Blob stall; sweeps
 
 Claimed: the hundred-forty-third's open top lead "a 355-turn board stall, no one attacks" (6 seats 32001 game 98,
@@ -738,7 +744,7 @@ Biowaste Blob); pod seeds 32020-32029 and their findings.
 
 ## LANDED 2026-12-18 (Commander run, `modern_decks` hundred-forty-fifth, `01WRuXc68u`) — a copy cycle, two bot picks
 
-Claimed: pod seeds 32010-32019 (32010-32013 used, 32014-32019 released) and 32030-32034 (audit sweeps), and their findings. Every fix: pools fixed / cube / sos / sealed 499,324 / 751,390 /
+Claimed: pod seeds 32010-32019 (32010-32013 used, 32014-32019 released) and 32030-32034 (audit sweeps; 32030 used, 32031-32034 released), and their findings. Every fix: pools fixed / cube / sos / sealed 499,324 / 751,390 /
 463,388 / 1,065,888 identical (`--bench --games 200 --seed 30710`).
 
 - ✅ **CR 707.10c / 733.2a — a copy may keep an illegal original target** (`139f25b`): `repoint_copy_slot` dropped
@@ -759,6 +765,10 @@ Claimed: pod seeds 32010-32019 (32010-32013 used, 32014-32019 released) and 3203
 - 💡 **Open (bot, still capping):** 32010 6 seats game 1911 — Absorbing Man (a seat's commander) re-copies the
   opponent's own Platinum Angel each of its turns; that seat sits at -56,058 life, the other never holds a removal
   spell for it, and its Fumigate is undone by the recast. The lever is the bot's own Angel (the copy's source).
+- 🔎 Audit `pod_sweep.py` 32030 at 4,6 seats (2,657 games, every deck): 0 assertions; undecided: two Descent into
+  Avernus draws and one stack bound (6 seats seed 3205364: Three Dog copies Nurturing Presence onto ~59 attackers, and
+  each Pegasus / Spirit entering triggers every enchanted creature's pump — quadratic, mandatory, finite; the 4,096
+  `MAX_STACK` bound ends it).
 - 🔎 Read, legal: 32010 6 seats game 539 (Iridescent Hornbeetle's end-step mint after Cathars' Crusade counters, 911
   triggers, board cap), Divine Intervention draw (2 seats game 161), table kills.
 - 🔎 **Battletide Alchemist read and left** (8 decks): a decider ask inside `scale_damage_to` reaches only the
