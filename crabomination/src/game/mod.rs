@@ -154,6 +154,8 @@ mod enter_attacking;
 mod player_control;
 // CR 614.1a — Jinnie Fay's "instead create that many" token replacement.
 mod token_replacement;
+// CR 614.13 — token copies that compound (Ocelot Pride, populate's pick).
+mod runaway_copy;
 // CR 205.4e — a legendary instant or sorcery needs a legendary creature or planeswalker.
 mod legendary_spell;
 // CR 614.1c — "if this would enter, [cost] instead" (Mox Diamond, Lotus Vale).
@@ -8048,11 +8050,13 @@ impl GameState {
     /// `seat` to [`crate::recommend::TOKEN_DOUBLER_CEILING`] doublings (CR
     /// 614.13): the target picks for a token copy rank such a doubler last.
     pub(crate) fn token_copy_is_runaway_doubler(&self, seat: usize, id: CardId) -> bool {
-        self.battlefield.find_by_id(id).map(Self::token_multiplier_weight).is_some_and(|w| {
-            w > 0
-                && self.token_doubling_equivalents(seat).saturating_add(self.scaled_token_count(seat, 1, false).saturating_mul(w))
-                    >= crate::recommend::TOKEN_DOUBLER_CEILING
-        })
+        let Some(c) = self.battlefield.find_by_id(id) else { return false };
+        let w = Self::token_multiplier_weight(c);
+        if w == 0 {
+            return self.entered_copier_copy_runs_away(seat, c);
+        }
+        self.token_doubling_equivalents(seat).saturating_add(self.scaled_token_count(seat, 1, false).saturating_mul(w))
+            >= crate::recommend::TOKEN_DOUBLER_CEILING
     }
 
     /// Whether a token copy of `id` made for `seat` compounds: a runaway

@@ -41801,6 +41801,21 @@ mod target_eval_tests {
         );
     }
 
+    /// CR 614.13 class — an end-step token copier compounds: k Ocelot Prides
+    /// copy this turn's new Ocelot 2^k times. Extravagant Replication took an
+    /// Ocelot Pride each upkeep to 423 of them (7 seats 32063 game 385).
+    #[test]
+    fn a_copy_of_a_fourth_ocelot_pride_is_a_runaway() {
+        let mut g = two_player_game();
+        let o = g.add_card_to_battlefield(0, catalog::ocelot_pride());
+        let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+        g.add_card_to_battlefield(0, catalog::ocelot_pride());
+        assert!(!g.token_copy_is_runaway_doubler(0, o), "two: 2 + 4");
+        g.add_card_to_battlefield(0, catalog::ocelot_pride());
+        assert!(g.token_copy_is_runaway_doubler(0, o), "three: 3 + 8");
+        assert!(!g.token_copy_is_runaway_doubler(0, bear));
+    }
+
     fn answer(g: &GameState, w: &EvalWeights) -> crate::decision::DecisionAnswer {
         let pending = g.pending_decision.as_ref().unwrap();
         decide_pending_policy(g, pending.acting_player(), w, &pending.decision, true)
