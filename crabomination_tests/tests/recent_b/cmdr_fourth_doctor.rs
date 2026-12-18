@@ -693,3 +693,25 @@ fn aces_baseball_bat_must_be_blocked_by_a_dalek() {
     let plan = crabomination::server::bot::pick_blocks_for_test(&g, 1);
     assert!(plan.contains(&(dalek, hero)), "the bot's plan pins the Dalek: {plan:?}");
 }
+
+/// CR 614.13 — City of Death copies a token at each of II-VI, so a token
+/// doubler it copies early compounds at every later chapter: II took a
+/// (non-legendary, Sixth Doctor) Adrix and Nev over four Foods, and III-VI
+/// had only doublers left, 996 of them (4 seats 31993 game 825). The pick
+/// (headless here; the bot's trim shares `token_copy_compounds`) takes the
+/// Food until the last chapter.
+#[test]
+fn city_of_death_copies_a_doubler_only_at_its_last_chapter() {
+    let mut g = pod(4);
+    let city = g.add_card_to_battlefield(0, catalog::city_of_death());
+    let mut def = catalog::adrix_and_nev_twincasters();
+    def.supertypes.retain(|s| *s != Supertype::Legendary);
+    let adrix = g.add_card_to_battlefield(0, def);
+    g.battlefield_find_mut(adrix).unwrap().is_token = true;
+    let food = g.add_token_to_battlefield(0, &crabomination::game::effects::food_token());
+    let chapter = |g: &GameState, n: usize| g.battlefield_find(city).unwrap().definition.saga_chapters[n].1.clone();
+    for (add, n, want) in [(2, 1, food), (3, 4, food), (1, 5, adrix)] {
+        g.battlefield_find_mut(city).unwrap().add_counters(CounterType::Lore, add);
+        assert_eq!(g.auto_target_for_effect_avoiding(&chapter(&g, n), 0, Some(city)), Some(Target::Permanent(want)), "chapter {}", n + 1);
+    }
+}

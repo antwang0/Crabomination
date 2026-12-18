@@ -684,7 +684,7 @@ impl GameState {
         let legend_copy = |cid: CardId| -> u8 {
             if !copies_to_token {
                 0
-            } else if self.token_copy_is_runaway_doubler(controller, cid) {
+            } else if self.token_copy_compounds(controller, avoid_source, cid) {
                 2
             } else {
                 u8::from(

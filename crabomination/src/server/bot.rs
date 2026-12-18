@@ -42023,7 +42023,7 @@ fn token_copy_nonlegend_targets(
         crate::game::types::Target::Permanent(id) => Some(*id),
         _ => None,
     };
-    let runaway = |t: &crate::game::types::Target| id_of(t).is_some_and(|id| state.token_copy_is_runaway_doubler(pending.controller, id));
+    let runaway = |t: &crate::game::types::Target| id_of(t).is_some_and(|id| state.token_copy_compounds(pending.controller, Some(pending.source), id));
     let legend = |t: &crate::game::types::Target| {
         id_of(t).and_then(|id| state.battlefield_find(id)).is_some_and(|c| c.definition.supertypes.contains(&crate::card::Supertype::Legendary))
     };

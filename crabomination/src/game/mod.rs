@@ -8054,6 +8054,22 @@ impl GameState {
         })
     }
 
+    /// Whether a token copy of `id` made for `seat` compounds: a runaway
+    /// doubler, or any doubler while `source` is a Saga with a later chapter
+    /// that copies again. City of Death's II took an Adrix and Nev over four
+    /// Foods, and III-VI had only doublers left: 996 (4 seats 31993 game 825).
+    pub(crate) fn token_copy_compounds(&self, seat: usize, source: Option<CardId>, id: CardId) -> bool {
+        use crate::effect::Effect;
+        if self.token_copy_is_runaway_doubler(seat, id) {
+            return true;
+        }
+        let Some(saga) = source.and_then(|s| self.battlefield.find_by_id(s)) else { return false };
+        let lore = saga.counter_count(crate::card::CounterType::Lore);
+        saga.definition.saga_chapters.iter().any(|(n, e)| {
+            *n > lore && e.any_nested(&|e| matches!(e, Effect::CreateTokenCopyOf { .. }))
+        }) && self.battlefield.find_by_id(id).is_some_and(|c| Self::token_multiplier_weight(c) > 0)
+    }
+
     /// An Aura or Equipment whose own trigger makes a token copy of what it's
     /// attached to (Helm of the Host, Endless Evil).
     pub fn copies_its_host(def: &crate::card::CardDefinition) -> bool {
