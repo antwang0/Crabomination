@@ -50,6 +50,32 @@ fn player_unhurt(state: &GameState, player: usize, seat: usize) -> bool {
             })
 }
 
+/// CR 120.6 — `amount` damage is short of lethal on `id`, and its own
+/// "whenever this is dealt damage" trigger adds at least that many +1/+1
+/// counters: a repeating ping never catches up (All Will Be One aimed at The
+/// Incredible Hulk, 31924 7 seats game 502 — the 52-life face was legal).
+fn outgrows(state: &GameState, id: crate::card::CardId, amount: u32, deathtouch: bool) -> bool {
+    use crate::effect::{EventKind, EventScope, Selector, Value};
+    if amount == 0 || state.lethal_damage_needed(id, deathtouch).is_none_or(|need| amount >= need) {
+        return false;
+    }
+    let Some(c) = state.battlefield_find(id) else { return false };
+    c.definition.triggered_abilities.iter().any(|t| {
+        t.event.kind == EventKind::DealtDamage
+            && t.event.scope == EventScope::SelfSource
+            && t.effect
+                .find_nested(&|e| match e {
+                    Effect::AddCounter {
+                        what: Selector::This,
+                        kind: crate::card::CounterType::PlusOnePlusOne,
+                        amount: Value::Const(n),
+                    } if *n >= amount as i32 => Some(()),
+                    _ => None,
+                })
+                .is_some()
+    })
+}
+
 /// The legal targets minus opposing permanents and players a pending damage
 /// trigger can't hurt — `None` when nothing is dropped or no hostile target
 /// would be left.
@@ -59,9 +85,14 @@ pub(super) fn trim_unhurt(state: &GameState, seat: usize, legal: &[Target]) -> O
     if !deals_damage(&pending.effect) {
         return None;
     }
+    let amount = target_damage(&pending.effect, pending.x_value, pending.event_amount).and_then(|n| u32::try_from(n).ok());
+    let deathtouch = state
+        .computed_permanent(pending.source)
+        .is_some_and(|c| c.keywords().contains(&crate::card::Keyword::Deathtouch));
     let drop = |t: &Target| match t {
         Target::Permanent(id) => {
-            state.battlefield_find(*id).is_some_and(|c| c.controller != seat) && unhurt(state, *id)
+            state.battlefield_find(*id).is_some_and(|c| c.controller != seat)
+                && (unhurt(state, *id) || amount.is_some_and(|n| outgrows(state, *id, n, deathtouch)))
         }
         // CR 104.4b — Brash Taunter aimed at a Comeuppance-shielded opponent
         // re-fired forever with three other opponents to pick (31892, 5 seats).
@@ -109,15 +140,16 @@ pub(super) fn trim_self_feed(state: &GameState, seat: usize, legal: &[Target]) -
 }
 
 /// The constant (or X) amount a damage effect deals to its slot-0 target.
-fn target_damage(e: &Effect, x: u32) -> Option<i32> {
+fn target_damage(e: &Effect, x: u32, event_amount: u32) -> Option<i32> {
     use crate::effect::{Selector, Value};
     match e {
         Effect::DealDamage { to: Selector::Target(0) | Selector::TargetFiltered { slot: 0, .. }, amount } => match amount {
             Value::Const(n) => Some(*n),
             Value::XFromCost => Some(x as i32),
+            Value::TriggerEventAmount => i32::try_from(event_amount).ok(),
             _ => None,
         },
-        Effect::Seq(v) => v.iter().find_map(|e| target_damage(e, x)),
+        Effect::Seq(v) => v.iter().find_map(|e| target_damage(e, x, event_amount)),
         _ => None,
     }
 }
@@ -129,7 +161,7 @@ fn target_damage(e: &Effect, x: u32) -> Option<i32> {
 pub(super) fn lethal_face(state: &GameState, seat: usize, legal: &[Target]) -> Option<Target> {
     let pd = state.pending_decision.as_ref()?;
     let ResumeContext::TriggerTargetPick { pending, .. } = &pd.resume else { return None };
-    let amount = target_damage(&pending.effect, pending.x_value)?;
+    let amount = target_damage(&pending.effect, pending.x_value, pending.event_amount)?;
     legal
         .iter()
         .find(|t| {
@@ -379,5 +411,46 @@ mod tests {
         let w = crate::server::bot::EvalWeights::default();
         let answer = crate::server::bot::decide_pending_policy(&g, 0, &w, &pd.decision, true);
         assert!(!matches!(answer, DecisionAnswer::Target(Target::Permanent(id)) if id == bearer), "{answer:?}");
+    }
+
+    /// CR 120.6 / 104.4b — All Will Be One's 1-damage ping at The Incredible
+    /// Hulk adds a +1/+1 counter for each 1 marked, so a repeating ping never
+    /// kills him; the bot drew a 7-seat pod aiming there with the face open
+    /// (31924 game 502). A ping big enough to kill him stays a candidate.
+    #[test]
+    fn a_ping_skips_a_creature_whose_enrage_outgrows_it() {
+        let mut g = crate::game::multi_player_game(2);
+        g.step = TurnStep::PreCombatMain;
+        g.add_card_to_battlefield(0, crate::catalog::all_will_be_one());
+        let bears = g.add_card_to_battlefield(0, crate::catalog::grizzly_bears());
+        let hulk_def = *crate::catalog::bruce_banner().back_face.expect("the Hulk face");
+        let hulk = g.add_card_to_battlefield(1, hulk_def);
+        g.players[0].wants_ui = true;
+        let growth = g.add_card_to_hand(0, crate::catalog::battlegrowth());
+        g.players[0].mana_pool.add(crate::mana::Color::Green, 1);
+        g.perform_action(GameAction::CastSpell {
+            card_id: growth,
+            target: Some(Target::Permanent(bears)),
+            additional_targets: vec![],
+            mode: None,
+            x_value: None,
+        })
+        .expect("Battlegrowth");
+        for _ in 0..6 {
+            if g.pending_decision.is_some() {
+                break;
+            }
+            let _ = g.perform_action(GameAction::PassPriority);
+        }
+        let pd = g.pending_decision.clone().expect("All Will Be One asks for a target");
+        let crate::decision::Decision::ChooseTarget { legal, .. } = &pd.decision else { panic!("{:?}", pd.decision) };
+        assert!(legal.contains(&Target::Permanent(hulk)) && legal.contains(&Target::Player(1)), "{legal:?}");
+        assert_eq!(super::trim_unhurt(&g, 0, legal), Some(vec![Target::Player(1)]));
+        let w = crate::server::bot::EvalWeights::default();
+        let answer = crate::server::bot::decide_pending_policy(&g, 0, &w, &pd.decision, false);
+        assert_eq!(answer, DecisionAnswer::Target(Target::Player(1)), "the face, not the Hulk");
+        // Eight marked: the next 1 is lethal, so the Hulk is fair game again.
+        g.battlefield_find_mut(hulk).expect("the Hulk").damage = 7;
+        assert_eq!(super::trim_unhurt(&g, 0, legal), None);
     }
 }
