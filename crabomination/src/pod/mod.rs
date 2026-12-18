@@ -47725,13 +47725,14 @@ mod tests {
         // Re-bless history: `git log -L` on `GOLDEN`. ⚠ Three games is a
         // re-bless gate, not a measurement — size a move with a
         // `bot_ladder --commander` aggregate.
-        // Latest: 2026-12-16, CR 707.2 — a pod seat's "may enter as a copy" is
-        // answered by its policy (`ask_entering`), not the AutoDecider's
-        // "none": 0xC0FFEE (Some(2), 56, 2678) -> (Some(1), 69, 3047).
+        // Latest: 2026-12-18 — a pod seat swings before its precombat casts
+        // when the swing is lethal through every chump (`server/lethal_swing.rs`):
+        // 0xC0FFEE 3047 -> 3046 actions, 43 (Some(2), 58, 3627) -> (Some(0), 61,
+        // 3463), 4242 2909 -> 2874 actions.
         const GOLDEN: [(u64, Option<usize>, u32, usize); 3] = [
-            (0xC0FFEE, Some(1), 69, 3047),
-            (43, Some(2), 58, 3627),
-            (4242, Some(1), 60, 2909),
+            (0xC0FFEE, Some(1), 69, 3046),
+            (43, Some(0), 61, 3463),
+            (4242, Some(1), 60, 2874),
         ];
         let decks = rofellos_pod(4);
         let t = build_pod_template(&decks);

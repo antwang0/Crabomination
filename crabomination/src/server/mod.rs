@@ -81,6 +81,7 @@ pub mod mcts;
 pub mod aivat;
 pub mod bot;
 mod pod_attack;
+mod lethal_swing;
 mod sim_answer;
 mod combat_only;
 mod sneak_pick;

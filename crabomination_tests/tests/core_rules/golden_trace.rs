@@ -588,7 +588,10 @@ const POD_DIGESTS: &[PodDigest] = &[
     // this row unmoved).
     // 2026-12-11: 3658 -> 3657 actions, 420 -> 419 plays — a "you may pay" a
     // seat has no way to pay is no longer asked (CR 118.3, `may_cost.rs`).
-    (4, 0x903_0002, Some(1), 3657, 419, 83),
+    // 2026-12-18: seat 1 at 3657 / 419 / 83 -> seat 0 at 3954 / 465 / 92 — a
+    // pod seat swings before its precombat casts when the swing is lethal
+    // through every chump (`server/lethal_swing.rs`; moved by it alone).
+    (4, 0x903_0002, Some(0), 3954, 465, 92),
 ];
 
 #[test]
