@@ -939,6 +939,36 @@ fn cr_104_3d_the_bot_murders_its_own_persecutor_to_win() {
     );
 }
 
+/// CR 104.3d — an opponent at 0 life stays in only through their own
+/// Platinum Angel: the bot exiles the Angel, not the bigger threats beside it. Absorbing Man copying a Platinum Angel kept a seat at -56,058 life for
+/// 25 turns (6-seat pod 32010 game 1911).
+#[test]
+fn cr_104_3d_the_bot_answers_an_opponents_platinum_angel_to_win() {
+    use crabomination::server::bot::{Bot, HeuristicBot};
+    let mut g = two_player_game();
+    main_phase(&mut g, 0);
+    g.add_card_to_battlefield(0, catalog::plains());
+    let swords = g.add_card_to_hand(0, catalog::swords_to_plowshares());
+    let angel = g.add_card_to_battlefield(1, catalog::platinum_angel());
+    for big in [catalog::grave_titan(), catalog::consecrated_sphinx(), catalog::baneslayer_angel()] {
+        g.add_card_to_battlefield(1, big);
+    }
+    g.players[1].life = 0;
+    assert!(g.player_cant_lose_game(1));
+    let action = HeuristicBot::new().next_action(&g, 0);
+    assert_eq!(
+        action,
+        Some(GameAction::CastSpell {
+            card_id: swords,
+            target: Some(Target::Permanent(angel)),
+            additional_targets: vec![],
+            mode: None,
+            x_value: None,
+        }),
+        "the bot exiles the Platinum Angel"
+    );
+}
+
 /// CR 104.4a — a bot at 5 life whose own Descent into Avernus (four
 /// counters: six to each player next upkeep) would kill it destroys it with
 /// Naturalize rather than an opposing Sol Ring. Its table kills — the
