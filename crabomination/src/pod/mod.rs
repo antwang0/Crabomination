@@ -39003,24 +39003,24 @@ fn token_blowup(g: &GameState, seat: usize, action: &crate::game::GameAction) ->
                 eq.definition.triggered_abilities.iter().any(|t| t.effect.any_nested(&copies_its_host))
             });
     }
-    let (card_id, target, effect) = match action {
-        GameAction::ActivateAbility { card_id, ability_index, target, .. } => {
+    let (card_id, target, effect, x_value, entering) = match action {
+        GameAction::ActivateAbility { card_id, ability_index, target, x_value, .. } => {
             let Some(ab) = g.battlefield_find(*card_id).and_then(|c| c.definition.activated_abilities.get(*ability_index))
             else {
                 return false;
             };
-            (*card_id, target, &ab.effect)
+            (*card_id, target, &ab.effect, *x_value, None)
         }
         // Elspeth, Storm Slayer's +1 under eight Mondraks made 512 Soldiers a
         // go (2 seats, `--pod-decks 1081,3517 --seed 31157 --first 444`).
-        GameAction::ActivateLoyaltyAbility { card_id, ability_index, target, .. } => {
+        GameAction::ActivateLoyaltyAbility { card_id, ability_index, target, x_value } => {
             let Some(ab) = g.battlefield_find(*card_id).and_then(|c| c.definition.loyalty_abilities.get(*ability_index))
             else {
                 return false;
             };
-            (*card_id, target, &ab.effect)
+            (*card_id, target, &ab.effect, *x_value, None)
         }
-        GameAction::CastSpell { card_id, target, .. } => {
+        GameAction::CastSpell { card_id, target, x_value, .. } => {
             // CR 614.13 — Vesuvan Duplimancy copies the single permanent a
             // spell targets: aiming any spell at a doubler past the ceiling
             // is the copy-spiral the gate below stops (seed 31154 / 8 / 594's
@@ -39041,16 +39041,28 @@ fn token_blowup(g: &GameState, seat: usize, action: &crate::game::GameAction) ->
             let Some(c) = g.players.get(seat).and_then(|p| p.hand.iter().find(|c| c.id == *card_id)) else {
                 return false;
             };
-            (*card_id, target, &c.definition.effect)
+            (*card_id, target, &c.definition.effect, *x_value, c.definition.is_permanent().then_some(&c.definition))
         }
         _ => return false,
     };
-    if !effect.any_nested(&|e| matches!(e, Effect::CreateToken { .. } | Effect::CreateTokenCopyOf { .. })) {
+    let mints = |e: &Effect| e.any_nested(&|e| matches!(e, Effect::CreateToken { .. } | Effect::CreateTokenCopyOf { .. }));
+    // A permanent spell's own "when this enters" mint counts with the cast
+    // (Farmer Cotton's X Halflings and X Foods), and the cast's X reaches the
+    // estimate: before, every X token spell was priced at X = 0.
+    let etb_mints = || {
+        entering.into_iter().flat_map(|d| d.triggered_abilities.iter()).filter(|t| {
+            t.event.kind == crate::card::EventKind::EntersBattlefield
+                && t.event.scope == crate::card::EventScope::SelfSource
+                && mints(&t.effect)
+        })
+    };
+    if !mints(effect) && etb_mints().next().is_none() {
         return false;
     }
     let mut ctx = crate::game::effects::EffectContext::for_ability(card_id, seat, target.clone());
     ctx.source = Some(card_id);
-    let made = g.effect_token_estimate(effect, &ctx);
+    ctx.x_value = x_value.unwrap_or(0);
+    let made = g.effect_token_estimate(effect, &ctx) + etb_mints().map(|t| g.effect_token_estimate(&t.effect, &ctx)).sum::<i64>();
     if g.battlefield.len() as i64 + made > crate::recommend::BOARD_GATE as i64 {
         return true;
     }
@@ -47641,6 +47653,27 @@ mod tests {
             g.add_card_to_battlefield(1, crate::catalog::forest());
         }
         assert!(token_blowup(&g, 0, &plus), "412 + 512 is past the gate");
+    }
+
+    /// A cast's X and a permanent spell's own ETB mint reach the board gate:
+    /// Farmer Cotton was priced at 0 tokens (its spell effect mints nothing, and
+    /// X read as 0). Bug fix.
+    #[test]
+    fn a_permanent_spells_etb_mint_for_x_counts_toward_the_board_gate() {
+        let mut g = crate::game::multi_player_game(2);
+        let farmer = g.add_card_to_hand(0, crate::catalog::farmer_cotton());
+        let cast = |x| crate::game::GameAction::CastSpell {
+            card_id: farmer,
+            target: None,
+            additional_targets: vec![],
+            mode: None,
+            x_value: Some(x),
+        };
+        for _ in 0..880 {
+            g.add_card_to_battlefield(1, crate::catalog::forest());
+        }
+        assert!(!token_blowup(&g, 0, &cast(1)), "880 + 2 is under the gate");
+        assert!(token_blowup(&g, 0, &cast(10)), "880 + 20 is past it");
     }
 
     /// CR 614.13 — under Vesuvan Duplimancy any spell aimed at a doubler past

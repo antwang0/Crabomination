@@ -740,7 +740,7 @@ LANDED entry yet.
 ## LANDED 2026-12-17 (Commander run, `modern_decks` hundred-thirty-ninth, `01WRuXc5uY`) — the land-put board gate
 
 Claimed: the hundred-thirty-eighth's open "Kodama of the East Tree's may put is always accepted" (pod `RepeatGuard`);
-pod seeds 31940-31949. Used 31940-31943 (31943: 8 seats x 3, two processes byte-identical); 31944-31949 released.
+pod seeds 31940-31949. Used 31940-31944 (31943: 8 seats x 3, two processes byte-identical); 31945-31949 released.
 
 - 🔎 **The hundred-thirty-eighth's read of seed 3196524 was wrong:** Kodama made 4-7 puts a turn, never a loop. The cap
   is Scute Swarm: ~190 Swarms (printed doubling) and Kodama putting *lands* from hand, each land stacking ~190
@@ -760,6 +760,12 @@ pod seeds 31940-31949. Used 31940-31943 (31943: 8 seats x 3, two processes byte-
   (3 seats game 528: Samwise's Academy Manufactor Food / Clue / Treasure board, 1,013 permanents, the seat cracking
   Clues with an opponent at 2 life — the known "stop comboing when it can kill" bot lever; 7 seats game 1245, not
   read). Slow games: PERF "hundred-thirty-ninth".
+- ✅ **The pod `token_blowup` gate priced every X token spell at X = 0 and ignored a permanent spell's own ETB
+  mint** (Farmer Cotton: X Halflings and X Foods): the cast's `x_value` now reaches `effect_token_estimate`, and a
+  permanent spell adds its `SelfSource` `EntersBattlefield` mints. Found reading game 528, which it doesn't change
+  (that turn is ~25 spells under Panharmonicon + Manufactor + Peregrin Took, each under the gate alone).
+  `a_permanent_spells_etb_mint_for_x_counts_toward_the_board_gate` (fails on the old code). Pods only.
+- 🔎 Release 31944 x 1,000 at 2..8 seats on the gate fix: 7,000 games, 0 panics, 3 undecided (2 draws, 1 board cap).
 
 ## LANDED 2026-12-17 (Commander run, `modern_decks` hundred-thirty-eighth, second half, `01WRuXc6xz`) — heavy-fuzz sweeps, dry
 
