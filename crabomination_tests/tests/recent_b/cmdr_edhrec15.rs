@@ -2337,6 +2337,27 @@ fn mirrormind_crown_can_be_declined() {
     assert_eq!(tokens_named(&g, "Serra Angel"), 0, "the first time was the declined one");
 }
 
+/// CR 614.13 / 101.4 — Master of Ceremonies makes its tokens in one event:
+/// the Sunborn copies a Crowned Sunborn turns the first Treasure into don't
+/// double the later choosers' Treasures (a Crowned Mondrak made 933 Mondraks
+/// that way, 8 seats 31971 game 2).
+#[test]
+fn cr_614_13_master_of_ceremonies_mints_in_one_event() {
+    let mut g = pod(4);
+    let sunborn = ready(&mut g, 0, catalog::exalted_sunborn());
+    let crown = ready(&mut g, 0, catalog::mirrormind_crown());
+    g.battlefield_find_mut(crown).unwrap().attached_to = Some(sunborn);
+    g.add_card_to_battlefield(0, catalog::master_of_ceremonies());
+    // Three opponents choose money; the Crown's copies are taken.
+    g.decider = Box::new(ScriptedDecider::new([0, 0, 0, 0].map(DecisionAnswer::Amount)));
+    g.active_player_idx = 0;
+    g.step = TurnStep::Untap;
+    let ev = g.advance_step(Vec::new()).expect("to upkeep");
+    g.dispatch_triggers_for_events(&ev);
+    drain_stack(&mut g);
+    assert_eq!(tokens_named(&g, "Exalted Sunborn"), 6, "three Treasures as copies, each doubled once");
+}
+
 /// Defiler of Dreams: a blue permanent spell draws a card, and its {U} can
 /// be 2 life.
 #[test]

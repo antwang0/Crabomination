@@ -7950,6 +7950,23 @@ impl GameState {
         to
     }
 
+    /// CR 614.13 / 111.1 — freezes every seat's token doublings while a
+    /// body that mints runs `n > 1` times as one event ("for each …, create";
+    /// "for each player who chose …"). True when this call froze them; the
+    /// caller then clears `scratch.token_doubler_freeze`.
+    pub(crate) fn freeze_token_doublers_for(&mut self, body: &crate::effect::Effect, n: usize) -> bool {
+        use crate::effect::Effect;
+        let freeze = self.scratch.token_doubler_freeze.is_none()
+            && n > 1
+            && body.any_nested(&|e| matches!(e, Effect::CreateToken { .. } | Effect::CreateTokenCopyOf { .. }));
+        if freeze {
+            let frozen =
+                (0..self.players.len()).map(|p| (self.token_doublers_for(p), self.creature_token_triplers_for(p))).collect();
+            self.scratch.token_doubler_freeze = Some(frozen);
+        }
+        freeze
+    }
+
     /// Number of `StaticEffect::DoubleTokens` permanents `seat` controls;
     /// `Effect::CreateToken` scales by `2^n` (Adrix and Nev, Twincasters). CR
     /// 614.13: the controller orders the replacements, but doublers multiply.

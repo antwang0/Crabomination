@@ -6345,15 +6345,7 @@ impl GameState {
                 let entities = self.resolve_selector(selector, ctx);
                 // CR 614.13 / 111.1 — "for each …, create a token" is one
                 // event: the doublings are the ones in place before it.
-                let freeze = self.scratch.token_doubler_freeze.is_none()
-                    && entities.len() > 1
-                    && body.any_nested(&|e| matches!(e, Effect::CreateToken { .. } | Effect::CreateTokenCopyOf { .. }));
-                if freeze {
-                    let frozen = (0..self.players.len())
-                        .map(|p| (self.token_doublers_for(p), self.creature_token_triplers_for(p)))
-                        .collect();
-                    self.scratch.token_doubler_freeze = Some(frozen);
-                }
+                let freeze = self.freeze_token_doublers_for(body, entities.len());
                 let r = (|| -> Result<(), crate::game::GameError> {
                     for (i, ent) in entities.iter().copied().enumerate() {
                         let mut sub_ctx = ctx.clone();
