@@ -731,11 +731,34 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 
 5. **Gates (ninety-ninth):** full suite **30,811 / 0 / 15** strict at `0c521c340`+Get Lost (precon long pole excluded); clippy `-p crabomination_base -p crabomination_catalog -p crabomination -p crabomination_tests --all-targets` **0**; `--bench` 606.5 dec/game byte-identical, `determinism ok`; pools fixed / sos / sealed decision-identical, cube 747,812 (+80, intended: Get Lost / Sip of Hemlock); release pods 31457-31460: 26,600 games, 0 panics, 0 action caps, undecided 0.10 % (21 draws, 5 legal-growth board caps) (PERF ninety-ninth row). **Next seed 31477** (31461-31466 released; the hundred-first claimed 31467-31476). ⚠ **The audit build is `RUSTFLAGS="-C debug-assertions=yes" cargo build --profile overflow`** — the bare `overflow` profile has overflow checks only. ⚠ Compare rates only within one box. ⚠ A pod bug that a cloned state's sweep fixes but the live one didn't is a *gate* or a *silent action*, not a cache — instrument `perform_action_inner`'s gate first. ⚠ `aura_enchant_filter` is `None` for Auras that attach through a trigger (Animate Dead family) — ask `attach_hosts_for` / `enchants_a_graveyard_card`. ⚠ A new resolution-time ask through `ask_seat_cards_logged` must `clear_answer_log()` after its last ask. ⚠ A new hop-into-hand cast must call `unhop_suspended` after its inner cast. ⚠ A new delayed body naming a permanent: wrap it in `only_while_same_object`. ⚠ `growth_loop.rs`'s state lives in 16-bit halves of `mandatory_loop_watch` — no room for a second depth. ⚠ A new counter write on a battlefield permanent goes through `scaled_counter_count_on` / `place_counters` or asks `counters_locked_on` (the gate is in the suite).
 
-## CLAIMED 2026-12-18 (Commander run, `modern_decks` hundred-forty-seventh, `01WRuXcZPC` routine) — the Absorbing Man cap; sweeps
+## LANDED 2026-12-18 (Commander run, `modern_decks` hundred-forty-seventh, `01WRuXc5jH`) — two board caps, a sacrifice gate
 
 Claimed: the hundred-forty-fifth's open "32010 6 seats game 1911 (Absorbing Man re-copying the other seat's
 Platinum Angel)"; the hundred-forty-third's "City of Death copies an Adrix past the ceiling" (32001 game 80); pod
 seeds 32040-32049 and their findings.
+
+- 🔎 **32010 6 seats game 1911 is the known no-win lock, not a bug** (`54cceaf`): p4 (at -56,083) holds five
+  Chameleon, Master of Disguise copies of Absorbing-Man-as-Platinum-Angel (copiable values, CR 707.9b — legal), p1
+  its own Platinum Angel + Herald of Eternal Dawn; p1's one answer is a Path in library. `no_win.rs` spends the
+  budget as designed. `CRAB_CAP_DIAG` now prints each locked seat's `[can't lose: …]` sources
+  (`GameState::cant_lose_sources`). Closed.
+- 🔎 **32001 8 seats game 80 (City of Death past the ceiling) now decides** — the hundred-forty-fourth's
+  `token_copy_compounds` (`771e0fb`) closed it. Closed.
+- ✅ **Pods, CR 614.13 — a sacrifice-other cost prices its "whenever you sacrifice" mints** (`f51f05e`): `f582b28`
+  priced only `sac_cost`; Bosco's "{2}{G}, Sacrifice a Food" (`sac_other_filter`) now prices N sacrifices of its first
+  fodder. `cr_614_13_a_sacrifice_other_cost_s_mints_are_priced`.
+- ✅ **Token estimate, CR 616.1 — Academy Manufactor makes a Peregrin Took rider one of each** (`token_replacement_estimate`):
+  a Nuka-Cola Treasure under Manufactor + Doubling Season + Peregrin is 12 permanents, priced as 8, so Campsite
+  Cuisine's "sacrifice any number" board stop let 60 Foods go: 326 -> 996 (5 seats 32040 game 586).
+  `cr_616_1_the_sacrifice_estimate_is_what_nuka_cola_mints` (estimate == the engine's own mint).
+- ✅ **Bot, CR 506.4 / 614.13 — the attack board gate also runs on the final declaration** (`324b0bd`): under an
+  attacker cap the gate's trimmed list was illegal, so it returned the whole swing, and `fit_attacker_caps` then kept
+  the first attacker — Myrel — alone: 879 Soldiers to 1,744 (6 seats 32040 game 716; now decided).
+  `board_bound_attacks_gates_the_capped_declaration`. 💡 The gate's fallback (return the untrimmed list when the trim
+  is illegal) is still the weak point for non-commander seats, which skip `fit_attacker_caps`.
+- 🔎 Read, legal: 32040 6 seats game 28 (p1's lifelink gain under p5's Plague Drone became a 25-life loss in the
+  combat damage step that killed p5 — CR 104.4a draw); 6 seats 447 and 8 seats 274 (Descent into Avernus); 8 seats
+  526 (Altar of the Brood + Soul Warden, the known mandatory-loop shape).
 
 ## LANDED 2026-12-18 (Commander run, `modern_decks` hundred-forty-sixth, `01WRuXc2LF`) — the Peacekeeper stall, friendly triggers, a copied mint
 
