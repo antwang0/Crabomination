@@ -5367,9 +5367,13 @@ fn decide_pending_policy_inner(
         }
         // `RF_POLARITY`: a friendly trigger (Rampart Hunter's +2/+2 and
         // deathtouch) picks among our own creatures, a hostile one (Yuriko's
-        // -X/-0) among the opponent's, when both sides are legal.
+        // -X/-0) among the opponent's, when both sides are legal. Always on
+        // in pods, where every seat is asked: Tenured Inkcaster's +1/+1
+        // counter and The Ozolith's counters went to an opponent's best
+        // creature (32001 game 98). Duels keep their recorded line.
         crate::decision::Decision::ChooseTarget { legal, .. }
-            if w.rating_fixes & RF_POLARITY != 0 && trigger_polarity_trim(state, seat, legal).is_some() =>
+            if (w.rating_fixes & RF_POLARITY != 0 || state.players.len() > 2)
+                && trigger_polarity_trim(state, seat, legal).is_some() =>
         {
             let mut d = decision.clone();
             if let crate::decision::Decision::ChooseTarget { legal: l, .. } = &mut d {
@@ -7818,6 +7822,18 @@ fn cast_misaimed_at_own(state: &GameState, seat: usize, action: &GameAction) -> 
         && target_polarity_misaimed(state, seat, eff, *mode, target.as_ref(), additional_targets)
 }
 
+/// `eff` moves `source`'s own counters onto its target ("move all counters
+/// from The Ozolith onto target creature") and they are more +1/+1 than
+/// -1/-1: a gift to the target.
+fn moves_good_counters(state: &GameState, source: CardId, eff: &Effect) -> bool {
+    use crate::card::CounterType;
+    use crate::effect::Selector;
+    eff.any_nested(&|e| matches!(e, Effect::MoveAllCounters { from: Selector::This, .. }))
+        && state.battlefield_find(source).is_some_and(|c| {
+            c.counter_count(CounterType::PlusOnePlusOne) > c.counter_count(CounterType::MinusOneMinusOne)
+        })
+}
+
 /// [`RF_POLARITY`]: `eff` (a mode's view) does something to its target its
 /// controller doesn't want — damage, destroy, exile, fight, tap, a stun or
 /// -1/-1 counter, a negative pump, a restricting keyword.
@@ -7853,7 +7869,7 @@ fn trigger_polarity_trim(state: &GameState, seat: usize, legal: &[Target]) -> Op
     }
     let view = pending.effect.targeting_view(pending.mode);
     let hostile = hostile_to_target(view);
-    let friendly = !hostile && view.prefers_friendly_target();
+    let friendly = !hostile && (view.prefers_friendly_target() || moves_good_counters(state, pending.source, view));
     if !hostile && !friendly {
         return None;
     }
@@ -36893,6 +36909,42 @@ mod tests {
             duration: Duration::EndOfTurn,
         };
         assert!(grow.prefers_friendly_target());
+    }
+
+    /// A prompting pod seat's friendly trigger takes its own side without
+    /// `RF_POLARITY`: Tenured Inkcaster's +1/+1 counter and The Ozolith's
+    /// +1/+1 counters went to an opponent's Serra Angel (32001 game 98).
+    #[test]
+    fn a_pod_seats_friendly_trigger_takes_its_own_side() {
+        for (card, ozolith) in [(catalog::tenured_inkcaster(), false), (catalog::the_ozolith(), true)] {
+            let mut g = crate::game::multi_player_game(3);
+            g.active_player_idx = 0;
+            g.step = TurnStep::PreCombatMain;
+            g.players[0].wants_ui = true;
+            g.add_card_to_battlefield(0, catalog::grizzly_bears());
+            g.add_card_to_battlefield(1, catalog::serra_angel());
+            let c = g.add_card_to_hand(0, card);
+            g.players[0].mana_pool.add(crate::mana::Color::Black, 5);
+            g.priority.player_with_priority = 0;
+            g.perform_action(GameAction::CastSpell { card_id: c, target: None, additional_targets: vec![], mode: None, x_value: None })
+                .unwrap();
+            g.resolve_top_of_stack().unwrap();
+            if ozolith {
+                g.battlefield_find_mut(c).unwrap().add_counters(crate::card::CounterType::PlusOnePlusOne, 3);
+                g.step = TurnStep::BeginCombat;
+                g.fire_step_triggers(TurnStep::BeginCombat);
+            }
+            let pending = g.pending_decision.clone().expect("the trigger asks for its target");
+            for w in [EvalWeights::baseline(), EvalWeights::default()] {
+                let answer = decide_pending_policy(&g, 0, &w, &pending.decision, true);
+                assert!(
+                    matches!(answer, crate::decision::DecisionAnswer::Target(Target::Permanent(id))
+                        if g.battlefield_find(id).is_some_and(|t| t.controller == 0)),
+                    "{answer:?} for {:?}",
+                    pending.decision
+                );
+            }
+        }
     }
 
     /// `RF_POLARITY`: Budding Insurgent's "sacrifice: destroy target artifact
