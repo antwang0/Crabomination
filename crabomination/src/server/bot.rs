@@ -5249,6 +5249,22 @@ fn decide_pending_policy_inner(
         {
             engine_trigger_answer(state, legal, *optional).expect("guarded")
         }
+        // A further optional slot of a hostile multi-target ability skips our
+        // own side; one only our side fits stays empty (`damage_pick.rs`).
+        crate::decision::Decision::ChooseTarget { legal, optional: true, .. }
+            if (state.players.len() > 2 || w.rating_fixes & RF_AIM != 0)
+                && super::damage_pick::trim_own_side_of_hostile_slot(state, seat, legal).is_some() =>
+        {
+            let rest = super::damage_pick::trim_own_side_of_hostile_slot(state, seat, legal).expect("guarded");
+            if rest.is_empty() {
+                return crate::decision::DecisionAnswer::DeclineTarget;
+            }
+            let mut d = decision.clone();
+            if let crate::decision::Decision::ChooseTarget { legal: l, .. } = &mut d {
+                *l = rest;
+            }
+            decide_pending_policy_inner(state, seat, w, &d, eval_modes)
+        }
         // A trigger's further "up to N" slot (`game/trigger_slots.rs`) leads
         // with the engine's own fill and is only asked while that fill runs:
         // taking the lead names what the trigger was given before the asks.

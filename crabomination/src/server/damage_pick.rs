@@ -173,6 +173,36 @@ pub(super) fn lethal_face(state: &GameState, seat: usize, legal: &[Target]) -> O
         .cloned()
 }
 
+/// The pending ask is a further optional slot of a multi-target ability
+/// whose slot is hostile (a trigger's "up to N", a loyalty ability's "each of
+/// up to three targets") and names some of `seat`'s own side: the candidates
+/// left once that side is dropped (empty: decline). Jeska's −X at the last
+/// opponent named her partner commander and her controller's face — 8 damage
+/// at 3 life, a draw (pod 31961 6 seats game 88).
+pub(super) fn trim_own_side_of_hostile_slot(state: &GameState, seat: usize, legal: &[Target]) -> Option<Vec<Target>> {
+    let pd = state.pending_decision.as_ref()?;
+    let (effect, slot, mode) = match &pd.resume {
+        ResumeContext::TriggerTargetPick { pending, picked, .. } if !picked.is_empty() => (
+            &pending.effect,
+            picked.len(),
+            pending.mode.filter(|&m| m != crate::game::types::MODE_PICK_DEFERRED),
+        ),
+        ResumeContext::LoyaltyExtraTargetPick { card_id, ability_index, picked, .. } => {
+            let c = state.battlefield_find(*card_id)?;
+            (&c.definition.loyalty_abilities.get(*ability_index)?.effect, 1 + picked.len(), None)
+        }
+        _ => return None,
+    };
+    if !effect.permanent_slot_is_hostile(u8::try_from(slot).ok()?, mode) {
+        return None;
+    }
+    let ours = |t: &Target| match t {
+        Target::Permanent(id) => state.battlefield_find(*id).is_some_and(|c| state.same_team(c.controller, seat)),
+        Target::Player(p) => state.same_team(*p, seat),
+    };
+    legal.iter().any(ours).then(|| legal.iter().filter(|t| !ours(t)).cloned().collect())
+}
+
 #[cfg(test)]
 mod tests {
     use crate::decision::DecisionAnswer;
@@ -452,5 +482,43 @@ mod tests {
         // Eight marked: the next 1 is lethal, so the Hulk is fair game again.
         g.battlefield_find_mut(hulk).expect("the Hulk").damage = 7;
         assert_eq!(super::trim_unhurt(&g, 0, legal), None);
+    }
+
+    /// Bug fix (31961 6 seats game 88): Jeska, Thrice Reborn's −X ("each of
+    /// up to three targets") at the last opponent filled its optional slots
+    /// with its own partner commander and its controller's face — 8 damage
+    /// at 3 life, a draw for a won game. A hostile "up to" fill stops at the
+    /// opposing side.
+    #[test]
+    fn an_up_to_n_damage_fan_out_never_names_its_own_side() {
+        use crate::server::bot::{Bot, HeuristicBot};
+        let mut g = crate::game::multi_player_game(3);
+        g.active_player_idx = 0;
+        g.step = TurnStep::PreCombatMain;
+        g.priority.player_with_priority = 0;
+        g.players[0].life = 3;
+        g.players[1].life = 5;
+        g.players[0].wants_ui = true;
+        let jeska = g.add_card_to_battlefield(0, crate::catalog::jeska_thrice_reborn());
+        g.battlefield_find_mut(jeska).unwrap().add_counters(crate::card::CounterType::Loyalty, 8);
+        let bears = g.add_card_to_battlefield(0, crate::catalog::grizzly_bears());
+        g.perform_action(GameAction::ActivateLoyaltyAbility {
+            card_id: jeska,
+            ability_index: 1,
+            target: Some(Target::Player(1)),
+            x_value: Some(8),
+        })
+        .expect("Jeska's -X");
+        for _ in 0..12 {
+            if g.is_game_over() || g.stack.is_empty() && g.pending_decision.is_none() {
+                break;
+            }
+            let seat = g.pending_decision.as_ref().map_or(g.priority.player_with_priority, |pd| pd.acting_player());
+            let a = HeuristicBot::new().next_action(&g, seat).expect("an answer");
+            g.perform_action(a).expect("legal");
+        }
+        assert_eq!(g.players[0].life, 3, "never its own face");
+        assert!(g.battlefield_find(bears).is_some(), "never its own creature");
+        assert!(g.players[1].life <= 0 && g.players[2].life < 40, "both opponents are hit");
     }
 }
