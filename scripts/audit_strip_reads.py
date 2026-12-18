@@ -42,7 +42,8 @@ def sites():
             yield f"{p.relative_to(ROOT)}:{i + 1}"
 
 
-# 117: `server/aura_host.rs::is_redirect_aura` reads a hand Aura's printed shape (hundred-forty-third).
+# 117: `server/aura_host.rs::is_redirect_aura` reads a Pariah card being cast
+# from hand (a card-shape predicate; no permanent, nothing to strip).
 FLOOR = 117
 
 
