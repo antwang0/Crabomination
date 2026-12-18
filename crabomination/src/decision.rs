@@ -207,6 +207,9 @@ pub enum OptionalKind {
     /// Yes gives up a card or permanent (an "unless they sacrifice / discard"
     /// tax) so the seat doesn't lose `loss` life (Tomb of Annihilation).
     GiveUpToAvoidLifeLoss { loss: u32 },
+    /// Game of Chaos: the flip's winner may flip again for `stake` life
+    /// against `against`.
+    FlipAgain { stake: u32, against: usize },
 }
 
 impl OptionalKind {
@@ -236,6 +239,7 @@ impl OptionalKind {
             | OptionalKind::TemptingOffer
             | OptionalKind::PeaceOffer { .. }
             | OptionalKind::PushYourLuck { .. }
+            | OptionalKind::FlipAgain { .. }
             | OptionalKind::Demonstrate => false,
         }
     }

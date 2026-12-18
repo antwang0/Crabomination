@@ -7511,6 +7511,13 @@ pub fn decide_optional_trigger(
         }
         // A card or permanent is worth more than a few life with a cushion left.
         K::GiveUpToAvoidLifeLoss { loss } => (life_after(*loss) <= 10, false),
+        // Game of Chaos: stop while the opponent is dead and we are not (both
+        // at 0 is a CR 104.4a draw); from 0 or below only a flip can help;
+        // otherwise flip while a lost flip leaves us alive.
+        K::FlipAgain { stake, against } => {
+            let (mine, theirs) = (state.effective_life(seat), state.effective_life(*against));
+            (mine <= 0 || (theirs > 0 && i64::from(mine) > i64::from(*stake)), false)
+        }
         K::PayLife { life, purpose } => {
             let ok = match purpose {
                 // Losing the permanent is the alternative, so the buffer can
@@ -29408,6 +29415,15 @@ mod tests {
         g.players[0].life = 11;
         assert!(ask(&g, &K::GiveUpToAvoidLifeLoss { loss: 2 }), "at 11 the 2 life is worth a land");
         g.players[0].life = 20;
+        // CR 104.4a — Game of Chaos's reflip: both seats dead is a draw, so the
+        // winner stops once the opponent is dead (32042 2 seats game 493 drew).
+        assert!(ask(&g, &K::FlipAgain { stake: 8, against: 1 }));
+        assert!(!ask(&g, &K::FlipAgain { stake: 32, against: 1 }), "a lost flip for 32 kills at 20");
+        g.players[1].life = -5;
+        assert!(!ask(&g, &K::FlipAgain { stake: 8, against: 1 }), "the opponent is already dead");
+        g.players[0].life = -3;
+        assert!(ask(&g, &K::FlipAgain { stake: 8, against: 1 }), "only a flip can still help");
+        (g.players[0].life, g.players[1].life) = (20, 20);
         // Mana: unaffordable is declined whatever the purpose.
         let pay3 = |purpose| K::PayMana {
             cost: Some(crate::mana::cost(&[crate::mana::generic(3)])),

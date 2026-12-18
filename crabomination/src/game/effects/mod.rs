@@ -38828,7 +38828,7 @@ impl GameState {
                         format!("Game of Chaos: flip again for {} life?", stake * 2),
                         ctx.source.unwrap_or(CardId(0)),
                         effect,
-                        OptionalKind::MayBody,
+                        OptionalKind::FlipAgain { stake: stake * 2, against: loser },
                     ) else {
                         return Ok(());
                     };
