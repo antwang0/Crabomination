@@ -165,11 +165,31 @@ impl GameState {
     /// Jubilation — judged by its current types, so an artifact creature can't
     /// pay "Sacrifice an artifact" either (ruling 2012-05-01).
     pub(crate) fn sacrificeable_for_cost(&self, c: &CardInstance) -> bool {
-        self.can_be_sacrificed(c.id)
+        !self.scratch.cost_reserved.contains(&c.id)
+            && self.can_be_sacrificed(c.id)
             && !(self.cost_payments_restricted()
                 && (self.computed_is_creature(c)
                     || (!self.computed_has_card_type(c, crate::card::CardType::Land)
                         && self.nonland_sacrifice_costs_restricted())))
+    }
+
+    /// CR 601.2g-h — hold `ids` back from every sacrifice a mana ability
+    /// makes while a cost that also needs them is paid. True when anything
+    /// was reserved: hand it to [`Self::release_cost_reserve`]. The scratch
+    /// is a CoW group, so a payment that reserves nothing never writes it.
+    pub(crate) fn reserve_for_cost(&mut self, ids: impl IntoIterator<Item = crate::card::CardId>) -> bool {
+        let mut ids = ids.into_iter().peekable();
+        if ids.peek().is_none() {
+            return false;
+        }
+        self.scratch.cost_reserved.extend(ids);
+        true
+    }
+
+    pub(crate) fn release_cost_reserve(&mut self, reserved: bool) {
+        if reserved {
+            self.scratch.cost_reserved.clear();
+        }
     }
 
     /// [`Self::sacrificeable_for_cost`] by id; false off the battlefield.
