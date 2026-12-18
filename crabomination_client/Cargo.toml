@@ -6,7 +6,7 @@ edition = "2024"
 [dependencies]
 # Bevy's `default` feature set, spelled out so `wayland` and `audio` can be
 # split off behind our own default-on features (see [features] below).
-bevy = { version = "0.20.0", default-features = false, features = [
+bevy = { version = "0.20.1", default-features = false, features = [
     # `2d` + `3d` + `ui`, minus the `default_platform` they pull in, and
     # minus glTF and scenes: the table is built from code, and nothing loads
     # a model (`3d_bevy_render` spelled out without `bevy_gltf` /
@@ -36,10 +36,10 @@ bevy = { version = "0.20.0", default-features = false, features = [
     "x11",
     "custom_cursor",
 ] }
-rand = "0.10.1"
-serde = { version = "1.0.228", features = ["derive"] }
-serde_json = "1.0.150"
-toml = "1.1.2"
+rand = "0.10.5"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+toml = "1.2.3"
 # The engine, with its own `mimalloc` feature off: the allocator is the
 # *program's* call and this program makes it below, in its own dependency
 # table, so the choice is visible in one place instead of two.
@@ -52,7 +52,7 @@ crabomination_art = { path = "../crabomination_art" }
 # knows, the rav1e AV1 encoder among them.
 image = { version = "0.25.10", default-features = false, features = ["png", "jpeg"] }
 imageproc = { version = "0.27", default-features = false, features = ["text"] }
-ab_glyph = "0.2.32"
+ab_glyph = "0.2.33"
 # Bevy's text shaper, named directly for one call it does not re-export:
 # registering the symbol fallback fonts (`theme::register_symbol_fallbacks`).
 # The same version and features `bevy_text` takes — `system` (OS font
@@ -120,4 +120,4 @@ dynamic_linking = ["bevy/dynamic_linking"]
 [dev-dependencies]
 # `theme::tests::every_ui_symbol_has_a_glyph` asks each symbol's Unicode
 # script. Already in the tree (through parley), so it builds nothing new.
-icu_properties = { version = "2.2.0", default-features = false, features = ["compiled_data"] }
+icu_properties = { version = "2.4.0", default-features = false, features = ["compiled_data"] }
