@@ -346,15 +346,25 @@ impl GameState {
                 let n = self.evaluate_value(count, ctx).max(0) as u32;
                 let creature = definition.card_types.contains(&crate::card::CardType::Creature);
                 // A Mondrak board turned one Romana II copy into 901 tokens.
-                i64::from(if n == 0 { 0 } else { self.scaled_token_count(ctx.controller, n, creature) })
+                if n == 0 {
+                    return 0;
+                }
+                self.token_replacement_estimate(ctx.controller, self.scaled_token_count(ctx.controller, n, creature), &definition.name)
             }
             Effect::CreateTokenCopyOf { count, source, .. } => {
                 let n = self.evaluate_value(count, ctx).max(0) as u32;
                 // A copy of a creature is a creature token: Ojer Taq triples it.
-                let creature = self.resolve_selector(source, ctx).iter().any(|e| {
-                    e.as_card_id().and_then(|id| self.battlefield_find(id)).is_some_and(|c| self.computed_is_creature(c))
-                });
-                i64::from(if n == 0 { 0 } else { self.scaled_token_count(ctx.controller, n, creature) })
+                let copied: Vec<&crate::game::CardInstance> = self
+                    .resolve_selector(source, ctx)
+                    .iter()
+                    .filter_map(|e| e.as_card_id().and_then(|id| self.battlefield_find(id)))
+                    .collect();
+                let creature = copied.iter().any(|c| self.computed_is_creature(c));
+                if n == 0 {
+                    return 0;
+                }
+                let name = copied.first().map_or("", |c| c.definition.name);
+                self.token_replacement_estimate(ctx.controller, self.scaled_token_count(ctx.controller, n, creature), name)
             }
             Effect::Populate { .. } => 1,
             Effect::MayDo { body, .. } => self.effect_token_estimate(body, ctx),
@@ -363,6 +373,24 @@ impl GameState {
             // A branch the estimate can't settle is priced at its larger arm.
             Effect::If { then, else_, .. } => {
                 self.effect_token_estimate(then, ctx).max(self.effect_token_estimate(else_, ctx))
+            }
+            // "For each token you control, create a token that's a copy of it"
+            // (Second Harvest) prices each copy by what it copies: a Food's
+            // copy is a Food mint (Academy Manufactor), 31955 game 726.
+            Effect::ForEach { selector, body }
+                if matches!(&**body, Effect::CreateTokenCopyOf { source: crate::effect::Selector::TriggerSource, .. }) =>
+            {
+                let cap = crate::recommend::MAX_BATTLEFIELD as i64 + 1;
+                let mut total = 0i64;
+                for item in self.resolve_selector(selector, ctx) {
+                    if total >= cap {
+                        break;
+                    }
+                    let mut ictx = ctx.clone();
+                    ictx.trigger_source = Some(item);
+                    total += self.effect_token_estimate(body, &ictx);
+                }
+                total.min(cap)
             }
             Effect::ForEach { selector, body } => {
                 let n = self.resolve_selector(selector, ctx).len() as i64;
@@ -401,6 +429,27 @@ impl GameState {
             }
             _ => 0,
         }
+    }
+
+    /// `n` tokens named `name` minted for `seat`, after the mint replacements
+    /// the multipliers don't cover: Academy Manufactor makes a Clue / Food /
+    /// Treasure mint one of each (CR 614.1a), and each Chatterfang adds that
+    /// many Squirrels. Over-counts a Chatterfang whose rider a copy skips.
+    fn token_replacement_estimate(&self, seat: usize, n: u32, name: &str) -> i64 {
+        use crate::effect::StaticEffect;
+        let n = i64::from(n);
+        let (mut one_of_each, mut per_token) = (false, 0i64);
+        for c in self.battlefield.iter().filter(|c| c.controller == seat) {
+            for sa in self.live_statics(c).iter() {
+                match sa.effect {
+                    StaticEffect::ClueFoodTreasureMintsOneOfEach => one_of_each = true,
+                    StaticEffect::TokenCreationAddsTokenPerToken { .. } => per_token += 1,
+                    _ => {}
+                }
+            }
+        }
+        let n = if one_of_each && matches!(name, "Clue" | "Food" | "Treasure") { n * 3 } else { n };
+        n + n * per_token
     }
 
     /// Tokens the spells and triggers already on the stack would mint as
@@ -8978,5 +9027,39 @@ mod tests {
         let rage = g.add_card_to_hand(0, crate::catalog::worldsouls_rage());
         assert_eq!(g.spell_token_estimate_cast(rage, 0, &[], 4), 4 * 300 * 2);
     }
-}
 
+    /// CR 614.1a — Second Harvest over 250 Foods with Academy Manufactor and
+    /// Chatterfang mints far more than 250: each Food copy is a Food mint
+    /// (one of each), and Chatterfang adds that many Squirrels. Priced at 250,
+    /// the bot cast it and the board cap ended a won pod (6 seats, 31955
+    /// game 726); the cast is held at the board gate now.
+    #[test]
+    fn cr_614_1a_a_copy_of_each_token_reads_the_mint_replacements() {
+        use crate::server::bot::Bot;
+        let mut g = crate::game::multi_player_game(3);
+        let cmd = g.add_card_to_battlefield(1, crate::catalog::grizzly_bears());
+        g.players[1].commanders.push(cmd);
+        let food = crabomination_base::tokens::token_card_arc(&crabomination_base::tokens::food_token());
+        let mut ev = Vec::new();
+        for _ in 0..250 {
+            g.mint_token_onto_battlefield(food.clone(), 1, false, &mut ev);
+        }
+        let harvest = g.add_card_to_hand(1, crate::catalog::second_harvest());
+        assert_eq!(g.spell_token_estimate(harvest, 1), 250, "plain copies");
+        g.add_card_to_battlefield(1, crate::catalog::academy_manufactor());
+        assert_eq!(g.spell_token_estimate(harvest, 1), 750, "one of each");
+        g.add_card_to_battlefield(1, crate::catalog::chatterfang_squirrel_general());
+        let cap = crate::recommend::MAX_BATTLEFIELD as i64 + 1;
+        assert_eq!(g.spell_token_estimate(harvest, 1), cap, "plus that many Squirrels, capped");
+        for _ in 0..4 {
+            let f = g.add_card_to_battlefield(1, crate::catalog::forest());
+            g.clear_sickness(f);
+        }
+        g.active_player_idx = 2;
+        g.step = crate::game::types::TurnStep::End;
+        g.priority.player_with_priority = 1;
+        let mut bot = crate::server::bot::HeuristicBot::with_weights(crate::server::bot::EvalWeights::baseline());
+        let action = bot.next_action(&g, 1).expect("an action");
+        assert!(action.cast_card_id() != Some(harvest), "{action:?}");
+    }
+}
