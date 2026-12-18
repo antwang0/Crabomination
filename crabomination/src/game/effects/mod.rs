@@ -25388,41 +25388,9 @@ impl GameState {
                     .filter(|c| c.is_token && c.controller == p && self.computed_is_creature(c))
                     .map(|c| (c.id, c.definition.name.to_string(), c.power()))
                     .collect();
-                // CR 614.13 — a copy of a token doubler under k doublers is
-                // 2^k more doublers; once that reaches the ceiling, every
-                // later mint is board-bound (Elda's demonstrated Exalted
-                // Sunborn token, populated each upkeep by Growing Ranks: 766
-                // Sunborns and a board cap, seed 99300254). The default skips
-                // such a doubler when another token is there to copy.
-                let made = self.scaled_token_count(p, 1, true);
-                // A token that populates is the same runaway one step removed:
-                // every Nesting Dovehawk token copies another each combat, so
-                // the count doubles a turn and its counter triggers square
-                // (seed 922560 reached the action cap at 185,447 life). Past
-                // the ceiling the default copies something else.
-                let ceiling = crate::recommend::TOKEN_DOUBLER_CEILING as usize;
-                let populates = |c: &CardInstance| {
-                    c.definition
-                        .triggered_abilities
-                        .iter()
-                        .any(|t| t.effect.any_nested(&|e| matches!(e, Effect::Populate { .. })))
-                };
-                let runaway = |id: CardId| {
-                    self.battlefield_find(id).is_some_and(|c| {
-                        (Self::token_multiplier_weight(c) > 0
-                            && self
-                                .token_doubling_equivalents(p)
-                                .saturating_add(made.saturating_mul(Self::token_multiplier_weight(c)))
-                                >= crate::recommend::TOKEN_DOUBLER_CEILING)
-                            || (populates(c)
-                                && self
-                                    .battlefield
-                                    .iter()
-                                    .filter(|o| o.controller == p && o.definition.name == c.definition.name)
-                                    .count()
-                                    >= ceiling)
-                    })
-                };
+                // CR 614.13 — the default skips a token whose copy runs away
+                // (`populate_copy_runs_away`) when another is there to copy.
+                let runaway = |id: CardId| self.populate_copy_runs_away(p, id);
                 let Some(best) = tokens
                     .iter()
                     .filter(|t| !runaway(t.0))

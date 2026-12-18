@@ -1,8 +1,9 @@
-//! CR 614.13 — token copies that compound: an end-step copier (Ocelot Pride),
-//! beside the static doublers `token_copy_is_runaway_doubler` already weighs.
+//! CR 614.13 — token copies that compound: an end-step copier (Ocelot Pride)
+//! and populate's pick, beside the static doublers `token_copy_is_runaway_doubler`
+//! already weighs. The engine default and the bot's pick share these.
 
 use super::GameState;
-use crate::card::CardInstance;
+use crate::card::{CardId, CardInstance};
 use crate::effect::{Effect, Selector};
 
 impl GameState {
@@ -37,5 +38,24 @@ impl GameState {
         let made = self.scaled_token_count(seat, 1, false);
         let after = k.saturating_add(made.saturating_mul(1u32.checked_shl(k).unwrap_or(u32::MAX)));
         self.token_doubling_equivalents(seat).saturating_add(after) >= crate::recommend::TOKEN_DOUBLER_CEILING
+    }
+
+    /// Populate (CR 701.36) copying token `id` for `p` runs away: a doubler
+    /// past the ceiling (Elda's Exalted Sunborn under Growing Ranks: 766, seed
+    /// 99300254), a populating token with a ceiling's worth out (Nesting
+    /// Dovehawk: seed 922560), or an end-step copier.
+    pub(crate) fn populate_copy_runs_away(&self, p: usize, id: CardId) -> bool {
+        let Some(c) = self.battlefield_find(id) else { return false };
+        let w = Self::token_multiplier_weight(c);
+        if w > 0 {
+            let made = self.scaled_token_count(p, 1, true);
+            return self.token_doubling_equivalents(p).saturating_add(made.saturating_mul(w))
+                >= crate::recommend::TOKEN_DOUBLER_CEILING;
+        }
+        let populates = c.definition.triggered_abilities.iter().any(|t| t.effect.any_nested(&|e| matches!(e, Effect::Populate { .. })));
+        (populates
+            && self.battlefield.iter().filter(|o| o.controller == p && o.definition.name == c.definition.name).count()
+                >= crate::recommend::TOKEN_DOUBLER_CEILING as usize)
+            || self.entered_copier_copy_runs_away(p, c)
     }
 }

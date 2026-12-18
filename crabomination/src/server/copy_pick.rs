@@ -60,6 +60,28 @@ pub(super) fn decide_copy_source(
     Some(DecisionAnswer::Cards(pick.into_iter().collect()))
 }
 
+/// Populate's pick (CR 701.36) drops a token whose copy runs away
+/// ([`GameState::populate_copy_runs_away`]) while another remains: Nesting
+/// Dovehawk took a Mondrak token each combat to 988 (8 seats 32063 game 2968).
+pub(super) fn trim_runaway_populate(
+    state: &GameState,
+    seat: usize,
+    source: CardId,
+    candidates: &[(CardId, String)],
+) -> Option<Vec<(CardId, String)>> {
+    use crate::effect::Effect;
+    let def = super::bot::optional_trigger_def(state, source)?;
+    let populate = |e: &Effect| e.any_nested(&|e| matches!(e, Effect::Populate { .. }));
+    if !(populate(&def.effect)
+        || def.triggered_abilities.iter().any(|t| populate(&t.effect))
+        || def.activated_abilities.iter().any(|a| populate(&a.effect)))
+    {
+        return None;
+    }
+    let keep: Vec<_> = candidates.iter().filter(|(id, _)| !state.populate_copy_runs_away(seat, *id)).cloned().collect();
+    (!keep.is_empty() && keep.len() < candidates.len()).then_some(keep)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -72,6 +94,26 @@ mod tests {
             Some(DecisionAnswer::Cards(v)) => v,
             other => panic!("not a copy pick: {other:?}"),
         }
+    }
+
+    /// CR 701.36 / 614.13 — populate skips a token whose copy runs away while
+    /// another remains: with three Mondrak tokens out a fourth is 3 + 8
+    /// doublings. Nesting Dovehawk populated a Mondrak each combat to 988
+    /// (8 seats 32063 game 2968).
+    #[test]
+    fn populate_skips_a_runaway_doubler_token() {
+        let mut g = crate::game::multi_player_game(4);
+        let hawk = g.add_card_to_battlefield(0, catalog::nesting_dovehawk());
+        let token = |g: &mut GameState, def| {
+            let id = g.add_card_to_battlefield(0, def);
+            g.battlefield_find_mut(id).unwrap().is_token = true;
+            (id, String::new())
+        };
+        let mondraks: Vec<_> = (0..3).map(|_| token(&mut g, catalog::mondrak_glory_dominus())).collect();
+        let bear = token(&mut g, catalog::grizzly_bears());
+        let all: Vec<_> = mondraks.iter().cloned().chain([bear.clone()]).collect();
+        assert_eq!(trim_runaway_populate(&g, 0, hawk, &all), Some(vec![bear]));
+        assert_eq!(trim_runaway_populate(&g, 0, hawk, &mondraks), None, "nothing else to copy");
     }
 
     /// CR 704.5j — a copy of a legend its controller already holds loses one

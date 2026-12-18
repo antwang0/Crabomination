@@ -5196,6 +5196,8 @@ fn decide_pending_policy_inner(
                 }
                 None => candidates,
             };
+            let trimmed = super::copy_pick::trim_runaway_populate(state, seat, *source, candidates);
+            let candidates = trimmed.as_deref().unwrap_or(candidates);
             super::copy_pick::decide_copy_source(state, seat, w, *source, candidates, *min)
                 .unwrap_or_else(|| decide_choose_cards(w, state, seat, *value, candidates, *min, *max))
         }
@@ -8851,7 +8853,7 @@ fn token_offer_on_full_board(state: &GameState, source: CardId, body: &Effect) -
             }))
 }
 
-fn optional_trigger_def(state: &GameState, source: CardId) -> Option<&CardDefinition> {
+pub(super) fn optional_trigger_def(state: &GameState, source: CardId) -> Option<&CardDefinition> {
     state
         .battlefield
         .find_by_id(source)
