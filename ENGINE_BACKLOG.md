@@ -738,7 +738,7 @@ Biowaste Blob); pod seeds 32020-32029 and their findings.
 
 ## LANDED 2026-12-18 (Commander run, `modern_decks` hundred-forty-fifth, `01WRuXc68u`) — a copy cycle, two bot picks
 
-Claimed: pod seeds 32010-32019 (32010-32013 used, 32014-32019 released) and 32030-32034 (audit sweeps), and their findings. Every fix: pools fixed / cube / sos / sealed 499,324 / 751,390 /
+Claimed: pod seeds 32010-32019 (32010-32013 used, 32014-32019 released) and 32030-32034 (audit sweeps; 32030 used, 32031-32034 released), and their findings. Every fix: pools fixed / cube / sos / sealed 499,324 / 751,390 /
 463,388 / 1,065,888 identical (`--bench --games 200 --seed 30710`).
 
 - ✅ **CR 707.10c / 733.2a — a copy may keep an illegal original target** (`139f25b`): `repoint_copy_slot` dropped
@@ -759,6 +759,10 @@ Claimed: pod seeds 32010-32019 (32010-32013 used, 32014-32019 released) and 3203
 - 💡 **Open (bot, still capping):** 32010 6 seats game 1911 — Absorbing Man (a seat's commander) re-copies the
   opponent's own Platinum Angel each of its turns; that seat sits at -56,058 life, the other never holds a removal
   spell for it, and its Fumigate is undone by the recast. The lever is the bot's own Angel (the copy's source).
+- 🔎 Audit `pod_sweep.py` 32030 at 4,6 seats (2,657 games, every deck): 0 assertions; undecided: two Descent into
+  Avernus draws and one stack bound (6 seats seed 3205364: Three Dog copies Nurturing Presence onto ~59 attackers, and
+  each Pegasus / Spirit entering triggers every enchanted creature's pump — quadratic, mandatory, finite; the 4,096
+  `MAX_STACK` bound ends it).
 - 🔎 Read, legal: 32010 6 seats game 539 (Iridescent Hornbeetle's end-step mint after Cathars' Crusade counters, 911
   triggers, board cap), Divine Intervention draw (2 seats game 161), table kills.
 - 🔎 **Battletide Alchemist read and left** (8 decks): a decider ask inside `scale_damage_to` reaches only the
