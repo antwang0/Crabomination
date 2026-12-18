@@ -730,11 +730,41 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 Claimed: the hundred-thirty-ninth's open "the bot keeps comboing with an opponent at 2 life" (31941 3 seats game 528,
 Samwise's Manufactor board); pod seeds 31960-31969.
 
-## CLAIMED 2026-12-18 (Commander run, `modern_decks` hundred-fortieth, `01WRuXc5qt`) — the Hulk enrage aim; sweeps
+## LANDED 2026-12-18 (Commander run, `modern_decks` hundred-fortieth, `01WRuXc5qt`) — four bot loops and a gate estimate
 
-Claimed: the hundred-thirty-seventh's open "All Will Be One aimed at The Incredible Hulk" (bot, `trim_unhurt`);
-pod seeds 31950-31959. Found at start: the hundred-thirty-ninth's code is on the branch (`09f9729`, `f043860`) with no
-LANDED entry yet.
+Claimed: the hundred-thirty-seventh's open "All Will Be One aimed at The Incredible Hulk"; pod seeds 31950-31959. Used
+31950-31958; 31959 released. Every fix: pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888
+identical, `--bench` 194,086 / 606.5 identical at the tip.
+
+- ✅ **Bot, CR 120.6 — a ping isn't aimed at a creature whose enrage outgrows it** (`68e8726`): `trim_unhurt` drops an
+  opposing creature whose own dealt-damage trigger adds at least the ping's amount in +1/+1 counters while the ping is
+  short of lethal; `target_damage` reads a trigger's event amount. 31924 7 seats game 502 decided.
+  `damage_pick::tests::a_ping_skips_a_creature_whose_enrage_outgrows_it` (fails on the old code).
+- ✅ **Bot, CR 104.4b — a hostile trigger skips a target that fires the opponent's targeted answer** (`1a6a95a`): two
+  seats' Scalelord Reckoners re-aimed each other's Dragons, 4,096 triggers (`--a dflt` 31953 3 seats game 17:
+  `--pod-decks 3413,99,3056 --first 17`). `server/retaliation.rs::trim_provoking` asks the engine's own event matcher +
+  filter for an opponent's targeted `BecameTarget` trigger. `retaliation::tests::*` (fails without the arm). bench_ab
+  +1.21 % (noise).
+- ✅ **Bot, CR 707.10 / 104.4a — a symmetric X splits its self-harm cap across the spell's copies** (`2283c15`):
+  Earthquake X = 9 at 10 life with Pyromancer's Goggles mana; the copy killed the caster with the last opponent (31955 3
+  seats game 1744). `x_self_harm::copy_sources` (copy-rider mana sources, "whenever you cast …, copy it" triggers).
+- ✅ **CR 614.1a — the board gate's token estimate reads Academy Manufactor and Chatterfang** (`357ae82`): Second
+  Harvest over ~250 Foods / Clues / Treasures was priced at 250 and cast; the board cap ended a pod its 491 creatures had
+  won (31955 6 seats game 726). `effect_token_estimate` applies both mint replacements and prices a "for each token,
+  create a copy of it" body per copied token. `eval::tests::cr_614_1a_a_copy_of_each_token_reads_the_mint_replacements`.
+  bench_ab -0.04 % (noise). ⚠ For the hundred-forty-first's Manufactor lead: 31955 6 seats game 1976 still caps — Farmer
+  Cotton's X ETB under Parallel Lives / Manufactor / Peregrin Took (the hundred-thirty-ninth's `599d9df` reads a cast's
+  X; not re-run here).
+- 🔎 Tried and reverted (no effect on the replay): a `BOARD_GATE` brake on non-mana activations — the 726 cap was the
+  Second Harvest cast, not the Clue cracks before it.
+- 🔎 Read, legal: March of the Machines + Pitiless Plunderer (every Treasure a 0/0 that dies and makes another, CR
+  104.4b; 31955 5 seats game 434); Vito + Enduring Tenacity + Bloodthirsty Conqueror above a Lich's Tomb seat (audit
+  31952 4 seats seed 3196676); Descent into Avernus table kills ×6; Divine Intervention; an Ooze growth board; Cathars'
+  Crusade + Anointed Procession Citizens (31950 8 seats game 770); fuzz-chosen Acidic Soil.
+- 🔎 Sweeps: release `--pod-random` 2..8 seats 31950 x 1,000, 31951 x 500 FUZZ=100 CONCEDE=20, 31955 x 2,000, 31957 x
+  1,000 FUZZ=100 CONCEDE=20, 31958 x 1,000 (tip `1a2f63a`); `--a dflt` 31953 (3/5/8 x 200), 31954 (4/6/7 x 200), 31956
+  (3/5/6/8 x 250); audit (`overflow` + debug-assertions, strict) `pod_sweep.py` 31952 4+7 x 1 (2,505 games, 0
+  assertions). 0 panics anywhere.
 
 ### The Commander NEXT's lines 3 and 5 as `01WRuXc5uY` (hundred-thirty-ninth) found them (moved verbatim, 2026-12-18)
 
