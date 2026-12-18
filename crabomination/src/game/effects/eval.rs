@@ -818,6 +818,41 @@ impl GameState {
         }
     }
 
+    /// Whether `attacker`'s attack or its combat damage to a player makes a
+    /// token copy of it: its own trigger, or one of its controller's
+    /// ("whenever a nontoken creature you control deals combat damage to a
+    /// player, create a token that's a copy of it" — Impostor Syndrome).
+    pub(crate) fn combat_copies_attacker(&self, attacker: CardId) -> bool {
+        use crate::card::{EventKind, EventScope};
+        use crate::effect::{Effect, Selector};
+        let Some(c) = self.battlefield_find(attacker) else { return false };
+        self.battlefield.iter().filter(|s| s.controller == c.controller).any(|src| {
+            src.definition.triggered_abilities.iter().any(|t| {
+                let own = t.event.scope == EventScope::SelfSource;
+                let heard = match t.event.scope {
+                    EventScope::SelfSource => src.id == attacker,
+                    EventScope::YourControl => true,
+                    EventScope::AnotherOfYours => src.id != attacker,
+                    _ => false,
+                };
+                if !heard || !matches!(t.event.kind, EventKind::Attacks | EventKind::DealsCombatDamageToPlayer) {
+                    return false;
+                }
+                let copies = |e: &Effect| match e {
+                    Effect::CreateTokenCopyOf { source: Selector::TriggerSource, .. } => true,
+                    Effect::CreateTokenCopyOf { source: Selector::This, .. } => own,
+                    _ => false,
+                };
+                if !t.effect.any_nested(&copies) {
+                    return false;
+                }
+                let mut tctx = EffectContext::for_trigger(src.id, src.controller, None, 0);
+                tctx.trigger_source = Some(EntityRef::Permanent(attacker));
+                t.event.filter.as_ref().is_none_or(|f| self.evaluate_predicate(f, &tctx))
+            })
+        })
+    }
+
     pub(crate) fn evaluate_value(&self, v: &Value, ctx: &EffectContext) -> i32 {
         match v {
             Value::HalfLibrarySizeRoundedUp(who) => self

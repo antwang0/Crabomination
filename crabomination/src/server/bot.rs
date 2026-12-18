@@ -17276,7 +17276,24 @@ fn board_bound_attacks(state: &GameState, attacks: Vec<Attack>) -> Vec<Attack> {
     let start = state.battlefield.len() as i64;
     let mut board = start;
     let mut kept = Vec::with_capacity(attacks.len());
+    // CR 614.13 — a token doubler copied by its own attack or hit compounds
+    // the next one: two stolen Exalted Sunborns under Impostor Syndrome went
+    // 2 -> 6 -> 70 doublings in one combat, 924 Edeas (4 seats 31995 game 301).
+    let mut doublings: Option<u32> = None;
     for a in &attacks {
+        if let Some(c) = state.battlefield_find(a.attacker)
+            && let w = GameState::token_multiplier_weight(c)
+            && w > 0
+            && state.combat_copies_attacker(a.attacker)
+        {
+            let k = *doublings.get_or_insert_with(|| state.token_doubling_equivalents(c.controller));
+            let made = 1u32.checked_shl(k).unwrap_or(u32::MAX).min(crate::recommend::MAX_BATTLEFIELD as u32);
+            let after = k.saturating_add(made.saturating_mul(w));
+            if after >= crate::recommend::TOKEN_DOUBLER_CEILING {
+                continue;
+            }
+            doublings = Some(after);
+        }
         let (n, growth, fires) = view.attack_token_estimate(a.attacker);
         if n == 0 {
             kept.push(*a);
@@ -40312,6 +40329,35 @@ mod stack_response_tests {
         assert!(kept.len() < 41, "41 fires of X >= 41 Allies is past the bound");
         assert!(start + 41 * kept.len() <= crate::recommend::BOARD_GATE, "{} kept", kept.len());
         assert!(!kept.is_empty(), "the trim keeps what fits");
+    }
+
+    /// CR 614.13 — a doubler copied by its own hit compounds the next copy:
+    /// two Exalted Sunborns under Impostor Syndrome went 2 -> 6 -> 70
+    /// doublings in one combat (924 Edeas, 4 seats 31995 game 301). The
+    /// second Sunborn stays home; a plain attacker doesn't.
+    #[test]
+    fn board_bound_attacks_holds_a_doubler_its_hit_would_compound() {
+        let swing = |impostor: bool| {
+            let mut g = crate::game::multi_player_game(2);
+            g.active_player_idx = 0;
+            g.step = TurnStep::DeclareAttackers;
+            if impostor {
+                g.add_card_to_battlefield(0, catalog::impostor_syndrome());
+            }
+            let attacks: Vec<Attack> = [catalog::exalted_sunborn(), catalog::exalted_sunborn(), catalog::grizzly_bears()]
+                .into_iter()
+                .map(|def| {
+                    let id = g.add_card_to_battlefield(0, def);
+                    g.clear_sickness(id);
+                    Attack { attacker: id, target: AttackTarget::Player(1) }
+                })
+                .collect();
+            (board_bound_attacks(&g, attacks.clone()), attacks)
+        };
+        let (kept, attacks) = swing(false);
+        assert_eq!(kept, attacks, "no copier, no trim");
+        let (kept, attacks) = swing(true);
+        assert_eq!(kept, vec![attacks[0], attacks[2]], "the second Sunborn would take 6 doublings to 70");
     }
 
     /// CR 707.10 — Stella Lee copies the bot's own Divination with her
