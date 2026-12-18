@@ -730,10 +730,55 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 Claimed: the hundred-fortieth's open "Aang and Katara ×41 clones with 949 Allies" (seed 3200895, `--pod-decks
 1425,813,5417,2704,544`); pod seeds 31970-31979.
 
-## CLAIMED 2026-12-18 (Commander run, `modern_decks` hundred-forty-first, `01WRuXc3aaPG`) — stop comboing when it can kill; sweeps
+## LANDED 2026-12-18 (Commander run, `modern_decks` hundred-forty-first, `01WRuXc3aaPG`) — a lethal swing first, own-side slots, four gate estimates, a scaled self-kill
 
-Claimed: the hundred-thirty-ninth's open "the bot keeps comboing with an opponent at 2 life" (31941 3 seats game 528,
-Samwise's Manufactor board); pod seeds 31960-31969.
+Claimed: the hundred-thirty-ninth's open "the bot keeps comboing with an opponent at 2 life" (31941 3 seats game 528);
+pod seeds 31960-31969. Used 31960-31967; 31968-31969 released. Every fix pods-observable only: `--bench` 194,086 /
+606.5 and pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical at every commit.
+
+- 🔎 **31941 game 528 was not a Clue loop:** on turn 22 the 63-life seat cast ~20 permanents precombat under
+  Panharmonicon + Academy Manufactor + Belladonna Took (a trigger per token entering, three passes each) and spent the
+  4,096-action budget before combat, against an opponent at 2 life with five blockers.
+- ✅ **Bot, pods: a swing lethal through every chump goes to combat first** (`ea737da`): `server/lethal_swing.rs` —
+  in its precombat main with an empty stack, a 3+-seat pod seat passes to combat when `pick_attacks` kills some
+  opponent even if each of their untapped creatures chumps a different attacker, biggest first. Game 528 decides at
+  turn 22 in 955 actions. A/B 31961 x 2,000 x 3..8 seats: undecided 9 -> 7, actions/game -1 to -3 %. Re-blessed pod
+  digests (moved by it alone): `POD_DIGESTS` (4, 0x903_0002) and the pod `GOLDEN` table.
+- ✅ **Bot: a hostile multi-target ability's optional further slots skip its own side** (`495d0b2`, `a015aa2`):
+  Jeska, Thrice Reborn's −8 at the last opponent filled its "up to three targets" with its partner Kamahl and its
+  controller's face at 3 life — a draw (31961 6 seats game 88). `damage_pick::trim_own_side_of_hostile_slot` covers a
+  trigger's further slots, `LoyaltyExtraTargetPick` and a spell's `CastExtraTargetPick` (Jaya's Immolating Inferno);
+  pods, and duels under `RF_AIM`.
+- ✅ **CR 707.10f — the token estimate prices a copy of a permanent spell** (`586fb09`): the hundred-fortieth's See
+  Double + Ojer Taq lead. `CopySpell` / `CopySpellMayChooseTargets` / `CopySpellWithRiders` at a permanent spell price
+  a token per copy (a copied multiplier compounding); `ChooseModesCast` / `ChooseMode` price their largest mode, and the
+  cast gate's whitelist takes them.
+- ✅ **Pod token gate: a commander cast and an upkeep mint** (`ef33c3c`): Koma, Cosmos Serpent cast from the command
+  zone beside eleven Adrix and Nev copies made 998 Coils at the next upkeep (31962 7 seats game 1486, decided now).
+  `token_blowup` prices `CastFromCommandZone` and a permanent spell's upkeep-trigger mints.
+- ✅ **Bot, CR 707.10: a "you may copy that ability" past the board gate is declined** (`44bc536`): Firebender
+  Ascension copying Myrel, Shield of Argive's Soldier mint, 983 Soldiers (31963 7 seats game 1216).
+  `effect_token_estimate` prices `CopyAbility`; `server/may_gate.rs` screens a resolving trigger's `MayDo` body beside
+  the stack's pending mints (a copied ability counts twice: the original's board-scaled count reads its tokens).
+- ✅ **Bot, pods, CR 104.4a: the self-kill check counts damage multipliers and spell copies** (`a564d6e`): Flame
+  Rift under Fiery Emancipation with Pyromancer's Goggles dealt 24 to every seat at 20 life, an eight-seat draw (31965
+  game 175). `kills_self` read the printed 4 and spared a cast that also took every opponent to 0; in pods the damage is
+  scaled (`x_self_harm::damage_factor`, `copy_sources`) and an all-dead table is no exception. Duels unchanged.
+- 🔎 Read, legal: Descent into Avernus table kills (the dominant undecided class again: 31961 3 seats 157 / 1550, 4
+  seats 157, 31963 2 seats 1083 / 240, 31965 8 seats 907 / 939, 31966 5 seats 775), Divine Intervention (31963 3 seats
+  1131); an Iridescent Hornbeetle growth board at turn 91 between two seats (31966 3 seats 495).
+- 🔎 Release `--pod-random` (0 panics): 31960 x 300 at 3 / 4 / 6; 31961 x 2,000 at 3..8 (A/B, both binaries); 31962 x
+  2,000 at 2..8 CONCEDE=20; 31963 x 2,000 at 2..8; 31964 x 1,000 at 3..8 FUZZ=100 CONCEDE=20; 31965 x 1,000 at 3..8;
+  31966 x 1,000 at 3 / 5 / 7; 31967 x 1,000 at 2 / 4 / 6 / 8 — ~77,000 games, undecided 0.03-0.3 %.
+- 💡 Open: 31967 8 seats game 325 (283 s, 14,514 actions, board cap): 351 Improvised Arsenal copies under Doubling
+  Season + Parallel Lives, 821 equips each a priority round — `pick_equip`'s once-per-(Equipment, host) probe doesn't
+  see a copied Equipment army.
+
+### The Commander NEXT's lines 3 and 5 as `01WRuXc3aaPG` (hundred-forty-first) found them (moved verbatim, 2026-12-18)
+
+3. **Hundred-fortieth (`01WRuXc5qt`): three bot loops and two gate estimates** — all pods-observable, pools identical: a ping skips a creature whose enrage outgrows it (CR 120.6, `damage_pick::outgrows`; All Will Be One vs The Incredible Hulk); a hostile trigger skips a target that fires an opponent's targeted `BecameTarget` answer (`server/retaliation.rs`; mirrored Scalelord Reckoners, 4,096 triggers); a symmetric X splits its self-harm cap across the spell's copies (CR 707.10, `x_self_harm::copy_sources`; Earthquake under Pyromancer's Goggles); the board gate's token estimate reads Academy Manufactor / Chatterfang (CR 614.1a; Second Harvest) and myriad, with a copied tripler compounding (CR 702.116a; Auton Soldier as Ojer Taq). **State: 6,374 seats, no new seats.** Commander rules: every FEATURE_ROADMAP row ✅ bar CR 117.3c (🟡, duels wait for a net retrain) and CR 400.7 (🟡: a blink keeps the `CardId`). 💡 Open, same class (a copy of a token multiplier compounds past the gate): See Double copying Ojer Taq under Mondrak (audit 31959 5 seats seed 3199380, 996 Ojers — `effect_token_estimate` has no arm for a copied permanent spell); Aang and Katara ×41 clones with 949 Allies (seed 3200895, `--pod-decks 1425,813,5417,2704,544`). Descent into Avernus stays the top undecided cause (legal). Concurrent: hundred-thirty-ninth (pod token gate reads a cast's X), hundred-forty-first ("stop comboing when it can kill", `server/lethal_swing.rs`). Earlier: ENGINE_BACKLOG sixty-ninth..hundred-fortieth.
+
+5. **Gates (hundred-fortieth, `01WRuXc5qt`):** full suite 31,040 / 0 / 15 strict at `1a2f63a` (391 s run; precon long pole excluded) and 31,042 / 0 / 15 at the merged tip `194b1ed` (410 s); workspace clippy (`--exclude crabomination_client --all-targets`) 0 at `1a2f63a` (83 min cold); release-fast typecheck clean; `--bench` 194,086 / 606.5 / 0 stalls identical, determinism and `thread_determinism` ok; pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical at every commit; `bench_ab.py` +1.21 % / -0.04 % (noise); release pods 31950 / 31951 / 31955 / 31957 / 31958 at 2..8 seats and `--a dflt` 31953 / 31954 / 31956 (~37,000 games) 0 panics; audit `pod_sweep.py` 31952 + 31959 (5,905 games) 0 assertions. **Next seed: claim past 31969** (31950-31959 used; 31960-31969 the hundred-forty-first's). Cold builds here: release `bot_ladder` 12-15 min, overflow audit ~17 min, lib test build ~3 min, suite build ~7 min. ⚠ A loop hypothesis needs the replay's last actions: the 31955 game 726 cap looked like Clue cracks and was one Second Harvest cast — a brake on the cracks changed nothing (reverted). ⚠ `--a baseline` is `HeuristicBot::with_weights(EvalWeights::baseline())`; reproduce a pod decision with that. Standing ⚠ list: ENGINE_BACKLOG "The Commander NEXT's lines 3 and 5 as hundred-fortieth found them" and earlier.
 
 ## LANDED 2026-12-18 (Commander run, `modern_decks` hundred-fortieth, `01WRuXc5qt`) — three bot loops, two gate estimates
 
