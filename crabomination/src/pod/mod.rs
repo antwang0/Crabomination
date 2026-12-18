@@ -38997,13 +38997,8 @@ fn token_blowup(g: &GameState, seat: usize, action: &crate::game::GameAction) ->
     use crate::effect::{Effect, Selector};
     use crate::game::GameAction;
     if let GameAction::Equip { equipment, target } = action {
-        let copies_its_host = |e: &Effect| {
-            matches!(e, Effect::CreateTokenCopyOf { source: Selector::AttachedTo(inner), .. } if **inner == Selector::This)
-        };
         return g.battlefield_find(*target).is_some_and(|c| GameState::token_multiplier_weight(c) > 0)
-            && g.battlefield_find(*equipment).is_some_and(|eq| {
-                eq.definition.triggered_abilities.iter().any(|t| t.effect.any_nested(&copies_its_host))
-            });
+            && g.battlefield_find(*equipment).is_some_and(|eq| GameState::copies_its_host(&eq.definition));
     }
     let (card_id, target, effect, x_value, entering) = match action {
         GameAction::ActivateAbility { card_id, ability_index, target, x_value, .. } => {

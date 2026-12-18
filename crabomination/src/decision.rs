@@ -67,9 +67,9 @@ pub enum PickValue {
     /// battlefield, "choose N to keep"), or the pick *is* the mechanism and
     /// a wider one digs deeper (Scroll Rack). Take the best, up to `max`.
     Gain,
-    /// A `Cost` pick whose first N candidates, in offered order, are free to
-    /// give up — the arm's own `AmountKind::Cost { free }` read ("sacrifice any
-    /// number", cheapest first). A headless policy names exactly those.
+    /// The first N candidates, in offered order, are the arm's own pick: free
+    /// to give up ("sacrifice any number", `AmountKind::Cost { free }`), or the
+    /// same-side moves of an attach gather. A headless policy names exactly those.
     Free(u32),
 }
 

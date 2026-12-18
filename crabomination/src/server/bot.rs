@@ -11766,7 +11766,7 @@ fn cast_candidates_all<'a>(
             // without this a Rancor walks the OPPONENT's creatures first.
             // No friendly host at all → skip the candidate rather than
             // let the fallback pump an opposing creature.
-            let (target, additional_targets) = if super::aura_host::copies_its_host(&c.definition)
+            let (target, additional_targets) = if GameState::copies_its_host(&c.definition)
                 && c.definition.subtypes.enchantment_subtypes.contains(&crate::card::EnchantmentSubtype::Aura)
             {
                 match super::aura_host::copying_aura_host(state, seat, c, w) {
@@ -16701,7 +16701,7 @@ fn pick_equip(state: &GameState, seat: usize) -> Option<GameAction> {
         // the Host) never goes on a token doubler: the mandatory copy each
         // combat compounds, 981 Mondraks (`--a dflt` 31975 6 seats game 129).
         if state.battlefield_find(target).is_some_and(|t| GameState::token_multiplier_weight(t) > 0)
-            && super::aura_host::copies_its_host(&eq.definition)
+            && GameState::copies_its_host(&eq.definition)
         {
             continue;
         }
