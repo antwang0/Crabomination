@@ -5384,6 +5384,11 @@ fn decide_pending_policy_inner(
         {
             crate::decision::DecisionAnswer::DeclineTarget
         }
+        // Pods: a removal trigger takes the attack lock that keeps our board
+        // home (`GameState::attack_lock_pick`: Peacekeeper).
+        crate::decision::Decision::ChooseTarget { legal, .. } if state.trigger_attack_lock_pick(seat, legal).is_some() => {
+            crate::decision::DecisionAnswer::Target(state.trigger_attack_lock_pick(seat, legal).expect("guarded"))
+        }
         crate::decision::Decision::ChooseTarget { legal, optional, .. } if !legal.is_empty() => {
             // Round 53: judge the corner candidates by settled outcome at
             // the real decision. Inside a sim (`eval_modes` off) the
