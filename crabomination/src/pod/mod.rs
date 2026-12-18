@@ -39079,21 +39079,38 @@ fn token_blowup(g: &GameState, seat: usize, action: &crate::game::GameAction) ->
     // upkeep mint, which fires before its controller's next turn whatever
     // they do: Koma, Cosmos Serpent cast under eleven Adrix and Nev copies
     // made 998 Coils at the next upkeep (31962 7 seats game 1486).
-    let etb_mints = || {
-        entering.into_iter().flat_map(|d| d.triggered_abilities.iter()).filter(|t| {
-            (t.event.kind == crate::card::EventKind::EntersBattlefield
-                && t.event.scope == crate::card::EventScope::SelfSource
-                || t.event.kind == crate::card::EventKind::StepBegins(crate::game::TurnStep::Upkeep))
-                && mints(&t.effect)
-        })
+    let mint_trigger = |t: &&crate::card::TriggeredAbility| {
+        (t.event.kind == crate::card::EventKind::EntersBattlefield
+            && t.event.scope == crate::card::EventScope::SelfSource
+            || t.event.kind == crate::card::EventKind::StepBegins(crate::game::TurnStep::Upkeep))
+            && mints(&t.effect)
     };
+    let etb_mints = || entering.into_iter().flat_map(|d| d.triggered_abilities.iter()).filter(mint_trigger);
     if !mints(effect) && etb_mints().next().is_none() {
         return false;
     }
     let mut ctx = crate::game::effects::EffectContext::for_ability(card_id, seat, target.clone());
     ctx.source = Some(card_id);
     ctx.x_value = x_value.unwrap_or(0);
-    let made = g.effect_token_estimate(effect, &ctx) + etb_mints().map(|t| g.effect_token_estimate(&t.effect, &ctx)).sum::<i64>();
+    let mut made = g.effect_token_estimate(effect, &ctx) + etb_mints().map(|t| g.effect_token_estimate(&t.effect, &ctx)).sum::<i64>();
+    // CR 707.2 — a token copy carries the copied permanent's own mints: Romana
+    // II copied a Koma, Cosmos Serpent token under six Mondraks, and the 64
+    // Komas made 4,096 Coils at the next upkeep (FUZZ=100 32022 7 seats game 818).
+    if let Some(crate::game::Target::Permanent(t)) = target
+        && effect.any_nested(&|e| matches!(e, Effect::CreateTokenCopyOf { .. }))
+        && let Some(copied) = g.battlefield_find(*t)
+    {
+        let mut tctx = crate::game::effects::EffectContext::for_ability(copied.id, seat, None);
+        tctx.source = Some(copied.id);
+        let each: i64 = copied
+            .definition
+            .triggered_abilities
+            .iter()
+            .filter(mint_trigger)
+            .map(|tr| g.effect_token_estimate(&tr.effect, &tctx))
+            .sum();
+        made = made.saturating_add(made.saturating_mul(each));
+    }
     if g.battlefield.len() as i64 + made > crate::recommend::BOARD_GATE as i64 {
         return true;
     }
@@ -47627,6 +47644,32 @@ mod tests {
             g.add_card_to_battlefield(0, crate::catalog::mondrak_glory_dominus());
         }
         assert!(token_blowup(&g, 0, &act), "nine doublers: 512 more");
+    }
+
+    /// CR 707.2 — a token copy carries the copied permanent's upkeep mint:
+    /// Romana II copying a Koma under six Mondraks is 64 Komas, 4,096 Coils
+    /// at the next upkeep (FUZZ=100 32022 7 seats game 818). Under one
+    /// Mondrak it is two Komas and four Coils.
+    #[test]
+    fn cr_707_2_a_token_copy_prices_the_copied_upkeep_mint() {
+        let mut g = crate::game::multi_player_game(4);
+        let romana = g.add_card_to_battlefield(0, crate::catalog::romana_ii());
+        g.clear_sickness(romana);
+        let koma = g.add_card_to_battlefield(0, crate::catalog::koma_cosmos_serpent());
+        g.add_card_to_battlefield(0, crate::catalog::mondrak_glory_dominus());
+        let act = crate::game::GameAction::ActivateAbility {
+            card_id: romana,
+            ability_index: 0,
+            target: Some(crate::game::Target::Permanent(koma)),
+            additional_targets: vec![],
+            x_value: None,
+            mode: None,
+        };
+        assert!(!token_blowup(&g, 0, &act), "one Mondrak: two Komas");
+        for _ in 0..5 {
+            g.add_card_to_battlefield(0, crate::catalog::mondrak_glory_dominus());
+        }
+        assert!(token_blowup(&g, 0, &act), "six Mondraks: 64 Komas, 4,096 Coils");
     }
 
     /// CR 614.13 / 616.1 — a tripler counts too, and a spell is gated like an
