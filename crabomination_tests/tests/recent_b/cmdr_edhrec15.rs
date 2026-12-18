@@ -2358,6 +2358,23 @@ fn cr_614_13_master_of_ceremonies_mints_in_one_event() {
     assert_eq!(tokens_named(&g, "Exalted Sunborn"), 6, "three Treasures as copies, each doubled once");
 }
 
+/// CR 614.13 — the Crown's default declines copies of a token doubler that
+/// would take the seat to the doubling ceiling (a Crowned Mondrak's copies
+/// ended an 8-seat pod as a board cap, 31971 game 2).
+#[test]
+fn mirrormind_crown_declines_a_runaway_doubler() {
+    let mut g = pod(2);
+    let sunborn = ready(&mut g, 0, catalog::exalted_sunborn());
+    for _ in 0..3 {
+        g.add_card_to_battlefield(0, catalog::exalted_sunborn());
+    }
+    let crown = ready(&mut g, 0, catalog::mirrormind_crown());
+    g.battlefield_find_mut(crown).unwrap().attached_to = Some(sunborn);
+    let alarm = g.add_card_to_hand(0, catalog::raise_the_alarm());
+    cast(&mut g, alarm, &[]).expect("alarm");
+    assert_eq!(tokens_named(&g, "Soldier"), 32, "four doublers, Soldiers kept");
+}
+
 /// Defiler of Dreams: a blue permanent spell draws a card, and its {U} can
 /// be 2 life.
 #[test]
