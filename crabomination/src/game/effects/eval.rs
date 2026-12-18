@@ -818,6 +818,21 @@ impl GameState {
         }
     }
 
+    /// Tokens `seat`'s "whenever you attack" triggers mint for a declaration
+    /// of `attackers` creatures (Rabble Rousing's "that many" Citizens).
+    pub(crate) fn you_attack_token_estimate(&self, seat: usize, attackers: u32) -> i64 {
+        let mut n = 0i64;
+        for src in self.battlefield.iter().filter(|s| s.controller == seat) {
+            for t in src.definition.triggered_abilities.iter().filter(|t| t.event.kind == crate::card::EventKind::YouAttack) {
+                let mut ctx = EffectContext::for_trigger(src.id, seat, None, 0);
+                ctx.source = Some(src.id);
+                ctx.event_amount = attackers;
+                n = n.saturating_add(self.effect_token_estimate(&t.effect, &ctx));
+            }
+        }
+        n
+    }
+
     /// Whether `attacker`'s attack or its combat damage to a player makes a
     /// token copy of it: its own trigger, or one of its controller's
     /// ("whenever a nontoken creature you control deals combat damage to a

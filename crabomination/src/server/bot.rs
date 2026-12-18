@@ -5372,9 +5372,13 @@ fn decide_pending_policy_inner(
         }
         // `RF_POLARITY`: a friendly trigger (Rampart Hunter's +2/+2 and
         // deathtouch) picks among our own creatures, a hostile one (Yuriko's
-        // -X/-0) among the opponent's, when both sides are legal.
+        // -X/-0) among the opponent's, when both sides are legal. Always on
+        // in pods, where every seat is asked: Tenured Inkcaster's +1/+1
+        // counter and The Ozolith's counters went to an opponent's best
+        // creature (32001 game 98). Duels keep their recorded line.
         crate::decision::Decision::ChooseTarget { legal, .. }
-            if w.rating_fixes & RF_POLARITY != 0 && trigger_polarity_trim(state, seat, legal).is_some() =>
+            if (w.rating_fixes & RF_POLARITY != 0 || state.players.len() > 2)
+                && trigger_polarity_trim(state, seat, legal).is_some() =>
         {
             let mut d = decision.clone();
             if let crate::decision::Decision::ChooseTarget { legal: l, .. } = &mut d {
@@ -5388,6 +5392,11 @@ fn decide_pending_policy_inner(
             if w.rating_fixes & RF_AIM != 0 && hostile_slot_fits_only_own(state, seat, legal) =>
         {
             crate::decision::DecisionAnswer::DeclineTarget
+        }
+        // Pods: a removal trigger takes the attack lock that keeps our board
+        // home (`GameState::attack_lock_pick`: Peacekeeper).
+        crate::decision::Decision::ChooseTarget { legal, .. } if state.trigger_attack_lock_pick(seat, legal).is_some() => {
+            crate::decision::DecisionAnswer::Target(state.trigger_attack_lock_pick(seat, legal).expect("guarded"))
         }
         crate::decision::Decision::ChooseTarget { legal, optional, .. } if !legal.is_empty() => {
             // Round 53: judge the corner candidates by settled outcome at
@@ -7818,6 +7827,18 @@ fn cast_misaimed_at_own(state: &GameState, seat: usize, action: &GameAction) -> 
         && target_polarity_misaimed(state, seat, eff, *mode, target.as_ref(), additional_targets)
 }
 
+/// `eff` moves `source`'s own counters onto its target ("move all counters
+/// from The Ozolith onto target creature") and they are more +1/+1 than
+/// -1/-1: a gift to the target.
+fn moves_good_counters(state: &GameState, source: CardId, eff: &Effect) -> bool {
+    use crate::card::CounterType;
+    use crate::effect::Selector;
+    eff.any_nested(&|e| matches!(e, Effect::MoveAllCounters { from: Selector::This, .. }))
+        && state.battlefield_find(source).is_some_and(|c| {
+            c.counter_count(CounterType::PlusOnePlusOne) > c.counter_count(CounterType::MinusOneMinusOne)
+        })
+}
+
 /// [`RF_POLARITY`]: `eff` (a mode's view) does something to its target its
 /// controller doesn't want — damage, destroy, exile, fight, tap, a stun or
 /// -1/-1 counter, a negative pump, a restricting keyword.
@@ -7853,7 +7874,7 @@ fn trigger_polarity_trim(state: &GameState, seat: usize, legal: &[Target]) -> Op
     }
     let view = pending.effect.targeting_view(pending.mode);
     let hostile = hostile_to_target(view);
-    let friendly = !hostile && view.prefers_friendly_target();
+    let friendly = !hostile && (view.prefers_friendly_target() || moves_good_counters(state, pending.source, view));
     if !hostile && !friendly {
         return None;
     }
@@ -17300,6 +17321,14 @@ fn board_bound_attacks(state: &GameState, attacks: Vec<Attack>) -> Vec<Attack> {
     // the next one: two stolen Exalted Sunborns under Impostor Syndrome went
     // 2 -> 6 -> 70 doublings in one combat, 924 Edeas (4 seats 31995 game 301).
     let mut doublings: Option<u32> = None;
+    // A "whenever you attack" mint scaled by the attacker count: Rabble
+    // Rousing under Anointed Procession and Parallel Lives put four Citizens
+    // per attacker past the board (588 attackers, audit 31999 7 seats seed
+    // 3202112). `per` each kept attacker, `flat` once.
+    let seat = attacks.first().and_then(|a| state.battlefield_find(a.attacker)).map(|c| c.controller);
+    let (e1, e2) = seat.map_or((0, 0), |p| (state.you_attack_token_estimate(p, 1), state.you_attack_token_estimate(p, 2)));
+    let per = (e2 - e1).max(0);
+    let mut flat = (e1 - per).max(0);
     for a in &attacks {
         if let Some(c) = state.battlefield_find(a.attacker)
             && let w = GameState::token_multiplier_weight(c)
@@ -17315,20 +17344,21 @@ fn board_bound_attacks(state: &GameState, attacks: Vec<Attack>) -> Vec<Attack> {
             doublings = Some(after);
         }
         let (n, growth, fires) = view.attack_token_estimate(a.attacker);
-        if n == 0 {
+        if n == 0 && per + flat == 0 {
             kept.push(*a);
             continue;
         }
         // Each fire resolves on its own; a board-scaling one also reads
         // what the fires before it made (they entered this turn too).
-        let mut after = board;
-        for _ in 0..fires {
+        let mut after = board.saturating_add(per).saturating_add(flat);
+        for _ in 0..if n == 0 { 0 } else { fires } {
             after = after.saturating_add(n.saturating_add(growth.saturating_mul(after - start)));
         }
         if after > BOARD_GATE as i64 {
             continue;
         }
         board = after;
+        flat = 0;
         kept.push(*a);
     }
     if kept.len() == attacks.len() || !state.would_accept(GameAction::DeclareAttackers(kept.clone())) {
@@ -36895,6 +36925,42 @@ mod tests {
         assert!(grow.prefers_friendly_target());
     }
 
+    /// A prompting pod seat's friendly trigger takes its own side without
+    /// `RF_POLARITY`: Tenured Inkcaster's +1/+1 counter and The Ozolith's
+    /// +1/+1 counters went to an opponent's Serra Angel (32001 game 98).
+    #[test]
+    fn a_pod_seats_friendly_trigger_takes_its_own_side() {
+        for (card, ozolith) in [(catalog::tenured_inkcaster(), false), (catalog::the_ozolith(), true)] {
+            let mut g = crate::game::multi_player_game(3);
+            g.active_player_idx = 0;
+            g.step = TurnStep::PreCombatMain;
+            g.players[0].wants_ui = true;
+            g.add_card_to_battlefield(0, catalog::grizzly_bears());
+            g.add_card_to_battlefield(1, catalog::serra_angel());
+            let c = g.add_card_to_hand(0, card);
+            g.players[0].mana_pool.add(crate::mana::Color::Black, 5);
+            g.priority.player_with_priority = 0;
+            g.perform_action(GameAction::CastSpell { card_id: c, target: None, additional_targets: vec![], mode: None, x_value: None })
+                .unwrap();
+            g.resolve_top_of_stack().unwrap();
+            if ozolith {
+                g.battlefield_find_mut(c).unwrap().add_counters(crate::card::CounterType::PlusOnePlusOne, 3);
+                g.step = TurnStep::BeginCombat;
+                g.fire_step_triggers(TurnStep::BeginCombat);
+            }
+            let pending = g.pending_decision.clone().expect("the trigger asks for its target");
+            for w in [EvalWeights::baseline(), EvalWeights::default()] {
+                let answer = decide_pending_policy(&g, 0, &w, &pending.decision, true);
+                assert!(
+                    matches!(answer, crate::decision::DecisionAnswer::Target(Target::Permanent(id))
+                        if g.battlefield_find(id).is_some_and(|t| t.controller == 0)),
+                    "{answer:?} for {:?}",
+                    pending.decision
+                );
+            }
+        }
+    }
+
     /// `RF_POLARITY`: Budding Insurgent's "sacrifice: destroy target artifact
     /// or enchantment" at our own Way is misaimed, at theirs it is not;
     /// Tethermage's Advantage (+2/+2, untap) at the opponent's attacker is
@@ -40374,6 +40440,33 @@ mod stack_response_tests {
         assert!(kept.len() < 41, "41 fires of X >= 41 Allies is past the bound");
         assert!(start + 41 * kept.len() <= crate::recommend::BOARD_GATE, "{} kept", kept.len());
         assert!(!kept.is_empty(), "the trim keeps what fits");
+    }
+
+    /// CR 614.13 — Rabble Rousing's "that many" Citizens under two doublers
+    /// are four per attacker: 588 attackers passed the board (audit 31999 7
+    /// seats seed 3202112). The trim keeps what fits; ten attackers all go.
+    #[test]
+    fn board_bound_attacks_prices_a_whenever_you_attack_mint_per_attacker() {
+        let swing = |n: usize| {
+            let mut g = crate::game::multi_player_game(2);
+            g.active_player_idx = 0;
+            g.step = TurnStep::DeclareAttackers;
+            for def in [catalog::rabble_rousing(), catalog::anointed_procession(), catalog::parallel_lives()] {
+                g.add_card_to_battlefield(0, def);
+            }
+            let attacks: Vec<Attack> = (0..n)
+                .map(|_| {
+                    let id = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+                    g.clear_sickness(id);
+                    Attack { attacker: id, target: AttackTarget::Player(1) }
+                })
+                .collect();
+            let start = g.battlefield.len();
+            (board_bound_attacks(&g, attacks).len(), start)
+        };
+        assert_eq!(swing(10).0, 10, "forty Citizens fit");
+        let (kept, start) = swing(400);
+        assert!(kept < 400 && start + 4 * kept <= crate::recommend::BOARD_GATE, "{kept} kept");
     }
 
     /// CR 614.13 — a doubler copied by its own hit compounds the next copy:

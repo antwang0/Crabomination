@@ -1,0 +1,189 @@
+//! Pods: an opponent's permanent whose static stops creatures attacking
+//! (Peacekeeper's "Creatures can't attack") is the removal pick for a seat
+//! it locks out. Ranked by power, a 1/1 Peacekeeper sat below every body:
+//! six seats aimed their removal at Slurrk for 355 turns while no one could
+//! attack (6 seats 32001 game 98).
+
+use crate::card::{CardId, CardInstance, Keyword, SelectionRequirement};
+use crate::effect::{Effect, Selector, StaticEffect, Value, ZoneDest};
+use crate::game::GameState;
+use crate::game::types::Target;
+
+impl GameState {
+    /// CR 508.1c — the creatures `c`'s live "can't attack" grant restricts,
+    /// as its requirement (`GrantKeyword { EachPermanent, CantAttack }`).
+    fn attack_lock_req<'a>(&self, c: &'a CardInstance) -> Option<&'a SelectionRequirement> {
+        self.live_statics(c).iter().find_map(|s| match self.active_static(&s.effect, c) {
+            Some(StaticEffect::GrantKeyword { applies_to: Selector::EachPermanent(req), keyword: Keyword::CantAttack }) => {
+                Some(req)
+            }
+            _ => None,
+        })
+    }
+
+    /// Power of the creatures `seat` controls that `lock` (with requirement
+    /// `req`) keeps home.
+    fn locked_power(&self, lock: &CardInstance, req: &SelectionRequirement, seat: usize) -> i64 {
+        self.battlefield
+            .iter()
+            .filter(|o| o.controller == seat && self.computed_is_creature(o))
+            .filter(|o| self.evaluate_requirement_static(req, &Target::Permanent(o.id), lock.controller, Some(lock.id)))
+            .filter_map(|o| self.computed_permanent_on(o))
+            .map(|cp| i64::from(cp.power.max(0)))
+            .fold(0i64, |a, p| a.saturating_add(p))
+    }
+
+    /// The opposing attack lock `ok` accepts that keeps the most of
+    /// `seat`'s power home — only where `seat` is the seat it holds back most
+    /// among its controller's opponents (a smaller board is glad of the
+    /// lock). Pods only: a duel keeps its line.
+    pub(crate) fn attack_lock_pick(&self, seat: usize, ok: impl Fn(&CardInstance) -> bool) -> Option<CardId> {
+        if self.players.len() <= 2 {
+            return None;
+        }
+        let mut best: Option<(i64, CardId)> = None;
+        for c in self.battlefield.iter() {
+            if self.same_team(c.controller, seat) {
+                continue;
+            }
+            let Some(req) = self.attack_lock_req(c) else { continue };
+            let mine = self.locked_power(c, req, seat);
+            if mine <= 0 || best.is_some_and(|(b, _)| b >= mine) || !ok(c) {
+                continue;
+            }
+            let outdone = self
+                .living_seats()
+                .filter(|&q| q != seat && q != c.controller && !self.same_team(q, c.controller))
+                .any(|q| self.locked_power(c, req, q) > mine);
+            if !outdone {
+                best = Some((mine, c.id));
+            }
+        }
+        best.map(|(_, id)| id)
+    }
+
+    /// [`Self::attack_lock_pick`] for the first target of `seat`'s own pending
+    /// trigger, when that trigger removes what it targets.
+    pub(crate) fn trigger_attack_lock_pick(&self, seat: usize, legal: &[Target]) -> Option<Target> {
+        if self.players.len() <= 2 {
+            return None;
+        }
+        let pd = self.pending_decision.as_ref()?;
+        let crate::game::types::ResumeContext::TriggerTargetPick { pending, chooser, picked, .. } = &pd.resume else {
+            return None;
+        };
+        if !picked.is_empty() || pending.controller != seat || chooser.is_some_and(|c| c != seat) {
+            return None;
+        }
+        let view = pending.effect.targeting_view(pending.mode);
+        if view.prefers_friendly_target() {
+            return None;
+        }
+        self.attack_lock_pick(seat, |c| legal.contains(&Target::Permanent(c.id)) && self.effect_removes_permanent(seat, view, c))
+            .map(Target::Permanent)
+    }
+
+    /// Does `eff`, cast by `seat`, take `c` off the battlefield — destroyed,
+    /// exiled, moved to another zone, or dealt damage at least its toughness
+    /// (a bite or fight by `seat`'s biggest creature)?
+    pub(crate) fn effect_removes_permanent(&self, seat: usize, eff: &Effect, c: &CardInstance) -> bool {
+        let toughness = self.computed_permanent_on(c).map_or(i32::MAX, |cp| cp.toughness - c.damage as i32);
+        let biggest = || {
+            self.battlefield
+                .iter()
+                .filter(|o| o.controller == seat && self.computed_is_creature(o))
+                .filter_map(|o| self.computed_permanent_on(o).map(|cp| cp.power))
+                .max()
+                .unwrap_or(0)
+        };
+        eff.any_nested(&|e| match e {
+            Effect::Destroy { .. }
+            | Effect::DestroyNoRegen { .. }
+            | Effect::Exile { .. }
+            | Effect::ExileUntilSourceLeaves { .. }
+            | Effect::ExileUntilAnchorLeaves { .. }
+            | Effect::ExileWithSource { .. } => true,
+            Effect::Move { to, .. } => !matches!(to, ZoneDest::Battlefield { .. } | ZoneDest::BattlefieldAttached { .. }),
+            Effect::DealDamage { amount: Value::Const(n), .. } => *n >= toughness,
+            Effect::DealDamageEqualToPower { .. } | Effect::Fight { .. } => biggest() >= toughness,
+            _ => false,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::catalog;
+    use crate::game::types::{GameAction, Target, TurnStep};
+    use crate::server::bot::{Bot, EvalWeights, HeuristicBot};
+
+    /// CR 508.1c — at a three-seat table the bot with an attacking board
+    /// kills the opponent's Peacekeeper, not the other opponent's bigger
+    /// Serra Angel: the lock stops every attack it could make. The Angel's
+    /// seat, whose board is the smaller, is glad of the lock.
+    #[test]
+    fn a_pod_seat_kills_the_peacekeeper_that_locks_its_attack() {
+        for w in [EvalWeights::default(), EvalWeights::baseline()] {
+            let mut g = crate::game::multi_player_game(3);
+            g.active_player_idx = 0;
+            g.step = TurnStep::PreCombatMain;
+            for _ in 0..3 {
+                let b = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+                g.battlefield_find_mut(b).unwrap().summoning_sick = false;
+            }
+            let keeper = g.add_card_to_battlefield(1, catalog::peacekeeper());
+            g.add_card_to_battlefield(2, catalog::serra_angel());
+            let murder = g.add_card_to_hand(0, catalog::murder());
+            g.players[0].mana_pool.add(crate::mana::Color::Black, 3);
+            g.priority.player_with_priority = 0;
+            let fx = g.find_card_anywhere(murder).unwrap().definition.effect.clone();
+            assert_eq!(g.auto_target_for_effect(&fx, 0), Some(Target::Permanent(keeper)), "the engine pick");
+            let action = HeuristicBot::with_weights(w).next_action(&g, 0);
+            assert!(
+                matches!(action, Some(GameAction::CastSpell { card_id, target: Some(Target::Permanent(t)), .. })
+                    if card_id == murder && t == keeper),
+                "{action:?}"
+            );
+            assert_eq!(g.attack_lock_pick(2, |_| true), None, "the smaller board keeps the lock");
+        }
+    }
+
+    /// A bite counts as removal when the seat's biggest creature kills the
+    /// lock: Stump Stomp's second target is the Peacekeeper.
+    #[test]
+    fn a_pod_bite_takes_the_peacekeeper() {
+        let mut g = crate::game::multi_player_game(3);
+        for _ in 0..3 {
+            g.add_card_to_battlefield(0, catalog::grizzly_bears());
+        }
+        let keeper = g.add_card_to_battlefield(1, catalog::peacekeeper());
+        g.add_card_to_battlefield(2, catalog::serra_angel());
+        let fx = catalog::stump_stomp().effect;
+        let (_, extra) = g.auto_targets_for_effect_all_slots_x(&fx, 0, None, false, None, None);
+        assert_eq!(extra.first(), Some(&Target::Permanent(keeper)));
+    }
+
+    /// The same pick for a prompting seat's removal trigger (Ravenous
+    /// Chupacabra's "destroy target creature an opponent controls").
+    #[test]
+    fn a_pod_removal_trigger_takes_the_peacekeeper() {
+        let mut g = crate::game::multi_player_game(3);
+        g.active_player_idx = 0;
+        g.step = TurnStep::PreCombatMain;
+        g.players[0].wants_ui = true;
+        for _ in 0..3 {
+            g.add_card_to_battlefield(0, catalog::grizzly_bears());
+        }
+        let keeper = g.add_card_to_battlefield(1, catalog::peacekeeper());
+        g.add_card_to_battlefield(2, catalog::serra_angel());
+        let chupa = g.add_card_to_hand(0, catalog::ravenous_chupacabra());
+        g.players[0].mana_pool.add(crate::mana::Color::Black, 4);
+        g.priority.player_with_priority = 0;
+        g.perform_action(GameAction::CastSpell { card_id: chupa, target: None, additional_targets: vec![], mode: None, x_value: None })
+            .unwrap();
+        g.resolve_top_of_stack().unwrap();
+        let pending = g.pending_decision.clone().expect("the Chupacabra asks for its target");
+        let answer = crate::server::bot::decide_pending_policy(&g, 0, &EvalWeights::baseline(), &pending.decision, true);
+        assert_eq!(answer, crate::decision::DecisionAnswer::Target(Target::Permanent(keeper)), "{:?}", pending.decision);
+    }
+}

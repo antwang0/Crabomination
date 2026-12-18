@@ -729,6 +729,13 @@ impl GameState {
             // Hostile pick: un-warded first, then the biggest threat (without
             // the power term removal took whichever enemy sat earliest on the
             // board).
+            // Pods: removal takes the attack lock that keeps this seat's
+            // board home (`attack_lock_pick`) before any body.
+            if let Some(lock) = self.attack_lock_pick(controller, |c| {
+                !is_avoided(c.id) && !hostile_ward(c.id) && is_legal_bf(c) && self.effect_removes_permanent(controller, eff, c)
+            }) {
+                return Some(Target::Permanent(lock));
+            }
             // A counter strip wants a permanent that carries counters.
             let strips = primary_candidates.len() > 1 && counter_aim(eff) == CounterAim::Strip;
             let bare = |cid: CardId| strips && self.battlefield.find_by_id(cid).is_some_and(|c| c.counter_sum() == 0);
@@ -1466,7 +1473,22 @@ impl GameState {
                     // pays adapter forwarding per permanent per slot (PERF (-78)'s test
                     // 1). The key ends in the id, so ties can't happen.
                     let mut best: Option<(u8, bool, bool, i32, CardId)> = None;
-                    for c in self.battlefield.iter() {
+                    // Pods: removal takes the attack lock that keeps this
+                    // seat's board home first (`attack_lock_pick`).
+                    if !prefer_friendly
+                        && !req.excludes_opponents_side()
+                        && let Some(lock) = self.attack_lock_pick(controller, |c| {
+                            !already_picked.contains(&c.id)
+                                && !(per_opponent && picked_controllers.contains(&c.controller))
+                                && !self.has_hostile_ward(c.id, controller)
+                                && is_legal_bf(c)
+                                && self.effect_removes_permanent(controller, eff, c)
+                        })
+                    {
+                        best = Some((0, true, false, 0, lock));
+                    }
+                    let locked = best.is_some();
+                    for c in self.battlefield.iter().take_while(|_| !locked) {
                         if already_picked.contains(&c.id)
                             || (per_opponent && picked_controllers.contains(&c.controller))
                             || (cheap_only && c.definition.cost.cmc() > 2)

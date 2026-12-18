@@ -737,10 +737,40 @@ Claimed: the hundred-forty-fifth's open "32010 6 seats game 1911 (Absorbing Man 
 Platinum Angel)"; the hundred-forty-third's "City of Death copies an Adrix past the ceiling" (32001 game 80); pod
 seeds 32040-32049 and their findings.
 
-## CLAIMED 2026-12-18 (Commander run, `modern_decks` hundred-forty-sixth, `01WRuXc` routine `S1WRuX`) — the Biowaste Blob stall; sweeps
+## LANDED 2026-12-18 (Commander run, `modern_decks` hundred-forty-sixth, `01WRuXc2LF`) — the Peacekeeper stall, friendly triggers, a copied mint
 
 Claimed: the hundred-forty-third's open top lead "a 355-turn board stall, no one attacks" (6 seats 32001 game 98,
-Biowaste Blob); pod seeds 32020-32029 and their findings.
+Biowaste Blob); pod seeds 32020-32029. Every fix pods-only: `--bench` 194,086 identical, determinism ok; pools fixed /
+cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical.
+
+- ✅ **Bot, CR 508.1c — removal takes the attack lock that keeps the seat's board home** (`14c7236`): the stall was
+  not Biowaste Blob but **Peacekeeper** ("Creatures can't attack", paid each upkeep); every removal spell went to Slurrk
+  because a 1/1 ranks below every body. `game/attack_lock.rs::attack_lock_pick` — the opposing permanent whose live
+  `GrantKeyword { EachPermanent, CantAttack }` keeps the most of the seat's power home, only when that seat is the one it
+  holds back most (a smaller board is glad of the lock); `effect_removes_permanent` counts destroy / exile / zone moves,
+  constant damage and bites / fights by the seat's biggest creature. Read by both engine auto-target walkers and by a
+  prompting seat's removal trigger (`trigger_attack_lock_pick`). The game: 355 turns / 2,249 s -> 70 turns / 4 s.
+  `game::attack_lock::tests` (three).
+- ✅ **Bot, pods — a prompting seat's friendly trigger takes its own side** (`96453d1`): the generic `ChooseTarget` pick
+  takes the opponents' most valuable permanent, and the polarity trim ran only under the opt-in `RF_POLARITY` — every pod
+  seat is asked, so Tenured Inkcaster's +1/+1 counter and The Ozolith's counters went to an opponent's best creature
+  (both `baseline` and `dflt`). The trim now runs in every pod; "move all counters from this onto target" reads as
+  friendly when the source carries more +1/+1 than -1/-1. 💡 **Duels have the same bug** (sim seats prompt too): flip
+  it for every format with the next net retrain, beside CR 117.3c's `priority_to_actor`.
+  `bot::tests::a_pod_seats_friendly_trigger_takes_its_own_side`.
+- ✅ **Pod token gate, CR 707.2 — a token copy prices the copied permanent's own mints** (`7609741`): Romana II copied a
+  Koma, Cosmos Serpent token (The Sixth Doctor's nonlegendary copy) under six Mondraks: 64 Komas, 4,096 Coils at the next
+  upkeep (FUZZ=100 32022 7 seats game 818). `token_blowup` adds the copied permanent's upkeep / self-ETB mint estimate
+  per copy. `pod::tests::cr_707_2_a_token_copy_prices_the_copied_upkeep_mint`.
+- 💡 **Open:** FUZZ=100 32024 5 seats game 243 (`--pod-decks 3459,6275,615,513,1861 --first 243 --seed 32024 --seats 5`):
+  board cap, Academy Manufactor + Adrix and Nev + Piper Wright / Nuka-Cola / Nick Valentine minting Clues, Foods and
+  Treasures (the documented Manufactor growth family; 253 triggers on the stack). `effect_removes_permanent` doesn't
+  count -X/-X or `SetBasePT` kills; other lock shapes ("can't attack you", Propaganda taxes) aren't locks for this pick.
+- 🔎 Read, legal: every other undecided game is a CR 104.4a draw (The Brothers' War, Descent into Avernus).
+- 🔎 Sweeps (release, `--pod-random`): 32020 3/5/7 × 500, 32021 2..8 × 2,000, 32022 3/5/7 × 1,000 FUZZ=100 at the session
+  base; 32023 2..8 × 1,000, 32024 3/5/7 × 1,000 FUZZ=100, 32025 3/5/7 × 700 CONCEDE=20 at the fixes (~33,600 games): 0
+  panics; undecided 13 (11 CR 104.4a draws, 2 fuzzed board caps — game 818 fixed, game 243 open). Seeds 32026-32029
+  released.
 
 ## LANDED 2026-12-18 (Commander run, `modern_decks` hundred-forty-fifth, `01WRuXc68u`) — a copy cycle, two bot picks
 
@@ -776,7 +806,7 @@ Claimed: pod seeds 32010-32019 (32010-32013 used, 32014-32019 released) and 3203
   the bot's answer (prevent for its own side, never for an opponent) is today's behaviour. Needs a replacement-time
   suspend, not a card fix.
 
-## LANDED 2026-12-18 (Commander run, `modern_decks` hundred-forty-fourth, `01WRuXc2w5`) — four runaway-doubler gates
+## LANDED 2026-12-18 (Commander run, `modern_decks` hundred-forty-fourth, `01WRuXc2w5`) — six runaway-board gates
 
 Claimed: the hundred-forty-second's open "Ardenn attaches Helm of the Host to an opponent's Mondrak"; pod seeds
 31990-31999. Every fix: pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical.
@@ -801,12 +831,21 @@ Claimed: the hundred-forty-second's open "Ardenn attaches Helm of the Host to an
   `OptionalTargets { min: 0 }`) blinked Avenger of Zendikar over ~70 lands each end step to 855 Plants (5 seats 31997
   game 914). `may_gate::trim_board_bound_blinks` prices the blinked creature's own ETB mints.
   `an_optional_blink_past_the_board_gate_stays_empty`.
+- ✅ **Pods, CR 614.13 — an activation's self-sacrifice cost prices its "whenever you sacrifice" mints** (`f582b28`): under
+  Ragost every artifact is a Food, so each Clue crack fed Nuka-Cola and Experimental Confectioner through Academy
+  Manufactor, Anointed Procession and Peregrin Took, ~8 tokens a crack (8 seats 31999 game 759). `token_blowup` returned
+  before any estimate when the effect mints nothing; a `sac_cost` ability adds `sacrifice_token_estimate`.
+  `cr_614_13_a_sacrifice_cost_s_mints_are_priced`.
+- ✅ **Bot, CR 614.13 — the attack gate prices a "whenever you attack" mint per attacker** (`209e6c9`): Rabble Rousing's
+  "that many" Citizens under two doublers, 588 attackers (audit 31999 7 seats seed 3202112).
+  `GameState::you_attack_token_estimate`; `board_bound_attacks_prices_a_whenever_you_attack_mint_per_attacker`.
+- 🔎 Slow, not hung: audit 31999 5 seats seed 3201525 (`--pod-decks 1393,255,3435,5447,2427`) is 259 s in release,
+  decided — a perf lead, not a loop.
 - 🔎 Sweeps (release `--pod-random` 2..8 seats): 31990 x 500, 31992 x 400 FUZZ=100 CONCEDE=20, 31993 x 1,500, 31995 x
-  1,500, 31997 x 1,000, 31998 x 1,000; `--a dflt` 31991 x 150, 31996 x 200; audit (`overflow` + debug-assertions, strict) `pod_sweep.py`
-  31994 4+6 x 1 (2,657 games): 0 assertions. 0 panics anywhere (~37,000 release games). Undecided left: CR 104.4a
+  1,500, 31997 x 1,000, 31998 x 1,000, 31999 x 1,000; `--a dflt` 31991 x 150, 31996 x 200; audit (`overflow` + debug-assertions, strict) `pod_sweep.py`
+  31994 4+6 x 1 (2,657 games) and 31999 5+7 x 1 (2,186 games): 0 assertions. 0 panics anywhere (~37,000 release games). Undecided left: CR 104.4a
   draws (Descent into Avernus top) bar the three caps fixed above. 🔎 Slow, not hung: 31990 3 seats game 243 (58.7 s,
-  2,744 actions — the bot's lookahead at 2-4 s an action over an Improvised Arsenal board; PERF's bot shape). Seed
-  31999 released.
+  2,744 actions — the bot's lookahead at 2-4 s an action over an Improvised Arsenal board; PERF's bot shape). 
 - Gates: suite 31,064 / 0 / 15 strict at `39fa09e` (514 s; precon long pole excluded); workspace clippy 0 at `da5e477` (75 min cold);
   release-fast typecheck clean; `--bench` 194,086 / 606.5 byte-identical, determinism ok; pools identical at every commit.
   Sweep 31998 x 1,000 on the blink fix: 7,000 games, 6 undecided, all draws.
