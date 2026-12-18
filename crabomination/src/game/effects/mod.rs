@@ -36222,17 +36222,35 @@ impl GameState {
                 // mint triggers would carry the board past `BOARD_GATE` —
                 // Campsite Cuisine gave up 232 Foods, each a doubled Treasure
                 // and Food (Nuka-Cola, Peregrin Took), 7 seats 31974 game 147.
-                if free > 0
-                    && self.battlefield.len() >= crate::recommend::BOARD_GATE / 16
-                    && let Some(&first) = candidates.first()
-                {
-                    let per = self.sacrifice_token_estimate(p, first);
-                    if per > 0 {
-                        let room = (crate::recommend::BOARD_GATE as i64
-                            - self.battlefield.len() as i64
-                            - self.pending_stack_tokens())
-                        .max(0);
-                        free = free.min((room / per) as u32);
+                // Priced per victim along the run, not by the first: Nyssa of
+                // Traken's run led with Treasures (0 each) into Foods and
+                // artifact creatures under Academy Manufactor and Adrix and Nev
+                // (6 each) — 1,010 permanents (5 seats 32024 game 243).
+                if free > 0 && self.battlefield.len() >= crate::recommend::BOARD_GATE / 16 {
+                    let mut room: Option<i64> = None;
+                    let mut seen: Vec<(&'static str, bool, i64)> = Vec::new();
+                    for (i, id) in candidates.iter().take(free as usize).enumerate() {
+                        let Some(c) = self.battlefield_find(*id) else { continue };
+                        let key = (c.definition.name, self.computed_is_creature(c));
+                        let per = match seen.iter().find(|s| (s.0, s.1) == key) {
+                            Some(s) => s.2,
+                            None => {
+                                let per = self.sacrifice_token_estimate(p, *id);
+                                seen.push((key.0, key.1, per));
+                                per
+                            }
+                        };
+                        if per == 0 {
+                            continue;
+                        }
+                        let left = room.get_or_insert_with(|| {
+                            crate::recommend::BOARD_GATE as i64 - self.battlefield.len() as i64 - self.pending_stack_tokens()
+                        });
+                        *left -= per;
+                        if *left < 0 {
+                            free = i as u32;
+                            break;
+                        }
                     }
                 }
                 // CR 701.21a: the sacrificing player chooses *which*. A UI or
