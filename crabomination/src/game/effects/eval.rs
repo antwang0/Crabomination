@@ -531,23 +531,26 @@ impl GameState {
 
     /// `n` tokens named `name` minted for `seat`, after the mint replacements
     /// the multipliers don't cover: Academy Manufactor makes a Clue / Food /
-    /// Treasure mint one of each (CR 614.1a), and each Chatterfang adds that
-    /// many Squirrels. Over-counts a Chatterfang whose rider a copy skips.
+    /// Treasure mint one of each (CR 614.1a), each Chatterfang adds that
+    /// many Squirrels, and each Peregrin Took one more Food per mint, itself
+    /// doubled. Over-counts a Chatterfang whose rider a copy skips.
     fn token_replacement_estimate(&self, seat: usize, n: u32, name: &str) -> i64 {
         use crate::effect::StaticEffect;
         let n = i64::from(n);
-        let (mut one_of_each, mut per_token) = (false, 0i64);
+        let (mut one_of_each, mut per_token, mut per_mint) = (false, 0i64, 0i64);
         for c in self.battlefield.iter().filter(|c| c.controller == seat) {
             for sa in self.live_statics(c).iter() {
                 match sa.effect {
                     StaticEffect::ClueFoodTreasureMintsOneOfEach => one_of_each = true,
                     StaticEffect::TokenCreationAddsTokenPerToken { .. } => per_token += 1,
+                    StaticEffect::TokenCreationAddsToken { .. } => per_mint += 1,
                     _ => {}
                 }
             }
         }
         let n = if one_of_each && matches!(name, "Clue" | "Food" | "Treasure") { n * 3 } else { n };
-        n + n * per_token
+        let extra = if per_mint > 0 && n > 0 { per_mint * i64::from(self.scaled_token_count(seat, 1, false)) } else { 0 };
+        n + n * per_token + extra
     }
 
     /// Tokens the spells and triggers already on the stack would mint as
@@ -691,6 +694,30 @@ impl GameState {
             }
             _ => 0,
         }
+    }
+
+    /// Tokens `seat`'s "whenever you sacrifice a [Food]" triggers would mint
+    /// for one sacrifice of `victim` (Nuka-Cola Vending Machine's Treasure
+    /// under Doubling Season and Peregrin Took). Read by the free-sacrifice
+    /// hint's board gate.
+    pub(crate) fn sacrifice_token_estimate(&self, seat: usize, victim: CardId) -> i64 {
+        let mut n = 0;
+        for src in self.battlefield.iter().filter(|s| s.controller == seat) {
+            for t in &src.definition.triggered_abilities {
+                if t.event.kind != crate::card::EventKind::PermanentSacrificed
+                    || !matches!(t.event.scope, crate::card::EventScope::YourControl | crate::card::EventScope::AnyPlayer)
+                {
+                    continue;
+                }
+                let mut tctx = EffectContext::for_trigger(src.id, seat, None, 0);
+                tctx.trigger_source = Some(EntityRef::Permanent(victim));
+                if t.event.filter.as_ref().is_some_and(|f| !self.evaluate_predicate(f, &tctx)) {
+                    continue;
+                }
+                n += self.effect_token_estimate(&t.effect, &tctx);
+            }
+        }
+        n
     }
 
     /// Tokens `attacker`'s own "whenever this attacks" triggers would mint
@@ -9180,6 +9207,41 @@ mod tests {
         let ojer = g.add_card_to_battlefield(0, def);
         let (n, _, _) = g.attack_token_estimate(ojer);
         assert!(n >= 3 + 81, "two copies, the second under four triplers: {n}");
+    }
+
+    /// A free "sacrifice any number" run stops where the sacrifices' own
+    /// mint triggers would pass the board gate: Campsite Cuisine gave up 232
+    /// Foods under Nuka-Cola, Doubling Season and Peregrin Took (7 seats 31974
+    /// game 147).
+    #[test]
+    fn a_free_sacrifice_run_stops_at_the_board_gate() {
+        use crate::card::{ArtifactSubtype, SelectionRequirement as R};
+        use crate::effect::{Effect, PlayerRef};
+        let mut g = crate::game::multi_player_game(2);
+        let ctx = EffectContext::for_spell(0, None, 0, 0);
+        let mut ev = Vec::new();
+        let food = std::sync::Arc::new(crabomination_base::tokens::food_token());
+        g.run_effect(&Effect::CreateToken { who: PlayerRef::You, count: Value::Const(500), definition: food }, &ctx, &mut ev)
+            .expect("Foods");
+        g.add_card_to_battlefield(0, crate::catalog::nuka_cola_vending_machine());
+        g.add_card_to_battlefield(0, crate::catalog::doubling_season());
+        g.add_card_to_battlefield(0, crate::catalog::peregrin_took());
+        let board = g.battlefield.len() as i64;
+        let sac = Effect::SacrificeAnyNumber {
+            who: PlayerRef::You,
+            filter: R::HasArtifactSubtype(ArtifactSubtype::Food),
+            per_each: Box::new(Effect::Noop),
+        };
+        // A prompting seat parks on the ask; its hint is the free run.
+        g.players[0].wants_ui = true;
+        g.run_effect(&sac, &ctx, &mut ev).expect("sacrifice");
+        let free = match g.suspend_signal.as_ref().map(|s| &s.0) {
+            Some(crate::decision::Decision::ChooseCards { value: crate::decision::PickValue::Free(n), .. }) => i64::from(*n),
+            other => panic!("{other:?}"),
+        };
+        assert!(free > 0, "a free sacrifice still happens");
+        // Each Food: a doubled Treasure and Peregrin's doubled Food.
+        assert!(board + 4 * free <= crate::recommend::BOARD_GATE as i64, "{free} free");
     }
 
     /// CR 707.10f — a copy of a permanent spell becomes a token, so "copy

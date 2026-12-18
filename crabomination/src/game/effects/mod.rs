@@ -36239,6 +36239,23 @@ impl GameState {
                     candidates.sort_by_key(|id| !tapped(id));
                     free = free.max(candidates.iter().filter(|id| tapped(id)).count() as u32);
                 }
+                // Board gate: the free run stops where the sacrifices' own
+                // mint triggers would carry the board past `BOARD_GATE` —
+                // Campsite Cuisine gave up 232 Foods, each a doubled Treasure
+                // and Food (Nuka-Cola, Peregrin Took), 7 seats 31974 game 147.
+                if free > 0
+                    && self.battlefield.len() >= crate::recommend::BOARD_GATE / 16
+                    && let Some(&first) = candidates.first()
+                {
+                    let per = self.sacrifice_token_estimate(p, first);
+                    if per > 0 {
+                        let room = (crate::recommend::BOARD_GATE as i64
+                            - self.battlefield.len() as i64
+                            - self.pending_stack_tokens())
+                        .max(0);
+                        free = free.min((room / per) as u32);
+                    }
+                }
                 // CR 701.21a: the sacrificing player chooses *which*. A UI or
                 // scripted seat names the permanents; a headless seat answers
                 // the count and gives up the front of the cheapest-first order.
