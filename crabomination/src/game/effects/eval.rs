@@ -537,18 +537,26 @@ impl GameState {
     fn token_replacement_estimate(&self, seat: usize, n: u32, name: &str) -> i64 {
         use crate::effect::StaticEffect;
         let n = i64::from(n);
-        let (mut one_of_each, mut per_token, mut per_mint) = (false, 0i64, 0i64);
+        let (mut one_of_each, mut per_token, mut per_mint, mut per_mint_cft) = (false, 0i64, 0i64, 0i64);
+        let cft = |name: &str| matches!(name, "Clue" | "Food" | "Treasure");
         for c in self.battlefield.iter().filter(|c| c.controller == seat) {
             for sa in self.live_statics(c).iter() {
-                match sa.effect {
+                match &sa.effect {
                     StaticEffect::ClueFoodTreasureMintsOneOfEach => one_of_each = true,
                     StaticEffect::TokenCreationAddsTokenPerToken { .. } => per_token += 1,
-                    StaticEffect::TokenCreationAddsToken { .. } => per_mint += 1,
+                    StaticEffect::TokenCreationAddsToken { definition } => {
+                        per_mint += 1;
+                        per_mint_cft += i64::from(cft(&definition.name));
+                    }
                     _ => {}
                 }
             }
         }
-        let n = if one_of_each && matches!(name, "Clue" | "Food" | "Treasure") { n * 3 } else { n };
+        let n = if one_of_each && cft(name) { n * 3 } else { n };
+        // The rider is minted like any token (`mint_tokens_scaled`): Academy
+        // Manufactor makes Peregrin Took's Food one of each too — 12 a
+        // Nuka-Cola Treasure under Doubling Season, not 8 (5 seats 32040 game 586).
+        let per_mint = if one_of_each { per_mint + 2 * per_mint_cft } else { per_mint };
         let extra = if per_mint > 0 && n > 0 { per_mint * i64::from(self.scaled_token_count(seat, 1, false)) } else { 0 };
         n + n * per_token + extra
     }

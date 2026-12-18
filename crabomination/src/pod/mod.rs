@@ -47907,6 +47907,36 @@ mod tests {
         assert!(token_blowup(&g, 0, &grow), "a Food sacrifice mints past the gate");
     }
 
+    /// CR 616.1 / 614.13 — the sacrifice estimate is what one Nuka-Cola
+    /// trigger mints: Peregrin Took's extra Food is made one of each by
+    /// Academy Manufactor and doubled like the Treasure (12, priced as 8 — a
+    /// Campsite Cuisine run of 60 Foods took 5 seats 32040 game 586 to 996).
+    #[test]
+    fn cr_616_1_the_sacrifice_estimate_is_what_nuka_cola_mints() {
+        let mut g = crate::game::multi_player_game(4);
+        let mut nuka = None;
+        for def in [
+            crate::catalog::nuka_cola_vending_machine(),
+            crate::catalog::academy_manufactor(),
+            crate::catalog::doubling_season(),
+            crate::catalog::peregrin_took(),
+        ] {
+            let id = g.add_card_to_battlefield(0, def);
+            nuka.get_or_insert(id);
+        }
+        let food = g.add_token_to_battlefield(0, &crabomination_base::tokens::food_token());
+        let estimate = g.sacrifice_token_estimate(0, food);
+        let trigger = crate::catalog::nuka_cola_vending_machine()
+            .triggered_abilities
+            .into_iter()
+            .find(|t| t.event.kind == crate::card::EventKind::PermanentSacrificed)
+            .expect("Nuka-Cola's sacrifice trigger");
+        let before = g.battlefield.len() as i64;
+        let ctx = crate::game::effects::EffectContext::for_trigger(nuka.unwrap(), 0, None, 0);
+        g.resolve_effect(&trigger.effect, &ctx).expect("resolves");
+        assert_eq!(estimate, g.battlefield.len() as i64 - before);
+    }
+
     /// CR 614.13 — under Vesuvan Duplimancy any spell aimed at a doubler past
     /// the ceiling is a copy of it, so it is passed; aimed at a Bear it isn't.
     #[test]
