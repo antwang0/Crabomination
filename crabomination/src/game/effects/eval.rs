@@ -390,6 +390,62 @@ impl GameState {
                 }
                 total
             }
+            // CR 707.10f — a copy of a permanent spell resolves as a token; a
+            // copied multiplier compounds over the later copies (See Double
+            // copying Ojer Taq under Mondrak: 996 Ojers, audit 31959 5 seats
+            // seed 3199380).
+            Effect::CopySpell { what, count }
+            | Effect::CopySpellMayChooseTargets { what, count }
+            | Effect::CopySpellWithRiders { what, count, .. } => {
+                let n = self.evaluate_value(count, ctx).max(0) as u32;
+                let cap = crate::recommend::MAX_BATTLEFIELD as i64 + 1;
+                let ids: Vec<CardId> = match what {
+                    crate::effect::Selector::TriggerSource => ctx.trigger_source.into_iter().collect(),
+                    crate::effect::Selector::This => ctx.source.map(EntityRef::Card).into_iter().collect(),
+                    _ => self.resolve_selector(what, ctx),
+                }
+                .into_iter()
+                .filter_map(|e| match e {
+                    EntityRef::Permanent(c) | EntityRef::Card(c) => Some(c),
+                    _ => None,
+                })
+                .collect();
+                let mut total = 0i64;
+                for id in ids {
+                    let Some(card) = self.stack.iter().find_map(|si| match si {
+                        StackItem::Spell { card, .. } if card.id == id => Some(card),
+                        _ => None,
+                    }) else {
+                        continue;
+                    };
+                    if !card.definition.is_permanent() {
+                        continue;
+                    }
+                    let creature = card.definition.is_creature();
+                    let weight = GameState::token_multiplier_weight(card);
+                    let mut extra = 0u32;
+                    for _ in 0..n {
+                        let mut made = self.token_replacement_estimate(
+                            ctx.controller,
+                            self.scaled_token_count(ctx.controller, 1, creature),
+                            card.definition.name,
+                        );
+                        for _ in 0..extra {
+                            if made >= cap {
+                                break;
+                            }
+                            made *= 2;
+                        }
+                        total = (total + made).min(cap);
+                        extra = extra.saturating_add((made.min(64) as u32).saturating_mul(weight));
+                    }
+                }
+                total
+            }
+            // A modal spell is priced at its largest mode.
+            Effect::ChooseModesCast { modes, .. } | Effect::ChooseMode(modes) => {
+                modes.iter().map(|m| self.effect_token_estimate(m, ctx)).max().unwrap_or(0)
+            }
             Effect::MayDo { body, .. } => self.effect_token_estimate(body, ctx),
             Effect::Investigate { body } | Effect::OneSearch { body } => self.effect_token_estimate(body, ctx),
             Effect::Seq(es) => es.iter().map(|e| self.effect_token_estimate(e, ctx)).sum(),
@@ -528,6 +584,11 @@ impl GameState {
                         | crate::effect::Effect::Seq(_)
                         | crate::effect::Effect::TargetsExactlyX { .. }
                         | crate::effect::Effect::ApplyToTargets { .. }
+                        | crate::effect::Effect::CopySpell { .. }
+                        | crate::effect::Effect::CopySpellMayChooseTargets { .. }
+                        | crate::effect::Effect::CopySpellWithRiders { .. }
+                        | crate::effect::Effect::ChooseModesCast { .. }
+                        | crate::effect::Effect::ChooseMode(_)
                 ) =>
             {
                 ctx.source = Some(id);
@@ -9100,5 +9161,25 @@ mod tests {
         let ojer = g.add_card_to_battlefield(0, def);
         let (n, _, _) = g.attack_token_estimate(ojer);
         assert!(n >= 3 + 81, "two copies, the second under four triplers: {n}");
+    }
+
+    /// CR 707.10f — a copy of a permanent spell becomes a token, so "copy
+    /// target spell" at a creature spell is a creature-token mint under the
+    /// caster's multipliers; See Double copying Ojer Taq under Mondrak made
+    /// 996 Ojers (audit 31959 5 seats seed 3199380) while the gate priced it 0.
+    #[test]
+    fn cr_707_10f_a_copy_of_a_permanent_spell_is_priced_as_a_token() {
+        use crate::game::{GameAction, Target};
+        let mut g = crate::game::multi_player_game(4);
+        g.add_card_to_battlefield(0, crate::catalog::mondrak_glory_dominus());
+        let ojer = g.add_card_to_hand(0, crate::catalog::ojer_taq_deepest_foundation());
+        g.players[0].mana_pool.add(crate::mana::Color::White, 7);
+        g.perform_action(GameAction::CastSpell { card_id: ojer, target: None, additional_targets: vec![], mode: None, x_value: None })
+            .expect("Ojer Taq");
+        let see = g.add_card_to_hand(0, crate::catalog::see_double());
+        let on = [Target::Permanent(ojer)];
+        assert_eq!(g.spell_token_estimate_cast(see, 0, &on, 0), 2, "one copy, doubled");
+        g.add_card_to_battlefield(0, crate::catalog::ojer_taq_deepest_foundation());
+        assert_eq!(g.spell_token_estimate_cast(see, 0, &on, 0), 6, "and tripled by the Ojer out");
     }
 }
