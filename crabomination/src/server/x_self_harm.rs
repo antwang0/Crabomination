@@ -54,7 +54,7 @@ fn effect_hits_caster(effect: &Effect) -> bool {
 /// Wellspring, Sunken Palace) and each "whenever you cast …, copy it" trigger.
 /// Over-counts (the rider needs its mana spent, the trigger its filter met),
 /// which only lowers the cap.
-fn copy_sources(state: &GameState, seat: usize, def: &CardDefinition) -> u32 {
+pub(super) fn copy_sources(state: &GameState, seat: usize, def: &CardDefinition) -> u32 {
     use crate::effect::{EventKind, ManaPayload};
     use crate::mana::SpendRestriction as SR;
     let instant_or_sorcery = def.is_instant() || def.is_sorcery();
@@ -90,6 +90,22 @@ fn copy_sources(state: &GameState, seat: usize, def: &CardDefinition) -> u32 {
         })
         .sum::<usize>();
     n.min(16) as u32
+}
+
+/// The factor `seat`'s own sources' damage is multiplied by (Fiery
+/// Emancipation, City on Fire; CR 614.2), capped.
+pub(super) fn damage_factor(state: &GameState, seat: usize) -> i32 {
+    state
+        .battlefield
+        .iter()
+        .filter(|c| c.controller == seat)
+        .flat_map(|c| state.live_statics(c).iter())
+        .filter_map(|sa| match sa.effect {
+            crate::effect::StaticEffect::MultiplyDamageFromYourSources { factor } => Some(factor as i32),
+            _ => None,
+        })
+        .fold(1i32, |a, f| a.saturating_mul(f.max(1)))
+        .min(1 << 16)
 }
 
 /// The most X `seat` may declare for `def` without killing itself — halved
@@ -142,5 +158,29 @@ mod tests {
         assert_eq!(self_harm_x_cap(&g, 0, &quake), Some(9));
         g.add_card_to_battlefield(0, crate::catalog::pyromancers_goggles());
         assert_eq!(self_harm_x_cap(&g, 0, &quake), Some(4));
+    }
+
+    /// CR 104.4a / 614.2 / 707.10 — a pod seat doesn't cast symmetric burn
+    /// that kills it once its damage multiplier and spell copier count:
+    /// Flame Rift (4 to each player) under Fiery Emancipation is 12, and with
+    /// Pyromancer's Goggles' copy 24 — at 20 life, an eight-seat draw (31965
+    /// game 175). Bare, it is cast.
+    #[test]
+    fn a_multiplied_and_copied_symmetric_burn_that_kills_its_caster_is_held() {
+        let mut g = crate::game::multi_player_game(3);
+        let rift = g.add_card_to_hand(0, crate::catalog::flame_rift());
+        let cast = crate::game::GameAction::CastSpell {
+            card_id: rift,
+            target: None,
+            additional_targets: vec![],
+            mode: None,
+            x_value: None,
+        };
+        assert!(!crate::server::bot::kills_self(&g, 0, &cast), "4 at 40 life");
+        g.players[0].life = 20;
+        g.add_card_to_battlefield(0, crate::catalog::fiery_emancipation());
+        assert!(!crate::server::bot::kills_self(&g, 0, &cast), "12 at 20 life");
+        g.add_card_to_battlefield(0, crate::catalog::pyromancers_goggles());
+        assert!(crate::server::bot::kills_self(&g, 0, &cast), "twice 12 at 20 life");
     }
 }

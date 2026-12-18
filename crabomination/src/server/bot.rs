@@ -4287,9 +4287,26 @@ fn action_effect<'s>(state: &'s GameState, seat: usize, a: &GameAction) -> Optio
 /// ([`fixed_self_harm`]) is at least `seat`'s life, unless it also takes
 /// every opponent to 0 (a draw at worst). Cast Away Doubt (draw two, 2
 /// damage to each player) at 1-2 life lost 3-4 games in 400 (x46 audit).
-fn kills_self(state: &GameState, seat: usize, a: &GameAction) -> bool {
+///
+/// Pods: the damage part is scaled by the seat's damage multipliers and the
+/// copies its spell copiers make, and an all-dead table is no exception — a
+/// draw where the seat was alive and level. Flame Rift under Fiery
+/// Emancipation with Pyromancer's Goggles dealt 24 to every seat at 20 life,
+/// an eight-seat draw (31965 game 175).
+pub(super) fn kills_self(state: &GameState, seat: usize, a: &GameAction) -> bool {
     let Some(eff) = action_effect(state, seat, a) else { return false };
     let harm = fixed_self_harm(eff);
+    if state.players.len() > 2 {
+        let loss = self_life_loss(eff);
+        let copies = a
+            .cast_card_id()
+            .and_then(|id| state.players[seat].hand.iter().find(|c| c.id == id))
+            .filter(|c| !c.definition.is_permanent())
+            .map_or(0, |c| super::x_self_harm::copy_sources(state, seat, &c.definition) as i32);
+        let damage = (harm - loss).saturating_mul(super::x_self_harm::damage_factor(state, seat));
+        let total = loss.saturating_add(damage).saturating_mul(1 + copies);
+        return total > 0 && total >= state.effective_life(seat);
+    }
     if harm <= 0 || harm < state.effective_life(seat) {
         return false;
     }
