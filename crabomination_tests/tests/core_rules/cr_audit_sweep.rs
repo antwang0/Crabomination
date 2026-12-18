@@ -155,6 +155,41 @@ fn cr_733_2a_a_ricochet_reverberate_cycle_stops() {
     assert!(g.stack.is_empty(), "the cycle ended: {} on the stack", g.stack.len());
 }
 
+/// CR 707.10c / 733.2a — an opponent's Reverberates aimed at your Increasing
+/// Vengeance: each copy of the Vengeance they make must aim at "a spell you
+/// control", and their only one is the other Reverberate, aimed back at the
+/// Vengeance — for ever (8-seat pod 32010 game 107, Parnesse handing out the
+/// copies: 50,000 passes over a stack of 16). Keeping the original target is
+/// a choice even when it is illegal; the copy then does nothing, and the
+/// cycle stops.
+#[test]
+fn cr_707_10c_an_opponents_copier_cycle_keeps_the_illegal_target() {
+    use crabomination::game::types::Target;
+    let mut g = main_phase();
+    for p in 0..2 {
+        g.players[p].mana_pool.add(crabomination::mana::Color::Red, 30);
+        g.players[p].mana_pool.add_colorless(30);
+    }
+    let cast = |g: &mut GameState, p: usize, card, target| {
+        let id = g.add_card_to_hand(p, card);
+        g.priority.player_with_priority = p;
+        g.perform_action(GameAction::CastSpell { card_id: id, target, additional_targets: vec![], mode: None, x_value: None })
+            .expect("casts");
+        id
+    };
+    let shock = cast(&mut g, 0, catalog::shock(), Some(Target::Player(1)));
+    let vengeance = cast(&mut g, 0, catalog::increasing_vengeance(), Some(Target::Permanent(shock)));
+    for _ in 0..2 {
+        cast(&mut g, 1, catalog::reverberate(), Some(Target::Permanent(vengeance)));
+    }
+    let mut resolved = 0;
+    while !g.stack.is_empty() && resolved < 1000 {
+        g.resolve_top_of_stack().expect("resolves");
+        resolved += 1;
+    }
+    assert!(g.stack.is_empty(), "the cycle ended: {} on the stack after {resolved}", g.stack.len());
+}
+
 /// CR 702.82 / 614.12 — the same off-stack shape as the copier above: a
 /// prompting seat whose as-enters "sacrifice any number of creatures" only the
 /// AutoDecider hears fed nothing, so pod and sim devourers never ate and a 0/0

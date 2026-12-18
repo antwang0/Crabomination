@@ -2576,6 +2576,17 @@ impl GameState {
         }
         // CR 733.2a — and no other default pick closes one either.
         legal.sort_by_key(|t| Some(t) != original.as_ref() && self.closes_copy_cycle(t, |c| c.definition.name == name));
+        // CR 707.10c — keeping the original target is a choice even when it is
+        // illegal for this chooser (the copy then does nothing, CR 608.2b), and
+        // the default when every legal pick closes a cycle: an opponent's copy
+        // of an Increasing Vengeance could only aim at their own Reverberate,
+        // aimed back at the Vengeance (8-seat pod 32010 game 107).
+        if let Some(orig) = original
+            && !legal.contains(orig)
+            && legal.first().is_some_and(|t| self.closes_copy_cycle(t, |c| c.definition.name == name))
+        {
+            legal.insert(0, orig.clone());
+        }
         let source = match original {
             Some(crate::game::types::Target::Permanent(c)) => *c,
             _ => crate::card::CardId(0),
