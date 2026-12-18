@@ -126,6 +126,7 @@ mod spell_response;
 mod damage_pick;
 mod fight_pick;
 mod retaliation;
+mod redirect_aura;
 mod trigger_order;
 mod loyalty_pick;
 mod life_draw;

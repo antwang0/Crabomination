@@ -11756,6 +11756,11 @@ fn cast_candidates_all<'a>(
                 }
             } else if is_boon_player_aura(&c.definition) {
                 (Some(crate::game::Target::Player(seat)), Vec::new())
+            } else if super::redirect_aura::is_redirect_aura(&c.definition) {
+                match super::redirect_aura::redirect_aura_host(state, seat, c, w) {
+                    Some(t) => (Some(t), Vec::new()),
+                    None => continue,
+                }
             } else if mode_effect.requires_target() && c.definition.cost_per_extra_target.is_some() {
                 // CR 601.2f strive / Fireball — each target beyond the first costs
                 // more, and X already spent the whole pool: the slot walker's
