@@ -11766,15 +11766,22 @@ fn cast_candidates_all<'a>(
             // without this a Rancor walks the OPPONENT's creatures first.
             // No friendly host at all → skip the candidate rather than
             // let the fallback pump an opposing creature.
-            let (target, additional_targets) = if is_beneficial_aura(&c.definition) {
+            let (target, additional_targets) = if super::aura_host::copies_its_host(&c.definition)
+                && c.definition.subtypes.enchantment_subtypes.contains(&crate::card::EnchantmentSubtype::Aura)
+            {
+                match super::aura_host::copying_aura_host(state, seat, c, w) {
+                    Some(t) => (Some(t), Vec::new()),
+                    None => continue,
+                }
+            } else if is_beneficial_aura(&c.definition) {
                 match beneficial_aura_host(state, seat, c, w) {
                     Some(t) => (Some(t), Vec::new()),
                     None => continue,
                 }
             } else if is_boon_player_aura(&c.definition) {
                 (Some(crate::game::Target::Player(seat)), Vec::new())
-            } else if super::redirect_aura::is_redirect_aura(&c.definition) {
-                match super::redirect_aura::redirect_aura_host(state, seat, c, w) {
+            } else if super::aura_host::is_redirect_aura(&c.definition) {
+                match super::aura_host::redirect_aura_host(state, seat, c, w) {
                     Some(t) => (Some(t), Vec::new()),
                     None => continue,
                 }
@@ -16694,11 +16701,7 @@ fn pick_equip(state: &GameState, seat: usize) -> Option<GameAction> {
         // the Host) never goes on a token doubler: the mandatory copy each
         // combat compounds, 981 Mondraks (`--a dflt` 31975 6 seats game 129).
         if state.battlefield_find(target).is_some_and(|t| GameState::token_multiplier_weight(t) > 0)
-            && eq.definition.triggered_abilities.iter().any(|t| {
-                t.effect.any_nested(&|e| {
-                    matches!(e, crate::effect::Effect::CreateTokenCopyOf { source: crate::effect::Selector::AttachedTo(_), .. })
-                })
-            })
+            && super::aura_host::copies_its_host(&eq.definition)
         {
             continue;
         }

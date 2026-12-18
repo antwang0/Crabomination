@@ -1,12 +1,17 @@
+//! Aura hosts the generic auto-targeter gets wrong.
+//!
 //! Pariah ("all damage that would be dealt to you is dealt to enchanted
 //! creature instead") on an opposing creature turns your damage into theirs —
 //! unless that creature answers damage with damage. The generic auto-targeter
-//! put a Rograkh seat's Pariah on an opponent's Brash Taunter: every hit on
-//! the caster fed Taunter, Taunter hit the caster, and the last two seats
-//! drew by CR 104.4b (3-seat pod 31980 game 53).
+//! put a seat's Pariah on an opponent's Brash Taunter: every hit on the
+//! caster fed Taunter, Taunter hit the caster, and the last two seats drew by
+//! CR 104.4b (3-seat pod 31980 game 53).
+//!
+//! An attachment whose own trigger copies its host (Endless Evil, Helm of the
+//! Host) never goes on a token doubler: the copies compound (CR 614.13).
 
 use crate::card::{CardDefinition, CardInstance, EventKind, EventScope, Keyword};
-use crate::effect::StaticEffect;
+use crate::effect::{Effect, Selector, StaticEffect};
 use crate::game::{GameState, Target};
 
 /// An Aura that sends its controller's damage to the enchanted creature.
@@ -51,6 +56,34 @@ pub(super) fn redirect_aura_host(state: &GameState, seat: usize, aura: &CardInst
     host.map(|c| Target::Permanent(c.id))
 }
 
+/// An Aura or Equipment whose own trigger makes a token copy of what it's
+/// attached to.
+pub(super) fn copies_its_host(def: &CardDefinition) -> bool {
+    def.triggered_abilities.iter().any(|t| {
+        t.effect.any_nested(&|e| matches!(e, Effect::CreateTokenCopyOf { source: Selector::AttachedTo(_), .. }))
+    })
+}
+
+/// The host for an Aura that copies its host: a legal creature with no token
+/// multiplier, ours first, most valuable; `None` skips the cast. Endless Evil
+/// on Adrix and Nev, Twincasters made 920 Adrixes, a board cap (4-seat pod
+/// 31983 game 613).
+pub(super) fn copying_aura_host(state: &GameState, seat: usize, aura: &CardInstance, w: &super::bot::EvalWeights) -> Option<Target> {
+    let filter = aura.definition.effect.primary_target_filter();
+    state
+        .battlefield
+        .iter()
+        .filter(|c| {
+            state.computed_is_creature(c)
+                && GameState::token_multiplier_weight(c) == 0
+                && filter
+                    .as_ref()
+                    .is_none_or(|f| state.evaluate_requirement_static(f, &Target::Permanent(c.id), seat, Some(aura.id)))
+        })
+        .max_by_key(|c| (c.controller == seat, super::bot::permanent_value(state, c.id, w), std::cmp::Reverse(c.id)))
+        .map(|c| Target::Permanent(c.id))
+}
+
 #[cfg(test)]
 mod tests {
     use crate::game::types::{GameAction, Target, TurnStep};
@@ -76,5 +109,27 @@ mod tests {
             })
             .collect();
         assert_eq!(aimed, vec![], "neither Brash Taunter nor our soft Bears");
+    }
+
+    /// CR 614.13 — Endless Evil's upkeep copy of its host compounds on a
+    /// token doubler: it goes on the plain creature, never on Adrix and Nev
+    /// (920 Adrixes, a board cap; 4-seat pod 31983 game 613). Bug fix.
+    #[test]
+    fn endless_evil_skips_a_token_doubler_host() {
+        let mut g = crate::game::multi_player_game(2);
+        g.step = TurnStep::PreCombatMain;
+        g.add_card_to_battlefield(0, crate::catalog::adrix_and_nev_twincasters());
+        let bears = g.add_card_to_battlefield(0, crate::catalog::grizzly_bears());
+        let evil = g.add_card_to_hand(0, crate::catalog::endless_evil());
+        g.players[0].mana_pool.add(crate::mana::Color::Blue, 3);
+        let w = crate::server::bot::EvalWeights::default();
+        let aimed: Vec<Option<Target>> = crate::server::bot::cast_candidates(&g, 0, &w, None)
+            .into_iter()
+            .filter_map(|(a, _)| match a {
+                GameAction::CastSpell { card_id, target, .. } if card_id == evil => Some(target),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(aimed, vec![Some(Target::Permanent(bears))]);
     }
 }
