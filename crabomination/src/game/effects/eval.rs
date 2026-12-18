@@ -442,6 +442,25 @@ impl GameState {
                 }
                 total
             }
+            // CR 707.10 — a copy of a triggered ability on the stack mints what
+            // it mints: Firebender Ascension copying Myrel, Shield of Argive's
+            // "X Soldiers, X the Soldiers you control" (31963 7 seats game 1216).
+            Effect::CopyAbility { what, times } => {
+                let n = i64::from(self.evaluate_value(times, ctx).max(0));
+                let cap = crate::recommend::MAX_BATTLEFIELD as i64 + 1;
+                let mut total = 0i64;
+                for t in self.resolve_selector(what, ctx) {
+                    let Some(pos) = t.as_card_id().and_then(|cid| self.stack_ability_pos(cid, Some(ctx.controller)))
+                    else {
+                        continue;
+                    };
+                    let StackItem::Trigger { source, effect, .. } = &self.stack[pos] else { continue };
+                    let mut tctx = EffectContext::for_spell(ctx.controller, None, 0, 0);
+                    tctx.source = Some(*source);
+                    total = (total + n.saturating_mul(self.effect_token_estimate(effect, &tctx))).min(cap);
+                }
+                total
+            }
             // A modal spell is priced at its largest mode.
             Effect::ChooseModesCast { modes, .. } | Effect::ChooseMode(modes) => {
                 modes.iter().map(|m| self.effect_token_estimate(m, ctx)).max().unwrap_or(0)

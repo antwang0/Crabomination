@@ -1,0 +1,80 @@
+//! A resolving trigger's "you may" whose body would carry the battlefield past
+//! the board gate is declined: Firebender Ascension's "you may copy that
+//! ability" doubled Myrel, Shield of Argive's Soldier mint to 983 Soldiers, a
+//! board cap (31963 7 seats game 1216).
+
+use crate::decision::{Decision, OptionalKind};
+use crate::game::GameState;
+use crate::game::effects::EffectContext;
+use crate::game::types::ResumeContext;
+
+/// The pending ask is a resolving trigger's `MayDo` whose body, beside the
+/// stack's own mints, carries the board past [`crate::recommend::BOARD_GATE`].
+/// Small boards answer at once.
+pub(super) fn may_body_passes_board_gate(state: &GameState) -> bool {
+    if state.battlefield.len() < crate::recommend::MAX_BATTLEFIELD / 4 {
+        return false;
+    }
+    let Some(pd) = state.pending_decision.as_ref() else { return false };
+    let Decision::OptionalTrigger { description, kind: OptionalKind::MayBody, .. } = &pd.decision else { return false };
+    let ResumeContext::Trigger { source, controller, target, remaining, trigger_source_ent, x_value, .. } = &pd.resume else {
+        return false;
+    };
+    let Some(body) = super::bot::find_maydo_body(remaining, description) else { return false };
+    let mut ctx = EffectContext::for_trigger(*source, *controller, target.clone(), 0);
+    ctx.x_value = *x_value;
+    ctx.trigger_source = *trigger_source_ent;
+    // The stack's own mints land too; a copied ability resolves first, and
+    // the original below it reads the copy's tokens when its count scales
+    // with the board (Myrel's X), so a copy counts twice.
+    let made = state.effect_token_estimate(body, &ctx);
+    let copies = body.any_nested(&|e| matches!(e, crate::effect::Effect::CopyAbility { .. }));
+    state.battlefield.len() as i64 + state.pending_stack_tokens() + made * (1 + i64::from(copies))
+        > crate::recommend::BOARD_GATE as i64
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::decision::{Decision, DecisionAnswer};
+    use crate::game::types::{Attack, AttackTarget, GameAction, TurnStep};
+    use crate::server::bot::{Bot, HeuristicBot};
+
+    /// Bug fix (31963 7 seats game 1216): Firebender Ascension's "you may copy
+    /// that ability" at a Myrel, Shield of Argive trigger whose copy would
+    /// carry the board past the gate is declined; on a small board it's taken.
+    #[test]
+    fn a_may_copy_of_a_mint_past_the_board_gate_is_declined() {
+        let ask = |soldiers: usize| {
+            let mut g = crate::game::multi_player_game(3);
+            g.players[0].wants_ui = true;
+            let asc = g.add_card_to_battlefield(0, crate::catalog::firebender_ascension());
+            g.battlefield_find_mut(asc).unwrap().add_counters(crate::card::CounterType::Quest, 3);
+            let myrel = g.add_card_to_battlefield(0, crate::catalog::myrel_shield_of_argive());
+            g.clear_sickness(myrel);
+            for _ in 0..soldiers {
+                g.add_card_to_battlefield(0, crate::catalog::elite_vanguard());
+            }
+            g.active_player_idx = 0;
+            g.priority.player_with_priority = 0;
+            g.step = TurnStep::DeclareAttackers;
+            g.perform_action(GameAction::DeclareAttackers(vec![Attack { attacker: myrel, target: AttackTarget::Player(1) }]))
+                .expect("attack");
+            for _ in 0..20 {
+                if let Some(pd) = g.pending_decision.as_ref()
+                    && matches!(&pd.decision, Decision::OptionalTrigger { description, .. } if description == "Copy that ability?")
+                {
+                    return HeuristicBot::new().next_action(&g, 0);
+                }
+                let a = match g.pending_decision.as_ref() {
+                    Some(pd) => HeuristicBot::new().next_action(&g, pd.acting_player()).expect("an answer"),
+                    None => GameAction::PassPriority,
+                };
+                g.perform_action(a).expect("legal");
+            }
+            panic!("never asked to copy");
+        };
+        let yes = Some(GameAction::SubmitDecision(DecisionAnswer::Bool(true)));
+        assert_eq!(ask(10), yes, "a small board copies");
+        assert_ne!(ask(300), yes, "300 copied, then 600 from the original, past a 302-permanent board");
+    }
+}

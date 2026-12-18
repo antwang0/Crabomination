@@ -4609,7 +4609,10 @@ impl HeuristicBot {
                 if matches!(pending.decision, crate::decision::Decision::OptionalTrigger { .. })
                     && answer == crate::decision::DecisionAnswer::Bool(true)
                 {
-                    if self.optional_yes_this_step >= OPTIONAL_LOOP_CAP || state.stack.len() >= OPTIONAL_LOOP_STACK {
+                    if self.optional_yes_this_step >= OPTIONAL_LOOP_CAP
+                        || state.stack.len() >= OPTIONAL_LOOP_STACK
+                        || super::may_gate::may_body_passes_board_gate(state)
+                    {
                         answer = crate::decision::DecisionAnswer::Bool(false);
                     } else {
                         self.optional_yes_this_step += 1;
@@ -8793,7 +8796,7 @@ fn optional_trigger_def(state: &GameState, source: CardId) -> Option<&CardDefini
 /// keyed on their description, so the bot's self-cost screen (e.g. a "you may
 /// pay {2}: each player loses 3 life" body it shouldn't auto-accept) applies to
 /// both shapes.
-fn find_maydo_body<'a>(eff: &'a Effect, desc: &str) -> Option<&'a Effect> {
+pub(super) fn find_maydo_body<'a>(eff: &'a Effect, desc: &str) -> Option<&'a Effect> {
     // Through every wrapper (`for_each_inner`): a hand-named list missed
     // `EachPlayerDoes`, so "each player may wheel" (Arc of Fortune) slipped
     // past the deck-out screen and two seats drew into empty libraries.
