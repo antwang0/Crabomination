@@ -738,7 +738,7 @@ Biowaste Blob); pod seeds 32020-32029 and their findings.
 
 ## LANDED 2026-12-18 (Commander run, `modern_decks` hundred-forty-fifth, `01WRuXc68u`) — a copy cycle, two bot picks
 
-Claimed: pod seeds 32010-32019 (32010-32013 used, 32014-32019 released) and their findings. Every fix: pools fixed / cube / sos / sealed 499,324 / 751,390 /
+Claimed: pod seeds 32010-32019 (32010-32013 used, 32014-32019 released) and 32030-32034 (audit sweeps), and their findings. Every fix: pools fixed / cube / sos / sealed 499,324 / 751,390 /
 463,388 / 1,065,888 identical (`--bench --games 200 --seed 30710`).
 
 - ✅ **CR 707.10c / 733.2a — a copy may keep an illegal original target** (`139f25b`): `repoint_copy_slot` dropped
