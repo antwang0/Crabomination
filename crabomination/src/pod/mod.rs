@@ -39043,16 +39043,39 @@ fn token_blowup(g: &GameState, seat: usize, action: &crate::game::GameAction) ->
             };
             (*card_id, target, &c.definition.effect, *x_value, c.definition.is_permanent().then_some(&c.definition))
         }
+        // A commander cast from the command zone is priced as a hand cast.
+        GameAction::CastFromCommandZone { card_id, target, x_value, .. } => {
+            let Some(c) = g.players.get(seat).and_then(|p| p.command.iter().find(|c| c.id == *card_id)) else {
+                return false;
+            };
+            (*card_id, target, &c.definition.effect, *x_value, c.definition.is_permanent().then_some(&c.definition))
+        }
         _ => return false,
     };
-    let mints = |e: &Effect| e.any_nested(&|e| matches!(e, Effect::CreateToken { .. } | Effect::CreateTokenCopyOf { .. }));
+    // CR 707.10f — a copy of a permanent spell is a token mint too.
+    let mints = |e: &Effect| {
+        e.any_nested(&|e| {
+            matches!(
+                e,
+                Effect::CreateToken { .. }
+                    | Effect::CreateTokenCopyOf { .. }
+                    | Effect::CopySpell { .. }
+                    | Effect::CopySpellMayChooseTargets { .. }
+                    | Effect::CopySpellWithRiders { .. }
+            )
+        })
+    };
     // A permanent spell's own "when this enters" mint counts with the cast
     // (Farmer Cotton's X Halflings and X Foods), and the cast's X reaches the
-    // estimate: before, every X token spell was priced at X = 0.
+    // estimate: before, every X token spell was priced at X = 0. So does an
+    // upkeep mint, which fires before its controller's next turn whatever
+    // they do: Koma, Cosmos Serpent cast under eleven Adrix and Nev copies
+    // made 998 Coils at the next upkeep (31962 7 seats game 1486).
     let etb_mints = || {
         entering.into_iter().flat_map(|d| d.triggered_abilities.iter()).filter(|t| {
-            t.event.kind == crate::card::EventKind::EntersBattlefield
+            (t.event.kind == crate::card::EventKind::EntersBattlefield
                 && t.event.scope == crate::card::EventScope::SelfSource
+                || t.event.kind == crate::card::EventKind::StepBegins(crate::game::TurnStep::Upkeep))
                 && mints(&t.effect)
         })
     };
@@ -47674,6 +47697,33 @@ mod tests {
         }
         assert!(!token_blowup(&g, 0, &cast(1)), "880 + 2 is under the gate");
         assert!(token_blowup(&g, 0, &cast(10)), "880 + 20 is past it");
+    }
+
+    /// A commander whose upkeep trigger mints is priced at its cast: Koma,
+    /// Cosmos Serpent from the command zone under eleven token doublers made
+    /// 2,048 Coils at the next upkeep, a board cap (31962 7 seats game 1486).
+    /// Bug fix.
+    #[test]
+    fn a_commanders_upkeep_mint_counts_toward_the_board_gate() {
+        let mut g = crate::game::multi_player_game(3);
+        let koma = g.seat_commanders(0, vec![crate::catalog::koma_cosmos_serpent()])[0];
+        let cast = crate::game::GameAction::CastFromCommandZone {
+            card_id: koma,
+            target: None,
+            additional_targets: vec![],
+            mode: None,
+            x_value: None,
+            alternative: false,
+            pitch_card: None,
+        };
+        for _ in 0..3 {
+            g.add_card_to_battlefield(0, crate::catalog::adrix_and_nev_twincasters());
+        }
+        assert!(!token_blowup(&g, 0, &cast), "eight Coils");
+        for _ in 0..8 {
+            g.add_card_to_battlefield(0, crate::catalog::adrix_and_nev_twincasters());
+        }
+        assert!(token_blowup(&g, 0, &cast), "2,048 Coils");
     }
 
     /// CR 614.13 — under Vesuvan Duplimancy any spell aimed at a doubler past
