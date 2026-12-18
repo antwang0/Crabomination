@@ -730,11 +730,56 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 Claimed: the hundred-thirty-ninth's open "the bot keeps comboing with an opponent at 2 life" (31941 3 seats game 528,
 Samwise's Manufactor board); pod seeds 31960-31969.
 
-## CLAIMED 2026-12-18 (Commander run, `modern_decks` hundred-fortieth, `01WRuXc5qt`) — the Hulk enrage aim; sweeps
+## LANDED 2026-12-18 (Commander run, `modern_decks` hundred-fortieth, `01WRuXc5qt`) — three bot loops, two gate estimates
 
-Claimed: the hundred-thirty-seventh's open "All Will Be One aimed at The Incredible Hulk" (bot, `trim_unhurt`);
-pod seeds 31950-31959. Found at start: the hundred-thirty-ninth's code is on the branch (`09f9729`, `f043860`) with no
-LANDED entry yet.
+Claimed: the hundred-thirty-seventh's open "All Will Be One aimed at The Incredible Hulk"; pod seeds 31950-31959, all
+used. Every fix: pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888
+identical, `--bench` 194,086 / 606.5 identical at the tip.
+
+- ✅ **Bot, CR 120.6 — a ping isn't aimed at a creature whose enrage outgrows it** (`68e8726`): `trim_unhurt` drops an
+  opposing creature whose own dealt-damage trigger adds at least the ping's amount in +1/+1 counters while the ping is
+  short of lethal; `target_damage` reads a trigger's event amount. 31924 7 seats game 502 decided.
+  `damage_pick::tests::a_ping_skips_a_creature_whose_enrage_outgrows_it` (fails on the old code).
+- ✅ **Bot, CR 104.4b — a hostile trigger skips a target that fires the opponent's targeted answer** (`1a6a95a`): two
+  seats' Scalelord Reckoners re-aimed each other's Dragons, 4,096 triggers (`--a dflt` 31953 3 seats game 17:
+  `--pod-decks 3413,99,3056 --first 17`). `server/retaliation.rs::trim_provoking` asks the engine's own event matcher +
+  filter for an opponent's targeted `BecameTarget` trigger. `retaliation::tests::*` (fails without the arm). bench_ab
+  +1.21 % (noise).
+- ✅ **Bot, CR 707.10 / 104.4a — a symmetric X splits its self-harm cap across the spell's copies** (`2283c15`):
+  Earthquake X = 9 at 10 life with Pyromancer's Goggles mana; the copy killed the caster with the last opponent (31955 3
+  seats game 1744). `x_self_harm::copy_sources` (copy-rider mana sources, "whenever you cast …, copy it" triggers).
+- ✅ **CR 614.1a — the board gate's token estimate reads Academy Manufactor and Chatterfang** (`357ae82`): Second
+  Harvest over ~250 Foods / Clues / Treasures was priced at 250 and cast; the board cap ended a pod its 491 creatures had
+  won (31955 6 seats game 726). `effect_token_estimate` applies both mint replacements and prices a "for each token,
+  create a copy of it" body per copied token. `eval::tests::cr_614_1a_a_copy_of_each_token_reads_the_mint_replacements`.
+  bench_ab -0.04 % (noise). ⚠ For the hundred-forty-first's Manufactor lead: 31955 6 seats game 1976 still caps — Farmer
+  Cotton's X ETB under Parallel Lives / Manufactor / Peregrin Took (the hundred-thirty-ninth's `599d9df` reads a cast's
+  X; not re-run here).
+- ✅ **CR 702.116a — the estimate prices myriad, a copied tripler compounding** (`c42e8de`): `effect_token_estimate`
+  had no arm for `Myriad` / `CopiesAttackEachOtherOpponent`, so the attack gate priced every myriad attacker at 0. Auton
+  Soldier as a copy of Ojer Taq minted 243 + 729 Ojers in one swing (31958 8 seats game 7; decided now).
+  `eval::tests::cr_702_116a_a_myriad_copy_of_a_tripler_compounds`. 💡 Open, same class: See Double copying Ojer Taq
+  under Mondrak (audit 31959 5 seats seed 3199380, `--pod-decks 5475,1071,1990,5695,4637`: 996 Ojers — no arm for a
+  copied permanent spell); Aang and Katara ×41 clones with 949 Allies (seed 3200895, `--pod-decks
+  1425,813,5417,2704,544`).
+- 🔎 Tried and reverted (no effect on the replay): a `BOARD_GATE` brake on non-mana activations — the 726 cap was the
+  Second Harvest cast, not the Clue cracks before it.
+- 🔎 Read, legal: March of the Machines + Pitiless Plunderer (every Treasure a 0/0 that dies and makes another, CR
+  104.4b; 31955 5 seats game 434); Vito + Enduring Tenacity + Bloodthirsty Conqueror above a Lich's Tomb seat (audit
+  31952 4 seats seed 3196676); Descent into Avernus table kills ×6; Divine Intervention; an Ooze growth board; Cathars'
+  Crusade + Anointed Procession Citizens (31950 8 seats game 770); fuzz-chosen Acidic Soil.
+- 🔎 Sweeps: release `--pod-random` 2..8 seats 31950 x 1,000, 31951 x 500 FUZZ=100 CONCEDE=20, 31955 x 2,000, 31957 x
+  1,000 FUZZ=100 CONCEDE=20, 31958 x 1,000 (tip `1a2f63a`); `--a dflt` 31953 (3/5/8 x 200), 31954 (4/6/7 x 200), 31956
+  (3/5/6/8 x 250); audit (`overflow` + debug-assertions, strict, binary at `68e8726`) `pod_sweep.py` 31952 4+7 x 1
+  (2,505 games) and 31959 3+5 x 1 (3,400 games): 0 assertions. 0 panics anywhere (~37,000 release + 5,905 audit
+  games). Gates at `1a2f63a`: suite 31,040 / 0 / 15 strict; workspace clippy 0 (83 min cold); `--bench` 194,086 /
+  606.5 / 0 stalls identical, `thread_determinism ok`.
+
+### The Commander NEXT's lines 3 and 5 as `01WRuXc5qt` (hundred-fortieth) found them (moved verbatim, 2026-12-18)
+
+3. **Hundred-thirty-ninth (`01WRuXc5uY`): the land-put board gate** — the hundred-thirty-eighth's "Kodama + Cloudstone Curio loop" (seed 3196524) was a misread: Kodama put *lands* under ~190 Scute Swarms, each stacking ~190 landfall copies to the 4,096 cap. The bot's land play already waited past `BOARD_GATE`; its optional "put onto the battlefield" picks did not — `bot.rs::LandfallGate` (now decided). Also the pod `RepeatGuard` counts a non-empty min-0 `ChooseCards` as an optional pick (CR 733.2a; two Kodamas + Curio), and the pod `token_blowup` gate reads a cast's X (every X token spell priced at 0) and a permanent spell's own ETB mint. Beside the concurrent hundred-thirty-seventh's second half (`01WRuXc5JG`: CR 601.2g-h, a spell's mana can't sacrifice its cost's chosen fodder — ENGINE_BACKLOG). **State: 6,374 seats, no new seats.** Commander rules: every FEATURE_ROADMAP row ✅ bar CR 117.3c (🟡, duels wait for a net retrain: flip `priority_to_actor` then) and CR 400.7 (🟡: a blink keeps the `CardId`). Sweeps near-dry (23,100 release pod games, 0 panics, 0.03 % undecided). 💡 Open: the bot keeps comboing with an opponent at 2 life (31941 3 seats game 528: Samwise's Manufactor board, 1,013 permanents — "stop comboing when it can kill"); two slow pod games at few actions (PERF hundred-thirty-ninth, ~48 ms an action); Descent into Avernus draws with no answer in hand (legal). Earlier: ENGINE_BACKLOG sixty-ninth..hundred-thirty-ninth.
+
+5. **Gates (hundred-thirty-ninth, `01WRuXc5uY`, tip `f043860`):** full suite 31,031 / 0 / 15 strict (406 s run; precon long pole excluded); clippy `--workspace --exclude crabomination_client --all-targets` 0 (81 min cold) and `-p crabomination --lib --tests` 0 after the gate fix; release-fast typecheck clean; `--bench` 194,086 / 606.5 / 0 stalls identical, determinism ok; pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical; release pods 31940-31942 at 2..8 seats (23,100 games) + 31944 x 1,000 after the gate fix (7,000): 0 panics, 0.03-0.04 % undecided; lib 1,318 / 0 (precon pod test included) and golden / determinism 24 / 0 after the gate fix; 8-seat pod 31943 x 3: two processes byte-identical (22,114 trace lines). **Next seed: claim past 31949** (31945-31949 released; 31943 was the determinism check). Cold builds here: debug `bot_ladder` 3 min, release 15 min, suite build ~7 min. ⚠ `pod_sweep.py` buffers its stdout: run it with `python3 -u`. ⚠ A sweep note that names a loop is a hypothesis: replay it with `CRAB_POD_TRACE` and count the picks per turn before building a guard (the hundred-thirty-eighth's Kodama loop was a Scute Swarm landfall board). Standing ⚠ list: ENGINE_BACKLOG "The Commander NEXT's lines 3 and 5 as hundred-thirty-ninth found them" and earlier.
 
 ### The Commander NEXT's lines 3 and 5 as `01WRuXc5uY` (hundred-thirty-ninth) found them (moved verbatim, 2026-12-18)
 
