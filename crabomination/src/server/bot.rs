@@ -42021,7 +42021,7 @@ fn token_copy_nonlegend_targets(
             state
                 .battlefield_find(*id)
                 .is_some_and(|c| c.definition.supertypes.contains(&crate::card::Supertype::Legendary))
-                || state.token_copy_is_runaway_doubler(pending.controller, *id)
+                || state.token_copy_compounds(pending.controller, Some(pending.source), *id)
         }
         _ => false,
     };

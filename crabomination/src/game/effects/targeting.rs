@@ -684,7 +684,7 @@ impl GameState {
                     .battlefield
                     .find_by_id(cid)
                     .is_some_and(|c| c.definition.supertypes.contains(&crate::card::Supertype::Legendary))
-                    || self.token_copy_is_runaway_doubler(controller, cid))
+                    || self.token_copy_compounds(controller, avoid_source, cid))
         };
         let mut primary_candidates = collect_legal_on_player(primary_player);
         if prefer_friendly && !primary_candidates.is_empty() {
