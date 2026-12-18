@@ -731,10 +731,35 @@ Claimed: the hundred-thirty-seventh's open "All Will Be One aimed at The Incredi
 pod seeds 31950-31959. Found at start: the hundred-thirty-ninth's code is on the branch (`09f9729`, `f043860`) with no
 LANDED entry yet.
 
-## CLAIMED 2026-12-17 (Commander run, `modern_decks` hundred-thirty-ninth, `01WRuXc5uY`) — the Kodama optional-pick loop
+### The Commander NEXT's lines 3 and 5 as `01WRuXc5uY` (hundred-thirty-ninth) found them (moved verbatim, 2026-12-18)
+
+3. **Hundred-thirty-seventh (`01WRuXc5JG`): costs a mana payment ate; bot self-feeds** — CR 601.2g-h: the auto-tapper could sacrifice what the cost's own sacrifice / return parts need — ninjutsu's returned attacker fed to Ashnod's Altar, then "returned" from the graveyard (two ninjas paying for each other to the action cap, 31920 5 seats game 926), and Krark-Clan Ironworks eating Mind Stone to pay Mind Stone's own sacrifice ability (`reserve_for_cost`: the source, the sac-other picks, the returned attacker, a spell's chosen fodder). CR 605.3b: a restricted-source retry's sacrificed Spawn keeps its mana and death. Bot, CR 104.4b: a damage trigger skips an opponent its damage can't reach (Brash Taunter at a Comeuppance seat) and never aims back at its own unhurt source, granted trigger or printed (Blazing Sunsteel on an indestructible Fifth Doctor). **Hundred-thirty-sixth (`01WRuXc5cv`):** CR 704.3 loss cover (`game/sba_loss_cover.rs`). **State: 6,374 seats, no new seats.** Commander rules: every FEATURE_ROADMAP row ✅ bar CR 117.3c (🟡, duels wait for a net retrain) and CR 400.7 (🟡: a blink keeps the `CardId`). 💡 Open: the bot aims All Will Be One at a Hulk whose enrage outgrows the damage while the face was open (31924 game 502; ENGINE_BACKLOG); the CR 104.4b detector draws a loop a target choice could break (damage shapes now trimmed; others uncensused); the two-Persecutor stall (legal); the Siege cycle's `enter_modes` (by design). Earlier: ENGINE_BACKLOG sixty-ninth..hundred-thirty-seventh.
+
+5. **Gates (hundred-thirty-seventh, `01WRuXc5JG`, closing tip `df9da58`):** full suite 31,033 / 0 / 15 strict (398 s run; precon long pole excluded); clippy: workspace 0 bar one pre-existing `type_complexity` (89 min cold, fixed), then `-p crabomination --all-targets` + `core_rules` 0 at the tip; release-fast typecheck clean; `--bench` 194,086 identical, determinism ok; pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical at every commit; `bench_ab.py` -0.83 % then +2.85 % (noise); release pods 31890-31898, 31920-31924 (84,000 games, 2..8 seats) 0 panics, every undecided read — four bot / engine loops fixed, one open (Hulk); audit `pod_sweep.py` 31893 + 31922 (7,765 games) 0 assertions. **Next seed: claim past 31949** (31899, 31926-31929 released; 31910-31919 / 31930-31939 the hundred-thirty-eighth's, 31940-31949 the hundred-thirty-ninth's). Cold builds here: release `bot_ladder` 13-15 min, overflow audit 16 min, suite build ~6 min, `-p crabomination --all-targets` clippy 46 min. ⚠ A worker restart kills background runs but keeps `target/` and the scratchpad — rerun the killed step only. ⚠ A test passing on the old code proves nothing: three of this run's first drafts did (an Ancient Ziggurat retry, two identical Bears for Fling, a `wants_ui` seat where the fodder prompt needs `manual_mana`). Standing ⚠ list: ENGINE_BACKLOG "The Commander NEXT's lines 3 and 5 as hundred-thirty-seventh found them" and earlier.
+
+## LANDED 2026-12-17 (Commander run, `modern_decks` hundred-thirty-ninth, `01WRuXc5uY`) — the land-put board gate
 
 Claimed: the hundred-thirty-eighth's open "Kodama of the East Tree's may put is always accepted" (pod `RepeatGuard`);
-pod seeds 31940-31949.
+pod seeds 31940-31949. Used 31940-31943 (31943: 8 seats x 3, two processes byte-identical); 31944-31949 released.
+
+- 🔎 **The hundred-thirty-eighth's read of seed 3196524 was wrong:** Kodama made 4-7 puts a turn, never a loop. The cap
+  is Scute Swarm: ~190 Swarms (printed doubling) and Kodama putting *lands* from hand, each land stacking ~190
+  landfall triggers (3,907 -> 4,096 on a Command Tower at turn 77).
+- ✅ **Bot: a land put by an optional pick waits where a land play would** (`f043860`): `main_phase_action_with`
+  holds a land drop whose `landfall_token_estimate` passes `BOARD_GATE`; `decide_choose_cards`' hand and library
+  `Gain` branches did not. `bot.rs::LandfallGate` (also holds on a stack past `OPTIONAL_LOOP_STACK` when the fan-out
+  is non-zero). Seed 3196524 (`CRAB_POD_FUZZ=1000`) board cap -> decided at turn 77 (112 s, the turn-72 Swarm
+  storm is printed). `bot_holds_a_land_put_whose_landfall_fan_out_passes_the_board_gate`.
+- ✅ **CR 733.2a: a non-empty answer to a min-0 `ChooseCards` counts as an optional pick** (`09f9729`): the pod
+  loop's per-(seat, source name) cap of 64 a turn covered "up to one target" only. Covers two Kodamas + Cloudstone
+  Curio handing lands back and forth (each Kodama's intervening "if" skips only its own puts) — a real shape, not
+  seen in a sweep. `pod::accepted_optional_pick`; `cr_733_2a_a_non_empty_optional_card_pick_is_an_optional_pick`.
+- 🔎 Release `--pod-random` at 2..8 seats (binary at `f6c12c3` + the pod cap): 31940 x 300 CONCEDE=20, 31941 x
+  2,000, 31942 x 1,000 FUZZ=100 CONCEDE=20 — 23,100 games, 0 panics, 7 undecided (0.03 %): 5 draws (31941 4 seats
+  1435, 6 seats 908 / 1353, 8 seats 1132; 31942 5 seats 540), 2 board caps
+  (3 seats game 528: Samwise's Academy Manufactor Food / Clue / Treasure board, 1,013 permanents, the seat cracking
+  Clues with an opponent at 2 life — the known "stop comboing when it can kill" bot lever; 7 seats game 1245, not
+  read). Slow games: PERF "hundred-thirty-ninth".
 
 ## LANDED 2026-12-17 (Commander run, `modern_decks` hundred-thirty-eighth, second half, `01WRuXc6xz`) — heavy-fuzz sweeps, dry
 

@@ -23436,6 +23436,13 @@ is a `--bench` reading and none of it belongs in the Baseline.
   indirect 1,569,919 -> 1,625,606 (+3.5 %): the simulated deltas are well under 1 % of cycles, so the simulator doesn't
   see it either. No `perf` on this box; needs real counters.
 
+### 2026-12-17 (`modern_decks` hundred-thirty-ninth) — two slow pod games at few actions (Commander only)
+
+Release `--pod-random --seed 31941 --games 2000` (`f043860`'s parent, 3 threads): 6 seats game 1801 **212.6 s at 4,458
+actions** (~48 ms an action: a per-decision cost, not a trigger storm) — `--pod-decks 1081,3118,2583,1507,4773,5031
+--first 1801 --games 1`; 4 seats game 433 178.4 s at 21,273 actions — `--pod-decks 4544,3094,4306,4319 --first 433
+--games 1`. Not profiled. Both decided.
+
 ### 2026-12-17 (`modern_decks` hundred-thirty-eighth) — 1,690 Council of Reeds copies, ~1-2 s a bot combat decision, 121 s (Commander only)
 
 `bot_ladder --commander --seats 8 --pod-decks 1268,5417,5128,1853,3213,2617,6109,1269 --first 91 --games 1 --seed
