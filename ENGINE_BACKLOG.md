@@ -809,9 +809,11 @@ pod seeds 31960-31969. Used 31960-31967; 31968-31969 released. Every fix pods-ob
 - 🔎 Release `--pod-random` (0 panics): 31960 x 300 at 3 / 4 / 6; 31961 x 2,000 at 3..8 (A/B, both binaries); 31962 x
   2,000 at 2..8 CONCEDE=20; 31963 x 2,000 at 2..8; 31964 x 1,000 at 3..8 FUZZ=100 CONCEDE=20; 31965 x 1,000 at 3..8;
   31966 x 1,000 at 3 / 5 / 7; 31967 x 1,000 at 2 / 4 / 6 / 8 — ~77,000 games, undecided 0.03-0.3 %.
-- 💡 Open: 31967 8 seats game 325 (283 s, 14,514 actions, board cap): 351 Improvised Arsenal copies under Doubling
-  Season + Parallel Lives, 821 equips each a priority round — `pick_equip`'s once-per-(Equipment, host) probe doesn't
-  see a copied Equipment army.
+- ✅ **Pods, CR 733.2a: equips over token copies of one Equipment share the per-name cap** (`f306a2c`): 31967 8 seats
+  game 325, 351 Improvised Arsenal copies under Doubling Season + Parallel Lives took 821 equips a turn, each a priority
+  round; `RepeatGuard` counts equips by (seat, name) as casts. 283 s / 14,514 actions -> 133 s / 11,702. 💡 Still a
+  board cap: the copy engine itself ({4}{R} a fourfold copy, Heartwood mana) — the copy activation passes the gate one
+  step at a time.
 
 ### The Commander NEXT's lines 3 and 5 as `01WRuXc3aaPG` (hundred-forty-first) found them (moved verbatim, 2026-12-18)
 
