@@ -42014,19 +42014,24 @@ fn token_copy_nonlegend_targets(
     {
         return None;
     }
-    // A doubler past the doubling ceiling is ranked out the same way
-    // (Extravagant Replication on an Ojer Taq token: seed 31154 / 8 / 594).
-    let legend = |t: &crate::game::types::Target| match t {
-        crate::game::types::Target::Permanent(id) => {
-            state
-                .battlefield_find(*id)
-                .is_some_and(|c| c.definition.supertypes.contains(&crate::card::Supertype::Legendary))
-                || state.token_copy_is_runaway_doubler(pending.controller, *id)
-        }
-        _ => false,
+    // A doubler past the doubling ceiling goes first and on its own: with
+    // every other candidate legendary (Jaheira, Gor Muldrak) the joint filter
+    // emptied and the pick took an Adrix and Nev token with three out — 11
+    // doublings (31987 8 seats game 364; Extravagant Replication on an Ojer Taq
+    // token, seed 31154 / 8 / 594).
+    let id_of = |t: &crate::game::types::Target| match t {
+        crate::game::types::Target::Permanent(id) => Some(*id),
+        _ => None,
     };
-    let keep: Vec<_> = legal.iter().filter(|t| !legend(t)).cloned().collect();
-    (!keep.is_empty() && keep.len() < legal.len()).then_some(keep)
+    let runaway = |t: &crate::game::types::Target| id_of(t).is_some_and(|id| state.token_copy_is_runaway_doubler(pending.controller, id));
+    let legend = |t: &crate::game::types::Target| {
+        id_of(t).and_then(|id| state.battlefield_find(id)).is_some_and(|c| c.definition.supertypes.contains(&crate::card::Supertype::Legendary))
+    };
+    let safe: Vec<_> = legal.iter().filter(|t| !runaway(t)).cloned().collect();
+    let base = if safe.is_empty() { legal.to_vec() } else { safe };
+    let nonlegend: Vec<_> = base.iter().filter(|t| !legend(t)).cloned().collect();
+    let keep = if nonlegend.is_empty() { base } else { nonlegend };
+    (keep.len() < legal.len()).then_some(keep)
 }
 
 /// The 2026-11-23 FRA card audit's bot fixes (`.ladder/audit/`).

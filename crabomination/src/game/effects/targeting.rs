@@ -678,13 +678,21 @@ impl GameState {
         // So does a doubler past the doubling ceiling: Extravagant Replication
         // copied an Ojer Taq token each upkeep to 996 of them (8 seats, seed
         // 31154 game 594).
-        let legend_copy = |cid: CardId| {
-            copies_to_token
-                && (self
-                    .battlefield
-                    .find_by_id(cid)
-                    .is_some_and(|c| c.definition.supertypes.contains(&crate::card::Supertype::Legendary))
-                    || self.token_copy_is_runaway_doubler(controller, cid))
+        // A runaway doubler ranks after a legend, not beside it: with every
+        // non-doubler legendary (Jaheira), Quantum Misalignment's rebound took
+        // an Adrix and Nev token with three out (972 Soldiers, audit 32000).
+        let legend_copy = |cid: CardId| -> u8 {
+            if !copies_to_token {
+                0
+            } else if self.token_copy_is_runaway_doubler(controller, cid) {
+                2
+            } else {
+                u8::from(
+                    self.battlefield
+                        .find_by_id(cid)
+                        .is_some_and(|c| c.definition.supertypes.contains(&crate::card::Supertype::Legendary)),
+                )
+            }
         };
         let mut primary_candidates = collect_legal_on_player(primary_player);
         if prefer_friendly && !primary_candidates.is_empty() {
