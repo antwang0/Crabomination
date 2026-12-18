@@ -21,6 +21,9 @@ pub(super) fn pick_library_top(state: &GameState, seat: usize) -> Option<GameAct
         cards.sort_by_key(|c| !c.definition.is_land());
         for c in cards {
             let action = if c.definition.is_land() {
+                if !super::bot::land_drop_fits_board(state, seat) {
+                    continue;
+                }
                 GameAction::PlayLand(c.id)
             } else {
                 let (target, additional_targets) =
@@ -50,6 +53,9 @@ pub(super) fn pick_library_top(state: &GameState, seat: usize) -> Option<GameAct
         }
     };
     let action = if top.definition.is_land() {
+        if !super::bot::land_drop_fits_board(state, seat) {
+            return None;
+        }
         GameAction::PlayLand(top.id)
     } else {
         let (target, additional_targets) = state.auto_targets_for_effect_all_slots(&top.definition.effect, seat, None);

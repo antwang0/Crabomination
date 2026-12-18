@@ -403,6 +403,7 @@ impl GameState {
             picks.push((q, pick.min(options.len().saturating_sub(1))));
         }
         self.clear_answer_log();
+        let n = picks.len();
         let body = Effect::Seq(
             picks
                 .into_iter()
@@ -412,7 +413,15 @@ impl GameState {
                 })
                 .collect(),
         );
-        self.run_effect(&body, ctx, events)
+        // One event across the choosers (CR 614.13): a Mirrormind-Crowned
+        // Mondrak's copies from the first Treasure doubled the next ones,
+        // 933 Mondraks (8 seats 31971 game 2).
+        let freeze = self.freeze_token_doublers_for(&body, n);
+        let r = self.run_effect(&body, ctx, events);
+        if freeze {
+            self.scratch.token_doubler_freeze = None;
+        }
+        r
     }
 
     /// `Effect::OpponentsChooseSilenceOrSnitch` — Prisoner's Dilemma. Each

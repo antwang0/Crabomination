@@ -725,10 +725,49 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 
 5. **Gates (ninety-ninth):** full suite **30,811 / 0 / 15** strict at `0c521c340`+Get Lost (precon long pole excluded); clippy `-p crabomination_base -p crabomination_catalog -p crabomination -p crabomination_tests --all-targets` **0**; `--bench` 606.5 dec/game byte-identical, `determinism ok`; pools fixed / sos / sealed decision-identical, cube 747,812 (+80, intended: Get Lost / Sip of Hemlock); release pods 31457-31460: 26,600 games, 0 panics, 0 action caps, undecided 0.10 % (21 draws, 5 legal-growth board caps) (PERF ninety-ninth row). **Next seed 31477** (31461-31466 released; the hundred-first claimed 31467-31476). ⚠ **The audit build is `RUSTFLAGS="-C debug-assertions=yes" cargo build --profile overflow`** — the bare `overflow` profile has overflow checks only. ⚠ Compare rates only within one box. ⚠ A pod bug that a cloned state's sweep fixes but the live one didn't is a *gate* or a *silent action*, not a cache — instrument `perform_action_inner`'s gate first. ⚠ `aura_enchant_filter` is `None` for Auras that attach through a trigger (Animate Dead family) — ask `attach_hosts_for` / `enchants_a_graveyard_card`. ⚠ A new resolution-time ask through `ask_seat_cards_logged` must `clear_answer_log()` after its last ask. ⚠ A new hop-into-hand cast must call `unhop_suspended` after its inner cast. ⚠ A new delayed body naming a permanent: wrap it in `only_while_same_object`. ⚠ `growth_loop.rs`'s state lives in 16-bit halves of `mandatory_loop_watch` — no room for a second depth. ⚠ A new counter write on a battlefield permanent goes through `scaled_counter_count_on` / `place_counters` or asks `counters_locked_on` (the gate is in the suite).
 
-## CLAIMED 2026-12-18 (Commander run, `modern_decks` hundred-forty-second, `01WRuXc2PC`) — Aang and Katara's clones; sweeps
+## CLAIMED 2026-12-18 (Commander run, `modern_decks` hundred-forty-third, `01WRuXc4xo`) — sweeps; whatever they find
 
-Claimed: the hundred-fortieth's open "Aang and Katara ×41 clones with 949 Allies" (seed 3200895, `--pod-decks
-1425,813,5417,2704,544`); pod seeds 31970-31979.
+Claimed: pod seeds 31980-31989 (release `--pod-random` 2..8 seats, `--a dflt`, audit `pod_sweep.py`); the
+undecided / panic findings of those seeds.
+
+## LANDED 2026-12-18 (Commander run, `modern_decks` hundred-forty-second, `01WRuXc2PC`) — two board gates, a one-event payout
+
+Claimed: the hundred-fortieth's open "Aang and Katara ×41 clones with 949 Allies"; pod seeds 31970-31979. Every fix:
+pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical, pod 31970 digests unchanged.
+
+- ✅ **Bot, CR 508.1f — the attack board gate prices triggers with the attackers tapped** (`89c5547`): Aang and Katara's
+  "X = tapped artifacts and/or creatures" read 0 on the untapped board. `board_bound_attacks` estimates on a view with
+  every declared non-vigilant attacker tapped when an attacker carries an attack mint (over-trims: X counts every
+  declared attacker, not only the kept ones). `board_bound_attacks_counts_the_attackers_it_taps`.
+- ✅ **CR 614.13 — a chooser-by-chooser payout mints in one event** (`1a98519`): Master of Ceremonies ran each money
+  chooser's Treasure as its own event; a Mirrormind-Crowned Mondrak's copies from the first doubled the rest (933
+  Mondraks, 31971 8 seats game 2, board cap). `EachOpponentChooses` freezes the doublings as `ForEach` does, through
+  one helper `freeze_token_doublers_for`. `cr_614_13_master_of_ceremonies_mints_in_one_event` (1,020 Sunborns before).
+  💡 Not taken, no ruling to cite: council's-dilemma per-vote tallies (`VoteTally::PerVote`, Tivit) still mint per vote.
+- ✅ **Mirrormind Crown's default declines copies of a runaway doubler** (`a58340b`): `token_copy_is_runaway_doubler`,
+  the populate / copy-target bound. `mirrormind_crown_declines_a_runaway_doubler`.
+- ✅ **Bot — every land drop shares the landfall board gate** (`64347f8`): the MCTS / fuzz arm list
+  (`main_phase_candidates_for_mcts`), the adventure land half and the library-top plays skipped it; 853 Scute Swarms
+  stacked 854 empty triggers a drop at ~70 ms a pass (audit 31973 4 seats seed 3201060: 336 s release, "HUNG" past the
+  audit's 1,200 s; now 12.9 s). `land_drop_fits_board`; `every_land_drop_shares_the_landfall_board_gate`.
+- ✅ **A free "sacrifice any number" run stops at the board gate** (`262bcaa`): `SacrificeAnyNumber`'s `free` hint
+  (every token) gave Campsite Cuisine 232 Foods under Nuka-Cola Vending Machine + Doubling Season + Peregrin Took, each
+  a doubled Treasure and Food (7 seats 31974 game 147, board cap). `sacrifice_token_estimate` prices one sacrifice's
+  "whenever you sacrifice" mints and caps the run at the board's room; `token_replacement_estimate` now reads Peregrin
+  Took's `TokenCreationAddsToken`. `a_free_sacrifice_run_stops_at_the_board_gate`. Same shape: Swashbuckler
+  Extraordinaire, Nyssa of Traken.
+- ✅ **Bot — Helm of the Host never goes on a token doubler** (`e8df278`): its mandatory copy each combat compounds.
+  `pick_equip` skips an Equipment whose trigger copies its host onto a `token_multiplier_weight` > 0 creature.
+  `pick_equip_keeps_helm_of_the_host_off_a_token_doubler`. 💡 **Open:** the game that found it (`--a dflt` 31975 6
+  seats game 129, `--pod-decks 1429,6033,5627,4948,5157,5364 --first 129`, 981 Mondraks) still caps — Ardenn,
+  Intrepid Archaeologist targets p3's Mondrak and the generic `Gain` pick (`attach_choice.rs::attach_any_number_to` →
+  `decide_choose_cards`) attaches Helm to it; the pick doesn't see the host (the trigger's target).
+- 🔎 Read, not a fault here: Battletide Alchemist (8 decks' sole residual) needs a per-damage-event prompt inside
+  `scale_damage_to` (a `&self` funnel; human seats only — the bot already takes the dominant answer); Honest Work's
+  rename (5 decks) only exists as a copiable rewrite (`attached_rename.rs`), which would wrongly make a Clone of the host
+  copy the name (CR 707.2) — both left 🟡. Draws, legal: 31971 7 seats game 257 (every library empty under 403 Horrors
+  and 457 Syr Konrad triggers), 31972 5 seats game 271 (FUZZ; the last two seats at 0 together, CR 104.4a). The claimed
+  Aang replay no longer reproduces at the tip (decided in 0.2 s); the fix is pinned by the unit test.
 
 ## LANDED 2026-12-18 (Commander run, `modern_decks` hundred-forty-first, `01WRuXc3aaPG`) — a lethal swing first, own-side slots, four gate estimates, a scaled self-kill
 
