@@ -13496,6 +13496,9 @@ fn cast_candidates_all<'a>(
     for c in state.exile.iter().filter(|c| c.owner == seat) {
         let action = if c.on_adventure && c.definition.is_land() {
             // CR 716.3d — a land half is played, not cast (FIN's Town cycle).
+            if !land_drop_fits_board(state, seat) {
+                continue;
+            }
             GameAction::PlayLand(c.id)
         } else if c.on_adventure || c.self_exile_castable() {
             let (target, additional_targets) = if c.definition.effect.requires_target() {
@@ -14356,9 +14359,7 @@ fn main_phase_action_with(
     // Board-bound gate, the land-drop twin of the cast and attack ones: a
     // land whose landfall fan-out (a board of Scute Swarms doubling) would
     // carry the battlefield past `MAX_BATTLEFIELD` is held.
-    let can_play_land = state.can_player_play_land(seat)
-        && state.battlefield.len() as i64 + 1 + state.landfall_token_estimate(seat)
-            <= crate::recommend::BOARD_GATE as i64;
+    let can_play_land = state.can_player_play_land(seat) && land_drop_fits_board(state, seat);
     if can_play_land
         && let Some(land_id) = pick_land_to_play(state, seat, w)
     {
@@ -17168,6 +17169,15 @@ fn add_pressure_trades(state: &GameState, seat: usize, mut attacks: Vec<Attack>,
         return before;
     }
     attacks
+}
+
+/// The land-drop board gate, shared by every bot land play: false when
+/// `seat`'s landfall fan-out (a board of Scute Swarms) would carry the
+/// battlefield past `BOARD_GATE`. The MCTS arm list skipped it, and 853
+/// Swarms stacked 854 empty triggers per land (audit 31973 4 seats seed
+/// 3201060, 336 s for one game).
+pub(super) fn land_drop_fits_board(state: &GameState, seat: usize) -> bool {
+    state.battlefield.len() as i64 + 1 + state.landfall_token_estimate(seat) <= crate::recommend::BOARD_GATE as i64
 }
 
 fn board_bound_attacks(state: &GameState, attacks: Vec<Attack>) -> Vec<Attack> {
@@ -28232,6 +28242,7 @@ pub(crate) fn main_phase_candidates_for_mcts(
     // `score_candidate` has no opinion on lands; two units — a solid
     // default play, ahead of a marginal cast, behind a strong one.
     if state.can_player_play_land(seat)
+        && land_drop_fits_board(state, seat)
         && let Some(land) = pick_land_to_play(state, seat, w)
     {
         let action = GameAction::PlayLand(land);
@@ -35352,6 +35363,31 @@ mod tests {
             g.add_card_to_battlefield(0, catalog::scute_swarm());
         }
         assert_eq!(pick(&g), crate::decision::DecisionAnswer::Cards(vec![]));
+    }
+
+    /// Every bot land drop shares the board gate: the MCTS / fuzz arm list
+    /// offered the land under 853 Scute Swarms, 854 triggers a drop (audit
+    /// 31973 4 seats seed 3201060, a 336 s game). Bug fix.
+    #[test]
+    fn every_land_drop_shares_the_landfall_board_gate() {
+        let mut g = two_player_game();
+        g.active_player_idx = 0;
+        g.step = TurnStep::PreCombatMain;
+        g.priority.player_with_priority = 0;
+        g.add_card_to_hand(0, catalog::forest());
+        let lands = |g: &GameState| {
+            main_phase_candidates_for_mcts(g, 0, &EvalWeights::default())
+                .iter()
+                .any(|(a, _)| matches!(a, GameAction::PlayLand(_)))
+        };
+        assert!(lands(&g), "a small board plays it");
+        for _ in 0..7 {
+            g.add_card_to_battlefield(0, catalog::forest());
+        }
+        for _ in 0..600 {
+            g.add_card_to_battlefield(0, catalog::scute_swarm());
+        }
+        assert!(!lands(&g), "past the gate the arm list holds it");
     }
 
     /// CR 733.2 — a deep stack stops an optional loop before the yes cap: a
