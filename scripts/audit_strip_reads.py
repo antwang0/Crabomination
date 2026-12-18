@@ -42,7 +42,8 @@ def sites():
             yield f"{p.relative_to(ROOT)}:{i + 1}"
 
 
-FLOOR = 116
+# 117: `server/aura_host.rs::is_redirect_aura` reads a hand Aura's printed shape (hundred-forty-third).
+FLOOR = 117
 
 
 def main():
