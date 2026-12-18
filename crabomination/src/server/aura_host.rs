@@ -11,7 +11,7 @@
 //! Host) never goes on a token doubler: the copies compound (CR 614.13).
 
 use crate::card::{CardDefinition, CardInstance, EventKind, EventScope, Keyword};
-use crate::effect::{Effect, Selector, StaticEffect};
+use crate::effect::StaticEffect;
 use crate::game::{GameState, Target};
 
 /// An Aura that sends its controller's damage to the enchanted creature.
@@ -56,13 +56,6 @@ pub(super) fn redirect_aura_host(state: &GameState, seat: usize, aura: &CardInst
     host.map(|c| Target::Permanent(c.id))
 }
 
-/// An Aura or Equipment whose own trigger makes a token copy of what it's
-/// attached to.
-pub(super) fn copies_its_host(def: &CardDefinition) -> bool {
-    def.triggered_abilities.iter().any(|t| {
-        t.effect.any_nested(&|e| matches!(e, Effect::CreateTokenCopyOf { source: Selector::AttachedTo(_), .. }))
-    })
-}
 
 /// The host for an Aura that copies its host: a legal creature with no token
 /// multiplier, ours first, most valuable; `None` skips the cast. Endless Evil

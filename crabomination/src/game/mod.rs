@@ -8054,6 +8054,15 @@ impl GameState {
         })
     }
 
+    /// An Aura or Equipment whose own trigger makes a token copy of what it's
+    /// attached to (Helm of the Host, Endless Evil).
+    pub fn copies_its_host(def: &crate::card::CardDefinition) -> bool {
+        use crate::effect::{Effect, Selector};
+        def.triggered_abilities.iter().any(|t| {
+            t.effect.any_nested(&|e| matches!(e, Effect::CreateTokenCopyOf { source: Selector::AttachedTo(_), .. }))
+        })
+    }
+
     /// Doublings one more copy of `c` adds to its controller's token
     /// multipliers ([`Self::token_doubling_equivalents`]'s weights); 0 when
     /// `c` multiplies no tokens.
