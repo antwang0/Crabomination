@@ -38832,11 +38832,13 @@ const POD_DUPLICATE_LEGEND_CASTS_PER_TURN: u32 = 2;
 struct RepeatGuard {
     turn: u32,
     seen: Vec<(usize, crate::card::CardId, usize, u32)>,
-    /// Casts by name: a free creature that dies and comes back to hand spreads
-    /// its loop over every copy (Shadowborn Apostle under Edgewalker and
-    /// Athreos, God of Passage: 760 casts over sixteen copies in one turn,
-    /// none past the per-card cap).
-    names: Vec<(usize, &'static str, u32)>,
+    /// Casts and equips by name: a free creature that dies and comes back to
+    /// hand spreads its loop over every copy (Shadowborn Apostle under
+    /// Edgewalker and Athreos, God of Passage: 760 casts over sixteen copies in
+    /// one turn, none past the per-card cap), and so does an army of token
+    /// Equipment (351 Improvised Arsenal copies, 821 equips, 31967 8 seats
+    /// game 325). Keyed by (seat, name, pseudo-index).
+    names: Vec<(usize, &'static str, usize, u32)>,
     /// Duplicate-legend casts by (seat, name); see
     /// [`POD_DUPLICATE_LEGEND_CASTS_PER_TURN`].
     legends: Vec<(usize, &'static str, u32)>,
@@ -38926,14 +38928,14 @@ impl RepeatGuard {
             },
         };
         self.roll(turn);
-        if let Some(name) = name.filter(|_| ability_index == usize::MAX) {
-            let n = match self.names.iter_mut().find(|r| r.0 == seat && r.1 == name) {
+        if let Some(name) = name.filter(|_| ability_index >= usize::MAX - 1) {
+            let n = match self.names.iter_mut().find(|r| r.0 == seat && r.1 == name && r.2 == ability_index) {
                 Some(r) => {
-                    r.2 += 1;
-                    r.2
+                    r.3 += 1;
+                    r.3
                 }
                 None => {
-                    self.names.push((seat, name, 1));
+                    self.names.push((seat, name, ability_index, 1));
                     1
                 }
             };
@@ -39458,7 +39460,11 @@ pub(crate) fn play_pod_game_observed(
                             && !(b.is_token && b.definition.nonlegendary_as_token)
                     })
             });
-            if !repeats.admit_named(g.turn_number, seat, &action, cast_name)
+            let equip_name = match action {
+                crate::game::GameAction::Equip { equipment, .. } => g.battlefield_find(equipment).map(|c| c.definition.name),
+                _ => None,
+            };
+            if !repeats.admit_named(g.turn_number, seat, &action, cast_name.or(equip_name))
                 || (duplicate_legend && !repeats.admit_duplicate_legend(g.turn_number, seat, cast_name.unwrap_or("")))
                 || token_blowup(&g, seat, &action)
             {
@@ -47442,6 +47448,20 @@ mod tests {
         assert!(!guard.admit_named(3, 0, &cast(200), Some("Shadowborn Apostle")), "a fresh copy, same loop");
         assert!(guard.admit_named(3, 0, &cast(201), Some("Grizzly Bears")), "another name");
         assert!(guard.admit_named(3, 1, &cast(202), Some("Shadowborn Apostle")), "another seat");
+    }
+
+    /// CR 733.2a — equips spread over many token copies of one Equipment are
+    /// one optional loop: the 65th equip of a name in a turn is a pass (351
+    /// Improvised Arsenal copies, 821 equips, 31967 8 seats game 325).
+    #[test]
+    fn cr_733_2a_a_seat_stops_equipping_one_name_past_the_cap() {
+        let equip = |e| crate::game::GameAction::Equip { equipment: crate::card::CardId(e), target: crate::card::CardId(1) };
+        let mut guard = RepeatGuard::default();
+        for i in 0..POD_SAME_ACTIVATION_PER_TURN {
+            assert!(guard.admit_named(3, 0, &equip(100 + i), Some("Improvised Arsenal")));
+        }
+        assert!(!guard.admit_named(3, 0, &equip(500), Some("Improvised Arsenal")), "a fresh copy, same loop");
+        assert!(guard.admit_named(3, 0, &equip(501), Some("Bonesplitter")), "another name");
     }
 
     /// CR 704.5j — a recast of a legend its seat already controls is capped
