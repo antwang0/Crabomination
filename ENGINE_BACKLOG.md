@@ -746,25 +746,42 @@ Claimed: pod seeds 31980-31989 and 32000-32003, and their findings. Every fix: p
   auto-targeter put Pariah on an opponent's Brash Taunter (the only opposing creature); every hit on the caster fed
   Taunter, Taunter hit back, a draw (3 seats 31980 game 53). `server/aura_host.rs::redirect_aura_host`.
 - ✅ **Bot, CR 614.13 — an Aura that copies its host never goes on a token doubler** (`12e45b0`): Endless Evil on Adrix
-  and Nev made 920 Adrixes (4 seats 31983 game 613). `aura_host::copying_aura_host`; `copies_its_host` is now shared
-  with the hundred-forty-second's Helm of the Host guard in `pick_equip`.
+  and Nev made 920 Adrixes (4 seats 31983 game 613). `aura_host::copying_aura_host`; `copies_its_host` (now
+  `GameState::copies_its_host`, the hundred-forty-fourth's `b902ccc`) is shared with the Helm of the Host guards.
 - ✅ **Bot, CR 614.13 — a small board's may-mint reads the doublers** (`0215d2a`): `may_body_passes_board_gate`
   answered every board under 256 permanents unread; Ondu Spiritdancer's copy under eleven Anointed Processions made
   2,048 Overgrowths (8 seats 31980 game 261). The shortcut holds below seven doublings.
 - ✅ **Pod token gate — a graveyard / exile / alternative cast is priced** (`ca4c7ee`): `token_blowup` matched only
   hand and command-zone casts; Quasiduplicate's jump-start on Bard, King of Dale with three Bards out made 11
   doublings and 979 Sidar Kondos (`--a dflt` 31982 5 seats game 78).
-- 💡 **Open:** Quantum Misalignment's rebound copied an Adrix and Nev token with three Adrixes out (11 doublings, 954
-  Alien Salamanders; 8 seats 31987 game 364, `--pod-decks 314,1358,4576,199,3072,5464,1191,323 --first 364 --seed
-  31987`). A unit replica (three Adrixes, a Bear, the rebound's upkeep `TriggerTargetPick`) picks the Bear under both
-  `HeuristicBot::new()` and the baseline weights, and `token_copy_is_runaway_doubler` reads true for each Adrix — so
-  the pod's pick runs a path the replica doesn't; a `play_pod_game_observed` hook never saw the ask (the observe runs
-  between seat polls). Next: instrument `decide_pending_policy` on the release replay.
-- 💡 **Open (still capping, legal-growth):** 31980 8 seats game 261 after the may-gate fix — City of Death's mandatory
-  chapter copies "target non-Saga token you control" with only Anointed Procession tokens legal (1,024 more).
+- ✅ **Bot, CR 614.13 — a token copy's pick drops runaway doublers before legends** (`ad915d4`): the pending-pick
+  filter `token_copy_nonlegend_targets` dropped legends and runaway doublers together and gave up when that emptied —
+  with every non-doubler legendary (Jaheira; Gor Muldrak) Quantum Misalignment's rebound copied an Adrix and Nev token
+  with three out (972 Human Soldiers, audit 32000 7 seats; 31987 8 seats game 364). Doublers first, then legends;
+  `targeting.rs`'s `legend_copy` ranks a runaway doubler after a legend. A unit replica with a plain Bear passed on
+  the old code — the shape needed the legendary alternative.
+  `recent_b::cmdr_homer::quantum_misalignment_rebound_skips_a_runaway_doubler_for_a_legend`.
+- 💡 **Open (legal growth, mandatory):** 31980 8 seats game 261 after the may-gate fix — City of Death's chapter copies
+  "target non-Saga token you control" with only Anointed Procession tokens legal (1,024 more); 31989 7 seats game 743 —
+  Nesting Dovehawk's populate with only Mondrak tokens (941). Both are mandatory with no other legal pick; the upstream
+  choice that made the first doubler token is the lead.
+- 💡 **Open, the top lead:** a 355-turn board stall, 258,428 actions, 2,249 s release, decided (6 seats 32001 game 98,
+  `--pod-decks 945,243,6365,4574,3792,1629 --first 98 --seed 32001 --seats 6`): Biowaste Blob copies itself each upkeep,
+  six seats sit at 18-49 life and no one attacks; samples sit in `ability_strip_in_scope` under `lost_all_abilities`
+  (a strip on the board). Read why the attack pickers decline before touching the turn cap.
+- 💡 **Open:** 8 seats 32001 game 80 — 11 Adrix and Nev with two City of Death (`--pod-decks
+  1186,198,908,5386,5499,887,6137,5012 --first 80 --seed 32001 --seats 8`): the second copy went past the ceiling
+  although Treasures were legal; find which picker answered.
 - 🔎 Read, legal: Descent into Avernus table kills (×5), Marauding Raptor + Polyraptor (31987 game 310), Zellix +
   Altar of the Brood + Vigor's shuffle (31984 game 809, a mandatory loop), Themberchaud (31984 game 228), Chain
-  Reaction through Furnace of Rath into Brash Taunter (31987 game 752).
+  Reaction through Furnace of Rath into Brash Taunter (31987 game 752), Divine Intervention (31989 game 136),
+  Worldgorger Dragon + Animate Dead (32001 game 249).
+- 🔎 Sweeps: release `--pod-random` 2..8 seats 31980 / 31983 / 31984 / 31986 / 31987 / 31989 x 1,000, 32001 x 500,
+  31981 x 500 and 31988 x 1,000 FUZZ=100 CONCEDE=20, `--a dflt` 31982 x 150 (~57,000 games); audit (`overflow` +
+  debug-assertions) `pod_sweep.py` 31985 4+6 x 1 (2,657 games) and 32000 3+7 x 1 (3,036): 0 panics, 0 assertions.
+  Gates: suite 31,060 / 0 / 15 strict at `774acbc`; `--bench` 194,086 / 606.5 / 0 stalls identical, `determinism ok`,
+  `thread_determinism ok (3 vs 1)`; workspace clippy (`--exclude crabomination_client --all-targets`) 0 at `ad915d4`
+  (76 min); release-fast typecheck clean.
 - 🔎 PERF candidate, no build spent: 31984 2 seats game 559 — 164 s release for 1,771 actions, ~1 s a priority pass
   on a Tangletrove Kelp + Soldier-token board (`--pod-decks 5458,1782 --first 559 --seed 31984`).
 

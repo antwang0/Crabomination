@@ -23436,6 +23436,14 @@ is a `--bench` reading and none of it belongs in the Baseline.
   indirect 1,569,919 -> 1,625,606 (+3.5 %): the simulated deltas are well under 1 % of cycles, so the simulator doesn't
   see it either. No `perf` on this box; needs real counters.
 
+### 2026-12-18 (`modern_decks` hundred-forty-third) — ~1 s a priority pass in a 2-seat pod (Commander only)
+
+`bot_ladder --commander --seats 2 --pod-decks 5458,1782 --first 559 --games 1 --seed 31984 --threads 1` (`release`,
+`ca4c7ee`'s parent): **164-181 s at 1,771 actions**, decided. Timed per trace line: the slow lines are single
+`PassPriority`s at ~0.9-1.0 s each over a run of Tangletrove Kelp triggers (t23 BeginCombat), a Staff of Domination
+activation 3.0 s, `DeclareAttackers` 2.1 s, a 90-blocker damage assignment 1.5 s — a large Soldier-token board. Not
+profiled; same family as the hundred-thirty-eighth's per-creature combat pickers.
+
 ### 2026-12-17 (`modern_decks` hundred-thirty-ninth) — two slow pod games at few actions (Commander only)
 
 Release `--pod-random --seed 31941 --games 2000` (`f043860`'s parent, 3 threads): 6 seats game 1801 **212.6 s at 4,458
