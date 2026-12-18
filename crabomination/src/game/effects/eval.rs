@@ -367,6 +367,29 @@ impl GameState {
                 self.token_replacement_estimate(ctx.controller, self.scaled_token_count(ctx.controller, n, creature), name)
             }
             Effect::Populate { .. } => 1,
+            // CR 702.116a — myriad: a token copy of the source attacking each
+            // other opponent. A copied tripler compounds (Auton Soldier as Ojer
+            // Taq: 243 + 729 copies in one attack, 8-seat pod 31958 game 7).
+            Effect::Myriad | Effect::CopiesAttackEachOtherOpponent { .. } => {
+                let Some(src) = ctx.source.and_then(|id| self.battlefield_find(id)) else { return 0 };
+                let copies = self.opponents_of(ctx.controller).len().saturating_sub(1);
+                let creature = self.computed_is_creature(src);
+                let weight = GameState::token_multiplier_weight(src);
+                let cap = crate::recommend::MAX_BATTLEFIELD as i64 + 1;
+                let (mut total, mut extra) = (0i64, 0u32);
+                for _ in 0..copies {
+                    let mut made = i64::from(self.scaled_token_count(ctx.controller, 1, creature));
+                    for _ in 0..extra {
+                        if made >= cap {
+                            break;
+                        }
+                        made *= 2;
+                    }
+                    total = (total + made).min(cap);
+                    extra = extra.saturating_add((made.min(64) as u32).saturating_mul(weight));
+                }
+                total
+            }
             Effect::MayDo { body, .. } => self.effect_token_estimate(body, ctx),
             Effect::Investigate { body } | Effect::OneSearch { body } => self.effect_token_estimate(body, ctx),
             Effect::Seq(es) => es.iter().map(|e| self.effect_token_estimate(e, ctx)).sum(),
@@ -9061,5 +9084,21 @@ mod tests {
         let mut bot = crate::server::bot::HeuristicBot::with_weights(crate::server::bot::EvalWeights::baseline());
         let action = bot.next_action(&g, 1).expect("an action");
         assert!(action.cast_card_id() != Some(harvest), "{action:?}");
+    }
+
+    /// CR 702.116a — a myriad attacker that copies a creature-token tripler
+    /// compounds: the first copy is tripled by one Ojer Taq, the second by
+    /// four (Auton Soldier as Ojer Taq minted 243 + 729 in one attack, 8-seat
+    /// pod 31958 game 7). The attack gate priced myriad at 0.
+    #[test]
+    fn cr_702_116a_a_myriad_copy_of_a_tripler_compounds() {
+        use crate::effect::{Effect, EventKind, EventScope, EventSpec, TriggeredAbility};
+        let mut g = crate::game::multi_player_game(4);
+        let mut def = crate::catalog::ojer_taq_deepest_foundation();
+        def.triggered_abilities
+            .push(TriggeredAbility { event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource), effect: Effect::Myriad });
+        let ojer = g.add_card_to_battlefield(0, def);
+        let (n, _, _) = g.attack_token_estimate(ojer);
+        assert!(n >= 3 + 81, "two copies, the second under four triplers: {n}");
     }
 }
