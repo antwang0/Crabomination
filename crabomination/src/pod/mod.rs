@@ -39006,6 +39006,13 @@ fn token_blowup(g: &GameState, seat: usize, action: &crate::game::GameAction) ->
             else {
                 return false;
             };
+            // CR 614.13 — a self-sacrifice cost fires "whenever you sacrifice"
+            // mints: cracking Clues under Nuka-Cola, Academy Manufactor,
+            // Anointed Procession and Peregrin Took netted ~8 tokens a crack
+            // to 1,000 permanents (8 seats 31999 game 759).
+            if ab.sac_cost && g.battlefield.len() as i64 + g.sacrifice_token_estimate(seat, *card_id) > crate::recommend::BOARD_GATE as i64 {
+                return true;
+            }
             (*card_id, target, &ab.effect, *x_value, None)
         }
         // Elspeth, Storm Slayer's +1 under eight Mondraks made 512 Soldiers a
@@ -47817,6 +47824,40 @@ mod tests {
             g.add_card_to_battlefield(0, crate::catalog::bard_king_of_dale());
         }
         assert!(token_blowup(&g, 0, &jump), "three Bards: eight more");
+    }
+
+    /// CR 614.13 — a self-sacrifice cost's "whenever you sacrifice" mints are
+    /// priced: under Ragost every artifact is a Food, so cracking a Clue fed
+    /// Nuka-Cola and Experimental Confectioner through Academy Manufactor,
+    /// Anointed Procession and Peregrin Took (8 seats 31999 game 759, 1,000
+    /// permanents). A small board still cracks it.
+    #[test]
+    fn cr_614_13_a_sacrifice_cost_s_mints_are_priced() {
+        let mut g = crate::game::multi_player_game(4);
+        for def in [
+            crate::catalog::ragost_deft_gastronaut(),
+            crate::catalog::nuka_cola_vending_machine(),
+            crate::catalog::experimental_confectioner(),
+            crate::catalog::academy_manufactor(),
+            crate::catalog::anointed_procession(),
+            crate::catalog::peregrin_took(),
+        ] {
+            g.add_card_to_battlefield(0, def);
+        }
+        let clue = g.add_token_to_battlefield(0, &crabomination_base::tokens::clue_token());
+        let crack = crate::game::GameAction::ActivateAbility {
+            card_id: clue,
+            ability_index: 0,
+            target: None,
+            additional_targets: vec![],
+            x_value: None,
+            mode: None,
+        };
+        assert!(!token_blowup(&g, 0, &crack), "a small board cracks it");
+        while g.battlefield.len() < crate::recommend::BOARD_GATE - 4 {
+            g.add_card_to_battlefield(1, crate::catalog::forest());
+        }
+        assert!(token_blowup(&g, 0, &crack), "a crack mints past the gate");
     }
 
     /// CR 614.13 — under Vesuvan Duplimancy any spell aimed at a doubler past

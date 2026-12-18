@@ -17316,6 +17316,14 @@ fn board_bound_attacks(state: &GameState, attacks: Vec<Attack>) -> Vec<Attack> {
     // the next one: two stolen Exalted Sunborns under Impostor Syndrome went
     // 2 -> 6 -> 70 doublings in one combat, 924 Edeas (4 seats 31995 game 301).
     let mut doublings: Option<u32> = None;
+    // A "whenever you attack" mint scaled by the attacker count: Rabble
+    // Rousing under Anointed Procession and Parallel Lives put four Citizens
+    // per attacker past the board (588 attackers, audit 31999 7 seats seed
+    // 3202112). `per` each kept attacker, `flat` once.
+    let seat = attacks.first().and_then(|a| state.battlefield_find(a.attacker)).map(|c| c.controller);
+    let (e1, e2) = seat.map_or((0, 0), |p| (state.you_attack_token_estimate(p, 1), state.you_attack_token_estimate(p, 2)));
+    let per = (e2 - e1).max(0);
+    let mut flat = (e1 - per).max(0);
     for a in &attacks {
         if let Some(c) = state.battlefield_find(a.attacker)
             && let w = GameState::token_multiplier_weight(c)
@@ -17331,20 +17339,21 @@ fn board_bound_attacks(state: &GameState, attacks: Vec<Attack>) -> Vec<Attack> {
             doublings = Some(after);
         }
         let (n, growth, fires) = view.attack_token_estimate(a.attacker);
-        if n == 0 {
+        if n == 0 && per + flat == 0 {
             kept.push(*a);
             continue;
         }
         // Each fire resolves on its own; a board-scaling one also reads
         // what the fires before it made (they entered this turn too).
-        let mut after = board;
-        for _ in 0..fires {
+        let mut after = board.saturating_add(per).saturating_add(flat);
+        for _ in 0..if n == 0 { 0 } else { fires } {
             after = after.saturating_add(n.saturating_add(growth.saturating_mul(after - start)));
         }
         if after > BOARD_GATE as i64 {
             continue;
         }
         board = after;
+        flat = 0;
         kept.push(*a);
     }
     if kept.len() == attacks.len() || !state.would_accept(GameAction::DeclareAttackers(kept.clone())) {
@@ -40401,6 +40410,33 @@ mod stack_response_tests {
         assert!(kept.len() < 41, "41 fires of X >= 41 Allies is past the bound");
         assert!(start + 41 * kept.len() <= crate::recommend::BOARD_GATE, "{} kept", kept.len());
         assert!(!kept.is_empty(), "the trim keeps what fits");
+    }
+
+    /// CR 614.13 — Rabble Rousing's "that many" Citizens under two doublers
+    /// are four per attacker: 588 attackers passed the board (audit 31999 7
+    /// seats seed 3202112). The trim keeps what fits; ten attackers all go.
+    #[test]
+    fn board_bound_attacks_prices_a_whenever_you_attack_mint_per_attacker() {
+        let swing = |n: usize| {
+            let mut g = crate::game::multi_player_game(2);
+            g.active_player_idx = 0;
+            g.step = TurnStep::DeclareAttackers;
+            for def in [catalog::rabble_rousing(), catalog::anointed_procession(), catalog::parallel_lives()] {
+                g.add_card_to_battlefield(0, def);
+            }
+            let attacks: Vec<Attack> = (0..n)
+                .map(|_| {
+                    let id = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+                    g.clear_sickness(id);
+                    Attack { attacker: id, target: AttackTarget::Player(1) }
+                })
+                .collect();
+            let start = g.battlefield.len();
+            (board_bound_attacks(&g, attacks).len(), start)
+        };
+        assert_eq!(swing(10).0, 10, "forty Citizens fit");
+        let (kept, start) = swing(400);
+        assert!(kept < 400 && start + 4 * kept <= crate::recommend::BOARD_GATE, "{kept} kept");
     }
 
     /// CR 614.13 — a doubler copied by its own hit compounds the next copy:
