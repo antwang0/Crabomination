@@ -174,8 +174,8 @@ pub(super) fn lethal_face(state: &GameState, seat: usize, legal: &[Target]) -> O
 }
 
 /// The pending ask is a further optional slot of a multi-target ability
-/// whose slot is hostile (a trigger's "up to N", a loyalty ability's "each of
-/// up to three targets") and names some of `seat`'s own side: the candidates
+/// whose slot is hostile (a trigger's "up to N", a loyalty ability's or a
+/// spell's "each of up to three targets") and names some of `seat`'s own side: the candidates
 /// left once that side is dropped (empty: decline). Jeska's −X at the last
 /// opponent named her partner commander and her controller's face — 8 damage
 /// at 3 life, a draw (pod 31961 6 seats game 88).
@@ -191,6 +191,14 @@ pub(super) fn trim_own_side_of_hostile_slot(state: &GameState, seat: usize, lega
             let c = state.battlefield_find(*card_id)?;
             (&c.definition.loyalty_abilities.get(*ability_index)?.effect, 1 + picked.len(), None)
         }
+        // A spell's cast-time "up to N" slots (Jaya's Immolating Inferno).
+        ResumeContext::CastExtraTargetPick { action, .. } => match &**action {
+            crate::game::GameAction::CastSpell { card_id, additional_targets, mode, .. }
+            | crate::game::GameAction::CastFromCommandZone { card_id, additional_targets, mode, .. } => {
+                (&state.find_card_anywhere(*card_id)?.definition.effect, 1 + additional_targets.len(), *mode)
+            }
+            _ => return None,
+        },
         _ => return None,
     };
     if !effect.permanent_slot_is_hostile(u8::try_from(slot).ok()?, mode) {
@@ -520,5 +528,41 @@ mod tests {
         assert_eq!(g.players[0].life, 3, "never its own face");
         assert!(g.battlefield_find(bears).is_some(), "never its own creature");
         assert!(g.players[1].life <= 0 && g.players[2].life < 40, "both opponents are hit");
+    }
+
+    /// The same trim on a spell's cast-time "up to N" slots: Jaya's
+    /// Immolating Inferno at the last opponent leaves its own side alone.
+    #[test]
+    fn an_up_to_n_damage_spell_never_names_its_own_side() {
+        use crate::server::bot::{Bot, HeuristicBot};
+        let mut g = crate::game::multi_player_game(3);
+        g.active_player_idx = 0;
+        g.step = TurnStep::PreCombatMain;
+        g.priority.player_with_priority = 0;
+        g.players[0].life = 3;
+        g.players[1].life = 5;
+        g.players[2].life = 0;
+        g.players[0].wants_ui = true;
+        let legend = g.add_card_to_battlefield(0, crate::catalog::kamahl_heart_of_krosa());
+        let jaya = g.add_card_to_hand(0, crate::catalog::jayas_immolating_inferno());
+        g.players[0].mana_pool.add(crate::mana::Color::Red, 10);
+        g.perform_action(GameAction::CastSpell {
+            card_id: jaya,
+            target: Some(Target::Player(1)),
+            additional_targets: vec![],
+            mode: None,
+            x_value: Some(5),
+        })
+        .expect("Jaya's Immolating Inferno");
+        for _ in 0..12 {
+            if g.is_game_over() || g.stack.is_empty() && g.pending_decision.is_none() {
+                break;
+            }
+            let seat = g.pending_decision.as_ref().map_or(g.priority.player_with_priority, |pd| pd.acting_player());
+            let a = HeuristicBot::new().next_action(&g, seat).expect("an answer");
+            g.perform_action(a).expect("legal");
+        }
+        assert_eq!(g.players[0].life, 3, "never its own face");
+        assert!(g.battlefield_find(legend).is_some(), "never its own legend");
     }
 }
