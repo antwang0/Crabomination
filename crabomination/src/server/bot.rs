@@ -16668,6 +16668,18 @@ fn pick_equip(state: &GameState, seat: usize) -> Option<GameAction> {
         if state.keyword_ability_pending(eq.id) {
             continue;
         }
+        // CR 614.13 — an Equipment whose own trigger copies its host (Helm of
+        // the Host) never goes on a token doubler: the mandatory copy each
+        // combat compounds, 981 Mondraks (`--a dflt` 31975 6 seats game 129).
+        if state.battlefield_find(target).is_some_and(|t| GameState::token_multiplier_weight(t) > 0)
+            && eq.definition.triggered_abilities.iter().any(|t| {
+                t.effect.any_nested(&|e| {
+                    matches!(e, crate::effect::Effect::CreateTokenCopyOf { source: crate::effect::Selector::AttachedTo(_), .. })
+                })
+            })
+        {
+            continue;
+        }
         // CR 301.5c — an Equipment that is also a creature (an animated
         // Dancing Sword) can't equip unless it has reconfigure.
         if eq.definition.has_reconfigure().is_none() && state.computed_is_creature(eq) {
@@ -30601,6 +30613,26 @@ mod tests {
             ),
             "reconfigure onto the Bears",
         );
+    }
+
+    /// CR 614.13 — Helm of the Host never goes on a token doubler: its
+    /// mandatory copy each combat compounds (981 Mondraks, `--a dflt` 31975
+    /// 6 seats game 129). Bug fix.
+    #[test]
+    fn pick_equip_keeps_helm_of_the_host_off_a_token_doubler() {
+        let helm_on = |host: fn() -> crate::card::CardDefinition| {
+            let mut g = two_player_game();
+            g.active_player_idx = 0;
+            g.step = TurnStep::PreCombatMain;
+            g.priority.player_with_priority = 0;
+            g.add_card_to_battlefield(0, catalog::helm_of_the_host());
+            let id = g.add_card_to_battlefield(0, host());
+            g.clear_sickness(id);
+            g.players[0].mana_pool.add_colorless(5);
+            pick_equip(&g, 0).is_some()
+        };
+        assert!(helm_on(catalog::grizzly_bears), "a plain body takes it");
+        assert!(!helm_on(catalog::mondrak_glory_dominus), "a doubler doesn't");
     }
 
     #[test]
