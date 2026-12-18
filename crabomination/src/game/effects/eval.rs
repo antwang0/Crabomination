@@ -721,29 +721,23 @@ impl GameState {
     }
 
     /// Tokens `attacker`'s own "whenever this attacks" triggers would mint
-    /// now, whether any of them scales with the board (a `ForEach` —
-    /// Redoubled Stormsinger copies every token that entered this turn,
-    /// including an earlier Stormsinger's copies), and how many times they
-    /// fire (Harmonic Prodigy doubles a Wizard's).
-    pub(crate) fn attack_token_estimate(&self, attacker: CardId) -> (i64, bool, usize) {
-        fn has_for_each(e: &crate::effect::Effect) -> bool {
-            match e {
-                crate::effect::Effect::ForEach { .. } => true,
-                crate::effect::Effect::Seq(es) => es.iter().any(has_for_each),
-                _ => false,
-            }
-        }
-        let Some(c) = self.battlefield_find(attacker) else { return (0, false, 1) };
+    /// now, how many more a later fire mints per token an earlier fire made
+    /// ([`Self::attack_mint_growth`]), and how many times they fire
+    /// (Harmonic Prodigy doubles a Wizard's).
+    pub(crate) fn attack_token_estimate(&self, attacker: CardId) -> (i64, i64, usize) {
+        let Some(c) = self.battlefield_find(attacker) else { return (0, 0, 1) };
         let mut ctx = EffectContext::for_spell(c.controller, None, 0, 0);
         ctx.source = Some(attacker);
-        let (mut n, mut scales) = (0, false);
+        let (mut n, mut growth) = (0, 0);
         for t in &c.definition.triggered_abilities {
             if t.event.kind == crate::card::EventKind::Attacks
                 && t.event.scope == crate::card::EventScope::SelfSource
             {
                 let e = self.effect_token_estimate(&t.effect, &ctx);
                 n += e;
-                scales |= e > 0 && has_for_each(&t.effect);
+                if e > 0 {
+                    growth = growth.max(self.attack_mint_growth(&t.effect, &ctx));
+                }
             }
         }
         // Isshin doubles every attack-caused trigger (CR 603.2d) besides the
@@ -789,7 +783,39 @@ impl GameState {
                 }
             }
         }
-        (n + other, scales, fires)
+        (n + other, growth, fires)
+    }
+
+    /// Tokens a later fire of attack trigger `e` mints per token an earlier
+    /// fire made: a `ForEach` fan-out copies every token that entered this
+    /// turn (Redoubled Stormsinger, 1); "create X, X = the [Soldiers] you
+    /// control" counts its own tokens, each one mint under the doublers —
+    /// Myrel under Mondrak, Ojer Taq and Roaming Throne made 1,014 permanents
+    /// in one attack (2 seats 32010 game 416).
+    fn attack_mint_growth(&self, e: &crate::effect::Effect, ctx: &EffectContext) -> i64 {
+        use crate::effect::{Effect, PlayerRef};
+        match e {
+            Effect::ForEach { .. } => 1,
+            Effect::Seq(es) => es.iter().map(|e| self.attack_mint_growth(e, ctx)).max().unwrap_or(0),
+            Effect::CreateToken { count: Value::PermanentCountControlledByMatching(PlayerRef::You, filter), definition, .. }
+            | Effect::CreateTokenAttacking {
+                count: Value::PermanentCountControlledByMatching(PlayerRef::You, filter),
+                definition,
+                ..
+            } => {
+                let probe = CardInstance::new_token(
+                    CardId(u32::MAX),
+                    crabomination_base::tokens::token_card_arc(definition),
+                    ctx.controller,
+                );
+                if !self.evaluate_requirement_on_card(filter, &probe, ctx.controller) {
+                    return 0;
+                }
+                let creature = definition.card_types.contains(&CardType::Creature);
+                self.token_replacement_estimate(ctx.controller, self.scaled_token_count(ctx.controller, 1, creature), &definition.name)
+            }
+            _ => 0,
+        }
     }
 
     /// Whether `attacker`'s attack or its combat damage to a player makes a

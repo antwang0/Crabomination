@@ -3024,6 +3024,16 @@ pub(crate) fn cap_diagnosis(g: &GameState, actions: usize) -> String {
     // `since` how long it has been away. `repeats 0 / since 0` on a very late
     // board means the fingerprint moves every sample (the loop is outside
     // what the watch watches), not that the budget ran out early.
+    // The top of a stuck stack, with each spell's target: a copy cycle shows
+    // as copies aimed at the originals below them.
+    for (i, si) in g.stack.iter().enumerate().rev().take(24) {
+        if let crate::game::types::StackItem::Spell { card, caster, target, .. } = si {
+            let copy = if card.is_token { " (copy)" } else { "" };
+            let _ = write!(s, "\n  stack[{i}] {} #{}{copy} p{caster} -> {target:?}", card.definition.name, card.id.0);
+        } else {
+            let _ = write!(s, "\n  stack[{i}] ability");
+        }
+    }
     let (anchor, repeats, since) = g.no_progress_watch;
     let _ = write!(
         s,

@@ -4666,7 +4666,7 @@ impl HeuristicBot {
         {
             return Some(BotStep::plain(a));
         }
-        if let Some(a) = pick_break_own_win_lock(state, seat, &self.weights) {
+        if let Some(a) = pick_break_win_lock(state, seat, &self.weights) {
             return Some(BotStep::plain(a));
         }
         if let Some(a) = pick_break_table_burn(state, seat, &self.weights) {
@@ -6397,27 +6397,50 @@ fn removal_answers(state: &GameState, leaf: &Effect, target: CardId) -> bool {
     }
 }
 
+/// A first-leaf targeted exile (Swords to Plowshares): answers any target.
+fn targeted_exile_leaf(e: &Effect) -> bool {
+    use crate::effect::Selector;
+    match e {
+        Effect::Exile { what } => matches!(what, Selector::Target(_) | Selector::TargetFiltered { .. }),
+        Effect::Seq(v) => v.first().is_some_and(targeted_exile_leaf),
+        _ => false,
+    }
+}
+
 /// CR 104.3d — an opponent at 0 or less life is still in the game only
 /// because of `seat`'s own "your opponents can't lose" permanent (Abyssal
-/// Persecutor): kill it with a removal spell in hand. The ordinary removal
-/// walk aims at the best opposing creature, so the opponent never lost. Not
-/// while `seat` is at 0 or less itself (another seat's lock may be what keeps
-/// it in the game: the all-seats-dead stall of pod seed 31834 stays legal).
-fn pick_break_own_win_lock(state: &GameState, seat: usize, w: &EvalWeights) -> Option<GameAction> {
+/// Persecutor) or that opponent's own "you can't lose" one (Platinum Angel,
+/// or Absorbing Man copying it): kill it with a removal spell in hand. The
+/// ordinary removal walk aims at the best opposing creature, so the opponent
+/// never lost — a 6-seat pod ran 25 turns with one seat at -56,058 life
+/// (32010 game 1911). Not while `seat` is at 0 or less itself (another
+/// seat's lock may be what keeps it in the game: the all-seats-dead stall of
+/// pod seed 31834 stays legal).
+fn pick_break_win_lock(state: &GameState, seat: usize, w: &EvalWeights) -> Option<GameAction> {
     use crate::effect::StaticEffect;
-    let losing_opponent = state
+    let losing: smallvec::SmallVec<[usize; 4]> = state
         .players
         .iter()
         .enumerate()
-        .any(|(i, p)| i != seat && p.is_alive() && p.life <= 0 && !state.same_team(i, seat));
-    if !losing_opponent || state.players[seat].life <= 0 {
+        .filter(|(i, p)| *i != seat && p.is_alive() && p.life <= 0 && !state.same_team(*i, seat))
+        .map(|(i, _)| i)
+        .collect();
+    if losing.is_empty() || state.players[seat].life <= 0 {
         return None;
     }
+    let kw = crate::card::Keyword::ControllerCantLoseGame;
     let locks: smallvec::SmallVec<[CardId; 2]> = state
         .battlefield
         .iter()
-        .filter(|c| c.controller == seat)
-        .filter(|c| state.live_statics(c).iter().any(|sa| matches!(sa.effect, StaticEffect::ControllerCantWinGame)))
+        .filter(|c| {
+            if c.controller == seat {
+                state.live_statics(c).iter().any(|sa| matches!(sa.effect, StaticEffect::ControllerCantWinGame))
+            } else {
+                losing.contains(&c.controller)
+                    && (state.live_statics(c).iter().any(|sa| matches!(sa.effect, StaticEffect::ControllerCantLoseGame))
+                        || state.permanent_has_keyword(c.id, &kw))
+            }
+        })
         .map(|c| c.id)
         .collect();
     if locks.is_empty() {
@@ -6425,9 +6448,13 @@ fn pick_break_own_win_lock(state: &GameState, seat: usize, w: &EvalWeights) -> O
     }
     let sweep = SweepMana::new(state, seat);
     for c in state.players[seat].hand.iter().filter(|c| can_afford_in_state_with(state, seat, c, w, &sweep)) {
-        let Some(leaf) = removal_leaf(&c.definition.effect) else { continue };
+        let exiles = targeted_exile_leaf(&c.definition.effect);
+        let leaf = removal_leaf(&c.definition.effect);
+        if leaf.is_none() && !exiles {
+            continue;
+        }
         for &lock in &locks {
-            if !removal_answers(state, leaf, lock) {
+            if !exiles && !leaf.is_some_and(|leaf| removal_answers(state, leaf, lock)) {
                 continue;
             }
             let action = GameAction::CastSpell {
@@ -17282,16 +17309,16 @@ fn board_bound_attacks(state: &GameState, attacks: Vec<Attack>) -> Vec<Attack> {
             }
             doublings = Some(after);
         }
-        let (n, scales, fires) = view.attack_token_estimate(a.attacker);
+        let (n, growth, fires) = view.attack_token_estimate(a.attacker);
         if n == 0 {
             kept.push(*a);
             continue;
         }
-        // Each fire resolves on its own; a board-scaling one also copies
+        // Each fire resolves on its own; a board-scaling one also reads
         // what the fires before it made (they entered this turn too).
         let mut after = board;
         for _ in 0..fires {
-            after += if scales { n + (after - start) } else { n };
+            after = after.saturating_add(n.saturating_add(growth.saturating_mul(after - start)));
         }
         if after > BOARD_GATE as i64 {
             continue;
@@ -40272,6 +40299,28 @@ mod stack_response_tests {
         let kept = board_bound_attacks(&g, attacks);
         assert!(start + 2 * kept.len() <= crate::recommend::BOARD_GATE, "{} kept from {start}", kept.len());
         assert!(kept.len() > 100, "the trim keeps what fits");
+    }
+
+    /// CR 614.13 — Myrel's "X Soldiers, X = the Soldiers you control" counts
+    /// what its first fire made: under Isshin and Ojer Taq the second fire
+    /// mints three times the first's tokens again. Priced as two equal fires,
+    /// Myrel attacked and made 1,014 permanents (2 seats 32010 game 416,
+    /// Roaming Throne the doubler there).
+    #[test]
+    fn board_bound_attacks_counts_myrels_own_soldiers() {
+        let mut g = crate::game::multi_player_game(2);
+        g.active_player_idx = 0;
+        g.step = TurnStep::DeclareAttackers;
+        for def in [catalog::isshin_two_heavens_as_one(), catalog::ojer_taq_deepest_foundation()] {
+            g.add_card_to_battlefield(0, def);
+        }
+        let myrel = g.add_card_to_battlefield(0, catalog::myrel_shield_of_argive());
+        g.clear_sickness(myrel);
+        for _ in 0..79 {
+            g.add_card_to_battlefield(0, catalog::elite_vanguard());
+        }
+        let attack = vec![Attack { attacker: myrel, target: AttackTarget::Player(1) }];
+        assert!(board_bound_attacks(&g, attack).is_empty(), "240 Soldiers, then 960 more");
     }
 
     /// CR 508.1f — Aang and Katara's attack trigger counts the tapped
