@@ -49,9 +49,54 @@ fn effect_hits_caster(effect: &Effect) -> bool {
     })
 }
 
+/// Copies of `def` `seat`'s board can make as it is cast: each mana source
+/// whose rider copies the spell it funds (Pyromancer's Goggles, Primal
+/// Wellspring, Sunken Palace) and each "whenever you cast …, copy it" trigger.
+/// Over-counts (the rider needs its mana spent, the trigger its filter met),
+/// which only lowers the cap.
+fn copy_sources(state: &GameState, seat: usize, def: &CardDefinition) -> u32 {
+    use crate::effect::{EventKind, ManaPayload};
+    use crate::mana::SpendRestriction as SR;
+    let instant_or_sorcery = def.is_instant() || def.is_sorcery();
+    let red = def.cost.color_set().contains(crate::mana::Color::Red);
+    let copies_spell = |e: &Effect| {
+        matches!(
+            e,
+            Effect::CopySpell { .. } | Effect::CopySpellMayChooseTargets { .. } | Effect::CopySpellWithRiders { .. }
+        )
+    };
+    let rider = |e: &Effect| match e {
+        Effect::AddMana { pool: ManaPayload::Restricted(_, r), .. } => match r {
+            SR::RedInstantSorceryCopy => instant_or_sorcery && red,
+            SR::InstantSorceryCopy => instant_or_sorcery,
+            SR::SpellOrAbilityCopy => true,
+            _ => false,
+        },
+        _ => false,
+    };
+    let n = state
+        .battlefield
+        .iter()
+        .filter(|c| c.controller == seat)
+        .map(|c| {
+            let mana = c.definition.activated_abilities.iter().filter(|a| a.effect.any_nested(&rider)).count();
+            let cast = c
+                .definition
+                .triggered_abilities
+                .iter()
+                .filter(|t| t.event.kind == EventKind::SpellCast && t.effect.any_nested(&copies_spell))
+                .count();
+            mana + cast
+        })
+        .sum::<usize>();
+    n.min(16) as u32
+}
+
 /// The most X `seat` may declare for `def` without killing itself — halved
 /// per "double X" cast trigger of its own (Unbound Flourishing doubled an
-/// Exocrine's X from 6 to 12 at 5 life, an all-lose pod, seed 4400324).
+/// Exocrine's X from 6 to 12 at 5 life, an all-lose pod, seed 4400324), and
+/// split across the copies its board makes (a Pyromancer's Goggles copy of
+/// Earthquake for 9 at 10 life drew a 3-seat pod, 31955 game 1744).
 pub(super) fn self_harm_x_cap(state: &GameState, seat: usize, def: &CardDefinition) -> Option<u32> {
     if !x_hits_caster(def) {
         return None;
@@ -64,7 +109,8 @@ pub(super) fn self_harm_x_cap(state: &GameState, seat: usize, def: &CardDefiniti
         .filter(|t| t.effect.any_nested(&|e| matches!(e, Effect::DoubleXOfSpell { .. })))
         .count()
         .min(16) as u32;
-    Some(((state.effective_life(seat) - 1).max(0) as u32) >> doublers)
+    let copies = if def.is_permanent() { 0 } else { copy_sources(state, seat, def) };
+    Some(((state.effective_life(seat) - 1).max(0) as u32 / (1 + copies)) >> doublers)
 }
 
 #[cfg(test)]
@@ -83,5 +129,18 @@ mod tests {
         assert_eq!(self_harm_x_cap(&g, 0, &exocrine), Some(4));
         g.add_card_to_battlefield(0, crate::catalog::unbound_flourishing());
         assert_eq!(self_harm_x_cap(&g, 0, &exocrine), Some(2));
+    }
+
+    /// CR 707.10 / 104.4a — a copy of Earthquake deals its X again: at 10
+    /// life with Pyromancer's Goggles out the cap is 4 (two hits of 4), not 9
+    /// (Goggles' copy of an X = 9 Earthquake drew 31955 game 1744).
+    #[test]
+    fn a_spell_copier_splits_the_cap() {
+        let quake = crate::catalog::earthquake();
+        let mut g = crate::game::multi_player_game(3);
+        g.players[0].life = 10;
+        assert_eq!(self_harm_x_cap(&g, 0, &quake), Some(9));
+        g.add_card_to_battlefield(0, crate::catalog::pyromancers_goggles());
+        assert_eq!(self_harm_x_cap(&g, 0, &quake), Some(4));
     }
 }
