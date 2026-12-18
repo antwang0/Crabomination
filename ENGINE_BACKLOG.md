@@ -766,7 +766,7 @@ Claimed: pod seeds 32010-32019 (32010-32013 used, 32014-32019 released) and 3203
   the bot's answer (prevent for its own side, never for an opponent) is today's behaviour. Needs a replacement-time
   suspend, not a card fix.
 
-## LANDED 2026-12-18 (Commander run, `modern_decks` hundred-forty-fourth, `01WRuXc2w5`) — four runaway-doubler gates
+## LANDED 2026-12-18 (Commander run, `modern_decks` hundred-forty-fourth, `01WRuXc2w5`) — six runaway-board gates
 
 Claimed: the hundred-forty-second's open "Ardenn attaches Helm of the Host to an opponent's Mondrak"; pod seeds
 31990-31999. Every fix: pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical.
@@ -791,12 +791,21 @@ Claimed: the hundred-forty-second's open "Ardenn attaches Helm of the Host to an
   `OptionalTargets { min: 0 }`) blinked Avenger of Zendikar over ~70 lands each end step to 855 Plants (5 seats 31997
   game 914). `may_gate::trim_board_bound_blinks` prices the blinked creature's own ETB mints.
   `an_optional_blink_past_the_board_gate_stays_empty`.
+- ✅ **Pods, CR 614.13 — an activation's self-sacrifice cost prices its "whenever you sacrifice" mints** (`f582b28`): under
+  Ragost every artifact is a Food, so each Clue crack fed Nuka-Cola and Experimental Confectioner through Academy
+  Manufactor, Anointed Procession and Peregrin Took, ~8 tokens a crack (8 seats 31999 game 759). `token_blowup` returned
+  before any estimate when the effect mints nothing; a `sac_cost` ability adds `sacrifice_token_estimate`.
+  `cr_614_13_a_sacrifice_cost_s_mints_are_priced`.
+- ✅ **Bot, CR 614.13 — the attack gate prices a "whenever you attack" mint per attacker** (`209e6c9`): Rabble Rousing's
+  "that many" Citizens under two doublers, 588 attackers (audit 31999 7 seats seed 3202112).
+  `GameState::you_attack_token_estimate`; `board_bound_attacks_prices_a_whenever_you_attack_mint_per_attacker`.
+- 🔎 Slow, not hung: audit 31999 5 seats seed 3201525 (`--pod-decks 1393,255,3435,5447,2427`) is 259 s in release,
+  decided — a perf lead, not a loop.
 - 🔎 Sweeps (release `--pod-random` 2..8 seats): 31990 x 500, 31992 x 400 FUZZ=100 CONCEDE=20, 31993 x 1,500, 31995 x
-  1,500, 31997 x 1,000, 31998 x 1,000; `--a dflt` 31991 x 150, 31996 x 200; audit (`overflow` + debug-assertions, strict) `pod_sweep.py`
-  31994 4+6 x 1 (2,657 games): 0 assertions. 0 panics anywhere (~37,000 release games). Undecided left: CR 104.4a
+  1,500, 31997 x 1,000, 31998 x 1,000, 31999 x 1,000; `--a dflt` 31991 x 150, 31996 x 200; audit (`overflow` + debug-assertions, strict) `pod_sweep.py`
+  31994 4+6 x 1 (2,657 games) and 31999 5+7 x 1 (2,186 games): 0 assertions. 0 panics anywhere (~37,000 release games). Undecided left: CR 104.4a
   draws (Descent into Avernus top) bar the three caps fixed above. 🔎 Slow, not hung: 31990 3 seats game 243 (58.7 s,
-  2,744 actions — the bot's lookahead at 2-4 s an action over an Improvised Arsenal board; PERF's bot shape). Seed
-  31999 released.
+  2,744 actions — the bot's lookahead at 2-4 s an action over an Improvised Arsenal board; PERF's bot shape). 
 - Gates: suite 31,064 / 0 / 15 strict at `39fa09e` (514 s; precon long pole excluded); workspace clippy 0 at `da5e477` (75 min cold);
   release-fast typecheck clean; `--bench` 194,086 / 606.5 byte-identical, determinism ok; pools identical at every commit.
   Sweep 31998 x 1,000 on the blink fix: 7,000 games, 6 undecided, all draws.
