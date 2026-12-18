@@ -17250,16 +17250,16 @@ fn board_bound_attacks(state: &GameState, attacks: Vec<Attack>) -> Vec<Attack> {
     let mut board = start;
     let mut kept = Vec::with_capacity(attacks.len());
     for a in &attacks {
-        let (n, scales, fires) = view.attack_token_estimate(a.attacker);
+        let (n, growth, fires) = view.attack_token_estimate(a.attacker);
         if n == 0 {
             kept.push(*a);
             continue;
         }
-        // Each fire resolves on its own; a board-scaling one also copies
+        // Each fire resolves on its own; a board-scaling one also reads
         // what the fires before it made (they entered this turn too).
         let mut after = board;
         for _ in 0..fires {
-            after += if scales { n + (after - start) } else { n };
+            after = after.saturating_add(n.saturating_add(growth.saturating_mul(after - start)));
         }
         if after > BOARD_GATE as i64 {
             continue;
@@ -40240,6 +40240,28 @@ mod stack_response_tests {
         let kept = board_bound_attacks(&g, attacks);
         assert!(start + 2 * kept.len() <= crate::recommend::BOARD_GATE, "{} kept from {start}", kept.len());
         assert!(kept.len() > 100, "the trim keeps what fits");
+    }
+
+    /// CR 614.13 — Myrel's "X Soldiers, X = the Soldiers you control" counts
+    /// what its first fire made: under Isshin and Ojer Taq the second fire
+    /// mints three times the first's tokens again. Priced as two equal fires,
+    /// Myrel attacked and made 1,014 permanents (2 seats 32010 game 416,
+    /// Roaming Throne the doubler there).
+    #[test]
+    fn board_bound_attacks_counts_myrels_own_soldiers() {
+        let mut g = crate::game::multi_player_game(2);
+        g.active_player_idx = 0;
+        g.step = TurnStep::DeclareAttackers;
+        for def in [catalog::isshin_two_heavens_as_one(), catalog::ojer_taq_deepest_foundation()] {
+            g.add_card_to_battlefield(0, def);
+        }
+        let myrel = g.add_card_to_battlefield(0, catalog::myrel_shield_of_argive());
+        g.clear_sickness(myrel);
+        for _ in 0..79 {
+            g.add_card_to_battlefield(0, catalog::elite_vanguard());
+        }
+        let attack = vec![Attack { attacker: myrel, target: AttackTarget::Player(1) }];
+        assert!(board_bound_attacks(&g, attack).is_empty(), "240 Soldiers, then 960 more");
     }
 
     /// CR 508.1f — Aang and Katara's attack trigger counts the tapped
