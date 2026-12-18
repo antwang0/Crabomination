@@ -10,16 +10,17 @@ use crate::game::types::ResumeContext;
 
 /// The pending ask is a resolving trigger's `MayDo` whose body, beside the
 /// stack's own mints, carries the board past [`crate::recommend::BOARD_GATE`].
-/// Small boards answer at once.
+/// Small boards answer at once unless the controller's doublers could make
+/// one mint a board (eleven Anointed Processions: 2,048 Overgrowths).
 pub(super) fn may_body_passes_board_gate(state: &GameState) -> bool {
-    if state.battlefield.len() < crate::recommend::MAX_BATTLEFIELD / 4 {
-        return false;
-    }
     let Some(pd) = state.pending_decision.as_ref() else { return false };
     let Decision::OptionalTrigger { description, kind: OptionalKind::MayBody, .. } = &pd.decision else { return false };
     let ResumeContext::Trigger { source, controller, target, remaining, trigger_source_ent, x_value, .. } = &pd.resume else {
         return false;
     };
+    if state.battlefield.len() < crate::recommend::MAX_BATTLEFIELD / 4 && state.token_doubling_equivalents(*controller) < 7 {
+        return false;
+    }
     let Some(body) = super::bot::find_maydo_body(remaining, description) else { return false };
     let mut ctx = EffectContext::for_trigger(*source, *controller, target.clone(), 0);
     ctx.x_value = *x_value;
@@ -76,5 +77,51 @@ mod tests {
         let yes = Some(GameAction::SubmitDecision(DecisionAnswer::Bool(true)));
         assert_eq!(ask(10), yes, "a small board copies");
         assert_ne!(ask(300), yes, "300 copied, then 600 from the original, past a 302-permanent board");
+    }
+
+    /// Bug fix (31980 8 seats game 261): Ondu Spiritdancer's "you may create a
+    /// token that's a copy of it" under eleven Anointed Processions mints
+    /// 2,048 Overgrowths on a board of twenty — the small-board shortcut
+    /// answered before the doublers were read. One Procession still copies.
+    #[test]
+    fn a_may_mint_under_a_doubler_stack_is_declined_on_a_small_board() {
+        let ask = |processions: usize| {
+            let mut g = crate::game::multi_player_game(3);
+            g.players[0].wants_ui = true;
+            for _ in 0..processions {
+                g.add_card_to_battlefield(0, crate::catalog::anointed_procession());
+            }
+            g.add_card_to_battlefield(0, crate::catalog::ondu_spiritdancer());
+            let forest = g.add_card_to_battlefield(0, crate::catalog::forest());
+            let growth = g.add_card_to_hand(0, crate::catalog::overgrowth());
+            g.players[0].mana_pool.add(crate::mana::Color::Green, 3);
+            g.active_player_idx = 0;
+            g.priority.player_with_priority = 0;
+            g.step = TurnStep::PreCombatMain;
+            g.perform_action(GameAction::CastSpell {
+                card_id: growth,
+                target: Some(crate::game::Target::Permanent(forest)),
+                additional_targets: vec![],
+                mode: None,
+                x_value: None,
+            })
+            .expect("Overgrowth");
+            for _ in 0..20 {
+                if let Some(pd) = g.pending_decision.as_ref()
+                    && matches!(&pd.decision, Decision::OptionalTrigger { .. })
+                {
+                    return HeuristicBot::new().next_action(&g, 0);
+                }
+                let a = match g.pending_decision.as_ref() {
+                    Some(pd) => HeuristicBot::new().next_action(&g, pd.acting_player()).expect("an answer"),
+                    None => GameAction::PassPriority,
+                };
+                g.perform_action(a).expect("legal");
+            }
+            panic!("never asked to copy");
+        };
+        let yes = Some(GameAction::SubmitDecision(DecisionAnswer::Bool(true)));
+        assert_eq!(ask(1), yes, "two Overgrowths");
+        assert_ne!(ask(11), yes, "2,048 Overgrowths");
     }
 }
