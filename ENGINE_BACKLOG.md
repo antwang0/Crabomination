@@ -736,10 +736,35 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 Claimed: the hundred-forty-third's open top lead "a 355-turn board stall, no one attacks" (6 seats 32001 game 98,
 Biowaste Blob); pod seeds 32020-32029 and their findings.
 
-## CLAIMED 2026-12-18 (Commander run, `modern_decks` hundred-forty-fifth, `01WRuXc` routine `oadgq4`) — Battletide Alchemist; sweeps
+## LANDED 2026-12-18 (Commander run, `modern_decks` hundred-forty-fifth, `01WRuXc68u`) — a copy cycle, two bot picks
 
-Claimed: Battletide Alchemist's per-damage "you may prevent" (the 8-deck residual); pod seeds 32010-32019 and their
-findings.
+Claimed: pod seeds 32010-32019 (32010-32013 used, 32014-32019 released) and 32030-32034 (audit sweeps), and their findings. Every fix: pools fixed / cube / sos / sealed 499,324 / 751,390 /
+463,388 / 1,065,888 identical (`--bench --games 200 --seed 30710`).
+
+- ✅ **CR 707.10c / 733.2a — a copy may keep an illegal original target** (`139f25b`): `repoint_copy_slot` dropped
+  the original from the offer when it was illegal for the copy's controller. Parnesse handed an opponent Reverberate
+  copies aimed at a seat's Increasing Vengeance; each Vengeance copy under that opponent had to aim at "a spell you
+  control", and the only one was the other Reverberate, aimed back: 50,000 passes over a stack of 16 (8 seats 32010
+  game 107). Keeping the original is now offered, and the default when every legal pick closes a copy cycle.
+  `cr_audit_sweep::cr_707_10c_an_opponents_copier_cycle_keeps_the_illegal_target`.
+- ✅ **Bot, CR 614.13 — the attack board gate reads a count that counts its own tokens** (`8d20390`): Myrel's "X
+  Soldiers, X = the Soldiers you control" was priced as equal fires; under Mondrak, Ojer Taq and Roaming Throne one
+  attack made 1,014 permanents (2 seats 32010 game 416). `attack_token_estimate` returns a growth factor
+  (`attack_mint_growth`). `board_bound_attacks_counts_myrels_own_soldiers`.
+- ✅ **Bot, CR 104.3d — a losing opponent's own Platinum Angel is answered** (`58bb98a`): `pick_break_win_lock`
+  (was `pick_break_own_win_lock`) adds a losing opponent's `ControllerCantLoseGame` permanents and takes a targeted
+  exile. `cr_recent150::cr_104_3d_the_bot_answers_an_opponents_platinum_angel_to_win` (old code exiled Grave Titan).
+- 🔧 `CRAB_CAP_DIAG` prints the stuck stack's top 24 spells with their targets (`b9d0031`) — the 107 cycle was legible
+  only from that.
+- 💡 **Open (bot, still capping):** 32010 6 seats game 1911 — Absorbing Man (a seat's commander) re-copies the
+  opponent's own Platinum Angel each of its turns; that seat sits at -56,058 life, the other never holds a removal
+  spell for it, and its Fumigate is undone by the recast. The lever is the bot's own Angel (the copy's source).
+- 🔎 Read, legal: 32010 6 seats game 539 (Iridescent Hornbeetle's end-step mint after Cathars' Crusade counters, 911
+  triggers, board cap), Divine Intervention draw (2 seats game 161), table kills.
+- 🔎 **Battletide Alchemist read and left** (8 decks): a decider ask inside `scale_damage_to` reaches only the
+  headless answer for a prompting seat (Zur's Weirding's shape — a replacement has no stack item to suspend on), and
+  the bot's answer (prevent for its own side, never for an opponent) is today's behaviour. Needs a replacement-time
+  suspend, not a card fix.
 
 ## LANDED 2026-12-18 (Commander run, `modern_decks` hundred-forty-fourth, `01WRuXc2w5`) — four runaway-doubler gates
 
@@ -923,6 +948,12 @@ pod seeds 31960-31969. Used 31960-31967; 31968-31969 released. Every fix pods-ob
   round; `RepeatGuard` counts equips by (seat, name) as casts. 283 s / 14,514 actions -> 133 s / 11,702. 💡 Still a
   board cap: the copy engine itself ({4}{R} a fourfold copy, Heartwood mana) — the copy activation passes the gate one
   step at a time.
+
+### The Commander NEXT's lines 3 and 5 as `01WRuXc68u` (hundred-forty-fifth) found them (moved verbatim, 2026-12-18)
+
+3. **Hundred-forty-first (`01WRuXc3aaPG`): a lethal swing first, own-side slots, four gate estimates** — all pods-observable, pools identical: a pod seat whose swing kills an opponent through every chump goes to combat before its precombat casts (`server/lethal_swing.rs`; 31941 game 528 was a 20-spell precombat chain under Panharmonicon + Belladonna Took, not a Clue loop); a hostile multi-target ability's optional further slots skip the bot's own side (`damage_pick::trim_own_side_of_hostile_slot`: Jeska's −X killed its own controller, a draw); the token estimate prices a copy of a permanent spell (CR 707.10f, the hundred-fortieth's See Double + Ojer lead), `CopyAbility`, and modal spells; the pod gate prices a commander cast and an upkeep mint (Koma under eleven Adrix and Nev); a resolving trigger's "you may copy that ability" past the board gate is declined (`server/may_gate.rs`; Firebender Ascension + Myrel); the pod self-kill check counts damage multipliers and spell copies, and an all-dead table is no exception (`kills_self`; Flame Rift under Fiery Emancipation + Goggles drew eight seats). **State: 6,374 seats, no new seats.** Commander rules: every FEATURE_ROADMAP row ✅ bar CR 117.3c (🟡, duels wait for a net retrain) and CR 400.7 (🟡: a blink keeps the `CardId`). Concurrent: hundred-forty-second (`01WRuXc2PC`, Aang and Katara's clones; the attack gate prices triggers with the attackers tapped). Descent into Avernus stays the top undecided cause (legal). Earlier: ENGINE_BACKLOG sixty-ninth..hundred-forty-first.
+
+5. **Gates (hundred-forty-first, `01WRuXc3aaPG`):** full suite 31,049 / 0 / 15 strict at `a564d6e` (490 s run; precon long pole excluded; `structural_audit::every_audit_gate_holds` re-run green after the `live_statics` amend — ⚠ `audit_strip_reads.py` rejects a raw `definition.static_abilities` read in new code); workspace clippy (`--exclude crabomination_client --all-targets`) 0 at `2e217bf` (74 min cold) and `-p crabomination --lib --tests` 0 at the tip; release-fast typecheck clean; `--bench` 194,086 / 606.5 / 0 stalls identical, determinism ok; pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical at every commit; release pods 31960-31967 (~77,000 games, 2..8 seats) 0 panics, undecided 0.03-0.3 % (Descent into Avernus the top cause). **Next seed: claim past 31979** (31960-31967 used, 31968-31969 released; 31970-31979 the hundred-forty-second's). 💡 Open: 31967 8 seats game 325 (133 s, board cap): 351 Improvised Arsenal copies under Doubling Season + Parallel Lives — equips now share the per-name cap (283 -> 133 s), but the {4}{R} fourfold copy engine on Heartwood mana still grows the board one gated step at a time. Cold builds here: release `bot_ladder` 12-13 min, lib test build ~3-5 min, suite build ~8 min. Standing ⚠ list: ENGINE_BACKLOG "The Commander NEXT's lines 3 and 5 as hundred-forty-first found them" and earlier.
 
 ### The Commander NEXT's lines 3 and 5 as `01WRuXc3aaPG` (hundred-forty-first) found them (moved verbatim, 2026-12-18)
 
