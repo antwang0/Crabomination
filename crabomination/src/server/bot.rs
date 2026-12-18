@@ -4881,6 +4881,11 @@ impl HeuristicBot {
                 {
                     return Some(BotStep::plain(a));
                 }
+                // Pods: a swing lethal through every chump goes to combat
+                // before the casts and sinks (`server/lethal_swing.rs`).
+                if super::lethal_swing::lethal_swing_first(state, seat) {
+                    return Some(BotStep::plain(GameAction::PassPriority));
+                }
                 let action = main_phase_action_with(state, seat, self.scored, &self.weights);
                 // CR 702.143a — nothing better to do: foretell with the idle mana.
                 if matches!(action.action, GameAction::PassPriority)
