@@ -39013,6 +39013,22 @@ fn token_blowup(g: &GameState, seat: usize, action: &crate::game::GameAction) ->
             if ab.sac_cost && g.battlefield.len() as i64 + g.sacrifice_token_estimate(seat, *card_id) > crate::recommend::BOARD_GATE as i64 {
                 return true;
             }
+            // A "sacrifice N [filter]" cost the same way, priced on the first
+            // fodder (Bosco's Food under Nuka-Cola, Academy Manufactor, Doubling
+            // Season and Peregrin Took: 996 permanents, 5 seats 32040 game 586).
+            if let Some((filter, n)) = &ab.sac_other_filter {
+                let fodder = g.battlefield.iter().find(|c| {
+                    c.controller == seat
+                        && c.id != *card_id
+                        && g.evaluate_requirement_static(filter, &crate::game::Target::Permanent(c.id), seat, Some(*card_id))
+                });
+                if let Some(f) = fodder {
+                    let each = g.sacrifice_token_estimate(seat, f.id);
+                    if each > 0 && g.battlefield.len() as i64 + each * (*n).max(1) as i64 > crate::recommend::BOARD_GATE as i64 {
+                        return true;
+                    }
+                }
+            }
             (*card_id, target, &ab.effect, *x_value, None)
         }
         // Elspeth, Storm Slayer's +1 under eight Mondraks made 512 Soldiers a
@@ -47858,6 +47874,37 @@ mod tests {
             g.add_card_to_battlefield(1, crate::catalog::forest());
         }
         assert!(token_blowup(&g, 0, &crack), "a crack mints past the gate");
+    }
+
+    /// CR 614.13 — a "sacrifice a Food" cost (Bosco) prices the Food's
+    /// Nuka-Cola mints the same way (5 seats 32040 game 586: 996 permanents
+    /// under Academy Manufactor, Doubling Season and Peregrin Took).
+    #[test]
+    fn cr_614_13_a_sacrifice_other_cost_s_mints_are_priced() {
+        let mut g = crate::game::multi_player_game(4);
+        for def in [
+            crate::catalog::nuka_cola_vending_machine(),
+            crate::catalog::academy_manufactor(),
+            crate::catalog::doubling_season(),
+            crate::catalog::peregrin_took(),
+        ] {
+            g.add_card_to_battlefield(0, def);
+        }
+        let bosco = g.add_card_to_battlefield(0, crate::catalog::bosco_just_a_bear());
+        g.add_token_to_battlefield(0, &crabomination_base::tokens::food_token());
+        let grow = crate::game::GameAction::ActivateAbility {
+            card_id: bosco,
+            ability_index: 0,
+            target: None,
+            additional_targets: vec![],
+            x_value: None,
+            mode: None,
+        };
+        assert!(!token_blowup(&g, 0, &grow), "a small board grows Bosco");
+        while g.battlefield.len() < crate::recommend::BOARD_GATE - 4 {
+            g.add_card_to_battlefield(1, crate::catalog::forest());
+        }
+        assert!(token_blowup(&g, 0, &grow), "a Food sacrifice mints past the gate");
     }
 
     /// CR 614.13 — under Vesuvan Duplimancy any spell aimed at a doubler past

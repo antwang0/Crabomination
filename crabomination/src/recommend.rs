@@ -3067,6 +3067,11 @@ pub(crate) fn cap_diagnosis(g: &GameState, actions: usize) -> String {
             // causes say whether that was one event or a loop.
             p.loss_cause.map(|c| format!(" [lost: {c:?}]")).unwrap_or_default(),
         );
+        // CR 104.3d — what keeps a living seat in the game: with every seat
+        // locked the pod's `no_win` watch spends the budget (32010 game 1911).
+        if p.is_alive() && g.player_cant_lose_game(seat) {
+            let _ = write!(s, " [can't lose: {}]", render(&tally(g.cant_lose_sources(seat).map(|c| c.definition.name.to_string()))));
+        }
     }
     let name_of = |id: crate::card::CardId| {
         g.find_card_anywhere(id)
