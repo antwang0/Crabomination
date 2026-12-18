@@ -3212,6 +3212,21 @@ pods             release A --pod-random x 2..8: 31457 x 300, 31458 x 2,000, 3145
                  legal-growth board caps). Turns/game (31458) 18.88 / 29.18 / 39.13 / 49.23 / 59.75 / 69.66 / 80.47
 ```
 
+### 2026-12-18 (Commander run, `modern_decks` hundred-forty-sixth `01WRuXc2LF`) — guardrail; attack-lock pick, pod trigger polarity, copied mint
+
+`release`, 4-core box. Base = `da5e477`; fixes `14c7236` (CR 508.1c attack-lock pick), `7609741` (token gate copied
+mint), `96453d1` (pod trigger polarity) — every one gated on `players.len() > 2`:
+
+```
+--bench          194,086 decisions, 0 stalls — identical base and fixes; determinism ok
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 751,390 / 463,388 / 1,065,888
+                 identical
+pods             --pod-random 32020-32022 at base (21,500 games), 32023-32025 at the fixes (12,100 games, incl. FUZZ=100
+                 and CONCEDE=20): 0 panics; 13 undecided (11 CR 104.4a draws, 2 fuzzed board caps)
+slow game        32001 6 seats game 98: 355 turns / 258,428 actions / 2,249 s -> 70 turns / 5,554 actions / 4.0 s
+build            release bot_ladder 13-14 min warm-deps; suite 31,075 / 0 / 15 strict at the merged tip `b6ebcd1` (436 s run)
+```
+
 ### 2026-12-17 (Commander run, `modern_decks` hundred-thirty-seventh second half `01WRuXc5JG`) — guardrail; cost reservation
 
 `release`, 4-core box. A = `8aa56c0` (the first half's tip); B = `ee13dd8` (CR 601.2g-h `reserve_for_cost` in ninjutsu

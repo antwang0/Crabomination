@@ -12554,6 +12554,21 @@ impl GameState {
             || self.emblem_cant_lose(seat)
     }
 
+    /// The permanents [`Self::player_cant_lose_game`] reads for `seat` (its own
+    /// "can't lose" statics and grants, opponents' "your opponents can't lose").
+    /// Diagnostics only.
+    pub(crate) fn cant_lose_sources(&self, seat: usize) -> impl Iterator<Item = &crate::card::CardInstance> + '_ {
+        use crate::effect::StaticEffect;
+        let kw = crate::card::Keyword::ControllerCantLoseGame;
+        self.battlefield.iter().filter(move |src| {
+            self.live_statics(src).iter().any(|sa| match sa.effect {
+                StaticEffect::ControllerCantLoseGame => src.controller == seat,
+                StaticEffect::ControllerCantWinGame => !self.same_team(src.controller, seat),
+                _ => false,
+            }) || (src.controller == seat && self.permanent_has_keyword(src.id, &kw))
+        })
+    }
+
     /// CR 114.4 — an emblem's "you can't lose the game and your opponents
     /// can't win the game" works from the command zone, bare or gated on a
     /// condition (Gideon of the Trials: "as long as you control a Gideon

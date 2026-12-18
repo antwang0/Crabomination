@@ -4805,6 +4805,11 @@ impl HeuristicBot {
                     } else {
                         attacks
                     };
+                    // The gate again on what the stages left: a trim the engine
+                    // rejected (Soldiers aimed at a seat they can't attack) kept
+                    // Myrel, and the re-aim then sent Myrel alone — 879 Soldiers
+                    // to 1,744 (6 seats 32040 game 716).
+                    let attacks = board_bound_attacks(state, attacks);
                     Some(BotStep::plain(GameAction::DeclareAttackers(attacks)))
                 } else if self.weights.rating_fixes & RF_ABILITY != 0
                     && let Some(a) = pick_combat_ability_scored(state, seat, &self.weights)
@@ -40387,6 +40392,31 @@ mod stack_response_tests {
         }
         let attack = vec![Attack { attacker: myrel, target: AttackTarget::Player(1) }];
         assert!(board_bound_attacks(&g, attack).is_empty(), "240 Soldiers, then 960 more");
+    }
+
+    /// CR 506.4 / 614.13 — the gate runs on the final declaration: under an
+    /// attacker cap (Crawlspace) the trimmed list is illegal, the gate fell
+    /// back to the whole swing and the cap fit then sent Myrel first and
+    /// alone — 879 Soldiers to 1,744 (6 seats 32040 game 716).
+    #[test]
+    fn board_bound_attacks_gates_the_capped_declaration() {
+        let mut g = crate::game::multi_player_game(2);
+        g.active_player_idx = 0;
+        g.step = TurnStep::DeclareAttackers;
+        g.priority.player_with_priority = 0;
+        g.add_card_to_battlefield(1, catalog::crawlspace());
+        let myrel = g.add_card_to_battlefield(0, catalog::myrel_shield_of_argive());
+        g.clear_sickness(myrel);
+        g.players[0].commanders = vec![myrel];
+        for _ in 0..500 {
+            let v = g.add_card_to_battlefield(0, catalog::elite_vanguard());
+            g.clear_sickness(v);
+        }
+        let mut bot = HeuristicBot::with_weights(EvalWeights::baseline());
+        let Some(GameAction::DeclareAttackers(a)) = bot.next_action_settled(&g, 0).map(|s| s.action) else {
+            panic!("a declaration");
+        };
+        assert!(!a.iter().any(|x| x.attacker == myrel), "501 Soldiers, then 501 more: {a:?}");
     }
 
     /// CR 508.1f — Aang and Katara's attack trigger counts the tapped
