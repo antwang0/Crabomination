@@ -361,3 +361,79 @@ impl GameState {
         same as i64 + copies + 1 >= ceiling
     }
 }
+
+impl GameState {
+    /// Tokens `card`'s "when this enters" mints add for the permanent spells
+    /// `above` it on the stack, which resolve first: a count of matching
+    /// permanents you control (Hare Apparent's "other creatures named Hare
+    /// Apparent") grows by each. Thrumming Stone stacked ~25 Hares, each priced
+    /// against the board alone, to 949 Rabbits (3 seats 32161 game 1550).
+    pub(crate) fn stacked_permanent_count_mint(
+        &self,
+        card: &CardInstance,
+        caster: usize,
+        above: &[crate::game::StackItem],
+    ) -> i64 {
+        use crate::card::SelectionRequirement as R;
+        use crate::effect::{PlayerRef, Value};
+        use crate::game::StackItem;
+        if !card.definition.is_permanent() {
+            return 0;
+        }
+        let mut peers = above.iter().filter_map(|si| match si {
+            StackItem::Spell { card: c, caster: cc, .. } if *cc == caster && c.definition.is_permanent() => Some(c),
+            _ => None,
+        });
+        if peers.next().is_none() {
+            return 0;
+        }
+        // Each peer is another permanent you'll control; the caster check
+        // already stands in for "you control" and "other than this".
+        fn strip(r: &R) -> R {
+            match r {
+                R::OtherThanSource | R::ControlledByYou => R::Any,
+                R::And(a, b) => R::And(Box::new(strip(a)), Box::new(strip(b))),
+                _ => r.clone(),
+            }
+        }
+        let total = std::cell::Cell::new(0i64);
+        for t in card.definition.triggered_abilities.iter().filter(|t| {
+            t.event.kind == crate::card::EventKind::EntersBattlefield
+                && t.event.scope == crate::card::EventScope::SelfSource
+        }) {
+            t.effect.any_nested(&|e| {
+                if let Effect::CreateToken {
+                    who: PlayerRef::You,
+                    count: Value::CountMatching { sel, filter },
+                    definition,
+                } = e
+                    && let Selector::EachPermanent(req) = &**sel
+                {
+                    let (req, filter) = (strip(req), strip(filter));
+                    let k = above
+                        .iter()
+                        .filter(|si| match si {
+                            StackItem::Spell { card: c, caster: cc, .. } => {
+                                *cc == caster
+                                    && c.definition.is_permanent()
+                                    && self.evaluate_requirement_on_card(&req, c, caster)
+                                    && self.evaluate_requirement_on_card(&filter, c, caster)
+                            }
+                            _ => false,
+                        })
+                        .count() as u32;
+                    if k > 0 {
+                        let creature = definition.card_types.contains(&crate::card::CardType::Creature);
+                        let n = self.scaled_token_count(caster, k, creature);
+                        total.set(total.get().saturating_add(self.token_replacement_estimate(caster, n, &definition.name)));
+                    }
+                }
+                false
+            });
+        }
+        match total.get() {
+            0 => 0,
+            t => t.saturating_mul(self.entering_etb_fires(caster, card)),
+        }
+    }
+}

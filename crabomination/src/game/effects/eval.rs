@@ -765,7 +765,7 @@ impl GameState {
     /// Treasure mint one of each (CR 614.1a), each Chatterfang adds that
     /// many Squirrels, and each Peregrin Took one more Food per mint, itself
     /// doubled. Over-counts a Chatterfang whose rider a copy skips.
-    fn token_replacement_estimate(&self, seat: usize, n: u32, name: &str) -> i64 {
+    pub(crate) fn token_replacement_estimate(&self, seat: usize, n: u32, name: &str) -> i64 {
         use crate::effect::StaticEffect;
         let n = i64::from(n);
         let (mut one_of_each, mut per_token, mut per_mint, mut per_mint_cft) = (false, 0i64, 0i64, 0i64);
@@ -802,7 +802,8 @@ impl GameState {
     fn pending_stack_tokens_uncached(&self) -> i64 {
         self.stack
             .iter()
-            .map(|si| match si {
+            .enumerate()
+            .map(|(i, si)| match si {
                 StackItem::Trigger { source, controller, effect, trigger_source, .. } => {
                     let mut tctx = EffectContext::for_spell(*controller, None, 0, 0);
                     tctx.source = Some(*source);
@@ -813,6 +814,7 @@ impl GameState {
                     let mut tctx = EffectContext::for_spell(*caster, None, 0, 0);
                     tctx.source = Some(card.id);
                     self.entering_mint_estimate(card, *caster, *x_value)
+                        .saturating_add(self.stacked_permanent_count_mint(card, *caster, &self.stack[i + 1..]))
                         .saturating_add(self.effect_token_estimate(&card.definition.effect, &tctx))
                 }
             })
