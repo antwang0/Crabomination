@@ -887,17 +887,20 @@ impl GameState {
         mints.iter().max_by_key(|(m, id)| (*m, std::cmp::Reverse(*id))).map(|(_, id)| *id)
     }
 
-    /// Tokens `attacker`'s own "whenever this attacks" triggers would mint
-    /// now, how many more a later fire mints per token an earlier fire made
-    /// ([`Self::attack_mint_growth`]), and how many times they fire
-    /// (Harmonic Prodigy doubles a Wizard's).
+    /// Tokens `attacker`'s own "whenever this attacks" or "deals combat
+    /// damage to a player" triggers would mint now, how many more a later
+    /// fire mints per token an earlier fire made ([`Self::attack_mint_growth`]),
+    /// and how many times they fire (Harmonic Prodigy doubles a Wizard's).
     pub(crate) fn attack_token_estimate(&self, attacker: CardId) -> (i64, i64, usize) {
         let Some(c) = self.battlefield_find(attacker) else { return (0, 0, 1) };
         let mut ctx = EffectContext::for_spell(c.controller, None, 0, 0);
         ctx.source = Some(attacker);
         let (mut n, mut growth) = (0, 0);
+        // Its own combat-damage-to-a-player mint counts as if unblocked (the
+        // safe side): Cadira under Doubling Season tripled the tokens each
+        // swing into a Worship seat, 772 Rabbits (6 seats 32077 game 303).
         for t in &c.definition.triggered_abilities {
-            if t.event.kind == crate::card::EventKind::Attacks
+            if matches!(t.event.kind, crate::card::EventKind::Attacks | crate::card::EventKind::DealsCombatDamageToPlayer)
                 && t.event.scope == crate::card::EventScope::SelfSource
             {
                 let e = self.effect_token_estimate(&t.effect, &ctx);
@@ -9500,6 +9503,23 @@ mod tests {
         let ojer = g.add_card_to_battlefield(0, def);
         let (n, _, _) = g.attack_token_estimate(ojer);
         assert!(n >= 3 + 81, "two copies, the second under four triplers: {n}");
+    }
+
+    /// The attack gate prices an attacker's own "deals combat damage to a
+    /// player" mint: Cadira under Doubling Season swung into a Worship seat
+    /// each turn and tripled the tokens to 772 Rabbits (6 seats 32077 game 303).
+    #[test]
+    fn the_attack_gate_prices_a_combat_damage_mint() {
+        let mut g = crate::game::multi_player_game(4);
+        let cadira = g.add_card_to_battlefield(0, crate::catalog::cadira_caller_of_the_small());
+        g.add_card_to_battlefield(0, crate::catalog::doubling_season());
+        let food = crabomination_base::tokens::token_card_arc(&crabomination_base::tokens::food_token());
+        let mut ev = Vec::new();
+        for _ in 0..100 {
+            g.mint_token_onto_battlefield(food.clone(), 0, false, &mut ev);
+        }
+        let (n, _, _) = g.attack_token_estimate(cadira);
+        assert_eq!(n, 200, "a Rabbit per token, doubled");
     }
 
     /// A free "sacrifice any number" run stops where the sacrifices' own
