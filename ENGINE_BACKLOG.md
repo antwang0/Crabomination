@@ -788,6 +788,13 @@ hundred-forty-ninth's unread 32062 8 seats game 171.
   swing; `WheneverCombatDamageToYouPreventedThisTurn`).
 - 🔎 Read, legal: simultaneous losses (Descent into Avernus 32092 2 seats 6, Rankle's Prank 693, Syr Konrad 32090 8
   seats 625, 666); 32092 7 seats game 1123 (two Cloudsteel Kirins, the `no_win` watch).
+- ✅ **Bot, CR 704.5b — a "may draw" on a hand of three full grips is declined** (`may_draw_would_deck`; 7 seats 32096
+  game 2621: 24 Consecrated Sphinxes across five seats traded draws to the action cap, hands of 77).
+- 🔎 Read, legal: 32096 8 seats 2891 (Defiant Bloodlord + Bloodthirsty Conqueror, the CR 104.4b drain loop), 1756 /
+  2076 and 7 seats 914 / 1236 / 1784 / 1052 (Syr Konrad's 1,067 mill triggers) — simultaneous losses or draws.
+- 💡 Open: 32096 8 seats game 1270 (887 Rats: a seat at 1,182 life answered a repeated "pay how much life for Rats?"
+  `ChooseAmount { LifeOfRemaining }` ask by 3 a time — the amount isn't board-gated); 7 seats game 914 (987 Ojer Taqs
+  under Anointed Procession + Elas il-Kor, unread).
 - 💡 Open, fuzzed: 32095 8 seats game 1424 (`CRAB_POD_FUZZ=100 CRAB_POD_CONCEDE=20`): 980 Ojer Taqs under Mirror Box +
   Bard, King of Dale after a Glasspool Mimic copy — unread past the attack triggers.
 - 💡 Open: `--a dflt` 5 seats 32093 game 263 took 1,828 s for 3,968 actions (decided) — the dflt chain budget again
