@@ -26857,8 +26857,12 @@ impl GameState {
                 // the battlefield by dispatch.
                 // CR 603.10 — any-scope `DealtDamage` too: a watcher killed by
                 // the same damage existed just after it (Wrathful Raptors).
-                let lki_self = ta.event.kind == crate::effect::EventKind::DealtDamage
-                    && ta.event.scope != crate::effect::EventScope::EnchantedBySource
+                // `DealtCombatDamage` likewise: Wall of Essence gains on lethal
+                // damage (ruling 2014-07-18).
+                let lki_self = matches!(
+                    ta.event.kind,
+                    crate::effect::EventKind::DealtDamage | crate::effect::EventKind::DealtCombatDamage
+                ) && ta.event.scope != crate::effect::EventScope::EnchantedBySource
                     || matches!(
                         ta.event.kind,
                         crate::effect::EventKind::PermanentSacrificed
