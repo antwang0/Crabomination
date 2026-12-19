@@ -563,7 +563,7 @@ impl GameState {
                     .filter(|a| a.target == crate::game::types::AttackTarget::Player(ctx.controller))
                     .filter_map(|a| self.battlefield_find(a.attacker))
                     .map(|c| i64::from(self.effective_power(c).max(0)))
-                    .sum();
+                    .fold(0i64, i64::saturating_add);
                 if power == 0 {
                     return 0;
                 }
