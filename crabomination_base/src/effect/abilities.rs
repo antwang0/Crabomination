@@ -366,6 +366,13 @@ pub enum StaticEffect {
     /// copiable-value edit on the host (CR 707.9b) lasting while attached (CR
     /// 611.2c, the `WhileSourceAttached` copy sweep).
     AttachedTakesChosenNameAndType,
+    /// "Enchanted creature … is named [name]" (Honest Work's Humble Merchant):
+    /// the [`AttachedTakesChosenNameAndType`](Self::AttachedTakesChosenNameAndType)
+    /// rename with the name printed, not chosen.
+    AttachedIsNamed {
+        #[serde(with = "crate::static_str_serde")]
+        name: crate::static_str_serde::StaticStr,
+    },
     /// "Enchanted creature is a copy of the chosen creature" (Metamorphic
     /// Alteration, CR 707.2): applied with each attachment by
     /// `apply_as_attached_choices`, from the chosen creature's copiable values

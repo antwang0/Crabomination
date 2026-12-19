@@ -36209,6 +36209,7 @@ fn static_effect_to_effects(
             | StaticEffect::LibraryTopEquipmentAttachesOnEntry
             | StaticEffect::ChooseColorAsAttached
             | StaticEffect::AttachedTakesChosenNameAndType
+            | StaticEffect::AttachedIsNamed { .. }
             | StaticEffect::AttachedIsCopyOfChosen
             | StaticEffect::YourTriggersCantRemoveYourCreatureTokens
             | StaticEffect::LibraryTopCastGainsHaste { .. }
