@@ -8893,6 +8893,7 @@ pub(super) fn optional_trigger_body<'a>(def: &'a CardDefinition, description: &s
 /// of a doubler past the doubling ceiling.
 fn token_offer_on_full_board(state: &GameState, source: CardId, body: &Effect) -> bool {
     super::renewal_guard::token_copy_of_runaway_doubler(state, body)
+        || super::renewal_guard::token_copy_of_runaway_minter(state, body)
         || (ability_makes_token(body) || super::renewal_guard::makes_token_copy(body))
         && (state.battlefield.len() >= crate::recommend::BOARD_GATE
             || state.battlefield.find_by_id(source).is_some_and(|c| {

@@ -716,6 +716,9 @@ impl GameState {
                     .max()
                     .unwrap_or(0)
             }
+            // An unpaid tax mints: priced as if nobody pays (Smothering Tithe's
+            // Treasure; 7 seats 32139 game 246).
+            Effect::UnlessPlayerPays { then, .. } => self.effect_token_estimate(then, ctx),
             // CR 701.14a — each fighter is dealt the other's power: a Sekki or
             // Hornet Nest fighter mints that many. Prizefight pitted Sekki
             // against a 113-power Mutagen Man under three doublers, 904 Spirits

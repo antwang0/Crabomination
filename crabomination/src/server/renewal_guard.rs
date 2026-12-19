@@ -84,11 +84,23 @@ pub(super) fn makes_token_copy(e: &Effect) -> bool {
 /// Season each combat made 980 of them (8 seats, `--pod-decks
 /// 734,1810,4922,1825,5120,617,391,5 --seed 29771 --first 422`).
 pub(super) fn token_copy_of_runaway_doubler(state: &GameState, body: &Effect) -> bool {
+    let Some((controller, id)) = copied_object(state, body) else { return false };
+    let Some(weight) = state.battlefield.find_by_id(id).map(GameState::token_multiplier_weight).filter(|&w| w > 0)
+    else {
+        return false;
+    };
+    let made = state.scaled_token_count(controller, 1, false);
+    state.token_doubling_equivalents(controller).saturating_add(made.saturating_mul(weight))
+        >= crate::recommend::TOKEN_DOUBLER_CEILING
+}
+
+/// The controller of the pending trigger and the permanent `body` copies: its
+/// slot-0 target, or the trigger's subject (Cadric, Soul Kindler copying an
+/// entering Mondrak; Ondu Spiritdancer copying an entering enchantment).
+fn copied_object(state: &GameState, body: &Effect) -> Option<(usize, CardId)> {
     use crate::effect::Selector;
     use crate::game::effects::EntityRef;
     use crate::game::types::{ResumeContext, Target};
-    /// Which object the body copies: its slot-0 target, or the trigger's
-    /// subject (Cadric, Soul Kindler copying an entering Mondrak).
     #[derive(PartialEq)]
     enum Copies {
         SlotZero,
@@ -105,23 +117,47 @@ pub(super) fn token_copy_of_runaway_doubler(state: &GameState, body: &Effect) ->
             _ => None,
         }
     }
-    let Some(kind) = copied(body) else { return false };
-    let Some(pd) = &state.pending_decision else { return false };
-    let ResumeContext::Trigger { controller, target, trigger_source_ent, .. } = &pd.resume else {
-        return false;
+    let kind = copied(body)?;
+    let ResumeContext::Trigger { controller, target, trigger_source_ent, .. } = &state.pending_decision.as_ref()?.resume
+    else {
+        return None;
     };
     let id = match (kind, target, trigger_source_ent) {
         (Copies::SlotZero, Some(Target::Permanent(id)), _) => *id,
         (Copies::TriggerSubject, _, Some(EntityRef::Permanent(id))) => *id,
-        _ => return false,
+        _ => return None,
     };
-    let Some(weight) = state.battlefield.find_by_id(id).map(GameState::token_multiplier_weight).filter(|&w| w > 0)
-    else {
+    Some((*controller, id))
+}
+
+/// True when `body`'s token copies of a permanent whose triggers mint would,
+/// with those triggers' own doublers (CR 614.13), mint a quarter of
+/// [`BOARD_GATE`](crate::recommend::BOARD_GATE) a round: an "each opponent's"
+/// trigger fires once per living opponent. Ondu Spiritdancer copying Smothering
+/// Tithe under three Doubling Seasons made eight Tithes, 64 Treasures a draw
+/// and a 945-Treasure board cap (7 seats 32139 game 246, `--a dflt`).
+pub(super) fn token_copy_of_runaway_minter(state: &GameState, body: &Effect) -> bool {
+    use crate::card::EventScope;
+    use crate::game::effects::EffectContext;
+    let Some((controller, id)) = copied_object(state, body) else { return false };
+    let Some(c) = state.battlefield.find_by_id(id) else { return false };
+    let opponents = state.opponents_of(controller).len() as i64;
+    let per_round: i64 = c
+        .definition
+        .triggered_abilities
+        .iter()
+        .map(|t| {
+            let mut ctx = EffectContext::for_trigger(id, controller, None, 0);
+            ctx.source = Some(id);
+            let fires = if t.event.scope == EventScope::OpponentControl { opponents } else { 1 };
+            state.effect_token_estimate(&t.effect, &ctx).saturating_mul(fires)
+        })
+        .fold(0i64, i64::saturating_add);
+    if per_round == 0 {
         return false;
-    };
-    let made = state.scaled_token_count(*controller, 1, false);
-    state.token_doubling_equivalents(*controller).saturating_add(made.saturating_mul(weight))
-        >= crate::recommend::TOKEN_DOUBLER_CEILING
+    }
+    let copies = i64::from(state.scaled_token_count(controller, 1, state.computed_is_creature(c)));
+    copies.saturating_mul(per_round) >= (crate::recommend::BOARD_GATE / 4) as i64
 }
 
 /// How many same-named permanents a token copier may reach before the bot
