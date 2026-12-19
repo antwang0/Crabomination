@@ -1488,7 +1488,6 @@ impl GameState {
     /// Its copies of Rise from the Tides were priced at none, to 981 Zombies
     /// (7 seats 32064 game 1977).
     pub(crate) fn cast_copy_estimate(&self, seat: usize, card: &CardInstance) -> i64 {
-        use crate::effect::{Effect, Selector, Value};
         let mut n = 0i64;
         for src in self.battlefield.iter().filter(|s| s.controller == seat) {
             for t in src.definition.triggered_abilities.iter().filter(|t| {
@@ -1508,41 +1507,68 @@ impl GameState {
                 if !heard {
                     continue;
                 }
-                let copies = std::cell::Cell::new(0i64);
-                t.effect.any_nested(&|e| {
-                    if let Effect::CopySpell { what: Selector::TriggerSource, count }
-                    | Effect::CopySpellMayChooseTargets { what: Selector::TriggerSource, count }
-                    | Effect::CopySpellWithRiders { what: Selector::TriggerSource, count, .. } = e
-                    {
-                        let this_cast = matches!(count, Value::Diff(a, _) if matches!(**a, Value::InstantsOrSorceriesCastThisTurn(_)));
-                        copies.set(i64::from(self.evaluate_value(count, &ctx).max(0)) + i64::from(this_cast));
-                    }
-                    // One copy each (The Sixth Doctor's non-legendary copy).
-                    if let Effect::CopySpellNonLegendary { what: Selector::TriggerSource }
-                    | Effect::CopySpellNotLegendary { what: Selector::TriggerSource }
-                    | Effect::CopySpellAsOneOne { what: Selector::TriggerSource, .. }
-                    | Effect::CopySpellAddingTypes { what: Selector::TriggerSource, .. }
-                    | Effect::CopySpellForPlayer { what: Selector::TriggerSource, .. } = e
-                    {
-                        copies.set(1);
-                    }
-                    false
-                });
-                // CR 707.10 — Twinning Staff adds one to each copy effect.
-                if copies.get() > 0 {
-                    let plus = self
-                        .battlefield
-                        .iter()
-                        .filter(|c| c.controller == seat)
-                        .flat_map(|c| self.live_statics(c).iter())
-                        .filter(|sa| matches!(sa.effect, crate::effect::StaticEffect::SpellCopiesPlusOne))
-                        .count();
-                    copies.set(copies.get() + plus as i64);
-                }
-                n = n.saturating_add(copies.get());
+                n = n.saturating_add(self.spell_copy_count(seat, &t.effect, &ctx));
+            }
+        }
+        // Pending "when you next cast an instant or sorcery spell this turn,
+        // copy it" watchers: a flashbacked Galvanic Iteration copied under
+        // copies left 24 copies waiting, and Rise from the Tides made 911
+        // Zombies (7 seats 32175 game 18).
+        use crate::game::types::DelayedKind as DK;
+        let def = &card.definition;
+        for dt in self.delayed_triggers.iter().filter(|d| d.controller == seat) {
+            let heard = match &dt.kind {
+                DK::YourNextSpellCastThisTurn => true,
+                DK::YourNextInstantSorceryCastThisTurn => def.is_instant() || def.is_sorcery(),
+                DK::YourNextSpellOfTypeThisTurn(t) => def.card_types.contains(t),
+                DK::YourNextSpellMatchingThisTurn(f) => !f.mentions_source_context() && self.evaluate_requirement_on_card(f, card, seat),
+                _ => false,
+            };
+            if heard {
+                let mut ctx = EffectContext::for_trigger(dt.source, seat, None, 0);
+                ctx.trigger_source = Some(crate::game::effects::EntityRef::Card(card.id));
+                n = n.saturating_add(self.spell_copy_count(seat, &dt.effect, &ctx));
             }
         }
         n
+    }
+
+    /// Copies `effect` makes of the spell it was triggered by (its
+    /// `TriggerSource`), Twinning Staff's extra included.
+    fn spell_copy_count(&self, seat: usize, effect: &crate::effect::Effect, ctx: &EffectContext) -> i64 {
+        use crate::effect::{Effect, Selector, Value};
+        let copies = std::cell::Cell::new(0i64);
+        effect.any_nested(&|e| {
+            if let Effect::CopySpell { what: Selector::TriggerSource, count }
+            | Effect::CopySpellMayChooseTargets { what: Selector::TriggerSource, count }
+            | Effect::CopySpellWithRiders { what: Selector::TriggerSource, count, .. } = e
+            {
+                let this_cast = matches!(count, Value::Diff(a, _) if matches!(**a, Value::InstantsOrSorceriesCastThisTurn(_)));
+                copies.set(i64::from(self.evaluate_value(count, ctx).max(0)) + i64::from(this_cast));
+            }
+            // One copy each (The Sixth Doctor's non-legendary copy).
+            if let Effect::CopySpellNonLegendary { what: Selector::TriggerSource }
+            | Effect::CopySpellNotLegendary { what: Selector::TriggerSource }
+            | Effect::CopySpellAsOneOne { what: Selector::TriggerSource, .. }
+            | Effect::CopySpellAddingTypes { what: Selector::TriggerSource, .. }
+            | Effect::CopySpellForPlayer { what: Selector::TriggerSource, .. } = e
+            {
+                copies.set(1);
+            }
+            false
+        });
+        // CR 707.10 — Twinning Staff adds one to each copy effect.
+        if copies.get() > 0 {
+            let plus = self
+                .battlefield
+                .iter()
+                .filter(|c| c.controller == seat)
+                .flat_map(|c| self.live_statics(c).iter())
+                .filter(|sa| matches!(sa.effect, crate::effect::StaticEffect::SpellCopiesPlusOne))
+                .count();
+            copies.set(copies.get() + plus as i64);
+        }
+        copies.get()
     }
 
     /// Whether `attacker`'s attack or its combat damage to a player makes a

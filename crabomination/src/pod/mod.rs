@@ -48339,6 +48339,38 @@ mod tests {
         assert_eq!(g.cast_copy_estimate(0, &bear), 0, "a creature spell isn't copied");
     }
 
+    /// CR 707.10 — a cast is priced with the "when you next cast an instant
+    /// or sorcery spell this turn, copy it" watchers waiting for it: copied
+    /// Galvanic Iterations left 24 copies of Rise from the Tides waiting, to 911
+    /// Zombies (7 seats 32175 game 18). A creature spell wakes none of them.
+    #[test]
+    fn cr_707_10_a_cast_is_priced_with_its_pending_next_spell_copies() {
+        use crate::game::types::{DelayedKind, DelayedTrigger};
+        let mut g = crate::game::multi_player_game(4);
+        let rise = g.add_card_to_hand(0, crate::catalog::rise_from_the_tides());
+        for _ in 0..3 {
+            g.delayed_triggers.push(DelayedTrigger {
+                controller: 0,
+                source: crate::card::CardId(77_777),
+                kind: DelayedKind::YourNextInstantSorceryCastThisTurn,
+                effect: crate::effect::Effect::CopySpellMayChooseTargets {
+                    what: crate::effect::Selector::TriggerSource,
+                    count: crate::effect::Value::Const(1),
+                },
+                target: None,
+                bound_token: None,
+                bound_subject: None,
+                fires_once: true,
+                expires_after_turn: None,
+            });
+        }
+        let card = g.players[0].hand.iter().find(|c| c.id == rise).unwrap();
+        assert_eq!(g.cast_copy_estimate(0, card), 3);
+        assert_eq!(g.cast_copy_estimate(1, card), 0, "another seat's watchers");
+        let bear = crate::card::CardInstance::new(crate::card::CardId(99_999), crate::catalog::grizzly_bears(), 0);
+        assert_eq!(g.cast_copy_estimate(0, &bear), 0, "a creature spell wakes none");
+    }
+
     /// Bug fix (6 seats 32074 game 1686): "each player keeps one, sacrifices
     /// the rest" keeps the death minter whose death would carry the board past
     /// the gate — The Eternal Wanderer's -4 kept a Greatwurm and let a Goldvein

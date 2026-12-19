@@ -813,10 +813,52 @@ as its own trigger) and the 155th's open "pod seats never pay Smothering Tithe's
   binary) — 57,050 games, **0 panics**, undecided 0.04-0.1 % (CR 104.4 draws, the board caps above, one action
   cap). Seeds 32185-32189 released.
 
-## CLAIMED 2026-12-19 (Commander run, `modern_decks` hundred-fifty-ninth, `01WRuXckQJ` routine) — pod sweeps
+## LANDED 2026-12-19 (Commander run, `modern_decks` hundred-fifty-ninth, `01WRuXckQJ` routine) — CR 613.6, three loop / runaway gates
 
 Claimed: pod seeds 32170-32179 and their findings; the hundred-fifty-sixth's open hostile-kill leaves-mint lead
 (The Ooze under Doubling Season, 32144 5 seats 1675).
+
+- ✅ **Engine, CR 613.6 — a stripped source's animation keeps its layer-6/7 parts** (`8fbbc4d`): the CR 613.1f strip
+  pass in `gather_continuous_effects_inner` dropped every layer-6/7 effect of a source that lost all abilities,
+  including the later parts of one effect that began in layer 4. Bello under Darksteel Mutation still made a
+  noncreature enchantment a creature but not a 4/4 indestructible: a 0/0, and a returning Enduring Courage died on
+  every return — a CR 104.4b draw (6 seats 32174 game 856). Parts sharing source, timestamp and affected set with a
+  layer-1..5 part now stay; standalone grants (Samut's haste, Theorix's pump) still stop.
+  `core_rules::cr_recent150::cr_613_6_*`. Pools and `--bench` identical.
+- ✅ **Pods, CR 603.10a — the engine auto-target walkers rank a flooding victim last** (`2e9e68c`,
+  `GameState::removal_floods_board`): both walkers (single-slot and the multi-slot one the bot's casts use) now put a
+  removal target whose leave mints pass the board gate last, and a primary seat whose best pick floods defers to the
+  other opponents. The concurrent `03fdd52` (hundred-sixtieth) covers the prompting-seat trigger pick
+  (`removal_safe_targets`) and the cast hold; this run's duplicate trigger trim was dropped for it (`82d5253`).
+- ✅ **Pods, CR 702.26 — the loop guard sees a seat's phased-out permanents** (`6782502`): Draconic Visitor was cast
+  while Out of Time held Ganax phased out; Ganax phased in and every Dragon's Treasure became a Dragon (32171 3 seats
+  1507, a draw at 400 Dragons). `has_token_trigger` / `watch` / `self_feeding` count them.
+- ✅ **Pods, CR 104.4b — an entering copier skips a copy that starts a loop** (`706dc39`, `decide_copy_source` via
+  `entry_starts_loop`): a Clone copying an opponent's Draconic Visitor beside Ganax. Read from 8 seats 32171 2720
+  (Estrid's Invocation as Enchanted Evening beside a stolen Archon of Sun's Grace — the exact trigger path unread).
+- ✅ **Pods, CR 707.10 — a cast is priced with its pending next-spell copy watchers** (`fc41900`): copied Galvanic
+  Iterations left 24 "when you next cast an instant or sorcery, copy it" watchers and Rise from the Tides made 911
+  Zombies (7 seats 32175 game 18). `cast_copy_estimate` now adds the seat's `YourNextSpell*` delayed copies.
+- 💡 **Open — rebound compounds a doubler copy** (8 seats 32174 game 13: Quantum Misalignment on Adrix and Nev, 1 -> 3
+  doublings at the cast, the upkeep rebound copied a token Adrix to 11, then The Sea Devils hit the cap). A cast-time
+  gate (`746d0fc`) contradicted the sacred `pod::tests::cr_614_13_a_tripler_copy_spell_past_the_ceiling_is_passed`
+  and was reverted (`181bb1d`). The gate belongs at the rebound: the engine runs rebound as a mandatory re-run of the
+  effect (`game/mod.rs` "Rebound" delayed trigger, fresh auto-target) rather than CR 702.88a's optional free cast, so
+  a pod seat can't decline it; making it a real optional cast is the fix (check the duel pools: rebound cards may sit
+  in `sos` / `cube`).
+- 🔎 Read, legal: 32170 7 seats 1569 (Serra's Emissary protection vs Ouroboroid + Iridescent Hornbeetle growth); 32171
+  4 seats 247 (Altar of the Brood / Zellix / Serra Avatar shuffle-back loop); 32175 7 seats 847 (Hollowhenge Overlord);
+  the rest Descent into Avernus table burns and simultaneous combat deaths.
+- 💡 Open: 32176 8 seats 1193 (974 Insects — Iridescent Hornbeetle's end-step mint per counter put, fed by Hydra's
+  Growth / The Earth Crystal / Managorger Hydra counter doubling; all mandatory once Hydra's Growth is on, so the gate
+  would be its cast or attach). Descent into Avernus remains the commonest undecided game (table burns, CR 104.4a).
+- Gates: release pods 32170 (2,000 × 2..8 seats), 32171 / 32174 (3,000), 32172 FUZZ=100 / CONCEDE=20 (2,000), 32175
+  (3,000, fixes binary), 32176 (3,000, tip), 32177 CONCEDE=20 (2,000), 32178 FUZZ=100 / CONCEDE=20 (3,000) — 133,000
+  games, 0 panics, ~0.05 % undecided (legal draws bar the caps above); audit build 32173 (`pod_sweep.py`, 4/6/8 seats,
+  3,454 games) 0 aborts / assertions. Pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888
+  identical at the base, the fixes binary and the merged tip `fc41900`; `--bench` 194,086 / 606.5 / 0 stalls
+  byte-identical, determinism ok, interleaved base 337.0 / tip 336.5 games/s (noise). Full suite 31,151 / 0 / 15 strict
+  at `fc41900` (862 s; precon long pole excluded); release-fast typecheck clean; `cargo clippy -p crabomination --lib --tests -p crabomination_tests --test core_rules` 0 (88 min cold). Seed 32179 released.
 
 ## LANDED 2026-12-19 (Commander run, `modern_decks` hundred-fifty-eighth, `01WRuXc6Ut` routine) — Esix's doubled copies, six runaway gates
 

@@ -827,6 +827,8 @@ fn no_shipped_card_nests_two_answer_log_arms() {
         // "Unless they pay {B} or {3}": the outer tax clears the log on every
         // path before its `then`, and the inner tax is that `then`'s last act.
         "Lim-Dûl's Hex: UnlessPlayerPays > UnlessPlayerPays",
+        // Vision of Love's shape (the whole attack trigger is the offer).
+        "Reckless Detective: MaySacrifice > MayDiscard",
         "Rottenmouth Viper: MaySacrifice > MayDiscard",
         "Sail into the West: Vote > MayDoBy",
         "Skirk Drill Sergeant: MayPay > RevealTopMayPutOntoBattlefield",
