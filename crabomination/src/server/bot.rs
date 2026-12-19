@@ -4263,7 +4263,7 @@ pub(super) fn settle_action(state: &GameState, seat: usize, action: &GameAction,
 
 /// The effect `a` resolves (a hand cast's mode, an activated ability), or
 /// `None` for anything else.
-fn action_effect<'s>(state: &'s GameState, seat: usize, a: &GameAction) -> Option<&'s Effect> {
+pub(super) fn action_effect<'s>(state: &'s GameState, seat: usize, a: &GameAction) -> Option<&'s Effect> {
     match a {
         GameAction::CastSpell { card_id, mode, .. } => {
             let c = state.players[seat].hand.iter().find(|c| c.id == *card_id)?;
@@ -4334,7 +4334,7 @@ fn each_player_damage(eff: &Effect) -> i32 {
 /// planeswalker entering under its control sets off (Liliana the
 /// Repentant: mill two), once, when `a` casts one or puts one onto the
 /// battlefield.
-fn own_mills(state: &GameState, seat: usize, a: &GameAction, eff: &Effect) -> u32 {
+pub(super) fn own_mills(state: &GameState, seat: usize, a: &GameAction, eff: &Effect) -> u32 {
     use crate::effect::{EventKind, EventScope, PlayerRef as P, Selector, Value, ZoneDest};
     let mills_of = |e: &Effect| {
         let n = std::cell::Cell::new(0u32);
@@ -4385,7 +4385,7 @@ fn refills_library(eff: &Effect, own: bool) -> bool {
 }
 
 /// Constant draws `eff` makes its controller take.
-fn own_draws(eff: &Effect) -> u32 {
+pub(super) fn own_draws(eff: &Effect) -> u32 {
     use crate::effect::{PlayerRef as P, Selector};
     let n = std::cell::Cell::new(0u32);
     eff.any_nested(&|e| {

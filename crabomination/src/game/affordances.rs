@@ -570,7 +570,7 @@ impl GameState {
     /// never activate unearth or Grim Repriser's return from the client.
     ///
     /// [`activatable_abilities_on`]: Self::activatable_abilities_on
-    fn activatable_graveyard_on(&self, template: &GameState, seat: usize) -> Vec<(CardId, usize)> {
+    pub(crate) fn activatable_graveyard_on(&self, template: &GameState, seat: usize) -> Vec<(CardId, usize)> {
         let probes: Vec<(CardId, usize, Option<crate::effect::Effect>)> = self.players[seat]
             .graveyard
             .iter()
@@ -1965,7 +1965,7 @@ impl GameState {
     /// dry-run.
     ///
     /// [`castable_hand_cards_on`]: Self::castable_hand_cards_on
-    fn castable_graveyard_on(&self, template: &GameState, seat: usize) -> Vec<CardId> {
+    pub(crate) fn castable_graveyard_on(&self, template: &GameState, seat: usize) -> Vec<CardId> {
         use crate::card::Keyword;
         let gy = &self.players[seat].graveyard;
         let mut out = Vec::new();

@@ -13,6 +13,11 @@
 //!   `bot_ladder`), plus the shared stop diagnostics ([`stop_reason`],
 //!   [`cap_diagnosis`]).
 
+mod graveyard_audit;
+pub mod instant;
+pub mod one_ply;
+pub mod v10;
+
 use crate::fxhash::HashMap;
 
 use rand::rngs::StdRng;
@@ -1394,6 +1399,7 @@ impl Pilot {
 
     pub fn build(self) -> Box<dyn Bot> {
         match self {
+            Pilot::Scored(w) if one_ply::enabled(w) => one_ply::build(w),
             Pilot::Scored(w) => Box::new(HeuristicBot::with_weights(w)),
             Pilot::Uniform => Box::new(HeuristicBot::uniform_baseline()),
             Pilot::Mcts(cfg) => Box::new(MctsBot::new(cfg)),
@@ -1741,12 +1747,13 @@ pub fn simulate_match_pairs_cross(
             // only the profiles separate the two.
             let outcome = match &mut cross {
                 None => match trace_dump_dir() {
-                    None => play_one_game(
+                    None => play_one_game_traced(
                         template,
                         seated,
                         max_actions,
                         Some(&mut shuffle_rng),
                         Some(seed),
+                        GameHooks { audit_seat: Some(usize::from(!a_seat0)), ..Default::default() },
                     ),
                     Some(dir) => {
                         let mut lines = Vec::new();
@@ -1757,7 +1764,7 @@ pub fn simulate_match_pairs_cross(
                             max_actions,
                             Some(&mut shuffle_rng),
                             Some(seed),
-                            GameHooks { trace: Some(&mut lines), end_zones: Some(&mut end), ..Default::default() },
+                            GameHooks { trace: Some(&mut lines), audit_seat: Some(usize::from(!a_seat0)), end_zones: Some(&mut end), ..Default::default() },
                         );
                         let t = GameTrace { lines, winner: o.winner, turns: o.turns };
                         // A run-wide counter in the name: one seed base can serve
@@ -2265,6 +2272,8 @@ fn trace_state(g: &GameState) -> String {
 pub(crate) struct GameHooks<'a> {
     /// One line per accepted action; see [`GameTrace`].
     pub trace: Option<&'a mut Vec<String>>,
+    /// Deck A in a seat-swapped pair.
+    pub audit_seat: Option<usize>,
     /// The other build's half of a cross-binary game: this process polls
     /// only `cross.seat` and reads the other seat's actions off the link.
     pub cross: Option<&'a mut crate::crossplay::CrossGame>,
@@ -2281,7 +2290,7 @@ fn play_one_game_traced(
     jitter_seed: Option<u64>,
     hooks: GameHooks<'_>,
 ) -> GameOutcome {
-    let GameHooks { mut trace, mut cross, end_zones } = hooks;
+    let GameHooks { mut trace, mut cross, end_zones, audit_seat } = hooks;
     let mut final_zones: Option<Vec<String>> = None;
     let mut last_snap: Option<(u32, crate::game::types::TurnStep)> = None;
     // `CRAB_MAX_ACTIONS=<n>` lowers the action cap for a diagnostic run
@@ -2361,6 +2370,10 @@ fn play_one_game_traced(
         score_draws(&mut luck);
     }
     let mut bots: Vec<Box<dyn Bot>> = pilots.into_iter().map(Pilot::build).collect();
+    let audit_gy = end_zones.is_some() && std::env::var_os("CRAB_GY_AUDIT").is_some();
+    let mut timing = [instant::Tracker::default(), instant::Tracker::default()];
+    let challenger = audit_seat.and_then(|s| v10::model().map(|m| (s, m)));
+    let mut branches = audit_gy.then(|| graveyard_audit::Branches::new(audit_seat, jitter_seed)).flatten();
     if let Some(rate) = crate::pod::fuzz::ladder_fuzz_rate() {
         let seed = jitter_seed.unwrap_or(0) ^ g.rng.position();
         bots = bots
@@ -2408,7 +2421,15 @@ fn play_one_game_traced(
                 None => bot.next_action_settled(&g, s),
             };
             let Some(step) = step else { continue };
+            let step = timing[s].choose(&g, s, jitter_seed.unwrap_or(0), pilots[s], step);
+            let step = match challenger {
+                Some((seat, model)) if s == seat => model.choose(&g, seat, step),
+                _ => step,
+            };
             let crate::server::bot::BotStep { action, settled } = step;
+            if audit_gy && let Some(lines) = trace.as_mut() {
+                graveyard_audit::record(&g, s, &action, lines, branches.as_mut());
+            }
             let settled = if aivat { None } else { settled };
             // Formatted before `perform_action` consumes the action.
             let pending = trace.as_ref().map(|_| format!("p{s} {action:?}"));
@@ -2524,6 +2545,9 @@ fn play_one_game_traced(
         if actions >= floor || matches!(stop, StopReason::ActionCap | StopReason::BoardCap) {
             eprintln!("{}", cap_diagnosis(&g, actions));
         }
+    }
+    if let (Some(branches), Some(lines)) = (branches, trace) {
+        branches.finish(pilots, lines);
     }
     if let Some(out) = end_zones {
         *out = final_zones.unwrap_or_else(|| zone_lines(&g));

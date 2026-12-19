@@ -173,6 +173,16 @@ pub enum MenuClass {
 
 /// [`menu`], its moves deduplicated by [`key_with`] at `keying`.
 pub fn menu_with(g: &GameState, seat: usize, w: &EvalWeights, keying: Keying) -> Option<Menu> {
+    generate(g, seat, w, Some(keying))
+}
+
+/// Preserve exact identities for one-ply evaluation, including same-name
+/// permanents with different attachments, combat roles or controllers.
+pub(crate) fn concrete(g: &GameState, seat: usize, w: &EvalWeights) -> Option<Menu> {
+    generate(g, seat, w, None)
+}
+
+fn generate(g: &GameState, seat: usize, w: &EvalWeights, keying: Option<Keying>) -> Option<Menu> {
     if g.is_game_over() {
         return None;
     }
@@ -197,6 +207,12 @@ pub fn menu_with(g: &GameState, seat: usize, w: &EvalWeights, keying: Keying) ->
     let mut moves: Vec<GameAction> = Vec::new();
     let mut keys: Vec<String> = Vec::new();
     let push = |a: GameAction, moves: &mut Vec<GameAction>, keys: &mut Vec<String>| {
+        let Some(keying) = keying else {
+            if !moves.contains(&a) {
+                moves.push(a);
+            }
+            return;
+        };
         let k = key_with(g, seat, &a, keying);
         if !keys.contains(&k) {
             keys.push(k);
@@ -245,7 +261,9 @@ pub fn menu_with(g: &GameState, seat: usize, w: &EvalWeights, keying: Keying) ->
         // The move as generated and every target / X / mode variant of it:
         // a generator's own pick stays even where the fan-out's filters
         // would not reach it.
-        let fanned = fan_out(g, seat, &a);
+        let mut cut = false;
+        let fanned = fan_out(g, seat, &a, keying.is_none(), &mut cut);
+        truncated |= keying.is_none() && cut;
         if accepts(g, seat, &a) {
             push(a, &mut moves, &mut keys);
         }
@@ -724,7 +742,7 @@ fn clear_targets(a: &mut GameAction) {
 /// A cast or activation over every target combination, X value and mode
 /// its effect allows, each one the engine accepts. Empty when `a` has none
 /// of those fields to vary (the caller keeps `a` itself).
-fn fan_out(g: &GameState, seat: usize, a: &GameAction) -> Vec<GameAction> {
+fn fan_out(g: &GameState, seat: usize, a: &GameAction, concrete: bool, cut: &mut bool) -> Vec<GameAction> {
     let Ok(v) = serde_json::to_value(a) else { return Vec::new() };
     let Some((variant, body)) = v.as_object().and_then(|m| m.iter().next()) else { return Vec::new() };
     let Some(body) = body.as_object() else { return Vec::new() };
@@ -735,35 +753,8 @@ fn fan_out(g: &GameState, seat: usize, a: &GameAction) -> Vec<GameAction> {
     let Some(eff) = effect_of(g, seat, a) else { return Vec::new() };
     let card_id = body.get("card_id").and_then(|x| x.as_u64()).map(|n| CardId(n as u32));
 
-    // Target combinations, slot 0 in `target` and the rest in
-    // `additional_targets`; an optional slot may stay empty.
-    let mut combos: Vec<Vec<Option<Target>>> = vec![Vec::new()];
-    if has("target") && eff.requires_target() {
-        let slots = eff.target_slot_count().max(1);
-        for s in 0..slots as u8 {
-            let Some(filter) = eff.target_filter_for_slot(s) else { break };
-            let mut opts: Vec<Option<Target>> =
-                g.legal_targets_for_filter(filter, eff.accepts_player_target(), seat, card_id).into_iter().map(Some).collect();
-            if eff.target_slot_optional(s, None) || opts.is_empty() {
-                opts.push(None);
-            }
-            let mut next = Vec::new();
-            for base in &combos {
-                for o in &opts {
-                    // A later slot can't be filled once an earlier one is empty.
-                    if o.is_some() && base.last().is_some_and(|b: &Option<Target>| b.is_none()) {
-                        continue;
-                    }
-                    let mut c = base.clone();
-                    c.push(o.clone());
-                    next.push(c);
-                }
-            }
-            next.truncate(MAX_TARGET_COMBOS);
-            combos = next;
-        }
-    }
     let xs: Vec<Option<u32>> = if has("x_value") && x_cost(g, seat, a) {
+        *cut = true; // bounded X enumeration, conservatively count as limited
         (0..=MAX_X).map(Some).collect()
     } else {
         vec![body.get("x_value").and_then(|x| x.as_u64()).map(|x| x as u32)]
@@ -774,14 +765,21 @@ fn fan_out(g: &GameState, seat: usize, a: &GameAction) -> Vec<GameAction> {
         _ => vec![body.get("mode").and_then(|x| x.as_u64()).map(|x| x as usize)],
     };
     let mut out = Vec::new();
-    for c in &combos {
-        for &x in &xs {
-            for &m in &modes {
+    // An explicit mode has its own target filters, optionality and slot count.
+    // Keep the deferred-mode path for spells that prompt on resolution.
+    for &m in &modes {
+        let branch = match (&eff, m) {
+            (Effect::ChooseMode(v), Some(i)) => &v[i],
+            _ => &eff,
+        };
+        let combos = target_combinations(g, seat, card_id, branch, has("target"), concrete, cut);
+        for c in &combos {
+            for &x in &xs {
                 let mut b = body.clone();
-                if has("target") && !c.is_empty() {
-                    b.insert("target".into(), serde_json::to_value(c[0].clone()).unwrap_or_default());
+                if has("target") && (!c.is_empty() || matches!(eff, Effect::ChooseMode(_))) {
+                    b.insert("target".into(), serde_json::to_value(c.first().cloned().flatten()).unwrap_or_default());
                     if has("additional_targets") {
-                        let rest: Vec<Target> = c[1..].iter().flatten().cloned().collect();
+                        let rest: Vec<Target> = c.iter().skip(1).flatten().cloned().collect();
                         b.insert("additional_targets".into(), serde_json::to_value(rest).unwrap_or_default());
                     }
                 }
@@ -802,6 +800,53 @@ fn fan_out(g: &GameState, seat: usize, a: &GameAction) -> Vec<GameAction> {
         }
     }
     out
+}
+
+fn target_combinations(
+    g: &GameState, seat: usize, card_id: Option<CardId>, eff: &Effect,
+    has_target: bool, concrete: bool, cut: &mut bool,
+) -> Vec<Vec<Option<Target>>> {
+    // Target combinations, slot 0 in `target` and the rest in
+    // `additional_targets`; an optional slot may stay empty.
+    let mut combos: Vec<Vec<Option<Target>>> = vec![Vec::new()];
+    if has_target && eff.requires_target() {
+        let slots = eff.target_slot_count().max(1);
+        for s in 0..slots as u8 {
+            let Some(filter) = eff.target_filter_for_slot(s) else { break };
+            let mut opts: Vec<Option<Target>> =
+                g.legal_targets_for_filter(filter, eff.accepts_player_target(), seat, card_id).into_iter().map(Some).collect();
+            if eff.target_slot_optional(s, None) || opts.is_empty() {
+                opts.push(None);
+            }
+            let mut next = Vec::new();
+            for base in &combos {
+                for o in &opts {
+                    // A later slot can't be filled once an earlier one is empty.
+                    if o.is_some() && base.last().is_some_and(|b: &Option<Target>| b.is_none()) {
+                        continue;
+                    }
+                    let mut c = base.clone();
+                    c.push(o.clone());
+                    next.push(c);
+                }
+            }
+            *cut |= next.len() > MAX_TARGET_COMBOS;
+            next.truncate(MAX_TARGET_COMBOS);
+            combos = next;
+        }
+    }
+    // Spell IDs live on the stack, outside the permanent target pool.
+    if concrete && has_target && eff.any_nested(&|e| matches!(e,
+        Effect::CounterSpell { .. } | Effect::CounterSpellToZone { .. }
+            | Effect::CounterSpellExileSameNamed { .. } | Effect::CounterUnlessPaid { .. } | Effect::CounterUnless { .. }))
+    {
+        for item in &g.stack {
+            if let crate::game::types::StackItem::Spell { card, .. } = item {
+                combos.push(vec![Some(Target::Permanent(card.id))]);
+            }
+        }
+    }
+    combos
 }
 
 /// Whether the card a cast names has {X} in its cost.
