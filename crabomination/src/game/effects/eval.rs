@@ -1209,7 +1209,7 @@ impl GameState {
             return 0;
         }
         let extra = yours()
-            .flat_map(|c| self.live_statics(c).into_iter())
+            .flat_map(|c| self.live_statics(c).iter())
             .filter(|sa| matches!(sa.effect, crate::effect::StaticEffect::ExtraPlusOneCounters))
             .count() as i64;
         let counters = per_cast.saturating_mul(1 + extra);

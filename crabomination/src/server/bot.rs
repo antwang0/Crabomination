@@ -7504,6 +7504,15 @@ pub fn decide_optional_trigger(
         {
             (false, false)
         }
+        // CR 603.10a — a counter hoard moved under a per-counter leave mint
+        // (The Ozolith beside The Ooze): final, as the token decline above.
+        K::MayBody
+            if optional_trigger_def(state, source)
+                .and_then(|d| optional_trigger_body(d, description))
+                .is_some_and(|b| super::leave_mint::counter_move_outgrows_board(state, seat, source, b)) =>
+        {
+            (false, false)
+        }
         // `RF_PICKS`: a "discard to search" whose search finds nothing is a
         // flat loss, not a trade to price (Pia, Aether Ascetic pitched a card
         // into an empty search; the outcome check flipped the decline).
@@ -8862,7 +8871,7 @@ fn aura_offer_lifts_it_off_another_seat(state: &GameState, body: &Effect) -> boo
 /// The `MayDo` body whose description matches the prompt: the card's spell
 /// effect, its triggered abilities, or a static-ability reflexive
 /// (`when_you_do` — Valentin's exile-replacement reflexive lives on a static).
-fn optional_trigger_body<'a>(def: &'a CardDefinition, description: &str) -> Option<&'a Effect> {
+pub(super) fn optional_trigger_body<'a>(def: &'a CardDefinition, description: &str) -> Option<&'a Effect> {
     find_maydo_body(&def.effect, description)
         .or_else(|| def.triggered_abilities.iter().find_map(|t| find_maydo_body(&t.effect, description)))
         .or_else(|| def.activated_abilities.iter().find_map(|a| find_maydo_body(&a.effect, description)))
