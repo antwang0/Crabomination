@@ -8726,7 +8726,8 @@ pub fn optional_trigger_beneficial(state: &GameState, source: CardId, descriptio
     body.map(|b| !effect_imposes_self_cost(b)).unwrap_or(true)
 }
 
-/// Would taking this "you may draw" deck `seat` (CR 704.5b)? The prompt's
+/// Would taking this "you may draw" deck `seat` (CR 704.5b), or, in a pod,
+/// only swell a hand of three full grips? The prompt's
 /// `MayDo` body when the source shows one — its own draws (`You`) against the
 /// library — else the engine's own "Draw a card?" ask (The Second Doctor's
 /// each-player draw) against an empty library.
@@ -8745,9 +8746,14 @@ fn may_draw_would_deck(state: &GameState, seat: usize, source: CardId, descripti
         }
     }
     let Some(def) = optional_trigger_def(state, source) else { return false };
+    // Pods: a hand of three full grips has no use for more and only feeds an
+    // opponent's "whenever you draw" loop — 24 Consecrated Sphinxes across five
+    // seats traded draws to the action cap (7 seats 32096 game 2621). A duel
+    // keeps its line (a cube game's 21-card hand moved its pool).
+    let surplus = state.players.len() > 2 && state.players[seat].hand.len() >= 3 * 7;
     optional_trigger_body(def, description).is_some_and(|b| {
         let n = draws(b);
-        n > 0 && library < n
+        n > 0 && (library < n || surplus)
     })
 }
 
@@ -32972,6 +32978,24 @@ mod tests {
         assert!(may_draw_would_deck(&g, 0, src, "Draw a card?"));
         g.add_card_to_library(0, catalog::forest());
         assert!(!may_draw_would_deck(&g, 0, src, "Draw a card?"));
+    }
+
+    /// A "may draw two" on a 21-card hand is declined: 24 Consecrated Sphinxes
+    /// across five seats traded draws to the action cap (7 seats 32096 game
+    /// 2621, hands of 77).
+    #[test]
+    fn a_may_draw_is_declined_on_a_surplus_hand() {
+        let mut g = crate::game::multi_player_game(3);
+        let sphinx = g.add_card_to_battlefield(0, catalog::consecrated_sphinx());
+        for _ in 0..10 {
+            g.add_card_to_library(0, catalog::forest());
+        }
+        for _ in 0..20 {
+            g.add_card_to_hand(0, catalog::forest());
+        }
+        assert!(!may_draw_would_deck(&g, 0, sphinx, "draw two cards"));
+        g.add_card_to_hand(0, catalog::forest());
+        assert!(may_draw_would_deck(&g, 0, sphinx, "draw two cards"));
     }
 
     /// CR 704.5b — "each player may discard their hand and draw seven" asked
