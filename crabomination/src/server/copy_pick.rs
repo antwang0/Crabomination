@@ -57,11 +57,19 @@ pub(super) fn decide_copy_source(
             w > 0 && doublings.saturating_add(w) >= crate::recommend::TOKEN_DOUBLER_CEILING
         })
     };
+    // CR 104.4b — a copy whose entry starts a mandatory loop: Estrid's
+    // Invocation as Enchanted Evening beside Archon of Sun's Grace made every
+    // Pegasus an enchantment (8 seats 32171 game 2720).
+    let loops = |id: CardId| {
+        state
+            .battlefield_find(id)
+            .is_some_and(|c| super::loop_hazard::entry_starts_loop(state, seat, &c.copiable_definition(), w))
+    };
     let mut ranked: Vec<(CardId, (bool, bool, bool), i32)> = candidates
         .iter()
         .map(|&(id, _)| {
             let clash = !legend_safe && copies_held_legend(state, seat, source, id);
-            (id, (clash || runaway(id), locks_own(id), runaway(id)), permanent_value(state, id, w))
+            (id, (clash || runaway(id) || loops(id), locks_own(id), runaway(id)), permanent_value(state, id, w))
         })
         .collect();
     // Stable: equal values keep the engine's offer order (highest power first).
@@ -162,6 +170,23 @@ mod tests {
             g.add_card_to_battlefield(0, catalog::parallel_lives());
         }
         assert_eq!(pick(&g, clone, 0), vec![], "nine: a tenth is the ceiling");
+    }
+
+    /// CR 104.4b — an entering clone skips a copy whose arrival starts a
+    /// mandatory loop: a Draconic Visitor copy beside Ganax makes each
+    /// Dragon's Treasure a Dragon (Estrid's Invocation as Enchanted Evening
+    /// beside Archon of Sun's Grace drew 8 seats 32171 game 2720).
+    #[test]
+    fn a_clone_skips_a_copy_that_starts_a_loop() {
+        let mut g = crate::game::multi_player_game(3);
+        g.seat_commanders(0, vec![catalog::grizzly_bears()]);
+        g.add_card_to_battlefield(0, catalog::ganax_astral_hunter());
+        let visitor = g.add_card_to_battlefield(1, catalog::draconic_visitor());
+        let clone = g.add_card_to_battlefield(0, catalog::clone_card());
+        assert_eq!(pick(&g, clone, 0), vec![], "only Ganax and the Visitor");
+        let angel = g.add_card_to_battlefield(2, catalog::serra_angel());
+        assert_eq!(pick(&g, clone, 0), vec![angel]);
+        assert_ne!(pick(&g, clone, 1), vec![visitor]);
     }
 
     /// CR 614.13 — Brudiclad's "each other token becomes a copy" skips a
