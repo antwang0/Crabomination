@@ -2,35 +2,56 @@
 //! (Peacekeeper's "Creatures can't attack") is the removal pick for a seat
 //! it locks out. Ranked by power, a 1/1 Peacekeeper sat below every body:
 //! six seats aimed their removal at Slurrk for 355 turns while no one could
-//! attack (6 seats 32001 game 98).
+//! attack (6 seats 32001 game 98). An attacker cap is one too: Silent Arbiter
+//! held a 1,000-token board to one attacker a combat (FUZZ 32075 4 seats 588).
 
 use crate::card::{CardId, CardInstance, Keyword, SelectionRequirement};
 use crate::effect::{Effect, Selector, StaticEffect, Value, ZoneDest};
 use crate::game::GameState;
 use crate::game::types::Target;
 
+/// An attack restriction a lock imposes ([`GameState::attack_lock_req`]).
+#[derive(Clone, Copy)]
+enum AttackLock<'a> {
+    Grant(&'a SelectionRequirement),
+    Cap(usize),
+}
+
 impl GameState {
-    /// CR 508.1c — the creatures `c`'s live "can't attack" grant restricts,
-    /// as its requirement (`GrantKeyword { EachPermanent, CantAttack }`).
-    fn attack_lock_req<'a>(&self, c: &'a CardInstance) -> Option<&'a SelectionRequirement> {
+    /// CR 508.1c — the attack restriction `c`'s live statics impose: a "can't
+    /// attack" grant (`GrantKeyword { EachPermanent, CantAttack }`) or an
+    /// attacker cap (Silent Arbiter, CR 506.4 / 508.1c).
+    fn attack_lock_req<'a>(&self, c: &'a CardInstance) -> Option<AttackLock<'a>> {
         self.live_statics(c).iter().find_map(|s| match self.active_static(&s.effect, c) {
             Some(StaticEffect::GrantKeyword { applies_to: Selector::EachPermanent(req), keyword: Keyword::CantAttack }) => {
-                Some(req)
+                Some(AttackLock::Grant(req))
             }
+            Some(StaticEffect::MaxAttackersPerCombat(n)) => Some(AttackLock::Cap(*n as usize)),
             _ => None,
         })
     }
 
-    /// Power of the creatures `seat` controls that `lock` (with requirement
-    /// `req`) keeps home.
-    fn locked_power(&self, lock: &CardInstance, req: &SelectionRequirement, seat: usize) -> i64 {
-        self.battlefield
+    /// Power of the creatures `seat` controls that `lock` keeps home: those
+    /// its grant matches, or all but the `n` strongest under a cap.
+    fn locked_power(&self, lock: &CardInstance, req: AttackLock<'_>, seat: usize) -> i64 {
+        let powers = self
+            .battlefield
             .iter()
             .filter(|o| o.controller == seat && self.computed_is_creature(o))
-            .filter(|o| self.evaluate_requirement_static(req, &Target::Permanent(o.id), lock.controller, Some(lock.id)))
+            .filter(|o| match req {
+                AttackLock::Grant(r) => self.evaluate_requirement_static(r, &Target::Permanent(o.id), lock.controller, Some(lock.id)),
+                AttackLock::Cap(_) => true,
+            })
             .filter_map(|o| self.computed_permanent_on(o))
-            .map(|cp| i64::from(cp.power.max(0)))
-            .fold(0i64, |a, p| a.saturating_add(p))
+            .map(|cp| i64::from(cp.power.max(0)));
+        match req {
+            AttackLock::Grant(_) => powers.fold(0i64, |a, p| a.saturating_add(p)),
+            AttackLock::Cap(n) => {
+                let mut all: Vec<i64> = powers.collect();
+                all.sort_unstable_by(|a, b| b.cmp(a));
+                all.iter().skip(n).fold(0i64, |a, p| a.saturating_add(*p))
+            }
+        }
     }
 
     /// The opposing attack lock `ok` accepts that keeps the most of
@@ -149,6 +170,21 @@ mod tests {
             );
             assert_eq!(g.attack_lock_pick(2, |_| true), None, "the smaller board keeps the lock");
         }
+    }
+
+    /// CR 508.1c — an attacker cap is a lock too: Silent Arbiter held a
+    /// 1,000-token board to one attacker a combat while its Jacked Rabbit's
+    /// attacks grew the board to the cap (FUZZ 32075 4 seats game 588).
+    #[test]
+    fn a_pod_seat_kills_the_silent_arbiter_that_caps_its_attack() {
+        let mut g = crate::game::multi_player_game(3);
+        for _ in 0..3 {
+            g.add_card_to_battlefield(0, catalog::grizzly_bears());
+        }
+        let arbiter = g.add_card_to_battlefield(1, catalog::silent_arbiter());
+        g.add_card_to_battlefield(2, catalog::serra_angel());
+        assert_eq!(g.attack_lock_pick(0, |_| true), Some(arbiter), "two Bears stay home");
+        assert_eq!(g.attack_lock_pick(2, |_| true), None, "one Angel attacks anyway");
     }
 
     /// A bite counts as removal when the seat's biggest creature kills the
