@@ -51,6 +51,7 @@ fn has_token_trigger(state: &GameState, seat: usize) -> bool {
     state
         .battlefield
         .iter()
+        .chain(state.phased_out.iter())
         .filter(|c| c.controller == seat)
         .chain(seat_permanent_spells(state, seat))
         .any(|c| !token_triggers(&c.definition).is_empty())
@@ -66,6 +67,19 @@ pub(super) fn self_feeding(state: &GameState, seat: usize) -> bool {
         return false;
     }
     let mut h = state.clone();
+    // CR 702.26 — a phased-out permanent of the seat's comes back: Visitor
+    // cast while Out of Time held Ganax primed the loop (32171 3 seats 1507).
+    if h.phased_out.iter().any(|c| c.controller == seat) {
+        let mut i = 0;
+        while i < h.phased_out.len() {
+            if h.phased_out[i].controller == seat {
+                let c = h.phased_out.remove(i);
+                h.phase_in_card(c);
+            } else {
+                i += 1;
+            }
+        }
+    }
     let mut events = Vec::new();
     let spells: Vec<_> = seat_permanent_spells(state, seat)
         .map(|c| (c.definition.arc(), c.definition.room.is_some().then_some(c.split_cast == Some(1))))
@@ -131,6 +145,7 @@ pub(super) fn watch(state: &GameState, seat: usize) -> bool {
         && state
             .battlefield
             .iter()
+            .chain(state.phased_out.iter())
             .filter(|c| c.controller == seat)
             .chain(p.hand.iter())
             .chain(p.graveyard.iter())
@@ -486,6 +501,27 @@ mod tests {
         let locked = GameState::accept_on(&g, cast.clone()).expect("castable");
         assert!(!starts_loop(&g, &locked, 0), "a locked Arcade adds no type");
         g.set_room_door_unlocked(room, false, &mut Vec::new());
+        let post = GameState::accept_on(&g, cast).expect("castable");
+        assert!(starts_loop(&g, &post, 0));
+    }
+
+    /// CR 104.4b / 702.26 — Draconic Visitor cast while Out of Time holds
+    /// Ganax phased out loops once Ganax phases in (each Treasure a Dragon):
+    /// 32171 3 seats game 1507 drew at 400 Dragons.
+    #[test]
+    fn a_draconic_visitor_beside_a_phased_out_ganax_is_a_loop() {
+        let mut g = crate::game::multi_player_game(3);
+        g.seat_commanders(0, vec![crate::catalog::grizzly_bears()]);
+        g.active_player_idx = 0;
+        g.step = TurnStep::PreCombatMain;
+        g.priority.player_with_priority = 0;
+        let ganax = g.add_card_to_battlefield(0, crate::catalog::ganax_astral_hunter());
+        let pos = g.battlefield.iter().position(|c| c.id == ganax).unwrap();
+        let c = g.battlefield.remove(pos);
+        g.phased_out.push(c);
+        let visitor = g.add_card_to_hand(0, crate::catalog::draconic_visitor());
+        g.players[0].mana_pool.add(Color::Red, 5);
+        let cast = GameAction::CastSpell { card_id: visitor, target: None, additional_targets: Vec::new(), mode: None, x_value: None };
         let post = GameState::accept_on(&g, cast).expect("castable");
         assert!(starts_loop(&g, &post, 0));
     }
