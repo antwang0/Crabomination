@@ -5136,6 +5136,9 @@ fn decide_pending_policy_inner(
                 }
                 None => candidates.clone(),
             };
+            if landfall_search_holds(state, seat) {
+                return crate::decision::DecisionAnswer::Search(None);
+            }
             decide_library_search(state, seat, &pickable, w)
         }
         // Unlike AutoDecider (which declines *every* "you may"
@@ -9775,6 +9778,26 @@ pub(crate) fn decide_choose_cards_for_test(
     max: u32,
 ) -> crate::decision::DecisionAnswer {
     decide_choose_cards(w, state, seat, value, candidates, min, max)
+}
+
+/// CR 701.19b — a search may find nothing: a land search onto the battlefield
+/// stops where its landfall fan-out passes the board gate or deepens a
+/// `OPTIONAL_LOOP_STACK` stack. The Earth King fetched basics one by one
+/// under 324 Scute Swarms, 4,096 triggers (8 seats 32121 game 2114).
+fn landfall_search_holds(state: &GameState, seat: usize) -> bool {
+    use crate::game::types::{PendingEffectState as P, ResumeContext as R};
+    let in_progress = match state.pending_decision.as_ref().map(|d| &d.resume) {
+        Some(R::Spell { in_progress, .. } | R::Trigger { in_progress, .. } | R::Ability { in_progress, .. }) => in_progress,
+        _ => return false,
+    };
+    if !matches!(in_progress, P::SearchPending { player, to: crate::effect::ZoneDest::Battlefield { .. }, .. } if *player == seat) {
+        return false;
+    }
+    let fan_out = state.landfall_token_estimate(seat);
+    fan_out > 0
+        && (state.battlefield.len() as i64 + 1 + state.pending_stack_tokens() + fan_out
+            > crate::recommend::BOARD_GATE as i64
+            || state.stack.len() >= OPTIONAL_LOOP_STACK)
 }
 
 /// The land-drop board gate (the land play in `main_phase_action_with`)
@@ -35664,6 +35687,41 @@ mod tests {
             g.add_card_to_battlefield(0, catalog::scute_swarm());
         }
         assert_eq!(pick(&g), crate::decision::DecisionAnswer::Cards(vec![]));
+    }
+
+    /// CR 701.19b — a land search onto the battlefield finds nothing past the
+    /// landfall board gate: The Earth King fetched basics one by one under
+    /// 324 Scute Swarms, 4,096 triggers (8 seats 32121 game 2114).
+    #[test]
+    fn a_land_search_stops_at_the_landfall_board_gate() {
+        let mut g = two_player_game();
+        g.active_player_idx = 0;
+        g.step = TurnStep::PreCombatMain;
+        g.priority.player_with_priority = 0;
+        g.players[0].wants_ui = true;
+        g.add_card_to_library(0, catalog::forest());
+        for _ in 0..7 {
+            g.add_card_to_battlefield(0, catalog::forest());
+        }
+        let growth = g.add_card_to_hand(0, catalog::rampant_growth());
+        g.players[0].mana_pool.add(crate::mana::Color::Green, 2);
+        g.perform_action(GameAction::CastSpell { card_id: growth, target: None, additional_targets: vec![], mode: None, x_value: None })
+            .expect("Rampant Growth");
+        for _ in 0..4 {
+            if g.pending_decision.is_some() {
+                break;
+            }
+            let _ = g.perform_action(GameAction::PassPriority);
+        }
+        let ask = |g: &GameState| {
+            let pd = g.pending_decision.as_ref().expect("the search");
+            decide_pending_policy(g, 0, &EvalWeights::default(), &pd.decision, false)
+        };
+        assert!(matches!(ask(&g), crate::decision::DecisionAnswer::Search(Some(_))), "a small board fetches");
+        for _ in 0..600 {
+            g.add_card_to_battlefield(0, catalog::scute_swarm());
+        }
+        assert_eq!(ask(&g), crate::decision::DecisionAnswer::Search(None));
     }
 
     /// Every bot land drop shares the board gate: the MCTS / fuzz arm list
