@@ -375,6 +375,40 @@ impl GameState {
                 }
                 made
             }
+            // CR 603.6a — a mass return's ETB mints, each read with the others
+            // already in (they enter at once): Raise the Past returned 29 Hare
+            // Apparents under Delney + Panharmonicon, 924 Rabbits (8 seats
+            // 32111 game 2793).
+            Effect::Move { what, to: crate::effect::ZoneDest::Battlefield { .. } } => {
+                let minting = |c: &CardInstance| {
+                    c.definition.triggered_abilities.iter().any(|t| {
+                        t.event.kind == crate::card::EventKind::EntersBattlefield
+                            && t.event.scope == crate::card::EventScope::SelfSource
+                            && t.effect.any_nested(&|e| matches!(e, Effect::CreateToken { .. } | Effect::CreateTokenCopyOf { .. }))
+                    })
+                };
+                let entering: Vec<CardInstance> = self
+                    .resolve_selector(what, ctx)
+                    .iter()
+                    .filter_map(|e| e.as_card_id())
+                    .filter(|&id| self.battlefield_find(id).is_none())
+                    .filter_map(|id| self.find_card_anywhere(id).cloned())
+                    .collect();
+                if !entering.iter().any(minting) {
+                    return 0;
+                }
+                let mut g = self.clone();
+                for c in &entering {
+                    let mut c = c.clone();
+                    c.controller = ctx.controller;
+                    g.battlefield.push(c);
+                }
+                let cap = crate::recommend::MAX_BATTLEFIELD as i64 + 1;
+                entering
+                    .iter()
+                    .filter(|c| minting(c))
+                    .fold(0i64, |n, c| n.saturating_add(g.entering_mint_estimate(c, ctx.controller, 0)).min(cap))
+            }
             // CR 701.36 — one creature token's copy under the doublers; a forced
             // pick (every creature token a runaway) is board-bound outright
             // (Song of the Worldsoul populating Ojer Taqs: 990, `--a dflt`
@@ -770,6 +804,7 @@ impl GameState {
                     crate::effect::Effect::CreateToken { .. }
                         | crate::effect::Effect::CreateTokenCopyOf { .. }
                         | crate::effect::Effect::Populate { .. }
+                        | crate::effect::Effect::Move { .. }
                         | crate::effect::Effect::ForEach { .. }
                         | crate::effect::Effect::Investigate { .. }
                         | crate::effect::Effect::Seq(_)
@@ -9627,6 +9662,19 @@ mod tests {
             g.mint_token_onto_battlefield(crate::catalog::exalted_sunborn(), 0, false, &mut ev);
         }
         assert_eq!(g.entering_mint_estimate(&card, 0, 0), crate::recommend::MAX_BATTLEFIELD as i64 + 1);
+    }
+
+    /// CR 603.6a — a mass return's ETB mints read each other: Raise the Past
+    /// returned 29 Hare Apparents under Delney + Panharmonicon, 924 Rabbits
+    /// (8 seats 32111 game 2793). Five Hares see four others each.
+    #[test]
+    fn cr_603_6a_a_mass_return_prices_its_etb_mints_together() {
+        let mut g = crate::game::multi_player_game(4);
+        for _ in 0..5 {
+            g.add_card_to_graveyard(0, crate::catalog::hare_apparent());
+        }
+        let raise = g.add_card_to_hand(0, crate::catalog::raise_the_past());
+        assert_eq!(g.spell_token_estimate(raise, 0), 20);
     }
 
     /// A free "sacrifice any number" run stops where the sacrifices' own
