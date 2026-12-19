@@ -998,6 +998,19 @@ impl GameState {
             | Effect::RevealUntilLandsToBattlefield { count, .. }
             | Effect::SearchUpToN { to: ZoneDest::Battlefield { .. }, count, .. } => n(count),
             Effect::SearchEachBasicLandType { .. } => 5,
+            // "Return all land cards from your graveyard to the battlefield"
+            // (Splendid Reclamation): 13 lands under 399 Scute Swarms and
+            // Ancient Greenwarden stacked 4,050 copies (7 seats, audit seed
+            // 3219772).
+            Effect::Move { what: what @ crate::effect::Selector::CardsInZone { .. }, to: ZoneDest::Battlefield { .. } } => self
+                .resolve_selector(what, ctx)
+                .iter()
+                .filter_map(|e| match e {
+                    EntityRef::Card(id) => self.find_card_anywhere(*id),
+                    _ => None,
+                })
+                .filter(|c| c.definition.is_land())
+                .count() as i64,
             Effect::Search { to: ZoneDest::Battlefield { .. }, .. } => 1,
             Effect::Seq(es) => es.iter().map(|e| self.effect_land_entry_estimate(e, ctx)).sum(),
             Effect::MayDo { body, .. } | Effect::OneSearch { body } => self.effect_land_entry_estimate(body, ctx),
@@ -9988,6 +10001,26 @@ mod tests {
     /// mint triggers would pass the board gate: Campsite Cuisine gave up 232
     /// Foods under Nuka-Cola, Doubling Season and Peregrin Took (7 seats 31974
     /// game 147).
+    /// "Return all land cards from your graveyard to the battlefield" counts
+    /// the lands it returns: Splendid Reclamation was priced at 0 entries,
+    /// and 13 lands under 399 Scute Swarms and Ancient Greenwarden stacked
+    /// 4,050 copies (7 seats, audit seed 3219772). Bug fix.
+    #[test]
+    fn a_mass_land_return_prices_its_landfall_fan_out() {
+        let mut g = crate::game::multi_player_game(2);
+        for _ in 0..7 {
+            g.add_card_to_battlefield(0, crate::catalog::forest());
+        }
+        for _ in 0..300 {
+            g.add_card_to_battlefield(0, crate::catalog::scute_swarm());
+        }
+        for _ in 0..5 {
+            g.add_card_to_graveyard(0, crate::catalog::forest());
+        }
+        let reclamation = g.add_card_to_hand(0, crate::catalog::splendid_reclamation());
+        assert!(g.spell_token_estimate(reclamation, 0) >= 5 * 300, "{}", g.spell_token_estimate(reclamation, 0));
+    }
+
     #[test]
     fn a_free_sacrifice_run_stops_at_the_board_gate() {
         use crate::card::{ArtifactSubtype, SelectionRequirement as R};
