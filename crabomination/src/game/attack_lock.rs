@@ -114,35 +114,12 @@ impl GameState {
             .map(Target::Permanent)
     }
 
-    /// [`Self::removal_floods_board`] for a pending removal trigger of
-    /// `seat`'s: `legal` without the flooding victims, while one is left.
-    pub(crate) fn trigger_flood_trim(&self, seat: usize, legal: &[Target]) -> Option<Vec<Target>> {
-        if self.players.len() <= 2 {
-            return None;
-        }
-        let pd = self.pending_decision.as_ref()?;
-        let crate::game::types::ResumeContext::TriggerTargetPick { pending, chooser, .. } = &pd.resume else {
-            return None;
-        };
-        if pending.controller != seat || chooser.is_some_and(|c| c != seat) {
-            return None;
-        }
-        let view = pending.effect.targeting_view(pending.mode);
-        if view.prefers_friendly_target() {
-            return None;
-        }
-        let kept: Vec<Target> = legal
-            .iter()
-            .filter(|t| !matches!(t, Target::Permanent(id) if self.removal_floods_board(seat, view, *id)))
-            .cloned()
-            .collect();
-        (!kept.is_empty() && kept.len() < legal.len()).then_some(kept)
-    }
-
     /// Pods, CR 603.10a — `eff` removing `victim` hands its controller leave
     /// mints past [`crate::recommend::BOARD_GATE`]: Ertai Resurrected's kill of
     /// a counter-laden Roadkill Rodney under The Ooze and Doubling Season made
-    /// 984 Mutagens (5 seats 32144 game 1675). Such a victim is the last pick.
+    /// 984 Mutagens (5 seats 32144 game 1675). Such a victim is the last pick
+    /// of the engine walkers; a prompting seat's trigger pick drops it through
+    /// `copy_pick::removal_safe_targets`.
     pub(crate) fn removal_floods_board(&self, seat: usize, eff: &Effect, victim: CardId) -> bool {
         if self.players.len() <= 2 {
             return false;
