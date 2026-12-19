@@ -833,8 +833,14 @@ identical at each commit.
 - 🔎 Sweeps (release, `--pod-random`, 2..8 seats): 32070 x 1,000, 32071 FUZZ=100 x 1,000, 32073 CONCEDE=20 x 1,000,
   32074 x 2,000, 32075 FUZZ=100 x 1,000, 32076 CONCEDE=20 x 1,000, 32077 x 1,000 at the closing tip — ~49,000 games,
   0 panics. 32072, 32078-32079 released.
-- Gates: full suite 31,098 / 0 / 14 strict at `451cdb2`; `--bench` 194,086 identical, determinism ok, throughput noise;
-  pools identical at every fix (TODO 5i).
+- 💡 Open: 32077 6 seats game 303 (`--pod-random --seed 32077 --seats 6 --first 303`): 772 Rabbits — Cadira, Caller of
+  the Small's combat-damage mints under Doubling Season while p2's Divine Presence / Righteous Aura blunt the swing; the
+  attack gate prices the attacker's own attack mints, not another permanent's "tokens deal combat damage" mint. Read,
+  legal: 32077 6 seats game 488 (CR 104.4b: Eloise's investigate under an opponent's March of the Machines — each Clue
+  is a 0/0 that dies and investigates again).
+- Gates: full suite 31,098 / 0 / 14 strict at `451cdb2`; `cargo clippy -p crabomination --lib --tests` 0 at `8a3b652`;
+  release-fast typecheck clean; `--bench` 194,086 identical, determinism ok, throughput noise; pools identical at every
+  fix (TODO 5i).
 
 ## LANDED 2026-12-19 (Commander run, `modern_decks` hundred-forty-eighth second half, `01WRuXc5jHDc`) — a spree mint, an optional loop
 
