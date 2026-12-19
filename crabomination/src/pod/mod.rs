@@ -39011,7 +39011,13 @@ fn token_blowup(g: &GameState, seat: usize, action: &crate::game::GameAction) ->
             // mints: cracking Clues under Nuka-Cola, Academy Manufactor,
             // Anointed Procession and Peregrin Took netted ~8 tokens a crack
             // to 1,000 permanents (8 seats 31999 game 759).
-            if ab.sac_cost && g.battlefield.len() as i64 + g.sacrifice_token_estimate(seat, *card_id) > crate::recommend::BOARD_GATE as i64 {
+            // A mintless sacrifice never holds: past the gate the bare sum
+            // refused every Clue or fetchland crack.
+            if ab.sac_cost
+                && let d = g.sacrifice_token_estimate(seat, *card_id)
+                && d > 0
+                && g.battlefield.len() as i64 + d > crate::recommend::BOARD_GATE as i64
+            {
                 return true;
             }
             // A "sacrifice N [filter]" cost the same way, priced on the first
@@ -47778,6 +47784,26 @@ mod tests {
         }
         assert!(token_blowup(&g, 0, &act(1)), "ten Forests under 299 Swarms");
         assert!(!token_blowup(&g, 0, &act(0)), "the +1 puts no land");
+    }
+
+    /// A sacrifice that mints nothing is never held, even on a board already
+    /// past the gate (the bare sum refused every fetchland crack there).
+    #[test]
+    fn a_mintless_sacrifice_cost_passes_a_full_board() {
+        let mut g = crate::game::multi_player_game(4);
+        for _ in 0..crate::recommend::BOARD_GATE {
+            g.add_card_to_battlefield(1, crate::catalog::forest());
+        }
+        let wilds = g.add_card_to_battlefield(0, crate::catalog::evolving_wilds());
+        let act = crate::game::GameAction::ActivateAbility {
+            card_id: wilds,
+            ability_index: 0,
+            target: None,
+            additional_targets: vec![],
+            x_value: None,
+            mode: None,
+        };
+        assert!(!token_blowup(&g, 0, &act));
     }
 
     /// CR 707.2 / 603.2d — a blinked doubler re-enters uncast, and each

@@ -10028,8 +10028,9 @@ impl GameState {
         // battlefield past the engine's bound (a suspended Rousing Refrain
         // over a board of Leitmotif Composers); it stays exiled, as an
         // uncastable one does (CR 702.62a).
-        if self.battlefield.len() as i64 + self.spell_token_estimate(id, owner)
-            > crate::recommend::BOARD_GATE as i64
+        if let est = self.spell_token_estimate(id, owner)
+            && est > 0
+            && self.battlefield.len() as i64 + est > crate::recommend::BOARD_GATE as i64
         {
             return events;
         }
