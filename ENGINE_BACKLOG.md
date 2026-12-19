@@ -763,7 +763,7 @@ Claimed: pod seeds 32080-32089. Both fixes in the pod loop only: `--bench` 194,0
   `NO_PROGRESS_DRAW_REPEATS`, an extra-turn cast is refused. 💡 Other optional loops the watch draws (a repeated
   activation with no progress) would need the looping seat named — none seen.
 - 🔎 Read, legal: Divine Intervention (32080 7 seats game 1408); Gremlin Tamer under an opponent's Enchanted Evening
-  (32082 7 seats game, CR 104.4b mandatory); the rest CR 104.4a simultaneous losses.
+  (32082 7 seats game 823, CR 104.4b mandatory); the rest CR 104.4a simultaneous losses.
 - 🔎 Sweeps (release): 32080 2..8 x 1,500 at `e6b7772`; 32081 4/6/8 x 1,500 FUZZ=100 + CONCEDE=20; 32082 2..8 x 1,500
   at `1dfaaf0` — 25,500 games, 0 panics; undecided 9 (6 legal draws at 32080 + 3 at 32082) bar the two fixed. Seeds
   32083-32089 released.
