@@ -3229,6 +3229,22 @@ slow game        32051 / 7 / 296 735 s decided; 32053 / 6 / 422 (--a dflt) >1 h 
 Second half, `f864c08` (spree token gate) and `1dfaaf0` (optional-loop break), pod loop only: `--bench` 194,086,
 determinism ok; pods 32080-32082 25,500 games, 0 panics; 32080 / 3 / 1392 board cap and 32080 / 3 / 231 draw -> decided.
 
+### 2026-12-19 (Commander run, `modern_decks` hundred-fifty-second `01WRuXc4bd`) — guardrail; trigger-queue bound, runaway gates, loop check
+
+`release`, 4-core box. Base = `9ed15ef` (pre-rebase `451cdb2`); fixes `6c1618b` (trigger-queue bound), `83957eb`
+(landfall gate), `4b7cf45` (blink copies), `b5d2cda` (loop check past the probe bound), then the myriad gate; all
+pods-only bar the queue bound, which needs 4,096 stacked items:
+
+```
+--bench          194,086 decisions / 606.5 per game, 0 stalls — identical base and tip; determinism ok;
+                 216.6k / 221.0k dec/s base vs 216.7k / 218.8k tip, alternating (noise)
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 751,390 / 463,388 / 1,065,888
+                 identical at every fix
+pods             --pod-random 32100-32106 (~104,000 games, 2..8 seats, incl. --a dflt and FUZZ=100 / CONCEDE=20):
+                 1 process abort (OOM, 32101 8 seats game 2742 — fixed), 0 panics
+suite            31,108 / 0 / 15 strict (556 s run; precon long pole excluded)
+```
+
 ### 2026-12-19 (Commander run, `modern_decks` hundred-forty-ninth `01WRuXc6qc`) — guardrail; runaway gates, reflip stop, the strip lane
 
 `release`, 4-core box. Base = `7cf8f19`; fixes `94992db` (attack gate), `7e3839e` (Game of Chaos), `17b09d6` /

@@ -753,9 +753,54 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 Claimed: pod seeds 32110-32119 and their findings; the hundred-fifty-first's open Rats lead (32096 8 seats game
 1270: the repeated `ChooseAmount { LifeOfRemaining }` ask isn't board-gated).
 
-## CLAIMED 2026-12-19 (Commander run, `modern_decks` hundred-fifty-second, `01WRuXc4X7` routine) — pod sweeps
+### The Commander NEXT's lines 3h and 5h as `01WRuXc4bd` (hundred-fifty-second) found them (moved verbatim, 2026-12-19)
 
-Claimed: pod seeds 32100-32109 and their findings.
+3h. **Hundred-forty-ninth (`01WRuXc6qc`): four runaway gates, a reflip stop, the strip lane** — pods-only, `--bench` and pools identical: token copiers (Ocelot Pride, Chief Magistrate of Mercadia) are doublers in trigger form (`game/runaway_copy.rs`: `copies_own_tokens`, `multiplies_tokens` — the Replication pick and every Helm / Endless Evil host gate); a prompting seat's populate skips a runaway token (`copy_pick::trim_runaway_populate`); the cast gate prices "whenever you cast" mints and a forced runaway populate (`you_cast_token_estimate`; Song of the Worldsoul over Ojer Taqs); the attack gate restores only the obliged attackers (closes the hundred-forty-seventh's fallback); Game of Chaos stops reflipping once the opponent is dead (`OptionalKind::FlipAgain`). A seat answers an opponent's Divine Intervention on its last counter (`draws_at_next_upkeep`). Perf `(-375)`: the strip lane — a 1,000-permanent `--a dflt` game 1,206 s -> 53 s, cube -2.4 % Ir; **the lane word is full**. 💡 Open: Hedge Shredder / Summon: Titan lands skip the land-drop gate (32064 7 seats 296); four unread closing board caps (ENGINE_BACKLOG hundred-forty-ninth). Earlier: ENGINE_BACKLOG sixty-ninth..hundred-forty-ninth.
+5h. **Gates (hundred-forty-ninth, `01WRuXc6qc`):** full suite 31,086 / 0 / 15 strict at the merged tip `05bbae7` (384 s run) and 31,095 / 0 / 15 at `54cac98` (395 s; precon long pole excluded, and green alone in `-p crabomination --lib`, 1,358 / 0 / 13); pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical at every fix; workspace clippy (`--exclude crabomination_client --all-targets`) 0 (86 min cold) and 0 again at `c9ed6c8` (79 min); release-fast typecheck clean; `--bench` 194,086 / 606.5 / 0 stalls identical, determinism ok, throughput noise; release pods 32060-32068 (~91,000 games, 2..8 seats, incl. `--a dflt` and FUZZ=100 / CONCEDE=20): 0 panics. **Next seed: claim past 32099** (32069 released; 32070-32079 the hundred-fiftieth's, 32080-32089 the hundred-forty-eighth second half's, 32090-32099 the hundred-fifty-first's).
+
+## LANDED 2026-12-19 (Commander run, `modern_decks` hundred-fifty-second, `01WRuXc4bd` routine) — a memory abort, three runaway gates, a loop past the probe bound
+
+Claimed: pod seeds 32100-32109 and their findings. (The claim commit named the session `01WRuXc4X7`; it is `01WRuXc4bd`.)
+
+- ✅ **Engine, simulator bound — the trigger queue stops at the stack's item bound** (`6c1618b`): the first process
+  abort in a while — `push_ordered_trigger_candidates` built millions of `PendingTriggerPush` (a thousand Preston copies
+  entering under a thousand Rumor Gatherers) and died on a 1.6 GB allocation (8 seats 32101 game 2742; release builds
+  abort on OOM, exit 134). The drain already stopped at `MAX_STACK_ITEMS`; the builder now stops where it would.
+  Only reachable past 4,096 stacked items. ⚠ Find an exit-134 block by bisecting `--first/--games` with `--threads 1`
+  under `ulimit -v 8000000`, then `gdb -batch -ex run -ex "bt 30" --args …` (release has symbols).
+- ✅ **Pods, CR 305.2 — the token gate prices an activation's landfall fan-out** (`83957eb`; 4 seats 32101 game 85:
+  Nissa, Who Shakes the World's -8 fetched Forests one by one under 299 Scute Swarms, 4,042 triggers). `token_blowup`
+  now adds `effect_land_entry_estimate x landfall_token_estimate`, as `spell_token_estimate` did for spells.
+  `pod::tests::cr_305_2_an_activation_that_puts_lands_prices_their_landfall`.
+- ✅ **Pods/bot, CR 707.2 — a blinked doubler under an entering-copy trigger is a runaway copy** (`4b7cf45`): Preston,
+  the Vanisher copies each nontoken creature that enters uncast, so a blink of Exalted Sunborn under Preston + Delney
+  made 1 + 2 + 8 = 11 Sunborns, then 901 Overseers (Semester's End, 6 seats 32101 game 815); Another Round X 2 blinked
+  it three times (game 2742). `GameState::blink_copy_runs_away` / `effect_blinks` (`game/runaway_copy.rs`) feed the pod
+  gate (targeted blink casts / activations), `copy_pick::blink_safe_targets` (blink trigger targets: Felidar Guardian,
+  Teleportation Circle) and `copy_pick::trim_runaway_blink_pile` (Another Round's pick).
+- ✅ **Bot, CR 104.4b — the static self-feeding loop check runs past `PROBE_BOARD_MAX`** (`b5d2cda`; 8 seats 32101
+  game 334: Archon of Sun's Grace cast under Enchanted Evening beside a 468-Swarm seat, a CR 104.4b draw — the probe
+  bound's "a loop past it meets the board cap" was wrong here). `action_starts_loop` keeps `starts_loop` (one clone,
+  `static_watch`) and drops only `sets_up_loop`. `loop_hazard::tests::archon_under_enchanted_evening_is_a_loop_on_a_big_board`.
+- ✅ **Bot, CR 702.116a — the attack gate prices a granted attack trigger** (6 seats 32104 game 2741: Legion
+  Loyalty's myriad on 963 Soldiers under Anointed Procession). `attack_token_estimate` chains `granted_triggers` and
+  `statics_granted_triggers_for` on a crowded board. `eval::tests::cr_702_116a_a_granted_myriad_is_priced`.
+- 💡 Open, read not fixed: 7 seats 32104 game 2811 (972 Spirits off Sekki, Seasons' Guide with no doubler on the
+  board, Fall of Cair Andros triggers on the stack — unread; perhaps closed by `b42f09e`'s excess-damage gate, not re-run). 8 seats 32101 game 2686 (Ocelot Pride's end step under Adrix and Nev copies: its Cat is
+  doubled, then every token that entered this turn is copied under the same doublers — the batch squares itself;
+  Spark Double + Sakashima copying Adrix fed it. Needs a cast gate pricing the seat's recurring end-step mints at the
+  new doubling count — `c3eae28` prices a permanent's own end-step mint, not the board's; not re-run); 5 seats 32104 game 1620 (City of Death's II-VI copy "target non-Saga token you control" and the
+  seat had spent its Treasures, so the only target was an Adrix token — forced; holding a non-doubler token for the
+  Saga is a strategy fix); 8 seats 32101 game 722 (Extravagant Replication on Hollowhenge Overlord, five Overlords —
+  "for each Wolf, create a Wolf" is a doubler in trigger form `copies_own_tokens` doesn't name).
+- 🔎 Read, legal: simultaneous losses (32100 2 seats 434, 32101 2 / 3 / 6 seats, 32104 2 / 5 / 6 seats, 32103
+  4 / 6 seats); Divine Intervention (32101 2 seats 3523, no answer in hand); Kate Stewart + Soultether Golem (32101
+  6 seats 185, the known mandatory loop); Troubling Tribbles under Anointed Procession + Ojer Taq (`--a dflt` 32103
+  7 seats 225, x7 a turn — legal growth); concessions + simultaneous losses at 32102 / 32105 (FUZZ / CONCEDE); simultaneous losses at 32104 7 / 8 seats and
+  `--a dflt` 32106 7 seats 22.
+- 🔎 Sweeps (release): 32100 (2..8 x 1,000), 32101 (x 5,000; 8 seats re-run after the abort fix), 32102 (FUZZ=100 /
+  CONCEDE=20 x 3,000), 32103 (`--a dflt` x 1,000), 32104 (x 3,000), 32105 (FUZZ / CONCEDE x 2,000), 32106 (`--a dflt`
+  x 600) — ~104,000 games. Seeds 32107-32109 released.
 
 ## LANDED 2026-12-19 (Commander run, `modern_decks` hundred-fifty-first, `01WRuXc61p` routine) — counter targets, six gates, a draw-clock pick, the suspend may
 
