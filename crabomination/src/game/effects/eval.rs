@@ -553,6 +553,24 @@ impl GameState {
                 }
                 total
             }
+            // Inkshield: a mint per damage prevented, priced at the power of
+            // everything attacking the caster — 932 Inklings off a Cat swing
+            // (8 seats 32094 game 1889).
+            Effect::WheneverCombatDamageToYouPreventedThisTurn { body } => {
+                let power: i64 = self
+                    .attacking
+                    .iter()
+                    .filter(|a| a.target == crate::game::types::AttackTarget::Player(ctx.controller))
+                    .filter_map(|a| self.battlefield_find(a.attacker))
+                    .map(|c| i64::from(self.effective_power(c).max(0)))
+                    .sum();
+                if power == 0 {
+                    return 0;
+                }
+                let mut tctx = ctx.clone();
+                tctx.event_amount = power.min(crate::recommend::MAX_BATTLEFIELD as i64) as u32;
+                self.effect_token_estimate(body, &tctx)
+            }
             // A trigger that targets a player as it goes on the stack prices its
             // largest pick: Ferrafor counting an Ozolith seat's counters made
             // 989 Saprolings under Ojer Taq (4 seats 32094 game 1364).
@@ -9601,6 +9619,23 @@ mod tests {
         g.battlefield_find_mut(bears).expect("bears").add_counters(crate::card::CounterType::PlusOnePlusOne, 40);
         let yew = g.add_card_to_hand(0, crate::catalog::ferrafor_young_yew());
         assert_eq!(g.spell_token_estimate(yew, 0), 40);
+    }
+
+    /// Inkshield prices a mint per point of power attacking its caster (8
+    /// seats 32094 game 1889: 932 Inklings).
+    #[test]
+    fn inkshield_is_priced_at_the_power_attacking_its_caster() {
+        use crate::game::types::{Attack, AttackTarget};
+        let mut g = crate::game::multi_player_game(3);
+        let shield = g.add_card_to_hand(0, crate::catalog::inkshield());
+        assert_eq!(g.spell_token_estimate(shield, 0), 0, "nothing attacking");
+        let bears = g.add_card_to_battlefield(1, crate::catalog::grizzly_bears());
+        let other = g.add_card_to_battlefield(2, crate::catalog::serra_angel());
+        g.attacking = vec![
+            Attack { attacker: bears, target: AttackTarget::Player(0) },
+            Attack { attacker: other, target: AttackTarget::Player(1) },
+        ];
+        assert_eq!(g.spell_token_estimate(shield, 0), 2, "only the Bears swing at the caster");
     }
 
     /// CR 701.14a — a fight deals each fighter the other's power, so a Sekki /
