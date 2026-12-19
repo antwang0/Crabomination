@@ -701,6 +701,11 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 
 5. **Gates (hundred-thirteenth, tip `b645003f0` + clippy fix):** full suite 30,903 / 0 / 15 strict at `120f86fb8` (445 s run; persist fix: its 33 related core_rules tests; precon long pole excluded — ⚠ forget the `-E` filter and `-p crabomination` alone hangs ~20 min on it); workspace clippy (`--exclude crabomination_client --all-targets`) 0 after fixing cr_recent146's `type_complexity` (98 min cold, 46 min warm); `--bench` 194,086 / 27.74 / 606.5 byte-identical at `b645003f0`, 204k dec/s, `determinism ok`; pools fixed / cube / sos / sealed 499,324 / 747,986 / 463,388 / 1,065,450 identical. **Next seed: claim past the hundred-fourteenth's 31602** (31589-31590 released). ⚠ A 1,200 s `pod_sweep.py` HUNG on an `--a dflt` 6-seat block can be a 433 s release game — replay it in release before calling it a hang. ⚠ **The audit build is `RUSTFLAGS="-C debug-assertions=yes" cargo build --profile overflow`** — the bare `overflow` profile has overflow checks only. ⚠ clippy holds the cargo lock for its whole run: a test build started beside it waits (and a 30-min background command dies waiting). Standing ⚠ list (gates, asks, funnels) unchanged — ENGINE_BACKLOG "The Commander NEXT's lines 3 and 5 as hundred-thirteenth found them".
 
+### The Commander NEXT's lines 3n and 5n as `01WRuXckQJ` (hundred-fifty-ninth) found them (moved verbatim, 2026-12-19)
+
+3n. **Hundred-fifty-fourth (`01WRuXc3wb`): seven runaway gates, a gift-damage pick** — pods-only bar the engine pick, `--bench` and pools identical: Battle for Bretagard's III ("any number of tokens with different names" — an engine pick, no ask) skips compounding copies and budgets against `BOARD_GATE` (`trim_any_number_token_copies`: token multipliers, trigger doublers and spell copiers past the ceiling); ⚠ **`cast_copy_estimate` priced every `CastSpellMatches`-filtered copier at 0** (the card isn't on the stack when the gate asks — The Sixth Doctor), fixed beside `cast_copies_compound` (a doubler / copier cast under copiers, CR 707.10); Hollowhenge Overlord's Wolf per Wolf is a token copier; Iridescent Hornbeetle's end-step Insects are priced at each Defiler of Vigor cast; a land search onto the battlefield finds nothing past the landfall gate (CR 701.19b; The Earth King under Scute Swarms — prompting seats only, a headless seat's search skips the bot); a clone declines a doubler at the ceiling (Sakashima under Endless Evil); a hostile damage pick skips Sekki / Phytohydra (the 152nd's unread 32104 game 2811). 💡 Open: the 152nd's Ocelot Pride end step under Adrix copies and City of Death's forced Adrix copy; 32120 7 seats game 632 now ends decided at turn 166 (a long Doctor / Chariot board, unread). Earlier: ENGINE_BACKLOG sixty-ninth..hundred-fifty-fourth.
+5n. **Gates (hundred-fifty-fourth, `01WRuXc3wb`):** full suite 31,125 / 0 / 15 strict (795 s run; precon long pole excluded) and 31,134 / 0 / 15 at the merged tip `dcc0734` (543 s); release-fast typecheck clean; `cargo clippy -p crabomination --lib --tests -p crabomination_tests --test recent_b` 2 warnings (one pre-existing `redundant_closure` from `a9116e1`), both fixed (118 min cold); pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical at the final tip; `--bench` 194,086 / 606.5 / 0 stalls identical, determinism ok, throughput noise (7 interleaved runs: 128.9k dec/s at `bb53ed9` vs 130.8k at the tip); release pods 32120 (2..8 x 1,000), 32121 (x 3,000), 32122 (FUZZ=100 / CONCEDE=20 x 2,000), 32123 / 32124 (x 3,000), 32125 (`--a dflt` x 600), 32126 (x 2,000) — 102,200 games: 0 panics, 0 action caps; 5 board caps fixed (32120 game 632, 32121 games 1258 / 2114, 32124 game 811, the 152nd's 32104 game 2811; 32120 game 851 is the filed Verdant Kraken growth), the rest draws (one CR 104.4b mandatory loop read, others simultaneous losses); the final binary's 32125 / 32126 (18,200 games): 6 draws, 0 caps. **Next seed: claim past 32129** (32127-32129 released).
+
 ### The Commander NEXT's lines 3j and 5j as `01WRuXc3irC` (hundred-fifty-sixth) found them (moved verbatim, 2026-12-19)
 
 3j. **Hundred-fifty-first (`01WRuXc61p`): counter targets, six gates, a draw-clock pick, the suspend "may"** — pods-only bar the catalog class and the suspend ask, `--bench` and pools identical: **28 counters took a permanent** (CR 701.6a: the engine reads a counter's slot filter as written — Swan Song took a battlefield enchantment, Negate any land); each ANDs `IsSpellOnStack`, gated by `structural_audit::every_counter_target_filter_reads_the_stack`. The token gate prices a fight's damage mints (Sekki / Hornet Nest, `damage_mint_estimate`), a copy of a doubler past `TOKEN_DOUBLER_CEILING`, a player-targeting mint at its largest pick (Ferrafor) and Inkshield at the power attacking its caster; `cast_candidates` passes targets for every targeted cast variant and keeps the stack under `STACK_GATE` (`storm_copy_estimate`: Prismari's granted storm stacked 526 spells); Brudiclad's copy pile skips a token that grows mints; pods decline a "may draw" on a 21-card hand (Consecrated Sphinx loops); removal takes an opponent's Divine Intervention first (beside the hundred-forty-ninth's last-counter answer). The last time counter now *offers* the suspend cast (CR 702.62a; headless seats still take it). 💡 Open: the repeated "pay how much life for Rats?" ask isn't board-gated (32096 8 seats 1270); 987 Ojer Taqs under Anointed Procession + Elas il-Kor (32096 7 seats 914, unread); the suspend last-counter trigger still isn't on the stack; `--a dflt` 5 seats 32093 game 263 took 1,828 s (the dflt chain budget). Earlier: ENGINE_BACKLOG sixty-ninth..hundred-fifty-first.
@@ -759,10 +764,52 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 Claimed: pod seeds 32180-32189 and their findings; the seated-deck residual rows Renegade Krasis (CR 702.100d "evolves"
 as its own trigger) and the 155th's open "pod seats never pay Smothering Tithe's {2}" (32139 7 seats 246).
 
-## CLAIMED 2026-12-19 (Commander run, `modern_decks` hundred-fifty-ninth, `01WRuXckQJ` routine) — pod sweeps
+## LANDED 2026-12-19 (Commander run, `modern_decks` hundred-fifty-ninth, `01WRuXckQJ` routine) — CR 613.6, three loop / runaway gates
 
 Claimed: pod seeds 32170-32179 and their findings; the hundred-fifty-sixth's open hostile-kill leaves-mint lead
 (The Ooze under Doubling Season, 32144 5 seats 1675).
+
+- ✅ **Engine, CR 613.6 — a stripped source's animation keeps its layer-6/7 parts** (`8fbbc4d`): the CR 613.1f strip
+  pass in `gather_continuous_effects_inner` dropped every layer-6/7 effect of a source that lost all abilities,
+  including the later parts of one effect that began in layer 4. Bello under Darksteel Mutation still made a
+  noncreature enchantment a creature but not a 4/4 indestructible: a 0/0, and a returning Enduring Courage died on
+  every return — a CR 104.4b draw (6 seats 32174 game 856). Parts sharing source, timestamp and affected set with a
+  layer-1..5 part now stay; standalone grants (Samut's haste, Theorix's pump) still stop.
+  `core_rules::cr_recent150::cr_613_6_*`. Pools and `--bench` identical.
+- ✅ **Pods, CR 603.10a — the engine auto-target walkers rank a flooding victim last** (`2e9e68c`,
+  `GameState::removal_floods_board`): both walkers (single-slot and the multi-slot one the bot's casts use) now put a
+  removal target whose leave mints pass the board gate last, and a primary seat whose best pick floods defers to the
+  other opponents. The concurrent `03fdd52` (hundred-sixtieth) covers the prompting-seat trigger pick
+  (`removal_safe_targets`) and the cast hold; this run's duplicate trigger trim was dropped for it (`82d5253`).
+- ✅ **Pods, CR 702.26 — the loop guard sees a seat's phased-out permanents** (`6782502`): Draconic Visitor was cast
+  while Out of Time held Ganax phased out; Ganax phased in and every Dragon's Treasure became a Dragon (32171 3 seats
+  1507, a draw at 400 Dragons). `has_token_trigger` / `watch` / `self_feeding` count them.
+- ✅ **Pods, CR 104.4b — an entering copier skips a copy that starts a loop** (`706dc39`, `decide_copy_source` via
+  `entry_starts_loop`): a Clone copying an opponent's Draconic Visitor beside Ganax. Read from 8 seats 32171 2720
+  (Estrid's Invocation as Enchanted Evening beside a stolen Archon of Sun's Grace — the exact trigger path unread).
+- ✅ **Pods, CR 707.10 — a cast is priced with its pending next-spell copy watchers** (`fc41900`): copied Galvanic
+  Iterations left 24 "when you next cast an instant or sorcery, copy it" watchers and Rise from the Tides made 911
+  Zombies (7 seats 32175 game 18). `cast_copy_estimate` now adds the seat's `YourNextSpell*` delayed copies.
+- 💡 **Open — rebound compounds a doubler copy** (8 seats 32174 game 13: Quantum Misalignment on Adrix and Nev, 1 -> 3
+  doublings at the cast, the upkeep rebound copied a token Adrix to 11, then The Sea Devils hit the cap). A cast-time
+  gate (`746d0fc`) contradicted the sacred `pod::tests::cr_614_13_a_tripler_copy_spell_past_the_ceiling_is_passed`
+  and was reverted (`181bb1d`). The gate belongs at the rebound: the engine runs rebound as a mandatory re-run of the
+  effect (`game/mod.rs` "Rebound" delayed trigger, fresh auto-target) rather than CR 702.88a's optional free cast, so
+  a pod seat can't decline it; making it a real optional cast is the fix (check the duel pools: rebound cards may sit
+  in `sos` / `cube`).
+- 🔎 Read, legal: 32170 7 seats 1569 (Serra's Emissary protection vs Ouroboroid + Iridescent Hornbeetle growth); 32171
+  4 seats 247 (Altar of the Brood / Zellix / Serra Avatar shuffle-back loop); 32175 7 seats 847 (Hollowhenge Overlord);
+  the rest Descent into Avernus table burns and simultaneous combat deaths.
+- 💡 Open: 32176 8 seats 1193 (974 Insects — Iridescent Hornbeetle's end-step mint per counter put, fed by Hydra's
+  Growth / The Earth Crystal / Managorger Hydra counter doubling; all mandatory once Hydra's Growth is on, so the gate
+  would be its cast or attach). Descent into Avernus remains the commonest undecided game (table burns, CR 104.4a).
+- Gates: release pods 32170 (2,000 × 2..8 seats), 32171 / 32174 (3,000), 32172 FUZZ=100 / CONCEDE=20 (2,000), 32175
+  (3,000, fixes binary), 32176 (3,000, tip), 32177 CONCEDE=20 (2,000), 32178 FUZZ=100 / CONCEDE=20 (3,000) — 133,000
+  games, 0 panics, ~0.05 % undecided (legal draws bar the caps above); audit build 32173 (`pod_sweep.py`, 4/6/8 seats,
+  3,454 games) 0 aborts / assertions. Pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888
+  identical at the base, the fixes binary and the merged tip `fc41900`; `--bench` 194,086 / 606.5 / 0 stalls
+  byte-identical, determinism ok, interleaved base 337.0 / tip 336.5 games/s (noise). Full suite 31,151 / 0 / 15 strict
+  at `fc41900` (862 s; precon long pole excluded); release-fast typecheck clean. Seed 32179 released.
 
 ## CLAIMED 2026-12-19 (Commander run, `modern_decks` hundred-fifty-eighth, `01WRuXc6Ut` routine) — pod sweeps
 
