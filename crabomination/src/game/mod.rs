@@ -8055,7 +8055,9 @@ impl GameState {
         if w == 0 {
             return self.token_copier_copy_runs_away(seat, c);
         }
-        self.token_doubling_equivalents(seat).saturating_add(self.scaled_token_count(seat, 1, false).saturating_mul(w))
+        let pending = self.pending_doubler_copy_doublings(seat);
+        let made = self.scaled_token_count(seat, 1, false).saturating_mul(1u32.checked_shl(pending).unwrap_or(u32::MAX));
+        self.token_doubling_equivalents(seat).saturating_add(pending).saturating_add(made.saturating_mul(w))
             >= crate::recommend::TOKEN_DOUBLER_CEILING
     }
 

@@ -74,6 +74,33 @@ impl GameState {
         self.token_doubling_equivalents(seat).saturating_add(after) >= crate::recommend::TOKEN_DOUBLER_CEILING
     }
 
+    /// Doublings `seat`'s token copies of a multiplier already on the stack
+    /// add as they resolve: Cackling Counterpart and Quasiduplicate on an
+    /// Exalted Sunborn each priced 2 + 4 alone and resolved to 70 (4 seats 32132 game 763).
+    pub(crate) fn pending_doubler_copy_doublings(&self, seat: usize) -> u32 {
+        let cap = crate::recommend::TOKEN_DOUBLER_CEILING;
+        let base = self.token_doubling_equivalents(seat);
+        let mut e = base;
+        for item in self.stack.iter() {
+            let (ctrl, target, effect) = match item {
+                crate::game::StackItem::Spell { card, caster, target, .. } => (*caster, target, &card.definition.effect),
+                crate::game::StackItem::Trigger { controller, target, effect, .. } => (*controller, target, &**effect),
+            };
+            let Some(crate::game::Target::Permanent(t)) = target else { continue };
+            if ctrl != seat || !effect.any_nested(&|e| matches!(e, Effect::CreateTokenCopyOf { .. })) {
+                continue;
+            }
+            let w = self.battlefield_find(*t).map_or(0, Self::token_multiplier_weight);
+            if w > 0 {
+                e = e.saturating_add(1u32.checked_shl(e.min(cap)).unwrap_or(u32::MAX).saturating_mul(w));
+            }
+            if e >= cap {
+                break;
+            }
+        }
+        e - base
+    }
+
     /// Populate (CR 701.36) copying token `id` for `p` runs away: a doubler
     /// past the ceiling (Elda's Exalted Sunborn under Growing Ranks: 766, seed
     /// 99300254), a populating token with a ceiling's worth out (Nesting

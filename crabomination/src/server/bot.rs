@@ -42027,6 +42027,34 @@ mod target_eval_tests {
         assert!(!g.token_copy_is_runaway_doubler(0, bear));
     }
 
+    /// CR 614.13 class — a token copy of a doubler already on the stack
+    /// resolves first: Cackling Counterpart and Quasiduplicate on an Exalted
+    /// Sunborn each read 2 + 4 alone and made 70 (4 seats 32132 game 763).
+    #[test]
+    fn a_doubler_copy_on_the_stack_counts_toward_the_runaway() {
+        let mut g = two_player_game();
+        let o = g.add_card_to_battlefield(0, catalog::exalted_sunborn());
+        g.add_card_to_battlefield(0, catalog::exalted_sunborn());
+        assert!(!g.token_copy_is_runaway_doubler(0, o), "two: 2 + 4");
+        let q = g.add_card_to_battlefield(0, catalog::quasiduplicate());
+        let card = g.battlefield_find(q).cloned().unwrap();
+        g.battlefield.retain(|c| c.id != q);
+        g.stack.push(crate::game::StackItem::Spell {
+            card: Box::new(card),
+            caster: 0,
+            target: Some(Target::Permanent(o)),
+            additional_targets: vec![],
+            mode: None,
+            x_value: 0,
+            converged_value: 0,
+            mana_spent: 0,
+            uncounterable: false,
+        });
+        assert_eq!(g.pending_doubler_copy_doublings(0), 4);
+        assert!(g.token_copy_is_runaway_doubler(0, o), "6 + 64 after the pending copy");
+        assert_eq!(g.pending_doubler_copy_doublings(1), 0, "another seat's copy is not mine");
+    }
+
     /// CR 614.13 class — "a Wolf for each Wolf you control" doubles its own
     /// count each upkeep: Extravagant Replication on Hollowhenge Overlord made
     /// five of them, Wolves x32 an upkeep (8 seats 32101 game 722).
