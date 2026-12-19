@@ -5443,7 +5443,14 @@ fn decide_pending_policy_inner(
                     let spare = (state.effective_life(seat) - 10).max(0) as u32;
                     spare.min(*max).min(3)
                 }
-                AmountKind::LifeOfRemaining => max.saturating_sub(10).min(3),
+                AmountKind::LifeOfRemaining => {
+                    // `life - max` is what this seat already bid; the rounds
+                    // repeat while anyone pays, so a seat at 1,182 life minted
+                    // 887 Rats three at a time (pod 32096). Ten a resolution.
+                    let life = state.players[seat].life.clamp(0, i32::from(u16::MAX)) as u32;
+                    let bid = life.saturating_sub(*max);
+                    max.saturating_sub(10).min(3).min(10u32.saturating_sub(bid))
+                }
                 AmountKind::Mana => {
                     // A `MayPayX` mana prompt: the engine's `max` is the pool
                     // plus every untapped source, and a greedy `max` would tap
@@ -35738,6 +35745,19 @@ mod tests {
         // bids (`max`), which the life total doesn't show yet.
         assert_eq!(amount(ask(AmountKind::LifeOfRemaining, 12)), 2, "down to ten of what's left");
         assert_eq!(amount(ask(AmountKind::LifeOfRemaining, 8)), 0, "never below the buffer");
+        // Pod 32096 8 seats game 1270: a seat at 1,182 life bid three a round
+        // for 887 Rats. Ten bid in all, then it passes and the rounds end.
+        let mut rich = two_player_game();
+        rich.players[0].life = 1_182;
+        let bid = |state: &GameState, max| {
+            match decide_pending_policy(state, 0, &w, &ask(AmountKind::LifeOfRemaining, max), false) {
+                DecisionAnswer::Amount(n) => n,
+                other => panic!("expected Amount, got {other:?}"),
+            }
+        };
+        assert_eq!(bid(&rich, 1_182), 3, "the first round pays");
+        assert_eq!(bid(&rich, 1_173), 1, "nine bid: one more to ten");
+        assert_eq!(bid(&rich, 1_172), 0, "ten bid: pass, the rounds end");
         // Empty pool, so a MayPayX spends nothing rather than tapping out.
         assert_eq!(amount(ask(AmountKind::Mana, 5)), 0, "MayPayX spends what floats");
         // A Commander seat floats nothing, so it pays what its sources reach.
