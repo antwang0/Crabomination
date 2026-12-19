@@ -806,7 +806,7 @@ board grown after the cast (32140 4 seats 1605).
   + both seats' Wedding Rings, Cleric Class's +1 per gain); 32161 7 seats 4664 (the hundred-fifty-sixth's Karmic
   Guide under Elesh Norn, with Panharmonicon); 32164 7 seats 410 (Polyraptor + Marauding Raptor); 32164 7 seats 713
   (March of the Machines makes each Clue a 0/0 that retriggers Eloise, Nephalia Sleuth); 32165 7 seats 512 (Ganax +
-  Draconic Visitor); 32166 4 seats 436 (Kate Stewart + Soultether Golem); 32166 6 seats 887 (Syr Konrad under The
+  Draconic Visitor); 32166 4 seats 436 (Kate Stewart + Soultether Golem); 32168 4 seats 1680 (Polyraptor + Aether Flash); 32166 6 seats 887 (Syr Konrad under The
   Mindskinner milling Kozilek, Butcher of Truth, whose shuffle refills the library).
 - 💡 Open: **stacked same-name permanent spells under-price each other** — Thrumming Stone's ripple put ~25 Hare
   Apparents on the stack at once under Panharmonicon + Delney, and each was priced against the Hares on the board,
@@ -815,10 +815,10 @@ board grown after the cast (32140 4 seats 1605).
   32165 7 seats 22 (The Ooze's Mutagens under Doubling Season and the Ozolith) is the hundred-fifty-ninth's claimed
   leaves-mint lead, unread here.
 - Gates: release pods 32160 (2..8 × 1,000), 32161 (× 5,000), 32162 (`CRAB_POD_CONCEDE=20` × 2,000), 32164 / 32165 /
-  32166 (× 3,000), 32167 (× 2,000) — 147,000 games, 0 panics; audit build (`-C debug-assertions=yes --profile overflow`) 32163 every
+  32166 (× 3,000), 32167 / 32168 (× 2,000), 32169 (`CRAB_POD_CONCEDE=20` × 2,000) — 175,000 games, 0 panics; audit build (`-C debug-assertions=yes --profile overflow`) 32163 every
   deck at 3/5/7 seats (4,311 games): 0 assertion failures, 1 board cap (the Splendid Reclamation fix). Pools fixed /
-  cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical after every fix. Full suite 31,146 / 0 / 15
-  strict (438 s); `--bench` 194,086 byte-identical, callgrind Ir fixed -0.003 % / cube +0.009 % (wall-clock noise).
+  cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical after every fix. Full suite 31,153 / 0 / 15
+  strict at `553aff4` (395 s); workspace clippy 0 (74 min cold); release-fast typecheck clean; `--bench` 194,086 byte-identical, callgrind Ir fixed -0.003 % / cube +0.009 % (wall-clock noise).
 
 ## LANDED 2026-12-19 (Commander run, `modern_decks` hundred-fifty-seventh, `01WRuXc31o` routine) — suspend on the stack, five token gates
 
