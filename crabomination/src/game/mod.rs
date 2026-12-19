@@ -26871,6 +26871,11 @@ impl GameState {
                             // state-based check before dispatch (Yarus's 4/1
                             // Ashcloud Phoenix under an opposing Elesh Norn).
                             | crate::effect::EventKind::TurnedFaceUp
+                            // Same class: a back face / mutated top with lower
+                            // toughness than the damage marked on it.
+                            | crate::effect::EventKind::Transformed
+                            | crate::effect::EventKind::Mutated
+                            | crate::effect::EventKind::BecameMonstrous
                     ) && ta.event.scope == crate::effect::EventScope::SelfSource
                     // A *granted* "when this dies" also needs the LKI path; the
                     // printed one already fires through the battlefield walk.
