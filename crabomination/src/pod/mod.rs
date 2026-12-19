@@ -48225,6 +48225,21 @@ mod tests {
         assert_eq!(g.effect_token_estimate(&body, &ctx), 8, "three Sunborns double it thrice");
     }
 
+    /// CR 603.3b — a counter-doubling attack trigger may resolve before a
+    /// power-counted attack mint: Jacked Rabbit under Byrke, Long Ear of the
+    /// Law and Doubling Season made 980 Rabbits in one swing (6 seats 32191
+    /// game 2728).
+    #[test]
+    fn cr_603_3b_an_attack_mint_reads_the_counters_doubled_first() {
+        let mut g = crate::game::multi_player_game(3);
+        let rabbit = g.add_card_to_battlefield(0, crate::catalog::jacked_rabbit());
+        g.battlefield_find_mut(rabbit).unwrap().add_counters(crate::card::CounterType::PlusOnePlusOne, 4);
+        g.add_card_to_battlefield(0, crate::catalog::doubling_season());
+        assert_eq!(g.attack_token_estimate(rabbit).0, 10, "power 5, doubled");
+        g.add_card_to_battlefield(0, crate::catalog::byrke_long_ear_of_the_law());
+        assert_eq!(g.attack_token_estimate(rabbit).0, 26, "4 + 8 counters: power 13, doubled");
+    }
+
     /// CR 603.2 — a self-mill ETB fires "whenever you mill creature cards"
     /// mints, its own included: Sidisi, Brood Tyrant cast under ten Parallel
     /// Lives minted 942 Zombies (8 seats 32113 game 1217).

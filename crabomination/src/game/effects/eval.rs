@@ -1248,6 +1248,17 @@ impl GameState {
                 growth = growth.max(self.attack_mint_growth(&t.effect, &ctx));
             }
         }
+        // CR 603.3b — a "double the +1/+1 counters on it" attack trigger
+        // (Byrke, Long Ear of the Law) may resolve before a power-counted
+        // mint: Jacked Rabbit under Doubling Season and Branching Evolution
+        // made 980 Rabbits in one swing (6 seats 32191 game 2728).
+        if n > 0 {
+            let boost = self.attack_counter_boost(c);
+            if boost > 0 {
+                let p = i64::from(self.effective_power(c).max(1));
+                n = n.saturating_mul(p.saturating_add(boost)) / p;
+            }
+        }
         // Isshin doubles every attack-caused trigger (CR 603.2d) besides the
         // ally/type doublers.
         let fires = if n > 0 {
@@ -1291,6 +1302,45 @@ impl GameState {
             }
         }
         (n + other, growth, fires)
+    }
+
+    /// The +1/+1 counters `c`'s controller's "whenever a creature you control
+    /// attacks, double the counters on it" triggers add to `c` as it attacks,
+    /// each fire doubling the last under the counter doublers.
+    fn attack_counter_boost(&self, c: &CardInstance) -> i64 {
+        use crate::card::CounterType::PlusOnePlusOne;
+        let start = c.counter_count(PlusOnePlusOne);
+        if start == 0 {
+            return 0;
+        }
+        let mut fires = 0u32;
+        for src in self.battlefield.iter().filter(|s| s.controller == c.controller) {
+            for t in &src.definition.triggered_abilities {
+                let scoped = match t.event.scope {
+                    crate::card::EventScope::YourControl => true,
+                    crate::card::EventScope::AnotherOfYours => src.id != c.id,
+                    crate::card::EventScope::SelfSource => src.id == c.id,
+                    _ => false,
+                };
+                if t.event.kind != crate::card::EventKind::Attacks
+                    || !scoped
+                    || !matches!(&t.effect, crate::effect::Effect::DoubleCountersOnEach {
+                        what: crate::effect::Selector::TriggerSource | crate::effect::Selector::This,
+                        kind: PlusOnePlusOne,
+                    })
+                {
+                    continue;
+                }
+                fires += 1
+                    + crate::game::actions::ally_trigger_extra_fires(self, src.controller, src.id) as u32
+                    + self.attack_trigger_extra_fires(src.controller) as u32;
+            }
+        }
+        let mut n = start;
+        for _ in 0..fires.min(8) {
+            n = n.saturating_add(self.scaled_counter_count_on(c.id, PlusOnePlusOne, n));
+        }
+        i64::from(n - start)
     }
 
     /// Tokens a later fire of attack trigger `e` mints per token an earlier
