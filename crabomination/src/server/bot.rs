@@ -16777,7 +16777,7 @@ fn pick_equip(state: &GameState, seat: usize) -> Option<GameAction> {
         // CR 614.13 — an Equipment whose own trigger copies its host (Helm of
         // the Host) never goes on a token doubler: the mandatory copy each
         // combat compounds, 981 Mondraks (`--a dflt` 31975 6 seats game 129).
-        if state.battlefield_find(target).is_some_and(|t| GameState::token_multiplier_weight(t) > 0)
+        if state.battlefield_find(target).is_some_and(GameState::multiplies_tokens)
             && GameState::copies_its_host(&eq.definition)
         {
             continue;
@@ -30781,6 +30781,9 @@ mod tests {
         };
         assert!(helm_on(catalog::grizzly_bears), "a plain body takes it");
         assert!(!helm_on(catalog::mondrak_glory_dominus), "a doubler doesn't");
+        // Nor a doubler in trigger form: Chief Magistrate of Mercadia copies
+        // every creature token each upkeep (263 of them, 4 seats 32064 game 689).
+        assert!(!helm_on(catalog::chief_magistrate_of_mercadia), "a token copier doesn't");
     }
 
     #[test]

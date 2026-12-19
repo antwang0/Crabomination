@@ -131,7 +131,7 @@ impl GameState {
         // doubler: its copy each combat compounds (981 Mondraks, `--a dflt`
         // 31975 6 seats game 129, through Ardenn).
         let doubler_host = matches!(host, Target::Permanent(h)
-            if self.battlefield_find(h).is_some_and(|c| Self::token_multiplier_weight(c) > 0));
+            if self.battlefield_find(h).is_some_and(Self::multiplies_tokens));
         let auto: Vec<CardId> = candidates
             .iter()
             .map(|(id, _)| *id)

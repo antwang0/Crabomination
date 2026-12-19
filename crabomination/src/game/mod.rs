@@ -8053,7 +8053,7 @@ impl GameState {
         let Some(c) = self.battlefield.find_by_id(id) else { return false };
         let w = Self::token_multiplier_weight(c);
         if w == 0 {
-            return self.entered_copier_copy_runs_away(seat, c);
+            return self.token_copier_copy_runs_away(seat, c);
         }
         self.token_doubling_equivalents(seat).saturating_add(self.scaled_token_count(seat, 1, false).saturating_mul(w))
             >= crate::recommend::TOKEN_DOUBLER_CEILING

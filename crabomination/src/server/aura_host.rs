@@ -67,7 +67,7 @@ pub(super) fn copying_aura_host(state: &GameState, seat: usize, aura: &CardInsta
         .iter()
         .filter(|c| {
             state.computed_is_creature(c)
-                && GameState::token_multiplier_weight(c) == 0
+                && !GameState::multiplies_tokens(c)
                 && filter
                     .as_ref()
                     .is_none_or(|f| state.evaluate_requirement_static(f, &Target::Permanent(c.id), seat, Some(aura.id)))

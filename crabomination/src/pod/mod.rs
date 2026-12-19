@@ -38997,7 +38997,7 @@ fn token_blowup(g: &GameState, seat: usize, action: &crate::game::GameAction) ->
     use crate::effect::{Effect, Selector};
     use crate::game::GameAction;
     if let GameAction::Equip { equipment, target } = action {
-        return g.battlefield_find(*target).is_some_and(|c| GameState::token_multiplier_weight(c) > 0)
+        return g.battlefield_find(*target).is_some_and(GameState::multiplies_tokens)
             && g.battlefield_find(*equipment).is_some_and(|eq| GameState::copies_its_host(&eq.definition));
     }
     let (card_id, target, effect, x_value, entering) = match action {
