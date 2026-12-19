@@ -39000,6 +39000,7 @@ fn token_blowup(g: &GameState, seat: usize, action: &crate::game::GameAction) ->
         return g.battlefield_find(*target).is_some_and(GameState::multiplies_tokens)
             && g.battlefield_find(*equipment).is_some_and(|eq| GameState::copies_its_host(&eq.definition));
     }
+    let chosen_modes;
     let (card_id, target, effect, x_value, entering) = match action {
         GameAction::ActivateAbility { card_id, ability_index, target, x_value, .. } => {
             let Some(ab) = g.battlefield_find(*card_id).and_then(|c| c.definition.activated_abilities.get(*ability_index))
@@ -39073,6 +39074,25 @@ fn token_blowup(g: &GameState, seat: usize, action: &crate::game::GameAction) ->
         // So is a graveyard / exile / alternative-cost cast: Quasiduplicate's
         // jump-start copied a Bard, King of Dale with three Bards out — 11
         // doublings, 979 Sidar Kondos (`--a dflt` 31982 5 seats game 78).
+        // A spree / "choose N" cast is priced on the modes it chose: Kozilek's
+        // Command's Spawn mode at X = 1,121 under Parallel Lives (32080 3
+        // seats game 1392).
+        GameAction::CastSpellSpree { card_id, spree_modes, target, x_value, .. } => {
+            let Some(c) = g.players.get(seat).and_then(|p| p.hand.iter().find(|c| c.id == *card_id)) else {
+                return false;
+            };
+            let pick = |n: usize, mode: &dyn Fn(usize) -> Effect| {
+                Effect::Seq(spree_modes.iter().map(|&i| usize::from(i)).filter(|&i| i < n).map(mode).collect())
+            };
+            chosen_modes = match &c.definition.effect {
+                Effect::Spree { modes } | Effect::Tiered { modes } => pick(modes.len(), &|i| modes[i].effect.clone()),
+                Effect::ChooseModesCast { modes, .. } | Effect::ChooseModesByPoints { modes, .. } => {
+                    pick(modes.len(), &|i| modes[i].clone())
+                }
+                e => e.clone(),
+            };
+            (*card_id, target, &chosen_modes, *x_value, c.definition.is_permanent().then_some(&c.definition))
+        }
         GameAction::CastFlashback { card_id, target, x_value, .. }
         | GameAction::CastMayhem { card_id, target, x_value, .. }
         | GameAction::CastForetold { card_id, target, x_value, .. }
@@ -47653,6 +47673,26 @@ mod tests {
         let mut split = run_pod_hero_games(&field, 0, 4, 7, 3_000, pilot, pilot);
         split.merge(&run_pod_hero_games(&field, 4, 2, 7, 3_000, pilot, pilot));
         assert_eq!((split.hero_wins, split.groups), (t.hero_wins, t.groups));
+    }
+
+    /// CR 614.13 / 702.172 — a "choose two" cast is priced on its chosen
+    /// modes: Kozilek's Command's Spawn mode at X = 1,121 under Parallel Lives
+    /// carried a 3-seat board to 1,020 (32080 game 1392); its scry mode at the
+    /// same X mints nothing.
+    #[test]
+    fn cr_614_13_a_spree_cast_is_priced_on_its_chosen_modes() {
+        let mut g = crate::game::multi_player_game(3);
+        g.add_card_to_battlefield(0, crate::catalog::parallel_lives());
+        let cmd = g.add_card_to_hand(0, crate::catalog::kozileks_command());
+        let act = |modes: Vec<u8>| crate::game::GameAction::CastSpellSpree {
+            card_id: cmd,
+            spree_modes: modes,
+            target: Some(crate::game::Target::Player(0)),
+            additional_targets: vec![crate::game::Target::Player(0)],
+            x_value: Some(1121),
+        };
+        assert!(token_blowup(&g, 0, &act(vec![0, 1])), "1,121 Spawns, doubled");
+        assert!(!token_blowup(&g, 0, &act(vec![1, 3])), "scry and graveyard exile mint nothing");
     }
 
     /// CR 614.13 — Romana II copying a token Mondrak, Glory Dominus under
