@@ -4715,6 +4715,7 @@ impl HeuristicBot {
                         }
                         drop_partial_all_blocks(state, seat, &mut blocks);
                         drop_lone_cant_block_alone(state, &mut blocks);
+                        drop_board_bound_blocks(state, &mut blocks);
                     }
                     Some(BotStep::plain(GameAction::DeclareBlockers(blocks)))
                 } else if state.blockers_declared() && state.stack.is_empty() {
@@ -5093,8 +5094,10 @@ fn decide_pending_policy_inner(
         return decide_pending_policy_inner(state, seat, w, &d, eval_modes);
     }
     // CR 707.2 — a blink of a doubler under Preston, the Vanisher copies it.
+    // CR 603.10a — a removed permanent's leave mints (The Ooze) land too.
     if let crate::decision::Decision::ChooseTarget { legal, .. } = decision
         && let Some(safe) = super::copy_pick::blink_safe_targets(state, legal)
+            .or_else(|| super::copy_pick::removal_safe_targets(state, legal))
     {
         let mut d = decision.clone();
         if let crate::decision::Decision::ChooseTarget { legal, .. } = &mut d {
@@ -17447,6 +17450,20 @@ fn board_bound_attacks(state: &GameState, attacks: Vec<Attack>) -> Vec<Attack> {
     // so it is priced last and reads their tokens (Cadira's Rabbit per token
     // after Rabble Rousing's Citizens: 6 seats 32140 game 625).
     let est: Vec<(i64, i64, usize)> = attacks.iter().map(|a| view.attack_token_estimate(a.attacker)).collect();
+    // CR 603.2c — every hit fires each "deals combat damage to a player"
+    // trigger that hears it, once more per Felix Five-Boots; their triggers
+    // fill a stack budget and their tokens the board (read on a crowded board).
+    let heard = |c: &crate::game::CardInstance| {
+        c.definition.triggered_abilities.iter().any(|t| t.event.kind == crate::card::EventKind::DealsCombatDamageToPlayer)
+    };
+    let hits: Vec<(i64, i64)> = match seat.filter(|_| crowded && state.battlefield.iter().any(heard)) {
+        Some(p) => {
+            let felix = state.combat_damage_to_player_extra_fires(p);
+            attacks.iter().map(|a| state.combat_hit_load(a.attacker, felix)).collect()
+        }
+        None => Vec::new(),
+    };
+    let mut stacked = state.stack.len() as i64;
     let mut order: Vec<usize> = (0..attacks.len()).collect();
     if per > 0 {
         order.sort_by_key(|&i| est[i].0 > 0 || est[i].1 > 0);
@@ -17481,14 +17498,19 @@ fn board_bound_attacks(state: &GameState, attacks: Vec<Attack>) -> Vec<Attack> {
         {
             continue;
         }
+        let (trig, toks) = hits.get(i).copied().unwrap_or((0, 0));
+        if trig > 0 && stacked + trig > (crate::recommend::MAX_STACK_ITEMS / 2) as i64 {
+            continue;
+        }
         let (n, growth, fires) = est[i];
-        if n == 0 && per + flat == 0 {
+        if n == 0 && per + flat == 0 && toks == 0 {
+            stacked += trig;
             kept_at.push(i);
             continue;
         }
         // Each fire resolves on its own; a board-scaling one also reads
         // what the fires before it made (they entered this turn too).
-        let mut after = board.saturating_add(per).saturating_add(flat);
+        let mut after = board.saturating_add(per).saturating_add(flat).saturating_add(toks);
         for _ in 0..if n == 0 && growth == 0 { 0 } else { fires } {
             after = after.saturating_add(n.saturating_add(growth.saturating_mul(after - start)));
         }
@@ -17497,6 +17519,7 @@ fn board_bound_attacks(state: &GameState, attacks: Vec<Attack>) -> Vec<Attack> {
         }
         board = after;
         flat = 0;
+        stacked += trig;
         kept_at.push(i);
     }
     kept_at.sort_unstable();
@@ -21276,6 +21299,30 @@ fn drop_idle_chumps(state: &GameState, seat: usize, blocks: &mut Vec<(CardId, Ca
         dies && !kills && !returns
     };
     let trimmed: Vec<(CardId, CardId)> = blocks.iter().copied().filter(|p| !chump(p)).collect();
+    if trimmed.len() != blocks.len() && state.would_accept(GameAction::DeclareBlockers(trimmed.clone())) {
+        *blocks = trimmed;
+    }
+}
+
+/// CR 603.10a — a blocker whose combat death would mint past the board gate
+/// stays home: an 18,008-toughness Cankerbloom blocked a deathtouch Noxious
+/// Gearhulk into its controller's The Ooze (8 seats 32150 game 457).
+fn drop_board_bound_blocks(state: &GameState, blocks: &mut Vec<(CardId, CardId)>) {
+    let pt = |id: CardId| {
+        state.computed_permanent(id).map(|cp| (cp.power, cp.toughness, cp.keywords().has_kw(&crate::card::Keyword::Deathtouch)))
+    };
+    let room = crate::recommend::BOARD_GATE as i64 - state.battlefield.len() as i64;
+    let mut minted = 0i64;
+    let mut trimmed = Vec::with_capacity(blocks.len());
+    for &(b, a) in blocks.iter() {
+        let dies = matches!((pt(b), pt(a)), (Some((_, bt, _)), Some((ap, _, adt))) if ap >= bt || (adt && ap >= 1));
+        let d = if dies { state.battlefield_find(b).map_or(0, |c| state.sacrifice_token_estimate(c.controller, b)) } else { 0 };
+        if d > 0 && minted.saturating_add(d) > room {
+            continue;
+        }
+        minted = minted.saturating_add(d);
+        trimmed.push((b, a));
+    }
     if trimmed.len() != blocks.len() && state.would_accept(GameAction::DeclareBlockers(trimmed.clone())) {
         *blocks = trimmed;
     }
@@ -29973,6 +30020,39 @@ mod tests {
         enforce_block_requirements(&g, 1, &mut blocks);
         assert_eq!(blocks, vec![(small, lure)]);
         assert!(g.would_accept(GameAction::DeclareBlockers(blocks)));
+    }
+
+    /// CR 603.10a — a blocker whose death into a deathtouch attacker would
+    /// mint past the board gate stays home; one that survives still blocks
+    /// (8 seats 32150 game 457: Cankerbloom into The Ooze).
+    #[test]
+    fn a_blocker_whose_death_mints_past_the_gate_stays_home() {
+        let mut g = two_player_game();
+        let mut def = catalog::grizzly_bears();
+        def.keywords.push(crate::card::Keyword::Deathtouch);
+        let dt = g.add_card_to_battlefield(0, def);
+        g.clear_sickness(dt);
+        let plain = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+        g.clear_sickness(plain);
+        let fed = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+        g.battlefield_find_mut(fed).unwrap().add_counters(crate::card::CounterType::PlusOnePlusOne, 300);
+        g.add_card_to_battlefield(1, catalog::the_ooze());
+        while g.battlefield.len() < crate::recommend::BOARD_GATE - 200 {
+            g.add_card_to_battlefield(0, catalog::forest());
+        }
+        g.active_player_idx = 0;
+        g.priority.player_with_priority = 0;
+        g.step = TurnStep::DeclareAttackers;
+        let attacks = [dt, plain].map(|attacker| Attack { attacker, target: AttackTarget::Player(1) });
+        g.perform_action(GameAction::DeclareAttackers(attacks.to_vec())).unwrap();
+        g.step = TurnStep::DeclareBlockers;
+        g.priority.player_with_priority = 1;
+        let mut blocks = vec![(fed, dt)];
+        drop_board_bound_blocks(&g, &mut blocks);
+        assert!(blocks.is_empty(), "300 Mutagens past the gate");
+        let mut blocks = vec![(fed, plain)];
+        drop_board_bound_blocks(&g, &mut blocks);
+        assert_eq!(blocks.len(), 1, "a 302/302 survives a 2/2");
     }
 
     /// CR 509.1b — bug fix (8-seat pod, seed 808044): a plan blocking a
@@ -40638,6 +40718,33 @@ mod stack_response_tests {
     /// The board-bound trim counts another permanent's "whenever a Warrior
     /// attacks" token and Isshin's doubling: Najeela under Isshin ran an
     /// 8-seat pod past the bound in one combat (sweep seed 990448).
+    /// CR 603.2c — the attack gate budgets the stack its hits fill: each hit
+    /// fires every Edric once more per Felix Five-Boots, and 15 Felix copies
+    /// under Impostor Syndrome stacked 8,528 triggers in one combat (8 seats
+    /// 32165 game 49, board cap). Bug fix.
+    #[test]
+    fn board_bound_attacks_budgets_the_combat_damage_trigger_stack() {
+        let mut g = crate::game::multi_player_game(2);
+        g.active_player_idx = 0;
+        g.step = TurnStep::DeclareAttackers;
+        for _ in 0..15 {
+            g.add_card_to_battlefield(0, catalog::felix_five_boots());
+        }
+        for _ in 0..13 {
+            g.add_card_to_battlefield(0, catalog::edric_spymaster_of_trest());
+        }
+        let attacks: Vec<Attack> = (0..60)
+            .map(|_| {
+                let id = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+                g.clear_sickness(id);
+                Attack { attacker: id, target: AttackTarget::Player(1) }
+            })
+            .collect();
+        let kept = board_bound_attacks(&g, attacks);
+        // 13 Edrics x 16 fires per hit.
+        assert!(!kept.is_empty() && kept.len() * 13 * 16 <= crate::recommend::MAX_STACK_ITEMS / 2, "{} kept", kept.len());
+    }
+
     #[test]
     fn board_bound_attacks_counts_najeela_under_isshin() {
         let mut g = crate::game::multi_player_game(2);

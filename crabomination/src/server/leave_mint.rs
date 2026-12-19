@@ -43,6 +43,23 @@ pub(super) fn counter_move_outgrows_board(state: &GameState, seat: usize, source
         .max()
         .unwrap_or(n);
     let made = minters.saturating_mul(i64::from(state.scaled_token_count(seat, placed, false)));
+    // An end-step "token per +1/+1 counter you put this turn" reads the move
+    // too: The Ozolith's hoard under Innkeeper's Talent left 976 Insects for
+    // Iridescent Hornbeetle (6 seats 32151 game 228).
+    let end = EventKind::StepBegins(crate::game::types::TurnStep::End);
+    let per_put = |e: &Effect| matches!(e, Effect::CreateToken { count: Value::PlusOneCountersPutOnYourCreaturesThisTurn(_), .. });
+    let end_step: i64 = state
+        .battlefield
+        .iter()
+        .filter(|c| c.controller == seat)
+        .flat_map(|c| c.definition.triggered_abilities.iter().map(move |t| (c.id, t)))
+        .filter(|(_, t)| t.event.kind == end && t.event.scope == EventScope::YourControl && t.effect.any_nested(&per_put))
+        .map(|(id, t)| {
+            let ctx = crate::game::effects::EffectContext::for_trigger(id, seat, None, 0);
+            state.effect_token_estimate(&t.effect, &ctx).saturating_add(i64::from(state.scaled_token_count(seat, placed, true)))
+        })
+        .fold(0i64, i64::saturating_add);
+    let made = made.saturating_add(end_step);
     n > 0 && state.battlefield.len() as i64 + made > crate::recommend::BOARD_GATE as i64
 }
 
@@ -75,5 +92,26 @@ mod tests {
         }
         assert!(super::counter_move_outgrows_board(&g, 0, oz, &body));
         assert!(!decide_optional_trigger(&g, 0, oz, &OptionalKind::MayBody, ask, &EvalWeights::default(), false));
+    }
+
+    /// CR 122.5 — moved counters are put, so Iridescent Hornbeetle's end step
+    /// mints an Insect for each (6 seats 32151 game 228: 976).
+    #[test]
+    fn an_ozolith_hoard_under_a_hornbeetle_stays_put_on_a_crowded_board() {
+        let mut g = multi_player_game(4);
+        let oz = g.add_card_to_battlefield(0, catalog::the_ozolith());
+        g.battlefield_find_mut(oz).unwrap().add_counters(crate::card::CounterType::PlusOnePlusOne, 300);
+        g.add_card_to_battlefield(0, catalog::grizzly_bears());
+        let ask = "Move all counters onto target creature?";
+        let body = crate::server::bot::optional_trigger_def(&g, oz)
+            .and_then(|d| crate::server::bot::optional_trigger_body(d, ask))
+            .cloned()
+            .unwrap();
+        while g.battlefield.len() < crate::recommend::BOARD_GATE - 200 {
+            g.add_card_to_battlefield(1, catalog::forest());
+        }
+        assert!(!super::counter_move_outgrows_board(&g, 0, oz, &body), "no minter");
+        g.add_card_to_battlefield(0, catalog::iridescent_hornbeetle());
+        assert!(super::counter_move_outgrows_board(&g, 0, oz, &body));
     }
 }

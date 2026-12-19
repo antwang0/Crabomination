@@ -39163,6 +39163,10 @@ fn token_blowup(g: &GameState, seat: usize, action: &crate::game::GameAction) ->
     {
         return true;
     }
+    // CR 603.10a — removing a permanent fires its controller's leave mints.
+    if target.iter().chain(more).any(|t| g.removal_mint_runs_away(effect, t)) {
+        return true;
+    }
     let mut ctx = crate::game::effects::EffectContext::for_ability(card_id, seat, target.clone());
     ctx.source = Some(card_id);
     ctx.x_value = x_value.unwrap_or(0);
