@@ -24583,7 +24583,25 @@ impl GameState {
                         {
                             continue;
                         }
-                        let Some(legal) = self.esix_copy_candidates(p) else { continue };
+                        let Some(mut legal) = self.esix_copy_candidates(p) else { continue };
+                        // CR 614.13 — a copy of a doubler past the ceiling
+                        // compounds every later mint: Esix's greatest-mana-value
+                        // default took Ojer Taq, Deepest Foundation each turn,
+                        // 16 triplers and 962 Ivorytusk Fortresses (5 seats
+                        // 32167 game 1299). Those go last, and a headless seat
+                        // with nothing else declines the "may".
+                        let doublings = self.token_doubling_equivalents(p);
+                        let copies = self.scaled_token_count(p, base, true);
+                        let runaway = |id: CardId| {
+                            self.battlefield_find(id).is_some_and(|c| {
+                                let w = GameState::token_multiplier_weight(c);
+                                w > 0 && doublings.saturating_add(copies.saturating_mul(w)) >= crate::recommend::TOKEN_DOUBLER_CEILING
+                            }) || self.token_copy_is_runaway_doubler(p, id)
+                        };
+                        legal.sort_by_key(|&id| runaway(id));
+                        if !self.seat_prompts(p) && legal.first().is_none_or(|&id| runaway(id)) {
+                            continue;
+                        }
                         let Some(pick) = self.ask_seat_target_maybe_logged(
                             &mut cursor,
                             p,

@@ -8056,7 +8056,10 @@ impl GameState {
             return self.token_copier_copy_runs_away(seat, c);
         }
         let pending = self.pending_doubler_copy_doublings(seat);
-        let made = self.scaled_token_count(seat, 1, false).saturating_mul(1u32.checked_shl(pending).unwrap_or(u32::MAX));
+        // A copy of a creature is a creature token: Ojer Taq triples it (Rite
+        // of Replication on Ojer Taq read 1 copy, not 3 — 5 seats 32167 game 1299).
+        let creature = self.computed_is_creature(c);
+        let made = self.scaled_token_count(seat, 1, creature).saturating_mul(1u32.checked_shl(pending).unwrap_or(u32::MAX));
         self.token_doubling_equivalents(seat).saturating_add(pending).saturating_add(made.saturating_mul(w))
             >= crate::recommend::TOKEN_DOUBLER_CEILING
     }

@@ -326,6 +326,22 @@ fn esix_copies_once_under_each_doubler() {
     assert_eq!(named(&g, 0, "Grizzly Bears").len(), 1 + 9);
 }
 
+/// CR 614.13 — Esix's default pick skips a doubler whose copy compounds past
+/// the ceiling: it took Ojer Taq, Deepest Foundation (the greatest mana value)
+/// over the Bears (5 seats 32167 game 1299's board, 16 triplers). Bug fix.
+#[test]
+fn esix_default_skips_a_runaway_doubler() {
+    let mut g = pod(2);
+    g.add_card_to_battlefield(0, catalog::esix_fractal_bloom());
+    for _ in 0..2 {
+        g.add_card_to_battlefield(0, catalog::ojer_taq_deepest_foundation());
+    }
+    g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    run(&mut g, 0, &soldiers(1));
+    assert_eq!(named(&g, 0, "Ojer Taq, Deepest Foundation").len(), 2);
+    assert!(named(&g, 0, "Grizzly Bears").len() > 1, "the Bears is copied instead");
+}
+
 /// X counters on an equipped Fractal; attacking doubles them.
 #[test]
 fn fractal_harness_suits_up_a_fractal_and_doubles_it() {
