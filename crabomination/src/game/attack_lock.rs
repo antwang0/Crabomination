@@ -2,7 +2,8 @@
 //! (Peacekeeper's "Creatures can't attack") is the removal pick for a seat
 //! it locks out. Ranked by power, a 1/1 Peacekeeper sat below every body:
 //! six seats aimed their removal at Slurrk for 355 turns while no one could
-//! attack (6 seats 32001 game 98).
+//! attack (6 seats 32001 game 98). An opponent's draw clock (Divine
+//! Intervention) outranks both.
 
 use crate::card::{CardId, CardInstance, Keyword, SelectionRequirement};
 use crate::effect::{Effect, Selector, StaticEffect, Value, ZoneDest};
@@ -40,6 +41,15 @@ impl GameState {
     pub(crate) fn attack_lock_pick(&self, seat: usize, ok: impl Fn(&CardInstance) -> bool) -> Option<CardId> {
         if self.players.len() <= 2 {
             return None;
+        }
+        // CR 104.4a — "the game is a draw" ends it with no winner: removal
+        // takes the clock first. No seat answered Divine Intervention, 3+ pod
+        // draws a sweep (32062 8 seats 119, 32064 7 seats 722).
+        let draws = |c: &CardInstance| {
+            c.definition.triggered_abilities.iter().any(|t| t.effect.any_nested(&|e| matches!(e, Effect::GameIsADraw)))
+        };
+        if let Some(c) = self.battlefield.iter().find(|c| !self.same_team(c.controller, seat) && draws(c) && ok(c)) {
+            return Some(c.id);
         }
         let mut best: Option<(i64, CardId)> = None;
         for c in self.battlefield.iter() {
@@ -149,6 +159,19 @@ mod tests {
             );
             assert_eq!(g.attack_lock_pick(2, |_| true), None, "the smaller board keeps the lock");
         }
+    }
+
+    /// CR 104.4a — an opponent's Divine Intervention is the removal pick over
+    /// any body: its last counter makes the game a draw.
+    #[test]
+    fn a_pod_seat_removes_a_draw_clock_first() {
+        let mut g = crate::game::multi_player_game(3);
+        g.add_card_to_battlefield(1, catalog::serra_angel());
+        g.add_card_to_battlefield(2, catalog::serra_angel());
+        let clock = g.add_card_to_battlefield(2, catalog::divine_intervention());
+        let fx = catalog::vindicate().effect;
+        assert_eq!(g.auto_target_for_effect(&fx, 0), Some(Target::Permanent(clock)));
+        assert_eq!(g.attack_lock_pick(2, |_| true), None, "its own clock");
     }
 
     /// A bite counts as removal when the seat's biggest creature kills the
