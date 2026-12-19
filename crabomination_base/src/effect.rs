@@ -10253,8 +10253,13 @@ pub enum Effect {
     /// the resolving controller (Ghastly Conscription).
     ManifestFromGraveyard { who: PlayerRef, filter: SelectionRequirement },
     /// Ashcloud Phoenix: each graveyard card enters face down as a 2/2 under you,
-    /// like a manifest (a morph can be turned up).
-    PutFaceDownOntoBattlefield { what: Selector },
+    /// like a manifest (a morph can be turned up). `owners`: under its owner's
+    /// control, permanent cards only, recorded as `LastMoved` (Yarus).
+    PutFaceDownOntoBattlefield {
+        what: Selector,
+        #[serde(default)]
+        owners: bool,
+    },
     /// Magar of the Magic Strings: each `what` graveyard card enters face down
     /// under the controller as a 3/3 ([`facedown_noted_spell_definition`]) that
     /// runs `on_hit` on combat damage to a player and is exiled if it would

@@ -94,7 +94,7 @@ pub fn ashcloud_phoenix() -> CardDefinition {
         triggered_abilities: vec![
             TriggeredAbility {
                 event: EventSpec::new(EventKind::CreatureDied, EventScope::SelfSource),
-                effect: Effect::PutFaceDownOntoBattlefield { what: Selector::This },
+                effect: Effect::PutFaceDownOntoBattlefield { what: Selector::This, owners: false },
             },
             turned_up(Effect::DealDamage { to: Selector::Player(PlayerRef::EachPlayer), amount: Value::Const(2) }),
         ],
