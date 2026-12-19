@@ -439,7 +439,14 @@ impl GameState {
                     }) else {
                         continue;
                     };
+                    // A copy of a token instant / sorcery mints as it does:
+                    // Thousand-Year Storm copied Rise from the Tides into 981
+                    // Zombies (7 seats 32064 game 1977).
                     if !card.definition.is_permanent() {
+                        let mut sctx = EffectContext::for_spell(ctx.controller, None, 0, 0);
+                        sctx.source = Some(id);
+                        let each = self.effect_token_estimate(&card.definition.effect, &sctx);
+                        total = total.saturating_add(each.saturating_mul(i64::from(n))).min(cap);
                         continue;
                     }
                     let creature = card.definition.is_creature();
@@ -629,21 +636,21 @@ impl GameState {
     fn pending_stack_tokens_uncached(&self) -> i64 {
         self.stack
             .iter()
-            .map(|si| {
-                let (source, controller, effect) = match si {
-                    StackItem::Trigger { source, controller, effect, .. } => (*source, *controller, &**effect),
-                    StackItem::Spell { card, caster, x_value, .. } => {
-                        let etb = self.entering_mint_estimate(card, *caster, *x_value);
-                        let mut tctx = EffectContext::for_spell(*caster, None, 0, 0);
-                        tctx.source = Some(card.id);
-                        return etb.saturating_add(self.effect_token_estimate(&card.definition.effect, &tctx));
-                    }
-                };
-                let mut tctx = EffectContext::for_spell(controller, None, 0, 0);
-                tctx.source = Some(source);
-                self.effect_token_estimate(effect, &tctx)
+            .map(|si| match si {
+                StackItem::Trigger { source, controller, effect, trigger_source, .. } => {
+                    let mut tctx = EffectContext::for_spell(*controller, None, 0, 0);
+                    tctx.source = Some(*source);
+                    tctx.trigger_source = *trigger_source;
+                    self.effect_token_estimate(effect, &tctx)
+                }
+                StackItem::Spell { card, caster, x_value, .. } => {
+                    let mut tctx = EffectContext::for_spell(*caster, None, 0, 0);
+                    tctx.source = Some(card.id);
+                    self.entering_mint_estimate(card, *caster, *x_value)
+                        .saturating_add(self.effect_token_estimate(&card.definition.effect, &tctx))
+                }
             })
-            .sum()
+            .fold(0i64, i64::saturating_add)
     }
 
     /// A permanent card's own "when this enters" mint, once per fire (CR
@@ -708,12 +715,16 @@ impl GameState {
                 ) =>
             {
                 ctx.source = Some(id);
-                self.effect_token_estimate(&card.definition.effect, &ctx)
+                let each = self.effect_token_estimate(&card.definition.effect, &ctx);
+                if each == 0 { 0 } else { each.saturating_mul(1 + self.cast_copy_estimate(caster, card)) }
             }
             _ => 0,
         };
         let own = own.saturating_add(self.find_card_anywhere(id).map_or(0, |c| self.entering_mint_estimate(c, caster, x)));
-        if self.battlefield.len() < crate::recommend::MAX_BATTLEFIELD / 4 {
+        // A deep stack lands first even over a small board: ten Thousand-Year
+        // Storm copies of Rise from the Tides waited over 30 permanents while
+        // the next free cast was priced alone (7 seats 32064 game 1977).
+        if self.battlefield.len() < crate::recommend::MAX_BATTLEFIELD / 4 && self.stack.len() < 4 {
             return own;
         }
         // Token triggers already waiting on the stack land first: five Surge
@@ -814,7 +825,32 @@ impl GameState {
                 n += self.effect_token_estimate(&t.effect, &tctx);
             }
         }
+        // Its own "when this dies" mint: Goldvein Hydra's Treasure per counter
+        // (246 counters under Doubling Season + Primal Vigor: 986 Treasures,
+        // 6 seats 32074 game 1686).
+        if dies && let Some(v) = self.battlefield_find(victim) {
+            let mut vctx = EffectContext::for_trigger(victim, v.controller, None, 0);
+            vctx.source = Some(victim);
+            for t in v.definition.triggered_abilities.iter().filter(|t| {
+                t.event.kind == EventKind::CreatureDied && t.event.scope == EventScope::SelfSource
+            }) {
+                n += self.effect_token_estimate(&t.effect, &vctx);
+            }
+        }
         n
+    }
+
+    /// Of `candidates` (one seat's permanents, all but one about to die), the
+    /// one to keep when the others' death mints would carry the board past
+    /// [`crate::recommend::BOARD_GATE`]: the biggest minter. `None` while they fit.
+    pub(crate) fn board_bound_keep(&self, seat: usize, candidates: &[CardId]) -> Option<CardId> {
+        let mints: Vec<(i64, CardId)> = candidates.iter().map(|&id| (self.sacrifice_token_estimate(seat, id), id)).collect();
+        let total = mints.iter().fold(0i64, |a, (m, _)| a.saturating_add(*m));
+        let room = crate::recommend::BOARD_GATE as i64 - self.battlefield.len() as i64 - self.pending_stack_tokens();
+        if total <= room {
+            return None;
+        }
+        mints.iter().max_by_key(|(m, id)| (*m, std::cmp::Reverse(*id))).map(|(_, id)| *id)
     }
 
     /// Tokens `attacker`'s own "whenever this attacks" triggers would mint
@@ -942,6 +978,39 @@ impl GameState {
                 let mut ctx = EffectContext::for_trigger(src.id, seat, None, 0);
                 ctx.source = Some(src.id);
                 n = n.saturating_add(self.effect_token_estimate(&t.effect, &ctx));
+            }
+        }
+        n
+    }
+
+    /// Copies `seat`'s "whenever you cast" triggers would make of `card` cast
+    /// now (CR 707.10): Thousand-Year Storm's count reads this cast as cast.
+    /// Its copies of Rise from the Tides were priced at none, to 981 Zombies
+    /// (7 seats 32064 game 1977).
+    pub(crate) fn cast_copy_estimate(&self, seat: usize, card: &CardInstance) -> i64 {
+        use crate::effect::{Effect, Selector, Value};
+        let mut n = 0i64;
+        for src in self.battlefield.iter().filter(|s| s.controller == seat) {
+            for t in src.definition.triggered_abilities.iter().filter(|t| {
+                t.event.kind == crate::card::EventKind::SpellCast && t.event.scope == crate::card::EventScope::YourControl
+            }) {
+                let mut ctx = EffectContext::for_trigger(src.id, seat, None, 0);
+                ctx.trigger_source = Some(crate::game::effects::EntityRef::Card(card.id));
+                if t.event.filter.as_ref().is_some_and(|f| !self.evaluate_predicate(f, &ctx)) {
+                    continue;
+                }
+                let copies = std::cell::Cell::new(0i64);
+                t.effect.any_nested(&|e| {
+                    if let Effect::CopySpell { what: Selector::TriggerSource, count }
+                    | Effect::CopySpellMayChooseTargets { what: Selector::TriggerSource, count }
+                    | Effect::CopySpellWithRiders { what: Selector::TriggerSource, count, .. } = e
+                    {
+                        let this_cast = matches!(count, Value::Diff(a, _) if matches!(**a, Value::InstantsOrSorceriesCastThisTurn(_)));
+                        copies.set(i64::from(self.evaluate_value(count, &ctx).max(0)) + i64::from(this_cast));
+                    }
+                    false
+                });
+                n = n.saturating_add(copies.get());
             }
         }
         n

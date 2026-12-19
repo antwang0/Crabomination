@@ -53,9 +53,16 @@ impl GameState {
             } else {
                 mine.iter().max_by_key(|c| c.definition.cost.cmc()).map(|c| c.id)
             };
-            let candidates: Vec<(CardId, String)> =
-                mine.iter().map(|c| (c.id, c.definition.name.to_string())).collect();
             let ids: Vec<CardId> = mine.iter().map(|c| c.id).collect();
+            // Past the board gate the keep is the biggest death minter (the
+            // simulator's bound, not a rules choice: no human board nears it).
+            let forced = if bounce { None } else { self.board_bound_keep(p, &ids) };
+            let auto = forced.or(auto);
+            let candidates: Vec<(CardId, String)> = mine
+                .iter()
+                .filter(|c| forced.is_none_or(|f| f == c.id))
+                .map(|c| (c.id, c.definition.name.to_string()))
+                .collect();
             let Some(picked) = self.ask_seat_cards_logged(
                 &mut cursor,
                 chooser,
@@ -403,12 +410,16 @@ impl GameState {
             }
             .map(|(_, id, _)| *id);
             let Some(auto) = auto else { continue };
+            // Past the board gate the keep is the biggest death minter.
+            let ids: Vec<CardId> = mine.iter().map(|(_, id, _)| *id).collect();
+            let forced = self.board_bound_keep(p, &ids);
+            let auto = forced.unwrap_or(auto);
             let Some(picked) = self.ask_seat_cards_logged(
                 &mut cursor,
                 me,
                 format!("Choose the creature seat {p} keeps"),
                 source,
-                mine.iter().map(|(_, id, name)| (*id, name.clone())).collect(),
+                mine.iter().filter(|(_, id, _)| forced.is_none_or(|f| f == *id)).map(|(_, id, name)| (*id, name.clone())).collect(),
                 1,
                 1,
                 PickValue::Gain,
