@@ -9602,24 +9602,44 @@ impl GameState {
         events
     }
 
-    /// CR 702.62d/e — remove one time counter from each suspended card the
-    /// active player owns in exile; when the last counter comes off, cast
-    /// the card without paying its mana cost (a creature so cast clears its
-    /// summoning sickness — Suspend grants haste). Targets are auto-chosen,
-    /// matching AutoDecider behavior for other free casts.
+    /// CR 702.62a — "At the beginning of your upkeep, if this card is
+    /// suspended, remove a time counter from it": one trigger on the stack per
+    /// suspended card the active player owns in exile. The last counter's
+    /// removal triggers the free cast (`remove_suspend_time_counter`).
     pub fn process_suspend(&mut self) -> Vec<crate::game::GameEvent> {
         let active = self.active_player_idx;
-        let mut events = Vec::new();
-        // CR 702.62a — suspend printed or gained (the card "Suspend", Kang
-        // Prime). One pass: a printed-suspend card that also gained suspend
-        // (Kang Prime exiling Star Whale) ticked twice a turn when the two
-        // were walked separately.
+        // Suspend printed or gained (the card "Suspend", Kang Prime). One
+        // pass: a printed-suspend card that also gained suspend (Kang Prime
+        // exiling Star Whale) ticked twice a turn when the two were walked
+        // separately.
         let suspended: Vec<CardId> =
             self.exile.iter().filter(|c| c.owner == active && c.is_suspended()).map(|c| c.id).collect();
         for id in suspended {
-            events.append(&mut self.remove_suspend_time_counter(id));
+            self.push_suspend_trigger(id, active, Effect::RemoveTimeCounterFromSuspendedSource);
         }
-        events
+        Vec::new()
+    }
+
+    /// One of suspend's two triggered abilities (CR 702.62a), sourced at the
+    /// exiled card and controlled by its owner.
+    fn push_suspend_trigger(&mut self, id: CardId, owner: usize, effect: Effect) {
+        self.push_pending_trigger(
+            PendingTriggerPush {
+                from_mana_ability: false,
+                x_value: 0,
+                converged_value: 0,
+                mana_spent: 0,
+                actor: None,
+                source: id,
+                controller: owner,
+                effect,
+                subject: None,
+                event_amount: 0,
+                mode: None,
+                intervening_if: None,
+            },
+            None,
+        );
     }
 
     /// The creatures pending attack mandates name for `seat` (Oracle en-Vec),
@@ -9992,9 +10012,9 @@ impl GameState {
         }
     }
 
-    /// Remove one time counter from a suspended card in exile; when the last
-    /// is removed, free-cast it from exile (CR 702.62a–f). Shared by the
-    /// upkeep tick (`process_suspend`) and accelerants (Deep-Sea Kraken).
+    /// Remove one time counter from a suspended card in exile; removing the
+    /// last triggers the free cast (CR 702.62a, `cast_suspended_free`). Shared
+    /// by the upkeep trigger and accelerants (Deep-Sea Kraken).
     pub(crate) fn remove_suspend_time_counter(
         &mut self,
         id: CardId,
@@ -10015,15 +10035,27 @@ impl GameState {
             return events;
         }
         let owner = card.owner;
-        // Last counter removed — the owner may cast it free from exile. Compute an
-        // auto-target against the card's effect (the owner chooses in real
-        // play; we collapse to the AutoDecider's first-legal pick). Stamp the
-        // suspend-cast flag so a creature gains haste on ETB (CR 702.62f).
+        self.push_suspend_trigger(id, owner, Effect::CastSuspendedSourceFree);
+        events
+    }
+
+    /// CR 702.62a/f — suspend's last-counter trigger resolves: "if it's
+    /// exiled" (still in exile with no time counters), its owner may cast it
+    /// free; a creature so cast gains haste on ETB.
+    pub(crate) fn cast_suspended_free(&mut self, id: CardId) -> Vec<crate::game::GameEvent> {
+        use crate::card::CounterType;
+        let mut events = Vec::new();
+        let Some(card) = self.exile.iter_mut().find(|c| c.id == id) else { return events };
+        if card.counter_count(CounterType::Time) > 0 {
+            return events;
+        }
+        let owner = card.owner;
+        // Compute an auto-target against the card's effect (the owner chooses
+        // in real play; we collapse to the AutoDecider's first-legal pick).
+        // Stamp the suspend-cast flag so a creature gains haste on ETB.
         card.cast_from_suspend = true;
         let effect = card.definition.effect.clone();
         let auto_target = self.auto_target_for_effect_avoiding(&effect, owner, Some(id));
-        // The suspending owner casts it; route priority so the cast helper
-        // attributes it correctly.
         // "You may cast it" — passed up when the cast would carry the
         // battlefield past the engine's bound (a suspended Rousing Refrain
         // over a board of Leitmotif Composers); it stays exiled, as an
@@ -27237,30 +27269,24 @@ impl GameState {
         // CR 702.62b — a suspended card's `TriggerZone::WhileSuspended`
         // triggers function from exile (Nihilith). Most exiled cards carry no
         // counter at all, so the bag test answers first.
-        // A card whose last time counter this batch removed was cast off it
-        // already (CR 702.62a); its "whenever a time counter is removed"
-        // still saw that removal while it was exiled (Dinosaurs on a
-        // Spaceship's token for the last counter).
-        let last_counter_cast = self.stack.iter().filter_map(|si| match si {
-            StackItem::Spell { card, .. }
-                if card.cast_from_suspend
-                    && events.iter().any(|e| {
-                        matches!(e, GameEvent::CounterRemoved { card_id, counter_type: crate::card::CounterType::Time, .. }
-                            if *card_id == card.id)
-                    }) =>
-            {
-                Some(&**card)
-            }
-            _ => None,
-        });
+        // A card whose last time counter this batch removed is suspended no
+        // longer, its cast trigger pending (CR 702.62a); its "whenever a time
+        // counter is removed" still saw that removal while it was suspended
+        // (Dinosaurs on a Spaceship's token for the last counter).
+        let last_counter: SmallVec<[CardId; 2]> = events
+            .iter()
+            .filter_map(|e| match e {
+                GameEvent::CounterRemoved { card_id, counter_type: crate::card::CounterType::Time, .. } => Some(*card_id),
+                _ => None,
+            })
+            .collect();
         // Cosima's voyage functions from exile while it exiled itself.
         let self_exiled = |c: &crate::card::CardInstance| c.exiled_with == Some(c.id);
         for (card, cast_off) in self
             .exile
             .iter()
-            .filter(|c| c.is_suspended() || self_exiled(c))
-            .map(|c| (c, false))
-            .chain(last_counter_cast.map(|c| (c, true)))
+            .filter(|c| c.is_suspended() || self_exiled(c) || (!last_counter.is_empty() && last_counter.contains(&c.id)))
+            .map(|c| (c, !c.is_suspended() && !self_exiled(c)))
         {
             for ta in &card.definition.triggered_abilities {
                 let zone_ok = match ta.event.zone {

@@ -8368,6 +8368,49 @@ fn cr_702_62e_suspend_final_cast_blocked_by_drannith() {
     assert!(g.battlefield_find(id).is_none(), "never entered the battlefield");
 }
 
+/// CR 702.62a — both suspend abilities are triggers on the stack: the upkeep
+/// tick ("remove a time counter from it") and the last counter's "if it's
+/// exiled, you may play it". Each waits for priority, and a card that left
+/// exile in response to the second isn't cast.
+#[test]
+fn cr_702_62a_suspend_tick_and_cast_are_triggers_on_the_stack() {
+    let suspended = |g: &mut GameState| {
+        let id = g.add_card_to_hand(0, catalog::durkwood_baloth()); // Suspend 5—{G}
+        g.players[0].mana_pool.add(Color::Green, 1);
+        g.step = crabomination::game::types::TurnStep::PreCombatMain;
+        g.priority.player_with_priority = 0;
+        g.perform_action(GameAction::Suspend { card_id: id }).expect("suspend");
+        g.exile.iter_mut().find(|c| c.id == id).unwrap().counters.insert(CounterType::Time, 1);
+        g.active_player_idx = 0;
+        id
+    };
+    let time = |g: &GameState, id| g.exile.iter().find(|c| c.id == id).map(|c| c.counter_count(CounterType::Time));
+    let mut g = two_player_game();
+    let id = suspended(&mut g);
+    g.process_suspend();
+    assert_eq!((g.stack.len(), time(&g, id)), (1, Some(1)), "the tick is on the stack, the counter still on");
+    // Resolve the tick: the last counter comes off and the cast trigger waits.
+    while g.stack.len() == 1 && time(&g, id) == Some(1) {
+        g.perform_action(GameAction::PassPriority).unwrap();
+    }
+    assert_eq!((g.stack.len(), time(&g, id)), (1, Some(0)), "the cast is a second trigger");
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(id).is_some(), "cast and resolved off the trigger");
+
+    // "If it's exiled": moved to the graveyard in response, it stays there.
+    let mut g = two_player_game();
+    let id = suspended(&mut g);
+    g.process_suspend();
+    while time(&g, id) == Some(1) {
+        g.perform_action(GameAction::PassPriority).unwrap();
+    }
+    let pos = g.exile.iter().position(|c| c.id == id).unwrap();
+    let card = g.exile.remove(pos);
+    g.players[0].graveyard.push(card);
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(id).is_none() && g.players[0].graveyard.iter().any(|c| c.id == id));
+}
+
 // ── CR 702.137 — Adamant (per-color mana-spent tracking) ────────────────────
 
 /// Slaying Fire deals 4 with three red spent, 3 on a mixed payment.

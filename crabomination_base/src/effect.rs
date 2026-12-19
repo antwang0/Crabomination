@@ -4969,6 +4969,10 @@ pub enum Effect {
     /// if it is a suspended card in exile; removing the last casts it through
     /// the suspend funnel. Nihilith's graveyard accelerant.
     RemoveTimeCounterFromSuspendedSource,
+    /// CR 702.62a — suspend's last-counter trigger: "When the last time counter
+    /// is removed from this card, if it's exiled, you may play it without paying
+    /// its mana cost." The source is the exiled card. Engine-built only.
+    CastSuspendedSourceFree,
     /// CR 701.56 — `who` time travels, adding or removing a time counter on each
     /// permanent / suspended card with one. Bot heuristic: remove from suspended
     /// cards, add to permanents. Per-object UI choice is a follow-up.
