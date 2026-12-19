@@ -495,7 +495,30 @@ impl GameState {
             }
             Effect::MayDo { body, .. } => self.effect_token_estimate(body, ctx),
             Effect::Investigate { body } | Effect::OneSearch { body } => self.effect_token_estimate(body, ctx),
-            Effect::Seq(es) => es.iter().map(|e| self.effect_token_estimate(e, ctx)).sum(),
+            // "Create a token for each excess damage": the count reads 0 until
+            // the damage resolves, so price it at the damage dealt before it
+            // (Windswift Slice off a 2,203-power Priest of Titania under
+            // Doubling Season, 979 Elf Warriors: 5 seats 32111 game 2347).
+            Effect::Seq(es) => {
+                let mut dealt = 0i32;
+                let mut n = 0i64;
+                for e in es {
+                    match e {
+                        Effect::DealDamage { amount, .. } | Effect::DealDamageFrom { amount, .. } => {
+                            dealt = dealt.max(self.evaluate_value(amount, ctx));
+                        }
+                        Effect::CreateToken { who, count: Value::ExcessDamageDealtThisResolution, definition } => {
+                            let priced =
+                                Effect::CreateToken { who: who.clone(), count: Value::Const(dealt), definition: definition.clone() };
+                            n = n.saturating_add(self.effect_token_estimate(&priced, ctx));
+                            continue;
+                        }
+                        _ => {}
+                    }
+                    n = n.saturating_add(self.effect_token_estimate(e, ctx));
+                }
+                n
+            }
             // A branch the estimate can't settle is priced at its larger arm.
             Effect::If { then, else_, .. } => {
                 self.effect_token_estimate(then, ctx).max(self.effect_token_estimate(else_, ctx))
@@ -9520,6 +9543,21 @@ mod tests {
         }
         let (n, _, _) = g.attack_token_estimate(cadira);
         assert_eq!(n, 200, "a Rabbit per token, doubled");
+    }
+
+    /// "A token for each excess damage" is priced at the damage before it:
+    /// Windswift Slice off a 2,203-power Priest of Titania under Doubling
+    /// Season made 979 Elf Warriors (5 seats 32111 game 2347).
+    #[test]
+    fn an_excess_damage_mint_is_priced_at_the_damage() {
+        let mut g = crate::game::multi_player_game(4);
+        let big = g.add_card_to_battlefield(0, crate::catalog::grizzly_bears());
+        g.add_card_to_battlefield(0, crate::catalog::doubling_season());
+        let victim = g.add_card_to_battlefield(1, crate::catalog::grizzly_bears());
+        g.battlefield_find_mut(big).unwrap().add_counters(crate::card::CounterType::PlusOnePlusOne, 498);
+        let slice = g.add_card_to_hand(0, crate::catalog::windswift_slice());
+        let targets = [crate::game::Target::Permanent(big), crate::game::Target::Permanent(victim)];
+        assert_eq!(g.spell_token_estimate_cast(slice, 0, &targets, 0), 1_000, "500 damage, doubled");
     }
 
     /// A free "sacrifice any number" run stops where the sacrifices' own
