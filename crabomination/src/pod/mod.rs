@@ -39137,12 +39137,36 @@ fn token_blowup(g: &GameState, seat: usize, action: &crate::game::GameAction) ->
     } else {
         g.you_cast_token_estimate(seat)
     };
-    if !mints(effect) && etb_mints().next().is_none() && cast_mints == 0 {
-        return false;
+    // CR 707.2 — a blink re-enters uncast, so an entering-copy trigger
+    // (Preston, the Vanisher) copies a blinked doubler (6 seats 32101 game 815).
+    let more: &[crate::game::Target] = match action {
+        GameAction::ActivateAbility { additional_targets, .. }
+        | GameAction::CastSpell { additional_targets, .. }
+        | GameAction::CastFromCommandZone { additional_targets, .. }
+        | GameAction::CastSpellSpree { additional_targets, .. }
+        | GameAction::CastFlashback { additional_targets, .. }
+        | GameAction::CastMayhem { additional_targets, .. }
+        | GameAction::CastForetold { additional_targets, .. }
+        | GameAction::CastPlotted { additional_targets, .. }
+        | GameAction::CastSpellAlternative { additional_targets, .. } => additional_targets,
+        _ => &[],
+    };
+    if GameState::effect_blinks(effect) && target.iter().chain(more).any(|t| matches!(t, crate::game::Target::Permanent(id) if g.blink_copy_runs_away(seat, *id)))
+    {
+        return true;
     }
     let mut ctx = crate::game::effects::EffectContext::for_ability(card_id, seat, target.clone());
     ctx.source = Some(card_id);
     ctx.x_value = x_value.unwrap_or(0);
+    // CR 305.2 / 603.2 — each land the effect puts onto the battlefield fires
+    // the seat's landfall mints: Nissa, Who Shakes the World's -8 fetched
+    // Forests one by one under 299 Scute Swarms, 4,042 triggers (4 seats 32101
+    // game 85). `landfall_token_estimate` reads 0 on a small board.
+    let lands = g.effect_land_entry_estimate(effect, &ctx);
+    let landfall = if lands > 0 { lands.saturating_mul(g.landfall_token_estimate(seat)) } else { 0 };
+    if !mints(effect) && etb_mints().next().is_none() && cast_mints == 0 && landfall == 0 {
+        return false;
+    }
     // CR 603.2d — each ETB doubler fires the entering mint again (Hare
     // Apparent under Panharmonicon + Delney: three batches a cast).
     let fires = entering.map_or(1, |c| g.entering_etb_fires(seat, c));
@@ -39158,7 +39182,8 @@ fn token_blowup(g: &GameState, seat: usize, action: &crate::game::GameAction) ->
                 if t.event.kind == crate::card::EventKind::EntersBattlefield { n.saturating_mul(fires) } else { n }
             })
             .sum::<i64>()
-        + cast_mints;
+        + cast_mints
+        + landfall;
     // CR 707.2 — a token copy carries the copied permanent's own mints: Romana
     // II copied a Koma, Cosmos Serpent token under six Mondraks, and the 64
     // Komas made 4,096 Coils at the next upkeep (FUZZ=100 32022 7 seats game 818).
@@ -47717,6 +47742,60 @@ mod tests {
         assert!(!extends_optional_loop(&g, &act), "a fresh watch");
         g.no_progress_watch = (1, GameState::NO_PROGRESS_DRAW_REPEATS - 2, 0);
         assert!(extends_optional_loop(&g, &act), "two samples from the draw");
+    }
+
+    /// CR 305.2 / 603.2 — an activation that puts lands onto the battlefield
+    /// prices their landfall: Nissa, Who Shakes the World's -8 under 299 Scute
+    /// Swarms stacked 4,042 triggers (4 seats 32101 game 85). Her +1 puts no
+    /// land, and the -8 over a bare board mints nothing.
+    #[test]
+    fn cr_305_2_an_activation_that_puts_lands_prices_their_landfall() {
+        let mut g = crate::game::multi_player_game(4);
+        let nissa = g.add_card_to_battlefield(0, crate::catalog::nissa_who_shakes_the_world());
+        if let Some(c) = g.battlefield_find_mut(nissa) {
+            c.add_counters(crate::card::CounterType::Loyalty, 8);
+        }
+        for _ in 0..6 {
+            g.add_card_to_battlefield(0, crate::catalog::forest());
+            g.add_card_to_library(0, crate::catalog::forest());
+        }
+        let act = |ability_index| crate::game::GameAction::ActivateLoyaltyAbility {
+            card_id: nissa,
+            ability_index,
+            target: None,
+            x_value: None,
+        };
+        assert!(!token_blowup(&g, 0, &act(1)), "no landfall mints");
+        for _ in 0..299 {
+            g.add_card_to_battlefield(0, crate::catalog::scute_swarm());
+        }
+        assert!(token_blowup(&g, 0, &act(1)), "ten Forests under 299 Swarms");
+        assert!(!token_blowup(&g, 0, &act(0)), "the +1 puts no land");
+    }
+
+    /// CR 707.2 / 603.2d — a blinked doubler re-enters uncast, and each
+    /// Preston, the Vanisher fire copies it under the doublings the earlier
+    /// fires made: Semester's End on Exalted Sunborn under Preston + Delney
+    /// made 11 Sunborns, then 901 Overseers (6 seats 32101 game 815). Preston
+    /// alone makes 3; a blink of a non-doubler is free.
+    #[test]
+    fn cr_707_2_a_blinked_doubler_under_an_entering_copier_is_priced() {
+        let mut g = crate::game::multi_player_game(4);
+        g.add_card_to_battlefield(0, crate::catalog::preston_the_vanisher());
+        let sunborn = g.add_card_to_battlefield(0, crate::catalog::exalted_sunborn());
+        let bear = g.add_card_to_battlefield(0, crate::catalog::grizzly_bears());
+        let end = g.add_card_to_hand(0, crate::catalog::semesters_end());
+        let act = |t: crate::card::CardId| crate::game::GameAction::CastSpell {
+            card_id: end,
+            target: Some(crate::game::Target::Permanent(bear)),
+            additional_targets: vec![crate::game::Target::Permanent(t)],
+            mode: None,
+            x_value: None,
+        };
+        assert!(!token_blowup(&g, 0, &act(sunborn)), "one Preston fire: three Sunborns");
+        g.add_card_to_battlefield(0, crate::catalog::delney_streetwise_lookout());
+        assert!(token_blowup(&g, 0, &act(sunborn)), "two fires: eleven Sunborns");
+        assert!(!token_blowup(&g, 0, &act(bear)), "a blinked Bear copies no doubler");
     }
 
     /// CR 614.13 / 702.172 — a "choose two" cast is priced on its chosen

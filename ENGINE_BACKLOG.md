@@ -840,8 +840,14 @@ identical at each commit.
 - 🔎 Sweeps (release, `--pod-random`, 2..8 seats): 32070 x 1,000, 32071 FUZZ=100 x 1,000, 32073 CONCEDE=20 x 1,000,
   32074 x 2,000, 32075 FUZZ=100 x 1,000, 32076 CONCEDE=20 x 1,000, 32077 x 1,000 at the closing tip — ~49,000 games,
   0 panics. 32072, 32078-32079 released.
-- Gates: full suite 31,098 / 0 / 14 strict at `451cdb2`; `--bench` 194,086 identical, determinism ok, throughput noise;
-  pools identical at every fix (TODO 5i).
+- 💡 Open: 32077 6 seats game 303 (`--pod-random --seed 32077 --seats 6 --first 303`): 772 Rabbits — Cadira, Caller of
+  the Small's combat-damage mints under Doubling Season while p2's Divine Presence / Righteous Aura blunt the swing; the
+  attack gate prices the attacker's own attack mints, not another permanent's "tokens deal combat damage" mint. Read,
+  legal: 32077 6 seats game 488 (CR 104.4b: Eloise's investigate under an opponent's March of the Machines — each Clue
+  is a 0/0 that dies and investigates again).
+- Gates: full suite 31,098 / 0 / 14 strict at `451cdb2`; `cargo clippy -p crabomination --lib --tests` 0 at `8a3b652`;
+  release-fast typecheck clean; `--bench` 194,086 identical, determinism ok, throughput noise; pools identical at every
+  fix (TODO 5i).
 
 ## LANDED 2026-12-19 (Commander run, `modern_decks` hundred-forty-eighth second half, `01WRuXc5jHDc`) — a spree mint, an optional loop
 
@@ -894,7 +900,7 @@ fallback for non-commander seats.
   Brood + Zellix's mill loop (32062 8 seats 591, the known shape); simultaneous losses elsewhere.
 - 💡 Open, filed not chased: 32064 7 seats game 296 (Hedge Shredder's milled lands into 764 Scute Swarms' landfall —
   lands entering off a mill skip `land_drop_fits_board`); 32064 7 seats game 1977 (Thousand-Year Storm copying Rise from
-  the Tides: the cast gate prices one cast, not the storm's copies); 32062 8 seats game 171 (904 Spirits under Doubling
+  the Tides — since priced by the hundred-fiftieth's `cast_copy_estimate`); 32062 8 seats game 171 (904 Spirits under Doubling
   Season + Parallel Lives + Kodama of the East Tree, unread); 32062 8 seats game 416 (Soultether Golem draw, unread).
   Closing sweeps at the tip: 32066 6 seats game 1804 (14 Adrix and Nev copies under Romana II / The Sixth Doctor, 969
   Etalis), 860 (Ratadrabik of Urborg + two Teysa Karlovs copying a dying Mondrak — a mandatory trigger), 32067 (`--a
