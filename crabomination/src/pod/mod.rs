@@ -39190,6 +39190,18 @@ fn token_blowup(g: &GameState, seat: usize, action: &crate::game::GameAction) ->
     after >= ceiling || demonstrated && after + (1i64 << after.clamp(0, 30)) * i64::from(weight) >= ceiling
 }
 
+/// CR 104.4b / 733.2c — "loops that contain an optional action don't result
+/// in a draw": the looping seat must choose differently. A seat whose library
+/// is one Nexus of Fate drew, cast and shuffled it back each turn until the
+/// turn watch drew the game (32080 3 seats game 231; 31615 7 seats game 1723).
+/// Two samples short of that draw, an extra-turn cast is refused.
+fn extends_optional_loop(g: &GameState, action: &crate::game::GameAction) -> bool {
+    g.no_progress_watch.1 + 2 >= GameState::NO_PROGRESS_DRAW_REPEATS
+        && action.cast_card_id().and_then(|id| g.find_card_anywhere(id)).is_some_and(|c| {
+            c.definition.effect.any_nested(&|e| matches!(e, crate::effect::Effect::TakeExtraTurn { .. }))
+        })
+}
+
 /// `CRAB_POD_TRACE=<n>`: from action `n` on, every accepted action of a pod
 /// game on stderr — turn, step, stack depth, seat, action — and every
 /// rejected one as a `REJECT` line with the engine's error. Names a capped
@@ -39543,6 +39555,7 @@ pub(crate) fn play_pod_game_observed(
             if !repeats.admit_named(g.turn_number, seat, &action, cast_name.or(equip_name))
                 || (duplicate_legend && !repeats.admit_duplicate_legend(g.turn_number, seat, cast_name.unwrap_or("")))
                 || token_blowup(&g, seat, &action)
+                || extends_optional_loop(&g, &action)
             {
                 action = crate::game::GameAction::PassPriority;
                 settled = None;
@@ -47673,6 +47686,24 @@ mod tests {
         let mut split = run_pod_hero_games(&field, 0, 4, 7, 3_000, pilot, pilot);
         split.merge(&run_pod_hero_games(&field, 4, 2, 7, 3_000, pilot, pilot));
         assert_eq!((split.hero_wins, split.groups), (t.hero_wins, t.groups));
+    }
+
+    /// CR 104.4b — an optional loop is not a draw: near the turn watch's
+    /// draw, the Nexus of Fate seat's extra-turn cast is refused.
+    #[test]
+    fn cr_104_4b_a_nexus_loop_is_broken_before_the_turn_watch_draw() {
+        let mut g = crate::game::multi_player_game(3);
+        let nexus = g.add_card_to_hand(0, crate::catalog::nexus_of_fate());
+        let act = crate::game::GameAction::CastSpell {
+            card_id: nexus,
+            target: None,
+            additional_targets: vec![],
+            mode: None,
+            x_value: None,
+        };
+        assert!(!extends_optional_loop(&g, &act), "a fresh watch");
+        g.no_progress_watch = (1, GameState::NO_PROGRESS_DRAW_REPEATS - 2, 0);
+        assert!(extends_optional_loop(&g, &act), "two samples from the draw");
     }
 
     /// CR 614.13 / 702.172 — a "choose two" cast is priced on its chosen
