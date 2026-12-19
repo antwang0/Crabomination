@@ -720,6 +720,17 @@ impl GameState {
         }
         let mut ctx = EffectContext::for_spell(caster, None, 0, x);
         ctx.source = Some(card.id);
+        // CR 701.36 — a recurring populate (Growing Ranks' upkeep, Nesting
+        // Dovehawk's combat) whose only picks are runaway doublers is mandatory
+        // once it lands: two Exalted Sunborn tokens grew to 983 (6 seats 32111
+        // game 1349). Priced board-bound at the cast.
+        let cap = crate::recommend::MAX_BATTLEFIELD as i64 + 1;
+        let runaway = |e: &crate::effect::Effect| {
+            matches!(e, crate::effect::Effect::Populate { .. }) && self.effect_token_estimate(e, &ctx) >= cap
+        };
+        if card.definition.triggered_abilities.iter().any(|t| t.effect.any_nested(&runaway)) {
+            return cap;
+        }
         let each: i64 = card
             .definition
             .triggered_abilities
@@ -9599,6 +9610,23 @@ mod tests {
         assert_eq!(g.sacrifice_token_estimate(0, ojer), 3, "another legendary creature's death is copied, tripled");
         g.add_card_to_battlefield(0, crate::catalog::drivnod_carnage_dominus());
         assert_eq!(g.sacrifice_token_estimate(0, ojer), crate::recommend::MAX_BATTLEFIELD as i64 + 1);
+    }
+
+    /// CR 701.36 — a recurring populate whose only picks are runaway
+    /// doublers is board-bound at the cast: Growing Ranks over two Exalted
+    /// Sunborn tokens grew them to 983 (6 seats 32111 game 1349).
+    #[test]
+    fn cr_701_36_a_recurring_populate_of_runaway_doublers_is_board_bound() {
+        let mut g = crate::game::multi_player_game(4);
+        g.add_card_to_battlefield(0, crate::catalog::exalted_sunborn());
+        let ranks = g.add_card_to_hand(0, crate::catalog::growing_ranks());
+        let card = g.find_card_anywhere(ranks).unwrap().clone();
+        assert_eq!(g.entering_mint_estimate(&card, 0, 0), 0, "no creature token to populate");
+        let mut ev = Vec::new();
+        for _ in 0..2 {
+            g.mint_token_onto_battlefield(crate::catalog::exalted_sunborn(), 0, false, &mut ev);
+        }
+        assert_eq!(g.entering_mint_estimate(&card, 0, 0), crate::recommend::MAX_BATTLEFIELD as i64 + 1);
     }
 
     /// A free "sacrifice any number" run stops where the sacrifices' own
