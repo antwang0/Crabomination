@@ -17408,10 +17408,11 @@ fn board_bound_attacks(state: &GameState, attacks: Vec<Attack>) -> Vec<Attack> {
             }
             doublings = Some(after);
         }
-        // Its death in combat mints too, read only on a crowded board: Ojer
+        // Its death in combat mints too, read on a crowded board or for a
+        // token multiplier (whose death-copy compounds from any board): Ojer
         // Taq swung into deathtouch under Ratadrabik and three Drivnods.
-        if crowded
-            && let Some(c) = state.battlefield_find(a.attacker)
+        if let Some(c) = state.battlefield_find(a.attacker)
+            && (crowded || GameState::token_multiplier_weight(c) > 0)
             && board.saturating_add(state.sacrifice_token_estimate(c.controller, a.attacker)) > BOARD_GATE as i64
         {
             continue;
@@ -40554,6 +40555,23 @@ mod stack_response_tests {
         }
         let attack = vec![Attack { attacker: myrel, target: AttackTarget::Player(1) }];
         assert!(board_bound_attacks(&g, attack).is_empty(), "240 Soldiers, then 960 more");
+    }
+
+    /// CR 603.2d — an attacker whose death-copy compounds stays home: Ojer
+    /// Taq swung into deathtouch under Ratadrabik and three Drivnods, and the
+    /// copies went 2 -> 18 -> 987 (7 seats 32096 game 914) on a small board.
+    #[test]
+    fn board_bound_attacks_holds_a_tripler_whose_death_copy_compounds() {
+        let mut g = crate::game::multi_player_game(4);
+        g.active_player_idx = 0;
+        g.step = TurnStep::DeclareAttackers;
+        g.add_card_to_battlefield(0, catalog::ratadrabik_of_urborg());
+        let ojer = g.add_card_to_battlefield(0, catalog::ojer_taq_deepest_foundation());
+        g.clear_sickness(ojer);
+        let attack = vec![Attack { attacker: ojer, target: AttackTarget::Player(1) }];
+        assert_eq!(board_bound_attacks(&g, attack.clone()).len(), 1, "one fire: three copies");
+        g.add_card_to_battlefield(0, catalog::drivnod_carnage_dominus());
+        assert!(board_bound_attacks(&g, attack).is_empty(), "the second fire compounds");
     }
 
     /// CR 506.4 / 614.13 — the gate runs on the final declaration: under an
