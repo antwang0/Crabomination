@@ -969,6 +969,33 @@ fn cr_104_3d_the_bot_answers_an_opponents_platinum_angel_to_win() {
     );
 }
 
+/// CR 104.3d — another seat's Abyssal Persecutor keeping a third seat at 0
+/// life in is a lock too; a bot whose own loss waits on it (an empty-library
+/// draw) leaves it. Three Persecutors on two seats held -524 and -186 to an
+/// action cap (4 seats 32183 game 301).
+#[test]
+fn cr_104_3d_the_bot_answers_a_third_seats_persecutor_unless_it_shields_it() {
+    use crabomination::server::bot::{Bot, HeuristicBot};
+    let mut g = multi_player_game(4);
+    main_phase(&mut g, 0);
+    g.add_card_to_battlefield(0, catalog::plains());
+    let swords = g.add_card_to_hand(0, catalog::swords_to_plowshares());
+    let demon = g.add_card_to_battlefield(2, catalog::abyssal_persecutor());
+    g.add_card_to_battlefield(3, catalog::baneslayer_angel());
+    g.players[1].life = -10;
+    assert!(g.player_cant_lose_game(1));
+    let exile = GameAction::CastSpell {
+        card_id: swords,
+        target: Some(Target::Permanent(demon)),
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    };
+    assert_eq!(HeuristicBot::new().next_action(&g, 0), Some(exile.clone()), "the bot exiles p2's Persecutor");
+    g.players[0].pending_deck_loss = true;
+    assert_ne!(HeuristicBot::new().next_action(&g, 0), Some(exile), "it shields the bot's own loss");
+}
+
 /// CR 104.4a — a bot at 5 life whose own Descent into Avernus (four
 /// counters: six to each player next upkeep) would kill it destroys it with
 /// Naturalize rather than an opposing Sol Ring. Its table kills — the

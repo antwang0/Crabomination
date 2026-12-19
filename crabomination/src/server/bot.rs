@@ -6456,17 +6456,21 @@ fn targeted_exile_leaf(e: &Effect) -> bool {
 /// never lost — a 6-seat pod ran 25 turns with one seat at -56,058 life
 /// (32010 game 1911). Not while `seat` is at 0 or less itself (another
 /// seat's lock may be what keeps it in the game: the all-seats-dead stall of
-/// pod seed 31834 stays legal).
+/// pod seed 31834 stays legal). Another seat's Persecutor keeping a losing
+/// opponent in is a lock too (three Persecutors on two seats held -524 and
+/// -186 to an action cap: 4 seats 32183 game 301); a seat a loss waits on
+/// (empty-library draw, ten poison) keeps the lock that shields it.
 fn pick_break_win_lock(state: &GameState, seat: usize, w: &EvalWeights) -> Option<GameAction> {
     use crate::effect::StaticEffect;
+    let doomed = |p: &crate::player::Player| p.life <= 0 || p.pending_deck_loss || p.poison_counters >= 10;
     let losing: smallvec::SmallVec<[usize; 4]> = state
         .players
         .iter()
         .enumerate()
-        .filter(|(i, p)| *i != seat && p.is_alive() && p.life <= 0 && !state.same_team(*i, seat))
+        .filter(|(i, p)| *i != seat && p.is_alive() && doomed(p) && !state.same_team(*i, seat))
         .map(|(i, _)| i)
         .collect();
-    if losing.is_empty() || state.players[seat].life <= 0 {
+    if losing.is_empty() || doomed(&state.players[seat]) {
         return None;
     }
     let kw = crate::card::Keyword::ControllerCantLoseGame;
@@ -6474,12 +6478,14 @@ fn pick_break_win_lock(state: &GameState, seat: usize, w: &EvalWeights) -> Optio
         .battlefield
         .iter()
         .filter(|c| {
+            let cant_win = || state.live_statics(c).iter().any(|sa| matches!(sa.effect, StaticEffect::ControllerCantWinGame));
             if c.controller == seat {
-                state.live_statics(c).iter().any(|sa| matches!(sa.effect, StaticEffect::ControllerCantWinGame))
+                cant_win()
             } else {
-                losing.contains(&c.controller)
+                (losing.contains(&c.controller)
                     && (state.live_statics(c).iter().any(|sa| matches!(sa.effect, StaticEffect::ControllerCantLoseGame))
-                        || state.permanent_has_keyword(c.id, &kw))
+                        || state.permanent_has_keyword(c.id, &kw)))
+                    || (losing.iter().any(|&l| l != c.controller && !state.same_team(l, c.controller)) && cant_win())
             }
         })
         .map(|c| c.id)
