@@ -10013,7 +10013,7 @@ impl GameState {
             return events;
         }
         let owner = card.owner;
-        // Last counter removed — cast it for free from exile. Compute an
+        // Last counter removed — the owner may cast it free from exile. Compute an
         // auto-target against the card's effect (the owner chooses in real
         // play; we collapse to the AutoDecider's first-legal pick). Stamp the
         // suspend-cast flag so a creature gains haste on ETB (CR 702.62f).
@@ -10029,6 +10029,25 @@ impl GameState {
         if self.battlefield.len() as i64 + self.spell_token_estimate(id, owner)
             > crate::recommend::BOARD_GATE as i64
         {
+            return events;
+        }
+        // CR 702.62a — "you may play it": a declined card stays exiled with
+        // no time counters (a headless seat takes the free cast).
+        let take = match self.decider.kind() {
+            crate::decision::DeciderKind::Auto => true,
+            _ => {
+                let name = self.exile.iter().find(|c| c.id == id).map_or("", |c| c.definition.name);
+                matches!(
+                    self.decider.decide(&crate::decision::Decision::OptionalTrigger {
+                        source: id,
+                        description: format!("Cast {name} without paying its mana cost?"),
+                        kind: crate::decision::OptionalKind::CastFree,
+                    }),
+                    crate::decision::DecisionAnswer::Bool(true)
+                )
+            }
+        };
+        if !take {
             return events;
         }
         let saved_priority = self.priority.player_with_priority;

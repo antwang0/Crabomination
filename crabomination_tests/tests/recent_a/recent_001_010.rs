@@ -10710,7 +10710,7 @@ mod recent6 {
         let mut g = two_player_game();
         let id = g.add_card_to_hand(0, catalog::profane_tutor());
         let wanted = g.add_card_to_library(0, catalog::grizzly_bears());
-        g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Search(Some(wanted))]));
+        g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true), DecisionAnswer::Search(Some(wanted))]));
         g.players[0].mana_pool.add(Color::Black, 1);
         g.players[0].mana_pool.add_colorless(1);
         g.perform_action(GameAction::Suspend { card_id: id }).expect("suspend");

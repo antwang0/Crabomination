@@ -870,7 +870,7 @@ fn suspend_search_for_tomorrow_fetches_a_land() {
     let mut g = two_player_game();
     let forest = g.add_card_to_library(0, catalog::forest());
     g.add_card_to_library(0, catalog::lightning_bolt()); // padding
-    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Search(Some(forest))]));
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true), DecisionAnswer::Search(Some(forest))]));
     let sft = g.add_card_to_hand(0, catalog::search_for_tomorrow());
     g.players[0].mana_pool.add(Color::Green, 1);
     g.perform_action(GameAction::Suspend { card_id: sft }).expect("suspend");
@@ -883,6 +883,25 @@ fn suspend_search_for_tomorrow_fetches_a_land() {
 
     assert!(g.battlefield.iter().any(|c| c.id == forest),
         "the fetched basic land is on the battlefield");
+}
+
+/// CR 702.62a — "you may play it without paying its mana cost": a declined
+/// cast leaves the card exiled with no time counters.
+#[test]
+fn cr_702_62a_a_declined_suspend_cast_stays_exiled() {
+    let mut g = two_player_game();
+    let forest = g.add_card_to_library(0, catalog::forest());
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(false)]));
+    let sft = g.add_card_to_hand(0, catalog::search_for_tomorrow());
+    g.players[0].mana_pool.add(Color::Green, 1);
+    g.perform_action(GameAction::Suspend { card_id: sft }).expect("suspend");
+    g.step = TurnStep::Upkeep;
+    g.active_player_idx = 0;
+    g.priority.player_with_priority = 0;
+    for _ in 0..2 { let _ = g.process_suspend(); }
+    drain_stack(&mut g);
+    assert!(g.exile.iter().any(|c| c.id == sft && !c.is_suspended()), "exiled, counters gone");
+    assert!(!g.battlefield.iter().any(|c| c.id == forest), "nothing fetched");
 }
 
 /// Errant Ephemeron suspends for {1}{U} and resolves into a 6/4 flyer.
