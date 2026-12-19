@@ -16166,6 +16166,35 @@ the same gate would have been a whole-battlefield walk inside the walk it is
 pre-testing.
 
 
+### `(-375)` the strip lane — **fixed +0.032 / cube -2.411 / sealed +0.117 %**; a 6-seat pod game 1,206 s -> 53 s
+
+A correctness-of-runtime fix for pods that pays in `cube` too. `ability_strip_possible` answers
+from the dispatch lane's member list, but the list exists only for a board of <= 64 cards and
+only after a walk stored it; every other read fell back to `ability_strip_in_scope`, a
+whole-board `any(card_can_strip_abilities)`. `lost_all_abilities` asks it per token minted and
+per attacker considered, so a 1,000-permanent pod board under `--a dflt` attack sims spent 1,206 s
+on one game (32062 6 seats game 581, three gdb samples all in `ability_strip_in_scope`). The last
+lane slot (shift 62) is now `LANE_STRIP`, predicate `card_has_strip_bits` (both strip bits,
+without `card_can_strip_abilities`' `attached_to` read — the sound over-approximation, since
+lanes are definition-only); the fallback walks only when the lane says a stripper is present.
+
+```text
+callgrind, release binaries both sides (mimalloc on both), --a gang --b gang --games 6
+--threads 1 --seed 1; A = f695500, B = A + the lane
+                  A                 B                 delta
+  fixed            1,111,882,153     1,112,237,119     +0.0319 %
+  cube             4,553,478,743     4,443,711,086     -2.4106 %
+  sealed           3,473,868,276     3,477,943,232     +0.1173 %
+  cube ability_strip_possible (incl.)  227.8 M -> 117.6 M
+pod   --pod-random --seed 32062 --seats 6 --first 581 --a dflt: 1,206 s -> 53 s, identical
+      4,221 actions (both board-capped; the cast gate in the same run then decides it, 42.6 s)
+pools --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: identical
+```
+
+⚠ **The lane word is now full** (`zone.rs`'s assert). `fixed` / `sealed` pay the 32nd lane's
+predicate on every membership write; `cube`, whose boards read the strip question off an unknown
+dispatch list, takes the win.
+
 ### `(-370)` the CoW unshare materializes with headroom — **fixed -0.023 / cube -0.050 / sealed -0.026 %**
 
 Candidate (S)'s cheap half, one line. `CowBox<Vec<T>>::push`'s unshare path

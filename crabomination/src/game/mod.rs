@@ -13874,7 +13874,12 @@ impl GameState {
                 }
                 self.ability_strip_off_battlefield()
             }
-            Err(_) => self.ability_strip_in_scope(),
+            // Past 64 cards there is no list: the strip lane answers the
+            // common "no stripper" for a word load.
+            Err(_) => {
+                (self.battlefield.has_ability_stripper() && self.battlefield.iter().any(card_can_strip_abilities))
+                    || self.ability_strip_off_battlefield()
+            }
         }
     }
 

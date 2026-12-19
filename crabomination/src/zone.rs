@@ -649,6 +649,11 @@ const LANE_HASTE_STATIC: u32 = 58;
 /// Dueling Grounds; `combat_participation_cap`, PERF `(-324)`). One lane for
 /// both flavours. See [`card_has_combat_cap_static`].
 const LANE_COMBAT_CAP: u32 = 60;
+/// Any permanent can strip abilities ([`card_has_strip_bits`]): the board
+/// half of `GameState::ability_strip_possible` past the dispatch list's 64
+/// cards, where every `lost_all_abilities` walked the board (a 6-seat pod's
+/// attack sims minted tokens one walk each: 1,206 s for one game; PERF `(-375)`).
+const LANE_STRIP: u32 = 62;
 /// [`Battlefield::attach_fold`]'s stamp half (bits 0-30) and its one-bit
 /// answer (bit 31). A word of 0 is "never folded"; `writes` starts at 1.
 const ATTACH_STAMP: u32 = 0x7fff_ffff;
@@ -656,14 +661,12 @@ const ATTACH_PRESENT: u32 = 1 << 31;
 const LANE_MASK: u64 = 0b11;
 /// Bit 0 of every lane field — set exactly on the `ABSENT` lanes.
 const LANE_ABSENT_BITS: u64 = 0x5555_5555_5555_5555;
-/// The lane count the predicate table below covers (shift 0 ..= 60).
-const LANE_COUNT: usize = 31;
+/// The lane count the predicate table below covers (shift 0 ..= 62).
+const LANE_COUNT: usize = 32;
 
-/// ⚠ **One two-bit field is left in the word** (shift 62). Past that, a new
-/// lane needs a second word on `Battlefield` (priced by
-/// `cow::tests::game_state_stays_small`) or a shared lane; this assert makes
-/// overflow a build failure. PERF `(-347)`: the last slot is not worth
-/// spending on `card_color_change_unscoped`.
+/// ⚠ **The word is full** (the strip lane took shift 62). A new lane needs a
+/// second word on `Battlefield` (priced by `cow::tests::game_state_stays_small`)
+/// or a shared lane; this assert makes overflow a build failure.
 const _: () = assert!(
     (LANE_COUNT as u32) * 2 <= u64::BITS,
     "the lane word is full: a thirty-third lane needs a second word or a shared lane",
@@ -710,6 +713,7 @@ const LANE_PREDICATES: [Option<LanePredicate>; LANE_COUNT] = [
     Some(crate::game::actions::card_has_attach_grant),   // LANE_ATTACH_GRANT
     Some(card_has_haste_static),                         // LANE_HASTE_STATIC
     Some(card_has_combat_cap_static),                    // LANE_COMBAT_CAP
+    Some(card_has_strip_bits),                           // LANE_STRIP
 ];
 
 /// Does this permanent contribute anything to
@@ -958,6 +962,14 @@ fn card_has_prevent_static(c: &CardInstance) -> bool {
                 | S::ReduceCreatureCombatDamageToYouAndYoursByCounters { .. }
         )
     })
+}
+
+/// Can this permanent's definition strip abilities, attached or not? The
+/// [`LANE_STRIP`] predicate: `card_can_strip_abilities` less its
+/// `attached_to` read (an instance field), the sound over-approximation.
+fn card_has_strip_bits(c: &CardInstance) -> bool {
+    use crate::card::dispatch_bits as b;
+    c.dispatch_scan_bits() & (b::STRIP | b::STRIP_ATTACHED) != 0
 }
 
 /// Does this permanent's definition cap attackers or blockers per combat
@@ -1773,6 +1785,14 @@ impl Battlefield {
     #[inline]
     pub fn has_combat_cap_static(&self) -> bool {
         self.lane(LANE_COMBAT_CAP, card_has_combat_cap_static)
+    }
+
+    /// Can any permanent here strip abilities ([`card_has_strip_bits`])? Read
+    /// by `GameState::ability_strip_possible` on a board too wide for the
+    /// dispatch member list.
+    #[inline]
+    pub fn has_ability_stripper(&self) -> bool {
+        self.lane(LANE_STRIP, card_has_strip_bits)
     }
 
     /// Does any permanent here carry a static the untap step reads
@@ -2892,6 +2912,19 @@ mod tests {
         assert_eq!(b.dispatch_lane(), Ok(true));
         assert_ne!(b.dispatch_members(), Ok(0), "and the list names the contributor");
         assert_eq!(b.memo(LANE_LAND), Some(false), "the land lane survived the store");
+    }
+
+    /// The strip lane answers `ability_strip_possible` past the dispatch
+    /// list's 64 cards: absent on a wide board of vanilla bodies, present the
+    /// moment a Humility is pushed (answered off the one card).
+    #[test]
+    fn strip_lane_answers_a_wide_board() {
+        let mut b = bf((0..70).map(|_| crate::catalog::grizzly_bears()).collect());
+        assert!(!b.has_ability_stripper());
+        assert_eq!(b.memo(LANE_STRIP), Some(false));
+        b.push(CardInstance::new(CardId(999), crate::catalog::humility(), 0));
+        assert_eq!(b.memo(LANE_STRIP), Some(true));
+        assert!(b.has_ability_stripper());
     }
 
     /// PERF `(-212)` — a membership write changes only the lanes it can: a
