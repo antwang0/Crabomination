@@ -364,7 +364,16 @@ impl GameState {
                     return 0;
                 }
                 let name = copied.first().map_or("", |c| c.definition.name);
-                self.token_replacement_estimate(ctx.controller, self.scaled_token_count(ctx.controller, n, creature), name)
+                let made =
+                    self.token_replacement_estimate(ctx.controller, self.scaled_token_count(ctx.controller, n, creature), name);
+                // CR 614.13 — a copy of a multiplier past the doubler ceiling
+                // makes every later mint outgrow the board: Mirage Mockery
+                // copying a third Mondrak made eleven, and Council of Reeds'
+                // next copy 2,048 (3 seats 32092 game 890).
+                if copied.iter().any(|c| self.token_copy_is_runaway_doubler(ctx.controller, c.id)) {
+                    return crate::recommend::MAX_BATTLEFIELD as i64 + 1;
+                }
+                made
             }
             // CR 701.36 — one creature token's copy under the doublers; a forced
             // pick (every creature token a runaway) is board-bound outright
@@ -9477,6 +9486,24 @@ mod tests {
         assert_eq!(g.spell_token_estimate_cast(see, 0, &on, 0), 2, "one copy, doubled");
         g.add_card_to_battlefield(0, crate::catalog::ojer_taq_deepest_foundation());
         assert_eq!(g.spell_token_estimate_cast(see, 0, &on, 0), 6, "and tripled by the Ojer out");
+    }
+
+    /// CR 614.13 — a copy of a token multiplier that leaves ten doublings is a
+    /// runaway: every later mint outgrows the board. Mirage Mockery copying
+    /// a third Mondrak made eleven and Council of Reeds' next combat 2,048
+    /// copies (3 seats 32092 game 890).
+    #[test]
+    fn cr_614_13_a_copy_that_leaves_ten_doublings_is_board_bound() {
+        use crate::game::Target;
+        let mut g = crate::game::multi_player_game(3);
+        let mondrak = g.add_card_to_battlefield(0, crate::catalog::mondrak_glory_dominus());
+        let fated = g.add_card_to_hand(0, crate::catalog::fated_infatuation());
+        let on = [Target::Permanent(mondrak)];
+        assert_eq!(g.spell_token_estimate_cast(fated, 0, &on, 0), 2, "one doubling to three");
+        g.add_card_to_battlefield(0, crate::catalog::mondrak_glory_dominus());
+        g.add_card_to_battlefield(0, crate::catalog::mondrak_glory_dominus());
+        let cap = crate::recommend::MAX_BATTLEFIELD as i64 + 1;
+        assert_eq!(g.spell_token_estimate_cast(fated, 0, &on, 0), cap, "three doublings to eleven");
     }
 
     /// CR 701.14a — a fight deals each fighter the other's power, so a Sekki /
