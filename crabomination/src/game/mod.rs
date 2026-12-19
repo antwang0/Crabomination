@@ -27861,6 +27861,13 @@ impl GameState {
         // `ResumeContext::TriggerTargetPick`.
         let mut queue: Vec<PendingTriggerPush> = Vec::new();
         for candidate in candidates {
+            // The drain stops at the stack's item bound, so a queue past it is
+            // dead weight: a thousand Preston, the Vanisher copies entering
+            // under a thousand Rumor Gatherers queued millions and aborted on
+            // a 1.6 GB allocation (8 seats 32101 game 2742).
+            if self.stack.len() + queue.len() >= crate::recommend::MAX_STACK_ITEMS {
+                break;
+            }
             let TriggerCandidate {
                 actor,
                 source,
