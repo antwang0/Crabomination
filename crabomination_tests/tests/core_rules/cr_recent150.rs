@@ -1146,3 +1146,26 @@ fn cr_603_3_a_transform_trigger_survives_its_sources_sba_death() {
     assert!(g.battlefield_find(id).is_none(), "the 1/1 with 2 damage died");
     assert_eq!(g.players[0].life, 23, "its transform trigger still fired");
 }
+
+/// CR 613.6 — an effect that starts applying in layer 4 keeps applying in
+/// layers 6 and 7b even when its source loses the ability in layer 6: Bello
+/// under Darksteel Mutation still makes a noncreature Gilded Lotus a 4/4
+/// indestructible, hasty creature on Bello's turn. Applying only the layer-4
+/// half left a 0/0 that died, and a returning Enduring Courage died on every
+/// return — a CR 104.4b draw (6 seats 32174 game 856).
+#[test]
+fn cr_613_6_a_stripped_sources_animation_keeps_its_later_layers() {
+    use crabomination::card::Keyword;
+    let mut g = multi_player_game(3);
+    main_phase(&mut g, 0);
+    let bello = g.add_card_to_battlefield(0, catalog::bello_bard_of_the_brambles());
+    let mutation = g.add_card_to_battlefield(1, catalog::darksteel_mutation());
+    g.battlefield_find_mut(mutation).unwrap().attached_to = Some(bello);
+    let lotus = g.add_card_to_battlefield(0, catalog::gilded_lotus());
+    let cp = g.computed_permanent(lotus).expect("on the battlefield");
+    assert_eq!((cp.power, cp.toughness), (4, 4), "layer 7b still applies");
+    assert!(cp.keywords().contains(&Keyword::Indestructible), "layer 6 still applies");
+    assert_eq!(g.computed_permanent(bello).map(|b| (b.power, b.toughness)), Some((0, 1)), "Bello is stripped");
+    g.check_state_based_actions();
+    assert!(g.battlefield_find(lotus).is_some(), "no 0/0 creature to die");
+}

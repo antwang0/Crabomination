@@ -18228,11 +18228,28 @@ impl GameState {
                 .map(|c| c.id)
                 .collect();
             if !stripped.is_empty() {
+                // CR 613.6 — an effect that started in an earlier layer keeps
+                // applying in layers 6-7: a stripped Bello's "is a 4/4 creature"
+                // left Enduring Courage a 0/0 that died on every return, a
+                // CR 104.4b draw (6 seats 32174 game 856). Parts of one static
+                // share source, timestamp and affected set.
+                let started: SmallVec<[(CardId, u64, String); 4]> = all_effects
+                    .iter()
+                    .filter(|e| {
+                        stripped.contains(&e.source)
+                            && matches!(e.duration, EffectDuration::WhileSourceOnBattlefield)
+                            && (e.layer as u8) < Layer::L6Ability as u8
+                    })
+                    .map(|e| (e.source, e.timestamp, format!("{:?}", e.affected)))
+                    .collect();
                 all_effects.retain(|e| {
                     !(stripped.contains(&e.source)
                         && matches!(e.duration, EffectDuration::WhileSourceOnBattlefield)
                         && e.layer as u8 >= Layer::L6Ability as u8
-                        && !matches!(e.modification, Modification::RemoveAllAbilities | Modification::RemoveAllAbilitiesButMana))
+                        && !matches!(e.modification, Modification::RemoveAllAbilities | Modification::RemoveAllAbilitiesButMana)
+                        && !started.iter().any(|(s, ts, a)| {
+                            *s == e.source && *ts == e.timestamp && *a == format!("{:?}", e.affected)
+                        }))
                 });
             }
         }
