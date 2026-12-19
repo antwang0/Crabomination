@@ -537,8 +537,45 @@ impl GameState {
                 }
                 total
             }
+            // CR 701.14a — each fighter is dealt the other's power: a Sekki or
+            // Hornet Nest fighter mints that many. Prizefight pitted Sekki
+            // against a 113-power Mutagen Man under three doublers, 904 Spirits
+            // (8 seats 32062 game 171, `--a dflt`).
+            Effect::Fight { attacker, defender } => {
+                let one = |s: &crate::effect::Selector| {
+                    self.resolve_selector(s, ctx).first().and_then(|e| e.as_card_id()).and_then(|id| self.battlefield_find(id))
+                };
+                let (Some(a), Some(d)) = (one(attacker), one(defender)) else { return 0 };
+                self.damage_mint_estimate(a, self.effective_power(d))
+                    .saturating_add(self.damage_mint_estimate(d, self.effective_power(a)))
+            }
             _ => 0,
         }
+    }
+
+    /// Tokens `recipient` mints for its controller when dealt `amount` damage:
+    /// Sekki's prevent-and-trade static and "whenever ~ is dealt damage" mints.
+    fn damage_mint_estimate(&self, recipient: &CardInstance, amount: i32) -> i64 {
+        if amount <= 0 {
+            return 0;
+        }
+        let seat = recipient.controller;
+        let mut n = 0i64;
+        for sa in self.live_statics(recipient).iter() {
+            if let crate::effect::StaticEffect::PreventDamageToSelfTradingCounters { token, .. } = &sa.effect {
+                let creature = token.card_types.contains(&crate::card::CardType::Creature);
+                n += self.token_replacement_estimate(seat, self.scaled_token_count(seat, amount as u32, creature), &token.name);
+            }
+        }
+        let mut tctx = EffectContext::for_spell(seat, None, 0, 0);
+        tctx.source = Some(recipient.id);
+        tctx.event_amount = amount as u32;
+        for t in &recipient.definition.triggered_abilities {
+            if t.event.kind == crate::card::EventKind::DealtDamage && t.event.scope == crate::card::EventScope::SelfSource {
+                n += self.effect_token_estimate(&t.effect, &tctx);
+            }
+        }
+        n
     }
 
     /// `n` tokens named `name` minted for `seat`, after the mint replacements
@@ -9440,5 +9477,28 @@ mod tests {
         assert_eq!(g.spell_token_estimate_cast(see, 0, &on, 0), 2, "one copy, doubled");
         g.add_card_to_battlefield(0, crate::catalog::ojer_taq_deepest_foundation());
         assert_eq!(g.spell_token_estimate_cast(see, 0, &on, 0), 6, "and tripled by the Ojer out");
+    }
+
+    /// CR 701.14a — a fight deals each fighter the other's power, so a Sekki /
+    /// Hornet Nest fighter mints that many under its controller's doublers;
+    /// Prizefight on Sekki vs a 113-power Mutagen Man made 904 Spirits (8 seats
+    /// 32062 game 171, `--a dflt`) while the gate priced one Treasure.
+    #[test]
+    fn cr_701_14a_a_fight_is_priced_by_what_its_damage_mints() {
+        use crate::game::Target;
+        let mut g = crate::game::multi_player_game(4);
+        g.add_card_to_battlefield(0, crate::catalog::doubling_season());
+        let sekki = g.add_card_to_battlefield(0, crate::catalog::sekki_seasons_guide());
+        let big = g.add_card_to_battlefield(1, crate::catalog::grizzly_bears());
+        g.battlefield_find_mut(big).expect("bears").add_counters(crate::card::CounterType::PlusOnePlusOne, 10);
+        let fight = g.add_card_to_hand(0, crate::catalog::prizefight());
+        let on = [Target::Permanent(sekki), Target::Permanent(big)];
+        // 12 Spirits and the Treasure, each doubled.
+        assert_eq!(g.spell_token_estimate_cast(fight, 0, &on, 0), 26);
+        let nest = g.add_card_to_battlefield(1, crate::catalog::hornet_nest());
+        let bears = g.add_card_to_battlefield(0, crate::catalog::grizzly_bears());
+        let on = [Target::Permanent(bears), Target::Permanent(nest)];
+        // Two Insects for the Nest's controller (no doubler), the Treasure doubled.
+        assert_eq!(g.spell_token_estimate_cast(fight, 0, &on, 0), 4);
     }
 }
