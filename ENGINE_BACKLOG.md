@@ -748,9 +748,25 @@ Claimed: pod seeds 32070-32079 and their findings; the hundred-forty-ninth's ope
 (Thousand-Year Storm's copies past the cast gate) and 32064 7 seats game 296 (Hedge Shredder's milled lands into Scute
 Swarm landfall).
 
-## CLAIMED 2026-12-19 (Commander run, `modern_decks` hundred-forty-eighth second half, `01WRuXc5jHDc`) — sweeps
+## LANDED 2026-12-19 (Commander run, `modern_decks` hundred-forty-eighth second half, `01WRuXc5jHDc`) — a spree mint, an optional loop
 
-Claimed: pod seeds 32080-32089 and their findings.
+Claimed: pod seeds 32080-32089. Both fixes in the pod loop only: `--bench` 194,086 identical, determinism ok.
+
+- ✅ **Pods, CR 614.13 / 702.172 — the token gate prices a spree / "choose N" cast on its chosen modes**
+  (`f864c08`): `CastSpellSpree` fell to `token_blowup`'s `_ => false`; Kozilek's Command's Spawn mode at X = 1,121
+  under Parallel Lives took a 3-seat board to 1,020 (32080 game 1392, now decided). Spree / Tiered / ChooseModesCast /
+  ChooseModesByPoints build the chosen modes' `Seq`. `pod::tests::cr_614_13_a_spree_cast_is_priced_on_its_chosen_modes`.
+- ✅ **Pods, CR 104.4b / 733.2c — an optional extra-turn loop is broken before the turn watch draws** (`1dfaaf0`):
+  "loops that contain an optional action don't result in a draw". A seat whose library was one Nexus of Fate drew,
+  cast and shuffled it back each turn until the no-progress watch called a draw (32080 3 seats game 231 -> decided at
+  turn 75; 31615 7 seats game 1723 the same shape). `pod::extends_optional_loop`: two samples short of
+  `NO_PROGRESS_DRAW_REPEATS`, an extra-turn cast is refused. 💡 Other optional loops the watch draws (a repeated
+  activation with no progress) would need the looping seat named — none seen.
+- 🔎 Read, legal: Divine Intervention (32080 7 seats game 1408); Gremlin Tamer under an opponent's Enchanted Evening
+  (32082 7 seats game, CR 104.4b mandatory); the rest CR 104.4a simultaneous losses.
+- 🔎 Sweeps (release): 32080 2..8 x 1,500 at `e6b7772`; 32081 4/6/8 x 1,500 FUZZ=100 + CONCEDE=20; 32082 2..8 x 1,500
+  at `1dfaaf0` — 25,500 games, 0 panics; undecided 9 (6 legal draws at 32080 + 3 at 32082) bar the two fixed. Seeds
+  32083-32089 released.
 
 ## LANDED 2026-12-19 (Commander run, `modern_decks` hundred-forty-ninth, `01WRuXc6qc`) — four runaway gates, a reflip stop, the strip lane
 
