@@ -3226,6 +3226,22 @@ pods             release 32050-32053 (19,000 games incl. FUZZ=100, CONCEDE=20, -
 slow game        32051 / 7 / 296 735 s decided; 32053 / 6 / 422 (--a dflt) >1 h at base, still minutes a decision
 ```
 
+### 2026-12-19 (Commander run, `modern_decks` hundred-forty-ninth `01WRuXc6qc`) — guardrail; runaway gates, reflip stop, the strip lane
+
+`release`, 4-core box. Base = `7cf8f19`; fixes `94992db` (attack gate), `7e3839e` (Game of Chaos), `17b09d6` /
+`b69d2a0` (token copiers), `f695500` / `0979132` (populate, cast gate), `65c8979` (`(-375)` strip lane); tip `a1994c0`:
+
+```
+--bench          194,086 decisions / 606.5 per game, 0 stalls — identical base and tip; determinism ok;
+                 205.8k / 213.4k dec/s base vs 211.6k / 214.8k tip, alternating (noise)
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 751,390 / 463,388 / 1,065,888
+                 identical at every fix and at the tip
+callgrind        (-375) only: fixed +0.032 / cube -2.411 / sealed +0.117 % (release, gang x 6)
+pods             --pod-random 32060-32066 (~70,000 games, 2..8 seats, incl. --a dflt and FUZZ=100 / CONCEDE=20): 0 panics
+slow game        32062 6 seats game 581 (--a dflt): 1,206 s board cap -> 42.6 s decided
+build            release bot_ladder 12-17 min warm-deps; suite 31,086 / 0 / 15 strict at `05bbae7` (384 s run)
+```
+
 ### 2026-12-18 (Commander run, `modern_decks` hundred-forty-sixth `01WRuXc2LF`) — guardrail; attack-lock pick, pod trigger polarity, copied mint
 
 `release`, 4-core box. Base = `da5e477`; fixes `14c7236` (CR 508.1c attack-lock pick), `7609741` (token gate copied

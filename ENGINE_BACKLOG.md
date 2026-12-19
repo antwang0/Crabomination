@@ -779,9 +779,16 @@ fallback for non-commander seats.
   lands entering off a mill skip `land_drop_fits_board`); 32064 7 seats game 1977 (Thousand-Year Storm copying Rise from
   the Tides: the cast gate prices one cast, not the storm's copies); 32062 8 seats game 171 (904 Spirits under Doubling
   Season + Parallel Lives + Kodama of the East Tree, unread); 32062 8 seats game 416 (Soultether Golem draw, unread).
+  Closing sweeps at the tip: 32066 6 seats game 1804 (14 Adrix and Nev copies under Romana II / The Sixth Doctor, 969
+  Etalis), 860 (Ratadrabik of Urborg + two Teysa Karlovs copying a dying Mondrak — a mandatory trigger), 32067 (`--a
+  dflt`) 7 seats game 65 (671 Worldwalker Helm token copies under Brudiclad + Dan Lewis), 8 seats game 190 (939 Exalted
+  Sunborns, Phelia on the stack) — all unread past the board.
+- ✅ **Bot, CR 104.4a — a seat answers an opponent's Divine Intervention on its last counter** (`pick_break_table_burn`
+  via `draws_at_next_upkeep`): three of this run's draws ended on one, one with a seat at 125 life.
+  `cr_104_4a_the_bot_answers_a_divine_intervention_about_to_draw`.
 - 🔎 Sweeps (release; 32060-32065): 32060 (2..8 x 1,000), 32061 (FUZZ=100 / CONCEDE=20, x 1,000), 32062 (`--a dflt`,
-  x 1,000), 32063 (x 3,000), 32064 (x 2,000, after the first fixes), 32065 (FUZZ / CONCEDE x 2,000, at the gates' tip)
-  — ~66,000 games, 0 panics. 32066-32069 released or used by the closing sweeps.
+  x 1,000), 32063 (x 3,000), 32064 (x 2,000, after the first fixes), 32065 (FUZZ / CONCEDE x 2,000, at the gates' tip),
+  32066 (x 2,000) and 32067 (`--a dflt` x 600) at the tip, 32068 (x 1,000) at the closing tip — ~91,000 games, 0 panics. 32069 released.
 
 ## LANDED 2026-12-19 (Commander run, `modern_decks` hundred-forty-eighth, `01WRuXc5jHDc`) — the Manufactor cap, a -X/-X lock pick, a runaway sim
 
