@@ -284,6 +284,16 @@ pub(super) fn blink_safe_targets(state: &GameState, legal: &[crate::game::Target
     (!safe.is_empty() && safe.len() < legal.len()).then_some(safe)
 }
 
+/// A trigger's removal pick without a permanent whose leave mints run past
+/// the board gate ([`GameState::removal_mint_runs_away`]); `None` when nothing
+/// is dropped or nothing else is legal.
+pub(super) fn removal_safe_targets(state: &GameState, legal: &[crate::game::Target]) -> Option<Vec<crate::game::Target>> {
+    let pd = state.pending_decision.as_ref()?;
+    let crate::game::types::ResumeContext::TriggerTargetPick { pending, .. } = &pd.resume else { return None };
+    let safe: Vec<_> = legal.iter().filter(|t| !state.removal_mint_runs_away(&pending.effect, t)).cloned().collect();
+    (!safe.is_empty() && safe.len() < legal.len()).then_some(safe)
+}
+
 #[cfg(test)]
 mod blink_tests {
     use crate::game::types::{GameAction, Target, TurnStep};

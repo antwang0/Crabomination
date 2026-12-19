@@ -1114,6 +1114,30 @@ impl GameState {
         n
     }
 
+    /// `effect` destroys, exiles or bounces its target and the permanent `t`'s
+    /// leave mints would carry the board past [`crate::recommend::BOARD_GATE`]:
+    /// a copied Noxious Gearhulk killed an Ouroboroid with ~470 counters into
+    /// its controller's The Ooze (8 seats 32150 game 457).
+    pub(crate) fn removal_mint_runs_away(&self, effect: &crate::effect::Effect, t: &crate::game::Target) -> bool {
+        use crate::effect::{Effect, ZoneDest};
+        let crate::game::Target::Permanent(id) = *t else { return false };
+        let Some(victim) = self.battlefield_find(id) else { return false };
+        let removes = effect.any_nested(&|e| {
+            matches!(
+                e,
+                Effect::Destroy { .. }
+                    | Effect::DestroyNoRegen { .. }
+                    | Effect::Exile { .. }
+                    | Effect::Move { to: ZoneDest::Exile | ZoneDest::Hand(_) | ZoneDest::Graveyard, .. }
+            )
+        });
+        if !removes {
+            return false;
+        }
+        let d = self.sacrifice_token_estimate(victim.controller, id);
+        d > 0 && self.battlefield.len() as i64 + d > crate::recommend::BOARD_GATE as i64
+    }
+
     /// Of `candidates` (one seat's permanents, all but one about to die), the
     /// one to keep when the others' death mints would carry the board past
     /// [`crate::recommend::BOARD_GATE`]: the biggest minter. `None` while they fit.
@@ -1357,6 +1381,14 @@ impl GameState {
                             _ => 1,
                         };
                         let n = yours().filter(|o| self.evaluate_requirement_on_card(r, o, seat)).count() as i64;
+                        // Under the seat's adders and doublers (Hardened Scales,
+                        // Innkeeper's Talent: 976 Insects, 6 seats 32151 game 228).
+                        let each = i64::from(self.scaled_counter_count(
+                            seat,
+                            crate::card::CounterType::PlusOnePlusOne,
+                            u32::try_from(each).unwrap_or(u32::MAX),
+                            true,
+                        ));
                         per_cast.set(per_cast.get().saturating_add(n.saturating_mul(each)));
                     }
                     false
@@ -1367,11 +1399,7 @@ impl GameState {
         if per_cast == 0 {
             return 0;
         }
-        let extra = yours()
-            .flat_map(|c| self.live_statics(c).iter())
-            .filter(|sa| matches!(sa.effect, crate::effect::StaticEffect::ExtraPlusOneCounters))
-            .count() as i64;
-        let counters = per_cast.saturating_mul(1 + extra);
+        let counters = per_cast;
         let mut total = 0i64;
         for (id, t) in minters {
             let ctx = EffectContext::for_trigger(id, seat, None, 0);
@@ -9989,6 +10017,27 @@ mod tests {
         assert!(g.spell_token_estimate(adrix, 0) > crate::recommend::MAX_BATTLEFIELD as i64);
     }
 
+    /// CR 603.10a — removing an opponent's creature fires its controller's
+    /// leave mints: a copied Noxious Gearhulk killed a ~470-counter Ouroboroid
+    /// into The Ooze (8 seats 32150 game 457). Read only near the board gate.
+    #[test]
+    fn a_removal_into_an_opponents_leave_mint_runs_away_near_the_gate() {
+        use crate::effect::{Effect, Selector};
+        let mut g = crate::game::multi_player_game(4);
+        let bear = g.add_card_to_battlefield(1, crate::catalog::grizzly_bears());
+        g.battlefield_find_mut(bear).unwrap().add_counters(crate::card::CounterType::PlusOnePlusOne, 400);
+        g.add_card_to_battlefield(1, crate::catalog::the_ooze());
+        let kill = Effect::Destroy { what: Selector::Target(0) };
+        let t = crate::game::Target::Permanent(bear);
+        assert!(!g.removal_mint_runs_away(&kill, &t), "400 Mutagens fit an empty board");
+        while g.battlefield.len() < crate::recommend::BOARD_GATE - 300 {
+            g.add_card_to_battlefield(2, crate::catalog::forest());
+        }
+        assert!(g.removal_mint_runs_away(&kill, &t));
+        let pump = Effect::PumpPT { what: Selector::Target(0), power: crate::effect::Value::ONE, toughness: crate::effect::Value::ONE, duration: crate::effect::Duration::EndOfTurn };
+        assert!(!g.removal_mint_runs_away(&pump, &t), "a pump removes nothing");
+    }
+
     /// CR 603.10a — a dying creature leaves the battlefield, so The Ooze's
     /// Mutagen per counter is its death mint (980 off one Ozolith-fed creature
     /// under Doubling Season, 8 seats 32136 game 1533).
@@ -10020,6 +10069,10 @@ mod tests {
         assert_eq!(g.cast_counter_mint_estimate(0), 42 * 2);
         let elf = g.add_card_to_hand(0, crate::catalog::llanowar_elves());
         assert!(g.spell_token_estimate(elf, 0) >= 84);
+        // A counter doubler doubles the share (The Earth Crystal: 6 seats
+        // 32151 game 228, 976 Insects under Innkeeper's Talent and Ozolith).
+        g.add_card_to_battlefield(0, crate::catalog::the_earth_crystal());
+        assert_eq!(g.cast_counter_mint_estimate(0), 42 * 4);
     }
 
     /// A permanent's own end-step mint is priced at the cast: Thalisse cast
