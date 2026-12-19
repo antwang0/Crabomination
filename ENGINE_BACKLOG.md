@@ -794,9 +794,16 @@ Claimed: pod seeds 32140-32149 and their findings; the hundred-fifty-third's ope
   32141 8 seats 1166 / 2084 and the rest simultaneous losses; 32142 7 seats 2566 (Karmic Guide returning itself
   under an opposing Elesh Norn, 1,423 Preston triggers stacked under the mandatory loop), 1871 (Exquisite Blood +
   Enduring Tenacity into a Herald of Eternal Dawn seat); 32143 3 seats 529 (Celestial Convergence on a tie).
+- 💡 Open: **a hostile kill doesn't price the victim's leaves mint** — p3's Ertai Resurrected destroyed a Roadkill
+  Rodney carrying The Ozolith's counter pile, and The Ooze's "Mutagen per +1/+1 counter" under Doubling Season hit
+  the cap (32144 5 seats 1675, 984 Mutagens). The removal pick would need `sacrifice_token_estimate` from the
+  victim controller's side (2425a26 made it read leaves mints; the concurrent c3d0496 gates the Ozolith's hoard move,
+  which covers this replay's feed but not a hostile kill of a creature that grew its counters another way).
+- 🔎 Read, legal: 32144 7 seats 1108 (Hollowhenge Overlord again), 32144 4 / 8 seats draws.
 - 💡 For the hundred-fifty-fifth's claimed Ocelot Pride lead: 32142 4 seats 2861 still caps at the merged tip
   `1d19325` (Ocelot Pride ×2 copying 261 Mondrak tokens under Doubling Season, 632 Cats).
-- Gates: sweeps 32140 (2,000 × 2..8 seats), 32141 / 32142 (3,000 each), 32143 CONCEDE=20 (2,000) — 70,000 games,
+- Gates: sweeps 32140 (2,000 × 2..8 seats), 32141 / 32142 (3,000 each), 32143 CONCEDE=20 (2,000), 32144 (2,000, at
+  `2197631`) — 84,000 games,
   0 panics; pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical after every fix;
   full suite 31,131 / 0 / 15 strict at `1d19325` (407 s; precon long pole excluded); `--bench` 194,086 / 0 stalls,
   determinism ok, 203k dec/s (noise).
