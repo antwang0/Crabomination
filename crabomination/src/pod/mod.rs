@@ -48202,6 +48202,29 @@ mod tests {
         assert_eq!(g.pending_stack_tokens(), 5 + 1 + 2 + 3 + 4);
     }
 
+    /// CR 603.2 / 614.13 — a creature card returned to the battlefield is
+    /// priced under its controller's entering-copy triggers: Emeria's upkeep
+    /// return of Priest of Ancient Lore under Preston, the Vanisher and eleven
+    /// Exalted Sunborns minted 977 (6 seats 32155 game 2521).
+    #[test]
+    fn cr_614_13_a_returned_creature_is_priced_under_entering_copiers() {
+        use crate::effect::{Effect, PlayerRef, ZoneDest};
+        let mut g = crate::game::multi_player_game(3);
+        let priest = g.add_card_to_graveyard(0, crate::catalog::priest_of_ancient_lore());
+        let body = Effect::Move {
+            what: crate::effect::shortcut::target_filtered(crate::card::SelectionRequirement::Creature),
+            to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
+        };
+        let ctx = crate::game::effects::EffectContext::for_spell(0, Some(crate::game::types::Target::Permanent(priest)), 0, 0);
+        assert_eq!(g.effect_token_estimate(&body, &ctx), 0, "no copier: no tokens");
+        g.add_card_to_battlefield(0, crate::catalog::preston_the_vanisher());
+        assert_eq!(g.effect_token_estimate(&body, &ctx), 1, "Preston copies it");
+        for _ in 0..3 {
+            g.add_card_to_battlefield(0, crate::catalog::exalted_sunborn());
+        }
+        assert_eq!(g.effect_token_estimate(&body, &ctx), 8, "three Sunborns double it thrice");
+    }
+
     /// CR 603.2 — a self-mill ETB fires "whenever you mill creature cards"
     /// mints, its own included: Sidisi, Brood Tyrant cast under ten Parallel
     /// Lives minted 942 Zombies (8 seats 32113 game 1217).

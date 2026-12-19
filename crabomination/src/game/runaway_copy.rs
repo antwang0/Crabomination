@@ -175,12 +175,26 @@ impl GameState {
     /// and Delney made 1 + 2 + 8 = 11 Sunborns, then 901 Inspiring Overseers
     /// (6 seats 32101 game 815).
     pub(crate) fn blink_copy_runs_away(&self, seat: usize, id: CardId) -> bool {
-        use crate::effect::StaticEffect as S;
         let Some(c) = self.battlefield_find(id).filter(|c| !c.is_token && c.controller == seat) else { return false };
         let w = Self::token_multiplier_weight(c);
         if w == 0 {
             return false;
         }
+        let fires = self.entering_copier_fires(seat, c);
+        let mut d = self.token_doubling_equivalents(seat);
+        for _ in 0..fires {
+            d = d.saturating_add(1u32.checked_shl(d).unwrap_or(u32::MAX).saturating_mul(w));
+            if d >= crate::recommend::TOKEN_DOUBLER_CEILING {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// How many entering-copy triggers (Preston, the Vanisher) fire for
+    /// `seat` as its nontoken creature `c` enters, `c`'s own excluded.
+    fn entering_copier_fires(&self, seat: usize, c: &CardInstance) -> u32 {
+        use crate::effect::StaticEffect as S;
         // CR 603.2d — an entering-keyed doubler (Panharmonicon) fires each
         // copier again; a source-keyed one (Delney) is per copier below.
         let mut etb_extra = 0u32;
@@ -194,10 +208,10 @@ impl GameState {
                 }
             }
         }
-        let fires: u32 = self
+        self
             .battlefield
             .iter()
-            .filter(|o| o.controller == seat && o.id != id)
+            .filter(|o| o.controller == seat && o.id != c.id)
             .map(|o| {
                 let n = o.definition.triggered_abilities.iter().filter(|t| Self::copies_entering_creatures(t)).count() as u32;
                 if n == 0 {
@@ -205,15 +219,26 @@ impl GameState {
                 }
                 n * (1 + etb_extra + crate::game::actions::ally_trigger_extra_fires(self, seat, o.id) as u32)
             })
-            .sum();
-        let mut d = self.token_doubling_equivalents(seat);
-        for _ in 0..fires {
-            d = d.saturating_add(1u32.checked_shl(d).unwrap_or(u32::MAX).saturating_mul(w));
-            if d >= crate::recommend::TOKEN_DOUBLER_CEILING {
-                return true;
-            }
+            .sum()
+    }
+
+    /// Token copies `seat`'s entering-copy triggers mint as the nontoken
+    /// creature card `c` enters (not cast): Emeria's upkeep return of Priest of
+    /// Ancient Lore under Preston and eleven Exalted Sunborns minted 977 (6
+    /// seats 32155 game 2521).
+    pub(crate) fn entering_copy_mint(&self, seat: usize, c: &CardInstance) -> i64 {
+        if c.is_token
+            || !c.definition.is_creature()
+            || !self.battlefield.iter().any(|o| {
+                o.controller == seat && o.definition.triggered_abilities.iter().any(Self::copies_entering_creatures)
+            })
+        {
+            return 0;
         }
-        false
+        match self.entering_copier_fires(seat, c) {
+            0 => 0,
+            n => i64::from(n).saturating_mul(i64::from(self.scaled_token_count(seat, 1, true))),
+        }
     }
 }
 

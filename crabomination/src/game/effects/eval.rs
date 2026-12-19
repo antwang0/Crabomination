@@ -415,7 +415,8 @@ impl GameState {
             // CR 603.6a — a mass return's ETB mints, each read with the others
             // already in (they enter at once): Raise the Past returned 29 Hare
             // Apparents under Delney + Panharmonicon, 924 Rabbits (8 seats
-            // 32111 game 2793).
+            // 32111 game 2793). Each entering creature card also feeds the
+            // entering-copy triggers (Preston, the Vanisher).
             Effect::Move { what, to: crate::effect::ZoneDest::Battlefield { .. } } => {
                 let minting = |c: &CardInstance| {
                     c.definition.triggered_abilities.iter().any(|t| {
@@ -431,8 +432,12 @@ impl GameState {
                     .filter(|&id| self.battlefield_find(id).is_none())
                     .filter_map(|id| self.find_card_anywhere(id).cloned())
                     .collect();
+                let copies = entering
+                    .iter()
+                    .map(|c| self.entering_copy_mint(ctx.controller, c))
+                    .fold(0i64, i64::saturating_add);
                 if !entering.iter().any(minting) {
-                    return 0;
+                    return copies;
                 }
                 let mut g = self.clone();
                 for c in &entering {
@@ -444,7 +449,7 @@ impl GameState {
                 entering
                     .iter()
                     .filter(|c| minting(c))
-                    .fold(0i64, |n, c| n.saturating_add(g.entering_mint_estimate(c, ctx.controller, 0)).min(cap))
+                    .fold(copies.min(cap), |n, c| n.saturating_add(g.entering_mint_estimate(c, ctx.controller, 0)).min(cap))
             }
             // A token copy of a random permanent card from the graveyard: a
             // copied multiplier past the ceiling is board-bound (Sin, Spira's
