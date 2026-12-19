@@ -375,6 +375,40 @@ impl GameState {
                 }
                 made
             }
+            // CR 603.6a — a mass return's ETB mints, each read with the others
+            // already in (they enter at once): Raise the Past returned 29 Hare
+            // Apparents under Delney + Panharmonicon, 924 Rabbits (8 seats
+            // 32111 game 2793).
+            Effect::Move { what, to: crate::effect::ZoneDest::Battlefield { .. } } => {
+                let minting = |c: &CardInstance| {
+                    c.definition.triggered_abilities.iter().any(|t| {
+                        t.event.kind == crate::card::EventKind::EntersBattlefield
+                            && t.event.scope == crate::card::EventScope::SelfSource
+                            && t.effect.any_nested(&|e| matches!(e, Effect::CreateToken { .. } | Effect::CreateTokenCopyOf { .. }))
+                    })
+                };
+                let entering: Vec<CardInstance> = self
+                    .resolve_selector(what, ctx)
+                    .iter()
+                    .filter_map(|e| e.as_card_id())
+                    .filter(|&id| self.battlefield_find(id).is_none())
+                    .filter_map(|id| self.find_card_anywhere(id).cloned())
+                    .collect();
+                if !entering.iter().any(minting) {
+                    return 0;
+                }
+                let mut g = self.clone();
+                for c in &entering {
+                    let mut c = c.clone();
+                    c.controller = ctx.controller;
+                    g.battlefield.push(c);
+                }
+                let cap = crate::recommend::MAX_BATTLEFIELD as i64 + 1;
+                entering
+                    .iter()
+                    .filter(|c| minting(c))
+                    .fold(0i64, |n, c| n.saturating_add(g.entering_mint_estimate(c, ctx.controller, 0)).min(cap))
+            }
             // CR 701.36 — one creature token's copy under the doublers; a forced
             // pick (every creature token a runaway) is board-bound outright
             // (Song of the Worldsoul populating Ojer Taqs: 990, `--a dflt`
@@ -495,7 +529,30 @@ impl GameState {
             }
             Effect::MayDo { body, .. } => self.effect_token_estimate(body, ctx),
             Effect::Investigate { body } | Effect::OneSearch { body } => self.effect_token_estimate(body, ctx),
-            Effect::Seq(es) => es.iter().map(|e| self.effect_token_estimate(e, ctx)).sum(),
+            // "Create a token for each excess damage": the count reads 0 until
+            // the damage resolves, so price it at the damage dealt before it
+            // (Windswift Slice off a 2,203-power Priest of Titania under
+            // Doubling Season, 979 Elf Warriors: 5 seats 32111 game 2347).
+            Effect::Seq(es) => {
+                let mut dealt = 0i32;
+                let mut n = 0i64;
+                for e in es {
+                    match e {
+                        Effect::DealDamage { amount, .. } | Effect::DealDamageFrom { amount, .. } => {
+                            dealt = dealt.max(self.evaluate_value(amount, ctx));
+                        }
+                        Effect::CreateToken { who, count: Value::ExcessDamageDealtThisResolution, definition } => {
+                            let priced =
+                                Effect::CreateToken { who: who.clone(), count: Value::Const(dealt), definition: definition.clone() };
+                            n = n.saturating_add(self.effect_token_estimate(&priced, ctx));
+                            continue;
+                        }
+                        _ => {}
+                    }
+                    n = n.saturating_add(self.effect_token_estimate(e, ctx));
+                }
+                n
+            }
             // A branch the estimate can't settle is priced at its larger arm.
             Effect::If { then, else_, .. } => {
                 self.effect_token_estimate(then, ctx).max(self.effect_token_estimate(else_, ctx))
@@ -697,6 +754,17 @@ impl GameState {
         }
         let mut ctx = EffectContext::for_spell(caster, None, 0, x);
         ctx.source = Some(card.id);
+        // CR 701.36 — a recurring populate (Growing Ranks' upkeep, Nesting
+        // Dovehawk's combat) whose only picks are runaway doublers is mandatory
+        // once it lands: two Exalted Sunborn tokens grew to 983 (6 seats 32111
+        // game 1349). Priced board-bound at the cast.
+        let cap = crate::recommend::MAX_BATTLEFIELD as i64 + 1;
+        let runaway = |e: &crate::effect::Effect| {
+            matches!(e, crate::effect::Effect::Populate { .. }) && self.effect_token_estimate(e, &ctx) >= cap
+        };
+        if card.definition.triggered_abilities.iter().any(|t| t.effect.any_nested(&runaway)) {
+            return cap;
+        }
         let each: i64 = card
             .definition
             .triggered_abilities
@@ -707,7 +775,18 @@ impl GameState {
             })
             .map(|t| self.effect_token_estimate(&t.effect, &ctx))
             .sum();
-        if each == 0 { 0 } else { each.saturating_mul(self.entering_etb_fires(caster, card)) }
+        // Its own "at the beginning of the end step" mint fires this turn:
+        // Thalisse cast after a Rabble Rousing swing echoed ~400 tokens made
+        // that turn, doubled (7 seats 32111 game 1061).
+        let end_step: i64 = card
+            .definition
+            .triggered_abilities
+            .iter()
+            .filter(|t| t.event.kind == crate::card::EventKind::StepBegins(crate::game::types::TurnStep::End))
+            .map(|t| self.effect_token_estimate(&t.effect, &ctx))
+            .fold(0i64, i64::saturating_add);
+        let etb = if each == 0 { 0 } else { each.saturating_mul(self.entering_etb_fires(caster, card)) };
+        etb.saturating_add(end_step)
     }
 
     /// Tokens the spell `id` would mint if `caster` cast it now: its own
@@ -736,6 +815,7 @@ impl GameState {
                     crate::effect::Effect::CreateToken { .. }
                         | crate::effect::Effect::CreateTokenCopyOf { .. }
                         | crate::effect::Effect::Populate { .. }
+                        | crate::effect::Effect::Move { .. }
                         | crate::effect::Effect::ForEach { .. }
                         | crate::effect::Effect::Investigate { .. }
                         | crate::effect::Effect::Seq(_)
@@ -844,11 +924,18 @@ impl GameState {
     pub(crate) fn sacrifice_token_estimate(&self, seat: usize, victim: CardId) -> i64 {
         use crate::card::{EventKind, EventScope};
         let dies = self.battlefield_find(victim).is_some_and(|c| self.computed_is_creature(c));
-        let mut n = 0;
+        let weight = self.battlefield_find(victim).map_or(0, |c| Self::token_multiplier_weight(c));
+        let mut n = 0i64;
         for src in self.battlefield.iter().filter(|s| s.controller == seat) {
             for t in &src.definition.triggered_abilities {
-                let kind = t.event.kind == EventKind::PermanentSacrificed || dies && t.event.kind == EventKind::CreatureDied;
-                if !kind || !matches!(t.event.scope, EventScope::YourControl | EventScope::AnyPlayer) {
+                let died = dies && t.event.kind == EventKind::CreatureDied;
+                let kind = t.event.kind == EventKind::PermanentSacrificed || died;
+                let scoped = match t.event.scope {
+                    EventScope::YourControl | EventScope::AnyPlayer => true,
+                    EventScope::AnotherOfYours => src.id != victim,
+                    _ => false,
+                };
+                if !kind || !scoped {
                     continue;
                 }
                 let mut tctx = EffectContext::for_trigger(src.id, seat, None, 0);
@@ -856,7 +943,27 @@ impl GameState {
                 if t.event.filter.as_ref().is_some_and(|f| !self.evaluate_predicate(f, &tctx)) {
                     continue;
                 }
-                n += self.effect_token_estimate(&t.effect, &tctx);
+                let e = self.effect_token_estimate(&t.effect, &tctx);
+                // CR 603.2d — Drivnod fires a death trigger again. A copy of a
+                // token multiplier compounds over the fires: Ratadrabik on a
+                // dying Ojer Taq under three Drivnods made 2, then 18, then
+                // 987 Ojer Taqs (7 seats 32096 game 914).
+                let fires = if died { 1 + self.death_trigger_extra_fires(seat, src.id) } else { 1 };
+                let copies = |x: &crate::effect::Effect| {
+                    matches!(x, crate::effect::Effect::CreateTokenCopyOf { source: crate::effect::Selector::TriggerSource, .. })
+                };
+                if e > 0 && weight > 0 && t.effect.any_nested(&copies) {
+                    let mut doublings = self.token_doubling_equivalents(seat);
+                    let mut made = self.scaled_token_count(seat, 1, true);
+                    for _ in 0..fires {
+                        doublings = doublings.saturating_add(made.saturating_mul(weight));
+                        if doublings >= crate::recommend::TOKEN_DOUBLER_CEILING {
+                            return crate::recommend::MAX_BATTLEFIELD as i64 + 1;
+                        }
+                        made = 1u32.checked_shl(doublings).unwrap_or(u32::MAX);
+                    }
+                }
+                n = n.saturating_add(e.saturating_mul(fires as i64));
             }
         }
         // Its own "when this dies" mint: Goldvein Hydra's Treasure per counter
@@ -887,17 +994,20 @@ impl GameState {
         mints.iter().max_by_key(|(m, id)| (*m, std::cmp::Reverse(*id))).map(|(_, id)| *id)
     }
 
-    /// Tokens `attacker`'s own "whenever this attacks" triggers would mint
-    /// now, how many more a later fire mints per token an earlier fire made
-    /// ([`Self::attack_mint_growth`]), and how many times they fire
-    /// (Harmonic Prodigy doubles a Wizard's).
+    /// Tokens `attacker`'s own "whenever this attacks" or "deals combat
+    /// damage to a player" triggers would mint now, how many more a later
+    /// fire mints per token an earlier fire made ([`Self::attack_mint_growth`]),
+    /// and how many times they fire (Harmonic Prodigy doubles a Wizard's).
     pub(crate) fn attack_token_estimate(&self, attacker: CardId) -> (i64, i64, usize) {
         let Some(c) = self.battlefield_find(attacker) else { return (0, 0, 1) };
         let mut ctx = EffectContext::for_spell(c.controller, None, 0, 0);
         ctx.source = Some(attacker);
         let (mut n, mut growth) = (0, 0);
+        // Its own combat-damage-to-a-player mint counts as if unblocked (the
+        // safe side): Cadira under Doubling Season tripled the tokens each
+        // swing into a Worship seat, 772 Rabbits (6 seats 32077 game 303).
         for t in &c.definition.triggered_abilities {
-            if t.event.kind == crate::card::EventKind::Attacks
+            if matches!(t.event.kind, crate::card::EventKind::Attacks | crate::card::EventKind::DealsCombatDamageToPlayer)
                 && t.event.scope == crate::card::EventScope::SelfSource
             {
                 let e = self.effect_token_estimate(&t.effect, &ctx);
@@ -9500,6 +9610,93 @@ mod tests {
         let ojer = g.add_card_to_battlefield(0, def);
         let (n, _, _) = g.attack_token_estimate(ojer);
         assert!(n >= 3 + 81, "two copies, the second under four triplers: {n}");
+    }
+
+    /// The attack gate prices an attacker's own "deals combat damage to a
+    /// player" mint: Cadira under Doubling Season swung into a Worship seat
+    /// each turn and tripled the tokens to 772 Rabbits (6 seats 32077 game 303).
+    #[test]
+    fn the_attack_gate_prices_a_combat_damage_mint() {
+        let mut g = crate::game::multi_player_game(4);
+        let cadira = g.add_card_to_battlefield(0, crate::catalog::cadira_caller_of_the_small());
+        g.add_card_to_battlefield(0, crate::catalog::doubling_season());
+        let food = crabomination_base::tokens::token_card_arc(&crabomination_base::tokens::food_token());
+        let mut ev = Vec::new();
+        for _ in 0..100 {
+            g.mint_token_onto_battlefield(food.clone(), 0, false, &mut ev);
+        }
+        let (n, _, _) = g.attack_token_estimate(cadira);
+        assert_eq!(n, 200, "a Rabbit per token, doubled");
+    }
+
+    /// "A token for each excess damage" is priced at the damage before it:
+    /// Windswift Slice off a 2,203-power Priest of Titania under Doubling
+    /// Season made 979 Elf Warriors (5 seats 32111 game 2347).
+    #[test]
+    fn an_excess_damage_mint_is_priced_at_the_damage() {
+        let mut g = crate::game::multi_player_game(4);
+        let big = g.add_card_to_battlefield(0, crate::catalog::grizzly_bears());
+        g.add_card_to_battlefield(0, crate::catalog::doubling_season());
+        let victim = g.add_card_to_battlefield(1, crate::catalog::grizzly_bears());
+        g.battlefield_find_mut(big).unwrap().add_counters(crate::card::CounterType::PlusOnePlusOne, 498);
+        let slice = g.add_card_to_hand(0, crate::catalog::windswift_slice());
+        let targets = [crate::game::Target::Permanent(big), crate::game::Target::Permanent(victim)];
+        assert_eq!(g.spell_token_estimate_cast(slice, 0, &targets, 0), 1_000, "500 damage, doubled");
+    }
+
+    /// CR 603.2d — a death-copy of a token multiplier compounds over a
+    /// Drivnod's extra fires: Ratadrabik on a dying Ojer Taq under three
+    /// Drivnods made 2, 18, then 987 Ojer Taqs (7 seats 32096 game 914). The
+    /// second fire reads the first's copies.
+    #[test]
+    fn cr_603_2d_a_death_copy_of_a_tripler_compounds_over_drivnod() {
+        let mut g = crate::game::multi_player_game(4);
+        g.add_card_to_battlefield(0, crate::catalog::ratadrabik_of_urborg());
+        let ojer = g.add_card_to_battlefield(0, crate::catalog::ojer_taq_deepest_foundation());
+        assert_eq!(g.sacrifice_token_estimate(0, ojer), 3, "another legendary creature's death is copied, tripled");
+        g.add_card_to_battlefield(0, crate::catalog::drivnod_carnage_dominus());
+        assert_eq!(g.sacrifice_token_estimate(0, ojer), crate::recommend::MAX_BATTLEFIELD as i64 + 1);
+    }
+
+    /// CR 701.36 — a recurring populate whose only picks are runaway
+    /// doublers is board-bound at the cast: Growing Ranks over two Exalted
+    /// Sunborn tokens grew them to 983 (6 seats 32111 game 1349).
+    #[test]
+    fn cr_701_36_a_recurring_populate_of_runaway_doublers_is_board_bound() {
+        let mut g = crate::game::multi_player_game(4);
+        g.add_card_to_battlefield(0, crate::catalog::exalted_sunborn());
+        let ranks = g.add_card_to_hand(0, crate::catalog::growing_ranks());
+        let card = g.find_card_anywhere(ranks).unwrap().clone();
+        assert_eq!(g.entering_mint_estimate(&card, 0, 0), 0, "no creature token to populate");
+        let mut ev = Vec::new();
+        for _ in 0..2 {
+            g.mint_token_onto_battlefield(crate::catalog::exalted_sunborn(), 0, false, &mut ev);
+        }
+        assert_eq!(g.entering_mint_estimate(&card, 0, 0), crate::recommend::MAX_BATTLEFIELD as i64 + 1);
+    }
+
+    /// CR 603.6a — a mass return's ETB mints read each other: Raise the Past
+    /// returned 29 Hare Apparents under Delney + Panharmonicon, 924 Rabbits
+    /// (8 seats 32111 game 2793). Five Hares see four others each.
+    #[test]
+    fn cr_603_6a_a_mass_return_prices_its_etb_mints_together() {
+        let mut g = crate::game::multi_player_game(4);
+        for _ in 0..5 {
+            g.add_card_to_graveyard(0, crate::catalog::hare_apparent());
+        }
+        let raise = g.add_card_to_hand(0, crate::catalog::raise_the_past());
+        assert_eq!(g.spell_token_estimate(raise, 0), 20);
+    }
+
+    /// A permanent's own end-step mint is priced at the cast: Thalisse cast
+    /// after a Rabble Rousing swing echoed that turn's tokens (7 seats 32111
+    /// game 1061).
+    #[test]
+    fn a_permanents_end_step_mint_is_priced_at_the_cast() {
+        let mut g = crate::game::multi_player_game(4);
+        g.players[0].tokens_created_this_turn = 300;
+        let thalisse = g.add_card_to_hand(0, crate::catalog::thalisse_reverent_medium());
+        assert_eq!(g.spell_token_estimate(thalisse, 0), 300);
     }
 
     /// A free "sacrifice any number" run stops where the sacrifices' own

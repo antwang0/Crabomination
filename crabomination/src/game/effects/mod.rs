@@ -28305,15 +28305,29 @@ impl GameState {
                 Ok(())
             }
 
-            Effect::PutFaceDownOntoBattlefield { what } => {
+            Effect::PutFaceDownOntoBattlefield { what, owners } => {
+                if *owners && !self.scratch.last_moved_cards.is_empty() {
+                    self.scratch.last_moved_cards.clear();
+                }
                 for ent in self.resolve_selector(what, ctx) {
                     let (EntityRef::Card(cid) | EntityRef::Permanent(cid)) = ent else { continue };
-                    let Some(owner) =
-                        self.players.iter().position(|pl| pl.graveyard.iter().any(|c| c.id == cid))
-                    else {
+                    let Some((owner, permanent)) = self.players.iter().enumerate().find_map(|(i, pl)| {
+                        pl.graveyard.iter().find(|c| c.id == cid).map(|c| (i, c.definition.is_permanent()))
+                    }) else {
                         continue;
                     };
-                    self.manifest_from_graveyard(cid, owner, ctx, events);
+                    if *owners {
+                        if !permanent {
+                            continue;
+                        }
+                        let dest = ZoneDest::Battlefield { controller: crate::effect::PlayerRef::Seat(owner), tapped: false };
+                        self.face_down_onto_battlefield(cid, crate::card::CardInstance::turn_face_down, &dest, ctx, events);
+                        if self.battlefield_find(cid).is_some() {
+                            self.scratch.last_moved_cards.push(cid);
+                        }
+                    } else {
+                        self.manifest_from_graveyard(cid, owner, ctx, events);
+                    }
                 }
                 Ok(())
             }

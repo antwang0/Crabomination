@@ -504,14 +504,11 @@ pub fn yarus_roar_of_the_old_gods() -> CardDefinition {
             TriggeredAbility {
                 event: EventSpec::new(EventKind::CreatureDied, EventScope::YourControl)
                     .with_filter(face_down_trigger(Selector::TriggerSource)),
+                // It returns face down, so turning it up fires its "when turned
+                // face up" (Ashcloud Phoenix's 2 to each player; 7 seats 32111
+                // game 944 looped with Elesh Norn, no damage, to a draw).
                 effect: Effect::Seq(vec![
-                    Effect::Move {
-                        what: Selector::TriggerSource,
-                        to: ZoneDest::Battlefield {
-                            controller: PlayerRef::OwnerOf(Box::new(Selector::TriggerSource)),
-                            tapped: false,
-                        },
-                    },
+                    Effect::PutFaceDownOntoBattlefield { what: Selector::TriggerSource, owners: true },
                     Effect::TurnFaceUpFree { what: Selector::LastMoved, if_cant: None },
                 ]),
             },

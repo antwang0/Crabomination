@@ -5443,7 +5443,14 @@ fn decide_pending_policy_inner(
                     let spare = (state.effective_life(seat) - 10).max(0) as u32;
                     spare.min(*max).min(3)
                 }
-                AmountKind::LifeOfRemaining => max.saturating_sub(10).min(3),
+                AmountKind::LifeOfRemaining => {
+                    // `life - max` is what this seat already bid; the rounds
+                    // repeat while anyone pays, so a seat at 1,182 life minted
+                    // 887 Rats three at a time (pod 32096). Ten a resolution.
+                    let life = state.players[seat].life.clamp(0, i32::from(u16::MAX)) as u32;
+                    let bid = life.saturating_sub(*max);
+                    max.saturating_sub(10).min(3).min(10u32.saturating_sub(bid))
+                }
                 AmountKind::Mana => {
                     // A `MayPayX` mana prompt: the engine's `max` is the pool
                     // plus every untapped source, and a greedy `max` would tap
@@ -17374,6 +17381,7 @@ fn board_bound_attacks(state: &GameState, attacks: Vec<Attack>) -> Vec<Attack> {
     let start = state.battlefield.len() as i64;
     let mut board = start;
     let mut kept = Vec::with_capacity(attacks.len());
+    let crowded = state.battlefield.len() >= BOARD_GATE / 16;
     // CR 614.13 — a token doubler copied by its own attack or hit compounds
     // the next one: two stolen Exalted Sunborns under Impostor Syndrome went
     // 2 -> 6 -> 70 doublings in one combat, 924 Edeas (4 seats 31995 game 301).
@@ -17399,6 +17407,15 @@ fn board_bound_attacks(state: &GameState, attacks: Vec<Attack>) -> Vec<Attack> {
                 continue;
             }
             doublings = Some(after);
+        }
+        // Its death in combat mints too, read on a crowded board or for a
+        // token multiplier (whose death-copy compounds from any board): Ojer
+        // Taq swung into deathtouch under Ratadrabik and three Drivnods.
+        if let Some(c) = state.battlefield_find(a.attacker)
+            && (crowded || GameState::token_multiplier_weight(c) > 0)
+            && board.saturating_add(state.sacrifice_token_estimate(c.controller, a.attacker)) > BOARD_GATE as i64
+        {
+            continue;
         }
         let (n, growth, fires) = view.attack_token_estimate(a.attacker);
         if n == 0 && per + flat == 0 {
@@ -35738,6 +35755,19 @@ mod tests {
         // bids (`max`), which the life total doesn't show yet.
         assert_eq!(amount(ask(AmountKind::LifeOfRemaining, 12)), 2, "down to ten of what's left");
         assert_eq!(amount(ask(AmountKind::LifeOfRemaining, 8)), 0, "never below the buffer");
+        // Pod 32096 8 seats game 1270: a seat at 1,182 life bid three a round
+        // for 887 Rats. Ten bid in all, then it passes and the rounds end.
+        let mut rich = two_player_game();
+        rich.players[0].life = 1_182;
+        let bid = |state: &GameState, max| {
+            match decide_pending_policy(state, 0, &w, &ask(AmountKind::LifeOfRemaining, max), false) {
+                DecisionAnswer::Amount(n) => n,
+                other => panic!("expected Amount, got {other:?}"),
+            }
+        };
+        assert_eq!(bid(&rich, 1_182), 3, "the first round pays");
+        assert_eq!(bid(&rich, 1_173), 1, "nine bid: one more to ten");
+        assert_eq!(bid(&rich, 1_172), 0, "ten bid: pass, the rounds end");
         // Empty pool, so a MayPayX spends nothing rather than tapping out.
         assert_eq!(amount(ask(AmountKind::Mana, 5)), 0, "MayPayX spends what floats");
         // A Commander seat floats nothing, so it pays what its sources reach.
@@ -40525,6 +40555,23 @@ mod stack_response_tests {
         }
         let attack = vec![Attack { attacker: myrel, target: AttackTarget::Player(1) }];
         assert!(board_bound_attacks(&g, attack).is_empty(), "240 Soldiers, then 960 more");
+    }
+
+    /// CR 603.2d — an attacker whose death-copy compounds stays home: Ojer
+    /// Taq swung into deathtouch under Ratadrabik and three Drivnods, and the
+    /// copies went 2 -> 18 -> 987 (7 seats 32096 game 914) on a small board.
+    #[test]
+    fn board_bound_attacks_holds_a_tripler_whose_death_copy_compounds() {
+        let mut g = crate::game::multi_player_game(4);
+        g.active_player_idx = 0;
+        g.step = TurnStep::DeclareAttackers;
+        g.add_card_to_battlefield(0, catalog::ratadrabik_of_urborg());
+        let ojer = g.add_card_to_battlefield(0, catalog::ojer_taq_deepest_foundation());
+        g.clear_sickness(ojer);
+        let attack = vec![Attack { attacker: ojer, target: AttackTarget::Player(1) }];
+        assert_eq!(board_bound_attacks(&g, attack.clone()).len(), 1, "one fire: three copies");
+        g.add_card_to_battlefield(0, catalog::drivnod_carnage_dominus());
+        assert!(board_bound_attacks(&g, attack).is_empty(), "the second fire compounds");
     }
 
     /// CR 506.4 / 614.13 — the gate runs on the final declaration: under an

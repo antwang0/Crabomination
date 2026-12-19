@@ -342,12 +342,15 @@ fn cr_115_1_coveted_falcon_targets_its_opponent() {
     }
 }
 
-/// Yarus returns a dead face-down creature and flips it face up.
+/// Yarus returns a dead face-down creature face down, then flips it, so its
+/// "when turned face up" fires: it was returned face up, and Ashcloud
+/// Phoenix's 2 to each player never came (7 seats 32111 game 944 looped with
+/// Elesh Norn to a draw).
 #[test]
 fn yarus_replays_a_dead_face_down_creature() {
     let mut g = two_player_game();
     g.add_card_to_battlefield(0, catalog::yarus_roar_of_the_old_gods());
-    let hidden = g.add_card_to_battlefield(0, catalog::exalted_angel());
+    let hidden = g.add_card_to_battlefield(0, catalog::ashcloud_phoenix());
     g.battlefield_find_mut(hidden).unwrap().turn_face_down();
     let mut evs = vec![];
     g.destroy_permanent(hidden, false, &mut evs);
@@ -355,6 +358,7 @@ fn yarus_replays_a_dead_face_down_creature() {
     drain_stack(&mut g);
     let back = g.battlefield_find(hidden).expect("returned to the battlefield");
     assert!(!back.face_down, "and turned face up");
+    assert_eq!([g.players[0].life, g.players[1].life], [18, 18], "the Phoenix's turned-up trigger");
 }
 
 /// Yarus's anthem hastes your other creatures but not himself.
