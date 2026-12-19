@@ -701,6 +701,11 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 
 5. **Gates (hundred-thirteenth, tip `b645003f0` + clippy fix):** full suite 30,903 / 0 / 15 strict at `120f86fb8` (445 s run; persist fix: its 33 related core_rules tests; precon long pole excluded — ⚠ forget the `-E` filter and `-p crabomination` alone hangs ~20 min on it); workspace clippy (`--exclude crabomination_client --all-targets`) 0 after fixing cr_recent146's `type_complexity` (98 min cold, 46 min warm); `--bench` 194,086 / 27.74 / 606.5 byte-identical at `b645003f0`, 204k dec/s, `determinism ok`; pools fixed / cube / sos / sealed 499,324 / 747,986 / 463,388 / 1,065,450 identical. **Next seed: claim past the hundred-fourteenth's 31602** (31589-31590 released). ⚠ A 1,200 s `pod_sweep.py` HUNG on an `--a dflt` 6-seat block can be a 433 s release game — replay it in release before calling it a hang. ⚠ **The audit build is `RUSTFLAGS="-C debug-assertions=yes" cargo build --profile overflow`** — the bare `overflow` profile has overflow checks only. ⚠ clippy holds the cargo lock for its whole run: a test build started beside it waits (and a 30-min background command dies waiting). Standing ⚠ list (gates, asks, funnels) unchanged — ENGINE_BACKLOG "The Commander NEXT's lines 3 and 5 as hundred-thirteenth found them".
 
+### The Commander NEXT's lines 3m and 5m as `01WRuXc6Ut` (hundred-fifty-eighth) found them (moved verbatim, 2026-12-19)
+
+3m. **Hundred-fifty-sixth (`01WRuXc3irC`): the LKI class, a full-board attack stall, Cadira** — `--bench` and pools identical: **engine (CR 603.3):** `Transformed` / `Mutated` / `BecameMonstrous` join the died-snapshot LKI lane beside `TurnedFaceUp` (a damaged creature transforming into a lower-toughness face lost its trigger; `BecameTarget` left out on purpose). **Pods:** `board_bound_attacks` dropped *every* attacker once the board passed `BOARD_GATE` (the death-mint check summed a zero estimate) — 845 Scute Swarms never swung for 130 turns (32141 6 seats 1363) — and the class: the sacrifice-cost, may-body and suspend gates did the same; an attacker's own per-token mint (Cadira) is priced after the per-attacker Rabble Rousing mints and `attack_mint_growth` reads `CountOf` (32140 6 seats 625). 💡 Open: Summon: Titan's mandatory chapter under a Scute board grown after the cast (32140 4 seats 1605 — no cast-time gate sees later growth); Ocelot Pride still caps at the tip (32142 4 seats 2861, the hundred-fifty-fifth's claim); a hostile kill doesn't price the victim's leaves mint (The Ooze, 32144 5 seats 1675; c3d0496 gates the Ozolith side). Earlier: ENGINE_BACKLOG sixty-ninth..hundred-fifty-sixth.
+5m. **Gates (hundred-fifty-sixth, `01WRuXc3irC`):** see ENGINE_BACKLOG's hundred-fifty-sixth block — pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical; release pods 32140-32144 (84,000 games, 2..8 seats, incl. CONCEDE=20): 0 panics. **Next seed: claim past 32159** (32145-32149 released; 32150-32159 the hundred-fifty-seventh's).
+
 ### The Commander NEXT's lines 3j and 5j as `01WRuXc3irC` (hundred-fifty-sixth) found them (moved verbatim, 2026-12-19)
 
 3j. **Hundred-fifty-first (`01WRuXc61p`): counter targets, six gates, a draw-clock pick, the suspend "may"** — pods-only bar the catalog class and the suspend ask, `--bench` and pools identical: **28 counters took a permanent** (CR 701.6a: the engine reads a counter's slot filter as written — Swan Song took a battlefield enchantment, Negate any land); each ANDs `IsSpellOnStack`, gated by `structural_audit::every_counter_target_filter_reads_the_stack`. The token gate prices a fight's damage mints (Sekki / Hornet Nest, `damage_mint_estimate`), a copy of a doubler past `TOKEN_DOUBLER_CEILING`, a player-targeting mint at its largest pick (Ferrafor) and Inkshield at the power attacking its caster; `cast_candidates` passes targets for every targeted cast variant and keeps the stack under `STACK_GATE` (`storm_copy_estimate`: Prismari's granted storm stacked 526 spells); Brudiclad's copy pile skips a token that grows mints; pods decline a "may draw" on a 21-card hand (Consecrated Sphinx loops); removal takes an opponent's Divine Intervention first (beside the hundred-forty-ninth's last-counter answer). The last time counter now *offers* the suspend cast (CR 702.62a; headless seats still take it). 💡 Open: the repeated "pay how much life for Rats?" ask isn't board-gated (32096 8 seats 1270); 987 Ojer Taqs under Anointed Procession + Elas il-Kor (32096 7 seats 914, unread); the suspend last-counter trigger still isn't on the stack; `--a dflt` 5 seats 32093 game 263 took 1,828 s (the dflt chain budget). Earlier: ENGINE_BACKLOG sixty-ninth..hundred-fifty-first.
@@ -764,10 +769,56 @@ as its own trigger) and the 155th's open "pod seats never pay Smothering Tithe's
 Claimed: pod seeds 32170-32179 and their findings; the hundred-fifty-sixth's open hostile-kill leaves-mint lead
 (The Ooze under Doubling Season, 32144 5 seats 1675).
 
-## CLAIMED 2026-12-19 (Commander run, `modern_decks` hundred-fifty-eighth, `01WRuXc6Ut` routine) — pod sweeps
+## LANDED 2026-12-19 (Commander run, `modern_decks` hundred-fifty-eighth, `01WRuXc6Ut` routine) — Esix's doubled copies, six runaway gates
 
 Claimed: pod seeds 32160-32169 and their findings; the hundred-fifty-sixth's open Summon: Titan chapter II under a
 board grown after the cast (32140 4 seats 1605).
+
+- ✅ **Bot — a land put over a deep stack of landfall copies is held** (`LandfallGate`, Kodama of the East Tree's
+  put-from-hand pick): `landfall_token_estimate` is 0 on a board under `MAX_BATTLEFIELD / 4`, so the gate's
+  deep-stack clause never fired — Meloku bounced a land per Illusion and Kodama put each back under 28 Scute Swarms
+  until 1,100 copies were stacked (8 seats 32161 game 2983). Over a stack of 4+ the gate reads
+  `landfall_token_estimate_any_board` and adds `pending_stack_tokens()`, as `landfall_search_holds` does.
+- ✅ **Gates — a mass land return prices its landfall fan-out** (`effect_land_entry_estimate` had no `Move` over
+  `CardsInZone` onto the battlefield): Splendid Reclamation's 13 lands under 399 Scute Swarms and Ancient
+  Greenwarden stacked 4,050 copies (7 seats, audit seed 3219772). Closes the claimed Summon: Titan shape wherever an
+  estimate walks it; the chapter itself stays mandatory, so 32140 4 seats 1605 is left as read.
+- ✅ **Gates, CR 614.13 — a token another player creates is priced under their doublers** (`CreateToken` /
+  `CreateTokenAttacking` / `CreateTokenCopyOf` read `ctx.controller` whoever the recipient): Rapid Hybridization on
+  one of ten Exalted Sunborns handed their controller 512+ Frog Lizards (5 seats 32164 game 2712).
+- ✅ **Gates, CR 707.10f — a copied permanent spell prices each copy's entering mint**: The Sixth Doctor's copy of
+  Vrestin for X 10 under six Elspeth, Storm Slayers read 640 of 1,280 Alien Insects (5 seats 32160 game 899).
+- ✅ **Gates, CR 603.2d — the attack gate budgets the combat-damage trigger stack** (`combat_hit_load`, budget
+  `MAX_STACK_ITEMS / 2`; other permanents' hit mints join the board sum): 15 Felix Five-Boots copies under Impostor
+  Syndrome and 13 Edrics stacked 8,528 hit triggers in one combat (8 seats 32165 game 49). Read only on a crowded
+  board with a combat-damage-to-player trigger on it.
+- ✅ **Engine, CR 614.5 — Esix / Moonlit Meditation's token copies apply each doubler once**: the first-batch
+  replacement minted `CreateTokenCopyOf` with the count already scaled, and the copy mint scaled it again — one
+  Soldier under two Ojer Taqs made 81 copies, not 9 (`recent_b::cmdr_quandrix::esix_copies_once_under_each_doubler`).
+- ✅ **Gates, CR 614.13 — copies of a creature tripler, every copy, and kicker splits**: kicked Rite of Replication
+  on Ojer Taq under Sakashima made fifteen triplers (5 seats 32167 game 1299). `spell_token_estimate_cast`'s shape
+  whitelist lacked `Effect::If` (every kicker token spell priced 0); `token_copy_is_runaway_doubler` priced a copy
+  as a noncreature token (no tripling); the copy arm tested one copy for the ceiling. Esix's default (greatest mana
+  value) orders runaway doublers last; a headless seat with nothing else declines.
+- 🔎 Read, legal (CR 104.4b mandatory loops / simultaneous losses / CR 104.3 can't-lose): 32167 7 seats 201
+  (Cloudsteel Kirin on Esper Sentinel: "you can't lose" at -880 while Smothering Tithe's Treasures fill the board);
+  32161 2 seats 3895 (Bloodthirsty Conqueror + Vito
+  + both seats' Wedding Rings, Cleric Class's +1 per gain); 32161 7 seats 4664 (the hundred-fifty-sixth's Karmic
+  Guide under Elesh Norn, with Panharmonicon); 32164 7 seats 410 (Polyraptor + Marauding Raptor); 32164 7 seats 713
+  (March of the Machines makes each Clue a 0/0 that retriggers Eloise, Nephalia Sleuth); 32165 7 seats 512 (Ganax +
+  Draconic Visitor); 32166 4 seats 436 (Kate Stewart + Soultether Golem); 32166 6 seats 887 (Syr Konrad under The
+  Mindskinner milling Kozilek, Butcher of Truth, whose shuffle refills the library).
+- 💡 Open: **stacked same-name permanent spells under-price each other** — Thrumming Stone's ripple put ~25 Hare
+  Apparents on the stack at once under Panharmonicon + Delney, and each was priced against the Hares on the board,
+  not the stacked ones resolving first (O(k²) under-count; 3 seats 32161 game 1550, 949 Rabbits). A fix needs the
+  stack walk in `pending_stack_tokens_uncached` to feed earlier-resolving permanent spells into a `CountMatching`.
+  32165 7 seats 22 (The Ooze's Mutagens under Doubling Season and the Ozolith) is the hundred-fifty-ninth's claimed
+  leaves-mint lead, unread here.
+- Gates: release pods 32160 (2..8 × 1,000), 32161 (× 5,000), 32162 (`CRAB_POD_CONCEDE=20` × 2,000), 32164 / 32165 /
+  32166 (× 3,000), 32167 (× 2,000) — 147,000 games, 0 panics; audit build (`-C debug-assertions=yes --profile overflow`) 32163 every
+  deck at 3/5/7 seats (4,311 games): 0 assertion failures, 1 board cap (the Splendid Reclamation fix). Pools fixed /
+  cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical after every fix. Full suite 31,146 / 0 / 15
+  strict (438 s); `--bench` 194,086 byte-identical, callgrind Ir fixed -0.003 % / cube +0.009 % (wall-clock noise).
 
 ## CLAIMED 2026-12-19 (Commander run, `modern_decks` hundred-fifty-seventh, `01WRuXc31o` routine) — suspend, pod sweeps
 
