@@ -218,3 +218,103 @@ mod tests {
         assert_eq!(pick(&g, mirror, 1), vec![thalia]);
     }
 }
+
+/// "Exile any number of creatures you control, then return them" (Another
+/// Round) drops a doubler whose blink runs away under an entering-copy
+/// trigger ([`GameState::blink_copy_runs_away`], CR 707.2): Another Round for
+/// X 2 blinked Exalted Sunborn three times under Preston, the Vanisher (8
+/// seats 32101 game 2742). `None` when nothing is dropped or `min` forbids it.
+pub(super) fn trim_runaway_blink_pile(
+    state: &GameState,
+    seat: usize,
+    source: CardId,
+    candidates: &[(CardId, String)],
+    min: u32,
+) -> Option<Vec<(CardId, String)>> {
+    let def = super::bot::optional_trigger_def(state, source)?;
+    if !GameState::effect_blinks(&def.effect) && !def.triggered_abilities.iter().any(|t| GameState::effect_blinks(&t.effect)) {
+        return None;
+    }
+    let keep: Vec<_> = candidates.iter().filter(|(id, _)| !state.blink_copy_runs_away(seat, *id)).cloned().collect();
+    (keep.len() >= min as usize && keep.len() < candidates.len()).then_some(keep)
+}
+
+/// A blink trigger's target pick (Felidar Guardian, Teleportation Circle)
+/// without a doubler whose blink runs away under an entering-copy trigger
+/// ([`GameState::blink_copy_runs_away`], CR 707.2); `None` when nothing is
+/// dropped or nothing else is legal.
+pub(super) fn blink_safe_targets(state: &GameState, legal: &[crate::game::Target]) -> Option<Vec<crate::game::Target>> {
+    let pd = state.pending_decision.as_ref()?;
+    let crate::game::types::ResumeContext::TriggerTargetPick { pending, .. } = &pd.resume else { return None };
+    if !GameState::effect_blinks(&pending.effect) {
+        return None;
+    }
+    let runaway = |t: &crate::game::Target| {
+        matches!(t, crate::game::Target::Permanent(id) if state.blink_copy_runs_away(pending.controller, *id))
+    };
+    let safe: Vec<_> = legal.iter().filter(|t| !runaway(t)).cloned().collect();
+    (!safe.is_empty() && safe.len() < legal.len()).then_some(safe)
+}
+
+#[cfg(test)]
+mod blink_tests {
+    use crate::game::types::{GameAction, Target, TurnStep};
+
+    /// CR 707.2 — Another Round's "exile any number of creatures you
+    /// control" leaves out an Exalted Sunborn that Preston + Delney would copy
+    /// to eleven doublers (X 2 blinked it three times and aborted a pod on
+    /// memory, 8 seats 32101 game 2742).
+    #[test]
+    fn another_rounds_pick_leaves_out_a_runaway_doubler() {
+        let mut g = crate::game::multi_player_game(2);
+        g.step = TurnStep::PreCombatMain;
+        g.add_card_to_battlefield(0, crate::catalog::preston_the_vanisher());
+        g.add_card_to_battlefield(0, crate::catalog::delney_streetwise_lookout());
+        let sunborn = g.add_card_to_battlefield(0, crate::catalog::exalted_sunborn());
+        g.players[0].wants_ui = true;
+        let round = g.add_card_to_hand(0, crate::catalog::another_round());
+        g.players[0].mana_pool.add(crate::mana::Color::White, 3);
+        g.perform_action(GameAction::CastSpell { card_id: round, target: None, additional_targets: vec![], mode: None, x_value: Some(0) })
+            .expect("Another Round");
+        for _ in 0..4 {
+            if g.pending_decision.is_some() {
+                break;
+            }
+            let _ = g.perform_action(GameAction::PassPriority);
+        }
+        let pd = g.pending_decision.clone().expect("Another Round asks which creatures");
+        let crate::decision::Decision::ChooseCards { source, candidates, min, .. } = &pd.decision else { panic!("{:?}", pd.decision) };
+        assert!(candidates.iter().any(|(id, _)| *id == sunborn), "{candidates:?}");
+        let keep = super::trim_runaway_blink_pile(&g, 0, *source, candidates, *min).expect("the Sunborn is left out");
+        assert!(keep.iter().all(|(id, _)| *id != sunborn) && !keep.is_empty(), "{keep:?}");
+    }
+
+    /// CR 707.2 — Felidar Guardian's blink skips an Exalted Sunborn that
+    /// Preston, the Vanisher + Delney would copy to eleven doublers (the
+    /// trigger-side twin of the pod's Semester's End gate, 6 seats 32101 game
+    /// 815); a Bear stays a fine target.
+    #[test]
+    fn a_blink_trigger_skips_a_doubler_an_entering_copier_runs_away() {
+        let mut g = crate::game::multi_player_game(2);
+        g.step = TurnStep::PreCombatMain;
+        g.add_card_to_battlefield(0, crate::catalog::preston_the_vanisher());
+        g.add_card_to_battlefield(0, crate::catalog::delney_streetwise_lookout());
+        let sunborn = g.add_card_to_battlefield(0, crate::catalog::exalted_sunborn());
+        g.players[0].wants_ui = true;
+        let felidar = g.add_card_to_hand(0, crate::catalog::felidar_guardian());
+        g.players[0].mana_pool.add(crate::mana::Color::White, 4);
+        g.perform_action(GameAction::CastSpell { card_id: felidar, target: None, additional_targets: vec![], mode: None, x_value: None })
+            .expect("Felidar");
+        for _ in 0..4 {
+            if g.pending_decision.is_some() {
+                break;
+            }
+            let _ = g.perform_action(GameAction::PassPriority);
+        }
+        let pd = g.pending_decision.clone().expect("Felidar asks for a target");
+        let crate::decision::Decision::ChooseTarget { legal, .. } = &pd.decision else { panic!("{:?}", pd.decision) };
+        assert!(legal.contains(&Target::Permanent(sunborn)), "{legal:?}");
+        let safe = super::blink_safe_targets(&g, legal).expect("the Sunborn is dropped");
+        assert!(!safe.contains(&Target::Permanent(sunborn)) && !safe.is_empty(), "{safe:?}");
+    }
+}

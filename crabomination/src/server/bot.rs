@@ -5092,6 +5092,16 @@ fn decide_pending_policy_inner(
         }
         return decide_pending_policy_inner(state, seat, w, &d, eval_modes);
     }
+    // CR 707.2 — a blink of a doubler under Preston, the Vanisher copies it.
+    if let crate::decision::Decision::ChooseTarget { legal, .. } = decision
+        && let Some(safe) = super::copy_pick::blink_safe_targets(state, legal)
+    {
+        let mut d = decision.clone();
+        if let crate::decision::Decision::ChooseTarget { legal, .. } = &mut d {
+            *legal = safe;
+        }
+        return decide_pending_policy_inner(state, seat, w, &d, eval_modes);
+    }
     match decision {
         // CR 903.9a — the owner's "may": a commander on an Adventure stays in
         // exile, where its creature half is cast with no tax (CR 716.4).
@@ -5197,7 +5207,8 @@ fn decide_pending_policy_inner(
                 None => candidates,
             };
             let trimmed = super::copy_pick::trim_runaway_populate(state, seat, *source, candidates)
-                .or_else(|| super::copy_pick::trim_runaway_copy_pile(state, *source, candidates));
+                .or_else(|| super::copy_pick::trim_runaway_copy_pile(state, *source, candidates))
+                .or_else(|| super::copy_pick::trim_runaway_blink_pile(state, seat, *source, candidates, *min));
             let candidates = trimmed.as_deref().unwrap_or(candidates);
             super::copy_pick::decide_copy_source(state, seat, w, *source, candidates, *min)
                 .unwrap_or_else(|| decide_choose_cards(w, state, seat, *value, candidates, *min, *max))

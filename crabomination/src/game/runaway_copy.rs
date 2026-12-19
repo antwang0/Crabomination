@@ -69,6 +69,80 @@ impl GameState {
 }
 
 impl GameState {
+    /// A "whenever another nontoken creature you control enters, create a
+    /// token that's a copy of it" trigger (Preston, the Vanisher).
+    fn copies_entering_creatures(t: &crate::card::TriggeredAbility) -> bool {
+        t.event.kind == crate::card::EventKind::EntersBattlefield
+            && matches!(t.event.scope, crate::card::EventScope::AnotherOfYours | crate::card::EventScope::YourControl)
+            && t.effect.any_nested(&|e| matches!(e, Effect::CreateTokenCopyOf { source: Selector::TriggerSource, .. }))
+    }
+
+    /// `e` exiles something and returns it to the battlefield — a blink
+    /// variant, or an exile then a move onto the battlefield (Felidar
+    /// Guardian). An upper bound: the gates below also need a doubler target.
+    pub fn effect_blinks(e: &Effect) -> bool {
+        e.any_nested(&|e| {
+            matches!(
+                e,
+                Effect::ExileAndReturnToOwner { .. }
+                    | Effect::ExileAndReturnUnderYourControl { .. }
+                    | Effect::ExileReturnAtYourNextUpkeep { .. }
+                    | Effect::ExileReturnNextEndStep { .. }
+                    | Effect::ExileReturnToOwnerNextEndStep { .. }
+            )
+        }) || e.any_nested(&|e| matches!(e, Effect::Exile { .. }))
+            && e.any_nested(&|e| matches!(e, Effect::Move { to: crate::effect::ZoneDest::Battlefield { .. }, .. }))
+    }
+
+    /// A blink of `seat`'s nontoken doubler `id` under its entering-copy
+    /// triggers (CR 707.2): each fire copies the doubler under the doublings
+    /// the earlier fires made. Semester's End on Exalted Sunborn under Preston
+    /// and Delney made 1 + 2 + 8 = 11 Sunborns, then 901 Inspiring Overseers
+    /// (6 seats 32101 game 815).
+    pub(crate) fn blink_copy_runs_away(&self, seat: usize, id: CardId) -> bool {
+        use crate::effect::StaticEffect as S;
+        let Some(c) = self.battlefield_find(id).filter(|c| !c.is_token && c.controller == seat) else { return false };
+        let w = Self::token_multiplier_weight(c);
+        if w == 0 {
+            return false;
+        }
+        // CR 603.2d — an entering-keyed doubler (Panharmonicon) fires each
+        // copier again; a source-keyed one (Delney) is per copier below.
+        let mut etb_extra = 0u32;
+        for o in self.battlefield.iter().filter(|o| o.controller == seat) {
+            for sa in self.live_statics(o).iter() {
+                if let S::DoubleControllerEtbTriggers { entering } = &sa.effect
+                    && (matches!(entering, crate::card::SelectionRequirement::Any)
+                        || self.evaluate_requirement_on_card(entering, c, seat))
+                {
+                    etb_extra += 1;
+                }
+            }
+        }
+        let fires: u32 = self
+            .battlefield
+            .iter()
+            .filter(|o| o.controller == seat && o.id != id)
+            .map(|o| {
+                let n = o.definition.triggered_abilities.iter().filter(|t| Self::copies_entering_creatures(t)).count() as u32;
+                if n == 0 {
+                    return 0;
+                }
+                n * (1 + etb_extra + crate::game::actions::ally_trigger_extra_fires(self, seat, o.id) as u32)
+            })
+            .sum();
+        let mut d = self.token_doubling_equivalents(seat);
+        for _ in 0..fires {
+            d = d.saturating_add(1u32.checked_shl(d).unwrap_or(u32::MAX).saturating_mul(w));
+            if d >= crate::recommend::TOKEN_DOUBLER_CEILING {
+                return true;
+            }
+        }
+        false
+    }
+}
+
+impl GameState {
     /// How many times a "when this enters" trigger of `card` (not yet on the
     /// battlefield) fires for `seat` (CR 603.2d): one, plus each doubler
     /// `seat` controls that matches it (Panharmonicon, Delney); 0 under an
