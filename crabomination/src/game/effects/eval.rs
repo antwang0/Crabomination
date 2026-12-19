@@ -943,7 +943,8 @@ impl GameState {
     /// for one sacrifice of `victim` (Nuka-Cola Vending Machine's Treasure
     /// under Doubling Season and Peregrin Took), and its "whenever a creature
     /// you control dies" ones when `victim` is a creature (CR 700.4; Nick
-    /// Valentine's investigate). Read by the free-sacrifice hint's board gate.
+    /// Valentine's investigate), and its "whenever a permanent you control
+    /// leaves" ones (The Ooze). Read by the free-sacrifice hint's board gate.
     pub(crate) fn sacrifice_token_estimate(&self, seat: usize, victim: CardId) -> i64 {
         use crate::card::{EventKind, EventScope};
         let dies = self.battlefield_find(victim).is_some_and(|c| self.computed_is_creature(c));
@@ -952,7 +953,12 @@ impl GameState {
         for src in self.battlefield.iter().filter(|s| s.controller == seat) {
             for t in &src.definition.triggered_abilities {
                 let died = dies && t.event.kind == EventKind::CreatureDied;
-                let kind = t.event.kind == EventKind::PermanentSacrificed || died;
+                // A death or sacrifice leaves the battlefield: The Ooze makes a
+                // Mutagen per counter on the leaver (980 off one Ozolith-fed
+                // creature under Doubling Season, 8 seats 32136 game 1533).
+                let kind = t.event.kind == EventKind::PermanentSacrificed
+                    || died
+                    || t.event.kind == EventKind::PermanentLeavesBattlefield;
                 let scoped = match t.event.scope {
                     EventScope::YourControl | EventScope::AnyPlayer => true,
                     EventScope::AnotherOfYours => src.id != victim,
@@ -9805,6 +9811,21 @@ mod tests {
         }
         let raise = g.add_card_to_hand(0, crate::catalog::raise_the_past());
         assert_eq!(g.spell_token_estimate(raise, 0), 20);
+    }
+
+    /// CR 603.10a — a dying creature leaves the battlefield, so The Ooze's
+    /// Mutagen per counter is its death mint (980 off one Ozolith-fed creature
+    /// under Doubling Season, 8 seats 32136 game 1533).
+    #[test]
+    fn a_dying_creatures_leave_mint_is_priced() {
+        let mut g = crate::game::multi_player_game(4);
+        let bear = g.add_card_to_battlefield(0, crate::catalog::grizzly_bears());
+        g.battlefield_find_mut(bear).unwrap().add_counters(crate::card::CounterType::PlusOnePlusOne, 10);
+        assert_eq!(g.sacrifice_token_estimate(0, bear), 0);
+        g.add_card_to_battlefield(0, crate::catalog::the_ooze());
+        assert_eq!(g.sacrifice_token_estimate(0, bear), 10, "a Mutagen per counter");
+        g.add_card_to_battlefield(0, crate::catalog::doubling_season());
+        assert_eq!(g.sacrifice_token_estimate(0, bear), 20);
     }
 
     /// Hornbeetle's end-step Insects are priced at each cast whose Defiler of
