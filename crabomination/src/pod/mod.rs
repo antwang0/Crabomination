@@ -39164,6 +39164,13 @@ fn token_blowup(g: &GameState, seat: usize, action: &crate::game::GameAction) ->
     // game 85). `landfall_token_estimate` reads 0 on a small board.
     let lands = g.effect_land_entry_estimate(effect, &ctx);
     let landfall = if lands > 0 { lands.saturating_mul(g.landfall_token_estimate(seat)) } else { 0 };
+    if let Some(c) = entering
+        && !matches!(action, GameAction::ActivateAbility { .. } | GameAction::ActivateLoyaltyAbility { .. })
+        && GameState::token_multiplier_weight(c) > 0
+        && g.multiplier_cast_copies_run_away(seat, c, g.cast_copy_estimate(seat, c))
+    {
+        return true;
+    }
     if !mints(effect) && etb_mints().next().is_none() && cast_mints == 0 && landfall == 0 {
         return false;
     }
@@ -48132,6 +48139,31 @@ mod tests {
         assert_eq!(g.entering_etb_fires(0, g.players[0].hand.iter().find(|c| c.id == hare).unwrap()), 3);
         // The free-cast gates' estimate (Thrumming Stone's ripple) prices it too.
         assert_eq!(g.spell_token_estimate(hare, 0), 30);
+    }
+
+    /// CR 707.10f — a multiplier's cast copies resolve as tokens an end-step
+    /// copier copies again: The Sixth Doctor + Twinning Staff copied Adrix and
+    /// Nev twice, and Octomancer took a token Adrix, 3 -> 11 doublings
+    /// (`--a dflt` 5 seats 32134 game 187).
+    #[test]
+    fn cr_707_10f_a_doublers_cast_copies_under_an_end_step_copier_are_a_runaway() {
+        let mut g = crate::game::multi_player_game(4);
+        g.add_card_to_battlefield(0, crate::catalog::the_sixth_doctor());
+        let adrix = g.add_card_to_hand(0, crate::catalog::adrix_and_nev_twincasters());
+        let cast = crate::game::GameAction::CastSpell {
+            card_id: adrix,
+            target: None,
+            additional_targets: vec![],
+            mode: None,
+            x_value: None,
+        };
+        let card = |g: &GameState| g.players[0].hand.iter().find(|c| c.id == adrix).unwrap().clone();
+        assert_eq!(g.cast_copy_estimate(0, &card(&g)), 1);
+        g.add_card_to_battlefield(0, crate::catalog::twinning_staff());
+        assert_eq!(g.cast_copy_estimate(0, &card(&g)), 2, "Twinning Staff: one more");
+        assert!(!token_blowup(&g, 0, &cast), "three Adrixes fit");
+        g.add_card_to_battlefield(0, crate::catalog::octomancer());
+        assert!(token_blowup(&g, 0, &cast), "Octomancer copies a token Adrix: 3 + 8");
     }
 
     /// CR 707.10 — a cast is priced with the copies its cast triggers make:

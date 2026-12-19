@@ -1230,7 +1230,16 @@ impl GameState {
             }) {
                 let mut ctx = EffectContext::for_trigger(src.id, seat, None, 0);
                 ctx.trigger_source = Some(crate::game::effects::EntityRef::Card(card.id));
-                if t.event.filter.as_ref().is_some_and(|f| !self.evaluate_predicate(f, &ctx)) {
+                // The spell isn't on the stack yet: a cast filter reads the card
+                // (The Sixth Doctor's "historic spell" priced none).
+                let heard = match t.event.filter.as_ref() {
+                    None => true,
+                    Some(crate::effect::Predicate::CastSpellMatches(f)) if !f.mentions_source_context() => {
+                        self.evaluate_requirement_on_card(f, card, seat)
+                    }
+                    Some(f) => self.evaluate_predicate(f, &ctx),
+                };
+                if !heard {
                     continue;
                 }
                 let copies = std::cell::Cell::new(0i64);
@@ -1242,8 +1251,28 @@ impl GameState {
                         let this_cast = matches!(count, Value::Diff(a, _) if matches!(**a, Value::InstantsOrSorceriesCastThisTurn(_)));
                         copies.set(i64::from(self.evaluate_value(count, &ctx).max(0)) + i64::from(this_cast));
                     }
+                    // One copy each (The Sixth Doctor's non-legendary copy).
+                    if let Effect::CopySpellNonLegendary { what: Selector::TriggerSource }
+                    | Effect::CopySpellNotLegendary { what: Selector::TriggerSource }
+                    | Effect::CopySpellAsOneOne { what: Selector::TriggerSource, .. }
+                    | Effect::CopySpellAddingTypes { what: Selector::TriggerSource, .. }
+                    | Effect::CopySpellForPlayer { what: Selector::TriggerSource, .. } = e
+                    {
+                        copies.set(1);
+                    }
                     false
                 });
+                // CR 707.10 — Twinning Staff adds one to each copy effect.
+                if copies.get() > 0 {
+                    let plus = self
+                        .battlefield
+                        .iter()
+                        .filter(|c| c.controller == seat)
+                        .flat_map(|c| self.live_statics(c).iter())
+                        .filter(|sa| matches!(sa.effect, crate::effect::StaticEffect::SpellCopiesPlusOne))
+                        .count();
+                    copies.set(copies.get() + plus as i64);
+                }
                 n = n.saturating_add(copies.get());
             }
         }

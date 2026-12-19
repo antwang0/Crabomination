@@ -74,6 +74,28 @@ impl GameState {
         self.token_doubling_equivalents(seat).saturating_add(after) >= crate::recommend::TOKEN_DOUBLER_CEILING
     }
 
+    /// A cast of multiplier `card` whose `copies` resolve as tokens (CR
+    /// 707.10f), then copied again by an end-step token copier: The Sixth
+    /// Doctor copied Adrix and Nev twice, and Octomancer's "copy target token
+    /// that entered this turn" had only those to pick, 3 -> 11 doublings
+    /// (`--a dflt` 5 seats 32134 game 187).
+    pub(crate) fn multiplier_cast_copies_run_away(&self, seat: usize, card: &CardInstance, copies: i64) -> bool {
+        let w = i64::from(Self::token_multiplier_weight(card));
+        if w == 0 || copies <= 0 {
+            return false;
+        }
+        let ceiling = i64::from(crate::recommend::TOKEN_DOUBLER_CEILING);
+        let after = i64::from(self.token_doubling_equivalents(seat)) + w * (1 + copies);
+        let end_step_copier = self.battlefield.iter().any(|c| {
+            c.controller == seat
+                && c.definition.triggered_abilities.iter().any(|t| {
+                    t.event.kind == crate::card::EventKind::StepBegins(crate::game::TurnStep::End)
+                        && t.effect.any_nested(&|e| matches!(e, Effect::CreateTokenCopyOf { .. }))
+                })
+        });
+        after >= ceiling || end_step_copier && after + (1i64 << after.clamp(0, 30)) * w >= ceiling
+    }
+
     /// Doublings `seat`'s token copies of a multiplier already on the stack
     /// add as they resolve: Cackling Counterpart and Quasiduplicate on an
     /// Exalted Sunborn each priced 2 + 4 alone and resolved to 70 (4 seats 32132 game 763).
