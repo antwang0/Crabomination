@@ -31238,6 +31238,14 @@ impl GameState {
                 Ok(())
             }
 
+            Effect::TurnExiledWithSourceFaceUp => {
+                let Some(src) = ctx.source else { return Ok(()) };
+                for c in self.exile.iter_mut().filter(|c| c.exiled_with == Some(src) && c.face_down) {
+                    c.face_down = false;
+                }
+                Ok(())
+            }
+
             Effect::RevealImprintDeployCreature => {
                 // Summoner's Egg — turn the face-down imprinted card face up;
                 // a creature card enters under the source's controller.

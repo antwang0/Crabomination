@@ -6225,6 +6225,9 @@ pub enum Effect {
     /// Summoner's Egg: turn the imprinted card face up; a creature enters under
     /// the source's controller, anything else stays exiled.
     RevealImprintDeployCreature,
+    /// CR 406.3 — "turn the exiled card face up": every card exiled with this
+    /// source (`Selector::CardExiledWithSource`) (The Creation of Avacyn).
+    TurnExiledWithSourceFaceUp,
     /// "Target opponent reveals their hand. You may copy an instant or sorcery
     /// card in it. If you do, you may cast the copy without paying its mana
     /// cost." Reversal of Fortune.

@@ -249,17 +249,29 @@ pub fn the_creation_of_avacyn() -> CardDefinition {
         "The Creation of Avacyn",
         cost(&[generic(1), b(), b()]),
         vec![
-            (1, Effect::Search { who: PlayerRef::You, filter: R::Any, to: ZoneDest::ExileWithSourceStamp }),
+            (
+                1,
+                Effect::ExileFaceDown {
+                    body: Box::new(Effect::Search {
+                        who: PlayerRef::You,
+                        filter: R::Any,
+                        to: ZoneDest::ExileWithSourceStamp,
+                    }),
+                },
+            ),
             (
                 2,
-                Effect::If {
-                    cond: is_creature(),
-                    then: Box::new(Effect::LoseLife {
-                        who: Selector::You,
-                        amount: Value::ManaValueOf(Box::new(exiled())),
-                    }),
-                    else_: Box::new(Effect::Noop),
-                },
+                Effect::Seq(vec![
+                    Effect::TurnExiledWithSourceFaceUp,
+                    Effect::If {
+                        cond: is_creature(),
+                        then: Box::new(Effect::LoseLife {
+                            who: Selector::You,
+                            amount: Value::ManaValueOf(Box::new(exiled())),
+                        }),
+                        else_: Box::new(Effect::Noop),
+                    },
+                ]),
             ),
             (
                 3,
