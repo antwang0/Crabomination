@@ -27714,6 +27714,17 @@ impl GameState {
         self.computed_is_creature(c).then_some(c.controller)
     }
 
+    /// Felix Five-Boots statics `controller` has: each makes a trigger of
+    /// theirs caused by their creature hitting a player fire once more.
+    pub(crate) fn combat_damage_to_player_extra_fires(&self, controller: usize) -> usize {
+        self.battlefield
+            .iter()
+            .filter(|c| c.controller == controller)
+            .flat_map(|c| self.live_statics(c))
+            .filter(|sa| matches!(sa.effect, crate::effect::StaticEffect::DoubleControllerCombatDamageToPlayerTriggers))
+            .count()
+    }
+
     /// Count Wayta-style creature-damage trigger doublers a player controls
     /// (`StaticEffect::DoubleControllerCreatureDamagedTriggers`). Only reached
     /// for a candidate whose damaged creature that player controls.

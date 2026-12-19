@@ -1127,6 +1127,50 @@ impl GameState {
         mints.iter().max_by_key(|(m, id)| (*m, std::cmp::Reverse(*id))).map(|(_, id)| *id)
     }
 
+    /// Triggers and other permanents' tokens one hit of `attacker` on a player
+    /// fires from the board's "deals combat damage to a player" abilities,
+    /// each once more per Felix Five-Boots static (`felix`) its controller
+    /// has. The attack gate's stack half: 15 Felix copies under Impostor
+    /// Syndrome and 13 Edrics stacked 8,528 triggers in one combat (8 seats
+    /// 32165 game 49). Filters other than the dealer's own are not read.
+    pub(crate) fn combat_hit_load(&self, attacker: CardId, felix: usize) -> (i64, i64) {
+        use crate::card::{EventKind, EventScope};
+        let Some(c) = self.battlefield_find(attacker) else { return (0, 0) };
+        let ctrl = c.controller;
+        let (mut triggers, mut tokens) = (0i64, 0i64);
+        for src in self.battlefield.iter() {
+            for t in &src.definition.triggered_abilities {
+                if t.event.kind != EventKind::DealsCombatDamageToPlayer {
+                    continue;
+                }
+                let hears = match t.event.scope {
+                    EventScope::SelfSource => src.id == attacker,
+                    EventScope::YourControl => src.controller == ctrl,
+                    EventScope::AnotherOfYours => src.controller == ctrl && src.id != attacker,
+                    EventScope::AnyPlayer => true,
+                    _ => false,
+                };
+                if !hears {
+                    continue;
+                }
+                let mut tctx = EffectContext::for_trigger(src.id, src.controller, None, 0);
+                tctx.trigger_source = Some(EntityRef::Permanent(attacker));
+                if let Some(f @ Predicate::EntityMatches { what: crate::effect::Selector::TriggerSource, .. }) = t.event.filter.as_ref()
+                    && !self.evaluate_predicate(f, &tctx)
+                {
+                    continue;
+                }
+                let fires = 1 + if src.controller == ctrl { felix as i64 } else { 0 };
+                triggers += fires;
+                // The attacker's own mint is `attack_token_estimate`'s.
+                if src.id != attacker {
+                    tokens = tokens.saturating_add(self.effect_token_estimate(&t.effect, &tctx).saturating_mul(fires));
+                }
+            }
+        }
+        (triggers, tokens)
+    }
+
     /// Tokens `attacker`'s own "whenever this attacks" or "deals combat
     /// damage to a player" triggers would mint now, how many more a later
     /// fire mints per token an earlier fire made ([`Self::attack_mint_growth`]),

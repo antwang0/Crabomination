@@ -17438,6 +17438,20 @@ fn board_bound_attacks(state: &GameState, attacks: Vec<Attack>) -> Vec<Attack> {
     // so it is priced last and reads their tokens (Cadira's Rabbit per token
     // after Rabble Rousing's Citizens: 6 seats 32140 game 625).
     let est: Vec<(i64, i64, usize)> = attacks.iter().map(|a| view.attack_token_estimate(a.attacker)).collect();
+    // CR 603.2c — every hit fires each "deals combat damage to a player"
+    // trigger that hears it, once more per Felix Five-Boots; their triggers
+    // fill a stack budget and their tokens the board (read on a crowded board).
+    let heard = |c: &crate::game::CardInstance| {
+        c.definition.triggered_abilities.iter().any(|t| t.event.kind == crate::card::EventKind::DealsCombatDamageToPlayer)
+    };
+    let hits: Vec<(i64, i64)> = match seat.filter(|_| crowded && state.battlefield.iter().any(heard)) {
+        Some(p) => {
+            let felix = state.combat_damage_to_player_extra_fires(p);
+            attacks.iter().map(|a| state.combat_hit_load(a.attacker, felix)).collect()
+        }
+        None => Vec::new(),
+    };
+    let mut stacked = state.stack.len() as i64;
     let mut order: Vec<usize> = (0..attacks.len()).collect();
     if per > 0 {
         order.sort_by_key(|&i| est[i].0 > 0 || est[i].1 > 0);
@@ -17472,14 +17486,19 @@ fn board_bound_attacks(state: &GameState, attacks: Vec<Attack>) -> Vec<Attack> {
         {
             continue;
         }
+        let (trig, toks) = hits.get(i).copied().unwrap_or((0, 0));
+        if trig > 0 && stacked + trig > (crate::recommend::MAX_STACK_ITEMS / 2) as i64 {
+            continue;
+        }
         let (n, growth, fires) = est[i];
-        if n == 0 && per + flat == 0 {
+        if n == 0 && per + flat == 0 && toks == 0 {
+            stacked += trig;
             kept_at.push(i);
             continue;
         }
         // Each fire resolves on its own; a board-scaling one also reads
         // what the fires before it made (they entered this turn too).
-        let mut after = board.saturating_add(per).saturating_add(flat);
+        let mut after = board.saturating_add(per).saturating_add(flat).saturating_add(toks);
         for _ in 0..if n == 0 && growth == 0 { 0 } else { fires } {
             after = after.saturating_add(n.saturating_add(growth.saturating_mul(after - start)));
         }
@@ -17488,6 +17507,7 @@ fn board_bound_attacks(state: &GameState, attacks: Vec<Attack>) -> Vec<Attack> {
         }
         board = after;
         flat = 0;
+        stacked += trig;
         kept_at.push(i);
     }
     kept_at.sort_unstable();
@@ -40629,6 +40649,33 @@ mod stack_response_tests {
     /// The board-bound trim counts another permanent's "whenever a Warrior
     /// attacks" token and Isshin's doubling: Najeela under Isshin ran an
     /// 8-seat pod past the bound in one combat (sweep seed 990448).
+    /// CR 603.2c — the attack gate budgets the stack its hits fill: each hit
+    /// fires every Edric once more per Felix Five-Boots, and 15 Felix copies
+    /// under Impostor Syndrome stacked 8,528 triggers in one combat (8 seats
+    /// 32165 game 49, board cap). Bug fix.
+    #[test]
+    fn board_bound_attacks_budgets_the_combat_damage_trigger_stack() {
+        let mut g = crate::game::multi_player_game(2);
+        g.active_player_idx = 0;
+        g.step = TurnStep::DeclareAttackers;
+        for _ in 0..15 {
+            g.add_card_to_battlefield(0, catalog::felix_five_boots());
+        }
+        for _ in 0..13 {
+            g.add_card_to_battlefield(0, catalog::edric_spymaster_of_trest());
+        }
+        let attacks: Vec<Attack> = (0..60)
+            .map(|_| {
+                let id = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+                g.clear_sickness(id);
+                Attack { attacker: id, target: AttackTarget::Player(1) }
+            })
+            .collect();
+        let kept = board_bound_attacks(&g, attacks);
+        // 13 Edrics x 16 fires per hit.
+        assert!(!kept.is_empty() && kept.len() * 13 * 16 <= crate::recommend::MAX_STACK_ITEMS / 2, "{} kept", kept.len());
+    }
+
     #[test]
     fn board_bound_attacks_counts_najeela_under_isshin() {
         let mut g = crate::game::multi_player_game(2);
