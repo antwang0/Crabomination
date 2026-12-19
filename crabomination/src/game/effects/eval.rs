@@ -409,6 +409,28 @@ impl GameState {
                     .filter(|c| minting(c))
                     .fold(0i64, |n, c| n.saturating_add(g.entering_mint_estimate(c, ctx.controller, 0)).min(cap))
             }
+            // A token copy of a random permanent card from the graveyard: a
+            // copied multiplier past the ceiling is board-bound (Sin, Spira's
+            // Punishment drew Parallel Lives on attack, 943 Arcane Signets: 8
+            // seats 32113 game 1217); otherwise one token under the doublers.
+            Effect::ExileRandomGraveyardCopyTapped { who } => {
+                let Some(p) = self.resolve_player(who, ctx) else { return 0 };
+                let seat = ctx.controller;
+                let mut cards = self.players[p].graveyard.iter().filter(|c| c.definition.is_permanent()).peekable();
+                if cards.peek().is_none() {
+                    return 0;
+                }
+                let runaway = cards.any(|c| {
+                    let w = Self::token_multiplier_weight(c);
+                    w > 0
+                        && self.token_doubling_equivalents(seat).saturating_add(self.scaled_token_count(seat, 1, false).saturating_mul(w))
+                            >= crate::recommend::TOKEN_DOUBLER_CEILING
+                });
+                if runaway {
+                    return crate::recommend::MAX_BATTLEFIELD as i64 + 1;
+                }
+                i64::from(self.scaled_token_count(seat, 1, true))
+            }
             // CR 701.36 — one creature token's copy under the doublers; a forced
             // pick (every creature token a runaway) is board-bound outright
             // (Song of the Worldsoul populating Ojer Taqs: 990, `--a dflt`
@@ -925,7 +947,7 @@ impl GameState {
     pub(crate) fn sacrifice_token_estimate(&self, seat: usize, victim: CardId) -> i64 {
         use crate::card::{EventKind, EventScope};
         let dies = self.battlefield_find(victim).is_some_and(|c| self.computed_is_creature(c));
-        let weight = self.battlefield_find(victim).map_or(0, |c| Self::token_multiplier_weight(c));
+        let weight = self.battlefield_find(victim).map_or(0, Self::token_multiplier_weight);
         let mut n = 0i64;
         for src in self.battlefield.iter().filter(|s| s.controller == seat) {
             for t in &src.definition.triggered_abilities {
@@ -9797,6 +9819,22 @@ mod tests {
         assert_eq!(g.attack_token_estimate(bears[0]).0, 0, "no myriad");
         g.add_card_to_battlefield(0, crate::catalog::legion_loyalty());
         assert_eq!(g.attack_token_estimate(bears[0]).0, 4);
+    }
+
+    /// A random graveyard copy that can hit a runaway multiplier is
+    /// board-bound: Sin, Spira's Punishment drew Parallel Lives on attack and
+    /// made 943 Arcane Signets (8 seats 32113 game 1217).
+    #[test]
+    fn a_random_graveyard_copy_of_a_multiplier_is_priced() {
+        let mut g = crate::game::multi_player_game(4);
+        let sin = g.add_card_to_battlefield(0, crate::catalog::sin_spiras_punishment());
+        g.add_card_to_graveyard(0, crate::catalog::forest());
+        assert_eq!(g.attack_token_estimate(sin).0, 1, "one token");
+        for _ in 0..4 {
+            g.add_card_to_battlefield(0, crate::catalog::parallel_lives());
+        }
+        g.add_card_to_graveyard(0, crate::catalog::parallel_lives());
+        assert_eq!(g.attack_token_estimate(sin).0, crate::recommend::MAX_BATTLEFIELD as i64 + 1);
     }
 
     /// A free "sacrifice any number" run stops where the sacrifices' own

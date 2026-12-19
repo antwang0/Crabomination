@@ -759,10 +759,55 @@ under Adrix copies) and City of Death (forced onto an Adrix token after its Trea
 Claimed: pod seeds 32120-32129 and their findings; the hundred-fifty-second's open Hollowhenge Overlord lead
 (a "for each Wolf, create a Wolf" trigger-form doubler under Extravagant Replication, 32101 8 seats game 722).
 
-## CLAIMED 2026-12-19 (Commander run, `modern_decks` hundred-fifty-third, `01WRuXc4Pq` routine) — pod sweeps
+## LANDED 2026-12-19 (Commander run, `modern_decks` hundred-fifty-third, `01WRuXc4Pq` routine) — seven token gates, a face-up LKI trigger, Yarus
 
 Claimed: pod seeds 32110-32119 and their findings; the hundred-fifty-first's open Rats lead (32096 8 seats game
-1270: the repeated `ChooseAmount { LifeOfRemaining }` ask isn't board-gated).
+1270: the repeated `ChooseAmount { LifeOfRemaining }` ask isn't board-gated); the hundred-fiftieth's open Cadira lead
+(32077 6 seats 303) and the hundred-fifty-first's unread 32096 7 seats 914.
+
+- ✅ **Bot — a Plague of Vermin bid stops at ten life a resolution** (`LifeOfRemaining`: `life - max` is the seat's bid
+  so far; 32096 8 seats 1270, 887 Rats). Pools identical.
+- ✅ **Pods, CR 510.2 — the attack gate prices an attacker's own combat-damage mint** (`attack_token_estimate` reads
+  `DealsCombatDamageToPlayer` beside `Attacks`, as if unblocked; Cadira under Doubling Season into a Worship seat, 772
+  Rabbits — 32077 6 seats 303 now decides). Pools identical.
+- ✅ **Pods — an excess-damage mint is priced at the damage before it** (`effect_token_estimate`'s `Seq` arm; Windswift
+  Slice off a 2,203-power Priest of Titania, 979 Elf Warriors — 32111 5 seats 2347 decides).
+- ✅ **Pods, CR 603.2d — a death mint reads `AnotherOfYours` and Drivnod's fires; the attack gate prices it**
+  (`sacrifice_token_estimate`: Ratadrabik's scope, `death_trigger_extra_fires`, a copied multiplier's doublings walked
+  over the fires; `board_bound_attacks` holds an attacker whose death mint passes the gate — on a crowded board or when
+  the attacker is a multiplier. Ojer Taq into deathtouch under three Drivnods, 2 -> 18 -> 987: 32096 7 seats 914).
+- ✅ **Pods, CR 701.36 — a recurring populate of runaway doublers is board-bound at the cast** (`entering_mint_estimate`;
+  Growing Ranks / Nesting Dovehawk over two Exalted Sunborn tokens, 983 — 32111 6 seats 1349 decides).
+- ✅ **Pods, CR 603.6a — a mass return's ETB mints are priced together** (a `Move` to the battlefield puts the movers on
+  a cloned board; Raise the Past's 29 Hare Apparents under Delney + Panharmonicon, 924 Rabbits — 32111 8 seats 2793).
+- ✅ **Pods — a permanent's own end-step mint is priced at the cast** (Thalisse cast after a Rabble Rousing swing echoed
+  ~400 tokens, doubled — 32111 7 seats 1061).
+- ✅ **Catalog — Yarus returns a dead face-down creature face down, then turns it up** (it was moved face up, so the
+  `TurnFaceUpFree` was a no-op and "when turned face up" never fired: Ashcloud Phoenix + Yarus under an opposing Elesh
+  Norn looped without its 2 to each player, a CR 104.4b draw — 32111 7 seats 944). `PutFaceDownOntoBattlefield
+  { owners }`: under its owner's control, permanent cards only, recorded as `LastMoved`.
+- ✅ **Engine, CR 603.3 / 113.7a — a "when turned face up" fires off a source the SBA check killed** (the dispatcher
+  walks the battlefield; Yarus's 4/1 Phoenix under Elesh Norn died before dispatch and its 2 damage never came).
+  `TurnedFaceUp` joins the `died_card_snapshots` LKI lane beside Enrage. Golden traces identical. 💡 Same class, not
+  censused: other SelfSource event kinds the walk alone reads (`BecameTarget`, `Transformed`, `Mutated`,
+  `BecameMonstrous`) on a permanent the same batch's SBA kills.
+- ✅ **Pods — the token gate prices a random graveyard copy** (`ExileRandomGraveyardCopyTapped`, Sin, Spira's
+  Punishment: one token under the doublers, board-bound when a graveyard permanent card is a runaway multiplier).
+- 💡 Open: 32113 8 seats 1217 (`--a` default): 943 Arcane Signet + 10 Parallel Lives tokens on p6 (Sin, Adrix and Nev
+  token, The Gitrog Monster, Six, Sidisi) — still caps after the Sin gate; the board was ~970 by turn 81 (blockers
+  951+) and the cap fires at turn 91 on Sidisi's ETB, so the copier is earlier — `CRAB_MAX_ACTIONS` doesn't cut a pod;
+  bisect with `CRAB_POD_TRACE` ids. 32113 5 seats 479: a
+  draw at 468 Horrors (Mesmeric Orb untaps under Zellix, Sanity Flayer + Altar of the Brood + Mindcrank; stack 50) —
+  unread whether a bound or a loop ended it.
+- 🔎 Read, legal: 32110 2 seats 817 (Divine Intervention), 4 seats 540, 5 seats 464, 7 seats 182; 32111 2 seats 2832,
+  5 seats 2004, 7 seats 120 / 2604; 32112 2 seats 2496 and 32113 5 seats 2289 (Divine Intervention, deck 4769), 32112
+  5 / 6 / 7 seats (simultaneous losses), 7 seats 1623 (Sanguine Bond + Exquisite Blood into a Darksteel Angel seat,
+  CR 104.4b); 32113 8 seats 1652 (Nardole's undying under an opposing Vorinclex, Monstrous Raider — counters halved to
+  0 — and Elesh Norn: a mandatory loop), 235 (Transcendence vs Exquisite Blood), 2072 (Platinum Angel seat), the rest
+  simultaneous losses.
+- Gates (TODO 5l, PERF): replays decide on the fixed binary bar 32113 8 seats 1217; pools identical after every fix;
+  sweeps 32110 (7,000 games), 32111-32113 (21,000 each), 32114 CONCEDE=20 (10,500), 2..8 seats: 0 panics. 32115-32119
+  released.
 
 ### The Commander NEXT's lines 3h and 5h as `01WRuXc4bd` (hundred-fifty-second) found them (moved verbatim, 2026-12-19)
 
