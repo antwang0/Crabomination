@@ -342,16 +342,25 @@ impl GameState {
     pub(crate) fn effect_token_estimate(&self, e: &crate::effect::Effect, ctx: &EffectContext) -> i64 {
         use crate::effect::Effect;
         match e {
-            Effect::CreateToken { count, definition, .. } | Effect::CreateTokenAttacking { count, definition, .. } => {
+            Effect::CreateToken { who, count, definition } | Effect::CreateTokenAttacking { who, count, definition, .. } => {
                 let n = self.evaluate_value(count, ctx).max(0) as u32;
                 let creature = definition.card_types.contains(&crate::card::CardType::Creature);
                 // A Mondrak board turned one Romana II copy into 901 tokens.
                 if n == 0 {
                     return 0;
                 }
-                self.token_replacement_estimate(ctx.controller, self.scaled_token_count(ctx.controller, n, creature), &definition.name)
+                let under = |p: usize| self.token_replacement_estimate(p, self.scaled_token_count(p, n, creature), &definition.name);
+                // Each recipient's doublers, not the caster's: Rapid
+                // Hybridization on one of ten Exalted Sunborns handed their
+                // controller 512 Frog Lizards (5 seats 32164 game 2712). An
+                // unresolved recipient (a target not yet chosen) prices as yours.
+                if matches!(who, crate::effect::PlayerRef::You) {
+                    return under(ctx.controller);
+                }
+                let to = self.resolve_players(who, ctx);
+                if to.is_empty() { under(ctx.controller) } else { to.into_iter().map(under).fold(0i64, i64::saturating_add) }
             }
-            Effect::CreateTokenCopyOf { count, source, .. } => {
+            Effect::CreateTokenCopyOf { who, count, source, .. } => {
                 let n = self.evaluate_value(count, ctx).max(0) as u32;
                 // A copy of a creature is a creature token: Ojer Taq triples it.
                 let copied: Vec<&crate::game::CardInstance> = self
@@ -364,16 +373,22 @@ impl GameState {
                     return 0;
                 }
                 let name = copied.first().map_or("", |c| c.definition.name);
-                let made =
-                    self.token_replacement_estimate(ctx.controller, self.scaled_token_count(ctx.controller, n, creature), name);
-                // CR 614.13 — a copy of a multiplier past the doubler ceiling
-                // makes every later mint outgrow the board: Mirage Mockery
-                // copying a third Mondrak made eleven, and Council of Reeds'
-                // next copy 2,048 (3 seats 32092 game 890).
-                if copied.iter().any(|c| self.token_copy_is_runaway_doubler(ctx.controller, c.id)) {
-                    return crate::recommend::MAX_BATTLEFIELD as i64 + 1;
-                }
-                made
+                // Each recipient's doublers, as `CreateToken`.
+                let under = |p: usize| {
+                    // CR 614.13 — a copy of a multiplier past the doubler ceiling
+                    // makes every later mint outgrow the board: Mirage Mockery
+                    // copying a third Mondrak made eleven, and Council of Reeds'
+                    // next copy 2,048 (3 seats 32092 game 890).
+                    if copied.iter().any(|c| self.token_copy_is_runaway_doubler(p, c.id)) {
+                        return crate::recommend::MAX_BATTLEFIELD as i64 + 1;
+                    }
+                    self.token_replacement_estimate(p, self.scaled_token_count(p, n, creature), name)
+                };
+                let to = match who {
+                    crate::effect::PlayerRef::You => Vec::new(),
+                    _ => self.resolve_players(who, ctx),
+                };
+                if to.is_empty() { under(ctx.controller) } else { to.into_iter().map(under).fold(0i64, i64::saturating_add) }
             }
             // CR 603.2 — a mill of the controller fires their "whenever you
             // mill one or more creature cards" mints, priced as if one is
@@ -10001,6 +10016,19 @@ mod tests {
     /// mint triggers would pass the board gate: Campsite Cuisine gave up 232
     /// Foods under Nuka-Cola, Doubling Season and Peregrin Took (7 seats 31974
     /// game 147).
+    /// CR 614.13 — a token another player creates is doubled by THEIR
+    /// doublers: Rapid Hybridization on one of ten Exalted Sunborns was priced
+    /// as one Frog Lizard under the caster's empty board and handed its
+    /// controller 512+ (5 seats 32164 game 2712, board cap). Bug fix.
+    #[test]
+    fn a_token_for_another_player_is_priced_under_their_doublers() {
+        let mut g = crate::game::multi_player_game(2);
+        let sunborns: Vec<_> = (0..10).map(|_| g.add_card_to_battlefield(1, crate::catalog::exalted_sunborn())).collect();
+        let spell = g.add_card_to_hand(0, crate::catalog::rapid_hybridization());
+        let made = g.spell_token_estimate_cast(spell, 0, &[crate::game::Target::Permanent(sunborns[0])], 0);
+        assert!(made >= 512, "{made}");
+    }
+
     /// "Return all land cards from your graveyard to the battlefield" counts
     /// the lands it returns: Splendid Reclamation was priced at 0 entries,
     /// and 13 lands under 399 Scute Swarms and Ancient Greenwarden stacked
