@@ -3229,6 +3229,23 @@ slow game        32051 / 7 / 296 735 s decided; 32053 / 6 / 422 (--a dflt) >1 h 
 Second half, `f864c08` (spree token gate) and `1dfaaf0` (optional-loop break), pod loop only: `--bench` 194,086,
 determinism ok; pods 32080-32082 25,500 games, 0 panics; 32080 / 3 / 1392 board cap and 32080 / 3 / 231 draw -> decided.
 
+### 2026-12-19 (Commander run, `modern_decks` hundred-fifty-third `01WRuXc4Pq`) — guardrail; seven token gates, a face-up LKI trigger, Yarus
+
+`release`, 4-core box (`host_calib_ms` 40). Base = `07ce298` + `97d5da7` (session start + the concurrent loop check);
+tip = `2bf54db` (also carries the concurrent `367e7dc`). Engine-side: the TurnedFaceUp LKI lane (CR 603.3) and
+`PutFaceDownOntoBattlefield { owners }`; the rest are bot / pod gates:
+
+```
+--bench          194,086 decisions, 0 stalls — identical base and tip; determinism ok; thread_determinism ok (3 vs 1)
+                 games/s alternating, 5 rounds: base 362.7 362.9 361.4 359.7 359.7 / tip 352.6 359.7 357.1 357.1 357.6
+                 (-1.2 %, inside the noise band)
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 751,390 / 463,388 / 1,065,888
+                 identical at every fix
+golden traces    identical (core_rules golden / determinism, 14 tests)
+pods             --pod-random 32110-32114 (~80,500 games, 2..8 seats, incl. CONCEDE=20): 0 panics
+suite            31,116 / 0 / 15 strict (379 s run; precon long pole excluded)
+```
+
 ### 2026-12-19 (Commander run, `modern_decks` hundred-fifty-second `01WRuXc4bd`) — guardrail; trigger-queue bound, runaway gates, loop check
 
 `release`, 4-core box. Base = `9ed15ef` (pre-rebase `451cdb2`); fixes `6c1618b` (trigger-queue bound), `83957eb`
