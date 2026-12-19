@@ -9814,7 +9814,11 @@ fn landfall_search_holds(state: &GameState, seat: usize) -> bool {
 /// fan-out carries the board past `BOARD_GATE`, or adds to an optional loop's
 /// deep stack (`OPTIONAL_LOOP_STACK`), is held. Kodama of the East Tree put
 /// lands under ~190 Scute Swarms (8-seat pod seed 3196524, board cap).
-/// Estimated on the first land asked about.
+/// Token triggers already waiting on the stack land first, and a deep stack
+/// prices the fan-out on any board: Meloku bounced a land per Illusion and
+/// Kodama put each back under 28 Scute Swarms, stacking 1,100 landfall
+/// copies on a board too small for the estimate to read (8 seats 32161
+/// game 2983). Estimated on the first land asked about.
 struct LandfallGate<'a> {
     state: &'a GameState,
     seat: usize,
@@ -9829,8 +9833,13 @@ impl<'a> LandfallGate<'a> {
     fn holds(&self, def: &crate::card::CardDefinition) -> bool {
         def.is_land()
             && *self.over.get_or_init(|| {
-                let fan_out = self.state.landfall_token_estimate(self.seat);
-                self.state.battlefield.len() as i64 + 1 + fan_out > crate::recommend::BOARD_GATE as i64
+                let fan_out = if self.state.stack.len() >= 4 {
+                    self.state.landfall_token_estimate_any_board(self.seat)
+                } else {
+                    self.state.landfall_token_estimate(self.seat)
+                };
+                let waiting = if fan_out > 0 { self.state.pending_stack_tokens() } else { 0 };
+                self.state.battlefield.len() as i64 + 1 + fan_out + waiting > crate::recommend::BOARD_GATE as i64
                     || (fan_out > 0 && self.state.stack.len() >= OPTIONAL_LOOP_STACK)
             })
     }
@@ -35711,6 +35720,33 @@ mod tests {
         for _ in 0..600 {
             g.add_card_to_battlefield(0, catalog::scute_swarm());
         }
+        assert_eq!(pick(&g), crate::decision::DecisionAnswer::Cards(vec![]));
+    }
+
+    /// The same pick over a deep stack of landfall copies on a small board:
+    /// Meloku bounced a land per Illusion and Kodama put each back under 28
+    /// Scute Swarms until 1,100 copies were stacked (8 seats 32161 game 2983,
+    /// board cap). Bug fix.
+    #[test]
+    fn bot_holds_a_land_put_over_a_deep_stack_of_landfall_copies() {
+        let mut g = two_player_game();
+        let forest = g.add_card_to_hand(0, catalog::forest());
+        let cands = vec![(forest, "Forest".to_string())];
+        let w = EvalWeights::default();
+        let pick = |g: &GameState| decide_choose_cards(&w, g, 0, crate::decision::PickValue::Gain, &cands, 0, 1);
+        for _ in 0..7 {
+            g.add_card_to_battlefield(0, catalog::forest());
+        }
+        let scute = (0..28).map(|_| g.add_card_to_battlefield(0, catalog::scute_swarm())).last().unwrap();
+        let landfall = catalog::scute_swarm().triggered_abilities[0].effect.clone();
+        for _ in 0..8 {
+            g.stack.push(TriggerPush::new(scute, 0, landfall.clone()).build());
+        }
+        assert_eq!(pick(&g), crate::decision::DecisionAnswer::Cards(vec![forest]), "a short stack takes it");
+        while g.stack.len() < OPTIONAL_LOOP_STACK {
+            g.stack.push(TriggerPush::new(scute, 0, landfall.clone()).build());
+        }
+        assert!(g.battlefield.len() < crate::recommend::MAX_BATTLEFIELD / 4, "a board the plain estimate skips");
         assert_eq!(pick(&g), crate::decision::DecisionAnswer::Cards(vec![]));
     }
 

@@ -959,6 +959,15 @@ impl GameState {
         if self.battlefield.len() < crate::recommend::MAX_BATTLEFIELD / 4 {
             return 0;
         }
+        self.landfall_token_estimate_any_board(seat)
+    }
+
+    /// [`Self::landfall_token_estimate`] without the small-board early out:
+    /// a deep stack of landfall triggers grows a small board past the gate
+    /// before any of them resolves (Kodama of the East Tree under Meloku,
+    /// 8 seats 32161 game 2983).
+    pub(crate) fn landfall_token_estimate_any_board(&self, seat: usize) -> i64 {
+        let _memo = crate::game::token_scale_memo::Scope::open(self);
         let mut ctx = EffectContext::for_spell(seat, None, 0, 0);
         let mut n = 0;
         for c in self.battlefield.iter().filter(|c| c.controller == seat) {
