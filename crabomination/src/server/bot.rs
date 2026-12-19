@@ -13963,7 +13963,16 @@ fn cast_candidates_all<'a>(
                 }
                 _ => state.spell_token_estimate(card_id, seat),
             };
+            // The stack's sibling bound: Prismari's granted storm stacked
+            // 526 spells in one turn (`--a dflt` 7 seats 32093 game 25).
+            // The copy count is at most the turn's tallies, so a short stack
+            // never walks the statics.
+            let stacked = state.stack_spell_count() + 1;
+            let most = state.spells_cast_this_turn.max(state.permanents_to_graveyard_this_turn) as usize;
+            let fits = |extra: usize| stacked + extra < crate::recommend::STACK_GATE;
             state.battlefield.len() as i64 + made <= crate::recommend::BOARD_GATE as i64
+                && (fits(most)
+                    || fits(state.find_card_anywhere(card_id).map_or(0, |c| state.storm_copy_estimate(c, seat))))
         }
         None => true,
     });

@@ -701,6 +701,11 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 
 5. **Gates (hundred-thirteenth, tip `b645003f0` + clippy fix):** full suite 30,903 / 0 / 15 strict at `120f86fb8` (445 s run; persist fix: its 33 related core_rules tests; precon long pole excluded — ⚠ forget the `-E` filter and `-p crabomination` alone hangs ~20 min on it); workspace clippy (`--exclude crabomination_client --all-targets`) 0 after fixing cr_recent146's `type_complexity` (98 min cold, 46 min warm); `--bench` 194,086 / 27.74 / 606.5 byte-identical at `b645003f0`, 204k dec/s, `determinism ok`; pools fixed / cube / sos / sealed 499,324 / 747,986 / 463,388 / 1,065,450 identical. **Next seed: claim past the hundred-fourteenth's 31602** (31589-31590 released). ⚠ A 1,200 s `pod_sweep.py` HUNG on an `--a dflt` 6-seat block can be a 433 s release game — replay it in release before calling it a hang. ⚠ **The audit build is `RUSTFLAGS="-C debug-assertions=yes" cargo build --profile overflow`** — the bare `overflow` profile has overflow checks only. ⚠ clippy holds the cargo lock for its whole run: a test build started beside it waits (and a 30-min background command dies waiting). Standing ⚠ list (gates, asks, funnels) unchanged — ENGINE_BACKLOG "The Commander NEXT's lines 3 and 5 as hundred-thirteenth found them".
 
+### The Commander NEXT's lines 3g and 5g as `01WRuXc61p` (hundred-fifty-first) found them (moved verbatim, 2026-12-19)
+
+3g. **Hundred-forty-eighth (`01WRuXc5jHDc`): the Manufactor cap, a -X/-X lock pick, a runaway sim** — `--bench` and pools identical: a free "sacrifice any number" run's board trim priced only its first victim (CR 614.13: Nyssa's run led with Treasures into Foods under Academy Manufactor + Adrix — 1,010 permanents; now per victim, and a creature victim's "dies" mints count — Nick Valentine); a lethal -X/-X is removal for `attack_lock_pick` (CR 704.5f); an attack / block sim past `BOARD_GATE` is unscored (`bot.rs::sim_ran_away`; a `pod_horizon` sim hit 1,010 permanents). Second half: the pod token gate prices a spree / choose-N cast on its chosen modes (Kozilek's Command, X = 1,121); an optional extra-turn loop is broken before the turn watch draws (CR 104.4b / 733.2c: a one-Nexus-of-Fate library). 💡 Open: `--a dflt` 32053 6 seats game 422 is minutes a decision (the chain budget prices board² × turns, not per-step cost — PERF hundred-forty-eighth); the engine casts a suspended card without the CR 702.62a "may" (Kate Stewart + Soultether Golem drew 32050 game 105); Krang + Homunculus Horde past the gate stack 1,550 no-op triggers a turn (735 s, decided). Earlier: ENGINE_BACKLOG sixty-ninth..hundred-forty-eighth.
+5g. **Gates (hundred-forty-eighth, `01WRuXc5jHDc`):** full suite 31,084 / 0 strict at `36a6a88` (precon long pole killed at 1,500 s — run it with the documented `-E` exclusion); release-fast typecheck clean; `cargo clippy -p crabomination --lib --tests` 0 (62 min cold; 0 again at `3072ce8`); `--bench` 194,086 / 0 stalls identical, determinism ok, 204k vs 203k dec/s; pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical at each fix; release pods 32050-32053 + audit 32054-32055 (21,100 games, incl. FUZZ=100 / CONCEDE=20 / `--a dflt`) 0 panics, 0 assertions, 9 undecided (all legal draws). Second half: release pods 32080-32082 (25,500 games) 0 panics. **Next seed: claim past 32089** (32056-32059, 32083-32089 released; 32060-32069 the hundred-forty-ninth's, 32070-32079 the hundred-fiftieth's). ⚠ `sweep.sh`'s per-seat block hides a slow game until it ends — `CRAB_POD_SLOW` names it after; a block stuck long is found by replaying `--first I --games 1` per index with a `timeout` (thread `pod-N` is the chunk start, not the game).
+
 ### The Commander NEXT's lines 3f and 5f as `01WRuXc6YA` (hundred-fiftieth) found them (moved verbatim, 2026-12-19)
 
 3f. **Hundred-forty-seventh (`01WRuXc5jH`): two board caps and a sacrifice gate** — all pods-only, `--bench` and pools identical: the attack board gate also runs on the final declaration (CR 506.4: under Crawlspace-style caps its illegal trim fell back to the whole swing and `fit_attacker_caps` sent Myrel alone, 879 -> 1,744 Soldiers); a `sac_other_filter` cost prices its "whenever you sacrifice" mints (Bosco's Food into Nuka-Cola); `token_replacement_estimate` makes Peregrin Took's rider one of each under Academy Manufactor (CR 616.1: 12 a Nuka-Cola Treasure, priced as 8 — Campsite Cuisine's 60-Food run). `CRAB_CAP_DIAG` names each locked seat's `[can't lose: …]` sources. Closed as legal: 32010 game 1911 (five Chameleon copies of an Absorbing-Man-as-Platinum-Angel vs an Angel + Herald: the `no_win` watch), 32001 game 80 (decided since the hundred-forty-fourth). 💡 Open: `board_bound_attacks`' fallback still returns the untrimmed swing when the trim is illegal for a non-commander seat (no cap fit there); Game of Chaos's loser-decides reflips run to saturated life at both seats (32042 2 seats game 493, `--a dflt`, a legal CR 104.4a draw — a bot stop-rule would decide it). Earlier: ENGINE_BACKLOG sixty-ninth..hundred-forty-seventh.
@@ -768,8 +773,25 @@ hundred-forty-ninth's unread 32062 8 seats game 171.
 - ✅ **Bot, CR 614.13 — Brudiclad's copy pile skips a token that grows mints** (`16cee6a`; 3 seats 32092 game 260: every token
   became a Worldwalker Helm, 628 Maps + 344 Helms): `copy_pick::trim_runaway_copy_pile` (doublers, token copiers,
   "additional token" riders) while another token remains.
+- ✅ **Bot/pods, CR 104.4a — removal takes an opponent's draw clock first** (`attack_lock_pick`: Divine Intervention
+  before the attack locks; closes the hundred-forty-ninth's "a winning seat never answers Divine Intervention"). The
+  three filed replays stay drawn — no seat held enchantment removal.
+- ✅ **Engine, CR 702.62a — the last time counter offers the suspend cast** (`remove_suspend_time_counter` asks a
+  non-headless decider, `OptionalKind::CastFree`; a decline stays exiled). The trigger still isn't on the stack.
+- ✅ **Bot, CR 702.40a — the cast gate keeps the stack under `STACK_GATE`** (`--a dflt` 7 seats 32093 game 25:
+  Prismari's granted storm stacked 526 spells): `GameState::storm_copy_estimate` (storm printed / granted / next-spell,
+  gravestorm, spell-storm), walked only when the turn's tallies could reach the gate.
+- ✅ **Pods — the token gate prices a player-targeting mint at its largest pick** (4 seats 32094 game 1364: Ferrafor,
+  Young Yew counted an Ozolith seat's counters, 989 Saprolings under Ojer Taq; `TargetPlayerThen` with no player
+  target prices the max over living seats).
+- ✅ **Pods — Inkshield is priced at the power attacking its caster** (8 seats 32094 game 1889: 932 Inklings off a Cat
+  swing; `WheneverCombatDamageToYouPreventedThisTurn`).
 - 🔎 Read, legal: simultaneous losses (Descent into Avernus 32092 2 seats 6, Rankle's Prank 693, Syr Konrad 32090 8
   seats 625, 666); 32092 7 seats game 1123 (two Cloudsteel Kirins, the `no_win` watch).
+- 💡 Open, fuzzed: 32095 8 seats game 1424 (`CRAB_POD_FUZZ=100 CRAB_POD_CONCEDE=20`): 980 Ojer Taqs under Mirror Box +
+  Bard, King of Dale after a Glasspool Mimic copy — unread past the attack triggers.
+- 💡 Open: `--a dflt` 5 seats 32093 game 263 took 1,828 s for 3,968 actions (decided) — the dflt chain budget again
+  (PERF hundred-forty-eighth), unprofiled.
 
 ## LANDED 2026-12-19 (Commander run, `modern_decks` hundred-fiftieth, `01WRuXc6YA` routine) — ETB fires, storm copies, a death-mint keep
 

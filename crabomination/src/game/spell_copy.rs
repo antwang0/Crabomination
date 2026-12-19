@@ -113,6 +113,33 @@ impl crate::game::GameState {
         }
     }
 
+    /// Storm-style copies (CR 702.40a storm — printed, granted by Prismari or
+    /// "the next instant or sorcery" — gravestorm, spell-storm) a cast of
+    /// `card` by `seat` would put on the stack now.
+    pub(crate) fn storm_copy_estimate(&self, card: &crate::card::CardInstance, seat: usize) -> usize {
+        use crate::card::{Keyword, KeywordSlice};
+        let kw = &card.definition.keywords;
+        let spell = card.definition.is_instant() || card.definition.is_sorcery();
+        let granted = spell
+            && (self.players[seat].next_is_spell_storm_this_turn
+                || self.battlefield.iter().any(|c| {
+                    c.controller == seat
+                        && self
+                            .live_statics(c)
+                            .iter()
+                            .any(|sa| matches!(sa.effect, crate::effect::StaticEffect::GrantStormToISSpells))
+                }));
+        if granted || kw.has_kw(&Keyword::Storm) {
+            self.spells_cast_this_turn as usize
+        } else if kw.has_kw(&Keyword::Gravestorm) {
+            self.permanents_to_graveyard_this_turn as usize
+        } else if kw.has_kw(&Keyword::SpellStorm) {
+            self.players[seat].instants_or_sorceries_cast_this_turn as usize
+        } else {
+            0
+        }
+    }
+
     /// Bot default for the next storm-style copy (CR 702.40a "you may choose
     /// new targets for the copies"): once the shots already `aimed` at the
     /// original's opposing permanent cover it — any removal, or damage summing
@@ -166,5 +193,26 @@ impl crate::game::GameState {
         if let (Some(w), Some(crate::game::types::Target::Permanent(id))) = (Self::copy_shot_weight(&def.effect, x), target) {
             aimed.push((*id, w));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::catalog;
+
+    /// CR 702.40a — storm counts every spell cast before it this turn, and
+    /// Prismari grants it to instants and sorceries: the cast gate's stack
+    /// estimate (`--a dflt` 7 seats 32093 game 25 stacked 526 spells).
+    #[test]
+    fn cr_702_40a_storm_copies_are_estimated_printed_or_granted() {
+        let mut g = crate::game::multi_player_game(3);
+        let bolt = g.add_card_to_hand(0, catalog::lightning_bolt());
+        let shot = g.add_card_to_hand(0, catalog::grapeshot());
+        g.spells_cast_this_turn = 5;
+        let est = |g: &crate::game::GameState, id| g.storm_copy_estimate(g.find_card_anywhere(id).unwrap(), 0);
+        assert_eq!((est(&g, bolt), est(&g, shot)), (0, 5));
+        g.add_card_to_battlefield(0, catalog::prismari_the_inspiration());
+        assert_eq!(est(&g, bolt), 5, "granted");
+        assert_eq!(g.storm_copy_estimate(g.find_card_anywhere(bolt).unwrap(), 1), 0, "only its controller's");
     }
 }

@@ -553,6 +553,22 @@ impl GameState {
                 }
                 total
             }
+            // A trigger that targets a player as it goes on the stack prices its
+            // largest pick: Ferrafor counting an Ozolith seat's counters made
+            // 989 Saprolings under Ojer Taq (4 seats 32094 game 1364).
+            Effect::TargetPlayerThen { then, .. } => {
+                if ctx.targets.iter().any(|t| matches!(t, crate::game::types::Target::Player(_))) {
+                    return self.effect_token_estimate(then, ctx);
+                }
+                self.living_seats()
+                    .map(|p| {
+                        let mut pctx = ctx.clone();
+                        pctx.targets = vec![crate::game::types::Target::Player(p)];
+                        self.effect_token_estimate(then, &pctx)
+                    })
+                    .max()
+                    .unwrap_or(0)
+            }
             // CR 701.14a — each fighter is dealt the other's power: a Sekki or
             // Hornet Nest fighter mints that many. Prizefight pitted Sekki
             // against a 113-power Mutagen Man under three doublers, 904 Spirits
@@ -9573,6 +9589,18 @@ mod tests {
         g.add_card_to_battlefield(0, crate::catalog::mondrak_glory_dominus());
         let cap = crate::recommend::MAX_BATTLEFIELD as i64 + 1;
         assert_eq!(g.spell_token_estimate_cast(fated, 0, &on, 0), cap, "three doublings to eleven");
+    }
+
+    /// A player-targeting ETB mint prices its largest pick: Ferrafor counts
+    /// the counters among the creatures of the seat with the most (4 seats
+    /// 32094 game 1364: 989 Saprolings under Ojer Taq).
+    #[test]
+    fn a_player_targeting_mint_is_priced_at_its_largest_pick() {
+        let mut g = crate::game::multi_player_game(4);
+        let bears = g.add_card_to_battlefield(2, crate::catalog::grizzly_bears());
+        g.battlefield_find_mut(bears).expect("bears").add_counters(crate::card::CounterType::PlusOnePlusOne, 40);
+        let yew = g.add_card_to_hand(0, crate::catalog::ferrafor_young_yew());
+        assert_eq!(g.spell_token_estimate(yew, 0), 40);
     }
 
     /// CR 701.14a — a fight deals each fighter the other's power, so a Sekki /
