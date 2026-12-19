@@ -2659,6 +2659,16 @@ impl GameState {
             }
         }
 
+        // CR 603.3b — the attacking player orders their own attack triggers,
+        // which this walk pushes without an `OrderTriggers` ask: a Commander
+        // seat takes the pod heuristic (`trigger_order::push_score`; a counted
+        // mint before a fixed one), a duel keeps the declaration order.
+        if triggers.len() > 1
+            && self.players.get(p).is_some_and(|pl| !pl.commanders.is_empty())
+            && triggers.iter().all(|t| t.2 == p)
+        {
+            triggers.sort_by_key(|t| crate::server::trigger_order::push_score(&t.1));
+        }
         // "Whenever one or more …" slots spent by this declaration.
         let mut batch_fired: Vec<(CardId, usize)> = Vec::new();
         // Firebender Ascension's listeners, `(id, controller)`.

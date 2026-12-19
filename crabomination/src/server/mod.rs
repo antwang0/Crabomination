@@ -128,7 +128,7 @@ mod damage_pick;
 mod fight_pick;
 mod retaliation;
 mod aura_host;
-mod trigger_order;
+pub(crate) mod trigger_order;
 mod loyalty_pick;
 mod life_draw;
 mod life_swap;
