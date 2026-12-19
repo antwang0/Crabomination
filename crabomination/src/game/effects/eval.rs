@@ -586,13 +586,41 @@ impl GameState {
             .map(|si| {
                 let (source, controller, effect) = match si {
                     StackItem::Trigger { source, controller, effect, .. } => (*source, *controller, &**effect),
-                    StackItem::Spell { card, caster, .. } => (card.id, *caster, &card.definition.effect),
+                    StackItem::Spell { card, caster, x_value, .. } => {
+                        let etb = self.entering_mint_estimate(card, *caster, *x_value);
+                        let mut tctx = EffectContext::for_spell(*caster, None, 0, 0);
+                        tctx.source = Some(card.id);
+                        return etb.saturating_add(self.effect_token_estimate(&card.definition.effect, &tctx));
+                    }
                 };
                 let mut tctx = EffectContext::for_spell(controller, None, 0, 0);
                 tctx.source = Some(source);
                 self.effect_token_estimate(effect, &tctx)
             })
             .sum()
+    }
+
+    /// A permanent card's own "when this enters" mint, once per fire (CR
+    /// 603.2d); 0 for a non-permanent. Thrumming Stone's ripple stacked twelve
+    /// free Hare Apparents under Panharmonicon + Delney, each priced at 0, to
+    /// 816 Rabbits (8 seats 32070 game 617).
+    pub(crate) fn entering_mint_estimate(&self, card: &CardInstance, caster: usize, x: u32) -> i64 {
+        if !card.definition.is_permanent() {
+            return 0;
+        }
+        let mut ctx = EffectContext::for_spell(caster, None, 0, x);
+        ctx.source = Some(card.id);
+        let each: i64 = card
+            .definition
+            .triggered_abilities
+            .iter()
+            .filter(|t| {
+                t.event.kind == crate::card::EventKind::EntersBattlefield
+                    && t.event.scope == crate::card::EventScope::SelfSource
+            })
+            .map(|t| self.effect_token_estimate(&t.effect, &ctx))
+            .sum();
+        if each == 0 { 0 } else { each.saturating_mul(self.entering_etb_fires(caster, card)) }
     }
 
     /// Tokens the spell `id` would mint if `caster` cast it now: its own
@@ -638,6 +666,7 @@ impl GameState {
             }
             _ => 0,
         };
+        let own = own.saturating_add(self.find_card_anywhere(id).map_or(0, |c| self.entering_mint_estimate(c, caster, x)));
         if self.battlefield.len() < crate::recommend::MAX_BATTLEFIELD / 4 {
             return own;
         }

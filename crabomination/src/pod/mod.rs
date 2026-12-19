@@ -39062,14 +39062,14 @@ fn token_blowup(g: &GameState, seat: usize, action: &crate::game::GameAction) ->
             let Some(c) = g.players.get(seat).and_then(|p| p.hand.iter().find(|c| c.id == *card_id)) else {
                 return false;
             };
-            (*card_id, target, &c.definition.effect, *x_value, c.definition.is_permanent().then_some(&c.definition))
+            (*card_id, target, &c.definition.effect, *x_value, c.definition.is_permanent().then_some(c))
         }
         // A commander cast from the command zone is priced as a hand cast.
         GameAction::CastFromCommandZone { card_id, target, x_value, .. } => {
             let Some(c) = g.players.get(seat).and_then(|p| p.command.iter().find(|c| c.id == *card_id)) else {
                 return false;
             };
-            (*card_id, target, &c.definition.effect, *x_value, c.definition.is_permanent().then_some(&c.definition))
+            (*card_id, target, &c.definition.effect, *x_value, c.definition.is_permanent().then_some(c))
         }
         // So is a graveyard / exile / alternative-cost cast: Quasiduplicate's
         // jump-start copied a Bard, King of Dale with three Bards out — 11
@@ -39099,7 +39099,7 @@ fn token_blowup(g: &GameState, seat: usize, action: &crate::game::GameAction) ->
         | GameAction::CastPlotted { card_id, target, x_value, .. }
         | GameAction::CastSpellAlternative { card_id, target, x_value, .. } => {
             let Some(c) = g.find_card_anywhere(*card_id).filter(|c| c.owner == seat) else { return false };
-            (*card_id, target, &c.definition.effect, *x_value, c.definition.is_permanent().then_some(&c.definition))
+            (*card_id, target, &c.definition.effect, *x_value, c.definition.is_permanent().then_some(c))
         }
         _ => return false,
     };
@@ -39128,7 +39128,7 @@ fn token_blowup(g: &GameState, seat: usize, action: &crate::game::GameAction) ->
             || t.event.kind == crate::card::EventKind::StepBegins(crate::game::TurnStep::Upkeep))
             && mints(&t.effect)
     };
-    let etb_mints = || entering.into_iter().flat_map(|d| d.triggered_abilities.iter()).filter(mint_trigger);
+    let etb_mints = || entering.into_iter().flat_map(|c| c.definition.triggered_abilities.iter()).filter(mint_trigger);
     // A cast also fires the seat's "whenever you cast" mints: Parallel Lives
     // cast under Song of the Worldsoul populated an Ojer Taq into the board cap
     // (`--a dflt` 32062 6 seats game 581).
@@ -39143,8 +39143,16 @@ fn token_blowup(g: &GameState, seat: usize, action: &crate::game::GameAction) ->
     let mut ctx = crate::game::effects::EffectContext::for_ability(card_id, seat, target.clone());
     ctx.source = Some(card_id);
     ctx.x_value = x_value.unwrap_or(0);
+    // CR 603.2d — each ETB doubler fires the entering mint again (Hare
+    // Apparent under Panharmonicon + Delney: three batches a cast).
+    let fires = entering.map_or(1, |c| g.entering_etb_fires(seat, c));
     let mut made = g.effect_token_estimate(effect, &ctx)
-        + etb_mints().map(|t| g.effect_token_estimate(&t.effect, &ctx)).sum::<i64>()
+        + etb_mints()
+            .map(|t| {
+                let n = g.effect_token_estimate(&t.effect, &ctx);
+                if t.event.kind == crate::card::EventKind::EntersBattlefield { n.saturating_mul(fires) } else { n }
+            })
+            .sum::<i64>()
         + cast_mints;
     // CR 707.2 — a token copy carries the copied permanent's own mints: Romana
     // II copied a Koma, Cosmos Serpent token under six Mondraks, and the 64
@@ -48007,6 +48015,39 @@ mod tests {
             g.add_card_to_battlefield(1, crate::catalog::forest());
         }
         assert!(token_blowup(&g, 0, &grow), "a Food sacrifice mints past the gate");
+    }
+
+    /// CR 603.2d / 614.13 — a permanent spell's ETB mint is priced once per
+    /// fire: Hare Apparent under Panharmonicon + Delney mints three batches a
+    /// cast, and the one-fire price let 816 Rabbits pass (8 seats 32070 game 617).
+    #[test]
+    fn cr_603_2d_an_etb_mint_is_priced_per_doubled_fire() {
+        let mut g = crate::game::multi_player_game(4);
+        for _ in 0..10 {
+            g.add_card_to_battlefield(0, crate::catalog::hare_apparent());
+        }
+        let hare = g.add_card_to_hand(0, crate::catalog::hare_apparent());
+        let cast = crate::game::GameAction::CastSpell {
+            card_id: hare,
+            target: None,
+            additional_targets: vec![],
+            mode: None,
+            x_value: None,
+        };
+        while g.battlefield.len() < crate::recommend::BOARD_GATE - 15 {
+            g.add_card_to_battlefield(1, crate::catalog::forest());
+        }
+        assert!(!token_blowup(&g, 0, &cast), "ten Rabbits fit");
+        g.add_card_to_battlefield(0, crate::catalog::panharmonicon());
+        assert!(token_blowup(&g, 0, &cast), "Panharmonicon: twenty Rabbits");
+        let mut g2 = g.clone();
+        g2.add_card_to_battlefield(2, crate::catalog::elesh_norn_mother_of_machines());
+        assert!(!token_blowup(&g2, 0, &cast), "an opponent's Elesh Norn: no Rabbits");
+        assert_eq!(g.entering_etb_fires(0, g.players[0].hand.iter().find(|c| c.id == hare).unwrap()), 2);
+        g.add_card_to_battlefield(0, crate::catalog::delney_streetwise_lookout());
+        assert_eq!(g.entering_etb_fires(0, g.players[0].hand.iter().find(|c| c.id == hare).unwrap()), 3);
+        // The free-cast gates' estimate (Thrumming Stone's ripple) prices it too.
+        assert_eq!(g.spell_token_estimate(hare, 0), 30);
     }
 
     /// CR 616.1 / 614.13 — the sacrifice estimate is what one Nuka-Cola
