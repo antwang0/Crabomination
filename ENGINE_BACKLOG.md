@@ -740,6 +740,10 @@ Claimed: pod seeds 32070-32079 and their findings.
 Claimed: pod seeds 32060-32069 and their findings; the hundred-forty-seventh's open `board_bound_attacks` untrimmed
 fallback for non-commander seats.
 
+## CLAIMED 2026-12-19 (Commander run, `modern_decks` hundred-forty-eighth second half, `01WRuXc5jHDc`) — sweeps
+
+Claimed: pod seeds 32080-32089 and their findings.
+
 ## LANDED 2026-12-19 (Commander run, `modern_decks` hundred-forty-eighth, `01WRuXc5jHDc`) — the Manufactor cap, a -X/-X lock pick, a runaway sim
 
 Claimed: the hundred-forty-sixth's open FUZZ 32024 5 seats game 243 and its `effect_removes_permanent` gap; pod seeds
