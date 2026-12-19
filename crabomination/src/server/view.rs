@@ -265,6 +265,12 @@ fn afflict_amount(def: &crate::card::CardDefinition) -> i32 {
 fn combat_preview(state: &GameState) -> Option<crate::net::CombatPreview> {
     use crate::card::Keyword;
     use crate::game::types::AttackTarget;
+    // By the priority windows after damage, the board already reflects
+    // the hit. Do not preview a second copy of it.
+    use crate::game::TurnStep;
+    if matches!(state.step, TurnStep::CombatDamage | TurnStep::EndCombat) {
+        return None;
+    }
     let attackers = state.attacking();
     if attackers.is_empty() {
         return None;
@@ -283,170 +289,84 @@ fn combat_preview(state: &GameState) -> Option<crate::net::CombatPreview> {
     let cp = |id: CardId| computed.iter().find(|c| c.id == id);
     let kw = |c: &CP, k: &Keyword| c.keywords().contains(k);
 
-    let lethal_from = |attacker: &CP, defender: &CP| -> bool {
-        let p = attacker.power;
-        p > 0
-            && !kw(defender, &Keyword::Indestructible)
-            // CR 702.16e — combat damage from a color the defender has
-            // protection from is prevented, so it never dies to that source.
-            && (!state.damage_prevented_by_protection(attacker.id, defender.id)
-                || state.damage_is_unpreventable_now_for(Some(attacker.id), true))
-            && (p >= defender.toughness || kw(attacker, &Keyword::Deathtouch))
-    };
-
-    for atk in attackers {
-        let Some(a) = cp(atk.attacker) else { continue };
-        let blockers: Vec<&CP> = block_map
-            .iter()
-            .filter(|(_, aid)| *aid == atk.attacker)
-            .filter_map(|(bid, _)| cp(*bid))
-            .collect();
-        let a_power = a.power.max(0);
-        let lifelink = kw(a, &Keyword::Lifelink);
-        // CR 702.4 — a double striker deals its combat damage twice (the
-        // first-strike step *and* the regular step), so unblocked face damage,
-        // trample overflow, and lifelink all count it twice.
-        let strikes = if kw(a, &Keyword::DoubleStrike) { 2 } else { 1 };
-        if blockers.is_empty() {
-            // CR 510.1c — a blocked attacker whose blockers all left combat
-            // stays blocked: no face damage without trample.
-            if state.blocked_attackers().contains(&atk.attacker) && !kw(a, &Keyword::Trample) {
+    let mut incoming = crate::fxhash::HashMap::<CardId, i32>::default();
+    let left = |c: &CP| c.toughness.saturating_sub(state.battlefield_find(c.id).map_or(0, |p| p.damage as i32));
+    let after_first = state.step == TurnStep::FirstStrikeDamage;
+    // CR 510.1: assign the two steps separately, then apply each step's
+    // hits simultaneously. A first-strike casualty cannot hit back later.
+    for first in [true, false] {
+        if first && after_first { continue; }
+        let strikes = |c: &CP| {
+            (kw(c, &Keyword::DoubleStrike) || first == kw(c, &Keyword::FirstStrike))
+                && !state.assigns_no_combat_damage(c.id)
+                && !state.combat_damage_prevented_for_dealer(c.id)
+        };
+        let mut hits = Vec::new();
+        // Use the same lethal-in-order default for a gang block and a
+        // single creature blocking multiple attackers. Keep excess for
+        // trample, otherwise it all lands on the final recipient.
+        let mut assign = |source: &CP, targets: &[&CP], trample: bool| {
+            let mut remaining = crate::game::combat::combat_damage_value(source).max(0);
+            for (i, target) in targets.iter().enumerate() {
+                if remaining == 0 { break; }
+                let needed = if kw(source, &Keyword::Deathtouch) { 1 } else {
+                    left(target).saturating_sub(*incoming.get(&target.id).unwrap_or(&0)).max(0)
+                };
+                let amount = if !trample && i + 1 == targets.len() { remaining } else { remaining.min(needed) };
+                remaining -= amount;
+                if amount > 0 && (!state.damage_prevented_by_protection(source.id, target.id)
+                    || state.damage_is_unpreventable_now_for(Some(source.id), true))
+                {
+                    hits.push((source.id, target.id, amount));
+                }
+            }
+            remaining
+        };
+        for atk in attackers {
+            let Some(a) = cp(atk.attacker).filter(|a| !dying.contains(&a.id)) else { continue };
+            let blockers: Vec<_> = block_map.iter()
+                .filter(|(bid, aid)| *aid == a.id && !dying.contains(bid))
+                .filter_map(|(bid, _)| cp(*bid)).collect();
+            if first && !blockers.is_empty() && let AttackTarget::Player(p) = atk.target {
+                let afflict = afflict_amount(&a.def);
+                if afflict > 0 { *dmg.entry(p).or_default() += afflict; }
+            }
+            if !strikes(a) { continue; }
+            let trample = kw(a, &Keyword::Trample);
+            if !trample && blockers.is_empty() && (state.blocked_attackers().contains(&a.id)
+                || block_map.iter().any(|(_, aid)| *aid == a.id))
+            {
                 continue;
             }
-            // Unblocked: full damage to the defending player or planeswalker
-            // (×2 for double strike).
-            let face = a_power.saturating_mul(strikes);
+            let face = assign(a, &blockers, trample);
+            if face <= 0 { continue; }
             match atk.target {
-                AttackTarget::Player(p) => {
-                    *dmg.entry(p).or_insert(0) += face;
-                }
-                AttackTarget::Planeswalker(pw) => {
-                    *pw_dmg.entry(pw).or_insert(0) += face;
-                }
-                // Battle damage removes defense counters, not life — the board
-                // view shows the live counter total, so nothing to predict here.
+                AttackTarget::Player(p) => *dmg.entry(p).or_default() += face,
+                AttackTarget::Planeswalker(pw) => *pw_dmg.entry(pw).or_default() += face,
                 AttackTarget::Battle(_) => {}
             }
-            if lifelink && face > 0 {
-                *lifegain.entry(a.controller).or_insert(0) += face;
+            if kw(a, &Keyword::Lifelink) {
+                *lifegain.entry(a.controller).or_default() += face;
             }
-        } else {
-            // Blocked: attacker assigns lethal to blockers in id order;
-            // trample overflows to the defending player.
-            let has_fs = |c: &CP| kw(c, &Keyword::FirstStrike) || kw(c, &Keyword::DoubleStrike);
-            let attacker_fs = has_fs(a);
-            // Which blockers does the attacker kill? (lethal spread, deathtouch
-            // first-blocker-eats-all). Computed first so first-strike removal
-            // can suppress those blockers' damage back.
-            let mut remaining = a_power;
-            let mut killed: Vec<CardId> = Vec::new();
-            for b in &blockers {
-                let needed = b.toughness.max(1);
-                if lethal_from(a, b) && (kw(a, &Keyword::Deathtouch) || remaining >= needed) {
-                    killed.push(b.id);
-                    remaining -= if kw(a, &Keyword::Deathtouch) { 1 } else { needed };
-                }
+        }
+        // block_map_snapshot is sorted by blocker then attacker.
+        for group in block_map.chunk_by(|a, b| a.0 == b.0) {
+            let Some(b) = cp(group[0].0) else { continue };
+            if dying.contains(&b.id) || !strikes(b) { continue; }
+            let targets: Vec<_> = group.iter().filter(|(_, aid)| !dying.contains(aid))
+                .filter_map(|(_, aid)| cp(*aid)).collect();
+            assign(b, &targets, false);
+        }
+        for (source, target, amount) in hits {
+            let (Some(a), Some(b)) = (cp(source), cp(target)) else { continue };
+            let total = incoming.entry(target).or_default();
+            *total = total.saturating_add(amount);
+            if kw(a, &Keyword::Lifelink) {
+                let gain = lifegain.entry(a.controller).or_default();
+                *gain = gain.saturating_add(amount);
             }
-            // CR 702.7 — a non-first-strike blocker the attacker kills in the
-            // first-strike step deals no damage back. Such blockers don't
-            // count toward the attacker's death.
-            let deals_back =
-                |b: &CP| !(attacker_fs && !has_fs(b) && killed.contains(&b.id));
-            // CR 510.1e — a creature blocking several attackers divides its
-            // power among them; the preview shows the default lethal-in-order
-            // split (the same one the engine falls back to).
-            let power_vs_this = |b: &CP| -> i32 {
-                let blocked = state.attackers_blocked_by(b.id);
-                if blocked.len() <= 1 {
-                    return b.power.max(0);
-                }
-                let dt = kw(b, &Keyword::Deathtouch);
-                let mut remaining = b.power.max(0);
-                let mut share = 0;
-                for (i, &aid) in blocked.iter().enumerate() {
-                    let needed = if dt {
-                        1
-                    } else {
-                        cp(aid).map(|c| c.toughness.max(1)).unwrap_or(1)
-                    };
-                    let mut give = needed.min(remaining);
-                    if i + 1 == blocked.len() {
-                        give = remaining; // the excess lands on the last one
-                    }
-                    remaining -= give;
-                    if aid == atk.attacker {
-                        share = give;
-                    }
-                }
-                share
-            };
-            let total_blocker_power: i32 =
-                blockers.iter().filter(|b| deals_back(b)).map(|b| power_vs_this(b)).fold(0, i32::saturating_add);
-            let dt_blocker = blockers.iter().any(|b| {
-                power_vs_this(b) > 0 && kw(b, &Keyword::Deathtouch) && deals_back(b)
-            });
-            if (total_blocker_power > 0 || dt_blocker)
-                && !kw(a, &Keyword::Indestructible)
-                && (total_blocker_power >= a.toughness || dt_blocker)
-            {
-                dying.push(a.id);
-            }
-            for bid in &killed {
-                dying.push(*bid);
-            }
-            // Trample overflow (CR 510.1c): leftover after lethal to all
-            // blockers spills to the defending player.
-            if kw(a, &Keyword::Trample) {
-                let assign_to_block: i32 = blockers
-                    .iter()
-                    .map(|b| if kw(a, &Keyword::Deathtouch) { 1 } else { b.toughness.max(0) })
-                    .fold(0, i32::saturating_add);
-                let overflow = a_power.saturating_sub(assign_to_block).max(0);
-                // Double strike (CR 702.4): a second damage step. If the first
-                // strike killed every blocker, the whole power tramples through;
-                // otherwise the survivors soak the same lethal again.
-                let second_overflow = if strikes == 2 {
-                    if killed.len() == blockers.len() { a_power } else { overflow }
-                } else {
-                    0
-                };
-                let total_overflow = overflow + second_overflow;
-                if total_overflow > 0 {
-                    match atk.target {
-                        AttackTarget::Player(p) => {
-                            *dmg.entry(p).or_insert(0) += total_overflow;
-                        }
-                        AttackTarget::Planeswalker(pw) => {
-                            *pw_dmg.entry(pw).or_insert(0) += total_overflow;
-                        }
-                        AttackTarget::Battle(_) => {}
-                    }
-                }
-            }
-            // CR 702.130 — Afflict: a blocked attacker drains the defending
-            // player (life loss, surfaced as predicted player-life change).
-            if let AttackTarget::Player(p) = atk.target {
-                let afflict = state
-                    .battlefield_find(atk.attacker)
-                    .map(|c| afflict_amount(&c.definition))
-                    .unwrap_or(0);
-                if afflict > 0 {
-                    *dmg.entry(p).or_insert(0) += afflict;
-                }
-            }
-            if lifelink {
-                // A double striker deals (and so lifelinks for) its power twice.
-                let gain = lifegain.entry(a.controller).or_insert(0);
-                *gain = gain.saturating_add(a_power.saturating_mul(strikes));
-            }
-            // Blockers with lifelink gain their controller life for the
-            // damage they deal to the attacker (a first-struck-dead blocker
-            // deals none).
-            for b in &blockers {
-                if kw(b, &Keyword::Lifelink) && deals_back(b) {
-                    let gain = lifegain.entry(b.controller).or_insert(0);
-                    *gain = gain.saturating_add(b.power.max(0));
-                }
+            if !kw(b, &Keyword::Indestructible) && (*total >= left(b) || kw(a, &Keyword::Deathtouch)) {
+                dying.push(target);
             }
         }
     }
@@ -460,7 +380,10 @@ fn combat_preview(state: &GameState) -> Option<crate::net::CombatPreview> {
     let mut damage_to_planeswalkers: Vec<(CardId, i32)> =
         pw_dmg.into_iter().filter(|(_, d)| *d != 0).collect();
     damage_to_planeswalkers.sort();
+    let mut damage_to_creatures: Vec<_> = incoming.into_iter().filter(|(_, n)| *n > 0).collect();
+    damage_to_creatures.sort();
     Some(crate::net::CombatPreview {
+        damage_to_creatures,
         damage_to_players,
         lifegain_to_players,
         dying_creatures: dying,
@@ -3341,6 +3264,25 @@ fn is_auto_handled_mana_ability(effect: &Effect) -> bool {
     }
 }
 
+/// Only label direct, fixed effects. Modal, conditional and divided
+/// effects need more information than the first target alone conveys.
+fn target_label(effect: &Effect) -> Option<String> {
+    use crate::effect::{Selector, Value::Const};
+    let primary = |s: &Selector| matches!(s, Selector::Target(0) | Selector::TargetFiltered { slot: 0, .. });
+    Some(match effect {
+        Effect::DealDamage { to, amount: Const(n) } if primary(to) => format!("{n} damage"),
+        Effect::PumpPT { what, power: Const(p), toughness: Const(t), .. } if primary(what) => format!("{p:+}/{t:+}"),
+        Effect::Destroy { what } if primary(what) => "Destroy".into(),
+        Effect::Exile { what } if primary(what) => "Exile".into(),
+        Effect::Tap { what } if primary(what) => "Tap".into(),
+        Effect::Untap { what, .. } if primary(what) => "Untap".into(),
+        Effect::CounterSpell { what } | Effect::CounterSpellOrAbility { what } if primary(what) => "Counter".into(),
+        Effect::AddCounter { what, amount: Const(n), .. } if primary(what) =>
+            format!("{n} counter{}", if *n == 1 { "" } else { "s" }),
+        _ => return None,
+    })
+}
+
 fn project_stack(item: &StackItem, state: &GameState, viewer_seat: usize) -> StackItemView {
     match item {
         StackItem::Spell { card, caster, target, additional_targets, .. } => {
@@ -3365,6 +3307,7 @@ fn project_stack(item: &StackItem, state: &GameState, viewer_seat: usize) -> Sta
                 name,
                 target: target.clone(),
                 additional_targets: additional_targets.clone(),
+                target_label: target.as_ref().and_then(|_| target_label(&card.definition.effect)),
                 kind: StackItemKind::Spell,
             })
         }
@@ -3386,6 +3329,7 @@ fn project_stack(item: &StackItem, state: &GameState, viewer_seat: usize) -> Sta
                 source: *source,
                 controller: *controller,
                 name,
+                target_label: target.as_ref().and_then(|_| target_label(effect)),
                 target,
                 additional_targets,
                 kind: StackItemKind::Trigger,

@@ -87,7 +87,7 @@ use systems::game_ui::{
     update_log_text, update_mana_pips, update_opponent_panel_tint, update_opponent_stats_rows,
     update_hint, update_pass_button, update_phase_chart, update_player_chip_target_outline,
     update_player_stats_chips, update_stack_panel,
-    handle_stack_resolve_button, update_turn_text,
+    update_turn_text,
     ButtonState, GameLogicSet,
 };
 use systems::gizmos::{
@@ -698,7 +698,6 @@ fn main() {
                 update_hint,
                 update_phase_chart,
                 update_log_text,
-                handle_stack_resolve_button,
                 update_stack_panel,
                 update_combat_preview_panel,
                 update_pass_button,
@@ -781,6 +780,8 @@ fn main() {
             (
                 crate::systems::counter_coins::sync_counter_coins,
                 crate::systems::counter_coins::animate_coin_drops,
+                crate::systems::counter_coins::counter_changes.after(sync_game_visuals),
+                crate::systems::counter_coins::animate_counter_changes,
             )
                 .run_if(in_state(AppState::InGame)),
         )
@@ -789,6 +790,8 @@ fn main() {
         .add_systems(
             Update,
             (
+                crate::systems::impact::watch_resolution,
+                crate::systems::impact::animate_resolution,
                 crate::systems::impact::spawn_impact_effects,
                 crate::systems::impact::spawn_mana_motes,
                 crate::systems::impact::animate_impacts,
@@ -916,6 +919,7 @@ fn main() {
                 crate::systems::combat_badge::sync_combat_chips,
                 crate::systems::focus::apply_focus_dim,
                 draw_stack_arrows,
+                systems::arrows::place_captions.after(draw_stack_arrows),
                 draw_attack_plan_arrows,
                 draw_legal_target_rings,
                 draw_target_arrow,

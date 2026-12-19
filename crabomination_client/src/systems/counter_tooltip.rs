@@ -19,7 +19,7 @@
 //! large card-art image — a card-adjacent tooltip would overlap it.
 
 use bevy::prelude::*;
-use crabomination::card::{CardId, CardType, CounterType};
+use crabomination::card::{CardType, CounterType};
 
 use crate::card::{BattlefieldCard, CardHovered, GameCardId};
 use crate::net_plugin::CurrentView;
@@ -39,81 +39,73 @@ pub fn update_alt_tooltip(
     keys: Res<ButtonInput<KeyCode>>,
     view: Res<CurrentView>,
     hovered: Query<&GameCardId, (With<BattlefieldCard>, With<CardHovered>)>,
+    windows: Query<&Window, With<bevy::window::PrimaryWindow>>,
+    medals: Query<(&super::keyword_label::MedalHint, &ComputedNode, &UiGlobalTransform, &InheritedVisibility)>,
     mut tooltip_q: Query<Entity, With<AltTooltip>>,
     mut text_q: Query<&mut crate::mana_text::ManaText, With<AltTooltipText>>,
 ) {
     let alt_held = keys.pressed(KeyCode::AltLeft) || keys.pressed(KeyCode::AltRight);
 
-    // No alt or no hovered card → tear down any tooltip.
-    let hovered_card_id: Option<CardId> = if alt_held {
-        hovered.iter().next().map(|gid| gid.0)
+    // Keep medals click-through so selecting the creature still works.
+    let hint = windows.single().ok().and_then(Window::physical_cursor_position).and_then(|pos| {
+        medals.iter().find(|(_, node, at, visible)| {
+            visible.get() && node.size().x > 0.0 && (pos - at.translation).length() <= node.size().x * 0.5
+        }).map(|(hint, ..)| hint.0.as_str())
+    });
+    let hovered_card_id = hovered.iter().next().map(|gid| gid.0);
+    let body = if !alt_held {
+        hint.map(str::to_owned)
     } else {
-        None
-    };
+        (|| {
+            let card_id = hovered_card_id?;
+            let cv = view.0.as_ref()?;
+            let p = cv.battlefield.iter().find(|p| p.id == card_id)?;
+            let mut body = build_tooltip_body(p)?;
+            // The peek art can't show the *board* context that makes the legend rule
+            // (CR 704.5j) bite. When this legendary permanent has a same-named,
+            // same-controller twin already in play, warn that one is about to die.
+            // CR 701.38b — name the goaders: the creature must attack each combat
+            // and must pick a player other than them if it can.
+            if !p.goaded_by.is_empty() {
+                let names: Vec<String> = p
+                    .goaded_by
+                    .iter()
+                    .map(|&s| crate::systems::game_ui::table_awareness::seat_label(&cv.players, cv.your_seat, s))
+                    .collect();
+                body.push('\n');
+                body.push_str(&goad_tooltip_line(&names));
+            }
+            // CR 508.1b — in a pod, say which player this attacker is attacking.
+            if cv.players.len() > 2
+                && let Some(line) = attack_target_line(p, cv)
+            {
+                body.push('\n');
+                body.push_str(&line);
+            }
+            if legend_rule_at_risk(&cv.battlefield, p) {
+                body.push_str("\n⚠ legend rule: another copy is in play");
+            }
+            // CR 702.22h — blocking one member of a band blocks the whole band, so
+            // name the bandmates a single block would drag in.
+            if let Some(band) = cv.attack_bands.iter().find(|b| b.contains(&p.id)) {
+                let mates: Vec<&str> = band
+                    .iter()
+                    .filter(|id| **id != p.id)
+                    .filter_map(|id| cv.battlefield.iter().find(|c| c.id == *id))
+                    .map(|c| c.name.as_str())
+                    .collect();
+                if !mates.is_empty() {
+                    body.push_str(&format!("\n⚔ banded with {}", mates.join(", ")));
+                }
+            }
 
-    let Some(card_id) = hovered_card_id else {
-        for e in tooltip_q.iter() {
-            commands.entity(e).despawn();
-        }
+            Some(body)
+        })()
+    };
+    let Some(body) = body else {
+        for e in &tooltip_q { commands.entity(e).despawn(); }
         return;
     };
-
-    let Some(cv) = &view.0 else { return };
-    let Some(p) = cv.battlefield.iter().find(|p| p.id == card_id) else {
-        // Card left the battlefield — drop the tooltip.
-        for e in tooltip_q.iter() {
-            commands.entity(e).despawn();
-        }
-        return;
-    };
-
-    // Build the body without the card name (the peek popup already
-    // shows the card art with its name). If there's nothing
-    // interesting (no P/T mod, no loyalty, no counters, not tapped),
-    // skip the tooltip entirely so we don't render an empty panel.
-    let Some(mut body) = build_tooltip_body(p) else {
-        for e in tooltip_q.iter() {
-            commands.entity(e).despawn();
-        }
-        return;
-    };
-    // The peek art can't show the *board* context that makes the legend rule
-    // (CR 704.5j) bite. When this legendary permanent has a same-named,
-    // same-controller twin already in play, warn that one is about to die.
-    // CR 701.38b — name the goaders: the creature must attack each combat
-    // and must pick a player other than them if it can.
-    if !p.goaded_by.is_empty() {
-        let names: Vec<String> = p
-            .goaded_by
-            .iter()
-            .map(|&s| crate::systems::game_ui::table_awareness::seat_label(&cv.players, cv.your_seat, s))
-            .collect();
-        body.push('\n');
-        body.push_str(&goad_tooltip_line(&names));
-    }
-    // CR 508.1b — in a pod, say which player this attacker is attacking.
-    if cv.players.len() > 2
-        && let Some(line) = attack_target_line(p, cv)
-    {
-        body.push('\n');
-        body.push_str(&line);
-    }
-    if legend_rule_at_risk(&cv.battlefield, p) {
-        body.push_str("\n⚠ legend rule: another copy is in play");
-    }
-    // CR 702.22h — blocking one member of a band blocks the whole band, so
-    // name the bandmates a single block would drag in.
-    if let Some(band) = cv.attack_bands.iter().find(|b| b.contains(&p.id)) {
-        let mates: Vec<&str> = band
-            .iter()
-            .filter(|id| **id != p.id)
-            .filter_map(|id| cv.battlefield.iter().find(|c| c.id == *id))
-            .map(|c| c.name.as_str())
-            .collect();
-        if !mates.is_empty() {
-            body.push_str(&format!("\n⚔ banded with {}", mates.join(", ")));
-        }
-    }
 
     if tooltip_q.single_mut().is_ok() {
         // Existing tooltip — just refresh its text.
@@ -231,6 +223,11 @@ fn build_tooltip_body(p: &crabomination::net::PermanentView) -> Option<String> {
             "{}/{}  (printed {}/{})",
             p.power, p.toughness, p.base_power, p.base_toughness
         ));
+        let why = super::inspector::pt_breakdown(p);
+        // Simple +1/+1 and -1/-1 piles already get a numeric summary below.
+        if why.len() > 1 || !(p.has_plus_one_counters || p.has_minus_one_counters) || !p.pt_shares.is_empty() {
+            lines.extend(why);
+        }
     }
 
     // Creature type-line: surface tribal context ("Inkling Wizard",
@@ -2301,6 +2298,20 @@ pub(crate) mod tests {
             assert!(!s.contains("(attacking)"), "no attack flag: {s}");
             assert!(!s.contains("(blocking"), "no block flag: {s}");
         }
+    }
+
+    #[test]
+    fn tooltip_attributes_asymmetric_counters_and_named_effects() {
+        let mut p = make_permanent_view(0, 6);
+        p.power = 4;
+        p.counters = vec![(CounterType::PlusOnePlusTwo, 1)];
+        p.pt_shares.push(crabomination::game::PtShare {
+            label: "Glorious Anthem".into(), power: 1, toughness: 1,
+        });
+        let body = build_tooltip_body(&p).unwrap();
+        assert!(body.contains("+1/+2 from counters"));
+        assert!(body.contains("+1/+1 from Glorious Anthem"));
+        assert!(body.contains("+0/+1 from other effects"));
     }
 
     #[test]

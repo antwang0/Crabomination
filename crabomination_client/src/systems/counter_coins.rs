@@ -1,6 +1,6 @@
 //! Counters on battlefield permanents: a pile of 3-D coins per counter kind
-//! down the card's left edge, the count printed on the pile's top coin and
-//! the kind named beside it.
+//! down the card's left edge, a symbol on the pile's top coin and
+//! the quantity and kind together on a dark tag beside it.
 //!
 //! The column sits over the left of the art box, clear of the name bar, the
 //! P/T box and every corner badge. A pile grows a coin per counter up to
@@ -107,8 +107,8 @@ fn coin_body(kind: CounterType) -> Color {
     shade(counter_label_color(kind), 0.5)
 }
 
-/// The count's ink on the chip's cream face: the kind's colour, darker still.
-fn count_ink(kind: CounterType) -> Color {
+/// The symbol's ink on the chip's cream face: the kind's colour, darker still.
+fn symbol_ink(kind: CounterType) -> Color {
     shade(counter_label_color(kind), 0.2)
 }
 
@@ -313,7 +313,7 @@ pub fn sync_counter_coins(
 // ── Counter labels ────────────────────────────────────────────────────────────
 //
 // The coin says "some of this colour"; the label says what and how many: the
-// count centred on the pile's top coin, the kind's name in a small tag beside
+// symbol centred on the pile's top coin, the kind's name in a small tag beside
 // it, on the side facing into the card.
 
 /// Below default-z UI so peek popups / tooltips / modals draw over it.
@@ -627,22 +627,33 @@ fn place_tag(node: &mut Node, transform: &mut UiTransform, side: TagSide) {
     }
 }
 
-/// The count's font size for a coin `diameter` UI px across: two digits
-/// inside the chip's face, which is 60 % of it — printed on the chip, it
-/// grows with it seen up close (the Ctrl zoom).
-fn count_font_size(diameter: f32) -> f32 {
-    (diameter * 0.56).round().clamp(10.0, 48.0)
+/// Keep the face to one glyph even for piles with several digits. All
+/// symbols are in the shipped fonts. The adjacent tag always names the kind.
+fn coin_symbol(kind: CounterType) -> &'static str {
+    match kind {
+        CounterType::PlusOnePlusOne => "▲",
+        CounterType::MinusOneMinusOne => "▼",
+        CounterType::Shield => "🛡",
+        CounterType::Charge => "⚡",
+        CounterType::Time => "⏱",
+        CounterType::Poison => "☠",
+        CounterType::Stun => "✷",
+        CounterType::Lore => "★",
+        _ => "◆",
+    }
 }
 
-/// The tag's font size beside a coin `diameter` UI px across: a label, so
-/// it grows more slowly than the count.
+fn pile_text(kind: CounterType, impending: bool, count: u32) -> String {
+    format!("{count}× {}", counter_tag(kind, impending))
+}
+
 fn tag_font_size(diameter: f32) -> f32 {
-    (diameter * 0.22).round().clamp(11.0, 20.0)
+    (diameter * 0.35).round().clamp(13.0, 24.0)
 }
 
 /// A pile's label, tied to a battlefield card's counter of one kind: a box
-/// the size of the pile's top coin with the count centred in it
-/// ([`CounterCount`]) and the kind's tag hung beside it ([`CounterTag`]).
+/// the size of the pile's top coin with the symbol centred in it
+/// ([`CounterSymbol`]) and the kind's tag hung beside it ([`CounterTag`]).
 #[derive(Component)]
 pub struct CounterLabel {
     pub card_id: CardId,
@@ -650,10 +661,14 @@ pub struct CounterLabel {
 }
 
 #[derive(Component)]
-pub struct CounterCount;
+pub struct CounterSymbol;
 
 #[derive(Component)]
-pub struct CounterTag(TagSide);
+pub struct CounterTag {
+    side: TagSide,
+    count: u32,
+    impending: bool,
+}
 
 /// Where a pile's label goes this frame, in UI px: the top coin's centre,
 /// its radius, and the screen direction into the card.
@@ -687,10 +702,10 @@ pub fn sync_counter_labels(
     camera_q: Query<(&Camera, &GlobalTransform), With<crate::MainCamera>>,
     ui_scale: Res<UiScale>,
     mut labels: Query<(Entity, &CounterLabel, &mut Node, &Children), Without<CounterTag>>,
-    mut counts: Query<(&mut Text, &mut TextFont), (With<CounterCount>, Without<CounterTag>)>,
+    mut symbols: Query<&mut TextFont, (With<CounterSymbol>, Without<CounterTag>)>,
     mut tags: Query<
         (&mut Text, &mut TextFont, &mut CounterTag, &mut Node, &mut UiTransform),
-        Without<CounterCount>,
+        Without<CounterSymbol>,
     >,
     mut coins: Query<(&CounterCoin, &mut Visibility)>,
     mut desired_cache: Local<HashMap<(CardId, CounterType), (u32, usize, bool)>>,
@@ -749,13 +764,8 @@ pub fn sync_counter_labels(
             node.height = across;
         }
         for child in children.iter() {
-            if let Ok((mut text, mut font)) = counts.get_mut(child) {
-                let n = count.to_string();
-                if text.0 != n {
-                    text.0 = n;
-                    commands.entity(e).try_insert(crate::theme::OverlayPulse::default());
-                }
-                let size = FontSize::Px(count_font_size(radius * 2.0));
+            if let Ok(mut font) = symbols.get_mut(child) {
+                let size = FontSize::Px((radius * 1.15).round().clamp(10.0, 48.0));
                 if font.font_size != size {
                     font.font_size = size;
                 }
@@ -764,13 +774,15 @@ pub fn sync_counter_labels(
                 if font.font_size != size {
                     font.font_size = size;
                 }
-                let name = counter_tag(label.kind, impending);
-                if text.0 != name {
-                    text.0 = name.to_string();
+                if (tag.count, tag.impending) != (count, impending) {
+                    tag.count = count;
+                    tag.impending = impending;
+                    text.0 = pile_text(label.kind, impending, count);
+                    commands.entity(e).try_insert(crate::theme::OverlayPulse::default());
                 }
                 let side = tag_side(into_card);
-                if tag.0 != side {
-                    tag.0 = side;
+                if tag.side != side {
+                    tag.side = side;
                     place_tag(&mut tag_node, &mut transform, side);
                 }
             }
@@ -824,23 +836,21 @@ pub fn sync_counter_labels(
             ))
             .with_children(|label| {
                 label.spawn((
-                    CounterCount,
-                    Text::new(count.to_string()),
+                    CounterSymbol,
+                    Text::new(coin_symbol(kind)),
                     ui_fonts.tf(14.0),
-                    TextColor(count_ink(kind)),
-                    // The UI font is a Light cut; a copy of the digits a
-                    // hair to the right thickens them enough to read.
-                    TextShadow { offset: Vec2::new(0.7, 0.0), color: count_ink(kind) },
+                    TextColor(symbol_ink(kind)),
                     Pickable::IGNORE,
                 ));
                 label.spawn((
-                    CounterTag(TagSide::Right),
-                    Text::new(counter_tag(kind, impending)),
-                    ui_fonts.tf(11.0),
+                    CounterTag { side: TagSide::Right, count, impending },
+                    Text::new(pile_text(kind, impending, count)),
+                    ui_fonts.tf(13.0),
                     // Its box is the coin's: "+1/+1" wrapped in half.
                     TextLayout::no_wrap(),
                     TextColor(color),
-                    BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.78)),
+                    TextShadow { offset: Vec2::new(0.55, 0.0), color },
+                    BackgroundColor(Color::srgba(0.025, 0.035, 0.055, 0.94)),
                     tag_node,
                     tag_transform,
                     Pickable::IGNORE,
@@ -849,9 +859,174 @@ pub fn sync_counter_labels(
     }
 }
 
+/// One representative chip per removal, regardless of pile height.
+#[derive(Component)]
+pub struct DepartingCoin {
+    from: Vec3,
+    to: Option<Vec3>,
+    age: f32,
+}
+
+impl DepartingCoin {
+    fn pose(&self, t: f32) -> Transform {
+        let mut pose = Transform::from_translation(match self.to {
+            Some(to) => super::arrows::curve(self.from, to)(t) + Vec3::Y * (t * std::f32::consts::PI).sin(),
+            None => self.from + Vec3::Y * (2.0 * t),
+        });
+        pose.rotation = Quat::from_rotation_z(t * std::f32::consts::TAU);
+        if self.to.is_none() {
+            pose.scale = Vec3::splat(1.0 - t * t);
+        }
+        pose
+    }
+}
+
+#[derive(Component)]
+pub struct CounterDelta {
+    age: f32,
+    start: f32,
+}
+
+use crabomination::net::GameEventWire;
+
+/// A move is reported as a removal immediately followed by a placement.
+/// Never pair across unrelated events or guess a split/replacement amount.
+fn transfer(from: CardId, kind: CounterType, n: u32, next: Option<&GameEventWire>) -> Option<CardId> {
+    match next {
+        Some(GameEventWire::CounterAdded { card_id, counter_type, count })
+            if *card_id != from && *counter_type == kind && *count == n => Some(*card_id),
+        _ => None,
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn counter_changes(
+    mut commands: Commands,
+    events: Res<crate::net_plugin::LatestServerEvents>,
+    view: Res<CurrentView>,
+    cards: Query<(&GameCardId, &GlobalTransform), With<BattlefieldCard>>,
+    camera: Query<(&Camera, &GlobalTransform), With<crate::MainCamera>>,
+    scale: Res<UiScale>,
+    fonts: Res<crate::theme::UiFonts>,
+    assets: Res<CounterCoinAssets>,
+    reduced: Res<super::animate::ReducedMotion>,
+) {
+    use crate::systems::game_ui::InGameRoot;
+    if events.0.is_empty() || !events.is_changed() { return; }
+    let Some(cv) = &view.0 else { return };
+    let Ok((cam, eye)) = camera.single() else { return };
+    let point = |id, kind| {
+        let (_, tf) = cards.iter().find(|(g, _)| g.0 == id)?;
+        let slot = cv.battlefield.iter().find(|p| p.id == id)
+            .map(|p| board_counters(p).iter().filter(|(k, _)| sort_key(*k) < sort_key(kind)).count())
+            .unwrap_or(0);
+        Some(tf.transform_point(pile_top(slot, 1)))
+    };
+    let mut changes = Vec::<(CardId, CounterType, i64)>::new();
+    for (i, event) in events.0.iter().enumerate() {
+        let (id, kind, delta) = match *event {
+            GameEventWire::CounterAdded { card_id, counter_type, count } => (card_id, counter_type, i64::from(count)),
+            GameEventWire::CounterRemoved { card_id, counter_type, count } => (card_id, counter_type, -i64::from(count)),
+            _ => continue,
+        };
+        if let Some((_, _, total)) = changes.iter_mut().find(|(c, k, _)| *c == id && *k == kind) {
+            *total += delta;
+        } else {
+            changes.push((id, kind, delta));
+        }
+        if delta < 0 && !reduced.0
+            && let Some(chip) = assets.chips.get(&kind)
+            && let Some(from) = point(id, kind)
+        {
+            let to = transfer(id, kind, (-delta) as u32, events.0.get(i + 1)).and_then(|dest| point(dest, kind));
+            commands.spawn((
+                DepartingCoin { from, to, age: 0.0 },
+                Mesh3d(chip.clone()), MeshMaterial3d(assets.material.clone()),
+                Transform::from_translation(from), Pickable::IGNORE, InGameRoot,
+            ));
+        }
+    }
+    let mut rows = HashMap::<CardId, usize>::new();
+    for (id, kind, delta) in changes {
+        if delta == 0 { continue; }
+        let Some((_, card)) = cards.iter().find(|(g, _)| g.0 == id) else { continue };
+        let Some(pos) = crate::theme::project_to_ui(cam, eye, &scale, card.translation()) else { continue };
+        let row = rows.entry(id).or_default();
+        // Keep the delta over the central art, away from the persistent
+        // piles at the top and the stat strip at the bottom.
+        let start = pos.y + 11.0 - *row as f32 * 21.0;
+        *row += 1;
+        let ink = if delta > 0 { Color::srgb(0.55, 1.0, 0.68) } else { Color::srgb(1.0, 0.56, 0.48) };
+        commands.spawn((
+            CounterDelta { age: 0.0, start }, InGameRoot,
+            Text::new(format!("{delta:+}× {}", counter_token(kind))), fonts.tf(14.0),
+            TextColor(ink), TextLayout::no_wrap(), BackgroundColor(Color::srgb(0.03, 0.04, 0.07)),
+            Node {
+                position_type: PositionType::Absolute, left: Val::Px(pos.x), top: Val::Px(start),
+                padding: UiRect::axes(Val::Px(5.0), Val::Px(2.0)),
+                border_radius: BorderRadius::all(Val::Px(5.0)), ..default()
+            },
+            UiTransform::from_translation(Val2::percent(-50.0, -50.0)),
+            Pickable::IGNORE, GlobalZIndex(crate::theme::layer::CARD_OVERLAY + 1),
+        ));
+    }
+}
+
+pub fn animate_counter_changes(
+    mut commands: Commands,
+    time: Res<Time>,
+    reduced: Res<super::animate::ReducedMotion>,
+    mut motion: ResMut<super::frame_pacing::LightMotion>,
+    mut coins: Query<(Entity, &mut DepartingCoin, &mut Transform)>,
+    mut deltas: Query<(Entity, &mut CounterDelta, &mut Node, &mut TextColor, &mut BackgroundColor)>,
+) {
+    let dt = super::animate::anim_dt(&time);
+    for (e, mut coin, mut transform) in &mut coins {
+        coin.age += dt;
+        if coin.age >= 0.46 || reduced.0 {
+            commands.entity(e).despawn();
+        } else {
+            motion.transient = true;
+            *transform = coin.pose(coin.age / 0.46);
+        }
+    }
+    for (e, mut delta, mut node, mut ink, mut bg) in &mut deltas {
+        delta.age += dt;
+        if delta.age >= 0.95 {
+            commands.entity(e).despawn();
+        } else {
+            motion.transient = true;
+            if !reduced.0 { node.top = Val::Px(delta.start - 22.0 * delta.age); }
+            let opacity = ((0.95 - delta.age) / 0.32).min(1.0);
+            ink.0.set_alpha(opacity);
+            bg.0.set_alpha(opacity);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn transfers_require_a_matching_placement_on_another_card() {
+        let kind = CounterType::Charge;
+        let placement = GameEventWire::CounterAdded { card_id: CardId(2), counter_type: kind, count: 3 };
+        assert_eq!(transfer(CardId(1), kind, 3, Some(&placement)), Some(CardId(2)));
+        assert_eq!(transfer(CardId(2), kind, 3, Some(&placement)), None);
+        assert_eq!(transfer(CardId(1), kind, 2, Some(&placement)), None);
+        assert_eq!(transfer(CardId(1), CounterType::Time, 3, Some(&placement)), None);
+        let chip = DepartingCoin { from: Vec3::ZERO, to: Some(Vec3::X), age: 0.0 };
+        assert!(chip.pose(0.5).translation.y > 0.5);
+        assert!(chip.pose(1.0).translation.distance(Vec3::X) < 0.001);
+    }
+
+    #[test]
+    fn pile_tags_keep_the_full_count_and_the_impending_name() {
+        assert_eq!(pile_text(CounterType::PlusOnePlusOne, false, 11), "11× +1/+1");
+        assert_eq!(pile_text(CounterType::Time, true, 100), "100× Impending");
+        assert_ne!(coin_symbol(CounterType::PlusOnePlusOne), coin_symbol(CounterType::MinusOneMinusOne));
+    }
 
     #[test]
     fn named_gameplay_counters_match_the_tooltip_names() {

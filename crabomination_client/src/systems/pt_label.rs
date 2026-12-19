@@ -51,11 +51,11 @@ pub(crate) fn badge_font_size(card_width: f32) -> f32 {
 #[derive(Component)]
 pub struct PtLabel(pub CardId);
 
-const BUFF: Color = Color::srgb(0.10, 0.55, 0.12);
-const DEBUFF: Color = Color::srgb(0.72, 0.10, 0.10);
-const NEUTRAL: Color = Color::BLACK;
+const BUFF: Color = Color::srgb(0.52, 1.0, 0.67);
+const DEBUFF: Color = Color::srgb(1.0, 0.52, 0.48);
+const NEUTRAL: Color = Color::srgb(0.97, 0.96, 0.91);
 
-/// A stat's colour against its printed value: green above, red below, black
+/// A stat's colour against its printed value: green above, red below, ivory
 /// as printed.
 fn stat_tone(base: i32, now: i32) -> Color {
     match now.cmp(&base) {
@@ -82,6 +82,22 @@ fn pt_runs(base_power: i32, base_toughness: i32, power: i32, toughness: i32, dam
         ("/".to_string(), NEUTRAL),
         (left.to_string(), toughness_tone),
     ])
+}
+
+/// Append a forecast without hiding the current stats. A skull is
+/// authoritative even when deathtouch leaves positive toughness.
+fn forecast(power: i32, left: i32, damage: i32, dies: bool, current: Option<BadgeRuns>) -> Option<BadgeRuns> {
+    if !dies && damage <= 0 { return current; }
+    let mut runs = current.unwrap_or_else(|| [
+        (power.to_string(), NEUTRAL), ("/".into(), NEUTRAL), (left.to_string(), NEUTRAL),
+    ]);
+    runs[2].0.push_str(&if dies {
+        " →☠".into()
+    } else {
+        format!(" →{}", left.saturating_sub(damage).max(0))
+    });
+    runs[2].1 = if dies { DEBUFF } else { Color::srgb(1.0, 0.83, 0.40) };
+    Some(runs)
 }
 
 fn lead_only(text: String) -> BadgeRuns {
@@ -145,7 +161,12 @@ pub fn sync_pt_labels(
             continue;
         }
         if p.is_creature() {
-            if let Some(runs) = pt_runs(p.base_power, p.base_toughness, p.power, p.toughness, p.damage) {
+            let mut runs = pt_runs(p.base_power, p.base_toughness, p.power, p.toughness, p.damage);
+            if let Some(cp) = &cv.combat_preview {
+                let incoming = cp.damage_to_creatures.iter().find(|(id, _)| *id == p.id).map_or(0, |(_, n)| *n);
+                runs = forecast(p.power, p.toughness - p.damage as i32, incoming, cp.dying_creatures.contains(&p.id), runs);
+            }
+            if let Some(runs) = runs {
                 desired.insert(p.id, runs);
             }
             continue;
@@ -233,16 +254,15 @@ pub fn sync_pt_labels(
                 crate::systems::focus::CardOverlay(id),
                 Text::new(lead.0),
                 ui_fonts.tf(16.0),
-                // Each run in its stat's tone, on a white background that
-                // mirrors the printed P/T box.
+                TextLayout::no_wrap(),
                 TextColor(lead.1),
-                BackgroundColor(Color::WHITE),
+                BackgroundColor(Color::srgb(0.038, 0.055, 0.09)),
+                BorderColor::all(Color::srgb(0.46, 0.50, 0.58)),
                 Node {
                     position_type: PositionType::Absolute,
                     left: Val::Px(-1000.0),
                     top: Val::Px(-1000.0),
-                    // Tight, symmetric padding so the white box hugs the
-                    // glyphs; centre the text within the box.
+                    border: UiRect::all(Val::Px(1.0)),
                     padding: UiRect::axes(Val::Px(4.0), Val::Px(2.0)),
                     justify_content: JustifyContent::Center,
                     align_items: AlignItems::Center,
@@ -284,6 +304,13 @@ mod tests {
         assert_eq!(tones(&pt_runs(2, 2, 4, 2, 0).unwrap()), (BUFF, NEUTRAL));
         // As printed and unhurt: the card's own box says it.
         assert!(pt_runs(2, 2, 2, 2, 0).is_none());
+    }
+
+    #[test]
+    fn forecast_distinguishes_survival_and_deathtouch() {
+        assert!(forecast(3, 3, 0, false, None).is_none());
+        assert_eq!(forecast(3, 3, 2, false, None).unwrap()[2].0, "3 →1");
+        assert_eq!(forecast(3, 3, 1, true, None).unwrap()[2].0, "3 →☠");
     }
 
     #[test]
