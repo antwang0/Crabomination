@@ -865,7 +865,7 @@ fallback for non-commander seats.
   Brood + Zellix's mill loop (32062 8 seats 591, the known shape); simultaneous losses elsewhere.
 - 💡 Open, filed not chased: 32064 7 seats game 296 (Hedge Shredder's milled lands into 764 Scute Swarms' landfall —
   lands entering off a mill skip `land_drop_fits_board`); 32064 7 seats game 1977 (Thousand-Year Storm copying Rise from
-  the Tides: the cast gate prices one cast, not the storm's copies); 32062 8 seats game 171 (904 Spirits under Doubling
+  the Tides — since priced by the hundred-fiftieth's `cast_copy_estimate`); 32062 8 seats game 171 (904 Spirits under Doubling
   Season + Parallel Lives + Kodama of the East Tree, unread); 32062 8 seats game 416 (Soultether Golem draw, unread).
   Closing sweeps at the tip: 32066 6 seats game 1804 (14 Adrix and Nev copies under Romana II / The Sixth Doctor, 969
   Etalis), 860 (Ratadrabik of Urborg + two Teysa Karlovs copying a dying Mondrak — a mandatory trigger), 32067 (`--a
