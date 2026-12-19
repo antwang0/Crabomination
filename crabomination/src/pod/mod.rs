@@ -39091,7 +39091,7 @@ fn token_blowup(g: &GameState, seat: usize, action: &crate::game::GameAction) ->
                 }
                 e => e.clone(),
             };
-            (*card_id, target, &chosen_modes, *x_value, c.definition.is_permanent().then_some(&c.definition))
+            (*card_id, target, &chosen_modes, *x_value, c.definition.is_permanent().then_some(c))
         }
         GameAction::CastFlashback { card_id, target, x_value, .. }
         | GameAction::CastMayhem { card_id, target, x_value, .. }

@@ -746,7 +746,9 @@ unpriced by the cast gate).
 
 ## CLAIMED 2026-12-19 (Commander run, `modern_decks` hundred-fiftieth, `01WRuXc6YA` routine) — pod sweeps
 
-Claimed: pod seeds 32070-32079 and their findings.
+Claimed: pod seeds 32070-32079 and their findings; the hundred-forty-ninth's open 32064 7 seats game 1977
+(Thousand-Year Storm's copies past the cast gate) and 32064 7 seats game 296 (Hedge Shredder's milled lands into Scute
+Swarm landfall).
 
 ## CLAIMED 2026-12-19 (Commander run, `modern_decks` hundred-forty-eighth second half, `01WRuXc5jHDc`) — sweeps
 
