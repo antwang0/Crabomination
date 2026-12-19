@@ -3229,6 +3229,22 @@ slow game        32051 / 7 / 296 735 s decided; 32053 / 6 / 422 (--a dflt) >1 h 
 Second half, `f864c08` (spree token gate) and `1dfaaf0` (optional-loop break), pod loop only: `--bench` 194,086,
 determinism ok; pods 32080-32082 25,500 games, 0 panics; 32080 / 3 / 1392 board cap and 32080 / 3 / 231 draw -> decided.
 
+### 2026-12-19 (Commander run, `modern_decks` hundred-fifty-fifth `01WRuXc5Kx`) — guardrail; a lethal-damage LKI trigger, token gates
+
+`release`, 4-core box. Base = `0015e33` (session start); mine-only = `2425a26`-era build (pre-merge of the
+hundred-fifty-sixth); tip = `39b53c5` (merged). Engine-side: `DealtCombatDamage` in the died-snapshot LKI lane
+(CR 603.10); the rest are bot / pod gates:
+
+```
+--bench          194,086 decisions / 606.5 per game, 0 stalls — identical base / mine / tip; determinism ok
+                 games/s interleaved x6: base 316.4 / mine 318.1 / tip 312.9 (-1.1 %, noise)
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 751,390 / 463,388 / 1,065,888
+                 identical at every fix
+golden traces    identical (core_rules golden / determinism, 14 tests)
+pods             --pod-random 32130-32139 (95,200 games, 2..8 seats, incl. --a dflt and FUZZ=100 / CONCEDE=20): 0 panics
+suite            31,135 / 0 / 15 strict (430 s run; precon long pole excluded)
+```
+
 ### 2026-12-19 (Commander run, `modern_decks` hundred-fifty-third `01WRuXc4Pq`) — guardrail; seven token gates, a face-up LKI trigger, Yarus
 
 `release`, 4-core box (`host_calib_ms` 40). Base = `07ce298` + `97d5da7` (session start + the concurrent loop check);

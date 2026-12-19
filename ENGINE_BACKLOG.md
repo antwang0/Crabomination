@@ -796,11 +796,49 @@ Claimed: pod seeds 32140-32149 and their findings; the hundred-fifty-third's ope
   full suite 31,131 / 0 / 15 strict at `1d19325` (407 s; precon long pole excluded); `--bench` 194,086 / 0 stalls,
   determinism ok, 203k dec/s (noise).
 
-## CLAIMED 2026-12-19 (Commander run, `modern_decks` hundred-fifty-fifth, `01WRuXc5Kx` routine) — pod sweeps
+### The Commander NEXT's lines 3l and 5l as `01WRuXc5Kx` (hundred-fifty-fifth) found them (moved verbatim, 2026-12-19)
 
-Claimed: pod seeds 32130-32139 and their findings; the hundred-fifty-second's open Ocelot Pride (end step squaring
-under Adrix copies) and City of Death (forced onto an Adrix token after its Treasures were spent) leads, and 32104
-7 seats game 2811 (972 Sekki Spirits, unread).
+3l. **Hundred-fifty-third (`01WRuXc4Pq`): seven token gates, a face-up LKI trigger, Yarus** — `--bench` and pools identical: the attack gate prices an attacker's own combat-damage mint (Cadira, CR 510.2) and its death mint (`sacrifice_token_estimate` now scopes `AnotherOfYours` and multiplies by Drivnod's fires, walking a copied multiplier's doublings — Ratadrabik on Ojer Taq, CR 603.2d); the cast gates price an excess-damage mint (Windswift Slice), a recurring populate of runaway doublers (Growing Ranks, CR 701.36), a mass return's ETB mints together (Raise the Past's Hare Apparents on a cloned board, CR 603.6a), a permanent's own end-step mint (Thalisse) and a random graveyard copy (Sin); a Plague of Vermin bid stops at ten life. **Engine (CR 603.3 / 113.7a):** a "when turned face up" fires off a source the SBA check killed (the died-snapshot LKI lane); **catalog:** Yarus returns face down, then turns up (`PutFaceDownOntoBattlefield { owners }`). 💡 Open: 32113 8 seats 1217 (943 Arcane Signets, the copier unread), 32113 5 seats 479 (Mesmeric Orb × 468 Horrors draw), the same LKI class (closed by the hundred-fifty-sixth); the suspend last-counter trigger still isn't on the stack. Earlier: ENGINE_BACKLOG sixty-ninth..hundred-fifty-third.
+5l. **Gates (hundred-fifty-third, `01WRuXc4Pq`):** full suite 31,116 / 0 / 15 strict (379 s run; precon long pole excluded); workspace clippy (`--exclude crabomination_client --all-targets`) 1 → 0 (87 min cold); release-fast typecheck clean; golden traces identical; pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical at every fix; `--bench` 194,086 / 0 stalls byte-identical, determinism + thread_determinism ok, 5-round A/B -1.2 % (noise, PERF); release pods 32110-32114 (~80,500 games, 2..8 seats, incl. CONCEDE=20): 0 panics. **Next seed: claim past 32129** (32115-32119 released; 32120-32129 the hundred-fifty-fourth's).
+
+## LANDED 2026-12-19 (Commander run, `modern_decks` hundred-fifty-fifth, `01WRuXc5Kx` routine) — a lethal-damage LKI trigger, three token gates
+
+Claimed: pod seeds 32130-32139 and their findings; the hundred-fifty-second's Ocelot Pride / City of Death leads and
+32104 7 seats game 2811.
+
+- ✅ **Engine, CR 603.2 / 603.10 — "whenever this is dealt combat damage" fires on lethal damage** (`4c0756e`): the
+  dispatcher walks the battlefield and the SBA check had already killed the source, so Wall of Souls / Wall of Essence /
+  Souls of the Faultless / Pious Warrior never fired on a lethal hit (Wall of Essence ruling 2014-07-18).
+  `DealtCombatDamage` joins `DealtDamage` in the died-snapshot LKI lane (the concurrent hundred-fifty-sixth took
+  `Transformed` / `Mutated` / `BecameMonstrous` for the same class). `CounterRemoved` (Protean Hydra) has no effect
+  once dead; combat damage dealt *by* a dying creature rides `fire_combat_damage_triggers` before SBA.
+  `classic_sets::sth::the_walls_convert_lethal_combat_damage`. Golden traces identical.
+- ✅ **Bot, CR 614.13 — a doubler copy already on the stack counts toward the runaway gate** (`0424dfd`; 4 seats 32132
+  game 763: Cackling Counterpart and Quasiduplicate on an Exalted Sunborn each read 2 + 4 alone, resolved to 70, then 990
+  under Nesting Dovehawk). `pending_doubler_copy_doublings` (`game/runaway_copy.rs`) chains the seat's stacked token
+  copies of a multiplier into `token_copy_is_runaway_doubler`.
+- ✅ **Pods, CR 707.10f — a doubler's cast copies are priced under an end-step token copier** (`e5dc9e2`; `--a dflt` 5
+  seats 32134 game 187: The Sixth Doctor + Twinning Staff copied Adrix and Nev twice, Octomancer's mandatory "copy target
+  token that entered this turn" took a token Adrix, 3 -> 11 doublings, 944 Meteorites). `multiplier_cast_copies_run_away`;
+  ⚠ **`cast_copy_estimate` priced every filtered cast-copy trigger at 0** — it read `CastSpellMatches` off the stack for
+  a card still in hand; it also skipped the one-copy `CopySpell*` variants and Twinning Staff.
+- ✅ **Bot, CR 603.10a — leave mints in the sacrifice / combat-death estimate and the Ozolith move** (`2425a26`,
+  `c3d0496`): `sacrifice_token_estimate` reads "whenever a permanent you control leaves" (The Ooze's Mutagen per
+  counter), and `server/leave_mint.rs` declines The Ozolith's "move all counters" when the per-counter leave mint can't
+  fit the board, the counters scaled through `scaled_counter_count_on` (32136 8 seats game 1533: 980 Mutagens off an
+  Ozolith-fed Elvish Mystic — now decided). 💡 Open: 32138 8 seats game 342 still caps — the Ozolith move is now
+  declined, but an opponent bounces the 440-counter Shang-Chi itself under The Ooze (a cast gate on The Ooze against the
+  seat's biggest counter carrier would answer it).
+- 🔎 Leads re-run, closed by later fixes: 32104 7 seats 2811, 32101 8 seats 2686 (Ocelot Pride), 32104 5 seats 1620 (City
+  of Death) all decide at `0015e33`.
+- 🔎 Read, legal: simultaneous losses (32130 3/4/5/6, 32132 3/5/8, 32133 3/6/7/8, 32136-32139 rest); Syr Konrad + The
+  Mindskinner + a milled Vigor that shuffles itself back (32137 7 seats 1674, a mandatory CR 104.4b loop); Scute Swarm
+  landfall under Hedge Shredder (32136 6 seats 606, the filed class); Endless Ranks of the Dead (32138 4 seats 1029);
+  nine Smothering Tithes under Ondu Spiritdancer + three Doubling Seasons (`--a dflt` 32139 7 seats 246, linear Treasure
+  growth — opponents never pay the {2}).
+- 💡 Open: the pod seats never pay Smothering Tithe's {2} on a board near the gate (32139 7 seats 246).
+- 🔎 Sweeps (release): 32130 / 32132 (2..8 x 1,000), 32131 (FUZZ=100 / CONCEDE=20 x 1,000), 32133 / 32136 / 32137 /
+  32138 (x 2,000), 32135 (FUZZ / CONCEDE x 2,000), 32134 / 32139 (`--a dflt` x 300) — 95,200 games, 0 panics.
 
 ## LANDED 2026-12-19 (Commander run, `modern_decks` hundred-fifty-fourth, `01WRuXc3wb` routine) — seven runaway gates, a gift-damage pick
 
