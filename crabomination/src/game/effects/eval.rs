@@ -1057,6 +1057,13 @@ impl GameState {
                 .filter(|c| c.definition.is_land())
                 .count() as i64,
             Effect::Search { to: ZoneDest::Battlefield { .. }, .. } => 1,
+            // Land tokens are lands entering too (CR 111.1): Awaken the Woods
+            // for X 14 under 830 Scute Swarms stacked 4,096 copies (6 seats
+            // 32194 game 1176).
+            Effect::CreateToken { count, definition, .. } if definition.card_types.contains(&CardType::Land) => {
+                let creature = definition.card_types.contains(&CardType::Creature);
+                i64::from(self.scaled_token_count(ctx.controller, n(count).min(i64::from(u32::MAX)) as u32, creature))
+            }
             Effect::Seq(es) => es.iter().map(|e| self.effect_land_entry_estimate(e, ctx)).sum(),
             Effect::MayDo { body, .. } | Effect::OneSearch { body } => self.effect_land_entry_estimate(body, ctx),
             Effect::If { then, else_, .. } => {
@@ -10289,6 +10296,22 @@ mod tests {
         }
         let reclamation = g.add_card_to_hand(0, crate::catalog::splendid_reclamation());
         assert!(g.spell_token_estimate(reclamation, 0) >= 5 * 300, "{}", g.spell_token_estimate(reclamation, 0));
+    }
+
+    /// CR 111.1 — land tokens enter as lands: Awaken the Woods for X 14 under
+    /// 830 Scute Swarms stacked 4,096 copies, its Dryads priced as tokens only
+    /// (6 seats 32194 game 1176). Bug fix.
+    #[test]
+    fn land_tokens_price_their_landfall_fan_out() {
+        let mut g = crate::game::multi_player_game(2);
+        for _ in 0..7 {
+            g.add_card_to_battlefield(0, crate::catalog::forest());
+        }
+        for _ in 0..300 {
+            g.add_card_to_battlefield(0, crate::catalog::scute_swarm());
+        }
+        let woods = g.add_card_to_hand(0, crate::catalog::awaken_the_woods());
+        assert!(g.spell_token_estimate_cast(woods, 0, &[], 3) >= 3 * 300, "{}", g.spell_token_estimate_cast(woods, 0, &[], 3));
     }
 
     #[test]
