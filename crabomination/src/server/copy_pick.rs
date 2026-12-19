@@ -47,16 +47,26 @@ pub(super) fn decide_copy_source(
     let legend_safe = spec.non_legendary || spec.keep_name;
     // Wall of Stolen Identity taps and locks what it copies: an opponent's first.
     let locks_own = |id: CardId| spec.lock_copied && state.battlefield_find(id).is_some_and(|c| state.same_team(c.controller, seat));
-    let mut ranked: Vec<(CardId, (bool, bool), i32)> = candidates
+    // CR 614.13 — a copy of a token doubler past the ceiling compounds every
+    // later mint: Endless Evil's upkeep copies of a Sakashima clone each
+    // entered as Exalted Sunborn, 969 of them (5 seats 32124 game 811).
+    let doublings = state.token_doubling_equivalents(seat);
+    let runaway = |id: CardId| {
+        state.battlefield_find(id).is_some_and(|c| {
+            let w = GameState::token_multiplier_weight(c);
+            w > 0 && doublings.saturating_add(w) >= crate::recommend::TOKEN_DOUBLER_CEILING
+        })
+    };
+    let mut ranked: Vec<(CardId, (bool, bool, bool), i32)> = candidates
         .iter()
         .map(|&(id, _)| {
             let clash = !legend_safe && copies_held_legend(state, seat, source, id);
-            (id, (clash, locks_own(id)), permanent_value(state, id, w))
+            (id, (clash || runaway(id), locks_own(id), runaway(id)), permanent_value(state, id, w))
         })
         .collect();
     // Stable: equal values keep the engine's offer order (highest power first).
     ranked.sort_by(|a, b| a.1.cmp(&b.1).then(b.2.cmp(&a.2)));
-    let pick = ranked.first().filter(|(_, (clash, _), _)| !*clash || min > 0).map(|(id, ..)| *id);
+    let pick = ranked.first().filter(|(_, (avoid, ..), _)| !*avoid || min > 0).map(|(id, ..)| *id);
     Some(DecisionAnswer::Cards(pick.into_iter().collect()))
 }
 
@@ -134,6 +144,24 @@ mod tests {
             Some(DecisionAnswer::Cards(v)) => v,
             other => panic!("not a copy pick: {other:?}"),
         }
+    }
+
+    /// CR 614.13 — an entering clone declines a doubler at the ceiling:
+    /// Endless Evil's upkeep copies of a Sakashima clone each entered as
+    /// Exalted Sunborn, 969 of them (5 seats 32124 game 811).
+    #[test]
+    fn a_clone_declines_a_runaway_doubler() {
+        let mut g = crate::game::multi_player_game(3);
+        let sunborn = g.add_card_to_battlefield(0, catalog::exalted_sunborn());
+        for _ in 0..3 {
+            g.add_card_to_battlefield(0, catalog::parallel_lives());
+        }
+        let clone = g.add_card_to_battlefield(0, catalog::sakashima_of_a_thousand_faces());
+        assert_eq!(pick(&g, clone, 0), vec![sunborn], "five doublings: the doubler");
+        for _ in 0..5 {
+            g.add_card_to_battlefield(0, catalog::parallel_lives());
+        }
+        assert_eq!(pick(&g, clone, 0), vec![], "nine: a tenth is the ceiling");
     }
 
     /// CR 614.13 — Brudiclad's "each other token becomes a copy" skips a
