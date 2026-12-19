@@ -718,15 +718,17 @@ impl GameState {
 
     /// Tokens `seat`'s "whenever you sacrifice a [Food]" triggers would mint
     /// for one sacrifice of `victim` (Nuka-Cola Vending Machine's Treasure
-    /// under Doubling Season and Peregrin Took). Read by the free-sacrifice
-    /// hint's board gate.
+    /// under Doubling Season and Peregrin Took), and its "whenever a creature
+    /// you control dies" ones when `victim` is a creature (CR 700.4; Nick
+    /// Valentine's investigate). Read by the free-sacrifice hint's board gate.
     pub(crate) fn sacrifice_token_estimate(&self, seat: usize, victim: CardId) -> i64 {
+        use crate::card::{EventKind, EventScope};
+        let dies = self.battlefield_find(victim).is_some_and(|c| self.computed_is_creature(c));
         let mut n = 0;
         for src in self.battlefield.iter().filter(|s| s.controller == seat) {
             for t in &src.definition.triggered_abilities {
-                if t.event.kind != crate::card::EventKind::PermanentSacrificed
-                    || !matches!(t.event.scope, crate::card::EventScope::YourControl | crate::card::EventScope::AnyPlayer)
-                {
+                let kind = t.event.kind == EventKind::PermanentSacrificed || dies && t.event.kind == EventKind::CreatureDied;
+                if !kind || !matches!(t.event.scope, EventScope::YourControl | EventScope::AnyPlayer) {
                     continue;
                 }
                 let mut tctx = EffectContext::for_trigger(src.id, seat, None, 0);
@@ -9355,6 +9357,40 @@ mod tests {
         assert!(free > 0, "a free sacrifice still happens");
         // Each Food: a doubled Treasure and Peregrin's doubled Food.
         assert!(board + 4 * free <= crate::recommend::BOARD_GATE as i64, "{free} free");
+    }
+
+    /// The free run is priced per victim, not by the first: Nyssa of Traken's
+    /// run led with Treasures (no mint) into Foods under Nuka-Cola and an
+    /// Academy Manufactor (5 seats 32024 game 243: 1,010 permanents). An
+    /// artifact creature's sacrifice is a death too (Nick Valentine).
+    #[test]
+    fn a_free_sacrifice_run_prices_every_victim_not_the_first() {
+        use crate::card::SelectionRequirement as R;
+        use crate::effect::{Effect, PlayerRef};
+        let mut g = crate::game::multi_player_game(2);
+        let ctx = EffectContext::for_spell(0, None, 0, 0);
+        let mut ev = Vec::new();
+        for def in [crabomination_base::tokens::treasure_token(), crabomination_base::tokens::food_token()] {
+            let def = std::sync::Arc::new(def);
+            g.run_effect(&Effect::CreateToken { who: PlayerRef::You, count: Value::Const(300), definition: def }, &ctx, &mut ev)
+                .expect("tokens");
+        }
+        g.add_card_to_battlefield(0, crate::catalog::nuka_cola_vending_machine());
+        g.add_card_to_battlefield(0, crate::catalog::academy_manufactor());
+        let board = g.battlefield.len() as i64;
+        let sac = Effect::SacrificeAnyNumber { who: PlayerRef::You, filter: R::Artifact, per_each: Box::new(Effect::Noop) };
+        g.players[0].wants_ui = true;
+        g.run_effect(&sac, &ctx, &mut ev).expect("sacrifice");
+        let free = match g.suspend_signal.as_ref().map(|s| &s.0) {
+            Some(crate::decision::Decision::ChooseCards { value: crate::decision::PickValue::Free(n), .. }) => i64::from(*n),
+            other => panic!("{other:?}"),
+        };
+        assert!(free >= 300, "every Treasure is free: {free}");
+        // Each Food: a Treasure that Manufactor makes one of each.
+        assert!(board + 3 * (free - 300) <= crate::recommend::BOARD_GATE as i64, "{free} free");
+        g.add_card_to_battlefield(0, crate::catalog::nick_valentine_private_eye());
+        let thopter = g.add_card_to_battlefield(0, crate::catalog::ornithopter());
+        assert!(g.sacrifice_token_estimate(0, thopter) > 0, "Nick Valentine investigates");
     }
 
     /// CR 707.10f — a copy of a permanent spell becomes a token, so "copy
