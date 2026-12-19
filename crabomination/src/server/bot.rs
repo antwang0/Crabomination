@@ -5410,6 +5410,15 @@ fn decide_pending_policy_inner(
         {
             crate::decision::DecisionAnswer::DeclineTarget
         }
+        // Pods: a removal trigger passes over a victim whose leave mints
+        // flood the board (`GameState::removal_floods_board`: The Ooze).
+        crate::decision::Decision::ChooseTarget { legal, .. } if state.trigger_flood_trim(seat, legal).is_some() => {
+            let mut d = decision.clone();
+            if let crate::decision::Decision::ChooseTarget { legal: l, .. } = &mut d {
+                *l = state.trigger_flood_trim(seat, legal).expect("guarded");
+            }
+            decide_pending_policy_inner(state, seat, w, &d, eval_modes)
+        }
         // Pods: a removal trigger takes the attack lock that keeps our board
         // home (`GameState::attack_lock_pick`: Peacekeeper).
         crate::decision::Decision::ChooseTarget { legal, .. } if state.trigger_attack_lock_pick(seat, legal).is_some() => {

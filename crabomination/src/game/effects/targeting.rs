@@ -739,11 +739,18 @@ impl GameState {
             // A counter strip wants a permanent that carries counters.
             let strips = primary_candidates.len() > 1 && counter_aim(eff) == CounterAim::Strip;
             let bare = |cid: CardId| strips && self.battlefield.find_by_id(cid).is_some_and(|c| c.counter_sum() == 0);
-            primary_candidates
-                .sort_by_cached_key(|c| (legend_copy(c.0), hostile_ward(c.0), bare(c.0), std::cmp::Reverse(c.1)));
+            primary_candidates.sort_by_cached_key(|c| {
+                (legend_copy(c.0), self.removal_floods_board(controller, eff, c.0), hostile_ward(c.0), bare(c.0), std::cmp::Reverse(c.1))
+            });
         }
+        // A hostile pick that floods the board (`removal_floods_board`) tries
+        // the other opponents first.
+        let mut flooding = None;
         if let Some(&(cid, _)) = primary_candidates.first() {
-            return Some(Target::Permanent(cid));
+            if prefer_friendly || !self.removal_floods_board(controller, eff, cid) {
+                return Some(Target::Permanent(cid));
+            }
+            flooding = Some(Target::Permanent(cid));
         }
         // A hostile pick whose ranked opponent has nothing legal goes to the
         // other opponents next, ranked the same way — the battlefield-order
@@ -755,10 +762,17 @@ impl GameState {
                 .filter(|&p| p != primary_player && p != controller && !self.same_team(p, controller))
                 .flat_map(collect_legal_on_player)
                 .collect();
-            others.sort_by_cached_key(|c| (legend_copy(c.0), hostile_ward(c.0), std::cmp::Reverse(c.1)));
-            if let Some(&(cid, _)) = others.first() {
+            others.sort_by_cached_key(|c| {
+                (legend_copy(c.0), self.removal_floods_board(controller, eff, c.0), hostile_ward(c.0), std::cmp::Reverse(c.1))
+            });
+            if let Some(&(cid, _)) = others.first()
+                && (flooding.is_none() || !self.removal_floods_board(controller, eff, cid))
+            {
                 return Some(Target::Permanent(cid));
             }
+        }
+        if flooding.is_some() {
+            return flooding;
         }
         // A hostile "any target" reaches its own controller only once no
         // opponent and no opposing permanent is legal: The Black Arrow's ping
@@ -1472,7 +1486,10 @@ impl GameState {
                     // A plain loop, not a `filter().filter().map().min()` chain, which
                     // pays adapter forwarding per permanent per slot (PERF (-78)'s test
                     // 1). The key ends in the id, so ties can't happen.
-                    let mut best: Option<(u8, bool, bool, i32, CardId)> = None;
+                    let mut best: Option<(u8, bool, bool, bool, i32, CardId)> = None;
+                    // Pods: a victim whose leave mints flood the board goes
+                    // last (`removal_floods_board`: The Ooze).
+                    let pod = !prefer_friendly && self.players.len() > 2;
                     // Pods: removal takes the attack lock that keeps this
                     // seat's board home first (`attack_lock_pick`).
                     if !prefer_friendly
@@ -1485,7 +1502,7 @@ impl GameState {
                                 && self.effect_removes_permanent(controller, eff, c)
                         })
                     {
-                        best = Some((0, true, false, 0, lock));
+                        best = Some((0, false, true, false, 0, lock));
                     }
                     let locked = best.is_some();
                     for c in self.battlefield.iter().take_while(|_| !locked) {
@@ -1506,7 +1523,8 @@ impl GameState {
                             && copies_to_the_team(c);
                         // A counter strip wants a permanent carrying counters.
                         let bare = c.counter_sum() == 0 && aim() != CounterAim::None;
-                        let key = (rank(c.id, c.controller), !fan, bare, -power, c.id);
+                        let floods = pod && self.removal_floods_board(controller, eff, c.id);
+                        let key = (rank(c.id, c.controller), floods, !fan, bare, -power, c.id);
                         if best.is_none_or(|b| key < b) {
                             best = Some(key);
                         }

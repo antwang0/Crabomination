@@ -114,6 +114,47 @@ impl GameState {
             .map(Target::Permanent)
     }
 
+    /// [`Self::removal_floods_board`] for a pending removal trigger of
+    /// `seat`'s: `legal` without the flooding victims, while one is left.
+    pub(crate) fn trigger_flood_trim(&self, seat: usize, legal: &[Target]) -> Option<Vec<Target>> {
+        if self.players.len() <= 2 {
+            return None;
+        }
+        let pd = self.pending_decision.as_ref()?;
+        let crate::game::types::ResumeContext::TriggerTargetPick { pending, chooser, .. } = &pd.resume else {
+            return None;
+        };
+        if pending.controller != seat || chooser.is_some_and(|c| c != seat) {
+            return None;
+        }
+        let view = pending.effect.targeting_view(pending.mode);
+        if view.prefers_friendly_target() {
+            return None;
+        }
+        let kept: Vec<Target> = legal
+            .iter()
+            .filter(|t| !matches!(t, Target::Permanent(id) if self.removal_floods_board(seat, view, *id)))
+            .cloned()
+            .collect();
+        (!kept.is_empty() && kept.len() < legal.len()).then_some(kept)
+    }
+
+    /// Pods, CR 603.10a — `eff` removing `victim` hands its controller leave
+    /// mints past [`crate::recommend::BOARD_GATE`]: Ertai Resurrected's kill of
+    /// a counter-laden Roadkill Rodney under The Ooze and Doubling Season made
+    /// 984 Mutagens (5 seats 32144 game 1675). Such a victim is the last pick.
+    pub(crate) fn removal_floods_board(&self, seat: usize, eff: &Effect, victim: CardId) -> bool {
+        if self.players.len() <= 2 {
+            return false;
+        }
+        let Some(c) = self.battlefield_find(victim) else { return false };
+        if c.controller == seat || !self.effect_removes_permanent(seat, eff, c) {
+            return false;
+        }
+        let room = crate::recommend::BOARD_GATE as i64 - self.battlefield.len() as i64 - self.pending_stack_tokens();
+        self.sacrifice_token_estimate(c.controller, victim) > room
+    }
+
     /// Does `eff`, cast by `seat`, take `c` off the battlefield — destroyed,
     /// exiled, moved to another zone, dealt damage at least its toughness
     /// (a bite or fight by `seat`'s biggest creature), or shrunk to 0?
@@ -193,6 +234,38 @@ mod tests {
         let fx = catalog::vindicate().effect;
         assert_eq!(g.auto_target_for_effect(&fx, 0), Some(Target::Permanent(clock)));
         assert_eq!(g.attack_lock_pick(2, |_| true), None, "its own clock");
+    }
+
+    /// CR 603.10a — removal passes over a creature whose leave mints would
+    /// flood the board (The Ooze's Mutagen per counter under Doubling Season)
+    /// for the next body, and still takes it when nothing else is legal.
+    #[test]
+    fn a_pod_seat_does_not_kill_a_counter_hoard_under_the_ooze() {
+        let mut g = crate::game::multi_player_game(4);
+        let hoard = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+        g.battlefield_find_mut(hoard).unwrap().add_counters(crate::card::CounterType::PlusOnePlusOne, 500);
+        g.add_card_to_battlefield(1, catalog::the_ooze());
+        g.add_card_to_battlefield(1, catalog::doubling_season());
+        let fx = catalog::murder().effect;
+        assert_eq!(g.auto_target_for_effect(&fx, 0), Some(Target::Permanent(hoard)), "the only creature");
+        let angel = g.add_card_to_battlefield(2, catalog::serra_angel());
+        assert_eq!(g.auto_target_for_effect(&fx, 0), Some(Target::Permanent(angel)));
+        g.active_player_idx = 0;
+        g.step = TurnStep::PreCombatMain;
+        let murder = g.add_card_to_hand(0, catalog::murder());
+        g.players[0].mana_pool.add(crate::mana::Color::Black, 3);
+        g.priority.player_with_priority = 0;
+        let action = HeuristicBot::with_weights(EvalWeights::default()).next_action(&g, 0);
+        assert!(
+            !matches!(action, Some(GameAction::CastSpell { card_id, target: Some(Target::Permanent(t)), .. })
+                if card_id == murder && t == hoard),
+            "{action:?}"
+        );
+        let mut duel = crate::game::multi_player_game(2);
+        let hoard = duel.add_card_to_battlefield(1, catalog::grizzly_bears());
+        duel.battlefield_find_mut(hoard).unwrap().add_counters(crate::card::CounterType::PlusOnePlusOne, 500);
+        duel.add_card_to_battlefield(1, catalog::the_ooze());
+        assert!(!duel.removal_floods_board(0, &fx, hoard), "a duel's pick is untouched");
     }
 
     /// CR 508.1c — an attacker cap is a lock too: Silent Arbiter held a
