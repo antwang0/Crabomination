@@ -82,6 +82,46 @@ pub(super) fn trim_runaway_populate(
     (!keep.is_empty() && keep.len() < candidates.len()).then_some(keep)
 }
 
+/// "Each other token becomes a copy of the chosen one" (Brudiclad's pick)
+/// drops a token that grows every later mint — a doubler, a token copier, an
+/// "additional token" rider — while another remains: Brudiclad made every
+/// token a Worldwalker Helm, 628 Maps and 344 Helms (3 seats 32092 game 260).
+pub(super) fn trim_runaway_copy_pile(
+    state: &GameState,
+    source: CardId,
+    candidates: &[(CardId, String)],
+) -> Option<Vec<(CardId, String)>> {
+    use crate::effect::{Effect, Selector, StaticEffect as S};
+    let def = super::bot::optional_trigger_def(state, source)?;
+    let copies_chosen = |e: &Effect| {
+        e.any_nested(&|e| match e {
+            Effect::ChooseOneAmong { other, .. } => other.any_nested(&|o| {
+                matches!(o, Effect::BecomeCopyOf { source: Selector::SeparatedPile { chosen: true }, .. })
+            }),
+            _ => false,
+        })
+    };
+    if !def.triggered_abilities.iter().any(|t| copies_chosen(&t.effect)) && !copies_chosen(&def.effect) {
+        return None;
+    }
+    let grows = |id: CardId| {
+        state.battlefield_find(id).is_some_and(|c| {
+            GameState::multiplies_tokens(c)
+                || state.live_statics(c).iter().any(|sa| {
+                    matches!(
+                        sa.effect,
+                        S::TokenCreationAddsToken { .. }
+                            | S::ArtifactTokenCreationAddsToken { .. }
+                            | S::CreatureTokenCreationAddsToken { .. }
+                            | S::TokenCreationAddsTokenPerToken { .. }
+                    )
+                })
+        })
+    };
+    let keep: Vec<_> = candidates.iter().filter(|(id, _)| !grows(*id)).cloned().collect();
+    (!keep.is_empty() && keep.len() < candidates.len()).then_some(keep)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -94,6 +134,26 @@ mod tests {
             Some(DecisionAnswer::Cards(v)) => v,
             other => panic!("not a copy pick: {other:?}"),
         }
+    }
+
+    /// CR 614.13 — Brudiclad's "each other token becomes a copy" skips a
+    /// token that grows later mints while another remains (Worldwalker Helm
+    /// copies: 628 Maps, 3 seats 32092 game 260).
+    #[test]
+    fn a_copy_pile_skips_a_token_that_grows_mints() {
+        let mut g = crate::game::multi_player_game(3);
+        let brudiclad = g.add_card_to_battlefield(0, catalog::brudiclad_telchor_engineer());
+        let token = |g: &mut GameState, def| {
+            let id = g.add_card_to_battlefield(0, def);
+            g.battlefield_find_mut(id).unwrap().is_token = true;
+            (id, String::new())
+        };
+        let helm = token(&mut g, catalog::worldwalker_helm());
+        let mondrak = token(&mut g, catalog::mondrak_glory_dominus());
+        let bear = token(&mut g, catalog::grizzly_bears());
+        let all = vec![helm.clone(), mondrak, bear.clone()];
+        assert_eq!(trim_runaway_copy_pile(&g, brudiclad, &all), Some(vec![bear]));
+        assert_eq!(trim_runaway_copy_pile(&g, brudiclad, &[helm]), None, "nothing else to copy");
     }
 
     /// CR 701.36 / 614.13 — populate skips a token whose copy runs away while

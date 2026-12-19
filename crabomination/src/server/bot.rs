@@ -5196,7 +5196,8 @@ fn decide_pending_policy_inner(
                 }
                 None => candidates,
             };
-            let trimmed = super::copy_pick::trim_runaway_populate(state, seat, *source, candidates);
+            let trimmed = super::copy_pick::trim_runaway_populate(state, seat, *source, candidates)
+                .or_else(|| super::copy_pick::trim_runaway_copy_pile(state, *source, candidates));
             let candidates = trimmed.as_deref().unwrap_or(candidates);
             super::copy_pick::decide_copy_source(state, seat, w, *source, candidates, *min)
                 .unwrap_or_else(|| decide_choose_cards(w, state, seat, *value, candidates, *min, *max))
