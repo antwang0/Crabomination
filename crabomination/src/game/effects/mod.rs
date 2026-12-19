@@ -6355,15 +6355,15 @@ impl GameState {
             Effect::ForEach { selector, body } => {
                 let mut entities = self.resolve_selector(selector, ctx);
                 // CR 614.13 — "choose any number of tokens with different
-                // names; copy each" skips a copy that compounds: Battle for
-                // Bretagard's III copied an Ojer Taq token under two more and
-                // Parallel Lives, 18 triplers (7 seats 32120 game 632).
+                // names; copy each" skips a copy that compounds (a token or
+                // trigger doubler past the ceiling) and stops at the board
+                // gate: Battle for Bretagard's III under two Ojer Taqs and
+                // Parallel Lives made 18 Ojers and 18 Gandalfs, and the next
+                // Chariot's Cats hit the board cap (7 seats 32120 game 632).
                 if matches!(selector, Selector::OnePerDistinctName(_))
                     && matches!(**body, Effect::CreateTokenCopyOf { .. })
                 {
-                    entities.retain(|e| {
-                        e.as_card_id().is_none_or(|id| !self.token_copy_compounds(ctx.controller, ctx.source, id))
-                    });
+                    entities = self.trim_any_number_token_copies(ctx.controller, ctx.source, entities);
                 }
                 // CR 614.13 / 111.1 — "for each …, create a token" is one
                 // event: the doublings are the ones in place before it.

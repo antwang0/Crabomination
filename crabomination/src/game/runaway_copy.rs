@@ -210,3 +210,55 @@ impl GameState {
         fires
     }
 }
+
+impl GameState {
+    /// `c` makes its controller's triggers fire again (Panharmonicon,
+    /// Gandalf the White, Delney).
+    fn doubles_triggers(&self, c: &CardInstance) -> bool {
+        use crate::effect::StaticEffect as S;
+        self.live_statics(c).iter().any(|sa| {
+            matches!(
+                sa.effect,
+                S::DoubleControllerEtbTriggers { .. }
+                    | S::DoubleControllerTriggersMatching { .. }
+                    | S::DoubleControllerAllyTriggers
+                    | S::DoubleControllerTriggersOfType { .. }
+                    | S::DoubleControllerLegendaryCreatureTriggers
+                    | S::DoubleControllerPermanentTriggers
+            )
+        })
+    }
+
+    /// The engine's pick for "any number of tokens; copy each" (CR 614.13):
+    /// drops a copy that compounds — a token multiplier, or a trigger doubler
+    /// whose copies take `seat` to the doubler ceiling — and stops adding
+    /// copies (with their ETB mints) past the board gate.
+    pub(crate) fn trim_any_number_token_copies(
+        &self,
+        seat: usize,
+        source: Option<CardId>,
+        mut picks: Vec<crate::game::effects::EntityRef>,
+    ) -> Vec<crate::game::effects::EntityRef> {
+        let _memo = crate::game::token_scale_memo::Scope::open(self);
+        let ceiling = crate::recommend::TOKEN_DOUBLER_CEILING as i64;
+        let doublers = self.battlefield.iter().filter(|o| o.controller == seat && self.doubles_triggers(o)).count() as i64;
+        let mut room = crate::recommend::BOARD_GATE as i64 - self.battlefield.len() as i64;
+        picks.retain(|e| {
+            let Some(c) = e.as_card_id().and_then(|id| self.battlefield_find(id)) else { return true };
+            if self.token_copy_compounds(seat, source, c.id) {
+                return false;
+            }
+            let made = i64::from(self.scaled_token_count(seat, 1, self.computed_is_creature(c)));
+            if self.doubles_triggers(c) && doublers + made >= ceiling {
+                return false;
+            }
+            let cost = made.saturating_add(made.saturating_mul(self.entering_mint_estimate(c, seat, 0)));
+            if cost > room {
+                return false;
+            }
+            room -= cost;
+            true
+        });
+        picks
+    }
+}

@@ -6917,10 +6917,13 @@ fn battle_for_bretagard_skips_a_runaway_tripler_token() {
     }
     let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
     g.battlefield_find_mut(bear).unwrap().is_token = true;
+    let gandalf = g.add_card_to_battlefield(0, catalog::gandalf_the_white());
+    g.battlefield_find_mut(gandalf).unwrap().is_token = true;
     let chapter = def.saga_chapters.iter().find(|(n, _)| *n == 3).expect("chapter III").1.clone();
     let ctx = crabomination::game::effects::EffectContext::for_ability(saga, 0, None);
     g.resolve_effect(&chapter, &ctx).expect("chapter III");
     assert_eq!(count_named(&g, 0, "Ojer Taq, Deepest Foundation"), 3, "the tripler is not copied");
+    assert_eq!(count_named(&g, 0, "Gandalf the White"), 1, "nor 54 more trigger doublers");
     assert_eq!(count_named(&g, 0, "Grizzly Bears"), 1 + 3 * 3 * 3 * 2, "the Bear still is");
 }
 
