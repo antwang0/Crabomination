@@ -116,16 +116,15 @@ fn mogg_maniac_reflects_damage() {
     assert_eq!(g.players[1].life, 17);
 }
 
-/// Wall of Souls mirrors the combat damage it takes; Wall of Essence banks
-/// it as life.
-#[test]
-fn the_walls_convert_the_combat_damage_they_take() {
+/// Wall of Souls and Wall of Essence each block one `attacker`, then combat
+/// runs out to the postcombat main phase.
+fn walls_block(attacker: fn() -> crabomination::card::CardDefinition) -> (GameState, CardId, CardId) {
     let mut g = two_player_game();
     let souls = g.add_card_to_battlefield(0, catalog::wall_of_souls());
     let essence = g.add_card_to_battlefield(0, catalog::wall_of_essence());
     let attackers: Vec<CardId> = (0..2)
         .map(|_| {
-            let id = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+            let id = g.add_card_to_battlefield(1, attacker());
             g.clear_sickness(id);
             id
         })
@@ -153,8 +152,27 @@ fn the_walls_convert_the_combat_damage_they_take() {
         g.perform_action(GameAction::PassPriority).expect("pass");
     }
     drain_stack(&mut g);
+    (g, souls, essence)
+}
+
+/// Wall of Souls mirrors the combat damage it takes; Wall of Essence banks
+/// it as life.
+#[test]
+fn the_walls_convert_the_combat_damage_they_take() {
+    let (g, _, _) = walls_block(catalog::grizzly_bears);
     assert_eq!(g.players[1].life, 18, "Wall of Souls sent 2 back");
     assert_eq!(g.players[0].life, 22, "Wall of Essence gained 2");
+}
+
+/// CR 603.2 / 603.10 — the walls trigger on lethal combat damage too (Wall of
+/// Essence ruling 2014-07-18: "dealt 7 combat damage ... you'll gain 7 life").
+/// The state-based check kills them before dispatch, so it reads their LKI.
+#[test]
+fn the_walls_convert_lethal_combat_damage() {
+    let (g, souls, essence) = walls_block(catalog::craw_wurm);
+    assert!(g.battlefield_find(souls).is_none() && g.battlefield_find(essence).is_none(), "6 > 4: both died");
+    assert_eq!(g.players[1].life, 14, "Wall of Souls sent 6 back");
+    assert_eq!(g.players[0].life, 26, "Wall of Essence gained 6");
 }
 
 /// Ruination leaves basics alone.

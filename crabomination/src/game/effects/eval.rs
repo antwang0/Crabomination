@@ -409,6 +409,28 @@ impl GameState {
                     .filter(|c| minting(c))
                     .fold(0i64, |n, c| n.saturating_add(g.entering_mint_estimate(c, ctx.controller, 0)).min(cap))
             }
+            // A token copy of a random permanent card from the graveyard: a
+            // copied multiplier past the ceiling is board-bound (Sin, Spira's
+            // Punishment drew Parallel Lives on attack, 943 Arcane Signets: 8
+            // seats 32113 game 1217); otherwise one token under the doublers.
+            Effect::ExileRandomGraveyardCopyTapped { who } => {
+                let Some(p) = self.resolve_player(who, ctx) else { return 0 };
+                let seat = ctx.controller;
+                let mut cards = self.players[p].graveyard.iter().filter(|c| c.definition.is_permanent()).peekable();
+                if cards.peek().is_none() {
+                    return 0;
+                }
+                let runaway = cards.any(|c| {
+                    let w = Self::token_multiplier_weight(c);
+                    w > 0
+                        && self.token_doubling_equivalents(seat).saturating_add(self.scaled_token_count(seat, 1, false).saturating_mul(w))
+                            >= crate::recommend::TOKEN_DOUBLER_CEILING
+                });
+                if runaway {
+                    return crate::recommend::MAX_BATTLEFIELD as i64 + 1;
+                }
+                i64::from(self.scaled_token_count(seat, 1, true))
+            }
             // CR 701.36 — one creature token's copy under the doublers; a forced
             // pick (every creature token a runaway) is board-bound outright
             // (Song of the Worldsoul populating Ojer Taqs: 990, `--a dflt`
@@ -924,7 +946,8 @@ impl GameState {
     /// for one sacrifice of `victim` (Nuka-Cola Vending Machine's Treasure
     /// under Doubling Season and Peregrin Took), and its "whenever a creature
     /// you control dies" ones when `victim` is a creature (CR 700.4; Nick
-    /// Valentine's investigate). Read by the free-sacrifice hint's board gate.
+    /// Valentine's investigate), and its "whenever a permanent you control
+    /// leaves" ones (The Ooze). Read by the free-sacrifice hint's board gate.
     pub(crate) fn sacrifice_token_estimate(&self, seat: usize, victim: CardId) -> i64 {
         use crate::card::{EventKind, EventScope};
         let dies = self.battlefield_find(victim).is_some_and(|c| self.computed_is_creature(c));
@@ -933,7 +956,12 @@ impl GameState {
         for src in self.battlefield.iter().filter(|s| s.controller == seat) {
             for t in &src.definition.triggered_abilities {
                 let died = dies && t.event.kind == EventKind::CreatureDied;
-                let kind = t.event.kind == EventKind::PermanentSacrificed || died;
+                // A death or sacrifice leaves the battlefield: The Ooze makes a
+                // Mutagen per counter on the leaver (980 off one Ozolith-fed
+                // creature under Doubling Season, 8 seats 32136 game 1533).
+                let kind = t.event.kind == EventKind::PermanentSacrificed
+                    || died
+                    || t.event.kind == EventKind::PermanentLeavesBattlefield;
                 let scoped = match t.event.scope {
                     EventScope::YourControl | EventScope::AnyPlayer => true,
                     EventScope::AnotherOfYours => src.id != victim,
@@ -1023,11 +1051,9 @@ impl GameState {
             if matches!(t.event.kind, crate::card::EventKind::Attacks | crate::card::EventKind::DealsCombatDamageToPlayer)
                 && t.event.scope == crate::card::EventScope::SelfSource
             {
-                let e = self.effect_token_estimate(&t.effect, &ctx);
-                n += e;
-                if e > 0 {
-                    growth = growth.max(self.attack_mint_growth(&t.effect, &ctx));
-                }
+                n += self.effect_token_estimate(&t.effect, &ctx);
+                // Read with no tokens yet too: Cadira's count starts at 0.
+                growth = growth.max(self.attack_mint_growth(&t.effect, &ctx));
             }
         }
         // Isshin doubles every attack-caused trigger (CR 603.2d) besides the
@@ -1103,6 +1129,19 @@ impl GameState {
                 let creature = definition.card_types.contains(&CardType::Creature);
                 self.token_replacement_estimate(ctx.controller, self.scaled_token_count(ctx.controller, 1, creature), &definition.name)
             }
+            // "A Rabbit for each token you control" reads the attack's own
+            // Citizens too (Cadira beside Rabble Rousing, 6 seats 32140 game 625).
+            Effect::CreateToken { count: Value::CountOf(sel), definition, .. } => match &**sel {
+                crate::effect::Selector::EachPermanent(filter) => self.attack_mint_growth(
+                    &Effect::CreateToken {
+                        who: PlayerRef::You,
+                        count: Value::PermanentCountControlledByMatching(PlayerRef::You, filter.clone()),
+                        definition: definition.clone(),
+                    },
+                    ctx,
+                ),
+                _ => 0,
+            },
             _ => 0,
         }
     }
@@ -1211,11 +1250,13 @@ impl GameState {
             }) {
                 let mut ctx = EffectContext::for_trigger(src.id, seat, None, 0);
                 ctx.trigger_source = Some(crate::game::effects::EntityRef::Card(card.id));
-                // A spell filter reads the card itself: it isn't on the stack
-                // yet (The Sixth Doctor's "historic spell").
+                // The spell isn't on the stack yet: a cast filter reads the card
+                // (The Sixth Doctor's "historic spell" priced none).
                 let heard = match t.event.filter.as_ref() {
                     None => true,
-                    Some(crate::effect::Predicate::CastSpellMatches(r)) => self.evaluate_requirement_on_card(r, card, seat),
+                    Some(crate::effect::Predicate::CastSpellMatches(f)) if !f.mentions_source_context() => {
+                        self.evaluate_requirement_on_card(f, card, seat)
+                    }
                     Some(f) => self.evaluate_predicate(f, &ctx),
                 };
                 if !heard {
@@ -1230,12 +1271,28 @@ impl GameState {
                         let this_cast = matches!(count, Value::Diff(a, _) if matches!(**a, Value::InstantsOrSorceriesCastThisTurn(_)));
                         copies.set(i64::from(self.evaluate_value(count, &ctx).max(0)) + i64::from(this_cast));
                     }
-                    // The Sixth Doctor's "copy it, except the copy isn't legendary".
-                    if matches!(e, Effect::CopySpellNonLegendary { what: Selector::TriggerSource }) {
+                    // One copy each (The Sixth Doctor's non-legendary copy).
+                    if let Effect::CopySpellNonLegendary { what: Selector::TriggerSource }
+                    | Effect::CopySpellNotLegendary { what: Selector::TriggerSource }
+                    | Effect::CopySpellAsOneOne { what: Selector::TriggerSource, .. }
+                    | Effect::CopySpellAddingTypes { what: Selector::TriggerSource, .. }
+                    | Effect::CopySpellForPlayer { what: Selector::TriggerSource, .. } = e
+                    {
                         copies.set(1);
                     }
                     false
                 });
+                // CR 707.10 — Twinning Staff adds one to each copy effect.
+                if copies.get() > 0 {
+                    let plus = self
+                        .battlefield
+                        .iter()
+                        .filter(|c| c.controller == seat)
+                        .flat_map(|c| self.live_statics(c).iter())
+                        .filter(|sa| matches!(sa.effect, crate::effect::StaticEffect::SpellCopiesPlusOne))
+                        .count();
+                    copies.set(copies.get() + plus as i64);
+                }
                 n = n.saturating_add(copies.get());
             }
         }
@@ -9787,6 +9844,21 @@ mod tests {
         assert!(g.spell_token_estimate(adrix, 0) > crate::recommend::MAX_BATTLEFIELD as i64);
     }
 
+    /// CR 603.10a — a dying creature leaves the battlefield, so The Ooze's
+    /// Mutagen per counter is its death mint (980 off one Ozolith-fed creature
+    /// under Doubling Season, 8 seats 32136 game 1533).
+    #[test]
+    fn a_dying_creatures_leave_mint_is_priced() {
+        let mut g = crate::game::multi_player_game(4);
+        let bear = g.add_card_to_battlefield(0, crate::catalog::grizzly_bears());
+        g.battlefield_find_mut(bear).unwrap().add_counters(crate::card::CounterType::PlusOnePlusOne, 10);
+        assert_eq!(g.sacrifice_token_estimate(0, bear), 0);
+        g.add_card_to_battlefield(0, crate::catalog::the_ooze());
+        assert_eq!(g.sacrifice_token_estimate(0, bear), 10, "a Mutagen per counter");
+        g.add_card_to_battlefield(0, crate::catalog::doubling_season());
+        assert_eq!(g.sacrifice_token_estimate(0, bear), 20);
+    }
+
     /// Hornbeetle's end-step Insects are priced at each cast whose Defiler of
     /// Vigor trigger puts counters on every creature, Hardened Scales adding
     /// one each (6 seats 32121 game 1258: 948 Insects).
@@ -9828,6 +9900,22 @@ mod tests {
         assert_eq!(g.attack_token_estimate(bears[0]).0, 0, "no myriad");
         g.add_card_to_battlefield(0, crate::catalog::legion_loyalty());
         assert_eq!(g.attack_token_estimate(bears[0]).0, 4);
+    }
+
+    /// A random graveyard copy that can hit a runaway multiplier is
+    /// board-bound: Sin, Spira's Punishment drew Parallel Lives on attack and
+    /// made 943 Arcane Signets (8 seats 32113 game 1217).
+    #[test]
+    fn a_random_graveyard_copy_of_a_multiplier_is_priced() {
+        let mut g = crate::game::multi_player_game(4);
+        let sin = g.add_card_to_battlefield(0, crate::catalog::sin_spiras_punishment());
+        g.add_card_to_graveyard(0, crate::catalog::forest());
+        assert_eq!(g.attack_token_estimate(sin).0, 1, "one token");
+        for _ in 0..4 {
+            g.add_card_to_battlefield(0, crate::catalog::parallel_lives());
+        }
+        g.add_card_to_graveyard(0, crate::catalog::parallel_lives());
+        assert_eq!(g.attack_token_estimate(sin).0, crate::recommend::MAX_BATTLEFIELD as i64 + 1);
     }
 
     /// A free "sacrifice any number" run stops where the sacrifices' own

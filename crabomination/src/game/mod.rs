@@ -8055,7 +8055,9 @@ impl GameState {
         if w == 0 {
             return self.token_copier_copy_runs_away(seat, c);
         }
-        self.token_doubling_equivalents(seat).saturating_add(self.scaled_token_count(seat, 1, false).saturating_mul(w))
+        let pending = self.pending_doubler_copy_doublings(seat);
+        let made = self.scaled_token_count(seat, 1, false).saturating_mul(1u32.checked_shl(pending).unwrap_or(u32::MAX));
+        self.token_doubling_equivalents(seat).saturating_add(pending).saturating_add(made.saturating_mul(w))
             >= crate::recommend::TOKEN_DOUBLER_CEILING
     }
 
@@ -10026,8 +10028,9 @@ impl GameState {
         // battlefield past the engine's bound (a suspended Rousing Refrain
         // over a board of Leitmotif Composers); it stays exiled, as an
         // uncastable one does (CR 702.62a).
-        if self.battlefield.len() as i64 + self.spell_token_estimate(id, owner)
-            > crate::recommend::BOARD_GATE as i64
+        if let est = self.spell_token_estimate(id, owner)
+            && est > 0
+            && self.battlefield.len() as i64 + est > crate::recommend::BOARD_GATE as i64
         {
             return events;
         }
@@ -26855,8 +26858,12 @@ impl GameState {
                 // the battlefield by dispatch.
                 // CR 603.10 — any-scope `DealtDamage` too: a watcher killed by
                 // the same damage existed just after it (Wrathful Raptors).
-                let lki_self = ta.event.kind == crate::effect::EventKind::DealtDamage
-                    && ta.event.scope != crate::effect::EventScope::EnchantedBySource
+                // `DealtCombatDamage` likewise: Wall of Essence gains on lethal
+                // damage (ruling 2014-07-18).
+                let lki_self = matches!(
+                    ta.event.kind,
+                    crate::effect::EventKind::DealtDamage | crate::effect::EventKind::DealtCombatDamage
+                ) && ta.event.scope != crate::effect::EventScope::EnchantedBySource
                     || matches!(
                         ta.event.kind,
                         crate::effect::EventKind::PermanentSacrificed
@@ -26865,6 +26872,11 @@ impl GameState {
                             // state-based check before dispatch (Yarus's 4/1
                             // Ashcloud Phoenix under an opposing Elesh Norn).
                             | crate::effect::EventKind::TurnedFaceUp
+                            // Same class: a back face / mutated top with lower
+                            // toughness than the damage marked on it.
+                            | crate::effect::EventKind::Transformed
+                            | crate::effect::EventKind::Mutated
+                            | crate::effect::EventKind::BecameMonstrous
                     ) && ta.event.scope == crate::effect::EventScope::SelfSource
                     // A *granted* "when this dies" also needs the LKI path; the
                     // printed one already fires through the battlefield walk.
