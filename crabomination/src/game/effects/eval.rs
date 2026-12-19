@@ -928,7 +928,7 @@ impl GameState {
     pub(crate) fn sacrifice_token_estimate(&self, seat: usize, victim: CardId) -> i64 {
         use crate::card::{EventKind, EventScope};
         let dies = self.battlefield_find(victim).is_some_and(|c| self.computed_is_creature(c));
-        let weight = self.battlefield_find(victim).map_or(0, |c| Self::token_multiplier_weight(c));
+        let weight = self.battlefield_find(victim).map_or(0, Self::token_multiplier_weight);
         let mut n = 0i64;
         for src in self.battlefield.iter().filter(|s| s.controller == seat) {
             for t in &src.definition.triggered_abilities {
@@ -1184,7 +1184,7 @@ impl GameState {
             return 0;
         }
         let extra = yours()
-            .flat_map(|c| self.live_statics(c).into_iter())
+            .flat_map(|c| self.live_statics(c).iter())
             .filter(|sa| matches!(sa.effect, crate::effect::StaticEffect::ExtraPlusOneCounters))
             .count() as i64;
         let counters = per_cast.saturating_mul(1 + extra);
