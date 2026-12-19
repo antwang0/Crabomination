@@ -366,7 +366,19 @@ impl GameState {
                 let name = copied.first().map_or("", |c| c.definition.name);
                 self.token_replacement_estimate(ctx.controller, self.scaled_token_count(ctx.controller, n, creature), name)
             }
-            Effect::Populate { .. } => 1,
+            // CR 701.36 — one creature token's copy under the doublers; a forced
+            // pick (every creature token a runaway) is board-bound outright
+            // (Song of the Worldsoul populating Ojer Taqs: 990, `--a dflt`
+            // 32062 6 seats game 581).
+            Effect::Populate { .. } => {
+                let p = ctx.controller;
+                let mut tokens = self.battlefield.iter().filter(|c| c.is_token && c.controller == p && self.computed_is_creature(c));
+                let Some(first) = tokens.next() else { return 0 };
+                if self.populate_copy_runs_away(p, first.id) && tokens.all(|c| self.populate_copy_runs_away(p, c.id)) {
+                    return crate::recommend::MAX_BATTLEFIELD as i64 + 1;
+                }
+                i64::from(self.scaled_token_count(p, 1, true))
+            }
             // CR 702.116a — myriad: a token copy of the source attacking each
             // other opponent. A copied tripler compounds (Auton Soldier as Ojer
             // Taq: 243 + 729 copies in one attack, 8-seat pod 31958 game 7).
@@ -835,6 +847,23 @@ impl GameState {
                 let mut ctx = EffectContext::for_trigger(src.id, seat, None, 0);
                 ctx.source = Some(src.id);
                 ctx.event_amount = attackers;
+                n = n.saturating_add(self.effect_token_estimate(&t.effect, &ctx));
+            }
+        }
+        n
+    }
+
+    /// Tokens `seat`'s "whenever you cast a spell" triggers mint for one cast
+    /// (Song of the Worldsoul's populate), filters ignored — the safe side for
+    /// a board gate.
+    pub(crate) fn you_cast_token_estimate(&self, seat: usize) -> i64 {
+        let mut n = 0i64;
+        for src in self.battlefield.iter().filter(|s| s.controller == seat) {
+            for t in src.definition.triggered_abilities.iter().filter(|t| {
+                t.event.kind == crate::card::EventKind::SpellCast && t.event.scope == crate::card::EventScope::YourControl
+            }) {
+                let mut ctx = EffectContext::for_trigger(src.id, seat, None, 0);
+                ctx.source = Some(src.id);
                 n = n.saturating_add(self.effect_token_estimate(&t.effect, &ctx));
             }
         }

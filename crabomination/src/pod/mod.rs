@@ -39109,13 +39109,23 @@ fn token_blowup(g: &GameState, seat: usize, action: &crate::game::GameAction) ->
             && mints(&t.effect)
     };
     let etb_mints = || entering.into_iter().flat_map(|d| d.triggered_abilities.iter()).filter(mint_trigger);
-    if !mints(effect) && etb_mints().next().is_none() {
+    // A cast also fires the seat's "whenever you cast" mints: Parallel Lives
+    // cast under Song of the Worldsoul populated an Ojer Taq into the board cap
+    // (`--a dflt` 32062 6 seats game 581).
+    let cast_mints = if matches!(action, GameAction::ActivateAbility { .. } | GameAction::ActivateLoyaltyAbility { .. }) {
+        0
+    } else {
+        g.you_cast_token_estimate(seat)
+    };
+    if !mints(effect) && etb_mints().next().is_none() && cast_mints == 0 {
         return false;
     }
     let mut ctx = crate::game::effects::EffectContext::for_ability(card_id, seat, target.clone());
     ctx.source = Some(card_id);
     ctx.x_value = x_value.unwrap_or(0);
-    let mut made = g.effect_token_estimate(effect, &ctx) + etb_mints().map(|t| g.effect_token_estimate(&t.effect, &ctx)).sum::<i64>();
+    let mut made = g.effect_token_estimate(effect, &ctx)
+        + etb_mints().map(|t| g.effect_token_estimate(&t.effect, &ctx)).sum::<i64>()
+        + cast_mints;
     // CR 707.2 — a token copy carries the copied permanent's own mints: Romana
     // II copied a Koma, Cosmos Serpent token under six Mondraks, and the 64
     // Komas made 4,096 Coils at the next upkeep (FUZZ=100 32022 7 seats game 818).
@@ -47693,6 +47703,27 @@ mod tests {
             g.add_card_to_battlefield(0, crate::catalog::mondrak_glory_dominus());
         }
         assert!(token_blowup(&g, 0, &act), "six Mondraks: 64 Komas, 4,096 Coils");
+    }
+
+    /// CR 701.36 / 614.13 — a cast prices the seat's "whenever you cast"
+    /// populate, and a populate whose every creature token is a runaway copies
+    /// one anyway: Parallel Lives cast under Song of the Worldsoul with only
+    /// Ojer Taq tokens out ran a 6-seat pod to 990 Ojers (`--a dflt` 32062
+    /// game 581). With a Bear token to copy instead, the cast is fine.
+    #[test]
+    fn cr_701_36_a_cast_prices_a_forced_runaway_populate() {
+        let mut g = crate::game::multi_player_game(4);
+        g.add_card_to_battlefield(0, crate::catalog::song_of_the_worldsoul());
+        for _ in 0..2 {
+            let o = g.add_card_to_battlefield(0, crate::catalog::ojer_taq_deepest_foundation());
+            g.battlefield_find_mut(o).unwrap().is_token = true;
+        }
+        let pl = g.add_card_to_hand(0, crate::catalog::parallel_lives());
+        let act = crate::game::GameAction::CastSpell { card_id: pl, target: None, additional_targets: vec![], mode: None, x_value: None };
+        assert!(token_blowup(&g, 0, &act), "only Ojer Taq tokens: the populate is forced");
+        let bear = g.add_card_to_battlefield(0, crate::catalog::grizzly_bears());
+        g.battlefield_find_mut(bear).unwrap().is_token = true;
+        assert!(!token_blowup(&g, 0, &act), "a Bear token to copy: nine Bears");
     }
 
     /// CR 614.13 / 616.1 — a tripler counts too, and a spell is gated like an
