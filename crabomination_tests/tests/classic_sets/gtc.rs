@@ -940,7 +940,8 @@ fn gtc7_crocanura_evolves() {
 }
 
 /// Renegade Krasis: when it evolves, each other counter-bearing creature you
-/// control gets a +1/+1 counter too.
+/// control gets a +1/+1 counter too. CR 702.100b: "whenever it evolves" is its
+/// own trigger, on the stack after the evolve counter lands.
 #[test]
 fn gtc7_renegade_krasis_payoff() {
     let mut g = two_player_game();
@@ -955,8 +956,15 @@ fn gtc7_renegade_krasis_payoff() {
     g.perform_action(GameAction::CastSpell {
         card_id: wurm, target: None, additional_targets: vec![], mode: None, x_value: None,
     }).expect("cast wurm");
-    drain_stack(&mut g);
+    let counters = |g: &GameState, id| g.battlefield_find(id).unwrap().counter_count(CounterType::PlusOnePlusOne);
+    for _ in 0..8 {
+        if counters(&g, renegade) == 1 { break; }
+        g.perform_action(GameAction::PassPriority).unwrap();
+    }
     assert_eq!(g.battlefield_find(renegade).unwrap().counter_count(CounterType::PlusOnePlusOne), 1, "evolved");
+    assert_eq!(g.battlefield_find(other).unwrap().counter_count(CounterType::PlusOnePlusOne), 1, "payoff not yet");
+    assert_eq!(g.stack.len(), 1, "the evolves trigger waits on the stack");
+    drain_stack(&mut g);
     assert_eq!(g.battlefield_find(other).unwrap().counter_count(CounterType::PlusOnePlusOne), 2, "payoff added one");
 }
 

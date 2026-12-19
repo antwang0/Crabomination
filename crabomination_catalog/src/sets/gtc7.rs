@@ -137,8 +137,8 @@ pub fn simic_fluxmage() -> CardDefinition {
 
 /// Renegade Krasis — {1}{G}{G} 3/2 Beast Mutant. Evolve; whenever this evolves,
 /// put a +1/+1 counter on each other creature you control with a +1/+1 counter.
-/// "Evolves" shares evolve's exact trigger condition, so the two abilities are
-/// modeled as a paired trigger off the same greater-P/T ETB filter.
+/// CR 702.100b: it evolves when its evolve ability resolves and the counter
+/// lands, so the payoff is pushed then as its own trigger (a response window).
 pub fn renegade_krasis() -> CardDefinition {
     CardDefinition {
         name: "Renegade Krasis",
@@ -149,15 +149,17 @@ pub fn renegade_krasis() -> CardDefinition {
         toughness: 2,
         // "Whenever Renegade Krasis evolves, put a +1/+1 counter on each
         // other creature you control with a +1/+1 counter on it."
-        triggered_abilities: vec![evolve_then(Effect::AddCounter {
-            what: Selector::EachPermanent(
-                R::Creature
-                    .and(R::ControlledByYou)
-                    .and(R::OtherThanSource)
-                    .and(R::WithCounter(CounterType::PlusOnePlusOne)),
-            ),
-            kind: CounterType::PlusOnePlusOne,
-            amount: Value::ONE,
+        triggered_abilities: vec![evolve_then(Effect::ReflexiveTrigger {
+            body: Box::new(Effect::AddCounter {
+                what: Selector::EachPermanent(
+                    R::Creature
+                        .and(R::ControlledByYou)
+                        .and(R::OtherThanSource)
+                        .and(R::WithCounter(CounterType::PlusOnePlusOne)),
+                ),
+                kind: CounterType::PlusOnePlusOne,
+                amount: Value::ONE,
+            }),
         })],
         ..Default::default()
     }
