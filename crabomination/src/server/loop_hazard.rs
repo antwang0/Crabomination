@@ -385,8 +385,16 @@ pub(super) fn action_starts_loop(
             | GameAction::SubmitDecision(_)
             | GameAction::DeclareAttackers(_)
             | GameAction::DeclareBlockers(_)
-    ) || !watch(state, seat)
-    {
+    ) {
+        return false;
+    }
+    // Past `PROBE_BOARD_MAX` only the resolution probe stands down; the static
+    // self-feeding check is one clone. Archon of Sun's Grace cast under
+    // Enchanted Evening beside a 468-Swarm seat drew an 8-seat pod (each
+    // Pegasus an enchantment; 32101 game 334) — the loop met the CR 104.4b
+    // draw, not the board cap.
+    let probe = watch(state, seat);
+    if !probe && !static_watch(state, seat, &step.action) {
         return false;
     }
     let owned;
@@ -400,7 +408,18 @@ pub(super) fn action_starts_loop(
             None => return false,
         },
     };
-    starts_loop(state, post, seat) || sets_up_loop(state, post, seat, w)
+    starts_loop(state, post, seat) || probe && sets_up_loop(state, post, seat, w)
+}
+
+/// [`action_starts_loop`]'s gate past [`PROBE_BOARD_MAX`]: a Commander seat
+/// with a mandatory token trigger in play, or casting one.
+fn static_watch(state: &GameState, seat: usize, action: &GameAction) -> bool {
+    !state.players[seat].commanders.is_empty()
+        && (has_token_trigger(state, seat)
+            || action
+                .cast_card_id()
+                .and_then(|id| state.find_card_anywhere(id))
+                .is_some_and(|c| !token_triggers(&c.definition).is_empty()))
 }
 
 /// Whether answering an optional target ask with `answer` starts a mandatory
@@ -469,6 +488,31 @@ mod tests {
         g.set_room_door_unlocked(room, false, &mut Vec::new());
         let post = GameState::accept_on(&g, cast).expect("castable");
         assert!(starts_loop(&g, &post, 0));
+    }
+
+    /// CR 104.4b — Archon of Sun's Grace cast under Enchanted Evening (each
+    /// Pegasus an enchantment) is declined past `PROBE_BOARD_MAX` too: beside
+    /// a 468-Swarm seat the static check was off and the loop drew an 8-seat
+    /// pod (32101 game 334).
+    #[test]
+    fn archon_under_enchanted_evening_is_a_loop_on_a_big_board() {
+        let mut g = crate::game::multi_player_game(3);
+        g.seat_commanders(0, vec![crate::catalog::grizzly_bears()]);
+        g.active_player_idx = 0;
+        g.step = TurnStep::PreCombatMain;
+        g.priority.player_with_priority = 0;
+        g.add_card_to_battlefield(0, crate::catalog::enchanted_evening());
+        for _ in 0..PROBE_BOARD_MAX {
+            g.add_card_to_battlefield(1, crate::catalog::forest());
+        }
+        let archon = g.add_card_to_hand(0, crate::catalog::archon_of_suns_grace());
+        g.players[0].mana_pool.add(Color::White, 4);
+        let step = crate::server::bot::BotStep {
+            action: GameAction::CastSpell { card_id: archon, target: None, additional_targets: Vec::new(), mode: None, x_value: None },
+            settled: None,
+        };
+        assert!(!watch(&g, 0), "past the probe bound");
+        assert!(action_starts_loop(&g, 0, &step, &crate::server::bot::EvalWeights::default()));
     }
 
     /// CR 709.5d / 104.4b — casting Secret Arcade (it enters with that door
