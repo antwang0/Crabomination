@@ -17403,7 +17403,6 @@ fn board_bound_attacks(state: &GameState, attacks: Vec<Attack>) -> Vec<Attack> {
     };
     let start = state.battlefield.len() as i64;
     let mut board = start;
-    let mut kept = Vec::with_capacity(attacks.len());
     let crowded = state.battlefield.len() >= BOARD_GATE / 16;
     // CR 614.13 — a token doubler copied by its own attack or hit compounds
     // the next one: two stolen Exalted Sunborns under Impostor Syndrome went
@@ -17417,7 +17416,17 @@ fn board_bound_attacks(state: &GameState, attacks: Vec<Attack>) -> Vec<Attack> {
     let (e1, e2) = seat.map_or((0, 0), |p| (state.you_attack_token_estimate(p, 1), state.you_attack_token_estimate(p, 2)));
     let per = (e2 - e1).max(0);
     let mut flat = (e1 - per).max(0);
-    for a in &attacks {
+    // An attacker's own mint resolves after every "whenever you attack" one,
+    // so it is priced last and reads their tokens (Cadira's Rabbit per token
+    // after Rabble Rousing's Citizens: 6 seats 32140 game 625).
+    let est: Vec<(i64, i64, usize)> = attacks.iter().map(|a| view.attack_token_estimate(a.attacker)).collect();
+    let mut order: Vec<usize> = (0..attacks.len()).collect();
+    if per > 0 {
+        order.sort_by_key(|&i| est[i].0 > 0 || est[i].1 > 0);
+    }
+    let mut kept_at = Vec::with_capacity(attacks.len());
+    for i in order {
+        let a = &attacks[i];
         if let Some(c) = state.battlefield_find(a.attacker)
             && let w = GameState::token_multiplier_weight(c)
             && w > 0
@@ -17440,15 +17449,15 @@ fn board_bound_attacks(state: &GameState, attacks: Vec<Attack>) -> Vec<Attack> {
         {
             continue;
         }
-        let (n, growth, fires) = view.attack_token_estimate(a.attacker);
+        let (n, growth, fires) = est[i];
         if n == 0 && per + flat == 0 {
-            kept.push(*a);
+            kept_at.push(i);
             continue;
         }
         // Each fire resolves on its own; a board-scaling one also reads
         // what the fires before it made (they entered this turn too).
         let mut after = board.saturating_add(per).saturating_add(flat);
-        for _ in 0..if n == 0 { 0 } else { fires } {
+        for _ in 0..if n == 0 && growth == 0 { 0 } else { fires } {
             after = after.saturating_add(n.saturating_add(growth.saturating_mul(after - start)));
         }
         if after > BOARD_GATE as i64 {
@@ -17456,8 +17465,10 @@ fn board_bound_attacks(state: &GameState, attacks: Vec<Attack>) -> Vec<Attack> {
         }
         board = after;
         flat = 0;
-        kept.push(*a);
+        kept_at.push(i);
     }
+    kept_at.sort_unstable();
+    let kept: Vec<Attack> = kept_at.iter().map(|&i| attacks[i]).collect();
     if kept.len() == attacks.len() || state.would_accept(GameAction::DeclareAttackers(kept.clone())) {
         return kept;
     }
@@ -40678,6 +40689,29 @@ mod stack_response_tests {
         assert!(kept.len() < 41, "41 fires of X >= 41 Allies is past the bound");
         assert!(start + 41 * kept.len() <= crate::recommend::BOARD_GATE, "{} kept", kept.len());
         assert!(!kept.is_empty(), "the trim keeps what fits");
+    }
+
+    /// An attacker's own mint resolves after the "whenever you attack" ones and
+    /// reads their tokens: Cadira's Rabbit per token after 150 attackers'
+    /// Rabble Rousing Citizens, doubled, made 900+ (6 seats 32140 game 625).
+    #[test]
+    fn board_bound_attacks_prices_a_per_token_hit_after_the_attack_mints() {
+        let mut g = crate::game::multi_player_game(2);
+        g.active_player_idx = 0;
+        g.step = TurnStep::DeclareAttackers;
+        let cadira = g.add_card_to_battlefield(0, catalog::cadira_caller_of_the_small());
+        g.clear_sickness(cadira);
+        g.add_card_to_battlefield(0, catalog::rabble_rousing());
+        g.add_card_to_battlefield(0, catalog::doubling_season());
+        let mut attacks = vec![Attack { attacker: cadira, target: AttackTarget::Player(1) }];
+        for _ in 0..150 {
+            let id = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+            g.clear_sickness(id);
+            attacks.push(Attack { attacker: id, target: AttackTarget::Player(1) });
+        }
+        let kept = board_bound_attacks(&g, attacks);
+        assert_eq!(kept.len(), 150, "the bears' 300 Citizens fit");
+        assert!(kept.iter().all(|a| a.attacker != cadira), "Cadira's 600 Rabbits on top do not");
     }
 
     /// CR 614.13 — Rabble Rousing's "that many" Citizens under two doublers

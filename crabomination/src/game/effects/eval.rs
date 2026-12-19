@@ -1048,11 +1048,9 @@ impl GameState {
             if matches!(t.event.kind, crate::card::EventKind::Attacks | crate::card::EventKind::DealsCombatDamageToPlayer)
                 && t.event.scope == crate::card::EventScope::SelfSource
             {
-                let e = self.effect_token_estimate(&t.effect, &ctx);
-                n += e;
-                if e > 0 {
-                    growth = growth.max(self.attack_mint_growth(&t.effect, &ctx));
-                }
+                n += self.effect_token_estimate(&t.effect, &ctx);
+                // Read with no tokens yet too: Cadira's count starts at 0.
+                growth = growth.max(self.attack_mint_growth(&t.effect, &ctx));
             }
         }
         // Isshin doubles every attack-caused trigger (CR 603.2d) besides the
@@ -1128,6 +1126,19 @@ impl GameState {
                 let creature = definition.card_types.contains(&CardType::Creature);
                 self.token_replacement_estimate(ctx.controller, self.scaled_token_count(ctx.controller, 1, creature), &definition.name)
             }
+            // "A Rabbit for each token you control" reads the attack's own
+            // Citizens too (Cadira beside Rabble Rousing, 6 seats 32140 game 625).
+            Effect::CreateToken { count: Value::CountOf(sel), definition, .. } => match &**sel {
+                crate::effect::Selector::EachPermanent(filter) => self.attack_mint_growth(
+                    &Effect::CreateToken {
+                        who: PlayerRef::You,
+                        count: Value::PermanentCountControlledByMatching(PlayerRef::You, filter.clone()),
+                        definition: definition.clone(),
+                    },
+                    ctx,
+                ),
+                _ => 0,
+            },
             _ => 0,
         }
     }
