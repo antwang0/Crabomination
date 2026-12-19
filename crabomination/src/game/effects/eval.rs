@@ -775,7 +775,18 @@ impl GameState {
             })
             .map(|t| self.effect_token_estimate(&t.effect, &ctx))
             .sum();
-        if each == 0 { 0 } else { each.saturating_mul(self.entering_etb_fires(caster, card)) }
+        // Its own "at the beginning of the end step" mint fires this turn:
+        // Thalisse cast after a Rabble Rousing swing echoed ~400 tokens made
+        // that turn, doubled (7 seats 32111 game 1061).
+        let end_step: i64 = card
+            .definition
+            .triggered_abilities
+            .iter()
+            .filter(|t| t.event.kind == crate::card::EventKind::StepBegins(crate::game::types::TurnStep::End))
+            .map(|t| self.effect_token_estimate(&t.effect, &ctx))
+            .fold(0i64, i64::saturating_add);
+        let etb = if each == 0 { 0 } else { each.saturating_mul(self.entering_etb_fires(caster, card)) };
+        etb.saturating_add(end_step)
     }
 
     /// Tokens the spell `id` would mint if `caster` cast it now: its own
@@ -9675,6 +9686,17 @@ mod tests {
         }
         let raise = g.add_card_to_hand(0, crate::catalog::raise_the_past());
         assert_eq!(g.spell_token_estimate(raise, 0), 20);
+    }
+
+    /// A permanent's own end-step mint is priced at the cast: Thalisse cast
+    /// after a Rabble Rousing swing echoed that turn's tokens (7 seats 32111
+    /// game 1061).
+    #[test]
+    fn a_permanents_end_step_mint_is_priced_at_the_cast() {
+        let mut g = crate::game::multi_player_game(4);
+        g.players[0].tokens_created_this_turn = 300;
+        let thalisse = g.add_card_to_hand(0, crate::catalog::thalisse_reverent_medium());
+        assert_eq!(g.spell_token_estimate(thalisse, 0), 300);
     }
 
     /// A free "sacrifice any number" run stops where the sacrifices' own
