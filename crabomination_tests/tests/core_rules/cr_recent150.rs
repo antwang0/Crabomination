@@ -1102,3 +1102,47 @@ fn cr_734_1_a_failed_payment_keeps_a_mana_ability_that_did_more_than_add_mana() 
     assert!(g.battlefield_find(frag).unwrap().tapped, "the kept activation leaves it tapped");
     assert!(g.players[0].graveyard.iter().any(|c| c.id == rollick), "the recast was never affordable");
 }
+
+/// CR 603.3 / 701.28 — a "when this transforms" trigger fires on its event
+/// even when the transformed permanent dies to the state-based check before
+/// the trigger is put on the stack: a damaged 3/3 that transforms into a 1/1
+/// dies at once, and its transform trigger still gains the life.
+#[test]
+fn cr_603_3_a_transform_trigger_survives_its_sources_sba_death() {
+    use crabomination::card::{CardDefinition, CardType};
+    use crabomination::effect::{ActivatedAbility, Effect, EventKind, EventScope, EventSpec, Selector, TriggeredAbility, Value};
+    let back = CardDefinition {
+        name: "Frail Back",
+        card_types: vec![CardType::Creature],
+        power: 1,
+        toughness: 1,
+        triggered_abilities: vec![TriggeredAbility {
+            event: EventSpec::new(EventKind::Transformed, EventScope::SelfSource),
+            effect: Effect::GainLife { who: Selector::You, amount: Value::Const(3) },
+        }],
+        ..Default::default()
+    };
+    let front = CardDefinition {
+        name: "Sturdy Front",
+        card_types: vec![CardType::Creature],
+        power: 3,
+        toughness: 3,
+        activated_abilities: vec![ActivatedAbility {
+            effect: Effect::Transform { what: Selector::This },
+            ..Default::default()
+        }],
+        back_face: Some(Box::new(back)),
+        ..Default::default()
+    };
+    let mut g = two_player_game();
+    main_phase(&mut g, 0);
+    let id = g.add_card_to_battlefield(0, front);
+    g.battlefield_find_mut(id).unwrap().damage = 2;
+    g.perform_action(GameAction::ActivateAbility {
+        card_id: id, ability_index: 0, target: None, additional_targets: vec![], x_value: None, mode: None,
+    })
+    .expect("transform");
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(id).is_none(), "the 1/1 with 2 damage died");
+    assert_eq!(g.players[0].life, 23, "its transform trigger still fired");
+}

@@ -858,6 +858,9 @@ impl GameState {
         };
         let own = own.saturating_add(self.find_card_anywhere(id).map_or(0, |c| self.entering_mint_estimate(c, caster, x)));
         let own = own.saturating_add(self.cast_counter_mint_estimate(caster));
+        if self.find_card_anywhere(id).is_some_and(|c| self.cast_copies_compound(caster, c)) {
+            return crate::recommend::MAX_BATTLEFIELD as i64 + 1;
+        }
         // A deep stack lands first even over a small board: ten Thousand-Year
         // Storm copies of Rise from the Tides waited over 30 permanents while
         // the next free cast was priced alone (7 seats 32064 game 1977).
@@ -1048,11 +1051,9 @@ impl GameState {
             if matches!(t.event.kind, crate::card::EventKind::Attacks | crate::card::EventKind::DealsCombatDamageToPlayer)
                 && t.event.scope == crate::card::EventScope::SelfSource
             {
-                let e = self.effect_token_estimate(&t.effect, &ctx);
-                n += e;
-                if e > 0 {
-                    growth = growth.max(self.attack_mint_growth(&t.effect, &ctx));
-                }
+                n += self.effect_token_estimate(&t.effect, &ctx);
+                // Read with no tokens yet too: Cadira's count starts at 0.
+                growth = growth.max(self.attack_mint_growth(&t.effect, &ctx));
             }
         }
         // Isshin doubles every attack-caused trigger (CR 603.2d) besides the
@@ -1128,6 +1129,19 @@ impl GameState {
                 let creature = definition.card_types.contains(&CardType::Creature);
                 self.token_replacement_estimate(ctx.controller, self.scaled_token_count(ctx.controller, 1, creature), &definition.name)
             }
+            // "A Rabbit for each token you control" reads the attack's own
+            // Citizens too (Cadira beside Rabble Rousing, 6 seats 32140 game 625).
+            Effect::CreateToken { count: Value::CountOf(sel), definition, .. } => match &**sel {
+                crate::effect::Selector::EachPermanent(filter) => self.attack_mint_growth(
+                    &Effect::CreateToken {
+                        who: PlayerRef::You,
+                        count: Value::PermanentCountControlledByMatching(PlayerRef::You, filter.clone()),
+                        definition: definition.clone(),
+                    },
+                    ctx,
+                ),
+                _ => 0,
+            },
             _ => 0,
         }
     }
@@ -9811,6 +9825,23 @@ mod tests {
         }
         let raise = g.add_card_to_hand(0, crate::catalog::raise_the_past());
         assert_eq!(g.spell_token_estimate(raise, 0), 20);
+    }
+
+    /// CR 707.10 — two Sixth Doctors copy a cast Adrix and Nev, three more
+    /// doublings: past the ceiling the cast is held (7 seats 32120 game 632).
+    #[test]
+    fn a_doubler_cast_under_spell_copiers_is_priced_as_a_runaway() {
+        let mut g = crate::game::multi_player_game(4);
+        for _ in 0..7 {
+            g.add_card_to_battlefield(0, crate::catalog::parallel_lives());
+        }
+        let adrix = g.add_card_to_hand(0, crate::catalog::adrix_and_nev_twincasters());
+        assert!(g.spell_token_estimate(adrix, 0) <= crate::recommend::MAX_BATTLEFIELD as i64, "no copier");
+        for _ in 0..2 {
+            g.add_card_to_battlefield(0, crate::catalog::the_sixth_doctor());
+        }
+        assert_eq!(g.cast_copy_estimate(0, g.find_card_anywhere(adrix).unwrap()), 2);
+        assert!(g.spell_token_estimate(adrix, 0) > crate::recommend::MAX_BATTLEFIELD as i64);
     }
 
     /// CR 603.10a — a dying creature leaves the battlefield, so The Ooze's

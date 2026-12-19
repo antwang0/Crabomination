@@ -29,6 +29,11 @@ pub(super) fn may_body_passes_board_gate(state: &GameState) -> bool {
     // the original below it reads the copy's tokens when its count scales
     // with the board (Myrel's X), so a copy counts twice.
     let made = state.effect_token_estimate(body, &ctx);
+    // A mintless body never holds: past the gate the bare sum declined every
+    // "you may" (a draw, a scry) along with the mints.
+    if made == 0 {
+        return false;
+    }
     let copies = body.any_nested(&|e| matches!(e, crate::effect::Effect::CopyAbility { .. }));
     state.battlefield.len() as i64 + state.pending_stack_tokens() + made * (1 + i64::from(copies))
         > crate::recommend::BOARD_GATE as i64
