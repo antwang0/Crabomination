@@ -105,12 +105,17 @@ fn copied_object(state: &GameState, body: &Effect) -> Option<(usize, CardId)> {
     enum Copies {
         SlotZero,
         TriggerSubject,
+        // The permanent the source is attached to: Springheart Nantuko
+        // bestowed on Bard, King of Dale copied it to eighteen doublers
+        // (5 seats 32191 game 635).
+        Host,
     }
     fn copied(e: &Effect) -> Option<Copies> {
         match e {
             Effect::CreateTokenCopyOf { source, .. } | Effect::CreateTokenCopiesHasteSac { source, .. } => match source {
                 Selector::Target(0) | Selector::TargetFiltered { slot: 0, .. } => Some(Copies::SlotZero),
                 Selector::TriggerSource => Some(Copies::TriggerSubject),
+                Selector::AttachedTo(s) if matches!(**s, Selector::This) => Some(Copies::Host),
                 _ => None,
             },
             Effect::Seq(steps) => steps.iter().find_map(copied),
@@ -118,13 +123,15 @@ fn copied_object(state: &GameState, body: &Effect) -> Option<(usize, CardId)> {
         }
     }
     let kind = copied(body)?;
-    let ResumeContext::Trigger { controller, target, trigger_source_ent, .. } = &state.pending_decision.as_ref()?.resume
+    let ResumeContext::Trigger { source, controller, target, trigger_source_ent, .. } =
+        &state.pending_decision.as_ref()?.resume
     else {
         return None;
     };
     let id = match (kind, target, trigger_source_ent) {
         (Copies::SlotZero, Some(Target::Permanent(id)), _) => *id,
         (Copies::TriggerSubject, _, Some(EntityRef::Permanent(id))) => *id,
+        (Copies::Host, _, _) => state.battlefield.find_by_id(*source)?.attached_to?,
         _ => return None,
     };
     Some((*controller, id))
@@ -460,6 +467,52 @@ mod tests {
             g.add_card_to_battlefield(me, catalog::forest());
         }
         assert!(!optional_trigger_beneficial(&g, ondu, ask), "150 permanents: no more copies");
+    }
+
+    /// CR 614.13 — Springheart Nantuko's paid copy of its host is a copy of a
+    /// doubler: bestowed on Bard, King of Dale it made eighteen Bards, then
+    /// 957 Trostanis (5 seats 32191 game 635). Declined under three doublers
+    /// (3 + 8 doublings), taken under one.
+    #[test]
+    fn a_paid_copy_of_a_doubler_host_stops_at_the_ceiling() {
+        use crate::decision::Decision;
+        use crate::server::bot::{Bot, HeuristicBot, decide_optional_trigger};
+        let ask = |bards: usize| {
+            let mut g = multi_player_game(3);
+            let me = 0;
+            g.players[me].wants_ui = true;
+            let bard = g.add_card_to_battlefield(me, catalog::bard_king_of_dale());
+            // Bard is legendary: the other doublers are Doubling Seasons.
+            for _ in 1..bards {
+                g.add_card_to_battlefield(me, catalog::doubling_season());
+            }
+            let nantuko = g.add_card_to_battlefield(me, catalog::springheart_nantuko());
+            g.battlefield_find_mut(nantuko).unwrap().attached_to = Some(bard);
+            for _ in 0..4 {
+                g.add_card_to_battlefield(me, catalog::forest());
+            }
+            let land = g.add_card_to_hand(me, catalog::forest());
+            g.active_player_idx = me;
+            g.step = TurnStep::PreCombatMain;
+            g.priority.player_with_priority = me;
+            g.perform_action(GameAction::PlayLand(land)).expect("land");
+            for _ in 0..12 {
+                if let Some(pd) = g.pending_decision.as_ref()
+                    && let Decision::OptionalTrigger { description, kind, .. } = &pd.decision
+                    && description == "Pay {1}{G}: copy the host?"
+                {
+                    return decide_optional_trigger(&g, me, nantuko, kind, description, &EvalWeights::default(), true);
+                }
+                let a = match g.pending_decision.as_ref() {
+                    Some(pd) => HeuristicBot::new().next_action(&g, pd.acting_player()).expect("an answer"),
+                    None => GameAction::PassPriority,
+                };
+                g.perform_action(a).expect("legal");
+            }
+            panic!("never asked to copy the host");
+        };
+        assert!(ask(1), "Bard alone: two more doublers");
+        assert!(!ask(3), "Bard and two Doubling Seasons: eight more");
     }
 
     /// Lucy MacLean hands each copy to another player, whose Lucy copies back:
