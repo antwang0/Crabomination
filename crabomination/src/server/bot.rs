@@ -11930,7 +11930,7 @@ fn cast_candidates_all<'a>(
             let (target, additional_targets) = if GameState::copies_its_host(&c.definition)
                 && c.definition.subtypes.enchantment_subtypes.contains(&crate::card::EnchantmentSubtype::Aura)
             {
-                match super::aura_host::copying_aura_host(state, seat, c, w) {
+                match super::aura_host::copying_aura_host(state, seat, c.id, &c.definition, w) {
                     Some(t) => (Some(t), Vec::new()),
                     None => continue,
                 }
@@ -13433,6 +13433,18 @@ fn cast_candidates_all<'a>(
             // target (creature backs need none).
             let back = c.definition.back_face.as_deref();
             let (target, additional_targets) = match back {
+                // CR 614.13 — a copying Aura back (Ghastly Mimicry) skips a
+                // token doubler as the front-face cast does: disturbed on an
+                // opponent's Mondrak it made 932 (7 seats 32191 game 2211).
+                Some(b)
+                    if GameState::copies_its_host(b)
+                        && b.subtypes.enchantment_subtypes.contains(&crate::card::EnchantmentSubtype::Aura) =>
+                {
+                    match super::aura_host::copying_aura_host(state, seat, c.id, b, w) {
+                        Some(t) => (Some(t), vec![]),
+                        None => continue,
+                    }
+                }
                 Some(b) if b.effect.requires_target() => {
                     let (t, extras) =
                         state.auto_targets_for_effect_all_slots(&b.effect, seat, None);

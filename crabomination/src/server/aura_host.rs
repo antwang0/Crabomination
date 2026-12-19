@@ -59,9 +59,16 @@ pub(super) fn redirect_aura_host(state: &GameState, seat: usize, aura: &CardInst
 /// The host for an Aura that copies its host: a legal creature with no token
 /// multiplier, ours first, most valuable; `None` skips the cast. Endless Evil
 /// on Adrix and Nev, Twincasters made 920 Adrixes, a board cap (4-seat pod
-/// 31983 game 613).
-pub(super) fn copying_aura_host(state: &GameState, seat: usize, aura: &CardInstance, w: &super::bot::EvalWeights) -> Option<Target> {
-    let filter = aura.definition.effect.primary_target_filter();
+/// 31983 game 613). `def` is the face being cast (a disturbed Mirrorhall
+/// Mimic's Ghastly Mimicry).
+pub(super) fn copying_aura_host(
+    state: &GameState,
+    seat: usize,
+    aura: crate::card::CardId,
+    def: &CardDefinition,
+    w: &super::bot::EvalWeights,
+) -> Option<Target> {
+    let filter = def.effect.primary_target_filter();
     state
         .battlefield
         .iter()
@@ -70,7 +77,7 @@ pub(super) fn copying_aura_host(state: &GameState, seat: usize, aura: &CardInsta
                 && !GameState::multiplies_tokens(c)
                 && filter
                     .as_ref()
-                    .is_none_or(|f| state.evaluate_requirement_static(f, &Target::Permanent(c.id), seat, Some(aura.id)))
+                    .is_none_or(|f| state.evaluate_requirement_static(f, &Target::Permanent(c.id), seat, Some(aura)))
         })
         .max_by_key(|c| (c.controller == seat, super::bot::permanent_value(state, c.id, w), std::cmp::Reverse(c.id)))
         .map(|c| Target::Permanent(c.id))
@@ -119,6 +126,28 @@ mod tests {
             .into_iter()
             .filter_map(|(a, _)| match a {
                 GameAction::CastSpell { card_id, target, .. } if card_id == evil => Some(target),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(aimed, vec![Some(Target::Permanent(bears))]);
+    }
+
+    /// CR 614.13 — the disturb cast of Mirrorhall Mimic's Ghastly Mimicry
+    /// skips a token doubler too: put on an opponent's Mondrak, Glory Dominus
+    /// it made 932 Mondraks (7 seats 32191 game 2211). Bug fix.
+    #[test]
+    fn a_disturbed_ghastly_mimicry_skips_a_token_doubler_host() {
+        let mut g = crate::game::multi_player_game(2);
+        g.step = TurnStep::PreCombatMain;
+        g.add_card_to_battlefield(1, crate::catalog::mondrak_glory_dominus());
+        let bears = g.add_card_to_battlefield(0, crate::catalog::grizzly_bears());
+        let mimic = g.add_card_to_graveyard(0, crate::catalog::mirrorhall_mimic());
+        g.players[0].mana_pool.add(crate::mana::Color::Blue, 4);
+        let w = crate::server::bot::EvalWeights::default();
+        let aimed: Vec<Option<Target>> = crate::server::bot::cast_candidates(&g, 0, &w, None)
+            .into_iter()
+            .filter_map(|(a, _)| match a {
+                GameAction::CastDisturb { card_id, target, .. } if card_id == mimic => Some(target),
                 _ => None,
             })
             .collect();
