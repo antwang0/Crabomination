@@ -17443,9 +17443,14 @@ fn board_bound_attacks(state: &GameState, attacks: Vec<Attack>) -> Vec<Attack> {
         // Its death in combat mints too, read on a crowded board or for a
         // token multiplier (whose death-copy compounds from any board): Ojer
         // Taq swung into deathtouch under Ratadrabik and three Drivnods.
+        // A mintless death never trims: on a board already past the gate the
+        // bare sum dropped every attacker, and 845 Scute Swarms never swung
+        // again (6 seats 32141 game 1363, 130 turns).
         if let Some(c) = state.battlefield_find(a.attacker)
             && (crowded || GameState::token_multiplier_weight(c) > 0)
-            && board.saturating_add(state.sacrifice_token_estimate(c.controller, a.attacker)) > BOARD_GATE as i64
+            && let d = state.sacrifice_token_estimate(c.controller, a.attacker)
+            && d > 0
+            && board.saturating_add(d) > BOARD_GATE as i64
         {
             continue;
         }
@@ -40689,6 +40694,24 @@ mod stack_response_tests {
         assert!(kept.len() < 41, "41 fires of X >= 41 Allies is past the bound");
         assert!(start + 41 * kept.len() <= crate::recommend::BOARD_GATE, "{} kept", kept.len());
         assert!(!kept.is_empty(), "the trim keeps what fits");
+    }
+
+    /// A board already past the gate still attacks with creatures that mint
+    /// nothing: 845 Scute Swarms never swung for 130 turns (6 seats 32141
+    /// game 1363).
+    #[test]
+    fn board_bound_attacks_keeps_mintless_attackers_on_a_full_board() {
+        let mut g = crate::game::multi_player_game(2);
+        g.active_player_idx = 0;
+        g.step = TurnStep::DeclareAttackers;
+        let attacks: Vec<Attack> = (0..crate::recommend::BOARD_GATE + 10)
+            .map(|_| {
+                let id = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+                g.clear_sickness(id);
+                Attack { attacker: id, target: AttackTarget::Player(1) }
+            })
+            .collect();
+        assert_eq!(board_bound_attacks(&g, attacks.clone()).len(), attacks.len());
     }
 
     /// An attacker's own mint resolves after the "whenever you attack" ones and
