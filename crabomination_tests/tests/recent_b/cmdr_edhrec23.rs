@@ -315,6 +315,15 @@ fn desert_were_worm_extra_combat_at_twelve_power() {
     drain_stack(&mut g);
     assert!(!g.battlefield_find(worm).unwrap().tapped, "untapped");
     assert_eq!(g.additional_combat_phases, 1);
+    // CR 603.3d — "for the first time each turn": the extra combat's attack
+    // doesn't fire it again (it looped every combat: 5 seats 32191 game 2937).
+    g.attacking.clear();
+    g.step = TurnStep::DeclareAttackers;
+    g.perform_action(GameAction::DeclareAttackers(vec![Attack { attacker: worm, target: AttackTarget::Player(1) }]))
+        .expect("second attack");
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(worm).unwrap().tapped, "no second untap");
+    assert_eq!(g.additional_combat_phases, 1, "no second extra combat");
 }
 
 /// Thorn Mammoth fights when another creature of yours enters.

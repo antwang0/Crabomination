@@ -2807,7 +2807,9 @@ impl GameState {
             #[allow(clippy::type_complexity)]
             // Plain loops, same reason as `groups` and `listeners` above, and
             // over the trigger member list for the same reason as `listeners`.
-            let mut you_attack: Vec<(CardId, usize, Effect, Option<crate::effect::Predicate>)> =
+            // The last field is a printed "for the first time each turn"
+            // trigger's index, the CR 603.3d key (Desert Were-Worm).
+            let mut you_attack: Vec<(CardId, usize, Effect, Option<crate::effect::Predicate>, Option<usize>)> =
                 Vec::new();
             // A graveyard-scoped "whenever you attack" (Persistent
             // Marshstalker) functions only from the graveyard (CR 603.3d);
@@ -2826,9 +2828,10 @@ impl GameState {
                     return;
                 }
                 let ctrl = c.controller;
-                for t in &c.definition.triggered_abilities {
+                for (i, t) in c.definition.triggered_abilities.iter().enumerate() {
                     if listens(t, ctrl) {
-                        you_attack.push((c.id, ctrl, t.effect.clone(), t.event.filter.clone()));
+                        let once = t.event.once_per_turn.then_some(i);
+                        you_attack.push((c.id, ctrl, t.effect.clone(), t.event.filter.clone(), once));
                     }
                 }
                 // CR 722.2a — a station card's `{N+}` band triggers, live at
@@ -2837,13 +2840,13 @@ impl GameState {
                     let charges = c.counter_count(crate::card::CounterType::Charge);
                     for band in c.definition.station.iter().filter(|b| charges >= b.min) {
                         for t in band.triggers.iter().filter(|t| listens(t, ctrl)) {
-                            you_attack.push((c.id, ctrl, t.effect.clone(), t.event.filter.clone()));
+                            you_attack.push((c.id, ctrl, t.effect.clone(), t.event.filter.clone(), None));
                         }
                     }
                 }
                 if own_you_attack_grant {
                     self.for_each_granted_trigger_matching(c.id, |t| listens(t, ctrl), |t| {
-                        you_attack.push((c.id, ctrl, t.effect.clone(), t.event.filter.clone()))
+                        you_attack.push((c.id, ctrl, t.effect.clone(), t.event.filter.clone(), None))
                     });
                 }
             };
@@ -2855,7 +2858,7 @@ impl GameState {
                 for c in &self.players[ap].graveyard {
                     for t in &c.definition.triggered_abilities {
                         if t.event.kind == EventKind::YouAttack && t.event.scope.from_graveyard() {
-                            you_attack.push((c.id, c.owner, t.effect.clone(), t.event.filter.clone()));
+                            you_attack.push((c.id, c.owner, t.effect.clone(), t.event.filter.clone(), None));
                         }
                     }
                 }
@@ -2867,12 +2870,12 @@ impl GameState {
                     let all = c.command_zone_abilities_active();
                     for t in &c.definition.triggered_abilities {
                         if (all || t.event.zone.in_command_zone()) && listens(t, ap) {
-                            you_attack.push((c.id, ap, t.effect.clone(), t.event.filter.clone()));
+                            you_attack.push((c.id, ap, t.effect.clone(), t.event.filter.clone(), None));
                         }
                     }
                 }
             }
-            for (src, ctrl, effect, filter) in you_attack {
+            for (src, ctrl, effect, filter, once) in you_attack {
                 // CR 603.2c — "each of those creatures": the batch is the
                 // declaration's attackers, fixed now (Lightmine Field's ruling).
                 let effect = match effect {
@@ -2896,6 +2899,14 @@ impl GameState {
                     } else if !self.evaluate_predicate(&predicate, &ctx) {
                         continue;
                     }
+                }
+                // CR 603.3d — after the filter: a declaration it rejects does
+                // not spend the turn's one fire (Desert Were-Worm's untap and
+                // extra combat looped every combat: 5 seats 32191 game 2937).
+                if let Some(i) = once
+                    && !self.triggered_once_per_turn_used.insert((src, i))
+                {
+                    continue;
                 }
                 // Isshin / Fractured Realm: an attack-caused trigger of a
                 // permanent you control fires an additional time per doubler.
