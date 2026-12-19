@@ -768,7 +768,8 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 ## CLAIMED 2026-12-19 (Commander run, `modern_decks` hundred-sixty-first, `01WRuXc2Li` routine) — stacked permanent spells, pod sweeps
 
 Claimed: pod seeds 32190-32199 and their findings; the hundred-fifty-eighth's open "stacked same-name permanent spells
-under-price each other" (Thrumming Stone's Hare Apparent ripple, 32161 3 seats 1550).
+under-price each other" (Thrumming Stone's Hare Apparent ripple, 32161 3 seats 1550); the 157th's open 32155 6 seats
+2521 (Emeria under Preston); the 160th's open Abyssal Persecutor ×3 action cap (32183 4 seats 301).
 
 ## LANDED 2026-12-19 (Commander run, `modern_decks` hundred-sixtieth, `01WRuXc2zr` routine) — seated residuals, two pod gates
 
