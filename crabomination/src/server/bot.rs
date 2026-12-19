@@ -41969,6 +41969,20 @@ mod target_eval_tests {
         assert!(!g.token_copy_is_runaway_doubler(0, bear));
     }
 
+    /// CR 614.13 class — "a Wolf for each Wolf you control" doubles its own
+    /// count each upkeep: Extravagant Replication on Hollowhenge Overlord made
+    /// five of them, Wolves x32 an upkeep (8 seats 32101 game 722).
+    #[test]
+    fn a_copy_of_a_third_hollowhenge_overlord_is_a_runaway() {
+        let mut g = two_player_game();
+        let o = g.add_card_to_battlefield(0, catalog::hollowhenge_overlord());
+        assert!(GameState::multiplies_tokens(g.battlefield_find(o).unwrap()));
+        g.add_card_to_battlefield(0, catalog::hollowhenge_overlord());
+        assert!(!g.token_copy_is_runaway_doubler(0, o), "two: 2 + 4");
+        g.add_card_to_battlefield(0, catalog::hollowhenge_overlord());
+        assert!(g.token_copy_is_runaway_doubler(0, o), "three: 3 + 8");
+    }
+
     fn answer(g: &GameState, w: &EvalWeights) -> crate::decision::DecisionAnswer {
         let pending = g.pending_decision.as_ref().unwrap();
         decide_pending_policy(g, pending.acting_player(), w, &pending.decision, true)

@@ -9,7 +9,8 @@ use crate::effect::{Effect, Selector};
 impl GameState {
     /// A trigger that copies each token its controller controls — Ocelot
     /// Pride's "that entered this turn", Chief Magistrate of Mercadia's every
-    /// creature token: a doubler in trigger form, one doubling a copy.
+    /// creature token, Hollowhenge Overlord's Wolf per Wolf: a doubler in
+    /// trigger form, one doubling a copy.
     pub fn copies_own_tokens(c: &CardInstance) -> bool {
         use crate::card::SelectionRequirement as R;
         fn tokens(r: &R) -> bool {
@@ -23,8 +24,33 @@ impl GameState {
             t.effect.any_nested(&|e| {
                 matches!(e, Effect::ForEach { selector: Selector::EachPermanent(r), body }
                     if tokens(r) && matches!(**body, Effect::CreateTokenCopyOf { source: Selector::TriggerSource, .. }))
+                    || Self::mints_one_per_own_kind(e)
             })
         })
+    }
+
+    /// "Create a [T] for each [T] you control" — the count reads a creature
+    /// type the token has, so each fire doubles it: five Hollowhenge Overlords
+    /// under Extravagant Replication made Wolves x32 an upkeep (8 seats 32101 game 722).
+    fn mints_one_per_own_kind(e: &Effect) -> bool {
+        use crate::card::SelectionRequirement as R;
+        use crate::effect::Value;
+        fn types_read(r: &R, out: &mut Vec<crate::card::CreatureType>, yours: &mut bool) {
+            match r {
+                R::HasCreatureType(t) => out.push(*t),
+                R::ControlledByYou => *yours = true,
+                R::And(a, b) | R::Or(a, b) => {
+                    types_read(a, out, yours);
+                    types_read(b, out, yours);
+                }
+                _ => {}
+            }
+        }
+        let Effect::CreateToken { count: Value::CountOf(sel), definition, .. } = e else { return false };
+        let Selector::EachPermanent(r) = &**sel else { return false };
+        let (mut read, mut yours) = (Vec::new(), false);
+        types_read(r, &mut read, &mut yours);
+        yours && read.iter().any(|t| definition.subtypes.creature_types.contains(t))
     }
 
     /// `c` multiplies its controller's tokens: a static doubler or a token
