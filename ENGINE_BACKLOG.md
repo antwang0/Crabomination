@@ -794,7 +794,9 @@ Claimed: pod seeds 32110-32119 and their findings; the hundred-fifty-first's ope
 - ✅ **Pods — the token gate prices a random graveyard copy** (`ExileRandomGraveyardCopyTapped`, Sin, Spira's
   Punishment: one token under the doublers, board-bound when a graveyard permanent card is a runaway multiplier).
 - 💡 Open: 32113 8 seats 1217 (`--a` default): 943 Arcane Signet + 10 Parallel Lives tokens on p6 (Sin, Adrix and Nev
-  token, The Gitrog Monster, Six, Sidisi) — still caps after the Sin gate; the copier is unread. 32113 5 seats 479: a
+  token, The Gitrog Monster, Six, Sidisi) — still caps after the Sin gate; the board was ~970 by turn 81 (blockers
+  951+) and the cap fires at turn 91 on Sidisi's ETB, so the copier is earlier — `CRAB_MAX_ACTIONS` doesn't cut a pod;
+  bisect with `CRAB_POD_TRACE` ids. 32113 5 seats 479: a
   draw at 468 Horrors (Mesmeric Orb untaps under Zellix, Sanity Flayer + Altar of the Brood + Mindcrank; stack 50) —
   unread whether a bound or a loop ended it.
 - 🔎 Read, legal: 32110 2 seats 817 (Divine Intervention), 4 seats 540, 5 seats 464, 7 seats 182; 32111 2 seats 2832,
