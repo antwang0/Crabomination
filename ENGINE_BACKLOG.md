@@ -806,7 +806,9 @@ Claimed: pod seeds 32140-32149 and their findings; the hundred-fifty-third's ope
   `2197631`) — 84,000 games,
   0 panics; pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical after every fix;
   full suite 31,131 / 0 / 15 strict at `1d19325` (407 s; precon long pole excluded); `--bench` 194,086 / 0 stalls,
-  determinism ok, 203k dec/s (noise).
+  determinism ok, 203k dec/s (noise); workspace clippy (`--exclude crabomination_client --all-targets`) at `2197631`:
+  1 warning (`eval.rs:1223` `into_iter_on_ref`, not this run's code, gone at `9457f6d`); the re-check at the later tip
+  was cut off by a container restart — run it first next time.
 
 ## CLAIMED 2026-12-19 (Commander run, `modern_decks` hundred-fifty-fifth, `01WRuXc5Kx` routine) — pod sweeps
 
