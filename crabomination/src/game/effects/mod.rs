@@ -10811,6 +10811,12 @@ impl GameState {
                 }
                 Ok(())
             }
+            Effect::CastSuspendedSourceFree => {
+                if let Some(id) = ctx.source {
+                    events.append(&mut self.cast_suspended_free(id));
+                }
+                Ok(())
+            }
             Effect::TimeTravel { who } => self.time_travel(who, ctx, events),
             Effect::TimeCountersOnEachPermanentAndSuspended { add, amount } => {
                 self.time_counters_on_each(*add, *amount, ctx, events)
