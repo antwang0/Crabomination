@@ -82,16 +82,13 @@ pub(super) fn makes_token_copy(e: &Effect) -> bool {
 /// (CR 614.13): every later mint is then board-bound. The resolving-offer twin
 /// of the pod loop's activation gate — Calix, Guided by Fate copying Doubling
 /// Season each combat made 980 of them (8 seats, `--pod-decks
-/// 734,1810,4922,1825,5120,617,391,5 --seed 29771 --first 422`).
+/// 734,1810,4922,1825,5120,617,391,5 --seed 29771 --first 422`). The engine's
+/// own test, so a copy of a creature tripler is tripled: Cadric's paid copy
+/// of Ojer Taq under Mondrak read 2 copies for 6 (4 seats 32194 game 1444).
 pub(super) fn token_copy_of_runaway_doubler(state: &GameState, body: &Effect) -> bool {
     let Some((controller, id)) = copied_object(state, body) else { return false };
-    let Some(weight) = state.battlefield.find_by_id(id).map(GameState::token_multiplier_weight).filter(|&w| w > 0)
-    else {
-        return false;
-    };
-    let made = state.scaled_token_count(controller, 1, false);
-    state.token_doubling_equivalents(controller).saturating_add(made.saturating_mul(weight))
-        >= crate::recommend::TOKEN_DOUBLER_CEILING
+    state.battlefield.find_by_id(id).is_some_and(|c| GameState::token_multiplier_weight(c) > 0)
+        && state.token_copy_is_runaway_doubler(controller, id)
 }
 
 /// The controller of the pending trigger and the permanent `body` copies: its
