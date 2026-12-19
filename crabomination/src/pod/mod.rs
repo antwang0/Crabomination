@@ -39240,22 +39240,7 @@ fn token_blowup(g: &GameState, seat: usize, action: &crate::game::GameAction) ->
                 || c.definition.keywords.contains(&crate::card::Keyword::Conspire)
                     && g.battlefield.iter().filter(|p| p.controller == seat && !p.tapped && g.computed_is_creature(p)).count() >= 2
         });
-    // CR 702.88a — a rebound copy spell copies again at the next upkeep
-    // under every doubler the first made: Quantum Misalignment on Adrix and
-    // Nev went 1 -> 3 -> 11 doublings and The Sea Devils' Salamanders hit the
-    // board cap (8 seats 32174 game 13).
-    let rebounds = matches!(action, GameAction::CastSpell { .. })
-        && g.players.get(seat).and_then(|p| p.hand.iter().find(|c| c.id == card_id)).is_some_and(|c| {
-            c.definition.keywords.contains(&crate::card::Keyword::Rebound)
-                || (c.definition.is_instant() || c.definition.is_sorcery())
-                    && g.battlefield.iter().any(|o| {
-                        o.controller == seat
-                            && g.live_statics(o).iter().any(|sa| {
-                                matches!(sa.effect, crate::effect::StaticEffect::YourInstantsAndSorceriesHaveRebound)
-                            })
-                    })
-        });
-    after >= ceiling || (demonstrated || rebounds) && after + (1i64 << after.clamp(0, 30)) * i64::from(weight) >= ceiling
+    after >= ceiling || demonstrated && after + (1i64 << after.clamp(0, 30)) * i64::from(weight) >= ceiling
 }
 
 /// CR 104.4b / 733.2c — "loops that contain an optional action don't result
@@ -47989,27 +47974,6 @@ mod tests {
             x_value: None,
         };
         assert!(token_blowup(&g, 0, &conspired), "CR 702.78a — a conspired copy compounds the same way");
-    }
-
-    /// CR 702.88a / 614.13 — a rebound copy spell copies again at the next
-    /// upkeep under the doublers its first copy made: Quantum Misalignment on
-    /// a lone Adrix and Nev goes 1 -> 3 -> 11 doublings (8 seats 32174 game
-    /// 13). On a Bear it is two Bears, then four.
-    #[test]
-    fn cr_702_88a_a_rebound_doubler_copy_counts_its_second_copy() {
-        let mut g = crate::game::multi_player_game(4);
-        let adrix = g.add_card_to_battlefield(0, crate::catalog::adrix_and_nev_twincasters());
-        let bear = g.add_card_to_battlefield(0, crate::catalog::grizzly_bears());
-        let qm = g.add_card_to_hand(0, crate::catalog::quantum_misalignment());
-        let act = |target| crate::game::GameAction::CastSpell {
-            card_id: qm,
-            target: Some(crate::game::Target::Permanent(target)),
-            additional_targets: vec![],
-            mode: None,
-            x_value: None,
-        };
-        assert!(!token_blowup(&g, 0, &act(bear)), "Bears are no doublers");
-        assert!(token_blowup(&g, 0, &act(adrix)), "1 + 2 doublings, then 8 more Adrixes");
     }
 
     /// A loyalty ability is gated like an activation: Elspeth, Storm Slayer's
