@@ -835,6 +835,7 @@ impl GameState {
             _ => 0,
         };
         let own = own.saturating_add(self.find_card_anywhere(id).map_or(0, |c| self.entering_mint_estimate(c, caster, x)));
+        let own = own.saturating_add(self.cast_counter_mint_estimate(caster));
         // A deep stack lands first even over a small board: ten Thousand-Year
         // Storm copies of Rise from the Tides waited over 30 permanents while
         // the next free cast was priced alone (7 seats 32064 game 1977).
@@ -1133,6 +1134,65 @@ impl GameState {
             }
         }
         n
+    }
+
+    /// Tokens `seat`'s end-step "for each +1/+1 counter you put this turn"
+    /// mints (Iridescent Hornbeetle) will make once one more spell's cast
+    /// triggers put counters on each creature (Defiler of Vigor): the pending
+    /// mint plus the cast's share, 0 when the cast adds no counters. Six
+    /// green casts under Defiler + Hardened Scales left 948 Insects for the
+    /// end step (6 seats 32121 game 1258).
+    pub(crate) fn cast_counter_mint_estimate(&self, seat: usize) -> i64 {
+        use crate::effect::{Effect, Selector, Value};
+        let end = crate::card::EventKind::StepBegins(crate::game::types::TurnStep::End);
+        let mints = |e: &Effect| {
+            e.any_nested(&|e| {
+                matches!(e, Effect::CreateToken { count: Value::PlusOneCountersPutOnYourCreaturesThisTurn(_), .. })
+            })
+        };
+        let yours = || self.battlefield.iter().filter(move |c| c.controller == seat);
+        let minters: Vec<_> = yours()
+            .flat_map(|c| c.definition.triggered_abilities.iter().map(move |t| (c.id, t)))
+            .filter(|(_, t)| t.event.kind == end && t.event.scope == crate::card::EventScope::YourControl && mints(&t.effect))
+            .collect();
+        if minters.is_empty() {
+            return 0;
+        }
+        let per_cast = std::cell::Cell::new(0i64);
+        for c in yours() {
+            for t in c.definition.triggered_abilities.iter().filter(|t| {
+                t.event.kind == crate::card::EventKind::SpellCast && t.event.scope == crate::card::EventScope::YourControl
+            }) {
+                t.effect.any_nested(&|e| {
+                    if let Effect::AddCounter { what: Selector::EachPermanent(r), kind: crate::card::CounterType::PlusOnePlusOne, amount } = e {
+                        let each = match amount {
+                            Value::Const(n) => i64::from(*n).max(1),
+                            _ => 1,
+                        };
+                        let n = yours().filter(|o| self.evaluate_requirement_on_card(r, o, seat)).count() as i64;
+                        per_cast.set(per_cast.get().saturating_add(n.saturating_mul(each)));
+                    }
+                    false
+                });
+            }
+        }
+        let per_cast = per_cast.get();
+        if per_cast == 0 {
+            return 0;
+        }
+        let extra = yours()
+            .flat_map(|c| self.live_statics(c).into_iter())
+            .filter(|sa| matches!(sa.effect, crate::effect::StaticEffect::ExtraPlusOneCounters))
+            .count() as i64;
+        let counters = per_cast.saturating_mul(1 + extra);
+        let mut total = 0i64;
+        for (id, t) in minters {
+            let ctx = EffectContext::for_trigger(id, seat, None, 0);
+            let pending = self.effect_token_estimate(&t.effect, &ctx);
+            let share = i64::from(self.scaled_token_count(seat, u32::try_from(counters.min(4096)).unwrap_or(4096), true));
+            total = total.saturating_add(pending).saturating_add(share);
+        }
+        total
     }
 
     /// Copies `seat`'s "whenever you cast" triggers would make of `card` cast
@@ -9694,6 +9754,24 @@ mod tests {
         }
         let raise = g.add_card_to_hand(0, crate::catalog::raise_the_past());
         assert_eq!(g.spell_token_estimate(raise, 0), 20);
+    }
+
+    /// Hornbeetle's end-step Insects are priced at each cast whose Defiler of
+    /// Vigor trigger puts counters on every creature, Hardened Scales adding
+    /// one each (6 seats 32121 game 1258: 948 Insects).
+    #[test]
+    fn a_cast_prices_the_end_step_mint_of_the_counters_it_puts() {
+        let mut g = crate::game::multi_player_game(4);
+        g.add_card_to_battlefield(0, crate::catalog::defiler_of_vigor());
+        g.add_card_to_battlefield(0, crate::catalog::hardened_scales());
+        for _ in 0..40 {
+            g.add_card_to_battlefield(0, crate::catalog::grizzly_bears());
+        }
+        assert_eq!(g.cast_counter_mint_estimate(0), 0, "no end-step minter");
+        g.add_card_to_battlefield(0, crate::catalog::iridescent_hornbeetle());
+        assert_eq!(g.cast_counter_mint_estimate(0), 42 * 2);
+        let elf = g.add_card_to_hand(0, crate::catalog::llanowar_elves());
+        assert!(g.spell_token_estimate(elf, 0) >= 84);
     }
 
     /// A permanent's own end-step mint is priced at the cast: Thalisse cast
