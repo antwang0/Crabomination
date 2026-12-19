@@ -39146,7 +39146,12 @@ fn token_blowup(g: &GameState, seat: usize, action: &crate::game::GameAction) ->
     // CR 603.2d — each ETB doubler fires the entering mint again (Hare
     // Apparent under Panharmonicon + Delney: three batches a cast).
     let fires = entering.map_or(1, |c| g.entering_etb_fires(seat, c));
-    let mut made = g.effect_token_estimate(effect, &ctx)
+    // CR 707.10 — and each copy a cast trigger makes of it (Thousand-Year Storm).
+    let copies = match action {
+        GameAction::ActivateAbility { .. } | GameAction::ActivateLoyaltyAbility { .. } => 0,
+        _ => g.find_card_anywhere(card_id).map_or(0, |c| g.cast_copy_estimate(seat, c)),
+    };
+    let mut made = g.effect_token_estimate(effect, &ctx).saturating_mul(1 + copies)
         + etb_mints()
             .map(|t| {
                 let n = g.effect_token_estimate(&t.effect, &ctx);
@@ -48048,6 +48053,52 @@ mod tests {
         assert_eq!(g.entering_etb_fires(0, g.players[0].hand.iter().find(|c| c.id == hare).unwrap()), 3);
         // The free-cast gates' estimate (Thrumming Stone's ripple) prices it too.
         assert_eq!(g.spell_token_estimate(hare, 0), 30);
+    }
+
+    /// CR 707.10 — a cast is priced with the copies its cast triggers make:
+    /// Thousand-Year Storm's copies of Rise from the Tides were priced at none,
+    /// to 981 Zombies (7 seats 32064 game 1977).
+    #[test]
+    fn cr_707_10_a_cast_is_priced_with_its_storm_copies() {
+        let mut g = crate::game::multi_player_game(4);
+        g.add_card_to_battlefield(0, crate::catalog::thousand_year_storm());
+        for _ in 0..10 {
+            g.add_card_to_graveyard(0, crate::catalog::lightning_bolt());
+        }
+        let rise = g.add_card_to_hand(0, crate::catalog::rise_from_the_tides());
+        g.players[0].instants_or_sorceries_cast_this_turn = 4;
+        let card = g.players[0].hand.iter().find(|c| c.id == rise).unwrap();
+        assert_eq!(g.cast_copy_estimate(0, card), 4, "four before it: four copies");
+        assert_eq!(g.spell_token_estimate(rise, 0), 50);
+        let cast = crate::game::GameAction::CastSpell {
+            card_id: rise,
+            target: None,
+            additional_targets: vec![],
+            mode: None,
+            x_value: None,
+        };
+        while g.battlefield.len() < crate::recommend::BOARD_GATE - 30 {
+            g.add_card_to_battlefield(1, crate::catalog::forest());
+        }
+        assert!(token_blowup(&g, 0, &cast), "fifty Zombies past the gate");
+        let bear = crate::card::CardInstance::new(crate::card::CardId(99_999), crate::catalog::grizzly_bears(), 0);
+        assert_eq!(g.cast_copy_estimate(0, &bear), 0, "a creature spell isn't copied");
+    }
+
+    /// Bug fix (6 seats 32074 game 1686): "each player keeps one, sacrifices
+    /// the rest" keeps the death minter whose death would carry the board past
+    /// the gate — The Eternal Wanderer's -4 kept a Greatwurm and let a Goldvein
+    /// Hydra with 246 counters die under Doubling Season: 986 Treasures.
+    #[test]
+    fn a_board_bound_death_mint_is_the_kept_permanent() {
+        let mut g = crate::game::multi_player_game(4);
+        let hydra = g.add_card_to_battlefield(1, crate::catalog::goldvein_hydra());
+        let bear = g.add_card_to_battlefield(1, crate::catalog::grizzly_bears());
+        g.battlefield.find_by_id_mut(hydra).unwrap().add_counters(crate::card::CounterType::PlusOnePlusOne, 10);
+        assert_eq!(g.sacrifice_token_estimate(1, hydra), 10);
+        assert_eq!(g.board_bound_keep(1, &[hydra, bear]), None, "ten Treasures fit");
+        g.battlefield.find_by_id_mut(hydra).unwrap().add_counters(crate::card::CounterType::PlusOnePlusOne, 990);
+        assert_eq!(g.board_bound_keep(1, &[hydra, bear]), Some(hydra));
     }
 
     /// CR 616.1 / 614.13 — the sacrifice estimate is what one Nuka-Cola

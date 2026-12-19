@@ -1001,6 +1001,39 @@ fn cr_104_4a_the_bot_answers_its_own_descent_before_it_kills_it() {
     );
 }
 
+/// CR 104.4a — an opponent's Divine Intervention with its last counter left
+/// draws the game at that player's next upkeep: the bot destroys it with
+/// Naturalize rather than an opposing Wurmcoil Engine (32062 8 seats game 119
+/// drew with a seat at 125 life).
+#[test]
+fn cr_104_4a_the_bot_answers_a_divine_intervention_about_to_draw() {
+    use crabomination::server::bot::{Bot, HeuristicBot};
+    let mut g = two_player_game();
+    main_phase(&mut g, 0);
+    for _ in 0..2 {
+        g.add_card_to_battlefield(0, catalog::forest());
+    }
+    let naturalize = g.add_card_to_hand(0, catalog::naturalize());
+    let di = g.add_card_to_battlefield(1, catalog::divine_intervention());
+    let c = g.battlefield_find_mut(di).unwrap();
+    c.remove_counters(CounterType::Intervention, u32::MAX);
+    c.add_counters(CounterType::Intervention, 1);
+    let wurm = g.add_card_to_battlefield(1, catalog::wurmcoil_engine());
+    g.clear_sickness(wurm);
+    let action = HeuristicBot::new().next_action(&g, 0);
+    assert_eq!(
+        action,
+        Some(GameAction::CastSpell {
+            card_id: naturalize,
+            target: Some(Target::Permanent(di)),
+            additional_targets: vec![],
+            mode: None,
+            x_value: None,
+        }),
+        "a draw next upkeep: answer it"
+    );
+}
+
 /// CR 704.3 + 104.3d + 104.2a — state-based actions are checked against one
 /// board and performed together, so a "can't lose" source that dies in the
 /// same check still covers its player in that check: the other seat at 0 life

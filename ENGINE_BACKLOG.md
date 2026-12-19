@@ -701,7 +701,12 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 
 5. **Gates (hundred-thirteenth, tip `b645003f0` + clippy fix):** full suite 30,903 / 0 / 15 strict at `120f86fb8` (445 s run; persist fix: its 33 related core_rules tests; precon long pole excluded — ⚠ forget the `-E` filter and `-p crabomination` alone hangs ~20 min on it); workspace clippy (`--exclude crabomination_client --all-targets`) 0 after fixing cr_recent146's `type_complexity` (98 min cold, 46 min warm); `--bench` 194,086 / 27.74 / 606.5 byte-identical at `b645003f0`, 204k dec/s, `determinism ok`; pools fixed / cube / sos / sealed 499,324 / 747,986 / 463,388 / 1,065,450 identical. **Next seed: claim past the hundred-fourteenth's 31602** (31589-31590 released). ⚠ A 1,200 s `pod_sweep.py` HUNG on an `--a dflt` 6-seat block can be a 433 s release game — replay it in release before calling it a hang. ⚠ **The audit build is `RUSTFLAGS="-C debug-assertions=yes" cargo build --profile overflow`** — the bare `overflow` profile has overflow checks only. ⚠ clippy holds the cargo lock for its whole run: a test build started beside it waits (and a 30-min background command dies waiting). Standing ⚠ list (gates, asks, funnels) unchanged — ENGINE_BACKLOG "The Commander NEXT's lines 3 and 5 as hundred-thirteenth found them".
 
-### The Commander NEXT's lines 3f and 5f as `01WRuXc61p` (hundred-fifty-first) found them (moved verbatim, 2026-12-19)
+### The Commander NEXT's lines 3g and 5g as `01WRuXc61p` (hundred-fifty-first) found them (moved verbatim, 2026-12-19)
+
+3g. **Hundred-forty-eighth (`01WRuXc5jHDc`): the Manufactor cap, a -X/-X lock pick, a runaway sim** — `--bench` and pools identical: a free "sacrifice any number" run's board trim priced only its first victim (CR 614.13: Nyssa's run led with Treasures into Foods under Academy Manufactor + Adrix — 1,010 permanents; now per victim, and a creature victim's "dies" mints count — Nick Valentine); a lethal -X/-X is removal for `attack_lock_pick` (CR 704.5f); an attack / block sim past `BOARD_GATE` is unscored (`bot.rs::sim_ran_away`; a `pod_horizon` sim hit 1,010 permanents). Second half: the pod token gate prices a spree / choose-N cast on its chosen modes (Kozilek's Command, X = 1,121); an optional extra-turn loop is broken before the turn watch draws (CR 104.4b / 733.2c: a one-Nexus-of-Fate library). 💡 Open: `--a dflt` 32053 6 seats game 422 is minutes a decision (the chain budget prices board² × turns, not per-step cost — PERF hundred-forty-eighth); the engine casts a suspended card without the CR 702.62a "may" (Kate Stewart + Soultether Golem drew 32050 game 105); Krang + Homunculus Horde past the gate stack 1,550 no-op triggers a turn (735 s, decided). Earlier: ENGINE_BACKLOG sixty-ninth..hundred-forty-eighth.
+5g. **Gates (hundred-forty-eighth, `01WRuXc5jHDc`):** full suite 31,084 / 0 strict at `36a6a88` (precon long pole killed at 1,500 s — run it with the documented `-E` exclusion); release-fast typecheck clean; `cargo clippy -p crabomination --lib --tests` 0 (62 min cold; 0 again at `3072ce8`); `--bench` 194,086 / 0 stalls identical, determinism ok, 204k vs 203k dec/s; pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical at each fix; release pods 32050-32053 + audit 32054-32055 (21,100 games, incl. FUZZ=100 / CONCEDE=20 / `--a dflt`) 0 panics, 0 assertions, 9 undecided (all legal draws). Second half: release pods 32080-32082 (25,500 games) 0 panics. **Next seed: claim past 32089** (32056-32059, 32083-32089 released; 32060-32069 the hundred-forty-ninth's, 32070-32079 the hundred-fiftieth's). ⚠ `sweep.sh`'s per-seat block hides a slow game until it ends — `CRAB_POD_SLOW` names it after; a block stuck long is found by replaying `--first I --games 1` per index with a `timeout` (thread `pod-N` is the chunk start, not the game).
+
+### The Commander NEXT's lines 3f and 5f as `01WRuXc6YA` (hundred-fiftieth) found them (moved verbatim, 2026-12-19)
 
 3f. **Hundred-forty-seventh (`01WRuXc5jH`): two board caps and a sacrifice gate** — all pods-only, `--bench` and pools identical: the attack board gate also runs on the final declaration (CR 506.4: under Crawlspace-style caps its illegal trim fell back to the whole swing and `fit_attacker_caps` sent Myrel alone, 879 -> 1,744 Soldiers); a `sac_other_filter` cost prices its "whenever you sacrifice" mints (Bosco's Food into Nuka-Cola); `token_replacement_estimate` makes Peregrin Took's rider one of each under Academy Manufactor (CR 616.1: 12 a Nuka-Cola Treasure, priced as 8 — Campsite Cuisine's 60-Food run). `CRAB_CAP_DIAG` names each locked seat's `[can't lose: …]` sources. Closed as legal: 32010 game 1911 (five Chameleon copies of an Absorbing-Man-as-Platinum-Angel vs an Angel + Herald: the `no_win` watch), 32001 game 80 (decided since the hundred-forty-fourth). 💡 Open: `board_bound_attacks`' fallback still returns the untrimmed swing when the trim is illegal for a non-commander seat (no cap fit there); Game of Chaos's loser-decides reflips run to saturated life at both seats (32042 2 seats game 493, `--a dflt`, a legal CR 104.4a draw — a bot stop-rule would decide it). Earlier: ENGINE_BACKLOG sixty-ninth..hundred-forty-seventh.
 5f. **Gates (hundred-forty-seventh, `01WRuXc5jH`):** full suite 31,078 / 0 / 15 strict at `518541f` (402 s run; precon long pole excluded); workspace clippy (`--exclude crabomination_client --all-targets`) 0 (86 min cold); release-fast typecheck clean; `--bench` 194,086 / 606.5 / 0 stalls identical, determinism ok, throughput noise (207k vs 207k dec/s, back-to-back); pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical; release pods 32040 (2..8 seats x 1,000: 0 panics, 4 legal draws + the 2 board caps fixed), 32041 (`CRAB_POD_CONCEDE=20`, 7,000 decided), 32042 (`--a dflt`, 7,000: 3 legal draws — Game of Chaos, Descent into Avernus x2) — 21,000 games, 0 panics. **Next seed: claim past 32059** (32043-32049 released; 32050-32059 the hundred-forty-eighth's). ⚠ A container restart kills background builds silently (exit 137): re-check `git status` and rebuild. Cold here: release `bot_ladder` 12-16 min, suite build ~7 min.
@@ -742,6 +747,10 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 3. **State (2026-12-13, `modern_decks` ninety-ninth `01WRuXc6sq`): 6,374 seats, no new seats** (no Commander set after Star Trek Commander; Nauctis Feb 2027). Commander rules: every FEATURE_ROADMAP row ✅. This run: **Snowblind** (Y reads `ToughnessOf` through the gather's CR 613.8 partial set — `gather_partial` already bounds a phase-two read to one ply); **class: a name sweep searched the anchor's owner** (`exile_all_copies_of` now names a permanent's / just-exiled target's controller: Crumble to Dust, The End; **Deicide swept any enchantment's copies** — now only a God's); **Get Lost, Sip of Hemlock** read `OwnerOf` for "its controller" (18 seats). Five censuses closed (owner-vs-controller both ways, `Battlefield { You }` vs owner's control, `Base*Of` vs oracle, conditional riders with no conditional) — ENGINE_BACKLOG ninety-ninth. 💡 Open: the deep-stack sink outliers (PERF candidate head, two instances now — a perf project, not a bug); the INCOMPLETE 🟡 rows left are UI-only asks, frozen-pool cards or engine bounds (a staleness pass over all 90 found nothing more). Earlier: ENGINE_BACKLOG sixty-ninth..ninety-eighth. ⚠ `pod_residuals.py --rank`'s head is UI-only asks, engine bounds or frozen cards.
 
 5. **Gates (ninety-ninth):** full suite **30,811 / 0 / 15** strict at `0c521c340`+Get Lost (precon long pole excluded); clippy `-p crabomination_base -p crabomination_catalog -p crabomination -p crabomination_tests --all-targets` **0**; `--bench` 606.5 dec/game byte-identical, `determinism ok`; pools fixed / sos / sealed decision-identical, cube 747,812 (+80, intended: Get Lost / Sip of Hemlock); release pods 31457-31460: 26,600 games, 0 panics, 0 action caps, undecided 0.10 % (21 draws, 5 legal-growth board caps) (PERF ninety-ninth row). **Next seed 31477** (31461-31466 released; the hundred-first claimed 31467-31476). ⚠ **The audit build is `RUSTFLAGS="-C debug-assertions=yes" cargo build --profile overflow`** — the bare `overflow` profile has overflow checks only. ⚠ Compare rates only within one box. ⚠ A pod bug that a cloned state's sweep fixes but the live one didn't is a *gate* or a *silent action*, not a cache — instrument `perform_action_inner`'s gate first. ⚠ `aura_enchant_filter` is `None` for Auras that attach through a trigger (Animate Dead family) — ask `attach_hosts_for` / `enchants_a_graveyard_card`. ⚠ A new resolution-time ask through `ask_seat_cards_logged` must `clear_answer_log()` after its last ask. ⚠ A new hop-into-hand cast must call `unhop_suspended` after its inner cast. ⚠ A new delayed body naming a permanent: wrap it in `only_while_same_object`. ⚠ `growth_loop.rs`'s state lives in 16-bit halves of `mandatory_loop_watch` — no room for a second depth. ⚠ A new counter write on a battlefield permanent goes through `scaled_counter_count_on` / `place_counters` or asks `counters_locked_on` (the gate is in the suite).
+
+## CLAIMED 2026-12-19 (Commander run, `modern_decks` hundred-fifty-second, `01WRuXc4X7` routine) — pod sweeps
+
+Claimed: pod seeds 32100-32109 and their findings.
 
 ## LANDED 2026-12-19 (Commander run, `modern_decks` hundred-fifty-first, `01WRuXc61p` routine) — counter targets, three gates
 
@@ -784,11 +793,48 @@ hundred-forty-ninth's unread 32062 8 seats game 171.
 - 💡 Open: `--a dflt` 5 seats 32093 game 263 took 1,828 s for 3,968 actions (decided) — the dflt chain budget again
   (PERF hundred-forty-eighth), unprofiled.
 
-## CLAIMED 2026-12-19 (Commander run, `modern_decks` hundred-fiftieth, `01WRuXc6YA` routine) — pod sweeps
+## LANDED 2026-12-19 (Commander run, `modern_decks` hundred-fiftieth, `01WRuXc6YA` routine) — ETB fires, storm copies, a death-mint keep
 
-Claimed: pod seeds 32070-32079 and their findings; the hundred-forty-ninth's open 32064 7 seats game 1977
-(Thousand-Year Storm's copies past the cast gate) and 32064 7 seats game 296 (Hedge Shredder's milled lands into Scute
-Swarm landfall).
+Claimed: pod seeds 32070-32079 and their findings; the hundred-forty-ninth's open 32064 7 seats game 1977 and game 296.
+Every fix moves only boards near `BOARD_GATE`: fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888
+identical at each commit.
+
+- ✅ **Engine/pods, CR 603.2d — free casts and the token gate price a permanent's ETB mint per fire** (`af596d7`, merge fix
+  `adb4d0e`): Thrumming Stone's ripple cast twelve free Hare Apparents under Panharmonicon + Delney to 816 Rabbits (8 seats
+  32070 game 617). `spell_token_estimate` (every free-cast gate) priced a permanent spell's own ETB mint at 0,
+  `pending_stack_tokens` skipped permanent spells on the stack, and Ripple's casts had no gate. New
+  `GameState::entering_etb_fires` (1 + each matching ETB / trigger doubler, 0 under an opponent's Elesh Norn) and
+  `entering_mint_estimate`; Ripple declines a free cast past the gate. `cr_603_2d_an_etb_mint_is_priced_per_doubled_fire`.
+- ✅ **Engine/pods, CR 707.10 — the gates price cast-trigger copies** (`451cdb2`): Thousand-Year Storm copied Rise from the
+  Tides into 981 Zombies (32064 7 seats game 1977). Four holes: a `CopySpell` of an instant / sorcery priced nothing, the
+  stack's triggers lost their trigger source, `spell_token_estimate` skipped the stack under a 256-permanent board however
+  deep, and no gate read the copies a cast makes (`GameState::cast_copy_estimate`). A stack of 4+ items is now priced over
+  any board. `cr_707_10_a_cast_is_priced_with_its_storm_copies`.
+- ✅ **A keep-one pick keeps a board-bound death minter** (`451cdb2`): The Eternal Wanderer's −4 kept a Greatwurm and let
+  a Goldvein Hydra with 246 counters die under Doubling Season + Primal Vigor, 986 Treasures (6 seats 32074 game 1686).
+  `sacrifice_token_estimate` reads the victim's own "when this dies" mint; `GameState::board_bound_keep` narrows both
+  keep-one effects to the biggest minter when the rest's mints would cross the gate.
+  `a_board_bound_death_mint_is_the_kept_permanent`.
+- ✅ **Bot, CR 508.1c — an attacker cap is an attack lock** (`e967d91`): Silent Arbiter held a 1,000-token board to one
+  attacker a combat while Jacked Rabbit's attack mints grew it to the cap (FUZZ 32075 4 seats game 588; now decided in 34
+  turns). `attack_lock_req` names `MaxAttackersPerCombat`; its locked power is the seat's power past the n strongest.
+  `a_pod_seat_kills_the_silent_arbiter_that_caps_its_attack`.
+- 🔎 Read, legal (filed): 32064 7 seats game 296 — the cap is a *mandatory* chain: Summon: Titan's chapter I mills five,
+  Hedge Shredder returns the lands, Icetill Explorer's landfall mills one more each, over 764 Scute Swarms (turn 82 alone
+  15,098 actions; turn 85 caps the stack). No voluntary lever short of a "landfall → self-mill → milled land returns"
+  chain estimator in `landfall_token_estimate`; released. 32074 5 seats game 1407 — Verdant Kraken's per-upkeep Forest
+  Tentacle land token into 681 Scute Swarms under Doubling Season + Parallel Lives + Primal Vigor (mandatory). 32071
+  8 seats game 938 (FUZZ) — p0's Herald of Eternal Dawn keeps it alive at −20,536 while p5's Hornbeetle Insects grow (a
+  one-sided no-win lock; p5's Beast Within stayed in library). Every draw read (32070 ×2, 32073 ×3, 32074 ×6) is
+  Descent into Avernus.
+  💡 Open, unread past the summary: FUZZ 32075 6 seats game 469 (997 Insects in one combat — Blech, Loafing Pest's
+  per-lifegain counters into Iridescent Hornbeetle under Whip of Erebos lifelink; the attack gate may not price lifegain
+  → counters → mint).
+- 🔎 Sweeps (release, `--pod-random`, 2..8 seats): 32070 x 1,000, 32071 FUZZ=100 x 1,000, 32073 CONCEDE=20 x 1,000,
+  32074 x 2,000, 32075 FUZZ=100 x 1,000, 32076 CONCEDE=20 x 1,000, 32077 x 1,000 at the closing tip — ~49,000 games,
+  0 panics. 32072, 32078-32079 released.
+- Gates: full suite 31,098 / 0 / 14 strict at `451cdb2`; `--bench` 194,086 identical, determinism ok, throughput noise;
+  pools identical at every fix (TODO 5i).
 
 ## LANDED 2026-12-19 (Commander run, `modern_decks` hundred-forty-eighth second half, `01WRuXc5jHDc`) — a spree mint, an optional loop
 
@@ -843,9 +889,16 @@ fallback for non-commander seats.
   lands entering off a mill skip `land_drop_fits_board`); 32064 7 seats game 1977 (Thousand-Year Storm copying Rise from
   the Tides: the cast gate prices one cast, not the storm's copies); 32062 8 seats game 171 (904 Spirits under Doubling
   Season + Parallel Lives + Kodama of the East Tree, unread); 32062 8 seats game 416 (Soultether Golem draw, unread).
+  Closing sweeps at the tip: 32066 6 seats game 1804 (14 Adrix and Nev copies under Romana II / The Sixth Doctor, 969
+  Etalis), 860 (Ratadrabik of Urborg + two Teysa Karlovs copying a dying Mondrak — a mandatory trigger), 32067 (`--a
+  dflt`) 7 seats game 65 (671 Worldwalker Helm token copies under Brudiclad + Dan Lewis), 8 seats game 190 (939 Exalted
+  Sunborns, Phelia on the stack) — all unread past the board.
+- ✅ **Bot, CR 104.4a — a seat answers an opponent's Divine Intervention on its last counter** (`pick_break_table_burn`
+  via `draws_at_next_upkeep`): three of this run's draws ended on one, one with a seat at 125 life.
+  `cr_104_4a_the_bot_answers_a_divine_intervention_about_to_draw`.
 - 🔎 Sweeps (release; 32060-32065): 32060 (2..8 x 1,000), 32061 (FUZZ=100 / CONCEDE=20, x 1,000), 32062 (`--a dflt`,
-  x 1,000), 32063 (x 3,000), 32064 (x 2,000, after the first fixes), 32065 (FUZZ / CONCEDE x 2,000, at the gates' tip)
-  — ~66,000 games, 0 panics. 32066-32069 released or used by the closing sweeps.
+  x 1,000), 32063 (x 3,000), 32064 (x 2,000, after the first fixes), 32065 (FUZZ / CONCEDE x 2,000, at the gates' tip),
+  32066 (x 2,000) and 32067 (`--a dflt` x 600) at the tip, 32068 (x 1,000) at the closing tip — ~91,000 games, 0 panics. 32069 released.
 
 ## LANDED 2026-12-19 (Commander run, `modern_decks` hundred-forty-eighth, `01WRuXc5jHDc`) — the Manufactor cap, a -X/-X lock pick, a runaway sim
 

@@ -6526,6 +6526,14 @@ fn next_upkeep_table_damage(c: &crate::card::CardInstance) -> u32 {
 /// refuse a hostile spell at an own permanent). Its controller's own upkeep
 /// killing it and the last opponents together was the commonest undecided
 /// pod game (CR 104.4a draws; seed 31860, 8 seats, games 55 and 178).
+/// CR 104.4a — an opponent's Divine Intervention with its last counter left:
+/// the next upkeep draws the game. An answer keeps the table playing (three
+/// 32060-32064 pods drew to one with a seat at 125 life).
+fn draws_at_next_upkeep(c: &crate::card::CardInstance) -> bool {
+    c.definition.enters_with_counters.as_ref().is_some_and(|(k, _)| c.counter_count(*k) <= 1)
+        && c.definition.triggered_abilities.iter().any(|t| t.effect.any_nested(&|e| matches!(e, Effect::GameIsADraw)))
+}
+
 fn pick_break_table_burn(state: &GameState, seat: usize, w: &EvalWeights) -> Option<GameAction> {
     // The hand first: it is short, and the screen runs inside every rollout.
     if !state.players[seat].hand.iter().any(|c| removal_leaf(&c.definition.effect).is_some()) {
@@ -6540,7 +6548,7 @@ fn pick_break_table_burn(state: &GameState, seat: usize, w: &EvalWeights) -> Opt
         .filter(|c| (life <= 2 || !c.counters.is_empty()) && !c.definition.triggered_abilities.is_empty())
         .filter(|c| {
             let x = next_upkeep_table_damage(c);
-            x > 0 && x as i32 >= life
+            (x > 0 && x as i32 >= life) || (c.controller != seat && draws_at_next_upkeep(c))
         })
         .map(|c| c.id)
         .collect();
