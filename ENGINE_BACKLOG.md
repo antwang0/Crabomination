@@ -748,10 +748,46 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 
 5. **Gates (ninety-ninth):** full suite **30,811 / 0 / 15** strict at `0c521c340`+Get Lost (precon long pole excluded); clippy `-p crabomination_base -p crabomination_catalog -p crabomination -p crabomination_tests --all-targets` **0**; `--bench` 606.5 dec/game byte-identical, `determinism ok`; pools fixed / sos / sealed decision-identical, cube 747,812 (+80, intended: Get Lost / Sip of Hemlock); release pods 31457-31460: 26,600 games, 0 panics, 0 action caps, undecided 0.10 % (21 draws, 5 legal-growth board caps) (PERF ninety-ninth row). **Next seed 31477** (31461-31466 released; the hundred-first claimed 31467-31476). ⚠ **The audit build is `RUSTFLAGS="-C debug-assertions=yes" cargo build --profile overflow`** — the bare `overflow` profile has overflow checks only. ⚠ Compare rates only within one box. ⚠ A pod bug that a cloned state's sweep fixes but the live one didn't is a *gate* or a *silent action*, not a cache — instrument `perform_action_inner`'s gate first. ⚠ `aura_enchant_filter` is `None` for Auras that attach through a trigger (Animate Dead family) — ask `attach_hosts_for` / `enchants_a_graveyard_card`. ⚠ A new resolution-time ask through `ask_seat_cards_logged` must `clear_answer_log()` after its last ask. ⚠ A new hop-into-hand cast must call `unhop_suspended` after its inner cast. ⚠ A new delayed body naming a permanent: wrap it in `only_while_same_object`. ⚠ `growth_loop.rs`'s state lives in 16-bit halves of `mandatory_loop_watch` — no room for a second depth. ⚠ A new counter write on a battlefield permanent goes through `scaled_counter_count_on` / `place_counters` or asks `counters_locked_on` (the gate is in the suite).
 
-## CLAIMED 2026-12-19 (Commander run, `modern_decks` hundred-fifty-fourth, `01WRuXc3wb` routine) — pod sweeps
+## LANDED 2026-12-19 (Commander run, `modern_decks` hundred-fifty-fourth, `01WRuXc3wb` routine) — seven runaway gates, a gift-damage pick
 
-Claimed: pod seeds 32120-32129 and their findings; the hundred-fifty-second's open Hollowhenge Overlord lead
-(a "for each Wolf, create a Wolf" trigger-form doubler under Extravagant Replication, 32101 8 seats game 722).
+Claimed: pod seeds 32120-32129 and their findings; the hundred-fifty-second's Hollowhenge Overlord lead.
+
+- ✅ **Pods/bot, CR 614.13 — a Wolf-per-Wolf trigger is a token copier** (`bb53ed9`; the hundred-fifty-second's 8 seats
+  32101 game 722): `copies_own_tokens` now names a `CreateToken` whose count reads permanents you control of a creature
+  type the token has (`mints_one_per_own_kind`) — Hollowhenge Overlord. The Replication pick, Helm / Endless Evil host
+  gates and the pod token gate read it as a doubler in trigger form.
+- ✅ **Engine, CR 614.13 — "any number of tokens with different names; copy each" is trimmed** (`71a6d01`, `b02c268`; 7 seats
+  32120 game 632): Battle for Bretagard's III (`Selector::OnePerDistinctName`, the engine's pick — no ask) copied an Ojer
+  Taq token under two more and Parallel Lives (18 triplers), plus 18 Gandalfs and 18 Sixth Doctors. `trim_any_number_token_copies`
+  (`runaway_copy.rs`) drops a compounding token copy (`token_copy_compounds`), a trigger doubler or spell copier whose
+  copies reach `TOKEN_DOUBLER_CEILING`, and budgets the copies + their ETB mints against `BOARD_GATE`.
+- ✅ **Pods, CR 707.10 — a permanent spell whose cast copies compound is held** (`67bb183`, same game): two Sixth Doctors copied a
+  cast Adrix and Nev, then a Doctor recast from the command zone. `cast_copy_estimate` hears `CopySpellNonLegendary` and
+  reads a `CastSpellMatches` filter on the card itself — ⚠ **every filtered cast-copier priced 0 before** (the spell
+  isn't on the stack when the gate asks). `cast_copies_compound` prices a doubler / trigger doubler / spell copier cast
+  under copiers past the ceiling as a runaway. The game now ends decided at turn 166.
+- ✅ **Bot — a hostile damage pick skips a creature that turns damage into tokens or counters** (`1a6d499`; the
+  hundred-fifty-second's unread 7 seats 32104 game 2811): Toralf's tripled excess was aimed at Sekki, Seasons' Guide
+  (792 Spirits; the engine is right — Sekki's 2005 ruling makes "that many" the damage, not the counters removed).
+  `damage_pick::unhurt` names `PreventDamageToSelfTradingCounters` and `ReplaceDamageToSelfWithCounters` (Phytohydra).
+- ✅ **Pods — a cast prices the end-step mint of the counters its cast triggers put** (`82ce599`; 6 seats 32121 game
+  1258): six green casts under Defiler of Vigor + Hardened Scales left Iridescent Hornbeetle 948 Insects.
+  `cast_counter_mint_estimate` joins the spell estimate before its small-board return.
+- ✅ **Bot, CR 701.19b — a land search onto the battlefield stops at the landfall board gate** (`1c029a4`; 8 seats 32121
+  game 2114): The Earth King fetched basics one by one under 324 Scute Swarms, 4,096 triggers. `landfall_search_holds`
+  (bot.rs) answers `Search(None)` for a battlefield-bound `SearchPending` past `BOARD_GATE` / `OPTIONAL_LOOP_STACK`.
+  ⚠ Only the prompting path; a headless seat's search goes through `self.decider` without the pending state.
+- ✅ **Bot, CR 614.13 — an entering clone declines a token doubler at the ceiling** (`85a6f62`; 5 seats 32124 game 811):
+  Endless Evil's upkeep copies of a Sakashima clone each entered as Exalted Sunborn, 969 of them. `decide_copy_source`
+  ranks such a doubler with the legend clashes.
+- 🔎 Read, legal: 8 seats 32121 game 965 — Altar of the Brood mills Vigor, Vigor shuffles itself back, Zellix mints a
+  Horror: a true CR 104.4b mandatory loop with four seats alive (draw). 7 seats 32120 game 851 — the filed Verdant
+  Kraken land token under 829 Scute Swarms (mandatory). The rest of the draws: simultaneous losses.
+
+### The Commander NEXT's lines 3i and 5i as `01WRuXc3wb` (hundred-fifty-fourth) found them (moved verbatim, 2026-12-19)
+
+3i. **Hundred-fiftieth (`01WRuXc6YA`): ETB fires, storm copies, a death-mint keep, an attacker-cap lock** — pods-only, `--bench` and pools identical: the free-cast / token gates price a permanent's ETB mint once per fire (CR 603.2d, `entering_etb_fires` / `entering_mint_estimate`; Ripple now gated — Thrumming Stone's twelve free Hare Apparents under Panharmonicon + Delney); cast-trigger copies (CR 707.10, `cast_copy_estimate`; a `CopySpell` of a token sorcery now mints, stack triggers keep their source, a 4+-item stack is priced over any board — Thousand-Year Storm's Rise from the Tides); keep-one effects keep a board-bound death minter (`board_bound_keep`; Goldvein Hydra under The Eternal Wanderer); Silent Arbiter's attacker cap is an `attack_lock_pick` lock. Filed, mandatory: Summon: Titan / Hedge Shredder / Icetill Explorer over 764 Scute Swarms (32064 7 seats 296), Verdant Kraken's upkeep land token (32074 5 seats 1407). Descent into Avernus is still every draw read.
+5i. **Gates (hundred-fiftieth, `01WRuXc6YA`):** full suite 31,098 / 0 / 14 strict at `451cdb2` (1,636 s with sweeps beside it; precon long pole excluded); `--bench` 194,086 / 0 stalls byte-identical at `e967d91`, determinism ok, 207-209k dec/s vs 199-207k at the opening tip (noise); pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical at every fix; `cargo clippy -p crabomination --lib --tests` 0 at `8a3b652` (56 min cold; only crate touched); release-fast typecheck clean; release pods 32070-32077 (~49,000 games, 2..8 seats, incl. FUZZ=100 / CONCEDE=20) 0 panics. 💡 Top open lead: 32077 6 seats game 303 (772 Rabbits — Cadira's combat-damage mints under Doubling Season against Divine Presence; the attack gate doesn't price another permanent's "tokens deal combat damage" mints). **Next seed: claim past 32109** (32078-32079 released; 32080-32109 claimed by the hundred-forty-eighth second half / fifty-first / fifty-second).
 
 ## CLAIMED 2026-12-19 (Commander run, `modern_decks` hundred-fifty-third, `01WRuXc4Pq` routine) — pod sweeps
 
