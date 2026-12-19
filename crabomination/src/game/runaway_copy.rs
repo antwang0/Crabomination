@@ -231,7 +231,7 @@ impl GameState {
 
     /// The engine's pick for "any number of tokens; copy each" (CR 614.13):
     /// drops a copy that compounds — a token multiplier, or a trigger doubler
-    /// whose copies take `seat` to the doubler ceiling — and stops adding
+    /// or spell copier whose copies take `seat` to the doubler ceiling — and stops adding
     /// copies (with their ETB mints) past the board gate.
     pub(crate) fn trim_any_number_token_copies(
         &self,
@@ -252,6 +252,13 @@ impl GameState {
             if self.doubles_triggers(c) && doublers + made >= ceiling {
                 return false;
             }
+            // A spell copier's copies copy every later cast (The Sixth Doctor).
+            if Self::copies_spells_cast(c) {
+                let same = self.battlefield.iter().filter(|o| o.controller == seat && o.definition.name == c.definition.name);
+                if same.count() as i64 + made >= ceiling {
+                    return false;
+                }
+            }
             let cost = made.saturating_add(made.saturating_mul(self.entering_mint_estimate(c, seat, 0)));
             if cost > room {
                 return false;
@@ -260,5 +267,48 @@ impl GameState {
             true
         });
         picks
+    }
+}
+
+impl GameState {
+    /// A "whenever you cast …, copy it" trigger (The Sixth Doctor).
+    fn copies_spells_cast(c: &CardInstance) -> bool {
+        c.definition.triggered_abilities.iter().any(|t| {
+            t.event.kind == crate::card::EventKind::SpellCast
+                && t.effect.any_nested(&|e| {
+                    matches!(
+                        e,
+                        Effect::CopySpell { what: Selector::TriggerSource, .. }
+                            | Effect::CopySpellMayChooseTargets { what: Selector::TriggerSource, .. }
+                            | Effect::CopySpellWithRiders { what: Selector::TriggerSource, .. }
+                            | Effect::CopySpellNonLegendary { what: Selector::TriggerSource }
+                    )
+                })
+        })
+    }
+
+    /// CR 707.10 — `seat`'s cast triggers copying permanent spell `card`
+    /// compound: copies of a token doubler past the ceiling, or of a
+    /// multiplier, trigger doubler or spell copier that take its count there.
+    /// Two Sixth Doctors copied Adrix and Nev, then a Doctor recast from the
+    /// command zone, to 146 Doctors (7 seats 32120 game 632).
+    pub(crate) fn cast_copies_compound(&self, seat: usize, card: &CardInstance) -> bool {
+        if !card.definition.is_permanent() {
+            return false;
+        }
+        let w = i64::from(Self::token_multiplier_weight(card));
+        if w == 0 && !Self::copies_spells_cast(card) && !Self::copies_own_tokens(card) && !self.doubles_triggers(card) {
+            return false;
+        }
+        let copies = self.cast_copy_estimate(seat, card);
+        if copies == 0 {
+            return false;
+        }
+        let ceiling = i64::from(crate::recommend::TOKEN_DOUBLER_CEILING);
+        if w > 0 {
+            return i64::from(self.token_doubling_equivalents(seat)) + (copies + 1) * w >= ceiling;
+        }
+        let same = self.battlefield.iter().filter(|o| o.controller == seat && o.definition.name == card.definition.name).count();
+        same as i64 + copies + 1 >= ceiling
     }
 }
