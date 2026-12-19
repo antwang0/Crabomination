@@ -809,7 +809,7 @@ Claimed: pod seeds 32170-32179 and their findings; the hundred-fifty-sixth's ope
   3,454 games) 0 aborts / assertions. Pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888
   identical at the base, the fixes binary and the merged tip `fc41900`; `--bench` 194,086 / 606.5 / 0 stalls
   byte-identical, determinism ok, interleaved base 337.0 / tip 336.5 games/s (noise). Full suite 31,151 / 0 / 15 strict
-  at `fc41900` (862 s; precon long pole excluded); release-fast typecheck clean. Seed 32179 released.
+  at `fc41900` (862 s; precon long pole excluded); release-fast typecheck clean; `cargo clippy -p crabomination --lib --tests -p crabomination_tests --test core_rules` 0 (88 min cold). Seed 32179 released.
 
 ## CLAIMED 2026-12-19 (Commander run, `modern_decks` hundred-fifty-eighth, `01WRuXc6Ut` routine) — pod sweeps
 
