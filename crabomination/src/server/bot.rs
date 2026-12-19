@@ -17381,6 +17381,7 @@ fn board_bound_attacks(state: &GameState, attacks: Vec<Attack>) -> Vec<Attack> {
     let start = state.battlefield.len() as i64;
     let mut board = start;
     let mut kept = Vec::with_capacity(attacks.len());
+    let crowded = state.battlefield.len() >= BOARD_GATE / 16;
     // CR 614.13 — a token doubler copied by its own attack or hit compounds
     // the next one: two stolen Exalted Sunborns under Impostor Syndrome went
     // 2 -> 6 -> 70 doublings in one combat, 924 Edeas (4 seats 31995 game 301).
@@ -17406,6 +17407,14 @@ fn board_bound_attacks(state: &GameState, attacks: Vec<Attack>) -> Vec<Attack> {
                 continue;
             }
             doublings = Some(after);
+        }
+        // Its death in combat mints too, read only on a crowded board: Ojer
+        // Taq swung into deathtouch under Ratadrabik and three Drivnods.
+        if crowded
+            && let Some(c) = state.battlefield_find(a.attacker)
+            && board.saturating_add(state.sacrifice_token_estimate(c.controller, a.attacker)) > BOARD_GATE as i64
+        {
+            continue;
         }
         let (n, growth, fires) = view.attack_token_estimate(a.attacker);
         if n == 0 && per + flat == 0 {

@@ -867,11 +867,18 @@ impl GameState {
     pub(crate) fn sacrifice_token_estimate(&self, seat: usize, victim: CardId) -> i64 {
         use crate::card::{EventKind, EventScope};
         let dies = self.battlefield_find(victim).is_some_and(|c| self.computed_is_creature(c));
-        let mut n = 0;
+        let weight = self.battlefield_find(victim).map_or(0, |c| Self::token_multiplier_weight(c));
+        let mut n = 0i64;
         for src in self.battlefield.iter().filter(|s| s.controller == seat) {
             for t in &src.definition.triggered_abilities {
-                let kind = t.event.kind == EventKind::PermanentSacrificed || dies && t.event.kind == EventKind::CreatureDied;
-                if !kind || !matches!(t.event.scope, EventScope::YourControl | EventScope::AnyPlayer) {
+                let died = dies && t.event.kind == EventKind::CreatureDied;
+                let kind = t.event.kind == EventKind::PermanentSacrificed || died;
+                let scoped = match t.event.scope {
+                    EventScope::YourControl | EventScope::AnyPlayer => true,
+                    EventScope::AnotherOfYours => src.id != victim,
+                    _ => false,
+                };
+                if !kind || !scoped {
                     continue;
                 }
                 let mut tctx = EffectContext::for_trigger(src.id, seat, None, 0);
@@ -879,7 +886,27 @@ impl GameState {
                 if t.event.filter.as_ref().is_some_and(|f| !self.evaluate_predicate(f, &tctx)) {
                     continue;
                 }
-                n += self.effect_token_estimate(&t.effect, &tctx);
+                let e = self.effect_token_estimate(&t.effect, &tctx);
+                // CR 603.2d — Drivnod fires a death trigger again. A copy of a
+                // token multiplier compounds over the fires: Ratadrabik on a
+                // dying Ojer Taq under three Drivnods made 2, then 18, then
+                // 987 Ojer Taqs (7 seats 32096 game 914).
+                let fires = if died { 1 + self.death_trigger_extra_fires(seat, src.id) } else { 1 };
+                let copies = |x: &crate::effect::Effect| {
+                    matches!(x, crate::effect::Effect::CreateTokenCopyOf { source: crate::effect::Selector::TriggerSource, .. })
+                };
+                if e > 0 && weight > 0 && t.effect.any_nested(&copies) {
+                    let mut doublings = self.token_doubling_equivalents(seat);
+                    let mut made = self.scaled_token_count(seat, 1, true);
+                    for _ in 0..fires {
+                        doublings = doublings.saturating_add(made.saturating_mul(weight));
+                        if doublings >= crate::recommend::TOKEN_DOUBLER_CEILING {
+                            return crate::recommend::MAX_BATTLEFIELD as i64 + 1;
+                        }
+                        made = 1u32.checked_shl(doublings).unwrap_or(u32::MAX);
+                    }
+                }
+                n = n.saturating_add(e.saturating_mul(fires as i64));
             }
         }
         // Its own "when this dies" mint: Goldvein Hydra's Treasure per counter
@@ -9558,6 +9585,20 @@ mod tests {
         let slice = g.add_card_to_hand(0, crate::catalog::windswift_slice());
         let targets = [crate::game::Target::Permanent(big), crate::game::Target::Permanent(victim)];
         assert_eq!(g.spell_token_estimate_cast(slice, 0, &targets, 0), 1_000, "500 damage, doubled");
+    }
+
+    /// CR 603.2d — a death-copy of a token multiplier compounds over a
+    /// Drivnod's extra fires: Ratadrabik on a dying Ojer Taq under three
+    /// Drivnods made 2, 18, then 987 Ojer Taqs (7 seats 32096 game 914). The
+    /// second fire reads the first's copies.
+    #[test]
+    fn cr_603_2d_a_death_copy_of_a_tripler_compounds_over_drivnod() {
+        let mut g = crate::game::multi_player_game(4);
+        g.add_card_to_battlefield(0, crate::catalog::ratadrabik_of_urborg());
+        let ojer = g.add_card_to_battlefield(0, crate::catalog::ojer_taq_deepest_foundation());
+        assert_eq!(g.sacrifice_token_estimate(0, ojer), 3, "another legendary creature's death is copied, tripled");
+        g.add_card_to_battlefield(0, crate::catalog::drivnod_carnage_dominus());
+        assert_eq!(g.sacrifice_token_estimate(0, ojer), crate::recommend::MAX_BATTLEFIELD as i64 + 1);
     }
 
     /// A free "sacrifice any number" run stops where the sacrifices' own
