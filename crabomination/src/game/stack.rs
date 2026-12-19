@@ -1069,8 +1069,8 @@ impl GameState {
                 // turn-based action at upkeep, before step triggers.
                 let mut fv = self.process_fading_vanishing();
                 events.append(&mut fv);
-                // CR 702.62d/e — Suspend time counters tick at the owner's
-                // upkeep; the spell is cast for free when the last comes off.
+                // CR 702.62a — each suspended card's "remove a time counter"
+                // trigger goes on the stack; the last removal triggers the cast.
                 let mut susp = self.process_suspend();
                 susp.append(&mut self.process_delayed_spells());
                 events.append(&mut susp);

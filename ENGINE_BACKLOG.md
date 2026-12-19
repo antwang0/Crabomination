@@ -820,11 +820,42 @@ board grown after the cast (32140 4 seats 1605).
   cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical after every fix. Full suite 31,146 / 0 / 15
   strict (438 s); `--bench` 194,086 byte-identical, callgrind Ir fixed -0.003 % / cube +0.009 % (wall-clock noise).
 
-## CLAIMED 2026-12-19 (Commander run, `modern_decks` hundred-fifty-seventh, `01WRuXc31o` routine) — suspend, pod sweeps
+## LANDED 2026-12-19 (Commander run, `modern_decks` hundred-fifty-seventh, `01WRuXc31o` routine) — suspend on the stack, five token gates
 
 Claimed: CR 702.62a's last-time-counter cast as a trigger on the stack (the hundred-fifty-first's open "the suspend
 last-counter trigger still isn't on the stack"); the hundred-fifty-third's open 32113 5 seats 479 (Mesmeric Orb draw)
 and 32113 8 seats 1217 (943 Arcane Signets); pod seeds 32150-32159 and their findings.
+
+- ✅ **Engine, CR 702.62a — both suspend abilities are triggers on the stack.** `process_suspend` puts one
+  `RemoveTimeCounterFromSuspendedSource` trigger per suspended card on the stack (it was a turn-based tick), and the
+  last counter's removal puts `CastSuspendedSourceFree`, whose resolution casts the card only while it is still exiled
+  with no time counters (`cast_suspended_free`; it was cast synchronously, mid-cost or mid-resolution). The exile walk
+  reads a this-batch last-counter card in exile (Veiling Oddity, Dinosaurs on a Spaceship). Pools identical.
+- 🔎 **Read, legal: 32113 5 seats 479** — Altar of the Brood mills p2's only card, Purity (a creature that shuffles
+  itself back), Zellix makes a Horror, which re-triggers Altar: a mandatory loop, the growth watch's CR 104.4b draw.
+- ✅ **Pods, CR 603.2 — a self-mill prices its mill mints** (`effect_token_estimate`'s `Mill` arm reads the
+  controller's `CardMilled` mints, the entering card's own included; `token_blowup` reads `Mill` as a mint). Sidisi,
+  Brood Tyrant cast under ten Parallel Lives minted 942 Zombies (32113 8 seats 1217).
+- ✅ **Pods, CR 614.13 — a mass token copy sums the doublers it copies** (Second Harvest's `ForEach` arm: each copied
+  Parallel Lives under the ceiling alone, ten doublings together; same game, which now decides).
+- ✅ **Bot / pods, CR 603.10a — a removal into an opponent's leave mint** (`removal_mint_runs_away`: a trigger's
+  removal pick drops the target, `token_blowup` holds the cast; a copied Noxious Gearhulk killed a ~470-counter
+  Ouroboroid into The Ooze, 32150 8 seats 457) **and a blocker whose combat death mints past the gate stays home**
+  (`drop_board_bound_blocks`, Commander seats: Cankerbloom into a deathtouch Gearhulk, same game, which now decides).
+- ✅ **Pods — the Hornbeetle cast estimate reads counter doublers** (`cast_counter_mint_estimate` scales each counter
+  through `scaled_counter_count`: The Earth Crystal / Innkeeper's Talent / Hardened Scales; 32151 6 seats 228).
+- 🔎 Read, legal: 32150 5 seats 986 (Divine Intervention), 32151 3 seats 1180 (simultaneous losses), 32151 7 seats
+  547 and 8 seats 501 (draws, unread beyond the stop reason); 32152 3 seats 1037, 8 seats 1754, 32153 (CONCEDE=20) 7
+  seats 1211, 32154 (FUZZ=100) 8 seats 215, 32155 3 / 4 / 5 seats 1266 / 906 / 1552 (simultaneous losses); 32152 4
+  and 5 seats 541, 32155 7 seats 12 and 8 seats 1369 (Altar of the Brood + Zellix over a last library card that
+  shuffles itself back — Vigor, Purity: mandatory loops, CR 104.4b).
+- 💡 **Open: 32155 6 seats 2521** — p3 stood on eleven Exalted Sunborn tokens (past `TOKEN_DOUBLER_CEILING`) after a
+  wipe; Emeria's upkeep return of Priest of Ancient Lore under Preston, the Vanisher then minted 977. Unread: how the
+  eleventh doubling landed, and Emeria's "may" isn't board-gated.
+- Gates: pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical after every fix and at
+  the merged tip; `--bench` 606.5 dec/game, 0 stalls, determinism ok, 170.7k dec/s (base 151.3k, same box, noise);
+  release-fast typecheck clean; release pods 32150 (2..8 x 1,000), 32151 / 32152 (x 2,000), 32153 CONCEDE=20 (x 1,500),
+  32154 FUZZ=100 (x 1,000), 32155 (x 3,000) — 66,500 games, 0 panics, one board cap (2521 above). 32156-32159 released.
 
 ## LANDED 2026-12-19 (Commander run, `modern_decks` hundred-fifty-sixth, `01WRuXc3irC` routine) — the LKI class, a full-board attack stall, Cadira
 
