@@ -26861,6 +26861,10 @@ impl GameState {
                         ta.event.kind,
                         crate::effect::EventKind::PermanentSacrificed
                             | crate::effect::EventKind::CreatureSacrificed
+                            // CR 603.3 / 113.7a — turned up, then killed by the
+                            // state-based check before dispatch (Yarus's 4/1
+                            // Ashcloud Phoenix under an opposing Elesh Norn).
+                            | crate::effect::EventKind::TurnedFaceUp
                     ) && ta.event.scope == crate::effect::EventScope::SelfSource
                     // A *granted* "when this dies" also needs the LKI path; the
                     // printed one already fires through the battlefield walk.
