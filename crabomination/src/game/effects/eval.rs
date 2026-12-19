@@ -1006,7 +1006,16 @@ impl GameState {
         // Its own combat-damage-to-a-player mint counts as if unblocked (the
         // safe side): Cadira under Doubling Season tripled the tokens each
         // swing into a Worship seat, 772 Rabbits (6 seats 32077 game 303).
-        for t in &c.definition.triggered_abilities {
+        // CR 702.116a — a granted attack trigger mints too: Legion Loyalty's
+        // myriad on 963 Soldiers under Anointed Procession (6 seats 32104 game
+        // 2741). Grants are read only on a board big enough to matter.
+        let crowded = self.battlefield.len() >= crate::recommend::BOARD_GATE / 16;
+        let granted: Vec<crate::card::TriggeredAbility> = if crowded {
+            self.granted_triggers(attacker).cloned().chain(self.statics_granted_triggers_for(c)).collect()
+        } else {
+            Vec::new()
+        };
+        for t in c.definition.triggered_abilities.iter().chain(granted.iter()) {
             if matches!(t.event.kind, crate::card::EventKind::Attacks | crate::card::EventKind::DealsCombatDamageToPlayer)
                 && t.event.scope == crate::card::EventScope::SelfSource
             {
@@ -1033,7 +1042,6 @@ impl GameState {
         // only on a board already big enough for one combat to near the bound.
         let controller = c.controller;
         let mut other = 0i64;
-        let crowded = self.battlefield.len() >= crate::recommend::BOARD_GATE / 16;
         for src in self.battlefield.iter().filter(|s| crowded && s.id != attacker) {
             for t in &src.definition.triggered_abilities {
                 let scoped = match t.event.scope {
@@ -9697,6 +9705,20 @@ mod tests {
         g.players[0].tokens_created_this_turn = 300;
         let thalisse = g.add_card_to_hand(0, crate::catalog::thalisse_reverent_medium());
         assert_eq!(g.spell_token_estimate(thalisse, 0), 300);
+    }
+
+    /// CR 702.116a — a granted myriad mints too: Legion Loyalty's on 963
+    /// Soldiers under Anointed Procession was priced at 0 and the swing ran
+    /// to the board cap (6 seats 32104 game 2741). Two other opponents, each
+    /// copy doubled: 4 per attacker.
+    #[test]
+    fn cr_702_116a_a_granted_myriad_is_priced() {
+        let mut g = crate::game::multi_player_game(4);
+        g.add_card_to_battlefield(0, crate::catalog::anointed_procession());
+        let bears: Vec<_> = (0..60).map(|_| g.add_card_to_battlefield(0, crate::catalog::grizzly_bears())).collect();
+        assert_eq!(g.attack_token_estimate(bears[0]).0, 0, "no myriad");
+        g.add_card_to_battlefield(0, crate::catalog::legion_loyalty());
+        assert_eq!(g.attack_token_estimate(bears[0]).0, 4);
     }
 
     /// A free "sacrifice any number" run stops where the sacrifices' own
