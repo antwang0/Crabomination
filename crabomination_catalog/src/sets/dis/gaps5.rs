@@ -25,7 +25,7 @@ pub fn trial_error() -> CardDefinition {
                 cost: cost(&[u(), b()]),
                 card_types: vec![CardType::Instant],
                 effect: Effect::CounterSpell {
-                    what: target_filtered(R::Multicolored),
+                    what: target_filtered(crate::card::SelectionRequirement::IsSpellOnStack.and(R::Multicolored)),
                 },
             },
             fuse: false,

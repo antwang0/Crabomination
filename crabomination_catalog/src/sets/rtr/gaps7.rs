@@ -62,7 +62,7 @@ pub fn fall_of_the_gavel() -> CardDefinition {
         card_types: vec![CardType::Instant],
         effect: Effect::Seq(vec![
             Effect::CounterSpell {
-                what: target_filtered(R::Any),
+                what: target_filtered(crate::card::SelectionRequirement::IsSpellOnStack.and(R::Any)),
             },
             Effect::GainLife {
                 who: Selector::You,

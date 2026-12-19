@@ -3519,7 +3519,7 @@ pub fn annul() -> CardDefinition {
         effect: Effect::CounterSpell {
             what: Selector::TargetFiltered {
                 slot: 0,
-                filter: SelectionRequirement::Artifact.or(SelectionRequirement::Enchantment),
+                filter: crate::card::SelectionRequirement::IsSpellOnStack.and(SelectionRequirement::Artifact.or(SelectionRequirement::Enchantment)),
             },
         },
         ..Default::default()
@@ -22757,7 +22757,7 @@ pub fn hypnotic_sprite() -> CardDefinition {
             effect: Effect::CounterSpell {
                 what: Selector::TargetFiltered {
                     slot: 0,
-                    filter: SelectionRequirement::ManaValueAtMost(3),
+                    filter: crate::card::SelectionRequirement::IsSpellOnStack.and(SelectionRequirement::ManaValueAtMost(3)),
                 },
             },
         })),
@@ -26000,7 +26000,7 @@ pub fn fangkeepers_familiar() -> CardDefinition {
                 what: target_filtered(SelectionRequirement::Enchantment),
             },
             Effect::CounterSpell {
-                what: target_filtered(SelectionRequirement::Creature),
+                what: target_filtered(crate::card::SelectionRequirement::IsSpellOnStack.and(SelectionRequirement::Creature)),
             },
         ]))],
         ..Default::default()
@@ -29383,7 +29383,7 @@ pub fn izzet_charm() -> CardDefinition {
         card_types: vec![CardType::Instant],
         effect: Effect::ChooseMode(vec![
             Effect::CounterUnlessPaid {
-                what: tf(SelectionRequirement::Noncreature),
+                what: tf(SelectionRequirement::IsSpellOnStack.and(SelectionRequirement::Noncreature)),
                 mana_cost: cost(&[generic(2)]),
                 exile: false,
                 extra_generic: None,

@@ -163,7 +163,7 @@ pub fn brazen_bluff() -> CardDefinition {
                 description: "Exile your spell? (If you don't, Brazen Bluff's caster may cast a noncreature spell free.)"
                     .into(),
                 body: Box::new(Effect::MoveSpellToZone {
-                    what: target_filtered(R::Noncreature.and(R::ControlledByOpponent)),
+                    what: target_filtered(crate::card::SelectionRequirement::IsSpellOnStack.and(R::Noncreature.and(R::ControlledByOpponent))),
                     zone: CounteredSpellZone::Exile,
                 }),
             },

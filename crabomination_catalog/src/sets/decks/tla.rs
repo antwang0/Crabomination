@@ -3996,7 +3996,7 @@ pub fn sokkas_haiku() -> CardDefinition {
             Effect::CounterSpell {
                 what: Selector::TargetFiltered {
                     slot: 0,
-                    filter: SelectionRequirement::Any,
+                    filter: crate::card::SelectionRequirement::IsSpellOnStack.and(SelectionRequirement::Any),
                 },
             },
             Effect::Draw {

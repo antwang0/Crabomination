@@ -69,7 +69,7 @@ pub fn negate() -> CardDefinition {
         cost: cost(&[generic(1), u()]),
         card_types: vec![CardType::Instant],
         effect: Effect::CounterSpell {
-            what: target_filtered(SelectionRequirement::Noncreature),
+            what: target_filtered(crate::card::SelectionRequirement::IsSpellOnStack.and(SelectionRequirement::Noncreature)),
         },
         ..Default::default()
     }
@@ -82,7 +82,7 @@ pub fn dispel() -> CardDefinition {
         cost: cost(&[u()]),
         card_types: vec![CardType::Instant],
         effect: Effect::CounterSpell {
-            what: target_filtered(SelectionRequirement::HasCardType(CardType::Instant)),
+            what: target_filtered(crate::card::SelectionRequirement::IsSpellOnStack.and(SelectionRequirement::HasCardType(CardType::Instant))),
         },
         ..Default::default()
     }
@@ -100,7 +100,7 @@ pub fn dovins_veto() -> CardDefinition {
         card_types: vec![CardType::Instant],
         keywords: vec![Keyword::CantBeCountered],
         effect: Effect::CounterSpell {
-            what: target_filtered(SelectionRequirement::Noncreature),
+            what: target_filtered(crate::card::SelectionRequirement::IsSpellOnStack.and(SelectionRequirement::Noncreature)),
         },
         ..Default::default()
     }
@@ -474,7 +474,7 @@ pub fn fierce_guardianship() -> CardDefinition {
         cost: cost(&[generic(2), u()]),
         card_types: vec![CardType::Instant],
         effect: Effect::CounterSpell {
-            what: target_filtered(SelectionRequirement::Noncreature),
+            what: target_filtered(crate::card::SelectionRequirement::IsSpellOnStack.and(SelectionRequirement::Noncreature)),
         },
         ..Default::default()
     }

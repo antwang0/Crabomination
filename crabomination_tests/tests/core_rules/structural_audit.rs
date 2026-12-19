@@ -2745,3 +2745,92 @@ fn every_stack_target_filter_is_walked() {
     assert!(bad.is_empty(), "stack target filters no walker walks:\n{}", bad.join("\n"));
 }
 
+
+/// CR 115.1 / 701.6a — "counter target spell" targets a spell on the stack, but
+/// the engine reads a counter's slot filter as written: Swan Song's "enchantment
+/// spell" filter took March of the World Ooze on the battlefield (8 seats 32090
+/// game 884, a Bird into eight Adrix and Nevs) and Negate's "noncreature" any land.
+/// Every counter arm's target filter carries `IsSpellOnStack` (or a `Spell*` /
+/// `*AbilityOnStack` read).
+#[test]
+fn every_counter_target_filter_reads_the_stack() {
+    use serde_json::Value;
+    const ARMS: &[&str] = &[
+        "CounterSpell",
+        "CounterSpellExileSameNamed",
+        "CounterSpellDrawIfUnderpaid",
+        "CounterSpellToZone",
+        "MoveSpellToZone",
+        "CounterUnlessPaid",
+        "CounterUnless",
+    ];
+    fn stack_read(v: &Value) -> bool {
+        match v {
+            Value::String(s) => s.ends_with("OnStack") || s.starts_with("Spell"),
+            Value::Object(m) => m.iter().any(|(k, x)| k.ends_with("OnStack") || k.starts_with("Spell") || stack_read(x)),
+            Value::Array(a) => a.iter().any(stack_read),
+            _ => false,
+        }
+    }
+    fn walk(v: &Value, hits: &mut usize) {
+        match v {
+            Value::Object(m) => {
+                for (k, x) in m {
+                    if ARMS.contains(&k.as_str())
+                        && let Some(f) = x.get("what").and_then(|w| w.get("TargetFiltered")).and_then(|t| t.get("filter"))
+                        && !stack_read(f)
+                    {
+                        *hits += 1;
+                    }
+                    walk(x, hits);
+                }
+            }
+            Value::Array(a) => a.iter().for_each(|x| walk(x, hits)),
+            _ => {}
+        }
+    }
+    let mut seen: HashSet<&'static str> = HashSet::new();
+    let mut flagged: Vec<&'static str> = Vec::new();
+    for factory in all_known_factories() {
+        let def = factory();
+        if !seen.insert(def.name) {
+            continue;
+        }
+        let mut hits = 0;
+        walk(&serde_json::to_value(&def).expect("CardDefinition serializes"), &mut hits);
+        if hits > 0 {
+            flagged.push(def.name);
+        }
+    }
+    flagged.sort();
+    assert!(flagged.is_empty(), "{} counter target filter(s) admit a permanent: {flagged:#?}", flagged.len());
+}
+
+/// CR 701.6a — Swan Song names an enchantment *spell*: a battlefield
+/// enchantment is no target (32090 game 884), an enchantment on the stack is.
+#[test]
+fn cr_701_6a_a_counter_cant_target_a_permanent() {
+    use crabomination::catalog;
+    use crabomination::mana::Color;
+    let mut g = multi_player_game(4);
+    let season = g.add_card_to_battlefield(1, catalog::doubling_season());
+    let swan = g.add_card_to_hand(0, catalog::swan_song());
+    g.players[0].mana_pool.add(Color::Blue, 1);
+    let cast = |g: &mut GameState, t: CardId| {
+        g.perform_action(GameAction::CastSpell {
+            card_id: swan,
+            target: Some(Target::Permanent(t)),
+            additional_targets: vec![],
+            mode: None,
+            x_value: None,
+        })
+    };
+    assert_eq!(cast(&mut g, season).unwrap_err(), GameError::SelectionRequirementViolated);
+    let spell = g.add_card_to_hand(0, catalog::doubling_season());
+    g.players[0].mana_pool.add(Color::Green, 5);
+    g.perform_action(GameAction::CastSpell { card_id: spell, target: None, additional_targets: vec![], mode: None, x_value: None })
+        .expect("Doubling Season");
+    g.priority.player_with_priority = 0;
+    g.players[0].mana_pool.add(Color::Blue, 1);
+    cast(&mut g, spell).expect("an enchantment spell is a target");
+}

@@ -1065,7 +1065,7 @@ pub fn hope_ender_coatl() -> CardDefinition {
         triggered_abilities: vec![on_cast(Effect::CounterUnlessPaid {
             what: Selector::TargetFiltered {
                 slot: 0,
-                filter: R::ControlledByOpponent,
+                filter: crate::card::SelectionRequirement::IsSpellOnStack.and(R::ControlledByOpponent),
             },
             mana_cost: cost(&[generic(1)]),
             exile: false,

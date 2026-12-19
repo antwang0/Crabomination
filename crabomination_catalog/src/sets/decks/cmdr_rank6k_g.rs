@@ -113,7 +113,7 @@ pub fn permission_denied() -> CardDefinition {
         cost: cost(&[w(), crate::mana::u()]),
         card_types: vec![CardType::Instant],
         effect: Effect::Seq(vec![
-            Effect::CounterSpell { what: target_filtered(R::Noncreature) },
+            Effect::CounterSpell { what: target_filtered(crate::card::SelectionRequirement::IsSpellOnStack.and(R::Noncreature)) },
             Effect::CantCastNoncreatureThisTurn { who: Selector::Player(PlayerRef::EachOpponent) },
         ]),
         ..Default::default()

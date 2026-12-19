@@ -479,10 +479,10 @@ pub fn swan_song() -> CardDefinition {
                 }),
             },
             Effect::CounterSpell {
-                what: target_filtered(
+                what: target_filtered(crate::card::SelectionRequirement::IsSpellOnStack.and(
                     SelectionRequirement::HasCardType(CardType::Enchantment)
                         .or(SelectionRequirement::HasCardType(CardType::Instant))
-                        .or(SelectionRequirement::HasCardType(CardType::Sorcery)),
+                        .or(SelectionRequirement::HasCardType(CardType::Sorcery))),
                 ),
             },
         ]),

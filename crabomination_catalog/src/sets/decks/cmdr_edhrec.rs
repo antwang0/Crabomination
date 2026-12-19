@@ -5154,7 +5154,7 @@ pub fn unwind() -> CardDefinition {
         cost: cost(&[generic(2), u()]),
         card_types: vec![CardType::Instant],
         effect: Effect::Seq(vec![
-            Effect::CounterSpell { what: target_filtered(R::Noncreature) },
+            Effect::CounterSpell { what: target_filtered(crate::card::SelectionRequirement::IsSpellOnStack.and(R::Noncreature)) },
             Effect::Untap {
                 what: Selector::EachPermanent(R::Land.and(R::ControlledByYou).and(R::Tapped)),
                 up_to: Some(Value::Const(3)),

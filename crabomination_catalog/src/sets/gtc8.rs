@@ -105,7 +105,7 @@ pub fn spell_rupture() -> CardDefinition {
         cost: cost(&[generic(1), u()]),
         card_types: vec![CardType::Instant],
         effect: Effect::CounterUnlessPaid {
-            what: target_filtered(R::Any),
+            what: target_filtered(crate::card::SelectionRequirement::IsSpellOnStack.and(R::Any)),
             mana_cost: cost(&[]),
             exile: false,
             extra_generic: Some(Value::PowerOf(Box::new(Selector::GreatestPowerYouControl))),
