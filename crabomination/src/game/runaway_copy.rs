@@ -175,12 +175,26 @@ impl GameState {
     /// and Delney made 1 + 2 + 8 = 11 Sunborns, then 901 Inspiring Overseers
     /// (6 seats 32101 game 815).
     pub(crate) fn blink_copy_runs_away(&self, seat: usize, id: CardId) -> bool {
-        use crate::effect::StaticEffect as S;
         let Some(c) = self.battlefield_find(id).filter(|c| !c.is_token && c.controller == seat) else { return false };
         let w = Self::token_multiplier_weight(c);
         if w == 0 {
             return false;
         }
+        let fires = self.entering_copier_fires(seat, c);
+        let mut d = self.token_doubling_equivalents(seat);
+        for _ in 0..fires {
+            d = d.saturating_add(1u32.checked_shl(d).unwrap_or(u32::MAX).saturating_mul(w));
+            if d >= crate::recommend::TOKEN_DOUBLER_CEILING {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// How many entering-copy triggers (Preston, the Vanisher) fire for
+    /// `seat` as its nontoken creature `c` enters, `c`'s own excluded.
+    fn entering_copier_fires(&self, seat: usize, c: &CardInstance) -> u32 {
+        use crate::effect::StaticEffect as S;
         // CR 603.2d — an entering-keyed doubler (Panharmonicon) fires each
         // copier again; a source-keyed one (Delney) is per copier below.
         let mut etb_extra = 0u32;
@@ -194,10 +208,10 @@ impl GameState {
                 }
             }
         }
-        let fires: u32 = self
+        self
             .battlefield
             .iter()
-            .filter(|o| o.controller == seat && o.id != id)
+            .filter(|o| o.controller == seat && o.id != c.id)
             .map(|o| {
                 let n = o.definition.triggered_abilities.iter().filter(|t| Self::copies_entering_creatures(t)).count() as u32;
                 if n == 0 {
@@ -205,15 +219,26 @@ impl GameState {
                 }
                 n * (1 + etb_extra + crate::game::actions::ally_trigger_extra_fires(self, seat, o.id) as u32)
             })
-            .sum();
-        let mut d = self.token_doubling_equivalents(seat);
-        for _ in 0..fires {
-            d = d.saturating_add(1u32.checked_shl(d).unwrap_or(u32::MAX).saturating_mul(w));
-            if d >= crate::recommend::TOKEN_DOUBLER_CEILING {
-                return true;
-            }
+            .sum()
+    }
+
+    /// Token copies `seat`'s entering-copy triggers mint as the nontoken
+    /// creature card `c` enters (not cast): Emeria's upkeep return of Priest of
+    /// Ancient Lore under Preston and eleven Exalted Sunborns minted 977 (6
+    /// seats 32155 game 2521).
+    pub(crate) fn entering_copy_mint(&self, seat: usize, c: &CardInstance) -> i64 {
+        if c.is_token
+            || !c.definition.is_creature()
+            || !self.battlefield.iter().any(|o| {
+                o.controller == seat && o.definition.triggered_abilities.iter().any(Self::copies_entering_creatures)
+            })
+        {
+            return 0;
         }
-        false
+        match self.entering_copier_fires(seat, c) {
+            0 => 0,
+            n => i64::from(n).saturating_mul(i64::from(self.scaled_token_count(seat, 1, true))),
+        }
     }
 }
 
@@ -359,5 +384,81 @@ impl GameState {
         }
         let same = self.battlefield.iter().filter(|o| o.controller == seat && o.definition.name == card.definition.name).count();
         same as i64 + copies + 1 >= ceiling
+    }
+}
+
+impl GameState {
+    /// Tokens `card`'s "when this enters" mints add for the permanent spells
+    /// `above` it on the stack, which resolve first: a count of matching
+    /// permanents you control (Hare Apparent's "other creatures named Hare
+    /// Apparent") grows by each. Thrumming Stone stacked ~25 Hares, each priced
+    /// against the board alone, to 949 Rabbits (3 seats 32161 game 1550).
+    pub(crate) fn stacked_permanent_count_mint(
+        &self,
+        card: &CardInstance,
+        caster: usize,
+        above: &[crate::game::StackItem],
+    ) -> i64 {
+        use crate::card::SelectionRequirement as R;
+        use crate::effect::{PlayerRef, Value};
+        use crate::game::StackItem;
+        if !card.definition.is_permanent() {
+            return 0;
+        }
+        let mut peers = above.iter().filter_map(|si| match si {
+            StackItem::Spell { card: c, caster: cc, .. } if *cc == caster && c.definition.is_permanent() => Some(c),
+            _ => None,
+        });
+        if peers.next().is_none() {
+            return 0;
+        }
+        // Each peer is another permanent you'll control; the caster check
+        // already stands in for "you control" and "other than this".
+        fn strip(r: &R) -> R {
+            match r {
+                R::OtherThanSource | R::ControlledByYou => R::Any,
+                R::And(a, b) => R::And(Box::new(strip(a)), Box::new(strip(b))),
+                _ => r.clone(),
+            }
+        }
+        let total = std::cell::Cell::new(0i64);
+        for t in card.definition.triggered_abilities.iter().filter(|t| {
+            t.event.kind == crate::card::EventKind::EntersBattlefield
+                && t.event.scope == crate::card::EventScope::SelfSource
+        }) {
+            t.effect.any_nested(&|e| {
+                if let Effect::CreateToken {
+                    who: PlayerRef::You,
+                    count: Value::CountMatching { sel, filter },
+                    definition,
+                } = e
+                    && let Selector::EachPermanent(req) = &**sel
+                {
+                    let (req, filter) = (strip(req), strip(filter));
+                    let k = above
+                        .iter()
+                        .filter(|si| match si {
+                            StackItem::Spell { card: c, caster: cc, .. } => {
+                                *cc == caster
+                                    && c.definition.is_permanent()
+                                    && self.evaluate_requirement_on_card(&req, c, caster)
+                                    && self.evaluate_requirement_on_card(&filter, c, caster)
+                            }
+                            _ => false,
+                        })
+                        .count() as u32;
+                    if k > 0 {
+                        let creature = definition.card_types.contains(&crate::card::CardType::Creature);
+                        let n = self.scaled_token_count(caster, k, creature);
+                        total.set(total.get().saturating_add(self.token_replacement_estimate(caster, n, &definition.name)));
+                    }
+                }
+                false
+            });
+        }
+        match total.get() {
+            0 => 0,
+            t => t.saturating_mul(self.entering_etb_fires(caster, card)),
+        }
     }
 }

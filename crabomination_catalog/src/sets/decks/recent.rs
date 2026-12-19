@@ -8271,8 +8271,7 @@ pub fn surging_might() -> CardDefinition {
     }
 }
 
-/// Surging Sentinels — {2}{W} 2/1 Spirit with first strike. Ripple 4. (Its
-/// "gains protection from black when you cast a white spell" rider is omitted.)
+/// Surging Sentinels — {2}{W} 2/1 Human Soldier with first strike. Ripple 4.
 pub fn surging_sentinels() -> CardDefinition {
     use crate::effect::shortcut::ripple;
     CardDefinition {

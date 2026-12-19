@@ -204,16 +204,19 @@ fn aesir_escape_valhalla_exiles_the_chosen_card() {
     assert_eq!(g.battlefield_find(bear).unwrap().counter_count(CounterType::PlusOnePlusOne), 1);
 }
 
-/// The Creation of Avacyn: tutor to exile, pay its mana value in life if
-/// it's a creature, then put it onto the battlefield.
+/// The Creation of Avacyn: tutor to exile face down (CR 406.3), turn it face
+/// up and pay its mana value in life if it's a creature, then put it onto the
+/// battlefield.
 #[test]
 fn creation_of_avacyn_deploys_the_tutored_creature() {
     let mut g = pod(2);
     let giant = g.add_card_to_library(0, catalog::hill_giant());
     let saga = g.add_card_to_hand(0, catalog::the_creation_of_avacyn());
     cast(&mut g, saga, &[]).expect("cast");
-    assert!(in_exile(&g, giant));
+    let face_down = |g: &GameState| g.exile.iter().find(|c| c.id == giant).map(|c| c.face_down);
+    assert_eq!(face_down(&g), Some(true), "chapter I exiles it face down");
     lore(&mut g, saga);
+    assert_eq!(face_down(&g), Some(false), "chapter II turns it face up");
     assert_eq!(g.players[0].life, 16);
     g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true)]));
     lore(&mut g, saga);

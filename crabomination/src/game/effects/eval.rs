@@ -379,10 +379,19 @@ impl GameState {
                     // makes every later mint outgrow the board: Mirage Mockery
                     // copying a third Mondrak made eleven, and Council of Reeds'
                     // next copy 2,048 (3 seats 32092 game 890).
-                    if copied.iter().any(|c| self.token_copy_is_runaway_doubler(p, c.id)) {
+                    let made = self.token_replacement_estimate(p, self.scaled_token_count(p, n, creature), name);
+                    // All `made` copies of a doubler count toward the ceiling:
+                    // kicked Rite of Replication's five copies of Ojer Taq were
+                    // fifteen triplers (5 seats 32167 game 1299).
+                    let doublings = i64::from(self.token_doubling_equivalents(p));
+                    let past_ceiling = |c: &crate::game::CardInstance| {
+                        let w = i64::from(GameState::token_multiplier_weight(c));
+                        w > 0 && doublings.saturating_add(made.saturating_mul(w)) >= i64::from(crate::recommend::TOKEN_DOUBLER_CEILING)
+                    };
+                    if copied.iter().any(|c| past_ceiling(c) || self.token_copy_is_runaway_doubler(p, c.id)) {
                         return crate::recommend::MAX_BATTLEFIELD as i64 + 1;
                     }
-                    self.token_replacement_estimate(p, self.scaled_token_count(p, n, creature), name)
+                    made
                 };
                 let to = match who {
                     crate::effect::PlayerRef::You => Vec::new(),
@@ -406,7 +415,8 @@ impl GameState {
             // CR 603.6a — a mass return's ETB mints, each read with the others
             // already in (they enter at once): Raise the Past returned 29 Hare
             // Apparents under Delney + Panharmonicon, 924 Rabbits (8 seats
-            // 32111 game 2793).
+            // 32111 game 2793). Each entering creature card also feeds the
+            // entering-copy triggers (Preston, the Vanisher).
             Effect::Move { what, to: crate::effect::ZoneDest::Battlefield { .. } } => {
                 let minting = |c: &CardInstance| {
                     c.definition.triggered_abilities.iter().any(|t| {
@@ -422,8 +432,12 @@ impl GameState {
                     .filter(|&id| self.battlefield_find(id).is_none())
                     .filter_map(|id| self.find_card_anywhere(id).cloned())
                     .collect();
+                let copies = entering
+                    .iter()
+                    .map(|c| self.entering_copy_mint(ctx.controller, c))
+                    .fold(0i64, i64::saturating_add);
                 if !entering.iter().any(minting) {
-                    return 0;
+                    return copies;
                 }
                 let mut g = self.clone();
                 for c in &entering {
@@ -435,7 +449,7 @@ impl GameState {
                 entering
                     .iter()
                     .filter(|c| minting(c))
-                    .fold(0i64, |n, c| n.saturating_add(g.entering_mint_estimate(c, ctx.controller, 0)).min(cap))
+                    .fold(copies.min(cap), |n, c| n.saturating_add(g.entering_mint_estimate(c, ctx.controller, 0)).min(cap))
             }
             // A token copy of a random permanent card from the graveyard: a
             // copied multiplier past the ceiling is board-bound (Sin, Spira's
@@ -707,6 +721,9 @@ impl GameState {
                     .max()
                     .unwrap_or(0)
             }
+            // An unpaid tax mints: priced as if nobody pays (Smothering Tithe's
+            // Treasure; 7 seats 32139 game 246).
+            Effect::UnlessPlayerPays { then, .. } => self.effect_token_estimate(then, ctx),
             // CR 701.14a — each fighter is dealt the other's power: a Sekki or
             // Hornet Nest fighter mints that many. Prizefight pitted Sekki
             // against a 113-power Mutagen Man under three doublers, 904 Spirits
@@ -753,7 +770,7 @@ impl GameState {
     /// Treasure mint one of each (CR 614.1a), each Chatterfang adds that
     /// many Squirrels, and each Peregrin Took one more Food per mint, itself
     /// doubled. Over-counts a Chatterfang whose rider a copy skips.
-    fn token_replacement_estimate(&self, seat: usize, n: u32, name: &str) -> i64 {
+    pub(crate) fn token_replacement_estimate(&self, seat: usize, n: u32, name: &str) -> i64 {
         use crate::effect::StaticEffect;
         let n = i64::from(n);
         let (mut one_of_each, mut per_token, mut per_mint, mut per_mint_cft) = (false, 0i64, 0i64, 0i64);
@@ -790,7 +807,8 @@ impl GameState {
     fn pending_stack_tokens_uncached(&self) -> i64 {
         self.stack
             .iter()
-            .map(|si| match si {
+            .enumerate()
+            .map(|(i, si)| match si {
                 StackItem::Trigger { source, controller, effect, trigger_source, .. } => {
                     let mut tctx = EffectContext::for_spell(*controller, None, 0, 0);
                     tctx.source = Some(*source);
@@ -801,6 +819,7 @@ impl GameState {
                     let mut tctx = EffectContext::for_spell(*caster, None, 0, 0);
                     tctx.source = Some(card.id);
                     self.entering_mint_estimate(card, *caster, *x_value)
+                        .saturating_add(self.stacked_permanent_count_mint(card, *caster, &self.stack[i + 1..]))
                         .saturating_add(self.effect_token_estimate(&card.definition.effect, &tctx))
                 }
             })
@@ -920,6 +939,10 @@ impl GameState {
                         | crate::effect::Effect::CopySpellWithRiders { .. }
                         | crate::effect::Effect::ChooseModesCast { .. }
                         | crate::effect::Effect::ChooseMode(_)
+                        // A kicker / condition split (Rite of Replication's
+                        // five copies of Ojer Taq read 0: 5 seats 32167 game
+                        // 1299); the arm prices the larger branch.
+                        | crate::effect::Effect::If { .. }
                 ) =>
             {
                 ctx.source = Some(id);
@@ -10160,6 +10183,29 @@ mod tests {
         assert_eq!(g.spell_token_estimate_cast(vrestin, 0, &[], 10), 640);
         g.add_card_to_battlefield(0, crate::catalog::the_sixth_doctor());
         assert_eq!(g.spell_token_estimate_cast(vrestin, 0, &[], 10), 1280);
+    }
+
+    /// CR 614.13 — a copy of a creature tripler is a creature token, and every
+    /// copy counts toward the ceiling: kicked Rite of Replication's five copies
+    /// of Ojer Taq under Sakashima were fifteen triplers (5 seats 32167 game
+    /// 1299, board cap). Bug fix.
+    #[test]
+    fn a_mass_copy_of_a_tripler_is_priced_past_the_ceiling() {
+        let mut g = crate::game::multi_player_game(2);
+        let ojer = g.add_card_to_battlefield(0, crate::catalog::ojer_taq_deepest_foundation());
+        let rite = crate::catalog::rite_of_replication();
+        let crate::effect::Effect::If { then: kicked, else_: plain, .. } = &rite.effect else { panic!("{:?}", rite.effect) };
+        let mut ctx = EffectContext::for_spell(0, None, 0, 0);
+        ctx.targets = vec![crate::game::Target::Permanent(ojer)];
+        assert_eq!(g.effect_token_estimate(plain, &ctx), 3, "one copy, tripled: 2 + 3 x 2 doublings fit");
+        assert!(g.effect_token_estimate(kicked, &ctx) > crate::recommend::MAX_BATTLEFIELD as i64);
+        // The cast gate walks the kicker split too (it priced an `If` at 0).
+        let card = g.add_card_to_hand(0, rite.clone());
+        let at_ojer = [crate::game::Target::Permanent(ojer)];
+        assert!(g.spell_token_estimate_cast(card, 0, &at_ojer, 0) > crate::recommend::MAX_BATTLEFIELD as i64);
+        // Under two Ojer Taqs one copy is nine triplers (it read as one).
+        g.add_card_to_battlefield(0, crate::catalog::ojer_taq_deepest_foundation());
+        assert!(g.token_copy_is_runaway_doubler(0, ojer));
     }
 
     /// CR 614.13 — a token another player creates is doubled by THEIR

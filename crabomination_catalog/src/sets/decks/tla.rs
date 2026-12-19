@@ -4723,9 +4723,9 @@ pub fn bumi_king_of_three_trials() -> CardDefinition {
 
 /// Honest Work — {U} Aura. Enchant a creature an opponent controls. ETB: tap it
 /// and remove all its counters. It loses all abilities and becomes a 1/1
-/// Citizen with "{T}: Add {C}". (The rename to Humble Merchant is omitted.)
+/// Citizen with "{T}: Add {C}" named Humble Merchant.
 pub fn honest_work() -> CardDefinition {
-    use crate::card::EquipBonus;
+    use crate::card::{EquipBonus, StaticAbility, StaticEffect};
     CardDefinition {
         name: "Honest Work",
         cost: cost(&[u()]),
@@ -4747,6 +4747,10 @@ pub fn honest_work() -> CardDefinition {
             activated_abilities: vec![crate::catalog::sets::tap_add_colorless()],
             ..Default::default()
         }),
+        static_abilities: vec![StaticAbility {
+            description: "Enchanted creature is named Humble Merchant.",
+            effect: StaticEffect::AttachedIsNamed { name: "Humble Merchant" },
+        }],
         triggered_abilities: vec![etb(Effect::Seq(vec![
             Effect::Tap {
                 what: Selector::AttachedTo(Box::new(Selector::This)),

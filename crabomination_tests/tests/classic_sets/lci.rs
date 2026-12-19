@@ -1802,25 +1802,31 @@ fn glimpse_the_core_returns_cave() {
     assert!(back.tapped, "entered tapped");
 }
 
-/// Reckless Detective's attack discard draws a card and pumps it +2/+0.
+/// Reckless Detective's attack cost — discard a card, or sacrifice an
+/// artifact instead — draws a card and pumps it +2/+0.
 #[test]
 fn reckless_detective_attack_loots_and_pumps() {
-    let mut g = two_player_game();
-    g.add_card_to_library(0, catalog::grizzly_bears());
-    let det = g.add_card_to_battlefield(0, catalog::reckless_detective()); // 0/3
-    g.add_card_to_hand(0, catalog::grizzly_bears()); // to discard
-    g.clear_sickness(det);
-    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true)]));
-    let hand_before = g.players[0].hand.len();
-    g.active_player_idx = 0;
-    g.step = TurnStep::DeclareAttackers;
-    g.priority.player_with_priority = 0;
-    g.perform_action(GameAction::DeclareAttackers(vec![crabomination::game::types::Attack {
-        attacker: det, target: crabomination::game::types::AttackTarget::Player(1),
-    }])).expect("attack");
-    drain_stack(&mut g);
-    assert_eq!(g.players[0].hand.len(), hand_before, "discarded 1, drew 1 → net 0");
-    assert_eq!(g.computed_permanent(det).unwrap().power, 2, "+2/+0 this turn");
+    for with_artifact in [false, true] {
+        let mut g = two_player_game();
+        g.add_card_to_library(0, catalog::grizzly_bears());
+        let det = g.add_card_to_battlefield(0, catalog::reckless_detective()); // 0/3
+        let ring = with_artifact.then(|| g.add_card_to_battlefield(0, catalog::sol_ring()));
+        g.add_card_to_hand(0, catalog::grizzly_bears()); // to discard
+        g.clear_sickness(det);
+        g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true)]));
+        let hand_before = g.players[0].hand.len();
+        g.active_player_idx = 0;
+        g.step = TurnStep::DeclareAttackers;
+        g.priority.player_with_priority = 0;
+        g.perform_action(GameAction::DeclareAttackers(vec![crabomination::game::types::Attack {
+            attacker: det, target: crabomination::game::types::AttackTarget::Player(1),
+        }])).expect("attack");
+        drain_stack(&mut g);
+        let gain = if with_artifact { 1 } else { 0 };
+        assert_eq!(g.players[0].hand.len(), hand_before + gain, "drew 1, paid with the artifact or a card");
+        assert_eq!(ring.and_then(|r| g.battlefield_find(r)).map(|c| c.id), None, "the artifact was sacrificed");
+        assert_eq!(g.computed_permanent(det).unwrap().power, 2, "+2/+0 this turn");
+    }
 }
 
 /// Idol of the Deep King's ETB deals 2 to any target.

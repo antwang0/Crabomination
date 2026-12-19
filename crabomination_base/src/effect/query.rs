@@ -2350,6 +2350,7 @@ impl Effect {
             Effect::AuraSwapFromHand
             | Effect::DoubleUnspentMana
             | Effect::RevealImprintDeployCreature
+            | Effect::TurnExiledWithSourceFaceUp
             | Effect::ReversalOfFortune
             | Effect::EachPlayerSacrificesUnlessDiscards
             | Effect::ReturnVictimAndAttachSelf

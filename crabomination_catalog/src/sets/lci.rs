@@ -4080,9 +4080,20 @@ pub fn quicksand_whirlpool() -> CardDefinition {
 }
 
 /// Reckless Detective — {1}{R} 0/3 Devil Detective. Whenever it attacks, you may
-/// discard a card; if you do, draw a card and it gets +2/+0. (The "sacrifice an
-/// artifact" alternative cost is approximated as the discard.)
+/// sacrifice an artifact or discard a card; if you do, draw a card and it gets
+/// +2/+0 (Vision of Love's sacrifice-else-discard shape).
 pub fn reckless_detective() -> CardDefinition {
+    let payoff = || {
+        Box::new(Effect::Seq(vec![
+            Effect::Draw { who: Selector::You, amount: Value::Const(1) },
+            Effect::PumpPT {
+                what: Selector::This,
+                power: Value::Const(2),
+                toughness: Value::Const(0),
+                duration: Duration::EndOfTurn,
+            },
+        ]))
+    };
     CardDefinition {
         name: "Reckless Detective",
         cost: cost(&[generic(1), r()]),
@@ -4093,29 +4104,17 @@ pub fn reckless_detective() -> CardDefinition {
         },
         power: 0,
         toughness: 3,
-        triggered_abilities: vec![on_attack(Effect::MayDo {
-            description: "Discard a card: draw a card and +2/+0".into(),
-            body: Box::new(Effect::Seq(vec![
-                Effect::Discard {
-                    who: Selector::You,
-                    amount: Value::Const(1),
-                    random: false,
-                },
-                // "If you do, draw a card AND it gets +2/+0" — both halves
-                // hang off the discard, so both sit inside the gate.
-                crate::effect::shortcut::if_discarded(Effect::Seq(vec![
-                    Effect::Draw {
-                        who: Selector::You,
-                        amount: Value::Const(1),
-                    },
-                    Effect::PumpPT {
-                        what: Selector::This,
-                        power: Value::Const(2),
-                        toughness: Value::Const(0),
-                        duration: Duration::EndOfTurn,
-                    },
-                ])),
-            ])),
+        triggered_abilities: vec![on_attack(Effect::MaySacrifice {
+            description: "Sacrifice an artifact: draw a card and +2/+0?".into(),
+            filter: SelectionRequirement::Artifact,
+            count: Value::ONE,
+            then: payoff(),
+            else_: Some(Box::new(Effect::MayDiscard {
+                description: "Discard a card: draw a card and +2/+0?".into(),
+                count: Value::ONE,
+                then: payoff(),
+                else_: None,
+            })),
         })],
         ..Default::default()
     }

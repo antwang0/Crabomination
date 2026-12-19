@@ -24583,7 +24583,25 @@ impl GameState {
                         {
                             continue;
                         }
-                        let Some(legal) = self.esix_copy_candidates(p) else { continue };
+                        let Some(mut legal) = self.esix_copy_candidates(p) else { continue };
+                        // CR 614.13 — a copy of a doubler past the ceiling
+                        // compounds every later mint: Esix's greatest-mana-value
+                        // default took Ojer Taq, Deepest Foundation each turn,
+                        // 16 triplers and 962 Ivorytusk Fortresses (5 seats
+                        // 32167 game 1299). Those go last, and a headless seat
+                        // with nothing else declines the "may".
+                        let doublings = self.token_doubling_equivalents(p);
+                        let copies = self.scaled_token_count(p, base, true);
+                        let runaway = |id: CardId| {
+                            self.battlefield_find(id).is_some_and(|c| {
+                                let w = GameState::token_multiplier_weight(c);
+                                w > 0 && doublings.saturating_add(copies.saturating_mul(w)) >= crate::recommend::TOKEN_DOUBLER_CEILING
+                            }) || self.token_copy_is_runaway_doubler(p, id)
+                        };
+                        legal.sort_by_key(|&id| runaway(id));
+                        if !self.seat_prompts(p) && legal.first().is_none_or(|&id| runaway(id)) {
+                            continue;
+                        }
                         let Some(pick) = self.ask_seat_target_maybe_logged(
                             &mut cursor,
                             p,
@@ -24627,10 +24645,14 @@ impl GameState {
                         .or_else(|| (n > 0).then(|| self.first_token_copy_host_for(p)).flatten())
                     {
                         self.players[p].token_copy_replacement_used_this_turn = true;
+                        // CR 614.5 — each doubler gets one opportunity at the
+                        // event: the copy mint applies them, so it takes the
+                        // unscaled count (two Ojer Taqs made 81 copies of one
+                        // Soldier's worth, not 9).
                         self.run_effect(
                             &Effect::CreateTokenCopyOf {
                                 who: PlayerRef::Seat(p),
-                                count: crate::effect::Value::Const(n as i32),
+                                count: crate::effect::Value::Const(base as i32),
                                 source: Selector::Target(0),
                                 extra_creature_types: vec![],
                                 extra_card_types: vec![],
@@ -31212,6 +31234,14 @@ impl GameState {
                 // offer the copy as a free cast (CR 707.12).
                 if let Some(id) = self.resolve_selector(what, ctx).into_iter().filter_map(|e| e.as_card_id()).next() {
                     self.copy_card_and_cast_free(id, ctx, events);
+                }
+                Ok(())
+            }
+
+            Effect::TurnExiledWithSourceFaceUp => {
+                let Some(src) = ctx.source else { return Ok(()) };
+                for c in self.exile.iter_mut().filter(|c| c.exiled_with == Some(src) && c.face_down) {
+                    c.face_down = false;
                 }
                 Ok(())
             }

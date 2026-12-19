@@ -20331,7 +20331,8 @@ pub fn tasigur_the_golden_fang() -> CardDefinition {
 /// Doomsday Excruciator — {B}{B}{B}{B}{B}{B} 6/6 Flying Demon. ETB: each
 /// player exiles all but the bottom six cards of their library. At your
 /// upkeep, draw a card. The exile is gated on "if it was cast" (CR 603.4); the
-/// face-down rider is dropped (nothing reads exiled faces).
+/// face-down rider is dropped: the card is in the frozen cube pool — wrap the
+/// exile in `Effect::ExileFaceDown` at the next net retrain.
 pub fn doomsday_excruciator() -> CardDefinition {
     CardDefinition {
         name: "Doomsday Excruciator",

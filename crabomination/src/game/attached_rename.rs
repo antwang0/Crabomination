@@ -14,8 +14,18 @@ use crate::game::effects::EffectContext;
 
 impl GameState {
     pub(crate) fn rename_attached_host(&mut self, equipment: CardId, host: CardId) {
+        self.rename_attached_host_to(equipment, host, None);
+    }
+
+    /// `fixed`: a printed name (Honest Work's Humble Merchant) — nothing is
+    /// chosen and the creature type is left to the layers.
+    pub(crate) fn rename_attached_host_to(&mut self, equipment: CardId, host: CardId, fixed: Option<&'static str>) {
         let Some(controller) = self.battlefield_find(equipment).map(|c| c.controller) else { return };
         if !self.battlefield_find(host).is_some_and(|h| self.computed_is_creature(h)) {
+            return;
+        }
+        if let Some(n) = fixed {
+            self.apply_attached_rename(equipment, host, Some(n.to_string()), None);
             return;
         }
         let ctx = EffectContext::for_ability(equipment, controller, None);
@@ -39,6 +49,18 @@ impl GameState {
         let Some(paper) = self.battlefield_find(equipment) else { return };
         let name = paper.named_card.clone();
         let creature_type = paper.chosen_creature_type;
+        self.apply_attached_rename(equipment, host, name, creature_type);
+    }
+
+    /// Rewrite `host`'s copiable name / creature type while `equipment` stays
+    /// attached (a `WhileSourceAttached` temporary copy).
+    fn apply_attached_rename(
+        &mut self,
+        equipment: CardId,
+        host: CardId,
+        name: Option<String>,
+        creature_type: Option<crate::card::CreatureType>,
+    ) {
         if name.is_none() && creature_type.is_none() {
             return;
         }

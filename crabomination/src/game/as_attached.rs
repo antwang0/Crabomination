@@ -19,9 +19,19 @@ impl GameState {
                     sa.effect,
                     StaticEffect::AttachedIsCopyOfChosen
                         | StaticEffect::AttachedTakesChosenNameAndType
+                        | StaticEffect::AttachedIsNamed { .. }
                         | StaticEffect::ChooseColorAsAttached
                 )
             })
+        })
+    }
+
+    /// The name a `StaticEffect::AttachedIsNamed` on `attachment` prints.
+    fn attached_fixed_name(&self, attachment: CardId) -> Option<&'static str> {
+        let c = self.battlefield_find(attachment)?;
+        self.live_statics(c).iter().find_map(|sa| match sa.effect {
+            StaticEffect::AttachedIsNamed { name } => Some(name),
+            _ => None,
         })
     }
 
@@ -30,6 +40,9 @@ impl GameState {
             // A cast Aura reports `AuraAttached` instead (the resolution's own
             // attach, `stack.rs`); only the copy reads it.
             if let GameEvent::AuraAttached { aura, attached_to } = *ev {
+                if let Some(name) = self.attached_fixed_name(aura) {
+                    self.rename_attached_host_to(aura, attached_to, Some(name));
+                }
                 if self.battlefield_find(aura).is_some_and(|c| {
                     self.live_statics(c).iter().any(|sa| matches!(sa.effect, StaticEffect::AttachedIsCopyOfChosen))
                 }) {
@@ -41,6 +54,10 @@ impl GameState {
             let Some(c) = self.battlefield_find(attachment) else { continue };
             if self.live_statics(c).iter().any(|sa| matches!(sa.effect, StaticEffect::AttachedTakesChosenNameAndType)) {
                 self.rename_attached_host(attachment, host);
+                continue;
+            }
+            if let Some(name) = self.attached_fixed_name(attachment) {
+                self.rename_attached_host_to(attachment, host, Some(name));
                 continue;
             }
             if self.live_statics(c).iter().any(|sa| matches!(sa.effect, StaticEffect::AttachedIsCopyOfChosen)) {

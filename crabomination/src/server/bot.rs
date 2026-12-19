@@ -8893,6 +8893,7 @@ pub(super) fn optional_trigger_body<'a>(def: &'a CardDefinition, description: &s
 /// of a doubler past the doubling ceiling.
 fn token_offer_on_full_board(state: &GameState, source: CardId, body: &Effect) -> bool {
     super::renewal_guard::token_copy_of_runaway_doubler(state, body)
+        || super::renewal_guard::token_copy_of_runaway_minter(state, body)
         || (ability_makes_token(body) || super::renewal_guard::makes_token_copy(body))
         && (state.battlefield.len() >= crate::recommend::BOARD_GATE
             || state.battlefield.find_by_id(source).is_some_and(|c| {
@@ -17441,7 +17442,7 @@ fn board_bound_attacks(state: &GameState, attacks: Vec<Attack>) -> Vec<Attack> {
     // so it is priced last and reads their tokens (Cadira's Rabbit per token
     // after Rabble Rousing's Citizens: 6 seats 32140 game 625).
     let est: Vec<(i64, i64, usize)> = attacks.iter().map(|a| view.attack_token_estimate(a.attacker)).collect();
-    // CR 603.2c — every hit fires each "deals combat damage to a player"
+    // CR 603.2d — every hit fires each "deals combat damage to a player"
     // trigger that hears it, once more per Felix Five-Boots; their triggers
     // fill a stack budget and their tokens the board (read on a crowded board).
     let heard = |c: &crate::game::CardInstance| {
@@ -40709,7 +40710,7 @@ mod stack_response_tests {
     /// The board-bound trim counts another permanent's "whenever a Warrior
     /// attacks" token and Isshin's doubling: Najeela under Isshin ran an
     /// 8-seat pod past the bound in one combat (sweep seed 990448).
-    /// CR 603.2c — the attack gate budgets the stack its hits fill: each hit
+    /// CR 603.2d — the attack gate budgets the stack its hits fill: each hit
     /// fires every Edric once more per Felix Five-Boots, and 15 Felix copies
     /// under Impostor Syndrome stacked 8,528 triggers in one combat (8 seats
     /// 32165 game 49, board cap). Bug fix.

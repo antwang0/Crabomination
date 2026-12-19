@@ -161,6 +161,52 @@ mod tests {
         assert_ne!(ask(11), yes, "2,048 Overgrowths");
     }
 
+    /// Bug fix (32139 7 seats game 246, `--a dflt`): Ondu Spiritdancer's copy
+    /// of Smothering Tithe under three Doubling Seasons is eight Tithes, 64
+    /// Treasures an opponent's draw — declined at seven seats; one Doubling
+    /// Season at four seats (two Tithes, four a draw) still copies.
+    #[test]
+    fn a_copy_of_an_each_opponent_mint_under_doublers_is_declined() {
+        let ask = |seats: usize, seasons: usize| {
+            let mut g = crate::game::multi_player_game(seats);
+            g.players[0].wants_ui = true;
+            for _ in 0..seasons {
+                g.add_card_to_battlefield(0, crate::catalog::doubling_season());
+            }
+            g.add_card_to_battlefield(0, crate::catalog::ondu_spiritdancer());
+            let tithe = g.add_card_to_hand(0, crate::catalog::smothering_tithe());
+            g.players[0].mana_pool.add(crate::mana::Color::White, 1);
+            g.players[0].mana_pool.add_colorless(3);
+            g.active_player_idx = 0;
+            g.priority.player_with_priority = 0;
+            g.step = TurnStep::PreCombatMain;
+            g.perform_action(GameAction::CastSpell {
+                card_id: tithe,
+                target: None,
+                additional_targets: vec![],
+                mode: None,
+                x_value: None,
+            })
+            .expect("Smothering Tithe");
+            for _ in 0..40 {
+                if let Some(pd) = g.pending_decision.as_ref()
+                    && matches!(&pd.decision, Decision::OptionalTrigger { .. })
+                {
+                    return HeuristicBot::new().next_action(&g, 0);
+                }
+                let a = match g.pending_decision.as_ref() {
+                    Some(pd) => HeuristicBot::new().next_action(&g, pd.acting_player()).expect("an answer"),
+                    None => GameAction::PassPriority,
+                };
+                g.perform_action(a).expect("legal");
+            }
+            panic!("never asked to copy");
+        };
+        let yes = Some(GameAction::SubmitDecision(DecisionAnswer::Bool(true)));
+        assert_eq!(ask(4, 1), yes, "two Tithes, two Treasures a draw");
+        assert_ne!(ask(7, 3), yes, "eight Tithes, 64 Treasures a draw");
+    }
+
     /// Bug fix (31997 5 seats game 914): five Conjurer's Closets blinked
     /// Avenger of Zendikar over ~70 lands each end step to 855 Plants. The
     /// optional blink stays empty once Avenger's Plants pass the board gate;

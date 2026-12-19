@@ -159,8 +159,7 @@ pub fn owlin_shieldmage() -> CardDefinition {
 
 /// Frost Trickster — {2}{U} 2/2 Bird Wizard with flying. "When this creature
 /// enters, tap target creature an opponent controls. That creature doesn't
-/// untap during its controller's next untap step." (Modeled as tap + a stun
-/// counter, which prevents the next untap.)
+/// untap during its controller's next untap step." (`Effect::SkipNextUntap`.)
 pub fn frost_trickster() -> CardDefinition {
     CardDefinition {
         name: "Frost Trickster",
