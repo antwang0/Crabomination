@@ -757,7 +757,7 @@ Claimed: pod seeds 32110-32119 and their findings; the hundred-fifty-first's ope
 
 Claimed: pod seeds 32100-32109 and their findings.
 
-## LANDED 2026-12-19 (Commander run, `modern_decks` hundred-fifty-first, `01WRuXc61p` routine) — counter targets, three gates
+## LANDED 2026-12-19 (Commander run, `modern_decks` hundred-fifty-first, `01WRuXc61p` routine) — counter targets, six gates, a draw-clock pick, the suspend may
 
 Claimed: pod seeds 32090-32099 and their findings (the two open gates are the hundred-fiftieth's — released); the
 hundred-forty-ninth's unread 32062 8 seats game 171.
@@ -800,6 +800,9 @@ hundred-forty-ninth's unread 32062 8 seats game 171.
 - 💡 Open: 32096 8 seats game 1270 (887 Rats: a seat at 1,182 life answered a repeated "pay how much life for Rats?"
   `ChooseAmount { LifeOfRemaining }` ask by 3 a time — the amount isn't board-gated); 7 seats game 914 (987 Ojer Taqs
   under Anointed Procession + Elas il-Kor, unread).
+- 🔎 Sweeps (release; 32090-32097): 32090 (2..8 x 1,000), 32091 (FUZZ=100 / CONCEDE=20, x 1,000), 32092 (x 3,000),
+  32093 (`--a dflt`, x 300), 32094 (x 2,000), 32095 (FUZZ / CONCEDE x 2,000), 32096 (x 3,000), 32097 (x 2,000, at the
+  closing fixes) — 100,100 games, 0 panics, 47 undecided (36 draws, 2 action caps, 9 board caps). 32098-32099 released.
 - 💡 Open, fuzzed: 32095 8 seats game 1424 (`CRAB_POD_FUZZ=100 CRAB_POD_CONCEDE=20`): 980 Ojer Taqs under Mirror Box +
   Bard, King of Dale after a Glasspool Mimic copy — unread past the attack triggers.
 - 💡 Open: `--a dflt` 5 seats 32093 game 263 took 1,828 s for 3,968 actions (decided) — the dflt chain budget again
