@@ -19,13 +19,19 @@ fn deals_damage(e: &Effect) -> bool {
     }
 }
 
-/// Damage to `id` does nothing lasting: it's indestructible, or the damage
-/// is prevented (and perhaps thrown back).
+/// Damage to `id` does nothing lasting: it's indestructible, the damage
+/// is prevented (and perhaps thrown back), or it becomes counters or tokens
+/// for `id`'s controller — Toralf's tripled excess aimed at Sekki, Seasons'
+/// Guide made 792 Spirits (7 seats 32104 game 2811).
 fn unhurt(state: &GameState, id: crate::card::CardId) -> bool {
     let Some(c) = state.computed_permanent(id) else { return false };
     let preventable = !state.prevention_off();
     c.keywords().contains(&crate::card::Keyword::Indestructible)
         || state.permanent_prevents_all_damage_to_self(id)
+        || state.creature_replaces_damage_with_counters(id).is_some()
+        || state.battlefield_find(id).is_some_and(|b| {
+            state.live_statics(b).iter().any(|sa| matches!(sa.effect, StaticEffect::PreventDamageToSelfTradingCounters { .. }))
+        })
         || preventable
             && state.battlefield_find(id).is_some_and(|b| {
                 b.definition.static_abilities.iter().any(|sa| matches!(sa.effect, StaticEffect::PreventDamageToThisRedirect))
@@ -490,6 +496,40 @@ mod tests {
         // Eight marked: the next 1 is lethal, so the Hulk is fair game again.
         g.battlefield_find_mut(hulk).expect("the Hulk").damage = 7;
         assert_eq!(super::trim_unhurt(&g, 0, legal), None);
+    }
+
+    /// Damage to Sekki, Seasons' Guide is prevented and becomes Spirits for
+    /// its controller: Toralf's tripled excess aimed there made 792 of them
+    /// (7 seats 32104 game 2811). A hostile ping takes the face instead.
+    #[test]
+    fn a_ping_skips_a_creature_that_turns_damage_into_tokens() {
+        let mut g = crate::game::multi_player_game(2);
+        g.step = TurnStep::PreCombatMain;
+        g.add_card_to_battlefield(0, crate::catalog::all_will_be_one());
+        let bears = g.add_card_to_battlefield(0, crate::catalog::grizzly_bears());
+        let sekki = g.add_card_to_battlefield(1, crate::catalog::sekki_seasons_guide());
+        g.battlefield_find_mut(sekki).unwrap().add_counters(crate::card::CounterType::PlusOnePlusOne, 8);
+        g.players[0].wants_ui = true;
+        let growth = g.add_card_to_hand(0, crate::catalog::battlegrowth());
+        g.players[0].mana_pool.add(crate::mana::Color::Green, 1);
+        g.perform_action(GameAction::CastSpell {
+            card_id: growth,
+            target: Some(Target::Permanent(bears)),
+            additional_targets: vec![],
+            mode: None,
+            x_value: None,
+        })
+        .expect("Battlegrowth");
+        for _ in 0..6 {
+            if g.pending_decision.is_some() {
+                break;
+            }
+            let _ = g.perform_action(GameAction::PassPriority);
+        }
+        let pd = g.pending_decision.clone().expect("All Will Be One asks for a target");
+        let crate::decision::Decision::ChooseTarget { legal, .. } = &pd.decision else { panic!("{:?}", pd.decision) };
+        assert!(legal.contains(&Target::Permanent(sekki)), "{legal:?}");
+        assert_eq!(super::trim_unhurt(&g, 0, legal), Some(vec![Target::Player(1)]));
     }
 
     /// Bug fix (31961 6 seats game 88): Jeska, Thrice Reborn's −X ("each of
