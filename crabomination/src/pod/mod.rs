@@ -39109,13 +39109,15 @@ fn token_blowup(g: &GameState, seat: usize, action: &crate::game::GameAction) ->
         }
         _ => return false,
     };
-    // CR 707.10f — a copy of a permanent spell is a token mint too.
+    // CR 707.10f — a copy of a permanent spell is a token mint too; so is a
+    // mill under "whenever you mill" mints (`effect_token_estimate`'s arm).
     let mints = |e: &Effect| {
         e.any_nested(&|e| {
             matches!(
                 e,
                 Effect::CreateToken { .. }
                     | Effect::CreateTokenCopyOf { .. }
+                    | Effect::Mill { .. }
                     | Effect::CopySpell { .. }
                     | Effect::CopySpellMayChooseTargets { .. }
                     | Effect::CopySpellWithRiders { .. }
@@ -39655,7 +39657,7 @@ pub(crate) fn play_pod_game_observed(
             if ok {
                 if let Some(a) = traced {
                     let life: Vec<i32> = g.players.iter().map(|p| p.life).collect();
-                    eprintln!("{actions} t{} {:?} stack {} life {life:?} p{seat} {a}", g.turn_number, g.step, g.stack.len());
+                    eprintln!("{actions} t{} {:?} stack {} bf {} life {life:?} p{seat} {a}", g.turn_number, g.step, g.stack.len(), g.battlefield.len());
                     // A live seat at 0 or less life names what spares it (CR 704.5a).
                     for (i, p) in g.players.iter().enumerate().filter(|&(i, p)| p.is_alive() && g.effective_life(i) <= 0) {
                         eprintln!(
@@ -48165,6 +48167,50 @@ mod tests {
         assert_eq!(g.entering_etb_fires(0, g.players[0].hand.iter().find(|c| c.id == hare).unwrap()), 3);
         // The free-cast gates' estimate (Thrumming Stone's ripple) prices it too.
         assert_eq!(g.spell_token_estimate(hare, 0), 30);
+    }
+
+    /// CR 603.2 — a self-mill ETB fires "whenever you mill creature cards"
+    /// mints, its own included: Sidisi, Brood Tyrant cast under ten Parallel
+    /// Lives minted 942 Zombies (8 seats 32113 game 1217).
+    #[test]
+    fn cr_603_2_a_self_mill_etb_is_priced_with_its_mill_mints() {
+        let mut g = crate::game::multi_player_game(4);
+        let sidisi = g.add_card_to_hand(0, crate::catalog::sidisi_brood_tyrant());
+        assert_eq!(g.spell_token_estimate(sidisi, 0), 1, "its own Zombie for the mill");
+        for _ in 0..10 {
+            g.add_card_to_battlefield(0, crate::catalog::parallel_lives());
+        }
+        let cast = crate::game::GameAction::CastSpell {
+            card_id: sidisi,
+            target: None,
+            additional_targets: vec![],
+            mode: None,
+            x_value: None,
+        };
+        assert!(token_blowup(&g, 0, &cast), "ten Parallel Lives: 1,024 Zombies");
+    }
+
+    /// CR 614.13 — "for each token you control, create a copy of it" lands
+    /// its copies together, so the copied doublers' doublings sum: Second
+    /// Harvest took a seat to ten Parallel Lives (8 seats 32113 game 1217).
+    #[test]
+    fn cr_614_13_a_mass_token_copy_sums_the_doublers_it_copies() {
+        let mut g = crate::game::multi_player_game(4);
+        for _ in 0..2 {
+            let pl = g.add_card_to_battlefield(0, crate::catalog::parallel_lives());
+            g.battlefield_find_mut(pl).unwrap().is_token = true;
+        }
+        let harvest = g.add_card_to_hand(0, crate::catalog::second_harvest());
+        let cast = crate::game::GameAction::CastSpell {
+            card_id: harvest,
+            target: None,
+            additional_targets: vec![],
+            mode: None,
+            x_value: None,
+        };
+        // Two doublings, four copies of each Parallel Lives: six after one
+        // alone, ten after both.
+        assert!(token_blowup(&g, 0, &cast), "two Parallel Lives tokens copied together");
     }
 
     /// CR 707.10f — a multiplier's cast copies resolve as tokens an end-step

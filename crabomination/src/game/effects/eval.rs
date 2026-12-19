@@ -375,6 +375,19 @@ impl GameState {
                 }
                 made
             }
+            // CR 603.2 — a mill of the controller fires their "whenever you
+            // mill one or more creature cards" mints, priced as if one is
+            // milled: Sidisi, Brood Tyrant cast under ten Parallel Lives
+            // minted 942 Zombies off its own ETB mill (8 seats 32113 game 1217).
+            Effect::Mill { who, amount } => {
+                let seat = ctx.controller;
+                if self.evaluate_value(amount, ctx) <= 0
+                    || !self.resolve_selector(who, ctx).iter().any(|e| matches!(e, EntityRef::Player(p) if *p == seat))
+                {
+                    return 0;
+                }
+                self.mill_mint_estimate(seat, ctx.source)
+            }
             // CR 603.6a — a mass return's ETB mints, each read with the others
             // already in (they enter at once): Raise the Past returned 29 Hare
             // Apparents under Delney + Panharmonicon, 924 Rabbits (8 seats
@@ -586,10 +599,23 @@ impl GameState {
                 if matches!(&**body, Effect::CreateTokenCopyOf { source: crate::effect::Selector::TriggerSource, .. }) =>
             {
                 let cap = crate::recommend::MAX_BATTLEFIELD as i64 + 1;
+                let seat = ctx.controller;
+                // CR 614.13 — the copies land together, so the copied doublers'
+                // doublings sum: Second Harvest took a seat to ten Parallel
+                // Lives, each copy under the ceiling alone (8 seats 32113 game 1217).
+                let (base, per) = (self.token_doubling_equivalents(seat), self.scaled_token_count(seat, 1, false));
+                let mut added = 0u32;
                 let mut total = 0i64;
                 for item in self.resolve_selector(selector, ctx) {
                     if total >= cap {
                         break;
+                    }
+                    let w = item.as_card_id().and_then(|id| self.battlefield_find(id)).map_or(0, GameState::token_multiplier_weight);
+                    if w > 0 {
+                        added = added.saturating_add(per.saturating_mul(w));
+                        if base.saturating_add(added) >= crate::recommend::TOKEN_DOUBLER_CEILING {
+                            return cap;
+                        }
                     }
                     let mut ictx = ctx.clone();
                     ictx.trigger_source = Some(item);
@@ -764,6 +790,37 @@ impl GameState {
                 }
             })
             .fold(0i64, i64::saturating_add)
+    }
+
+    /// Tokens `seat`'s "whenever you mill" triggers mint off one mill: the
+    /// battlefield's, plus `entering`'s own when it isn't there yet (an ETB or
+    /// attack mill priced before the card lands). Each mints once per batch.
+    fn mill_mint_estimate(&self, seat: usize, entering: Option<CardId>) -> i64 {
+        use crate::card::{EventKind, EventScope};
+        let mints = |c: &CardInstance| {
+            let mut ctx = EffectContext::for_spell(seat, None, 0, 0);
+            ctx.source = Some(c.id);
+            c.definition
+                .triggered_abilities
+                .iter()
+                .filter(|t| {
+                    t.event.kind == EventKind::CardMilled
+                        && matches!(t.event.scope, EventScope::YourControl | EventScope::AnyPlayer)
+                        // A mill that mills again would price itself forever.
+                        && !t.effect.any_nested(&|e| matches!(e, crate::effect::Effect::Mill { .. }))
+                })
+                .map(|t| self.effect_token_estimate(&t.effect, &ctx))
+                .fold(0i64, i64::saturating_add)
+        };
+        let own = entering
+            .filter(|&id| self.battlefield_find(id).is_none())
+            .and_then(|id| self.find_card_anywhere(id))
+            .map_or(0, mints);
+        self.battlefield
+            .iter()
+            .filter(|c| c.controller == seat)
+            .map(mints)
+            .fold(own, i64::saturating_add)
     }
 
     /// A permanent card's own "when this enters" mint, once per fire (CR
