@@ -928,7 +928,14 @@ impl GameState {
             }
             _ => 0,
         };
-        let own = own.saturating_add(self.find_card_anywhere(id).map_or(0, |c| self.entering_mint_estimate(c, caster, x)));
+        // CR 707.10f — a copy of a permanent spell becomes a token that enters
+        // and mints too: The Sixth Doctor's copy of Vrestin for X 10 under six
+        // Elspeth, Storm Slayers was priced once, 640 of 1,280 (5 seats 32160
+        // game 899).
+        let own = own.saturating_add(self.find_card_anywhere(id).map_or(0, |c| match self.entering_mint_estimate(c, caster, x) {
+            0 => 0,
+            each => each.saturating_mul(1 + self.cast_copy_estimate(caster, c)),
+        }));
         let own = own.saturating_add(self.cast_counter_mint_estimate(caster));
         if self.find_card_anywhere(id).is_some_and(|c| self.cast_copies_compound(caster, c)) {
             return crate::recommend::MAX_BATTLEFIELD as i64 + 1;
@@ -10016,6 +10023,22 @@ mod tests {
     /// mint triggers would pass the board gate: Campsite Cuisine gave up 232
     /// Foods under Nuka-Cola, Doubling Season and Peregrin Took (7 seats 31974
     /// game 147).
+    /// CR 707.10f — a copied permanent spell's entering mint is priced per
+    /// copy: The Sixth Doctor's copy of Vrestin, Menoptra Leader for X 10
+    /// under six Elspeth, Storm Slayers read 640 of 1,280 Alien Insects
+    /// (5 seats 32160 game 899, board cap). Bug fix.
+    #[test]
+    fn a_copied_permanent_spell_prices_each_copys_entering_mint() {
+        let mut g = crate::game::multi_player_game(2);
+        for _ in 0..6 {
+            g.add_card_to_battlefield(0, crate::catalog::elspeth_storm_slayer());
+        }
+        let vrestin = g.add_card_to_hand(0, crate::catalog::vrestin_menoptra_leader());
+        assert_eq!(g.spell_token_estimate_cast(vrestin, 0, &[], 10), 640);
+        g.add_card_to_battlefield(0, crate::catalog::the_sixth_doctor());
+        assert_eq!(g.spell_token_estimate_cast(vrestin, 0, &[], 10), 1280);
+    }
+
     /// CR 614.13 — a token another player creates is doubled by THEIR
     /// doublers: Rapid Hybridization on one of ten Exalted Sunborns was priced
     /// as one Frog Lizard under the caster's empty board and handed its
