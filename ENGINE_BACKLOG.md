@@ -738,13 +738,55 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 
 5. **Gates (ninety-ninth):** full suite **30,811 / 0 / 15** strict at `0c521c340`+Get Lost (precon long pole excluded); clippy `-p crabomination_base -p crabomination_catalog -p crabomination -p crabomination_tests --all-targets` **0**; `--bench` 606.5 dec/game byte-identical, `determinism ok`; pools fixed / sos / sealed decision-identical, cube 747,812 (+80, intended: Get Lost / Sip of Hemlock); release pods 31457-31460: 26,600 games, 0 panics, 0 action caps, undecided 0.10 % (21 draws, 5 legal-growth board caps) (PERF ninety-ninth row). **Next seed 31477** (31461-31466 released; the hundred-first claimed 31467-31476). ⚠ **The audit build is `RUSTFLAGS="-C debug-assertions=yes" cargo build --profile overflow`** — the bare `overflow` profile has overflow checks only. ⚠ Compare rates only within one box. ⚠ A pod bug that a cloned state's sweep fixes but the live one didn't is a *gate* or a *silent action*, not a cache — instrument `perform_action_inner`'s gate first. ⚠ `aura_enchant_filter` is `None` for Auras that attach through a trigger (Animate Dead family) — ask `attach_hosts_for` / `enchants_a_graveyard_card`. ⚠ A new resolution-time ask through `ask_seat_cards_logged` must `clear_answer_log()` after its last ask. ⚠ A new hop-into-hand cast must call `unhop_suspended` after its inner cast. ⚠ A new delayed body naming a permanent: wrap it in `only_while_same_object`. ⚠ `growth_loop.rs`'s state lives in 16-bit halves of `mandatory_loop_watch` — no room for a second depth. ⚠ A new counter write on a battlefield permanent goes through `scaled_counter_count_on` / `place_counters` or asks `counters_locked_on` (the gate is in the suite).
 
+## LANDED 2026-12-19 (Commander run, `modern_decks` hundred-fifty-first, `01WRuXc61p` routine) — counter targets, three gates
+
+Claimed: pod seeds 32090-32099 and their findings (the two open gates are the hundred-fiftieth's — released); the
+hundred-forty-ninth's unread 32062 8 seats game 171.
+
+- ✅ **Catalog, CR 701.6a — every counter's target filter reads the stack** (`e7d2945`): the engine reads a counter arm's
+  slot filter as written, so 28 counters whose filter named only a card type took a permanent — Swan Song's
+  "enchantment" took March of the World Ooze on the battlefield and handed its controller a Bird into eight Adrix and
+  Nevs (8 seats 32090 game 884); Negate / Dovin's Veto / Force of Negation took any land. Each ANDs `IsSpellOnStack`;
+  `structural_audit::every_counter_target_filter_reads_the_stack` gates the class. Pools identical.
+- ✅ **Pods, CR 701.14a — the token gate prices a fight's damage mints** (`893dc1d`): Prizefight on Sekki vs a 113-power
+  Mutagen Man under three doublers, 904 Spirits (32062 8 seats game 171 — the hundred-forty-ninth's unread one).
+  `damage_mint_estimate` reads Sekki's static and "whenever ~ is dealt damage" mints (Hornet Nest). Pools identical.
+- ✅ **Pods, CR 614.13 — a copy of a doubler past the ceiling is board-bound; every targeted cast variant is priced on its
+  targets** (`27e3e07`; 3 seats 32092 game 890: an entwined Mirage Mockery read no target, copied a third Mondrak to eleven, and
+  Council of Reeds' next combat made 2,048). `effect_token_estimate`'s `CreateTokenCopyOf` arm asks
+  `token_copy_is_runaway_doubler`; `cast_candidates`' gate passes targets for kicked / entwined / buyback / casualty /
+  bargain / spliced / replicate / conspire casts.
+- ✅ **Bot, CR 614.13 — Brudiclad's copy pile skips a token that grows mints** (`16cee6a`; 3 seats 32092 game 260: every token
+  became a Worldwalker Helm, 628 Maps + 344 Helms): `copy_pick::trim_runaway_copy_pile` (doublers, token copiers,
+  "additional token" riders) while another token remains.
+- 🔎 Read, legal: simultaneous losses (Descent into Avernus 32092 2 seats 6, Rankle's Prank 693, Syr Konrad 32090 8
+  seats 625, 666); 32092 7 seats game 1123 (two Cloudsteel Kirins, the `no_win` watch).
+
 ## CLAIMED 2026-12-19 (Commander run, `modern_decks` hundred-fiftieth, `01WRuXc6YA` routine) — pod sweeps
 
-Claimed: pod seeds 32070-32079 and their findings.
+Claimed: pod seeds 32070-32079 and their findings; the hundred-forty-ninth's open 32064 7 seats game 1977
+(Thousand-Year Storm's copies past the cast gate) and 32064 7 seats game 296 (Hedge Shredder's milled lands into Scute
+Swarm landfall).
 
-## CLAIMED 2026-12-19 (Commander run, `modern_decks` hundred-forty-eighth second half, `01WRuXc5jHDc`) — sweeps
+## LANDED 2026-12-19 (Commander run, `modern_decks` hundred-forty-eighth second half, `01WRuXc5jHDc`) — a spree mint, an optional loop
 
-Claimed: pod seeds 32080-32089 and their findings.
+Claimed: pod seeds 32080-32089. Both fixes in the pod loop only: `--bench` 194,086 identical, determinism ok.
+
+- ✅ **Pods, CR 614.13 / 702.172 — the token gate prices a spree / "choose N" cast on its chosen modes**
+  (`f864c08`): `CastSpellSpree` fell to `token_blowup`'s `_ => false`; Kozilek's Command's Spawn mode at X = 1,121
+  under Parallel Lives took a 3-seat board to 1,020 (32080 game 1392, now decided). Spree / Tiered / ChooseModesCast /
+  ChooseModesByPoints build the chosen modes' `Seq`. `pod::tests::cr_614_13_a_spree_cast_is_priced_on_its_chosen_modes`.
+- ✅ **Pods, CR 104.4b / 733.2c — an optional extra-turn loop is broken before the turn watch draws** (`1dfaaf0`):
+  "loops that contain an optional action don't result in a draw". A seat whose library was one Nexus of Fate drew,
+  cast and shuffled it back each turn until the no-progress watch called a draw (32080 3 seats game 231 -> decided at
+  turn 75; 31615 7 seats game 1723 the same shape). `pod::extends_optional_loop`: two samples short of
+  `NO_PROGRESS_DRAW_REPEATS`, an extra-turn cast is refused. 💡 Other optional loops the watch draws (a repeated
+  activation with no progress) would need the looping seat named — none seen.
+- 🔎 Read, legal: Divine Intervention (32080 7 seats game 1408); Gremlin Tamer under an opponent's Enchanted Evening
+  (32082 7 seats game 823, CR 104.4b mandatory); the rest CR 104.4a simultaneous losses.
+- 🔎 Sweeps (release): 32080 2..8 x 1,500 at `e6b7772`; 32081 4/6/8 x 1,500 FUZZ=100 + CONCEDE=20; 32082 2..8 x 1,500
+  at `1dfaaf0` — 25,500 games, 0 panics; undecided 9 (6 legal draws at 32080 + 3 at 32082) bar the two fixed. Seeds
+  32083-32089 released.
 
 ## LANDED 2026-12-19 (Commander run, `modern_decks` hundred-forty-ninth, `01WRuXc6qc`) — four runaway gates, a reflip stop, the strip lane
 

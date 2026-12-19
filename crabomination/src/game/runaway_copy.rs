@@ -67,3 +67,46 @@ impl GameState {
             || self.token_copier_copy_runs_away(p, c)
     }
 }
+
+impl GameState {
+    /// How many times a "when this enters" trigger of `card` (not yet on the
+    /// battlefield) fires for `seat` (CR 603.2d): one, plus each doubler
+    /// `seat` controls that matches it (Panharmonicon, Delney); 0 under an
+    /// opponent's Elesh Norn. Hare Apparent under both made three Rabbit
+    /// batches a cast, priced as one (8 seats 32070 game 617).
+    pub(crate) fn entering_etb_fires(&self, seat: usize, card: &CardInstance) -> i64 {
+        use crate::effect::StaticEffect as S;
+        let def = &card.definition;
+        let legendary_creature = def.is_creature() && def.supertypes.contains(&crate::card::Supertype::Legendary);
+        let mut fires = 1i64;
+        for c in self.battlefield.iter() {
+            for sa in self.live_statics(c).iter() {
+                if matches!(sa.effect, S::EtbTriggerSpotlight) {
+                    if c.controller != seat {
+                        return 0;
+                    }
+                    fires += 1;
+                    continue;
+                }
+                if c.controller != seat {
+                    continue;
+                }
+                let hit = match &sa.effect {
+                    S::DoubleControllerEtbTriggers { entering: crate::card::SelectionRequirement::Any } => true,
+                    S::DoubleControllerEtbTriggers { entering: f } | S::DoubleControllerTriggersMatching { filter: f, .. } => {
+                        self.evaluate_requirement_on_card(f, card, seat)
+                    }
+                    S::DoubleControllerAllyTriggers => def.subtypes.creature_types.contains(&crate::card::CreatureType::Ally),
+                    S::DoubleControllerTriggersOfType { types, .. } => {
+                        types.iter().any(|t| def.subtypes.creature_types.contains(t))
+                    }
+                    S::DoubleControllerLegendaryCreatureTriggers => legendary_creature,
+                    S::DoubleControllerPermanentTriggers => true,
+                    _ => false,
+                };
+                fires += i64::from(hit);
+            }
+        }
+        fires
+    }
+}

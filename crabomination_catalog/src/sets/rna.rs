@@ -1821,7 +1821,7 @@ pub fn thought_collapse() -> CardDefinition {
         card_types: vec![CardType::Instant],
         effect: Effect::Seq(vec![
             Effect::CounterSpell {
-                what: target_filtered(R::Any),
+                what: target_filtered(crate::card::SelectionRequirement::IsSpellOnStack.and(R::Any)),
             },
             Effect::Mill {
                 who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
@@ -2413,7 +2413,7 @@ pub fn frilled_mystic() -> CardDefinition {
         triggered_abilities: vec![etb(Effect::MayDo {
             description: "Counter target spell.".into(),
             body: Box::new(Effect::CounterSpell {
-                what: target_filtered(R::Any),
+                what: target_filtered(crate::card::SelectionRequirement::IsSpellOnStack.and(R::Any)),
             }),
         })],
         ..body(

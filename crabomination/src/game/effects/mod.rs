@@ -46114,6 +46114,13 @@ impl GameState {
                     if !self.players[p].library.iter().any(|c| c.id == cid) {
                         continue;
                     }
+                    // "You may cast": declined past the board gate, as every
+                    // free cast is (`CastWithoutPayingImmediate`).
+                    if self.battlefield.len() as i64 + self.spell_token_estimate(cid, p)
+                        > crate::recommend::BOARD_GATE as i64
+                    {
+                        continue;
+                    }
                     let Some(card_def) = self.find_card_anywhere(cid).map(|c| c.definition.arc()) else { continue };
                     let auto_target = self.auto_target_for_effect_avoiding(&card_def.effect, p, Some(cid));
                     let cast_events =

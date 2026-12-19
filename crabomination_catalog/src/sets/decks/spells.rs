@@ -325,7 +325,7 @@ pub fn force_of_negation() -> CardDefinition {
         card_types: vec![CardType::Instant],
         // "If that spell is countered this way, exile it instead."
         effect: Effect::CounterSpellToZone {
-            what: target_filtered(SelectionRequirement::Noncreature),
+            what: target_filtered(crate::card::SelectionRequirement::IsSpellOnStack.and(SelectionRequirement::Noncreature)),
             zone: crate::effect::CounteredSpellZone::Exile,
         },
         alternative_cost: Some(AlternativeCost {

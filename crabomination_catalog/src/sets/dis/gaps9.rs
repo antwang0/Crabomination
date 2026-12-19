@@ -93,8 +93,8 @@ pub fn odds_ends() -> CardDefinition {
         effect: Effect::FlipCoin {
             count: Value::ONE,
             on_heads: Box::new(Effect::CounterSpell {
-                what: target_filtered(
-                    R::HasCardType(CardType::Instant).or(R::HasCardType(CardType::Sorcery)),
+                what: target_filtered(crate::card::SelectionRequirement::IsSpellOnStack.and(
+                    R::HasCardType(CardType::Instant).or(R::HasCardType(CardType::Sorcery))),
                 ),
             }),
             on_tails: Box::new(Effect::CopySpellMayChooseTargets {

@@ -1642,6 +1642,6 @@ pub fn disrupting_shoal() -> CardDefinition {
         "Disrupting Shoal",
         cost(&[x(), u(), u()]),
         Color::Blue,
-        Effect::CounterSpell { what: target_filtered(R::ManaValueExactlyXFromCost) },
+        Effect::CounterSpell { what: target_filtered(crate::card::SelectionRequirement::IsSpellOnStack.and(R::ManaValueExactlyXFromCost)) },
     )
 }

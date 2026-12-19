@@ -2514,7 +2514,7 @@ pub fn douse() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1), u()]),
             effect: Effect::CounterSpell {
-                what: Selector::TargetFiltered { slot: 0, filter: R::HasColor(Color::Red) },
+                what: Selector::TargetFiltered { slot: 0, filter: crate::card::SelectionRequirement::IsSpellOnStack.and(R::HasColor(Color::Red)) },
             },
             ..Default::default()
         }],

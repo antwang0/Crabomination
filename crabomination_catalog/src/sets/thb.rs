@@ -2284,9 +2284,9 @@ pub fn deny_the_divine() -> CardDefinition {
         cost: cost(&[generic(2), u()]),
         card_types: vec![CardType::Instant],
         effect: Effect::CounterSpellToZone {
-            what: target_filtered(
+            what: target_filtered(crate::card::SelectionRequirement::IsSpellOnStack.and(
                 SelectionRequirement::HasCardType(CardType::Creature)
-                    .or(SelectionRequirement::HasCardType(CardType::Enchantment)),
+                    .or(SelectionRequirement::HasCardType(CardType::Enchantment))),
             ),
             zone: crate::effect::CounteredSpellZone::Exile,
         },
@@ -3421,7 +3421,7 @@ pub fn memory_drain() -> CardDefinition {
         card_types: vec![CardType::Instant],
         effect: Effect::Seq(vec![
             Effect::CounterSpell {
-                what: target_filtered(SelectionRequirement::Any),
+                what: target_filtered(crate::card::SelectionRequirement::IsSpellOnStack.and(SelectionRequirement::Any)),
             },
             Effect::Scry {
                 who: PlayerRef::You,

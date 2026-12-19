@@ -3226,6 +3226,9 @@ pods             release 32050-32053 (19,000 games incl. FUZZ=100, CONCEDE=20, -
 slow game        32051 / 7 / 296 735 s decided; 32053 / 6 / 422 (--a dflt) >1 h at base, still minutes a decision
 ```
 
+Second half, `f864c08` (spree token gate) and `1dfaaf0` (optional-loop break), pod loop only: `--bench` 194,086,
+determinism ok; pods 32080-32082 25,500 games, 0 panics; 32080 / 3 / 1392 board cap and 32080 / 3 / 231 draw -> decided.
+
 ### 2026-12-19 (Commander run, `modern_decks` hundred-forty-ninth `01WRuXc6qc`) — guardrail; runaway gates, reflip stop, the strip lane
 
 `release`, 4-core box. Base = `7cf8f19`; fixes `94992db` (attack gate), `7e3839e` (Game of Chaos), `17b09d6` /

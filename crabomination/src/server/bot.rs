@@ -5196,7 +5196,8 @@ fn decide_pending_policy_inner(
                 }
                 None => candidates,
             };
-            let trimmed = super::copy_pick::trim_runaway_populate(state, seat, *source, candidates);
+            let trimmed = super::copy_pick::trim_runaway_populate(state, seat, *source, candidates)
+                .or_else(|| super::copy_pick::trim_runaway_copy_pile(state, *source, candidates));
             let candidates = trimmed.as_deref().unwrap_or(candidates);
             super::copy_pick::decide_copy_source(state, seat, w, *source, candidates, *min)
                 .unwrap_or_else(|| decide_choose_cards(w, state, seat, *value, candidates, *min, *max))
@@ -13943,7 +13944,20 @@ fn cast_candidates_all<'a>(
     }) {
         Some(card_id) => {
             let made = match a {
-                GameAction::CastSpell { target, additional_targets, x_value, .. } => {
+                // Every cast that names its targets is priced on them: an
+                // entwined Mirage Mockery read no target and priced 0 copies
+                // of a Mondrak (3 seats 32092 game 890).
+                GameAction::CastSpell { target, additional_targets, x_value, .. }
+                | GameAction::CastSpellKickers { target, additional_targets, x_value, .. }
+                | GameAction::CastSpellKicked { target, additional_targets, x_value, .. }
+                | GameAction::CastSpellMultikicked { target, additional_targets, x_value, .. }
+                | GameAction::CastSpellBuyback { target, additional_targets, x_value, .. }
+                | GameAction::CastSpellEntwine { target, additional_targets, x_value, .. }
+                | GameAction::CastSpellCasualty { target, additional_targets, x_value, .. }
+                | GameAction::CastSpellBargain { target, additional_targets, x_value, .. }
+                | GameAction::CastSpellSpliced { target, additional_targets, x_value, .. }
+                | GameAction::CastSpellReplicate { target, additional_targets, x_value, .. }
+                | GameAction::CastSpellConspire { target, additional_targets, x_value, .. } => {
                     let targets: Vec<_> = target.iter().chain(additional_targets).cloned().collect();
                     state.spell_token_estimate_cast(card_id, seat, &targets, x_value.unwrap_or(0))
                 }
