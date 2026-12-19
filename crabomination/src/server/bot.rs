@@ -20213,6 +20213,9 @@ fn simulate_attack_leaf(
             }
         }
         fuel = fuel.checked_sub(1)?;
+        if sim_ran_away(&g) {
+            return None;
+        }
         if g.pending_decision.is_some() {
             let Some(answer) = super::sim_answer::sim_pending_answer(&g, w, &mut sim_yes) else { break };
             dry_run(&mut g, GameAction::SubmitDecision(answer)).ok()?;
@@ -20280,6 +20283,15 @@ fn simulate_attack_leaf(
         }
     }
     Some(g)
+}
+
+/// A combat sim whose board passed [`crate::recommend::BOARD_GATE`] can't
+/// complete in budget: every later step re-reads a board of ~1,000 (a sim's
+/// future turn ran three Shelobs' myriad copies to 1,010 permanents and 938
+/// triggers, one pod attack decision past an hour — 6 seats `--a dflt` 32053
+/// game 422). Unscored, as when the fuel runs out.
+fn sim_ran_away(g: &GameState) -> bool {
+    g.battlefield.len() > crate::recommend::BOARD_GATE
 }
 
 fn simulate_attack_outcome_once(
@@ -21951,6 +21963,9 @@ fn simulate_block_leaf(
     let mut sim_yes = 0u16;
     while !g.is_game_over() && g.turn_number == turn && g.step < TurnStep::EndCombat {
         fuel = fuel.checked_sub(1)?;
+        if sim_ran_away(&g) {
+            return None;
+        }
         if g.pending_decision.is_some() {
             let Some(answer) = super::sim_answer::sim_pending_answer(&g, w, &mut sim_yes) else { break };
             dry_run(&mut g, GameAction::SubmitDecision(answer)).ok()?;
@@ -30918,6 +30933,26 @@ mod tests {
             simulate_attack_outcome(&g, 0, &[], &w).is_some(),
             "declining to attack must simulate to a score"
         );
+    }
+
+    /// A sim whose board passes the board gate is unscored, as on fuel: one
+    /// pod attack decision ran past an hour re-reading a ~1,000-permanent
+    /// sim board (6 seats `--a dflt` 32053 game 422).
+    #[test]
+    fn an_attack_sim_past_the_board_gate_is_unscored() {
+        let mut g = two_player_game();
+        g.step = TurnStep::DeclareAttackers;
+        g.active_player_idx = 0;
+        g.priority.player_with_priority = 0;
+        let c = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+        g.clear_sickness(c);
+        let w = EvalWeights::attack_search();
+        let greedy = pick_attacks(&g, 0);
+        assert!(simulate_attack_outcome(&g, 0, &greedy, &w).is_some(), "a small board scores");
+        for _ in 0..crate::recommend::BOARD_GATE {
+            g.add_card_to_battlefield(1, catalog::forest());
+        }
+        assert!(simulate_attack_outcome(&g, 0, &greedy, &w).is_none(), "a runaway board does not");
     }
 
     /// Holding a blocker back is only ever *worth* anything a turn later, so
