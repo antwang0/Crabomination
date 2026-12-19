@@ -110,11 +110,7 @@ pub fn lurking_deadeye() -> CardDefinition {
 /// Return target permanent card from your graveyard to your hand."
 ///
 /// Clause 1 bounces any target permanent (lands included) to its
-/// owner's hand. Clause 2's "target permanent card from your
-/// graveyard" rides the engine's resolution-time pick
-/// (`Selector::one_of(CardsInZone)`) — cast-time `Target` only
-/// addresses players and permanents (same approximation as Rise of
-/// Extus / Pillardrop Warden).
+/// owner's hand; clause 2's graveyard card is target slot 1.
 pub fn aether_helix() -> CardDefinition {
     CardDefinition {
         name: "Aether Helix",

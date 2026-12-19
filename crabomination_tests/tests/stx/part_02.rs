@@ -2817,7 +2817,7 @@ fn stinging_cave_crawler_draws_and_loses_one_only_at_descend_four() {
 /// Printed oracle: "Reach / {2}, {T}: Put target card from a graveyard
 /// on the bottom of its owner's library."
 #[test]
-fn cogwork_archivist_etb_mills_four_from_target_opponent() {
+fn cogwork_archivist_bottoms_a_target_graveyard_card() {
     let mut g = two_player_game();
     for _ in 0..3 { g.add_card_to_library(1, catalog::island()); }
     let dead_bolt = g.add_card_to_graveyard(1, catalog::lightning_bolt());
@@ -3089,7 +3089,7 @@ fn lurking_deadeye_cannot_aim_at_an_undamaged_creature() {
 /// Printed oracle: "Return target permanent to its owner's hand.
 /// Return target permanent card from your graveyard to your hand."
 #[test]
-fn aether_helix_bounces_nonland_and_burns_opp() {
+fn aether_helix_bounces_and_returns_a_target_graveyard_permanent() {
     let mut g = two_player_game();
     let opp_bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
     let dead_bear = g.add_card_to_graveyard(0, catalog::grizzly_bears());

@@ -2091,11 +2091,8 @@ pub fn stinging_cave_crawler() -> CardDefinition {
 /// ✅ Real Oracle: "Reach / {2}, {T}: Put target card from a graveyard
 /// on the bottom of its owner's library."
 ///
-/// The activation moves one card from any graveyard to the bottom of
-/// its owner's library. "Target card from a graveyard" rides the
-/// engine's resolution-time pick (`Selector::one_of(CardsInZone)`) —
-/// cast-time `Target` only addresses players and permanents (same
-/// approximation as Rise of Extus / Pillardrop Warden).
+/// The activation moves one targeted card from any graveyard to the
+/// bottom of its owner's library.
 pub fn cogwork_archivist() -> CardDefinition {
     CardDefinition {
         name: "Cogwork Archivist",
