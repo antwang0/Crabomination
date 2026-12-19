@@ -3212,6 +3212,20 @@ pods             release A --pod-random x 2..8: 31457 x 300, 31458 x 2,000, 3145
                  legal-growth board caps). Turns/game (31458) 18.88 / 29.18 / 39.13 / 49.23 / 59.75 / 69.66 / 80.47
 ```
 
+### 2026-12-19 (Commander run, `modern_decks` hundred-forty-eighth `01WRuXc5jHDc`) — guardrail; free-sacrifice run, -X/-X lock pick, runaway sim
+
+`release`, 4-core box. Fixes `92fdb82` (attack-lock -X/-X, pods only), `c1a0035` (free-sacrifice per-victim trim, every
+format), `36a6a88` (sim past `BOARD_GATE` unscored, every format):
+
+```
+--bench          194,086 decisions, 0 stalls — identical base and fixes; determinism ok; 204k vs 203k dec/s (noise)
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 751,390 / 463,388 / 1,065,888
+                 identical after each fix
+pods             release 32050-32053 (19,000 games incl. FUZZ=100, CONCEDE=20, --a dflt), audit 32054-32055 (2,100):
+                 0 panics, 0 assertions, 9 undecided (all legal draws); 32024 / 5 / 243 board cap -> decided
+slow game        32051 / 7 / 296 735 s decided; 32053 / 6 / 422 (--a dflt) >1 h at base, still minutes a decision
+```
+
 ### 2026-12-18 (Commander run, `modern_decks` hundred-forty-sixth `01WRuXc2LF`) — guardrail; attack-lock pick, pod trigger polarity, copied mint
 
 `release`, 4-core box. Base = `da5e477`; fixes `14c7236` (CR 508.1c attack-lock pick), `7609741` (token gate copied
@@ -23479,6 +23493,18 @@ is a `--bench` reading and none of it belongs in the Baseline.
   62,906,974 -> 63,040,789 (+0.2 %), D1 19,765,134 -> 19,715,948, LL flat, cond mispredicts 19,423,868 -> 19,379,547,
   indirect 1,569,919 -> 1,625,606 (+3.5 %): the simulated deltas are well under 1 % of cycles, so the simulator doesn't
   see it either. No `perf` on this box; needs real counters.
+
+### 2026-12-19 (`modern_decks` hundred-forty-eighth) — gated no-op triggers and a heavy `dflt` horizon, 735 s / >1 h (Commander only)
+
+Release `bl` at `36a6a88`'s parent, 3 threads. (1) `CRAB_POD_FUZZ=100 --pod-decks 3763,230,4108,6136,2019,2177,293
+--first 296 --games 1 --seed 32051 --seats 7`: **735 s, 153,595 actions**, decided. Krang doubles 775 Homunculus
+Hordes' second-draw triggers; past `BOARD_GATE` each `CreateTokenCopyOf` mints nothing, so every turn stacks ~1,550
+empty triggers and each takes 7 passes on a ~920-permanent board (~11k actions a turn). Lever: a trigger whose only
+effect is a gated mint, or a whole-table pass round over an unanswerable stack, costs one pass not seven. (2)
+`--pod-random --seats 6 --seed 32053 --first 422 --games 1 --a dflt`: >15 min at turn 60, progressing (minutes a
+decision). gdb: `attack_chain_candidate` → `simulate_attack_leaf`, ~1.2 s a sim at ~85 permanents (myriad Shelobs and
+Shadow Kin copies in every `pod_horizon` turn); `attack_chain_sim_budget` (~200 sims here) prices board² x turns, not a
+sim's per-step cost. Lever: a deterministic work budget across the chain (sim steps x board, or tokens minted).
 
 ### 2026-12-18 (`modern_decks` hundred-forty-third) — ~1 s a priority pass in a 2-seat pod (Commander only)
 

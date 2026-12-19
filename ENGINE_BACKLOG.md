@@ -742,6 +742,10 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 
 Claimed: pod seeds 32070-32079 and their findings.
 
+## CLAIMED 2026-12-19 (Commander run, `modern_decks` hundred-forty-eighth second half, `01WRuXc5jHDc`) — sweeps
+
+Claimed: pod seeds 32080-32089 and their findings.
+
 ## LANDED 2026-12-19 (Commander run, `modern_decks` hundred-forty-ninth, `01WRuXc6qc`) — four runaway gates, a reflip stop, the strip lane
 
 Claimed: pod seeds 32060-32069 and their findings; the hundred-forty-seventh's open `board_bound_attacks` untrimmed
@@ -779,10 +783,39 @@ fallback for non-commander seats.
   x 1,000), 32063 (x 3,000), 32064 (x 2,000, after the first fixes), 32065 (FUZZ / CONCEDE x 2,000, at the gates' tip)
   — ~66,000 games, 0 panics. 32066-32069 released or used by the closing sweeps.
 
-## CLAIMED 2026-12-18 (Commander run, `modern_decks` hundred-forty-eighth, `01WRuXc5jH` routine) — the Manufactor cap; sweeps
+## LANDED 2026-12-19 (Commander run, `modern_decks` hundred-forty-eighth, `01WRuXc5jHDc`) — the Manufactor cap, a -X/-X lock pick, a runaway sim
 
-Claimed: the hundred-forty-sixth's open "FUZZ=100 32024 5 seats game 243" (Academy Manufactor + Adrix and Nev board
-cap) and its `effect_removes_permanent` -X/-X / `SetBasePT` gap; pod seeds 32050-32059 and their findings.
+Claimed: the hundred-forty-sixth's open FUZZ 32024 5 seats game 243 and its `effect_removes_permanent` gap; pod seeds
+32050-32059. `--bench` 194,086 and pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical
+at every commit.
+
+- ✅ **Pods, CR 614.13 — a free "sacrifice any number" run prices every victim, not the first** (`c1a0035`): the
+  hundred-forty-second's board-gate trim priced the run by `candidates.first()`. Nyssa of Traken's attack run led with
+  Treasures (0 mints) into Foods and artifact creatures under Academy Manufactor + Adrix and Nev: 1,010 permanents.
+  Now a per-victim walk (memoized by name / creature), and `sacrifice_token_estimate` counts "a creature you control
+  dies" mints for a creature victim (Nick Valentine, CR 700.4). Game 243: board cap -> decided, 57 turns.
+  `eval::tests::a_free_sacrifice_run_prices_every_victim_not_the_first`.
+- ✅ **Bot, CR 704.5f — a lethal -X/-X is removal for the attack-lock pick** (`92fdb82`): `PumpPT` with a constant
+  toughness that leaves none, and `SetBasePT` to 0. `attack_lock::tests::a_pod_shrink_takes_the_peacekeeper` (fails on
+  the old arm list).
+- ✅ **Bot — an attack / block sim past `BOARD_GATE` is unscored** (`36a6a88`): a `pod_horizon` sim's future turn ran
+  three Shelobs' myriad copies to 1,010 permanents / 938 triggers (6 seats `--a dflt` 32053 game 422; the base binary
+  held one decision past an hour). `bot.rs::sim_ran_away`, read by `simulate_attack_leaf` and `simulate_block_leaf`.
+  `an_attack_sim_past_the_board_gate_is_unscored`. 💡 **The game is still slow** (minutes a decision, progressing):
+  ~1.2 s a sim at 85 permanents (Shadow Kin copies, myriad combats in every horizon turn) under a chain budget of
+  ~200 sims sized by board² × turns — the budget doesn't see a sim's per-step cost. A deterministic work budget (steps
+  × board, or tokens minted) is the lead; replay `--pod-random --seats 6 --seed 32053 --first 422 --games 1 --a dflt`.
+- 🔎 Read, legal (CR 104.4b mandatory loops): Kate Stewart + a suspend-cast Soultether Golem (32050 5 seats game 105 —
+  the engine casts a suspended card without asking; CR 702.62a says "may", a bot decline would avoid the loop);
+  Altar of the Brood + Zellix + a milled Vigor that shuffles itself back (32050 7 seats game 365); Exquisite Blood +
+  Sanguine Bond against an opponent's Wedding Ring (32051 5 seats game 1175); Divine Intervention (32053 5 seats game
+  460). The rest are CR 104.4a simultaneous losses.
+- 🔎 Read, slow but legal: FUZZ 32051 7 seats game 296 (735 s, 153,595 actions) — Krang doubles 775 Homunculus Hordes'
+  second-draw triggers; past the board gate each mint is a no-op, so every turn passes 1,550 empty triggers x 7 seats.
+  PERF candidate.
+- 🔎 Sweeps: release 32050 2..8 x 1,000; 32051 3/5/7 x 2,000 FUZZ=100; 32052 3/4/6/8 x 1,000 CONCEDE=20; 32053 2..5 x
+  500 `--a dflt` (6+ seats stopped at game 422); audit (debug-assertions) 32054 3..7 x 300, 32055 8/2 x 300 FUZZ=100 —
+  21,100 games, 0 panics, 0 assertions; undecided 9, every one a legal draw. Seeds 32056-32059 released.
 
 ## LANDED 2026-12-18 (Commander run, `modern_decks` hundred-forty-seventh, `01WRuXc5jH`) — two board caps, a sacrifice gate
 
