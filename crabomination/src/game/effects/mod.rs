@@ -24627,10 +24627,14 @@ impl GameState {
                         .or_else(|| (n > 0).then(|| self.first_token_copy_host_for(p)).flatten())
                     {
                         self.players[p].token_copy_replacement_used_this_turn = true;
+                        // CR 614.5 — each doubler gets one opportunity at the
+                        // event: the copy mint applies them, so it takes the
+                        // unscaled count (two Ojer Taqs made 81 copies of one
+                        // Soldier's worth, not 9).
                         self.run_effect(
                             &Effect::CreateTokenCopyOf {
                                 who: PlayerRef::Seat(p),
-                                count: crate::effect::Value::Const(n as i32),
+                                count: crate::effect::Value::Const(base as i32),
                                 source: Selector::Target(0),
                                 extra_creature_types: vec![],
                                 extra_card_types: vec![],
