@@ -142,7 +142,7 @@ pub(super) fn watch(state: &GameState, seat: usize) -> bool {
     let p = &state.players[seat];
     !p.commanders.is_empty()
         && state.battlefield.len() < PROBE_BOARD_MAX
-        && state
+        && (state
             .battlefield
             .iter()
             .chain(state.phased_out.iter())
@@ -154,6 +154,22 @@ pub(super) fn watch(state: &GameState, seat: usize) -> bool {
                 makes_tokens_repeatably(&c.definition)
                     || c.face_up_def.as_deref().is_some_and(makes_tokens_repeatably)
             })
+            || exile_loop_piece_in_reach(state, seat))
+}
+
+/// A card whose exile returns by its own leave trigger (Worldgorger Dragon)
+/// on `seat`'s side or in any graveyard: an Aura reanimating it loops with no
+/// token at all — Animate Dead on Worldgorger drew a 6-seat pod on turn 23
+/// (32231 6 seats game 1869).
+fn exile_loop_piece_in_reach(state: &GameState, seat: usize) -> bool {
+    let piece = |c: &CardInstance| {
+        c.definition
+            .static_abilities
+            .iter()
+            .any(|s| matches!(s.effect, crate::effect::StaticEffect::ExileReturnIsLeaveTrigger))
+    };
+    state.battlefield.iter().filter(|c| c.controller == seat).chain(state.players[seat].hand.iter()).any(piece)
+        || state.players.iter().flat_map(|p| p.graveyard.iter()).any(piece)
 }
 
 /// The board past which the probes stand down. One probe resolution re-reads
@@ -164,6 +180,8 @@ pub(super) fn watch(state: &GameState, seat: usize) -> bool {
 /// cycles anyway.
 const PROBE_BOARD_MAX: usize = crate::recommend::MAX_BATTLEFIELD / 4;
 
+/// Returns to one state (after a resolution) that read as a loop.
+const PROBE_REPEATS: usize = 2;
 /// Passes per seat the resolution probe may spend.
 const PROBE_PASSES_PER_SEAT: usize = 72;
 /// Board growth that, with the stack never draining, reads as a loop.
@@ -275,6 +293,18 @@ fn resolve_probe_inner(g: &mut GameState, w: &super::bot::EvalWeights) -> Probe 
     let minted = |g: &GameState| g.players.iter().map(|p| p.tokens_created_this_turn as usize).sum::<usize>();
     let minted0 = minted(g);
     let grew = |g: &GameState| g.battlefield.len() >= board0 + PROBE_GROWTH || minted(g) >= minted0 + PROBE_GROWTH;
+    // CR 104.4b — a mandatory loop that neither grows nor drains comes back
+    // to the same state: Worldgorger Dragon under Animate Dead. Sampled after
+    // each resolution; a finite chain changes a count every time.
+    let state_key = |g: &GameState| {
+        let mut h = std::hash::DefaultHasher::new();
+        std::hash::Hash::hash(&(g.battlefield.len(), g.stack.len(), g.exile.len(), minted(g)), &mut h);
+        for p in g.players.iter() {
+            std::hash::Hash::hash(&(p.life, p.hand.len(), p.graveyard.len(), p.library.len()), &mut h);
+        }
+        std::hash::Hasher::finish(&h)
+    };
+    let mut seen: Vec<u64> = Vec::new();
     for _ in 0..PROBE_PASSES_PER_SEAT * g.players.len() {
         if g.is_game_over() {
             return if matches!(g.game_over, Some(None)) { Probe::Loop } else { Probe::Drained };
@@ -292,8 +322,16 @@ fn resolve_probe_inner(g: &mut GameState, w: &super::bot::EvalWeights) -> Probe 
             }
             None => GameAction::PassPriority,
         };
+        let shape = (g.stack.len(), g.battlefield.len());
         if g.perform_action_inner(action).is_err() {
             return Probe::Unknown;
+        }
+        if shape != (g.stack.len(), g.battlefield.len()) {
+            let key = state_key(g);
+            if seen.iter().filter(|&&k| k == key).count() >= PROBE_REPEATS {
+                return Probe::Loop;
+            }
+            seen.push(key);
         }
     }
     // Not "no shallower than it began": a loop under a Room spell and two
@@ -503,6 +541,38 @@ mod tests {
         g.set_room_door_unlocked(room, false, &mut Vec::new());
         let post = GameState::accept_on(&g, cast).expect("castable");
         assert!(starts_loop(&g, &post, 0));
+    }
+
+    /// CR 104.4b — Animate Dead on Worldgorger Dragon with no other creature
+    /// card in a graveyard: the Dragon's entry exiles the Aura, its leave
+    /// returns it, and the Aura must take the Dragon again — no token, no
+    /// growth (32231 6 seats game 1869 drew on turn 23). Bug fix. A duel
+    /// seat isn't probed (two-player play is unchanged).
+    #[test]
+    fn animate_dead_on_a_lone_worldgorger_dragon_is_a_loop() {
+        let cast_loops = |commander: bool| {
+            let mut g = crate::game::multi_player_game(4);
+            if commander {
+                g.seat_commanders(0, vec![crate::catalog::grizzly_bears()]);
+            }
+            g.active_player_idx = 0;
+            g.step = TurnStep::PreCombatMain;
+            g.priority.player_with_priority = 0;
+            g.add_card_to_graveyard(0, crate::catalog::worldgorger_dragon());
+            let aura = g.add_card_to_hand(0, crate::catalog::animate_dead());
+            g.players[0].mana_pool.add(Color::Black, 2);
+            let cast = GameAction::CastSpell {
+                card_id: aura,
+                target: None,
+                additional_targets: Vec::new(),
+                mode: None,
+                x_value: None,
+            };
+            let step = crate::server::bot::BotStep::plain(cast);
+            action_starts_loop(&g, 0, &step, &crate::server::bot::EvalWeights::default())
+        };
+        assert!(cast_loops(true));
+        assert!(!cast_loops(false));
     }
 
     /// CR 104.4b / 702.26 — Draconic Visitor cast while Out of Time holds
