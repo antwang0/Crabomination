@@ -4817,6 +4817,7 @@ impl HeuristicBot {
                     // rejected (Soldiers aimed at a seat they can't attack) kept
                     // Myrel, and the re-aim then sent Myrel alone — 879 Soldiers
                     // to 1,744 (6 seats 32040 game 716).
+                    let attacks = super::land_return_gate::trim_attacks_spending_returning_lands(state, seat, attacks);
                     let attacks = board_bound_attacks(state, attacks);
                     Some(BotStep::plain(GameAction::DeclareAttackers(attacks)))
                 } else if self.weights.rating_fixes & RF_ABILITY != 0
