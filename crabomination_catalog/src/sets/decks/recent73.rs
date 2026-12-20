@@ -27,7 +27,7 @@ pub fn bog_rats() -> CardDefinition {
         },
         power: 1,
         toughness: 1,
-        keywords: vec![Keyword::CantBeBlockedBy(Box::new(R::HasCreatureType(
+        keywords: vec![Keyword::CantBeBlockedBy(std::sync::Arc::new(R::HasCreatureType(
             CreatureType::Wall,
         )))],
         ..Default::default()
@@ -52,7 +52,7 @@ pub fn serrated_arrows() -> CardDefinition {
             effect: Effect::If {
                 cond: Predicate::ValueAtMost(
                     Value::CountersOn {
-                        what: Box::new(Selector::This),
+                        what: std::sync::Arc::new(Selector::This),
                         kind: CounterType::Charge,
                     },
                     Value::Const(0),
@@ -225,7 +225,7 @@ pub fn viashino_sandstalker() -> CardDefinition {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::End), EventScope::AnyPlayer),
             effect: Effect::Move {
                 what: Selector::This,
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::This))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This))),
             },
         }],
         ..Default::default()

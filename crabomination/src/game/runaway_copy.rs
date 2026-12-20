@@ -417,7 +417,7 @@ impl GameState {
         fn strip(r: &R) -> R {
             match r {
                 R::OtherThanSource | R::ControlledByYou => R::Any,
-                R::And(a, b) => R::And(Box::new(strip(a)), Box::new(strip(b))),
+                R::And(a, b) => R::And(std::sync::Arc::new(strip(a)), std::sync::Arc::new(strip(b))),
                 _ => r.clone(),
             }
         }

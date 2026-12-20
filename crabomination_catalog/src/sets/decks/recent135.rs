@@ -40,7 +40,7 @@ pub fn cooped_up() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2), w()]),
             effect: Effect::Exile {
-                what: Selector::AttachedTo(Box::new(Selector::This)),
+                what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
             },
             ..Default::default()
         }],
@@ -333,7 +333,7 @@ pub fn curse_of_the_werefox() -> CardDefinition {
                 body: Box::new(Effect::OptionalTargets {
                     min: 0,
                     body: Box::new(Effect::Fight {
-                        attacker: Selector::AttachedTo(Box::new(Selector::LastCreatedToken)),
+                        attacker: Selector::AttachedTo(std::sync::Arc::new(Selector::LastCreatedToken)),
                         defender: Selector::TargetFiltered {
                             slot: 0,
                             filter: R::Creature.and(R::ControlledByOpponent),
@@ -829,7 +829,7 @@ pub fn fae_flight() -> CardDefinition {
             ..Default::default()
         }),
         triggered_abilities: vec![etb(Effect::GrantKeyword {
-            what: Selector::AttachedTo(Box::new(Selector::This)),
+            what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
             keyword: Keyword::Hexproof,
             duration: Duration::EndOfTurn,
         })],

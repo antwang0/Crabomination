@@ -149,8 +149,8 @@ pub fn choose_your_weapon() -> CardDefinition {
         Effect::ChooseMode(vec![
             Effect::PumpPT {
                 what: target_filtered(R::Creature),
-                power: Value::PowerOf(Box::new(Selector::Target(0))),
-                toughness: Value::ToughnessOf(Box::new(Selector::Target(0))),
+                power: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
+                toughness: Value::ToughnessOf(std::sync::Arc::new(Selector::Target(0))),
                 duration: Duration::EndOfTurn,
             },
             crate::effect::shortcut::deal(5, target_filtered(R::Creature.and(R::HasKeyword(Keyword::Flying)))),
@@ -179,7 +179,7 @@ pub fn arcums_astrolabe() -> CardDefinition {
 /// Favor of Jukai — {3}{G} Aura, enchant artifact or creature. As a creature:
 /// +3/+3 and reach. Channel — {1}{G}, discard: target creature +3/+3 and reach EOT.
 pub fn favor_of_jukai() -> CardDefinition {
-    let enchanted = || Selector::AttachedTo(Box::new(Selector::This));
+    let enchanted = || Selector::AttachedTo(std::sync::Arc::new(Selector::This));
     CardDefinition {
         name: "Favor of Jukai",
         cost: cost(&[generic(3), g()]),
@@ -288,7 +288,7 @@ pub fn snowslope_hunter() -> CardDefinition {
 /// Singing Bell Strike — {1}{U} Aura. ETB taps the enchanted creature; it
 /// doesn't untap during its controller's untap step and has "{6}: Untap this creature."
 pub fn singing_bell_strike() -> CardDefinition {
-    let enchanted = || Selector::AttachedTo(Box::new(Selector::This));
+    let enchanted = || Selector::AttachedTo(std::sync::Arc::new(Selector::This));
     CardDefinition {
         name: "Singing Bell Strike",
         cost: cost(&[generic(1), u()]),

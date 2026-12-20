@@ -94,7 +94,7 @@ pub fn flooded_woodlands() -> CardDefinition {
             description: "Green creatures can't attack unless their controller sacrifices a land of their choice for each green creature they control that's attacking.",
             effect: StaticEffect::GrantKeyword {
                 applies_to: Selector::EachPermanent(R::Creature.and(R::HasColor(Color::Green))),
-                keyword: Keyword::AttackCostSacrifice(Box::new(R::Land), 1),
+                keyword: Keyword::AttackCostSacrifice(std::sync::Arc::new(R::Land), 1),
             },
         }],
         ..Default::default()

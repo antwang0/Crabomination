@@ -263,7 +263,7 @@ pub fn sire_of_stagnation() -> CardDefinition {
             effect: Effect::Seq(vec![
                 // "that player" — the land's controller, not every opponent.
                 Effect::ExileTopOfLibrary {
-                    who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::TriggerSource))),
+                    who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource))),
                     amount: Value::Const(2),
                     link_to_source: false,
                     face_down: false,
@@ -409,7 +409,7 @@ pub fn hedron_blade() -> CardDefinition {
                         filter: R::Colorless,
                     }),
                 effect: Effect::GrantKeyword {
-                    what: Selector::AttachedTo(Box::new(Selector::This)),
+                    what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                     keyword: Keyword::Deathtouch,
                     duration: Duration::EndOfTurn,
                 },

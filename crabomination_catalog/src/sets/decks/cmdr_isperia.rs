@@ -90,8 +90,8 @@ pub fn aven_gagglemaster() -> CardDefinition {
         triggered_abilities: vec![etb(Effect::GainLife {
             who: Selector::You,
             amount: Value::Times(
-                Box::new(Value::Const(2)),
-                Box::new(Value::CountOf(Box::new(Selector::EachPermanent(your_fliers())))),
+                std::sync::Arc::new(Value::Const(2)),
+                std::sync::Arc::new(Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(your_fliers())))),
             ),
         })],
         ..flier("Aven Gagglemaster", cost(&[generic(3), w(), w()]), vec![CreatureType::Bird, CreatureType::Warrior], 4, 3)
@@ -109,7 +109,7 @@ pub fn cartographers_hawk() -> CardDefinition {
             // The damaged player is slot 0.
             effect: Effect::If {
                 cond: Predicate::ValueAtLeast(
-                    Value::Diff(Box::new(lands(PlayerRef::Target(0))), Box::new(lands(PlayerRef::You))),
+                    Value::Diff(std::sync::Arc::new(lands(PlayerRef::Target(0))), std::sync::Arc::new(lands(PlayerRef::You))),
                     Value::ONE,
                 ),
                 then: Box::new(Effect::Seq(vec![
@@ -215,7 +215,7 @@ pub fn gravitational_shift() -> CardDefinition {
             StaticAbility {
                 description: "Creatures without flying get -2/-0.",
                 effect: StaticEffect::PumpPT {
-                    applies_to: Selector::EachPermanent(R::Creature.and(R::Not(Box::new(flying())))),
+                    applies_to: Selector::EachPermanent(R::Creature.and(R::Not(std::sync::Arc::new(flying())))),
                     power: -2,
                     toughness: 0,
                 },

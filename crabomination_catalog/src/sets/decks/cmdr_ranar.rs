@@ -180,7 +180,7 @@ pub fn glacial_floodplain() -> CardDefinition {
 /// counters: flying and an Angel; ten: indestructible and a God.
 pub fn hero_of_bretagard() -> CardDefinition {
     let at = |n: i32| Predicate::ValueAtLeast(
-        Value::TotalCountersOn { what: Box::new(Selector::This) },
+        Value::TotalCountersOn { what: std::sync::Arc::new(Selector::This) },
         Value::Const(n),
     );
     let gated = |n: i32, inner: StaticEffect| StaticEffect::WhileCondition { condition: at(n), inner: Box::new(inner) };
@@ -259,8 +259,8 @@ pub fn niko_defies_destiny() -> CardDefinition {
                 Effect::GainLife {
                     who: Selector::You,
                     amount: Value::Times(
-                        Box::new(Value::Const(2)),
-                        Box::new(Value::ForetoldCardsOwnedInExile(PlayerRef::You)),
+                        std::sync::Arc::new(Value::Const(2)),
+                        std::sync::Arc::new(Value::ForetoldCardsOwnedInExile(PlayerRef::You)),
                     ),
                 },
             ),
@@ -335,14 +335,14 @@ pub fn replicating_ring() -> CardDefinition {
                 Effect::AddCounter { what: Selector::This, kind: CounterType::Night, amount: Value::ONE },
                 Effect::If {
                     cond: Predicate::ValueAtLeast(
-                        Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Night },
+                        Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Night },
                         Value::Const(8),
                     ),
                     then: Box::new(Effect::Seq(vec![
                         Effect::RemoveCounter {
                             what: Selector::This,
                             kind: CounterType::Night,
-                            amount: Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Night },
+                            amount: Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Night },
                         },
                         Effect::CreateToken { who: PlayerRef::You, count: Value::Const(8), definition: ring },
                     ])),
@@ -357,7 +357,7 @@ pub fn replicating_ring() -> CardDefinition {
 /// Spectral Deluge — return each opponent's creature with toughness at most
 /// your Island count to its owner's hand. Foretell {1}{U}{U}.
 pub fn spectral_deluge() -> CardDefinition {
-    let islands = Value::CountOf(Box::new(yours(R::HasLandType(LandType::Island))));
+    let islands = Value::CountOf(std::sync::Arc::new(yours(R::HasLandType(LandType::Island))));
     CardDefinition {
         foretell_cost: Some(cost(&[generic(1), u(), u()])),
         ..spell(
@@ -367,10 +367,10 @@ pub fn spectral_deluge() -> CardDefinition {
             Effect::ForEach {
                 selector: Selector::EachPermanent(R::Creature.and(R::ControlledByOpponent)),
                 body: Box::new(Effect::If {
-                    cond: Predicate::ValueAtLeast(islands, Value::ToughnessOf(Box::new(Selector::TriggerSource))),
+                    cond: Predicate::ValueAtLeast(islands, Value::ToughnessOf(std::sync::Arc::new(Selector::TriggerSource))),
                     then: Box::new(Effect::Move {
                         what: Selector::TriggerSource,
-                        to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::TriggerSource))),
+                        to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::TriggerSource))),
                     }),
                     else_: Box::new(Effect::Noop),
                 }),
@@ -439,8 +439,8 @@ pub fn tales_of_the_ancestors() -> CardDefinition {
                 body: Box::new(Effect::Draw {
                     who: Selector::You,
                     amount: Value::Diff(
-                        Box::new(Value::HandSizeOf(PlayerRef::MostCardsInHand)),
-                        Box::new(Value::HandSizeOf(PlayerRef::You)),
+                        std::sync::Arc::new(Value::HandSizeOf(PlayerRef::MostCardsInHand)),
+                        std::sync::Arc::new(Value::HandSizeOf(PlayerRef::You)),
                     ),
                 }),
             },

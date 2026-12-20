@@ -195,8 +195,8 @@ pub fn dread_tiller() -> CardDefinition {
                 event: dies_with_minus(EventScope::AnyPlayer),
                 effect: Effect::MoveChosen {
                     from: Selector::Both(
-                        Box::new(lands_in(crate::card::Zone::Hand)),
-                        Box::new(lands_in(crate::card::Zone::Graveyard)),
+                        std::sync::Arc::new(lands_in(crate::card::Zone::Hand)),
+                        std::sync::Arc::new(lands_in(crate::card::Zone::Graveyard)),
                     ),
                     filter: None,
                     count: Value::ONE,
@@ -221,7 +221,7 @@ pub fn dusk_urchins() -> CardDefinition {
             TriggeredAbility {
                 event: EventSpec::new(EventKind::CreatureDied, EventScope::SelfSource),
                 effect: draw(Value::CountersOn {
-                    what: Box::new(Selector::This),
+                    what: std::sync::Arc::new(Selector::This),
                     kind: CounterType::MinusOneMinusOne,
                 }),
             },
@@ -241,7 +241,7 @@ pub fn ferrafor_young_yew() -> CardDefinition {
             then: Box::new(make(
                 token("Saproling", vec![Color::Green], vec![CreatureType::Saproling], 1, 1),
                 Value::TotalCountersOn {
-                    what: Box::new(Selector::ControlledBy { who: PlayerRef::Target(0), filter: R::Creature }),
+                    what: std::sync::Arc::new(Selector::ControlledBy { who: PlayerRef::Target(0), filter: R::Creature }),
                 },
             )),
         })],
@@ -345,7 +345,7 @@ pub fn midnight_banshee() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::Upkeep), EventScope::YourControl),
             effect: minus(
-                Selector::EachPermanent(R::Creature.and(R::Not(Box::new(R::HasColor(Color::Black))))),
+                Selector::EachPermanent(R::Creature.and(R::Not(std::sync::Arc::new(R::HasColor(Color::Black))))),
                 1,
             ),
         }],
@@ -376,8 +376,8 @@ pub fn necroskitter() -> CardDefinition {
 /// one or more -1/-1 counters on it, its owner draws that many cards and each
 /// other player loses that much life.
 pub fn oft_nabbed_goat() -> CardDefinition {
-    let owner = || PlayerRef::OwnerOf(Box::new(Selector::This));
-    let counters = || Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::MinusOneMinusOne };
+    let owner = || PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This));
+    let counters = || Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::MinusOneMinusOne };
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1)]),
@@ -438,7 +438,7 @@ pub fn the_scorpion_god() -> CardDefinition {
                     // CR 400.7 — only from the graveyard it went to: a card that left it is a new object.
                     body: Box::new(Effect::Move {
                         what: Selector::MatchingAmong {
-                            inner: Box::new(Selector::This),
+                            inner: std::sync::Arc::new(Selector::This),
                             filter: crate::card::SelectionRequirement::InGraveyard,
                         },
                         to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
@@ -632,7 +632,7 @@ pub fn pucas_covenant() -> CardDefinition {
             crate::card::Predicate::All(vec![trigger_is(R::WithAnyCounter), crate::card::Predicate::Not(Box::new(crate::card::Predicate::SourceDoneThisTurn))]),
         ),
         effect: Effect::WithX {
-            x: Value::TotalCountersOn { what: Box::new(Selector::TriggerSource) },
+            x: Value::TotalCountersOn { what: std::sync::Arc::new(Selector::TriggerSource) },
             body: Box::new(may(
                 "Return a permanent card from your graveyard to your hand?",
                 Effect::Seq(vec![Effect::MarkDoneThisTurn, Effect::Move {
@@ -680,7 +680,7 @@ pub fn wickersmiths_tools() -> CardDefinition {
                         tapped: true,
                         ..token("Scarecrow", vec![], vec![CreatureType::Scarecrow], 2, 2)
                     },
-                    Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Charge },
+                    Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Charge },
                 ),
                 ..Default::default()
             },

@@ -222,7 +222,7 @@ pub fn stroke_of_midnight() -> CardDefinition {
         card_types: vec![CardType::Instant],
         effect: Effect::Seq(vec![
             Effect::CreateToken {
-                who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                 count: Value::ONE,
                 definition: std::sync::Arc::new(white_human_token()),
             },

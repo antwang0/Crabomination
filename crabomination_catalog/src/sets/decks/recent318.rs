@@ -312,7 +312,7 @@ pub fn leonin_bladetrap() -> CardDefinition {
             sac_cost: true,
             effect: Effect::DealDamage {
                 to: Selector::EachPermanent(
-                    R::IsAttacking.and(R::Not(Box::new(R::HasKeyword(Keyword::Flying)))),
+                    R::IsAttacking.and(R::Not(std::sync::Arc::new(R::HasKeyword(Keyword::Flying)))),
                 ),
                 amount: Value::Const(2),
             },
@@ -359,7 +359,7 @@ pub fn altar_of_shadows() -> CardDefinition {
                 pool: ManaPayload::OfColor(
                     Color::Black,
                     Value::CountersOn {
-                        what: Box::new(Selector::This),
+                        what: std::sync::Arc::new(Selector::This),
                         kind: CounterType::Charge,
                     },
                 ),
@@ -576,7 +576,7 @@ pub fn flayed_nim() -> CardDefinition {
                 EventScope::SelfSource,
             ),
             effect: Effect::LoseLife {
-                who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
+                who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                 amount: Value::TriggerEventAmount,
             },
         }],
@@ -681,7 +681,7 @@ pub fn blinkmoth_well() -> CardDefinition {
                 mana_cost: cost(&[generic(2)]),
                 tap_cost: true,
                 effect: Effect::Tap {
-                    what: target_filtered(R::Artifact.and(R::Not(Box::new(R::Creature)))),
+                    what: target_filtered(R::Artifact.and(R::Not(std::sync::Arc::new(R::Creature)))),
                 },
                 ..Default::default()
             },
@@ -729,7 +729,7 @@ pub fn relic_bane() -> CardDefinition {
                     EventScope::ActivePlayer,
                 ),
                 effect: Effect::LoseLife {
-                    who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::This))),
+                    who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::This))),
                     amount: Value::Const(2),
                 },
             }],

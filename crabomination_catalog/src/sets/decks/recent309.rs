@@ -124,7 +124,7 @@ pub fn kellan_joins_up() -> CardDefinition {
             from: Selector::CardsInZone {
                 who: PlayerRef::You,
                 zone: crate::card::Zone::Hand,
-                filter: R::Not(Box::new(R::Land)).and(R::ManaValueAtMost(3)),
+                filter: R::Not(std::sync::Arc::new(R::Land)).and(R::ManaValueAtMost(3)),
             },
             filter: None,
             count: Value::ONE,
@@ -154,7 +154,7 @@ pub fn make_your_own_luck() -> CardDefinition {
                     who: PlayerRef::You,
                     count: Value::Const(3),
                 },
-                filter: Some(R::Not(Box::new(R::Land))),
+                filter: Some(R::Not(std::sync::Arc::new(R::Land))),
                 count: Value::ONE,
                 up_to: true,
                 to: ZoneDest::ExilePlotted,
@@ -164,8 +164,8 @@ pub fn make_your_own_luck() -> CardDefinition {
                 what: Selector::TopOfLibrary {
                     who: PlayerRef::You,
                     count: Value::Diff(
-                        Box::new(Value::Const(3)),
-                        Box::new(Value::CountOf(Box::new(Selector::LastMoved))),
+                        std::sync::Arc::new(Value::Const(3)),
+                        std::sync::Arc::new(Value::CountOf(std::sync::Arc::new(Selector::LastMoved))),
                     ),
                 },
                 to: ZoneDest::Hand(PlayerRef::You),
@@ -271,7 +271,7 @@ pub fn rakdos_joins_up() -> CardDefinition {
                     }),
                 effect: Effect::DealDamage {
                     to: target_filtered(R::OpponentPlayer),
-                    amount: Value::PowerOf(Box::new(Selector::TriggerSource)),
+                    amount: Value::PowerOf(std::sync::Arc::new(Selector::TriggerSource)),
                 },
             },
         ],
@@ -547,7 +547,7 @@ pub fn ertha_jo_frontier_mentor() -> CardDefinition {
                 event: EventSpec::new(EventKind::AbilityActivated, EventScope::YourControl).with_filter(
                     Predicate::EntityMatches {
                         what: Selector::TriggerSource,
-                        filter: R::ActivatedAbilityTargetsMatching(Box::new(R::Creature.or(R::Player))),
+                        filter: R::ActivatedAbilityTargetsMatching(std::sync::Arc::new(R::Creature.or(R::Player))),
                     },
                 ),
                 effect: Effect::CopyActivatedAbilityMayChooseTargets,
@@ -610,8 +610,8 @@ pub fn bonny_pall_clearcutter() -> CardDefinition {
                         description: "put a land card from your hand or graveyard onto the battlefield".into(),
                         body: Box::new(crate::effect::shortcut::choose_one_then(
                             Selector::Both(
-                                Box::new(Selector::CardsInZone { who: PlayerRef::You, zone: crate::card::Zone::Hand, filter: R::Land }),
-                                Box::new(Selector::CardsInZone {
+                                std::sync::Arc::new(Selector::CardsInZone { who: PlayerRef::You, zone: crate::card::Zone::Hand, filter: R::Land }),
+                                std::sync::Arc::new(Selector::CardsInZone {
                                     who: PlayerRef::You,
                                     zone: crate::card::Zone::Graveyard,
                                     filter: R::Land,
@@ -750,7 +750,7 @@ pub fn stop_cold() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
             effect: Effect::Tap {
-                what: Selector::AttachedTo(Box::new(Selector::This)),
+                what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
             },
         }],
         equipped_bonus: Some(crate::card::EquipBonus {
@@ -760,7 +760,7 @@ pub fn stop_cold() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Enchanted permanent doesn't untap during its controller's untap step.",
             effect: StaticEffect::PreventUntap {
-                applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+                applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
             },
         }],
         ..Default::default()
@@ -820,7 +820,7 @@ pub fn one_last_job() -> CardDefinition {
                                 ),
                             )),
                             to: ZoneDest::BattlefieldAttached {
-                                host: Box::new(crate::effect::shortcut::chosen_one()),
+                                host: std::sync::Arc::new(crate::effect::shortcut::chosen_one()),
                             },
                         },
                     ),
@@ -944,7 +944,7 @@ pub fn laughing_jasper_flint() -> CardDefinition {
                 applies_to: Selector::EachPermanent(
                     R::Creature
                         .and(R::ControlledByYou)
-                        .and(R::Not(Box::new(R::OwnedByYou))),
+                        .and(R::Not(std::sync::Arc::new(R::OwnedByYou))),
                 ),
                 creature_type: CreatureType::Mercenary,
             },
@@ -1181,7 +1181,7 @@ pub fn rakdos_the_muscle() -> CardDefinition {
                 filter: R::Player,
                 then: Box::new(Effect::ExileTopAndGrantMayPlay {
                     who: PlayerRef::Target(0),
-                    count: Value::ManaValueOf(Box::new(Selector::TriggerSource)),
+                    count: Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)),
                     duration: crate::card::MayPlayDuration::UntilYourNextEndStep,
                     pay_any_color: true,
                     max_mana_value: None,
@@ -1303,7 +1303,7 @@ pub fn jace_reawakened() -> CardDefinition {
                     from: Selector::CardsInZone {
                         who: PlayerRef::You,
                         zone: crate::card::Zone::Hand,
-                        filter: R::Not(Box::new(R::Land)).and(R::ManaValueAtMost(3)),
+                        filter: R::Not(std::sync::Arc::new(R::Land)).and(R::ManaValueAtMost(3)),
                     },
                     filter: None,
                     count: Value::ONE,
@@ -1417,7 +1417,7 @@ pub fn oko_the_ringleader() -> CardDefinition {
                 effect: Effect::CreateTokenCopyOf {
                     source: Selector::EachPermanent(
                         R::ControlledByYou
-                            .and(R::Not(Box::new(R::Land)))
+                            .and(R::Not(std::sync::Arc::new(R::Land)))
                             .and(R::OtherThanSource),
                     ),
                     count: Value::ONE,
@@ -1492,7 +1492,7 @@ pub fn tinybones_the_pickpocket() -> CardDefinition {
             effect: Effect::CastImmediateAnyManaType {
                 what: target_filtered(
                     R::PermanentCard
-                        .and(R::Not(Box::new(R::Land)))
+                        .and(R::Not(std::sync::Arc::new(R::Land)))
                         .and(R::InGraveyard)
                         .and(R::ControlledByTriggerPlayer),
                 ),

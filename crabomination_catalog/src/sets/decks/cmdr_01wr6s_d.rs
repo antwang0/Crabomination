@@ -33,7 +33,7 @@ pub fn dahar_master() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![etb(Effect::MaySacrifice {
             description: "Sacrifice another nonland permanent to deal 2 damage to any target?".into(),
-            filter: R::Not(Box::new(R::Land)).and(R::OtherThanSource),
+            filter: R::Not(std::sync::Arc::new(R::Land)).and(R::OtherThanSource),
             count: Value::ONE,
             // CR 603.12 — "When you do": the target is chosen after the sacrifice.
             then: Box::new(Effect::ReflexiveTrigger {
@@ -79,7 +79,7 @@ pub fn targ_wrangler() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::End), EventScope::YourControl)
                 .with_filter(Predicate::EntityMatches { what: Selector::This, filter: R::AttackedThisTurn }),
-            effect: Effect::Sacrifice { who: Selector::You, count: Value::ONE, filter: R::Not(Box::new(R::Land)) },
+            effect: Effect::Sacrifice { who: Selector::You, count: Value::ONE, filter: R::Not(std::sync::Arc::new(R::Land)) },
         }],
         ..klingon("Targ Wrangler", cost(&[generic(2), r()]), CreatureType::Warrior, 5, 3)
     }

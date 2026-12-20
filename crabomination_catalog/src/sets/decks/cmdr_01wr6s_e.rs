@@ -220,7 +220,7 @@ pub fn aether_web() -> CardDefinition {
 /// Gilt-Leaf's Embrace — {2}{G} Aura, flash. ETB: the enchanted creature
 /// gains trample and indestructible until end of turn. It gets +2/+0.
 pub fn gilt_leafs_embrace() -> CardDefinition {
-    let host = || Selector::AttachedTo(Box::new(Selector::This));
+    let host = || Selector::AttachedTo(std::sync::Arc::new(Selector::This));
     CardDefinition {
         triggered_abilities: vec![etb(Effect::Seq(vec![
             Effect::GrantKeyword { what: host(), keyword: Keyword::Trample, duration: Duration::EndOfTurn },
@@ -291,7 +291,7 @@ pub fn dathon_and_picard_at_el_adrel() -> CardDefinition {
             Effect::Sacrifice {
                 who: Selector::Player(PlayerRef::EachOpponent),
                 count: Value::ONE,
-                filter: R::Artifact.or(R::Enchantment).and(R::Not(Box::new(R::IsToken))),
+                filter: R::Artifact.or(R::Enchantment).and(R::Not(std::sync::Arc::new(R::IsToken))),
             },
         ]),
         ..Default::default()
@@ -327,7 +327,7 @@ pub fn captain_benjamin_sisko() -> CardDefinition {
                 Effect::CastAnyOrderWithoutPaying {
                     what: Selector::LastMoved,
                     source_zone: Zone::Exile,
-                    filter: Some(R::ManaValueAtMostYourCount(Box::new(R::HasCreatureType(CreatureType::Officer)))),
+                    filter: Some(R::ManaValueAtMostYourCount(std::sync::Arc::new(R::HasCreatureType(CreatureType::Officer)))),
                     cap: None,
                     total_mana_value: None,
                     exile_after: false,

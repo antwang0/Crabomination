@@ -202,7 +202,7 @@ pub fn flesh_blood() -> CardDefinition {
                     filter: R::Creature,
                 },
                 kind: CounterType::PlusOnePlusOne,
-                amount: Value::PowerOf(Box::new(Selector::Target(0))),
+                amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
             },
             Effect::Exile {
                 what: target_filtered(R::Creature.and(R::InGraveyard)),

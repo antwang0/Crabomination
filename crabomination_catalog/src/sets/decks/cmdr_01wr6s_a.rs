@@ -235,7 +235,7 @@ pub fn resistance_is_futile() -> CardDefinition {
         cost: cost(&[generic(1), b()]),
         card_types: vec![CardType::Sorcery],
         effect: Effect::ChooseMode(vec![
-            Effect::Destroy { what: target_filtered(R::Creature.and(R::Not(Box::new(R::Artifact)))) },
+            Effect::Destroy { what: target_filtered(R::Creature.and(R::Not(std::sync::Arc::new(R::Artifact)))) },
             Effect::Move {
                 what: target_filtered(
                     R::Artifact.and(R::Creature).and(R::ManaValueAtMost(3)).from_your_graveyard(),

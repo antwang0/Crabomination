@@ -1420,7 +1420,7 @@ fn hoard_hauler_and_nautiloid_ship() {
     let body = crabomination::effect::Effect::Move {
         what: crabomination::effect::Selector::take_priciest(
             crabomination::effect::Selector::MatchingAmong {
-                inner: Box::new(crabomination::effect::Selector::CardExiledWithSource),
+                inner: std::sync::Arc::new(crabomination::effect::Selector::CardExiledWithSource),
                 filter: crabomination::card::SelectionRequirement::Creature,
             },
             crabomination::card::Value::ONE,

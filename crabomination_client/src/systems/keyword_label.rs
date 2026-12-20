@@ -996,23 +996,23 @@ mod tests {
         use crabomination::card::SelectionRequirement as R;
         // Sabertooth Alley Cat — can only be blocked by defenders ("Eva+·Def").
         assert_eq!(
-            keyword_strip(&[Keyword::CantBeBlockedExceptBy(Box::new(R::HasKeyword(Keyword::Defender)))]),
+            keyword_strip(&[Keyword::CantBeBlockedExceptBy(std::sync::Arc::new(R::HasKeyword(Keyword::Defender)))]),
             "Eva+·Def",
         );
         // Gnat Alley Creeper — can't be blocked by flyers ("Eva-·Fly").
         assert_eq!(
-            keyword_strip(&[Keyword::CantBeBlockedBy(Box::new(R::HasKeyword(Keyword::Flying)))]),
+            keyword_strip(&[Keyword::CantBeBlockedBy(std::sync::Arc::new(R::HasKeyword(Keyword::Flying)))]),
             "Eva-·Fly",
         );
         // Simple Creature / Land blocker classes now name themselves too.
         assert_eq!(
-            keyword_strip(&[Keyword::CantBeBlockedExceptBy(Box::new(R::Creature))]),
+            keyword_strip(&[Keyword::CantBeBlockedExceptBy(std::sync::Arc::new(R::Creature))]),
             "Eva+·Cre",
         );
         // Spire Tracer — "except by creatures with flying or reach" names both
         // required classes ("Eva+·Fly/Rch").
         assert_eq!(
-            keyword_strip(&[Keyword::CantBeBlockedExceptBy(Box::new(
+            keyword_strip(&[Keyword::CantBeBlockedExceptBy(std::sync::Arc::new(
                 R::HasKeyword(Keyword::Flying).or(R::HasKeyword(Keyword::Reach)),
             ))]),
             "Eva+·Fly/Rch",
@@ -1032,25 +1032,25 @@ mod tests {
         // "except by" (restrictive) side reads "Eva+·X"; its "by" (exclusion)
         // sibling reads "Eva-·X".
         assert_eq!(
-            keyword_strip(&[Keyword::CantBeBlockedExceptBy(Box::new(
+            keyword_strip(&[Keyword::CantBeBlockedExceptBy(std::sync::Arc::new(
                 SelectionRequirement::HasKeyword(Keyword::Flying),
             ))]),
             "Eva+·Fly"
         );
         assert_eq!(
-            keyword_strip(&[Keyword::CantBeBlockedBy(Box::new(SelectionRequirement::Enchantment))]),
+            keyword_strip(&[Keyword::CantBeBlockedBy(std::sync::Arc::new(SelectionRequirement::Enchantment))]),
             "Eva-·Ench"
         );
         // Gnat Alley Creeper — can't be blocked by creatures with flying.
         assert_eq!(
-            keyword_strip(&[Keyword::CantBeBlockedBy(Box::new(
+            keyword_strip(&[Keyword::CantBeBlockedBy(std::sync::Arc::new(
                 SelectionRequirement::HasKeyword(Keyword::Flying),
             ))]),
             "Eva-·Fly"
         );
         // A compound filter stays unadorned.
         assert_eq!(
-            keyword_strip(&[Keyword::CantBeBlockedBy(Box::new(
+            keyword_strip(&[Keyword::CantBeBlockedBy(std::sync::Arc::new(
                 SelectionRequirement::HasKeyword(Keyword::Flying)
                     .and(SelectionRequirement::Artifact),
             ))]),
@@ -1071,11 +1071,11 @@ mod tests {
     #[test]
     fn strip_surfaces_conditional_attack_block_gates() {
         use crabomination::card::SelectionRequirement;
-        assert_eq!(keyword_strip(&[Keyword::CanAttackOnlyIfYouControl(Box::new(
+        assert_eq!(keyword_strip(&[Keyword::CanAttackOnlyIfYouControl(std::sync::Arc::new(
             SelectionRequirement::Creature))]), "Atk?");
         assert_eq!(keyword_strip(&[Keyword::CantAttackOrBlockUnlessEvenCounters]), "Even?");
         let gate = |a, b| Keyword::CantAttackOrBlockUnlessYouControlCount {
-            filter: Box::new(SelectionRequirement::Land),
+            filter: std::sync::Arc::new(SelectionRequirement::Land),
             min: 7, attack_only: a, block_only: b, exclude_self: false,
         };
         assert_eq!(keyword_strip(&[gate(true, false)]), "Atk?");
@@ -1122,7 +1122,7 @@ mod tests {
     fn strip_surfaces_conditional_attacker() {
         use crabomination::card::SelectionRequirement;
         assert_eq!(
-            keyword_strip(&[Keyword::CanAttackOnlyIfDefenderControls(Box::new(
+            keyword_strip(&[Keyword::CanAttackOnlyIfDefenderControls(std::sync::Arc::new(
                 SelectionRequirement::HasLandType(crabomination::card::LandType::Island)
             ))]),
             "Atk?"

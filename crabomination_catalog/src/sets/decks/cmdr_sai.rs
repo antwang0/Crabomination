@@ -33,7 +33,7 @@ fn thopters(n: i32) -> Effect {
 }
 
 fn your_artifacts() -> Value {
-    Value::CountOf(Box::new(Selector::EachPermanent(R::Artifact.and(R::ControlledByYou))))
+    Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(R::Artifact.and(R::ControlledByYou))))
 }
 
 fn artifact_creature(
@@ -113,7 +113,7 @@ pub fn darksteel_juggernaut() -> CardDefinition {
 /// Fall from Favor — tap it, take the crown, and it stays tapped unless its
 /// controller wears the crown.
 pub fn fall_from_favor() -> CardDefinition {
-    let enchanted = || Selector::AttachedTo(Box::new(Selector::This));
+    let enchanted = || Selector::AttachedTo(std::sync::Arc::new(Selector::This));
     CardDefinition {
         name: "Fall from Favor",
         cost: cost(&[generic(2), u()]),
@@ -132,7 +132,7 @@ pub fn fall_from_favor() -> CardDefinition {
             effect: StaticEffect::PreventUntapGlobal {
                 applies_to: enchanted(),
                 condition: Some(Predicate::Not(Box::new(Predicate::IsMonarch {
-                    who: PlayerRef::ControllerOf(Box::new(enchanted())),
+                    who: PlayerRef::ControllerOf(std::sync::Arc::new(enchanted())),
                 }))),
             },
         }],

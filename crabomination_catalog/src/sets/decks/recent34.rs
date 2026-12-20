@@ -44,7 +44,7 @@ pub fn quest_for_the_goblin_lord() -> CardDefinition {
             effect: StaticEffect::PumpTeamIf {
                 condition: Predicate::ValueAtLeast(
                     Value::CountersOn {
-                        what: Box::new(Selector::This),
+                        what: std::sync::Arc::new(Selector::This),
                         kind: CounterType::Quest,
                     },
                     Value::Const(5),

@@ -35,7 +35,7 @@ fn artifact(name: &'static str, mana: ManaCost) -> CardDefinition {
 /// Zhulodok, Void Gorger — colorless spells of mana value 7 or more cast from
 /// your hand cascade twice.
 pub fn zhulodok_void_gorger() -> CardDefinition {
-    let cascade = || Effect::Cascade { max_mv: Value::ManaValueOf(Box::new(Selector::TriggerSource)), filter: None };
+    let cascade = || Effect::Cascade { max_mv: Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)), filter: None };
     CardDefinition {
         supertypes: vec![Supertype::Legendary],
         triggered_abilities: vec![TriggeredAbility {
@@ -85,7 +85,7 @@ pub fn calamity_of_the_titans() -> CardDefinition {
             body: Box::new(Effect::If {
                 cond: Predicate::ValueAtLeast(
                     Value::RevealedForCostManaValue,
-                    Value::Sum(vec![Value::ManaValueOf(Box::new(Selector::TriggerSource)), Value::ONE]),
+                    Value::Sum(vec![Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)), Value::ONE]),
                 ),
                 then: Box::new(Effect::Move { what: Selector::TriggerSource, to: ZoneDest::Exile }),
                 else_: Box::new(Effect::Noop),
@@ -194,7 +194,7 @@ pub fn guildless_commons() -> CardDefinition {
 /// Investigator's Journal — suspect counters for the biggest board; {2}, {T},
 /// a counter: draw; {2}, sacrifice: draw.
 pub fn investigators_journal() -> CardDefinition {
-    let most = Value::CountOf(Box::new(Selector::ControlledBy { who: PlayerRef::MostCreatures, filter: R::Creature }));
+    let most = Value::CountOf(std::sync::Arc::new(Selector::ControlledBy { who: PlayerRef::MostCreatures, filter: R::Creature }));
     let draw = || Effect::Draw { who: Selector::You, amount: Value::ONE };
     CardDefinition {
         subtypes: Subtypes {
@@ -298,8 +298,8 @@ pub fn myriad_construct() -> CardDefinition {
                 then: Box::new(Effect::AddCounter {
                     what: Selector::This,
                     kind: CounterType::PlusOnePlusOne,
-                    amount: Value::CountOf(Box::new(Selector::EachPermanent(
-                        R::Land.and(R::Not(Box::new(R::HasSupertype(Supertype::Basic)))).and(R::ControlledByOpponent),
+                    amount: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
+                        R::Land.and(R::Not(std::sync::Arc::new(R::HasSupertype(Supertype::Basic)))).and(R::ControlledByOpponent),
                     ))),
                 }),
                 else_: Box::new(Effect::Noop),
@@ -314,7 +314,7 @@ pub fn myriad_construct() -> CardDefinition {
                 effect: Effect::Seq(vec![
                     Effect::CreateToken {
                         who: PlayerRef::You,
-                        count: Value::PowerOf(Box::new(Selector::This)),
+                        count: Value::PowerOf(std::sync::Arc::new(Selector::This)),
                         definition: Arc::new(construct),
                     },
                     Effect::SacrificeSource,
@@ -328,7 +328,7 @@ pub fn myriad_construct() -> CardDefinition {
 /// Not of This World — counter a spell or ability aimed at your permanent;
 /// free against one aimed at your power-7 creature.
 pub fn not_of_this_world() -> CardDefinition {
-    let aimed_at = |inner: R| R::TargetsAPermanentYouControlMatching(Box::new(inner));
+    let aimed_at = |inner: R| R::TargetsAPermanentYouControlMatching(std::sync::Arc::new(inner));
     CardDefinition {
         name: "Not of This World",
         cost: cost(&[generic(7)]),
@@ -371,7 +371,7 @@ pub fn omarthis_ghostfire_initiate() -> CardDefinition {
                 event: EventSpec::new(EventKind::CreatureDied, EventScope::SelfSource),
                 effect: Effect::Manifest {
                     who: PlayerRef::You,
-                    amount: Value::TotalCountersOn { what: Box::new(Selector::This) },
+                    amount: Value::TotalCountersOn { what: std::sync::Arc::new(Selector::This) },
                 },
             },
         ],
@@ -422,8 +422,8 @@ pub fn skittering_cicada() -> CardDefinition {
             effect: Effect::Seq(vec![
                 Effect::PumpPT {
                     what: Selector::This,
-                    power: Value::ManaValueOf(Box::new(Selector::TriggerSource)),
-                    toughness: Value::ManaValueOf(Box::new(Selector::TriggerSource)),
+                    power: Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)),
+                    toughness: Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)),
                     duration: Duration::EndOfTurn,
                 },
                 Effect::GrantKeyword { what: Selector::This, keyword: Keyword::Trample, duration: Duration::EndOfTurn },
@@ -454,7 +454,7 @@ pub fn transmogrifying_wand() -> CardDefinition {
             sorcery_speed: true,
             effect: Effect::Seq(vec![
                 Effect::CreateToken {
-                    who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                    who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                     count: Value::ONE,
                     definition: Arc::new(ox),
                 },

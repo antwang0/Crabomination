@@ -290,7 +290,7 @@ pub fn amrou_scout() -> CardDefinition {
 /// and/or white creatures.
 pub fn amrou_seekers() -> CardDefinition {
     CardDefinition {
-        keywords: vec![Keyword::CantBeBlockedExceptBy(Box::new(R::Artifact.or(R::HasColor(Color::White))))],
+        keywords: vec![Keyword::CantBeBlockedExceptBy(std::sync::Arc::new(R::Artifact.or(R::HasColor(Color::White))))],
         ..creature("Amrou Seekers", cost(&[generic(2), w()]), vec![CreatureType::Kithkin, CreatureType::Rebel], 2, 2)
     }
 }
@@ -391,7 +391,7 @@ pub fn abattoir_ghoul() -> CardDefinition {
             ),
             effect: Effect::GainLife {
                 who: Selector::You,
-                amount: Value::ToughnessOf(Box::new(Selector::TriggerSource)),
+                amount: Value::ToughnessOf(std::sync::Arc::new(Selector::TriggerSource)),
             },
         }],
         ..creature("Abattoir Ghoul", cost(&[generic(3), b()]), vec![CreatureType::Zombie], 3, 2)
@@ -444,7 +444,7 @@ pub fn lay_bare_the_heart() -> CardDefinition {
         effect: Effect::DiscardChosen {
             from: target_filtered(R::OpponentPlayer),
             count: Value::ONE,
-            filter: R::Nonland.and(R::Not(Box::new(R::HasSupertype(Supertype::Legendary)))),
+            filter: R::Nonland.and(R::Not(std::sync::Arc::new(R::HasSupertype(Supertype::Legendary)))),
         },
         ..Default::default()
     }
@@ -577,7 +577,7 @@ pub fn gideon_the_oathsworn() -> CardDefinition {
         R::Creature
             .and(R::IsAttacking)
             .and(R::ControlledByYou)
-            .and(R::Not(Box::new(R::HasPlaneswalkerType(PlaneswalkerSubtype::Gideon))))
+            .and(R::Not(std::sync::Arc::new(R::HasPlaneswalkerType(PlaneswalkerSubtype::Gideon))))
     };
     CardDefinition {
         name: "Gideon, the Oathsworn",

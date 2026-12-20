@@ -228,7 +228,7 @@ pub fn ikra_shidiqi_the_usurper() -> CardDefinition {
             event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::YourControl),
             effect: Effect::GainLife {
                 who: Selector::You,
-                amount: Value::ToughnessOf(Box::new(Selector::TriggerSource)),
+                amount: Value::ToughnessOf(std::sync::Arc::new(Selector::TriggerSource)),
             },
         }],
         ..legendary(creature(
@@ -304,7 +304,7 @@ pub fn mirrorweave() -> CardDefinition {
         effect: Effect::BecomeCopyOfFor {
             what: Selector::EachPermanent(R::Creature),
             source: target_filtered(
-                R::Creature.and(R::Not(Box::new(R::HasSupertype(Supertype::Legendary)))),
+                R::Creature.and(R::Not(std::sync::Arc::new(R::HasSupertype(Supertype::Legendary)))),
             ),
             duration: Duration::EndOfTurn,
             non_legendary: false,
@@ -352,7 +352,7 @@ pub fn reyhan_last_of_the_abzan() -> CardDefinition {
                 what: target_filtered(R::Creature),
                 kind: CounterType::PlusOnePlusOne,
                 amount: Value::CountersOn {
-                    what: Box::new(Selector::TriggerSource),
+                    what: std::sync::Arc::new(Selector::TriggerSource),
                     kind: CounterType::PlusOnePlusOne,
                 },
             }),

@@ -435,7 +435,7 @@ pub fn collision_course() -> CardDefinition {
         card_types: vec![CardType::Sorcery],
         effect: Effect::ChooseMode(vec![
             deal_value(
-                Value::CountOf(Box::new(Selector::EachPermanent(
+                Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
                     SelectionRequirement::Creature
                         .or(SelectionRequirement::HasArtifactSubtype(
                             ArtifactSubtype::Vehicle,

@@ -316,7 +316,7 @@ pub fn sanctuary_blade() -> CardDefinition {
             static_ab(
                 "Equipped creature has protection from the last chosen color.",
                 StaticEffect::GrantProtectionFromChosenColor {
-                    applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+                    applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 },
             ),
         ],

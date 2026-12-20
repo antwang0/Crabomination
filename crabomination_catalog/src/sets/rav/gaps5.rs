@@ -28,8 +28,8 @@ pub fn boros_fury_shield() -> CardDefinition {
                     at_least: 1,
                 },
                 then: Box::new(Effect::DealDamage {
-                    to: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
-                    amount: Value::PowerOf(Box::new(Selector::Target(0))),
+                    to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
+                    amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
                 }),
                 else_: Box::new(Effect::Noop),
             },
@@ -99,7 +99,7 @@ pub fn hour_of_reckoning() -> CardDefinition {
         cost: cost(&[generic(4), w(), w(), w()]),
         card_types: vec![CardType::Sorcery],
         keywords: vec![Keyword::Convoke],
-        effect: Effect::Destroy { what: Selector::EachPermanent(R::Creature.and(R::Not(Box::new(R::IsToken)))) },
+        effect: Effect::Destroy { what: Selector::EachPermanent(R::Creature.and(R::Not(std::sync::Arc::new(R::IsToken)))) },
         ..Default::default()
     }
 }

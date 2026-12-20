@@ -64,7 +64,7 @@ pub fn ashmouth_hound() -> CardDefinition {
             blocks(ping(Selector::BlockedAttacker)),
             TriggeredAbility {
                 event: EventSpec::new(EventKind::BecomesBlocked, EventScope::SelfSource),
-                effect: ping(Selector::CreaturesInCombatWith(Box::new(Selector::This))),
+                effect: ping(Selector::CreaturesInCombatWith(std::sync::Arc::new(Selector::This))),
             },
         ],
         ..creature("Ashmouth Hound", cost(&[generic(1), r()]), dog(), 2, 1)

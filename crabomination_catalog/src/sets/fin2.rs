@@ -850,7 +850,7 @@ pub fn vincent_valentine() -> CardDefinition {
                 effect: Effect::AddCounter {
                     what: Selector::This,
                     kind: CounterType::PlusOnePlusOne,
-                    amount: Value::PowerOf(Box::new(Selector::TriggerSource)),
+                    amount: Value::PowerOf(std::sync::Arc::new(Selector::TriggerSource)),
                 },
             },
             on_attack(Effect::MayDo {
@@ -903,7 +903,7 @@ pub fn ultimecia_time_sorceress() -> CardDefinition {
                 // graveyard" — both halves of the cost, or no transform.
                 effect: Effect::If {
                     cond: Predicate::ValueAtLeast(
-                        Value::CountOf(Box::new(Selector::CardsInZone {
+                        Value::CountOf(std::sync::Arc::new(Selector::CardsInZone {
                             who: PlayerRef::You,
                             zone: crate::card::Zone::Graveyard,
                             filter: R::Any,
@@ -1696,7 +1696,7 @@ pub fn terra_magical_adept() -> CardDefinition {
                 source: target_filtered(
                     R::Enchantment
                         .and(R::ControlledByYou)
-                        .and(R::Not(Box::new(R::HasSupertype(Supertype::Legendary)))),
+                        .and(R::Not(std::sync::Arc::new(R::HasSupertype(Supertype::Legendary)))),
                 ),
                 exile: false,
             },

@@ -32,7 +32,7 @@ fn creature(name: &'static str, mana: ManaCost, types: Vec<CreatureType>, p: i32
 /// removes them all, the largest legal choice). {T}, remove a dream counter:
 /// a 2/2 white Knight with protection from red.
 pub fn rasputin_the_oneiromancer() -> CardDefinition {
-    let dreams = || Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Dream };
+    let dreams = || Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Dream };
     let has_dream = || Predicate::ValueAtLeast(dreams(), Value::ONE);
     let goblin = TokenDefinition {
         name: "Goblin".into(),
@@ -119,7 +119,7 @@ pub fn skeletal_grimace() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Enchanted creature has \"{B}: Regenerate this creature.\"",
             effect: StaticEffect::GrantActivatedAbility {
-                applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+                applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 ability: ActivatedAbility {
                     mana_cost: cost(&[b()]),
                     effect: Effect::Regenerate { what: Selector::This },
@@ -152,7 +152,7 @@ pub fn deepchannel_mentor() -> CardDefinition {
 /// Nightmare's Thirst — {B} instant. You gain 1 life. Target creature gets
 /// -X/-X until end of turn, X the life you gained this turn.
 pub fn nightmares_thirst() -> CardDefinition {
-    let x = || Value::Negate(Box::new(Value::LifeGainedThisTurn(PlayerRef::You)));
+    let x = || Value::Negate(std::sync::Arc::new(Value::LifeGainedThisTurn(PlayerRef::You)));
     CardDefinition {
         name: "Nightmare's Thirst",
         cost: cost(&[b()]),
@@ -298,7 +298,7 @@ pub fn cosmic_cube() -> CardDefinition {
         keywords: vec![Keyword::Ward(WardCost::Mana(cost(&[generic(2)])))],
         triggered_abilities: vec![on_you_attack(Effect::RevealTopMayCastOneFree {
             count: Value::Const(6),
-            max_mv: Value::PowerOf(Box::new(Selector::GreatestPowerControlledMatching(R::Creature.and(R::IsAttacking)))),
+            max_mv: Value::PowerOf(std::sync::Arc::new(Selector::GreatestPowerControlledMatching(R::Creature.and(R::IsAttacking)))),
             filter: None,
         })],
         ..Default::default()

@@ -248,7 +248,7 @@ pub fn briar_shield() -> CardDefinition {
             max_activations_per_turn: Some(1),
             effect: Effect::Seq(vec![
                 Effect::PumpPT {
-                    what: Selector::AttachedTo(Box::new(Selector::This)),
+                    what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                     power: Value::Const(3),
                     toughness: Value::Const(3),
                     duration: Duration::EndOfTurn,

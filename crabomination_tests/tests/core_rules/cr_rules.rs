@@ -1980,7 +1980,7 @@ fn a_counting_requirement_counts_tapped_permanents() {
         g.battlefield_find_mut(t).expect("on the battlefield").tapped = true;
     }
     let card = g.battlefield_find(subject).expect("on the battlefield").clone();
-    let req = R::ManaValueAtMostYourCount(Box::new(R::Tapped));
+    let req = R::ManaValueAtMostYourCount(std::sync::Arc::new(R::Tapped));
     // Grizzly Bears is {1}{G}, mana value 2, against two tapped permanents.
     assert!(
         g.evaluate_requirement_static(&req, &Target::Permanent(subject), 0, None),
@@ -12402,7 +12402,7 @@ fn cr_613_a_cda_filter_reading_computed_power_does_not_recurse() {
         dynamic_pt: Some(DynamicPt::PermanentsControlledMatching {
             base_p: 0,
             base_t: 0,
-            filter: Box::new(SelectionRequirement::PowerLessThanYourGraveyardCount),
+            filter: std::sync::Arc::new(SelectionRequirement::PowerLessThanYourGraveyardCount),
         }),
         ..Default::default()
     };
@@ -12718,7 +12718,7 @@ fn cr_509_1b_a_block_restriction_reads_the_blockers_computed_types() {
         card_types: vec![CardType::Creature],
         power: 2,
         toughness: 2,
-        keywords: vec![Keyword::CantBeBlockedExceptBy(Box::new(R::HasCreatureType(
+        keywords: vec![Keyword::CantBeBlockedExceptBy(std::sync::Arc::new(R::HasCreatureType(
             CreatureType::Wall,
         )))],
         ..Default::default()
@@ -13031,7 +13031,7 @@ fn cr_613_power_of_reads_the_anthem() {
         card_types: vec![CardType::Instant],
         effect: Effect::GainLife {
             who: Selector::You,
-            amount: Value::PowerOf(Box::new(Selector::Target(0))),
+            amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
         },
         ..Default::default()
     });

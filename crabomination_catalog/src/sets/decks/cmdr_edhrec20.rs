@@ -91,7 +91,7 @@ pub fn night_clubber() -> CardDefinition {
 /// creatures. ETB: opponents' creatures get -1/-1 until end of turn.
 pub fn plague_mare() -> CardDefinition {
     CardDefinition {
-        keywords: vec![Keyword::CantBeBlockedBy(Box::new(R::HasColor(Color::White)))],
+        keywords: vec![Keyword::CantBeBlockedBy(std::sync::Arc::new(R::HasColor(Color::White)))],
         triggered_abilities: vec![etb(shrink_theirs())],
         ..creature("Plague Mare", cost(&[generic(1), b(), b()]), vec![CreatureType::Nightmare, CreatureType::Horse], 2, 2)
     }
@@ -241,7 +241,7 @@ pub fn justice_strike() -> CardDefinition {
         Effect::DealDamageFrom {
             source: target_filtered(R::Creature),
             to: Selector::Target(0),
-            amount: Value::PowerOf(Box::new(Selector::Target(0))),
+            amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
         },
     )
 }
@@ -257,7 +257,7 @@ pub fn ride_down() -> CardDefinition {
         CardType::Instant,
         Effect::Seq(vec![
             Effect::GrantKeyword {
-                what: Selector::CreaturesInCombatWith(Box::new(target_filtered(R::Creature.and(R::IsBlocking)))),
+                what: Selector::CreaturesInCombatWith(std::sync::Arc::new(target_filtered(R::Creature.and(R::IsBlocking)))),
                 keyword: Keyword::Trample,
                 duration: Duration::EndOfTurn,
             },
@@ -352,7 +352,7 @@ pub fn born_to_drive() -> CardDefinition {
         )],
         ..Default::default()
     };
-    let n = Value::CountOf(Box::new(Selector::EachPermanent(R::Creature.or(vehicle()).and(R::ControlledByYou))));
+    let n = Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(R::Creature.or(vehicle()).and(R::ControlledByYou))));
     CardDefinition {
         name: "Born to Drive",
         cost: cost(&[generic(2), w()]),
@@ -362,7 +362,7 @@ pub fn born_to_drive() -> CardDefinition {
         static_abilities: vec![static_ab(
             "As long as enchanted permanent is a creature, it gets +1/+1 for each creature and/or Vehicle you control.",
             StaticEffect::PumpPTByValue {
-                applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+                applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 power: n.clone(),
                 toughness: n,
             },

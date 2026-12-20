@@ -135,7 +135,7 @@ pub fn crash_landing() -> CardDefinition {
             Effect::DealDamage {
                 to: Selector::Target(0),
                 amount: Value::CountMatching {
-                    sel: Box::new(Selector::EachPermanent(R::ControlledByYou)),
+                    sel: std::sync::Arc::new(Selector::EachPermanent(R::ControlledByYou)),
                     filter: R::HasLandType(LandType::Forest),
                 },
             },

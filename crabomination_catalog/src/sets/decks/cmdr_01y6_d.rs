@@ -92,7 +92,7 @@ pub fn squawkroaster() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Vivid — power equal to the number of colors among permanents you control.",
             effect: StaticEffect::SelfBasePtFromValue {
-                power: Value::DistinctColorsAmong(Box::new(Selector::EachPermanent(R::ControlledByYou))),
+                power: Value::DistinctColorsAmong(std::sync::Arc::new(Selector::EachPermanent(R::ControlledByYou))),
                 toughness: Value::Const(4),
             },
         }],
@@ -127,7 +127,7 @@ pub fn chaos_moon() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::Upkeep), EventScope::AnyPlayer),
             effect: Effect::If {
-                cond: Predicate::ValueIsOdd(Value::CountOf(Box::new(Selector::EachPermanent(R::Permanent)))),
+                cond: Predicate::ValueIsOdd(Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(R::Permanent)))),
                 then: Box::new(Effect::Seq(vec![
                     pump(1),
                     Effect::ExtraManaOnLandTapThisTurn { land: LandType::Mountain, extra: Color::Red },
@@ -170,9 +170,9 @@ pub fn total_war() -> CardDefinition {
                 what: Selector::EachPermanent(
                     R::Creature
                         .and(R::Untapped)
-                        .and(R::Not(Box::new(R::HasCreatureType(CreatureType::Wall))))
+                        .and(R::Not(std::sync::Arc::new(R::HasCreatureType(CreatureType::Wall))))
                         .and(R::ControlledByActivePlayer)
-                        .and(R::Not(Box::new(R::IsAttacking)))
+                        .and(R::Not(std::sync::Arc::new(R::IsAttacking)))
                         .and(R::ControlledSinceYourTurnBegan),
                 ),
             },

@@ -218,7 +218,7 @@ pub fn kami_of_whispered_hopes() -> CardDefinition {
             tap_cost: true,
             effect: Effect::AddMana {
                 who: PlayerRef::You,
-                pool: ManaPayload::AnyOneColor(Value::PowerOf(Box::new(Selector::This))),
+                pool: ManaPayload::AnyOneColor(Value::PowerOf(std::sync::Arc::new(Selector::This))),
             },
             ..Default::default()
         }],
@@ -374,7 +374,7 @@ pub fn gyre_sage() -> CardDefinition {
                 pool: ManaPayload::OfColor(
                     Color::Green,
                     Value::CountersOn {
-                        what: Box::new(Selector::This),
+                        what: std::sync::Arc::new(Selector::This),
                         kind: CounterType::PlusOnePlusOne,
                     },
                 ),
@@ -442,13 +442,13 @@ pub fn prime_speaker_zegana() -> CardDefinition {
         toughness: 1,
         enters_with_counters: Some((
             CounterType::PlusOnePlusOne,
-            Value::PowerOf(Box::new(Selector::GreatestPowerControlledMatching(
+            Value::PowerOf(std::sync::Arc::new(Selector::GreatestPowerControlledMatching(
                 R::Creature.and(R::ControlledByYou).and(R::OtherThanSource),
             ))),
         )),
         triggered_abilities: vec![etb(Effect::Draw {
             who: Selector::You,
-            amount: Value::PowerOf(Box::new(Selector::This)),
+            amount: Value::PowerOf(std::sync::Arc::new(Selector::This)),
         })],
         ..Default::default()
     }
@@ -536,7 +536,7 @@ pub fn woodland_champion() -> CardDefinition {
                 .once_per_batch(),
             effect: Effect::OverTriggerBatch {
                 ids: vec![],
-                body: Box::new(plus_one(Selector::This, Value::CountOf(Box::new(Selector::TriggerBatch)))),
+                body: Box::new(plus_one(Selector::This, Value::CountOf(std::sync::Arc::new(Selector::TriggerBatch)))),
             },
         }],
         ..Default::default()

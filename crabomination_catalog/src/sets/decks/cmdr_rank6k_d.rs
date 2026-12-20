@@ -59,7 +59,7 @@ pub fn siani_eye_of_the_storm() -> CardDefinition {
         keywords: vec![Keyword::Flying, Keyword::Partner],
         triggered_abilities: vec![crate::effect::shortcut::on_attack(Effect::Scry {
             who: PlayerRef::You,
-            amount: Value::CountOf(Box::new(flyers)),
+            amount: Value::CountOf(std::sync::Arc::new(flyers)),
         })],
         ..legend(
             "Siani, Eye of the Storm",

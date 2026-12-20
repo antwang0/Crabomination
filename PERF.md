@@ -15845,6 +15845,192 @@ short to say so.
 
 Entries `(-249)` and older were in `PERF_ARCHIVE.md`, verbatim (removed 2026-12-16; in git).
 
+### `(-380)` REFUTED — `affected_from_requirement`'s `types` as an inline `SmallVec<[CardType; 16]>`: **fixed +0.055 / cube -0.034 / sealed +0.025 %**, reverted
+
+The shortlist's other row. Census at the `(-379)` tip: `affected_from_requirement`
+runs **0 / 102,806 / 350** times (fixed / cube / sealed), all from
+`static_effect_to_effects` via `selector_to_affected`, and its `types` push
+is **20,744** `grow_one`s on `cube` (one per call that names a type; the list
+escapes into `AffectedPermanents::{All, AllOpponents, AllWithCounter}`, so a
+reserve or a deletion can't reach it). The one shape that removes it without
+touching the field's readers is an inline list the same size as the `Vec`:
+`CardType` is one byte, so `SmallVec<[CardType; 16]>` is 24 bytes (`const`
+asserted) and serializes as the same sequence.
+
+```text
+                  (-379)            candidate         delta
+  fixed          1,195,925,608     1,196,584,304     +0.0551 %
+  cube           4,705,428,567     4,703,839,397     -0.0338 %
+  sealed         3,719,576,293     3,720,508,939     +0.0251 %
+
+  __rust_alloc calls   fixed 311,638 -> 311,638 (0)
+                       cube 1,210,474 -> 1,189,730 (-20,744)
+                       sealed 1,088,079 -> 1,087,029 (-1,050)
+  all three pools      the same games
+```
+
+⚠ **`(-363)` again, on a smaller field.** The prediction was exact
+(20,744 allocations removed, 20,744 censused) and `fixed`, which never runs
+the function and lost nothing, paid +659 k: every `card_types` read in
+`affects()` became a `SmallVec` inline-or-heap branch, and that read is on
+every pool's layer pass. `cube` recovered 1.59 M for 20,744 allocations (77 Ir
+each, against 222 for a deletion), which the branch ate most of. **Not a
+lead at this size**; the row's real cost is the 102,806 calls themselves
+(50.7 M inclusive on `cube`, ~260 Ir of self each, recomputing a pure function
+of `(requirement, controller)` per static per gather) — a per-definition
+cache of the decomposed scope is the shape that would pay, not the list.
+
+
+### `(-379)` the shortlist's `computed_permanent_hinted` row: the unfrozen read's `Arc` box comes off `cp_pool` — **fixed -0.169 / cube -0.135 / sealed -0.165 %**
+
+(O)'s shortlist had this row at 5,852 allocations on `sealed`, "unread". At
+the `(-378)` tip it is **36,200 / 136,848 / 126,744** (fixed / cube / sealed),
+one `__rust_alloc` call site (all three `Arc::new`s in the function fold into
+it), and reading the paths says why it grew: `cp_pool` only serves the
+freeze-scope memo, whose handles come back through `recycle` when the scope
+closes. The **unfrozen** read (`(-303)`'s cross-memo path) and the two
+mid-gather reads have no scope, so each one was `Arc::new` plus a free
+moments later when the caller dropped the view.
+
+**The change:** `cp_pool::alloc_parked` = `alloc`, then park the returned
+handle unexamined (`(-166)`'s rule: ask "is it unique" at the reuse, not
+the release). The caller drops its view, the next read pops a unique box.
+Used at the three scope-less `Arc::new`s; the scoped path is unchanged.
+
+```text
+                  (-378)            (-379)            delta
+  fixed          1,197,953,689     1,195,925,608     -0.169 %
+  cube           4,711,784,518     4,705,428,567     -0.135 %
+  sealed         3,725,733,167     3,719,576,293     -0.165 %
+
+  __rust_alloc calls   fixed 347,838 -> 311,638 (-36,200)
+                       cube 1,346,186 -> 1,210,474 (-135,712)
+                       sealed 1,214,620 -> 1,088,079 (-126,541)
+  alloc_parked (cube)  136,848 calls, 33 misses (99.98 % hits)
+  `--bench`            194,086 decisions, byte-identical but `bin_bytes`
+  all three pools      the same games
+```
+
+📐 **Only 47-56 Ir per allocation removed**, a quarter of the 222 a deletion
+pays: every call still pays a pool pop, a `get_mut`, a `push` of a clone and
+the old `ComputedPermanent`'s drop in place (`drop_glue`, 4.8 M of the
+function's 17.1 M on `cube`). The allocation is gone; the round trip it
+rode on is not. A one-slot "last view" cell would skip the `RefCell<Vec>`
+but would lose the views a caller holds two at a time; not measured.
+
+
+### `(-378)` shape ③'s stock: `Box<SelectionRequirement>`, `Box<Selector>`, `Box<Value>` are `Arc`s — **fixed -0.133 / cube -0.125 / sealed -0.168 %**
+
+TODO NEXT 6's three remaining immutable boxes, swapped as `(-364)` swapped the
+token definition: every `Box<SelectionRequirement>` (the `And` / `Or` / `Not`
+tree itself, the keyword and cost filters, `AffectedPermanents::CardMatch*`),
+every `Box<Selector>` and `Box<Value>` in `effect.rs`, and the
+`Player::attackable_only_by_until_next_turn` filter. Not `Box<Effect>` (see NEXT
+6).
+
+**The census at the base** (`--demangle=no`, calls to each `Box<T>::clone`):
+
+```text
+                          fixed     cube   sealed
+  Box<SelectionRequirement>  2,070   27,827   26,971    nearly all from SelectionRequirement::clone's own recursion
+  Box<Selector>                  0    1,024       64
+  Box<Value>                     0        1      664
+```
+
+**One write site in the tree**: the hidden-agenda resolve in
+`GameState` (`**requirement = requirement.resolve_named_by_source(named)`),
+now a fresh `Arc` for the one filter it rewrites. Everything else was
+`Box::new` -> `std::sync::Arc::new` at a construction site: ~6,000 of them over
+~900 files, rewritten by a script that reads `cargo check --message-format=json`
+for E0308 "expected `Arc<T>`, found `Box<T>`" (primary span or note span)
+and edits the `Box::new` at that span, plus eleven `let f = || Box::new(..)`
+helper closures by hand. ⚠ No encoding change: `Box<T>` and `Arc<T>`
+serialize identically under serde's `rc` feature, so nets need no retrain.
+
+```text
+                  (-377)            (-378)            delta
+  fixed          1,199,549,939     1,197,953,689     -0.133 %
+  cube           4,717,694,533     4,711,784,518     -0.125 %
+  sealed         3,731,989,985     3,725,733,167     -0.168 %
+
+  __rust_alloc calls   fixed 350,074 -> 347,838 (-2,236)
+                       cube 1,377,448 -> 1,346,186 (-31,262)
+                       sealed 1,242,880 -> 1,214,620 (-28,260)
+  Box<SelectionRequirement>::clone   cube 27,827 -> 24 (what is left is Box<Effect>'s)
+  `--bench`            194,086 decisions, byte-identical but `bin_bytes`
+  all three pools      the same games
+```
+
+📐 **189 / 221 Ir per allocation removed on `cube` / `sealed`**, the plain-deletion
+price: these are leaf nodes, no payload `Vec`s. ⚠ `fixed` moved 0.133 % on
+2,236 allocations (713 Ir each), so part of that pool's row is codegen (a
+smaller `drop_in_place` for the three types), not allocations. The atomic is
+the same check `(-364)` passed: each thread builds its own definitions, so no
+refcount is shared across threads.
+
+
+### `(-377)` candidate (S)'s expensive half: a zone's `Arc<Vec<_>>` box comes off a free list — **fixed -0.468 / cube -0.316 / sealed -0.411 %**
+
+**The census first.** (S) left the pool's hit rate as the one unknown, so a
+throwaway build counted it before anything was written: an `impl Drop for
+CowBox<T>` noting every drop of a `CowBox<Vec<_>>` (unique or shared) and every
+unshare (`push`'s slow path and a `DerefMut` copy), against a simulated LIFO
+pool of 1 / 4 / 32 slots. `--games 6 --threads 1 --seed 1`, `sealed`, taken
+on an older tree (`0f992ed6e`) — a hit rate, not a filed number:
+
+```text
+  element            unique drops   shared drops   push unshares   DerefMut unshares   hits at 1 / 4 / 32 slots
+  CardInstance             62,918        239,086          18,978              43,148   19,332 / 43,286 / 62,120 (of 62,126)
+  StackItem                13,826         20,074          10,090               3,712    8,619 / 13,656 / 13,796 (of 13,802)
+  ContinuousEffect          2,852         31,048               2               2,826    2,755 /  2,826 /  2,826
+```
+
+📐 **Almost every unshare has a unique drop to feed it**: a bot probe unshares
+a zone, and the probe dies a moment later with that zone unique. At 32 slots
+the hit rate is ~100 % (91 % with enough capacity for the copy). `fixed` and
+`cube` read the same shape. ⚠ **And the census found twice the work (S)
+priced**: (S) counted only `push`'s 18,362 shared-path calls, but a `DerefMut`
+unshare (`Arc::make_mut` → `Vec::clone`) is the same two allocations, and on
+`CardInstance` zones it is 2.3x as common. The device serves both.
+
+**The change** (`crabomination_base/src/cow.rs`), shaped by (S)'s three ⚠s:
+- `CowBox<T: CowRelease>(ManuallyDrop<Arc<T>>)`, with a `Drop` that hands a
+  handle to `T::release` **only when it is unique** (`strong_count == 1`). A
+  shared handle is never parked, so the pool can't keep a holder's count at 2
+  and make its next write unshare.
+- `CowRelease` is a trait on the payload (default: plain drop and
+  `Arc::make_mut`, `const POOLED = false`, so every non-pooled payload compiles
+  to the glue it had). `Vec<U>` forwards to a per-element `CowElem`, because
+  the orphan rule forbids `impl CowRelease for Vec<StackItem>` in the engine
+  crate.
+- `cow_pool!(T, cap)` generates the `thread_local!` inside a per-type method,
+  so each type has its own static: `CardInstance` 32, `StackItem` 8,
+  `ContinuousEffect` 4. A parked box is emptied at park time, so it keeps no
+  card alive and elements drop when they always did.
+- `push`'s slow path and `DerefMut`'s (now an out-of-line `unshare`) take a
+  parked box, `extend_from_slice` into it and keep the `(-370)` headroom.
+- `into_inner` is `ManuallyDrop::take`, as (S) predicted (E0509).
+
+```text
+                  tip (94f5e4c7f)   (-377)            delta
+  fixed          1,205,191,278     1,199,549,939     -0.468 %
+  cube           4,732,667,615     4,717,694,533     -0.316 %
+  sealed         3,747,403,462     3,731,989,985     -0.411 %
+
+  __rust_alloc calls   fixed 407,703 -> 350,074 (-57,629)
+                       cube 1,514,355 -> 1,377,448 (-136,907)
+                       sealed 1,391,990 -> 1,242,880 (-149,110)
+  `--bench`            194,086 decisions, byte-identical but `bin_bytes`
+  all three pools      the same games (ladder printouts differ only in wall time)
+```
+
+📐 **98-109 Ir per allocation removed**, about half this file's 222 for a
+plain deletion: the park (a TLS touch and a `Vec::clear` of handles that the
+free used to drop anyway) and the take are paid out of the saving. That is
+the price (S)'s budget called "two pool touches per unshare"; it came in
+below that budget, and the count came in at 3.6x (S)'s 36,724.
+
+
 ### ML 2026-12-10 — `(-374)` the hidden-information model on the TRAINING actor: +0.027 %; the evidence deal −15 %
 
 **Why a second reading.** `(-373)` priced the bookkeeping on `gang` pools,
@@ -24250,9 +24436,7 @@ Ordered by expected value. Each run pulls the top one, attaches numbers,
 and feeds what it finds back in. Re-profile and replenish when the list
 goes thin or stale.
 
-🔎🔎 **START AT CANDIDATE (S) — IT IS THE BIGGEST SINGLE NAMED ROW LEFT
-(36,724 allocations, 0.69 % of `cube`), CENSUSED AND PRICED, AND THE DEVICE
-IT NEEDS ALREADY EXISTS IN THE TREE** (`fx_pool::alloc_with`). Then **(R),
+🔎🔎 **CANDIDATE (S) IS TAKEN as `(-377)`.** Start at **(R),
 the clone census**, which is where the 2026-09-18 session's whole -1.134 % of
 `cube` came from; (O)'s line shortlist is still live and still the instrument that
 feeds it. **Their relationship is the method: (O) names the `Clone` impl that
@@ -24273,6 +24457,8 @@ the pair (`(-355)`..`(-358)`, `(-361)`, `(-362)`, `(-364)`..`(-367)`, `(-370)`).
       -> `Arc<T>`; the clone becomes a refcount bump.             (-364)
 ```
 
+     ✅ **`Box<SelectionRequirement>` / `Box<Selector>` / `Box<Value>` TAKEN as
+     `(-378)`; `Box<Effect>` is what is left.**
      **Shape 3 is the one with stock left.** `Effect` still carries
      `Box<Effect>` (3,354 `Box::clone` calls / 1.24 M inclusive on `cube`),
      `Box<SelectionRequirement>` (~5,900) and `Box<Selector>`/`Box<Value>`.
@@ -24287,7 +24473,10 @@ the pair (`(-355)`..`(-358)`, `(-361)`, `(-362)`, `(-364)`..`(-367)`, `(-370)`).
      field the engine indexes constantly lost by 2.5:1 even with an exact
      allocation prediction.
 
-  💡💡 **S. `CowBox<Vec<T>>::push`'s UNSHARE PATH COSTS TWO ALLOCATIONS AND
+  ✅✅ **S. TAKEN as `(-377)` (-0.468 / -0.316 / -0.411 %): a census put the
+     pool's hit rate at ~100 % at 32 slots, and the `DerefMut` unshare is the
+     same two allocations at 2.3x the `push` count. The filing below is kept.**
+     **`CowBox<Vec<T>>::push`'s UNSHARE PATH COSTS TWO ALLOCATIONS AND
      IT IS THE BIGGEST SINGLE NAMED ROW LEFT — 36,724 of `cube`'s 664,995
      (5.5 %), ~10.2 M Ir, 0.69 %.** Censused 2026-09-18 at the `(-365)` tip,
      no build spent. The slow path is three lines:
@@ -25277,11 +25466,11 @@ costs. `profiling-lto` separates the two as well but costs a cold build;
   22,034   ~22,000 mod.rs:3654 GameState::clone `players`        ❌ REFUTED as (-363)
   21,532   ~29,000 mod.rs:3687 GameState::clone `controlled_by`  ✅ TAKEN as (-362)
    6,274    5,342  combat.rs:3924 `lethals` collect              ✅ TAKEN as (-365)
-   3,684    ~3,600 mod.rs affected_from_requirement `types`       escapes into the return
+   3,684    ~3,600 mod.rs affected_from_requirement `types`       ❌ REFUTED as (-380) (inline list; 20,744 by then)
    2,642    ~2,600 mod.rs active_team_members `Vec<usize>`        ✅ TAKEN as (-366), with 3 siblings
    ——       8,796  combat.rs:1263 declare_attackers `events`      ❌ a deliberate `with_capacity`, returned
    ——       8,482  stack.rs:2194 Arc::new(ResolvingSpell)         structural
-   ——       5,852  mod.rs computed_permanent_hinted               unread
+   ——       5,852  mod.rs computed_permanent_hinted               ✅ TAKEN as (-379) (136,848 on cube by then)
 ```
 
      📐📐 **AND THE `TokenDefinition::clone` ROW IS THE ENTRY'S OWN LESSON

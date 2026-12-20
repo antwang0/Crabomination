@@ -273,7 +273,7 @@ fn cr_400_7_an_on_battlefield_delayed_exile_binds_the_object() {
         let delay = Effect::DelayUntil {
             kind: DelayedTriggerKind::NextEndStep,
             body: Box::new(Effect::Exile {
-                what: Selector::MatchingAmong { inner: Box::new(Selector::Target(0)), filter: R::OnBattlefield },
+                what: Selector::MatchingAmong { inner: std::sync::Arc::new(Selector::Target(0)), filter: R::OnBattlefield },
             }),
         };
         g.resolve_effect(&delay, &ctx).expect("delay");

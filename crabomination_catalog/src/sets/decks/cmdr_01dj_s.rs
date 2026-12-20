@@ -258,7 +258,7 @@ pub fn tam_the_possibility() -> CardDefinition {
             mana_cost: cost(&[w(), u(), b(), r(), g()]),
             tap_cost: true,
             effect: Effect::Repeat {
-                count: Value::DistinctPlaneswalkerTypesAmong(Box::new(Selector::EachPermanent(
+                count: Value::DistinctPlaneswalkerTypesAmong(std::sync::Arc::new(Selector::EachPermanent(
                     R::Planeswalker.and(R::ControlledByYou),
                 ))),
                 body: Box::new(Effect::Proliferate),

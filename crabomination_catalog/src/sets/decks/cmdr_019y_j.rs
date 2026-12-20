@@ -58,7 +58,7 @@ pub fn lightning_reaver() -> CardDefinition {
                 event: EventSpec::new(EventKind::StepBegins(TurnStep::End), EventScope::YourControl),
                 effect: Effect::DealDamage {
                     to: Selector::Player(PlayerRef::EachOpponent),
-                    amount: Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Charge },
+                    amount: Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Charge },
                 },
             },
         ],

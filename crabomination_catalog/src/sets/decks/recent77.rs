@@ -476,7 +476,7 @@ pub fn regeneration() -> CardDefinition {
         // "{G}: Regenerate enchanted creature" — the Aura's own ability.
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[g()]),
-            effect: Effect::Regenerate { what: Selector::AttachedTo(Box::new(Selector::This)) },
+            effect: Effect::Regenerate { what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)) },
             ..Default::default()
         }],
         ..Default::default()
@@ -506,7 +506,7 @@ pub fn carapace() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             sac_cost: true,
             effect: Effect::Regenerate {
-                what: Selector::AttachedTo(Box::new(Selector::This)),
+                what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
             },
             ..Default::default()
         }],
@@ -551,7 +551,7 @@ pub fn icequake() -> CardDefinition {
                     filter: R::HasSupertype(Supertype::Snow),
                 },
                 then: Box::new(Effect::DealDamage {
-                    to: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
+                    to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                     amount: Value::Const(1),
                 }),
                 else_: Box::new(Effect::Noop),

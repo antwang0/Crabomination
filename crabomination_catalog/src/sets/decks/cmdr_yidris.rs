@@ -67,9 +67,9 @@ pub fn yidris_maelstrom_wielder() -> CardDefinition {
                     // reads the resolving trigger's context instead.
                     cond: Predicate::EntityMatches {
                         what: Selector::TriggerSource,
-                        filter: R::Not(Box::new(R::SpellNotCastFromHand)),
+                        filter: R::Not(std::sync::Arc::new(R::SpellNotCastFromHand)),
                     },
-                    then: Box::new(Effect::Cascade { max_mv: Value::ManaValueOf(Box::new(Selector::TriggerSource)), filter: None }),
+                    then: Box::new(Effect::Cascade { max_mv: Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)), filter: None }),
                     else_: Box::new(Effect::Noop),
                 }),
             },
@@ -117,8 +117,8 @@ pub fn blood_tyrant() -> CardDefinition {
                         what: Selector::This,
                         kind: crate::card::CounterType::PlusOnePlusOne,
                         amount: Value::Diff(
-                            Box::new(Value::TotalLifeLostThisTurn(PlayerRef::EachPlayer)),
-                            Box::new(Value::XFromCost),
+                            std::sync::Arc::new(Value::TotalLifeLostThisTurn(PlayerRef::EachPlayer)),
+                            std::sync::Arc::new(Value::XFromCost),
                         ),
                     },
                 ])),
@@ -147,11 +147,11 @@ pub fn cruel_entertainment() -> CardDefinition {
         // another target player"): the controller of a player target is that
         // player.
         Effect::PlayersControlEachOthersNextTurn {
-            first: PlayerRef::ControllerOf(Box::new(Selector::TargetFiltered {
+            first: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TargetFiltered {
                 slot: 0,
                 filter: R::Player,
             })),
-            second: PlayerRef::ControllerOf(Box::new(Selector::TargetFiltered {
+            second: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TargetFiltered {
                 slot: 1,
                 filter: R::Player.and(R::OtherThanTargetSlot(0)),
             })),
@@ -176,7 +176,7 @@ pub fn devastation_tide() -> CardDefinition {
 /// Frenzied Fugue — enchant permanent; entering and at your upkeep, take it
 /// until end of turn, untapped and hasty.
 pub fn frenzied_fugue() -> CardDefinition {
-    let it = || Selector::AttachedTo(Box::new(Selector::This));
+    let it = || Selector::AttachedTo(std::sync::Arc::new(Selector::This));
     let borrow = || {
         Effect::Seq(vec![
             Effect::GainControl { what: it(), to: None, duration: Duration::EndOfTurn },
@@ -340,7 +340,7 @@ pub fn spelltwine() -> CardDefinition {
                 Effect::Move {
                     what: Selector::TargetFiltered {
                         slot: 1,
-                        filter: instant_or_sorcery().from_any_graveyard().and(R::Not(Box::new(R::OwnedByYou))),
+                        filter: instant_or_sorcery().from_any_graveyard().and(R::Not(std::sync::Arc::new(R::OwnedByYou))),
                     },
                     to: ZoneDest::Exile,
                 },
@@ -395,7 +395,7 @@ pub fn treacherous_terrain() -> CardDefinition {
             Effect::ForEachOpponent {
                 body: Box::new(Effect::DealDamage {
                     to: Selector::Player(PlayerRef::Triggerer),
-                    amount: Value::CountOf(Box::new(Selector::ControlledBy {
+                    amount: Value::CountOf(std::sync::Arc::new(Selector::ControlledBy {
                         who: PlayerRef::Triggerer,
                         filter: R::Land,
                     })),
@@ -417,7 +417,7 @@ pub fn vial_smasher_the_fierce() -> CardDefinition {
             effect: Effect::WithRandomOpponent {
                 body: Box::new(Effect::DealDamageToPlayerOrPlaneswalker {
                     who: PlayerRef::ChosenPlayerOfSource,
-                    amount: Value::ManaValueOf(Box::new(Selector::TriggerSource)),
+                    amount: Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)),
                 }),
             },
         }],
@@ -443,7 +443,7 @@ pub fn volcanic_vision() -> CardDefinition {
             Effect::Seq(vec![
                 Effect::DealDamage {
                     to: Selector::EachPermanent(R::Creature.and(R::ControlledByOpponent)),
-                    amount: Value::ManaValueOf(Box::new(Selector::Target(0))),
+                    amount: Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
                 },
                 Effect::Move {
                     what: target_filtered(instant_or_sorcery().from_your_graveyard()),
@@ -465,7 +465,7 @@ pub fn worm_harvest() -> CardDefinition {
             CardType::Sorcery,
             Effect::CreateToken {
                 who: PlayerRef::You,
-                count: Value::CountOf(Box::new(Selector::CardsInZone {
+                count: Value::CountOf(std::sync::Arc::new(Selector::CardsInZone {
                     who: PlayerRef::You,
                     zone: Zone::Graveyard,
                     filter: R::Land,

@@ -183,7 +183,7 @@ pub fn snow_fortress() -> CardDefinition {
             ActivatedAbility {
                 mana_cost: cost(&[generic(3)]),
                 effect: Effect::DealDamage {
-                    to: target_filtered(R::Creature.and(R::IsAttackingYou).and(R::Not(Box::new(R::HasKeyword(Keyword::Flying))))),
+                    to: target_filtered(R::Creature.and(R::IsAttackingYou).and(R::Not(std::sync::Arc::new(R::HasKeyword(Keyword::Flying))))),
                     amount: Value::ONE,
                 },
                 ..Default::default()
@@ -220,7 +220,7 @@ pub fn divine_smite() -> CardDefinition {
 /// Spiral into Solitude — {1}{W} Aura. Enchanted creature can't attack or
 /// block. {1}{W}, blight 1, sacrifice it: exile enchanted creature.
 pub fn spiral_into_solitude() -> CardDefinition {
-    let enchanted = || Selector::AttachedTo(Box::new(Selector::This));
+    let enchanted = || Selector::AttachedTo(std::sync::Arc::new(Selector::This));
     CardDefinition {
         name: "Spiral into Solitude",
         cost: cost(&[generic(1), w()]),

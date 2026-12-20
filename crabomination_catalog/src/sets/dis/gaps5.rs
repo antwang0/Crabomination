@@ -17,7 +17,7 @@ pub fn trial_error() -> CardDefinition {
         cost: cost(&[w(), u()]),
         card_types: vec![CardType::Instant],
         effect: Effect::Move {
-            what: Selector::CreaturesInCombatWith(Box::new(target_filtered(R::Creature))),
+            what: Selector::CreaturesInCombatWith(std::sync::Arc::new(target_filtered(R::Creature))),
             to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
         },
         split: Some(Box::new(SplitCard {

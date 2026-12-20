@@ -638,7 +638,7 @@ pub fn exert_influence() -> CardDefinition {
         CardType::Sorcery,
         Effect::If {
             cond: Predicate::ValueAtMost(
-                Value::PowerOf(Box::new(Selector::Target(0))),
+                Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
                 Value::ConvergedValue,
             ),
             then: Box::new(Effect::GainControl {
@@ -839,7 +839,7 @@ pub fn slab_hammer() -> CardDefinition {
                             to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
                         },
                         Effect::PumpPT {
-                            what: Selector::AttachedTo(Box::new(Selector::This)),
+                            what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                             power: Value::Const(2),
                             toughness: Value::Const(2),
                             duration: Duration::EndOfTurn,
@@ -867,7 +867,7 @@ pub fn titans_presence() -> CardDefinition {
             CardType::Instant,
             Effect::If {
                 cond: Predicate::ValueAtMost(
-                    Value::PowerOf(Box::new(Selector::Target(0))),
+                    Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
                     Value::RevealedForCostPower,
                 ),
                 then: Box::new(Effect::Exile { what: target_filtered(R::Creature) }),

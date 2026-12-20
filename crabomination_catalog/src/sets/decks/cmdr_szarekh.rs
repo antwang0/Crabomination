@@ -544,7 +544,7 @@ pub fn out_of_the_tombs() -> CardDefinition {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::Upkeep), EventScope::YourControl),
             effect: Effect::Seq(vec![
                 Effect::AddCounter { what: Selector::This, kind: CounterType::Eon, amount: Value::Const(2) },
-                Effect::Mill { who: Selector::You, amount: Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Eon } },
+                Effect::Mill { who: Selector::You, amount: Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Eon } },
             ]),
         }],
         static_abilities: vec![StaticAbility {
@@ -604,7 +604,7 @@ pub fn resurrection_orb() -> CardDefinition {
                     body: Box::new(Effect::Move {
                         // CR 400.7 — only from the graveyard it went to: a card that left it is a new object.
                         what: Selector::MatchingAmong {
-                            inner: Box::new(Selector::TriggerSource),
+                            inner: std::sync::Arc::new(Selector::TriggerSource),
                             filter: crate::card::SelectionRequirement::InGraveyard,
                         },
                         to: ZoneDest::Battlefield { controller: PlayerRef::OwnerOfMoved, tapped: false },
@@ -822,7 +822,7 @@ pub fn their_name_is_death() -> CardDefinition {
         name: "Their Name Is Death",
         cost: cost(&[generic(3), b(), b(), b()]),
         card_types: vec![CardType::Sorcery],
-        effect: Effect::Destroy { what: Selector::EachPermanent(R::Creature.and(R::Not(Box::new(R::Artifact)))) },
+        effect: Effect::Destroy { what: Selector::EachPermanent(R::Creature.and(R::Not(std::sync::Arc::new(R::Artifact)))) },
         ..Default::default()
     }
 }

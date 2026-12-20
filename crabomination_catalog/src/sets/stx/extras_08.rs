@@ -92,7 +92,7 @@ pub fn quandrix_conjurer() -> CardDefinition {
                         .and(SelectionRequirement::ControlledByYou),
                 ),
                 kind: CounterType::PlusOnePlusOne,
-                amount: Value::CountOf(Box::new(Selector::EachPermanent(
+                amount: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
                     SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou),
                 ))),
             },
@@ -1004,7 +1004,7 @@ pub fn quandrix_calligrapher() -> CardDefinition {
                 what: Selector::This,
                 kind: CounterType::PlusOnePlusOne,
                 amount: Value::CountersOn {
-                    what: Box::new(Selector::This),
+                    what: std::sync::Arc::new(Selector::This),
                     kind: CounterType::PlusOnePlusOne,
                 },
             },
@@ -1420,8 +1420,8 @@ pub fn quandrix_equation() -> CardDefinition {
                 who: PlayerRef::You,
                 count: Value::Const(1),
                 definition: std::sync::Arc::new(fractal.entering_with(CounterType::PlusOnePlusOne, Value::Times(
-                    Box::new(Value::Const(2)),
-                    Box::new(Value::HandSizeOf(PlayerRef::You)),
+                    std::sync::Arc::new(Value::Const(2)),
+                    std::sync::Arc::new(Value::HandSizeOf(PlayerRef::You)),
                 ))),
             },
         ]),
@@ -1450,7 +1450,7 @@ pub fn silverquill_inquisitors_mark() -> CardDefinition {
             Effect::DiscardChosen {
                 from: Selector::Player(PlayerRef::EachOpponent),
                 count: Value::Const(1),
-                filter: SelectionRequirement::Not(Box::new(
+                filter: SelectionRequirement::Not(std::sync::Arc::new(
                     SelectionRequirement::Creature.or(SelectionRequirement::Land),
                 )),
             },
@@ -1843,7 +1843,7 @@ pub fn quandrix_multiplier() -> CardDefinition {
                 ),
                 kind: CounterType::PlusOnePlusOne,
                 amount: Value::CountersOn {
-                    what: Box::new(Selector::Target(0)),
+                    what: std::sync::Arc::new(Selector::Target(0)),
                     kind: CounterType::PlusOnePlusOne,
                 },
             },
@@ -2275,7 +2275,7 @@ pub fn quandrix_theorem_crafter() -> CardDefinition {
             effect: Effect::AddCounter {
                 what: target_filtered(SelectionRequirement::Creature),
                 kind: CounterType::PlusOnePlusOne,
-                amount: Value::CountOf(Box::new(Selector::EachPermanent(
+                amount: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
                     SelectionRequirement::Land.and(SelectionRequirement::ControlledByYou),
                 ))),
             },

@@ -143,7 +143,7 @@ pub fn righteous_valkyrie() -> CardDefinition {
                 }),
             effect: Effect::GainLife {
                 who: Selector::You,
-                amount: Value::ToughnessOf(Box::new(Selector::TriggerSource)),
+                amount: Value::ToughnessOf(std::sync::Arc::new(Selector::TriggerSource)),
             },
         }],
         static_abilities: vec![StaticAbility {
@@ -351,7 +351,7 @@ pub fn angelic_chorus() -> CardDefinition {
                 }),
             effect: Effect::GainLife {
                 who: Selector::You,
-                amount: Value::ToughnessOf(Box::new(Selector::TriggerSource)),
+                amount: Value::ToughnessOf(std::sync::Arc::new(Selector::TriggerSource)),
             },
         }],
         ..Default::default()
@@ -556,7 +556,7 @@ pub fn souls_grace() -> CardDefinition {
         card_types: vec![CardType::Instant],
         effect: Effect::GainLife {
             who: Selector::You,
-            amount: Value::PowerOf(Box::new(Selector::TargetFiltered {
+            amount: Value::PowerOf(std::sync::Arc::new(Selector::TargetFiltered {
                 slot: 0,
                 filter: R::Creature,
             })),

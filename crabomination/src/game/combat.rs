@@ -2316,8 +2316,8 @@ impl GameState {
             if let Some(k) = dfacts.firebending {
                 let amount = match k {
                     FirebendKind::N(n) => Value::Const(n as i32),
-                    FirebendKind::Power => Value::PowerOf(Box::new(Selector::This)),
-                    FirebendKind::CreaturesYouControl => Value::CountOf(Box::new(Selector::EachPermanent(
+                    FirebendKind::Power => Value::PowerOf(std::sync::Arc::new(Selector::This)),
+                    FirebendKind::CreaturesYouControl => Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
                         crate::card::SelectionRequirement::Creature
                             .and(crate::card::SelectionRequirement::ControlledByYou),
                     ))),

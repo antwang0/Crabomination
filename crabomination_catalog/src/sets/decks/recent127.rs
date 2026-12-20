@@ -232,7 +232,7 @@ pub fn cactusfolk_sureshot() -> CardDefinition {
 /// Saddle 3. Whenever it attacks while saddled, +X/+X where X = Mounts you
 /// control.
 pub fn congregation_gryff() -> CardDefinition {
-    let mounts = Value::CountOf(Box::new(Selector::ControlledBy {
+    let mounts = Value::CountOf(std::sync::Arc::new(Selector::ControlledBy {
         who: PlayerRef::You,
         filter: R::HasCreatureType(CreatureType::Mount),
     }));
@@ -470,7 +470,7 @@ pub fn badlands_revival() -> CardDefinition {
 /// Betrayal at the Vault — {4}{G}{G} Instant. Target creature you control deals
 /// damage equal to its power to each of two other target creatures.
 pub fn betrayal_at_the_vault() -> CardDefinition {
-    let power_of_0 = Value::PowerOf(Box::new(Selector::Target(0)));
+    let power_of_0 = Value::PowerOf(std::sync::Arc::new(Selector::Target(0)));
     CardDefinition {
         name: "Betrayal at the Vault",
         cost: cost(&[generic(4), g(), g()]),

@@ -70,7 +70,7 @@ pub fn broken_concentration() -> CardDefinition {
 /// of target creature if its toughness is 2 or less — X or less instead if
 /// its madness cost was paid (CR 702.35).
 pub fn welcome_to_the_fold() -> CardDefinition {
-    let toughness = || Value::ToughnessOf(Box::new(Selector::Target(0)));
+    let toughness = || Value::ToughnessOf(std::sync::Arc::new(Selector::Target(0)));
     CardDefinition {
         name: "Welcome to the Fold",
         cost: cost(&[generic(2), u(), u()]),
@@ -81,8 +81,8 @@ pub fn welcome_to_the_fold() -> CardDefinition {
                 toughness(),
                 Value::IfPred {
                     pred: Box::new(Predicate::SpellWasMadness),
-                    then: Box::new(Value::XFromCost),
-                    else_: Box::new(Value::Const(2)),
+                    then: std::sync::Arc::new(Value::XFromCost),
+                    else_: std::sync::Arc::new(Value::Const(2)),
                 },
             ),
             then: Box::new(Effect::GainControl {

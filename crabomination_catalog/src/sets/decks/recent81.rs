@@ -312,7 +312,7 @@ pub fn wall_of_reverence() -> CardDefinition {
                 description: "Gain life equal to its power?".into(),
                 body: Box::new(Effect::GainLife {
                     who: Selector::You,
-                    amount: Value::PowerOf(Box::new(target_filtered(R::Creature.and(R::ControlledByYou)))),
+                    amount: Value::PowerOf(std::sync::Arc::new(target_filtered(R::Creature.and(R::ControlledByYou)))),
                 }),
             },
         }],
@@ -390,7 +390,7 @@ pub fn underworld_coinsmith() -> CardDefinition {
 /// Fecundity — {2}{G} Enchantment. Whenever a creature dies, that creature's
 /// controller may draw a card (their choice — `MayDoBy`).
 pub fn fecundity() -> CardDefinition {
-    let them = || PlayerRef::ControllerOf(Box::new(Selector::TriggerSource));
+    let them = || PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource));
     CardDefinition {
         name: "Fecundity",
         cost: cost(&[generic(2), g()]),
@@ -563,10 +563,10 @@ pub fn mask_of_griselbrand() -> CardDefinition {
                 // cards."
                 effect: Effect::MayPayLife {
                     description: "Pay X life to draw X cards?".into(),
-                    amount: Value::PowerOf(Box::new(Selector::TriggerSource)),
+                    amount: Value::PowerOf(std::sync::Arc::new(Selector::TriggerSource)),
                     body: Box::new(Effect::Draw {
                         who: Selector::You,
-                        amount: Value::PowerOf(Box::new(Selector::TriggerSource)),
+                        amount: Value::PowerOf(std::sync::Arc::new(Selector::TriggerSource)),
                     }),
                     else_: None,
                 },

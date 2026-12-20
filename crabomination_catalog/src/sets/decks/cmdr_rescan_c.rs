@@ -76,7 +76,7 @@ pub fn venser_visionary_traveler() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Each nontoken creature you control that wasn't cast from your hand enters with two additional +1/+1 counters on it.",
             effect: StaticEffect::MatchingEntersWithExtraCounters {
-                filter: R::Creature.and(R::NotToken).and(R::ControlledByYou).and(R::Not(Box::new(R::WasCastFromHand))),
+                filter: R::Creature.and(R::NotToken).and(R::ControlledByYou).and(R::Not(std::sync::Arc::new(R::WasCastFromHand))),
                 kind: CounterType::PlusOnePlusOne,
                 amount: 2,
             },
@@ -101,7 +101,7 @@ pub fn venser_visionary_traveler() -> CardDefinition {
                         filter: R::Permanent.and(R::Nonland).and(R::ControlledByOpponent),
                         effect: Box::new(Effect::Move {
                             what: Selector::Target(0),
-                            to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                            to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
                         }),
                     }),
                 },
@@ -127,7 +127,7 @@ pub fn cheering_crowd() -> CardDefinition {
                     Effect::AddMana {
                         who: PlayerRef::You,
                         pool: ManaPayload::Colorless(Value::CountersOn {
-                            what: Box::new(Selector::This),
+                            what: std::sync::Arc::new(Selector::This),
                             kind: CounterType::PlusOnePlusOne,
                         }),
                     },
@@ -230,7 +230,7 @@ pub fn nephilim_epochal() -> CardDefinition {
                 description: "Nephilim you control can't be blocked by monocolored creatures.",
                 effect: StaticEffect::GrantKeyword {
                     applies_to: Selector::EachPermanent(R::Creature.and(nephilim).and(R::ControlledByYou)),
-                    keyword: Keyword::CantBeBlockedBy(Box::new(R::Monocolored)),
+                    keyword: Keyword::CantBeBlockedBy(std::sync::Arc::new(R::Monocolored)),
                 },
             },
         ],
@@ -332,8 +332,8 @@ pub fn don_leo_problem_solvers() -> CardDefinition {
                 min: 0,
                 body: Box::new(Effect::ExileAndReturnToOwner {
                     what: Selector::Both(
-                        Box::new(Selector::TargetFiltered { slot: 0, filter: R::Artifact.and(R::ControlledByYou) }),
-                        Box::new(Selector::TargetFiltered { slot: 1, filter: R::Creature.and(R::ControlledByYou) }),
+                        std::sync::Arc::new(Selector::TargetFiltered { slot: 0, filter: R::Artifact.and(R::ControlledByYou) }),
+                        std::sync::Arc::new(Selector::TargetFiltered { slot: 1, filter: R::Creature.and(R::ControlledByYou) }),
                     ),
                 }),
             },
@@ -415,8 +415,8 @@ pub fn getaway_barrel() -> CardDefinition {
             event: EventSpec::new(EventKind::PermanentDied, EventScope::SelfSource),
             effect: Effect::Seq(vec![
                 Effect::Move {
-                    what: Selector::RandomOf(Box::new(Selector::MatchingAmong {
-                        inner: Box::new(Selector::TopOfLibrary { who: PlayerRef::You, count: Value::Const(13) }),
+                    what: Selector::RandomOf(std::sync::Arc::new(Selector::MatchingAmong {
+                        inner: std::sync::Arc::new(Selector::TopOfLibrary { who: PlayerRef::You, count: Value::Const(13) }),
                         filter: R::Creature,
                     })),
                     to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
@@ -425,8 +425,8 @@ pub fn getaway_barrel() -> CardDefinition {
                     what: Selector::TopOfLibrary {
                         who: PlayerRef::You,
                         count: Value::Diff(
-                            Box::new(Value::Const(13)),
-                            Box::new(Value::CountOf(Box::new(Selector::LastMoved))),
+                            std::sync::Arc::new(Value::Const(13)),
+                            std::sync::Arc::new(Value::CountOf(std::sync::Arc::new(Selector::LastMoved))),
                         ),
                     },
                 },
@@ -620,7 +620,7 @@ pub fn volcano_hellion() -> CardDefinition {
             body: Box::new(Effect::PlayerChoosesNumber {
                 who: Selector::You,
                 prompt: "Volcano Hellion: how much damage to you and the creature?".into(),
-                max: Value::ToughnessOf(Box::new(Selector::Target(0))),
+                max: Value::ToughnessOf(std::sync::Arc::new(Selector::Target(0))),
                 then: Box::new(Effect::Seq(vec![
                     Effect::DealDamage { to: target_filtered(R::Creature), amount: Value::ChosenNumber },
                     Effect::DealDamage { to: Selector::You, amount: Value::ChosenNumber },
@@ -805,7 +805,7 @@ pub fn hawkeye_master_marksman() -> CardDefinition {
                                 draw(1),
                             ]),
                         ],
-                        up_to: Some(Box::new(Value::TriggerEventAmount)),
+                        up_to: Some(std::sync::Arc::new(Value::TriggerEventAmount)),
                     }),
                 }),
             },
@@ -979,7 +979,7 @@ pub fn blaster_combat_dj() -> CardDefinition {
                 Effect::GrantKeyword { what: Selector::Target(0), keyword: Keyword::Haste, duration: Duration::EndOfTurn },
                 Effect::If {
                     cond: Predicate::ValueEquals(
-                        Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::PlusOnePlusOne },
+                        Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::PlusOnePlusOne },
                         Value::Const(0),
                     ),
                     then: Box::new(Effect::Transform { what: Selector::This }),
@@ -1117,12 +1117,12 @@ pub fn asgardian_citadel() -> CardDefinition {
 pub fn lethal_exploit() -> CardDefinition {
     // CR 601.2 — the modified creatures are counted as it is cast, stamped as
     // the spell's X (`x_as_cast`), so a counter removed in response changes nothing.
-    let shrink = || Value::Negate(Box::new(Value::Sum(vec![Value::Const(2), Value::XFromCost])));
+    let shrink = || Value::Negate(std::sync::Arc::new(Value::Sum(vec![Value::Const(2), Value::XFromCost])));
     CardDefinition {
         name: "Lethal Exploit",
         cost: cost(&[generic(1), b()]),
         card_types: vec![CardType::Instant],
-        x_as_cast: Some(Value::CountOf(Box::new(Selector::EachPermanent(
+        x_as_cast: Some(Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
             R::Creature.and(R::ControlledByYou).and(R::IsModified),
         )))),
         effect: Effect::PumpPT {
@@ -1194,7 +1194,7 @@ pub fn fall_of_the_impostor() -> CardDefinition {
                     then: Box::new(crate::effect::shortcut::choose_one_then(
                         Selector::ControlledBy {
                             who: PlayerRef::Target(0),
-                            filter: R::Creature.and(R::HasGreatestPowerAmongControlled(Box::new(R::Creature))),
+                            filter: R::Creature.and(R::HasGreatestPowerAmongControlled(std::sync::Arc::new(R::Creature))),
                         },
                         PlayerRef::You,
                         Effect::Exile { what: crate::effect::shortcut::chosen_one() },
@@ -1359,9 +1359,9 @@ pub fn raiding_schemes() -> CardDefinition {
 pub fn spry_and_mighty() -> CardDefinition {
     use crate::mana::g;
     let pile = || Selector::SeparatedPile { chosen: true };
-    let max = Value::PowerOf(Box::new(Selector::TakeGreatestPower { inner: Box::new(pile()), count: Box::new(Value::ONE) }));
+    let max = Value::PowerOf(std::sync::Arc::new(Selector::TakeGreatestPower { inner: std::sync::Arc::new(pile()), count: std::sync::Arc::new(Value::ONE) }));
     // |p1 − p2| = 2·max − (p1 + p2).
-    let x = Value::Diff(Box::new(Value::Sum(vec![max.clone(), max])), Box::new(Value::PowerOf(Box::new(pile()))));
+    let x = Value::Diff(std::sync::Arc::new(Value::Sum(vec![max.clone(), max])), std::sync::Arc::new(Value::PowerOf(std::sync::Arc::new(pile()))));
     CardDefinition {
         name: "Spry and Mighty",
         cost: cost(&[generic(4), g()]),

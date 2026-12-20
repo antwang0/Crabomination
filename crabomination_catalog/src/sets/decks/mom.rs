@@ -219,7 +219,7 @@ pub fn invasion_of_ravnica() -> CardDefinition {
             what: target_filtered(
                 SelectionRequirement::Nonland
                     .and(SelectionRequirement::ControlledByOpponent)
-                    .and(SelectionRequirement::Not(Box::new(exactly_two_colors()))),
+                    .and(SelectionRequirement::Not(std::sync::Arc::new(exactly_two_colors()))),
             ),
         })],
         back_face: Some(Box::new(paragon)),

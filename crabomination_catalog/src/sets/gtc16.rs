@@ -132,7 +132,7 @@ pub fn soul_ransom() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
             effect: Effect::GainControlWhileSourceRemains {
-                what: Selector::AttachedTo(Box::new(Selector::This)),
+                what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
             },
         }],
         activated_abilities: vec![ActivatedAbility {
@@ -142,7 +142,7 @@ pub fn soul_ransom() -> CardDefinition {
             // the creature reverts as the Aura leaves).
             effect: Effect::Seq(vec![
                 Effect::Draw {
-                    who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::This))),
+                    who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::This))),
                     amount: Value::Const(2),
                 },
                 Effect::SacrificeSource,

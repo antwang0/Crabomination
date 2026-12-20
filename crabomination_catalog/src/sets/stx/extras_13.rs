@@ -65,7 +65,7 @@ pub fn quandrix_expansion_b122() -> CardDefinition {
             Effect::AddCounter {
                 what: Selector::LastCreatedTokens,
                 kind: CounterType::PlusOnePlusOne,
-                amount: Value::CountOf(Box::new(Selector::EachPermanent(
+                amount: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
                     SelectionRequirement::Land.and(SelectionRequirement::ControlledByYou),
                 ))),
             },
@@ -626,7 +626,7 @@ pub fn fractal_pondlord_b123() -> CardDefinition {
             Effect::AddCounter {
                 what: Selector::LastCreatedTokens,
                 kind: CounterType::PlusOnePlusOne,
-                amount: Value::CountOf(Box::new(Selector::EachPermanent(
+                amount: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
                     SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou),
                 ))),
             },
@@ -889,8 +889,8 @@ pub fn fractal_coursemate_b124() -> CardDefinition {
         enters_with_counters: Some((
             CounterType::PlusOnePlusOne,
             Value::Times(
-                Box::new(Value::Const(2)),
-                Box::new(Value::CountOf(Box::new(Selector::CardsInZone {
+                std::sync::Arc::new(Value::Const(2)),
+                std::sync::Arc::new(Value::CountOf(std::sync::Arc::new(Selector::CardsInZone {
                     who: PlayerRef::You,
                     zone: crate::card::Zone::Hand,
                     filter: SelectionRequirement::Any,

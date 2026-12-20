@@ -88,7 +88,7 @@ pub fn alora_merry_thief() -> CardDefinition {
                             cond: crate::card::Predicate::EntityMatches { what: Selector::Target(0), filter: crate::card::SelectionRequirement::OnBattlefield },
                             then: Box::new(Effect::Move {
                                 what: Selector::Target(0),
-                                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
                             }),
                             else_: Box::new(Effect::Noop),
                         }),
@@ -813,7 +813,7 @@ pub fn karns_temporal_sundering() -> CardDefinition {
                     min: 0,
                     body: Box::new(Effect::Move {
                         what: Selector::TargetFiltered { slot: 1, filter: R::Permanent.and(R::Nonland) },
-                        to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(1)))),
+                        to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(1)))),
                     }),
                 },
             ]),
@@ -922,7 +922,7 @@ pub fn icebreaker_kraken() -> CardDefinition {
         })],
         activated_abilities: vec![ActivatedAbility {
             bounce_other_filter: Some((snow_land(), 3)),
-            effect: Effect::Move { what: Selector::This, to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::This))) },
+            effect: Effect::Move { what: Selector::This, to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This))) },
             ..Default::default()
         }],
         ..creature("Icebreaker Kraken", cost(&[generic(10), u(), u()]), vec![CreatureType::Kraken], 8, 8)
@@ -983,7 +983,7 @@ pub fn striped_riverwinder() -> CardDefinition {
 /// Raffine's Silencer — {2}{B} 1/1 Human Assassin. ETB connives; dying gives
 /// an opponent's creature -X/-X, X its power.
 pub fn raffines_silencer() -> CardDefinition {
-    let x = || Value::Diff(Box::new(Value::Const(0)), Box::new(Value::PowerOf(Box::new(Selector::This))));
+    let x = || Value::Diff(std::sync::Arc::new(Value::Const(0)), std::sync::Arc::new(Value::PowerOf(std::sync::Arc::new(Selector::This))));
     CardDefinition {
         triggered_abilities: vec![
             etb(Effect::Connive { what: Selector::This, amount: Value::ONE }),
@@ -1575,8 +1575,8 @@ pub fn nahiri_heir_of_the_ancients() -> CardDefinition {
                 effect: Effect::DealDamage {
                     to: target_filtered(R::Creature.or(R::Planeswalker)),
                     amount: Value::Times(
-                        Box::new(Value::Const(2)),
-                        Box::new(Value::PermanentCountControlledByMatching(PlayerRef::You, equipment())),
+                        std::sync::Arc::new(Value::Const(2)),
+                        std::sync::Arc::new(Value::PermanentCountControlledByMatching(PlayerRef::You, equipment())),
                     ),
                 },
                 ..Default::default()

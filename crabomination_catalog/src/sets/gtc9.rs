@@ -59,7 +59,7 @@ pub fn skyblinder_staff() -> CardDefinition {
         keywords: vec![Keyword::Equip(cost(&[generic(3)]))],
         equipped_bonus: Some(EquipBonus {
             power: 1,
-            keywords: vec![Keyword::CantBeBlockedBy(Box::new(R::HasKeyword(
+            keywords: vec![Keyword::CantBeBlockedBy(std::sync::Arc::new(R::HasKeyword(
                 Keyword::Flying,
             )))],
             ..Default::default()
@@ -103,7 +103,7 @@ pub fn murder_investigation() -> CardDefinition {
             event: EventSpec::new(EventKind::CreatureDied, EventScope::EnchantedBySource),
             effect: Effect::CreateToken {
                 who: PlayerRef::You,
-                count: Value::PowerOf(Box::new(Selector::TriggerSource)),
+                count: Value::PowerOf(std::sync::Arc::new(Selector::TriggerSource)),
                 definition: std::sync::Arc::new(TokenDefinition {
                     name: "Soldier".into(),
                     power: 1,
@@ -139,7 +139,7 @@ pub fn dying_wish() -> CardDefinition {
             effect: Effect::Drain {
                 from: target_filtered(R::Player),
                 to: Selector::You,
-                amount: Value::PowerOf(Box::new(Selector::TriggerSource)),
+                amount: Value::PowerOf(std::sync::Arc::new(Selector::TriggerSource)),
             },
         }],
         ..Default::default()

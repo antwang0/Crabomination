@@ -52,7 +52,7 @@ pub fn carrion_locust() -> CardDefinition {
                     filter: R::Creature,
                 },
                 then: Box::new(Effect::LoseLife {
-                    who: Selector::Player(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                    who: Selector::Player(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
                     amount: Value::ONE,
                 }),
                 else_: Box::new(Effect::Noop),

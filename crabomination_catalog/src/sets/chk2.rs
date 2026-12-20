@@ -209,8 +209,8 @@ fn myojin(
             CounterType::Divinity,
             Value::IfPred {
                 pred: Box::new(Predicate::CastFromHand),
-                then: Box::new(Value::ONE),
-                else_: Box::new(Value::ZERO),
+                then: std::sync::Arc::new(Value::ONE),
+                else_: std::sync::Arc::new(Value::ZERO),
             },
         )),
         static_abilities: vec![StaticAbility {
@@ -770,7 +770,7 @@ pub fn aura_of_dominion() -> CardDefinition {
             tap_other_may_be_source: true,
             tap_other_filter: Some(R::Creature.and(R::ControlledByYou)),
             effect: Effect::Untap {
-                what: Selector::AttachedTo(Box::new(Selector::This)),
+                what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 up_to: None,
             },
             ..Default::default()
@@ -792,7 +792,7 @@ pub fn field_of_reality() -> CardDefinition {
             to: target_filtered(R::Creature),
         },
         equipped_bonus: Some(EquipBonus {
-            keywords: vec![Keyword::CantBeBlockedBy(Box::new(R::HasCreatureType(
+            keywords: vec![Keyword::CantBeBlockedBy(std::sync::Arc::new(R::HasCreatureType(
                 CreatureType::Spirit,
             )))],
             ..Default::default()
@@ -804,7 +804,7 @@ pub fn field_of_reality() -> CardDefinition {
             // no-op here (found by audit_oracle_verbs, 2026-08-31).
             effect: Effect::Move {
                 what: Selector::This,
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::This))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This))),
             },
             ..Default::default()
         }],
@@ -892,7 +892,7 @@ pub fn ragged_veins() -> CardDefinition {
             triggered_abilities: vec![TriggeredAbility {
                 event: EventSpec::new(EventKind::DealtDamage, EventScope::SelfSource),
                 effect: Effect::LoseLife {
-                    who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::This))),
+                    who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::This))),
                     amount: Value::TriggerEventAmount,
                 },
             }],
@@ -960,7 +960,7 @@ pub fn hankyu() -> CardDefinition {
                         Effect::DealDamage {
                             to: Selector::Target(0),
                             amount: Value::CountersOn {
-                                what: Box::new(Selector::AttachmentGranting),
+                                what: std::sync::Arc::new(Selector::AttachmentGranting),
                                 kind: CounterType::Aim,
                             },
                         },
@@ -968,7 +968,7 @@ pub fn hankyu() -> CardDefinition {
                             what: Selector::AttachmentGranting,
                             kind: CounterType::Aim,
                             amount: Value::CountersOn {
-                                what: Box::new(Selector::AttachmentGranting),
+                                what: std::sync::Arc::new(Selector::AttachmentGranting),
                                 kind: CounterType::Aim,
                             },
                         },
@@ -1134,7 +1134,7 @@ pub fn orochi_hatchery() -> CardDefinition {
             effect: Effect::CreateToken {
                 who: PlayerRef::You,
                 count: Value::CountersOn {
-                    what: Box::new(Selector::This),
+                    what: std::sync::Arc::new(Selector::This),
                     kind: CounterType::Charge,
                 },
                 definition: std::sync::Arc::new(snake_token()),
@@ -1348,16 +1348,16 @@ pub fn bloodthirsty_ogre() -> CardDefinition {
                 effect: Effect::PumpPT {
                     what: target_filtered(R::Creature),
                     power: Value::Times(
-                        Box::new(Value::Const(-1)),
-                        Box::new(Value::CountersOn {
-                            what: Box::new(Selector::This),
+                        std::sync::Arc::new(Value::Const(-1)),
+                        std::sync::Arc::new(Value::CountersOn {
+                            what: std::sync::Arc::new(Selector::This),
                             kind: CounterType::Devotion,
                         }),
                     ),
                     toughness: Value::Times(
-                        Box::new(Value::Const(-1)),
-                        Box::new(Value::CountersOn {
-                            what: Box::new(Selector::This),
+                        std::sync::Arc::new(Value::Const(-1)),
+                        std::sync::Arc::new(Value::CountersOn {
+                            what: std::sync::Arc::new(Selector::This),
                             kind: CounterType::Devotion,
                         }),
                     ),
@@ -1401,7 +1401,7 @@ pub fn pious_kitsune() -> CardDefinition {
                     then: Box::new(Effect::GainLife {
                         who: Selector::You,
                         amount: Value::CountersOn {
-                            what: Box::new(Selector::This),
+                            what: std::sync::Arc::new(Selector::This),
                             kind: CounterType::Devotion,
                         },
                     }),
@@ -1467,7 +1467,7 @@ pub fn rootrunner() -> CardDefinition {
             effect: Effect::Move {
                 what: target_filtered(R::Land),
                 to: ZoneDest::Library {
-                    who: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+                    who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                     pos: LibraryPosition::Top,
                 },
             },
@@ -1563,7 +1563,7 @@ pub fn devouring_rage() -> CardDefinition {
             what: target_filtered(R::Creature),
             power: Value::Sum(vec![
                 Value::Const(3),
-                Value::Times(Box::new(Value::Const(3)), Box::new(Value::SacrificedCount)),
+                Value::Times(std::sync::Arc::new(Value::Const(3)), std::sync::Arc::new(Value::SacrificedCount)),
             ]),
             toughness: Value::ZERO,
             duration: Duration::EndOfTurn,
@@ -1591,7 +1591,7 @@ pub fn feast_of_worms() -> CardDefinition {
                         what: Selector::TargetFiltered { slot: 0, filter: R::Land },
                     },
                     Effect::Sacrifice {
-                        who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(
+                        who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(
                             0,
                         )))),
                         count: Value::ONE,
@@ -1819,11 +1819,11 @@ pub fn kusari_gama() -> CardDefinition {
                 // blocker, a second blocker included.
                 effect: Effect::DealDamage {
                     to: Selector::Except(
-                        Box::new(Selector::ControlledBy {
-                            who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                        std::sync::Arc::new(Selector::ControlledBy {
+                            who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                             filter: R::Creature,
                         }),
-                        Box::new(Selector::Target(0)),
+                        std::sync::Arc::new(Selector::Target(0)),
                     ),
                     amount: Value::TriggerEventAmount,
                 },
@@ -1873,7 +1873,7 @@ pub fn oathkeeper_takenos_daisho() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::PermanentDied, EventScope::SelfSource),
             effect: Effect::Move {
-                what: Selector::AttachedTo(Box::new(Selector::This)),
+                what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 to: ZoneDest::Exile,
             },
         }],
@@ -2034,12 +2034,12 @@ pub fn nezumi_shortfang() -> CardDefinition {
             effect: Effect::LoseLife {
                 who: Selector::Player(PlayerRef::ActivePlayer),
                 amount: Value::Max(
-                    Box::new(Value::ZERO),
-                    Box::new(Value::Sum(vec![
+                    std::sync::Arc::new(Value::ZERO),
+                    std::sync::Arc::new(Value::Sum(vec![
                         Value::Const(3),
                         Value::Times(
-                            Box::new(Value::Const(-1)),
-                            Box::new(Value::CardsInHandMatching {
+                            std::sync::Arc::new(Value::Const(-1)),
+                            std::sync::Arc::new(Value::CardsInHandMatching {
                                 who: PlayerRef::ActivePlayer,
                                 filter: R::Any,
                             }),

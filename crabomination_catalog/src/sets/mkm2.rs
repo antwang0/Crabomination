@@ -235,7 +235,7 @@ pub fn burden_of_proof() -> CardDefinition {
                     ..Default::default()
                 },
                 ConditionalEquipBonus {
-                    host_filter: R::Not(Box::new(yours)),
+                    host_filter: R::Not(std::sync::Arc::new(yours)),
                     set_base_pt: Some((1, 1)),
                     keywords: vec![Keyword::CantBlockCreatureType(CreatureType::Detective)],
                     ..Default::default()
@@ -449,7 +449,7 @@ pub fn coveted_falcon() -> CardDefinition {
                                             slot,
                                             filter: R::Permanent.and(R::ControlledByYou),
                                         },
-                                        to: Some(PlayerRef::ControllerOf(Box::new(target_filtered(
+                                        to: Some(PlayerRef::ControllerOf(std::sync::Arc::new(target_filtered(
                                             R::OpponentPlayer,
                                         )))),
                                         duration: Duration::Permanent,
@@ -632,7 +632,7 @@ pub fn connecting_the_dots() -> CardDefinition {
             discard_hand_cost: true,
             effect: Effect::Move {
                 what: Selector::CardExiledWithSource,
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(
                     Selector::CardExiledWithSource,
                 ))),
             },
@@ -663,7 +663,7 @@ pub fn lazav_wearer_of_faces() -> CardDefinition {
                     body: Box::new(Effect::BecomeCopyOfFor {
                         what: Selector::This,
                         source: Selector::MatchingAmong {
-                            inner: Box::new(Selector::CardExiledWithSource),
+                            inner: std::sync::Arc::new(Selector::CardExiledWithSource),
                             filter: R::Creature,
                         },
                         duration: crate::effect::Duration::EndOfTurn,
@@ -779,7 +779,7 @@ pub fn aurelias_vindicator() -> CardDefinition {
                 event: EventSpec::new(EventKind::PermanentLeavesBattlefield, EventScope::SelfSource),
                 effect: Effect::Move {
                     what: Selector::CardExiledWithSource,
-                    to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(
+                    to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(
                         Selector::CardExiledWithSource,
                     ))),
                 },
@@ -981,7 +981,7 @@ pub fn expose_the_culprit() -> CardDefinition {
             crate::effect::shortcut::choose_some_then(
                 Selector::ControlledBy {
                     who: PlayerRef::You,
-                    filter: R::Creature.and(R::Not(Box::new(R::FaceDown))).and(R::HasMorphAbility),
+                    filter: R::Creature.and(R::Not(std::sync::Arc::new(R::FaceDown))).and(R::HasMorphAbility),
                 },
                 PlayerRef::You,
                 Value::Const(99),
@@ -1214,7 +1214,7 @@ pub fn expedited_inheritance() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::DealtDamage, EventScope::AnyPlayer),
             effect: Effect::MayDoBy {
-                who: PlayerRef::ControllerOf(Box::new(Selector::TriggerSource)),
+                who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource)),
                 description: "Exile that many cards from the top of your library".into(),
                 body: Box::new(Effect::Seq(vec![
                     Effect::ExileTopOfLibrary {
@@ -1425,7 +1425,7 @@ pub fn kaya_spirits_justice() -> CardDefinition {
                 body: Box::new(Effect::MayDo {
                     description: "Choose a creature card from among them for your token to copy?".into(),
                     body: Box::new(crate::effect::shortcut::choose_one_then(
-                        Selector::MatchingAmong { inner: Box::new(Selector::BoundTriggerBatch), filter: R::Creature },
+                        Selector::MatchingAmong { inner: std::sync::Arc::new(Selector::BoundTriggerBatch), filter: R::Creature },
                         PlayerRef::You,
                         Effect::Seq(vec![
                             Effect::BecomeCopyOfFor {

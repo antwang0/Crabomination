@@ -64,7 +64,7 @@ pub fn arterial_alchemy() -> CardDefinition {
         name: "Arterial Alchemy",
         cost: cost(&[generic(2), r()]),
         card_types: vec![CardType::Enchantment],
-        triggered_abilities: vec![etb(blood(Value::CountOf(Box::new(Selector::Player(PlayerRef::EachOpponent)))))],
+        triggered_abilities: vec![etb(blood(Value::CountOf(std::sync::Arc::new(Selector::Player(PlayerRef::EachOpponent)))))],
         static_abilities: vec![StaticAbility {
             description: "Blood tokens you control are Equipment with \"Equipped creature gets +2/+0\" and equip {2}.",
             effect: StaticEffect::MatchingArtifactsAreEquipment {
@@ -89,8 +89,8 @@ pub fn avacyns_judgment() -> CardDefinition {
         effect: Effect::DealDamageDivided {
             total: Value::IfPred {
                 pred: Box::new(Predicate::SpellWasMadness),
-                then: Box::new(Value::XFromCost),
-                else_: Box::new(Value::Const(2)),
+                then: std::sync::Arc::new(Value::XFromCost),
+                else_: std::sync::Arc::new(Value::Const(2)),
             },
             filter: R::any_target(),
             // Capped by `slot_past_x_cap`: 2, or the madness X.
@@ -242,7 +242,7 @@ pub fn markov_enforcer() -> CardDefinition {
 pub fn midnight_arsonist() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![etb(Effect::CapTargetsAt {
-            amount: Value::CountOf(Box::new(Selector::EachPermanent(vampire().and(R::ControlledByYou)))),
+            amount: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(vampire().and(R::ControlledByYou)))),
             body: Box::new(Effect::ApplyToTargets {
                 max_targets: 20,
                 min_targets: 0,
@@ -351,7 +351,7 @@ pub fn shadowgrange_archfiend() -> CardDefinition {
             Effect::Sacrifice {
                 who: Selector::Player(PlayerRef::EachOpponent),
                 count: Value::Const(1),
-                filter: R::Creature.and(R::HasGreatestPowerAmongControlled(Box::new(R::Creature))),
+                filter: R::Creature.and(R::HasGreatestPowerAmongControlled(std::sync::Arc::new(R::Creature))),
             },
             Effect::GainLife { who: Selector::You, amount: Value::GreatestSacrificedPowerThisResolution },
         ]))],
@@ -394,8 +394,8 @@ pub fn strefan_maurer_progenitor() -> CardDefinition {
                     Value::OpponentsWhoLostLifeThisTurn,
                     Value::IfPred {
                         pred: Box::new(Predicate::PlayerLostLifeThisTurn { who: PlayerRef::You }),
-                        then: Box::new(Value::Const(1)),
-                        else_: Box::new(Value::Const(0)),
+                        then: std::sync::Arc::new(Value::Const(1)),
+                        else_: std::sync::Arc::new(Value::Const(0)),
                     },
                 ])),
             },

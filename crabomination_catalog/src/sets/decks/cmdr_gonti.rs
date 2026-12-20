@@ -385,7 +385,7 @@ pub fn thieving_amalgam() -> CardDefinition {
                 ),
                 effect: Effect::Seq(vec![
                     Effect::LoseLife {
-                        who: Selector::Player(PlayerRef::OwnerOf(Box::new(Selector::TriggerSource))),
+                        who: Selector::Player(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::TriggerSource))),
                         amount: Value::Const(2),
                     },
                     Effect::GainLife { who: Selector::You, amount: Value::Const(2) },

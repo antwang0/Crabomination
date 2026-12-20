@@ -268,7 +268,7 @@ pub fn magus_of_the_abyss() -> CardDefinition {
             event: upkeep(EventScope::AnyPlayer),
             effect: Effect::PlayerChoosesToDestroy {
                 who: PlayerRef::ActivePlayer,
-                filter: R::Creature.and(R::Not(Box::new(R::Artifact))),
+                filter: R::Creature.and(R::Not(std::sync::Arc::new(R::Artifact))),
                 no_regen: true,
             },
         }],
@@ -432,7 +432,7 @@ pub fn serendib_sorcerer() -> CardDefinition {
 /// the new creature enters under them). The old host is destroyed first; the
 /// unattached Aura waits out the resolution (CR 704.3) and moves.
 pub fn shifting_shadow() -> CardDefinition {
-    let host = || Selector::AttachedTo(Box::new(Selector::This));
+    let host = || Selector::AttachedTo(std::sync::Arc::new(Selector::This));
     CardDefinition {
         name: "Shifting Shadow",
         cost: cost(&[generic(2), r()]),
@@ -451,7 +451,7 @@ pub fn shifting_shadow() -> CardDefinition {
                 body: Box::new(Effect::Seq(vec![
                     Effect::Destroy { what: Selector::TriggerSource },
                     Effect::AsPlayer {
-                        who: PlayerRef::ControllerOf(Box::new(Selector::TriggerSource)),
+                        who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource)),
                         body: Box::new(Effect::RevealUntilOneToBattlefieldRestBottom {
                             filter: R::Creature,
                             damage_controller: false,
@@ -469,7 +469,7 @@ pub fn shifting_shadow() -> CardDefinition {
 /// Taigam, Sidisi's Hand — skip your draw step; at your upkeep keep one of the
 /// top three and bin the rest; {B}, {T}, exile X graveyard cards: -X/-X.
 pub fn taigam_sidisis_hand() -> CardDefinition {
-    let minus_x = || Value::Diff(Box::new(Value::Const(0)), Box::new(Value::XFromCost));
+    let minus_x = || Value::Diff(std::sync::Arc::new(Value::Const(0)), std::sync::Arc::new(Value::XFromCost));
     CardDefinition {
         supertypes: vec![Supertype::Legendary],
         static_abilities: vec![StaticAbility {

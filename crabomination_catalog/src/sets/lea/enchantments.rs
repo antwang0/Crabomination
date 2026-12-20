@@ -114,7 +114,7 @@ pub fn animate_dead() -> CardDefinition {
                     EventScope::SelfSource,
                 ),
                 effect: Effect::SacrificeSelected {
-                    what: Selector::AttachedTo(Box::new(Selector::This)),
+                    what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 },
             },
         ],

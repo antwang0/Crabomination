@@ -126,8 +126,8 @@ pub fn vantress_paladin() -> CardDefinition {
             CounterType::PlusOnePlusOne,
             Value::IfPred {
                 pred: Box::new(Predicate::SourceCastWithColorSpent { color: Color::Blue, at_least: 3 }),
-                then: Box::new(Value::ONE),
-                else_: Box::new(Value::Const(0)),
+                then: std::sync::Arc::new(Value::ONE),
+                else_: std::sync::Arc::new(Value::Const(0)),
             },
         )),
         ..creature("Vantress Paladin", cost(&[generic(3), u()]), vec![CreatureType::Human, CreatureType::Knight], 2, 2)
@@ -237,7 +237,7 @@ pub fn sparring_mummy() -> CardDefinition {
 /// or creature; ETB you may pay {3} to tap it; it doesn't untap in its
 /// controller's untap step.
 fn pay_to_tap_lock_aura(name: &'static str) -> CardDefinition {
-    let enchanted = || Selector::AttachedTo(Box::new(Selector::This));
+    let enchanted = || Selector::AttachedTo(std::sync::Arc::new(Selector::This));
     CardDefinition {
         name,
         cost: cost(&[u()]),

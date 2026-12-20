@@ -202,7 +202,7 @@ pub fn hoarding_recluse() -> CardDefinition {
             body: Box::new(Effect::Move {
                 what: target_filtered(R::InGraveyard.and(R::OtherThanSource)),
                 to: ZoneDest::Library {
-                    who: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+                    who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                     pos: crate::effect::LibraryPosition::Bottom,
                 },
             }),

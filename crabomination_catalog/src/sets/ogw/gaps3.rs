@@ -231,7 +231,7 @@ pub fn roiling_waters() -> CardDefinition {
                 filter: R::Creature.and(R::ControlledByOpponent),
                 effect: Box::new(Effect::Move {
                     what: Selector::Target(0),
-                    to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                    to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
                 }),
             },
             Effect::Draw {
@@ -494,7 +494,7 @@ pub fn oath_of_jace() -> CardDefinition {
                 effect: Effect::Scry {
                     who: PlayerRef::You,
                     amount: Value::CountMatching {
-                        sel: Box::new(Selector::EachPermanent(
+                        sel: std::sync::Arc::new(Selector::EachPermanent(
                             R::HasCardType(CardType::Planeswalker).and(R::ControlledByYou),
                         )),
                         filter: R::Any,

@@ -90,7 +90,7 @@ pub fn peregrin_took() -> CardDefinition {
 /// creatures you control get +1/+1.
 pub fn flowering_of_the_white_tree() -> CardDefinition {
     let legendary = || R::Creature.and(R::HasSupertype(Supertype::Legendary));
-    let nonlegendary = R::Creature.and(R::Not(Box::new(R::HasSupertype(Supertype::Legendary))));
+    let nonlegendary = R::Creature.and(R::Not(std::sync::Arc::new(R::HasSupertype(Supertype::Legendary))));
     CardDefinition {
         name: "Flowering of the White Tree",
         cost: cost(&[w(), w()]),
@@ -171,7 +171,7 @@ pub fn imps_mischief() -> CardDefinition {
         effect: Effect::Seq(vec![
             // "target spell with a single target".
             Effect::ChangeSpellTarget { what: target_filtered(R::IsSpellOnStack.and(R::SpellWithSingleTarget)) },
-            Effect::LoseLife { who: Selector::You, amount: Value::ManaValueOf(Box::new(Selector::Target(0))) },
+            Effect::LoseLife { who: Selector::You, amount: Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))) },
         ]),
         ..Default::default()
     }
@@ -383,7 +383,7 @@ pub fn excalibur_sword_of_eden() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "This spell costs {X} less to cast, where X is the total mana value of historic permanents you control.",
             effect: StaticEffect::SelfCostReducedByValue {
-                amount: Value::TotalManaValueOf(Box::new(Selector::ControlledBy { who: PlayerRef::You, filter: historic })),
+                amount: Value::TotalManaValueOf(std::sync::Arc::new(Selector::ControlledBy { who: PlayerRef::You, filter: historic })),
             },
         }],
         equip_filtered_cost: Some((R::Creature.and(R::HasSupertype(Supertype::Legendary)), cost(&[generic(2)]))),

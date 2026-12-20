@@ -88,10 +88,10 @@ pub fn gold_rush() -> CardDefinition {
             },
             Effect::PumpPT {
                 what: target_filtered(R::Creature),
-                power: Value::Times(Box::new(treasures_you_control()), Box::new(Value::Const(2))),
+                power: Value::Times(std::sync::Arc::new(treasures_you_control()), std::sync::Arc::new(Value::Const(2))),
                 toughness: Value::Times(
-                    Box::new(treasures_you_control()),
-                    Box::new(Value::Const(2)),
+                    std::sync::Arc::new(treasures_you_control()),
+                    std::sync::Arc::new(Value::Const(2)),
                 ),
                 duration: Duration::EndOfTurn,
             },

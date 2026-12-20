@@ -184,7 +184,7 @@ pub fn prismatic_strands() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::FlashbackTap {
             count: 1,
-            filter: Some(Box::new(R::Creature.and(R::HasColor(Color::White)))),
+            filter: Some(std::sync::Arc::new(R::Creature.and(R::HasColor(Color::White)))),
         }],
         ..instant(
             "Prismatic Strands",

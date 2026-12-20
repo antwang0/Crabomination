@@ -127,8 +127,8 @@ pub fn elvish_berserker() -> CardDefinition {
             event: EventSpec::new(EventKind::BecomesBlocked, EventScope::SelfSource),
             effect: Effect::PumpPT {
                 what: Selector::This,
-                power: Value::BlockersOf(Box::new(Selector::This)),
-                toughness: Value::BlockersOf(Box::new(Selector::This)),
+                power: Value::BlockersOf(std::sync::Arc::new(Selector::This)),
+                toughness: Value::BlockersOf(std::sync::Arc::new(Selector::This)),
                 duration: Duration::EndOfTurn,
             },
         }],
@@ -563,7 +563,7 @@ pub fn dizzying_gaze() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[r()]),
             effect: Effect::DealDamageFrom {
-                source: Selector::AttachedTo(Box::new(Selector::This)),
+                source: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 to: target_filtered(R::Creature.and(R::HasKeyword(Keyword::Flying))),
                 amount: Value::ONE,
             },
@@ -581,7 +581,7 @@ pub fn predatory_hunger() -> CardDefinition {
             event: EventSpec::new(EventKind::SpellCast, EventScope::OpponentControl)
                 .with_filter(Predicate::CastSpellMatches(R::Creature)),
             effect: Effect::AddCounter {
-                what: Selector::AttachedTo(Box::new(Selector::This)),
+                what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 kind: CounterType::PlusOnePlusOne,
                 amount: Value::ONE,
             },
@@ -596,7 +596,7 @@ pub fn shackles() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Enchanted creature doesn't untap during its controller's untap step.",
             effect: StaticEffect::PreventUntap {
-                applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+                applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
             },
         }],
         activated_abilities: vec![ActivatedAbility {
@@ -633,7 +633,7 @@ pub fn equilibrium() -> CardDefinition {
                 mana_cost: cost(&[generic(1)]),
                 body: Box::new(Effect::Move {
                     what: target_filtered(R::Creature),
-                    to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                    to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
                 }),
                 else_: None,
             },
@@ -789,7 +789,7 @@ pub fn aether_tide() -> CardDefinition {
                     filter: R::Creature,
                     effect: Box::new(Effect::Move {
                         what: Selector::Target(0),
-                        to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                        to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
                     }),
                 }),
             },
@@ -825,8 +825,8 @@ pub fn mind_maggots() -> CardDefinition {
                     what: Selector::This,
                     kind: CounterType::PlusOnePlusOne,
                     amount: Value::Times(
-                        Box::new(Value::CardsDiscardedThisEffect),
-                        Box::new(Value::Const(2)),
+                        std::sync::Arc::new(Value::CardsDiscardedThisEffect),
+                        std::sync::Arc::new(Value::Const(2)),
                     ),
                 },
             ]),
@@ -1140,7 +1140,7 @@ pub fn pandemonium() -> CardDefinition {
                 Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Creature },
             ),
             effect: Effect::MayDoBy {
-                who: PlayerRef::ControllerOf(Box::new(Selector::TriggerSource)),
+                who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource)),
                 description: "Have that creature deal damage equal to its power to any target?"
                     .to_string(),
                 body: Box::new(Effect::DealDamageEqualToPower {
@@ -1165,19 +1165,19 @@ pub fn paroxysm() -> CardDefinition {
                 EventKind::StepBegins(TurnStep::Upkeep),
                 EventScope::AnyPlayer,
             )
-            .with_filter(Predicate::ActivePlayerControls(Box::new(Selector::AttachedTo(
-                Box::new(Selector::This),
+            .with_filter(Predicate::ActivePlayerControls(std::sync::Arc::new(Selector::AttachedTo(
+                std::sync::Arc::new(Selector::This),
             )))),
             effect: Effect::RevealTopThenIf {
-                who: PlayerRef::ControllerOf(Box::new(Selector::AttachedTo(Box::new(
+                who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::AttachedTo(std::sync::Arc::new(
                     Selector::This,
                 )))),
                 filter: R::Land,
                 then: Box::new(Effect::Destroy {
-                    what: Selector::AttachedTo(Box::new(Selector::This)),
+                    what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 }),
                 else_: Some(Box::new(Effect::PumpPT {
-                    what: Selector::AttachedTo(Box::new(Selector::This)),
+                    what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                     power: Value::Const(3),
                     toughness: Value::Const(3),
                     duration: Duration::EndOfTurn,
@@ -1203,7 +1203,7 @@ pub fn pit_spawn() -> CardDefinition {
                 // the damage killed is a new object in the graveyard.
                 effect: Effect::Exile {
                     what: Selector::MatchingAmong {
-                        inner: Box::new(Selector::Target(0)),
+                        inner: std::sync::Arc::new(Selector::Target(0)),
                         filter: crate::card::SelectionRequirement::OnBattlefield,
                     },
                 },
@@ -1331,7 +1331,7 @@ pub fn mogg_assassin() -> CardDefinition {
                 // activator's (approximated as a choice made at resolution).
                 on_tails: Box::new(crate::effect::shortcut::choose_one_then(
                     Selector::EachPermanent(crate::card::SelectionRequirement::Creature),
-                    PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                    PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                     Effect::Destroy { what: crate::effect::shortcut::chosen_one() },
                 )),
             },

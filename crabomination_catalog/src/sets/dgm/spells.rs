@@ -142,7 +142,7 @@ pub fn riot_control() -> CardDefinition {
         effect: Effect::Seq(vec![
             Effect::GainLife {
                 who: Selector::You,
-                amount: Value::CountOf(Box::new(Selector::EachPermanent(
+                amount: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
                     R::Creature.and(R::ControlledByOpponent),
                 ))),
             },
@@ -286,7 +286,7 @@ pub fn warped_physique() -> CardDefinition {
         effect: Effect::PumpPT {
             what: target_filtered(R::Creature),
             power: x.clone(),
-            toughness: Value::Diff(Box::new(Value::Const(0)), Box::new(x)),
+            toughness: Value::Diff(std::sync::Arc::new(Value::Const(0)), std::sync::Arc::new(x)),
             duration: Duration::EndOfTurn,
         },
         ..Default::default()
@@ -310,7 +310,7 @@ pub fn morgue_burst() -> CardDefinition {
                     slot: 1,
                     filter: R::any_target(),
                 },
-                amount: Value::PowerOf(Box::new(Selector::Target(0))),
+                amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
             },
         ]),
         ..Default::default()
@@ -401,12 +401,12 @@ pub fn runners_bane() -> CardDefinition {
         R::Creature.and(R::PowerAtMost(3)),
     );
     c.triggered_abilities = vec![etb(Effect::Tap {
-        what: Selector::AttachedTo(Box::new(Selector::This)),
+        what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
     })];
     c.static_abilities = vec![StaticAbility {
         description: "Enchanted creature doesn't untap during its controller's untap step.",
         effect: StaticEffect::PreventUntap {
-            applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+            applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
         },
     }];
     c

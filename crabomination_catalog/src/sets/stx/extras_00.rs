@@ -132,7 +132,7 @@ pub fn reduce_to_memory() -> CardDefinition {
                 ),
             },
             Effect::CreateToken {
-                who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                 count: Value::Const(1),
                 definition: std::sync::Arc::new(crabomination_base::tokens::lorehold_spirit_3_2_token()),
             },
@@ -543,7 +543,7 @@ pub fn resculpt() -> CardDefinition {
                 ),
             },
             Effect::CreateToken {
-                who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                 count: Value::Const(1),
                 definition: std::sync::Arc::new(elemental),
             },
@@ -811,7 +811,7 @@ pub fn hofri_ghostforge() -> CardDefinition {
             event: EventSpec::new(EventKind::CreatureDied, EventScope::AnotherOfYours).with_filter(
                 Predicate::EntityMatches {
                     what: Selector::TriggerSource,
-                    filter: SelectionRequirement::Not(Box::new(SelectionRequirement::IsToken)),
+                    filter: SelectionRequirement::Not(std::sync::Arc::new(SelectionRequirement::IsToken)),
                 },
             ),
             // "Exile it. If you do, create a token" — a card that already
@@ -819,7 +819,7 @@ pub fn hofri_ghostforge() -> CardDefinition {
             // exiled and nothing is copied.
             effect: Effect::If {
                 cond: Predicate::SelectorExists(Selector::MatchingAmong {
-                    inner: Box::new(Selector::TriggerSource),
+                    inner: std::sync::Arc::new(Selector::TriggerSource),
                     filter: SelectionRequirement::InYourGraveyard,
                 }),
                 then: Box::new(Effect::Seq(vec![
@@ -948,7 +948,7 @@ pub fn confront_the_past() -> CardDefinition {
                         .and(SelectionRequirement::ControlledByOpponent),
                 ),
                 kind: CounterType::Loyalty,
-                amount: Value::Times(Box::new(Value::Const(2)), Box::new(Value::XFromCost)),
+                amount: Value::Times(std::sync::Arc::new(Value::Const(2)), std::sync::Arc::new(Value::XFromCost)),
             },
         ]),
         ..Default::default()
@@ -1289,7 +1289,7 @@ pub fn crackle_with_power() -> CardDefinition {
                 filter: SelectionRequirement::any_target(),
                 effect: Box::new(Effect::DealDamage {
                     to: Selector::Target(0),
-                    amount: Value::Times(Box::new(Value::Const(5)), Box::new(Value::XFromCost)),
+                    amount: Value::Times(std::sync::Arc::new(Value::Const(5)), std::sync::Arc::new(Value::XFromCost)),
                 }),
             }),
         },
@@ -1570,8 +1570,8 @@ pub fn reckless_amplimancer() -> CardDefinition {
             mana_cost: cost(&[generic(4), g()]),
             effect: Effect::PumpPT {
                 what: Selector::This,
-                power: Value::PowerOf(Box::new(Selector::This)),
-                toughness: Value::ToughnessOf(Box::new(Selector::This)),
+                power: Value::PowerOf(std::sync::Arc::new(Selector::This)),
+                toughness: Value::ToughnessOf(std::sync::Arc::new(Selector::This)),
                 duration: Duration::EndOfTurn,
             },
             ..Default::default()
@@ -2098,7 +2098,7 @@ pub fn containment_breach() -> CardDefinition {
             // Check the target's mana value before it's destroyed.
             cond: Predicate::ValueAtLeast(
                 Value::Const(2),
-                Value::ManaValueOf(Box::new(Selector::Target(0))),
+                Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
             ),
             then: Box::new(Effect::Seq(vec![
                 Effect::Destroy {
@@ -2498,7 +2498,7 @@ pub fn fervent_mastery() -> CardDefinition {
             },
             Effect::Draw {
                 who: Selector::Player(PlayerRef::ChosenPlayerOfSource),
-                amount: Value::CountOf(Box::new(Selector::DiscardedThisResolution {
+                amount: Value::CountOf(std::sync::Arc::new(Selector::DiscardedThisResolution {
                     filter: SelectionRequirement::Any,
                 })),
             },
@@ -2541,7 +2541,7 @@ pub fn illuminate_history() -> CardDefinition {
             Effect::DiscardAnyNumber { who: Selector::You, filter: SelectionRequirement::Any , max: None},
             Effect::Draw {
                 who: Selector::You,
-                amount: Value::CountOf(Box::new(Selector::DiscardedThisResolution {
+                amount: Value::CountOf(std::sync::Arc::new(Selector::DiscardedThisResolution {
                     filter: SelectionRequirement::Any,
                 })),
             },

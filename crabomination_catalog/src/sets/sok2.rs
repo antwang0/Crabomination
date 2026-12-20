@@ -53,7 +53,7 @@ pub fn barrel_down_sokenzan() -> CardDefinition {
             LandType::Mountain,
             Effect::DealDamage {
                 to: target_filtered(R::Creature),
-                amount: Value::Times(Box::new(swept()), Box::new(Value::Const(2))),
+                amount: Value::Times(std::sync::Arc::new(swept()), std::sync::Arc::new(Value::Const(2))),
             },
         ),
     )
@@ -444,7 +444,7 @@ pub fn meishin_the_mind_cage() -> CardDefinition {
             description: "All creatures get -X/-0, where X is the number of cards in your hand.",
             effect: StaticEffect::PumpPTByValue {
                 applies_to: Selector::EachPermanent(R::Creature),
-                power: Value::Diff(Box::new(Value::Const(0)), Box::new(hand())),
+                power: Value::Diff(std::sync::Arc::new(Value::Const(0)), std::sync::Arc::new(hand())),
                 toughness: Value::Const(0),
             },
         }],
@@ -491,7 +491,7 @@ pub fn presence_of_the_wise() -> CardDefinition {
         cost(&[generic(2), w(), w()]),
         Effect::GainLife {
             who: Selector::You,
-            amount: Value::Times(Box::new(hand()), Box::new(Value::Const(2))),
+            amount: Value::Times(std::sync::Arc::new(hand()), std::sync::Arc::new(Value::Const(2))),
         },
     )
 }
@@ -612,7 +612,7 @@ fn onna(
                 description: "Return this creature to its owner's hand?".into(),
                 body: Box::new(Effect::Move {
                     what: Selector::This,
-                    to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::This))),
+                    to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This))),
                 }),
             }),
         ],
@@ -640,7 +640,7 @@ pub fn kiri_onna() -> CardDefinition {
         2,
         Effect::Move {
             what: target_filtered(R::Creature),
-            to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+            to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
         },
     )
 }
@@ -934,7 +934,7 @@ pub fn oboro_envoy() -> CardDefinition {
         keywords: vec![Keyword::Flying],
         activated_abilities: vec![moonfolk_ability(Effect::PumpPT {
             what: target_filtered(R::Creature),
-            power: Value::Diff(Box::new(Value::Const(0)), Box::new(hand())),
+            power: Value::Diff(std::sync::Arc::new(Value::Const(0)), std::sync::Arc::new(hand())),
             toughness: Value::Const(0),
             duration: Duration::EndOfTurn,
         })],
@@ -981,7 +981,7 @@ pub fn oboro_palace_in_the_clouds() -> CardDefinition {
                 mana_cost: cost(&[generic(1)]),
                 effect: Effect::Move {
                     what: Selector::This,
-                    to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::This))),
+                    to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This))),
                 },
                 ..Default::default()
             },
@@ -1093,7 +1093,7 @@ pub fn wine_of_blood_and_iron() -> CardDefinition {
             effect: Effect::Seq(vec![
                 Effect::PumpPT {
                     what: target_filtered(R::Creature),
-                    power: Value::PowerOf(Box::new(Selector::Target(0))),
+                    power: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
                     toughness: Value::Const(0),
                     duration: Duration::EndOfTurn,
                 },
@@ -1137,7 +1137,7 @@ pub fn seed_the_land() -> CardDefinition {
                     filter: R::Land,
                 }),
             effect: Effect::CreateToken {
-                who: PlayerRef::ControllerOf(Box::new(Selector::TriggerSource)),
+                who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource)),
                 count: Value::ONE,
                 definition: std::sync::Arc::new(crate::card::TokenDefinition {
                     name: "Snake".into(),
@@ -1252,7 +1252,7 @@ pub fn maga_traitor_to_mortals() -> CardDefinition {
         triggered_abilities: vec![crate::effect::shortcut::etb(Effect::LoseLife {
             who: Selector::Player(PlayerRef::Target(0)),
             amount: Value::CountersOn {
-                what: Box::new(Selector::This),
+                what: std::sync::Arc::new(Selector::This),
                 kind: crate::card::CounterType::PlusOnePlusOne,
             },
         })],
@@ -1820,7 +1820,7 @@ pub fn michiko_konda_truth_seeker() -> CardDefinition {
         triggered_abilities: vec![crate::card::TriggeredAbility {
             event: EventSpec::new(EventKind::PlayerDamaged, EventScope::OpponentSourceDamagedYou),
             effect: Effect::Sacrifice {
-                who: Selector::Player(PlayerRef::ControllerOf(Box::new(
+                who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(
                     Selector::TriggerSource,
                 ))),
                 count: Value::ONE,
@@ -1941,7 +1941,7 @@ pub fn sakashima_the_impostor() -> CardDefinition {
                         cond: crate::card::Predicate::SourceOnBattlefield,
                         then: Box::new(Effect::Move {
                             what: Selector::This,
-                            to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::This))),
+                            to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This))),
                         }),
                         else_: Box::new(Effect::Noop),
                     }),
@@ -1964,8 +1964,8 @@ pub fn sakashima_the_impostor() -> CardDefinition {
 pub fn shape_stealer() -> CardDefinition {
     let mimic = |from: Selector| Effect::SetBasePT {
         what: Selector::This,
-        power: Value::PowerOf(Box::new(from.clone())),
-        toughness: Value::ToughnessOf(Box::new(from)),
+        power: Value::PowerOf(std::sync::Arc::new(from.clone())),
+        toughness: Value::ToughnessOf(std::sync::Arc::new(from)),
         duration: Duration::EndOfTurn,
     };
     CardDefinition {

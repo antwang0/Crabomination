@@ -634,7 +634,7 @@ pub fn magus_of_the_coffers() -> CardDefinition {
                 who: PlayerRef::You,
                 pool: ManaPayload::OfColor(
                     Color::Black,
-                    Value::CountOf(Box::new(Selector::EachPermanent(
+                    Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
                         SelectionRequirement::HasLandType(LandType::Swamp)
                             .and(SelectionRequirement::ControlledByYou),
                     ))),
@@ -782,7 +782,7 @@ pub fn marwyn_the_nurturer() -> CardDefinition {
             tap_cost: true,
             effect: Effect::AddMana {
                 who: PlayerRef::You,
-                pool: ManaPayload::OfColor(Color::Green, Value::PowerOf(Box::new(Selector::This))),
+                pool: ManaPayload::OfColor(Color::Green, Value::PowerOf(std::sync::Arc::new(Selector::This))),
             },
             ..Default::default()
         }],

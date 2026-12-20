@@ -113,7 +113,7 @@ pub fn new_way_forward() -> CardDefinition {
             filter: R::Any,
             rider: Box::new(Effect::Seq(vec![
                 Effect::DealDamage {
-                    to: Selector::Player(PlayerRef::ControllerOf(Box::new(
+                    to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(
                         Selector::TriggerSource,
                     ))),
                     amount: Value::TriggerEventAmount,
@@ -160,7 +160,7 @@ pub fn ugin_eye_of_the_storms() -> CardDefinition {
         body: Box::new(Effect::Exile {
             what: Selector::TargetFiltered {
                 slot: 0,
-                filter: R::Not(Box::new(R::Colorless)),
+                filter: R::Not(std::sync::Arc::new(R::Colorless)),
             },
         }),
     };
@@ -207,7 +207,7 @@ pub fn ugin_eye_of_the_storms() -> CardDefinition {
                 effect: Effect::Seq(vec![
                     Effect::SearchAnyNumber {
                         who: PlayerRef::You,
-                        filter: R::Colorless.and(R::Not(Box::new(R::Land))),
+                        filter: R::Colorless.and(R::Not(std::sync::Arc::new(R::Land))),
                         to: ZoneDest::Exile,
                     },
                     Effect::GrantMayPlay {

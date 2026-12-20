@@ -104,10 +104,10 @@ pub fn hydra_trainer() -> CardDefinition {
         triggered_abilities: vec![on_exert(Effect::PumpPT {
             what: target_filtered(R::Creature),
             power: Value::TotalCountersOn {
-                what: Box::new(Selector::EachPermanent(R::ControlledByYou)),
+                what: std::sync::Arc::new(Selector::EachPermanent(R::ControlledByYou)),
             },
             toughness: Value::TotalCountersOn {
-                what: Box::new(Selector::EachPermanent(R::ControlledByYou)),
+                what: std::sync::Arc::new(Selector::EachPermanent(R::ControlledByYou)),
             },
             duration: Duration::EndOfTurn,
         })],
@@ -1049,7 +1049,7 @@ pub fn monstrous_vortex() -> CardDefinition {
                 },
             ),
             effect: Effect::Discover {
-                n: Value::ManaValueOf(Box::new(Selector::TriggerSource)),
+                n: Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)),
                 filter: None,
             },
         }],
@@ -1116,8 +1116,8 @@ pub fn bespoke_battlewagon() -> CardDefinition {
 /// artifact: deal damage equal to its mana value to any target.
 pub fn imskir_iron_eater() -> CardDefinition {
     let half_artifacts = || {
-        Value::HalvedRoundDown(Box::new(Value::CountMatching {
-            sel: Box::new(Selector::EachPermanent(R::ControlledByYou)),
+        Value::HalvedRoundDown(std::sync::Arc::new(Value::CountMatching {
+            sel: std::sync::Arc::new(Selector::EachPermanent(R::ControlledByYou)),
             filter: R::Artifact,
         }))
     };
@@ -1168,7 +1168,7 @@ pub fn deem_inferior() -> CardDefinition {
         effect: Effect::Move {
             what: target_filtered(R::Nonland),
             to: ZoneDest::Library {
-                who: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+                who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                 pos: crate::effect::LibraryPosition::SecondFromTopOrBottom,
             },
         },
@@ -1272,7 +1272,7 @@ pub fn wumpus_aberration() -> CardDefinition {
             // "TARGET opponent may put a creature card …" — one seat, targeted
             // as the cast trigger goes on the stack (CR 115.1).
             then: Box::new(Effect::PutFromHandOntoBattlefield {
-                who: PlayerRef::ControllerOf(Box::new(target_filtered(R::OpponentPlayer))),
+                who: PlayerRef::ControllerOf(std::sync::Arc::new(target_filtered(R::OpponentPlayer))),
                 filter: R::Creature,
                 count: Value::Const(1),
                 tapped: false,

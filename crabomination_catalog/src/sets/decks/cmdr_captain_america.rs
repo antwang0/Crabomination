@@ -280,7 +280,7 @@ pub fn firebird_blazing_ranger() -> CardDefinition {
         keywords: vec![Keyword::Flying],
         triggered_abilities: vec![on_attack(Effect::PumpPT {
             what: Selector::EachPermanent(R::Creature.and(R::IsAttacking).and(R::OtherThanSource)),
-            power: Value::PowerOf(Box::new(Selector::This)),
+            power: Value::PowerOf(std::sync::Arc::new(Selector::This)),
             toughness: Value::Const(0),
             duration: Duration::EndOfTurn,
         })],
@@ -565,7 +565,7 @@ pub fn scarlet_witch_chaotic_avenger() -> CardDefinition {
 /// Shang-Chi and the Ten Rings — first strike; your draws grow it; the tenth
 /// counter draws five and gains 5.
 pub fn shang_chi_and_the_ten_rings() -> CardDefinition {
-    let counters = || Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::PlusOnePlusOne };
+    let counters = || Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::PlusOnePlusOne };
     legendary(CardDefinition {
         keywords: vec![Keyword::FirstStrike],
         triggered_abilities: vec![
@@ -577,7 +577,7 @@ pub fn shang_chi_and_the_ten_rings() -> CardDefinition {
                     .with_filter(Predicate::All(vec![
                         Predicate::ValueAtLeast(counters(), Value::Const(10)),
                         Predicate::ValueAtMost(
-                            Value::Diff(Box::new(counters()), Box::new(Value::TriggerEventAmount)),
+                            Value::Diff(std::sync::Arc::new(counters()), std::sync::Arc::new(Value::TriggerEventAmount)),
                             Value::Const(9),
                         ),
                     ])),
@@ -639,7 +639,7 @@ pub fn speed_young_avenger() -> CardDefinition {
                 body: Box::new(Effect::ReflexiveTrigger {
                     body: Box::new(keyword_eot(
                         target_filtered(R::Creature.and(R::HasKeyword(Keyword::Haste))),
-                        Keyword::CantBeBlockedExceptBy(Box::new(R::HasKeyword(Keyword::Haste))),
+                        Keyword::CantBeBlockedExceptBy(std::sync::Arc::new(R::HasKeyword(Keyword::Haste))),
                     )),
                 }),
                 else_: None,

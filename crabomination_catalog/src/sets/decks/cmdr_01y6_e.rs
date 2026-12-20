@@ -67,7 +67,7 @@ pub fn skyclave_sentinel() -> CardDefinition {
         keywords: vec![Keyword::Kicker(cost(&[generic(4)])), Keyword::Flying, Keyword::Defender],
         enters_with_counters: Some((
             CounterType::PlusOnePlusOne,
-            Value::Times(Box::new(Value::Const(2)), Box::new(Value::TimesKicked)),
+            Value::Times(std::sync::Arc::new(Value::Const(2)), std::sync::Arc::new(Value::TimesKicked)),
         )),
         static_abilities: vec![StaticAbility {
             description: "As long as this creature has a +1/+1 counter on it, it can attack as though it didn't have defender.",
@@ -140,7 +140,7 @@ pub fn dwarven_armory() -> CardDefinition {
 /// you cast a spell with mana value equal to its doom counters, it deals that
 /// much damage to any target, then gets another doom counter.
 pub fn imminent_doom() -> CardDefinition {
-    let doom = || Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Doom };
+    let doom = || Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Doom };
     CardDefinition {
         name: "Imminent Doom",
         cost: cost(&[generic(2), r()]),
@@ -148,9 +148,9 @@ pub fn imminent_doom() -> CardDefinition {
         enters_with_counters: Some((CounterType::Doom, Value::ONE)),
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl)
-                .with_filter(Predicate::ValueEquals(Value::ManaValueOf(Box::new(Selector::TriggerSource)), doom())),
+                .with_filter(Predicate::ValueEquals(Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)), doom())),
             effect: Effect::Seq(vec![
-                Effect::DealDamage { to: target_any(), amount: Value::ManaValueOf(Box::new(Selector::TriggerSource)) },
+                Effect::DealDamage { to: target_any(), amount: Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)) },
                 Effect::AddCounter { what: Selector::This, kind: CounterType::Doom, amount: Value::ONE },
             ]),
         }],
@@ -170,7 +170,7 @@ pub fn redcap_melee() -> CardDefinition {
             Effect::If {
                 cond: Predicate::All(vec![
                     Predicate::ValueAtLeast(Value::DamageDealtThisResolution, Value::ONE),
-                    Predicate::EntityMatches { what: Selector::Target(0), filter: R::Not(Box::new(R::HasColor(Color::Red))) },
+                    Predicate::EntityMatches { what: Selector::Target(0), filter: R::Not(std::sync::Arc::new(R::HasColor(Color::Red))) },
                 ]),
                 then: Box::new(Effect::Sacrifice { who: Selector::You, count: Value::ONE, filter: R::Land }),
                 else_: Box::new(Effect::Noop),

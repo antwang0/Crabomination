@@ -104,7 +104,7 @@ pub fn aisling_leprechaun() -> CardDefinition {
             .map(|kind| TriggeredAbility {
                 event: EventSpec::new(kind, EventScope::SelfSource),
                 effect: Effect::BecomeColor {
-                    what: Selector::CreaturesInCombatWith(Box::new(Selector::This)),
+                    what: Selector::CreaturesInCombatWith(std::sync::Arc::new(Selector::This)),
                     colors: vec![Color::Green],
                     duration: Duration::Permanent,
                     additive: false,
@@ -175,7 +175,7 @@ pub fn clergy_of_the_holy_nimbus() -> CardDefinition {
 /// Elder Spawn — feed it an Island every upkeep or it takes you with it.
 pub fn elder_spawn() -> CardDefinition {
     CardDefinition {
-        keywords: vec![Keyword::CantBeBlockedExceptBy(Box::new(R::Not(Box::new(R::HasColor(
+        keywords: vec![Keyword::CantBeBlockedExceptBy(std::sync::Arc::new(R::Not(std::sync::Arc::new(R::HasColor(
             Color::Red,
         )))))],
         triggered_abilities: vec![TriggeredAbility {
@@ -224,7 +224,7 @@ pub fn the_wretched() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::BecomesBlocked, EventScope::SelfSource),
             effect: Effect::GainControlWhileYouControlSource {
-                what: Selector::CreaturesInCombatWith(Box::new(Selector::This)),
+                what: Selector::CreaturesInCombatWith(std::sync::Arc::new(Selector::This)),
             },
         }],
         ..creature("The Wretched", cost(&[generic(3), b(), b()]), vec![CreatureType::Demon], 2, 5)
@@ -238,7 +238,7 @@ pub fn lesser_werewolf() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[b()]),
             condition: Some(Predicate::ValueAtLeast(
-                Value::PowerOf(Box::new(Selector::This)),
+                Value::PowerOf(std::sync::Arc::new(Selector::This)),
                 Value::ONE,
             )),
             effect: Effect::Seq(vec![
@@ -419,7 +419,7 @@ pub fn primordial_ooze() -> CardDefinition {
                         Effect::DealDamage {
                             to: you(),
                             amount: Value::CountersOn {
-                                what: Box::new(Selector::This),
+                                what: std::sync::Arc::new(Selector::This),
                                 kind: CounterType::PlusOnePlusOne,
                             },
                         },
@@ -512,7 +512,7 @@ pub fn divine_intervention() -> CardDefinition {
                 )
                 .with_filter(Predicate::ValueAtMost(
                     Value::CountersOn {
-                        what: Box::new(Selector::This),
+                        what: std::sync::Arc::new(Selector::This),
                         kind: CounterType::Intervention,
                     },
                     Value::ZERO,

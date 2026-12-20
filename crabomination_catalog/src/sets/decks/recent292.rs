@@ -314,7 +314,7 @@ pub fn rakdos_ickspitter() -> CardDefinition {
                     amount: Value::ONE,
                 },
                 Effect::LoseLife {
-                    who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
+                    who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                     amount: Value::ONE,
                 },
             ]),

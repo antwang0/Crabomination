@@ -57,7 +57,7 @@ pub fn drannith_ruins() -> CardDefinition {
                 effect: Effect::AddCounter {
                     what: target_filtered(
                         R::Creature
-                            .and(R::Not(Box::new(R::HasCreatureType(CreatureType::Human))))
+                            .and(R::Not(std::sync::Arc::new(R::HasCreatureType(CreatureType::Human))))
                             .and(R::EnteredThisTurn),
                     ),
                     kind: CounterType::PlusOnePlusOne,
@@ -182,8 +182,8 @@ pub fn sorcerers_wand() -> CardDefinition {
                     to: target_filtered(R::Player.or(R::Planeswalker)),
                     amount: Value::IfPred {
                         pred: Box::new(wizard),
-                        then: Box::new(Value::Const(2)),
-                        else_: Box::new(Value::ONE),
+                        then: std::sync::Arc::new(Value::Const(2)),
+                        else_: std::sync::Arc::new(Value::ONE),
                     },
                 },
                 ..Default::default()

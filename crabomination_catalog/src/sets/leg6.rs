@@ -66,7 +66,7 @@ fn aura(name: &'static str, c: ManaCost, enchant: R) -> CardDefinition {
 }
 
 fn host() -> Selector {
-    Selector::AttachedTo(Box::new(Selector::This))
+    Selector::AttachedTo(std::sync::Arc::new(Selector::This))
 }
 
 fn upkeep(scope: EventScope) -> EventSpec {
@@ -161,10 +161,10 @@ pub fn sentinel() -> CardDefinition {
             effect: Effect::SetBasePT {
                 what: Selector::This,
                 // Only toughness changes: keep the base power, not the pumped one.
-                power: Value::BasePowerOf(Box::new(Selector::This)),
+                power: Value::BasePowerOf(std::sync::Arc::new(Selector::This)),
                 toughness: Value::Sum(vec![
                     Value::Const(1),
-                    Value::PowerOf(Box::new(Selector::TargetFiltered {
+                    Value::PowerOf(std::sync::Arc::new(Selector::TargetFiltered {
                         slot: 0,
                         filter: R::Creature.and(R::BlockingOrBlockedBySource),
                     })),
@@ -202,8 +202,8 @@ pub fn halfdane() -> CardDefinition {
                 filter: R::Creature.and(R::OtherThanSource),
                 effect: Box::new(Effect::SetBasePT {
                     what: Selector::This,
-                    power: Value::PowerOf(Box::new(Selector::Target(0))),
-                    toughness: Value::ToughnessOf(Box::new(Selector::Target(0))),
+                    power: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
+                    toughness: Value::ToughnessOf(std::sync::Arc::new(Selector::Target(0))),
                     // "Until the end of your next upkeep": ends as it begins (the
                     // next trigger re-sets it), so no target then means a 3/3.
                     duration: Duration::UntilYourNextUpkeep,
@@ -243,7 +243,7 @@ pub fn hazezon_tamar() -> CardDefinition {
                         who: PlayerRef::You,
                         definition: std::sync::Arc::new(sand_warrior()),
                         count: Value::CountMatching {
-                            sel: Box::new(Selector::EachMatching {
+                            sel: std::sync::Arc::new(Selector::EachMatching {
                                 zone: ZoneRef::Battlefield,
                                 filter: R::Land,
                             }),
@@ -323,14 +323,14 @@ pub fn gauntlets_of_chaos() -> CardDefinition {
                 // attached to them" — what's attached *to* each, not its host.
                 Effect::If {
                     cond: Predicate::All(vec![
-                        Predicate::EntityMatches { what: Selector::Target(0), filter: R::Not(Box::new(R::ControlledByYou)) },
+                        Predicate::EntityMatches { what: Selector::Target(0), filter: R::Not(std::sync::Arc::new(R::ControlledByYou)) },
                         Predicate::EntityMatches { what: Selector::Target(1), filter: R::ControlledByYou },
                     ]),
                     then: Box::new(Effect::Seq(
                         [0, 1]
                             .map(|slot| Effect::Destroy {
                                 what: Selector::MatchingAmong {
-                                    inner: Box::new(Selector::AttachedToMe(Box::new(Selector::Target(slot)))),
+                                    inner: std::sync::Arc::new(Selector::AttachedToMe(std::sync::Arc::new(Selector::Target(slot)))),
                                     filter: R::HasEnchantmentSubtype(EnchantmentSubtype::Aura),
                                 },
                             })
@@ -356,7 +356,7 @@ pub fn backfire() -> CardDefinition {
                     filter: R::IsHostOfSource,
                 }),
             effect: Effect::DealDamage {
-                to: Selector::Player(PlayerRef::ControllerOf(Box::new(host()))),
+                to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(host()))),
                 amount: Value::TriggerEventAmount,
             },
         }],
@@ -584,7 +584,7 @@ pub fn rasputin_dreamweaver() -> CardDefinition {
 
 /// Voodoo Doll — it hurts more every turn, and it hurts you if you forget it.
 pub fn voodoo_doll() -> CardDefinition {
-    let pins = || Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Pin };
+    let pins = || Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Pin };
     CardDefinition {
         triggered_abilities: vec![
             TriggeredAbility {
@@ -725,7 +725,7 @@ pub fn puppet_master() -> CardDefinition {
             effect: Effect::Seq(vec![
                 Effect::Move {
                     what: Selector::TriggerSource,
-                    to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::TriggerSource))),
+                    to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::TriggerSource))),
                 },
                 Effect::MayPay {
                     description: "Return Puppet Master to your hand".into(),

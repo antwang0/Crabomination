@@ -211,7 +211,7 @@ pub fn loot_exuberant_explorer() -> CardDefinition {
                 rest_bottom_random: true,
                 who: PlayerRef::You,
                 count: Value::Const(6),
-                pick_filter: Some(R::Creature.and(R::ManaValueAtMostYourCount(Box::new(R::Land)))),
+                pick_filter: Some(R::Creature.and(R::ManaValueAtMostYourCount(std::sync::Arc::new(R::Land)))),
                 to_battlefield: true,
                 optional: true,
     ..Default::default()
@@ -434,7 +434,7 @@ pub fn ghostly_dancers() -> CardDefinition {
     };
     let locked_room = R::HasEnchantmentSubtype(crate::card::EnchantmentSubtype::Room)
         .and(R::ControlledByYou)
-        .and(R::Not(Box::new(R::RoomDoorUnlocked(1).and(R::RoomDoorUnlocked(2)))));
+        .and(R::Not(std::sync::Arc::new(R::RoomDoorUnlocked(1).and(R::RoomDoorUnlocked(2)))));
     let mut triggered_abilities = vec![TriggeredAbility {
         event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
         // Untargeted "or": the controller picks which (CR 700.2 shape).
@@ -519,7 +519,7 @@ pub fn unwanted_remake() -> CardDefinition {
                 what: target_filtered(R::Creature),
             },
             Effect::ManifestDread {
-                who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
             },
         ]),
         ..Default::default()

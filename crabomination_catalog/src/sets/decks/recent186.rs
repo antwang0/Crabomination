@@ -23,7 +23,7 @@ pub fn vanish_from_sight() -> CardDefinition {
             Effect::Move {
                 what: target_filtered(R::Nonland.and(R::Permanent)),
                 to: ZoneDest::Library {
-                    who: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+                    who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                     pos: LibraryPosition::OwnerChoice,
                 },
             },
@@ -121,7 +121,7 @@ pub fn tidecaller_mentor() -> CardDefinition {
                 filter: R::Nonland.and(R::Permanent),
                 effect: Box::new(Effect::Move {
                     what: Selector::Target(0),
-                    to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                    to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
                 }),
             }),
             else_: Box::new(Effect::Noop),

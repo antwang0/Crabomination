@@ -265,7 +265,7 @@ pub fn gargantos_the_endbringer() -> CardDefinition {
                     what: Selector::This,
                     kind: CounterType::PlusOnePlusOne,
                     amount: Value::CountersOn {
-                        what: Box::new(Selector::This),
+                        what: std::sync::Arc::new(Selector::This),
                         kind: CounterType::PlusOnePlusOne,
                     },
                 },
@@ -517,7 +517,7 @@ pub fn xira_the_golden_sting() -> CardDefinition {
                 what: target_filtered(
                     R::Creature
                         .and(R::OtherThanSource)
-                        .and(R::Not(Box::new(R::WithCounter(CounterType::Egg)))),
+                        .and(R::Not(std::sync::Arc::new(R::WithCounter(CounterType::Egg)))),
                 ),
                 kind: CounterType::Egg,
                 amount: Value::ONE,
@@ -602,7 +602,7 @@ pub fn stunning_reversal() -> CardDefinition {
 /// gains a judgment counter each of your upkeeps and, at three, makes that
 /// player lose the game. (Katilda.)
 pub fn faithbound_judge() -> CardDefinition {
-    let judgments_on_this = Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Judgment };
+    let judgments_on_this = Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Judgment };
     let add_judgment = Effect::AddCounter { what: Selector::This, kind: CounterType::Judgment, amount: Value::ONE };
     let sinners_judgment = CardDefinition {
         name: "Sinner's Judgment",

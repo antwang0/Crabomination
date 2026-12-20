@@ -446,7 +446,7 @@ pub fn soulless_one() -> CardDefinition {
 /// Count every creature of `tribe` on the battlefield, any controller.
 fn tribe_count(tribe: CreatureType) -> Value {
     Value::CountMatching {
-        sel: Box::new(Selector::EachPermanent(R::Creature)),
+        sel: std::sync::Arc::new(Selector::EachPermanent(R::Creature)),
         filter: R::HasCreatureType(tribe),
     }
 }
@@ -667,10 +667,10 @@ pub fn feeding_frenzy() -> CardDefinition {
         card_types: vec![CardType::Instant],
         effect: Effect::PumpPT {
             what: target_filtered(R::Creature),
-            power: Value::Diff(Box::new(Value::ZERO), Box::new(tribe_count(CreatureType::Zombie))),
+            power: Value::Diff(std::sync::Arc::new(Value::ZERO), std::sync::Arc::new(tribe_count(CreatureType::Zombie))),
             toughness: Value::Diff(
-                Box::new(Value::ZERO),
-                Box::new(tribe_count(CreatureType::Zombie)),
+                std::sync::Arc::new(Value::ZERO),
+                std::sync::Arc::new(tribe_count(CreatureType::Zombie)),
             ),
             duration: Duration::EndOfTurn,
         },
@@ -1034,7 +1034,7 @@ pub fn stag_beetle() -> CardDefinition {
         enters_with_counters: Some((
             crate::card::CounterType::PlusOnePlusOne,
             Value::CountMatching {
-                sel: Box::new(Selector::EachPermanent(R::Creature.and(R::OtherThanSource))),
+                sel: std::sync::Arc::new(Selector::EachPermanent(R::Creature.and(R::OtherThanSource))),
                 filter: R::Any,
             },
         )),
@@ -1089,8 +1089,8 @@ pub fn ixidors_will() -> CardDefinition {
             mana_cost: ManaCost::default(),
             exile: false,
             extra_generic: Some(Value::Times(
-                Box::new(tribe_count(CreatureType::Wizard)),
-                Box::new(Value::Const(2)),
+                std::sync::Arc::new(tribe_count(CreatureType::Wizard)),
+                std::sync::Arc::new(Value::Const(2)),
             )),
             if_paid: None,
         },
@@ -1106,7 +1106,7 @@ pub fn unified_strike() -> CardDefinition {
         card_types: vec![CardType::Instant],
         effect: Effect::If {
             cond: Predicate::ValueAtMost(
-                Value::PowerOf(Box::new(Selector::TargetFiltered {
+                Value::PowerOf(std::sync::Arc::new(Selector::TargetFiltered {
                     slot: 0,
                     filter: R::Creature.and(R::IsAttacking),
                 })),
@@ -1703,7 +1703,7 @@ pub fn mistform_mask() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1)]),
             effect: Effect::BecomeChosenCreatureType {
-                what: Selector::AttachedTo(Box::new(Selector::This)),
+                what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 duration: Duration::EndOfTurn,
                 excluded: vec![],
             },
@@ -1950,7 +1950,7 @@ pub fn aura_extraction() -> CardDefinition {
         effect: Effect::Move {
             what: target_filtered(R::Enchantment),
             to: ZoneDest::Library {
-                who: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+                who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                 pos: LibraryPosition::Top,
             },
         },
@@ -1999,7 +1999,7 @@ pub fn essence_fracture() -> CardDefinition {
             filter: R::Creature,
             effect: Box::new(Effect::Move {
                 what: Selector::Target(0),
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
             }),
         },
         ..Default::default()
@@ -2027,7 +2027,7 @@ pub fn improvised_armor() -> CardDefinition {
 pub fn slipstream_eel() -> CardDefinition {
     CardDefinition {
         keywords: vec![
-            Keyword::CanAttackOnlyIfDefenderControls(Box::new(R::Land.and(R::HasLandType(
+            Keyword::CanAttackOnlyIfDefenderControls(std::sync::Arc::new(R::Land.and(R::HasLandType(
                 LandType::Island,
             )))),
             Keyword::Cycling(cost(&[generic(1), u()])),
@@ -2172,13 +2172,13 @@ pub fn shaleskin_bruiser() -> CardDefinition {
             effect: Effect::PumpPT {
                 what: Selector::This,
                 power: Value::Times(
-                    Box::new(Value::CountMatching {
-                        sel: Box::new(Selector::EachPermanent(
+                    std::sync::Arc::new(Value::CountMatching {
+                        sel: std::sync::Arc::new(Selector::EachPermanent(
                             R::Creature.and(R::IsAttacking).and(R::OtherThanSource),
                         )),
                         filter: R::HasCreatureType(CreatureType::Beast),
                     }),
-                    Box::new(Value::Const(3)),
+                    std::sync::Arc::new(Value::Const(3)),
                 ),
                 toughness: Value::ZERO,
                 duration: Duration::EndOfTurn,
@@ -2197,12 +2197,12 @@ pub fn ebonblade_reaper() -> CardDefinition {
                 event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource),
                 effect: Effect::LoseLife {
                     who: Selector::You,
-                    amount: Value::HalvedRoundUp(Box::new(Value::LifeOf(PlayerRef::You))),
+                    amount: Value::HalvedRoundUp(std::sync::Arc::new(Value::LifeOf(PlayerRef::You))),
                 },
             },
             on_combat_damage(Effect::LoseLife {
                 who: Selector::Player(PlayerRef::Target(0)),
-                amount: Value::HalvedRoundUp(Box::new(Value::LifeOf(PlayerRef::Target(0)))),
+                amount: Value::HalvedRoundUp(std::sync::Arc::new(Value::LifeOf(PlayerRef::Target(0)))),
             }),
         ],
         ..creature(
@@ -3270,7 +3270,7 @@ pub fn chain_of_acid() -> CardDefinition {
         effect: Effect::Seq(vec![
             Effect::Destroy { what: target_filtered(R::Noncreature) },
             Effect::MayCopyThisSpell {
-                who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                 cost: ChainCopyCost::Free,
             },
         ]),
@@ -3309,10 +3309,10 @@ pub fn chain_of_vapor() -> CardDefinition {
         effect: Effect::Seq(vec![
             Effect::Move {
                 what: target_filtered(R::Nonland),
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
             },
             Effect::MayCopyThisSpell {
-                who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                 cost: ChainCopyCost::SacrificeLand,
             },
         ]),
@@ -3332,7 +3332,7 @@ pub fn chain_of_silence() -> CardDefinition {
                 target: target_filtered(R::Creature),
             },
             Effect::MayCopyThisSpell {
-                who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                 cost: ChainCopyCost::DiscardCard,
             },
         ]),
@@ -3349,7 +3349,7 @@ pub fn chain_of_plasma() -> CardDefinition {
         effect: Effect::Seq(vec![
             Effect::DealDamage { to: crate::effect::shortcut::target_any(), amount: Value::Const(3) },
             Effect::MayCopyThisSpell {
-                who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                 cost: ChainCopyCost::DiscardCard,
             },
         ]),

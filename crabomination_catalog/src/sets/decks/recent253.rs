@@ -241,11 +241,11 @@ pub fn voja_jaws_of_the_conclave() -> CardDefinition {
     use crate::card::WardCost;
     use crate::mana::r;
     let elves = Value::CountMatching {
-        sel: Box::new(Selector::EachPermanent(R::Any)),
+        sel: std::sync::Arc::new(Selector::EachPermanent(R::Any)),
         filter: R::HasCreatureType(CreatureType::Elf).and(R::ControlledByYou),
     };
     let wolves = Value::CountMatching {
-        sel: Box::new(Selector::EachPermanent(R::Any)),
+        sel: std::sync::Arc::new(Selector::EachPermanent(R::Any)),
         filter: R::HasCreatureType(CreatureType::Wolf).and(R::ControlledByYou),
     };
     CardDefinition {

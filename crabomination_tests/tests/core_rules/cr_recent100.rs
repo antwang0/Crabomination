@@ -108,7 +108,7 @@ fn cr_508_1d_a_defender_gated_must_attacker_is_not_able() {
                 "Dandan Test",
                 4,
                 1,
-                vec![Keyword::CanAttackOnlyIfDefenderControls(Box::new(R::HasLandType(LandType::Island)))],
+                vec![Keyword::CanAttackOnlyIfDefenderControls(std::sync::Arc::new(R::HasLandType(LandType::Island)))],
             ),
         );
         g.clear_sickness(c);

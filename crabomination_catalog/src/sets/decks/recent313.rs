@@ -107,7 +107,7 @@ pub fn rebuking_ceremony() -> CardDefinition {
             effect: Box::new(Effect::Move {
                 what: Selector::Target(0),
                 to: ZoneDest::Library {
-                    who: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+                    who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                     pos: LibraryPosition::Top,
                 },
             }),
@@ -229,7 +229,7 @@ pub fn quicksilver_behemoth() -> CardDefinition {
         body: Box::new(Effect::Move {
             // CR 400.7 — one that left the battlefield is a new object: it stays.
             what: Selector::MatchingAmong {
-                inner: Box::new(Selector::This),
+                inner: std::sync::Arc::new(Selector::This),
                 filter: crate::card::SelectionRequirement::OnBattlefield,
             },
             to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
@@ -347,19 +347,19 @@ pub fn psychic_overload() -> CardDefinition {
             to: target_filtered(R::Permanent),
         },
         triggered_abilities: vec![etb(Effect::Tap {
-            what: Selector::AttachedTo(Box::new(Selector::This)),
+            what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
         })],
         static_abilities: vec![
             StaticAbility {
                 description: "Enchanted permanent doesn't untap during its untap step.",
                 effect: StaticEffect::PreventUntap {
-                    applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+                    applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 },
             },
             StaticAbility {
                 description: "Enchanted permanent has \"Discard two artifact cards: Untap it.\"",
                 effect: StaticEffect::GrantActivatedAbility {
-                    applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+                    applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                     ability: ActivatedAbility {
                         discard_cost: Some((R::Artifact, 2)),
                         effect: Effect::Untap {

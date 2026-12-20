@@ -334,11 +334,11 @@ pub fn martyr_of_sands() -> CardDefinition {
             effect: Effect::GainLife {
                 who: Selector::You,
                 amount: Value::Times(
-                    Box::new(Value::CardsInHandMatching {
+                    std::sync::Arc::new(Value::CardsInHandMatching {
                         who: PlayerRef::You,
                         filter: SelectionRequirement::HasColor(Color::White),
                     }),
-                    Box::new(Value::Const(3)),
+                    std::sync::Arc::new(Value::Const(3)),
                 ),
             },
             ..Default::default()
@@ -358,12 +358,12 @@ pub fn proclamation_of_rebirth() -> CardDefinition {
         card_types: vec![CardType::Sorcery],
         effect: Effect::Move {
             what: Selector::Take {
-                inner: Box::new(Selector::CardsInZone {
+                inner: std::sync::Arc::new(Selector::CardsInZone {
                     who: PlayerRef::You,
                     zone: crate::card::Zone::Graveyard,
                     filter: small.clone(),
                 }),
-                count: Box::new(Value::Const(3)),
+                count: std::sync::Arc::new(Value::Const(3)),
             },
             to: ZoneDest::Battlefield {
                 controller: PlayerRef::You,
@@ -374,12 +374,12 @@ pub fn proclamation_of_rebirth() -> CardDefinition {
             cost(&[generic(5), w()]),
             Effect::Move {
                 what: Selector::Take {
-                    inner: Box::new(Selector::CardsInZone {
+                    inner: std::sync::Arc::new(Selector::CardsInZone {
                         who: PlayerRef::You,
                         zone: crate::card::Zone::Graveyard,
                         filter: small,
                     }),
-                    count: Box::new(Value::Const(1)),
+                    count: std::sync::Arc::new(Value::Const(1)),
                 },
                 to: ZoneDest::Battlefield {
                     controller: PlayerRef::You,
@@ -455,7 +455,7 @@ pub fn genesis_chamber() -> CardDefinition {
                     Predicate::EntityMatches {
                         what: Selector::TriggerSource,
                         filter: SelectionRequirement::Creature.and(SelectionRequirement::Not(
-                            Box::new(SelectionRequirement::IsToken),
+                            std::sync::Arc::new(SelectionRequirement::IsToken),
                         )),
                     },
                     Predicate::EntityMatches {
@@ -465,7 +465,7 @@ pub fn genesis_chamber() -> CardDefinition {
                 ]),
             ),
             effect: Effect::CreateToken {
-                who: PlayerRef::ControllerOf(Box::new(Selector::TriggerSource)),
+                who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource)),
                 count: Value::Const(1),
                 definition: std::sync::Arc::new(TokenDefinition {
                     name: "Myr".into(),
@@ -539,15 +539,15 @@ pub fn fracturing_gust() -> CardDefinition {
         effect: Effect::Seq(vec![
             Effect::Destroy {
                 what: Selector::EachPermanent(SelectionRequirement::Or(
-                    Box::new(SelectionRequirement::Artifact),
-                    Box::new(SelectionRequirement::Enchantment),
+                    std::sync::Arc::new(SelectionRequirement::Artifact),
+                    std::sync::Arc::new(SelectionRequirement::Enchantment),
                 )),
             },
             Effect::GainLife {
                 who: Selector::You,
                 amount: Value::Times(
-                    Box::new(Value::PermanentsDestroyedThisResolution),
-                    Box::new(Value::Const(2)),
+                    std::sync::Arc::new(Value::PermanentsDestroyedThisResolution),
+                    std::sync::Arc::new(Value::Const(2)),
                 ),
             },
         ]),
@@ -630,7 +630,7 @@ pub fn tempest_djinn() -> CardDefinition {
         dynamic_pt: Some(crate::card::DynamicPt::PermanentsControlledMatchingPower {
             base_p: 0,
             base_t: 4,
-            filter: Box::new(
+            filter: std::sync::Arc::new(
                 SelectionRequirement::Land
                     .and(SelectionRequirement::HasLandType(LandType::Island))
                     .and(SelectionRequirement::HasSupertype(Supertype::Basic)),

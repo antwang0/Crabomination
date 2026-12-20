@@ -211,7 +211,7 @@ pub fn runaway_steam_kin() -> CardDefinition {
                 cond: Predicate::ValueAtLeast(
                     Value::Const(2),
                     Value::CountersOn {
-                        what: Box::new(Selector::This),
+                        what: std::sync::Arc::new(Selector::This),
                         kind: CounterType::PlusOnePlusOne,
                     },
                 ),
@@ -984,7 +984,7 @@ pub fn dwarven_trader() -> CardDefinition {
 pub fn peel_from_reality() -> CardDefinition {
     let bounce = |slot: u8, filter: R| Effect::Move {
         what: Selector::TargetFiltered { slot, filter },
-        to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(slot)))),
+        to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(slot)))),
     };
     CardDefinition {
         name: "Peel from Reality",

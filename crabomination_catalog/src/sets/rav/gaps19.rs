@@ -243,7 +243,7 @@ pub fn bloodletter_quill() -> CardDefinition {
                     Effect::LoseLife {
                         who: Selector::Player(PlayerRef::You),
                         amount: Value::CountersOn {
-                            what: Box::new(Selector::This),
+                            what: std::sync::Arc::new(Selector::This),
                             kind: CounterType::Blood,
                         },
                     },
@@ -346,13 +346,13 @@ pub fn instill_furor() -> CardDefinition {
             event: EventSpec {
                 // "Your end step" is the enchanted creature's controller's.
                 filter: Some(Predicate::EntityMatches {
-                    what: Selector::AttachedTo(Box::new(Selector::This)),
+                    what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                     filter: R::ControlledByActivePlayer.and(R::AttackedThisTurn.negate()),
                 }),
                 ..EventSpec::new(EventKind::StepBegins(TurnStep::End), EventScope::AnyPlayer)
             },
             effect: Effect::SacrificePermanent {
-                what: Selector::AttachedTo(Box::new(Selector::This)),
+                what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
             },
         }],
         equipped_bonus: Some(EquipBonus::default()),

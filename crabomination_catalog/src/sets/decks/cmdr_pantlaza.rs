@@ -143,7 +143,7 @@ pub fn dinosaur_egg() -> CardDefinition {
             evolve(),
             on_dies(Effect::MayDo {
                 description: "Discover X, where X is its toughness".into(),
-                body: Box::new(Effect::Discover { n: Value::ToughnessOf(Box::new(Selector::This)), filter: None }),
+                body: Box::new(Effect::Discover { n: Value::ToughnessOf(std::sync::Arc::new(Selector::This)), filter: None }),
             }),
         ],
         ..creature("Dinosaur Egg", cost(&[generic(1), g()]), vec![CreatureType::Dinosaur, CreatureType::Egg], 0, 3)

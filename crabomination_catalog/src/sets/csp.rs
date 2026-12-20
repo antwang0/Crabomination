@@ -287,7 +287,7 @@ pub fn cryoclasm() -> CardDefinition {
         cost(&[generic(2), r()]),
         Effect::Seq(vec![
             Effect::DealDamage {
-                to: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
+                to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                 amount: Value::Const(3),
             },
             Effect::Destroy {
@@ -335,7 +335,7 @@ pub fn karplusan_strider() -> CardDefinition {
     CardDefinition {
         // "Can't be the target of blue or black spells" — not protection:
         // blue or black damage, blockers and abilities still reach it.
-        keywords: vec![Keyword::CantBeTargetedBySpellsMatching(Box::new(
+        keywords: vec![Keyword::CantBeTargetedBySpellsMatching(std::sync::Arc::new(
             R::HasColor(Color::Blue).or(R::HasColor(Color::Black)),
         ))],
         ..creature("Karplusan Strider", cost(&[generic(3), g()]), vec![CreatureType::Yeti], 3, 4)
@@ -369,7 +369,7 @@ pub fn bull_aurochs() -> CardDefinition {
             effect: Effect::PumpPT {
                 what: Selector::This,
                 power: Value::CountMatching {
-                    sel: Box::new(Selector::EachPermanent(R::Creature)),
+                    sel: std::sync::Arc::new(Selector::EachPermanent(R::Creature)),
                     filter: R::IsAttacking
                         .and(R::HasCreatureType(CreatureType::Aurochs))
                         .and(R::OtherThanSource),
@@ -512,11 +512,11 @@ pub fn arctic_nishoba() -> CardDefinition {
             effect: Effect::GainLife {
                 who: Selector::You,
                 amount: Value::Times(
-                    Box::new(Value::CountersOn {
-                        what: Box::new(Selector::This),
+                    std::sync::Arc::new(Value::CountersOn {
+                        what: std::sync::Arc::new(Selector::This),
                         kind: CounterType::Age,
                     }),
-                    Box::new(Value::Const(2)),
+                    std::sync::Arc::new(Value::Const(2)),
                 ),
             },
         }],
@@ -541,7 +541,7 @@ pub fn jotun_owl_keeper() -> CardDefinition {
             effect: Effect::CreateToken {
                 who: PlayerRef::You,
                 count: Value::CountersOn {
-                    what: Box::new(Selector::This),
+                    what: std::sync::Arc::new(Selector::This),
                     kind: CounterType::Age,
                 },
                 definition: std::sync::Arc::new(TokenDefinition {
@@ -583,7 +583,7 @@ pub fn gelid_shackles() -> CardDefinition {
         activated_abilities: vec![snow_ability(
             1,
             Effect::GrantKeyword {
-                what: Selector::AttachedTo(Box::new(Selector::This)),
+                what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 keyword: Keyword::Defender,
                 duration: Duration::EndOfTurn,
             },
@@ -621,7 +621,7 @@ pub fn kjeldoran_javelineer() -> CardDefinition {
             effect: Effect::DealDamage {
                 to: target_filtered(R::Creature.and(R::IsAttacking.or(R::IsBlocking))),
                 amount: Value::CountersOn {
-                    what: Box::new(Selector::This),
+                    what: std::sync::Arc::new(Selector::This),
                     kind: CounterType::Age,
                 },
             },

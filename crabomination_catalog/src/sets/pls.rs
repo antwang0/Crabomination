@@ -94,7 +94,7 @@ pub fn amphibious_kavu() -> CardDefinition {
         duration: Duration::EndOfTurn,
     };
     let blue_or_black = Predicate::SelectorExists(Selector::MatchingAmong {
-        inner: Box::new(Selector::BlockingCreatures),
+        inner: std::sync::Arc::new(Selector::BlockingCreatures),
         filter: R::HasColor(Color::Blue).or(R::HasColor(Color::Black)),
     });
     CardDefinition {
@@ -107,7 +107,7 @@ pub fn amphibious_kavu() -> CardDefinition {
             TriggeredAbility {
                 event: EventSpec::new(EventKind::Blocks, EventScope::SelfSource).with_filter(
                     Predicate::SelectorExists(Selector::MatchingAmong {
-                        inner: Box::new(Selector::BlockedAttacker),
+                        inner: std::sync::Arc::new(Selector::BlockedAttacker),
                         filter: R::HasColor(Color::Blue).or(R::HasColor(Color::Black)),
                     }),
                 ),
@@ -197,8 +197,8 @@ pub fn bog_down() -> CardDefinition {
                 who: Selector::TargetFiltered { slot: 0, filter: R::Player },
                 amount: Value::IfPred {
                     pred: Box::new(Predicate::SpellWasKicked),
-                    then: Box::new(Value::Const(3)),
-                    else_: Box::new(Value::Const(2)),
+                    then: std::sync::Arc::new(Value::Const(3)),
+                    else_: std::sync::Arc::new(Value::Const(2)),
                 },
                 random: false,
             },
@@ -250,7 +250,7 @@ pub fn cloud_cover() -> CardDefinition {
                 description: "Return that permanent to its owner's hand?".into(),
                 body: Box::new(Effect::Move {
                     what: Selector::TriggerSource,
-                    to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::TriggerSource))),
+                    to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::TriggerSource))),
                 }),
             },
         }],
@@ -280,10 +280,10 @@ pub fn crosiss_charm() -> CardDefinition {
         Effect::ChooseMode(vec![
             Effect::Move {
                 what: target_filtered(R::Permanent),
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
             },
             Effect::DestroyNoRegen {
-                what: target_filtered(R::Creature.and(R::Not(Box::new(R::HasColor(Color::Black))))),
+                what: target_filtered(R::Creature.and(R::Not(std::sync::Arc::new(R::HasColor(Color::Black))))),
             },
             Effect::Destroy { what: target_filtered(R::Artifact) },
         ]),
@@ -340,9 +340,9 @@ pub fn dark_suspicions() -> CardDefinition {
                 .with_filter(Predicate::Not(Box::new(Predicate::IsTurnOf(PlayerRef::You)))),
             effect: Effect::LoseLife {
                 who: Selector::Player(PlayerRef::ActivePlayer),
-                amount: Value::NonNeg(Box::new(Value::Diff(
-                    Box::new(Value::HandSizeOf(PlayerRef::ActivePlayer)),
-                    Box::new(Value::HandSizeOf(PlayerRef::You)),
+                amount: Value::NonNeg(std::sync::Arc::new(Value::Diff(
+                    std::sync::Arc::new(Value::HandSizeOf(PlayerRef::ActivePlayer)),
+                    std::sync::Arc::new(Value::HandSizeOf(PlayerRef::You)),
                 ))),
             },
         }],
@@ -376,11 +376,11 @@ pub fn death_bomb() -> CardDefinition {
             Effect::Seq(vec![
                 Effect::DestroyNoRegen {
                     what: target_filtered(
-                        R::Creature.and(R::Not(Box::new(R::HasColor(Color::Black)))),
+                        R::Creature.and(R::Not(std::sync::Arc::new(R::HasColor(Color::Black)))),
                     ),
                 },
                 Effect::LoseLife {
-                    who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
+                    who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                     amount: Value::Const(2),
                 },
             ]),
@@ -467,7 +467,7 @@ fn lair(name: &'static str, colors: Vec<Color>) -> CardDefinition {
         card_types: vec![CardType::Land],
         subtypes: Subtypes { land_types: vec![LandType::Lair], ..Default::default() },
         triggered_abilities: vec![etb(Effect::SacrificeSourceUnlessReturn {
-            filter: R::Land.and(R::Not(Box::new(R::HasLandType(LandType::Lair)))),
+            filter: R::Land.and(R::Not(std::sync::Arc::new(R::HasLandType(LandType::Lair)))),
         })],
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
@@ -562,7 +562,7 @@ pub fn escape_routes() -> CardDefinition {
                         .and(R::ControlledByYou)
                         .and(R::HasColor(Color::White).or(R::HasColor(Color::Black))),
                 ),
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
             },
             ..Default::default()
         }],
@@ -730,8 +730,8 @@ pub fn honorable_scout() -> CardDefinition {
         triggered_abilities: vec![etb(crate::effect::shortcut::on_target_opponent(Effect::GainLife {
             who: Selector::You,
             amount: Value::Times(
-                Box::new(Value::Const(2)),
-                Box::new(Value::PermanentCountControlledByMatching(
+                std::sync::Arc::new(Value::Const(2)),
+                std::sync::Arc::new(Value::PermanentCountControlledByMatching(
                     PlayerRef::Target(0),
                     R::Creature.and(R::HasColor(Color::Black).or(R::HasColor(Color::Red))),
                 )),
@@ -792,7 +792,7 @@ pub fn hunting_drake() -> CardDefinition {
                 R::Creature.and(R::HasColor(Color::Red).or(R::HasColor(Color::Green))),
             ),
             to: ZoneDest::Library {
-                who: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+                who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                 pos: LibraryPosition::Top,
             },
         })],
@@ -823,7 +823,7 @@ pub fn insolence() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::Tapped, EventScope::EnchantedBySource),
             effect: Effect::DealDamage {
-                to: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::attached_to(
+                to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::attached_to(
                     Selector::This,
                 )))),
                 amount: Value::Const(2),

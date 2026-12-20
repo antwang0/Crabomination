@@ -140,8 +140,8 @@ pub fn emeritus_of_truce() -> CardDefinition {
                 what: target_filtered(SelectionRequirement::Creature),
             },
             Effect::GainLife {
-                who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
-                amount: Value::PowerOf(Box::new(Selector::Target(0))),
+                who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
+                amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
             },
         ]),
     );
@@ -921,7 +921,7 @@ pub fn skycoach_conductor() -> CardDefinition {
                 what: target_filtered(
                     SelectionRequirement::Creature
                         .and(SelectionRequirement::ControlledByYou)
-                        .and(SelectionRequirement::Not(Box::new(
+                        .and(SelectionRequirement::Not(std::sync::Arc::new(
                             SelectionRequirement::HasCreatureType(CreatureType::Pilot),
                         ))),
                 ),
@@ -929,7 +929,7 @@ pub fn skycoach_conductor() -> CardDefinition {
             Effect::Move {
                 what: Selector::Target(0),
                 to: ZoneDest::Battlefield {
-                    controller: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+                    controller: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                     tapped: false,
                 },
             },
@@ -1530,7 +1530,7 @@ pub fn grave_researcher() -> CardDefinition {
             },
             Effect::LoseLife {
                 who: Selector::You,
-                amount: Value::ManaValueOf(Box::new(Selector::Target(0))),
+                amount: Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
             },
         ]),
     );

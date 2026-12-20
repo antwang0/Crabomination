@@ -513,7 +513,7 @@ pub fn zuo_ci_the_mocking_sage() -> CardDefinition {
     CardDefinition {
         keywords: vec![
             Keyword::Hexproof,
-            Keyword::CantBeBlockedBy(Box::new(R::HasKeyword(Keyword::Horsemanship))),
+            Keyword::CantBeBlockedBy(std::sync::Arc::new(R::HasKeyword(Keyword::Horsemanship))),
         ],
         ..legend(
             "Zuo Ci, the Mocking Sage",
@@ -564,7 +564,7 @@ pub fn ma_chao_western_warrior() -> CardDefinition {
 /// Gandalf, Wandering Wizard — {4}{U} legendary 4/5 Avatar Wizard, ward {3}.
 /// {6}: his owner shuffles him into their library and draws three cards.
 pub fn gandalf_wandering_wizard() -> CardDefinition {
-    let owner = || PlayerRef::OwnerOf(Box::new(Selector::This));
+    let owner = || PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This));
     CardDefinition {
         keywords: vec![Keyword::Ward(crate::card::WardCost::Mana(cost(&[generic(3)])))],
         activated_abilities: vec![ActivatedAbility {

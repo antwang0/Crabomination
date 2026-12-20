@@ -136,8 +136,8 @@ pub fn frolicking_familiar() -> CardDefinition {
 pub fn gumdrop_poisoner() -> CardDefinition {
     let minus_x = || {
         Value::Times(
-            Box::new(Value::LifeGainedThisTurn(PlayerRef::You)),
-            Box::new(Value::Const(-1)),
+            std::sync::Arc::new(Value::LifeGainedThisTurn(PlayerRef::You)),
+            std::sync::Arc::new(Value::Const(-1)),
         )
     };
     CardDefinition {

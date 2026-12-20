@@ -197,7 +197,7 @@ pub fn communal_brewing() -> CardDefinition {
                 effect: Effect::SpellEntersWithCounters {
                     what: Selector::TriggerSource,
                     kind: CounterType::PlusOnePlusOne,
-                    amount: Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Ingredient },
+                    amount: Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Ingredient },
                 },
             },
         ],
@@ -345,8 +345,8 @@ pub fn mr_foxglove() -> CardDefinition {
             Effect::Draw {
                 who: Selector::You,
                 amount: Value::Diff(
-                    Box::new(Value::HandSizeOf(PlayerRef::DefendingPlayer)),
-                    Box::new(Value::HandSizeOf(PlayerRef::You)),
+                    std::sync::Arc::new(Value::HandSizeOf(PlayerRef::DefendingPlayer)),
+                    std::sync::Arc::new(Value::HandSizeOf(PlayerRef::You)),
                 ),
             },
             Effect::If {
@@ -631,7 +631,7 @@ pub fn twenty_toed_toad() -> CardDefinition {
             },
             on_attack(Effect::If {
                 cond: Predicate::Any(vec![
-                    Predicate::ValueAtLeast(Value::TotalCountersOn { what: Box::new(Selector::This) }, Value::Const(20)),
+                    Predicate::ValueAtLeast(Value::TotalCountersOn { what: std::sync::Arc::new(Selector::This) }, Value::Const(20)),
                     Predicate::ValueAtLeast(Value::HandSizeOf(PlayerRef::You), Value::Const(20)),
                 ]),
                 then: Box::new(Effect::WinGame { who: PlayerRef::You }),

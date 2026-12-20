@@ -74,7 +74,7 @@ fn verse_upkeep() -> TriggeredAbility {
 }
 
 fn verses() -> Value {
-    Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Verse }
+    Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Verse }
 }
 
 fn cycling_two() -> Keyword {
@@ -194,8 +194,8 @@ pub fn hidden_predators() -> CardDefinition {
     CardDefinition {
         state_trigger: Some(wakes_when(
             Predicate::SelectorExists(Selector::EachPermanent(R::And(
-                Box::new(R::ControlledByOpponent),
-                Box::new(R::And(Box::new(R::Creature), Box::new(R::PowerAtLeast(4)))),
+                std::sync::Arc::new(R::ControlledByOpponent),
+                std::sync::Arc::new(R::And(std::sync::Arc::new(R::Creature), std::sync::Arc::new(R::PowerAtLeast(4)))),
             ))),
             4,
             4,
@@ -356,7 +356,7 @@ pub fn purging_scythe() -> CardDefinition {
     CardDefinition {
         // "If two or more creatures are tied for least toughness, you choose one."
         triggered_abilities: vec![your_upkeep(crate::effect::shortcut::choose_one_then(
-            Selector::EachPermanent(R::HasLeastToughnessAmong(Box::new(R::Creature))),
+            Selector::EachPermanent(R::HasLeastToughnessAmong(std::sync::Arc::new(R::Creature))),
             PlayerRef::You,
             Effect::DealDamage { to: crate::effect::shortcut::chosen_one(), amount: Value::Const(2) },
         ))],
@@ -438,7 +438,7 @@ pub fn antagonism() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::End), EventScope::AnyPlayer)
                 .with_filter(Predicate::Not(Box::new(Predicate::PlayerDamagedThisTurn {
-                    who: PlayerRef::EachPlayerExceptControllerOf(Box::new(Selector::Player(
+                    who: PlayerRef::EachPlayerExceptControllerOf(std::sync::Arc::new(Selector::Player(
                         PlayerRef::ActivePlayer,
                     ))),
                 }))),
@@ -507,7 +507,7 @@ pub fn viashino_sandswimmer() -> CardDefinition {
                 // no-op here (audit_oracle_verbs, 2026-08-31).
                 on_heads: Box::new(Effect::Move {
                     what: Selector::This,
-                    to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::This))),
+                    to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This))),
                 }),
                 on_tails: Box::new(Effect::SacrificeSource),
             },
@@ -554,17 +554,17 @@ pub fn power_taint() -> CardDefinition {
         effect: Effect::Attach { what: Selector::This, to: target_filtered(R::Enchantment) },
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::Upkeep), EventScope::AnyPlayer)
-                .with_filter(Predicate::IsTurnOf(PlayerRef::ControllerOf(Box::new(
-                    Selector::AttachedTo(Box::new(Selector::This)),
+                .with_filter(Predicate::IsTurnOf(PlayerRef::ControllerOf(std::sync::Arc::new(
+                    Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 )))),
             effect: Effect::UnlessPlayerPays {
-                who: PlayerRef::ControllerOf(Box::new(Selector::AttachedTo(Box::new(
+                who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::AttachedTo(std::sync::Arc::new(
                     Selector::This,
                 )))),
                 cost: WardCost::Mana(cost(&[generic(2)])),
                 then: Box::new(Effect::LoseLife {
-                    who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::AttachedTo(
-                        Box::new(Selector::This),
+                    who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::AttachedTo(
+                        std::sync::Arc::new(Selector::This),
                     )))),
                     amount: Value::Const(2),
                 }),
@@ -632,8 +632,8 @@ pub fn victimize() -> CardDefinition {
         cost(&[generic(2), b()]),
         Effect::If {
             cond: Predicate::SelectorExists(Selector::EachPermanent(R::And(
-                Box::new(R::Creature),
-                Box::new(R::ControlledByYou),
+                std::sync::Arc::new(R::Creature),
+                std::sync::Arc::new(R::ControlledByYou),
             ))),
             then: Box::new(Effect::Seq(vec![
                 Effect::Sacrifice {
@@ -644,7 +644,7 @@ pub fn victimize() -> CardDefinition {
                 Effect::ApplyToTargets {
                     min_targets: 2,
                     max_targets: 2,
-                    filter: R::And(Box::new(R::Creature), Box::new(R::InYourGraveyard)),
+                    filter: R::And(std::sync::Arc::new(R::Creature), std::sync::Arc::new(R::InYourGraveyard)),
                     effect: Box::new(Effect::Move {
                         what: Selector::Target(0),
                         to: ZoneDest::Battlefield {
@@ -706,8 +706,8 @@ pub fn time_spiral() -> CardDefinition {
             Effect::Untap {
                 up_to: Some(Value::Const(6)),
                 what: Selector::EachPermanent(R::And(
-                    Box::new(R::Land),
-                    Box::new(R::And(Box::new(R::ControlledByYou), Box::new(R::Tapped))),
+                    std::sync::Arc::new(R::Land),
+                    std::sync::Arc::new(R::And(std::sync::Arc::new(R::ControlledByYou), std::sync::Arc::new(R::Tapped))),
                 )),
             },
         ]),
@@ -785,8 +785,8 @@ pub fn no_rest_for_the_wicked() -> CardDefinition {
             sac_cost: true,
             effect: Effect::ReturnGraveyardCardsToHand {
                 filter: R::And(
-                    Box::new(R::Creature),
-                    Box::new(R::PutIntoGraveyardFromBattlefieldThisTurn),
+                    std::sync::Arc::new(R::Creature),
+                    std::sync::Arc::new(R::PutIntoGraveyardFromBattlefieldThisTurn),
                 ),
                 max: Value::Const(99),
             },
@@ -812,7 +812,7 @@ pub fn argothian_wurm() -> CardDefinition {
             if_any: Box::new(Effect::Move {
                 what: Selector::This,
                 to: ZoneDest::Library {
-                    who: PlayerRef::OwnerOf(Box::new(Selector::This)),
+                    who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This)),
                     pos: LibraryPosition::Top,
                 },
             }),
@@ -903,7 +903,7 @@ pub fn carpet_of_flowers() -> CardDefinition {
                 Effect::AddMana {
                     who: PlayerRef::You,
                     pool: ManaPayload::AnyOneColor(Value::CountMatching {
-                        sel: Box::new(Selector::ControlledBy { who: PlayerRef::Target(0), filter: R::Any }),
+                        sel: std::sync::Arc::new(Selector::ControlledBy { who: PlayerRef::Target(0), filter: R::Any }),
                         filter: R::HasLandType(LandType::Island),
                     }),
                 },
@@ -948,7 +948,7 @@ pub fn sporogenesis() -> CardDefinition {
             your_upkeep(Effect::MayDo {
                 description: "Put a fungus counter on target nontoken creature".into(),
                 body: Box::new(Effect::AddCounter {
-                    what: target_filtered(R::And(Box::new(R::Creature), Box::new(R::NotToken))),
+                    what: target_filtered(R::And(std::sync::Arc::new(R::Creature), std::sync::Arc::new(R::NotToken))),
                     kind: CounterType::Fungus,
                     amount: Value::ONE,
                 }),
@@ -963,7 +963,7 @@ pub fn sporogenesis() -> CardDefinition {
                 effect: Effect::CreateToken {
                     who: PlayerRef::You,
                     count: Value::CountersOn {
-                        what: Box::new(Selector::TriggerSource),
+                        what: std::sync::Arc::new(Selector::TriggerSource),
                         kind: CounterType::Fungus,
                     },
                     definition: std::sync::Arc::new(TokenDefinition {
@@ -1104,8 +1104,8 @@ pub fn diabolic_servitude() -> CardDefinition {
             etb(Effect::Seq(vec![
                 Effect::Move {
                     what: target_filtered(R::And(
-                        Box::new(R::Creature),
-                        Box::new(R::InYourGraveyard),
+                        std::sync::Arc::new(R::Creature),
+                        std::sync::Arc::new(R::InYourGraveyard),
                     )),
                     to: ZoneDest::Battlefield {
                         controller: PlayerRef::OwnerOfMoved,
@@ -1121,7 +1121,7 @@ pub fn diabolic_servitude() -> CardDefinition {
                     Effect::Exile { what: Selector::TriggerSource },
                     Effect::Move {
                         what: Selector::This,
-                        to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::This))),
+                        to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This))),
                     },
                 ]),
             },

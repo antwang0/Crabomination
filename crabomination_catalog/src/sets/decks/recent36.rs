@@ -42,7 +42,7 @@ pub fn hour_of_promise() -> CardDefinition {
         },
         ..Default::default()
     };
-    let deserts = Value::CountOf(Box::new(Selector::ControlledBy {
+    let deserts = Value::CountOf(std::sync::Arc::new(Selector::ControlledBy {
         who: PlayerRef::You,
         filter: SelectionRequirement::HasLandType(LandType::Desert),
     }));
@@ -145,10 +145,10 @@ pub fn gather_the_pack() -> CardDefinition {
             amount: Value::Const(5),
             filter: SelectionRequirement::Creature,
             take: Value::IfAtLeast {
-                value: Box::new(is_in_gy),
+                value: std::sync::Arc::new(is_in_gy),
                 threshold: 2,
-                then: Box::new(Value::Const(2)),
-                else_: Box::new(Value::Const(1)),
+                then: std::sync::Arc::new(Value::Const(2)),
+                else_: std::sync::Arc::new(Value::Const(1)),
             },
             otherwise: None,
         },

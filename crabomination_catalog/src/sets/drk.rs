@@ -335,7 +335,7 @@ pub fn people_of_the_woods() -> CardDefinition {
         dynamic_pt: Some(DynamicPt::PermanentsControlledMatchingToughness {
             base_p: 1,
             base_t: 0,
-            filter: Box::new(R::HasLandType(LandType::Forest)),
+            filter: std::sync::Arc::new(R::HasLandType(LandType::Forest)),
         }),
         ..creature("People of the Woods", cost(&[g(), g()]), vec![CreatureType::Human], 1, 0)
     }
@@ -426,7 +426,7 @@ pub fn squire() -> CardDefinition {
 /// Uncle Istvan — creatures simply can't hurt him.
 pub fn uncle_istvan() -> CardDefinition {
     CardDefinition {
-        keywords: vec![Keyword::PreventDamageFromMatching(Box::new(R::Creature))],
+        keywords: vec![Keyword::PreventDamageFromMatching(std::sync::Arc::new(R::Creature))],
         ..creature("Uncle Istvan", cost(&[generic(1), b(), b(), b()]), vec![CreatureType::Human], 1, 3)
     }
 }
@@ -519,7 +519,7 @@ pub fn amnesia() -> CardDefinition {
         cost(&[generic(3), u(), u(), u()]),
         Effect::RevealHandDiscardAllMatching {
             who: PlayerRef::Target(0),
-            filter: R::Not(Box::new(R::Land)),
+            filter: R::Not(std::sync::Arc::new(R::Land)),
         },
     )
 }
@@ -532,13 +532,13 @@ pub fn ashes_to_ashes() -> CardDefinition {
             cost(&[generic(1), b(), b()]),
             Effect::Seq(vec![
                 Effect::Move {
-                    what: target_filtered(R::Creature.and(R::Not(Box::new(R::Artifact)))),
+                    what: target_filtered(R::Creature.and(R::Not(std::sync::Arc::new(R::Artifact)))),
                     to: ZoneDest::Exile,
                 },
                 Effect::Move {
                     what: Selector::TargetFiltered {
                         slot: 1,
-                        filter: R::Creature.and(R::Not(Box::new(R::Artifact))),
+                        filter: R::Creature.and(R::Not(std::sync::Arc::new(R::Artifact))),
                     },
                     to: ZoneDest::Exile,
                 },

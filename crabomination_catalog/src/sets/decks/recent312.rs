@@ -577,8 +577,8 @@ pub fn gemini_engine() -> CardDefinition {
                 power: 3,
                 toughness: 4,
                 dynamic_pt: Some((
-                    Value::PowerOf(Box::new(Selector::This)),
-                    Value::ToughnessOf(Box::new(Selector::This)),
+                    Value::PowerOf(std::sync::Arc::new(Selector::This)),
+                    Value::ToughnessOf(std::sync::Arc::new(Selector::This)),
                 )),
                 ..Default::default()
             }),
@@ -632,10 +632,10 @@ pub fn murderous_spoils() -> CardDefinition {
         false,
         Effect::Seq(vec![
             Effect::CantBeRegeneratedThisTurn {
-                what: target_filtered(R::Creature.and(R::Not(Box::new(R::HasColor(Color::Black))))),
+                what: target_filtered(R::Creature.and(R::Not(std::sync::Arc::new(R::HasColor(Color::Black))))),
             },
             Effect::GainControl {
-                what: Selector::AttachedToMe(Box::new(Selector::Target(0))),
+                what: Selector::AttachedToMe(std::sync::Arc::new(Selector::Target(0))),
                 to: None,
                 duration: Duration::Permanent,
             },
@@ -849,7 +849,7 @@ pub fn solarion() -> CardDefinition {
                 what: Selector::This,
                 kind: CounterType::PlusOnePlusOne,
                 amount: Value::CountersOn {
-                    what: Box::new(Selector::This),
+                    what: std::sync::Arc::new(Selector::This),
                     kind: CounterType::PlusOnePlusOne,
                 },
             },

@@ -104,7 +104,7 @@ pub fn angelic_sleuth() -> CardDefinition {
             // counters are the ones it had as it left.
             event: EventSpec::new(EventKind::PermanentLeavesBattlefield, EventScope::AnotherOfYours)
                 .with_filter(Predicate::ValueAtLeast(
-                    Value::TotalCountersOn { what: Box::new(Selector::TriggerSource) },
+                    Value::TotalCountersOn { what: std::sync::Arc::new(Selector::TriggerSource) },
                     Value::ONE,
                 )),
             effect: investigate(1),

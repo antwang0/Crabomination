@@ -562,7 +562,7 @@ pub fn charge_the_sanctum() -> CardDefinition {
 /// on the bottom.
 pub fn clash_of_elements() -> CardDefinition {
     let it = || target_filtered(R::Permanent.and(R::Nonland));
-    let owner = || PlayerRef::OwnerOf(Box::new(Selector::Target(0)));
+    let owner = || PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)));
     spell(
         "Clash of Elements",
         cost(&[generic(1), u(), r()]),

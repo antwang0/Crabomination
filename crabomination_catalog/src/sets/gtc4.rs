@@ -262,7 +262,7 @@ pub fn dinrova_horror() -> CardDefinition {
                 to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
             },
             Effect::Discard {
-                who: Selector::Player(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                who: Selector::Player(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
                 amount: Value::ONE,
                 random: false,
             },
@@ -285,8 +285,8 @@ pub fn grisly_spectacle() -> CardDefinition {
         // target slot is surfaced at cast time (CR 601.2c).
         effect: Effect::Seq(vec![
             Effect::Mill {
-                who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
-                amount: Value::PowerOf(Box::new(Selector::Target(0))),
+                who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
+                amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
             },
             Effect::Destroy {
                 what: target_filtered(R::Creature.and(R::Artifact.negate())),

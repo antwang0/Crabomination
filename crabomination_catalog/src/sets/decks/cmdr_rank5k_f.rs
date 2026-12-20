@@ -155,7 +155,7 @@ pub fn relic_putrescence() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::Tapped, EventScope::EnchantedBySource),
             effect: Effect::AddPoison {
-                who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::TriggerSource))),
+                who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource))),
                 amount: Value::ONE,
             },
         }],
@@ -294,7 +294,7 @@ pub fn knight_of_wundagore() -> CardDefinition {
 /// Mirkwood Pathmaker — {2}{G} */* Elf Ranger; power and toughness each equal
 /// to the number of lands you control.
 pub fn mirkwood_pathmaker() -> CardDefinition {
-    let lands = || Value::CountMatching { sel: Box::new(Selector::EachPermanent(R::ControlledByYou)), filter: R::Land };
+    let lands = || Value::CountMatching { sel: std::sync::Arc::new(Selector::EachPermanent(R::ControlledByYou)), filter: R::Land };
     CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Mirkwood Pathmaker's power and toughness are each equal to the number of lands you control.",
@@ -341,7 +341,7 @@ pub fn study_the_classics() -> CardDefinition {
             Effect::DoubleCountersOnEach { what: Selector::Target(0), kind: CounterType::PlusOnePlusOne },
             Effect::GainLife {
                 who: Selector::You,
-                amount: Value::CountersOn { what: Box::new(Selector::Target(0)), kind: CounterType::PlusOnePlusOne },
+                amount: Value::CountersOn { what: std::sync::Arc::new(Selector::Target(0)), kind: CounterType::PlusOnePlusOne },
             },
         ]),
         ..Default::default()
@@ -458,7 +458,7 @@ pub fn vhal_candlekeep_researcher() -> CardDefinition {
             effect: Effect::AddMana {
                 who: PlayerRef::You,
                 pool: ManaPayload::Restricted(
-                    Box::new(ManaPayload::Colorless(Value::ToughnessOf(Box::new(Selector::This)))),
+                    Box::new(ManaPayload::Colorless(Value::ToughnessOf(std::sync::Arc::new(Selector::This)))),
                     crate::mana::SpendRestriction::NotSpellsFromHand,
                 ),
             },

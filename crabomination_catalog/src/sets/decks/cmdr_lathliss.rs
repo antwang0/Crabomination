@@ -47,7 +47,7 @@ pub fn breath_weapon() -> CardDefinition {
         cost: cost(&[generic(2), r()]),
         card_types: vec![CardType::Instant],
         effect: Effect::DealDamage {
-            to: Selector::EachPermanent(R::Creature.and(R::Not(Box::new(dragon())))),
+            to: Selector::EachPermanent(R::Creature.and(R::Not(std::sync::Arc::new(dragon())))),
             amount: Value::Const(2),
         },
         ..Default::default()
@@ -163,7 +163,7 @@ pub fn hit_the_mother_lode() -> CardDefinition {
             Effect::Discover { n: Value::Const(10), filter: None },
             Effect::CreateToken {
                 who: PlayerRef::You,
-                count: Value::Diff(Box::new(Value::Const(10)), Box::new(Value::DiscoveredManaValue)),
+                count: Value::Diff(std::sync::Arc::new(Value::Const(10)), std::sync::Arc::new(Value::DiscoveredManaValue)),
                 definition: treasure(),
             },
             Effect::Tap { what: Selector::LastCreatedTokens },

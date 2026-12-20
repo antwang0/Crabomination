@@ -312,7 +312,7 @@ pub fn molten_disaster() -> CardDefinition {
             CardType::Sorcery,
             Effect::Seq(vec![
                 hit(Selector::EachPermanent(
-                    R::Creature.and(R::Not(Box::new(R::HasKeyword(Keyword::Flying)))),
+                    R::Creature.and(R::Not(std::sync::Arc::new(R::HasKeyword(Keyword::Flying)))),
                 )),
                 hit(Selector::Player(PlayerRef::EachPlayer)),
             ]),
@@ -349,12 +349,12 @@ pub fn phthisis() -> CardDefinition {
             CardType::Sorcery,
             Effect::Seq(vec![
                 Effect::LoseLife {
-                    who: Selector::Player(PlayerRef::ControllerOf(Box::new(target_filtered(
+                    who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(target_filtered(
                         R::Creature,
                     )))),
                     amount: Value::Sum(vec![
-                        Value::PowerOf(Box::new(Selector::Target(0))),
-                        Value::ToughnessOf(Box::new(Selector::Target(0))),
+                        Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
+                        Value::ToughnessOf(std::sync::Arc::new(Selector::Target(0))),
                     ]),
                 },
                 Effect::Destroy { what: Selector::Target(0) },

@@ -423,7 +423,7 @@ pub fn prismatic_ending() -> CardDefinition {
         card_types: vec![CardType::Sorcery],
         effect: Effect::If {
             cond: Predicate::ValueAtMost(
-                Value::ManaValueOf(Box::new(Selector::Target(0))),
+                Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
                 Value::ConvergedValue,
             ),
             then: Box::new(Effect::Exile {
@@ -593,7 +593,7 @@ pub fn pest_control() -> CardDefinition {
             selector: Selector::EachPermanent(SelectionRequirement::Nonland),
             body: Box::new(Effect::If {
                 cond: Predicate::ValueAtMost(
-                    Value::ManaValueOf(Box::new(Selector::TriggerSource)),
+                    Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)),
                     Value::ONE,
                 ),
                 then: Box::new(Effect::Destroy {
@@ -610,7 +610,7 @@ pub fn pest_control() -> CardDefinition {
 /// amount of {E}; destroy each artifact, creature, and enchantment with mana
 /// value at most the {E} paid.
 pub fn wrath_of_the_skies() -> CardDefinition {
-    let mv_of = || Value::ManaValueOf(Box::new(Selector::TriggerSource));
+    let mv_of = || Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource));
     CardDefinition {
         name: "Wrath of the Skies",
         cost: cost(&[x(), w(), w()]),

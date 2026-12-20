@@ -609,7 +609,7 @@ pub fn drowner_initiate() -> CardDefinition {
 pub fn dragons_eye_savants() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::MorphCost(Box::new(WardCost::RevealMatching(
-            Box::new(R::HasColor(Color::Blue)),
+            std::sync::Arc::new(R::HasColor(Color::Blue)),
         )))],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::TurnedFaceUp, EventScope::SelfSource),

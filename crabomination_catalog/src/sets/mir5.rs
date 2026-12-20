@@ -83,7 +83,7 @@ fn cumulative_upkeep_1() -> Keyword {
 
 /// The Aura's host, as a selector.
 fn host() -> Selector {
-    Selector::AttachedTo(Box::new(Selector::This))
+    Selector::AttachedTo(std::sync::Arc::new(Selector::This))
 }
 
 // ── Creatures ───────────────────────────────────────────────────────────────
@@ -266,7 +266,7 @@ pub fn hakim_loreweaver() -> CardDefinition {
                     Predicate::IsTurnOf(PlayerRef::You),
                     Predicate::Not(Box::new(Predicate::SelectorCountAtLeast {
                         sel: Selector::MatchingAmong {
-                            inner: Box::new(Selector::This),
+                            inner: std::sync::Arc::new(Selector::This),
                             filter: R::IsEnchanted,
                         },
                         n: Value::Const(1),
@@ -287,7 +287,7 @@ pub fn hakim_loreweaver() -> CardDefinition {
                 tap_cost: true,
                 effect: Effect::Destroy {
                     what: Selector::MatchingAmong {
-                        inner: Box::new(Selector::AttachedToMe(Box::new(Selector::This))),
+                        inner: std::sync::Arc::new(Selector::AttachedToMe(std::sync::Arc::new(Selector::This))),
                         filter: R::HasEnchantmentSubtype(EnchantmentSubtype::Aura),
                     },
                 },
@@ -382,7 +382,7 @@ pub fn ventifact_bottle() -> CardDefinition {
                 EventScope::YourControl,
             )
             .with_filter(Predicate::ValueAtLeast(
-                Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Charge },
+                Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Charge },
                 Value::Const(1),
             )),
             effect: Effect::Seq(vec![
@@ -390,7 +390,7 @@ pub fn ventifact_bottle() -> CardDefinition {
                 Effect::AddMana {
                     who: PlayerRef::You,
                     pool: ManaPayload::Colorless(Value::CountersOn {
-                        what: Box::new(Selector::This),
+                        what: std::sync::Arc::new(Selector::This),
                         kind: CounterType::Charge,
                     }),
                 },
@@ -532,13 +532,13 @@ pub fn consuming_ferocity() -> CardDefinition {
                 },
                 Effect::If {
                     cond: Predicate::ValueAtLeast(
-                        Value::CountersOn { what: Box::new(host()), kind: CounterType::PlusOnePlusZero },
+                        Value::CountersOn { what: std::sync::Arc::new(host()), kind: CounterType::PlusOnePlusZero },
                         Value::Const(3),
                     ),
                     then: Box::new(Effect::Seq(vec![
                         Effect::DealDamage {
-                            to: Selector::Player(PlayerRef::ControllerOf(Box::new(host()))),
-                            amount: Value::PowerOf(Box::new(host())),
+                            to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(host()))),
+                            amount: Value::PowerOf(std::sync::Arc::new(host())),
                         },
                         Effect::DestroyNoRegen { what: host() },
                     ])),
@@ -549,7 +549,7 @@ pub fn consuming_ferocity() -> CardDefinition {
         ..aura(
             "Consuming Ferocity",
             cost(&[generic(1), r()]),
-            R::Creature.and(R::Not(Box::new(R::HasCreatureType(CreatureType::Wall)))),
+            R::Creature.and(R::Not(std::sync::Arc::new(R::HasCreatureType(CreatureType::Wall)))),
             EquipBonus { power: 1, ..Default::default() },
         )
     }
@@ -632,10 +632,10 @@ pub fn polymorph() -> CardDefinition {
             Effect::Seq(vec![
                 Effect::DestroyNoRegen { what: target_filtered(R::Creature) },
                 Effect::RevealUntilFind {
-                    who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                    who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                     find: R::Creature,
                     to: ZoneDest::Battlefield {
-                        controller: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                        controller: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                         tapped: false,
                     },
                     cap: Value::Const(500),
@@ -704,13 +704,13 @@ pub fn haunting_apparition() -> CardDefinition {
 pub fn basalt_golem() -> CardDefinition {
     CardDefinition {
         card_types: vec![CardType::Artifact, CardType::Creature],
-        keywords: vec![Keyword::CantBeBlockedBy(Box::new(R::Artifact))],
+        keywords: vec![Keyword::CantBeBlockedBy(std::sync::Arc::new(R::Artifact))],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::BecomesBlocked, EventScope::SelfSource),
             effect: Effect::AtEndOfCombat {
                 body: Box::new(Effect::Seq(vec![
                     Effect::SacrificePermanent {
-                        what: Selector::CreaturesInCombatWith(Box::new(Selector::This)),
+                        what: Selector::CreaturesInCombatWith(std::sync::Arc::new(Selector::This)),
                     },
                     Effect::CreateToken {
                         who: PlayerRef::DefendingPlayer,
@@ -776,7 +776,7 @@ pub fn ward_of_lights() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Enchanted creature has protection from the chosen color.",
             effect: StaticEffect::GrantProtectionFromChosenColor {
-                applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+                applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
             },
         }],
         ..aura(
@@ -792,7 +792,7 @@ pub fn ward_of_lights() -> CardDefinition {
 /// Malignant Growth — {3}{G}{U} feeds your opponents cards and bills them for
 /// each one.
 pub fn malignant_growth() -> CardDefinition {
-    let growth = Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Growth };
+    let growth = Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Growth };
     CardDefinition {
         keywords: vec![cumulative_upkeep_1()],
         triggered_abilities: vec![
@@ -879,7 +879,7 @@ pub fn delirium() -> CardDefinition {
                 Effect::Tap { what: target_filtered(R::Creature.and(R::ControlledByActivePlayer)) },
                 Effect::DealDamageEqualToPower {
                     source: Selector::Target(0),
-                    target: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
+                    target: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                 },
                 Effect::PreventCombatDamageToTargetThisTurn { target: Selector::Target(0) },
                 Effect::PreventCombatDamageByTargetThisTurn { target: Selector::Target(0) },

@@ -97,9 +97,9 @@ pub fn dihada_binder_of_wills() -> CardDefinition {
                 // first: they are exactly the ones the dig bins.
                 effect: Effect::Seq(vec![
                     mint(
-                        Value::CountOf(Box::new(Selector::MatchingAmong {
-                            inner: Box::new(top_four()),
-                            filter: R::Not(Box::new(legendary())),
+                        Value::CountOf(std::sync::Arc::new(Selector::MatchingAmong {
+                            inner: std::sync::Arc::new(top_four()),
+                            filter: R::Not(std::sync::Arc::new(legendary())),
                         })),
                         crate::game::effects::treasure_token(),
                     ),
@@ -162,7 +162,7 @@ pub fn arvad_the_cursed() -> CardDefinition {
 /// Ashling the Pilgrim — {1}{R}: a +1/+1 counter; the third resolution in a
 /// turn cashes the counters in as damage to each creature and each player.
 pub fn ashling_the_pilgrim() -> CardDefinition {
-    let counters = || Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::PlusOnePlusOne };
+    let counters = || Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::PlusOnePlusOne };
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1), r()]),
@@ -175,8 +175,8 @@ pub fn ashling_the_pilgrim() -> CardDefinition {
                         Effect::Seq(vec![
                             Effect::DealDamage {
                                 to: Selector::Both(
-                                    Box::new(Selector::EachPermanent(R::Creature)),
-                                    Box::new(Selector::Player(PlayerRef::EachPlayer)),
+                                    std::sync::Arc::new(Selector::EachPermanent(R::Creature)),
+                                    std::sync::Arc::new(Selector::Player(PlayerRef::EachPlayer)),
                                 ),
                                 amount: counters(),
                             },
@@ -256,7 +256,7 @@ pub fn bladewing_deathless_tyrant() -> CardDefinition {
             .map(|kind| TriggeredAbility {
                 event: EventSpec::new(kind, EventScope::SelfSource),
                 effect: mint(
-                    Value::CountOf(Box::new(Selector::EachMatching {
+                    Value::CountOf(std::sync::Arc::new(Selector::EachMatching {
                         zone: ZoneRef::Graveyard(PlayerRef::You),
                         filter: R::Creature,
                     })),
@@ -410,7 +410,7 @@ pub fn kothophed_soul_hoarder() -> CardDefinition {
         keywords: vec![Keyword::Flying],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::PermanentDied, EventScope::AnyPlayer).with_filter(
-                Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Not(Box::new(R::OwnedByYou)) },
+                Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Not(std::sync::Arc::new(R::OwnedByYou)) },
             ),
             effect: draw_lose_one(),
         }],
@@ -540,7 +540,7 @@ pub fn the_peregrine_dynamo() -> CardDefinition {
                     R::HasAbilityOnStack
                         .and(R::ControlledByYou)
                         .and(legendary())
-                        .and(R::Not(Box::new(R::IsCommander)))
+                        .and(R::Not(std::sync::Arc::new(R::IsCommander)))
                         .and(R::OtherThanSource),
                 ),
                 times: Value::ONE,

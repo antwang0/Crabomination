@@ -128,7 +128,7 @@ pub fn azors_elocutors() -> CardDefinition {
                     Effect::If {
                         cond: Predicate::ValueAtLeast(
                             Value::CountersOn {
-                                what: Box::new(Selector::This),
+                                what: std::sync::Arc::new(Selector::This),
                                 kind: CounterType::Filibuster,
                             },
                             Value::Const(5),

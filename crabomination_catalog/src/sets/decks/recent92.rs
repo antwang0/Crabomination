@@ -68,8 +68,8 @@ pub fn thousand_year_storm() -> CardDefinition {
         cost: cost(&[generic(4), u(), r()]),
         card_types: vec![CardType::Enchantment],
         triggered_abilities: vec![on_cast_is(copy_cast_spell(Value::Diff(
-            Box::new(Value::InstantsOrSorceriesCastThisTurn(PlayerRef::You)),
-            Box::new(Value::ONE),
+            std::sync::Arc::new(Value::InstantsOrSorceriesCastThisTurn(PlayerRef::You)),
+            std::sync::Arc::new(Value::ONE),
         )))],
         ..Default::default()
     }

@@ -307,7 +307,7 @@ pub fn grenzo_dungeon_warden() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2)]),
             effect: Effect::BottomCardToGraveyardThenDeploy {
-                max_power: Value::PowerOf(Box::new(Selector::This)),
+                max_power: Value::PowerOf(std::sync::Arc::new(Selector::This)),
             },
             ..Default::default()
         }],
@@ -377,7 +377,7 @@ pub fn ignition_team() -> CardDefinition {
     CardDefinition {
         enters_with_counters: Some((
             CounterType::PlusOnePlusOne,
-            Value::CountOf(Box::new(Selector::EachPermanent(R::Land.and(R::Tapped)))),
+            Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(R::Land.and(R::Tapped)))),
         )),
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2), r()]),
@@ -464,7 +464,7 @@ pub fn marchesa_the_black_rose() -> CardDefinition {
                 body: Box::new(Effect::Move {
                     // CR 400.7 — only from the graveyard it went to: a card that left it is a new object.
                     what: Selector::MatchingAmong {
-                        inner: Box::new(Selector::TriggerSource),
+                        inner: std::sync::Arc::new(Selector::TriggerSource),
                         filter: crate::card::SelectionRequirement::InGraveyard,
                     },
                     to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
@@ -521,7 +521,7 @@ pub fn muzzio_visionary_architect() -> CardDefinition {
             effect: Effect::LookPickToHand(Box::new(LookPick {
                 who: PlayerRef::You,
                 // "greatest mana value among artifacts you control"
-                count: Value::ManaValueOf(Box::new(Selector::GreatestManaValueControlledMatching { who: PlayerRef::You, filter: R::Artifact })),
+                count: Value::ManaValueOf(std::sync::Arc::new(Selector::GreatestManaValueControlledMatching { who: PlayerRef::You, filter: R::Artifact })),
                 pick_filter: Some(R::Artifact),
                 to_battlefield: true,
                 optional: true,

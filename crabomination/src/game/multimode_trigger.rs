@@ -44,7 +44,7 @@ fn settled_effect(effect: &Effect, run: &[u8]) -> Effect {
         }
         Effect::ChooseUpToN { modes, .. } => {
             let modes = chosen(modes);
-            Effect::ChooseUpToN { max: Box::new(Value::Const(modes.len() as i32)), modes }
+            Effect::ChooseUpToN { max: std::sync::Arc::new(Value::Const(modes.len() as i32)), modes }
         }
         _ => effect.clone(),
     }

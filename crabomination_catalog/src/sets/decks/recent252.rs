@@ -386,20 +386,20 @@ pub fn dramatic_accusation() -> CardDefinition {
             to: target_filtered(R::Creature),
         },
         triggered_abilities: vec![crate::effect::shortcut::etb(Effect::Tap {
-            what: Selector::AttachedTo(Box::new(Selector::This)),
+            what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
         })],
         static_abilities: vec![crate::card::StaticAbility {
             description: "Enchanted creature doesn't untap during its controller's untap step.",
             effect: crate::card::StaticEffect::PreventUntap {
-                applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+                applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
             },
         }],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[u(), u()]),
             effect: Effect::Move {
-                what: Selector::AttachedTo(Box::new(Selector::This)),
+                what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 to: ZoneDest::Library {
-                    who: PlayerRef::OwnerOf(Box::new(Selector::AttachedTo(Box::new(
+                    who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::AttachedTo(std::sync::Arc::new(
                         Selector::This,
                     )))),
                     pos: LibraryPosition::Shuffled,

@@ -1300,7 +1300,7 @@ pub fn emergency_eject() -> CardDefinition {
                 ),
             },
             Effect::CreateToken {
-                who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                 count: Value::Const(1),
                 definition: std::sync::Arc::new(lander_token()),
             },
@@ -1612,7 +1612,7 @@ pub fn exosuit_savior() -> CardDefinition {
                         .and(SelectionRequirement::ControlledByYou)
                         .and(SelectionRequirement::OtherThanSource),
                 ),
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
             }),
         })],
         ..Default::default()
@@ -2045,7 +2045,7 @@ pub fn susurian_dirgecraft() -> CardDefinition {
         triggered_abilities: vec![etb(Effect::Sacrifice {
             who: Selector::Player(PlayerRef::EachOpponent),
             count: Value::Const(1),
-            filter: SelectionRequirement::Creature.and(SelectionRequirement::Not(Box::new(
+            filter: SelectionRequirement::Creature.and(SelectionRequirement::Not(std::sync::Arc::new(
                 SelectionRequirement::IsToken,
             ))),
         })],
@@ -2180,7 +2180,7 @@ pub fn specimen_freighter() -> CardDefinition {
             etb(Effect::ApplyToTargets {
                 max_targets: 2,
                 min_targets: 0,
-                filter: SelectionRequirement::Creature.and(SelectionRequirement::Not(Box::new(
+                filter: SelectionRequirement::Creature.and(SelectionRequirement::Not(std::sync::Arc::new(
                     SelectionRequirement::HasArtifactSubtype(ArtifactSubtype::Spacecraft),
                 ))),
                 effect: Box::new(Effect::Move {
@@ -2699,13 +2699,13 @@ pub fn invasive_maneuvers() -> CardDefinition {
         card_types: vec![CardType::Instant],
         effect: Effect::DealDamage {
             amount: Value::IfAtLeast {
-                value: Box::new(Value::count(Selector::EachPermanent(
+                value: std::sync::Arc::new(Value::count(Selector::EachPermanent(
                     SelectionRequirement::HasArtifactSubtype(ArtifactSubtype::Spacecraft)
                         .and(SelectionRequirement::ControlledByYou),
                 ))),
                 threshold: 1,
-                then: Box::new(Value::Const(5)),
-                else_: Box::new(Value::Const(3)),
+                then: std::sync::Arc::new(Value::Const(5)),
+                else_: std::sync::Arc::new(Value::Const(3)),
             },
             to: target_filtered(SelectionRequirement::Creature),
         },
@@ -3021,8 +3021,8 @@ pub fn plasma_bolt() -> CardDefinition {
         effect: Effect::DealDamage {
             amount: Value::IfPred {
                 pred: Box::new(Predicate::VoidActive { who: PlayerRef::You }),
-                then: Box::new(Value::Const(3)),
-                else_: Box::new(Value::Const(2)),
+                then: std::sync::Arc::new(Value::Const(3)),
+                else_: std::sync::Arc::new(Value::Const(2)),
             },
             to: target_any(),
         },
@@ -3243,7 +3243,7 @@ pub fn rayblade_trooper() -> CardDefinition {
                     .with_filter(Predicate::EntityMatches {
                         what: Selector::TriggerSource,
                         filter: SelectionRequirement::WithCounter(CounterType::PlusOnePlusOne).and(
-                            SelectionRequirement::Not(Box::new(SelectionRequirement::IsToken)),
+                            SelectionRequirement::Not(std::sync::Arc::new(SelectionRequirement::IsToken)),
                         ),
                     }),
                 effect: Effect::CreateToken {
@@ -3621,7 +3621,7 @@ pub fn diplomatic_relations() -> CardDefinition {
                     filter: SelectionRequirement::Creature
                         .and(SelectionRequirement::ControlledByOpponent),
                 },
-                amount: Value::PowerOf(Box::new(Selector::Target(0))),
+                amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
             },
         ]),
         ..Default::default()
@@ -3646,14 +3646,14 @@ pub fn cut_propulsion() -> CardDefinition {
                 source: Selector::Target(0),
                 to: target_filtered(SelectionRequirement::Creature),
                 amount: Value::Times(
-                    Box::new(Value::Const(2)),
-                    Box::new(Value::PowerOf(Box::new(Selector::Target(0)))),
+                    std::sync::Arc::new(Value::Const(2)),
+                    std::sync::Arc::new(Value::PowerOf(std::sync::Arc::new(Selector::Target(0)))),
                 ),
             }),
             else_: Box::new(Effect::DealDamageFrom {
                 source: Selector::Target(0),
                 to: target_filtered(SelectionRequirement::Creature),
-                amount: Value::PowerOf(Box::new(Selector::Target(0))),
+                amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
             }),
         },
         ..Default::default()
@@ -3842,7 +3842,7 @@ pub fn rust_harvester() -> CardDefinition {
                 },
                 Effect::DealDamage {
                     to: target_any(),
-                    amount: Value::PowerOf(Box::new(Selector::This)),
+                    amount: Value::PowerOf(std::sync::Arc::new(Selector::This)),
                 },
             ]),
             ..Default::default()
@@ -4255,8 +4255,8 @@ pub fn hemosymbic_mite() -> CardDefinition {
                         .and(SelectionRequirement::ControlledByYou)
                         .and(SelectionRequirement::OtherThanSource),
                 ),
-                power: Value::PowerOf(Box::new(Selector::This)),
-                toughness: Value::PowerOf(Box::new(Selector::This)),
+                power: Value::PowerOf(std::sync::Arc::new(Selector::This)),
+                toughness: Value::PowerOf(std::sync::Arc::new(Selector::This)),
                 duration: Duration::EndOfTurn,
             },
         }],
@@ -4278,8 +4278,8 @@ fn six_lands_6_else_3() -> Value {
             ),
             n: Value::Const(6),
         }),
-        then: Box::new(Value::Const(6)),
-        else_: Box::new(Value::Const(3)),
+        then: std::sync::Arc::new(Value::Const(6)),
+        else_: std::sync::Arc::new(Value::Const(3)),
     }
 }
 
@@ -4475,7 +4475,7 @@ pub fn seedship_impact() -> CardDefinition {
         effect: Effect::If {
             // Evaluate the target's mana value before destroying it.
             cond: Predicate::ValueAtMost(
-                Value::ManaValueOf(Box::new(Selector::Target(0))),
+                Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
                 Value::Const(2),
             ),
             then: Box::new(Effect::Seq(vec![
@@ -4534,7 +4534,7 @@ pub fn desculpting_blast() -> CardDefinition {
             },
             Effect::Move {
                 what: target_filtered(SelectionRequirement::Nonland),
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
             },
         ]),
         ..Default::default()
@@ -4554,7 +4554,7 @@ pub fn lost_in_space() -> CardDefinition {
                     SelectionRequirement::Artifact.or(SelectionRequirement::Creature),
                 ),
                 to: ZoneDest::Library {
-                    who: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+                    who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                     pos: crate::effect::LibraryPosition::OwnerChoice,
                 },
             },
@@ -4647,7 +4647,7 @@ pub fn anticausal_vestige() -> CardDefinition {
                 Effect::PutFromHandOntoBattlefield {
                     who: PlayerRef::You,
                     filter: SelectionRequirement::Permanent.and(
-                        SelectionRequirement::ManaValueAtMostYourCount(Box::new(
+                        SelectionRequirement::ManaValueAtMostYourCount(std::sync::Arc::new(
                             SelectionRequirement::Land,
                         )),
                     ),
@@ -4688,7 +4688,7 @@ pub fn fallers_faithful() -> CardDefinition {
                     filter: SelectionRequirement::DealtDamageThisTurn,
                 })),
                 then: Box::new(Effect::Draw {
-                    who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
+                    who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                     amount: Value::Const(2),
                 }),
                 else_: Box::new(Effect::Noop),
@@ -5683,7 +5683,7 @@ fn planet_mana_band(
                 pool: ManaPayload::OfColor(
                     color,
                     Value::CountMatching {
-                        sel: Box::new(Selector::EachPermanent(
+                        sel: std::sync::Arc::new(Selector::EachPermanent(
                             SelectionRequirement::ControlledByYou,
                         )),
                         filter,
@@ -6220,7 +6220,7 @@ pub fn xu_ifit_osteoharmonist() -> CardDefinition {
 /// you control.
 pub fn monoist_circuit_feeder() -> CardDefinition {
     let artifacts = || Value::CountMatching {
-        sel: Box::new(Selector::EachPermanent(
+        sel: std::sync::Arc::new(Selector::EachPermanent(
             SelectionRequirement::ControlledByYou,
         )),
         filter: SelectionRequirement::Artifact,
@@ -6254,7 +6254,7 @@ pub fn monoist_circuit_feeder() -> CardDefinition {
                         .and(SelectionRequirement::ControlledByOpponent),
                 },
                 power: Value::Const(0),
-                toughness: Value::Times(Box::new(Value::Const(-1)), Box::new(artifacts())),
+                toughness: Value::Times(std::sync::Arc::new(Value::Const(-1)), std::sync::Arc::new(artifacts())),
                 duration: Duration::EndOfTurn,
             },
         ]))],
@@ -6386,7 +6386,7 @@ pub fn focus_fire() -> CardDefinition {
             amount: Value::Sum(vec![
                 Value::Const(2),
                 Value::CountMatching {
-                    sel: Box::new(Selector::EachPermanent(
+                    sel: std::sync::Arc::new(Selector::EachPermanent(
                         SelectionRequirement::ControlledByYou,
                     )),
                     filter: SelectionRequirement::Creature.or(
@@ -6761,8 +6761,8 @@ pub fn pinnacle_starcage() -> CardDefinition {
                 // replacement exiled instead doesn't count.
                 Effect::CreateToken {
                     who: PlayerRef::You,
-                    count: Value::CountOf(Box::new(Selector::MatchingAmong {
-                        inner: Box::new(Selector::LastMoved),
+                    count: Value::CountOf(std::sync::Arc::new(Selector::MatchingAmong {
+                        inner: std::sync::Arc::new(Selector::LastMoved),
                         filter: SelectionRequirement::InGraveyard,
                     })),
                     definition: std::sync::Arc::new(robot_2_2()),
@@ -6898,7 +6898,7 @@ pub fn cryoshatter() -> CardDefinition {
     // host — the Frozen Solid shape.
     let destroy_host = |event: EventKind| TriggeredAbility {
         event: EventSpec::new(event, EventScope::EnchantedBySource),
-        effect: Effect::Destroy { what: Selector::AttachedTo(Box::new(Selector::This)) },
+        effect: Effect::Destroy { what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)) },
     };
     CardDefinition {
         name: "Cryoshatter",
@@ -6986,7 +6986,7 @@ pub fn meltstriders_resolve() -> CardDefinition {
         triggered_abilities: vec![etb(Effect::OptionalTargets {
             min: 0,
             body: Box::new(Effect::Fight {
-                attacker: Selector::AttachedTo(Box::new(Selector::This)),
+                attacker: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 defender: Selector::TargetFiltered {
                     slot: 0,
                     filter: SelectionRequirement::Creature
@@ -7030,7 +7030,7 @@ pub fn pain_for_all() -> CardDefinition {
         // until 2026-09-10; the old test resolved the effect by hand).
         // The enchanted creature is the source (its deathtouch / lifelink).
         triggered_abilities: vec![etb(Effect::DealDamageEqualToPower {
-            source: Selector::AttachedTo(Box::new(Selector::This)),
+            source: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
             // "any other target" — not the enchanted creature.
             target: target_filtered(
                 SelectionRequirement::any_target().and(SelectionRequirement::IsHostOfSource.negate()),
@@ -7605,7 +7605,7 @@ pub fn the_eternity_elevator() -> CardDefinition {
                 effect: Effect::AddMana {
                     who: PlayerRef::You,
                     pool: ManaPayload::AnyOneColor(Value::CountersOn {
-                        what: Box::new(Selector::This),
+                        what: std::sync::Arc::new(Selector::This),
                         kind: CounterType::Charge,
                     }),
                 },
@@ -7636,7 +7636,7 @@ pub fn infinite_guideline_station() -> CardDefinition {
         triggered_abilities: vec![etb(Effect::CreateToken {
             who: PlayerRef::You,
             count: Value::CountMatching {
-                sel: Box::new(Selector::EachPermanent(multicolored_you.clone())),
+                sel: std::sync::Arc::new(Selector::EachPermanent(multicolored_you.clone())),
                 filter: SelectionRequirement::Any,
             },
             definition: std::sync::Arc::new(eoe_robot_token(true)),
@@ -7651,7 +7651,7 @@ pub fn infinite_guideline_station() -> CardDefinition {
             triggers: vec![on_attack(Effect::Draw {
                 who: Selector::You,
                 amount: Value::CountMatching {
-                    sel: Box::new(Selector::EachPermanent(multicolored_you)),
+                    sel: std::sync::Arc::new(Selector::EachPermanent(multicolored_you)),
                     filter: SelectionRequirement::Any,
                 },
             })],
@@ -8108,7 +8108,7 @@ pub fn zero_point_ballad() -> CardDefinition {
                 selector: Selector::EachPermanent(SelectionRequirement::Creature),
                 body: Box::new(Effect::If {
                     cond: Predicate::ValueAtMost(
-                        Value::ToughnessOf(Box::new(Selector::TriggerSource)),
+                        Value::ToughnessOf(std::sync::Arc::new(Selector::TriggerSource)),
                         Value::XFromCost,
                     ),
                     then: Box::new(Effect::Destroy {
@@ -8231,7 +8231,7 @@ pub fn close_encounter() -> CardDefinition {
         card_types: vec![CardType::Instant],
         effect: Effect::DealDamage {
             to: target_filtered(SelectionRequirement::Creature),
-            amount: Value::PowerOf(Box::new(Selector::GreatestPowerYouControl)),
+            amount: Value::PowerOf(std::sync::Arc::new(Selector::GreatestPowerYouControl)),
         },
         ..Default::default()
     }

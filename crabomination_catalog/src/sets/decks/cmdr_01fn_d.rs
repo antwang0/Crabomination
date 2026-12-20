@@ -54,7 +54,7 @@ fn token(name: &str, p: i32, t: i32, colors: Vec<Color>, types: Vec<CreatureType
 /// Velukan Dragon — {5}{R}{R} 5/5 flying Dragon. Attacking or blocking, roll
 /// a d6: +X/+0 until end of turn, X the result minus 1.
 pub fn velukan_dragon() -> CardDefinition {
-    let roll = || d6(vec![(1, u8::MAX, pump(Selector::This, Value::Diff(Box::new(Value::LastDieRoll), Box::new(Value::ONE)), Value::ZERO))]);
+    let roll = || d6(vec![(1, u8::MAX, pump(Selector::This, Value::Diff(std::sync::Arc::new(Value::LastDieRoll), std::sync::Arc::new(Value::ONE)), Value::ZERO))]);
     CardDefinition {
         keywords: vec![Keyword::Flying],
         triggered_abilities: vec![on_attack(roll()), blocks(roll())],
@@ -138,7 +138,7 @@ pub fn embodiment_of_spring() -> CardDefinition {
 /// control an artifact.
 pub fn desperate_castaways() -> CardDefinition {
     CardDefinition {
-        keywords: vec![Keyword::CanAttackOnlyIfYouControl(Box::new(R::Artifact))],
+        keywords: vec![Keyword::CanAttackOnlyIfYouControl(std::sync::Arc::new(R::Artifact))],
         ..creature("Desperate Castaways", cost(&[generic(1), b()]), vec![CreatureType::Human, CreatureType::Pirate], 2, 3)
     }
 }
@@ -228,7 +228,7 @@ pub fn moonlit_lamenter() -> CardDefinition {
         enters_with_counters: Some((CounterType::MinusOneMinusOne, Value::ONE)),
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1), w()]),
-            remove_counter_among_filter: Some((None, 1, R::Not(Box::new(R::OtherThanSource)))),
+            remove_counter_among_filter: Some((None, 1, R::Not(std::sync::Arc::new(R::OtherThanSource)))),
             sorcery_speed: true,
             effect: Effect::Draw { who: Selector::You, amount: Value::ONE },
             ..Default::default()
@@ -245,7 +245,7 @@ pub fn burdened_stoneback() -> CardDefinition {
         enters_with_counters: Some((CounterType::MinusOneMinusOne, Value::Const(2))),
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1), w()]),
-            remove_counter_among_filter: Some((None, 1, R::Not(Box::new(R::OtherThanSource)))),
+            remove_counter_among_filter: Some((None, 1, R::Not(std::sync::Arc::new(R::OtherThanSource)))),
             sorcery_speed: true,
             effect: Effect::GrantKeyword {
                 what: target_filtered(R::Creature),

@@ -421,7 +421,7 @@ pub fn airbender_ascension() -> CardDefinition {
                 )
                 .with_filter(Predicate::ValueAtLeast(
                     Value::CountersOn {
-                        what: Box::new(Selector::This),
+                        what: std::sync::Arc::new(Selector::This),
                         kind: CounterType::Quest,
                     },
                     Value::Const(4),
@@ -438,7 +438,7 @@ pub fn airbender_ascension() -> CardDefinition {
                         Effect::Move {
                             what: Selector::Target(0),
                             to: ZoneDest::Battlefield {
-                                controller: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+                                controller: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                                 tapped: false,
                             },
                         },
@@ -718,7 +718,7 @@ pub fn platypus_bear() -> CardDefinition {
             description: "As long as there is a Lesson card in your graveyard, this creature can attack as though it didn't have defender.",
             effect: crate::card::StaticEffect::PumpSelfIf {
                 condition: Predicate::ValueAtLeast(
-                    Value::CountOf(Box::new(Selector::CardsInZone {
+                    Value::CountOf(std::sync::Arc::new(Selector::CardsInZone {
                         who: PlayerRef::You,
                         zone: crate::card::Zone::Graveyard,
                         filter: SelectionRequirement::HasSpellSubtype(SpellSubtype::Lesson),

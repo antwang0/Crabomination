@@ -170,8 +170,8 @@ pub fn avenger_en_dal() -> CardDefinition {
         cost(&[generic(2), w()]),
         Effect::Seq(vec![
             Effect::GainLife {
-                who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
-                amount: Value::ToughnessOf(Box::new(Selector::Target(0))),
+                who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
+                amount: Value::ToughnessOf(std::sync::Arc::new(Selector::Target(0))),
             },
             Effect::Exile { what: target_filtered(R::IsAttacking) },
         ]),
@@ -548,7 +548,7 @@ pub fn stronghold_machinist() -> CardDefinition {
         vec![CreatureType::Human, CreatureType::Spellshaper],
         cost(&[u(), u()]),
         Effect::CounterSpell {
-            what: target_filtered(R::IsSpellOnStack.and(R::Not(Box::new(R::Creature)))),
+            what: target_filtered(R::IsSpellOnStack.and(R::Not(std::sync::Arc::new(R::Creature)))),
         },
     )
 }
@@ -624,7 +624,7 @@ pub fn ascendant_evincar() -> CardDefinition {
             StaticAbility {
                 description: "Nonblack creatures get -1/-1.",
                 effect: anthem(
-                    R::Creature.and(R::Not(Box::new(R::HasColor(Color::Black)))),
+                    R::Creature.and(R::Not(std::sync::Arc::new(R::HasColor(Color::Black)))),
                     -1,
                     -1,
                     true,
@@ -724,7 +724,7 @@ pub fn murderous_betrayal() -> CardDefinition {
             mana_cost: cost(&[b(), b()]),
             half_life_cost: true,
             effect: Effect::DestroyNoRegen {
-                what: target_filtered(R::Creature.and(R::Not(Box::new(R::HasColor(Color::Black))))),
+                what: target_filtered(R::Creature.and(R::Not(std::sync::Arc::new(R::HasColor(Color::Black))))),
             },
             ..Default::default()
         }],
@@ -1331,7 +1331,7 @@ pub fn treetop_bracers() -> CardDefinition {
         equipped_bonus: Some(crate::card::EquipBonus {
             power: 1,
             toughness: 1,
-            keywords: vec![Keyword::CantBeBlockedBy(Box::new(R::Not(Box::new(R::HasKeyword(Keyword::Flying)))))],
+            keywords: vec![Keyword::CantBeBlockedBy(std::sync::Arc::new(R::Not(std::sync::Arc::new(R::HasKeyword(Keyword::Flying)))))],
             ..Default::default()
         }),
         ..aura("Treetop Bracers", cost(&[generic(1), g()]))
@@ -1386,7 +1386,7 @@ pub fn belbes_armor() -> CardDefinition {
             mana_cost: cost(&[x()]),
             effect: Effect::PumpPT {
                 what: target_filtered(R::Creature),
-                power: Value::Times(Box::new(Value::Const(-1)), Box::new(Value::XFromCost)),
+                power: Value::Times(std::sync::Arc::new(Value::Const(-1)), std::sync::Arc::new(Value::XFromCost)),
                 toughness: Value::XFromCost,
                 duration: Duration::EndOfTurn,
             },
@@ -1517,8 +1517,8 @@ pub fn rackling() -> CardDefinition {
                 amount: Value::Sum(vec![
                     Value::Const(3),
                     Value::Times(
-                        Box::new(Value::Const(-1)),
-                        Box::new(Value::HandSizeOf(PlayerRef::ActivePlayer)),
+                        std::sync::Arc::new(Value::Const(-1)),
+                        std::sync::Arc::new(Value::HandSizeOf(PlayerRef::ActivePlayer)),
                     ),
                 ]),
             },

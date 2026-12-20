@@ -61,7 +61,7 @@ pub fn arachnogenesis() -> CardDefinition {
         effect: Effect::Seq(vec![
             Effect::CreateToken {
                 who: PlayerRef::You,
-                count: Value::CountOf(Box::new(Selector::EachPermanent(
+                count: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
                     R::Creature.and(R::IsAttackingYou),
                 ))),
                 definition: spider,
@@ -109,7 +109,7 @@ pub fn curious_altisaur() -> CardDefinition {
 /// Dungrove Elder — hexproof, as big as your Forest count.
 pub fn dungrove_elder() -> CardDefinition {
     let forests = || {
-        Value::CountOf(Box::new(Selector::EachPermanent(
+        Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
             R::HasLandType(LandType::Forest).and(R::ControlledByYou),
         )))
     };
@@ -157,7 +157,7 @@ pub fn monstrous_onslaught() -> CardDefinition {
         name: "Monstrous Onslaught",
         cost: cost(&[generic(3), g(), g()]),
         card_types: vec![CardType::Sorcery],
-        x_as_cast: Some(Value::PowerOf(Box::new(Selector::GreatestPowerYouControl))),
+        x_as_cast: Some(Value::PowerOf(std::sync::Arc::new(Selector::GreatestPowerYouControl))),
         effect: Effect::DealDamageDivided {
             total: Value::XFromCost,
             filter: R::Creature,
@@ -236,7 +236,7 @@ pub fn tangleweave_armor() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Equipped creature gets +X/+X, where X is the greatest mana value among your commanders.",
             effect: StaticEffect::PumpPTByValue {
-                applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+                applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 power: x(),
                 toughness: x(),
             },
@@ -260,7 +260,7 @@ pub fn thickest_in_the_thicket() -> CardDefinition {
             etb(Effect::AddCounter {
                 what: crate::effect::shortcut::target_filtered(R::Creature),
                 kind: CounterType::PlusOnePlusOne,
-                amount: Value::PowerOf(Box::new(Selector::Target(0))),
+                amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
             }),
             TriggeredAbility {
                 event: EventSpec::new(EventKind::StepBegins(TurnStep::End), EventScope::YourControl),

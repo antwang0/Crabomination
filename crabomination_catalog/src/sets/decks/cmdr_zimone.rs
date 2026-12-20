@@ -70,7 +70,7 @@ pub fn ashaya_soul_of_the_wild() -> CardDefinition {
         dynamic_pt: Some(DynamicPt::PermanentsControlledMatching {
             base_p: 0,
             base_t: 0,
-            filter: Box::new(R::Land.or(R::Creature.and(R::NotToken))),
+            filter: std::sync::Arc::new(R::Land.or(R::Creature.and(R::NotToken))),
         }),
         static_abilities: vec![
             StaticAbility {
@@ -153,15 +153,15 @@ pub fn disorienting_choice() -> CardDefinition {
                     min_targets: 0,
                     filter: R::Artifact.or(R::Enchantment).and(R::ControlledByOpponent),
                     effect: Box::new(Effect::MayDoBy {
-                        who: PlayerRef::ControllerOf(Box::new(target_n(0))),
+                        who: PlayerRef::ControllerOf(std::sync::Arc::new(target_n(0))),
                         description: "Exile your permanent?".into(),
                         body: Box::new(Effect::Exile { what: target_n(0) }),
                     }),
                 }),
             },
             Effect::Repeat {
-                count: Value::CountOf(Box::new(Selector::MatchingAmong {
-                    inner: Box::new(Selector::AllTargets),
+                count: Value::CountOf(std::sync::Arc::new(Selector::MatchingAmong {
+                    inner: std::sync::Arc::new(Selector::AllTargets),
                     filter: R::Permanent,
                 })),
                 body: Box::new(Effect::Search {
@@ -243,7 +243,7 @@ pub fn experimental_lab_staff_room() -> CardDefinition {
 pub fn giggling_skitterspike() -> CardDefinition {
     let ping = || Effect::DealDamage {
         to: Selector::Player(PlayerRef::EachOpponent),
-        amount: Value::PowerOf(Box::new(Selector::This)),
+        amount: Value::PowerOf(std::sync::Arc::new(Selector::This)),
     };
     let on = |kind: EventKind| TriggeredAbility { event: EventSpec::new(kind, EventScope::SelfSource), effect: ping() };
     // "…of a spell" — an ability targeting it doesn't ping.
@@ -361,7 +361,7 @@ pub fn kheru_spellsnatcher() -> CardDefinition {
 /// Kianne, Corrupted Memory — even power: noncreature spells have flash; odd:
 /// creature spells do; each card you draw grows it.
 pub fn kianne_corrupted_memory() -> CardDefinition {
-    let odd = || Predicate::ValueIsOdd(Value::PowerOf(Box::new(Selector::This)));
+    let odd = || Predicate::ValueIsOdd(Value::PowerOf(std::sync::Arc::new(Selector::This)));
     legendary(CardDefinition {
         static_abilities: vec![
             StaticAbility {
@@ -417,7 +417,7 @@ pub fn shriekwood_devourer() -> CardDefinition {
             event: EventSpec::new(EventKind::YouAttack, EventScope::YourControl),
             effect: Effect::Untap {
                 what: Selector::ControlledBy { who: PlayerRef::You, filter: R::Land.and(R::Tapped) },
-                up_to: Some(Value::PowerOf(Box::new(Selector::GreatestPowerControlledMatching(
+                up_to: Some(Value::PowerOf(std::sync::Arc::new(Selector::GreatestPowerControlledMatching(
                     R::IsAttacking.and(R::ControlledByYou),
                 )))),
             },

@@ -28,7 +28,7 @@ fn legend(name: &'static str, mana: ManaCost, types: Vec<CreatureType>, p: i32, 
 }
 
 fn enchanted() -> Selector {
-    Selector::AttachedTo(Box::new(Selector::This))
+    Selector::AttachedTo(std::sync::Arc::new(Selector::This))
 }
 
 fn yours(filter: R) -> Selector {
@@ -79,7 +79,7 @@ pub fn invisibility() -> CardDefinition {
         cost(&[u(), u()]),
         0,
         0,
-        Keyword::CantBeBlockedExceptBy(Box::new(R::HasCreatureType(CreatureType::Wall))),
+        Keyword::CantBeBlockedExceptBy(std::sync::Arc::new(R::HasCreatureType(CreatureType::Wall))),
         ["", "Enchanted creature can't be blocked except by Walls."],
     )
 }
@@ -339,7 +339,7 @@ pub fn generous_stray() -> CardDefinition {
 /// you do, target creature an opponent controls gets -2/-2.
 pub fn old_man_willow() -> CardDefinition {
     CardDefinition {
-        dynamic_pt: Some(DynamicPt::PermanentsControlledMatching { base_p: 0, base_t: 0, filter: Box::new(R::Land) }),
+        dynamic_pt: Some(DynamicPt::PermanentsControlledMatching { base_p: 0, base_t: 0, filter: std::sync::Arc::new(R::Land) }),
         triggered_abilities: vec![on_attack(Effect::MaySacrifice {
             description: "Sacrifice another creature or a token to shrink an opposing creature?".into(),
             filter: (R::Creature.and(R::OtherThanSource)).or(R::IsToken.and(R::OtherThanSource)),

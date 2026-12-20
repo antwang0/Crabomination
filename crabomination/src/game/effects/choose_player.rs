@@ -345,11 +345,11 @@ impl GameState {
         let seats = self.resolve_players(from, ctx);
         let bit = seats.iter().fold(0u64, |b, &q| b | 1u64.checked_shl(q as u32).unwrap_or(0));
         let Some(filter) =
-            seats.iter().map(|&q| R::ControlledBySeat(q as u8)).reduce(|a, b| R::Or(Box::new(a), Box::new(b)))
+            seats.iter().map(|&q| R::ControlledBySeat(q as u8)).reduce(|a, b| R::Or(std::sync::Arc::new(a), std::sync::Arc::new(b)))
         else {
             return;
         };
-        let kw = crate::card::Keyword::ProtectionFromMatching(Box::new(filter));
+        let kw = crate::card::Keyword::ProtectionFromMatching(std::sync::Arc::new(filter));
         for ent in self.resolve_selector(what, ctx) {
             match ent {
                 EntityRef::Player(p) if duration == crate::effect::Duration::UntilNextTurn => {
@@ -427,11 +427,11 @@ impl GameState {
             .resolve_players(by, ctx)
             .into_iter()
             .map(|q| R::ControlledBySeat(q as u8))
-            .reduce(|a, b| R::Or(Box::new(a), Box::new(b)))
+            .reduce(|a, b| R::Or(std::sync::Arc::new(a), std::sync::Arc::new(b)))
         else {
             return;
         };
-        let kw = crate::card::Keyword::CantBeBlockedBy(Box::new(filter));
+        let kw = crate::card::Keyword::CantBeBlockedBy(std::sync::Arc::new(filter));
         for ent in self.resolve_selector(what, ctx) {
             if let EntityRef::Permanent(cid) = ent {
                 self.grant_keyword_for(cid, kw.clone(), duration, ctx);

@@ -85,7 +85,7 @@ pub fn zurgo_stormrender() -> CardDefinition {
             mobilize(1),
             token_left(R::IsAttacking, Effect::Draw { who: Selector::You, amount: Value::ONE }),
             token_left(
-                R::Not(Box::new(R::IsAttacking)),
+                R::Not(std::sync::Arc::new(R::IsAttacking)),
                 Effect::LoseLife { who: Selector::Player(PlayerRef::EachOpponent), amount: Value::ONE },
             ),
         ],
@@ -167,7 +167,7 @@ pub fn aron_benalias_ruin() -> CardDefinition {
 /// Bone Devourer — flash, flying; enters with a counter per creature that
 /// died this turn; dying draws X and loses X for its counters.
 pub fn bone_devourer() -> CardDefinition {
-    let x = || Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::PlusOnePlusOne };
+    let x = || Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::PlusOnePlusOne };
     CardDefinition {
         keywords: vec![Keyword::Flash, Keyword::Flying],
         enters_with_counters: Some((CounterType::PlusOnePlusOne, Value::CreaturesDiedThisTurnTotal)),
@@ -282,7 +282,7 @@ pub fn infantry_shield() -> CardDefinition {
         keywords: vec![Keyword::Equip(cost(&[generic(2)]))],
         equipped_bonus: Some(EquipBonus {
             keywords: vec![Keyword::Menace],
-            triggered_abilities: vec![mobilize_value(Value::PowerOf(Box::new(Selector::This)))],
+            triggered_abilities: vec![mobilize_value(Value::PowerOf(std::sync::Arc::new(Selector::This)))],
             ..Default::default()
         }),
         ..Default::default()
@@ -298,7 +298,7 @@ pub fn ironwill_forger() -> CardDefinition {
                 .with_filter(Predicate::ControlsOwnCommander { who: PlayerRef::You }),
             effect: Effect::GrantTriggeredAbility {
                 what: target_filtered(
-                    R::Creature.and(R::ControlledByYou).and(R::Not(Box::new(R::HasSupertype(Supertype::Legendary)))),
+                    R::Creature.and(R::ControlledByYou).and(R::Not(std::sync::Arc::new(R::HasSupertype(Supertype::Legendary)))),
                 ),
                 trigger: Box::new(myriad()),
                 duration: Duration::EndOfTurn,
@@ -527,7 +527,7 @@ pub fn will_of_the_mardu() -> CardDefinition {
             },
             Effect::DealDamage {
                 to: target_filtered(R::Creature),
-                amount: Value::CountOf(Box::new(yours(R::Creature))),
+                amount: Value::CountOf(std::sync::Arc::new(yours(R::Creature))),
             },
         ]
     };

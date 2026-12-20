@@ -42,7 +42,7 @@ pub fn alms_beast() -> CardDefinition {
                     what: Selector::This,
                     filter: R::Permanent,
                 },
-                applies_to: Selector::CreaturesInCombatWith(Box::new(Selector::This)),
+                applies_to: Selector::CreaturesInCombatWith(std::sync::Arc::new(Selector::This)),
                 power: 0,
                 toughness: 0,
                 keywords: vec![Keyword::Lifelink],
@@ -119,7 +119,7 @@ pub fn way_of_the_thief() -> CardDefinition {
                     ),
                     n: Value::Const(1),
                 },
-                applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+                applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 power: 0,
                 toughness: 0,
                 keywords: vec![Keyword::Unblockable],
@@ -417,7 +417,7 @@ pub fn borborygmos_enraged() -> CardDefinition {
 /// Mystic Genesis — {2}{G}{U}{U} Instant. Counter target spell; create an X/X
 /// green Ooze token, where X is that spell's mana value.
 pub fn mystic_genesis() -> CardDefinition {
-    let mv = || Value::ManaValueOf(Box::new(Selector::Target(0)));
+    let mv = || Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0)));
     CardDefinition {
         name: "Mystic Genesis",
         cost: cost(&[generic(2), g(), u(), u()]),
@@ -514,7 +514,7 @@ pub fn tin_street_market() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Enchanted land has \"{T}, Discard a card: Draw a card.\"",
             effect: StaticEffect::GrantActivatedAbility {
-                applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+                applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 ability: ActivatedAbility {
                     tap_cost: true,
                     discard_cost: Some((R::Any, 1)),

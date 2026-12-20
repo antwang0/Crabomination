@@ -144,7 +144,7 @@ pub fn overgrown_battlement() -> CardDefinition {
             pool: ManaPayload::OfColor(
                 Color::Green,
                 Value::CountMatching {
-                    sel: Box::new(Selector::EachPermanent(R::Creature.and(R::ControlledByYou))),
+                    sel: std::sync::Arc::new(Selector::EachPermanent(R::Creature.and(R::ControlledByYou))),
                     filter: R::HasKeyword(Keyword::Defender),
                 },
             ),
@@ -185,7 +185,7 @@ pub fn blunt_the_assault() -> CardDefinition {
             Effect::GainLife {
                 who: Selector::You,
                 amount: Value::CountMatching {
-                    sel: Box::new(Selector::EachPermanent(R::Creature)),
+                    sel: std::sync::Arc::new(Selector::EachPermanent(R::Creature)),
                     filter: R::Any,
                 },
             },

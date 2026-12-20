@@ -615,7 +615,7 @@ pub fn jabs_mistress_of_mockery() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "If a triggered ability of a permanent you control but don't own triggers, that ability triggers an additional time.",
             effect: StaticEffect::DoubleControllerTriggersMatching {
-                filter: R::Not(Box::new(R::OwnedByYou)),
+                filter: R::Not(std::sync::Arc::new(R::OwnedByYou)),
                 include_spells: false,
             },
         }],
@@ -660,7 +660,7 @@ pub fn mists_of_lorien() -> CardDefinition {
         card_types: vec![CardType::Sorcery],
         keywords: vec![Keyword::Replicate(cost(&[u()]))],
         effect: Effect::WithX {
-            x: Value::ManaValueOf(Box::new(Selector::Target(0))),
+            x: Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
             body: Box::new(Effect::Seq(vec![
                 Effect::Move { what: target_filtered(R::Permanent.and(R::Nonland)), to: to_hand.clone() },
                 Effect::Move {
@@ -679,7 +679,7 @@ pub fn mists_of_lorien() -> CardDefinition {
 /// each opponent loses 1 per Swamp, a +1/+1 counter per Mountain, 1 life per
 /// Forest.
 pub fn grizzlegom_hurloon_hero() -> CardDefinition {
-    let yours = |lt: LandType| Value::CountOf(Box::new(Selector::EachPermanent(R::HasLandType(lt).and(R::ControlledByYou))));
+    let yours = |lt: LandType| Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(R::HasLandType(lt).and(R::ControlledByYou))));
     let soldier = TokenDefinition {
         name: "Soldier".into(),
         power: 1,

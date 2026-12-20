@@ -460,7 +460,7 @@ pub fn sea_gods_revenge() -> CardDefinition {
                 filter: R::Creature.and(R::ControlledByOpponent),
                 effect: Box::new(Effect::Move {
                     what: Selector::Target(0),
-                    to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                    to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
                 }),
             },
             scry(1),
@@ -543,7 +543,7 @@ pub fn thassas_emissary() -> CardDefinition {
 /// becomes monstrous, target land becomes an Island in addition to its types.
 pub fn sealock_monster() -> CardDefinition {
     CardDefinition {
-        keywords: vec![Keyword::CanAttackOnlyIfDefenderControls(Box::new(
+        keywords: vec![Keyword::CanAttackOnlyIfDefenderControls(std::sync::Arc::new(
             R::HasLandType(LandType::Island),
         ))],
         activated_abilities: vec![monstrosity(cost(&[generic(5), u(), u()]), 3)],
@@ -577,7 +577,7 @@ pub fn meletis_charlatan() -> CardDefinition {
                         R::HasCardType(CardType::Instant).or(R::HasCardType(CardType::Sorcery)),
                     ),
                 ),
-                who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
             },
             ..Default::default()
         }],
@@ -704,7 +704,7 @@ pub fn keepsake_gorgon() -> CardDefinition {
             what: target_filtered(
                 R::Creature
                     .and(R::ControlledByOpponent)
-                    .and(R::Not(Box::new(R::HasCreatureType(CreatureType::Gorgon)))),
+                    .and(R::Not(std::sync::Arc::new(R::HasCreatureType(CreatureType::Gorgon)))),
             ),
         })],
         ..creature(
@@ -740,7 +740,7 @@ pub fn erebos_s_emissary() -> CardDefinition {
             discard_cost: Some((R::Creature, 1)),
             effect: Effect::If {
                 cond: Predicate::SourceIsBestowedAura,
-                then: Box::new(pump(Selector::AttachedTo(Box::new(Selector::This)))),
+                then: Box::new(pump(Selector::AttachedTo(std::sync::Arc::new(Selector::This)))),
                 else_: Box::new(pump(Selector::This)),
             },
             ..Default::default()
@@ -1024,7 +1024,7 @@ pub fn stoneshock_giant() -> CardDefinition {
         activated_abilities: vec![monstrosity(cost(&[generic(6), r(), r()]), 3)],
         triggered_abilities: vec![on_becomes_monstrous(Effect::MatchingCantBlockThisTurn { filter: R::Creature
                     .and(R::ControlledByOpponent)
-                    .and(R::Not(Box::new(R::HasKeyword(Keyword::Flying)))), live: true })],
+                    .and(R::Not(std::sync::Arc::new(R::HasKeyword(Keyword::Flying)))), live: true })],
         ..creature(
             "Stoneshock Giant",
             cost(&[generic(3), r(), r()]),
@@ -1120,7 +1120,7 @@ pub fn peak_eruption() -> CardDefinition {
                 what: target_filtered(R::HasLandType(LandType::Mountain)),
             },
             Effect::DealDamage {
-                to: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
+                to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                 amount: Value::Const(3),
             },
         ]),
@@ -1349,7 +1349,7 @@ pub fn akroan_hoplite() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![on_attack(Effect::PumpPT {
             what: Selector::This,
-            power: Value::CountOf(Box::new(Selector::EachPermanent(
+            power: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
                 R::Creature.and(R::ControlledByYou).and(R::IsAttacking),
             ))),
             toughness: Value::ZERO,
@@ -1519,7 +1519,7 @@ pub fn destructive_revelry() -> CardDefinition {
         CardType::Instant,
         Effect::Seq(vec![
             Effect::DealDamage {
-                to: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
+                to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                 amount: Value::Const(2),
             },
             Effect::Destroy {

@@ -63,7 +63,7 @@ fn aura(name: &'static str, mana: crate::mana::ManaCost, enchant: R, bonus: Equi
 }
 
 fn equipped() -> Selector {
-    Selector::AttachedTo(Box::new(Selector::This))
+    Selector::AttachedTo(std::sync::Arc::new(Selector::This))
 }
 
 fn any_target() -> Selector {
@@ -108,7 +108,7 @@ pub fn dawn_charm() -> CardDefinition {
             Effect::PreventAllCombatDamageThisTurn,
             Effect::Regenerate { what: target_filtered(R::Creature) },
             Effect::CounterSpell {
-                what: target_filtered(R::IsSpellOnStack.and(R::SpellTargetsMatching(Box::new(
+                what: target_filtered(R::IsSpellOnStack.and(R::SpellTargetsMatching(std::sync::Arc::new(
                     R::Player.and(R::ControlledByYou),
                 )))),
             },
@@ -454,10 +454,10 @@ pub fn tiana_ships_caretaker() -> CardDefinition {
                     body: Box::new(Effect::Move {
                         // CR 400.7 — only from the graveyard it went to: a card that left it is a new object.
                         what: Selector::MatchingAmong {
-                            inner: Box::new(Selector::TriggerSource),
+                            inner: std::sync::Arc::new(Selector::TriggerSource),
                             filter: crate::card::SelectionRequirement::InGraveyard,
                         },
-                        to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::TriggerSource))),
+                        to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::TriggerSource))),
                     }),
                 }),
             },

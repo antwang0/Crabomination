@@ -822,7 +822,7 @@ pub fn eldrazi_displacer() -> CardDefinition {
                 Effect::Move {
                     what: Selector::Target(0),
                     to: ZoneDest::Battlefield {
-                        controller: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+                        controller: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                         tapped: true,
                     },
                 },
@@ -1023,8 +1023,8 @@ pub fn eldrazi_mimic() -> CardDefinition {
                 description: "Set base P/T to the entering creature's?".into(),
                 body: Box::new(Effect::SetBasePT {
                     what: Selector::This,
-                    power: Value::PowerOf(Box::new(Selector::TriggerSource)),
-                    toughness: Value::ToughnessOf(Box::new(Selector::TriggerSource)),
+                    power: Value::PowerOf(std::sync::Arc::new(Selector::TriggerSource)),
+                    toughness: Value::ToughnessOf(std::sync::Arc::new(Selector::TriggerSource)),
                     duration: Duration::EndOfTurn,
                 }),
             },
@@ -1341,7 +1341,7 @@ pub fn ulamog_the_infinite_gyre() -> CardDefinition {
                 event: EventSpec::new(EventKind::PutIntoGraveyard, EventScope::SelfSource),
                 // "its owner shuffles their graveyard" — not a thief's.
                 effect: Effect::ShuffleGraveyardIntoLibrary {
-                    who: PlayerRef::OwnerOf(Box::new(crate::effect::Selector::This)),
+                    who: PlayerRef::OwnerOf(std::sync::Arc::new(crate::effect::Selector::This)),
                 },
             },
         ],
@@ -1366,7 +1366,7 @@ pub fn kozilek_butcher_of_truth() -> CardDefinition {
             TriggeredAbility {
                 event: EventSpec::new(EventKind::PutIntoGraveyard, EventScope::SelfSource),
                 effect: Effect::ShuffleGraveyardIntoLibrary {
-                    who: PlayerRef::OwnerOf(Box::new(crate::effect::Selector::This)),
+                    who: PlayerRef::OwnerOf(std::sync::Arc::new(crate::effect::Selector::This)),
                 },
             },
         ],
@@ -2055,7 +2055,7 @@ pub fn containment_membrane() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Enchanted creature doesn't untap during its controller's untap step.",
             effect: StaticEffect::PreventUntap {
-                applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+                applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
             },
         }],
         alternative_cost: Some(surge(cost(&[u()]), false)),
@@ -2204,7 +2204,7 @@ pub fn kor_castigator() -> CardDefinition {
         },
         power: 3,
         toughness: 1,
-        keywords: vec![Keyword::CantBeBlockedBy(Box::new(
+        keywords: vec![Keyword::CantBeBlockedBy(std::sync::Arc::new(
             SelectionRequirement::HasCreatureType(CreatureType::Scion),
         ))],
         ..Default::default()

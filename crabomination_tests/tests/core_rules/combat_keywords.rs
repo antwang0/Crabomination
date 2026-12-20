@@ -1789,7 +1789,7 @@ fn cr_511_3_attackers_stay_in_combat_through_end_of_combat() {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::EndCombat), EventScope::YourControl),
             effect: Effect::GainLife {
                 who: Selector::You,
-                amount: Value::CountOf(Box::new(Selector::EachPermanent(R::IsAttacking))),
+                amount: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(R::IsAttacking))),
             },
         }],
     );

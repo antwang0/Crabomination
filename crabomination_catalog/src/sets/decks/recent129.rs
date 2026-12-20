@@ -33,7 +33,7 @@ fn rat_token() -> TokenDefinition {
 /// control, until end of turn.
 pub fn moonshaker_cavalry() -> CardDefinition {
     let team = Selector::EachPermanent(R::Creature.and(R::ControlledByYou));
-    let count = Value::CountOf(Box::new(Selector::ControlledBy {
+    let count = Value::CountOf(std::sync::Arc::new(Selector::ControlledBy {
         who: PlayerRef::You,
         filter: R::Creature,
     }));
@@ -114,7 +114,7 @@ pub fn werefox_bodyguard() -> CardDefinition {
             what: target_filtered(
                 R::Creature
                     .and(R::OtherThanSource)
-                    .and(R::Not(Box::new(R::HasCreatureType(CreatureType::Fox)))),
+                    .and(R::Not(std::sync::Arc::new(R::HasCreatureType(CreatureType::Fox)))),
             ),
             return_to: ExileReturnZone::Battlefield,
         }) })],

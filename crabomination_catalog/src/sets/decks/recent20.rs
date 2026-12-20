@@ -554,7 +554,7 @@ pub fn sterling_keykeeper() -> CardDefinition {
             mana_cost: cost(&[generic(2)]),
             effect: Effect::Tap {
                 what: target_filtered(SelectionRequirement::Creature.and(
-                    SelectionRequirement::Not(Box::new(SelectionRequirement::HasCreatureType(
+                    SelectionRequirement::Not(std::sync::Arc::new(SelectionRequirement::HasCreatureType(
                         CreatureType::Mount,
                     ))),
                 )),
@@ -845,7 +845,7 @@ pub fn bovine_intervention() -> CardDefinition {
         card_types: vec![CardType::Instant],
         effect: Effect::Seq(vec![
             Effect::CreateToken {
-                who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                 count: Value::Const(1),
                 definition: std::sync::Arc::new(TokenDefinition {
                     name: "Ox".into(),

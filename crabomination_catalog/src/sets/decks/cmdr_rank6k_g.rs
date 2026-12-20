@@ -81,7 +81,7 @@ pub fn livio_oathsworn_sentinel() -> CardDefinition {
             ActivatedAbility {
                 mana_cost: cost(&[generic(1), w()]),
                 effect: Effect::MayDoBy {
-                    who: PlayerRef::ControllerOf(Box::new(target_filtered(R::Creature.and(R::OtherThanSource)))),
+                    who: PlayerRef::ControllerOf(std::sync::Arc::new(target_filtered(R::Creature.and(R::OtherThanSource)))),
                     description: "Exile your creature with an aegis counter on it (Livio)?".into(),
                     body: Box::new(Effect::Seq(vec![
                         Effect::Move { what: Selector::Target(0), to: ZoneDest::Exile },

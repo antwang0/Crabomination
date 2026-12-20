@@ -317,7 +317,7 @@ pub fn harbinger_of_the_hunt() -> CardDefinition {
     };
     CardDefinition {
         activated_abilities: vec![
-            ping(cost(&[generic(2), r()]), R::Not(Box::new(R::HasKeyword(Keyword::Flying)))),
+            ping(cost(&[generic(2), r()]), R::Not(std::sync::Arc::new(R::HasKeyword(Keyword::Flying)))),
             ping(cost(&[generic(2), g()]), R::HasKeyword(Keyword::Flying).and(R::OtherThanSource)),
         ],
         ..dragon("Harbinger of the Hunt", cost(&[generic(3), r(), g()]), 5, 3)
@@ -476,7 +476,7 @@ pub fn scourge_of_valkas() -> CardDefinition {
             Effect::DealDamageFrom {
                 source: Selector::TriggerSource,
                 to: target_any(),
-                amount: Value::CountOf(Box::new(yours(R::Creature.and(is_dragon())))),
+                amount: Value::CountOf(std::sync::Arc::new(yours(R::Creature.and(is_dragon())))),
             },
         )],
         activated_abilities: vec![ActivatedAbility {
@@ -539,7 +539,7 @@ pub fn unleash_fury() -> CardDefinition {
         CardType::Instant,
         Effect::PumpPT {
             what: target_filtered(R::Creature),
-            power: Value::PowerOf(Box::new(Selector::Target(0))),
+            power: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
             toughness: Value::Const(0),
             duration: Duration::EndOfTurn,
         },

@@ -43,7 +43,7 @@ pub fn wojek_siren() -> CardDefinition {
         card_types: vec![CardType::Instant],
         effect: Effect::PumpPT {
             what: Selector::RadianceGroup {
-                subject: Box::new(target_filtered(R::Creature)),
+                subject: std::sync::Arc::new(target_filtered(R::Creature)),
             },
             power: Value::ONE,
             toughness: Value::ONE,
@@ -216,8 +216,8 @@ pub fn mark_of_eviction() -> CardDefinition {
                 ),
                 effect: Effect::Move {
                     what: Selector::Both(
-                        Box::new(Selector::AttachedTo(Box::new(Selector::This))),
-                        Box::new(Selector::AttachedToMe(Box::new(Selector::AttachedTo(Box::new(Selector::This))))),
+                        std::sync::Arc::new(Selector::AttachedTo(std::sync::Arc::new(Selector::This))),
+                        std::sync::Arc::new(Selector::AttachedToMe(std::sync::Arc::new(Selector::AttachedTo(std::sync::Arc::new(Selector::This))))),
                     ),
                     to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
                 },

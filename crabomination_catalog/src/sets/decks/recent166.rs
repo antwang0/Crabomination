@@ -97,7 +97,7 @@ pub fn solstice_revelations() -> CardDefinition {
             duration: MayPlayDuration::EndOfThisTurn,
             free: true,
             hand_unless_mv_below: Some(Value::CountMatching {
-                sel: Box::new(Selector::EachPermanent(R::ControlledByYou)),
+                sel: std::sync::Arc::new(Selector::EachPermanent(R::ControlledByYou)),
                 filter: R::HasLandType(LandType::Mountain),
             }),
             grant_to_exiling_player: false,
@@ -461,7 +461,7 @@ pub fn invasion_submersible() -> CardDefinition {
             filter: R::Nonland.and(R::OtherThanSource),
             effect: Box::new(Effect::Move {
                 what: Selector::Target(0),
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
             }),
         })],
         activated_abilities: vec![ActivatedAbility {

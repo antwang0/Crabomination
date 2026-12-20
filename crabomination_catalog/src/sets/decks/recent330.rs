@@ -519,7 +519,7 @@ fn vivid_tap() -> crate::card::ActivatedAbility {
 /// colours, so a permanent made another colour counts as that colour — the
 /// same set the mana ability taps for.
 fn colors_among_your_permanents() -> Value {
-    Value::DistinctColorsAmong(Box::new(Selector::EachPermanent(R::ControlledByYou)))
+    Value::DistinctColorsAmong(std::sync::Arc::new(Selector::EachPermanent(R::ControlledByYou)))
 }
 
 /// Bloom Tender — {1}{G} Creature — Elf Druid 1/1. "Vivid — {T}: For each
@@ -888,7 +888,7 @@ pub fn dragon_tempest() -> CardDefinition {
                     // "the number of Dragons you control" — counted as the
                     // trigger resolves, so the entering Dragon is included.
                     amount: Value::CountMatching {
-                        sel: Box::new(Selector::EachPermanent(
+                        sel: std::sync::Arc::new(Selector::EachPermanent(
                             R::HasCreatureType(CreatureType::Dragon).and(R::ControlledByYou),
                         )),
                         filter: R::Any,
@@ -1095,8 +1095,8 @@ pub fn unnatural_growth() -> CardDefinition {
                 selector: Selector::EachPermanent(R::Creature.and(R::ControlledByYou)),
                 body: Box::new(Effect::PumpPT {
                     what: Selector::TriggerSource,
-                    power: Value::PowerOf(Box::new(Selector::TriggerSource)),
-                    toughness: Value::ToughnessOf(Box::new(Selector::TriggerSource)),
+                    power: Value::PowerOf(std::sync::Arc::new(Selector::TriggerSource)),
+                    toughness: Value::ToughnessOf(std::sync::Arc::new(Selector::TriggerSource)),
                     duration: Duration::EndOfTurn,
                 }),
             },
@@ -1241,10 +1241,10 @@ pub fn padeem_consul_of_innovation() -> CardDefinition {
                     n: Value::ONE,
                 },
                 Predicate::ValueAtLeast(
-                    Value::HighestManaValueAmong(Box::new(Selector::EachPermanent(
+                    Value::HighestManaValueAmong(std::sync::Arc::new(Selector::EachPermanent(
                         R::Artifact.and(R::ControlledByYou),
                     ))),
-                    Value::HighestManaValueAmong(Box::new(Selector::EachPermanent(R::Artifact))),
+                    Value::HighestManaValueAmong(std::sync::Arc::new(Selector::EachPermanent(R::Artifact))),
                 ),
             ])),
             effect: Effect::Draw { who: Selector::You, amount: Value::ONE },
@@ -1315,7 +1315,7 @@ pub fn cyberdrive_awakener() -> CardDefinition {
 /// word is what a "remove a charge counter" cost would look for.
 pub fn descent_into_avernus() -> CardDefinition {
     let x = || Value::CountersOn {
-        what: Box::new(Selector::This),
+        what: std::sync::Arc::new(Selector::This),
         kind: crate::card::CounterType::Descent,
     };
     CardDefinition {

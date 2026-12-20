@@ -100,7 +100,7 @@ pub fn jin_gitaxias() -> CardDefinition {
                     2,
                     Effect::Move {
                         what: Selector::EachPermanent(
-                            R::Creature.and(R::Not(Box::new(R::HasCreatureType(CreatureType::Phyrexian)))),
+                            R::Creature.and(R::Not(std::sync::Arc::new(R::HasCreatureType(CreatureType::Phyrexian)))),
                         ),
                         to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
                     },

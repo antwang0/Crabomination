@@ -53,7 +53,7 @@ pub fn iron_man_armor() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2)]),
             effect: Effect::If {
-                cond: Predicate::EntityMatches { what: Selector::This, filter: R::Not(Box::new(R::Creature)) },
+                cond: Predicate::EntityMatches { what: Selector::This, filter: R::Not(std::sync::Arc::new(R::Creature)) },
                 then: Box::new(Effect::Seq(vec![
                     Effect::BecomeCreature {
                         what: Selector::This,
@@ -228,7 +228,7 @@ pub fn gimli_mournful_avenger() -> CardDefinition {
                                 min: 0,
                                 body: Box::new(Effect::Fight {
                                     attacker: Selector::This,
-                                    defender: target_filtered(R::Creature.and(R::Not(Box::new(R::ControlledByYou)))),
+                                    defender: target_filtered(R::Creature.and(R::Not(std::sync::Arc::new(R::ControlledByYou)))),
                                 }),
                             }),
                         },

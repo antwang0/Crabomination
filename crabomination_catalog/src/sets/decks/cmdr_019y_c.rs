@@ -79,8 +79,8 @@ pub fn starnheim_unleashed() -> CardDefinition {
                 who: PlayerRef::You,
                 count: Value::IfPred {
                     pred: Box::new(Predicate::CastForetold),
-                    then: Box::new(Value::XFromCost),
-                    else_: Box::new(Value::ONE),
+                    then: std::sync::Arc::new(Value::XFromCost),
+                    else_: std::sync::Arc::new(Value::ONE),
                 },
                 definition: Arc::new(angel),
             },
@@ -152,8 +152,8 @@ pub fn seraphic_greatsword() -> CardDefinition {
                 // CR 702.105a's dethrone shape: the player, not a planeswalker.
                 event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource).with_filter(
                     Predicate::All(vec![
-                        Predicate::EntityMatches { what: Selector::AttachedTo(Box::new(Selector::This)), filter: R::IsAttackingOpponentPlayer },
-                        Predicate::PlayerHasMostLife { who: PlayerRef::DefendingPlayerOf(Box::new(Selector::AttachedTo(Box::new(Selector::This)))) },
+                        Predicate::EntityMatches { what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)), filter: R::IsAttackingOpponentPlayer },
+                        Predicate::PlayerHasMostLife { who: PlayerRef::DefendingPlayerOf(std::sync::Arc::new(Selector::AttachedTo(std::sync::Arc::new(Selector::This)))) },
                     ]),
                 ),
                 effect: Effect::CreateTokenAttacking {
@@ -161,7 +161,7 @@ pub fn seraphic_greatsword() -> CardDefinition {
                     count: Value::ONE,
                     definition: Arc::new(angel),
                     cleanup: Default::default(),
-                    defender: Some(PlayerRef::DefendingPlayerOf(Box::new(Selector::AttachedTo(Box::new(Selector::This))))),
+                    defender: Some(PlayerRef::DefendingPlayerOf(std::sync::Arc::new(Selector::AttachedTo(std::sync::Arc::new(Selector::This))))),
                 },
             }],
             ..Default::default()
@@ -452,7 +452,7 @@ pub fn curse_of_hospitality() -> CardDefinition {
                     Predicate::SamePlayer(PlayerRef::TriggerEventPlayer, PlayerRef::EnchantedPlayer),
                 ),
                 effect: Effect::AsPlayer {
-                    who: PlayerRef::ControllerOf(Box::new(Selector::TriggerSource)),
+                    who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource)),
                     body: Box::new(Effect::ExileTopAndGrantMayPlay {
                         who: PlayerRef::EnchantedPlayer,
                         count: Value::ONE,
@@ -476,7 +476,7 @@ pub fn curse_of_hospitality() -> CardDefinition {
 pub fn rankle_and_torbran() -> CardDefinition {
     let each = |body| Effect::EachPlayerDoes { who: PlayerRef::EachPlayer, body: Box::new(body) };
     let modes = Effect::ChooseUpToN {
-        max: Box::new(Value::Const(3)),
+        max: std::sync::Arc::new(Value::Const(3)),
         modes: vec![
             each(Effect::CreateToken {
                 who: PlayerRef::You,

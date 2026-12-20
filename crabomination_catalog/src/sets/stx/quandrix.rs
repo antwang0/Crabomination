@@ -203,7 +203,7 @@ pub fn quandrix_command() -> CardDefinition {
                             effect: Box::new(Effect::Move {
                                 what: Selector::Target(0),
                                 to: ZoneDest::Library {
-                                    who: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+                                    who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                                     pos: crate::effect::LibraryPosition::Bottom,
                                 },
                             }),
@@ -301,7 +301,7 @@ pub fn symmathematics() -> CardDefinition {
                 what: Selector::This,
                 kind: CounterType::PlusOnePlusOne,
                 amount: Value::CountersOn {
-                    what: Box::new(Selector::This),
+                    what: std::sync::Arc::new(Selector::This),
                     kind: CounterType::PlusOnePlusOne,
                 },
             }),
@@ -782,7 +782,7 @@ pub fn quandrix_multibinding() -> CardDefinition {
                 what: Selector::Target(0),
                 kind: CounterType::PlusOnePlusOne,
                 amount: Value::CountersOn {
-                    what: Box::new(Selector::Target(0)),
+                    what: std::sync::Arc::new(Selector::Target(0)),
                     kind: CounterType::PlusOnePlusOne,
                 },
             },
@@ -980,11 +980,11 @@ pub fn fractal_growth() -> CardDefinition {
             Effect::PumpPT {
                 what: Selector::Target(0),
                 power: Value::CountersOn {
-                    what: Box::new(Selector::Target(0)),
+                    what: std::sync::Arc::new(Selector::Target(0)),
                     kind: CounterType::PlusOnePlusOne,
                 },
                 toughness: Value::CountersOn {
-                    what: Box::new(Selector::Target(0)),
+                    what: std::sync::Arc::new(Selector::Target(0)),
                     kind: CounterType::PlusOnePlusOne,
                 },
                 duration: crate::effect::Duration::EndOfTurn,
@@ -1054,7 +1054,7 @@ pub fn fractal_multiplier() -> CardDefinition {
             ),
             kind: CounterType::PlusOnePlusOne,
             amount: Value::CountersOn {
-                what: Box::new(Selector::Target(0)),
+                what: std::sync::Arc::new(Selector::Target(0)),
                 kind: CounterType::PlusOnePlusOne,
             },
         },
@@ -1084,8 +1084,8 @@ pub fn fractal_bloom() -> CardDefinition {
                 who: PlayerRef::You,
                 count: Value::Const(1),
                 definition: std::sync::Arc::new(fractal_token().entering_with(CounterType::PlusOnePlusOne, Value::Times(
-                    Box::new(Value::Const(2)),
-                    Box::new(Value::HandSizeOf(PlayerRef::You)),
+                    std::sync::Arc::new(Value::Const(2)),
+                    std::sync::Arc::new(Value::HandSizeOf(PlayerRef::You)),
                 ))),
             },
             Effect::Draw {
@@ -1918,7 +1918,7 @@ pub fn quandrix_mathenotaur() -> CardDefinition {
                 ),
                 kind: CounterType::PlusOnePlusOne,
                 amount: Value::CountersOn {
-                    what: Box::new(Selector::Target(0)),
+                    what: std::sync::Arc::new(Selector::Target(0)),
                     kind: CounterType::PlusOnePlusOne,
                 },
             },
@@ -2091,7 +2091,7 @@ pub fn quandrix_fractalseed() -> CardDefinition {
             effect: Effect::AddCounter {
                 what: Selector::This,
                 kind: CounterType::PlusOnePlusOne,
-                amount: Value::CountOf(Box::new(Selector::CardsInZone {
+                amount: Value::CountOf(std::sync::Arc::new(Selector::CardsInZone {
                     who: PlayerRef::You,
                     zone: crate::card::Zone::Graveyard,
                     filter: SelectionRequirement::HasCardType(CardType::Instant)
@@ -2156,7 +2156,7 @@ pub fn quandrix_fractalwave() -> CardDefinition {
             Effect::CreateToken {
                 who: PlayerRef::You,
                 count: Value::Const(1),
-                definition: std::sync::Arc::new(quandrix_fractal_token().entering_with(CounterType::PlusOnePlusOne, Value::CountOf(Box::new(Selector::CardsInZone {
+                definition: std::sync::Arc::new(quandrix_fractal_token().entering_with(CounterType::PlusOnePlusOne, Value::CountOf(std::sync::Arc::new(Selector::CardsInZone {
                     who: PlayerRef::You,
                     zone: crate::card::Zone::Graveyard,
                     filter: SelectionRequirement::HasCardType(CardType::Instant)
@@ -3074,7 +3074,7 @@ pub fn fractal_reefborn() -> CardDefinition {
                 ),
                 kind: CounterType::PlusOnePlusOne,
                 amount: Value::CountersOn {
-                    what: Box::new(Selector::Target(0)),
+                    what: std::sync::Arc::new(Selector::Target(0)),
                     kind: CounterType::PlusOnePlusOne,
                 },
             },
@@ -3374,7 +3374,7 @@ pub fn quandrix_tideshaper() -> CardDefinition {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
             effect: Effect::Move {
                 what: target_filtered(SelectionRequirement::Creature),
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(target_filtered(
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(target_filtered(
                     SelectionRequirement::Creature,
                 )))),
             },
@@ -4077,7 +4077,7 @@ pub fn quandrix_counterfold() -> CardDefinition {
             ),
             kind: CounterType::PlusOnePlusOne,
             amount: Value::CountersOn {
-                what: Box::new(Selector::Target(0)),
+                what: std::sync::Arc::new(Selector::Target(0)),
                 kind: CounterType::PlusOnePlusOne,
             },
         },
@@ -4260,7 +4260,7 @@ pub fn fractal_wavebreaker() -> CardDefinition {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
             effect: Effect::Move {
                 what: target_filtered(SelectionRequirement::Creature),
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
             },
         }],
         ..Default::default()
@@ -4690,7 +4690,7 @@ pub fn quandrix_reflection() -> CardDefinition {
                 what: Selector::TriggerSource,
                 kind: CounterType::PlusOnePlusOne,
                 amount: Value::CountersOn {
-                    what: Box::new(Selector::TriggerSource),
+                    what: std::sync::Arc::new(Selector::TriggerSource),
                     kind: CounterType::PlusOnePlusOne,
                 },
             }),
@@ -4917,7 +4917,7 @@ pub fn fractal_overgrowth() -> CardDefinition {
                 what: Selector::TriggerSource,
                 kind: CounterType::PlusOnePlusOne,
                 amount: Value::CountersOn {
-                    what: Box::new(Selector::TriggerSource),
+                    what: std::sync::Arc::new(Selector::TriggerSource),
                     kind: CounterType::PlusOnePlusOne,
                 },
             }),
@@ -6065,7 +6065,7 @@ pub fn fractal_floodling() -> CardDefinition {
         },
         enters_with_counters: Some((
             CounterType::PlusOnePlusOne,
-            Value::CountOf(Box::new(Selector::EachPermanent(
+            Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
                 SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou),
             ))),
         )),
@@ -6199,7 +6199,7 @@ pub fn quandrix_sumstride() -> CardDefinition {
         effect: Effect::Seq(vec![
             Effect::CreateToken {
                 who: PlayerRef::You,
-                definition: std::sync::Arc::new(quandrix_fractal_token().entering_with(CounterType::PlusOnePlusOne, Value::CountOf(Box::new(Selector::EachPermanent(
+                definition: std::sync::Arc::new(quandrix_fractal_token().entering_with(CounterType::PlusOnePlusOne, Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
                     SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou),
                 ))))),
                 count: Value::Const(1),
@@ -6239,7 +6239,7 @@ pub fn quandrix_riverflux() -> CardDefinition {
         effect: Effect::Seq(vec![
             Effect::CreateToken {
                 who: PlayerRef::You,
-                definition: std::sync::Arc::new(quandrix_fractal_token().entering_with(CounterType::PlusOnePlusOne, Value::CountOf(Box::new(Selector::CardsInZone {
+                definition: std::sync::Arc::new(quandrix_fractal_token().entering_with(CounterType::PlusOnePlusOne, Value::CountOf(std::sync::Arc::new(Selector::CardsInZone {
                     who: PlayerRef::You,
                     zone: Zone::Graveyard,
                     filter: SelectionRequirement::HasCardType(CardType::Instant)
@@ -7873,7 +7873,7 @@ pub fn quandrix_sumcaster_b146() -> CardDefinition {
                 SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou),
             ),
             kind: CounterType::PlusOnePlusOne,
-            amount: Value::CountOf(Box::new(Selector::EachPermanent(
+            amount: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
                 SelectionRequirement::Creature
                     .and(SelectionRequirement::ControlledByYou)
                     .and(SelectionRequirement::OtherThanSource),
@@ -8152,7 +8152,7 @@ pub fn quandrix_bouncer_b147() -> CardDefinition {
         effect: Effect::Seq(vec![
             Effect::Move {
                 what: target_filtered(SelectionRequirement::Creature),
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
             },
             Effect::Scry {
                 who: PlayerRef::You,
@@ -8506,7 +8506,7 @@ pub fn quandrix_fractal_theorem_b151() -> CardDefinition {
             Effect::CreateToken {
                 who: PlayerRef::You,
                 count: Value::Const(1),
-                definition: std::sync::Arc::new(quandrix_fractal_token().entering_with(CounterType::PlusOnePlusOne, Value::CountOf(Box::new(Selector::EachPermanent(
+                definition: std::sync::Arc::new(quandrix_fractal_token().entering_with(CounterType::PlusOnePlusOne, Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
                     SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou),
                 ))))),
             },
@@ -8761,7 +8761,7 @@ pub fn quandrix_wavebreaker_b154() -> CardDefinition {
         toughness: 3,
         triggered_abilities: vec![etb(Effect::Move {
             what: tf(SelectionRequirement::Permanent.and(SelectionRequirement::Nonland)),
-            to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+            to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
         })],
         ..Default::default()
     }
@@ -10117,7 +10117,7 @@ pub fn quandrix_tidebinder_b165() -> CardDefinition {
             what: target_filtered(
                 SelectionRequirement::Creature.and(SelectionRequirement::PowerAtMost(2)),
             ),
-            to: crate::effect::ZoneDest::Hand(crate::effect::PlayerRef::OwnerOf(Box::new(
+            to: crate::effect::ZoneDest::Hand(crate::effect::PlayerRef::OwnerOf(std::sync::Arc::new(
                 Selector::Target(0),
             ))),
         },
@@ -12477,7 +12477,7 @@ pub fn quandrix_streampath_b202() -> CardDefinition {
         effect: Effect::Seq(vec![
             Effect::Move {
                 what: target_filtered(SelectionRequirement::Creature),
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
             },
             Effect::Draw {
                 who: Selector::You,

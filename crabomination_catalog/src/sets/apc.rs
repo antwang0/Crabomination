@@ -239,7 +239,7 @@ pub fn bloodfire_dwarf() -> CardDefinition {
         1,
         1,
         Effect::DealDamage {
-            to: Selector::EachPermanent(R::Creature.and(R::Not(Box::new(R::HasKeyword(
+            to: Selector::EachPermanent(R::Creature.and(R::Not(std::sync::Arc::new(R::HasKeyword(
                 Keyword::Flying,
             ))))),
             amount: Value::ONE,
@@ -319,7 +319,7 @@ pub fn coastal_drake() -> CardDefinition {
             tap_cost: true,
             effect: Effect::Move {
                 what: target_filtered(R::HasCreatureType(CreatureType::Kavu)),
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
             },
             ..Default::default()
         }],
@@ -612,7 +612,7 @@ pub fn jilt() -> CardDefinition {
             Effect::Seq(vec![
                 Effect::Move {
                     what: target_filtered(R::Creature),
-                    to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                    to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
                 },
                 Effect::If {
                     cond: Predicate::SpellWasKicked,
@@ -679,16 +679,16 @@ pub fn kavu_mauler() -> CardDefinition {
             effect: Effect::PumpPT {
                 what: Selector::This,
                 power: Value::CountMatching {
-                    sel: Box::new(Selector::EachPermanent(
+                    sel: std::sync::Arc::new(Selector::EachPermanent(
                         R::HasCreatureType(CreatureType::Kavu).and(R::IsAttacking),
                     )),
-                    filter: R::Not(Box::new(R::IsSource)),
+                    filter: R::Not(std::sync::Arc::new(R::IsSource)),
                 },
                 toughness: Value::CountMatching {
-                    sel: Box::new(Selector::EachPermanent(
+                    sel: std::sync::Arc::new(Selector::EachPermanent(
                         R::HasCreatureType(CreatureType::Kavu).and(R::IsAttacking),
                     )),
-                    filter: R::Not(Box::new(R::IsSource)),
+                    filter: R::Not(std::sync::Arc::new(R::IsSource)),
                 },
                 duration: Duration::EndOfTurn,
             },
@@ -773,10 +773,10 @@ pub fn gerrards_verdict() -> CardDefinition {
             Effect::GainLife {
                 who: Selector::You,
                 amount: Value::Times(
-                    Box::new(Value::CountOf(Box::new(Selector::DiscardedThisResolution {
+                    std::sync::Arc::new(Value::CountOf(std::sync::Arc::new(Selector::DiscardedThisResolution {
                         filter: R::Land,
                     }))),
-                    Box::new(Value::Const(3)),
+                    std::sync::Arc::new(Value::Const(3)),
                 ),
             },
         ]),
@@ -893,7 +893,7 @@ pub fn orims_thunder() -> CardDefinition {
                     cond: Predicate::SpellWasKicked,
                     then: Box::new(Effect::DealDamage {
                         to: Selector::TargetFiltered { slot: 1, filter: R::Creature },
-                        amount: Value::ManaValueOf(Box::new(Selector::Target(0))),
+                        amount: Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
                     }),
                     else_: Box::new(Effect::Noop),
                 },
@@ -1166,7 +1166,7 @@ pub fn squees_embrace() -> CardDefinition {
                 event: EventSpec::new(EventKind::CreatureDied, EventScope::SelfSource),
                 effect: Effect::Move {
                     what: Selector::This,
-                    to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::This))),
+                    to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This))),
                 },
             }],
             ..Default::default()
@@ -1255,7 +1255,7 @@ pub fn temporal_spring() -> CardDefinition {
         Effect::Move {
             what: target_filtered(R::Any),
             to: ZoneDest::Library {
-                who: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+                who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                 pos: crate::effect::LibraryPosition::Top,
             },
         },
@@ -1342,7 +1342,7 @@ pub fn urborg_uprising() -> CardDefinition {
                 filter: R::InYourGraveyard.and(R::Creature),
                 effect: Box::new(Effect::Move {
                     what: Selector::Target(0),
-                    to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                    to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
                 }),
             },
             draw(1),
@@ -1427,11 +1427,11 @@ pub fn aether_mutation() -> CardDefinition {
         Effect::Seq(vec![
             Effect::Move {
                 what: target_filtered(R::Creature),
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
             },
             Effect::CreateToken {
                 who: PlayerRef::You,
-                count: Value::ManaValueOf(Box::new(Selector::Target(0))),
+                count: Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
                 definition: std::sync::Arc::new(saproling()),
             },
         ]),
@@ -1445,11 +1445,11 @@ pub fn death_mutation() -> CardDefinition {
         cost(&[generic(6), b(), g()]),
         Effect::Seq(vec![
             Effect::DestroyNoRegen {
-                what: target_filtered(R::Creature.and(R::Not(Box::new(R::HasColor(Color::Black))))),
+                what: target_filtered(R::Creature.and(R::Not(std::sync::Arc::new(R::HasColor(Color::Black))))),
             },
             Effect::CreateToken {
                 who: PlayerRef::You,
-                count: Value::ManaValueOf(Box::new(Selector::Target(0))),
+                count: Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
                 definition: std::sync::Arc::new(saproling()),
             },
         ]),
@@ -1478,11 +1478,11 @@ pub fn desolation_giant() -> CardDefinition {
         triggered_abilities: vec![etb(Effect::If {
             cond: Predicate::SpellWasKicked,
             then: Box::new(Effect::Destroy {
-                what: Selector::EachPermanent(R::Creature.and(R::Not(Box::new(R::IsSource)))),
+                what: Selector::EachPermanent(R::Creature.and(R::Not(std::sync::Arc::new(R::IsSource)))),
             }),
             else_: Box::new(Effect::Destroy {
                 what: Selector::EachPermanent(
-                    R::Creature.and(R::ControlledByYou).and(R::Not(Box::new(R::IsSource))),
+                    R::Creature.and(R::ControlledByYou).and(R::Not(std::sync::Arc::new(R::IsSource))),
                 ),
             }),
         })],

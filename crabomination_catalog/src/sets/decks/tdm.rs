@@ -88,7 +88,7 @@ pub fn fire_rim_form() -> CardDefinition {
             ..Default::default()
         }),
         triggered_abilities: vec![etb(Effect::GrantKeyword {
-            what: Selector::AttachedTo(Box::new(Selector::This)),
+            what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
             keyword: Keyword::FirstStrike,
             duration: Duration::EndOfTurn,
         })],
@@ -244,7 +244,7 @@ pub fn lie_in_wait() -> CardDefinition {
                     slot: 1,
                     filter: R::Creature,
                 },
-                amount: Value::PowerOf(Box::new(Selector::Target(0))),
+                amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
             },
         ]),
         ..Default::default()
@@ -407,19 +407,19 @@ pub fn ringing_strike_mastery() -> CardDefinition {
             to: target_filtered(R::Creature),
         },
         triggered_abilities: vec![etb(Effect::Tap {
-            what: Selector::AttachedTo(Box::new(Selector::This)),
+            what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
         })],
         static_abilities: vec![
             StaticAbility {
                 description: "Enchanted creature doesn't untap during its controller's untap step.",
                 effect: StaticEffect::PreventUntap {
-                    applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+                    applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 },
             },
             StaticAbility {
                 description: "Enchanted creature has \"{5}: Untap this creature.\"",
                 effect: StaticEffect::GrantActivatedAbility {
-                    applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+                    applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                     ability: ActivatedAbility {
                         mana_cost: cost(&[generic(5)]),
                         effect: Effect::Untap {
@@ -894,8 +894,8 @@ pub fn dragonclaw_strike() -> CardDefinition {
                         slot: 0,
                         filter: R::Creature.and(R::ControlledByYou),
                     },
-                    power: Value::PowerOf(Box::new(Selector::Target(0))),
-                    toughness: Value::ToughnessOf(Box::new(Selector::Target(0))),
+                    power: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
+                    toughness: Value::ToughnessOf(std::sync::Arc::new(Selector::Target(0))),
                     duration: Duration::EndOfTurn,
                 },
                 Effect::Fight {
@@ -1170,7 +1170,7 @@ pub fn flowstone_slide() -> CardDefinition {
         effect: Effect::PumpPT {
             what: Selector::EachPermanent(R::Creature),
             power: Value::XFromCost,
-            toughness: Value::Times(Box::new(Value::Const(-1)), Box::new(Value::XFromCost)),
+            toughness: Value::Times(std::sync::Arc::new(Value::Const(-1)), std::sync::Arc::new(Value::XFromCost)),
             duration: Duration::EndOfTurn,
         },
         ..Default::default()
@@ -1463,7 +1463,7 @@ pub fn hollowmurk_siege() -> CardDefinition {
 /// to hand. {1}{W}{B}{G}, {T}, Sac: create an X/X white Spirit, X = greatest
 /// toughness among creatures you control (sorcery speed).
 pub fn abzan_monument() -> CardDefinition {
-    let greatest_toughness = || Value::ToughnessOf(Box::new(Selector::GreatestToughnessYouControl));
+    let greatest_toughness = || Value::ToughnessOf(std::sync::Arc::new(Selector::GreatestToughnessYouControl));
     CardDefinition {
         name: "Abzan Monument",
         cost: cost(&[generic(2)]),
@@ -2181,8 +2181,8 @@ pub fn roar_of_endless_song() -> CardDefinition {
                     selector: Selector::EachPermanent(R::Creature.and(R::ControlledByYou)),
                     body: Box::new(Effect::PumpPT {
                         what: Selector::TriggerSource,
-                        power: Value::PowerOf(Box::new(Selector::TriggerSource)),
-                        toughness: Value::ToughnessOf(Box::new(Selector::TriggerSource)),
+                        power: Value::PowerOf(std::sync::Arc::new(Selector::TriggerSource)),
+                        toughness: Value::ToughnessOf(std::sync::Arc::new(Selector::TriggerSource)),
                         duration: Duration::EndOfTurn,
                     }),
                 },
@@ -2523,7 +2523,7 @@ pub fn cathartic_parting() -> CardDefinition {
             Effect::Move {
                 what: target_filtered(R::Artifact.or(R::Enchantment).and(R::ControlledByOpponent)),
                 to: ZoneDest::Library {
-                    who: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+                    who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                     pos: LibraryPosition::Shuffled,
                 },
             },
@@ -2656,7 +2656,7 @@ pub fn shiko_paragon_of_the_way() -> CardDefinition {
             Effect::Move {
                 what: Selector::TargetFiltered {
                     slot: 0,
-                    filter: R::Not(Box::new(R::Land))
+                    filter: R::Not(std::sync::Arc::new(R::Land))
                         .and(R::ManaValueAtMost(3))
                         .from_your_graveyard(),
                 },
