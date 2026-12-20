@@ -40824,6 +40824,38 @@ mod stack_response_tests {
         assert!(board_bound_attacks(&g, attack).is_empty(), "the second fire compounds");
     }
 
+    /// CR 702.116a / 614.13 — a token doubler with myriad copies itself on the
+    /// attack: Auton Soldier and Sakashima as Bard, King of Dale minted 8
+    /// Bards, then the second myriad 2^11 — 924 Bards, a board cap (5 seats
+    /// 32191 game 635). With one opponent myriad makes nothing. Bug fix.
+    #[test]
+    fn board_bound_attacks_holds_a_doubler_whose_myriad_compounds() {
+        use crate::effect::{Effect, EventKind, EventScope, EventSpec, TriggeredAbility};
+        let swing = |seats: usize, bards: usize| {
+            let mut g = crate::game::multi_player_game(seats);
+            g.active_player_idx = 0;
+            g.step = TurnStep::DeclareAttackers;
+            g.add_card_to_battlefield(0, catalog::doubling_season());
+            let attacks: Vec<Attack> = (0..bards)
+                .map(|_| {
+                    let mut def = catalog::bard_king_of_dale();
+                    def.supertypes.clear();
+                    def.triggered_abilities.push(TriggeredAbility {
+                        event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource),
+                        effect: Effect::Myriad,
+                    });
+                    let bard = g.add_card_to_battlefield(0, def);
+                    g.clear_sickness(bard);
+                    Attack { attacker: bard, target: AttackTarget::Player(1) }
+                })
+                .collect();
+            board_bound_attacks(&g, attacks).len()
+        };
+        assert_eq!(swing(3, 1), 1, "four Bards: six doublings");
+        assert_eq!(swing(3, 2), 0, "eight Bards, then 2,048");
+        assert_eq!(swing(2, 2), 2, "a duel's myriad makes nothing");
+    }
+
     /// CR 506.4 / 614.13 — the gate runs on the final declaration: under an
     /// attacker cap (Crawlspace) the trimmed list is illegal, the gate fell
     /// back to the whole swing and the cap fit then sent Myrel first and

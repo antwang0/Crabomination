@@ -1640,10 +1640,12 @@ impl GameState {
     /// token copy of it: its own trigger, or one of its controller's
     /// ("whenever a nontoken creature you control deals combat damage to a
     /// player, create a token that's a copy of it" — Impostor Syndrome).
+    /// Its own myriad copies it once a second opponent is alive (CR 702.116a).
     pub(crate) fn combat_copies_attacker(&self, attacker: CardId) -> bool {
         use crate::card::{EventKind, EventScope};
         use crate::effect::{Effect, Selector};
         let Some(c) = self.battlefield_find(attacker) else { return false };
+        let myriad_copies = self.opponents_of(c.controller).len() >= 2;
         self.battlefield.iter().filter(|s| s.controller == c.controller).any(|src| {
             src.definition.triggered_abilities.iter().any(|t| {
                 let own = t.event.scope == EventScope::SelfSource;
@@ -1659,6 +1661,7 @@ impl GameState {
                 let copies = |e: &Effect| match e {
                     Effect::CreateTokenCopyOf { source: Selector::TriggerSource, .. } => true,
                     Effect::CreateTokenCopyOf { source: Selector::This, .. } => own,
+                    Effect::Myriad | Effect::CopiesAttackEachOtherOpponent { .. } => own && myriad_copies,
                     _ => false,
                 };
                 if !t.effect.any_nested(&copies) {
