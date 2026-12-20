@@ -239,8 +239,10 @@ pub fn vaevictis_asmadi() -> CardDefinition {
 // ── The Glyph cycle ────────────────────────────────────────────────────────
 
 /// Everything the targeted Wall blocked this turn.
+/// "Creatures blocked by target Wall this turn" — the Wall is the slot.
 fn blocked_by_target() -> Selector {
-    Selector::CreaturesBlockedByThisTurn(std::sync::Arc::new(target()))
+    let wall = R::Creature.and(R::HasCreatureType(CreatureType::Wall));
+    Selector::CreaturesBlockedByThisTurn(std::sync::Arc::new(target_filtered(wall)))
 }
 
 fn glyph(name: &'static str, c: ManaCost, effect: Effect) -> CardDefinition {
