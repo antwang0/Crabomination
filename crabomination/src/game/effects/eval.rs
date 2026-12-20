@@ -10339,6 +10339,19 @@ mod tests {
         assert!(g.token_copy_is_runaway_doubler(0, ojer));
     }
 
+    /// CR 614.13 — Ocelot Pride copies the new Ojer Taq tokens at end step,
+    /// so a copy that fits alone runs away beside a token copier (Irenicus's
+    /// Vile Duplication under five Prides made 910 Ojer Taqs, 4 seats 32211
+    /// game 2535).
+    #[test]
+    fn a_tripler_copy_beside_a_token_copier_is_a_runaway() {
+        let mut g = crate::game::multi_player_game(2);
+        let ojer = g.add_card_to_battlefield(0, crate::catalog::ojer_taq_deepest_foundation());
+        assert!(!g.token_copy_is_runaway_doubler(0, ojer), "2 + 3 x 2 doublings fit");
+        g.add_card_to_battlefield(0, crate::catalog::ocelot_pride());
+        assert!(g.token_copy_is_runaway_doubler(0, ojer));
+    }
+
     /// CR 614.13 — a token another player creates is doubled by THEIR
     /// doublers: Rapid Hybridization on one of ten Exalted Sunborns was priced
     /// as one Frog Lizard under the caster's empty board and handed its
