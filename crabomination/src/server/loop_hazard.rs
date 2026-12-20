@@ -142,7 +142,7 @@ pub(super) fn watch(state: &GameState, seat: usize) -> bool {
     let p = &state.players[seat];
     !p.commanders.is_empty()
         && state.battlefield.len() < PROBE_BOARD_MAX
-        && state
+        && (state
             .battlefield
             .iter()
             .chain(state.phased_out.iter())
@@ -154,6 +154,43 @@ pub(super) fn watch(state: &GameState, seat: usize) -> bool {
                 makes_tokens_repeatably(&c.definition)
                     || c.face_up_def.as_deref().is_some_and(makes_tokens_repeatably)
             })
+            || exile_loop_piece_in_reach(state, seat)
+            || spell_copy_loop_in_reach(state, seat))
+}
+
+/// An entering "copy target instant or sorcery spell you control" beside a
+/// spell that copies a permanent: Replication Technique demonstrated on Naru
+/// Meha — each Naru token's entry copies the Technique still on the stack,
+/// and under Twinning Staff 512 copies stacked (8 seats 32232 game 938).
+fn spell_copy_loop_in_reach(state: &GameState, seat: usize) -> bool {
+    let p = &state.players[seat];
+    let copies_spells = |c: &CardInstance| {
+        c.definition.triggered_abilities.iter().any(|t| {
+            t.event.kind == EventKind::EntersBattlefield
+                && t.event.scope == EventScope::SelfSource
+                && t.effect.any_nested(&|e| {
+                    matches!(e, Effect::CopySpell { .. } | Effect::CopySpellMayChooseTargets { .. } | Effect::CopySpellWithRiders { .. })
+                })
+        })
+    };
+    let copies_permanents = |c: &CardInstance| c.definition.effect.any_nested(&|e| matches!(e, Effect::CreateTokenCopyOf { .. }));
+    state.battlefield.iter().filter(|c| c.controller == seat).chain(p.hand.iter()).chain(p.command.iter()).any(copies_spells)
+        && p.hand.iter().chain(seat_permanent_spells(state, seat)).chain(state.stack.iter().filter_map(|item| match item {
+            StackItem::Spell { card, caster, .. } if *caster == seat => Some(&**card),
+            _ => None,
+        })).any(copies_permanents)
+}
+
+/// A card whose exile returns by its own leave trigger (Worldgorger Dragon)
+/// on `seat`'s side or in any graveyard: an Aura reanimating it loops with no
+/// token at all — Animate Dead on Worldgorger drew a 6-seat pod on turn 23
+/// (32231 6 seats game 1869).
+fn exile_loop_piece_in_reach(state: &GameState, seat: usize) -> bool {
+    let piece = |c: &CardInstance| {
+        state.live_statics(c).iter().any(|s| matches!(s.effect, crate::effect::StaticEffect::ExileReturnIsLeaveTrigger))
+    };
+    state.battlefield.iter().filter(|c| c.controller == seat).chain(state.players[seat].hand.iter()).any(piece)
+        || state.players.iter().flat_map(|p| p.graveyard.iter()).any(piece)
 }
 
 /// The board past which the probes stand down. One probe resolution re-reads
@@ -164,6 +201,8 @@ pub(super) fn watch(state: &GameState, seat: usize) -> bool {
 /// cycles anyway.
 const PROBE_BOARD_MAX: usize = crate::recommend::MAX_BATTLEFIELD / 4;
 
+/// Returns to one state (after a resolution) that read as a loop.
+const PROBE_REPEATS: usize = 2;
 /// Passes per seat the resolution probe may spend.
 const PROBE_PASSES_PER_SEAT: usize = 72;
 /// Board growth that, with the stack never draining, reads as a loop.
@@ -275,6 +314,18 @@ fn resolve_probe_inner(g: &mut GameState, w: &super::bot::EvalWeights) -> Probe 
     let minted = |g: &GameState| g.players.iter().map(|p| p.tokens_created_this_turn as usize).sum::<usize>();
     let minted0 = minted(g);
     let grew = |g: &GameState| g.battlefield.len() >= board0 + PROBE_GROWTH || minted(g) >= minted0 + PROBE_GROWTH;
+    // CR 104.4b — a mandatory loop that neither grows nor drains comes back
+    // to the same state: Worldgorger Dragon under Animate Dead. Sampled after
+    // each resolution; a finite chain changes a count every time.
+    let state_key = |g: &GameState| {
+        let mut h = std::hash::DefaultHasher::new();
+        std::hash::Hash::hash(&(g.battlefield.len(), g.stack.len(), g.exile.len(), minted(g)), &mut h);
+        for p in g.players.iter() {
+            std::hash::Hash::hash(&(p.life, p.hand.len(), p.graveyard.len(), p.library.len()), &mut h);
+        }
+        std::hash::Hasher::finish(&h)
+    };
+    let mut seen: Vec<u64> = Vec::new();
     for _ in 0..PROBE_PASSES_PER_SEAT * g.players.len() {
         if g.is_game_over() {
             return if matches!(g.game_over, Some(None)) { Probe::Loop } else { Probe::Drained };
@@ -292,13 +343,27 @@ fn resolve_probe_inner(g: &mut GameState, w: &super::bot::EvalWeights) -> Probe 
             }
             None => GameAction::PassPriority,
         };
+        let shape = (g.stack.len(), g.battlefield.len());
         if g.perform_action_inner(action).is_err() {
             return Probe::Unknown;
+        }
+        if shape != (g.stack.len(), g.battlefield.len()) {
+            let key = state_key(g);
+            if seen.iter().filter(|&&k| k == key).count() >= PROBE_REPEATS {
+                return Probe::Loop;
+            }
+            seen.push(key);
         }
     }
     // Not "no shallower than it began": a loop under a Room spell and two
     // cast triggers settles at depth 2 below their 3 (seed 4600500 game 4).
     if !g.stack.is_empty() && grew(g) { Probe::Loop } else { Probe::Unknown }
+}
+
+/// Resolve `g` toward an empty stack as [`resolve_probe`] does (every seat
+/// passing, each ask answered by policy), for a caller that reads the result.
+pub(super) fn drain(g: &mut GameState, w: &super::bot::EvalWeights) {
+    resolve_probe(g, w);
 }
 
 /// Resolve `post` (an action's settled state): a loop already running — Polyraptor cast beside Marauding Raptor, a Room door
@@ -317,7 +382,13 @@ fn primed(g: &GameState, seat: usize, w: &super::bot::EvalWeights) -> bool {
     for c in g.battlefield.iter().filter(|c| c.controller == seat) {
         for (i, t) in c.definition.triggered_abilities.iter().enumerate() {
             let self_etb = t.event.kind == EventKind::EntersBattlefield && t.event.scope == EventScope::SelfSource;
+            // A step / turn trigger fires once at its step, never off its own
+            // result; a loop it feeds runs through a listener probed here on its
+            // own. Iridescent Hornbeetle under Doubling Season minted to the cap
+            // in every candidate's probe (pod 32240 6 seats 632: 244 s).
+            let turn_based = matches!(t.event.kind, EventKind::StepBegins(_) | EventKind::TurnBegins);
             if self_etb
+                || turn_based
                 || t.event.once_per_turn
                 || t.effect.requires_target()
                 || !t.effect.any_nested(&|e| matches!(e, Effect::CreateToken { .. } | Effect::CreateTokenCopyOf { .. }))
@@ -445,6 +516,7 @@ pub(super) fn answer_starts_loop(
     state: &GameState,
     seat: usize,
     answer: &crate::decision::DecisionAnswer,
+    decline: crate::decision::DecisionAnswer,
     w: &super::bot::EvalWeights,
 ) -> bool {
     if LOOKAHEAD.get() || state.stack.len() >= PRE_STACK_MAX || !watch(state, seat) {
@@ -453,7 +525,7 @@ pub(super) fn answer_starts_loop(
     let loops = |a: crate::decision::DecisionAnswer| {
         GameState::accept_on(state, GameAction::SubmitDecision(a)).is_some_and(|post| sets_up_loop(state, &post, seat, w))
     };
-    loops(answer.clone()) && !loops(crate::decision::DecisionAnswer::DeclineTarget)
+    loops(answer.clone()) && !loops(decline)
 }
 
 /// Whether taking the action that settled `pre` into `post` starts (or sets
@@ -503,6 +575,82 @@ mod tests {
         g.set_room_door_unlocked(room, false, &mut Vec::new());
         let post = GameState::accept_on(&g, cast).expect("castable");
         assert!(starts_loop(&g, &post, 0));
+    }
+
+    /// CR 104.4b — Animate Dead on Worldgorger Dragon with no other creature
+    /// card in a graveyard: the Dragon's entry exiles the Aura, its leave
+    /// returns it, and the Aura must take the Dragon again — no token, no
+    /// growth (32231 6 seats game 1869 drew on turn 23). Bug fix. A duel
+    /// seat isn't probed (two-player play is unchanged).
+    #[test]
+    fn animate_dead_on_a_lone_worldgorger_dragon_is_a_loop() {
+        let cast_loops = |commander: bool| {
+            let mut g = crate::game::multi_player_game(4);
+            if commander {
+                g.seat_commanders(0, vec![crate::catalog::grizzly_bears()]);
+            }
+            g.active_player_idx = 0;
+            g.step = TurnStep::PreCombatMain;
+            g.priority.player_with_priority = 0;
+            g.add_card_to_graveyard(0, crate::catalog::worldgorger_dragon());
+            let aura = g.add_card_to_hand(0, crate::catalog::animate_dead());
+            g.players[0].mana_pool.add(Color::Black, 2);
+            let cast = GameAction::CastSpell {
+                card_id: aura,
+                target: None,
+                additional_targets: Vec::new(),
+                mode: None,
+                x_value: None,
+            };
+            let step = crate::server::bot::BotStep::plain(cast);
+            action_starts_loop(&g, 0, &step, &crate::server::bot::EvalWeights::default())
+        };
+        assert!(cast_loops(true));
+        assert!(!cast_loops(false));
+    }
+
+    /// CR 104.4b — Replication Technique demonstrated on Naru Meha: the copy's
+    /// token enters and copies the Technique still on the stack, whose copy
+    /// makes two more Naru under Twinning Staff (8 seats 32232 game 938, 512
+    /// copies stacked). Bug fix. The same demonstrate on a vanilla is fine.
+    #[test]
+    fn demonstrating_replication_technique_on_naru_meha_is_a_loop() {
+        let yes_loops = |naru: bool| {
+            let mut g = crate::game::multi_player_game(4);
+            g.seat_commanders(0, vec![crate::catalog::grizzly_bears()]);
+            g.players[0].wants_ui = true;
+            g.active_player_idx = 0;
+            g.step = TurnStep::PreCombatMain;
+            g.priority.player_with_priority = 0;
+            let def = if naru { crate::catalog::naru_meha_master_wizard() } else { crate::catalog::grizzly_bears() };
+            let host = g.add_card_to_battlefield(0, def);
+            g.add_card_to_battlefield(0, crate::catalog::twinning_staff());
+            let spell = g.add_card_to_hand(0, crate::catalog::replication_technique());
+            g.players[0].mana_pool.add(Color::Blue, 5);
+            g.perform_action(GameAction::CastSpell {
+                card_id: spell,
+                target: Some(crate::game::Target::Permanent(host)),
+                additional_targets: Vec::new(),
+                mode: None,
+                x_value: None,
+            })
+            .expect("castable");
+            for _ in 0..12 {
+                if g.pending_decision.as_ref().is_some_and(|pd| pd.acting_player() == 0) {
+                    let yes = crate::decision::DecisionAnswer::Bool(true);
+                    let no = crate::decision::DecisionAnswer::Bool(false);
+                    let loops = answer_starts_loop(&g, 0, &yes, no.clone(), &crate::server::bot::EvalWeights::default());
+                    use crate::server::bot::Bot;
+                    let pick = crate::server::bot::HeuristicBot::new().next_action(&g, 0);
+                    assert_eq!(loops, pick == Some(GameAction::SubmitDecision(no)), "the bot declines exactly the loop");
+                    return loops;
+                }
+                g.perform_action(GameAction::PassPriority).expect("pass");
+            }
+            panic!("never asked to demonstrate");
+        };
+        assert!(yes_loops(true));
+        assert!(!yes_loops(false));
     }
 
     /// CR 104.4b / 702.26 — Draconic Visitor cast while Out of Time holds
@@ -852,5 +1000,22 @@ mod tests {
         let cast = GameAction::CastSpell { card_id: march, target: None, additional_targets: Vec::new(), mode: None, x_value: None };
         let post = GameState::accept_on(&g, cast).expect("castable");
         assert!(sets_up_loop(&g, &post, 0, &w));
+    }
+    /// CR 104.4b — an end-step mint is not a primed loop: Iridescent
+    /// Hornbeetle's Insects for 300 counters, each heard by Soul Warden, read
+    /// as a loop in every candidate's probe (pod 32240 6 seats 632: 244 s), so
+    /// the action that put the counters there read as setting one up.
+    #[test]
+    fn an_end_step_mint_is_not_primed() {
+        let mut g = crate::game::multi_player_game(3);
+        g.seat_commanders(0, vec![crate::catalog::grizzly_bears()]);
+        g.active_player_idx = 0;
+        g.step = TurnStep::PreCombatMain;
+        g.priority.player_with_priority = 0;
+        g.add_card_to_battlefield(0, crate::catalog::iridescent_hornbeetle());
+        g.add_card_to_battlefield(0, crate::catalog::soul_warden());
+        let turn = g.turn_number;
+        g.own_p1p1_counters.push((turn, 0, 300));
+        assert!(!primed(&g, 0, &crate::server::bot::EvalWeights::default()));
     }
 }
