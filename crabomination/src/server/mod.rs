@@ -91,7 +91,7 @@ mod suspend;
 mod foretell;
 mod room;
 mod activation_cap;
-mod loop_hazard;
+pub(crate) mod loop_hazard;
 mod mutate;
 mod fog;
 mod pact_guard;

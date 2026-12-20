@@ -137,7 +137,7 @@ impl GameState {
             let (owner, mv, name, def) =
                 (card.owner, card.definition.cost.cmc(), card.definition.name, card.definition.arc());
             let take = match self.decider.kind() {
-                crate::decision::DeciderKind::Auto => true,
+                crate::decision::DeciderKind::Auto => self.auto_free_cast_ok(me, cid),
                 _ => matches!(
                     self.decider.decide(&Decision::OptionalTrigger {
                         source: ctx.source.unwrap_or(CardId(0)),
@@ -195,15 +195,18 @@ impl GameState {
         let mut cast = None;
         for &h in &hits {
             let Some(def) = self.exile.iter().find(|c| c.id == h).map(|c| c.definition.arc()) else { continue };
-            let take = auto
-                || matches!(
+            let take = if auto {
+                self.auto_free_cast_ok(p, h)
+            } else {
+                matches!(
                     self.decider.decide(&Decision::OptionalTrigger {
                         source: ctx.source.unwrap_or(CardId(0)),
                         description: format!("Cast {} without paying its mana cost?", def.name),
                         kind: OptionalKind::CastFree,
                     }),
                     DecisionAnswer::Bool(true)
-                );
+                )
+            };
             if !take {
                 continue;
             }

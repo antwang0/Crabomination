@@ -11377,7 +11377,7 @@ impl GameState {
                 // energy payment keeps this out of the generic may-cast
                 // suspension (interactive choice tracked in TODO.md).
                 let take = match self.decider.kind() {
-                    crate::decision::DeciderKind::Auto => true,
+                    crate::decision::DeciderKind::Auto => self.auto_free_cast_ok(p, top_id),
                     _ => matches!(
                         self.decider.decide(&Decision::OptionalTrigger {
                             source: src,
@@ -46954,7 +46954,7 @@ impl GameState {
                         // re-offer loop can't suspend per card; scripted
                         // deciders express custom orders.
                         let take = match self.decider.kind() {
-                            crate::decision::DeciderKind::Auto => true,
+                            crate::decision::DeciderKind::Auto => self.auto_free_cast_ok(ctx.controller, cid),
                             _ => matches!(
                                 self.decider.decide(&Decision::OptionalTrigger {
                                     source: source_for_ask,

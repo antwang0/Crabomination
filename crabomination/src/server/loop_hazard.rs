@@ -435,7 +435,7 @@ pub(super) fn sets_up_loop(pre: &GameState, post: &GameState, seat: usize, w: &s
 /// number of them onto the battlefield" pick — Gishath's reveal) starts or
 /// primes a mandatory loop: Polyraptor beside Marauding Raptor. Commander
 /// seats only; the probe runs only when the card or the seat could feed one.
-pub(super) fn entry_starts_loop(
+pub(crate) fn entry_starts_loop(
     state: &GameState,
     seat: usize,
     def: &std::sync::Arc<crate::card::CardDefinition>,
@@ -1064,5 +1064,42 @@ mod tests {
         let turn = g.turn_number;
         g.own_p1p1_counters.push((turn, 0, 300));
         assert!(!primed(&g, 0, &crate::server::bot::EvalWeights::default()));
+    }
+
+    /// CR 104.4b — Etali, Primal Storm's headless free cast put Marauding
+    /// Raptor beside its controller's Polyraptor: the first damage to it drew
+    /// a 6-seat pod (32260 game 944). The Raptor stays exiled; with no
+    /// Polyraptor it is cast.
+    #[test]
+    fn an_etali_free_cast_declines_a_raptor_that_primes_polyraptor() {
+        use crate::card::SelectionRequirement;
+        use crate::effect::{Effect, PlayerRef, Selector, Value};
+        let cast = |poly: bool| {
+            let mut g = crate::game::multi_player_game(3);
+            g.seat_commanders(0, vec![crate::catalog::grizzly_bears()]);
+            g.active_player_idx = 0;
+            g.step = TurnStep::PreCombatMain;
+            if poly {
+                g.add_card_to_battlefield(0, crate::catalog::polyraptor());
+            }
+            g.players[0].library.clear();
+            let raptor = g.add_card_to_library(0, crate::catalog::marauding_raptor());
+            let etali = g.add_card_to_battlefield(0, crate::catalog::etali_primal_storm());
+            let body = Effect::Seq(vec![
+                Effect::ExileTopOfLibrary {
+                    who: Selector::Player(PlayerRef::You),
+                    amount: Value::Const(1),
+                    link_to_source: false,
+                    face_down: false,
+                },
+                Effect::CastExiledFree { what: Selector::ExiledThisResolution { filter: SelectionRequirement::Any } },
+            ]);
+            let ctx = crate::game::effects::EffectContext::for_trigger(etali, 0, None, 0);
+            let mut events = Vec::new();
+            g.run_effect(&body, &ctx, &mut events).expect("resolves");
+            !g.exile.iter().any(|c| c.id == raptor)
+        };
+        assert!(!cast(true), "Polyraptor beside it: declined");
+        assert!(cast(false), "no loop: cast");
     }
 }

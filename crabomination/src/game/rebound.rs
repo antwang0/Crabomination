@@ -57,6 +57,23 @@ impl GameState {
     /// battlefield past the engine's bound (a suspended Rousing Refrain over a
     /// board of Leitmotif Composers; a rebound Quantum Misalignment copying a
     /// doubler commander).
+    /// CR 104.4b — a headless "you may cast it without paying" (the
+    /// `AutoDecider` yes) at a Commander seat declines a permanent card whose
+    /// arrival starts or primes a mandatory loop: Etali, Primal Storm cast
+    /// Marauding Raptor beside its controller's Polyraptor, and the first
+    /// blocker's damage drew a 6-seat pod (32260 game 944).
+    pub(crate) fn auto_free_cast_ok(&self, seat: usize, card: CardId) -> bool {
+        self.find_card_anywhere(card).is_none_or(|c| {
+            !c.definition.is_permanent()
+                || !crate::server::loop_hazard::entry_starts_loop(
+                    self,
+                    seat,
+                    &c.definition.arc(),
+                    &crate::server::bot::EvalWeights::default(),
+                )
+        })
+    }
+
     pub(crate) fn offer_free_cast_from_exile(&mut self, id: CardId, player: usize) -> Vec<GameEvent> {
         let Some(card) = self.exile.iter().find(|c| c.id == id) else { return Vec::new() };
         let (name, effect) = (card.definition.name, card.definition.effect.clone());
@@ -68,7 +85,7 @@ impl GameState {
             return Vec::new();
         }
         let take = match self.decider.kind() {
-            crate::decision::DeciderKind::Auto => true,
+            crate::decision::DeciderKind::Auto => self.auto_free_cast_ok(player, id),
             _ => matches!(
                 self.decider.decide(&crate::decision::Decision::OptionalTrigger {
                     source: id,
