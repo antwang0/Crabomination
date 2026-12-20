@@ -58,7 +58,16 @@ pub(crate) fn outgrows_board(state: &GameState, seat: usize, action: &GameAction
     }) {
         return false;
     }
-    let before = pending(state, seat);
+    let w = super::bot::EvalWeights::default();
+    let combat_counters = precombat_counter_triggers(state, seat);
+    let before = if combat_counters.is_empty() {
+        pending(state, seat)
+    } else {
+        let mut pre = state.clone();
+        super::loop_hazard::drain(&mut pre, &w);
+        fire_combat_counters(&mut pre, seat, &w);
+        pending(&pre, seat)
+    };
     let mut post = match settled {
         Some(g) => g.clone(),
         None => match GameState::accept_on(state, action.clone()) {
@@ -66,9 +75,44 @@ pub(crate) fn outgrows_board(state: &GameState, seat: usize, action: &GameAction
             None => return false,
         },
     };
-    super::loop_hazard::drain(&mut post, &super::bot::EvalWeights::default());
+    super::loop_hazard::drain(&mut post, &w);
+    if !precombat_counter_triggers(&post, seat).is_empty() {
+        fire_combat_counters(&mut post, seat, &w);
+    }
     let after = pending(&post, seat);
     after > before && post.battlefield.len() as i64 + after > crate::recommend::BOARD_GATE as i64
+}
+
+/// `seat`'s beginning-of-combat triggers that put counters, while its combat
+/// is still ahead this turn: Loyal Guardian's lieutenant counter on each
+/// creature lands before the end step does.
+fn precombat_counter_triggers(state: &GameState, seat: usize) -> Vec<(crate::card::CardId, Effect)> {
+    if state.active_player_idx != seat
+        || !matches!(state.step, TurnStep::Untap | TurnStep::Upkeep | TurnStep::Draw | TurnStep::PreCombatMain)
+    {
+        return Vec::new();
+    }
+    let boc = EventKind::StepBegins(TurnStep::BeginCombat);
+    state
+        .battlefield
+        .iter()
+        .filter(|c| c.controller == seat)
+        .flat_map(|c| c.definition.triggered_abilities.iter().map(move |t| (c.id, t)))
+        .filter(|(_, t)| t.event.kind == boc && t.effect.any_nested(&|e| matches!(e, Effect::AddCounter { .. })))
+        .map(|(id, t)| (id, t.effect.clone()))
+        .collect()
+}
+
+/// Resolve [`precombat_counter_triggers`] on `g` (a probe clone).
+fn fire_combat_counters(g: &mut GameState, seat: usize, w: &super::bot::EvalWeights) {
+    for (id, effect) in precombat_counter_triggers(g, seat) {
+        g.push_stack(
+            crate::game::types::TriggerPush::new(id, seat, effect)
+                .trigger_source(Some(crate::game::effects::EntityRef::Permanent(id)))
+                .build(),
+        );
+    }
+    super::loop_hazard::drain(g, w);
 }
 
 /// CR 508.1 / 603.2 — `attacks` less its attack-trigger attackers, last
@@ -139,6 +183,38 @@ mod tests {
         assert!(super::outgrows_board(&g, 0, &cast, None));
         g.active_player_idx = 1;
         assert!(!super::outgrows_board(&g, 0, &cast, None), "not my end step");
+    }
+
+    /// CR 603.2 / 507.1 — The Earth Crystal cast precombat doubles Loyal
+    /// Guardian's beginning-of-combat counter on each creature into Iridescent
+    /// Hornbeetle's end step: the cast puts no counter itself, so it read as
+    /// no growth (`CRAB_POD_CONCEDE=20` 4 seats 32275 game 450: ~125 Insects,
+    /// 1,025 permanents). Held near the gate, cast on a small board.
+    #[test]
+    fn a_counter_doubler_before_a_combat_counter_trigger_stops_at_the_board_gate() {
+        let mut g = multi_player_game(4);
+        g.seat_commanders(0, vec![catalog::grizzly_bears()]);
+        let commander = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+        g.players[0].commanders.push(commander);
+        g.active_player_idx = 0;
+        g.step = TurnStep::PreCombatMain;
+        g.priority.player_with_priority = 0;
+        g.add_card_to_battlefield(0, catalog::iridescent_hornbeetle());
+        g.add_card_to_battlefield(0, catalog::loyal_guardian());
+        for _ in 0..30 {
+            g.add_card_to_battlefield(0, catalog::grizzly_bears());
+        }
+        let crystal = g.add_card_to_hand(0, catalog::the_earth_crystal());
+        g.players[0].mana_pool.add(Color::Green, 4);
+        let cast =
+            GameAction::CastSpell { card_id: crystal, target: None, additional_targets: Vec::new(), mode: None, x_value: None };
+        assert!(!super::outgrows_board(&g, 0, &cast, None), "66 Insects fit");
+        while g.battlefield.len() < crate::recommend::BOARD_GATE - 40 {
+            g.add_card_to_battlefield(1, catalog::forest());
+        }
+        assert!(super::outgrows_board(&g, 0, &cast, None));
+        g.step = TurnStep::PostCombatMain;
+        assert!(!super::outgrows_board(&g, 0, &cast, None), "combat is past");
     }
 
     /// CR 508.1 / 603.2 — Kalonian Hydra's attack doubles every creature's
