@@ -1215,7 +1215,7 @@ impl GameState {
         let mut vctx = EffectContext::for_trigger(id, c.controller, None, 0);
         vctx.source = Some(id);
         // The mint's count before the put and whether its tokens are creatures.
-        let Some((base, creature)) = c
+        let own = c
             .definition
             .triggered_abilities
             .iter()
@@ -1232,13 +1232,35 @@ impl GameState {
                     }
                     _ => None,
                 })
-            })
-        else {
-            return false;
+            });
+        // The controller's "whenever a creature you control leaves, a token per
+        // +1/+1 counter on it" (The Ooze): Mutagens sacrificed into Mutagen
+        // Man under Doubling Season + Primal Vigor, then an opponent's exile,
+        // 984 Mutagens (4 seats 32244 game 2603).
+        let per_counter = |e: &Effect| {
+            matches!(e, Effect::CreateToken { count: Value::CountersOn { what, kind: CounterType::PlusOnePlusOne }, .. }
+                if matches!(**what, Selector::TriggerSource))
         };
+        let watchers = self
+            .battlefield
+            .iter()
+            .filter(|w| w.controller == c.controller)
+            .flat_map(|w| w.definition.triggered_abilities.iter())
+            .filter(|t| {
+                matches!(t.event.kind, EventKind::PermanentLeavesBattlefield | EventKind::CreatureDied)
+                    && matches!(t.event.scope, EventScope::YourControl | EventScope::AnotherOfYours)
+                    && t.effect.any_nested(&per_counter)
+            })
+            .count() as u32;
+        if own.is_none() && watchers == 0 {
+            return false;
+        }
+        let (base, creature) = own.unwrap_or((0, false));
         let k = self.evaluate_value(amount, ctx).max(1) as u32;
         let placed = self.scaled_counter_count_on(id, CounterType::PlusOnePlusOne, k);
-        let made = self.scaled_token_count(c.controller, base.saturating_add(placed), creature);
+        let made = if own.is_some() { self.scaled_token_count(c.controller, base.saturating_add(placed), creature) } else { 0 };
+        let held = c.counter_count(CounterType::PlusOnePlusOne).saturating_add(placed);
+        let made = made.saturating_add(watchers.saturating_mul(self.scaled_token_count(c.controller, held, false)));
         self.battlefield.len() as i64 + i64::from(made) > crate::recommend::BOARD_GATE as i64
     }
 
@@ -10263,6 +10285,29 @@ mod tests {
         }
         assert!(g.counter_mint_runs_away(&grow, &ctx, &on_nadier));
         assert!(!g.counter_mint_runs_away(&grow, &ctx, &on_bear), "a Bear mints nothing");
+    }
+
+    /// CR 603.10a — counters on any creature under The Ooze grow the Mutagens
+    /// its leave makes: Mutagen sacrifices into Mutagen Man under Doubling
+    /// Season + Primal Vigor, then an opponent's exile, 984 Mutagens (4 seats
+    /// 32244 game 2603).
+    #[test]
+    fn counters_on_a_creature_under_the_ooze_run_away_near_the_gate() {
+        use crate::effect::{Effect, Selector, Value};
+        let mut g = crate::game::multi_player_game(4);
+        let bear = g.add_card_to_battlefield(0, crate::catalog::grizzly_bears());
+        g.add_card_to_battlefield(0, crate::catalog::doubling_season());
+        g.battlefield_find_mut(bear).unwrap().add_counters(crate::card::CounterType::PlusOnePlusOne, 50);
+        let grow = Effect::AddCounter { what: Selector::Target(0), kind: crate::card::CounterType::PlusOnePlusOne, amount: Value::Const(50) };
+        let ctx = EffectContext::for_trigger(bear, 0, None, 0);
+        let on_bear = crate::game::Target::Permanent(bear);
+        assert!(!g.counter_mint_runs_away(&grow, &ctx, &on_bear), "no Ooze");
+        g.add_card_to_battlefield(0, crate::catalog::the_ooze());
+        assert!(!g.counter_mint_runs_away(&grow, &ctx, &on_bear), "300 Mutagens fit an empty board");
+        while g.battlefield.len() < crate::recommend::BOARD_GATE - 200 {
+            g.add_card_to_battlefield(2, crate::catalog::forest());
+        }
+        assert!(g.counter_mint_runs_away(&grow, &ctx, &on_bear));
     }
 
     /// CR 603.10a — a dying creature leaves the battlefield, so The Ooze's
