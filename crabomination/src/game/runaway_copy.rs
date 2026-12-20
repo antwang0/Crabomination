@@ -286,8 +286,21 @@ impl GameState {
 }
 
 impl GameState {
+    /// A token copy of trigger doubler `c` for `seat` (CR 603.2d: each one
+    /// adds a fire to every trigger it doubles, a cast-target copier's too):
+    /// Vesuvan Duplimancy on Veyran, Voice of Duality made n + 1 Veyrans a
+    /// cast — 63 of them, 4,095 pumps on the stack (2 seats 32211 game 670).
+    pub(super) fn trigger_doubler_copy_runs_away(&self, seat: usize, c: &CardInstance) -> bool {
+        if !self.doubles_triggers(c) {
+            return false;
+        }
+        let doublers = self.battlefield.iter().filter(|o| o.controller == seat && self.doubles_triggers(o)).count() as u32;
+        let made = self.scaled_token_count(seat, 1, self.computed_is_creature(c));
+        doublers.saturating_add(made) >= crate::recommend::TOKEN_DOUBLER_CEILING
+    }
+
     /// `c` makes its controller's triggers fire again (Panharmonicon,
-    /// Gandalf the White, Delney).
+    /// Gandalf the White, Delney, Veyran, Drivnod).
     fn doubles_triggers(&self, c: &CardInstance) -> bool {
         use crate::effect::StaticEffect as S;
         self.live_statics(c).iter().any(|sa| {
@@ -299,6 +312,9 @@ impl GameState {
                     | S::DoubleControllerTriggersOfType { .. }
                     | S::DoubleControllerLegendaryCreatureTriggers
                     | S::DoubleControllerPermanentTriggers
+                    | S::DoubleYourInstantSorceryCastTriggers
+                    | S::DoubleControllerDeathTriggers
+                    | S::DoubleControllerLeaveTriggers { .. }
             )
         })
     }
@@ -460,5 +476,24 @@ impl GameState {
             0 => 0,
             t => t.saturating_mul(self.entering_etb_fires(caster, card)),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    /// CR 603.2d — each Veyran, Voice of Duality adds a fire to Vesuvan
+    /// Duplimancy's copy trigger, so copying Veyran compounds: past the ceiling
+    /// a copy of it is a runaway (2 seats 32211 game 670: 63 Veyrans).
+    #[test]
+    fn a_token_copy_of_a_trigger_doubler_runs_away_at_the_ceiling() {
+        let mut g = crate::game::multi_player_game(2);
+        let veyran = g.add_card_to_battlefield(0, crate::catalog::veyran_voice_of_duality());
+        assert!(!g.token_copy_is_runaway_doubler(0, veyran), "one Veyran");
+        for _ in 0..8 {
+            g.add_card_to_battlefield(0, crate::catalog::veyran_voice_of_duality());
+        }
+        assert!(g.token_copy_is_runaway_doubler(0, veyran), "nine Veyrans and a tenth");
+        let bear = g.add_card_to_battlefield(0, crate::catalog::grizzly_bears());
+        assert!(!g.token_copy_is_runaway_doubler(0, bear));
     }
 }
