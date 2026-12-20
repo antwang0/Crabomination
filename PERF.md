@@ -15823,6 +15823,68 @@ short to say so.
 
 Entries `(-249)` and older were in `PERF_ARCHIVE.md`, verbatim (removed 2026-12-16; in git).
 
+### `(-377)` candidate (S)'s expensive half: a zone's `Arc<Vec<_>>` box comes off a free list — **fixed -0.468 / cube -0.316 / sealed -0.411 %**
+
+**The census first.** (S) left the pool's hit rate as the one unknown, so a
+throwaway build counted it before anything was written: an `impl Drop for
+CowBox<T>` noting every drop of a `CowBox<Vec<_>>` (unique or shared) and every
+unshare (`push`'s slow path and a `DerefMut` copy), against a simulated LIFO
+pool of 1 / 4 / 32 slots. `--games 6 --threads 1 --seed 1`, `sealed`, taken
+on an older tree (`0f992ed6e`) — a hit rate, not a filed number:
+
+```text
+  element            unique drops   shared drops   push unshares   DerefMut unshares   hits at 1 / 4 / 32 slots
+  CardInstance             62,918        239,086          18,978              43,148   19,332 / 43,286 / 62,120 (of 62,126)
+  StackItem                13,826         20,074          10,090               3,712    8,619 / 13,656 / 13,796 (of 13,802)
+  ContinuousEffect          2,852         31,048               2               2,826    2,755 /  2,826 /  2,826
+```
+
+📐 **Almost every unshare has a unique drop to feed it**: a bot probe unshares
+a zone, and the probe dies a moment later with that zone unique. At 32 slots
+the hit rate is ~100 % (91 % with enough capacity for the copy). `fixed` and
+`cube` read the same shape. ⚠ **And the census found twice the work (S)
+priced**: (S) counted only `push`'s 18,362 shared-path calls, but a `DerefMut`
+unshare (`Arc::make_mut` → `Vec::clone`) is the same two allocations, and on
+`CardInstance` zones it is 2.3x as common. The device serves both.
+
+**The change** (`crabomination_base/src/cow.rs`), shaped by (S)'s three ⚠s:
+- `CowBox<T: CowRelease>(ManuallyDrop<Arc<T>>)`, with a `Drop` that hands a
+  handle to `T::release` **only when it is unique** (`strong_count == 1`). A
+  shared handle is never parked, so the pool can't keep a holder's count at 2
+  and make its next write unshare.
+- `CowRelease` is a trait on the payload (default: plain drop and
+  `Arc::make_mut`, `const POOLED = false`, so every non-pooled payload compiles
+  to the glue it had). `Vec<U>` forwards to a per-element `CowElem`, because
+  the orphan rule forbids `impl CowRelease for Vec<StackItem>` in the engine
+  crate.
+- `cow_pool!(T, cap)` generates the `thread_local!` inside a per-type method,
+  so each type has its own static: `CardInstance` 32, `StackItem` 8,
+  `ContinuousEffect` 4. A parked box is emptied at park time, so it keeps no
+  card alive and elements drop when they always did.
+- `push`'s slow path and `DerefMut`'s (now an out-of-line `unshare`) take a
+  parked box, `extend_from_slice` into it and keep the `(-370)` headroom.
+- `into_inner` is `ManuallyDrop::take`, as (S) predicted (E0509).
+
+```text
+                  tip (94f5e4c7f)   (-377)            delta
+  fixed          1,205,191,278     1,199,549,939     -0.468 %
+  cube           4,732,667,615     4,717,694,533     -0.316 %
+  sealed         3,747,403,462     3,731,989,985     -0.411 %
+
+  __rust_alloc calls   fixed 407,703 -> 350,074 (-57,629)
+                       cube 1,514,355 -> 1,377,448 (-136,907)
+                       sealed 1,391,990 -> 1,242,880 (-149,110)
+  `--bench`            194,086 decisions, byte-identical but `bin_bytes`
+  all three pools      the same games (ladder printouts differ only in wall time)
+```
+
+📐 **98-109 Ir per allocation removed**, about half this file's 222 for a
+plain deletion: the park (a TLS touch and a `Vec::clear` of handles that the
+free used to drop anyway) and the take are paid out of the saving. That is
+the price (S)'s budget called "two pool touches per unshare"; it came in
+below that budget, and the count came in at 3.6x (S)'s 36,724.
+
+
 ### ML 2026-12-10 — `(-374)` the hidden-information model on the TRAINING actor: +0.027 %; the evidence deal −15 %
 
 **Why a second reading.** `(-373)` priced the bookkeeping on `gang` pools,
@@ -24109,9 +24171,7 @@ Ordered by expected value. Each run pulls the top one, attaches numbers,
 and feeds what it finds back in. Re-profile and replenish when the list
 goes thin or stale.
 
-🔎🔎 **START AT CANDIDATE (S) — IT IS THE BIGGEST SINGLE NAMED ROW LEFT
-(36,724 allocations, 0.69 % of `cube`), CENSUSED AND PRICED, AND THE DEVICE
-IT NEEDS ALREADY EXISTS IN THE TREE** (`fx_pool::alloc_with`). Then **(R),
+🔎🔎 **CANDIDATE (S) IS TAKEN as `(-377)`.** Start at **(R),
 the clone census**, which is where the 2026-09-18 session's whole -1.134 % of
 `cube` came from; (O)'s line shortlist is still live and still the instrument that
 feeds it. **Their relationship is the method: (O) names the `Clone` impl that
@@ -24146,7 +24206,10 @@ the pair (`(-355)`..`(-358)`, `(-361)`, `(-362)`, `(-364)`..`(-367)`, `(-370)`).
      field the engine indexes constantly lost by 2.5:1 even with an exact
      allocation prediction.
 
-  💡💡 **S. `CowBox<Vec<T>>::push`'s UNSHARE PATH COSTS TWO ALLOCATIONS AND
+  ✅✅ **S. TAKEN as `(-377)` (-0.468 / -0.316 / -0.411 %): a census put the
+     pool's hit rate at ~100 % at 32 slots, and the `DerefMut` unshare is the
+     same two allocations at 2.3x the `push` count. The filing below is kept.**
+     **`CowBox<Vec<T>>::push`'s UNSHARE PATH COSTS TWO ALLOCATIONS AND
      IT IS THE BIGGEST SINGLE NAMED ROW LEFT — 36,724 of `cube`'s 664,995
      (5.5 %), ~10.2 M Ir, 0.69 %.** Censused 2026-09-18 at the `(-365)` tip,
      no build spent. The slow path is three lines:

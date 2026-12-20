@@ -475,6 +475,9 @@ pub struct ContinuousEffect {
     pub modification: Modification,
 }
 
+// PERF `(-377)`: the effect list's `Arc<Vec<_>>` box is recycled across unshares.
+crabomination_base::cow_pool!(ContinuousEffect, 4);
+
 /// The ids an [`AffectedPermanents::Specific`] names.
 ///
 /// Inline rather than a `Vec`: `CopyVec<[CardId; 4]>` is the same 24 bytes,

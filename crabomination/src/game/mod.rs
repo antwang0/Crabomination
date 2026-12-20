@@ -1461,6 +1461,8 @@ pub struct TurnDeaths {
     pub(crate) creature_deaths_this_turn: Vec<CardInstance>,
 }
 
+impl crate::cow::CowRelease for TurnDeaths {}
+
 /// One `TurnRegistries::next_damage_redirect` entry (CR 614.9).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct DamageRedirect {
@@ -1697,6 +1699,8 @@ pub struct TurnRegistries {
     #[serde(default)]
     pub(crate) block_chooser_this_combat: Option<usize>,
 }
+
+impl crate::cow::CowRelease for TurnRegistries {}
 
 /// A queued CR 704.5j group: the controller, the name, the duplicates.
 /// "The next time one or more creatures or planeswalkers enter this turn,
@@ -2499,6 +2503,8 @@ pub struct ColdState {
     pub(crate) drain_watch: Option<Box<drain_shortcut::DrainWatch>>,
 }
 
+impl crate::cow::CowRelease for ColdState {}
+
 /// A declined optional extra-target slot (CR 601.2c — "up to N targets"),
 /// recorded against the exact cast attempt it was answered for so the
 /// prompt stays declined across the replays a hand-paying caster's cast
@@ -3009,6 +3015,8 @@ pub struct ResolutionScratch {
     /// `Box` deep-copied its `Vec<Target>` on nearly every `GameState::clone`.
     pub(crate) resolving_spell_snapshot: Option<std::sync::Arc<ResolvingSpell>>,
 }
+
+impl crate::cow::CowRelease for ResolutionScratch {}
 
 /// Where a card hopped into hand for the cast pipeline really came from
 /// ([`GameState::casting_hop`]).

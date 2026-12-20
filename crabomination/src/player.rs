@@ -468,6 +468,8 @@ pub struct PlayerCold {
     pub attractions_visited: (u32, u32),
 }
 
+impl crate::cow::CowRelease for PlayerCold {}
+
 /// A seat's mutable state. Reached only through [`Player`], which owns it
 /// behind an `Arc` — see that type for why.
 #[derive(Debug, Clone, Serialize, Deserialize)]

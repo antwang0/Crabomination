@@ -9921,6 +9921,8 @@ pub struct CardCold {
     pub devoured: Vec<CardInstance>,
 }
 
+impl crate::cow::CowRelease for CardCold {}
+
 /// `slice.has_kw(&Keyword::X)` without the out-of-line `Keyword::eq` call.
 /// `Keyword`'s derived `PartialEq` is a real call, not inlined at `-C lto=off`.
 /// Comparing discriminants first answers the miss — nearly every element — in
@@ -11774,6 +11776,9 @@ pub struct CardInstance {
     /// (`server::posterior`, step 4 of the hidden-distribution model).
     pub hand_evidence: u8,
 }
+
+// PERF `(-377)`: a zone's `Arc<Vec<_>>` box is recycled across unshares.
+crate::cow_pool!(CardInstance, 32);
 
 // The knowledge bytes ride the handle's padding: a card handle stays three
 // words (zones are vectors of handles, cloned on every probe).

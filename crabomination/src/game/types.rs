@@ -3390,6 +3390,9 @@ pub enum StackItem {
     },
 }
 
+// PERF `(-377)`: the stack's `Arc<Vec<_>>` box is recycled across unshares.
+crabomination_base::cow_pool!(StackItem, 8);
+
 /// First id of the stack-ability id space: above every card id the game
 /// mints (`next_id` counts up from 1), below the emblem sources that count
 /// down from `u32::MAX`.
