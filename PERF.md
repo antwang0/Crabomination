@@ -23839,6 +23839,14 @@ is a `--bench` reading and none of it belongs in the Baseline.
   62,906,974 -> 63,040,789 (+0.2 %), D1 19,765,134 -> 19,715,948, LL flat, cond mispredicts 19,423,868 -> 19,379,547,
   indirect 1,569,919 -> 1,625,606 (+3.5 %): the simulated deltas are well under 1 % of cycles, so the simulator doesn't
   see it either. No `perf` on this box; needs real counters.
+  **CLOSED 2026-12-20 as layout, not code** (PERF (V5) for the instrument). Both commits rebuilt on 1.99.0,
+  `perf_stat.py --cpus 10 --events cycles,instructions,iTLB-misses,L1-icache-misses,branch-misses`, `--bench
+  --threads 1`, 16 interleaved ABBA rounds, the x53 gate SIGSTOPped during the read (another user job still ran:
+  cycles sd 3-16 %, counts sd 1-8 %). Candidate vs base: `release-fast` cycles +0.37 %, instructions -0.05 %,
+  iTLB -2.6 %, **L1i misses +11.6 %** (sd ~1 %); `release` cycles -0.86 %, iTLB -4.4 %, **L1i misses -12.5 %**.
+  The same diff moves real L1i misses by +-12 % with the sign set by the profile, and neither profile
+  reproduces the 2-3 % cycle loss: a layout draw, with no inline or helper shape to fix. (The simulator's
+  +0.2 % I1 was the wrong instrument: real L1i moved 50x more.)
 
 ### 2026-12-19 (`modern_decks` hundred-forty-eighth) — gated no-op triggers and a heavy `dflt` horizon, 735 s / >1 h (Commander only)
 
@@ -24055,8 +24063,8 @@ stream once and replaying it (extend `--dump-all-rows`): ~20 -> 8-10 min a net, 
   (2x); L1i misses and branch misses flat (`perf_stat.py --events cycles,iTLB-misses,...`). So (1) the default
   layout is worth ~8 % over a random one, via the hot code's page footprint; (2) random layouts spread 1.8 %
   among themselves. **(U) is not closed by the pre-registered rule** (1.8 % < 2-3 %), but it is now cheap to
-  settle: rebuild (U)'s two commits and compare `iTLB-misses`; a code change that moves rustc's emission order
-  can plausibly cost 2-3 %. (V6) gains a mechanism: a hot/cold function order (BOLT, or a linker symbol order
+  settle: rebuild (U)'s two commits and compare `iTLB-misses`. DONE 2026-12-20: (U) CLOSED as layout (its
+  entry) — iTLB flat, L1i +-12 % by profile. (V6) gains a mechanism: a hot/cold function order (BOLT, or a linker symbol order
   file) attacks the iTLB term directly; the front-end stall share is 55 % on the control.
 
 **REFUTED by inspection, do not build:** a card-resident `ComputedPermanent` memo keyed per card — `(-312)`'s
