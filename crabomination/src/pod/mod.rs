@@ -48613,6 +48613,24 @@ mod tests {
         assert!(token_blowup(&g, 0, &cast), "Octomancer copies a token Adrix: 3 + 8");
     }
 
+    /// CR 714.2 / 707.10f — City of Death's copy chapters still to come take
+    /// the token Adrix and Nev The Sixth Doctor's copy makes, one doubling
+    /// pass each: 80 -> 1,025 (8 seats 32254 game 522). A spent Saga is fine.
+    #[test]
+    fn cr_714_2_a_doublers_cast_copy_under_a_token_copying_saga_is_a_runaway() {
+        let blowup_at = |lore: u32| {
+            let mut g = crate::game::multi_player_game(4);
+            g.add_card_to_battlefield(0, crate::catalog::the_sixth_doctor());
+            let city = g.add_card_to_battlefield(0, crate::catalog::city_of_death());
+            g.battlefield_find_mut(city).unwrap().add_counters(crate::card::CounterType::Lore, lore);
+            let adrix = g.add_card_to_hand(0, crate::catalog::adrix_and_nev_twincasters());
+            let cast = crate::game::GameAction::CastSpell { card_id: adrix, target: None, additional_targets: vec![], mode: None, x_value: None };
+            token_blowup(&g, 0, &cast)
+        };
+        assert!(blowup_at(3), "IV, V and VI copy a token Adrix");
+        assert!(!blowup_at(6), "no chapter left");
+    }
+
     /// CR 707.10 — a cast is priced with the copies its cast triggers make:
     /// Thousand-Year Storm's copies of Rise from the Tides were priced at none,
     /// to 981 Zombies (7 seats 32064 game 1977).
