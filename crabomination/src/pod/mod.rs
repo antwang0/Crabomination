@@ -39030,7 +39030,21 @@ fn token_blowup(g: &GameState, seat: usize, action: &crate::game::GameAction) ->
             && g.battlefield_find(*equipment).is_some_and(|eq| GameState::copies_its_host(&eq.definition));
     }
     let chosen_modes;
+    let no_target = None;
     let (card_id, target, effect, x_value, entering) = match action {
+        // CR 601.2 — a "you may cast it without paying its mana cost" pick off
+        // a reveal is priced as the cast: Cosmic Cube cast Second Harvest over
+        // three Adrix and Nev tokens (19 doublers), then Koma, Cosmos Serpent,
+        // whose next upkeep was 2^19 Coils (6 seats 32271 game 1870).
+        GameAction::SubmitDecision(crate::decision::DecisionAnswer::Cards(ids)) => {
+            let ([id], Some(pd)) = (ids.as_slice(), g.pending_decision.as_ref()) else { return false };
+            let crate::decision::Decision::ChooseCards { prompt, min: 0, .. } = &pd.decision else { return false };
+            if !prompt.contains("without paying") || g.players.get(seat).is_none_or(|p| p.commanders.is_empty()) {
+                return false;
+            }
+            let Some(c) = g.find_card_anywhere(*id) else { return false };
+            (*id, &no_target, &c.definition.effect, None, c.definition.is_permanent().then_some(c))
+        }
         GameAction::ActivateAbility { card_id, ability_index, target, x_value, .. } => {
             let Some(ab) = g.battlefield_find(*card_id).and_then(|c| c.definition.activated_abilities.get(*ability_index))
             else {
@@ -39680,7 +39694,11 @@ pub(crate) fn play_pod_game_observed(
                 || crate::server::end_step_mint::outgrows_board(&g, seat, &action, settled.as_deref())
                 || extends_optional_loop(&g, &action)
             {
-                action = crate::game::GameAction::PassPriority;
+                // A gated decision answer (a free-cast pick) takes its decline.
+                action = match accepted_optional_pick(&g, &action) {
+                    Some((_, decline)) => crate::game::GameAction::SubmitDecision(decline),
+                    None => crate::game::GameAction::PassPriority,
+                };
                 settled = None;
             }
             // An accepted optional pick, counted per source name.
@@ -47900,6 +47918,45 @@ mod tests {
         g.add_card_to_battlefield(0, crate::catalog::orvar_the_all_form());
         g.add_card_to_battlefield(0, crate::catalog::orvar_the_all_form());
         assert!(token_blowup(&g, 0, &act));
+    }
+
+    /// CR 601.2 / 614.13 — a free-cast pick off a reveal is priced as the
+    /// cast: Cosmic Cube cast Koma, Cosmos Serpent beside 19 Adrix and Nev
+    /// copies, 2^19 Coils at the next upkeep (6 seats 32271 game 1870). The
+    /// pick declines under ten doublers and is taken under one.
+    #[test]
+    fn a_free_cast_pick_of_an_upkeep_minter_under_doublers_is_priced() {
+        use crate::decision::{Decision, DecisionAnswer as A, PickValue};
+        let mut g = crate::game::multi_player_game(4);
+        g.seat_commanders(0, vec![crate::catalog::grizzly_bears()]);
+        let cube = g.add_card_to_battlefield(0, crate::catalog::cosmic_cube());
+        let koma = g.add_card_to_library(0, crate::catalog::koma_cosmos_serpent());
+        g.add_card_to_battlefield(0, crate::catalog::adrix_and_nev_twincasters());
+        let pick = |prompt: &str| {
+            Box::new(crate::game::types::PendingDecision {
+                decision: Decision::ChooseCards {
+                    source: cube,
+                    prompt: prompt.into(),
+                    candidates: vec![(koma, String::new())],
+                    min: 0,
+                    max: 1,
+                    eligible: None,
+                    value: PickValue::Gain,
+                },
+                resume: crate::game::types::ResumeContext::Mulligan { player: 0, mulligans_taken: 0, next_player: None },
+            })
+        };
+        let take = crate::game::GameAction::SubmitDecision(A::Cards(vec![koma]));
+        g.pending_decision = Some(pick("Cast a revealed spell without paying its mana cost?"));
+        assert!(!token_blowup(&g, 0, &take), "one doubler: two Coils an upkeep");
+        for _ in 0..9 {
+            let id = g.add_card_to_battlefield(0, crate::catalog::adrix_and_nev_twincasters());
+            g.battlefield_find_mut(id).unwrap().is_token = true;
+        }
+        assert!(token_blowup(&g, 0, &take));
+        assert_eq!(accepted_optional_pick(&g, &take).map(|p| p.1), Some(A::Cards(vec![])), "declined, not passed");
+        g.pending_decision = Some(pick("Put a card into your hand?"));
+        assert!(!token_blowup(&g, 0, &take), "not a cast");
     }
 
     /// CR 614.13 — an Aura that copies its host each upkeep cast on a token
