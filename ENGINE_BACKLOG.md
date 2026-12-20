@@ -801,27 +801,32 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 
 5r. **Gates (hundred-sixtieth, `01WRuXc2zr`):** full suite 31,155 run / 1 failed → fixed (Reckless Detective joins `no_shipped_card_nests_two_answer_log_arms`'s reviewed list, Vision of Love's shape) / 15 skipped strict (392 s; precon long pole excluded); release-fast typecheck clean; clippy `-p crabomination_base -p crabomination --lib --tests` 0 (57 min cold) and `-p crabomination_tests --test classic_sets --test recent_b --test stx --test core_rules` 0 (73 min), the nine catalog parts `--lib` 0; `--bench` 606.5 dec/game identical, determinism ok, interleaved x3 base 359.3 / tip 356.6 games/s (noise); pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical at every fix; golden traces identical; release pods 32180-32184 (57,050 games incl. `--a dflt` and CONCEDE=20): 0 panics. **Next seed: claim past 32189** (32185-32189 released).
 
-## LANDED 2026-12-20 (Commander run, `modern_decks` hundred-seventieth, `01WRuXc3Lw` routine) — a target on an untargeted cast, a counter-doubling attack
+## LANDED 2026-12-20 (Commander run, `modern_decks` hundred-seventieth, `01WRuXc3Lw` routine) — a counter-doubling attack; the untargeted-cast check reverted
 
 Claimed: the hundred-sixty-eighth's open "an untargeted spell cast with a `target` is accepted" (a missing `GameError`);
 the hundred-sixty-eighth's open fuzzed 32263 7 seats 189 (Kalonian Hydra feeding Iridescent Hornbeetle's end-step mint);
 pod seeds 32280-32289 and their findings.
 
-- ✅ **Engine, CR 115.1 / 601.2c — a target sent for an untargeted hand-cast instant or sorcery is refused**
-  (`GameState::spell_has_no_target_slot`, asked by `cast_spell_with_convoke` before `spell_targets_legal`): a Wrath of
-  God cast with a stray permanent or player stored it, and the CR 608.2b resolution check fizzled the Wrath once that
-  permanent left. `cr_recent140::cr_601_2c_a_target_for_an_untargeted_spell_is_refused`. ⚠ **Not in the shared
-  gate:** a permanent spell's cast target feeds its entry trigger (evoke, echo, detain, gift, partner with), Spree /
-  `ChooseModesCast` roots name targets per mode, and a half-card probe (`half_spell_probe`) carries the main face's
-  effect — the shared-gate version failed 28 core_rules tests and moved the pod digests. 💡 Residual: an Aura with no
-  `Attach` filter (Animate Dead) sent a target still takes it and fizzles on a graveyard card (unreachable in
-  self-play: the bot and UI send `None`).
+- ↩️ **Reverted: Engine, CR 115.1 / 601.2c — refusing a target sent for an untargeted hand-cast instant or sorcery**
+  (`6ea63dd`, reverted by `0ea7176`). A Wrath of God cast with a stray permanent or player stores it, and the CR 608.2b
+  resolution check fizzles the Wrath once that permanent leaves — still open. The check keyed on
+  `Effect::requires_target()`, which **misses whole encoding families**: a `PlayerRef::Target(0)` inside `biggest(..)`
+  (Juxtapose), `MoveChosen`'s targets (Divergent Equation), gift promises (Wildfire Howl, Valley Rally), Time Wipe,
+  Glyph of Doom, Reversal of Fortune, Season of the Burrow, Faebloom Trick, Foray of Orcs, Silverquill Inquisitor's
+  Mark — 12 suite failures outside core_rules, i.e. legal casts the bot makes. In the shared gate it was worse (28
+  core_rules failures, pod digests moved): a permanent spell's cast target feeds its entry trigger (evoke, echo,
+  detain, partner with), Spree / `ChooseModesCast` name targets per mode, and `half_spell_probe` carries the main
+  face's effect. 💡 **Next step:** an exhaustive "does slot 0 exist" walker that agrees with
+  `target_filter_for_slot_in_mode` *and* every resolver that reads `Target(0)` (the requires_target / target-filter
+  family the Commander prompt names as one bug class) — then the refusal is one line. Animate Dead (an Aura with no
+  `Attach` filter) is the same lead. Unreachable in self-play: the bot and UI send `None` for an untargeted spell.
 - ✅ **Bot / pods, CR 508.1 / 603.2 — an attack trigger that grows the end-step mint past the gate is held**
   (`end_step_mint::trim_attacks_outgrowing`, after the land-return trim in the declaration pipeline): attack-trigger
   attackers are dropped, last first, while the probed declaration outgrows `BOARD_GATE`. Kalonian Hydra at 525
   counters doubled every creature's counters into Iridescent Hornbeetle's end step, 974 Insects (fuzzed 32263 7 seats
   189 — now decided, 81 turns). Commander seats with an end-step mint only.
-- **Gates:** core_rules 3,335 / 0 / 1; the engine lib's gate tests green; golden and pod digests identical;
+- **Gates** (pods, `--bench` and pools on a binary that still carried `6ea63dd`; golden traces identical with and
+  without it): core_rules 3,335 / 0 / 1; the engine lib's gate tests green; golden and pod digests identical;
   `--bench` 194,086 / 606.5 / 0 stalls byte-identical, `determinism ok` (308 games/s); pools fixed / cube / sos /
   sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical. Release pods 32280 (2..8 × 500), 32281
   (`CRAB_POD_FUZZ=100` × 300), 32282 (× 3,000), 32283 (`CRAB_POD_CONCEDE=20` × 1,500) — 37,100 games, **0 panics**,
