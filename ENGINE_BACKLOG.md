@@ -771,22 +771,45 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 
 5. **Gates (ninety-ninth):** full suite **30,811 / 0 / 15** strict at `0c521c340`+Get Lost (precon long pole excluded); clippy `-p crabomination_base -p crabomination_catalog -p crabomination -p crabomination_tests --all-targets` **0**; `--bench` 606.5 dec/game byte-identical, `determinism ok`; pools fixed / sos / sealed decision-identical, cube 747,812 (+80, intended: Get Lost / Sip of Hemlock); release pods 31457-31460: 26,600 games, 0 panics, 0 action caps, undecided 0.10 % (21 draws, 5 legal-growth board caps) (PERF ninety-ninth row). **Next seed 31477** (31461-31466 released; the hundred-first claimed 31467-31476). ⚠ **The audit build is `RUSTFLAGS="-C debug-assertions=yes" cargo build --profile overflow`** — the bare `overflow` profile has overflow checks only. ⚠ Compare rates only within one box. ⚠ A pod bug that a cloned state's sweep fixes but the live one didn't is a *gate* or a *silent action*, not a cache — instrument `perform_action_inner`'s gate first. ⚠ `aura_enchant_filter` is `None` for Auras that attach through a trigger (Animate Dead family) — ask `attach_hosts_for` / `enchants_a_graveyard_card`. ⚠ A new resolution-time ask through `ask_seat_cards_logged` must `clear_answer_log()` after its last ask. ⚠ A new hop-into-hand cast must call `unhop_suspended` after its inner cast. ⚠ A new delayed body naming a permanent: wrap it in `only_while_same_object`. ⚠ `growth_loop.rs`'s state lives in 16-bit halves of `mandatory_loop_watch` — no room for a second depth. ⚠ A new counter write on a battlefield permanent goes through `scaled_counter_count_on` / `place_counters` or asks `counters_locked_on` (the gate is in the suite).
 
-## CLAIMED 2026-12-20 (Commander run, `modern_decks` hundred-sixty-seventh, `01WRuXcuqE` routine) — CR 603.3b, pods
+### The Commander NEXT's lines 3r, 5n and 5r as `01WRuXcuqE` (hundred-sixty-seventh) found them (moved verbatim, 2026-12-20)
 
-Claimed: CR 603.3b for a prompting seat's declaration attack triggers (FEATURE_ROADMAP's 🟡 row: `combat.rs` pushes
-them without an `OrderTriggers` ask); pod seeds 32250-32259 and their findings; the hundred-sixty-second's open
-32207 8 seats 578 (775 Scute Swarms past the landfall gate).
+3r. **Hundred-sixtieth (`01WRuXc2zr`): seated residuals, two pod gates** — pools identical at every fix: **cards** (residual-free decks 6,193 → 6,210): Renegade Krasis's evolves trigger (CR 702.100b), The Creation of Avacyn face down (`Effect::TurnExiledWithSourceFaceUp`), Honest Work's Humble Merchant (`StaticEffect::AttachedIsNamed`), Reckless Detective's artifact sacrifice, four stale docs. **Pods:** Ondu Spiritdancer's copy of Smothering Tithe under three Doubling Seasons is declined (`token_copy_of_runaway_minter`; the 155th's 32139 7 seats 246 decides — opponents *do* pay the {2} while untapped); a counted mint (mobilize X) resolves before fixed mints, and ⚠ **a declaration's self-source attack triggers never asked `OrderTriggers`** (`combat.rs`) — a Commander seat now sorts them (`trigger_order::push_score`; Infantry Shield on Devilish Valet, 32183 3 seats 248). 💡 Open: a prompting seat is still never asked to order its attack triggers (CR 603.3b; a duel fix moves the pools); Nadier's leave mint at ~480 power (32183 6 seats 587); Abyssal Persecutor ×3 action cap (32183 4 seats 301). Earlier: ENGINE_BACKLOG sixty-ninth..hundred-sixtieth.
+
+5n. **Gates (hundred-sixty-fourth, `01WRuXc53M`):** full suite 31,181 / 0 / 15 strict at `6e288ed` (512 s; precon long pole excluded; golden traces identical); workspace clippy (`--exclude crabomination_client --all-targets`) 0 (75 min cold, after one fix: a const assertion in the new `entry_load` test); release-fast typecheck clean; pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical at every binary (five builds); `--bench` 194,086 / 606.5 / 0 stalls byte-identical, `determinism ok`, throughput pairs base/tip 179.8k/176.9k and 171.2k/174.3k (noise); release pods 32220 (2..8 × 400), 32221 (× 600), 32222 / 32223 (× 1,000), 32224 (× 2,000), 32225 (`CRAB_POD_CONCEDE=20` × 1,000), 32226 (`CRAB_POD_FUZZ=100` × 500) — 47,700 games, 0 panics, 22 undecided (0.05 %: simultaneous losses; caps 32222 7 seats 60 and 32224 8 seats 275 fixed, 32222 7 seats 422 (Nadier) and fuzzed 32226 4 seats 465 open). **Next seed: claim past 32239** (32227-32229 released).
+
+5r. **Gates (hundred-sixtieth, `01WRuXc2zr`):** full suite 31,155 run / 1 failed → fixed (Reckless Detective joins `no_shipped_card_nests_two_answer_log_arms`'s reviewed list, Vision of Love's shape) / 15 skipped strict (392 s; precon long pole excluded); release-fast typecheck clean; clippy `-p crabomination_base -p crabomination --lib --tests` 0 (57 min cold) and `-p crabomination_tests --test classic_sets --test recent_b --test stx --test core_rules` 0 (73 min), the nine catalog parts `--lib` 0; `--bench` 606.5 dec/game identical, determinism ok, interleaved x3 base 359.3 / tip 356.6 games/s (noise); pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical at every fix; golden traces identical; release pods 32180-32184 (57,050 games incl. `--a dflt` and CONCEDE=20): 0 panics. **Next seed: claim past 32189** (32185-32189 released).
+
+## LANDED 2026-12-20 (Commander run, `modern_decks` hundred-sixty-seventh, `01WRuXcuqE` routine) — CR 603.3b, two pod gates
+
+Claimed: CR 603.3b for a prompting seat's declaration attack triggers; pod seeds 32250-32259 and their findings; the
+hundred-sixty-second's open 32207 8 seats 578.
+
+- ✅ **Engine, CR 603.3b — a prompting attacker orders its declaration's attack triggers** (`game/declare_trigger_order.rs`,
+  `ResumeContext::StackTriggerOrder`): nobody receives priority before they are all placed, so one `OrderTriggers` ask
+  permutes the seat's block above the declaration's stack base once its target picks and the prompt backlog settle
+  (posed from the declaration or the state-based sweep). 🟡 Commander / Brawl only: ⚠ **the simulator's duel seats
+  prompt** — ungated, the ask moved the golden digests (+2 actions on seed 1, winners and turns unchanged). Flip with a
+  net retrain beside CR 117.3c and rebound. `cr_recent150::cr_603_3b_*`.
+- ✅ **Bot / pods, CR 701.66a / 605.1a — a payment that sacrifices a returning land prices its landfall**
+  (`server/land_return_gate.rs`): 32207 8 seats 578's lands "came another way" — Evendo Brushrazer's "{T}, Sacrifice a
+  land: Add {R}{R}" paid a Ghostly Prison tax and a Rockalanche flashback by sacrificing earthbent lands, each came back
+  and fired 395 Scute Swarms (790 copies a declaration). The pod's action gate probes a cast / activation (or reads the
+  bot's settled state); the declaration trims attackers by a binary search over the prefix. Pre-check: a commander seat,
+  a landfall fan-out, a pending `WhenCardLeavesBattlefield` return of one of its lands. 578 decides (107 turns).
+- ✅ **Bot / pods, CR 707.2 / 111.1 — a token copy of a land prices its landfall fan-out** (`effect_land_entry_estimate`:
+  `CreateTokenCopyOf` of a land, scaled by the doublers; `ForEach` binds each entity as the body's trigger source):
+  Second Harvest copied twelve Forest Dryads under Parallel Lives beside 448 Scute Swarms, 4,096 copies (32250 6 seats
+  713). It decides (66 turns).
+- **Gates:** pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 and `--bench` 194,086 / 606.5 /
+  0 stalls identical, `determinism ok`; golden and pod digests identical; core_rules 3,329 / 0 strict, engine lib
+  1,444 / 0. Release pods: 32250 (2..8 × 1,000, pre-gate binary), 32251 (× 1,000), 32252 (`CRAB_POD_CONCEDE=20` ×
+  1,000) — 21,000 games, **0 panics**, undecided 9 (0.04 %): 7 simultaneous-loss draws (CR 104.4a; 32250 4s 736 and 7s
+  662 read), 32250 6s 713 (fixed above). Seeds 32254-32259 released.
 
 ## CLAIMED 2026-12-20 (Commander run, `modern_decks` hundred-sixty-sixth, `01WRuXc38p` routine) — pod sweeps, open caps
 
 Claimed: pod seeds 32240-32249 and their findings; the hundred-sixty-fourth's open 32222 7 seats 422 (Nadier +
 Hollowhenge Overlord); the hundred-sixty-third's unread 32211 6 seats 3838 (Darksteel Angels action cap).
-
-### The Commander NEXT's lines 3r and 5r as `01WRuXc5xb` (hundred-sixty-fifth) found them (moved verbatim, 2026-12-20)
-
-3r. **Hundred-sixtieth (`01WRuXc2zr`): seated residuals, two pod gates** — pools identical at every fix: **cards** (residual-free decks 6,193 → 6,210): Renegade Krasis's evolves trigger (CR 702.100b), The Creation of Avacyn face down (`Effect::TurnExiledWithSourceFaceUp`), Honest Work's Humble Merchant (`StaticEffect::AttachedIsNamed`), Reckless Detective's artifact sacrifice, four stale docs. **Pods:** Ondu Spiritdancer's copy of Smothering Tithe under three Doubling Seasons is declined (`token_copy_of_runaway_minter`; the 155th's 32139 7 seats 246 decides — opponents *do* pay the {2} while untapped); a counted mint (mobilize X) resolves before fixed mints, and ⚠ **a declaration's self-source attack triggers never asked `OrderTriggers`** (`combat.rs`) — a Commander seat now sorts them (`trigger_order::push_score`; Infantry Shield on Devilish Valet, 32183 3 seats 248). 💡 Open: a prompting seat is still never asked to order its attack triggers (CR 603.3b; a duel fix moves the pools); Nadier's leave mint at ~480 power (32183 6 seats 587); Abyssal Persecutor ×3 action cap (32183 4 seats 301). Earlier: ENGINE_BACKLOG sixty-ninth..hundred-sixtieth.
-
-5r. **Gates (hundred-sixtieth, `01WRuXc2zr`):** full suite 31,155 run / 1 failed → fixed (Reckless Detective joins `no_shipped_card_nests_two_answer_log_arms`'s reviewed list, Vision of Love's shape) / 15 skipped strict (392 s; precon long pole excluded); release-fast typecheck clean; clippy `-p crabomination_base -p crabomination --lib --tests` 0 (57 min cold) and `-p crabomination_tests --test classic_sets --test recent_b --test stx --test core_rules` 0 (73 min), the nine catalog parts `--lib` 0; `--bench` 606.5 dec/game identical, determinism ok, interleaved x3 base 359.3 / tip 356.6 games/s (noise); pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical at every fix; golden traces identical; release pods 32180-32184 (57,050 games incl. `--a dflt` and CONCEDE=20): 0 panics. **Next seed: claim past 32189** (32185-32189 released).
 
 ## LANDED 2026-12-20 (Commander run, `modern_decks` hundred-sixty-fifth, `01WRuXc5xb` routine) — myriad, a frozen table, two loop shapes
 
