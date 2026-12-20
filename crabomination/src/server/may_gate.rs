@@ -29,6 +29,11 @@ pub(super) fn may_body_passes_board_gate(state: &GameState) -> bool {
     // the original below it reads the copy's tokens when its count scales
     // with the board (Myrel's X), so a copy counts twice.
     let made = state.effect_token_estimate(body, &ctx);
+    // CR 111.1 / 603.2 — a land token it makes fires the seat's landfall mints:
+    // Zagorka, Mother of Sanctum's Sanctum, doubled twice, under 793 Scute
+    // Swarms stacked 4,080 copies (7 seats 32201 game 1870).
+    let lands = state.effect_land_entry_estimate(body, &ctx);
+    let made = if lands > 0 { made.saturating_add(lands.saturating_mul(state.landfall_token_estimate(*controller))) } else { made };
     // A mintless body never holds: past the gate the bare sum declined every
     // "you may" (a draw, a scry) along with the mints.
     if made == 0 {
@@ -113,6 +118,43 @@ mod tests {
         let yes = Some(GameAction::SubmitDecision(DecisionAnswer::Bool(true)));
         assert_eq!(ask(10), yes, "a small board copies");
         assert_ne!(ask(300), yes, "300 copied, then 600 from the original, past a 302-permanent board");
+    }
+
+    /// Bug fix (32201 7 seats game 1870): Zagorka, Mother of Sanctum's "you may
+    /// create a Sanctum" land token fires every Scute Swarm's landfall; past the
+    /// gate it's declined, on a plain board it's taken.
+    #[test]
+    fn a_may_land_token_under_a_landfall_board_is_declined() {
+        let ask = |swarms: usize| {
+            let mut g = crate::game::multi_player_game(3);
+            g.players[0].wants_ui = true;
+            g.add_card_to_battlefield(0, crate::catalog::zagorka_mother_of_sanctum());
+            for _ in 0..7 {
+                g.add_card_to_battlefield(0, crate::catalog::forest());
+            }
+            for _ in 0..swarms {
+                g.add_card_to_battlefield(0, crate::catalog::scute_swarm());
+            }
+            g.active_player_idx = 0;
+            g.priority.player_with_priority = 0;
+            g.step = TurnStep::PostCombatMain;
+            for _ in 0..20 {
+                if let Some(pd) = g.pending_decision.as_ref()
+                    && matches!(&pd.decision, Decision::OptionalTrigger { description, .. } if description == "Create a Sanctum?")
+                {
+                    return HeuristicBot::new().next_action(&g, 0);
+                }
+                let a = match g.pending_decision.as_ref() {
+                    Some(pd) => HeuristicBot::new().next_action(&g, pd.acting_player()).expect("an answer"),
+                    None => GameAction::PassPriority,
+                };
+                g.perform_action(a).expect("legal");
+            }
+            panic!("never asked to create a Sanctum");
+        };
+        let yes = Some(GameAction::SubmitDecision(DecisionAnswer::Bool(true)));
+        assert_eq!(ask(0), yes, "a plain board takes the land");
+        assert_ne!(ask(400), yes, "400 Scute Swarms would copy themselves");
     }
 
     /// Bug fix (31980 8 seats game 261): Ondu Spiritdancer's "you may create a
