@@ -593,7 +593,39 @@ pub(super) fn answer_starts_loop(
     let loops = |a: crate::decision::DecisionAnswer| {
         GameState::accept_on(state, GameAction::SubmitDecision(a)).is_some_and(|post| sets_up_loop(state, &post, seat, w))
     };
-    loops(answer.clone()) && !loops(decline)
+    // The decline world declines the same source's later asks too: a second
+    // Descendants' Fury trigger below answered yes inside the probe, so the
+    // decline read as a loop as well and the yes went through (32264 7 seats
+    // game 32: Draconic Visitor revealed beside Ganax).
+    let source = state.pending_decision.as_ref().and_then(|p| match &p.decision {
+        crate::decision::Decision::OptionalTrigger { source, .. }
+        | crate::decision::Decision::ChooseTarget { source, .. } => Some(*source),
+        _ => None,
+    });
+    loops(answer.clone()) && !{
+        let was = DECLINED.replace(source);
+        let out = loops(decline);
+        DECLINED.set(was);
+        out
+    }
+}
+
+thread_local! {
+    /// The source whose optional asks [`answer_starts_loop`]'s decline world
+    /// declines throughout its probe.
+    static DECLINED: std::cell::Cell<Option<crate::card::CardId>> = const { std::cell::Cell::new(None) };
+}
+
+/// Inside [`answer_starts_loop`]'s decline probe, the decline for a later
+/// optional ask from the declined source.
+pub(super) fn declined_in_probe(decision: &crate::decision::Decision) -> Option<crate::decision::DecisionAnswer> {
+    use crate::decision::{Decision, DecisionAnswer};
+    let declined = DECLINED.get()?;
+    match decision {
+        Decision::OptionalTrigger { source, .. } if *source == declined => Some(DecisionAnswer::Bool(false)),
+        Decision::ChooseTarget { source, optional: true, .. } if *source == declined => Some(DecisionAnswer::DeclineTarget),
+        _ => None,
+    }
 }
 
 /// Whether taking the action that settled `pre` into `post` starts (or sets
@@ -719,6 +751,53 @@ mod tests {
         };
         assert!(yes_loops(true));
         assert!(!yes_loops(false));
+    }
+
+    /// CR 104.4b / 603.2c — two Descendants' Fury triggers (two damaged
+    /// players): the first's yes reveals Draconic Visitor beside Ganax (each
+    /// Treasure a Dragon). The decline world declines the second as well, so
+    /// the bot declines; the second's in-probe yes made both answers loop
+    /// (32264 7 seats game 32 drew). Bug fix.
+    #[test]
+    fn a_second_fury_trigger_does_not_mask_the_first_ones_loop() {
+        use crate::game::types::{Attack, AttackTarget};
+        use crate::server::bot::Bot;
+        let mut g = crate::game::multi_player_game(3);
+        g.seat_commanders(0, vec![crate::catalog::grizzly_bears()]);
+        g.players[0].wants_ui = true;
+        g.players[0].library.clear();
+        g.add_card_to_library(0, crate::catalog::draconic_visitor());
+        g.add_card_to_battlefield(0, crate::catalog::ganax_astral_hunter());
+        g.add_card_to_battlefield(0, crate::catalog::descendants_fury());
+        let a = g.add_card_to_battlefield(0, crate::catalog::shivan_dragon());
+        let b = g.add_card_to_battlefield(0, crate::catalog::shivan_dragon());
+        g.clear_sickness(a);
+        g.clear_sickness(b);
+        g.active_player_idx = 0;
+        g.priority.player_with_priority = 0;
+        g.step = TurnStep::DeclareAttackers;
+        g.perform_action(GameAction::DeclareAttackers(vec![
+            Attack { attacker: a, target: AttackTarget::Player(1) },
+            Attack { attacker: b, target: AttackTarget::Player(2) },
+        ]))
+        .expect("attack");
+        let mut bot = crate::server::bot::HeuristicBot::new();
+        for _ in 0..200 {
+            if let Some(pd) = g.pending_decision.as_ref()
+                && pd.acting_player() == 0
+                && matches!(pd.decision, crate::decision::Decision::OptionalTrigger { .. })
+            {
+                let (yes, no) = (crate::decision::DecisionAnswer::Bool(true), crate::decision::DecisionAnswer::Bool(false));
+                assert_eq!(g.stack.len(), 1, "the other Fury trigger waits below");
+                assert!(answer_starts_loop(&g, 0, &yes, no.clone(), &crate::server::bot::EvalWeights::default()));
+                assert_eq!(bot.next_action(&g, 0), Some(GameAction::SubmitDecision(no)));
+                return;
+            }
+            let who = g.pending_decision.as_ref().map_or(g.priority.player_with_priority, |p| p.acting_player());
+            let step = bot.next_action(&g, who).expect("an action");
+            g.perform_action(step).expect("legal");
+        }
+        panic!("never asked to sacrifice");
     }
 
     /// CR 104.4b / 702.26 — Draconic Visitor cast while Out of Time holds

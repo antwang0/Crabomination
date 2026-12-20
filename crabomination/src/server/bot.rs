@@ -5083,6 +5083,9 @@ pub(crate) fn decide_pending_policy(
     // resolve: an attack sim's gain pick probed every candidate and held a
     // 6-seat strict sweep block past 20 minutes (seed 2943032).
     if !eval_modes {
+        if let Some(no) = super::loop_hazard::declined_in_probe(decision) {
+            return no;
+        }
         return super::loop_hazard::in_lookahead(decide);
     }
     let answer = decide();
