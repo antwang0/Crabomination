@@ -39283,6 +39283,17 @@ fn token_blowup(g: &GameState, seat: usize, action: &crate::game::GameAction) ->
     {
         return true;
     }
+    // CR 603.7 / 707.2 — an entering copier cast while a flickered doubler of
+    // the seat waits in exile copies it as it comes back: Semester's End and
+    // Eerie Interlude took Exalted Sunborn, Preston, the Vanisher was cast, and
+    // the end step made 11 Sunborns, then 846 Skyclave Apparitions (8 seats
+    // 32301 game 2626).
+    if let Some(c) = entering
+        && c.definition.triggered_abilities.iter().any(GameState::copies_entering_creatures)
+        && g.doubler_awaits_return(seat)
+    {
+        return true;
+    }
     // CR 714.2 / 714.3b — a Saga's chapters fire on their own once it lands:
     // Of Herbs and Stewed Rabbit's III (a Halfling per Food) cast over 270
     // Foods under three doublers board-capped two turns later (3 seats 32273
@@ -48512,6 +48523,32 @@ mod tests {
         // seats 32301 game 2504: 890 Rabbits in one swing).
         g.add_card_to_battlefield(0, crate::catalog::sovereign_okinec_ahau());
         assert_eq!(g.attack_token_estimate(rabbit).0, 74, "4 + 8 + 24 counters: power 37, doubled");
+    }
+
+    /// CR 603.7 / 707.2 — Preston, the Vanisher cast while a flickered Exalted
+    /// Sunborn waits for its end-step return copies the doubler as it comes
+    /// back: 11 Sunborns, then 846 Skyclave Apparitions (8 seats 32301 game 2626).
+    #[test]
+    fn cr_707_2_an_entering_copier_waits_out_a_flickered_doubler() {
+        use crate::game::effects::EffectContext;
+        let mut g = crate::game::multi_player_game(3);
+        let sunborn = g.add_card_to_battlefield(0, crate::catalog::exalted_sunborn());
+        let preston = g.add_card_to_hand(0, crate::catalog::preston_the_vanisher());
+        let cast = crate::game::GameAction::CastSpell {
+            card_id: preston,
+            target: None,
+            additional_targets: vec![],
+            mode: None,
+            x_value: None,
+        };
+        assert!(!token_blowup(&g, 0, &cast), "the Sunborn is out: nothing comes back");
+        let flicker = crate::effect::Effect::ExileReturnToOwnerNextEndStep {
+            what: crate::effect::Selector::ExactObjects(vec![sunborn]),
+            tapped: false,
+        };
+        g.resolve_effect(&flicker, &EffectContext::for_ability(sunborn, 0, None)).expect("flicker");
+        assert!(g.exile.iter().any(|c| c.id == sunborn), "fixture: exiled until the end step");
+        assert!(token_blowup(&g, 0, &cast), "Preston would copy the returning Sunborn");
     }
 
     /// CR 603.2 — a self-mill ETB fires "whenever you mill creature cards"
