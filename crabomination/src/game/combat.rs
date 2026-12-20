@@ -2662,10 +2662,10 @@ impl GameState {
         }
 
         // CR 603.3b — the attacking player orders their own attack triggers:
-        // a prompting seat is asked once they are all on the stack
-        // (`hold_declaration_trigger_order`); a Commander bot seat takes the pod
-        // heuristic (`trigger_order::push_score`; a counted mint before a fixed
-        // one), a duel bot keeps the declaration order.
+        // in a Commander game a prompting seat is asked once they are all on
+        // the stack (`hold_declaration_trigger_order`), after the pod heuristic
+        // sorted them (`trigger_order::push_score`; a counted mint before a
+        // fixed one); a duel keeps the declaration order (frozen pools).
         if triggers.len() > 1
             && self.players.get(p).is_some_and(|pl| !pl.commanders.is_empty())
             && triggers.iter().all(|t| t.2 == p)

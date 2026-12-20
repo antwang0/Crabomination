@@ -1224,15 +1224,20 @@ fn asks_order(g: &GameState) -> bool {
 }
 
 /// CR 603.3b — the attacking player puts its simultaneous attack triggers on
-/// the stack in any order it chooses: a prompting seat is asked (two Dream
-/// Trawlers); a bot seat keeps the declaration order.
+/// the stack in any order it chooses: a prompting seat in a Commander game is
+/// asked (two Dream Trawlers); an AutoDecider seat, or a duel (the frozen
+/// pools), keeps the declaration order.
 #[test]
 fn cr_603_3b_a_prompting_attacker_orders_its_attack_triggers() {
-    for prompting in [false, true] {
+    for (prompting, commander) in [(false, true), (true, false), (true, true)] {
         let mut g = two_player_game();
         let t1 = g.add_card_to_battlefield(0, catalog::dream_trawler());
         let t2 = g.add_card_to_battlefield(0, catalog::dream_trawler());
+        if commander {
+            g.players[1].commanders.push(t1);
+        }
         g.players[0].wants_ui = prompting;
+        let prompting = prompting && commander;
         declare_two(&mut g, t1, t2);
         assert_eq!(trigger_sources(&g), vec![t1, t2]);
         assert_eq!(asks_order(&g), prompting);
@@ -1246,7 +1251,7 @@ fn cr_603_3b_a_prompting_attacker_orders_its_attack_triggers() {
 
 /// CR 603.3b / 603.3d — a targeted attack trigger's pick comes first; the
 /// order ask follows once every trigger is on the stack (Tidus beside a
-/// Dream Trawler).
+/// Dream Trawler; a Commander game).
 #[test]
 fn cr_603_3b_the_order_ask_follows_a_target_pick() {
     let mut g = two_player_game();
@@ -1254,6 +1259,7 @@ fn cr_603_3b_the_order_ask_follows_a_target_pick() {
     let trawler = g.add_card_to_battlefield(0, catalog::dream_trawler());
     let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
     g.add_card_to_library(0, catalog::island());
+    g.players[1].commanders.push(bear);
     g.players[0].wants_ui = true;
     declare_two(&mut g, tidus, trawler);
     for _ in 0..4 {

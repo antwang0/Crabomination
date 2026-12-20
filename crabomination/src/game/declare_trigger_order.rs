@@ -2,7 +2,9 @@
 //! declaration put on the stack. The declaration walk (`combat.rs`) pushes them
 //! as it finds them; nobody receives priority before they are all placed, so the
 //! ask permutes that block in place once its last target pick is answered.
-//! Bot and AutoDecider seats are never asked (the walk's own order stands).
+//! 🟡 Commander / Brawl only (`commander_game()`): the simulator's duel seats
+//! prompt too, and the frozen 2-player pools keep the walk's order until a net
+//! retrain. AutoDecider seats are never asked.
 
 use super::GameState;
 use crate::card::CardId;
@@ -22,7 +24,7 @@ impl GameState {
     /// The declaration walk's tail: hold an order ask for `player`'s triggers
     /// pushed above `base`, posed now or once its target picks settle.
     pub(crate) fn hold_declaration_trigger_order(&mut self, player: usize, base: usize) {
-        if !self.seat_prompts(player) {
+        if !self.seat_prompts(player) || !self.commander_game() {
             return;
         }
         let held = self.own_trigger_slots_from(player, base).len() >= 2
