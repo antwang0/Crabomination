@@ -38922,6 +38922,12 @@ impl RepeatGuard {
             A::Reconfigure { equipment, .. } => (equipment, usize::MAX - 2),
             A::Crew { vehicle, .. } => (vehicle, usize::MAX - 3),
             A::Saddle { mount, .. } => (mount, usize::MAX - 4),
+            // CR 702.49 — one seat's ninjutsus count together: Moon-Circuit
+            // Hacker and Mistblade Shinobi returned each other ~330 times in a
+            // declare-blockers step, each entry investigating under Academy
+            // Manufactor (its Treasure paid the next {U}; 7 seats 32274 game
+            // 174, board cap).
+            A::Ninjutsu { .. } => (crate::card::CardId(0), usize::MAX - 5),
             _ => match action.cast_card_id() {
                 Some(id) => (id, usize::MAX),
                 None => return true,
@@ -47691,6 +47697,24 @@ mod tests {
             assert!(guard.admit(38, 3, &equip(343 + (i % 2) * 57)));
         }
         assert!(!guard.admit(38, 3, &equip(343)), "the 65th equip of one Equipment is a pass");
+    }
+
+    /// CR 702.49 / 733.2a — a seat's ninjutsus share one per-turn count: two
+    /// Ninjas returning each other is one loop (Moon-Circuit Hacker and
+    /// Mistblade Shinobi under Academy Manufactor, 7 seats 32274 game 174).
+    #[test]
+    fn cr_733_2a_a_seat_stops_ninjutsu_swaps_past_the_cap() {
+        let swap = |i: u32| crate::game::GameAction::Ninjutsu {
+            ninja: crate::card::CardId(339 + i % 2),
+            returning: crate::card::CardId(340 - i % 2),
+        };
+        let mut guard = RepeatGuard::default();
+        for i in 0..POD_SAME_ACTIVATION_PER_TURN {
+            assert!(guard.admit(32, 3, &swap(i)));
+        }
+        assert!(!guard.admit(32, 3, &swap(0)), "the 65th ninjutsu is a pass");
+        assert!(guard.admit(32, 4, &swap(0)), "another seat");
+        assert!(guard.admit(33, 3, &swap(0)), "a new turn resets it");
     }
 
     /// CR 734.1 — a cast its own answer made illegal is rewound; casting the

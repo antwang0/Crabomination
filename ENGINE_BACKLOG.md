@@ -861,12 +861,18 @@ board under Parallel Lives) and 32244 5 seats 1986 (three Abyssal Persecutors, a
 - 🔎 Read, legal: 32244 5 seats 1986 (a table-wide Abyssal Persecutor lock, no removal in reach); 32244 7 seats 2070
   (Dina + Exquisite Blood into an opponent's own Platinum Angel at −400, no removal: a CR 104.4b draw); 32260 4 seats
   679 (Chaos Warp revealed Polyraptor under its owner's Aether Flash — hidden information); CR 104.4a all-lose draws
-  (the rest of 32260-32263's undecided).
-- 💡 Open: fuzzed 32263 7 seats 189 (Kalonian Hydra at 525 counters feeds Iridescent Hornbeetle's end-step mint, 974
-  Insects — the attack gate doesn't price `end_step_mint` for an attack trigger's counters); an untargeted spell cast
+  (the rest of 32260-32265's undecided). Pods: release 32260 (2..8 × 1,000), 32261 / 32264 (× 1,500), 32262 / 32265
+  (`CRAB_POD_CONCEDE=20` × 600 / 500), 32263 (`CRAB_POD_FUZZ=100` × 400) — 38,500 games, 0 panics, 16 undecided
+  (0.04 %: 14 draws, 2 board caps — one fixed); 32266 `--a dflt` × 150 (1,050 games, all decided); 32267-32269
+  released. **Gates:** TODO's Commander NEXT line 5v.
+- 💡 Open: **32264 7 seats 32** (a CR 104.4b draw with three seats alive: Descendants' Fury's "you may sacrifice one
+  of them" — answered yes at p4 — revealed Draconic Visitor beside Ganax, Astral Hunter, every Treasure a Dragon;
+  `answer_starts_loop` should have probed the yes — find why it didn't: the `MayBody` path, the `ChooseCards`
+  sacrifice pick inside the probe, or a library the probe can't see); fuzzed 32263 7 seats 189 (Kalonian Hydra at 525
+  counters feeds Iridescent Hornbeetle's end-step mint, 974 Insects — the attack gate doesn't price `end_step_mint`
+  for an attack trigger's counters — ✅ the 170th's `bc1806b`); an untargeted spell cast
   with a `target` is accepted and an Aura spell then fizzles on a graveyard target (Animate Dead with
-  `target: Some(card)` goes to the graveyard; the bot and UI send `None` — a missing `GameError`, unreachable in
-  self-play).
+  `target: Some(card)` goes to the graveyard; the bot and UI send `None` — ✅ the 170th's `6ea63dd` refuses it).
 
 ## LANDED 2026-12-20 (Commander run, `modern_decks` hundred-sixty-seventh, `01WRuXcuqE` routine) — CR 603.3b, three pod gates
 
