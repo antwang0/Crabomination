@@ -797,8 +797,8 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 
 ## CLAIMED 2026-12-20 (Commander run, `modern_decks` hundred-sixty-ninth, `01WRuXc5Cv` routine) — pod sweeps, the precon long pole
 
-Claimed: pod seeds 32270-32279 and their findings; the perf batch's note that the excluded
-`cr_903_5a_a_sample_of_the_official_precon_seats_play_pod_games` fails at base (Generous Soul's transformed state).
+Claimed: pod seeds 32270-32279 and their findings. (The precon long pole's Generous Soul failure was the
+hundred-sixty-eighth's, `311ca67`, landed concurrently — released.)
 
 ## LANDED 2026-12-20 (Commander run, `modern_decks` hundred-sixty-eighth, `01WRuXc3EW` routine) — a team pump, three loop shapes, a countered disturb
 
