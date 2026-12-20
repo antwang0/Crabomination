@@ -850,10 +850,9 @@ board under Parallel Lives) and 32244 5 seats 1986 (three Abyssal Persecutors, a
   `answer_starts_loop` should have probed the yes — find why it didn't: the `MayBody` path, the `ChooseCards`
   sacrifice pick inside the probe, or a library the probe can't see); fuzzed 32263 7 seats 189 (Kalonian Hydra at 525
   counters feeds Iridescent Hornbeetle's end-step mint, 974 Insects — the attack gate doesn't price `end_step_mint`
-  for an attack trigger's counters; the 169th's `790fe7a` reprices end-step mints, re-read it there first); an untargeted spell cast
+  for an attack trigger's counters — ✅ the 170th's `bc1806b`); an untargeted spell cast
   with a `target` is accepted and an Aura spell then fizzles on a graveyard target (Animate Dead with
-  `target: Some(card)` goes to the graveyard; the bot and UI send `None` — a missing `GameError`, unreachable in
-  self-play).
+  `target: Some(card)` goes to the graveyard; the bot and UI send `None` — ✅ the 170th's `6ea63dd` refuses it).
 
 ## LANDED 2026-12-20 (Commander run, `modern_decks` hundred-sixty-seventh, `01WRuXcuqE` routine) — CR 603.3b, three pod gates
 
