@@ -818,7 +818,10 @@ unread 32184 7 seats 2056 (end-step triggers of a departed source growing x2-3 a
   pods 32200-32207 (84,000 games, 2..8 seats, incl. `CRAB_POD_CONCEDE=20` on 32202 / 32206): **0 panics**; undecided
   ~0.05 % — CR 104.4 draws, 581 (fixed), and legal growth: 1870 (Verdant Kraken), 32205 3 seats 445 (two Toxrills
   under a symmetric Primal Vigor + Revel in Riches), 32207 4 seats 663 (64 Ondu Spiritdancers × 64 Myrkul tokens, the
-  4,096-trigger bound). 💡 Unread: 32207 8 seats 578 (100 turns, board cap). Seeds 32208-32209 released.
+  4,096-trigger bound). 💡 Open: 32207 8 seats 578 (100 turns) — p6's 775 Scute Swarms (no doubler) passed the cap although
+  `land_drop_fits_board` gates land plays: the stack holds Toph, Hardheaded Teacher ×3 and Springheart Nantuko
+  triggers (Earthbender Ascension, Spelunking, Valakut Exploration on board) — find the land-entry path that skips the
+  landfall gate. Seeds 32208-32209 released.
   Workspace clippy (`--exclude crabomination_client --all-targets`, 116 min cold): one concurrent `clone_on_copy`
   (`server/copy_pick.rs`), fixed; release-fast typecheck clean.
 
