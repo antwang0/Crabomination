@@ -701,6 +701,12 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 
 5. **Gates (hundred-thirteenth, tip `b645003f0` + clippy fix):** full suite 30,903 / 0 / 15 strict at `120f86fb8` (445 s run; persist fix: its 33 related core_rules tests; precon long pole excluded — ⚠ forget the `-E` filter and `-p crabomination` alone hangs ~20 min on it); workspace clippy (`--exclude crabomination_client --all-targets`) 0 after fixing cr_recent146's `type_complexity` (98 min cold, 46 min warm); `--bench` 194,086 / 27.74 / 606.5 byte-identical at `b645003f0`, 204k dec/s, `determinism ok`; pools fixed / cube / sos / sealed 499,324 / 747,986 / 463,388 / 1,065,450 identical. **Next seed: claim past the hundred-fourteenth's 31602** (31589-31590 released). ⚠ A 1,200 s `pod_sweep.py` HUNG on an `--a dflt` 6-seat block can be a 433 s release game — replay it in release before calling it a hang. ⚠ **The audit build is `RUSTFLAGS="-C debug-assertions=yes" cargo build --profile overflow`** — the bare `overflow` profile has overflow checks only. ⚠ clippy holds the cargo lock for its whole run: a test build started beside it waits (and a 30-min background command dies waiting). Standing ⚠ list (gates, asks, funnels) unchanged — ENGINE_BACKLOG "The Commander NEXT's lines 3 and 5 as hundred-thirteenth found them".
 
+### The Commander NEXT's lines 3p and 5p as `01WRuXc3zL` (hundred-sixty-third) found them (moved verbatim, 2026-12-20)
+
+3p. **Hundred-fifty-eighth (`01WRuXc6Ut`): Esix's doubled copies, six runaway gates** — `--bench` and pools identical: **engine (CR 614.5):** Esix / Moonlit Meditation's copies applied every token doubler twice (81 copies for 9); **gates:** a kicked Rite of Replication on Ojer Taq priced 0 (`Effect::If` missing from the cast whitelist; a tripler's copy priced as a noncreature token; one copy tested for the ceiling) and Esix's default skips runaway doublers; Kodama of the East Tree's land pick reads the landfall fan-out on any board over a deep stack and adds the stack's waiting tokens (Meloku + 28 Scute Swarms, 1,100 copies on a small board); a mass land return from the graveyard prices its lands (Splendid Reclamation; Summon: Titan's chapter shape); a token another player creates is priced under THEIR doublers (CR 614.13, Rapid Hybridization on an Exalted Sunborn board — `CreateToken` / `CreateTokenAttacking` / `CreateTokenCopyOf`); a copied permanent spell prices each copy's entering mint (CR 707.10f, The Sixth Doctor + Vrestin); the attack gate budgets the combat-damage trigger stack (CR 603.2d, `combat_hit_load`: Felix Five-Boots copies × Edrics stacked 8,528). 💡 Open: stacked same-name permanent spells under-price each other (Thrumming Stone's ripple of ~25 Hare Apparents, 32161 3 seats 1550); seven more undecided read as legal CR 104.4b loops (list in ENGINE_BACKLOG). Earlier: ENGINE_BACKLOG sixty-ninth..hundred-fifty-eighth.
+
+5p. **Gates (hundred-fifty-eighth, `01WRuXc6Ut`):** full suite 31,153 / 0 / 15 strict at the pushed tip `553aff4` (395 s run; precon long pole excluded; golden traces identical); workspace clippy (`--exclude crabomination_client --all-targets`) 0 (74 min cold); release-fast typecheck clean; release pods 32160-32162, 32164-32169 (175,000 games, 2..8 seats, incl. CONCEDE=20 on 32162 / 32169): 0 panics; audit build 32163 (every deck, 3/5/7 seats, 4,311 games): 0 assertion failures; pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical after every fix; `--bench` 194,086 / 606.5 / 0 stalls byte-identical, determinism ok; 7 interleaved wall-clock pairs median -1.9 % on a noisy box, callgrind Ir fixed -0.003 % / cube +0.009 % (`--a gang --b gang --games 6 --seed 1`) — noise. **Next seed: claim past 32179**.
+
 ### The Commander NEXT's lines 3m and 5m as `01WRuXc6Ut` (hundred-fifty-eighth) found them (moved verbatim, 2026-12-19)
 
 3m. **Hundred-fifty-sixth (`01WRuXc3irC`): the LKI class, a full-board attack stall, Cadira** — `--bench` and pools identical: **engine (CR 603.3):** `Transformed` / `Mutated` / `BecameMonstrous` join the died-snapshot LKI lane beside `TurnedFaceUp` (a damaged creature transforming into a lower-toughness face lost its trigger; `BecameTarget` left out on purpose). **Pods:** `board_bound_attacks` dropped *every* attacker once the board passed `BOARD_GATE` (the death-mint check summed a zero estimate) — 845 Scute Swarms never swung for 130 turns (32141 6 seats 1363) — and the class: the sacrifice-cost, may-body and suspend gates did the same; an attacker's own per-token mint (Cadira) is priced after the per-attacker Rabble Rousing mints and `attack_mint_growth` reads `CountOf` (32140 6 seats 625). 💡 Open: Summon: Titan's mandatory chapter under a Scute board grown after the cast (32140 4 seats 1605 — no cast-time gate sees later growth); Ocelot Pride still caps at the tip (32142 4 seats 2861, the hundred-fifty-fifth's claim); a hostile kill doesn't price the victim's leaves mint (The Ooze, 32144 5 seats 1675; c3d0496 gates the Ozolith side). Earlier: ENGINE_BACKLOG sixty-ninth..hundred-fifty-sixth.
@@ -775,10 +781,29 @@ Claimed: pod seeds 32220-32229 and their findings; the hundred-sixty-first's ope
 copies of ETB-triggerers) and unread 32196 5 seats 806 (Academy Manufactor under Anointed Procession); the
 hundred-sixty-second's open half of Zagorka (opponents' `AnyPlayerMayAccept` Sanctum on a Scute board).
 
-## CLAIMED 2026-12-20 (Commander run, `modern_decks` hundred-sixty-third, `01WRuXc3zL` routine) — Nadier's leave mint, pod sweeps
+## LANDED 2026-12-20 (Commander run, `modern_decks` hundred-sixty-third, `01WRuXc3zL` routine) — eight pod gates, a token-copier loop
 
-Claimed: pod seeds 32210-32219 and their findings; the hundred-sixtieth's open Nadier, Agent of the Duskenel lead
-(32183 6 seats 587: doubled counters per leaving token, a ~480-power leave mint).
+Claimed: pod seeds 32210-32219 and their findings; the hundred-sixtieth's open Nadier lead (32183 6 seats 587).
+
+- ✅ **Engine, CR 733.2a / 111.1 — token copiers share the copier-repeat stop** (`copy_loop.rs`): Replication
+  Technique's copy aimed at Naru Meha made a fresh Naru token whose ETB copied the original again, the legend rule
+  taking the token (7 seats 32213 game 592, 105,523 actions). `cr_recent118::cr_733_2a_token_copiers_share_the_stop`.
+- ✅ **Gates (all pods-observable, pools identical):** Nadier's power-counted leave mint — counters on it are held
+  near the gate (`counter_mint_runs_away`, `copy_pick::counter_safe_targets`, the pod action gate) and
+  `sacrifice_token_estimate` prices a SelfSource `PermanentLeavesBattlefield` mint (32183 6 seats 587); a token copy
+  of a trigger doubler (`trigger_doubler_copy_runs_away`; `doubles_triggers` adds Veyran's cast doubler and the
+  death / leave doublers — Vesuvan Duplimancy on Veyran, 32211 2 seats 670); a doubler copy beside a token copier
+  counts the copier's copies (Irenicus's Vile Duplication on Ojer Taq under five Ocelot Prides, 32211 4 seats 2535);
+  `you_attack_token_estimate` prices each fire (Rabble Rousing copies under a legendary-trigger doubler, 32211 6
+  seats 3946); past the gate a paid activation under a "whenever you sacrifice" mint is passed (Quina + Ninja Pizza's
+  Foods + Nuka-Cola, 32211 7 seats 1324); a zero-cost `MayPayBy` whose else mints for another seat is paid on a
+  crowded board, even past `OPTIONAL_LOOP_CAP` (Charismatic Conqueror, 32213 8 seats 3472); the sim-priced defensive
+  removal probes `4096 / board` candidates from `BOARD_GATE / 8` (`--a dflt` 32214 3 seats 401: 1,737 → 780 s; 💡 still slow — gdb samples sit in `run_combat_window` → token mints → `gather_continuous_effects` per permanent, O(n²) layers on a ~300-permanent board).
+- **Gates:** full suite 31,177 / 0 / 15 strict; clippy `-p crabomination --lib --tests` 0; release-fast typecheck clean;
+  pools identical at five binaries; `--bench` 194,086 / 606.5 / 0 stalls identical, determinism ok; release pods
+  32210-32215 (~133,000 games): 0 panics. Seeds 32216-32219 released.
+- 💡 Open: 32215 7 seats (one action cap among games 1920 / 255 / 513, unread); 32211 6 seats 3838 (action cap at turn 94: 33 Darksteel Angels and Propaganda, unread); 32211 7 seats
+  1827 (399 Dragons, a draw); the `--a dflt` sweep 32214 stopped after 4 seats (worker restart).
 
 ## LANDED 2026-12-20 (Commander run, `modern_decks` hundred-sixty-second, `01WRuXc2JV` routine) — rebound as a cast, a legend-keep loop
 
