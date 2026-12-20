@@ -24018,7 +24018,10 @@ stream once and replaying it (extend `--dump-all-rows`): ~20 -> 8-10 min a net, 
 - (V9) CENSUS (`CRAB_ENSEMBLE_CENSUS=1`), the same pilot on the four v9 FRA nets, FRA sealed,
   `--games 4 --seed 2002 --pin-search` (48 games): one member per rollout (rotated by rollout ordinal)
   changes the pick in **2.97 % of menu decisions (134 / 4,510)**, over 999,944 ensemble leaves. Small
-  enough to gate; read the leaf's share of CPU (`CRAB_MCTS_TIMING`) on this cell first.
+  enough to gate; the leaf's share of CPU, READ at `3bc0683bd` (`CRAB_MCTS_TIMING=1`, `--games 2`, 24
+  games, CCD1): rollout sim 94.2 %, leaf eval **5.8 %** (forward 5.6 %, encode 0.1 %; 223 µs of 3,854 µs a rollout).
+  One member of four caps the saving at ~4.2 % of search CPU against a 2.97 % pick change: **low priority** —
+  V8 (the attack picker, 53 % of rollout sim) is the lead to gate first.
 - (V12) DONE: `bot_ladder --pin-search`. Null: two pinned runs identical, two unpinned 72.2 vs 80.6 %.
   Policy-net rollouts also seed off the pinned stream now.
 - (V14) DONE in part: `--stop-chunk N` (default 10 keeps pre-registered games) and a curtailment stop.
