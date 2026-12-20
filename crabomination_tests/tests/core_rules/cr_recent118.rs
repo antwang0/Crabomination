@@ -1865,6 +1865,35 @@ fn cr_733_2a_a_copier_alternating_originals_still_stops() {
     assert_eq!(g.stack.len() - before, 3 * 8, "each original stops at the cap");
 }
 
+/// CR 733.2a / 111.1 — token copiers share the stop: each Naru Meha token a
+/// Replication Technique copy made was a new object whose ETB copied the
+/// original again (7 seats 32213 game 592: 105,523 actions to the cap). Bug fix.
+#[test]
+fn cr_733_2a_token_copiers_share_the_stop() {
+    let mut g = main_phase();
+    let anchor = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let id = g.add_card_to_hand(0, catalog::ephemerate());
+    g.players[0].mana_pool.add(crabomination::mana::Color::White, 1);
+    g.perform_action(GameAction::CastSpell {
+        card_id: id,
+        target: Some(Target::Permanent(anchor)),
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    })
+    .expect("cast Ephemerate");
+    let copy = catalog::dualcaster_mage().triggered_abilities[0].effect.clone();
+    let before = g.stack.len();
+    for _ in 0..30 {
+        let mut naru = catalog::naru_meha_master_wizard();
+        naru.supertypes.clear();
+        let token = g.add_card_to_battlefield(0, naru);
+        g.battlefield_find_mut(token).unwrap().is_token = true;
+        g.resolve_effect(&copy, &EffectContext::for_ability(token, 0, Some(Target::Permanent(id)))).expect("copies");
+    }
+    assert_eq!(g.stack.len() - before, 8, "thirty token copiers, one cap");
+}
+
 /// CR 614.6 / 701.17c — a milled Blightsteel Colossus shuffles back into its
 /// owner's hidden library instead, where no effect can find it: Zellix's "mills
 /// one or more creature cards" never sees it. (Sweep seed 926094: Zellix +
