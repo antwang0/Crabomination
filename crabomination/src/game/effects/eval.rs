@@ -391,7 +391,8 @@ impl GameState {
                     if copied.iter().any(|c| past_ceiling(c) || self.token_copy_is_runaway_doubler(p, c.id)) {
                         return crate::recommend::MAX_BATTLEFIELD as i64 + 1;
                     }
-                    made
+                    let sagas = copied.iter().map(|c| self.saga_copy_mint(p, c)).fold(0i64, i64::saturating_add);
+                    made.saturating_add(made.saturating_mul(sagas))
                 };
                 let to = match who {
                     crate::effect::PlayerRef::You => Vec::new(),
@@ -855,6 +856,29 @@ impl GameState {
             .filter(|c| c.controller == seat)
             .map(mints)
             .fold(own, i64::saturating_add)
+    }
+
+    /// Tokens a new copy of Saga `c` mints for `p` over its chapters (CR
+    /// 715.3a: it enters with a lore counter, then gains one a turn); a
+    /// chapter's token copy is one scaled token, not a recursion. Romana II
+    /// copied City of Death tokens under four Adrix and Nev, each copy 16
+    /// Treasures then five copies of 16 (7 seats 32222 game 60). 0 for a non-Saga.
+    pub(crate) fn saga_copy_mint(&self, p: usize, c: &CardInstance) -> i64 {
+        if c.definition.saga_chapters.is_empty() {
+            return 0;
+        }
+        let ctx = EffectContext::for_trigger(c.id, p, None, 0);
+        c.definition
+            .saga_chapters
+            .iter()
+            .map(|(_, e)| {
+                if e.any_nested(&|e| matches!(e, crate::effect::Effect::CreateTokenCopyOf { .. })) {
+                    i64::from(self.scaled_token_count(p, 1, false))
+                } else {
+                    self.effect_token_estimate(e, &ctx)
+                }
+            })
+            .fold(0i64, i64::saturating_add)
     }
 
     /// A permanent card's own "when this enters" mint, once per fire (CR
@@ -10337,6 +10361,23 @@ mod tests {
         assert_eq!(g.spell_token_estimate_cast(vrestin, 0, &[], 10), 640);
         g.add_card_to_battlefield(0, crate::catalog::the_sixth_doctor());
         assert_eq!(g.spell_token_estimate_cast(vrestin, 0, &[], 10), 1280);
+    }
+
+    /// Bug fix (7 seats 32222 game 60), CR 715.3a: a token copy of a Saga is
+    /// priced with the chapters it will read. Romana II on a City of Death
+    /// token under two Adrix and Nev: 4 copies, each 4 Treasures + 5 x 4 copies.
+    #[test]
+    fn a_token_copy_of_a_saga_prices_its_chapters() {
+        let mut g = crate::game::multi_player_game(3);
+        for _ in 0..2 {
+            g.add_card_to_battlefield(0, crate::catalog::adrix_and_nev_twincasters());
+        }
+        let city = g.add_card_to_battlefield(0, crate::catalog::city_of_death());
+        g.battlefield_find_mut(city).unwrap().is_token = true;
+        let romana = crate::catalog::romana_ii();
+        let mut ctx = EffectContext::for_spell(0, None, 0, 0);
+        ctx.targets = vec![crate::game::Target::Permanent(city)];
+        assert_eq!(g.effect_token_estimate(&romana.activated_abilities[0].effect, &ctx), 4 + 4 * 24);
     }
 
     /// CR 614.13 — a copy of a creature tripler is a creature token, and every

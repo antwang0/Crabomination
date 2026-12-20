@@ -36,9 +36,11 @@ pub(super) fn may_body_passes_board_gate(state: &GameState, seat: usize) -> bool
     // the original below it reads the copy's tokens when its count scales
     // with the board (Myrel's X), so a copy counts twice.
     let made = state.effect_token_estimate(body, &ctx);
-    // CR 111.1 / 603.2 — a land token it makes fires the seat's landfall mints:
-    // Zagorka, Mother of Sanctum's Sanctum, doubled twice, under 793 Scute
-    // Swarms stacked 4,080 copies (7 seats 32201 game 1870).
+    // CR 111.1 / 603.2 — a land token it makes fires the seat's landfall mints
+    // (Zagorka, Mother of Sanctum's Sanctum under doublers on a Scute Swarm
+    // board — the cast gates' lands × landfall term; 7 seats 32201 game 1870
+    // took Sanctums at ~120 permanents and capped on Verdant Kraken's
+    // mandatory upkeep land, legal growth).
     let lands = state.effect_land_entry_estimate(body, &ctx);
     let made = if lands > 0 { made.saturating_add(lands.saturating_mul(state.landfall_token_estimate(payee))) } else { made };
     // A mintless body never holds: past the gate the bare sum declined every
@@ -49,6 +51,37 @@ pub(super) fn may_body_passes_board_gate(state: &GameState, seat: usize) -> bool
     let copies = body.any_nested(&|e| matches!(e, crate::effect::Effect::CopyAbility { .. }));
     state.battlefield.len() as i64 + state.pending_stack_tokens() + made * (1 + i64::from(copies))
         > crate::recommend::BOARD_GATE as i64
+}
+
+/// The pending ask is a resolving trigger's free `MayPayBy` whose "if you
+/// don't" mints for another seat, on a crowded board: the bot pays.
+/// Charismatic Conqueror's "tap it, or I make a Vampire" was declined for 459
+/// Squirrels, a board cap (8 seats 32213 game 3472).
+pub(super) fn free_pay_denies_a_crowded_mint(state: &GameState, seat: usize) -> bool {
+    use crate::effect::Effect;
+    let Some(pd) = state.pending_decision.as_ref() else { return false };
+    let Decision::OptionalTrigger { description, .. } = &pd.decision else { return false };
+    let ResumeContext::Trigger { source, controller, target, remaining, trigger_source_ent, .. } = &pd.resume else {
+        return false;
+    };
+    if state.battlefield.len() < crate::recommend::BOARD_GATE / 4 {
+        return false;
+    }
+    let Some(else_) = remaining.find_nested(&|e| match e {
+        Effect::MayPayBy { description: d, mana_cost, else_: Some(e), .. } if d == description && mana_cost.cmc() == 0 => {
+            Some(&**e)
+        }
+        _ => None,
+    }) else {
+        return false;
+    };
+    let mut ctx = EffectContext::for_trigger(*source, *controller, target.clone(), 0);
+    ctx.trigger_source = *trigger_source_ent;
+    let to_other = else_.find_nested(&|e| match e {
+        Effect::CreateToken { who, .. } => Some(state.resolve_players(who, &ctx)),
+        _ => None,
+    });
+    to_other.is_some_and(|to| to.iter().any(|&p| p != seat)) && state.effect_token_estimate(else_, &ctx) > 0
 }
 
 /// An optional blink slot ("you may exile target creature you control, then
@@ -127,8 +160,48 @@ mod tests {
         assert_ne!(ask(300), yes, "300 copied, then 600 from the original, past a 302-permanent board");
     }
 
-    /// Bug fix (32201 7 seats game 1870): Zagorka, Mother of Sanctum's "you may
-    /// create a Sanctum" land token fires every Scute Swarm's landfall; past the
+    /// Bug fix (32213 8 seats game 3472): on a crowded board the bot taps its
+    /// entering creature for Charismatic Conqueror rather than hand the
+    /// Conqueror's controller a Vampire (459 were made); the predicate is off
+    /// on a small board.
+    #[test]
+    fn a_free_tap_denies_charismatic_conquerors_vampire_on_a_crowded_board() {
+        let ask = |filler: usize| {
+            let mut g = crate::game::multi_player_game(3);
+            g.players[1].wants_ui = true;
+            g.add_card_to_battlefield(0, crate::catalog::charismatic_conqueror());
+            for _ in 0..filler {
+                g.add_card_to_battlefield(2, crate::catalog::forest());
+            }
+            g.active_player_idx = 1;
+            g.priority.player_with_priority = 1;
+            g.step = TurnStep::PreCombatMain;
+            let bear = g.add_card_to_hand(1, crate::catalog::grizzly_bears());
+            g.players[1].mana_pool.add(crate::mana::Color::Green, 2);
+            g.perform_action(GameAction::CastSpell { card_id: bear, target: None, additional_targets: vec![], mode: None, x_value: None })
+                .expect("cast");
+            for _ in 0..20 {
+                if let Some(pd) = g.pending_decision.as_ref()
+                    && matches!(&pd.decision, Decision::OptionalTrigger { .. })
+                {
+                    return (super::free_pay_denies_a_crowded_mint(&g, 1), HeuristicBot::new().next_action(&g, 1));
+                }
+                let a = match g.pending_decision.as_ref() {
+                    Some(pd) => HeuristicBot::new().next_action(&g, pd.acting_player()).expect("an answer"),
+                    None => GameAction::PassPriority,
+                };
+                g.perform_action(a).expect("legal");
+            }
+            panic!("never asked to tap");
+        };
+        assert!(!ask(10).0, "a small board answers on its merits");
+        let (crowded, answer) = ask(crate::recommend::BOARD_GATE / 4);
+        assert!(crowded);
+        assert_eq!(answer, Some(GameAction::SubmitDecision(DecisionAnswer::Bool(true))));
+    }
+
+    /// Zagorka, Mother of Sanctum's "you may create a Sanctum" land token fires
+    /// every Scute Swarm's landfall (seen in 32201 7 seats game 1870): past the
     /// gate it's declined, on a plain board it's taken.
     #[test]
     fn a_may_land_token_under_a_landfall_board_is_declined() {

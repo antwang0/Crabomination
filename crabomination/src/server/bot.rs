@@ -4626,14 +4626,21 @@ impl HeuristicBot {
                 if matches!(pending.decision, crate::decision::Decision::OptionalTrigger { .. })
                     && answer == crate::decision::DecisionAnswer::Bool(true)
                 {
-                    if self.optional_yes_this_step >= OPTIONAL_LOOP_CAP
+                    // A free pay that denies an opponent's mint is no loop
+                    // to stop: the cap declined Charismatic Conqueror's taps.
+                    if (self.optional_yes_this_step >= OPTIONAL_LOOP_CAP
                         || state.stack.len() >= OPTIONAL_LOOP_STACK
-                        || super::may_gate::may_body_passes_board_gate(state, seat)
+                        || super::may_gate::may_body_passes_board_gate(state, seat))
+                        && !super::may_gate::free_pay_denies_a_crowded_mint(state, seat)
                     {
                         answer = crate::decision::DecisionAnswer::Bool(false);
                     } else {
                         self.optional_yes_this_step += 1;
                     }
+                } else if answer == crate::decision::DecisionAnswer::Bool(false)
+                    && super::may_gate::free_pay_denies_a_crowded_mint(state, seat)
+                {
+                    answer = crate::decision::DecisionAnswer::Bool(true);
                 }
                 // An "up to N" upside is the same stop (CR 733.2): a token copy
                 // of a nonlegendary Esper Terra takes up to three lore counters
@@ -27614,9 +27621,16 @@ fn pick_defensive_removal_scored(state: &GameState, seat: usize, w: &EvalWeights
             .filter(|c| c.controller == seat && c.definition.is_creature())
             .map(|c| c.id),
     );
-    let cands = combat_instant_candidates(state, seat, w, &creatures);
+    let mut cands = combat_instant_candidates(state, seat, w, &creatures);
     if cands.is_empty() {
         return None;
+    }
+    // Each candidate is a combat-window sim whose cost grows with the board:
+    // every instant aimed at every combat creature on a 281-permanent board
+    // took ~11 s a priority pass, 1,737 s for one game (`--a dflt` 3 seats
+    // 32214 game 401). A crowded board probes a budget, in candidate order.
+    if state.battlefield.len() >= crate::recommend::BOARD_GATE / 8 {
+        cands.truncate((4096 / state.battlefield.len()).max(4));
     }
     let base = {
         let mut g = sim_start_state(state, seat, w, 0);

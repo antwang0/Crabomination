@@ -458,6 +458,29 @@ fn cr_614_16_myriad_copies_of_a_doubler_are_sized_once() {
     }
 }
 
+/// Bug fix (5 seats 32191 game 635), CR 702.116a: myriad's copy is a "you
+/// may". Under five Anointed Processions each Sunborn copy is one more doubler
+/// past the ceiling, so the copies are declined (Auton Soldier as Bard, King
+/// of Dale minted 924 on its second attack trigger).
+#[test]
+fn cr_702_116a_myriad_declines_a_runaway_doubler_copy() {
+    let mut g = multi_player_game(4);
+    for _ in 0..5 {
+        g.add_card_to_battlefield(0, catalog::anointed_procession());
+    }
+    let sun = g.add_card_to_battlefield(0, catalog::exalted_sunborn());
+    let blade = g.add_card_to_battlefield(0, catalog::blade_of_selves());
+    g.battlefield_find_mut(blade).unwrap().attached_to = Some(sun);
+    g.clear_sickness(sun);
+    g.active_player_idx = 0;
+    g.priority.player_with_priority = 0;
+    g.step = TurnStep::DeclareAttackers;
+    g.perform_action(GameAction::DeclareAttackers(vec![Attack { attacker: sun, target: AttackTarget::Player(1) }]))
+        .expect("attack seat 1");
+    drain_stack(&mut g);
+    assert!(a_tokens_named(&g, "Exalted Sunborn").is_empty(), "64 more doublers per copy: declined");
+}
+
 /// CR 614.16 / 111.1 — "for each token, create a copy" is one creation event:
 /// an Ojer Taq it copies first doesn't triple the later copies (the
 /// hundred-eighth froze doublers only; the bear made 81 copies here).
