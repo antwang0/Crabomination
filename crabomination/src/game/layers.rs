@@ -1163,6 +1163,7 @@ fn compute_permanent_gated(
         return compute_permanent_second_pass(
             card,
             effects,
+            gates.power,
             has_type_gated,
             has_card_type_gated,
             has_color_gated,
@@ -1180,14 +1181,13 @@ fn compute_permanent_gated(
 fn compute_permanent_second_pass(
     card: &crate::card::CardInstance,
     effects: &[ContinuousEffect],
+    power_gated: bool,
     has_type_gated: bool,
     has_card_type_gated: bool,
     has_color_gated: bool,
     has_keyword_gated: bool,
 ) -> ComputedPermanent {
     let pass1 = compute_permanent_pass(card, effects, Gates::PRINTED);
-    let gate_types = has_type_gated.then(|| pass1.subtypes().creature_types.clone());
-    let gate_card_types = has_card_type_gated.then(|| pass1.card_types().clone());
     // CR 613.1d — a layer-4 "set creature types" overrides changeling's CDA,
     // so the type-gated re-run stops reading the keyword as every type; a
     // changeling a static granted (Maskwood Nexus) is every type to it too.
@@ -1198,20 +1198,120 @@ fn compute_permanent_second_pass(
     } else {
         ChangelingRead::Instance
     };
-    let gate_colors = has_color_gated.then_some(pass1.colors);
-    let gate_keywords = has_keyword_gated.then(|| pass1.keywords().to_vec());
-    compute_permanent_pass(
-        card,
-        effects,
-        Gates {
-            power: Some(pass1.power),
-            types: gate_types.as_deref(),
-            card_types: gate_card_types.as_deref(),
-            changeling,
-            colors: gate_colors,
-            keywords: gate_keywords.as_deref(),
-        },
-    )
+    let pass_two = |pass1: &ComputedPermanent| {
+        let gate_types = has_type_gated.then(|| pass1.subtypes().creature_types.clone());
+        let gate_card_types = has_card_type_gated.then(|| pass1.card_types().clone());
+        let gate_colors = has_color_gated.then_some(pass1.colors);
+        let gate_keywords = has_keyword_gated.then(|| pass1.keywords().to_vec());
+        compute_permanent_pass(
+            card,
+            effects,
+            Gates {
+                power: Some(pass1.power),
+                types: gate_types.as_deref(),
+                card_types: gate_card_types.as_deref(),
+                changeling,
+                colors: gate_colors,
+                keywords: gate_keywords.as_deref(),
+            },
+        )
+    };
+    // Pass 2 differs from pass 1 only through the gates `affects` reads. A
+    // power-gated set is excluded from pass 1 outright, so only the
+    // read-the-computed gates can be moot (PERF, V18).
+    if !power_gated
+        && second_pass_is_moot(card, effects, &pass1, changeling, has_type_gated, has_card_type_gated, has_color_gated, has_keyword_gated)
+    {
+        debug_assert!(
+            same_view(&pass1, &pass_two(&pass1)),
+            "CR 613.8 elision: pass 2 would differ from pass 1 for {:?}",
+            card.definition.name,
+        );
+        return pass1;
+    }
+    pass_two(&pass1)
+}
+
+/// Whether the CR 613.8 re-run would gather exactly pass 1's effect set:
+/// every gate it hands `affects` reads the same answer as the printed read
+/// pass 1 used. Then pass 2 *is* pass 1 (`affects` is the gates' only
+/// reader). Sets are compared as sets — every reader asks `contains`.
+#[allow(clippy::too_many_arguments)]
+fn second_pass_is_moot(
+    card: &crate::card::CardInstance,
+    effects: &[ContinuousEffect],
+    pass1: &ComputedPermanent,
+    changeling: ChangelingRead,
+    has_type_gated: bool,
+    has_card_type_gated: bool,
+    has_color_gated: bool,
+    has_keyword_gated: bool,
+) -> bool {
+    fn same_set<T: PartialEq>(a: &[T], b: &[T]) -> bool {
+        a.iter().all(|x| b.contains(x)) && b.iter().all(|x| a.contains(x))
+    }
+    // Pass 2 always hands in `changeling`; pass 1 reads the instance.
+    if changeling.every_type(card) != card.has_keyword(&Keyword::Changeling) {
+        return false;
+    }
+    if has_type_gated && !same_set(&pass1.subtypes().creature_types, &card.definition.subtypes.creature_types) {
+        return false;
+    }
+    if has_card_type_gated && !same_set(pass1.card_types(), &card.definition.card_types) {
+        return false;
+    }
+    // The `All` arms read `colors_from_card`; the requirement walker reads
+    // the (Room-view) printed set, which is the same value.
+    if has_color_gated && pass1.colors != colors_from_card(card) {
+        return false;
+    }
+    // A card that never wrote its cold group reads its keywords off the
+    // printed list alone (`CardInstance::has_keyword` and the protection /
+    // partner walks), so an equal set answers every keyword leaf.
+    if has_keyword_gated
+        && !(card.cold_pristine() && {
+            let printed = &card.definition.keywords;
+            let computed = pass1.keywords();
+            computed.iter().all(|k| crabomination_base::card::KeywordSlice::has_kw(printed.as_slice(), k))
+                && printed.iter().all(|k| computed.contains(k))
+        })
+    {
+        // Otherwise the instance's keyword read is not a list to compare
+        // against, so ask each keyword-filtered set directly. The other
+        // families agree by now, so the keywords are the only gate left.
+        // `affected_includes_gated`, not `affects`: the CR 613.6 carve-out
+        // only rewrites the card-type gate, which is printed on both sides
+        // here, and a third `affects` caller took it out of line in
+        // `compute_permanent_pass`'s hot loop (`cube` +0.26 % Ir).
+        let kw_gates = Gates { keywords: Some(pass1.keywords()), ..Gates::PRINTED };
+        for e in effects {
+            if let AffectedPermanents::CardMatch { requirement, .. } = &e.affected
+                && requirement_leaf_bits(requirement) & leaf::KEYWORD != 0
+                && affected_includes_gated(&e.affected, e.source, card, &kw_gates)
+                    != affected_includes_gated(&e.affected, e.source, card, &Gates::PRINTED)
+            {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+/// Debug check for [`second_pass_is_moot`]: two views of one card agree on
+/// every computed characteristic.
+fn same_view(a: &ComputedPermanent, b: &ComputedPermanent) -> bool {
+    a.id == b.id
+        && a.controller == b.controller
+        && a.card_types() == b.card_types()
+        && a.supertypes() == b.supertypes()
+        && a.subtypes() == b.subtypes()
+        && a.colors == b.colors
+        && a.keywords() == b.keywords()
+        && a.power == b.power
+        && a.toughness == b.toughness
+        && a.base_pt() == b.base_pt()
+        && a.lost_all_abilities == b.lost_all_abilities
+        && a.flags == b.flags
 }
 
 fn compute_permanent_pass(
