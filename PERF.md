@@ -15823,6 +15823,42 @@ short to say so.
 
 Entries `(-249)` and older were in `PERF_ARCHIVE.md`, verbatim (removed 2026-12-16; in git).
 
+### `(-380)` REFUTED — `affected_from_requirement`'s `types` as an inline `SmallVec<[CardType; 16]>`: **fixed +0.055 / cube -0.034 / sealed +0.025 %**, reverted
+
+The shortlist's other row. Census at the `(-379)` tip: `affected_from_requirement`
+runs **0 / 102,806 / 350** times (fixed / cube / sealed), all from
+`static_effect_to_effects` via `selector_to_affected`, and its `types` push
+is **20,744** `grow_one`s on `cube` (one per call that names a type; the list
+escapes into `AffectedPermanents::{All, AllOpponents, AllWithCounter}`, so a
+reserve or a deletion can't reach it). The one shape that removes it without
+touching the field's readers is an inline list the same size as the `Vec`:
+`CardType` is one byte, so `SmallVec<[CardType; 16]>` is 24 bytes (`const`
+asserted) and serializes as the same sequence.
+
+```text
+                  (-379)            candidate         delta
+  fixed          1,195,925,608     1,196,584,304     +0.0551 %
+  cube           4,705,428,567     4,703,839,397     -0.0338 %
+  sealed         3,719,576,293     3,720,508,939     +0.0251 %
+
+  __rust_alloc calls   fixed 311,638 -> 311,638 (0)
+                       cube 1,210,474 -> 1,189,730 (-20,744)
+                       sealed 1,088,079 -> 1,087,029 (-1,050)
+  all three pools      the same games
+```
+
+⚠ **`(-363)` again, on a smaller field.** The prediction was exact
+(20,744 allocations removed, 20,744 censused) and `fixed`, which never runs
+the function and lost nothing, paid +659 k: every `card_types` read in
+`affects()` became a `SmallVec` inline-or-heap branch, and that read is on
+every pool's layer pass. `cube` recovered 1.59 M for 20,744 allocations (77 Ir
+each, against 222 for a deletion), which the branch ate most of. **Not a
+lead at this size**; the row's real cost is the 102,806 calls themselves
+(50.7 M inclusive on `cube`, ~260 Ir of self each, recomputing a pure function
+of `(requirement, controller)` per static per gather) — a per-definition
+cache of the decomposed scope is the shape that would pay, not the list.
+
+
 ### `(-379)` the shortlist's `computed_permanent_hinted` row: the unfrozen read's `Arc` box comes off `cp_pool` — **fixed -0.169 / cube -0.135 / sealed -0.165 %**
 
 (O)'s shortlist had this row at 5,852 allocations on `sealed`, "unread". At
@@ -25289,7 +25325,7 @@ costs. `profiling-lto` separates the two as well but costs a cold build;
   22,034   ~22,000 mod.rs:3654 GameState::clone `players`        ❌ REFUTED as (-363)
   21,532   ~29,000 mod.rs:3687 GameState::clone `controlled_by`  ✅ TAKEN as (-362)
    6,274    5,342  combat.rs:3924 `lethals` collect              ✅ TAKEN as (-365)
-   3,684    ~3,600 mod.rs affected_from_requirement `types`       escapes into the return
+   3,684    ~3,600 mod.rs affected_from_requirement `types`       ❌ REFUTED as (-380) (inline list; 20,744 by then)
    2,642    ~2,600 mod.rs active_team_members `Vec<usize>`        ✅ TAKEN as (-366), with 3 siblings
    ——       8,796  combat.rs:1263 declare_attackers `events`      ❌ a deliberate `with_capacity`, returned
    ——       8,482  stack.rs:2194 Arc::new(ResolvingSpell)         structural
