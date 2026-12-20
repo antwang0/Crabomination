@@ -53,6 +53,20 @@ pub(crate) fn default_attack_target_seat(cv: &crabomination::net::ClientView) ->
         .unwrap_or(cv.your_seat)
 }
 
+/// "Attack All": every creature the server lists as able to attack right
+/// now (`ClientView::legal_attackers`, the engine's own per-creature gate),
+/// at [`default_attack_target_seat`]. The client used to guess the list
+/// from the board (untapped, not summoning sick, no Defender, owned by the
+/// viewer), so one creature under a "can't attack" effect got the whole
+/// declaration rejected, and a stolen hasty creature was never included.
+pub(crate) fn attack_all_batch(cv: &crabomination::net::ClientView) -> Vec<crabomination::game::Attack> {
+    let target = crabomination::game::AttackTarget::Player(default_attack_target_seat(cv));
+    cv.legal_attackers
+        .iter()
+        .map(|&attacker| crabomination::game::Attack { attacker, target })
+        .collect()
+}
+
 /// Scan wire events for `TopCardRevealed` and arm the reveal popup if found.
 fn check_reveal_wire(events: &[crabomination::net::GameEventWire], reveal: &mut RevealPopupState) {
     for ev in events {
@@ -346,16 +360,9 @@ pub fn handle_game_input(
                 if let Some((game_id, owner)) = hovered_bf.iter().next() {
                     let bf = cv.battlefield.iter().find(|c| c.id == game_id.0);
                     if cv.may_declare_attacker(your_seat, owner.0) {
-                        let eligible = bf
-                            .map(|c| {
-                                c.is_creature()
-                                    && !c.tapped
-                                    && (!c.summoning_sick
-                                        || c.keywords.contains(&Keyword::Haste))
-                                    && (!c.keywords.contains(&Keyword::Defender)
-                                        || c.can_attack_despite_defender)
-                            })
-                            .unwrap_or(false);
+                        // The server's per-creature gate, as Attack All and
+                        // the drag (`drag_act`) use.
+                        let eligible = cv.legal_attackers.contains(&game_id.0);
                         if eligible {
                             if attacking.contains(game_id.0) {
                                 attacking.remove(game_id.0);
@@ -1261,7 +1268,7 @@ pub fn handle_game_input(
         // so the one-key shortcut still works for single-opponent games.
         let attack = binds.just_pressed(&keyboard, crate::keybinds::Action::Attack) || btns.attack;
         if attack && cv.step == TurnStep::DeclareAttackers {
-            use crabomination::game::{Attack, AttackTarget};
+            use crabomination::game::Attack;
             let mut attacks: Vec<Attack> = if !attacking.plan.is_empty() {
                 attacking
                     .plan
@@ -1269,23 +1276,7 @@ pub fn handle_game_input(
                     .map(|(attacker, target)| Attack { attacker: *attacker, target: *target })
                     .collect()
             } else {
-                let next_opp = default_attack_target_seat(cv);
-                use crabomination::card::Keyword;
-                cv.battlefield
-                    .iter()
-                    .filter(|c| {
-                        c.owner == your_seat
-                            && c.is_creature()
-                            && !c.tapped
-                            && (!c.summoning_sick || c.keywords.contains(&Keyword::Haste))
-                            && (!c.keywords.contains(&Keyword::Defender)
-                                || c.can_attack_despite_defender)
-                    })
-                    .map(|c| Attack {
-                        attacker: c.id,
-                        target: AttackTarget::Player(next_opp),
-                    })
-                    .collect()
+                attack_all_batch(cv)
             };
             // CR 506.2 — Silent Arbiter caps the combat; an over-sized batch
             // is rejected outright, so keep the biggest attackers.
@@ -1652,5 +1643,49 @@ mod mana_tap_pick_tests {
         g.battlefield_find_mut(b).unwrap().tapped = true;
         let cv = crabomination::server::view::project(&g, 0);
         assert!(mana_tap_pick(&cv, a).is_none(), "the opponent's Forest isn't yours to tap");
+    }
+}
+
+#[cfg(test)]
+mod attack_all_tests {
+    use super::*;
+    use crabomination::catalog;
+
+    /// Attack All sends exactly the server's `legal_attackers`: a creature
+    /// under Pacifism stays home instead of getting the whole batch
+    /// rejected, a summoning-sick one stays home, and a stolen creature
+    /// that can attack goes in (the old board guess keyed on `owner`).
+    #[test]
+    fn attack_all_sends_the_servers_legal_attackers() {
+        let mut g = crabomination::game::two_player_game();
+        g.step = TurnStep::DeclareAttackers;
+        g.priority.player_with_priority = 0;
+        let ready = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+        g.clear_sickness(ready);
+        let pacified = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+        g.clear_sickness(pacified);
+        let aura = g.add_card_to_battlefield(1, catalog::pacifism());
+        g.battlefield_find_mut(aura).unwrap().attached_to = Some(pacified);
+        g.add_card_to_battlefield(0, catalog::grizzly_bears()); // summoning sick
+        let stolen = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+        g.battlefield_find_mut(stolen).unwrap().controller = 0;
+        g.clear_sickness(stolen);
+
+        let cv = crabomination::server::view::project(&g, 0);
+        let mut sent: Vec<CardId> = attack_all_batch(&cv).iter().map(|a| a.attacker).collect();
+        sent.sort();
+        let mut want = vec![ready, stolen];
+        want.sort();
+        assert_eq!(sent, want);
+        assert!(
+            attack_all_batch(&cv)
+                .iter()
+                .all(|a| a.target == crabomination::game::AttackTarget::Player(1)),
+            "at the next opponent"
+        );
+        assert!(
+            g.clone().perform_action(GameAction::DeclareAttackers(attack_all_batch(&cv))).is_ok(),
+            "the engine takes the batch"
+        );
     }
 }
