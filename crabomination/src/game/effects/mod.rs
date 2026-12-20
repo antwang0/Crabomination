@@ -25091,11 +25091,11 @@ impl GameState {
             }
             Effect::TokenCopyTappedAttacking { source } => self.token_copy_tapped_attacking(source, ctx, events),
             Effect::Myriad => {
-                self.copies_attack_each_other_opponent(ctx, false, AttackingTokenCleanup::ExileAtEndOfCombat, false, events);
+                self.copies_attack_each_other_opponent(ctx, false, AttackingTokenCleanup::ExileAtEndOfCombat, false, true, events);
                 Ok(())
             }
             Effect::CopiesAttackEachOtherOpponent { non_legendary, cleanup } => {
-                self.copies_attack_each_other_opponent(ctx, *non_legendary, *cleanup, true, events);
+                self.copies_attack_each_other_opponent(ctx, *non_legendary, *cleanup, true, false, events);
                 Ok(())
             }
 
@@ -36294,6 +36294,7 @@ impl GameState {
                 // artifact creatures under Academy Manufactor and Adrix and Nev
                 // (6 each) — 1,010 permanents (5 seats 32024 game 243).
                 if free > 0 && self.battlefield.len() >= crate::recommend::BOARD_GATE / 16 {
+                    let fed = self.counter_fed_mint(p, ctx.source, per_each);
                     let mut room: Option<i64> = None;
                     let mut seen: Vec<(&'static str, bool, i64)> = Vec::new();
                     for (i, id) in candidates.iter().take(free as usize).enumerate() {
@@ -36307,6 +36308,7 @@ impl GameState {
                                 per
                             }
                         };
+                        let per = per.saturating_add(fed);
                         if per == 0 {
                             continue;
                         }

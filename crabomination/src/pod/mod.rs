@@ -38993,6 +38993,18 @@ const POD_TOKEN_DOUBLER_CEILING: u32 = crate::recommend::TOKEN_DOUBLER_CEILING;
 /// triplers and 938 Cat Beasts (3 seats, `--pod-decks 2101,360,779 --seed
 /// 29780 --first 117`). The loop plays a pass instead; mana abilities are
 /// never gated.
+/// `seat` controls a "whenever you sacrifice" token mint (Nuka-Cola Vending
+/// Machine's Treasure per Food).
+fn sacrifice_mints(g: &GameState, seat: usize) -> bool {
+    g.battlefield.iter().filter(|c| c.controller == seat).flat_map(|c| c.definition.triggered_abilities.iter()).any(|t| {
+        t.event.kind == crate::card::EventKind::PermanentSacrificed
+            && t.event.scope == crate::card::EventScope::YourControl
+            && t.effect.any_nested(&|e| {
+                matches!(e, crate::effect::Effect::CreateToken { .. } | crate::effect::Effect::CreateTokenCopyOf { .. })
+            })
+    })
+}
+
 fn token_blowup(g: &GameState, seat: usize, action: &crate::game::GameAction) -> bool {
     use crate::effect::{Effect, Selector};
     use crate::game::GameAction;
@@ -39035,6 +39047,14 @@ fn token_blowup(g: &GameState, seat: usize, action: &crate::game::GameAction) ->
                         return true;
                     }
                 }
+            }
+            // CR 605.1a — past the gate, paying the mana cost can sacrifice
+            // minting mana sources: Ninja Pizza's Foods under Nuka-Cola
+            // Vending Machine, Peregrin Took, Bilbo and Doubling Season netted
+            // ~13 permanents a Quina activation, 55 to 1,025 in one turn (7
+            // seats 32211 game 1324).
+            if g.battlefield.len() >= crate::recommend::BOARD_GATE && ab.mana_cost.cmc() > 0 && sacrifice_mints(g, seat) {
+                return true;
             }
             (*card_id, target, &ab.effect, *x_value, None)
         }
@@ -39170,6 +39190,11 @@ fn token_blowup(g: &GameState, seat: usize, action: &crate::game::GameAction) ->
     let mut ctx = crate::game::effects::EffectContext::for_ability(card_id, seat, target.clone());
     ctx.source = Some(card_id);
     ctx.x_value = x_value.unwrap_or(0);
+    // CR 603.10a — counters on a power-counting leave minter (Nadier) grow
+    // the tokens its leave makes.
+    if target.iter().chain(more).any(|t| g.counter_mint_runs_away(effect, &ctx, t)) {
+        return true;
+    }
     // CR 305.2 / 603.2 — each land the effect puts onto the battlefield fires
     // the seat's landfall mints: Nissa, Who Shakes the World's -8 fetched
     // Forests one by one under 299 Scute Swarms, 4,042 triggers (4 seats 32101
@@ -48437,6 +48462,30 @@ mod tests {
         };
         assert!(token_blowup(&g, 0, &act(ojer)), "2 + 2 doublings, then 4 copies x 2");
         assert!(!token_blowup(&g, 0, &act(bear)));
+    }
+
+    /// CR 605.1a — past the gate, an activation whose mana may come from
+    /// sacrificed Foods under Nuka-Cola Vending Machine is passed (Quina's
+    /// pump netted ~13 permanents an activation, 7 seats 32211 game 1324);
+    /// below the gate it's taken.
+    #[test]
+    fn cr_605_1a_a_paid_activation_past_the_gate_under_a_sacrifice_mint_is_passed() {
+        let mut g = crate::game::multi_player_game(4);
+        let quina = g.add_card_to_battlefield(0, crate::catalog::quina_qu_gourmet());
+        g.add_card_to_battlefield(0, crate::catalog::nuka_cola_vending_machine());
+        let act = crate::game::GameAction::ActivateAbility {
+            card_id: quina,
+            ability_index: 0,
+            target: None,
+            additional_targets: vec![],
+            x_value: None,
+            mode: None,
+        };
+        assert!(!token_blowup(&g, 0, &act));
+        while g.battlefield.len() < crate::recommend::BOARD_GATE {
+            g.add_card_to_battlefield(1, crate::catalog::forest());
+        }
+        assert!(token_blowup(&g, 0, &act));
     }
 
     /// CR 614.13 — equipping Helm of the Host to a token multiplier is passed

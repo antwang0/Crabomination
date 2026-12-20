@@ -319,6 +319,18 @@ pub(super) fn removal_safe_targets(state: &GameState, legal: &[crate::game::Targ
     (!safe.is_empty() && safe.len() < legal.len()).then_some(safe)
 }
 
+/// The legal targets a pending trigger's +1/+1 counters can land on without
+/// growing a power-counting leave mint past the board gate
+/// ([`GameState::counter_mint_runs_away`]); `None` when nothing is dropped.
+pub(super) fn counter_safe_targets(state: &GameState, legal: &[crate::game::Target]) -> Option<Vec<crate::game::Target>> {
+    let pd = state.pending_decision.as_ref()?;
+    let crate::game::types::ResumeContext::TriggerTargetPick { pending, .. } = &pd.resume else { return None };
+    let mut ctx = crate::game::effects::EffectContext::for_trigger(pending.source, pending.controller, None, pending.event_amount as usize);
+    ctx.trigger_source = pending.subject;
+    let safe: Vec<_> = legal.iter().filter(|t| !state.counter_mint_runs_away(&pending.effect, &ctx, t)).cloned().collect();
+    (!safe.is_empty() && safe.len() < legal.len()).then_some(safe)
+}
+
 #[cfg(test)]
 mod blink_tests {
     use crate::game::types::{GameAction, Target, TurnStep};

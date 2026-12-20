@@ -4626,14 +4626,21 @@ impl HeuristicBot {
                 if matches!(pending.decision, crate::decision::Decision::OptionalTrigger { .. })
                     && answer == crate::decision::DecisionAnswer::Bool(true)
                 {
-                    if self.optional_yes_this_step >= OPTIONAL_LOOP_CAP
+                    // A free pay that denies an opponent's mint is no loop
+                    // to stop: the cap declined Charismatic Conqueror's taps.
+                    if (self.optional_yes_this_step >= OPTIONAL_LOOP_CAP
                         || state.stack.len() >= OPTIONAL_LOOP_STACK
-                        || super::may_gate::may_body_passes_board_gate(state)
+                        || super::may_gate::may_body_passes_board_gate(state, seat))
+                        && !super::may_gate::free_pay_denies_a_crowded_mint(state, seat)
                     {
                         answer = crate::decision::DecisionAnswer::Bool(false);
                     } else {
                         self.optional_yes_this_step += 1;
                     }
+                } else if answer == crate::decision::DecisionAnswer::Bool(false)
+                    && super::may_gate::free_pay_denies_a_crowded_mint(state, seat)
+                {
+                    answer = crate::decision::DecisionAnswer::Bool(true);
                 }
                 // An "up to N" upside is the same stop (CR 733.2): a token copy
                 // of a nonlegendary Esper Terra takes up to three lore counters
@@ -5108,9 +5115,11 @@ fn decide_pending_policy_inner(
     }
     // CR 707.2 — a blink of a doubler under Preston, the Vanisher copies it.
     // CR 603.10a — a removed permanent's leave mints (The Ooze) land too.
+    // So does a counter put on a power-counting leave minter (Nadier).
     if let crate::decision::Decision::ChooseTarget { legal, .. } = decision
         && let Some(safe) = super::copy_pick::blink_safe_targets(state, legal)
             .or_else(|| super::copy_pick::removal_safe_targets(state, legal))
+            .or_else(|| super::copy_pick::counter_safe_targets(state, legal))
     {
         let mut d = decision.clone();
         if let crate::decision::Decision::ChooseTarget { legal, .. } = &mut d {
@@ -14043,6 +14052,7 @@ fn cast_candidates_all<'a>(
         _ => None,
     }) {
         Some(card_id) => {
+            let mut targets = Vec::new();
             let made = match a {
                 // Every cast that names its targets is priced on them: an
                 // entwined Mirage Mockery read no target and priced 0 copies
@@ -14058,7 +14068,7 @@ fn cast_candidates_all<'a>(
                 | GameAction::CastSpellSpliced { target, additional_targets, x_value, .. }
                 | GameAction::CastSpellReplicate { target, additional_targets, x_value, .. }
                 | GameAction::CastSpellConspire { target, additional_targets, x_value, .. } => {
-                    let targets: Vec<_> = target.iter().chain(additional_targets).cloned().collect();
+                    targets.extend(target.iter().chain(additional_targets).cloned());
                     state.spell_token_estimate_cast(card_id, seat, &targets, x_value.unwrap_or(0))
                 }
                 _ => state.spell_token_estimate(card_id, seat),
@@ -14071,6 +14081,8 @@ fn cast_candidates_all<'a>(
             let most = state.spells_cast_this_turn.max(state.permanents_to_graveyard_this_turn) as usize;
             let fits = |extra: usize| stacked + extra < crate::recommend::STACK_GATE;
             state.battlefield.len() as i64 + made <= crate::recommend::BOARD_GATE as i64
+                && state.stack.len() as i64 + state.token_entry_trigger_load(card_id, seat, &targets, made)
+                    <= (crate::recommend::MAX_STACK_ITEMS / 2) as i64
                 && (fits(most)
                     || fits(state.find_card_anywhere(card_id).map_or(0, |c| state.storm_copy_estimate(c, seat))))
         }
@@ -17480,6 +17492,11 @@ fn board_bound_attacks(state: &GameState, attacks: Vec<Attack>) -> Vec<Attack> {
     let start = state.battlefield.len() as i64;
     let mut board = start;
     let crowded = state.battlefield.len() >= BOARD_GATE / 16;
+    // On a board already past the gate the bound is half the room left below
+    // `MAX_BATTLEFIELD`: against the bare gate one token per hit dropped every
+    // seat's attackers, and a 769-Scute board froze the table's combat for 50
+    // turns (7 seats 32231 game 2072, 192 s).
+    let gate = (BOARD_GATE as i64).max(start + (crate::recommend::MAX_BATTLEFIELD as i64 - start).max(0) / 2);
     // CR 614.13 — a token doubler copied by its own attack or hit compounds
     // the next one: two stolen Exalted Sunborns under Impostor Syndrome went
     // 2 -> 6 -> 70 doublings in one combat, 924 Edeas (4 seats 31995 game 301).
@@ -17540,7 +17557,7 @@ fn board_bound_attacks(state: &GameState, attacks: Vec<Attack>) -> Vec<Attack> {
             && (crowded || GameState::token_multiplier_weight(c) > 0)
             && let d = state.sacrifice_token_estimate(c.controller, a.attacker)
             && d > 0
-            && board.saturating_add(d) > BOARD_GATE as i64
+            && board.saturating_add(d) > gate
         {
             continue;
         }
@@ -17560,7 +17577,7 @@ fn board_bound_attacks(state: &GameState, attacks: Vec<Attack>) -> Vec<Attack> {
         for _ in 0..if n == 0 && growth == 0 { 0 } else { fires } {
             after = after.saturating_add(n.saturating_add(growth.saturating_mul(after - start)));
         }
-        if after > BOARD_GATE as i64 {
+        if after > gate {
             continue;
         }
         board = after;
@@ -27645,9 +27662,16 @@ fn pick_defensive_removal_scored(state: &GameState, seat: usize, w: &EvalWeights
             .filter(|c| c.controller == seat && c.definition.is_creature())
             .map(|c| c.id),
     );
-    let cands = combat_instant_candidates(state, seat, w, &creatures);
+    let mut cands = combat_instant_candidates(state, seat, w, &creatures);
     if cands.is_empty() {
         return None;
+    }
+    // Each candidate is a combat-window sim whose cost grows with the board:
+    // every instant aimed at every combat creature on a 281-permanent board
+    // took ~11 s a priority pass, 1,737 s for one game (`--a dflt` 3 seats
+    // 32214 game 401). A crowded board probes a budget, in candidate order.
+    if state.battlefield.len() >= crate::recommend::BOARD_GATE / 8 {
+        cands.truncate((4096 / state.battlefield.len()).max(4));
     }
     let base = {
         let mut g = sim_start_state(state, seat, w, 0);
@@ -40853,6 +40877,66 @@ mod stack_response_tests {
         assert_eq!(board_bound_attacks(&g, attack.clone()).len(), 1, "one fire: three copies");
         g.add_card_to_battlefield(0, catalog::drivnod_carnage_dominus());
         assert!(board_bound_attacks(&g, attack).is_empty(), "the second fire compounds");
+    }
+
+    /// CR 702.116a / 614.13 — a token doubler with myriad copies itself on the
+    /// attack: Auton Soldier and Sakashima as Bard, King of Dale minted 8
+    /// Bards, then the second myriad 2^11 — 924 Bards, a board cap (5 seats
+    /// 32191 game 635). With one opponent myriad makes nothing. Bug fix.
+    #[test]
+    fn board_bound_attacks_holds_a_doubler_whose_myriad_compounds() {
+        use crate::effect::{Effect, EventKind, EventScope, EventSpec, TriggeredAbility};
+        let swing = |seats: usize, bards: usize| {
+            let mut g = crate::game::multi_player_game(seats);
+            g.active_player_idx = 0;
+            g.step = TurnStep::DeclareAttackers;
+            g.add_card_to_battlefield(0, catalog::doubling_season());
+            let attacks: Vec<Attack> = (0..bards)
+                .map(|_| {
+                    let mut def = catalog::bard_king_of_dale();
+                    def.supertypes.clear();
+                    def.triggered_abilities.push(TriggeredAbility {
+                        event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource),
+                        effect: Effect::Myriad,
+                    });
+                    let bard = g.add_card_to_battlefield(0, def);
+                    g.clear_sickness(bard);
+                    Attack { attacker: bard, target: AttackTarget::Player(1) }
+                })
+                .collect();
+            board_bound_attacks(&g, attacks).len()
+        };
+        assert_eq!(swing(3, 1), 1, "four Bards: six doublings");
+        assert_eq!(swing(3, 2), 0, "eight Bards, then 2,048");
+        assert_eq!(swing(2, 2), 2, "a duel's myriad makes nothing");
+    }
+
+    /// A board already past the gate keeps attacking while each hit mints a
+    /// token: the bare gate dropped every seat's attackers for 50 turns beside
+    /// a 769-Scute seat (7 seats 32231 game 2072). Bug fix.
+    #[test]
+    fn board_bound_attacks_past_the_gate_keeps_a_one_token_hit() {
+        use crate::effect::{Effect, EventKind, EventScope, EventSpec, PlayerRef, TriggeredAbility, Value};
+        let mut g = crate::game::multi_player_game(3);
+        g.active_player_idx = 0;
+        g.step = TurnStep::DeclareAttackers;
+        let mut watcher = catalog::grizzly_bears();
+        watcher.triggered_abilities.push(TriggeredAbility {
+            event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::AnyPlayer),
+            effect: Effect::CreateToken {
+                who: PlayerRef::You,
+                count: Value::ONE,
+                definition: std::sync::Arc::new(crabomination_base::tokens::food_token()),
+            },
+        });
+        g.add_card_to_battlefield(2, watcher);
+        while g.battlefield.len() < crate::recommend::BOARD_GATE + 10 {
+            g.add_card_to_battlefield(1, catalog::grizzly_bears());
+        }
+        let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+        g.clear_sickness(bear);
+        let attack = vec![Attack { attacker: bear, target: AttackTarget::Player(1) }];
+        assert_eq!(board_bound_attacks(&g, attack).len(), 1);
     }
 
     /// CR 506.4 / 614.13 — the gate runs on the final declaration: under an

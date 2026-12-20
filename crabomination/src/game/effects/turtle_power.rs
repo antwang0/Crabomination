@@ -13,13 +13,16 @@ impl GameState {
     /// tapped and attacking that opponent, cleaned up by `cleanup`.
     /// `non_legendary` strips Legendary (CR 707.9b); `player_only` makes a
     /// source attacking a planeswalker or battle do nothing ("attacks a
-    /// player"). No-op when the source isn't attacking.
+    /// player"). No-op when the source isn't attacking. `optional` (myriad's
+    /// "you may") declines a copy that runs away (CR 614.13) or would carry
+    /// the board past the gate.
     pub(super) fn copies_attack_each_other_opponent(
         &mut self,
         ctx: &EffectContext,
         non_legendary: bool,
         cleanup: AttackingTokenCleanup,
         player_only: bool,
+        optional: bool,
         events: &mut Vec<GameEvent>,
     ) {
         let Some(src) = ctx.source else { return };
@@ -46,7 +49,23 @@ impl GameState {
         // CR 111.1 — each opponent's copy takes the token multipliers, sized
         // once (`mint_tokens_exact`); every copy attacks that opponent.
         let n = self.scaled_token_count(ctrl, 1, def.is_creature());
+        // Auton Soldier as Bard, King of Dale: each myriad copy is one more
+        // token doubler, and the second trigger minted 924 (5 seats 32191 game
+        // 635). Projected from the doublings before this trigger, since its
+        // copies are sized once (CR 614.16).
+        let runaway = optional && self.token_copy_is_runaway_doubler(ctrl, src);
+        let start = self.token_doubling_equivalents(ctrl);
+        let w = self.battlefield_find(src).map_or(0, Self::token_multiplier_weight);
+        let mut made = 0u32;
         for opp in opps {
+            if optional
+                && (runaway
+                    || start.saturating_add(made.saturating_add(n).saturating_mul(w)) >= crate::recommend::TOKEN_DOUBLER_CEILING
+                    || self.battlefield.len() + n as usize > crate::recommend::BOARD_GATE)
+            {
+                continue;
+            }
+            made = made.saturating_add(n);
             for id in self.mint_tokens_exact(def.clone(), ctrl, n, true, events) {
                 if self.put_into_combat_attacking(id, AttackTarget::Player(opp)) && cleanup != AttackingTokenCleanup::None {
                     self.attacking_token_cleanup.push((id, cleanup));

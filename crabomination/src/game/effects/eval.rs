@@ -391,7 +391,8 @@ impl GameState {
                     if copied.iter().any(|c| past_ceiling(c) || self.token_copy_is_runaway_doubler(p, c.id)) {
                         return crate::recommend::MAX_BATTLEFIELD as i64 + 1;
                     }
-                    made
+                    let sagas = copied.iter().map(|c| self.saga_copy_mint(p, c)).fold(0i64, i64::saturating_add);
+                    made.saturating_add(made.saturating_mul(sagas))
                 };
                 let to = match who {
                     crate::effect::PlayerRef::You => Vec::new(),
@@ -857,6 +858,29 @@ impl GameState {
             .fold(own, i64::saturating_add)
     }
 
+    /// Tokens a new copy of Saga `c` mints for `p` over its chapters (CR
+    /// 715.3a: it enters with a lore counter, then gains one a turn); a
+    /// chapter's token copy is one scaled token, not a recursion. Romana II
+    /// copied City of Death tokens under four Adrix and Nev, each copy 16
+    /// Treasures then five copies of 16 (7 seats 32222 game 60). 0 for a non-Saga.
+    pub(crate) fn saga_copy_mint(&self, p: usize, c: &CardInstance) -> i64 {
+        if c.definition.saga_chapters.is_empty() {
+            return 0;
+        }
+        let ctx = EffectContext::for_trigger(c.id, p, None, 0);
+        c.definition
+            .saga_chapters
+            .iter()
+            .map(|(_, e)| {
+                if e.any_nested(&|e| matches!(e, crate::effect::Effect::CreateTokenCopyOf { .. })) {
+                    i64::from(self.scaled_token_count(p, 1, false))
+                } else {
+                    self.effect_token_estimate(e, &ctx)
+                }
+            })
+            .fold(0i64, i64::saturating_add)
+    }
+
     /// A permanent card's own "when this enters" mint, once per fire (CR
     /// 603.2d); 0 for a non-permanent. Thrumming Stone's ripple stacked twelve
     /// free Hare Apparents under Panharmonicon + Delney, each priced at 0, to
@@ -1132,11 +1156,15 @@ impl GameState {
         // Its own "when this dies" mint: Goldvein Hydra's Treasure per counter
         // (246 counters under Doubling Season + Primal Vigor: 986 Treasures,
         // 6 seats 32074 game 1686).
-        if dies && let Some(v) = self.battlefield_find(victim) {
+        // A "when this leaves" mint too: Nadier, Agent of the Duskenel's Elf
+        // Warrior per power (CR 603.10a).
+        if let Some(v) = self.battlefield_find(victim) {
             let mut vctx = EffectContext::for_trigger(victim, v.controller, None, 0);
             vctx.source = Some(victim);
             for t in v.definition.triggered_abilities.iter().filter(|t| {
-                t.event.kind == EventKind::CreatureDied && t.event.scope == EventScope::SelfSource
+                t.event.scope == EventScope::SelfSource
+                    && ((dies && t.event.kind == EventKind::CreatureDied)
+                        || t.event.kind == EventKind::PermanentLeavesBattlefield)
             }) {
                 n += self.effect_token_estimate(&t.effect, &vctx);
             }
@@ -1166,6 +1194,52 @@ impl GameState {
         }
         let d = self.sacrifice_token_estimate(victim.controller, id);
         d > 0 && self.battlefield.len() as i64 + d > crate::recommend::BOARD_GATE as i64
+    }
+
+    /// `effect` puts +1/+1 counters on the permanent `t` whose own leave mint
+    /// counts its power or counters, and that mint would then carry the board
+    /// past [`crate::recommend::BOARD_GATE`]: Death's Presence and Reyhan fed
+    /// Nadier, Agent of the Duskenel to ~480 power, 960 Elf Warriors when it
+    /// left (6 seats 32183 game 587). CR 122.6 — Doubling Season scales the put.
+    pub(crate) fn counter_mint_runs_away(&self, effect: &crate::effect::Effect, ctx: &EffectContext, t: &crate::game::Target) -> bool {
+        use crate::card::{CounterType, EventKind, EventScope};
+        use crate::effect::{Effect, Selector, Value};
+        let crate::game::Target::Permanent(id) = *t else { return false };
+        let Some(c) = self.battlefield_find(id) else { return false };
+        let Some(amount) = effect.find_nested(&|e| match e {
+            Effect::AddCounter { kind: CounterType::PlusOnePlusOne, amount, .. } => Some(amount),
+            _ => None,
+        }) else {
+            return false;
+        };
+        let mut vctx = EffectContext::for_trigger(id, c.controller, None, 0);
+        vctx.source = Some(id);
+        // The mint's count before the put and whether its tokens are creatures.
+        let Some((base, creature)) = c
+            .definition
+            .triggered_abilities
+            .iter()
+            .filter(|t| {
+                t.event.scope == EventScope::SelfSource
+                    && matches!(t.event.kind, EventKind::PermanentLeavesBattlefield | EventKind::CreatureDied)
+            })
+            .find_map(|t| {
+                t.effect.find_nested(&|e| match e {
+                    Effect::CreateToken { count: v @ (Value::PowerOf(s) | Value::CountersOn { what: s, kind: CounterType::PlusOnePlusOne }), definition, .. }
+                        if matches!(**s, Selector::This) =>
+                    {
+                        Some((self.evaluate_value(v, &vctx).max(0) as u32, definition.card_types.contains(&crate::card::CardType::Creature)))
+                    }
+                    _ => None,
+                })
+            })
+        else {
+            return false;
+        };
+        let k = self.evaluate_value(amount, ctx).max(1) as u32;
+        let placed = self.scaled_counter_count_on(id, CounterType::PlusOnePlusOne, k);
+        let made = self.scaled_token_count(c.controller, base.saturating_add(placed), creature);
+        self.battlefield.len() as i64 + i64::from(made) > crate::recommend::BOARD_GATE as i64
     }
 
     /// Of `candidates` (one seat's permanents, all but one about to die), the
@@ -1399,12 +1473,20 @@ impl GameState {
     /// of `attackers` creatures (Rabble Rousing's "that many" Citizens).
     pub(crate) fn you_attack_token_estimate(&self, seat: usize, attackers: u32) -> i64 {
         let mut n = 0i64;
+        let extra = self.attack_trigger_extra_fires(seat);
         for src in self.battlefield.iter().filter(|s| s.controller == seat) {
             for t in src.definition.triggered_abilities.iter().filter(|t| t.event.kind == crate::card::EventKind::YouAttack) {
                 let mut ctx = EffectContext::for_trigger(src.id, seat, None, 0);
                 ctx.source = Some(src.id);
                 ctx.event_amount = attackers;
-                n = n.saturating_add(self.effect_token_estimate(&t.effect, &ctx));
+                // CR 603.2d — each fire mints, as `combat.rs` counts them: a
+                // legendary-trigger doubler fired Sakashima's and Irma's Rabble
+                // Rousing copies twice, 8 fires priced as 6 (6 seats 32211 game 3946).
+                let fires = 1
+                    + extra
+                    + crate::game::actions::ally_trigger_extra_fires(self, seat, src.id)
+                    + self.source_trigger_extra_fires(src.id);
+                n = n.saturating_add(self.effect_token_estimate(&t.effect, &ctx).saturating_mul(fires as i64));
             }
         }
         n
@@ -1582,10 +1664,12 @@ impl GameState {
     /// token copy of it: its own trigger, or one of its controller's
     /// ("whenever a nontoken creature you control deals combat damage to a
     /// player, create a token that's a copy of it" — Impostor Syndrome).
+    /// Its own myriad copies it once a second opponent is alive (CR 702.116a).
     pub(crate) fn combat_copies_attacker(&self, attacker: CardId) -> bool {
         use crate::card::{EventKind, EventScope};
         use crate::effect::{Effect, Selector};
         let Some(c) = self.battlefield_find(attacker) else { return false };
+        let myriad_copies = self.opponents_of(c.controller).len() >= 2;
         self.battlefield.iter().filter(|s| s.controller == c.controller).any(|src| {
             src.definition.triggered_abilities.iter().any(|t| {
                 let own = t.event.scope == EventScope::SelfSource;
@@ -1601,6 +1685,7 @@ impl GameState {
                 let copies = |e: &Effect| match e {
                     Effect::CreateTokenCopyOf { source: Selector::TriggerSource, .. } => true,
                     Effect::CreateTokenCopyOf { source: Selector::This, .. } => own,
+                    Effect::Myriad | Effect::CopiesAttackEachOtherOpponent { .. } => own && myriad_copies,
                     _ => false,
                 };
                 if !t.effect.any_nested(&copies) {
@@ -10144,6 +10229,42 @@ mod tests {
         assert!(!g.removal_mint_runs_away(&pump, &t), "a pump removes nothing");
     }
 
+    /// CR 603.2d — Isshin fires Rabble Rousing's "whenever you attack" again,
+    /// and the attack gate prices both fires (a doubled Rabble Rousing copy
+    /// put 8 fires priced as 6 past the board, 6 seats 32211 game 3946).
+    #[test]
+    fn a_doubled_you_attack_mint_is_priced_per_fire() {
+        let mut g = crate::game::multi_player_game(4);
+        g.add_card_to_battlefield(0, crate::catalog::rabble_rousing());
+        assert_eq!(g.you_attack_token_estimate(0, 3), 3);
+        g.add_card_to_battlefield(0, crate::catalog::isshin_two_heavens_as_one());
+        assert_eq!(g.you_attack_token_estimate(0, 3), 6);
+    }
+
+    /// CR 603.10a — Nadier, Agent of the Duskenel's "when this leaves" mint
+    /// counts its power, so its leave is priced and +1/+1 counters on it are
+    /// held near the gate: Death's Presence and Reyhan fed it to ~480 power,
+    /// 960 Elf Warriors under Doubling Season (6 seats 32183 game 587).
+    #[test]
+    fn counters_on_a_power_counting_leave_minter_run_away_near_the_gate() {
+        use crate::effect::{Effect, Selector, Value};
+        let mut g = crate::game::multi_player_game(4);
+        let nadier = g.add_card_to_battlefield(0, crate::catalog::nadier_agent_of_the_duskenel());
+        let bear = g.add_card_to_battlefield(0, crate::catalog::grizzly_bears());
+        g.add_card_to_battlefield(0, crate::catalog::doubling_season());
+        g.battlefield_find_mut(nadier).unwrap().add_counters(crate::card::CounterType::PlusOnePlusOne, 97);
+        assert_eq!(g.sacrifice_token_estimate(0, nadier), 200, "100 power, doubled");
+        let grow = Effect::AddCounter { what: Selector::Target(0), kind: crate::card::CounterType::PlusOnePlusOne, amount: Value::Const(100) };
+        let ctx = EffectContext::for_trigger(bear, 0, None, 0);
+        let (on_nadier, on_bear) = (crate::game::Target::Permanent(nadier), crate::game::Target::Permanent(bear));
+        assert!(!g.counter_mint_runs_away(&grow, &ctx, &on_nadier), "600 Elves fit an empty board");
+        while g.battlefield.len() < crate::recommend::BOARD_GATE - 500 {
+            g.add_card_to_battlefield(2, crate::catalog::forest());
+        }
+        assert!(g.counter_mint_runs_away(&grow, &ctx, &on_nadier));
+        assert!(!g.counter_mint_runs_away(&grow, &ctx, &on_bear), "a Bear mints nothing");
+    }
+
     /// CR 603.10a — a dying creature leaves the battlefield, so The Ooze's
     /// Mutagen per counter is its death mint (980 off one Ozolith-fed creature
     /// under Doubling Season, 8 seats 32136 game 1533).
@@ -10242,6 +10363,23 @@ mod tests {
         assert_eq!(g.spell_token_estimate_cast(vrestin, 0, &[], 10), 1280);
     }
 
+    /// Bug fix (7 seats 32222 game 60), CR 715.3a: a token copy of a Saga is
+    /// priced with the chapters it will read. Romana II on a City of Death
+    /// token under two Adrix and Nev: 4 copies, each 4 Treasures + 5 x 4 copies.
+    #[test]
+    fn a_token_copy_of_a_saga_prices_its_chapters() {
+        let mut g = crate::game::multi_player_game(3);
+        for _ in 0..2 {
+            g.add_card_to_battlefield(0, crate::catalog::adrix_and_nev_twincasters());
+        }
+        let city = g.add_card_to_battlefield(0, crate::catalog::city_of_death());
+        g.battlefield_find_mut(city).unwrap().is_token = true;
+        let romana = crate::catalog::romana_ii();
+        let mut ctx = EffectContext::for_spell(0, None, 0, 0);
+        ctx.targets = vec![crate::game::Target::Permanent(city)];
+        assert_eq!(g.effect_token_estimate(&romana.activated_abilities[0].effect, &ctx), 4 + 4 * 24);
+    }
+
     /// CR 614.13 — a copy of a creature tripler is a creature token, and every
     /// copy counts toward the ceiling: kicked Rite of Replication's five copies
     /// of Ojer Taq under Sakashima were fifteen triplers (5 seats 32167 game
@@ -10262,6 +10400,19 @@ mod tests {
         assert!(g.spell_token_estimate_cast(card, 0, &at_ojer, 0) > crate::recommend::MAX_BATTLEFIELD as i64);
         // Under two Ojer Taqs one copy is nine triplers (it read as one).
         g.add_card_to_battlefield(0, crate::catalog::ojer_taq_deepest_foundation());
+        assert!(g.token_copy_is_runaway_doubler(0, ojer));
+    }
+
+    /// CR 614.13 — Ocelot Pride copies the new Ojer Taq tokens at end step,
+    /// so a copy that fits alone runs away beside a token copier (Irenicus's
+    /// Vile Duplication under five Prides made 910 Ojer Taqs, 4 seats 32211
+    /// game 2535).
+    #[test]
+    fn a_tripler_copy_beside_a_token_copier_is_a_runaway() {
+        let mut g = crate::game::multi_player_game(2);
+        let ojer = g.add_card_to_battlefield(0, crate::catalog::ojer_taq_deepest_foundation());
+        assert!(!g.token_copy_is_runaway_doubler(0, ojer), "2 + 3 x 2 doublings fit");
+        g.add_card_to_battlefield(0, crate::catalog::ocelot_pride());
         assert!(g.token_copy_is_runaway_doubler(0, ojer));
     }
 

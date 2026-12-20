@@ -34,6 +34,8 @@ name a gap, with the cards; a deck absent from the table carries none.
 Snapshot 2026-10-07 (Commander routine, 183/183; 179 at the 2026-10-06 routine; 169 at `01CyDrsA`; 162 at `01G3AuwS` — the scan now also counts open INCOMPLETE_CARDS rows; the scan also flags collapsed "may"s and resolution-picked targets). The per-deck narratives below predate the script — where
 they call a deck 🟡, the table wins.
 
+Commander run `modern_decks` hundred-sixty-second (`01WRuXc2JV`, 2026-12-20): **no new seats; residual-free decks 6,210 → 6,212 / 6,374** — Scheming Fence pays its borrowed abilities with any color; Suppression Ray's {E} stun rider; Strongbox Raider's stale doc (ENGINE_BACKLOG hundred-sixty-second).
+
 Commander run `modern_decks` hundred-sixtieth (`01WRuXc2zr`, 2026-12-19): **no new seats; residual-free decks 6,193 → 6,210 / 6,374** — Renegade Krasis, The Creation of Avacyn, Honest Work, Reckless Detective, and stale docs (Surging Sentinels, Frost Trickster, Aether Helix, Cogwork Archivist) (ENGINE_BACKLOG hundred-sixtieth).
 
 Commander run `modern_decks` eighty-ninth, second session `01WRuXc5Bt` (2026-12-12): **no new seats; residual-free decks 6,153 → 6,161 / 6,374** — two engine families: CR 400.7 delayed bodies that followed a dead permanent (exile / bounce at end step or end of combat, ~25 cards) and CR 509.3c combat punishers that remembered one of a multi-block; plus Kingpin of Crime (CR 611.2c), Hungry for More / Manaform Hellkite / Puppeteer Clique / Enter the Infinite durations (ENGINE_BACKLOG `01WRuXc5Bt`).

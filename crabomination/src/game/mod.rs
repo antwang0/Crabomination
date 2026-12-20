@@ -201,6 +201,7 @@ mod simultaneous_deaths;
 mod sba_loss_cover;
 mod strive_slots;
 mod departed_listeners;
+mod entry_load;
 mod attack_apnap;
 mod trigger_batch;
 mod vow;
@@ -8099,13 +8100,18 @@ impl GameState {
         let Some(c) = self.battlefield.find_by_id(id) else { return false };
         let w = Self::token_multiplier_weight(c);
         if w == 0 {
-            return self.token_copier_copy_runs_away(seat, c);
+            return self.token_copier_copy_runs_away(seat, c) || self.trigger_doubler_copy_runs_away(seat, c);
         }
         let pending = self.pending_doubler_copy_doublings(seat);
         // A copy of a creature is a creature token: Ojer Taq triples it (Rite
         // of Replication on Ojer Taq read 1 copy, not 3 — 5 seats 32167 game 1299).
         let creature = self.computed_is_creature(c);
         let made = self.scaled_token_count(seat, 1, creature).saturating_mul(1u32.checked_shl(pending).unwrap_or(u32::MAX));
+        // Each token copier (Ocelot Pride) copies the new doublers again at
+        // its trigger: Irenicus's Vile Duplication on Ojer Taq under five
+        // Ocelot Prides made 910 Ojer Taqs that end step (4 seats 32211 game 2535).
+        let copiers = self.battlefield.iter().filter(|o| o.controller == seat && Self::copies_own_tokens(o)).count() as u32;
+        let made = made.saturating_add(made.saturating_mul(copiers));
         self.token_doubling_equivalents(seat).saturating_add(pending).saturating_add(made.saturating_mul(w))
             >= crate::recommend::TOKEN_DOUBLER_CEILING
     }
