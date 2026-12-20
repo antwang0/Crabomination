@@ -36,9 +36,11 @@ pub(super) fn may_body_passes_board_gate(state: &GameState, seat: usize) -> bool
     // the original below it reads the copy's tokens when its count scales
     // with the board (Myrel's X), so a copy counts twice.
     let made = state.effect_token_estimate(body, &ctx);
-    // CR 111.1 / 603.2 — a land token it makes fires the seat's landfall mints:
-    // Zagorka, Mother of Sanctum's Sanctum, doubled twice, under 793 Scute
-    // Swarms stacked 4,080 copies (7 seats 32201 game 1870).
+    // CR 111.1 / 603.2 — a land token it makes fires the seat's landfall mints
+    // (Zagorka, Mother of Sanctum's Sanctum under doublers on a Scute Swarm
+    // board — the cast gates' lands × landfall term; 7 seats 32201 game 1870
+    // took Sanctums at ~120 permanents and capped on Verdant Kraken's
+    // mandatory upkeep land, legal growth).
     let lands = state.effect_land_entry_estimate(body, &ctx);
     let made = if lands > 0 { made.saturating_add(lands.saturating_mul(state.landfall_token_estimate(payee))) } else { made };
     // A mintless body never holds: past the gate the bare sum declined every
@@ -198,8 +200,8 @@ mod tests {
         assert_eq!(answer, Some(GameAction::SubmitDecision(DecisionAnswer::Bool(true))));
     }
 
-    /// Bug fix (32201 7 seats game 1870): Zagorka, Mother of Sanctum's "you may
-    /// create a Sanctum" land token fires every Scute Swarm's landfall; past the
+    /// Zagorka, Mother of Sanctum's "you may create a Sanctum" land token fires
+    /// every Scute Swarm's landfall (seen in 32201 7 seats game 1870): past the
     /// gate it's declined, on a plain board it's taken.
     #[test]
     fn a_may_land_token_under_a_landfall_board_is_declined() {
