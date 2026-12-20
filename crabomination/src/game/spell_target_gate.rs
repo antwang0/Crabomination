@@ -131,4 +131,27 @@ impl GameState {
     ) -> Result<(), GameError> {
         target.into_iter().chain(additional).try_for_each(|t| self.spell_target_legal(spell, caster, t))
     }
+
+    /// CR 115.1 / 601.2c — a hand-cast instant or sorcery whose effect names no
+    /// target: a target sent for it was stored, and a Wrath whose stray creature
+    /// left in response fizzled (CR 608.2b). A permanent spell's cast target
+    /// feeds its entry trigger (evoke, echo, detain), and a modal root names
+    /// targets per mode, so neither is read. Asked by the hand cast only (a
+    /// half-card probe carries the main face's effect).
+    pub(crate) fn spell_has_no_target_slot(spell: &CardInstance) -> bool {
+        use crate::effect::Effect;
+        let d = &spell.definition;
+        !spell.has_face_view()
+            && !d.is_permanent()
+            && !matches!(
+                d.effect,
+                Effect::ChooseMode(_)
+                    | Effect::ChooseModesCast { .. }
+                    | Effect::ChooseN { .. }
+                    | Effect::Escalate { .. }
+                    | Effect::Spree { .. }
+                    | Effect::Tiered { .. }
+            )
+            && !d.effect.requires_target()
+    }
 }
