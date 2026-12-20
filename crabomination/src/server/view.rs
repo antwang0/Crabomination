@@ -262,9 +262,22 @@ fn afflict_amount(def: &crate::card::CardDefinition) -> i32 {
 /// Compute a [`CombatPreview`] from the current attacker/blocker
 /// assignment. Returns `None` when no attackers are declared. See the
 /// struct doc for the modeling caveats.
+///
+/// The projection is of the damage still to come. In the combat-damage and
+/// end-of-combat steps it has all been dealt (CR 510.2 / 511), so there is
+/// no preview: re-projecting it put a false "LETHAL" on a player who had
+/// already taken the hit and survived. In the first-strike damage step only
+/// the regular step is left (CR 510.4): first strikers are done, a double
+/// striker hits once more, and the damage already marked counts toward
+/// lethal.
 fn combat_preview(state: &GameState) -> Option<crate::net::CombatPreview> {
     use crate::card::Keyword;
     use crate::game::types::AttackTarget;
+    if matches!(state.step, crate::TurnStep::CombatDamage | crate::TurnStep::EndCombat) {
+        return None;
+    }
+    // CR 510.4 — the first-strike damage step has been dealt.
+    let after_first_strike = state.step == crate::TurnStep::FirstStrikeDamage;
     let attackers = state.attacking();
     if attackers.is_empty() {
         return None;
@@ -282,6 +295,22 @@ fn combat_preview(state: &GameState) -> Option<crate::net::CombatPreview> {
     let computed = state.compute_battlefield();
     let cp = |id: CardId| computed.iter().find(|c| c.id == id);
     let kw = |c: &CP, k: &Keyword| c.keywords().contains(k);
+    // CR 120.6 / 702.2c — lethal damage counts what is already marked.
+    let toughness_left = |c: &CP| -> i32 {
+        let marked = state.battlefield_find(c.id).map_or(0, |i| i.damage as i32);
+        c.toughness.saturating_sub(marked)
+    };
+    // How many more times this creature deals combat damage this combat:
+    // before any damage a double striker twice (CR 702.4b), once first strike
+    // is dealt a first-only striker no more (CR 702.7b).
+    let strikes_left = |c: &CP| -> i32 {
+        let ds = kw(c, &Keyword::DoubleStrike);
+        match (after_first_strike, ds, kw(c, &Keyword::FirstStrike)) {
+            (false, true, _) => 2,
+            (true, false, true) => 0,
+            _ => 1,
+        }
+    };
 
     let lethal_from = |attacker: &CP, defender: &CP| -> bool {
         let p = attacker.power;
@@ -291,7 +320,7 @@ fn combat_preview(state: &GameState) -> Option<crate::net::CombatPreview> {
             // protection from is prevented, so it never dies to that source.
             && (!state.damage_prevented_by_protection(attacker.id, defender.id)
                 || state.damage_is_unpreventable_now_for(Some(attacker.id), true))
-            && (p >= defender.toughness || kw(attacker, &Keyword::Deathtouch))
+            && (p >= toughness_left(defender) || kw(attacker, &Keyword::Deathtouch))
     };
 
     for atk in attackers {
@@ -301,12 +330,14 @@ fn combat_preview(state: &GameState) -> Option<crate::net::CombatPreview> {
             .filter(|(_, aid)| *aid == atk.attacker)
             .filter_map(|(bid, _)| cp(*bid))
             .collect();
-        let a_power = a.power.max(0);
+        let strikes = strikes_left(a);
+        // A first-only striker after the first-strike step deals nothing more.
+        let a_power = if strikes == 0 { 0 } else { a.power.max(0) };
         let lifelink = kw(a, &Keyword::Lifelink);
         // CR 702.4 — a double striker deals its combat damage twice (the
         // first-strike step *and* the regular step), so unblocked face damage,
         // trample overflow, and lifelink all count it twice.
-        let strikes = if kw(a, &Keyword::DoubleStrike) { 2 } else { 1 };
+        let strikes = strikes.max(1);
         if blockers.is_empty() {
             // CR 510.1c — a blocked attacker whose blockers all left combat
             // stays blocked: no face damage without trample.
@@ -334,15 +365,17 @@ fn combat_preview(state: &GameState) -> Option<crate::net::CombatPreview> {
             // Blocked: attacker assigns lethal to blockers in id order;
             // trample overflows to the defending player.
             let has_fs = |c: &CP| kw(c, &Keyword::FirstStrike) || kw(c, &Keyword::DoubleStrike);
-            let attacker_fs = has_fs(a);
+            // Once first strike is dealt, the blockers it killed are gone, so
+            // nothing is left to suppress.
+            let attacker_fs = has_fs(a) && !after_first_strike;
             // Which blockers does the attacker kill? (lethal spread, deathtouch
             // first-blocker-eats-all). Computed first so first-strike removal
             // can suppress those blockers' damage back.
             let mut remaining = a_power;
             let mut killed: Vec<CardId> = Vec::new();
             for b in &blockers {
-                let needed = b.toughness.max(1);
-                if lethal_from(a, b) && (kw(a, &Keyword::Deathtouch) || remaining >= needed) {
+                let needed = toughness_left(b).max(1);
+                if a_power > 0 && lethal_from(a, b) && (kw(a, &Keyword::Deathtouch) || remaining >= needed) {
                     killed.push(b.id);
                     remaining -= if kw(a, &Keyword::Deathtouch) { 1 } else { needed };
                 }
@@ -350,8 +383,11 @@ fn combat_preview(state: &GameState) -> Option<crate::net::CombatPreview> {
             // CR 702.7 — a non-first-strike blocker the attacker kills in the
             // first-strike step deals no damage back. Such blockers don't
             // count toward the attacker's death.
-            let deals_back =
-                |b: &CP| !(attacker_fs && !has_fs(b) && killed.contains(&b.id));
+            // A first-only striking blocker has dealt its damage already
+            // once the first-strike step is over.
+            let deals_back = |b: &CP| {
+                !(attacker_fs && !has_fs(b) && killed.contains(&b.id)) && strikes_left(b) > 0
+            };
             // CR 510.1e — a creature blocking several attackers divides its
             // power among them; the preview shows the default lethal-in-order
             // split (the same one the engine falls back to).
@@ -367,7 +403,7 @@ fn combat_preview(state: &GameState) -> Option<crate::net::CombatPreview> {
                     let needed = if dt {
                         1
                     } else {
-                        cp(aid).map(|c| c.toughness.max(1)).unwrap_or(1)
+                        cp(aid).map(|c| toughness_left(c).max(1)).unwrap_or(1)
                     };
                     let mut give = needed.min(remaining);
                     if i + 1 == blocked.len() {
@@ -387,7 +423,7 @@ fn combat_preview(state: &GameState) -> Option<crate::net::CombatPreview> {
             });
             if (total_blocker_power > 0 || dt_blocker)
                 && !kw(a, &Keyword::Indestructible)
-                && (total_blocker_power >= a.toughness || dt_blocker)
+                && (total_blocker_power >= toughness_left(a) || dt_blocker)
             {
                 dying.push(a.id);
             }
@@ -399,7 +435,7 @@ fn combat_preview(state: &GameState) -> Option<crate::net::CombatPreview> {
             if kw(a, &Keyword::Trample) {
                 let assign_to_block: i32 = blockers
                     .iter()
-                    .map(|b| if kw(a, &Keyword::Deathtouch) { 1 } else { b.toughness.max(0) })
+                    .map(|b| if kw(a, &Keyword::Deathtouch) { 1 } else { toughness_left(b).max(0) })
                     .fold(0, i32::saturating_add);
                 let overflow = a_power.saturating_sub(assign_to_block).max(0);
                 // Double strike (CR 702.4): a second damage step. If the first
@@ -425,7 +461,10 @@ fn combat_preview(state: &GameState) -> Option<crate::net::CombatPreview> {
             }
             // CR 702.130 — Afflict: a blocked attacker drains the defending
             // player (life loss, surfaced as predicted player-life change).
-            if let AttackTarget::Player(p) = atk.target {
+            // It triggers on the block, so it's done by the damage steps.
+            if let AttackTarget::Player(p) = atk.target
+                && !after_first_strike
+            {
                 let afflict = state
                     .battlefield_find(atk.attacker)
                     .map(|c| afflict_amount(&c.definition))
