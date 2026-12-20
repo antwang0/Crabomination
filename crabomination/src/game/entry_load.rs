@@ -13,7 +13,7 @@ impl GameState {
     /// Entry listeners `src`, controlled by `owner`, carries that hear a
     /// permanent entering under `seat`. Filters aren't read: an upper bound,
     /// for a gate set high.
-    fn entry_listeners_on(src: &CardInstance, owner: usize, seat: usize) -> i64 {
+    pub(crate) fn entry_listeners_on(src: &CardInstance, owner: usize, seat: usize) -> i64 {
         src.definition
             .triggered_abilities
             .iter()
