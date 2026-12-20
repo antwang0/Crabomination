@@ -770,11 +770,31 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 Claimed: pod seeds 32210-32219 and their findings; the hundred-sixtieth's open Nadier, Agent of the Duskenel lead
 (32183 6 seats 587: doubled counters per leaving token, a ~480-power leave mint).
 
-## CLAIMED 2026-12-20 (Commander run, `modern_decks` hundred-sixty-second, `01WRuXc2JV` routine) — rebound as a cast, end-step growth
+## LANDED 2026-12-20 (Commander run, `modern_decks` hundred-sixty-second, `01WRuXc2JV` routine) — rebound as a cast, a legend-keep loop
 
 Claimed: pod seeds 32200-32209 and their findings; the hundred-fifty-ninth's open "rebound compounds a doubler copy"
 (CR 702.88a: rebound becomes the optional free cast from exile it is, not a re-run of the effect); the hundred-sixtieth's
 unread 32184 7 seats 2056 (end-step triggers of a departed source growing x2-3 an end step).
+
+- ✅ **Engine, CR 702.88a — rebound's upkeep trigger is an optional free cast from exile** (`game/rebound.rs`,
+  `Effect::CastReboundSourceFree`): it re-ran the effect (no cast, no "whenever you cast", nothing to counter, no
+  decline, the card exiled for ever). Cast from exile it goes to the graveyard; declined it stays exiled; the
+  board-bound gate and the `CastFree` ask are shared with suspend (`offer_free_cast_from_exile`). 🟡 **Commander /
+  Brawl only** (`commander_game()`): Ephemerate, Staggershock, Distortion Strike and Faithless Salvaging are in the
+  frozen cube — drop the branch at the next retrain (TODO's frozen pile). Census of every other "cast" site that
+  could be a re-run (`definition.effect.clone()` callers): clean.
+- ✅ **Bot / pods, CR 704.5j — the headless legend keep** (`legend_keep_default`): cards held in exile "until it
+  leaves" count as board state, and in a Commander game a tie keeps the nontoken card over a token copy (ungated it
+  moved the frozen SOS pools — Quandrix, the Proof's copies — so duels keep newest until the retrain). Preston, the Vanisher's 0/1 copy
+  of a returned Abdel Adrian won as the newest id; the card went to the graveyard, Karmic Guide returned it, Preston
+  copied it again — 1,745 legend-rule collisions on one turn, the 6,000-play cap (32201 6 seats 581; decides now).
+- ✅ **Cards (residual-free decks 6,210 → 6,212):** Scheming Fence pays its borrowed abilities with mana of any color
+  (`ability_spend_kind`'s `any_color`, CR 609.4b); Suppression Ray's paid {E} stuns that many tapped creatures
+  (`PayAnyEnergy` → `ChooseSomeAmong` over the untapped ones, stunned just before the tap); Strongbox Raider's doc.
+- 🔎 Read: **32184 7 seats 2056 is legal exponential growth** — Ochre Jelly's split under p4's Doubling Season with
+  p5's Elesh Norn, Grand Cenobite out: each 2-counter copy enters a 0/0, dies "with two or more", and its delayed
+  end-step trigger makes two copies (CR 122.6 / 614.1c); no engine bug. 32174 8 seats 13 decides at this tip.
+  32201 7 seats 1181: two Darksteel Angel can't-lose seats and a decked one, a legal draw.
 
 ## LANDED 2026-12-20 (Commander run, `modern_decks` hundred-sixty-first, `01WRuXc2Li` routine) — a once-a-turn attack trigger, a third seat's lock, seven gates
 
