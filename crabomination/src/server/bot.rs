@@ -4628,7 +4628,7 @@ impl HeuristicBot {
                 {
                     if self.optional_yes_this_step >= OPTIONAL_LOOP_CAP
                         || state.stack.len() >= OPTIONAL_LOOP_STACK
-                        || super::may_gate::may_body_passes_board_gate(state)
+                        || super::may_gate::may_body_passes_board_gate(state, seat)
                     {
                         answer = crate::decision::DecisionAnswer::Bool(false);
                     } else {

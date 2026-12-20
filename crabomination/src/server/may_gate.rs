@@ -12,17 +12,24 @@ use crate::game::types::{ResumeContext, Target};
 /// stack's own mints, carries the board past [`crate::recommend::BOARD_GATE`].
 /// Small boards answer at once unless the controller's doublers could make
 /// one mint a board (eleven Anointed Processions: 2,048 Overgrowths).
-pub(super) fn may_body_passes_board_gate(state: &GameState) -> bool {
+/// An offer another seat takes (`AnyPlayerMayAccept`: Zagorka, Mother of
+/// Sanctum's Sanctum for each opponent) is priced for `seat`, the one asked.
+pub(super) fn may_body_passes_board_gate(state: &GameState, seat: usize) -> bool {
     let Some(pd) = state.pending_decision.as_ref() else { return false };
     let Decision::OptionalTrigger { description, kind: OptionalKind::MayBody, .. } = &pd.decision else { return false };
     let ResumeContext::Trigger { source, controller, target, remaining, trigger_source_ent, x_value, .. } = &pd.resume else {
         return false;
     };
-    if state.battlefield.len() < crate::recommend::MAX_BATTLEFIELD / 4 && state.token_doubling_equivalents(*controller) < 7 {
+    let offer = remaining.find_nested(&|e| match e {
+        crate::effect::Effect::AnyPlayerMayAccept { prompt, accepted, .. } if prompt == description => Some(&**accepted),
+        _ => None,
+    });
+    let payee = if offer.is_some() { seat } else { *controller };
+    if state.battlefield.len() < crate::recommend::MAX_BATTLEFIELD / 4 && state.token_doubling_equivalents(payee) < 7 {
         return false;
     }
-    let Some(body) = super::bot::find_maydo_body(remaining, description) else { return false };
-    let mut ctx = EffectContext::for_trigger(*source, *controller, target.clone(), 0);
+    let Some(body) = offer.or_else(|| super::bot::find_maydo_body(remaining, description)) else { return false };
+    let mut ctx = EffectContext::for_trigger(*source, payee, target.clone(), 0);
     ctx.x_value = *x_value;
     ctx.trigger_source = *trigger_source_ent;
     // The stack's own mints land too; a copied ability resolves first, and
@@ -33,7 +40,7 @@ pub(super) fn may_body_passes_board_gate(state: &GameState) -> bool {
     // Zagorka, Mother of Sanctum's Sanctum, doubled twice, under 793 Scute
     // Swarms stacked 4,080 copies (7 seats 32201 game 1870).
     let lands = state.effect_land_entry_estimate(body, &ctx);
-    let made = if lands > 0 { made.saturating_add(lands.saturating_mul(state.landfall_token_estimate(*controller))) } else { made };
+    let made = if lands > 0 { made.saturating_add(lands.saturating_mul(state.landfall_token_estimate(payee))) } else { made };
     // A mintless body never holds: past the gate the bare sum declined every
     // "you may" (a draw, a scry) along with the mints.
     if made == 0 {
@@ -155,6 +162,43 @@ mod tests {
         let yes = Some(GameAction::SubmitDecision(DecisionAnswer::Bool(true)));
         assert_eq!(ask(0), yes, "a plain board takes the land");
         assert_ne!(ask(400), yes, "400 Scute Swarms would copy themselves");
+    }
+
+    /// Zagorka's offer to each opponent (`AnyPlayerMayAccept`) is priced for
+    /// the opponent asked: a Sanctum on their Scute board fires their landfall.
+    #[test]
+    fn an_offered_land_token_under_the_askeds_landfall_board_is_declined() {
+        let prompt = "Create a Sanctum? You can't attack its owner during your next turn.";
+        let ask = |swarms: usize| {
+            let mut g = crate::game::multi_player_game(3);
+            g.players[1].wants_ui = true;
+            g.add_card_to_battlefield(0, crate::catalog::zagorka_mother_of_sanctum());
+            for _ in 0..7 {
+                g.add_card_to_battlefield(1, crate::catalog::forest());
+            }
+            for _ in 0..swarms {
+                g.add_card_to_battlefield(1, crate::catalog::scute_swarm());
+            }
+            g.active_player_idx = 0;
+            g.priority.player_with_priority = 0;
+            g.step = TurnStep::PostCombatMain;
+            for _ in 0..20 {
+                if let Some(pd) = g.pending_decision.as_ref()
+                    && matches!(&pd.decision, Decision::OptionalTrigger { description, .. } if description == prompt)
+                {
+                    return HeuristicBot::new().next_action(&g, pd.acting_player());
+                }
+                let a = match g.pending_decision.as_ref() {
+                    Some(pd) => HeuristicBot::new().next_action(&g, pd.acting_player()).expect("an answer"),
+                    None => GameAction::PassPriority,
+                };
+                g.perform_action(a).expect("legal");
+            }
+            panic!("never offered a Sanctum");
+        };
+        let yes = Some(GameAction::SubmitDecision(DecisionAnswer::Bool(true)));
+        assert_eq!(ask(0), yes, "a plain board takes the land");
+        assert_ne!(ask(500), yes, "500 Scute Swarms would copy themselves");
     }
 
     /// Bug fix (31980 8 seats game 261): Ondu Spiritdancer's "you may create a
