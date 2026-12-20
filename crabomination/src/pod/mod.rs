@@ -39253,41 +39253,7 @@ fn token_blowup(g: &GameState, seat: usize, action: &crate::game::GameAction) ->
     };
     // CR 707.2 — a blink re-enters uncast, so an entering-copy trigger
     // (Preston, the Vanisher) copies a blinked doubler (6 seats 32101 game 815).
-    let more: &[crate::game::Target] = match action {
-        GameAction::ActivateAbility { additional_targets, .. }
-        | GameAction::CastSpell { additional_targets, .. }
-        | GameAction::CastFromCommandZone { additional_targets, .. }
-        | GameAction::CastSpellSpree { additional_targets, .. }
-        | GameAction::CastFlashback { additional_targets, .. }
-        | GameAction::CastMayhem { additional_targets, .. }
-        | GameAction::CastForetold { additional_targets, .. }
-        | GameAction::CastPlotted { additional_targets, .. }
-        | GameAction::CastSpellAlternative { additional_targets, .. }
-        | GameAction::CastSpellGrantedAlternative { additional_targets, .. }
-        | GameAction::CastSpellKicked { additional_targets, .. }
-        | GameAction::CastSpellKickers { additional_targets, .. }
-        | GameAction::CastSpellMultikicked { additional_targets, .. }
-        | GameAction::CastSpellBuyback { additional_targets, .. }
-        | GameAction::CastSpellEntwine { additional_targets, .. }
-        | GameAction::CastGift { additional_targets, .. }
-        | GameAction::CastSpellCasualty { additional_targets, .. }
-        | GameAction::CastSpellBargain { additional_targets, .. }
-        | GameAction::CastSpellSpliced { additional_targets, .. }
-        | GameAction::CastSpellSacrificeReduce { additional_targets, .. }
-        | GameAction::CastSpellSquad { additional_targets, .. }
-        | GameAction::CastSpellReplicate { additional_targets, .. }
-        | GameAction::CastSpellConspire { additional_targets, .. }
-        | GameAction::CastSpellConvoke { additional_targets, .. }
-        | GameAction::CastSpellWaterbend { additional_targets, .. }
-        | GameAction::CastSpellDelve { additional_targets, .. }
-        | GameAction::CastSpellConvokeDelve { additional_targets, .. }
-        | GameAction::CastHarmonize { additional_targets, .. }
-        | GameAction::CastRetrace { additional_targets, .. }
-        | GameAction::CastEscape { additional_targets, .. }
-        | GameAction::CastFlashbackTap { additional_targets, .. }
-        | GameAction::CastFromZoneWithoutPaying { additional_targets, .. } => additional_targets,
-        _ => &[],
-    };
+    let more = action.targets().1;
     if GameState::effect_blinks(effect) && target.iter().chain(more).any(|t| matches!(t, crate::game::Target::Permanent(id) if g.blink_copy_runs_away(seat, *id)))
     {
         return true;

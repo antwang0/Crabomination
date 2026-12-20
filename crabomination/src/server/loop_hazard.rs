@@ -550,14 +550,10 @@ pub(crate) fn trigger_target_loops(
 /// on another seat's Polyraptor beside that seat's Aether Flash (each entering
 /// copy is dealt 2) drew an 8-seat pod (32244 game 1783).
 fn targets_repeat_minter(state: &GameState, seat: usize, action: &GameAction) -> bool {
-    let (target, more) = match action {
-        GameAction::CastSpell { target, additional_targets, .. }
-        | GameAction::ActivateAbility { target, additional_targets, .. } => (target, additional_targets),
-        _ => return false,
-    };
+    let (target, more) = action.targets();
     !state.players[seat].commanders.is_empty()
         && state.battlefield.len() < PROBE_BOARD_MAX
-        && target.iter().chain(more).any(|t| match t {
+        && target.into_iter().chain(more).any(|t| match t {
             crate::game::Target::Permanent(id) => {
                 state.find_card_anywhere(*id).is_some_and(|c| makes_tokens_repeatably(&c.definition))
             }
@@ -751,6 +747,21 @@ mod tests {
         };
         assert!(yes_loops(true));
         assert!(!yes_loops(false));
+    }
+
+    /// CR 601.2c — the repeat-minter watch reads the targets of every cast
+    /// variant: a flashback cast naming another seat's Polyraptor is the
+    /// Reanimate shape (32244 8 seats game 1783), and it read only `CastSpell`.
+    #[test]
+    fn a_flashback_cast_at_a_repeat_minter_is_watched() {
+        let mut g = crate::game::multi_player_game(4);
+        g.seat_commanders(0, vec![crate::catalog::grizzly_bears()]);
+        let raptor = g.add_card_to_graveyard(1, crate::catalog::polyraptor());
+        let at = Some(crate::game::Target::Permanent(raptor));
+        let plain = GameAction::CastSpell { card_id: crate::card::CardId(9_999), target: at.clone(), additional_targets: vec![], mode: None, x_value: None };
+        let flashback = GameAction::CastFlashback { card_id: crate::card::CardId(9_999), target: at, additional_targets: vec![], mode: None, x_value: None };
+        assert!(targets_repeat_minter(&g, 0, &plain));
+        assert!(targets_repeat_minter(&g, 0, &flashback));
     }
 
     /// CR 104.4b / 603.2c — two Descendants' Fury triggers (two damaged
