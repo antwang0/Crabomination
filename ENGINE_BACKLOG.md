@@ -777,10 +777,48 @@ Claimed: CR 603.3b for a prompting seat's declaration attack triggers (FEATURE_R
 them without an `OrderTriggers` ask); pod seeds 32250-32259 and their findings; the hundred-sixty-second's open
 32207 8 seats 578 (775 Scute Swarms past the landfall gate).
 
-## CLAIMED 2026-12-20 (Commander run, `modern_decks` hundred-sixty-sixth, `01WRuXc38p` routine) — pod sweeps, open caps
+## LANDED 2026-12-20 (Commander run, `modern_decks` hundred-sixty-sixth, `01WRuXc38p` routine) — a twin's delayed sacrifice, seven pod gates
 
 Claimed: pod seeds 32240-32249 and their findings; the hundred-sixty-fourth's open 32222 7 seats 422 (Nadier +
 Hollowhenge Overlord); the hundred-sixty-third's unread 32211 6 seats 3838 (Darksteel Angels action cap).
+
+- ✅ **Engine, CR 614.13 — a doubled token's delayed "sacrifice / exile it" binds every twin** (`Effect::DelayUntil`,
+  `delayed::names_last_created_token`): the plain form bound only `last_created_token`, so Kiki-Jiki, Reflection of
+  Kiki-Jiki, Splinter Twin and nine other "copy … sacrifice (exile) it at the next end step" cards kept all but one
+  twin under a doubler (the capture form already fanned). Reflection under Exalted Sunborn: 68 Sunborns (32240 6
+  seats 103). `modern::dropped_riders::cr_614_13_a_doubled_kiki_copy_sacrifices_every_twin`.
+- ✅ **Bot / pods, CR 104.4b — the primed-loop probe skips step / turn triggers** (`loop_hazard::primed`): an
+  end-step mint fires once and never off its own result; Iridescent Hornbeetle under Doubling Season minted to the
+  cap in every candidate's probe (32240 6 seats 632: 244 s → 0.2 s) and read the counters' action as a loop.
+- ✅ **Bot / pods, CR 603.2 — an action is priced by the end-step per-counter mint it grows**
+  (`server/end_step_mint.rs`, in the pod action gate): settles the action, drains, holds it when Hornbeetle's
+  pending Insects pass the board gate (Chatterfang's Squirrel sacrifices under Mazirek: 972 Insects, 32240 8 seats
+  263). The cast-trigger estimate (`cast_counter_mint_estimate`) saw only Defiler-style cast triggers.
+- ✅ **Bot / pods, CR 614.13 — a spell at a doubler counts every cast-target copier** (`token_blowup`,
+  `cast_copies_compound`): the Duplimancy branch matched only `CastSpellTarget` and priced one copy; Orvar's
+  "copy one of those" reads `TakeGreatestManaValue(AllCastSpellTargets)`. Quasiduplicate on Mondrak beside two
+  Mondraks and three Orvars: 11 Mondraks, 735 Knights (32241 4 seats 2607). Also an Aura that copies its host
+  (Followed Footsteps) is held off a doubler, Equip's twin.
+- ✅ **Bot / pods, CR 104.4b — the loop gate probes a card the action targets in another seat's zones**
+  (`targets_repeat_minter`): Reanimate on an opponent's Polyraptor beside their Aether Flash (32244 8 seats 1783).
+- ✅ **Bot / pods, CR 704.5a — the default opponent skips a seat whose zero-life loss is waived**
+  (`hostile_opponent_score`): HYDRA Assault Robot pinged Soul Echo's seat at -191 for each Treasure Malcolm minted
+  (32244 8 seats 1837, a CR 104.4b draw).
+- ✅ **Bot / pods, CR 603.10a — counters on any creature under The Ooze are priced** (`counter_mint_runs_away`
+  reads the controller's per-counter leave watchers, not only the target's own): 984 Mutagens off Mutagen Man
+  (32244 4 seats 2603).
+- 🔎 Read, legal: 32222 7 seats 422 (one Hollowhenge Overlord doubling Wolves each upkeep under Ghostly Prison —
+  closes the hundred-sixty-fourth's lead); 32211 6 seats 3838 (33 Darksteel Angels vs a hexproof one, two
+  indestructible can't-lose seats, no answer in either library); 32241 7 seats 509 (Peacekeeper + Uba Mask, 691
+  turns, a no-progress draw); 32241 7 seats 858 (Eloise + March of the Machines primed while Marionette Master was
+  the payoff — the probe read a win — then Marionette died attacking: a CR 104.4b draw); 32245 7 seats 2904 (Dina +
+  Exquisite Blood into Platinum Angel); 32244 8 seats 305 (Divine Intervention); 32243 2 / 5 seats (fuzzed play
+  started Harmonic Prodigy / Ganax loops). Simultaneous-loss draws: the rest.
+- 💡 Open: **32245 7 seats 1526** (Food / Treasure board under Parallel Lives, Nuka-Cola, Peregrin Took, Ninja
+  Pizza: batches of +10 permanents per attack-step trigger round, Teething Wurmlet ordering, 1,005 at turn 67);
+  32244 7 seats 135 (Gyome / Greta / Doubling Season Food board, unread); 32244 5 seats 1986 (three Abyssal
+  Persecutors, action cap, unread); 32244 7 seats 2070 (Platinum Angel at -400, a no-progress draw).
+- **Gates:** see TODO's Commander NEXT line 3s.
 
 ## CLAIMED 2026-12-20 (Commander run, `modern_decks` hundred-sixty-fifth, `01WRuXc5xb` routine) — pod sweeps
 
