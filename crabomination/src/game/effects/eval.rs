@@ -498,7 +498,20 @@ impl GameState {
                     total = (total + made).min(cap);
                     extra = extra.saturating_add((made.min(64) as u32).saturating_mul(weight));
                 }
-                total
+                // CR 603.6a — each copy enters and fires the source's own "when
+                // this enters" mint: five Aang and Katara with myriad made 15
+                // copies, ~47 Allies each (7 seats 32301 game 654).
+                let etb: i64 = src
+                    .definition
+                    .triggered_abilities
+                    .iter()
+                    .filter(|t| {
+                        t.event.kind == crate::card::EventKind::EntersBattlefield
+                            && t.event.scope == crate::card::EventScope::SelfSource
+                    })
+                    .map(|t| self.effect_token_estimate(&t.effect, ctx))
+                    .fold(0i64, i64::saturating_add);
+                total.saturating_add(total.saturating_mul(etb)).min(cap)
             }
             // CR 707.10f — a copy of a permanent spell resolves as a token; a
             // copied multiplier compounds over the later copies (See Double
@@ -1457,8 +1470,9 @@ impl GameState {
     }
 
     /// The +1/+1 counters `c`'s controller's "whenever a creature you control
-    /// attacks, double the counters on it" triggers add to `c` as it attacks,
-    /// each fire doubling the last under the counter doublers.
+    /// attacks, double the counters on it" triggers (and Sovereign Okinec
+    /// Ahau's "power over base" one) add to `c` as it attacks, each fire
+    /// doubling the last under the counter doublers.
     fn attack_counter_boost(&self, c: &CardInstance) -> i64 {
         use crate::card::CounterType::PlusOnePlusOne;
         let start = c.counter_count(PlusOnePlusOne);
@@ -1474,12 +1488,19 @@ impl GameState {
                     crate::card::EventScope::SelfSource => src.id == c.id,
                     _ => false,
                 };
+                // Sovereign Okinec Ahau's "counters equal to the difference" on
+                // each creature with power over base is another doubling of
+                // the counters (its own attack, so any scope may carry it):
+                // after Byrke it took Jacked Rabbit to ~445 power under
+                // Doubling Season, 890 Rabbits (8 seats 32301 game 2504).
+                let over_base = matches!(&t.effect, crate::effect::Effect::AddCountersForPowerOverBase { .. });
                 if t.event.kind != crate::card::EventKind::Attacks
-                    || !scoped
-                    || !matches!(&t.effect, crate::effect::Effect::DoubleCountersOnEach {
-                        what: crate::effect::Selector::TriggerSource | crate::effect::Selector::This,
-                        kind: PlusOnePlusOne,
-                    })
+                    || !(scoped || over_base)
+                    || !(over_base
+                        || matches!(&t.effect, crate::effect::Effect::DoubleCountersOnEach {
+                            what: crate::effect::Selector::TriggerSource | crate::effect::Selector::This,
+                            kind: PlusOnePlusOne,
+                        }))
                 {
                     continue;
                 }
@@ -10184,6 +10205,25 @@ mod tests {
         let ojer = g.add_card_to_battlefield(0, def);
         let (n, _, _) = g.attack_token_estimate(ojer);
         assert!(n >= 3 + 81, "two copies, the second under four triplers: {n}");
+    }
+
+    /// CR 702.116a / 603.6a — each myriad copy enters and fires the source's
+    /// own "when this enters" mint: five Aang and Katara with myriad made 15
+    /// copies, ~47 Allies each, past the board cap (7 seats 32301 game 654).
+    #[test]
+    fn cr_702_116a_a_myriad_copy_fires_its_own_entry_mint() {
+        use crate::effect::{Effect, EventKind, EventScope, EventSpec, TriggeredAbility};
+        let mut g = crate::game::multi_player_game(4);
+        let mut def = crate::catalog::aang_and_katara();
+        def.triggered_abilities
+            .push(TriggeredAbility { event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource), effect: Effect::Myriad });
+        let aang = g.add_card_to_battlefield(0, def);
+        for _ in 0..10 {
+            let b = g.add_card_to_battlefield(0, crate::catalog::grizzly_bears());
+            g.battlefield_find_mut(b).unwrap().tapped = true;
+        }
+        let (n, _, _) = g.attack_token_estimate(aang);
+        assert_eq!(n, 10 + 2 + 2 * 10, "its own X, two copies, and each copy's X on entry");
     }
 
     /// The attack gate prices an attacker's own "deals combat damage to a

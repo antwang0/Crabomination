@@ -807,6 +807,10 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 
 5r. **Gates (hundred-sixtieth, `01WRuXc2zr`):** full suite 31,155 run / 1 failed → fixed (Reckless Detective joins `no_shipped_card_nests_two_answer_log_arms`'s reviewed list, Vision of Love's shape) / 15 skipped strict (392 s; precon long pole excluded); release-fast typecheck clean; clippy `-p crabomination_base -p crabomination --lib --tests` 0 (57 min cold) and `-p crabomination_tests --test classic_sets --test recent_b --test stx --test core_rules` 0 (73 min), the nine catalog parts `--lib` 0; `--bench` 606.5 dec/game identical, determinism ok, interleaved x3 base 359.3 / tip 356.6 games/s (noise); pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical at every fix; golden traces identical; release pods 32180-32184 (57,050 games incl. `--a dflt` and CONCEDE=20): 0 panics. **Next seed: claim past 32189** (32185-32189 released).
 
+## CLAIMED 2026-12-20 (Commander run, `modern_decks` hundred-seventy-third, `01WRuXc2n3` routine) — pod sweeps
+
+Claimed: pod seeds 32310-32319 and their findings.
+
 ## CLAIMED 2026-12-20 (Commander run, `modern_decks` hundred-seventy-second, `01WRuXc3jc` routine) — pod sweeps, the slot-0 walker
 
 Claimed: pod seeds 32300-32309 and their findings; the hundred-seventieth's open "an untargeted spell cast with a
@@ -926,9 +930,9 @@ hundred-sixty-eighth's, `311ca67`, landed concurrently — released.)
 - ✅ **Bot / pods, CR 601.2b — class: `token_blowup` priced 8 of the ~40 cast actions.** A kicked / convoked /
   delved / escaped / retraced / bargained / replicated … cast fell to `_ => return false`. Every cast of the card's
   own face now shares the zone-agnostic arm (split / adventure / omen / prototype / back-face / bestow / mutate casts
-  stay out: their effect isn't the card's). `a_convoked_or_kicked_cast_is_priced_like_a_plain_cast`. 💡 Same shape
-  still open: `loop_hazard::targets_repeat_minter` reads only `CastSpell` / `ActivateAbility` targets, and
-  `bot.rs`'s `action_x` / `with_x` size 8 shapes — a `GameAction::cast_targets()` accessor would close the family.
+  stay out: their effect isn't the card's). `a_convoked_or_kicked_cast_is_priced_like_a_plain_cast`. The same shape in
+  `loop_hazard::targets_repeat_minter` was closed by the hundred-seventy-first's `GameAction::targets()` (`7d35005`);
+  left: `bot.rs`'s `action_x` / `with_x` size 8 shapes (X enumeration, bot-side).
 - ✅ **Bot / pods, CR 714.2 / 714.3b — a Saga's chapter mints are priced at its cast** (`saga_copy_mint` in
   `token_blowup`): a convoked Of Herbs and Stewed Rabbit (III: a Halfling per Food) over 270 Foods under three
   doublers board-capped two turns later (32273 3 seats 1452; decides on turn 31).
