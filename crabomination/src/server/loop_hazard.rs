@@ -339,6 +339,12 @@ fn resolve_probe_inner(g: &mut GameState, w: &super::bot::EvalWeights) -> Probe 
     if !g.stack.is_empty() && grew(g) { Probe::Loop } else { Probe::Unknown }
 }
 
+/// Resolve `g` toward an empty stack as [`resolve_probe`] does (every seat
+/// passing, each ask answered by policy), for a caller that reads the result.
+pub(super) fn drain(g: &mut GameState, w: &super::bot::EvalWeights) {
+    resolve_probe(g, w);
+}
+
 /// Resolve `post` (an action's settled state): a loop already running — Polyraptor cast beside Marauding Raptor, a Room door
 /// returning Ghostly Dancers under Secret Arcade. A finite cascade drains.
 #[cfg(test)]
