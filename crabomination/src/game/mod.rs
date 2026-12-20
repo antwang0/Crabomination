@@ -201,6 +201,7 @@ mod simultaneous_deaths;
 mod sba_loss_cover;
 mod strive_slots;
 mod departed_listeners;
+mod entry_load;
 mod attack_apnap;
 mod trigger_batch;
 mod vow;

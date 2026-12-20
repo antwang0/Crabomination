@@ -14032,6 +14032,7 @@ fn cast_candidates_all<'a>(
         _ => None,
     }) {
         Some(card_id) => {
+            let mut targets = Vec::new();
             let made = match a {
                 // Every cast that names its targets is priced on them: an
                 // entwined Mirage Mockery read no target and priced 0 copies
@@ -14047,7 +14048,7 @@ fn cast_candidates_all<'a>(
                 | GameAction::CastSpellSpliced { target, additional_targets, x_value, .. }
                 | GameAction::CastSpellReplicate { target, additional_targets, x_value, .. }
                 | GameAction::CastSpellConspire { target, additional_targets, x_value, .. } => {
-                    let targets: Vec<_> = target.iter().chain(additional_targets).cloned().collect();
+                    targets.extend(target.iter().chain(additional_targets).cloned());
                     state.spell_token_estimate_cast(card_id, seat, &targets, x_value.unwrap_or(0))
                 }
                 _ => state.spell_token_estimate(card_id, seat),
@@ -14060,6 +14061,8 @@ fn cast_candidates_all<'a>(
             let most = state.spells_cast_this_turn.max(state.permanents_to_graveyard_this_turn) as usize;
             let fits = |extra: usize| stacked + extra < crate::recommend::STACK_GATE;
             state.battlefield.len() as i64 + made <= crate::recommend::BOARD_GATE as i64
+                && state.stack.len() as i64 + state.token_entry_trigger_load(card_id, seat, &targets, made)
+                    <= (crate::recommend::MAX_STACK_ITEMS / 2) as i64
                 && (fits(most)
                     || fits(state.find_card_anywhere(card_id).map_or(0, |c| state.storm_copy_estimate(c, seat))))
         }
