@@ -57,6 +57,33 @@ impl GameState {
     }
 }
 
+impl GameState {
+    /// Tokens one more devoured victim mints later (CR 702.82a): `per_each`'s
+    /// +1/+1 counters on `source`, each read by its "for each +1/+1 counter"
+    /// mint, under `p`'s counter and token doublers. Mycoloth devoured ~50
+    /// Saprolings under Doubling Season and Parallel Lives — 211 counters, 844
+    /// Saprolings at the next upkeep (8 seats 32224 game 275).
+    pub(crate) fn counter_fed_mint(&self, p: usize, source: Option<CardId>, per_each: &Effect) -> i64 {
+        use crate::card::CounterType;
+        use crate::effect::{Selector, Value};
+        let Effect::AddCounter { what: Selector::This, kind: CounterType::PlusOnePlusOne, amount: Value::Const(k) } = per_each
+        else {
+            return 0;
+        };
+        let Some(src) = source.and_then(|s| self.find_card_anywhere(s)) else { return 0 };
+        let per_counter = |e: &Effect| {
+            matches!(e, Effect::CreateToken { count: Value::CountersOn { what, kind: CounterType::PlusOnePlusOne }, .. }
+                if matches!(**what, Selector::This))
+        };
+        let mints = src.definition.triggered_abilities.iter().filter(|t| t.effect.any_nested(&per_counter)).count() as i64;
+        if mints == 0 || *k <= 0 {
+            return 0;
+        }
+        let counters = i64::from(self.scaled_counter_count_on(src.id, CounterType::PlusOnePlusOne, *k as u32));
+        mints.saturating_mul(counters).saturating_mul(i64::from(self.scaled_token_count(p, 1, true)))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use crate::game::Target;
@@ -72,5 +99,31 @@ mod tests {
         assert_eq!(g.token_entry_trigger_load(dopp, 0, &[Target::Permanent(selvala)], 400), 400 * 401);
         assert_eq!(g.token_entry_trigger_load(dopp, 0, &[Target::Permanent(bear)], 400), 400, "only the board's Selvala");
         assert!(400 <= crate::recommend::MAX_STACK_ITEMS / 2 && 400 * 401 > crate::recommend::MAX_STACK_ITEMS / 2);
+    }
+
+    /// Bug fix (8 seats 32224 game 275), CR 702.82a: a headless Mycoloth's
+    /// devour stops where its next upkeep's Saprolings would pass the gate.
+    #[test]
+    fn devour_into_a_per_counter_mint_stops_at_the_board_gate() {
+        let mut g = crate::game::multi_player_game(3);
+        g.add_card_to_battlefield(0, crate::catalog::doubling_season());
+        g.add_card_to_battlefield(0, crate::catalog::parallel_lives());
+        for _ in 0..300 {
+            let s = g.add_card_to_battlefield(0, crate::catalog::grizzly_bears());
+            g.battlefield_find_mut(s).unwrap().is_token = true;
+        }
+        let myco = g.add_card_to_battlefield(0, crate::catalog::mycoloth());
+        let devour = g.find_card_anywhere(myco).unwrap().definition.as_enters_effect.clone().expect("devour");
+        let ctx = crate::game::effects::EffectContext::for_trigger(myco, 0, None, 0);
+        g.players[0].wants_ui = true;
+        g.run_effect(&devour, &ctx, &mut Vec::new()).expect("devour");
+        let free = match g.suspend_signal.as_ref().map(|s| &s.0) {
+            Some(crate::decision::Decision::ChooseCards { value: crate::decision::PickValue::Free(n), .. }) => i64::from(*n),
+            other => panic!("{other:?}"),
+        };
+        // Each victim: 2 counters, doubled, each a Saproling doubled twice.
+        let board = g.battlefield.len() as i64;
+        assert!(free > 0 && free < 300, "a small devour still happens: {free}");
+        assert!(board - free + free * 16 <= crate::recommend::BOARD_GATE as i64, "{free} free on a {board} board");
     }
 }
