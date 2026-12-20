@@ -807,6 +807,13 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 
 5r. **Gates (hundred-sixtieth, `01WRuXc2zr`):** full suite 31,155 run / 1 failed → fixed (Reckless Detective joins `no_shipped_card_nests_two_answer_log_arms`'s reviewed list, Vision of Love's shape) / 15 skipped strict (392 s; precon long pole excluded); release-fast typecheck clean; clippy `-p crabomination_base -p crabomination --lib --tests` 0 (57 min cold) and `-p crabomination_tests --test classic_sets --test recent_b --test stx --test core_rules` 0 (73 min), the nine catalog parts `--lib` 0; `--bench` 606.5 dec/game identical, determinism ok, interleaved x3 base 359.3 / tip 356.6 games/s (noise); pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical at every fix; golden traces identical; release pods 32180-32184 (57,050 games incl. `--a dflt` and CONCEDE=20): 0 panics. **Next seed: claim past 32189** (32185-32189 released).
 
+## CLAIMED 2026-12-20 (Commander run, `modern_decks` hundred-seventy-second, `01WRuXc3jc` routine) — pod sweeps, the slot-0 walker
+
+Claimed: pod seeds 32300-32309 and their findings; the hundred-seventieth's open "an untargeted spell cast with a
+`target` is accepted" (the exhaustive slot-0 walker agreeing with `target_filter_for_slot_in_mode` and every
+`Target(0)` reader, then the refusal); the hundred-sixty-ninth's open 32271 8 seats 926 (Springheart Nantuko on Kodama
+of the East Tree beside Sakashima, action cap).
+
 ## CLAIMED 2026-12-20 (Commander run, `modern_decks` hundred-seventy-first, `01WRuXc3cD` routine) — pod sweeps, four open leads
 
 Claimed: pod seeds 32290-32299 and their findings; the hundred-sixty-eighth's open 32264 7 seats 32 (Descendants'
@@ -843,7 +850,8 @@ pod seeds 32280-32289 and their findings.
   `--bench` 194,086 / 606.5 / 0 stalls byte-identical, `determinism ok` (308 games/s); pools fixed / cube / sos /
   sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical. Release pods 32280 (2..8 × 500), 32281
   (`CRAB_POD_FUZZ=100` × 300), 32282 (× 3,000), 32283 (`CRAB_POD_CONCEDE=20` × 1,500) — 37,100 games, **0 panics**,
-  11 undecided (0.03 %, all draws; 32280 6 seats 32 read: a CR 104.4a all-lose). Seeds 32284-32289 released.
+  11 undecided (0.03 %, all draws; 32280 6 seats 32 read: a CR 104.4a all-lose). Final tip (after the revert) 32284
+  (2..8 × 1,000): 0 panics, 3 draws; `--bench` byte-identical. Seeds 32285-32289 released.
 
 ## LANDED 2026-12-20 (Commander run, `modern_decks` hundred-sixty-ninth, `01WRuXc5Cv` routine) — three pod gates, a cast-variant class
 
