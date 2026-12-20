@@ -782,9 +782,40 @@ them without an `OrderTriggers` ask); pod seeds 32250-32259 and their findings; 
 Claimed: pod seeds 32240-32249 and their findings; the hundred-sixty-fourth's open 32222 7 seats 422 (Nadier +
 Hollowhenge Overlord); the hundred-sixty-third's unread 32211 6 seats 3838 (Darksteel Angels action cap).
 
-## CLAIMED 2026-12-20 (Commander run, `modern_decks` hundred-sixty-fifth, `01WRuXc5xb` routine) — pod sweeps
+### The Commander NEXT's lines 3r and 5r as `01WRuXc5xb` (hundred-sixty-fifth) found them (moved verbatim, 2026-12-20)
 
-Claimed: pod seeds 32230-32239 and their findings.
+3r. **Hundred-sixtieth (`01WRuXc2zr`): seated residuals, two pod gates** — pools identical at every fix: **cards** (residual-free decks 6,193 → 6,210): Renegade Krasis's evolves trigger (CR 702.100b), The Creation of Avacyn face down (`Effect::TurnExiledWithSourceFaceUp`), Honest Work's Humble Merchant (`StaticEffect::AttachedIsNamed`), Reckless Detective's artifact sacrifice, four stale docs. **Pods:** Ondu Spiritdancer's copy of Smothering Tithe under three Doubling Seasons is declined (`token_copy_of_runaway_minter`; the 155th's 32139 7 seats 246 decides — opponents *do* pay the {2} while untapped); a counted mint (mobilize X) resolves before fixed mints, and ⚠ **a declaration's self-source attack triggers never asked `OrderTriggers`** (`combat.rs`) — a Commander seat now sorts them (`trigger_order::push_score`; Infantry Shield on Devilish Valet, 32183 3 seats 248). 💡 Open: a prompting seat is still never asked to order its attack triggers (CR 603.3b; a duel fix moves the pools); Nadier's leave mint at ~480 power (32183 6 seats 587); Abyssal Persecutor ×3 action cap (32183 4 seats 301). Earlier: ENGINE_BACKLOG sixty-ninth..hundred-sixtieth.
+
+5r. **Gates (hundred-sixtieth, `01WRuXc2zr`):** full suite 31,155 run / 1 failed → fixed (Reckless Detective joins `no_shipped_card_nests_two_answer_log_arms`'s reviewed list, Vision of Love's shape) / 15 skipped strict (392 s; precon long pole excluded); release-fast typecheck clean; clippy `-p crabomination_base -p crabomination --lib --tests` 0 (57 min cold) and `-p crabomination_tests --test classic_sets --test recent_b --test stx --test core_rules` 0 (73 min), the nine catalog parts `--lib` 0; `--bench` 606.5 dec/game identical, determinism ok, interleaved x3 base 359.3 / tip 356.6 games/s (noise); pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical at every fix; golden traces identical; release pods 32180-32184 (57,050 games incl. `--a dflt` and CONCEDE=20): 0 panics. **Next seed: claim past 32189** (32185-32189 released).
+
+## LANDED 2026-12-20 (Commander run, `modern_decks` hundred-sixty-fifth, `01WRuXc5xb` routine) — myriad, a frozen table, two loop shapes
+
+Claimed: pod seeds 32230-32239 and their findings; the hundred-sixty-first's unread 32191 5 seats 635.
+
+- ✅ **Bot / pods, CR 702.116a — a doubler's own myriad is a self-copy** (`combat_copies_attacker`): Auton Soldier
+  and Sakashima as Bard, King of Dale each carried myriad; the first minted 8 Bards, the second under them 2^11 —
+  924 Bards, a board cap (32191 5 seats 635; decides). Counted only with a second opponent alive. ⚠ The myriad
+  *estimate* still compounds per opponent, but the tokens enter together (Scryfall ruling: "The token creatures all
+  enter the battlefield at the same time"); it over-prices on the safe side, and the sacred
+  `cr_702_116a_a_myriad_copy_of_a_tripler_compounds` pins it — left. 🟡 Myriad's "you may" is still dropped by the
+  engine (`turtle_power.rs` always creates).
+- ✅ **Bot / pods, CR 603.2d — past the board gate the attack trim bounds growth by half the room left**
+  (`board_bound_attacks`): one table-wide "deals combat damage to a player" mint priced each hit at a token, and on a
+  board already past `BOARD_GATE` that one token dropped *every seat's* attackers — a 769-Scute seat under Verdant
+  Kraken froze the table's combat from turn 54 to 108 (32231 7 seats 2072: 228,694 actions, 192 s → 7,959 actions,
+  1.4 s). Same class as the 141st's "a mintless death never trims".
+- ✅ **Bot / pods, CR 104.4b — the loop probe sees a Worldgorger cycle** (`loop_hazard.rs`): Animate Dead on a lone
+  Worldgorger Dragon loops with no token and no growth, so neither the gate nor the verdict saw it (32231 6 seats
+  1869 drew on turn 23). The gate opens for an `ExileReturnIsLeaveTrigger` card in reach, and a probe that returns to
+  one state after a resolution twice reads as a loop (`PROBE_REPEATS`). 💡 Open, same shape: the returning Aura's
+  re-entry auto-picks the Dragon again even with another creature card in a graveyard (CR 303.4f lets its owner
+  choose) — the probe now keeps the bot from casting into it, but the auto pick is the loop.
+- ✅ **Bot / pods, CR 104.4b — an entering spell copier beside a permanent copier** (`spell_copy_loop_in_reach`):
+  Replication Technique demonstrated on Naru Meha under Twinning Staff stacked 512 copies (32232 8 seats 938).
+- Read as legal: Abyssal Persecutor locks with every library empty (32230 7 seats 74), CR 104.4a all-lose draws (most
+  of 32231's undecided), Altar of the Brood + Zellix (32231 7 seats 1358, the 157th's shape), Platinum Angel ×2 under
+  a drain (32231 6 seats 2708). 💡 Open, unread: 32232 4 seats 2749 (107 s, board cap: 814 Saprolings + 178 Treefolk
+  under Parallel Lives, 747 Sapling Nursery triggers stacked).
 
 ## LANDED 2026-12-20 (Commander run, `modern_decks` hundred-sixty-fourth, `01WRuXc53M` routine) — five pod gates
 
