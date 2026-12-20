@@ -39676,6 +39676,7 @@ pub(crate) fn play_pod_game_observed(
             if !repeats.admit_named(g.turn_number, seat, &action, cast_name.or(equip_name))
                 || (duplicate_legend && !repeats.admit_duplicate_legend(g.turn_number, seat, cast_name.unwrap_or("")))
                 || token_blowup(&g, seat, &action)
+                || crate::server::land_return_gate::action_spends_returning_lands(&g, seat, &action, settled.as_deref())
                 || crate::server::end_step_mint::outgrows_board(&g, seat, &action, settled.as_deref())
                 || extends_optional_loop(&g, &action)
             {

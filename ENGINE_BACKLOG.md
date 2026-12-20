@@ -774,7 +774,8 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 ## CLAIMED 2026-12-20 (Commander run, `modern_decks` hundred-sixty-seventh, `01WRuXcuqE` routine) — CR 603.3b, pods
 
 Claimed: CR 603.3b for a prompting seat's declaration attack triggers (FEATURE_ROADMAP's 🟡 row: `combat.rs` pushes
-them without an `OrderTriggers` ask); pod seeds 32250-32259 and their findings.
+them without an `OrderTriggers` ask); pod seeds 32250-32259 and their findings; the hundred-sixty-second's open
+32207 8 seats 578 (775 Scute Swarms past the landfall gate).
 
 ## CLAIMED 2026-12-20 (Commander run, `modern_decks` hundred-sixty-sixth, `01WRuXc38p` routine) — pod sweeps, open caps
 
@@ -809,6 +810,7 @@ hundred-sixty-second's open half of Zagorka (opponents' `AnyPlayerMayAccept` San
 - ✅ **Bot / pods, CR 702.82a — a devour's free run prices the per-counter mint it feeds** (`counter_fed_mint`, in
   `SacrificeAnyNumber`'s board gate): Mycoloth devoured ~50 tokens under Doubling Season + Parallel Lives, 211
   counters, 844 Saprolings at its upkeep (32224 8 seats 275).
+- Gates: full suite 31,181 / 0 / 15 strict at `6e288ed` (512 s; precon long pole excluded; golden traces identical); workspace clippy (`--exclude crabomination_client --all-targets`) 0 (75 min cold, after one fix: a const assertion in the new `entry_load` test); release-fast typecheck clean; pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical at every binary (five builds); `--bench` 194,086 / 606.5 / 0 stalls byte-identical, `determinism ok`, throughput pairs base/tip 179.8k/176.9k and 171.2k/174.3k (noise); release pods 32220 (2..8 × 400), 32221 (× 600), 32222 / 32223 (× 1,000), 32224 (× 2,000), 32225 (`CRAB_POD_CONCEDE=20` × 1,000), 32226 (`CRAB_POD_FUZZ=100` × 500) — 47,700 games, 0 panics, 22 undecided (0.05 %: simultaneous losses; caps 32222 7 seats 60 and 32224 8 seats 275 fixed, 32222 7 seats 422 (Nadier) and fuzzed 32226 4 seats 465 open).
 - 🔎 Read: 32226 4 seats 465 (`CRAB_POD_FUZZ=100`: Rise from the Tides under Thousand-Year Storm, fuzzed play) left.
   32196 5 seats 806 decides at this tip (a later run's fix). 32220 7 seats 180, 32222 ×6 and 32223 ×2 draws
   are simultaneous losses. 💡 Open: **32222 7 seats 422** — Nadier, Agent of the Duskenel + Hollowhenge Overlord,
