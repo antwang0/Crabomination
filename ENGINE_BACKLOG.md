@@ -842,7 +842,8 @@ pod seeds 32280-32289 and their findings.
   `--bench` 194,086 / 606.5 / 0 stalls byte-identical, `determinism ok` (308 games/s); pools fixed / cube / sos /
   sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical. Release pods 32280 (2..8 × 500), 32281
   (`CRAB_POD_FUZZ=100` × 300), 32282 (× 3,000), 32283 (`CRAB_POD_CONCEDE=20` × 1,500) — 37,100 games, **0 panics**,
-  11 undecided (0.03 %, all draws; 32280 6 seats 32 read: a CR 104.4a all-lose). Seeds 32284-32289 released.
+  11 undecided (0.03 %, all draws; 32280 6 seats 32 read: a CR 104.4a all-lose). Final tip (after the revert) 32284
+  (2..8 × 1,000): 0 panics, 3 draws; `--bench` byte-identical. Seeds 32285-32289 released.
 
 ## LANDED 2026-12-20 (Commander run, `modern_decks` hundred-sixty-ninth, `01WRuXc5Cv` routine) — three pod gates, a cast-variant class
 
