@@ -504,6 +504,7 @@ pub(super) fn answer_starts_loop(
     state: &GameState,
     seat: usize,
     answer: &crate::decision::DecisionAnswer,
+    decline: crate::decision::DecisionAnswer,
     w: &super::bot::EvalWeights,
 ) -> bool {
     if LOOKAHEAD.get() || state.stack.len() >= PRE_STACK_MAX || !watch(state, seat) {
@@ -512,7 +513,7 @@ pub(super) fn answer_starts_loop(
     let loops = |a: crate::decision::DecisionAnswer| {
         GameState::accept_on(state, GameAction::SubmitDecision(a)).is_some_and(|post| sets_up_loop(state, &post, seat, w))
     };
-    loops(answer.clone()) && !loops(crate::decision::DecisionAnswer::DeclineTarget)
+    loops(answer.clone()) && !loops(decline)
 }
 
 /// Whether taking the action that settled `pre` into `post` starts (or sets
@@ -625,7 +626,12 @@ mod tests {
             for _ in 0..12 {
                 if g.pending_decision.as_ref().is_some_and(|pd| pd.acting_player() == 0) {
                     let yes = crate::decision::DecisionAnswer::Bool(true);
-                    return answer_starts_loop(&g, 0, &yes, &crate::server::bot::EvalWeights::default());
+                    let no = crate::decision::DecisionAnswer::Bool(false);
+                    let loops = answer_starts_loop(&g, 0, &yes, no.clone(), &crate::server::bot::EvalWeights::default());
+                    use crate::server::bot::Bot;
+                    let pick = crate::server::bot::HeuristicBot::new().next_action(&g, 0);
+                    assert_eq!(loops, pick == Some(GameAction::SubmitDecision(no)), "the bot declines exactly the loop");
+                    return loops;
                 }
                 g.perform_action(GameAction::PassPriority).expect("pass");
             }

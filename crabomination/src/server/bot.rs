@@ -5071,9 +5071,18 @@ pub(crate) fn decide_pending_policy(
     // CR 104.4b — an optional target that starts a mandatory loop stays empty.
     if let crate::decision::Decision::ChooseTarget { optional: true, .. } = decision
         && matches!(answer, crate::decision::DecisionAnswer::Target(_))
-        && super::loop_hazard::answer_starts_loop(state, seat, &answer, w)
+        && super::loop_hazard::answer_starts_loop(state, seat, &answer, crate::decision::DecisionAnswer::DeclineTarget, w)
     {
         return crate::decision::DecisionAnswer::DeclineTarget;
+    }
+    // ... and so does a "you may" whose yes starts one: Replication Technique
+    // demonstrated on Naru Meha under Twinning Staff (8 seats 32232 game 938).
+    let no = crate::decision::DecisionAnswer::Bool(false);
+    if let crate::decision::Decision::OptionalTrigger { .. } = decision
+        && matches!(answer, crate::decision::DecisionAnswer::Bool(true))
+        && super::loop_hazard::answer_starts_loop(state, seat, &answer, no.clone(), w)
+    {
+        return no;
     }
     answer
 }
