@@ -312,7 +312,7 @@ pub fn so_shiny() -> CardDefinition {
             },
             then: Box::new(Effect::Seq(vec![
                 Effect::Tap {
-                    what: Selector::AttachedTo(Box::new(Selector::This)),
+                    what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 },
                 Effect::Scry {
                     who: PlayerRef::You,
@@ -324,7 +324,7 @@ pub fn so_shiny() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Enchanted creature doesn't untap during its controller's untap step.",
             effect: StaticEffect::PreventUntap {
-                applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+                applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
             },
         }],
         ..Default::default()

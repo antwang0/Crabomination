@@ -157,14 +157,14 @@ pub fn cleopatra_exiled_pharaoh() -> CardDefinition {
                 event: EventSpec::new(EventKind::CreatureDied, EventScope::AnyPlayer).with_filter(Predicate::All(vec![
                     Predicate::EntityMatches { what: Selector::TriggerSource, filter: legendary_creature() },
                     Predicate::ValueAtLeast(
-                        Value::TotalCountersOn { what: Box::new(Selector::TriggerSource) },
+                        Value::TotalCountersOn { what: std::sync::Arc::new(Selector::TriggerSource) },
                         Value::ONE,
                     ),
                 ])),
                 effect: Effect::Seq(vec![
                     Effect::Draw {
                         who: Selector::You,
-                        amount: Value::TotalCountersOn { what: Box::new(Selector::TriggerSource) },
+                        amount: Value::TotalCountersOn { what: std::sync::Arc::new(Selector::TriggerSource) },
                     },
                     Effect::LoseLife { who: Selector::You, amount: Value::Const(2) },
                 ]),
@@ -185,7 +185,7 @@ pub fn cleopatra_exiled_pharaoh() -> CardDefinition {
 /// counter grows it; dies: an X/X black and green Hydra, X its counters.
 pub fn grakmaw_skyclave_ravager() -> CardDefinition {
     // The dead Grakmaw, read through its death snapshot (CR 603.10a).
-    let counters = || Value::CountersOn { what: Box::new(Selector::TriggerSource), kind: CounterType::PlusOnePlusOne };
+    let counters = || Value::CountersOn { what: std::sync::Arc::new(Selector::TriggerSource), kind: CounterType::PlusOnePlusOne };
     let hydra = TokenDefinition {
         name: "Hydra".into(),
         card_types: vec![CardType::Creature],
@@ -201,7 +201,7 @@ pub fn grakmaw_skyclave_ravager() -> CardDefinition {
                 event: EventSpec::new(EventKind::CreatureDied, EventScope::AnotherOfYours).with_filter(
                     Predicate::ValueAtLeast(
                         Value::CountersOn {
-                            what: Box::new(Selector::TriggerSource),
+                            what: std::sync::Arc::new(Selector::TriggerSource),
                             kind: CounterType::PlusOnePlusOne,
                         },
                         Value::ONE,

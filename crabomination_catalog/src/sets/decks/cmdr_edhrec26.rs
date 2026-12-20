@@ -245,7 +245,7 @@ pub fn surrakar_spellblade() -> CardDefinition {
                     description: "Draw a card per charge counter?".into(),
                     body: Box::new(Effect::Draw {
                         who: Selector::You,
-                        amount: Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Charge },
+                        amount: Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Charge },
                     }),
                 },
             ),
@@ -271,7 +271,7 @@ pub fn oblivions_hunger() -> CardDefinition {
             },
             Effect::If {
                 cond: Predicate::ValueAtLeast(
-                    Value::CountersOn { what: Box::new(Selector::Target(0)), kind: CounterType::PlusOnePlusOne },
+                    Value::CountersOn { what: std::sync::Arc::new(Selector::Target(0)), kind: CounterType::PlusOnePlusOne },
                     Value::ONE,
                 ),
                 then: Box::new(draw(1)),
@@ -350,7 +350,7 @@ pub fn kassandra_eagle_bearer() -> CardDefinition {
             }),
             TriggeredAbility {
                 event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::YourControl)
-                    .dealt_by(R::EquippedByMatching(Box::new(R::HasSupertype(Supertype::Legendary)))),
+                    .dealt_by(R::EquippedByMatching(std::sync::Arc::new(R::HasSupertype(Supertype::Legendary)))),
                 effect: draw(1),
             },
         ],
@@ -394,10 +394,10 @@ pub fn shadow_of_mortality() -> CardDefinition {
             description: "If your life total is less than your starting life total, this spell costs {X} less to cast, where X is the difference.",
             effect: StaticEffect::SelfCostReducedByValue {
                 amount: Value::Max(
-                    Box::new(Value::Const(0)),
-                    Box::new(Value::Sum(vec![
+                    std::sync::Arc::new(Value::Const(0)),
+                    std::sync::Arc::new(Value::Sum(vec![
                         Value::StartingLifeTotal,
-                        Value::Negate(Box::new(Value::LifeOf(PlayerRef::You))),
+                        Value::Negate(std::sync::Arc::new(Value::LifeOf(PlayerRef::You))),
                     ])),
                 ),
             },
@@ -442,7 +442,7 @@ pub fn rime_tender() -> CardDefinition {
 /// gets +X/+X, X the greatest power or toughness among your other creatures.
 pub fn freelance_muscle() -> CardDefinition {
     let others = || yours(R::Creature.and(R::OtherThanSource));
-    let x = || Value::GreatestPowerOrToughnessAmong(Box::new(others()));
+    let x = || Value::GreatestPowerOrToughnessAmong(std::sync::Arc::new(others()));
     let pump = || Effect::PumpPT { what: Selector::This, power: x(), toughness: x(), duration: Duration::EndOfTurn };
     CardDefinition {
         triggered_abilities: vec![on_attack(pump()), on(EventKind::Blocks, EventScope::SelfSource, pump())],

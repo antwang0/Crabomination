@@ -318,7 +318,7 @@ pub fn ruin_raider() -> CardDefinition {
             Predicate::PlayerAttackedThisTurn { who: PlayerRef::You },
             Effect::Seq(vec![
                 // The mana value is read before the card leaves the library.
-                Effect::LoseLife { who: Selector::You, amount: Value::ManaValueOf(Box::new(top())) },
+                Effect::LoseLife { who: Selector::You, amount: Value::ManaValueOf(std::sync::Arc::new(top())) },
                 Effect::Move { what: top(), to: ZoneDest::Hand(PlayerRef::You) },
             ]),
         )],
@@ -335,7 +335,7 @@ pub fn sifter_wurm() -> CardDefinition {
             Effect::Scry { who: PlayerRef::You, amount: Value::Const(3) },
             Effect::GainLife {
                 who: Selector::You,
-                amount: Value::ManaValueOf(Box::new(Selector::TopOfLibrary { who: PlayerRef::You, count: Value::ONE })),
+                amount: Value::ManaValueOf(std::sync::Arc::new(Selector::TopOfLibrary { who: PlayerRef::You, count: Value::ONE })),
             },
         ]))],
         ..creature("Sifter Wurm", cost(&[generic(5), g(), g()]), vec![CreatureType::Wurm], 7, 7)

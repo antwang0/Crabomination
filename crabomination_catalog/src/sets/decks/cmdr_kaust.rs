@@ -187,7 +187,7 @@ pub fn hooded_hydra() -> CardDefinition {
             event: EventSpec::new(EventKind::CreatureDied, EventScope::SelfSource),
             effect: Effect::CreateToken {
                 who: PlayerRef::You,
-                count: Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::PlusOnePlusOne },
+                count: Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::PlusOnePlusOne },
                 definition: snake,
             },
         }],
@@ -443,10 +443,10 @@ pub fn unexplained_absence() -> CardDefinition {
             body: Box::new(Effect::ApplyToTargets {
                 max_targets: 8,
                 min_targets: 0,
-                filter: R::Permanent.and(R::Not(Box::new(R::Land))),
+                filter: R::Permanent.and(R::Not(std::sync::Arc::new(R::Land))),
                 effect: Box::new(Effect::Seq(vec![
                     Effect::Cloak {
-                        who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                        who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                         amount: Value::ONE,
                         from_hand: false,
                         under_you: false,

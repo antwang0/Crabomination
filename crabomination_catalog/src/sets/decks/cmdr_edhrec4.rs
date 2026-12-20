@@ -256,7 +256,7 @@ pub fn earthquake_dragon() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "This spell costs {X} less to cast, where X is the total mana value of Dragons you control.",
             effect: StaticEffect::SelfCostReducedByValue {
-                amount: Value::TotalManaValueOf(Box::new(Selector::EachPermanent(dragon().and(R::ControlledByYou)))),
+                amount: Value::TotalManaValueOf(std::sync::Arc::new(Selector::EachPermanent(dragon().and(R::ControlledByYou)))),
             },
         }],
         activated_abilities: vec![ActivatedAbility {
@@ -507,7 +507,7 @@ pub fn dragons_fire() -> CardDefinition {
         additional_cast_cost: vec![crate::card::AdditionalCastCost::BeholdPower { filter: dragon(), at_least: 4 }],
         effect: Effect::DealDamage {
             to: target_filtered(R::Creature.or(R::Planeswalker)),
-            amount: Value::Max(Box::new(Value::Const(3)), Box::new(Value::XFromCost)),
+            amount: Value::Max(std::sync::Arc::new(Value::Const(3)), std::sync::Arc::new(Value::XFromCost)),
         },
         ..Default::default()
     }
@@ -702,8 +702,8 @@ pub fn epic_fight() -> CardDefinition {
             modes: vec![
                 Effect::PumpPT {
                     what: target_filtered(R::Creature),
-                    power: Value::PowerOf(Box::new(Selector::Target(0))),
-                    toughness: Value::ToughnessOf(Box::new(Selector::Target(0))),
+                    power: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
+                    toughness: Value::ToughnessOf(std::sync::Arc::new(Selector::Target(0))),
                     duration: Duration::EndOfTurn,
                 },
                 Effect::Fight {
@@ -1154,7 +1154,7 @@ pub fn goliath_daydreamer() -> CardDefinition {
             TriggeredAbility {
                 event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl).with_filter(Predicate::EntityMatches {
                     what: Selector::TriggerSource,
-                    filter: instant_or_sorcery().and(R::Not(Box::new(R::SpellNotCastFromHand))),
+                    filter: instant_or_sorcery().and(R::Not(std::sync::Arc::new(R::SpellNotCastFromHand))),
                 }),
                 effect: Effect::ExileSpellOnResolveWithCounter { what: Selector::TriggerSource, counter: CounterType::Dream },
             },
@@ -1199,7 +1199,7 @@ pub fn olorins_searing_light() -> CardDefinition {
                     Effect::PlayerExilesPermanents {
                         who: that_player(),
                         count: Value::ONE,
-                        filter: R::Creature.and(R::HasGreatestPowerAmongControlled(Box::new(R::Creature))),
+                        filter: R::Creature.and(R::HasGreatestPowerAmongControlled(std::sync::Arc::new(R::Creature))),
                     },
                     Effect::If {
                         cond: crate::effect::shortcut::spell_mastery_gate(),
@@ -1763,8 +1763,8 @@ pub fn galadriels_dismissal() -> CardDefinition {
             // The creature slot is still chosen (and takes nothing: `Take 0`).
             then: Box::new(Effect::PhaseOut {
                 what: Selector::Both(
-                    Box::new(Selector::ControlledBy { who: PlayerRef::Target(1), filter: R::Creature }),
-                    Box::new(Selector::Take { inner: Box::new(target_filtered(R::Creature)), count: Box::new(Value::Const(0)) }),
+                    std::sync::Arc::new(Selector::ControlledBy { who: PlayerRef::Target(1), filter: R::Creature }),
+                    std::sync::Arc::new(Selector::Take { inner: std::sync::Arc::new(target_filtered(R::Creature)), count: std::sync::Arc::new(Value::Const(0)) }),
                 ),
                 until_source_leaves: false,
             }),
@@ -1840,7 +1840,7 @@ pub fn hornbash_mentor() -> CardDefinition {
 pub fn thundering_mightmare() -> CardDefinition {
     let grow = TriggeredAbility {
         event: EventSpec::new(EventKind::SpellCast, EventScope::OpponentControl).with_filter(Predicate::ValueAtLeast(
-            Value::CountOf(Box::new(Selector::SoulbondPartner)),
+            Value::CountOf(std::sync::Arc::new(Selector::SoulbondPartner)),
             Value::ONE,
         )),
         effect: Effect::AddCounter { what: Selector::This, kind: CounterType::PlusOnePlusOne, amount: Value::ONE },
@@ -2132,12 +2132,12 @@ pub fn friendly_rivalry() -> CardDefinition {
                 Effect::DealDamageFrom {
                     source: target_filtered(R::Creature.and(R::ControlledByYou)),
                     to: Selector::TargetFiltered { slot: 1, filter: R::Creature.and(R::ControlledByYou.negate()) },
-                    amount: Value::PowerOf(Box::new(Selector::Target(0))),
+                    amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
                 },
                 Effect::DealDamageFrom {
                     source: Selector::TargetFiltered { slot: 2, filter: your_legend().and(R::NameDiffersFromOtherTargets) },
                     to: Selector::Target(1),
-                    amount: Value::PowerOf(Box::new(Selector::Target(2))),
+                    amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(2))),
                 },
             ])),
         },
@@ -2382,7 +2382,7 @@ pub fn spirit_loop() -> CardDefinition {
             },
             TriggeredAbility {
                 event: EventSpec::new(EventKind::PermanentDied, EventScope::SelfSource),
-                effect: Effect::Move { what: Selector::This, to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::This))) },
+                effect: Effect::Move { what: Selector::This, to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This))) },
             },
         ],
         ..Default::default()
@@ -2780,7 +2780,7 @@ pub fn fateful_handoff() -> CardDefinition {
         effect: Effect::Seq(vec![
             Effect::Draw {
                 who: Selector::You,
-                amount: Value::ManaValueOf(Box::new(target_filtered(R::Artifact.or(R::Creature).and(R::ControlledByYou)))),
+                amount: Value::ManaValueOf(std::sync::Arc::new(target_filtered(R::Artifact.or(R::Creature).and(R::ControlledByYou)))),
             },
             Effect::ChooseOpponentThen {
                 then: Box::new(Effect::GainControl {
@@ -2924,7 +2924,7 @@ pub fn court_of_locthwain() -> CardDefinition {
                     cond: Predicate::IsMonarch { who: PlayerRef::You },
                     // Cast during the resolution (CR 608.2g), leaving every
                     // other exiled card's lasting permission alone.
-                    then: Box::new(Effect::MayCastExiledWithSource { filter: R::Not(Box::new(R::Land)) }),
+                    then: Box::new(Effect::MayCastExiledWithSource { filter: R::Not(std::sync::Arc::new(R::Land)) }),
                     else_: Box::new(Effect::Noop),
                 },
             ])),
@@ -3161,7 +3161,7 @@ pub fn the_mighty_thor_jane_foster() -> CardDefinition {
                     Effect::Move {
                         what: Selector::LastMoved,
                         to: ZoneDest::Battlefield {
-                            controller: PlayerRef::OwnerOf(Box::new(Selector::LastMoved)),
+                            controller: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::LastMoved)),
                             tapped: true,
                         },
                     },
@@ -3323,7 +3323,7 @@ pub fn fangorn_tree_shepherd() -> CardDefinition {
                 .with_filter(Predicate::AttackedWithCreatureMatching { who: PlayerRef::You, filter: R::Creature.and(treefolk()) }),
             effect: Effect::AddMana {
                 who: PlayerRef::You,
-                pool: ManaPayload::OfColor(Color::Green, Value::Times(Box::new(Value::Const(2)), Box::new(attacking))),
+                pool: ManaPayload::OfColor(Color::Green, Value::Times(std::sync::Arc::new(Value::Const(2)), std::sync::Arc::new(attacking))),
             },
         }],
         ..legend("Fangorn, Tree Shepherd", cost(&[generic(4), g(), g(), g()]), vec![CreatureType::Treefolk], 4, 10)

@@ -134,7 +134,7 @@ pub fn an_offer_you_cant_refuse() -> CardDefinition {
         // stack, then counter it.
         effect: Effect::Seq(vec![
             Effect::CreateToken {
-                who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                 count: Value::Const(2),
                 definition: std::sync::Arc::new(crabomination_base::tokens::treasure_token()),
             },

@@ -139,7 +139,7 @@ pub fn motion_sickness() -> CardDefinition {
         subtypes: Subtypes { enchantment_subtypes: vec![EnchantmentSubtype::Aura], ..Default::default() },
         effect: Effect::Attach { what: Selector::This, to: target_filtered(R::Creature) },
         triggered_abilities: vec![
-            etb(Effect::Tap { what: Selector::AttachedTo(Box::new(Selector::This)) }),
+            etb(Effect::Tap { what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)) }),
             TriggeredAbility {
                 event: EventSpec::new(EventKind::VisitedAttraction, EventScope::YourControl),
                 effect: Effect::MayDo {
@@ -150,7 +150,7 @@ pub fn motion_sickness() -> CardDefinition {
         ],
         static_abilities: vec![StaticAbility {
             description: "Enchanted creature doesn't untap during its controller's untap step.",
-            effect: StaticEffect::PreventUntap { applies_to: Selector::AttachedTo(Box::new(Selector::This)) },
+            effect: StaticEffect::PreventUntap { applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)) },
         }],
         ..Default::default()
     }

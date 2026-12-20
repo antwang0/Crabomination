@@ -82,8 +82,8 @@ pub fn necropolis_fiend() -> CardDefinition {
             exile_other_x: true,
             effect: Effect::PumpPT {
                 what: target_filtered(R::Creature),
-                power: Value::Diff(Box::new(Value::Const(0)), Box::new(Value::XFromCost)),
-                toughness: Value::Diff(Box::new(Value::Const(0)), Box::new(Value::XFromCost)),
+                power: Value::Diff(std::sync::Arc::new(Value::Const(0)), std::sync::Arc::new(Value::XFromCost)),
+                toughness: Value::Diff(std::sync::Arc::new(Value::Const(0)), std::sync::Arc::new(Value::XFromCost)),
                 duration: Duration::EndOfTurn,
             },
             ..Default::default()
@@ -198,7 +198,7 @@ pub fn serpent_assassin() -> CardDefinition {
         triggered_abilities: vec![etb(Effect::MayDo {
             description: "destroy target nonblack creature".into(),
             body: Box::new(Effect::Destroy {
-                what: target_filtered(R::Creature.and(R::Not(Box::new(R::HasColor(Color::Black))))),
+                what: target_filtered(R::Creature.and(R::Not(std::sync::Arc::new(R::HasColor(Color::Black))))),
             }),
         })],
         ..Default::default()
@@ -218,7 +218,7 @@ pub fn sea_monster() -> CardDefinition {
         },
         power: 6,
         toughness: 6,
-        keywords: vec![Keyword::CanAttackOnlyIfDefenderControls(Box::new(
+        keywords: vec![Keyword::CanAttackOnlyIfDefenderControls(std::sync::Arc::new(
             R::HasLandType(LandType::Island),
         ))],
         ..Default::default()
@@ -303,7 +303,7 @@ pub fn sea_serpent() -> CardDefinition {
         },
         power: 5,
         toughness: 5,
-        keywords: vec![Keyword::CanAttackOnlyIfDefenderControls(Box::new(
+        keywords: vec![Keyword::CanAttackOnlyIfDefenderControls(std::sync::Arc::new(
             R::HasLandType(LandType::Island),
         ))],
         ..Default::default()

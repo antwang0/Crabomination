@@ -227,7 +227,7 @@ pub fn vraska_the_unseen() -> CardDefinition {
                     trigger: Box::new(TriggeredAbility {
                         event: EventSpec::new(EventKind::DealtCombatDamage, EventScope::SelfSource),
                         effect: Effect::Destroy {
-                            what: Selector::LastDamagerOf(Box::new(Selector::This)),
+                            what: Selector::LastDamagerOf(std::sync::Arc::new(Selector::This)),
                         },
                     }),
                     duration: Duration::UntilNextTurn,

@@ -649,7 +649,7 @@ pub fn slinking_serpent() -> CardDefinition {
 /// Scarred Puma — {R} 2/1 that needs a black or green partner in the attack.
 pub fn scarred_puma() -> CardDefinition {
     CardDefinition {
-        keywords: vec![Keyword::CanAttackOnlyIfYouControl(Box::new(
+        keywords: vec![Keyword::CanAttackOnlyIfYouControl(std::sync::Arc::new(
             R::Creature
                 .and(R::IsAttacking)
                 .and(R::OtherThanSource)
@@ -937,7 +937,7 @@ pub fn tsabo_tavoc() -> CardDefinition {
     legend(CardDefinition {
         keywords: vec![
             Keyword::FirstStrike,
-            Keyword::ProtectionFromMatching(Box::new(
+            Keyword::ProtectionFromMatching(std::sync::Arc::new(
                 R::Creature.and(R::HasSupertype(Supertype::Legendary)),
             )),
         ],

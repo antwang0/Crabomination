@@ -138,7 +138,7 @@ pub fn sentinel_of_lost_lore() -> CardDefinition {
                 Effect::Move {
                     what: target_filtered(adventure_in_exile().and(R::OwnedByYou.negate())),
                     to: ZoneDest::Library {
-                        who: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+                        who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                         pos: crate::effect::LibraryPosition::Bottom,
                     },
                 },

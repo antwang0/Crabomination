@@ -283,8 +283,8 @@ pub fn might_beyond_reason() -> CardDefinition {
                 pred: Box::new(Predicate::DeliriumActive {
                     who: PlayerRef::You,
                 }),
-                then: Box::new(Value::Const(3)),
-                else_: Box::new(Value::Const(2)),
+                then: std::sync::Arc::new(Value::Const(3)),
+                else_: std::sync::Arc::new(Value::Const(2)),
             },
         },
         ..Default::default()

@@ -128,7 +128,7 @@ pub fn curse_of_surveillance() -> CardDefinition {
             Effect::ApplyToTargets {
                 max_targets: 20,
                 min_targets: 0,
-                filter: R::Player.and(R::Not(Box::new(R::SourceEnchantedPlayer))),
+                filter: R::Player.and(R::Not(std::sync::Arc::new(R::SourceEnchantedPlayer))),
                 effect: Box::new(Effect::Draw {
                     who: Selector::Player(PlayerRef::Target(0)),
                     amount: curses_on_enchanted(),
@@ -418,8 +418,8 @@ pub fn the_unluckiest_planeswalker() -> CardDefinition {
                     Effect::Draw {
                         who: Selector::You,
                         amount: Value::Times(
-                            Box::new(Value::Const(2)),
-                            Box::new(Value::count(Selector::EachPermanent(
+                            std::sync::Arc::new(Value::Const(2)),
+                            std::sync::Arc::new(Value::count(Selector::EachPermanent(
                                 R::HasEnchantmentSubtype(EnchantmentSubtype::Aura).and(R::ControlledByYou),
                             ))),
                         ),

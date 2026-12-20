@@ -29989,7 +29989,7 @@ mod tests {
                 tap_cost: true,
                 effect: Effect::DealDamage {
                     to: Selector::TargetFiltered { slot: 0, filter: crate::card::SelectionRequirement::Creature },
-                    amount: Value::PowerOf(Box::new(Selector::This)),
+                    amount: Value::PowerOf(std::sync::Arc::new(Selector::This)),
                 },
                 ..Default::default()
             }],
@@ -37292,14 +37292,14 @@ mod tests {
         use crate::effect::{Duration, Selector, Value};
         let shrink = Effect::PumpPT {
             what: Selector::Target(0),
-            power: Value::Times(Box::new(Value::Const(-1)), Box::new(Value::XFromCost)),
+            power: Value::Times(std::sync::Arc::new(Value::Const(-1)), std::sync::Arc::new(Value::XFromCost)),
             toughness: Value::Const(0),
             duration: Duration::EndOfTurn,
         };
         assert!(!shrink.prefers_friendly_target());
         let grow = Effect::PumpPT {
             what: Selector::Target(0),
-            power: Value::Times(Box::new(Value::Const(2)), Box::new(Value::XFromCost)),
+            power: Value::Times(std::sync::Arc::new(Value::Const(2)), std::sync::Arc::new(Value::XFromCost)),
             toughness: Value::Const(0),
             duration: Duration::EndOfTurn,
         };

@@ -196,7 +196,7 @@ pub fn priority_boarding() -> CardDefinition {
             Effect::If {
                 cond: Predicate::ValueAtLeast(
                     Value::Sum(vec![Value::TriggerEventAmount, Value::Const(-1)]),
-                    Value::ManaValueOf(Box::new(top)),
+                    Value::ManaValueOf(std::sync::Arc::new(top)),
                 ),
                 then: Box::new(Effect::MayDo {
                     description: "Exile it? You may play it this turn.".into(),

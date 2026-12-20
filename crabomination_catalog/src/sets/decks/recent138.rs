@@ -119,7 +119,7 @@ pub fn moment_of_valor() -> CardDefinition {
 /// one or more creature cards from your graveyard. When you do, each other
 /// creature gets -X/-X until end of turn, where X is the number exiled.
 pub fn specter_of_mortality() -> CardDefinition {
-    let x = || Value::CountOf(Box::new(Selector::LastMoved));
+    let x = || Value::CountOf(std::sync::Arc::new(Selector::LastMoved));
     CardDefinition {
         name: "Specter of Mortality",
         cost: cost(&[generic(3), b(), b()]),
@@ -139,8 +139,8 @@ pub fn specter_of_mortality() -> CardDefinition {
                     zone: ZoneRef::Battlefield,
                     filter: R::Creature.and(R::OtherThanSource),
                 },
-                power: Value::Diff(Box::new(Value::Const(0)), Box::new(x())),
-                toughness: Value::Diff(Box::new(Value::Const(0)), Box::new(x())),
+                power: Value::Diff(std::sync::Arc::new(Value::Const(0)), std::sync::Arc::new(x())),
+                toughness: Value::Diff(std::sync::Arc::new(Value::Const(0)), std::sync::Arc::new(x())),
                 duration: Duration::EndOfTurn,
             }),
         })],
@@ -164,7 +164,7 @@ pub fn tangled_colony() -> CardDefinition {
         keywords: vec![Keyword::CantBlock],
         triggered_abilities: vec![on_dies(Effect::CreateToken {
             who: PlayerRef::You,
-            count: Value::MarkedDamageOn(Box::new(Selector::This)),
+            count: Value::MarkedDamageOn(std::sync::Arc::new(Selector::This)),
             definition: std::sync::Arc::new(rat_token()),
         })],
         ..Default::default()
@@ -220,7 +220,7 @@ pub fn gruff_triplets() -> CardDefinition {
                         .and(R::HasName("Gruff Triplets".into())),
                 },
                 kind: CounterType::PlusOnePlusOne,
-                amount: Value::PowerOf(Box::new(Selector::This)),
+                amount: Value::PowerOf(std::sync::Arc::new(Selector::This)),
             }),
         ],
         ..Default::default()

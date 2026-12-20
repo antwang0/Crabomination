@@ -152,7 +152,7 @@ pub fn basri_devoted_paladin() -> CardDefinition {
 /// Activate only as a sorcery."
 pub fn hold_for_ransom() -> CardDefinition {
     let ransom = || Selector::MatchingAmong {
-        inner: Box::new(Selector::AttachedToMe(Box::new(Selector::This))),
+        inner: std::sync::Arc::new(Selector::AttachedToMe(std::sync::Arc::new(Selector::This))),
         filter: R::HasName("Hold for Ransom".into()),
     };
     CardDefinition {
@@ -168,13 +168,13 @@ pub fn hold_for_ransom() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Enchanted creature has \"{7}: Hold for Ransom's controller sacrifices it and draws a card. Activate only as a sorcery.\"",
             effect: StaticEffect::GrantActivatedAbility {
-                applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+                applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 ability: ActivatedAbility {
                     mana_cost: cost(&[generic(7)]),
                     sorcery_speed: true,
                     effect: Effect::Seq(vec![
                         Effect::Draw {
-                            who: Selector::Player(PlayerRef::ControllerOf(Box::new(ransom()))),
+                            who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(ransom()))),
                             amount: Value::ONE,
                         },
                         Effect::SacrificePermanent { what: ransom() },
@@ -260,7 +260,7 @@ pub fn lurking_green_dragon() -> CardDefinition {
         toughness: 4,
         keywords: vec![
             Keyword::Flying,
-            Keyword::CanAttackOnlyIfDefenderControls(Box::new(R::Creature.and(R::HasKeyword(Keyword::Flying)))),
+            Keyword::CanAttackOnlyIfDefenderControls(std::sync::Arc::new(R::Creature.and(R::HasKeyword(Keyword::Flying)))),
         ],
         ..Default::default()
     }

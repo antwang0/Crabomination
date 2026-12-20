@@ -31,7 +31,7 @@ fn charge(what: Selector, n: i32) -> Effect {
 }
 
 fn charges_on_self() -> Value {
-    Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Charge }
+    Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Charge }
 }
 
 /// "Whenever you cast [filter] spell".
@@ -122,10 +122,10 @@ pub fn chrome_host_seedshark() -> CardDefinition {
         toughness: 4,
         keywords: vec![Keyword::Flying],
         triggered_abilities: vec![on_cast(
-            R::Not(Box::new(R::Creature)),
+            R::Not(std::sync::Arc::new(R::Creature)),
             Effect::Incubate {
                 who: PlayerRef::You,
-                amount: Value::ManaValueOf(Box::new(Selector::TriggerSource)),
+                amount: Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)),
             },
         )],
         ..Default::default()
@@ -171,7 +171,7 @@ pub fn depthshaker_titan() -> CardDefinition {
         triggered_abilities: vec![etb(Effect::ApplyToTargets {
             max_targets: 20,
             min_targets: 0,
-            filter: artifact_card().and(R::Not(Box::new(R::Creature))).and(R::ControlledByYou),
+            filter: artifact_card().and(R::Not(std::sync::Arc::new(R::Creature))).and(R::ControlledByYou),
             effect: Box::new(Effect::Seq(vec![
                 Effect::BecomeCreature {
                     what: Selector::Target(0),
@@ -213,8 +213,8 @@ pub fn empowered_autogenerator() -> CardDefinition {
 /// per counter of any kind on it, double strike at four or more; equip {3} or
 /// remove a counter from it.
 pub fn gavel_of_the_righteous() -> CardDefinition {
-    let equipped = || Selector::AttachedTo(Box::new(Selector::This));
-    let counters = || Value::TotalCountersOn { what: Box::new(Selector::This) };
+    let equipped = || Selector::AttachedTo(std::sync::Arc::new(Selector::This));
+    let counters = || Value::TotalCountersOn { what: std::sync::Arc::new(Selector::This) };
     CardDefinition {
         subtypes: Subtypes { artifact_subtypes: vec![ArtifactSubtype::Equipment], ..Default::default() },
         keywords: vec![Keyword::Equip(cost(&[generic(3)]))],
@@ -309,7 +309,7 @@ pub fn lux_artillery() -> CardDefinition {
             on_cast(R::Creature.and(artifact_card()), Effect::SpellGainsSunburst { what: Selector::TriggerSource }),
             TriggeredAbility {
                 event: EventSpec::new(EventKind::StepBegins(TurnStep::End), EventScope::YourControl).with_filter(
-                    Predicate::ValueAtLeast(Value::TotalCountersOn { what: Box::new(mine()) }, Value::Const(30)),
+                    Predicate::ValueAtLeast(Value::TotalCountersOn { what: std::sync::Arc::new(mine()) }, Value::Const(30)),
                 ),
                 effect: Effect::DealDamage { to: Selector::Player(PlayerRef::EachOpponent), amount: Value::Const(10) },
             },
@@ -385,7 +385,7 @@ pub fn resourceful_defense() -> CardDefinition {
         card_types: vec![CardType::Enchantment],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::PermanentLeavesBattlefield, EventScope::YourControl).with_filter(
-                Predicate::ValueAtLeast(Value::TotalCountersOn { what: Box::new(Selector::TriggerSource) }, Value::ONE),
+                Predicate::ValueAtLeast(Value::TotalCountersOn { what: std::sync::Arc::new(Selector::TriggerSource) }, Value::ONE),
             ),
             effect: Effect::PutCountersOf { from: Selector::TriggerSource, to: yours_target(0) },
         }],
@@ -409,7 +409,7 @@ pub fn ripples_of_potential() -> CardDefinition {
             Effect::Proliferate,
             Effect::ForEachChosen {
                 from: Selector::MatchingAmong {
-                    inner: Box::new(Selector::ProliferatedThisResolution),
+                    inner: std::sync::Arc::new(Selector::ProliferatedThisResolution),
                     filter: R::ControlledByYou,
                 },
                 body: Box::new(Effect::PhaseOut { what: Selector::TriggerSource, until_source_leaves: false }),
@@ -452,7 +452,7 @@ pub fn surge_conductor() -> CardDefinition {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::AnotherOfYours).with_filter(
                 Predicate::EntityMatches {
                     what: Selector::TriggerSource,
-                    filter: artifact_card().and(R::Not(Box::new(R::IsToken))),
+                    filter: artifact_card().and(R::Not(std::sync::Arc::new(R::IsToken))),
                 },
             ),
             effect: Effect::Proliferate,
@@ -494,7 +494,7 @@ pub fn uthros_research_craft() -> CardDefinition {
                 pt: Some((0, 8)),
                 statics: vec![StaticEffect::PumpPTByValue {
                     applies_to: Selector::This,
-                    power: Value::CountOf(Box::new(yours(artifact_card()))),
+                    power: Value::CountOf(std::sync::Arc::new(yours(artifact_card()))),
                     toughness: Value::Const(0),
                 }],
                 ..Default::default()

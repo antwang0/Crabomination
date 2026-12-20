@@ -85,7 +85,7 @@ pub fn preyseizer_dragon() -> CardDefinition {
         as_enters_effect: Some(crate::effect::shortcut::devour(2)),
         triggered_abilities: vec![on_attack(Effect::DealDamage {
             to: target_filtered(R::Any),
-            amount: Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::PlusOnePlusOne },
+            amount: Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::PlusOnePlusOne },
         })],
         ..creature("Preyseizer Dragon", cost(&[generic(4), r(), r()]), vec![CreatureType::Dragon], 4, 4)
     }
@@ -110,7 +110,7 @@ pub fn conservatory() -> CardDefinition {
 /// Pack's Disdain — {1}{B} instant. Choose a creature type: target creature
 /// gets -1/-1 for each permanent of that type you control.
 pub fn packs_disdain() -> CardDefinition {
-    let minus = || Value::Diff(Box::new(Value::ZERO), Box::new(chosen_type_count()));
+    let minus = || Value::Diff(std::sync::Arc::new(Value::ZERO), std::sync::Arc::new(chosen_type_count()));
     spell(
         "Pack's Disdain",
         cost(&[generic(1), b()]),
@@ -145,7 +145,7 @@ pub fn roar_of_the_crowd() -> CardDefinition {
 /// target creature you control. Equipped creature: +1/+0 per party member,
 /// and menace.
 pub fn ravagers_mace() -> CardDefinition {
-    let equipped = || Selector::AttachedTo(Box::new(Selector::This));
+    let equipped = || Selector::AttachedTo(std::sync::Arc::new(Selector::This));
     CardDefinition {
         name: "Ravager's Mace",
         cost: cost(&[generic(1), b(), r()]),

@@ -79,7 +79,7 @@ pub fn ondu_cleric() -> CardDefinition {
                 description: "Gain life equal to your Ally count?".into(),
                 body: Box::new(Effect::GainLife {
                     who: Selector::You,
-                    amount: Value::CountOf(Box::new(Selector::EachPermanent(
+                    amount: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
                         R::HasCreatureType(CreatureType::Ally).and(R::ControlledByYou),
                     ))),
                 }),
@@ -174,8 +174,8 @@ pub fn metallurgic_summonings() -> CardDefinition {
                 count: Value::ONE,
                 definition: std::sync::Arc::new(TokenDefinition {
                     dynamic_pt: Some((
-                        Value::ManaValueOf(Box::new(Selector::TriggerSource)),
-                        Value::ManaValueOf(Box::new(Selector::TriggerSource)),
+                        Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)),
+                        Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)),
                     )),
                     ..construct
                 }),

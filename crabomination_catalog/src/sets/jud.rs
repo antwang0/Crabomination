@@ -157,7 +157,7 @@ pub fn chastise() -> CardDefinition {
         Effect::Seq(vec![
             Effect::GainLife {
                 who: Selector::You,
-                amount: Value::PowerOf(Box::new(Selector::Target(0))),
+                amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
             },
             Effect::Destroy { what: target_filtered(R::Creature.and(R::IsAttacking)) },
         ]),
@@ -202,7 +202,7 @@ pub fn funeral_pyre() -> CardDefinition {
         Effect::Seq(vec![
             Effect::Move { what: target_filtered(R::InGraveyard), to: ZoneDest::Exile },
             Effect::CreateToken {
-                who: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+                who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                 count: Value::Const(1),
                 definition: std::sync::Arc::new(TokenDefinition {
                     name: "Spirit".into(),
@@ -365,7 +365,7 @@ pub fn keep_watch() -> CardDefinition {
         cost(&[generic(2), u()]),
         Effect::Draw {
             who: Selector::You,
-            amount: Value::CountOf(Box::new(Selector::EachPermanent(
+            amount: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
                 R::Creature.and(R::IsAttacking),
             ))),
         },
@@ -1264,7 +1264,7 @@ pub fn masked_gorgon() -> CardDefinition {
                         R::Creature
                             .and(R::HasColor(Color::Green).or(R::HasColor(Color::White))),
                     ),
-                    keyword: Keyword::ProtectionFromMatching(Box::new(R::HasCreatureType(
+                    keyword: Keyword::ProtectionFromMatching(std::sync::Arc::new(R::HasCreatureType(
                         CreatureType::Gorgon,
                     ))),
                 },
@@ -1507,7 +1507,7 @@ pub fn dwarven_driller() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
             effect: punisher(
-                PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                 2,
                 Effect::Destroy { what: target_filtered(R::Land) },
             ),
@@ -1521,7 +1521,7 @@ pub fn dwarven_driller() -> CardDefinition {
 pub fn dwarven_scorcher() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![sac_ability(punisher(
-            PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+            PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
             2,
             Effect::DealDamage { to: target_filtered(R::Creature), amount: Value::Const(1) },
         ))],
@@ -1900,11 +1900,11 @@ pub fn soulcatchers_aerie() -> CardDefinition {
             effect: StaticEffect::PumpPTByValue {
                 applies_to: Selector::EachPermanent(R::HasCreatureType(CreatureType::Bird)),
                 power: Value::CountersOn {
-                    what: Box::new(Selector::This),
+                    what: std::sync::Arc::new(Selector::This),
                     kind: CounterType::Feather,
                 },
                 toughness: Value::CountersOn {
-                    what: Box::new(Selector::This),
+                    what: std::sync::Arc::new(Selector::This),
                     kind: CounterType::Feather,
                 },
             },
@@ -2170,7 +2170,7 @@ pub fn selfless_exorcist() -> CardDefinition {
             effect: Effect::Seq(vec![
                 Effect::DealDamage {
                     to: Selector::This,
-                    amount: Value::PowerOf(Box::new(Selector::Target(0))),
+                    amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
                 },
                 Effect::Move {
                     what: target_filtered(R::InGraveyard.and(R::Creature)),

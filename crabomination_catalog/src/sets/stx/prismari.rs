@@ -79,7 +79,7 @@ pub fn prismari_apprentice() -> CardDefinition {
             // counter on this creature."
             Effect::If {
                 cond: Predicate::ValueAtLeast(
-                    Value::ManaValueOf(Box::new(Selector::TriggerSource)),
+                    Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)),
                     Value::Const(5),
                 ),
                 then: Box::new(Effect::AddCounter {
@@ -3356,7 +3356,7 @@ pub fn prismari_skywarp() -> CardDefinition {
         card_types: vec![CardType::Instant],
         effect: Effect::Move {
             what: target_filtered(SelectionRequirement::Creature),
-            to: crate::effect::ZoneDest::Hand(crate::effect::PlayerRef::OwnerOf(Box::new(
+            to: crate::effect::ZoneDest::Hand(crate::effect::PlayerRef::OwnerOf(std::sync::Arc::new(
                 Selector::Target(0),
             ))),
         },
@@ -4065,7 +4065,7 @@ pub fn prismari_tidesinger() -> CardDefinition {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
             effect: Effect::Move {
                 what: target_filtered(SelectionRequirement::Creature),
-                to: ZoneDest::Hand(OwnerOf(Box::new(Selector::Target(0)))),
+                to: ZoneDest::Hand(OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
             },
         }],
         ..Default::default()
@@ -7445,7 +7445,7 @@ pub fn prismari_tidemage_b146() -> CardDefinition {
         toughness: 2,
         triggered_abilities: vec![etb(Effect::Move {
             what: target_filtered(SelectionRequirement::Creature),
-            to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+            to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
         })],
         ..Default::default()
     }
@@ -9871,7 +9871,7 @@ pub fn prismari_tideflame_b171() -> CardDefinition {
         effect: Effect::Seq(vec![
             Effect::Move {
                 what: Selector::TargetFiltered { slot: 0, filter: SelectionRequirement::Creature },
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
             },
             Effect::DealDamage {
                 to: Selector::TargetFiltered {

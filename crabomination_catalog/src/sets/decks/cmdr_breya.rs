@@ -55,7 +55,7 @@ fn token(name: &str, types: Vec<CardType>, subtype: CreatureType, color: Option<
 }
 
 fn artifacts_you_control() -> Value {
-    Value::CountOf(Box::new(Selector::EachPermanent(R::Artifact.and(R::ControlledByYou))))
+    Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(R::Artifact.and(R::ControlledByYou))))
 }
 
 /// Breya, Etherium Shaper — enters with two Thopters; {2}, sacrifice two
@@ -264,7 +264,7 @@ pub fn filigree_angel() -> CardDefinition {
         keywords: vec![Keyword::Flying],
         triggered_abilities: vec![etb(Effect::GainLife {
             who: Selector::You,
-            amount: Value::Times(Box::new(Value::Const(3)), Box::new(artifacts_you_control())),
+            amount: Value::Times(std::sync::Arc::new(Value::Const(3)), std::sync::Arc::new(artifacts_you_control())),
         })],
         ..artifact_creature("Filigree Angel", cost(&[generic(5), w(), w(), u()]), vec![CreatureType::Angel], 4, 4)
     }
@@ -366,7 +366,7 @@ pub fn migratory_route() -> CardDefinition {
 /// Parting Thoughts — destroy target creature; draw and lose life for each
 /// counter on it (counted before it goes).
 pub fn parting_thoughts() -> CardDefinition {
-    let x = || Value::TotalCountersOn { what: Box::new(Selector::Target(0)) };
+    let x = || Value::TotalCountersOn { what: std::sync::Arc::new(Selector::Target(0)) };
     spell(
         "Parting Thoughts",
         cost(&[generic(2), b()]),
@@ -453,7 +453,7 @@ pub fn sphinx_summoner() -> CardDefinition {
 /// with P/T equal to its mana value this turn; {W}{B}: an artifact creature
 /// gains deathtouch and lifelink this turn.
 pub fn sydri_galvanic_genius() -> CardDefinition {
-    let mv = || Value::ManaValueOf(Box::new(Selector::Target(0)));
+    let mv = || Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0)));
     let target_artifact_creature = || target_filtered(R::Artifact.and(R::Creature));
     CardDefinition {
         supertypes: vec![Supertype::Legendary],

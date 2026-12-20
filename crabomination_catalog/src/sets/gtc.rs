@@ -338,7 +338,7 @@ pub fn psychic_strike() -> CardDefinition {
         card_types: vec![CardType::Instant],
         effect: Effect::Seq(vec![
             Effect::Mill {
-                who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
+                who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                 amount: Value::Const(2),
             },
             Effect::CounterSpell {
@@ -584,7 +584,7 @@ pub fn debtors_pulpit() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Enchanted land has \"{T}: Tap target creature.\"",
             effect: StaticEffect::GrantActivatedAbility {
-                applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+                applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 ability: ActivatedAbility {
                     tap_cost: true,
                     effect: Effect::Tap {

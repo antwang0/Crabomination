@@ -255,7 +255,7 @@ pub fn grand_nagus_zek() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Grand Nagus Zek gets +1/+1 for each Treasure you control.",
             effect: StaticEffect::PumpSelfByValue {
-                amount: Value::CountOf(Box::new(Selector::EachPermanent(
+                amount: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
                     R::HasArtifactSubtype(ArtifactSubtype::Treasure).and(R::ControlledByYou),
                 ))),
                 per_power: 1,
@@ -307,7 +307,7 @@ pub fn nyota_uhura_communications() -> CardDefinition {
         as_enters_effect: Some(Effect::ChooseNumberForSource { max: 10, pays_life: false, min: 0, own_creature_pt: false }),
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::SpellCast, EventScope::OpponentControl).with_filter(Predicate::ValueEquals(
-                Value::ManaValueOf(Box::new(Selector::TriggerSource)),
+                Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)),
                 Value::ChosenNumberOfSource,
             )),
             effect: draw(1),

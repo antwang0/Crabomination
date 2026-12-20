@@ -278,7 +278,7 @@ pub fn goldmeadow() -> CardDefinition {
                         filter: R::Land,
                     }),
                 effect: Effect::CreateToken {
-                    who: PlayerRef::ControllerOf(Box::new(Selector::TriggerSource)),
+                    who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource)),
                     count: Value::Const(3),
                     definition: std::sync::Arc::new(token(
                         "Goat",
@@ -351,7 +351,7 @@ pub fn fields_of_summer() -> CardDefinition {
             TriggeredAbility {
                 event: EventSpec::new(EventKind::SpellCast, EventScope::AnyPlayer),
                 effect: Effect::MayDoBy {
-                    who: PlayerRef::ControllerOf(Box::new(Selector::TriggerSource)),
+                    who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource)),
                     description: "Gain 2 life".into(),
                     body: Box::new(Effect::GainLife {
                         who: Selector::You,
@@ -390,7 +390,7 @@ pub fn naar_isle() -> CardDefinition {
                     Effect::DealDamage {
                         to: Selector::You,
                         amount: Value::CountersOn {
-                            what: Box::new(Selector::This),
+                            what: std::sync::Arc::new(Selector::This),
                             kind: crate::card::CounterType::Fire,
                         },
                     },
@@ -413,7 +413,7 @@ pub fn undercity_reaches() -> CardDefinition {
             TriggeredAbility {
                 event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::AnyPlayer),
                 effect: Effect::MayDoBy {
-                    who: PlayerRef::ControllerOf(Box::new(Selector::TriggerSource)),
+                    who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource)),
                     description: "Draw a card".into(),
                     body: Box::new(Effect::Draw { who: Selector::You, amount: Value::ONE }),
                 },

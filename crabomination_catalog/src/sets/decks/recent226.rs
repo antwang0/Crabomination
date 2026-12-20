@@ -240,7 +240,7 @@ pub fn no_witnesses() -> CardDefinition {
         card_types: vec![CardType::Sorcery],
         effect: Effect::Seq(vec![
             crate::effect::shortcut::investigate_by(
-                PlayerRef::EachWithMostControlled(Box::new(R::Creature)),
+                PlayerRef::EachWithMostControlled(std::sync::Arc::new(R::Creature)),
                 Value::ONE,
             ),
             Effect::Destroy {

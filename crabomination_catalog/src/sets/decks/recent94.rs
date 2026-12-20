@@ -162,7 +162,7 @@ pub fn wyleth_soul_of_steel() -> CardDefinition {
         keywords: vec![Keyword::Trample],
         triggered_abilities: vec![on_attack(Effect::Draw {
             who: Selector::You,
-            amount: Value::CountOf(Box::new(Selector::AttachedToMe(Box::new(Selector::This)))),
+            amount: Value::CountOf(std::sync::Arc::new(Selector::AttachedToMe(std::sync::Arc::new(Selector::This)))),
         })],
         ..Default::default()
     }
@@ -249,7 +249,7 @@ pub fn nazahn_revered_bladesmith() -> CardDefinition {
                 who: PlayerRef::You,
                 filter: R::HasArtifactSubtype(ArtifactSubtype::Equipment),
                 to: ZoneDest::IfCard {
-                    filter: Box::new(R::HasName("Hammer of Nazahn".into())),
+                    filter: std::sync::Arc::new(R::HasName("Hammer of Nazahn".into())),
                     then: Box::new(ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false }),
                     else_: Box::new(ZoneDest::Hand(PlayerRef::You)),
                 },
@@ -482,7 +482,7 @@ pub fn silverskin_armor() -> CardDefinition {
     c.static_abilities.push(crate::card::StaticAbility {
         description: "Equipped creature is an artifact in addition to its other types.",
         effect: StaticEffect::AddCardTypeToMatching {
-            applies_to: crate::card::Selector::AttachedTo(Box::new(crate::card::Selector::This)),
+            applies_to: crate::card::Selector::AttachedTo(std::sync::Arc::new(crate::card::Selector::This)),
             card_type: crate::card::CardType::Artifact,
             artifact_subtype: None,
         },
@@ -509,7 +509,7 @@ pub fn prowlers_helm() -> CardDefinition {
         cost(&[generic(2)]),
         0,
         0,
-        vec![Keyword::CantBeBlockedExceptBy(Box::new(
+        vec![Keyword::CantBeBlockedExceptBy(std::sync::Arc::new(
             R::HasCreatureType(CreatureType::Wall),
         ))],
     )

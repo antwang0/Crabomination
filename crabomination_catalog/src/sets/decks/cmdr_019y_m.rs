@@ -38,7 +38,7 @@ fn discard_one() -> Effect {
 }
 
 fn creature_cards_in_graveyard(who: PlayerRef) -> Value {
-    Value::CountOf(Box::new(Selector::CardsInZone { who, zone: Zone::Graveyard, filter: R::Creature }))
+    Value::CountOf(std::sync::Arc::new(Selector::CardsInZone { who, zone: Zone::Graveyard, filter: R::Creature }))
 }
 
 /// Metalhead — {4}{U} legendary 4/4 artifact creature Robot Turtle. ETB:
@@ -184,7 +184,7 @@ pub fn liliana_death_mage() -> CardDefinition {
                 loyalty_cost: -3,
                 effect: Effect::Seq(vec![
                     Effect::LoseLife {
-                        who: Selector::Player(PlayerRef::ControllerOf(Box::new(target_filtered(R::Creature)))),
+                        who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(target_filtered(R::Creature)))),
                         amount: Value::Const(2),
                     },
                     Effect::Destroy { what: Selector::Target(0) },
@@ -196,8 +196,8 @@ pub fn liliana_death_mage() -> CardDefinition {
                 effect: Effect::LoseLife {
                     who: target_filtered(R::OpponentPlayer),
                     amount: Value::Times(
-                        Box::new(Value::Const(2)),
-                        Box::new(creature_cards_in_graveyard(PlayerRef::Target(0))),
+                        std::sync::Arc::new(Value::Const(2)),
+                        std::sync::Arc::new(creature_cards_in_graveyard(PlayerRef::Target(0))),
                     ),
                 },
             },

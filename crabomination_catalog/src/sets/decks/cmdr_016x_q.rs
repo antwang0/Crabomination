@@ -30,7 +30,7 @@ fn gains_banding(what: Selector) -> Effect {
 }
 
 fn banded_with_this() -> Selector {
-    Selector::BandedWith(Box::new(Selector::This))
+    Selector::BandedWith(std::sync::Arc::new(Selector::This))
 }
 
 /// Icatian Phalanx — {4}{W} 2/4 banding Human Soldier.
@@ -151,7 +151,7 @@ pub fn cooperation() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Enchanted creature has banding.",
             effect: StaticEffect::GrantKeyword {
-                applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+                applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 keyword: Keyword::Banding,
             },
         }],

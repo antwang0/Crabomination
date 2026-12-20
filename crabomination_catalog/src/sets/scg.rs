@@ -380,7 +380,7 @@ pub fn dispersal_shield() -> CardDefinition {
         cost(&[generic(1), u()]),
         Effect::If {
             cond: Predicate::ValueAtMost(
-                Value::ManaValueOf(Box::new(Selector::Target(0))),
+                Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
                 greatest_mv(),
             ),
             then: Box::new(Effect::CounterSpell { what: target_filtered(R::IsSpellOnStack) }),
@@ -770,11 +770,11 @@ pub fn lingering_death() -> CardDefinition {
                 EventKind::StepBegins(crate::game::TurnStep::End),
                 EventScope::AnyPlayer,
             )
-            .with_filter(Predicate::IsTurnOf(PlayerRef::ControllerOf(Box::new(
-                Selector::AttachedTo(Box::new(Selector::This)),
+            .with_filter(Predicate::IsTurnOf(PlayerRef::ControllerOf(std::sync::Arc::new(
+                Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
             )))),
             effect: Effect::SacrificeSelected {
-                what: Selector::AttachedTo(Box::new(Selector::This)),
+                what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
             },
         }],
         ..aura("Lingering Death", cost(&[generic(1), b()]))
@@ -897,7 +897,7 @@ pub fn dragon_breath() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[r()]),
             effect: Effect::PumpPT {
-                what: Selector::AttachedTo(Box::new(Selector::This)),
+                what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 power: Value::ONE,
                 toughness: Value::ZERO,
                 duration: Duration::EndOfTurn,
@@ -1268,7 +1268,7 @@ pub fn titanic_bulvox() -> CardDefinition {
 /// Treetop Scout — only fliers can stop it.
 pub fn treetop_scout() -> CardDefinition {
     CardDefinition {
-        keywords: vec![Keyword::CantBeBlockedExceptBy(Box::new(R::HasKeyword(Keyword::Flying)))],
+        keywords: vec![Keyword::CantBeBlockedExceptBy(std::sync::Arc::new(R::HasKeyword(Keyword::Flying)))],
         ..creature(
             "Treetop Scout",
             cost(&[g()]),
@@ -1523,7 +1523,7 @@ pub fn frontline_strategist() -> CardDefinition {
         keywords: vec![Keyword::Morph(cost(&[w()]))],
         triggered_abilities: vec![on_turn_up(
             Effect::PreventAllCombatDamageByMatchingThisTurn {
-                filter: R::Creature.and(R::Not(Box::new(R::HasCreatureType(
+                filter: R::Creature.and(R::Not(std::sync::Arc::new(R::HasCreatureType(
                     CreatureType::Soldier,
                 )))),
             },
@@ -1544,7 +1544,7 @@ pub fn guilty_conscience() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::DealsDamage, EventScope::EnchantedBySource),
             effect: Effect::DealDamage {
-                to: Selector::AttachedTo(Box::new(Selector::This)),
+                to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 amount: Value::TriggerEventAmount,
             },
         }],
@@ -1560,7 +1560,7 @@ pub fn guilty_conscience() -> CardDefinition {
 pub fn putrid_raptor() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::MorphCost(Box::new(WardCost::DiscardMatching(
-            Box::new(R::HasCreatureType(CreatureType::Zombie)),
+            std::sync::Arc::new(R::HasCreatureType(CreatureType::Zombie)),
             1,
         )))],
         ..creature(
@@ -1591,7 +1591,7 @@ pub fn zombie_cutthroat() -> CardDefinition {
 pub fn raven_guild_initiate() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::MorphCost(Box::new(WardCost::ReturnMatchingToHand(
-            Box::new(R::HasCreatureType(CreatureType::Bird)),
+            std::sync::Arc::new(R::HasCreatureType(CreatureType::Bird)),
             1,
         )))],
         ..creature(
@@ -1608,7 +1608,7 @@ pub fn raven_guild_initiate() -> CardDefinition {
 pub fn skirk_volcanist() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::MorphCost(Box::new(WardCost::SacrificeMatchingN(
-            Box::new(R::HasLandType(LandType::Mountain)),
+            std::sync::Arc::new(R::HasLandType(LandType::Mountain)),
             2,
         )))],
         triggered_abilities: vec![on_turn_up(Effect::DealDamageDivided {
@@ -1629,13 +1629,13 @@ pub fn frozen_solid() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Enchanted creature doesn't untap during its controller's untap step.",
             effect: StaticEffect::PreventUntap {
-                applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+                applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
             },
         }],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::DealtDamage, EventScope::EnchantedBySource),
             effect: Effect::Destroy {
-                what: Selector::AttachedTo(Box::new(Selector::This)),
+                what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
             },
         }],
         ..aura("Frozen Solid", cost(&[generic(1), u(), u()]))

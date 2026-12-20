@@ -283,7 +283,7 @@ pub fn launch_party() -> CardDefinition {
                 what: target_filtered(R::Creature),
             },
             Effect::LoseLife {
-                who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
+                who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                 amount: Value::Const(2),
             },
         ]),
@@ -407,7 +407,7 @@ pub fn archon_of_the_triumvirate() -> CardDefinition {
             max_targets: 2,
             min_targets: 0,
             filter: R::Permanent
-                .and(R::Not(Box::new(R::Land)))
+                .and(R::Not(std::sync::Arc::new(R::Land)))
                 .and(R::ControlledByOpponent),
             effect: Box::new(Effect::Detain {
                 what: Selector::Target(0),
@@ -514,8 +514,8 @@ pub fn wild_beastmaster() -> CardDefinition {
                 who: PlayerRef::You,
                 filter: R::Creature.and(R::OtherThanSource),
             },
-            power: Value::PowerOf(Box::new(Selector::This)),
-            toughness: Value::PowerOf(Box::new(Selector::This)),
+            power: Value::PowerOf(std::sync::Arc::new(Selector::This)),
+            toughness: Value::PowerOf(std::sync::Arc::new(Selector::This)),
             duration: Duration::EndOfTurn,
         })],
         ..Default::default()
@@ -638,7 +638,7 @@ pub fn trostani_selesnyas_voice() -> CardDefinition {
                 }),
             effect: Effect::GainLife {
                 who: Selector::You,
-                amount: Value::ToughnessOf(Box::new(Selector::TriggerSource)),
+                amount: Value::ToughnessOf(std::sync::Arc::new(Selector::TriggerSource)),
             },
         }],
         activated_abilities: vec![ActivatedAbility {

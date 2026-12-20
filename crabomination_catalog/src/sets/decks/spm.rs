@@ -465,7 +465,7 @@ pub fn selfless_police_captain() -> CardDefinition {
             effect: Effect::AddCounter {
                 what: target_filtered(R::Creature.and(R::ControlledByYou)),
                 kind: CounterType::PlusOnePlusOne,
-                amount: Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::PlusOnePlusOne },
+                amount: Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::PlusOnePlusOne },
             },
         }],
         ..Default::default()
@@ -1100,7 +1100,7 @@ pub fn spider_byte_web_warden() -> CardDefinition {
             filter: R::Permanent.and(R::Nonland),
             effect: Box::new(Effect::Move {
                 what: Selector::Target(0),
-                to: crate::effect::ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(
+                to: crate::effect::ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(
                     0,
                 )))),
             }),

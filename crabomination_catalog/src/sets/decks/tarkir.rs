@@ -203,7 +203,7 @@ pub fn roilmages_trick() -> CardDefinition {
                 what: Selector::EachPermanent(
                     SelectionRequirement::Creature.and(SelectionRequirement::ControlledByOpponent),
                 ),
-                power: Value::Diff(Box::new(Value::Const(0)), Box::new(Value::ConvergedValue)),
+                power: Value::Diff(std::sync::Arc::new(Value::Const(0)), std::sync::Arc::new(Value::ConvergedValue)),
                 toughness: Value::Const(0),
                 duration: Duration::EndOfTurn,
             },
@@ -256,7 +256,7 @@ pub fn inevitable_defeat() -> CardDefinition {
         keywords: vec![Keyword::CantBeCountered],
         effect: Effect::Seq(vec![
             Effect::LoseLife {
-                who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
+                who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                 amount: Value::Const(3),
             },
             Effect::GainLife {
@@ -299,10 +299,10 @@ pub fn magmatic_hellkite() -> CardDefinition {
             // destroyed, so `ControllerOf(target)` still resolves to them; the
             // net effect matches the printed "destroy, then its controller…".
             Effect::SearchUpToN {
-                who: PlayerRef::ControllerOf(Box::new(target_filtered(opp_land.clone()))),
+                who: PlayerRef::ControllerOf(std::sync::Arc::new(target_filtered(opp_land.clone()))),
                 filter: basic,
                 to: ZoneDest::Battlefield {
-                    controller: PlayerRef::ControllerOf(Box::new(target_filtered(
+                    controller: PlayerRef::ControllerOf(std::sync::Arc::new(target_filtered(
                         opp_land.clone(),
                     ))),
                     tapped: true,
@@ -939,7 +939,7 @@ pub fn urenis_rebuff() -> CardDefinition {
         keywords: vec![Keyword::Harmonize(cost(&[generic(5), u()]))],
         effect: Effect::Move {
             what: target_filtered(SelectionRequirement::Creature),
-            to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+            to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
         },
         ..Default::default()
     }
@@ -2288,7 +2288,7 @@ pub fn veteran_ice_climber() -> CardDefinition {
         keywords: vec![Keyword::Vigilance, Keyword::Unblockable],
         triggered_abilities: vec![on_attack(Effect::OptionalTargets { min: 0, body: Box::new(Effect::Mill {
             who: Selector::Player(PlayerRef::Target(0)),
-            amount: Value::PowerOf(Box::new(Selector::This)),
+            amount: Value::PowerOf(std::sync::Arc::new(Selector::This)),
         }) })],
         ..Default::default()
     }
@@ -2586,7 +2586,7 @@ pub fn piercing_exhale() -> CardDefinition {
                     slot: 1,
                     filter: SelectionRequirement::Creature.or(SelectionRequirement::Planeswalker),
                 },
-                amount: Value::PowerOf(Box::new(Selector::Target(0))),
+                amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
             },
             Effect::If {
                 cond: Predicate::SpellWasKicked,
@@ -3252,7 +3252,7 @@ pub fn knockout_maneuver() -> CardDefinition {
                     filter: SelectionRequirement::Creature
                         .and(SelectionRequirement::ControlledByOpponent),
                 },
-                amount: Value::PowerOf(Box::new(Selector::Target(0))),
+                amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
             },
         ]),
         ..Default::default()

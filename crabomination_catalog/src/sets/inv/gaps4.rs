@@ -122,7 +122,7 @@ pub fn treva_the_renewer() -> CardDefinition {
         "Pay {2}{W} to gain life per permanent of a colour?",
         Effect::GainLife {
             who: Selector::You,
-            amount: Value::CountOf(Box::new(of_chosen_color(R::Permanent))),
+            amount: Value::CountOf(std::sync::Arc::new(of_chosen_color(R::Permanent))),
         },
     )
 }
@@ -136,7 +136,7 @@ pub fn rith_the_awakener() -> CardDefinition {
         "Pay {2}{G} to make Saprolings?",
         Effect::CreateToken {
             who: PlayerRef::You,
-            count: Value::CountOf(Box::new(of_chosen_color(R::Permanent))),
+            count: Value::CountOf(std::sync::Arc::new(of_chosen_color(R::Permanent))),
             definition: std::sync::Arc::new(saproling()),
         },
     )
@@ -435,7 +435,7 @@ pub fn metathran_transport() -> CardDefinition {
     CardDefinition {
         keywords: vec![
             Keyword::Flying,
-            Keyword::CantBeBlockedBy(Box::new(R::HasColor(Color::Blue))),
+            Keyword::CantBeBlockedBy(std::sync::Arc::new(R::HasColor(Color::Blue))),
         ],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[u()]),
@@ -684,7 +684,7 @@ pub fn saproling_symbiosis() -> CardDefinition {
         Effect::CreateToken {
             who: PlayerRef::You,
             count: Value::CountMatching {
-                sel: Box::new(Selector::EachPermanent(R::ControlledByYou)),
+                sel: std::sync::Arc::new(Selector::EachPermanent(R::ControlledByYou)),
                 filter: R::Creature,
             },
             definition: std::sync::Arc::new(saproling()),

@@ -1123,7 +1123,7 @@ pub struct PlayerData {
     /// the filter may attack this player. Cleared as this player's turn
     /// begins (`game::draw_skip_shield`).
     #[serde(default)]
-    pub attackable_only_by_until_next_turn: Option<Box<crate::card::SelectionRequirement>>,
+    pub attackable_only_by_until_next_turn: Option<std::sync::Arc<crate::card::SelectionRequirement>>,
     /// CR 101.2 — "until your next turn, players can't play cards from their
     /// hand" (Memory Vessel): the seat whose next turn lifts the lock.
     #[serde(default)]

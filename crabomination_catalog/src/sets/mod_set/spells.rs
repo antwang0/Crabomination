@@ -49,7 +49,7 @@ pub fn natures_claim() -> CardDefinition {
         card_types: vec![CardType::Instant],
         effect: Effect::Seq(vec![
             Effect::GainLife {
-                who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
+                who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                 amount: Value::Const(4),
             },
             Effect::Destroy {
@@ -254,7 +254,7 @@ pub fn beastmaster_ascension() -> CardDefinition {
             effect: StaticEffect::PumpTeamIf {
                 condition: crate::effect::Predicate::ValueAtLeast(
                     Value::CountersOn {
-                        what: Box::new(Selector::This),
+                        what: std::sync::Arc::new(Selector::This),
                         kind: crate::card::CounterType::Quest,
                     },
                     Value::Const(7),
@@ -606,7 +606,7 @@ pub fn luminarch_ascension() -> CardDefinition {
             mana_cost: cost(&[generic(1), w()]),
             condition: Some(Predicate::ValueAtLeast(
                 V::CountersOn {
-                    what: Box::new(Selector::This),
+                    what: std::sync::Arc::new(Selector::This),
                     kind: CounterType::Quest,
                 },
                 V::Const(4),
@@ -700,7 +700,7 @@ pub fn underworld_connections() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Enchanted land has \"{T}, Pay 1 life: Draw a card.\"",
             effect: StaticEffect::GrantActivatedAbility {
-                applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+                applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 ability: ActivatedAbility {
                     tap_cost: true,
                     life_cost: 1,

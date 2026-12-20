@@ -34,12 +34,12 @@ pub fn bitter_chill() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Enchanted creature doesn't untap during its controller's untap step.",
             effect: StaticEffect::PreventUntap {
-                applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+                applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
             },
         }],
         triggered_abilities: vec![
             etb(Effect::Tap {
-                what: Selector::AttachedTo(Box::new(Selector::This)),
+                what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
             }),
             TriggeredAbility {
                 event: EventSpec::new(
@@ -122,7 +122,7 @@ pub fn syr_ginger_the_meal_ender() -> CardDefinition {
             sac_cost: true,
             effect: Effect::GainLife {
                 who: Selector::You,
-                amount: Value::PowerOf(Box::new(Selector::This)),
+                amount: Value::PowerOf(std::sync::Arc::new(Selector::This)),
             },
             ..Default::default()
         }],

@@ -169,7 +169,7 @@ pub fn the_inner_light() -> CardDefinition {
             (
                 3,
                 Effect::Seq(vec![
-                    Effect::GainLife { who: Selector::You, amount: Value::PowerOf(Box::new(Selector::GreatestPowerYouControl)) },
+                    Effect::GainLife { who: Selector::You, amount: Value::PowerOf(std::sync::Arc::new(Selector::GreatestPowerYouControl)) },
                     Effect::CreateToken {
                         who: PlayerRef::You,
                         count: Value::ONE,
@@ -334,7 +334,7 @@ pub fn collective_drone() -> CardDefinition {
         dynamic_pt: Some(DynamicPt::PermanentsControlledMatchingPower {
             base_p: 0,
             base_t: 2,
-            filter: Box::new(R::Artifact.and(R::Creature)),
+            filter: std::sync::Arc::new(R::Artifact.and(R::Creature)),
         }),
         ..artifact_creature("Collective Drone", cost(&[generic(1), b()]), 0, 2)
     }

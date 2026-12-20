@@ -144,7 +144,7 @@ pub fn fear_of_impostors() -> CardDefinition {
                 what: target_filtered(R::IsSpellOnStack),
             },
             Effect::ManifestDread {
-                who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
             },
         ]))],
         ..Default::default()

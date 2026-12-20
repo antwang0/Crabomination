@@ -277,10 +277,10 @@ pub fn faces_of_the_past() -> CardDefinition {
             event: EventSpec::new(EventKind::CreatureDied, EventScope::AnyPlayer),
             effect: Effect::ChooseMode(vec![
                 Effect::Tap {
-                    what: Selector::SharingCreatureTypeWith(Box::new(Selector::TriggerSource)),
+                    what: Selector::SharingCreatureTypeWith(std::sync::Arc::new(Selector::TriggerSource)),
                 },
                 Effect::Untap {
-                    what: Selector::SharingCreatureTypeWith(Box::new(Selector::TriggerSource)),
+                    what: Selector::SharingCreatureTypeWith(std::sync::Arc::new(Selector::TriggerSource)),
                     up_to: None,
                 },
             ]),
@@ -311,7 +311,7 @@ pub fn metamorphose() -> CardDefinition {
             Effect::Move {
                 what: target_filtered(R::Permanent.and(R::ControlledByOpponent)),
                 to: ZoneDest::Library {
-                    who: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+                    who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                     pos: LibraryPosition::Top,
                 },
             },
@@ -393,7 +393,7 @@ pub fn pemmins_aura() -> CardDefinition {
     let pump = |power: i32, toughness: i32| ActivatedAbility {
         mana_cost: cost(&[generic(1)]),
         effect: Effect::PumpPT {
-            what: Selector::AttachedTo(Box::new(Selector::This)),
+            what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
             power: Value::Const(power),
             toughness: Value::Const(toughness),
             duration: Duration::EndOfTurn,
@@ -403,7 +403,7 @@ pub fn pemmins_aura() -> CardDefinition {
     let grant = |keyword: Keyword| ActivatedAbility {
         mana_cost: cost(&[u()]),
         effect: Effect::GrantKeyword {
-            what: Selector::AttachedTo(Box::new(Selector::This)),
+            what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
             keyword,
             duration: Duration::EndOfTurn,
         },
@@ -414,7 +414,7 @@ pub fn pemmins_aura() -> CardDefinition {
             ActivatedAbility {
                 mana_cost: cost(&[u()]),
                 effect: Effect::Untap {
-                    what: Selector::AttachedTo(Box::new(Selector::This)),
+                    what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                     up_to: None,
                 },
                 ..Default::default()
@@ -484,7 +484,7 @@ pub fn fatal_mutation() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::TurnedFaceUp, EventScope::EnchantedBySource),
             effect: Effect::DestroyNoRegen {
-                what: Selector::AttachedTo(Box::new(Selector::This)),
+                what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
             },
         }],
         ..aura("Fatal Mutation", cost(&[b()]), R::Creature)
@@ -838,7 +838,7 @@ pub fn uncontrolled_infestation() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::Tapped, EventScope::EnchantedBySource),
-            effect: Effect::Destroy { what: Selector::AttachedTo(Box::new(Selector::This)) },
+            effect: Effect::Destroy { what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)) },
         }],
         ..aura("Uncontrolled Infestation", cost(&[generic(1), r()]), R::IsNonbasicLand)
     }

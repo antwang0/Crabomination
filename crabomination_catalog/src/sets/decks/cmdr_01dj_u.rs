@@ -104,7 +104,7 @@ pub fn viviens_invocation() -> CardDefinition {
                 body: Box::new(Effect::DealDamageFrom {
                     source: Selector::LastMoved,
                     to: target_filtered(R::Creature.and(R::ControlledByOpponent)),
-                    amount: Value::PowerOf(Box::new(Selector::LastMoved)),
+                    amount: Value::PowerOf(std::sync::Arc::new(Selector::LastMoved)),
                 }),
             })),
             max: Some(1),
@@ -231,7 +231,7 @@ pub fn blizzard_brawl() -> CardDefinition {
                     attacker: mine,
                     defender: Selector::TargetFiltered {
                         slot: 1,
-                        filter: R::Creature.and(R::Not(Box::new(R::ControlledByYou))),
+                        filter: R::Creature.and(R::Not(std::sync::Arc::new(R::ControlledByYou))),
                     },
                 },
             ]),
@@ -275,8 +275,8 @@ pub fn electrostatic_pummeler() -> CardDefinition {
             energy_cost: 3,
             effect: Effect::PumpPT {
                 what: Selector::This,
-                power: Value::PowerOf(Box::new(Selector::This)),
-                toughness: Value::PowerOf(Box::new(Selector::This)),
+                power: Value::PowerOf(std::sync::Arc::new(Selector::This)),
+                toughness: Value::PowerOf(std::sync::Arc::new(Selector::This)),
                 duration: Duration::EndOfTurn,
             },
             ..Default::default()

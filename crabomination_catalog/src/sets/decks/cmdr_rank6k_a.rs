@@ -66,7 +66,7 @@ pub fn ms_marvel_kamala_khan() -> CardDefinition {
             event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl).with_filter(
                 Predicate::EntityMatches {
                     what: Selector::TriggerSource,
-                    filter: R::SpellTargetsMatching(Box::new(R::Creature.and(R::ControlledByYou))),
+                    filter: R::SpellTargetsMatching(std::sync::Arc::new(R::Creature.and(R::ControlledByYou))),
                 },
             ),
             effect: Effect::Seq(vec![
@@ -320,7 +320,7 @@ pub fn skill_borrower() -> CardDefinition {
 /// control. ETB: you may put a -1/-1 counter on target creature. Enchanted
 /// creature gets +1/+1 and has lifelink.
 pub fn cartouche_of_ambition() -> CardDefinition {
-    let host = || Selector::AttachedTo(Box::new(Selector::This));
+    let host = || Selector::AttachedTo(std::sync::Arc::new(Selector::This));
     CardDefinition {
         name: "Cartouche of Ambition",
         cost: cost(&[generic(2), b()]),
@@ -395,7 +395,7 @@ pub fn rasaad_yn_bashir() -> CardDefinition {
         body: Box::new(Effect::PumpPT {
             what: Selector::TriggerSource,
             power: Value::ZERO,
-            toughness: Value::ToughnessOf(Box::new(Selector::TriggerSource)),
+            toughness: Value::ToughnessOf(std::sync::Arc::new(Selector::TriggerSource)),
             duration: Duration::EndOfTurn,
         }),
     });

@@ -44,7 +44,7 @@ pub fn bill_ferny_bree_swindler() -> CardDefinition {
                     Effect::If {
                         cond: Predicate::EntityMatches {
                             what: Selector::Target(1),
-                            filter: R::Not(Box::new(R::ControlledByYou)),
+                            filter: R::Not(std::sync::Arc::new(R::ControlledByYou)),
                         },
                         then: Box::new(Effect::Seq(vec![
                             Effect::RemoveFromCombat { what: Selector::This },
@@ -95,7 +95,7 @@ pub fn phantasmal_mount() -> CardDefinition {
 /// discard a card. {1}{U}: +2/-2 until end of turn.
 pub fn surge_mare() -> CardDefinition {
     CardDefinition {
-        keywords: vec![Keyword::CantBeBlockedBy(Box::new(R::HasColor(Color::Green)))],
+        keywords: vec![Keyword::CantBeBlockedBy(std::sync::Arc::new(R::HasColor(Color::Green)))],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::DealsDamageToPlayer, EventScope::SelfSource)
                 .with_filter(Predicate::PlayerIsOpponent { who: PlayerRef::TriggerEventPlayer }),
@@ -136,7 +136,7 @@ pub fn selective_snare() -> CardDefinition {
                 filter: R::Creature.and(R::SharesCreatureTypeWithTargetSlot(0)),
                 effect: Box::new(Effect::Move {
                     what: Selector::Target(0),
-                    to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                    to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
                 }),
             }),
         },

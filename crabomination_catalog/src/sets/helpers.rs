@@ -666,5 +666,5 @@ pub fn kicked_counters(n: i32) -> Option<(crate::card::CounterType, Value)> {
 /// `n` if `kicked` holds while the permanent enters, else 0 (a "kicked with
 /// {A}" half of a Volver reads `Predicate::SpellWasKickedWith`).
 pub fn kicked_value(kicked: Predicate, n: i32) -> Value {
-    Value::Times(Box::new(Value::Const(n)), Box::new(Value::OneIf(Box::new(kicked))))
+    Value::Times(std::sync::Arc::new(Value::Const(n)), std::sync::Arc::new(Value::OneIf(Box::new(kicked))))
 }

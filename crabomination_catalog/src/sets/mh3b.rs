@@ -97,7 +97,7 @@ pub fn breaker_of_creation() -> CardDefinition {
         triggered_abilities: vec![on_cast(Effect::GainLife {
             who: Selector::You,
             amount: Value::CountMatching {
-                sel: Box::new(Selector::EachPermanent(
+                sel: std::sync::Arc::new(Selector::EachPermanent(
                     R::ControlledByYou.and(R::Colorless),
                 )),
                 filter: R::ControlledByYou.and(R::Colorless),
@@ -279,8 +279,8 @@ pub fn thraben_charm() -> CardDefinition {
             Effect::DealDamage {
                 to: target_filtered(R::Creature),
                 amount: Value::Times(
-                    Box::new(Value::Const(2)),
-                    Box::new(Value::CreatureCountControlledBy(PlayerRef::You)),
+                    std::sync::Arc::new(Value::Const(2)),
+                    std::sync::Arc::new(Value::CreatureCountControlledBy(PlayerRef::You)),
                 ),
             },
             Effect::Destroy {
@@ -535,7 +535,7 @@ pub fn strix_serenade() -> CardDefinition {
             // Mint the Bird for the countered spell's controller before the
             // spell leaves the stack, so `ControllerOf(Target(0))` resolves.
             Effect::CreateToken {
-                who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                 count: Value::ONE,
                 definition: std::sync::Arc::new(bird),
             },
@@ -726,7 +726,7 @@ pub fn utter_insignificance() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2), colorless(1)]),
             effect: Effect::Move {
-                what: Selector::AttachedTo(Box::new(Selector::This)),
+                what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 to: ZoneDest::Exile,
             },
             ..Default::default()
@@ -969,7 +969,7 @@ pub fn aether_spike() -> CardDefinition {
 /// enchanted creature and it has infect.
 pub fn corrupted_conscience() -> CardDefinition {
     use crate::card::{EnchantmentSubtype, StaticAbility};
-    let enchanted = || Selector::AttachedTo(Box::new(Selector::This));
+    let enchanted = || Selector::AttachedTo(std::sync::Arc::new(Selector::This));
     CardDefinition {
         name: "Corrupted Conscience",
         cost: cost(&[generic(3), u(), u()]),
@@ -1806,7 +1806,7 @@ pub fn essence_reliquary() -> CardDefinition {
             effect: Effect::Seq(vec![
                 Effect::Move {
                     what: Selector::MatchingAmong {
-                        inner: Box::new(Selector::AttachedToMe(Box::new(Selector::Target(0)))),
+                        inner: std::sync::Arc::new(Selector::AttachedToMe(std::sync::Arc::new(Selector::Target(0)))),
                         filter: R::HasEnchantmentSubtype(crate::card::EnchantmentSubtype::Aura).and(R::ControlledByYou),
                     },
                     to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),

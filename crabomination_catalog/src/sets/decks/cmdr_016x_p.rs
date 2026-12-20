@@ -70,7 +70,7 @@ pub fn heidar_rimewind_master() -> CardDefinition {
             condition: Some(four_snow()),
             effect: Effect::Move {
                 what: target_filtered(R::Permanent),
-                to: crate::effect::ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                to: crate::effect::ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
             },
             ..Default::default()
         }],
@@ -309,10 +309,10 @@ pub fn winters_chill() -> CardDefinition {
                 min_targets: 1,
                 filter: R::Creature.and(R::IsAttacking),
                 effect: Box::new(Effect::UnlessPlayerPays {
-                    who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                    who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                     cost: WardCost::Mana(cost(&[generic(2)])),
                     then: Box::new(Effect::UnlessPlayerPays {
-                        who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                        who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                         cost: WardCost::Mana(cost(&[generic(1)])),
                         then: Box::new(Effect::DelayUntilWithCapture {
                             kind: DelayedTriggerKind::EndOfCombat,

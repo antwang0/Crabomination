@@ -146,7 +146,7 @@ pub fn grim_captains_call() -> CardDefinition {
 pub fn hunter_of_eyeblights() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![etb(Effect::AddCounter {
-            what: target_filtered(R::Creature.and(R::Not(Box::new(R::ControlledByYou)))),
+            what: target_filtered(R::Creature.and(R::Not(std::sync::Arc::new(R::ControlledByYou)))),
             kind: CounterType::PlusOnePlusOne,
             amount: Value::ONE,
         })],
@@ -754,7 +754,7 @@ pub fn wolf_of_devils_breach() -> CardDefinition {
                     Effect::Discard { who: Selector::You, amount: Value::ONE, random: false },
                     Effect::DealDamage {
                         to: target_filtered(R::Creature.or(R::Planeswalker)),
-                        amount: Value::ManaValueOf(Box::new(Selector::DiscardedThisResolution { filter: R::Any })),
+                        amount: Value::ManaValueOf(std::sync::Arc::new(Selector::DiscardedThisResolution { filter: R::Any })),
                     },
                 ])),
                 else_: None,
@@ -839,7 +839,7 @@ pub fn throne_of_the_grim_captain() -> CardDefinition {
             Effect::Sacrifice {
                 who: Selector::Player(PlayerRef::EachOpponent),
                 count: Value::ONE,
-                filter: R::Permanent.and(R::Not(Box::new(R::Land))),
+                filter: R::Permanent.and(R::Not(std::sync::Arc::new(R::Land))),
             },
             Effect::MayDo {
                 description: "Put an exiled creature card used to craft The Grim Captain onto the battlefield tapped and attacking?".into(),
@@ -915,7 +915,7 @@ pub fn narset_transcendent() -> CardDefinition {
                 Effect::If {
                     cond: Predicate::EntityMatches {
                         what: top(),
-                        filter: R::Not(Box::new(R::Creature)).and(R::Not(Box::new(R::Land))),
+                        filter: R::Not(std::sync::Arc::new(R::Creature)).and(R::Not(std::sync::Arc::new(R::Land))),
                     },
                     then: Box::new(Effect::MayDo {
                         description: "Reveal it and put it into your hand?".into(),
@@ -939,7 +939,7 @@ pub fn narset_transcendent() -> CardDefinition {
                     triggered: vec![],
                     statics: vec![StaticAbility {
                         description: "Your opponents can't cast noncreature spells.",
-                        effect: StaticEffect::OpponentsCantCastMatching { filter: R::Not(Box::new(R::Creature)) },
+                        effect: StaticEffect::OpponentsCantCastMatching { filter: R::Not(std::sync::Arc::new(R::Creature)) },
                     }],
                 },
             ),
@@ -968,7 +968,7 @@ pub fn elite_arcanist() -> CardDefinition {
         })],
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
-            mana_cost_increase: Some(Value::ManaValueOf(Box::new(Selector::CardExiledWithSource))),
+            mana_cost_increase: Some(Value::ManaValueOf(std::sync::Arc::new(Selector::CardExiledWithSource))),
             condition: Some(Predicate::SelectorCountAtLeast { sel: Selector::CardExiledWithSource, n: Value::ONE }),
             effect: Effect::CastWithoutPayingImmediate {
                 what: Selector::CardExiledWithSource,
@@ -1002,7 +1002,7 @@ pub fn minion_reflector() -> CardDefinition {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::YourControl).with_filter(
                 Predicate::EntityMatches {
                     what: Selector::TriggerSource,
-                    filter: R::Creature.and(R::Not(Box::new(R::IsToken))),
+                    filter: R::Creature.and(R::Not(std::sync::Arc::new(R::IsToken))),
                 },
             ),
             effect: Effect::MayPay {
@@ -1029,7 +1029,7 @@ pub fn phyrexian_devourer() -> CardDefinition {
     CardDefinition {
         card_types: vec![CardType::Artifact, CardType::Creature],
         state_trigger: Some(crate::card::StateTriggeredAbility {
-            condition: Predicate::ValueAtLeast(Value::PowerOf(Box::new(Selector::This)), Value::Const(7)),
+            condition: Predicate::ValueAtLeast(Value::PowerOf(std::sync::Arc::new(Selector::This)), Value::Const(7)),
             effect: Effect::SacrificeSource,
         }),
         activated_abilities: vec![ActivatedAbility {
@@ -1110,7 +1110,7 @@ pub fn sengir_nosferatu() -> CardDefinition {
                 chosen: Box::new(Effect::Move {
                     what: Selector::SeparatedPile { chosen: true },
                     to: ZoneDest::Battlefield {
-                        controller: PlayerRef::OwnerOf(Box::new(Selector::SeparatedPile { chosen: true })),
+                        controller: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::SeparatedPile { chosen: true })),
                         tapped: false,
                     },
                 }),
@@ -1148,7 +1148,7 @@ pub fn slumbering_walker() -> CardDefinition {
         triggered_abilities: vec![crate::card::TriggeredAbility {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::End), EventScope::YourControl),
             effect: Effect::If {
-                cond: Predicate::ValueAtLeast(Value::TotalCountersOn { what: Box::new(Selector::This) }, Value::ONE),
+                cond: Predicate::ValueAtLeast(Value::TotalCountersOn { what: std::sync::Arc::new(Selector::This) }, Value::ONE),
                 then: Box::new(Effect::MayDo {
                     description: "Remove a counter from Slumbering Walker to return a small creature card?".into(),
                     body: Box::new(Effect::Seq(vec![
@@ -1205,7 +1205,7 @@ pub fn grindclock() -> CardDefinition {
                 tap_cost: true,
                 effect: Effect::Mill {
                     who: target_filtered(R::Player),
-                    amount: Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Charge },
+                    amount: Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Charge },
                 },
                 ..Default::default()
             },
@@ -1351,7 +1351,7 @@ pub fn allosaurus_rider() -> CardDefinition {
 /// number of creatures on the battlefield. Doesn't untap during your untap
 /// step. Tap five untapped creatures you control: untap it.
 pub fn altar_golem() -> CardDefinition {
-    let creatures = || Value::CountOf(Box::new(Selector::EachPermanent(R::Creature)));
+    let creatures = || Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(R::Creature)));
     CardDefinition {
         card_types: vec![CardType::Artifact, CardType::Creature],
         keywords: vec![Keyword::Trample],

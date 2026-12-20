@@ -30,7 +30,7 @@ pub fn armored_armadillo() -> CardDefinition {
             mana_cost: cost(&[generic(3), w()]),
             effect: Effect::PumpPT {
                 what: Selector::This,
-                power: Value::ToughnessOf(Box::new(Selector::This)),
+                power: Value::ToughnessOf(std::sync::Arc::new(Selector::This)),
                 toughness: Value::ZERO,
                 duration: Duration::EndOfTurn,
             },

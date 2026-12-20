@@ -56,7 +56,7 @@ pub fn rescue_girl_first_responder() -> CardDefinition {
             condition: Some(Predicate::IsTurnOf(PlayerRef::You)),
             effect: Effect::Move {
                 what: target_filtered(R::Permanent.and(R::ControlledByYou).and(R::OtherThanSource)),
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
             },
             ..Default::default()
         }],

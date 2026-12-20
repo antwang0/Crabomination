@@ -304,7 +304,7 @@ pub fn nim_abomination() -> CardDefinition {
             )
             .with_filter(Predicate::EntityMatches {
                 what: Selector::This,
-                filter: R::Not(Box::new(R::Tapped)),
+                filter: R::Not(std::sync::Arc::new(R::Tapped)),
             }),
             effect: Effect::LoseLife {
                 who: Selector::You,
@@ -975,7 +975,7 @@ pub fn darksteel_reactor() -> CardDefinition {
                 )
                 .with_filter(Predicate::ValueAtLeast(
                     Value::CountersOn {
-                        what: Box::new(Selector::This),
+                        what: std::sync::Arc::new(Selector::This),
                         kind: CounterType::Charge,
                     },
                     Value::Const(20),
@@ -1039,9 +1039,9 @@ pub fn surestrike_trident() -> CardDefinition {
             effect: Effect::Seq(vec![
                 // "This creature deals damage" — the host is the source.
                 Effect::DealDamageFrom {
-                    source: Selector::AttachedTo(Box::new(Selector::This)),
+                    source: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                     to: target_filtered(R::Player.or(R::Planeswalker)),
-                    amount: Value::PowerOf(Box::new(Selector::AttachedTo(Box::new(
+                    amount: Value::PowerOf(std::sync::Arc::new(Selector::AttachedTo(std::sync::Arc::new(
                         Selector::This,
                     )))),
                 },
@@ -1247,7 +1247,7 @@ pub fn unforge() -> CardDefinition {
         false,
         Effect::Seq(vec![
             Effect::DealDamage {
-                to: Selector::AttachedTo(Box::new(Selector::Target(0))),
+                to: Selector::AttachedTo(std::sync::Arc::new(Selector::Target(0))),
                 amount: Value::Const(2),
             },
             Effect::Destroy {
@@ -1264,7 +1264,7 @@ pub fn soulscour() -> CardDefinition {
         cost(&[generic(7), w(), w(), w()]),
         true,
         Effect::Destroy {
-            what: Selector::EachPermanent(R::Not(Box::new(R::Artifact))),
+            what: Selector::EachPermanent(R::Not(std::sync::Arc::new(R::Artifact))),
         },
     )
 }
@@ -1272,7 +1272,7 @@ pub fn soulscour() -> CardDefinition {
 /// Flamebreak — 3 damage to each creature without flying and each player;
 /// those creatures can't be regenerated this turn.
 pub fn flamebreak() -> CardDefinition {
-    let non_flyers = R::Creature.and(R::Not(Box::new(R::HasKeyword(Keyword::Flying))));
+    let non_flyers = R::Creature.and(R::Not(std::sync::Arc::new(R::HasKeyword(Keyword::Flying))));
     spell(
         "Flamebreak",
         cost(&[r(), r(), r()]),
@@ -1317,7 +1317,7 @@ pub fn vex() -> CardDefinition {
             Effect::MayDo {
                 description: "Draw a card".into(),
                 body: Box::new(Effect::Draw {
-                    who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
+                    who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                     amount: Value::ONE,
                 }),
             },
@@ -1352,7 +1352,7 @@ fn echoing(
     filter: R,
     body: impl FnOnce(Selector) -> Effect,
 ) -> CardDefinition {
-    let group = Selector::SharingNameWith(Box::new(Selector::TargetFiltered { slot: 0, filter }));
+    let group = Selector::SharingNameWith(std::sync::Arc::new(Selector::TargetFiltered { slot: 0, filter }));
     spell(name, mana, sorcery, body(group))
 }
 

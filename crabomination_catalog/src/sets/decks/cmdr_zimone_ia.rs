@@ -179,7 +179,7 @@ pub fn brass_infiniscope() -> CardDefinition {
                     filter: R::HasXInCost,
                     body: Box::new(Effect::Seq(vec![
                         Effect::Draw { who: Selector::You, amount: Value::ONE },
-                        Effect::GainLife { who: Selector::You, amount: Value::HalfDown(Box::new(Value::XFromCost)) },
+                        Effect::GainLife { who: Selector::You, amount: Value::HalfDown(std::sync::Arc::new(Value::XFromCost)) },
                     ])),
                 },
             ]),
@@ -256,7 +256,7 @@ pub fn kinetic_ooze() -> CardDefinition {
 /// Lattice Library — X study counters; entering and your first {X} spell
 /// each turn make a Fractal with a counter per study counter.
 pub fn lattice_library() -> CardDefinition {
-    let fractal = || make_fractal(Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Study });
+    let fractal = || make_fractal(Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Study });
     CardDefinition {
         name: "Lattice Library",
         cost: cost(&[x(), g(), g()]),
@@ -293,7 +293,7 @@ pub fn nev_the_practical_dean() -> CardDefinition {
 /// permanents, or remove them all and draw a card per counter; both with a
 /// commander.
 pub fn nexus_mentality() -> CardDefinition {
-    let nonland = || R::Permanent.and(R::Not(Box::new(R::Land))).and(R::ControlledByYou);
+    let nonland = || R::Permanent.and(R::Not(std::sync::Arc::new(R::Land))).and(R::ControlledByYou);
     let modes = || {
         vec![
             Effect::MoveAllCounters {
@@ -303,7 +303,7 @@ pub fn nexus_mentality() -> CardDefinition {
             Effect::Seq(vec![
                 Effect::Draw {
                     who: Selector::You,
-                    amount: Value::TotalCountersOn { what: Box::new(target_filtered(nonland())) },
+                    amount: Value::TotalCountersOn { what: std::sync::Arc::new(target_filtered(nonland())) },
                 },
                 Effect::RemoveAllCounters { what: Selector::Target(0) },
             ]),
@@ -365,7 +365,7 @@ pub fn primo_the_unbounded() -> CardDefinition {
         keywords: vec![Keyword::Trample],
         enters_with_counters: Some((
             CounterType::PlusOnePlusOne,
-            Value::Times(Box::new(Value::Const(2)), Box::new(Value::XFromCost)),
+            Value::Times(std::sync::Arc::new(Value::Const(2)), std::sync::Arc::new(Value::XFromCost)),
         )),
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::YourControl)
@@ -395,7 +395,7 @@ pub fn primordial_hydra() -> CardDefinition {
             description: "This creature has trample as long as it has ten or more +1/+1 counters on it.",
             effect: StaticEffect::PumpSelfIf {
                 condition: Predicate::ValueAtLeast(
-                    Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::PlusOnePlusOne },
+                    Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::PlusOnePlusOne },
                     Value::Const(10),
                 ),
                 power: 0,
@@ -550,7 +550,7 @@ pub fn yavimaya_bloomsage() -> CardDefinition {
                 p1p1(target_filtered(yours()), Value::ONE),
                 Effect::If {
                     cond: Predicate::ValueAtLeast(
-                        Value::PowerOf(Box::new(Selector::Target(0))),
+                        Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
                         Value::Const(7),
                     ),
                     then: Box::new(becomes_prepared()),

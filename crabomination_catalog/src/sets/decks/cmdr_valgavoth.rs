@@ -30,7 +30,7 @@ fn creature(name: &'static str, mana: ManaCost, types: Vec<CreatureType>, p: i32
 /// `it_deals`: the permanent itself deals the damage (Enchanter's Bane's
 /// "target enchantment deals damage"), not the ability's source.
 fn sacrifice_or_take(what: Selector, damage: Value, it_deals: bool) -> Effect {
-    let controller = || PlayerRef::ControllerOf(Box::new(what.clone()));
+    let controller = || PlayerRef::ControllerOf(std::sync::Arc::new(what.clone()));
     let to = Selector::Player(controller());
     let burn = if it_deals {
         Effect::DealDamageFrom { source: what.clone(), to, amount: damage }
@@ -85,7 +85,7 @@ pub fn valgavoth_harrower_of_souls() -> CardDefinition {
 /// for mana adds one more mana of a type it made, then that land deals its
 /// controller 1 damage.
 pub fn barbflare_gremlin() -> CardDefinition {
-    let tapper = || PlayerRef::ControllerOf(Box::new(Selector::TriggerSource));
+    let tapper = || PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource));
     CardDefinition {
         keywords: vec![Keyword::FirstStrike, Keyword::Haste],
         triggered_abilities: vec![TriggeredAbility {
@@ -114,7 +114,7 @@ pub fn enchanters_bane() -> CardDefinition {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::End), EventScope::YourControl),
             effect: sacrifice_or_take(
                 target_filtered(R::Enchantment),
-                Value::ManaValueOf(Box::new(Selector::Target(0))),
+                Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
                 true,
             ),
         }],
@@ -146,7 +146,7 @@ pub fn gleeful_arsonist() -> CardDefinition {
                 .with_filter(Predicate::CastSpellMatches(R::Noncreature)),
             effect: Effect::DealDamage {
                 to: Selector::Player(PlayerRef::Triggerer),
-                amount: Value::PowerOf(Box::new(Selector::This)),
+                amount: Value::PowerOf(std::sync::Arc::new(Selector::This)),
             },
         }],
         ..creature("Gleeful Arsonist", cost(&[generic(2), r()]), vec![CreatureType::Human, CreatureType::Wizard], 1, 2)
@@ -201,7 +201,7 @@ pub fn nightshade_harvester() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![opponents_land(Effect::Seq(vec![
             Effect::LoseLife {
-                who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::TriggerSource))),
+                who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource))),
                 amount: Value::ONE,
             },
             Effect::AddCounter { what: Selector::This, kind: CounterType::PlusOnePlusOne, amount: Value::ONE },
@@ -326,7 +326,7 @@ pub fn suspended_sentence() -> CardDefinition {
         exile_on_resolve_time_counters: 3,
         effect: Effect::Seq(vec![
             Effect::LoseLife {
-                who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
+                who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                 amount: Value::Const(3),
             },
             Effect::Destroy { what: target_filtered(R::Creature.and(R::ControlledByOpponent)) },
@@ -354,7 +354,7 @@ pub fn seance_board() -> CardDefinition {
                 who: PlayerRef::You,
                 pool: ManaPayload::Restricted(
                     Box::new(ManaPayload::AnyOneColor(Value::CountersOn {
-                        what: Box::new(Selector::This),
+                        what: std::sync::Arc::new(Selector::This),
                         kind: CounterType::Soul,
                     })),
                     SpendRestriction::InstantSorceryOrTypes([CreatureType::Demon, CreatureType::Spirit]),
@@ -381,8 +381,8 @@ pub fn the_lord_of_pain() -> CardDefinition {
                 Predicate::SpellsCastThisTurnEquals { who: PlayerRef::Triggerer, count: Value::ONE },
             ),
             effect: Effect::DealDamage {
-                to: target_filtered(R::Player.and(R::Not(Box::new(R::ControlledByTriggerPlayer)))),
-                amount: Value::ManaValueOf(Box::new(Selector::TriggerSource)),
+                to: target_filtered(R::Player.and(R::Not(std::sync::Arc::new(R::ControlledByTriggerPlayer)))),
+                amount: Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)),
             },
         }],
         ..creature(

@@ -67,7 +67,7 @@ pub fn champions_of_the_shoal() -> CardDefinition {
                 event: EventSpec::new(EventKind::PermanentLeavesBattlefield, EventScope::SelfSource),
                 effect: Effect::Move {
                     what: Selector::CardExiledWithSource,
-                    to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::CardExiledWithSource))),
+                    to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::CardExiledWithSource))),
                 },
             },
         ],

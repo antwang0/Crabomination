@@ -27,7 +27,7 @@ pub fn throne_of_the_god_pharaoh() -> CardDefinition {
             effect: Effect::LoseLife {
                 who: Selector::Player(PlayerRef::EachOpponent),
                 amount: Value::CountMatching {
-                    sel: Box::new(Selector::EachPermanent(
+                    sel: std::sync::Arc::new(Selector::EachPermanent(
                         SelectionRequirement::Creature
                             .and(SelectionRequirement::ControlledByYou)
                             .and(SelectionRequirement::Tapped),

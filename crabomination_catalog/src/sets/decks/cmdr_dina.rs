@@ -348,7 +348,7 @@ pub fn ribtruss_roaster() -> CardDefinition {
         as_enters_effect: Some(devour(1)),
         triggered_abilities: vec![TriggeredAbility {
             event: your_end_step(),
-            effect: pests(Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::PlusOnePlusOne }),
+            effect: pests(Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::PlusOnePlusOne }),
         }],
         ..creature("Ribtruss Roaster", cost(&[generic(4), g()]), vec![CreatureType::Troll, CreatureType::Druid], 3, 3)
     }

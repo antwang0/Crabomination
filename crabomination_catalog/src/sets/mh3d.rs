@@ -37,7 +37,7 @@ pub fn ugins_binding() -> CardDefinition {
         keywords: vec![Keyword::Devoid],
         effect: Effect::Move {
             what: target_filtered(R::Permanent.and(R::Nonland).and(R::ControlledByOpponent)),
-            to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+            to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
         },
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::SpellCast, EventScope::FromYourGraveyard).with_filter(
@@ -104,8 +104,8 @@ pub fn expel_the_unworthy() -> CardDefinition {
         // Gain life first (while the target still has a controller), then exile.
         effect: Effect::Seq(vec![
             Effect::GainLife {
-                who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
-                amount: Value::ManaValueOf(Box::new(Selector::Target(0))),
+                who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
+                amount: Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
             },
             Effect::If {
                 cond: Predicate::SpellWasKicked,
@@ -161,7 +161,7 @@ pub fn twisted_riddlekeeper() -> CardDefinition {
 pub fn depth_defiler() -> CardDefinition {
     let bounce = Effect::Move {
         what: target_filtered(R::Creature),
-        to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+        to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
     };
     let draw_discard = Effect::Seq(vec![
         Effect::Draw {
@@ -216,7 +216,7 @@ pub fn dog_umbra() -> CardDefinition {
         },
         equipped_bonus: Some(crate::card::EquipBonus {
             conditional: vec![crate::card::ConditionalEquipBonus {
-                host_filter: R::Not(Box::new(R::ControlledByYou)),
+                host_filter: R::Not(std::sync::Arc::new(R::ControlledByYou)),
                 keywords: vec![Keyword::CantAttack, Keyword::CantBlock],
                 ..Default::default()
             }],

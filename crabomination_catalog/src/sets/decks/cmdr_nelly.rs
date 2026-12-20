@@ -29,7 +29,7 @@ fn spell(name: &'static str, mana: ManaCost, kind: CardType, effect: Effect) -> 
 }
 
 fn enchanted() -> Selector {
-    Selector::AttachedTo(Box::new(Selector::This))
+    Selector::AttachedTo(std::sync::Arc::new(Selector::This))
 }
 
 fn goaded_static() -> StaticAbility {
@@ -72,13 +72,13 @@ pub fn nelly_borca_impulsive_accuser() -> CardDefinition {
                     .with_filter(Predicate::All(vec![
                         Predicate::PlayerIsOpponent { who: PlayerRef::TriggerEventPlayer },
                         Predicate::PlayerIsOpponent {
-                            who: PlayerRef::ControllerOf(Box::new(Selector::TriggerSource)),
+                            who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource)),
                         },
                     ]))
                     .once_per_batch_across_players(),
                 effect: Effect::Seq(vec![
                     draw(PlayerRef::You),
-                    draw(PlayerRef::ControllerOf(Box::new(Selector::TriggerSource))),
+                    draw(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource))),
                 ]),
             },
         ],
@@ -164,7 +164,7 @@ pub fn feather_radiant_arbiter() -> CardDefinition {
             event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl).with_filter(
                 Predicate::EntityMatches {
                     what: Selector::TriggerSource,
-                    filter: R::Not(Box::new(R::Creature)).and(R::SpellTargetsOnlySource),
+                    filter: R::Not(std::sync::Arc::new(R::Creature)).and(R::SpellTargetsOnlySource),
                 },
             ),
             effect: Effect::MayPayToCopyOntoOtherCreatures { per_copy: cost(&[generic(2)]) },
@@ -201,7 +201,7 @@ pub fn havoc_eater() -> CardDefinition {
                     Effect::AddCounter {
                         what: Selector::This,
                         kind: CounterType::PlusOnePlusOne,
-                        amount: Value::PowerOf(Box::new(Selector::Target(0))),
+                        amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
                     },
                 ])),
             }),
@@ -256,7 +256,7 @@ pub fn immortal_obligation() -> CardDefinition {
             Effect::Move {
                 what: target_filtered(R::Creature.and(R::InOpponentGraveyard)),
                 to: ZoneDest::Battlefield {
-                    controller: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+                    controller: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                     tapped: false,
                 },
             },
@@ -471,7 +471,7 @@ pub fn vengeful_ancestor() -> CardDefinition {
                 ),
                 effect: Effect::DealDamageFrom {
                     source: Selector::TriggerSource,
-                    to: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::TriggerSource))),
+                    to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource))),
                     amount: Value::ONE,
                 },
             },

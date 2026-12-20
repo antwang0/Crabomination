@@ -14785,7 +14785,7 @@ impl GameState {
                 filter: R::Creature
                     .and(R::ControlledByYou)
                     .and(R::HasName("Scotty, Miracle Worker".into()).negate())
-                    .and(R::AttachedByMatching(Box::new(R::HasName("Marooned".into()))).negate()),
+                    .and(R::AttachedByMatching(std::sync::Arc::new(R::HasName("Marooned".into()))).negate()),
                 count: 1,
                 count_x: false,
             });

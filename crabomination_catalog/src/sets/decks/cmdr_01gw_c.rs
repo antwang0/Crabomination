@@ -211,7 +211,7 @@ pub fn afflicted_deserter() -> CardDefinition {
                             cond: Predicate::EntityMatches { what: Selector::Target(0), filter: R::InGraveyard },
                             // "That artifact's controller": LKI, not its owner (CR 608.2h).
                             then: Box::new(Effect::DealDamage {
-                                to: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
+                                to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                                 amount: Value::Const(3),
                             }),
                             else_: Box::new(Effect::Noop),

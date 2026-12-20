@@ -98,7 +98,7 @@ pub fn righteous_fury() -> CardDefinition {
             Effect::Destroy { what: Selector::EachPermanent(R::Creature.and(R::Tapped)) },
             Effect::GainLife {
                 who: Selector::You,
-                amount: Value::Times(Box::new(Value::PermanentsDestroyedThisResolution), Box::new(Value::Const(2))),
+                amount: Value::Times(std::sync::Arc::new(Value::PermanentsDestroyedThisResolution), std::sync::Arc::new(Value::Const(2))),
             },
         ]),
         ..Default::default()

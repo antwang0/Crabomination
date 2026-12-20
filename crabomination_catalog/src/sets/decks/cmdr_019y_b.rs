@@ -180,7 +180,7 @@ pub fn inventive_iteration() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl),
             effect: Effect::LockOpponentsManaValueUntilYourNextTurn {
-                mv: Value::ManaValueOf(Box::new(Selector::TriggerSource)),
+                mv: Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)),
             },
         }],
         ..Default::default()

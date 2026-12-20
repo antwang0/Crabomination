@@ -296,7 +296,7 @@ pub fn coeurl() -> CardDefinition {
             mana_cost: cost(&[generic(1), w()]),
             effect: Effect::Tap {
                 what: target_filtered(SelectionRequirement::Creature.and(
-                    SelectionRequirement::Not(Box::new(SelectionRequirement::HasCardType(
+                    SelectionRequirement::Not(std::sync::Arc::new(SelectionRequirement::HasCardType(
                         CardType::Enchantment,
                     ))),
                 )),

@@ -111,7 +111,7 @@ pub fn crib_swap() -> CardDefinition {
         keywords: vec![Keyword::Changeling],
         effect: Effect::Seq(vec![
             Effect::CreateToken {
-                who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                 count: Value::Const(1),
                 definition: std::sync::Arc::new(shapeshifter),
             },

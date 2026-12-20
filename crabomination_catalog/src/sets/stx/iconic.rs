@@ -146,7 +146,7 @@ pub fn mage_hunters_onslaught() -> CardDefinition {
                 trigger: Box::new(TriggeredAbility {
                     event: EventSpec::new(EventKind::Blocks, EventScope::SelfSource),
                     effect: Effect::LoseLife {
-                        who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::This))),
+                        who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::This))),
                         amount: Value::Const(1),
                     },
                 }),
@@ -1417,7 +1417,7 @@ pub fn professor_onyx() -> CardDefinition {
                     who: Selector::Player(PlayerRef::EachOpponent),
                     count: Value::Const(1),
                     filter: SelectionRequirement::Creature.and(
-                        SelectionRequirement::HasGreatestPowerAmongControlled(Box::new(
+                        SelectionRequirement::HasGreatestPowerAmongControlled(std::sync::Arc::new(
                             SelectionRequirement::Creature,
                         )),
                     ),
@@ -1625,12 +1625,12 @@ pub fn zimone_quandrix_prodigy() -> CardDefinition {
                 effect: Effect::Draw {
                     who: Selector::You,
                     amount: Value::IfAtLeast {
-                        value: Box::new(Value::count(Selector::EachPermanent(
+                        value: std::sync::Arc::new(Value::count(Selector::EachPermanent(
                             SelectionRequirement::Land.and(SelectionRequirement::ControlledByYou),
                         ))),
                         threshold: 8,
-                        then: Box::new(Value::Const(2)),
-                        else_: Box::new(Value::Const(1)),
+                        then: std::sync::Arc::new(Value::Const(2)),
+                        else_: std::sync::Arc::new(Value::Const(1)),
                     },
                 },
                 ..Default::default()

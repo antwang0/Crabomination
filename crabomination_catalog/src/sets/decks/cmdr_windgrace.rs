@@ -450,7 +450,7 @@ pub fn xantcha_sleeper_agent() -> CardDefinition {
             mana_cost: cost(&[generic(3)]),
             any_player: true,
             effect: Effect::Seq(vec![
-                Effect::LoseLife { who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::This))), amount: Value::Const(2) },
+                Effect::LoseLife { who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::This))), amount: Value::Const(2) },
                 Effect::Draw { who: Selector::You, amount: Value::ONE },
             ]),
             ..Default::default()

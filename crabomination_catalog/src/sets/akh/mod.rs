@@ -181,7 +181,7 @@ pub fn sunscourge_champion() -> CardDefinition {
     );
     c.triggered_abilities = vec![etb(Effect::GainLife {
         who: Selector::You,
-        amount: Value::PowerOf(Box::new(Selector::This)),
+        amount: Value::PowerOf(std::sync::Arc::new(Selector::This)),
     })];
     c
 }
@@ -348,7 +348,7 @@ pub fn champion_of_wits() -> CardDefinition {
         body: Box::new(Effect::Seq(vec![
             Effect::Draw {
                 who: Selector::You,
-                amount: Value::PowerOf(Box::new(Selector::This)),
+                amount: Value::PowerOf(std::sync::Arc::new(Selector::This)),
             },
             Effect::Discard {
                 who: Selector::You,
@@ -502,7 +502,7 @@ pub fn greater_sandwurm() -> CardDefinition {
         toughness: 7,
         keywords: vec![
             Keyword::Cycling(cost(&[generic(2)])),
-            Keyword::CantBeBlockedBy(Box::new(SelectionRequirement::PowerAtMost(2))),
+            Keyword::CantBeBlockedBy(std::sync::Arc::new(SelectionRequirement::PowerAtMost(2))),
         ],
         ..Default::default()
     }

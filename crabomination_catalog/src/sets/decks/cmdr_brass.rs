@@ -102,7 +102,7 @@ pub fn admiral_beckett_brass() -> CardDefinition {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::End), EventScope::YourControl),
             effect: Effect::GainControl {
                 what: target_filtered(R::Permanent.and(R::Nonland).and(R::ControlledByPlayerDamagedByAtLeast {
-                    filter: Box::new(pirate()),
+                    filter: std::sync::Arc::new(pirate()),
                     n: 3,
                 })),
                 to: None,
@@ -194,7 +194,7 @@ pub fn arm_mounted_anchor() -> CardDefinition {
 /// creatures can't block it.
 pub fn azure_fleet_admiral() -> CardDefinition {
     CardDefinition {
-        keywords: vec![Keyword::CantBeBlockedBy(Box::new(R::ControlledByMonarch))],
+        keywords: vec![Keyword::CantBeBlockedBy(std::sync::Arc::new(R::ControlledByMonarch))],
         triggered_abilities: vec![etb(Effect::BecomeMonarch { who: PlayerRef::You })],
         ..creature(
             "Azure Fleet Admiral",
@@ -217,7 +217,7 @@ pub fn blood_money() -> CardDefinition {
             Effect::Destroy { what: Selector::EachPermanent(R::Creature) },
             Effect::CreateToken {
                 who: PlayerRef::You,
-                count: Value::CountOf(Box::new(Selector::DestroyedThisResolution { filter: R::NotToken })),
+                count: Value::CountOf(std::sync::Arc::new(Selector::DestroyedThisResolution { filter: R::NotToken })),
                 definition: Arc::new(treasure_token()),
             },
             Effect::Tap { what: Selector::LastCreatedTokens },
@@ -278,7 +278,7 @@ pub fn coercive_recruiter() -> CardDefinition {
 /// Departed Deckhand — sacrificed when targeted; only Spirits block it;
 /// {3}{U}: another creature of yours gains that evasion this turn.
 pub fn departed_deckhand() -> CardDefinition {
-    let spirits_only = || Keyword::CantBeBlockedExceptBy(Box::new(R::HasCreatureType(CreatureType::Spirit)));
+    let spirits_only = || Keyword::CantBeBlockedExceptBy(std::sync::Arc::new(R::HasCreatureType(CreatureType::Spirit)));
     CardDefinition {
         keywords: vec![spirits_only()],
         triggered_abilities: vec![TriggeredAbility {
@@ -430,7 +430,7 @@ pub fn gemcutter_buccaneer() -> CardDefinition {
 /// hand.
 pub fn ghost_of_ramirez_depietro() -> CardDefinition {
     legendary(CardDefinition {
-        keywords: vec![Keyword::CantBeBlockedBy(Box::new(R::ToughnessAtLeast(3))), Keyword::Partner],
+        keywords: vec![Keyword::CantBeBlockedBy(std::sync::Arc::new(R::ToughnessAtLeast(3))), Keyword::Partner],
         triggered_abilities: vec![on_combat_damage(Effect::ApplyToTargets {
             max_targets: 1,
             min_targets: 0,
@@ -584,8 +584,8 @@ pub fn siren_stormtamer() -> CardDefinition {
             effect: Effect::CounterSpellOrAbility {
                 what: target_filtered(
                     R::IsSpellOnStack
-                        .and(R::SpellTargetsMatching(Box::new(you_or_yours())))
-                        .or(R::HasAbilityOnStack.and(R::AbilityTargetsMatching(Box::new(you_or_yours())))),
+                        .and(R::SpellTargetsMatching(std::sync::Arc::new(you_or_yours())))
+                        .or(R::HasAbilityOnStack.and(R::AbilityTargetsMatching(std::sync::Arc::new(you_or_yours())))),
                 ),
             },
             ..Default::default()

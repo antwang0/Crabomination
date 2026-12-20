@@ -253,7 +253,7 @@ pub fn altar_of_the_wretched() -> CardDefinition {
         effect: StaticEffect::SelfHasKeywordWhilePredicate {
             keyword: k.clone(),
             condition: Predicate::ValueAtLeast(
-                Value::CountOf(Box::new(Selector::CardsInZone {
+                Value::CountOf(std::sync::Arc::new(Selector::CardsInZone {
                     who: PlayerRef::EachPlayer,
                     zone: crate::card::Zone::Exile,
                     filter: R::ExiledWithSource.and(R::HasKeyword(k)),
@@ -282,7 +282,7 @@ pub fn altar_of_the_wretched() -> CardDefinition {
             body: Box::new(Effect::Seq(vec![
                 Effect::SacrificeAndRemember {
                     who: PlayerRef::You,
-                    filter: R::Creature.and(R::Not(Box::new(R::IsToken))),
+                    filter: R::Creature.and(R::Not(std::sync::Arc::new(R::IsToken))),
                 },
                 Effect::Draw { who: Selector::You, amount: Value::SacrificedPower },
                 Effect::Mill { who: Selector::You, amount: Value::SacrificedPower },
@@ -396,8 +396,8 @@ pub fn wild_pair() -> CardDefinition {
             ),
             effect: Effect::WithX {
                 x: Value::Sum(vec![
-                    Value::PowerOf(Box::new(Selector::TriggerSource)),
-                    Value::ToughnessOf(Box::new(Selector::TriggerSource)),
+                    Value::PowerOf(std::sync::Arc::new(Selector::TriggerSource)),
+                    Value::ToughnessOf(std::sync::Arc::new(Selector::TriggerSource)),
                 ]),
                 body: Box::new(Effect::MayDo {
                     description: "Search for a creature with the same total power and toughness?".into(),
@@ -431,7 +431,7 @@ pub fn ammit_eternal() -> CardDefinition {
                 effect: Effect::RemoveCounter {
                     what: Selector::This,
                     kind: CounterType::MinusOneMinusOne,
-                    amount: Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::MinusOneMinusOne },
+                    amount: Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::MinusOneMinusOne },
                 },
             },
         ],
@@ -510,7 +510,7 @@ pub fn lilianas_influence() -> CardDefinition {
         CardType::Sorcery,
         Effect::Seq(vec![
             Effect::AddCounter {
-                what: Selector::EachPermanent(R::Creature.and(R::Not(Box::new(R::ControlledByYou)))),
+                what: Selector::EachPermanent(R::Creature.and(R::Not(std::sync::Arc::new(R::ControlledByYou)))),
                 kind: CounterType::MinusOneMinusOne,
                 amount: Value::ONE,
             },
@@ -633,8 +633,8 @@ pub fn hand_of_vecna() -> CardDefinition {
             // Vecna": one of them, chosen on resolution.
             effect: Effect::ChooseOneAmong {
                 what: Selector::Both(
-                    Box::new(Selector::AttachedTo(Box::new(Selector::This))),
-                    Box::new(Selector::EachPermanent(
+                    std::sync::Arc::new(Selector::AttachedTo(std::sync::Arc::new(Selector::This))),
+                    std::sync::Arc::new(Selector::EachPermanent(
                         R::Creature.and(R::HasName("Vecna".into())).and(R::ControlledByYou),
                     )),
                 ),
@@ -707,8 +707,8 @@ pub fn embiggen() -> CardDefinition {
         cost(&[g()]),
         CardType::Instant,
         pump(
-            target_filtered(R::Creature.and(R::Not(Box::new(R::HasCreatureType(CreatureType::Brushwagg))))),
-            Value::TypeLineCountOf(Box::new(Selector::Target(0))),
+            target_filtered(R::Creature.and(R::Not(std::sync::Arc::new(R::HasCreatureType(CreatureType::Brushwagg))))),
+            Value::TypeLineCountOf(std::sync::Arc::new(Selector::Target(0))),
         ),
     )
 }

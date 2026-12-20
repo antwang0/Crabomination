@@ -47,7 +47,7 @@ pub fn champion_of_the_weird() -> CardDefinition {
             event: EventSpec::new(EventKind::PermanentLeavesBattlefield, EventScope::SelfSource),
             effect: Effect::Move {
                 what: Selector::CardExiledWithSource,
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::CardExiledWithSource))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::CardExiledWithSource))),
             },
         }],
         ..creature(
@@ -75,7 +75,7 @@ pub fn taster_of_wares() -> CardDefinition {
             },
             Effect::GrantMayPlay {
                 what: Selector::MatchingAmong {
-                    inner: Box::new(Selector::LastMoved),
+                    inner: std::sync::Arc::new(Selector::LastMoved),
                     filter: R::HasCardType(CardType::Instant).or(R::HasCardType(CardType::Sorcery)),
                 },
                 duration: MayPlayDuration::WhileHolderControlsSource { source: CardId(0), your_turn: false },
@@ -146,7 +146,7 @@ pub fn noctis_heir_apparent() -> CardDefinition {
                         Effect::Move {
                             what: Selector::TargetFiltered { slot: 0, filter: R::InExile },
                             to: ZoneDest::Battlefield {
-                                controller: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+                                controller: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                                 tapped: true,
                             },
                         },

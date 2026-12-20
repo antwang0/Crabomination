@@ -89,11 +89,11 @@ pub fn braided_net() -> CardDefinition {
             effect: Effect::Seq(vec![
                 Effect::Draw {
                     who: Selector::You,
-                    amount: Value::CountOf(Box::new(Selector::EachPermanent(R::Artifact.and(R::ControlledByYou)))),
+                    amount: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(R::Artifact.and(R::ControlledByYou)))),
                 },
                 Effect::Move {
                     what: Selector::This,
-                    to: ZoneDest::Library { who: PlayerRef::OwnerOf(Box::new(Selector::This)), pos: LibraryPosition::FromTop(2) },
+                    to: ZoneDest::Library { who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This)), pos: LibraryPosition::FromTop(2) },
                 },
             ]),
             ..Default::default()
@@ -329,7 +329,7 @@ pub fn invasion_of_arcavios() -> CardDefinition {
 /// creature.
 pub fn fungal_behemoth() -> CardDefinition {
     let counters = || Value::CountersOn {
-        what: Box::new(Selector::EachPermanent(R::Creature.and(R::ControlledByYou))),
+        what: std::sync::Arc::new(Selector::EachPermanent(R::Creature.and(R::ControlledByYou))),
         kind: CounterType::PlusOnePlusOne,
     };
     CardDefinition {
@@ -411,7 +411,7 @@ pub fn vedalken_squirrel_whacker() -> CardDefinition {
 /// choose that each 1 damage dealt to you until your next upkeep removes an
 /// echo counter from it instead (CR 614.1a).
 pub fn soul_echo() -> CardDefinition {
-    let echoes = Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Echo };
+    let echoes = Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Echo };
     CardDefinition {
         name: "Soul Echo",
         cost: cost(&[x(), w(), w()]),
@@ -496,7 +496,7 @@ pub fn encrust() -> CardDefinition {
         effect: Effect::Attach { what: Selector::This, to: target_filtered(R::Artifact.or(R::Creature)) },
         static_abilities: vec![StaticAbility {
             description: "Enchanted permanent doesn't untap during its controller's untap step.",
-            effect: StaticEffect::PreventUntap { applies_to: Selector::AttachedTo(Box::new(Selector::This)) },
+            effect: StaticEffect::PreventUntap { applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)) },
         }],
         equipped_bonus: Some(EquipBonus { keywords: vec![Keyword::CantActivateAbilities], ..Default::default() }),
         ..Default::default()

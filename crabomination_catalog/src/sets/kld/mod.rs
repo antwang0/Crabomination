@@ -762,7 +762,7 @@ pub fn greenbelt_rampager() -> CardDefinition {
             otherwise: Box::new(Effect::Seq(vec![
                 Effect::Move {
                     what: Selector::This,
-                    to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::This))),
+                    to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This))),
                 },
                 Effect::AddEnergy(Value::ONE),
             ])),

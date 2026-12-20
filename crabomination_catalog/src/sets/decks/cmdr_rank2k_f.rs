@@ -182,7 +182,7 @@ pub fn blackbloom_rogue() -> CardDefinition {
 /// entering adds a charge counter. {4}, sacrifice it: that many damage to a
 /// player and to up to one creature.
 pub fn dragonspark_reactor() -> CardDefinition {
-    let charges = || Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Charge };
+    let charges = || Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Charge };
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::YourControl)
@@ -267,7 +267,7 @@ pub fn fathom_fleet_swordjack() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![on_attack(Effect::DealDamage {
             to: Selector::AttackedBySource,
-            amount: Value::CountOf(Box::new(Selector::EachPermanent(yours(R::Artifact)))),
+            amount: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(yours(R::Artifact)))),
         })],
         activated_abilities: vec![crate::effect::shortcut::encore(cost(&[generic(5), r()]))],
         ..creature("Fathom Fleet Swordjack", cost(&[generic(3), r()]), vec![CreatureType::Orc, CreatureType::Pirate], 4, 3)
@@ -436,7 +436,7 @@ pub fn scrap_welder() -> CardDefinition {
                     what: target_filtered(
                         R::Artifact
                             .from_your_graveyard()
-                            .and(R::ManaValueLessThanOneAmong(Box::new(R::Artifact.and(R::ControlledByYou)))),
+                            .and(R::ManaValueLessThanOneAmong(std::sync::Arc::new(R::Artifact.and(R::ControlledByYou)))),
                     ),
                     to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
                 },

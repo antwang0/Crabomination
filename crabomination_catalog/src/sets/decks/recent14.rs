@@ -40,7 +40,7 @@ pub fn quirion_beastcaller() -> CardDefinition {
                 event: EventSpec::new(EventKind::CreatureDied, EventScope::SelfSource),
                 effect: Effect::DistributeCounters {
                     total: Value::CountersOn {
-                        what: Box::new(Selector::This),
+                        what: std::sync::Arc::new(Selector::This),
                         kind: CounterType::PlusOnePlusOne,
                     },
                     counter: CounterType::PlusOnePlusOne,

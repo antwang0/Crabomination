@@ -76,7 +76,7 @@ pub fn veterans_voice() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_others_cost: Some((R::IsHostOfSource, 1)),
             effect: Effect::PumpPT {
-                what: target_filtered(R::Creature.and(R::Not(Box::new(R::IsHostOfSource)))),
+                what: target_filtered(R::Creature.and(R::Not(std::sync::Arc::new(R::IsHostOfSource)))),
                 power: Value::Const(2),
                 toughness: Value::ONE,
                 duration: Duration::EndOfTurn,

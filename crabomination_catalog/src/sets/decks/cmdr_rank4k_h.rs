@@ -103,7 +103,7 @@ pub fn gideon_the_oathless() -> CardDefinition {
                         what: Selector::TriggerSource,
                         filter: R::Creature,
                     }),
-                effect: ping(Selector::Player(PlayerRef::ControllerOf(Box::new(
+                effect: ping(Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(
                     Selector::TriggerSource,
                 )))),
             },
@@ -223,8 +223,8 @@ pub fn captain_marvel_shooting_star() -> CardDefinition {
                 what: Selector::Target(0),
             },
             Effect::GainLife {
-                who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
-                amount: Value::PowerOf(Box::new(Selector::Target(0))),
+                who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
+                amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
             },
         ])),
     };
@@ -244,7 +244,7 @@ pub fn captain_marvel_shooting_star() -> CardDefinition {
                 }),
                 effect: Effect::GainLife {
                     who: Selector::You,
-                    amount: Value::PowerOf(Box::new(Selector::TriggerSource)),
+                    amount: Value::PowerOf(std::sync::Arc::new(Selector::TriggerSource)),
                 },
             },
         ],

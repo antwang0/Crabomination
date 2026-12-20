@@ -175,7 +175,7 @@ pub fn dollmakers_shop_porcelain_gallery() -> CardDefinition {
                 event: EventSpec::new(EventKind::YouAttack, EventScope::YourControl).with_filter(
                     Predicate::AttackedWithCreatureMatching {
                         who: PlayerRef::You,
-                        filter: R::Not(Box::new(R::HasCreatureType(CreatureType::Toy))),
+                        filter: R::Not(std::sync::Arc::new(R::HasCreatureType(CreatureType::Toy))),
                     },
                 ),
                 effect: Effect::CreateToken {

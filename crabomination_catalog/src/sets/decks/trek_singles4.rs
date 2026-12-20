@@ -112,7 +112,7 @@ pub fn lieutenant_hikaru_sulu() -> CardDefinition {
 pub fn worf_still_not_merry() -> CardDefinition {
     let non_faerie_attackers = R::Creature
         .and(R::IsAttacking)
-        .and(R::Not(Box::new(R::HasCreatureType(CreatureType::Faerie))));
+        .and(R::Not(std::sync::Arc::new(R::HasCreatureType(CreatureType::Faerie))));
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource),
@@ -121,7 +121,7 @@ pub fn worf_still_not_merry() -> CardDefinition {
             effect: Effect::Seq(vec![
                 Effect::CreateToken {
                     who: PlayerRef::You,
-                    count: Value::CountOf(Box::new(Selector::EachPermanent(non_faerie_attackers))),
+                    count: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(non_faerie_attackers))),
                     definition: Arc::new(TokenDefinition { tapped: true, ..(*faerie()).clone() }),
                 },
                 Effect::JoinCombatAttackingChosen { what: Selector::LastCreatedTokens, cleanup: Default::default() },
@@ -177,7 +177,7 @@ pub fn la_forge_thoughtful_as_ever() -> CardDefinition {
             tap_cost: true,
             effect: Effect::CreateToken {
                 who: PlayerRef::You,
-                count: Value::CountOf(Box::new(Selector::EachPermanent(
+                count: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
                     R::ControlledByYou.and(R::YouPutCounterOnThisTurn),
                 ))),
                 definition: faerie(),
@@ -200,11 +200,11 @@ pub fn la_forge_thoughtful_as_ever() -> CardDefinition {
 /// creatures you control with a Communicator attached.
 pub fn starfleet_communicator() -> CardDefinition {
     let x = || {
-        Value::CountOf(Box::new(Selector::EachPermanent(
+        Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
             R::Creature
                 .and(R::ControlledByYou)
                 .and(R::OtherThanSource)
-                .and(R::EquippedByMatching(Box::new(R::HasArtifactSubtype(ArtifactSubtype::Communicator)))),
+                .and(R::EquippedByMatching(std::sync::Arc::new(R::HasArtifactSubtype(ArtifactSubtype::Communicator)))),
         )))
     };
     CardDefinition {
@@ -293,7 +293,7 @@ pub fn borg_cube() -> CardDefinition {
     let body = || Effect::If {
         cond: Predicate::ValueAtLeast(Value::CardsExiledWithSourceMatching(R::Creature), Value::ONE),
         then: Box::new(Effect::ChooseOneAmong {
-            what: Selector::MatchingAmong { inner: Box::new(Selector::CardExiledWithSource), filter: R::Creature },
+            what: Selector::MatchingAmong { inner: std::sync::Arc::new(Selector::CardExiledWithSource), filter: R::Creature },
             chooser: PlayerRef::You,
             chosen: Box::new(Effect::Assimilate { what: Selector::SeparatedPile { chosen: true } }),
             other: Box::new(Effect::Noop),
@@ -401,7 +401,7 @@ pub fn ensign_pavel_chekov() -> CardDefinition {
                     face_down: false,
                 },
                 Effect::ChooseOneAmong {
-                    what: Selector::MatchingAmong { inner: Box::new(Selector::LastMoved), filter: R::Land },
+                    what: Selector::MatchingAmong { inner: std::sync::Arc::new(Selector::LastMoved), filter: R::Land },
                     chooser: PlayerRef::You,
                     chosen: Box::new(Effect::GrantMayPlay {
                         what: Selector::SeparatedPile { chosen: true },
@@ -440,7 +440,7 @@ pub fn borg_queen_perfection_manifest() -> CardDefinition {
             },
         }],
         triggered_abilities: vec![etb(Effect::Assimilate {
-            what: target_filtered(R::Creature.and(R::InGraveyard).and(R::Not(Box::new(R::OwnedByYou)))),
+            what: target_filtered(R::Creature.and(R::InGraveyard).and(R::Not(std::sync::Arc::new(R::OwnedByYou)))),
         })],
         ..legend(
             "Borg Queen, Perfection Manifest",

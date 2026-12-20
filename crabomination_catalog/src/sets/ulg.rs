@@ -816,7 +816,7 @@ pub fn anthroplasm() -> CardDefinition {
                 Effect::RemoveCounter {
                     what: Selector::This,
                     kind: CounterType::PlusOnePlusOne,
-                    amount: Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::PlusOnePlusOne },
+                    amount: Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::PlusOnePlusOne },
                 },
                 Effect::AddCounter {
                     what: Selector::This,
@@ -855,12 +855,12 @@ pub fn molten_hydra() -> CardDefinition {
                 effect: Effect::Seq(vec![
                     Effect::DealDamage {
                         to: target_any(),
-                        amount: Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::PlusOnePlusOne },
+                        amount: Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::PlusOnePlusOne },
                     },
                     Effect::RemoveCounter {
                         what: Selector::This,
                         kind: CounterType::PlusOnePlusOne,
-                        amount: Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::PlusOnePlusOne },
+                        amount: Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::PlusOnePlusOne },
                     },
                 ]),
                 ..Default::default()
@@ -1113,9 +1113,9 @@ pub fn iron_maiden() -> CardDefinition {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::Upkeep), EventScope::OpponentControl),
             effect: Effect::DealDamage {
                 to: Selector::Player(PlayerRef::ActivePlayer),
-                amount: Value::NonNeg(Box::new(Value::Diff(
-                    Box::new(Value::HandSizeOf(PlayerRef::ActivePlayer)),
-                    Box::new(Value::Const(4)),
+                amount: Value::NonNeg(std::sync::Arc::new(Value::Diff(
+                    std::sync::Arc::new(Value::HandSizeOf(PlayerRef::ActivePlayer)),
+                    std::sync::Arc::new(Value::Const(4)),
                 ))),
             },
         }],
@@ -1134,9 +1134,9 @@ pub fn wheel_of_torture() -> CardDefinition {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::Upkeep), EventScope::OpponentControl),
             effect: Effect::DealDamage {
                 to: Selector::Player(PlayerRef::ActivePlayer),
-                amount: Value::NonNeg(Box::new(Value::Diff(
-                    Box::new(Value::Const(3)),
-                    Box::new(Value::HandSizeOf(PlayerRef::ActivePlayer)),
+                amount: Value::NonNeg(std::sync::Arc::new(Value::Diff(
+                    std::sync::Arc::new(Value::Const(3)),
+                    std::sync::Arc::new(Value::HandSizeOf(PlayerRef::ActivePlayer)),
                 ))),
             },
         }],
@@ -1234,7 +1234,7 @@ pub fn simian_grunts() -> CardDefinition {
 /// artifact.
 pub fn bouncing_beebles() -> CardDefinition {
     CardDefinition {
-        keywords: vec![Keyword::CantBeBlockedIfDefenderControls(Box::new(R::Artifact))],
+        keywords: vec![Keyword::CantBeBlockedIfDefenderControls(std::sync::Arc::new(R::Artifact))],
         ..creature("Bouncing Beebles", cost(&[generic(2), u()]), vec![CreatureType::Beeble], 2, 2)
     }
 }
@@ -1247,12 +1247,12 @@ pub fn gang_of_elk() -> CardDefinition {
             effect: Effect::PumpPT {
                 what: Selector::This,
                 power: Value::Times(
-                    Box::new(Value::BlockersOf(Box::new(Selector::This))),
-                    Box::new(Value::Const(2)),
+                    std::sync::Arc::new(Value::BlockersOf(std::sync::Arc::new(Selector::This))),
+                    std::sync::Arc::new(Value::Const(2)),
                 ),
                 toughness: Value::Times(
-                    Box::new(Value::BlockersOf(Box::new(Selector::This))),
-                    Box::new(Value::Const(2)),
+                    std::sync::Arc::new(Value::BlockersOf(std::sync::Arc::new(Selector::This))),
+                    std::sync::Arc::new(Value::Const(2)),
                 ),
                 duration: Duration::EndOfTurn,
             },
@@ -1436,8 +1436,8 @@ pub fn viashino_heretic() -> CardDefinition {
             tap_cost: true,
             effect: Effect::Seq(vec![
                 Effect::DealDamage {
-                    to: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
-                    amount: Value::ManaValueOf(Box::new(Selector::Target(0))),
+                    to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
+                    amount: Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
                 },
                 Effect::Destroy { what: target_filtered(R::Artifact) },
             ]),
@@ -1520,7 +1520,7 @@ pub fn pyromancy() -> CardDefinition {
 /// Auras.
 pub fn treefolk_mystic() -> CardDefinition {
     let strip = Effect::Destroy {
-        what: Selector::AttachedToMe(Box::new(Selector::CreaturesInCombatWith(Box::new(
+        what: Selector::AttachedToMe(std::sync::Arc::new(Selector::CreaturesInCombatWith(std::sync::Arc::new(
             Selector::This,
         )))),
     };
@@ -1767,10 +1767,10 @@ pub fn angels_trumpet() -> CardDefinition {
                     what: Selector::ControlledBy {
                         who: PlayerRef::ActivePlayer,
                         filter: R::And(
-                            Box::new(R::Creature),
-                            Box::new(R::And(
-                                Box::new(R::Untapped),
-                                Box::new(R::Not(Box::new(R::AttackedThisTurn))),
+                            std::sync::Arc::new(R::Creature),
+                            std::sync::Arc::new(R::And(
+                                std::sync::Arc::new(R::Untapped),
+                                std::sync::Arc::new(R::Not(std::sync::Arc::new(R::AttackedThisTurn))),
                             )),
                         ),
                     },
@@ -1795,7 +1795,7 @@ pub fn aura_flux() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Other enchantments have \"At the beginning of your upkeep, sacrifice this enchantment unless you pay {2}.\"",
             effect: StaticEffect::GrantTriggeredAbility {
-                filter: R::And(Box::new(R::Enchantment), Box::new(R::OtherThanSource)),
+                filter: R::And(std::sync::Arc::new(R::Enchantment), std::sync::Arc::new(R::OtherThanSource)),
                 ability: Box::new(TriggeredAbility {
                     event: EventSpec::new(
                         EventKind::StepBegins(TurnStep::Upkeep),

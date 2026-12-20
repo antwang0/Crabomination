@@ -11,7 +11,7 @@ use crate::mana::{b, cost, g, generic, u};
 
 /// The creature this Aura is attached to.
 fn enchanted() -> Selector {
-    Selector::AttachedTo(Box::new(Selector::This))
+    Selector::AttachedTo(std::sync::Arc::new(Selector::This))
 }
 
 /// Coerced to Kill — {3}{U}{B} Aura. Enchant creature. You control enchanted

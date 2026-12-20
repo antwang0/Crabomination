@@ -61,7 +61,7 @@ pub fn cursed_recording() -> CardDefinition {
                             what: Selector::This,
                             kind: CounterType::Time,
                             amount: Value::CountersOn {
-                                what: Box::new(Selector::This),
+                                what: std::sync::Arc::new(Selector::This),
                                 kind: CounterType::Time,
                             },
                         },
@@ -186,14 +186,14 @@ pub fn undead_sprinter() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Trample, Keyword::Haste, Keyword::GraveyardCast],
         flashback_condition: Some(Predicate::CreatureDiedThisTurnMatching {
-            filter: R::Creature.and(R::Not(Box::new(R::HasCreatureType(CreatureType::Zombie)))),
+            filter: R::Creature.and(R::Not(std::sync::Arc::new(R::HasCreatureType(CreatureType::Zombie)))),
         }),
         enters_with_counters: Some((
             CounterType::PlusOnePlusOne,
             Value::IfPred {
                 pred: Box::new(Predicate::CastFromGraveyard),
-                then: Box::new(Value::ONE),
-                else_: Box::new(Value::Const(0)),
+                then: std::sync::Arc::new(Value::ONE),
+                else_: std::sync::Arc::new(Value::Const(0)),
             },
         )),
         ..creature("Undead Sprinter", cost(&[b(), r()]), vec![CreatureType::Zombie], 2, 2)

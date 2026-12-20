@@ -189,8 +189,8 @@ pub fn from_the_catacombs() -> CardDefinition {
 pub fn haunted_one() -> CardDefinition {
     let crew = || {
         Selector::Both(
-            Box::new(Selector::This),
-            Box::new(Selector::ControlledBy {
+            std::sync::Arc::new(Selector::This),
+            std::sync::Arc::new(Selector::ControlledBy {
                 who: PlayerRef::You,
                 filter: R::Creature.and(R::SharesCreatureTypeWithSource),
             }),

@@ -140,7 +140,7 @@ pub fn become_the_pilot() -> CardDefinition {
         ..aura(
             "Become the Pilot",
             cost(&[generic(3), u(), u()]),
-            R::Creature.and(R::Not(Box::new(R::IsCommander))),
+            R::Creature.and(R::Not(std::sync::Arc::new(R::IsCommander))),
             EquipBonus {
                 power: 2,
                 toughness: 2,
@@ -311,7 +311,7 @@ pub fn flaming_tyrannosaurus() -> CardDefinition {
             ])),
             on_dies(Effect::DealDamage {
                 to: Selector::Player(PlayerRef::EachOpponent),
-                amount: Value::PowerOf(Box::new(Selector::This)),
+                amount: Value::PowerOf(std::sync::Arc::new(Selector::This)),
             }),
         ],
         ..creature("Flaming Tyrannosaurus", cost(&[generic(5), r(), r()]), vec![CreatureType::Dinosaur], 5, 5)
@@ -686,7 +686,7 @@ pub fn nardole_resourceful_cyborg() -> CardDefinition {
             effect: Effect::AddMana {
                 who: PlayerRef::You,
                 pool: ManaPayload::Restricted(
-                    Box::new(ManaPayload::OfColor(Color::Blue, Value::TotalCountersOn { what: Box::new(Selector::This) })),
+                    Box::new(ManaPayload::OfColor(Color::Blue, Value::TotalCountersOn { what: std::sync::Arc::new(Selector::This) })),
                     SpendRestriction::NoncreatureSpellsOnly,
                 ),
             },
@@ -713,7 +713,7 @@ pub fn ominous_cemetery() -> CardDefinition {
                 effect: Effect::Move {
                     what: target_filtered(R::Creature),
                     to: ZoneDest::Library {
-                        who: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+                        who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                         pos: LibraryPosition::Shuffled,
                     },
                 },
@@ -814,7 +814,7 @@ pub fn river_song() -> CardDefinition {
             plus(Selector::This, 1),
             Effect::DealDamage {
                 to: Selector::Player(PlayerRef::Triggerer),
-                amount: Value::PowerOf(Box::new(Selector::This)),
+                amount: Value::PowerOf(std::sync::Arc::new(Selector::This)),
             },
         ]),
     };
@@ -855,8 +855,8 @@ pub fn river_songs_diary() -> CardDefinition {
                 description: "Cast a random card exiled with River Song's Diary for free?".into(),
                 body: Box::new(Effect::CastWithoutPayingImmediate {
                     what: Selector::TakeRandom {
-                        inner: Box::new(Selector::CardExiledWithSource),
-                        count: Box::new(Value::ONE),
+                        inner: std::sync::Arc::new(Selector::CardExiledWithSource),
+                        count: std::sync::Arc::new(Value::ONE),
                     },
                     source_zone: crate::card::Zone::Exile,
                     exile_after: false,
@@ -881,8 +881,8 @@ pub fn ryan_sinclair() -> CardDefinition {
             Effect::ExileTopUntilNonland { who: PlayerRef::You },
             Effect::If {
                 cond: Predicate::ValueAtMost(
-                    Value::ManaValueOf(Box::new(Selector::ExiledThisResolution { filter: R::Nonland })),
-                    Value::PowerOf(Box::new(Selector::This)),
+                    Value::ManaValueOf(std::sync::Arc::new(Selector::ExiledThisResolution { filter: R::Nonland })),
+                    Value::PowerOf(std::sync::Arc::new(Selector::This)),
                 ),
                 then: Box::new(Effect::CastWithoutPayingImmediate {
                     what: Selector::ExiledThisResolution { filter: R::Nonland },

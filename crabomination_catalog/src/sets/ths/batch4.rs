@@ -200,7 +200,7 @@ pub fn hythonia_the_cruel() -> CardDefinition {
         activated_abilities: vec![monstrosity(cost(&[generic(6), b(), b()]), 3)],
         triggered_abilities: vec![on_becomes_monstrous(Effect::Destroy {
             what: Selector::EachPermanent(
-                R::Creature.and(R::Not(Box::new(R::HasCreatureType(CreatureType::Gorgon)))),
+                R::Creature.and(R::Not(std::sync::Arc::new(R::HasCreatureType(CreatureType::Gorgon)))),
             ),
         })],
         ..legend(

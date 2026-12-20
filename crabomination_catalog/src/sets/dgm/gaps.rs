@@ -409,7 +409,7 @@ pub fn debt_to_the_deathless() -> CardDefinition {
         effect: Effect::DrainLifeLost {
             from: Selector::Player(PlayerRef::EachOpponent),
             to: Selector::You,
-            amount: Value::Times(Box::new(Value::XFromCost), Box::new(Value::Const(2))),
+            amount: Value::Times(std::sync::Arc::new(Value::XFromCost), std::sync::Arc::new(Value::Const(2))),
         },
         ..Default::default()
     }
@@ -451,8 +451,8 @@ pub fn drown_in_filth() -> CardDefinition {
             },
             Effect::PumpPT {
                 what: target_filtered(R::Creature),
-                power: Value::Diff(Box::new(Value::Const(0)), Box::new(lands_in_gy())),
-                toughness: Value::Diff(Box::new(Value::Const(0)), Box::new(lands_in_gy())),
+                power: Value::Diff(std::sync::Arc::new(Value::Const(0)), std::sync::Arc::new(lands_in_gy())),
+                toughness: Value::Diff(std::sync::Arc::new(Value::Const(0)), std::sync::Arc::new(lands_in_gy())),
                 duration: Duration::EndOfTurn,
             },
         ]),

@@ -350,7 +350,7 @@ pub fn heart_shaped_herb() -> CardDefinition {
                     Effect::Move {
                         what: Selector::SacrificedThisResolution { filter: R::Creature },
                         to: ZoneDest::Battlefield {
-                            controller: PlayerRef::OwnerOf(Box::new(Selector::SacrificedThisResolution {
+                            controller: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::SacrificedThisResolution {
                                 filter: R::Creature,
                             })),
                             tapped: false,
@@ -402,7 +402,7 @@ pub fn king_solomons_frogs() -> CardDefinition {
                     filter: R::Permanent.and(R::ControlledByOpponent).and(R::ManaValueAtLeast(3)),
                     effect: Box::new(Effect::Seq(vec![
                         Effect::Draw {
-                            who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
+                            who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                             amount: Value::ONE,
                         },
                         Effect::Exile { what: Selector::Target(0) },
@@ -663,7 +663,7 @@ pub fn queen_mother_ramonda() -> CardDefinition {
 pub fn royal_talon_fighter_jet() -> CardDefinition {
     let soldiers = || {
         make(
-            Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::PlusOnePlusOne },
+            Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::PlusOnePlusOne },
             soldier(),
         )
     };
@@ -686,7 +686,7 @@ pub fn scourglass() -> CardDefinition {
                 Predicate::CurrentStepIs(TurnStep::Upkeep),
             ])),
             effect: Effect::Destroy {
-                what: Selector::EachPermanent(R::Not(Box::new(R::Artifact.or(R::Land)))),
+                what: Selector::EachPermanent(R::Not(std::sync::Arc::new(R::Artifact.or(R::Land)))),
             },
             ..Default::default()
         }],
@@ -762,7 +762,7 @@ pub fn storm_queen_of_wakanda() -> CardDefinition {
                 },
                 Effect::PumpPT {
                     what: Selector::Target(0),
-                    power: Value::PowerOf(Box::new(Selector::This)),
+                    power: Value::PowerOf(std::sync::Arc::new(Selector::This)),
                     toughness: Value::Const(0),
                     duration: Duration::EndOfTurn,
                 },
@@ -776,7 +776,7 @@ pub fn storm_queen_of_wakanda() -> CardDefinition {
                 ),
                 effect: Effect::DealDamage {
                     to: Selector::TriggerSource,
-                    amount: Value::PowerOf(Box::new(Selector::This)),
+                    amount: Value::PowerOf(std::sync::Arc::new(Selector::This)),
                 },
             },
         ],

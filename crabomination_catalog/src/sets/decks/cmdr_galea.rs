@@ -122,7 +122,7 @@ pub fn abundant_growth() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Enchanted land has \"{T}: Add one mana of any color.\"",
             effect: StaticEffect::GrantActivatedAbility {
-                applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+                applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 ability: ActivatedAbility {
                     tap_cost: true,
                     effect: Effect::AddMana { who: PlayerRef::You, pool: ManaPayload::AnyOneColor(Value::ONE) },
@@ -163,7 +163,7 @@ pub fn catti_brie_of_mithral_hall() -> CardDefinition {
             what: Selector::This,
             kind: CounterType::PlusOnePlusOne,
             amount: Value::CountMatching {
-                sel: Box::new(Selector::AttachedToMe(Box::new(Selector::This))),
+                sel: std::sync::Arc::new(Selector::AttachedToMe(std::sync::Arc::new(Selector::This))),
                 filter: R::HasArtifactSubtype(crate::card::ArtifactSubtype::Equipment),
             },
         })],
@@ -329,7 +329,7 @@ pub fn holy_avenger() -> CardDefinition {
             keywords: vec![Keyword::DoubleStrike],
             triggered_abilities: vec![TriggeredAbility {
                 event: EventSpec::new(EventKind::DealsCombatDamage, EventScope::SelfSource),
-                effect: Effect::PutAuraFromHandAttachedTo { host: Selector::AttachedTo(Box::new(Selector::This)) },
+                effect: Effect::PutAuraFromHandAttachedTo { host: Selector::AttachedTo(std::sync::Arc::new(Selector::This)) },
             }],
             // The Equipment's own triggers (CR 603.3a): "you" is its controller,
             // and the equipped creature is `AttachedTo(This)`.
@@ -379,7 +379,7 @@ pub fn psychic_impetus() -> CardDefinition {
                 triggered_abilities: vec![TriggeredAbility {
                     event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource),
                     effect: Effect::Scry {
-                        who: PlayerRef::ControllerOf(Box::new(Selector::This)),
+                        who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::This)),
                         amount: Value::Const(2),
                     },
                 }],
@@ -420,7 +420,7 @@ pub fn robe_of_stars() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1), w()]),
             effect: Effect::PhaseOut {
-                what: Selector::AttachedTo(Box::new(Selector::This)),
+                what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 until_source_leaves: false,
             },
             ..Default::default()
@@ -438,7 +438,7 @@ pub fn robe_of_stars() -> CardDefinition {
 /// roll a d20 plus their total mana value, then return them to your hand,
 /// gaining that total in life on a 15+.
 pub fn song_of_inspiration() -> CardDefinition {
-    let total = |of: Selector| Value::TotalManaValueOf(Box::new(of));
+    let total = |of: Selector| Value::TotalManaValueOf(std::sync::Arc::new(of));
     spell(
         "Song of Inspiration",
         cost(&[generic(3), g(), g()]),

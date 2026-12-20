@@ -173,7 +173,7 @@ pub fn rottenmouth_viper() -> CardDefinition {
             },
             Effect::Repeat {
                 count: Value::CountersOn {
-                    what: Box::new(Selector::This),
+                    what: std::sync::Arc::new(Selector::This),
                     kind: CounterType::Blight,
                 },
                 body: Box::new(squeeze.clone()),
@@ -262,7 +262,7 @@ pub fn niko_light_of_hope() -> CardDefinition {
                     body: Box::new(Effect::Move {
                         what: Selector::Target(0),
                         to: ZoneDest::Battlefield {
-                            controller: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+                            controller: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                             tapped: false,
                         },
                     }),
@@ -327,7 +327,7 @@ pub fn valgavoth_terror_eater() -> CardDefinition {
         keywords: vec![
             Keyword::Flying,
             Keyword::Lifelink,
-            Keyword::Ward(WardCost::SacrificeMatchingN(Box::new(R::Nonland), 3)),
+            Keyword::Ward(WardCost::SacrificeMatchingN(std::sync::Arc::new(R::Nonland), 3)),
         ],
         static_abilities: vec![
             StaticAbility {
@@ -537,13 +537,13 @@ pub fn nuclear_fallout() -> CardDefinition {
             // "twice -X/-X", so the pump is -2X and not -X.
             Effect::PumpPT {
                 what: Selector::EachPermanent(R::Creature),
-                power: Value::Negate(Box::new(Value::Times(
-                    Box::new(Value::Const(2)),
-                    Box::new(Value::XFromCost),
+                power: Value::Negate(std::sync::Arc::new(Value::Times(
+                    std::sync::Arc::new(Value::Const(2)),
+                    std::sync::Arc::new(Value::XFromCost),
                 ))),
-                toughness: Value::Negate(Box::new(Value::Times(
-                    Box::new(Value::Const(2)),
-                    Box::new(Value::XFromCost),
+                toughness: Value::Negate(std::sync::Arc::new(Value::Times(
+                    std::sync::Arc::new(Value::Const(2)),
+                    std::sync::Arc::new(Value::XFromCost),
                 ))),
                 duration: Duration::EndOfTurn,
             },

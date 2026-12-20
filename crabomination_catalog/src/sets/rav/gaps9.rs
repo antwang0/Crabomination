@@ -45,7 +45,7 @@ pub fn necroplasm() -> CardDefinition {
                 ),
                 effect: Effect::DestroyEachCreatureWithManaValue {
                     value: Value::CountersOn {
-                        what: Box::new(Selector::This),
+                        what: std::sync::Arc::new(Selector::This),
                         kind: CounterType::PlusOnePlusOne,
                     },
                 },

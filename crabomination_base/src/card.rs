@@ -1265,11 +1265,11 @@ pub enum WardCost {
     /// "…unless you discard a [filter] card" — the filtered sibling of
     /// `Discard` (Body Snatcher). Unpayable when the hand holds too few
     /// matching cards.
-    DiscardMatching(Box<SelectionRequirement>, u32),
+    DiscardMatching(std::sync::Arc<SelectionRequirement>, u32),
     /// "Reveal a [filter] card in your hand" (Ruthless Ripper's morph cost,
     /// CR 702.37 / 701.20): payable while the hand holds a match; the card
     /// stays in hand.
-    RevealMatching(Box<SelectionRequirement>),
+    RevealMatching(std::sync::Arc<SelectionRequirement>),
     /// "...unless its controller discards their hand." (Perplex.) Payable
     /// even from an empty hand — discarding zero cards is a legal payment.
     DiscardHand,
@@ -1293,10 +1293,10 @@ pub enum WardCost {
     /// "…unless you exile the top [filter] card of your graveyard" (Barrow
     /// Ghoul, Circling Vultures). The graveyard is ordered, so "the top one"
     /// is the last matching card — no choice to make.
-    ExileTopFromGraveyardMatching(Box<SelectionRequirement>),
+    ExileTopFromGraveyardMatching(std::sync::Arc<SelectionRequirement>),
     /// "…unless you return a [filter] card from your graveyard to your hand"
     /// (Harvest Wurm). Auto-pay returns the cheapest match.
-    ReturnMatchingFromGraveyardToHand(Box<SelectionRequirement>),
+    ReturnMatchingFromGraveyardToHand(std::sync::Arc<SelectionRequirement>),
     /// "…unless [player] has [this source] deal N damage to them" — the
     /// Odyssey pay-in-damage menu (Blazing Salvo, Lava Blister, Molten
     /// Influence). Always payable; the damage comes from the effect's source.
@@ -1308,17 +1308,17 @@ pub enum WardCost {
     /// "…unless you sacrifice a [filter]" — the filtered sibling of
     /// `SacrificeCreature` (Endless Wurm's enchantment, Contamination's
     /// creature). Unpayable when nothing matches.
-    SacrificeMatching(Box<SelectionRequirement>),
+    SacrificeMatching(std::sync::Arc<SelectionRequirement>),
     /// "Ward—Sacrifice N permanents." (Ulamog, the Defiler.)
     SacrificePermanents(u32),
     /// "…unless you sacrifice N [filter]" — the counted sibling of
     /// `SacrificeMatching` ("Morph—Sacrifice two Mountains", Skirk Volcanist).
     /// Unpayable when fewer than N match.
-    SacrificeMatchingN(Box<SelectionRequirement>, u32),
+    SacrificeMatchingN(std::sync::Arc<SelectionRequirement>, u32),
     /// "…unless you return N [filter] you control to their owner's hand"
     /// ("Morph—Return a Bird you control to its owner's hand", Raven Guild
     /// Initiate; Ovinomancer's three basics). Unpayable when fewer than N match.
-    ReturnMatchingToHand(Box<SelectionRequirement>, u32),
+    ReturnMatchingToHand(std::sync::Arc<SelectionRequirement>, u32),
     /// "{X}, where X is this creature's power" — a dynamic generic cost read
     /// off the source's computed power at payment time (Esper Sentinel's
     /// rhystic tax).
@@ -1946,7 +1946,7 @@ pub enum Keyword {
     /// CR 702.14c — generalized landwalk: can't be blocked while the
     /// defending player controls a land matching the filter (artifact
     /// landwalk — Vectis Gloves; nonbasic/snow landwalk variants).
-    LandwalkFiltered(Box<SelectionRequirement>),
+    LandwalkFiltered(std::sync::Arc<SelectionRequirement>),
     /// Domain landwalk (CR 702.15 + 702.43) — "for each basic land type among
     /// lands you control, this creature has landwalk of that type"
     /// (Magnigoth Treefolk). Evaluated live against both players' lands.
@@ -2033,7 +2033,7 @@ pub enum Keyword {
     /// general form of the fixed protection keywords ("protection from
     /// non-Spirit creatures" — Harbinger of Spring). Checked wherever
     /// `ProtectionFromCreatureType` is.
-    ProtectionFromMatching(Box<SelectionRequirement>),
+    ProtectionFromMatching(std::sync::Arc<SelectionRequirement>),
     /// CR 702.16e — protection from a creature type (Kitsune Riftwalker's
     /// "protection from Spirits"): can't be blocked by, damaged by, enchanted
     /// or equipped by, or targeted by a permanent of that creature type.
@@ -2175,7 +2175,7 @@ pub enum Keyword {
     /// Strands). Recognized by `GameAction::CastFlashbackTap`. Mutually
     /// exclusive with `Keyword::Flashback(_)` in practice (a card has
     /// one Flashback variant or the other).
-    FlashbackTap { count: u32, filter: Option<Box<SelectionRequirement>> },
+    FlashbackTap { count: u32, filter: Option<std::sync::Arc<SelectionRequirement>> },
     /// CR 702.133 — Jump-start: cast from the graveyard for the card's own
     /// mana cost plus discarding a card; exiles after resolving (rides the
     /// flashback cast path). Chemister's Insight, Radical Idea.
@@ -2255,7 +2255,7 @@ pub enum Keyword {
     CyclingLife(u32),
     /// CR 702.29 — Cycling whose cost is sacrificing a permanent matching the
     /// filter ("Cycling—Sacrifice a land", Edge of Autumn).
-    CyclingSacrifice(Box<SelectionRequirement>),
+    CyclingSacrifice(std::sync::Arc<SelectionRequirement>),
     /// CR 702.29e — Typecycling (landcycling). A variant of Cycling: pay the
     /// cost + discard this card, then search your library for a land card with
     /// the given land type, reveal it, and put it into your hand (then
@@ -2315,10 +2315,10 @@ pub enum Keyword {
     /// "Prevent all damage that would be dealt to this by [filter] sources"
     /// (Argothian Treefolk's artifact sources, Argothian Pixies' artifact
     /// creatures, Artifact Ward's host). Applied in the damage funnel.
-    PreventDamageFromMatching(Box<SelectionRequirement>),
+    PreventDamageFromMatching(std::sync::Arc<SelectionRequirement>),
     /// "This can't be the target of abilities from [filter] sources"
     /// (Artifact Ward). Checked at the activated/triggered targeting gate.
-    CantBeTargetedByAbilitiesFromMatching(Box<SelectionRequirement>),
+    CantBeTargetedByAbilitiesFromMatching(std::sync::Arc<SelectionRequirement>),
     /// "This creature can't be the target of Aura spells" (Bartel Runeaxe,
     /// Tetsuo Umezawa). Checked alongside protection in the cast-time target
     /// gate; abilities and non-Aura spells still reach it.
@@ -2329,11 +2329,11 @@ pub enum Keyword {
     CantBeTargetedBySpells,
     /// "This can't be the target of [filter] spells" (Karplusan Strider's
     /// "blue or black spells") — `CantBeTargetedBySpells` for matching spells.
-    CantBeTargetedBySpellsMatching(Box<SelectionRequirement>),
+    CantBeTargetedBySpellsMatching(std::sync::Arc<SelectionRequirement>),
     /// "This can't be the target of [filter] spells your opponents control"
     /// (Fiendslayer Paladin's black or red spells): `CantBeTargetedBySpellsMatching`
     /// that only stops a spell whose caster isn't this permanent's controller.
-    CantBeTargetedByOpponentSpellsMatching(Box<SelectionRequirement>),
+    CantBeTargetedByOpponentSpellsMatching(std::sync::Arc<SelectionRequirement>),
     /// CR 704.5g — "can't be destroyed by lethal damage unless lethal damage
     /// dealt by a single source is marked on it" (Ogre Enforcer). Read against
     /// `CardInstance::max_damage_from_single_source` in the lethal-damage SBA.
@@ -2388,7 +2388,7 @@ pub enum Keyword {
     /// quality may attack as a band as long as one of them has this ability,
     /// and the defending player divides the damage of a creature blocked by
     /// two or more of them (Adventurers' Guildhouse, Master of the Hunt).
-    BandsWithOther(Box<SelectionRequirement>),
+    BandsWithOther(std::sync::Arc<SelectionRequirement>),
     Equip(crate::mana::ManaCost),
     /// CR 702.151 — Reconfigure [cost]. An Equipment-creature attaches to a
     /// creature you control (or unattaches) for this cost at sorcery speed,
@@ -2506,7 +2506,7 @@ pub enum Keyword {
     /// Hyenas' "can't block black creatures"). The general sibling of
     /// `CantBlockCreatureType`; the attacker is matched with the full
     /// requirement walker in `declare_blockers`.
-    CantBlockMatching(Box<SelectionRequirement>),
+    CantBlockMatching(std::sync::Arc<SelectionRequirement>),
     /// CR 509.1b — "This creature can't block creatures with power greater
     /// than this creature's power" (Spitfire Handler). The self-relative
     /// sibling of `CantBlockPowerAtLeast`; both powers are the computed ones.
@@ -2629,7 +2629,7 @@ pub enum Keyword {
     /// untapped [filter] you control not declared as an attacking or blocking
     /// creature this combat" (Hollow Warrior). Paid as attackers / blockers
     /// are declared; each such creature consumes its own helper.
-    AttackBlockCostTapAnother(Box<SelectionRequirement>),
+    AttackBlockCostTapAnother(std::sync::Arc<SelectionRequirement>),
     /// CR 508.1a restriction — "This creature can't attack unless you control
     /// more creatures than the defending player" (Mogg Toady).
     CantAttackUnlessMoreCreaturesThanDefender,
@@ -2647,11 +2647,11 @@ pub enum Keyword {
     /// you control to its owner's hand." An additional cost paid as attackers
     /// are declared (Floodtide Serpent); enforced in `declare_attackers`,
     /// which picks and bounces one matching permanent per such attacker.
-    AttackCostBounce(Box<SelectionRequirement>),
+    AttackCostBounce(std::sync::Arc<SelectionRequirement>),
     /// CR 508.1g cost — "This creature can't attack unless you sacrifice N
     /// [filter]" (Leviathan). Paid as attackers are declared; the declaration
     /// is rejected when the pool is short.
-    AttackCostSacrifice(Box<SelectionRequirement>, u32),
+    AttackCostSacrifice(std::sync::Arc<SelectionRequirement>, u32),
     /// CR 508.1a / 509.1b — "This creature can't attack or block unless there
     /// are N or more cards in exile" (Ketramose, the New Dawn). Every owner's
     /// exiled cards count.
@@ -2683,7 +2683,7 @@ pub enum Keyword {
     /// attack or block unless its controller pays {1} for each Cleric on the
     /// battlefield" (Whipgrass Entangler). Every matching permanent counts,
     /// whoever controls it.
-    CantAttackOrBlockUnlessPayPerPermanent(Box<SelectionRequirement>),
+    CantAttackOrBlockUnlessPayPerPermanent(std::sync::Arc<SelectionRequirement>),
     /// CR 508.1a / 509.1a restriction — "This creature can't attack or block
     /// unless there are four or more card types among cards in your graveyard"
     /// (Delirium; Patchwork Beastie). Enforced against `delirium_active`.
@@ -2781,19 +2781,19 @@ pub enum Keyword {
     /// "This creature can't attack unless defending player controls a [filter]"
     /// (Dandân: an Island), matched among that player's permanents in
     /// `declare_attackers`.
-    CanAttackOnlyIfDefenderControls(Box<SelectionRequirement>),
+    CanAttackOnlyIfDefenderControls(std::sync::Arc<SelectionRequirement>),
     /// "This creature can't attack unless you control a [filter]." Mirror of
     /// `CanAttackOnlyIfDefenderControls`, enforced against the attacking
     /// creature's own controller. Lovestruck Beast ("can't attack unless you
     /// control a 1/1 creature").
-    CanAttackOnlyIfYouControl(Box<SelectionRequirement>),
+    CanAttackOnlyIfYouControl(std::sync::Arc<SelectionRequirement>),
     /// "This creature can't attack or block unless you control N or more
     /// [filter]" (Topiary Stomper), checked against the bearer's controller.
     /// `attack_only` gates attacking only (Lambholt Pacifist), `block_only`
     /// blocking only (Olog-hai Crusher); `exclude_self` leaves the bearer out
     /// of the count for "another [filter]" (Tiger-Dillo).
     CantAttackOrBlockUnlessYouControlCount {
-        filter: Box<SelectionRequirement>,
+        filter: std::sync::Arc<SelectionRequirement>,
         min: u32,
         #[serde(default)]
         attack_only: bool,
@@ -2824,7 +2824,7 @@ pub enum Keyword {
     /// Replicate whose cost is tapping an untapped permanent you control
     /// matching the filter, once per copy: "Replicate—Tap an untapped Horror
     /// you control" (Psionic Ritual).
-    ReplicateTap(Box<SelectionRequirement>),
+    ReplicateTap(std::sync::Arc<SelectionRequirement>),
     /// CR 702.78 — Conspire. An optional additional cast cost on an
     /// instant/sorcery: as you cast it, you may tap two untapped creatures you
     /// control that each share a color with the spell. Doing so copies the
@@ -2891,12 +2891,12 @@ pub enum Keyword {
     /// A blocker may be assigned to this attacker only if it matches the
     /// filter. Enforced in `can_block_attacker_computed` against the
     /// blocker's *computed* characteristics.
-    CantBeBlockedExceptBy(Box<SelectionRequirement>),
+    CantBeBlockedExceptBy(std::sync::Arc<SelectionRequirement>),
     /// CR 509.1b — "This creature can't be blocked by [filter]"
     /// (Steel Leaf Champion — "can't be blocked by creatures with power 2 or
     /// less"). A blocker matching the filter may not be assigned to this
     /// attacker. Enforced in `can_block_attacker_computed`.
-    CantBeBlockedBy(Box<SelectionRequirement>),
+    CantBeBlockedBy(std::sync::Arc<SelectionRequirement>),
     /// CR 509.1g — "This creature can't be blocked by more than one creature"
     /// (Charging Rhino, Spectral Force). At most one blocker may be assigned
     /// to it. Enforced in `declare_blockers` (the inverse of Menace).
@@ -2937,7 +2937,7 @@ pub enum Keyword {
     /// CR 509.1b — "can't be blocked as long as defending player controls a
     /// [filter]" (Neurok Spy). Enforced in `declare_blockers` against the
     /// defender's board.
-    CantBeBlockedIfDefenderControls(Box<SelectionRequirement>),
+    CantBeBlockedIfDefenderControls(std::sync::Arc<SelectionRequirement>),
     /// CR 509.1b — "can't be blocked unless defending player controls N or
     /// more creatures that share a creature type" (Graxiplon).
     CantBeBlockedUnlessDefenderSharedType(u32),
@@ -2951,19 +2951,19 @@ pub enum Keyword {
     /// can't block this creature" (Kraken of the Straits). The threshold is
     /// the attacker controller's count of matching permanents, so it's
     /// enforced in the stateful `declare_blockers` path (CR 509.1b).
-    CantBeBlockedByPowerLessThanCount(Box<SelectionRequirement>),
+    CantBeBlockedByPowerLessThanCount(std::sync::Arc<SelectionRequirement>),
     /// "Creatures with power less than [the greatest power among `filter`
     /// permanents you control] can't block creatures you control" (Champion
     /// of Lambholt, granted with the filter naming it — several Champions
     /// demand the greatest of their powers). Stateful, so enforced beside
     /// `CantBeBlockedByPowerLessThanCount` in `declare_blockers` (CR 509.1b).
-    CantBeBlockedByPowerLessThanGreatestAmong(Box<SelectionRequirement>),
+    CantBeBlockedByPowerLessThanGreatestAmong(std::sync::Arc<SelectionRequirement>),
     /// CR 509.1b — "can't be blocked except by [filter]" only while this
     /// creature's power is `max` or less (Sidar Kondo of Jamuraa: creatures
     /// without flying or reach can't block creatures with power 2 or less).
     /// The power is the attacker's computed power at block declaration, so the
     /// grant itself needs no power filter the layers can't route.
-    CantBeBlockedExceptByWhilePowerAtMost(u32, Box<SelectionRequirement>),
+    CantBeBlockedExceptByWhilePowerAtMost(u32, std::sync::Arc<SelectionRequirement>),
     /// CR 509.1b — "can't be blocked" only while this creature's power or
     /// toughness is `max` or less (Tetsuko Umezawa, Fugitive, granting it to
     /// every creature you control). Read off the attacker's computed stats at
@@ -3139,7 +3139,7 @@ impl Keyword {
 pub enum CumulativeUpkeepCost {
     Mana(crate::mana::ManaCost),
     Life(u32),
-    Sacrifice(Box<SelectionRequirement>),
+    Sacrifice(std::sync::Arc<SelectionRequirement>),
     /// "Cumulative upkeep—Flip a coin." Always payable; each flip fires the
     /// controller's win/lose-a-flip triggers (Karplusan Minotaur).
     FlipCoin,
@@ -3423,7 +3423,7 @@ pub enum SelectionRequirement {
     /// "Toughness X or less, where X is the number of [filter] you control"
     /// (Scourge of Fleets' Islands). The count is taken from the evaluating
     /// player's battlefield.
-    ToughnessAtMostYourCount(Box<SelectionRequirement>),
+    ToughnessAtMostYourCount(std::sync::Arc<SelectionRequirement>),
     /// "Toughness less than or equal to the number of cards in your graveyard"
     /// (Ghastly Demise). Counted from the evaluating player's graveyard.
     ToughnessAtMostGraveyardCount,
@@ -3433,7 +3433,7 @@ pub enum SelectionRequirement {
     /// "Power X or less, where X is the number of [filter] you control"
     /// (Vedalken Shackles' Islands) — the power-side mirror of
     /// `ToughnessAtMostYourCount`.
-    PowerAtMostYourCount(Box<SelectionRequirement>),
+    PowerAtMostYourCount(std::sync::Arc<SelectionRequirement>),
     /// "…with power less than or equal to the number of [kind] counters on
     /// this" (Legacy's Allure). Reads the *source's* counters, not the
     /// candidate's.
@@ -3631,7 +3631,7 @@ pub enum SelectionRequirement {
     /// Shares a color with a permanent the evaluating player controls that
     /// matches the inner filter (Ringsight: "a legendary creature you
     /// control"). A colorless candidate shares nothing.
-    SharesColorWithYourPermanentMatching(Box<SelectionRequirement>),
+    SharesColorWithYourPermanentMatching(std::sync::Arc<SelectionRequirement>),
     /// Shares a creature type with a creature the evaluating player controls
     /// (Descendants' Path's revealed card). Changelings on either side share
     /// with everything; a creature's layer-4 types count.
@@ -3846,7 +3846,7 @@ pub enum SelectionRequirement {
     /// "that blocked or was blocked by a [filter] this turn" (You Cannot
     /// Pass!): a block pair in this turn's log with the candidate on one
     /// side and a permanent matching the inner filter on the other.
-    BlockedOrWasBlockedByThisTurn(Box<SelectionRequirement>),
+    BlockedOrWasBlockedByThisTurn(std::sync::Arc<SelectionRequirement>),
     /// True when the candidate is blocking, or is blocked by, the ability's
     /// source — the symmetric combat-partner filter (Sisters of Stone Death's
     /// "creature blocking or blocked by this creature").
@@ -3951,10 +3951,10 @@ pub enum SelectionRequirement {
     /// An Equipment matching the filter is attached (Kassandra, Eagle
     /// Bearer's "with a legendary Equipment attached to it"). Battlefield-only;
     /// the filter is read from the evaluating controller's view.
-    EquippedByMatching(Box<SelectionRequirement>),
+    EquippedByMatching(std::sync::Arc<SelectionRequirement>),
     /// Any permanent attached to it matches the filter (Marooned's "can't be
     /// beamed up").
-    AttachedByMatching(Box<SelectionRequirement>),
+    AttachedByMatching(std::sync::Arc<SelectionRequirement>),
     /// CR 701.60 — true while the candidate creature is suspected (has the
     /// `suspected` flag). Powers "Sacrifice a suspected creature" costs
     /// (Rune-Brand Juggler) and suspected-creature payoffs.
@@ -4024,14 +4024,14 @@ pub enum SelectionRequirement {
     /// inner filter (read as it last existed) — "another creature dealt
     /// damage this turn by a Spider you controlled" (Shelob, Child of
     /// Ungoliant). A creature that just died is read off its death snapshot.
-    DamagedThisTurnByMatching(Box<SelectionRequirement>),
+    DamagedThisTurnByMatching(std::sync::Arc<SelectionRequirement>),
     /// "a source you controlled" in the past tense: the candidate dealt damage
     /// this turn while you controlled it (a resolved spell's caster is in the
     /// turn's damage log); a source with no logged damage reads its controller.
     YouControlledAsItDealtDamage,
     /// The candidate Vehicle was crewed this turn by a creature matching the
     /// inner filter ("if an Assassin crewed it this turn" — Adrestia).
-    CrewedThisTurnByMatching(Box<SelectionRequirement>),
+    CrewedThisTurnByMatching(std::sync::Arc<SelectionRequirement>),
     /// The candidate dealt COMBAT damage this turn to the controller of the
     /// ability's source — not the evaluating player, who is the sacrificer in
     /// an edict (Witch-king of Angmar). Battlefield-only.
@@ -4072,12 +4072,12 @@ pub enum SelectionRequirement {
     /// A stack spell at least one of whose targets is a permanent matching the
     /// inner filter (Echoing Boon's "targets a creature you control with the
     /// chosen name").
-    SpellTargetsMatching(Box<SelectionRequirement>),
+    SpellTargetsMatching(std::sync::Arc<SelectionRequirement>),
     /// A permanent that is the source of an ability on the stack at least one
     /// of whose targets matches the inner filter (Siren Stormtamer's "ability
     /// that targets you or a creature you control"). `HasAbilityOnStack`'s
     /// narrowing, as `SpellTargetsMatching` narrows `IsSpellOnStack`.
-    AbilityTargetsMatching(Box<SelectionRequirement>),
+    AbilityTargetsMatching(std::sync::Arc<SelectionRequirement>),
     /// A stack spell whose effect would destroy a land the evaluating player
     /// controls — either a mass destroy whose filter can catch one, or a
     /// targeted destroy pointed at one (Equinox).
@@ -4087,7 +4087,7 @@ pub enum SelectionRequirement {
     /// A spell *or ability* on the stack with a permanent the evaluating
     /// player controls matching the inner filter among its targets (Not of
     /// This World).
-    TargetsAPermanentYouControlMatching(Box<SelectionRequirement>),
+    TargetsAPermanentYouControlMatching(std::sync::Arc<SelectionRequirement>),
     /// True when the candidate stack spell targets *only* the ability's
     /// source — one target slot, filled with the source (Ink-Treader
     /// Nephilim's "if that spell targets only this creature").
@@ -4099,7 +4099,7 @@ pub enum SelectionRequirement {
     /// The permanent's latest activated ability on the stack has a target
     /// matching the inner filter (Ertha Jo, Frontier Mentor's "an ability that
     /// targets a creature or player").
-    ActivatedAbilityTargetsMatching(Box<SelectionRequirement>),
+    ActivatedAbilityTargetsMatching(std::sync::Arc<SelectionRequirement>),
     /// CR 115.7 — a stack spell with exactly one target ("target spell with a
     /// single target" — Ricochet Trap, Deflection), any object: a counterspell
     /// aimed at a spell qualifies (Redirect Lightning).
@@ -4143,7 +4143,7 @@ pub enum SelectionRequirement {
     /// MV at most the number of battlefield permanents matching the inner
     /// filter that the evaluating player controls (Spellstutter Sprite's
     /// "mana value X or less, where X is the number of Faeries you control").
-    ManaValueAtMostYourCount(Box<SelectionRequirement>),
+    ManaValueAtMostYourCount(std::sync::Arc<SelectionRequirement>),
     /// MV at most the number of counters (every kind, keyword counters
     /// included — CR 122.1) among permanents the evaluating player controls
     /// (Dimension X Pizzasaur's reflexive destroy).
@@ -4259,7 +4259,7 @@ pub enum SelectionRequirement {
     /// was dealt combat damage by three or more Pirates this turn"). Reads
     /// `Player.creatures_that_combat_damaged_me_this_turn` against the
     /// creatures' current characteristics.
-    ControlledByPlayerDamagedByAtLeast { filter: Box<SelectionRequirement>, n: u32 },
+    ControlledByPlayerDamagedByAtLeast { filter: std::sync::Arc<SelectionRequirement>, n: u32 },
     /// A card its owner discarded this turn (Ghost of Ramirez DePietro's
     /// "a card in a graveyard that was discarded … this turn").
     DiscardedThisTurn,
@@ -4328,11 +4328,11 @@ pub enum SelectionRequirement {
     /// the inner filter, read from the evaluating controller's side — Rebbec,
     /// Architect of Ascension's "protection from each mana value among
     /// artifacts you control" (CR 702.16b).
-    ManaValueEqualsOneAmong(Box<SelectionRequirement>),
+    ManaValueEqualsOneAmong(std::sync::Arc<SelectionRequirement>),
     /// Mana value less than that of at least one battlefield permanent
     /// matching the inner filter, from the evaluating controller's side —
     /// Scrap Welder's target, payable by some artifact it could sacrifice.
-    ManaValueLessThanOneAmong(Box<SelectionRequirement>),
+    ManaValueLessThanOneAmong(std::sync::Arc<SelectionRequirement>),
     /// A land whose activated abilities include at least one that isn't a mana
     /// ability (CR 605.1a) — Tsabo's Web's untap lock.
     HasNonManaActivatedAbility,
@@ -4513,14 +4513,14 @@ pub enum SelectionRequirement {
     /// greatest mana value among creatures and planeswalkers they control").
     /// Ties pass permissively (the auto-target heuristic picks among them).
     /// Battlefield-only.
-    HasGreatestManaValueAmongControlled(Box<SelectionRequirement>),
+    HasGreatestManaValueAmongControlled(std::sync::Arc<SelectionRequirement>),
     /// The power sibling of `HasGreatestManaValueAmongControlled` (Professor
     /// Onyx's −3: "each opponent sacrifices a creature with the greatest power
     /// among creatures that player controls"). Ties pass; battlefield-only.
-    HasGreatestPowerAmongControlled(Box<SelectionRequirement>),
+    HasGreatestPowerAmongControlled(std::sync::Arc<SelectionRequirement>),
     /// "A creature with the least power among [filter] that player controls"
     /// (Witch-king, Bringer of Ruin). Ties pass; battlefield-only.
-    HasLeastPowerAmongControlled(Box<SelectionRequirement>),
+    HasLeastPowerAmongControlled(std::sync::Arc<SelectionRequirement>),
     /// "A creature with the greatest power among all creatures on the
     /// battlefield" — the candidate must be a creature whose power ≥ every
     /// other creature's (any controller). Ties pass. Gates Getaway Glamer's
@@ -4533,13 +4533,13 @@ pub enum SelectionRequirement {
     /// matching `inner` has greater computed power, across controllers —
     /// "the greatest power among creatures your opponents control"
     /// (Padishah Emperor Shaddam IV). Ties pass; battlefield-only.
-    HasGreatestPowerAmong(Box<SelectionRequirement>),
+    HasGreatestPowerAmong(std::sync::Arc<SelectionRequirement>),
     /// [`Self::HasGreatestPowerAmong`]'s least-power mirror (ties pass): with
     /// `choose_one_then`, "the creature with the least power … if two or more
     /// are tied, you choose one" (Drop of Honey, Porphyry Nodes).
-    HasLeastPowerAmong(Box<SelectionRequirement>),
+    HasLeastPowerAmong(std::sync::Arc<SelectionRequirement>),
     /// The least-toughness mirror (ties pass): Purging Scythe, Bounce Chamber.
-    HasLeastToughnessAmong(Box<SelectionRequirement>),
+    HasLeastToughnessAmong(std::sync::Arc<SelectionRequirement>),
     /// The candidate's printed `definition.name` matches exactly
     /// (Grandeur-style "discard another card with this name": Page, Loose
     /// Leaf). A `String` so it round-trips through serde without a
@@ -4574,7 +4574,7 @@ pub enum SelectionRequirement {
     /// The candidate's mana value is ≤ the number of permanents matching
     /// `inner` that the evaluating player controls (Lay Down Arms: "…number of
     /// Plains you control").
-    ManaValueAtMostControlledCount(Box<SelectionRequirement>),
+    ManaValueAtMostControlledCount(std::sync::Arc<SelectionRequirement>),
     /// "with mana value less than or equal to the number of cards in your
     /// hand" (Rending Vines). Counts the *evaluating controller's* hand, not
     /// the candidate's owner's.
@@ -4596,9 +4596,9 @@ pub enum SelectionRequirement {
     /// CR 310.9e — a battle whose protector is an opponent of the evaluating
     /// player ("each battle they protect", Joyful Stormsculptor).
     ProtectedByOpponent,
-    And(Box<SelectionRequirement>, Box<SelectionRequirement>),
-    Or(Box<SelectionRequirement>, Box<SelectionRequirement>),
-    Not(Box<SelectionRequirement>),
+    And(std::sync::Arc<SelectionRequirement>, std::sync::Arc<SelectionRequirement>),
+    Or(std::sync::Arc<SelectionRequirement>, std::sync::Arc<SelectionRequirement>),
+    Not(std::sync::Arc<SelectionRequirement>),
     /// The player the effect's source is attached to, as a player target — a
     /// Curse's "target players other than that player" is
     /// `Player.and(Not(SourceEnchantedPlayer))` (Curse of Surveillance).
@@ -4647,13 +4647,13 @@ impl SelectionRequirement {
     }
 
     pub fn and(self, other: Self) -> Self {
-        Self::And(Box::new(self), Box::new(other))
+        Self::And(std::sync::Arc::new(self), std::sync::Arc::new(other))
     }
     pub fn or(self, other: Self) -> Self {
-        Self::Or(Box::new(self), Box::new(other))
+        Self::Or(std::sync::Arc::new(self), std::sync::Arc::new(other))
     }
     pub fn negate(self) -> Self {
-        Self::Not(Box::new(self))
+        Self::Not(std::sync::Arc::new(self))
     }
 
     /// This filter, restricted to a card in your graveyard. The filter language
@@ -4718,17 +4718,17 @@ impl SelectionRequirement {
         match self {
             Self::NamedBySource => match name {
                 Some(n) => Self::HasName(n.to_string()),
-                None => Self::Not(Box::new(Self::Any)),
+                None => Self::Not(std::sync::Arc::new(Self::Any)),
             },
             Self::And(a, b) => Self::And(
-                Box::new(a.resolve_named_by_source(name)),
-                Box::new(b.resolve_named_by_source(name)),
+                std::sync::Arc::new(a.resolve_named_by_source(name)),
+                std::sync::Arc::new(b.resolve_named_by_source(name)),
             ),
             Self::Or(a, b) => Self::Or(
-                Box::new(a.resolve_named_by_source(name)),
-                Box::new(b.resolve_named_by_source(name)),
+                std::sync::Arc::new(a.resolve_named_by_source(name)),
+                std::sync::Arc::new(b.resolve_named_by_source(name)),
             ),
-            Self::Not(inner) => Self::Not(Box::new(inner.resolve_named_by_source(name))),
+            Self::Not(inner) => Self::Not(std::sync::Arc::new(inner.resolve_named_by_source(name))),
             other => other.clone(),
         }
     }
@@ -4754,17 +4754,17 @@ impl SelectionRequirement {
             Self::NameNotedForSource => names
                 .iter()
                 .map(|n| Self::HasName(n.clone()))
-                .reduce(|a, b| Self::Or(Box::new(a), Box::new(b)))
-                .unwrap_or_else(|| Self::Not(Box::new(Self::Any))),
+                .reduce(|a, b| Self::Or(std::sync::Arc::new(a), std::sync::Arc::new(b)))
+                .unwrap_or_else(|| Self::Not(std::sync::Arc::new(Self::Any))),
             Self::And(a, b) => Self::And(
-                Box::new(a.resolve_noted_names(names)),
-                Box::new(b.resolve_noted_names(names)),
+                std::sync::Arc::new(a.resolve_noted_names(names)),
+                std::sync::Arc::new(b.resolve_noted_names(names)),
             ),
             Self::Or(a, b) => Self::Or(
-                Box::new(a.resolve_noted_names(names)),
-                Box::new(b.resolve_noted_names(names)),
+                std::sync::Arc::new(a.resolve_noted_names(names)),
+                std::sync::Arc::new(b.resolve_noted_names(names)),
             ),
-            Self::Not(inner) => Self::Not(Box::new(inner.resolve_noted_names(names))),
+            Self::Not(inner) => Self::Not(std::sync::Arc::new(inner.resolve_noted_names(names))),
             other => other.clone(),
         }
     }
@@ -4799,17 +4799,17 @@ impl SelectionRequirement {
             Self::SharesCardTypeWithExiledBySource => types
                 .iter()
                 .map(|t| Self::HasCardType(t.clone()))
-                .reduce(|a, b| Self::Or(Box::new(a), Box::new(b)))
-                .unwrap_or_else(|| Self::Not(Box::new(Self::Any))),
+                .reduce(|a, b| Self::Or(std::sync::Arc::new(a), std::sync::Arc::new(b)))
+                .unwrap_or_else(|| Self::Not(std::sync::Arc::new(Self::Any))),
             Self::And(a, b) => Self::And(
-                Box::new(a.resolve_exiled_by_source_types(types)),
-                Box::new(b.resolve_exiled_by_source_types(types)),
+                std::sync::Arc::new(a.resolve_exiled_by_source_types(types)),
+                std::sync::Arc::new(b.resolve_exiled_by_source_types(types)),
             ),
             Self::Or(a, b) => Self::Or(
-                Box::new(a.resolve_exiled_by_source_types(types)),
-                Box::new(b.resolve_exiled_by_source_types(types)),
+                std::sync::Arc::new(a.resolve_exiled_by_source_types(types)),
+                std::sync::Arc::new(b.resolve_exiled_by_source_types(types)),
             ),
-            Self::Not(inner) => Self::Not(Box::new(inner.resolve_exiled_by_source_types(types))),
+            Self::Not(inner) => Self::Not(std::sync::Arc::new(inner.resolve_exiled_by_source_types(types))),
             other => other.clone(),
         }
     }
@@ -4822,17 +4822,17 @@ impl SelectionRequirement {
             Self::SharesCardTypeWithTarget => types
                 .iter()
                 .map(|t| Self::HasCardType(t.clone()))
-                .reduce(|a, b| Self::Or(Box::new(a), Box::new(b)))
-                .unwrap_or_else(|| Self::Not(Box::new(Self::Any))),
+                .reduce(|a, b| Self::Or(std::sync::Arc::new(a), std::sync::Arc::new(b)))
+                .unwrap_or_else(|| Self::Not(std::sync::Arc::new(Self::Any))),
             Self::And(a, b) => Self::And(
-                Box::new(a.resolve_target_card_types(types)),
-                Box::new(b.resolve_target_card_types(types)),
+                std::sync::Arc::new(a.resolve_target_card_types(types)),
+                std::sync::Arc::new(b.resolve_target_card_types(types)),
             ),
             Self::Or(a, b) => Self::Or(
-                Box::new(a.resolve_target_card_types(types)),
-                Box::new(b.resolve_target_card_types(types)),
+                std::sync::Arc::new(a.resolve_target_card_types(types)),
+                std::sync::Arc::new(b.resolve_target_card_types(types)),
             ),
-            Self::Not(inner) => Self::Not(Box::new(inner.resolve_target_card_types(types))),
+            Self::Not(inner) => Self::Not(std::sync::Arc::new(inner.resolve_target_card_types(types))),
             other => other.clone(),
         }
     }
@@ -4844,16 +4844,16 @@ impl SelectionRequirement {
         match self {
             Self::SameNameAsTarget => match name {
                 Some(n) => Self::HasName(n.to_string()),
-                None => Self::Not(Box::new(Self::Any)),
+                None => Self::Not(std::sync::Arc::new(Self::Any)),
             },
             Self::And(a, b) => Self::And(
-                Box::new(a.resolve_target_name(name)),
-                Box::new(b.resolve_target_name(name)),
+                std::sync::Arc::new(a.resolve_target_name(name)),
+                std::sync::Arc::new(b.resolve_target_name(name)),
             ),
             Self::Or(a, b) => {
-                Self::Or(Box::new(a.resolve_target_name(name)), Box::new(b.resolve_target_name(name)))
+                Self::Or(std::sync::Arc::new(a.resolve_target_name(name)), std::sync::Arc::new(b.resolve_target_name(name)))
             }
-            Self::Not(inner) => Self::Not(Box::new(inner.resolve_target_name(name))),
+            Self::Not(inner) => Self::Not(std::sync::Arc::new(inner.resolve_target_name(name))),
             other => other.clone(),
         }
     }
@@ -4866,17 +4866,17 @@ impl SelectionRequirement {
             Self::SameNameAsACreatureYouControl => names
                 .iter()
                 .map(|n| Self::HasName(n.clone()))
-                .reduce(|a, b| Self::Or(Box::new(a), Box::new(b)))
-                .unwrap_or_else(|| Self::Not(Box::new(Self::Any))),
+                .reduce(|a, b| Self::Or(std::sync::Arc::new(a), std::sync::Arc::new(b)))
+                .unwrap_or_else(|| Self::Not(std::sync::Arc::new(Self::Any))),
             Self::And(a, b) => Self::And(
-                Box::new(a.resolve_same_name_creature(names)),
-                Box::new(b.resolve_same_name_creature(names)),
+                std::sync::Arc::new(a.resolve_same_name_creature(names)),
+                std::sync::Arc::new(b.resolve_same_name_creature(names)),
             ),
             Self::Or(a, b) => Self::Or(
-                Box::new(a.resolve_same_name_creature(names)),
-                Box::new(b.resolve_same_name_creature(names)),
+                std::sync::Arc::new(a.resolve_same_name_creature(names)),
+                std::sync::Arc::new(b.resolve_same_name_creature(names)),
             ),
-            Self::Not(inner) => Self::Not(Box::new(inner.resolve_same_name_creature(names))),
+            Self::Not(inner) => Self::Not(std::sync::Arc::new(inner.resolve_same_name_creature(names))),
             other => other.clone(),
         }
     }
@@ -4920,11 +4920,11 @@ impl SelectionRequirement {
             Self::SharesColorWithSource => colors
                 .iter()
                 .map(|c| Self::HasColor(*c))
-                .reduce(|a, b| Self::Or(Box::new(a), Box::new(b)))
-                .unwrap_or_else(|| Self::Not(Box::new(Self::Any))),
-            Self::And(a, b) => Self::And(Box::new(a.resolve_source_colors(colors)), Box::new(b.resolve_source_colors(colors))),
-            Self::Or(a, b) => Self::Or(Box::new(a.resolve_source_colors(colors)), Box::new(b.resolve_source_colors(colors))),
-            Self::Not(inner) => Self::Not(Box::new(inner.resolve_source_colors(colors))),
+                .reduce(|a, b| Self::Or(std::sync::Arc::new(a), std::sync::Arc::new(b)))
+                .unwrap_or_else(|| Self::Not(std::sync::Arc::new(Self::Any))),
+            Self::And(a, b) => Self::And(std::sync::Arc::new(a.resolve_source_colors(colors)), std::sync::Arc::new(b.resolve_source_colors(colors))),
+            Self::Or(a, b) => Self::Or(std::sync::Arc::new(a.resolve_source_colors(colors)), std::sync::Arc::new(b.resolve_source_colors(colors))),
+            Self::Not(inner) => Self::Not(std::sync::Arc::new(inner.resolve_source_colors(colors))),
             other => other.clone(),
         }
     }
@@ -4952,20 +4952,20 @@ impl SelectionRequirement {
                     types
                         .iter()
                         .map(|t| Self::HasCreatureType(*t))
-                        .reduce(|a, b| Self::Or(Box::new(a), Box::new(b)))
-                        .unwrap_or_else(|| Self::Not(Box::new(Self::Any)))
+                        .reduce(|a, b| Self::Or(std::sync::Arc::new(a), std::sync::Arc::new(b)))
+                        .unwrap_or_else(|| Self::Not(std::sync::Arc::new(Self::Any)))
                 }
             }
             Self::And(a, b) => Self::And(
-                Box::new(a.resolve_source_creature_types(types, changeling)),
-                Box::new(b.resolve_source_creature_types(types, changeling)),
+                std::sync::Arc::new(a.resolve_source_creature_types(types, changeling)),
+                std::sync::Arc::new(b.resolve_source_creature_types(types, changeling)),
             ),
             Self::Or(a, b) => Self::Or(
-                Box::new(a.resolve_source_creature_types(types, changeling)),
-                Box::new(b.resolve_source_creature_types(types, changeling)),
+                std::sync::Arc::new(a.resolve_source_creature_types(types, changeling)),
+                std::sync::Arc::new(b.resolve_source_creature_types(types, changeling)),
             ),
             Self::Not(inner) => {
-                Self::Not(Box::new(inner.resolve_source_creature_types(types, changeling)))
+                Self::Not(std::sync::Arc::new(inner.resolve_source_creature_types(types, changeling)))
             }
             other => other.clone(),
         }
@@ -4978,17 +4978,17 @@ impl SelectionRequirement {
         match self {
             Self::IsSourceChosenCreatureType => match chosen {
                 Some(ct) => Self::HasCreatureType(ct),
-                None => Self::Not(Box::new(Self::Any)),
+                None => Self::Not(std::sync::Arc::new(Self::Any)),
             },
             Self::And(a, b) => Self::And(
-                Box::new(a.resolve_chosen_creature_type(chosen)),
-                Box::new(b.resolve_chosen_creature_type(chosen)),
+                std::sync::Arc::new(a.resolve_chosen_creature_type(chosen)),
+                std::sync::Arc::new(b.resolve_chosen_creature_type(chosen)),
             ),
             Self::Or(a, b) => Self::Or(
-                Box::new(a.resolve_chosen_creature_type(chosen)),
-                Box::new(b.resolve_chosen_creature_type(chosen)),
+                std::sync::Arc::new(a.resolve_chosen_creature_type(chosen)),
+                std::sync::Arc::new(b.resolve_chosen_creature_type(chosen)),
             ),
-            Self::Not(inner) => Self::Not(Box::new(inner.resolve_chosen_creature_type(chosen))),
+            Self::Not(inner) => Self::Not(std::sync::Arc::new(inner.resolve_chosen_creature_type(chosen))),
             other => other.clone(),
         }
     }
@@ -5001,11 +5001,11 @@ impl SelectionRequirement {
         match self {
             Self::HasChosenColorOfSource => match chosen {
                 Some(c) => Self::HasColor(c),
-                None => Self::Not(Box::new(Self::Any)),
+                None => Self::Not(std::sync::Arc::new(Self::Any)),
             },
-            Self::And(a, b) => Self::And(Box::new(a.resolve_chosen_color(chosen)), Box::new(b.resolve_chosen_color(chosen))),
-            Self::Or(a, b) => Self::Or(Box::new(a.resolve_chosen_color(chosen)), Box::new(b.resolve_chosen_color(chosen))),
-            Self::Not(inner) => Self::Not(Box::new(inner.resolve_chosen_color(chosen))),
+            Self::And(a, b) => Self::And(std::sync::Arc::new(a.resolve_chosen_color(chosen)), std::sync::Arc::new(b.resolve_chosen_color(chosen))),
+            Self::Or(a, b) => Self::Or(std::sync::Arc::new(a.resolve_chosen_color(chosen)), std::sync::Arc::new(b.resolve_chosen_color(chosen))),
+            Self::Not(inner) => Self::Not(std::sync::Arc::new(inner.resolve_chosen_color(chosen))),
             other => other.clone(),
         }
     }
@@ -5025,10 +5025,10 @@ impl SelectionRequirement {
     pub fn bind_damaged_by_source(&self, hit: bool) -> Self {
         match self {
             Self::DamagedBySourceThisTurn if hit => Self::Any,
-            Self::DamagedBySourceThisTurn => Self::Not(Box::new(Self::Any)),
-            Self::And(a, b) => Self::And(Box::new(a.bind_damaged_by_source(hit)), Box::new(b.bind_damaged_by_source(hit))),
-            Self::Or(a, b) => Self::Or(Box::new(a.bind_damaged_by_source(hit)), Box::new(b.bind_damaged_by_source(hit))),
-            Self::Not(a) => Self::Not(Box::new(a.bind_damaged_by_source(hit))),
+            Self::DamagedBySourceThisTurn => Self::Not(std::sync::Arc::new(Self::Any)),
+            Self::And(a, b) => Self::And(std::sync::Arc::new(a.bind_damaged_by_source(hit)), std::sync::Arc::new(b.bind_damaged_by_source(hit))),
+            Self::Or(a, b) => Self::Or(std::sync::Arc::new(a.bind_damaged_by_source(hit)), std::sync::Arc::new(b.bind_damaged_by_source(hit))),
+            Self::Not(a) => Self::Not(std::sync::Arc::new(a.bind_damaged_by_source(hit))),
             other => other.clone(),
         }
     }
@@ -5092,16 +5092,16 @@ impl SelectionRequirement {
             Self::ManaValueExactlyXFromCost => Self::ManaValueExactly(x),
             Self::PowerAtMostXFromCost => Self::PowerAtMost(x as i32),
             Self::PowerExactlyXFromCost => {
-                Self::And(Box::new(Self::PowerAtMost(x as i32)), Box::new(Self::PowerAtLeast(x as i32)))
+                Self::And(std::sync::Arc::new(Self::PowerAtMost(x as i32)), std::sync::Arc::new(Self::PowerAtLeast(x as i32)))
             }
             Self::ToughnessAtMostXFromCost => Self::ToughnessAtMost(x as i32),
             Self::PowerPlusToughnessExactlyXFromCost => Self::And(
-                Box::new(Self::PowerPlusToughnessAtMost(x as i32)),
-                Box::new(Self::Not(Box::new(Self::PowerPlusToughnessAtMost(x as i32 - 1)))),
+                std::sync::Arc::new(Self::PowerPlusToughnessAtMost(x as i32)),
+                std::sync::Arc::new(Self::Not(std::sync::Arc::new(Self::PowerPlusToughnessAtMost(x as i32 - 1)))),
             ),
-            Self::And(a, b) => Self::And(Box::new(a.resolve_x(x)), Box::new(b.resolve_x(x))),
-            Self::Or(a, b) => Self::Or(Box::new(a.resolve_x(x)), Box::new(b.resolve_x(x))),
-            Self::Not(inner) => Self::Not(Box::new(inner.resolve_x(x))),
+            Self::And(a, b) => Self::And(std::sync::Arc::new(a.resolve_x(x)), std::sync::Arc::new(b.resolve_x(x))),
+            Self::Or(a, b) => Self::Or(std::sync::Arc::new(a.resolve_x(x)), std::sync::Arc::new(b.resolve_x(x))),
+            Self::Not(inner) => Self::Not(std::sync::Arc::new(inner.resolve_x(x))),
             other => other.clone(),
         }
     }
@@ -5125,15 +5125,15 @@ impl SelectionRequirement {
             Self::SameNameAsExiledWithSource => names
                 .iter()
                 .map(|n| Self::HasName((*n).to_string()))
-                .reduce(|a, b| Self::Or(Box::new(a), Box::new(b)))
-                .unwrap_or_else(|| Self::Not(Box::new(Self::Any))),
+                .reduce(|a, b| Self::Or(std::sync::Arc::new(a), std::sync::Arc::new(b)))
+                .unwrap_or_else(|| Self::Not(std::sync::Arc::new(Self::Any))),
             Self::And(a, b) => {
-                Self::And(Box::new(a.resolve_exiled_names(names)), Box::new(b.resolve_exiled_names(names)))
+                Self::And(std::sync::Arc::new(a.resolve_exiled_names(names)), std::sync::Arc::new(b.resolve_exiled_names(names)))
             }
             Self::Or(a, b) => {
-                Self::Or(Box::new(a.resolve_exiled_names(names)), Box::new(b.resolve_exiled_names(names)))
+                Self::Or(std::sync::Arc::new(a.resolve_exiled_names(names)), std::sync::Arc::new(b.resolve_exiled_names(names)))
             }
-            Self::Not(inner) => Self::Not(Box::new(inner.resolve_exiled_names(names))),
+            Self::Not(inner) => Self::Not(std::sync::Arc::new(inner.resolve_exiled_names(names))),
             other => other.clone(),
         }
     }
@@ -5146,18 +5146,18 @@ impl SelectionRequirement {
         match self {
             Self::ManaValueAtMostSourcePower => Self::ManaValueAtMost(power.max(0) as u32),
             Self::ManaValueLessThanSourcePower if power >= 1 => Self::ManaValueAtMost((power - 1) as u32),
-            Self::ManaValueLessThanSourcePower => Self::Not(Box::new(Self::Any)),
+            Self::ManaValueLessThanSourcePower => Self::Not(std::sync::Arc::new(Self::Any)),
             // Shadowfax's "creature card with lesser power" from hand.
             Self::PowerLessThanSource => Self::PowerAtMost(power - 1),
             Self::And(a, b) => Self::And(
-                Box::new(a.resolve_source_power(power)),
-                Box::new(b.resolve_source_power(power)),
+                std::sync::Arc::new(a.resolve_source_power(power)),
+                std::sync::Arc::new(b.resolve_source_power(power)),
             ),
             Self::Or(a, b) => Self::Or(
-                Box::new(a.resolve_source_power(power)),
-                Box::new(b.resolve_source_power(power)),
+                std::sync::Arc::new(a.resolve_source_power(power)),
+                std::sync::Arc::new(b.resolve_source_power(power)),
             ),
-            Self::Not(inner) => Self::Not(Box::new(inner.resolve_source_power(power))),
+            Self::Not(inner) => Self::Not(std::sync::Arc::new(inner.resolve_source_power(power))),
             other => other.clone(),
         }
     }
@@ -5418,8 +5418,8 @@ impl SelectionRequirement {
             | Self::SlotsTotalManaValueAtMostX
             | Self::SlotsTotalPowerAtMost(_)
             | Self::TargetsTakeDistinctTypeSlots(_) => Self::Any,
-            Self::And(a, b) => Self::And(Box::new(a.without_cross_slot()), Box::new(b.without_cross_slot())),
-            Self::Or(a, b) => Self::Or(Box::new(a.without_cross_slot()), Box::new(b.without_cross_slot())),
+            Self::And(a, b) => Self::And(std::sync::Arc::new(a.without_cross_slot()), std::sync::Arc::new(b.without_cross_slot())),
+            Self::Or(a, b) => Self::Or(std::sync::Arc::new(a.without_cross_slot()), std::sync::Arc::new(b.without_cross_slot())),
             // "Not" of a cross atom: leave it to the slot-aware check.
             Self::Not(a) if a.mentions_cross_slot() => Self::Any,
             other => other.clone(),
@@ -5443,9 +5443,9 @@ impl SelectionRequirement {
             Self::InGraveyardOfTargetSlotController(n) => Self::InGraveyardOfTargetSlotController(s(n)),
             Self::ControlledByOpponentOfTargetSlot(n) => Self::ControlledByOpponentOfTargetSlot(s(n)),
             Self::DifferentControllerFromTargetSlot(n) => Self::DifferentControllerFromTargetSlot(s(n)),
-            Self::And(a, b) => Self::And(Box::new(a.shift_target_slots(by)), Box::new(b.shift_target_slots(by))),
-            Self::Or(a, b) => Self::Or(Box::new(a.shift_target_slots(by)), Box::new(b.shift_target_slots(by))),
-            Self::Not(a) => Self::Not(Box::new(a.shift_target_slots(by))),
+            Self::And(a, b) => Self::And(std::sync::Arc::new(a.shift_target_slots(by)), std::sync::Arc::new(b.shift_target_slots(by))),
+            Self::Or(a, b) => Self::Or(std::sync::Arc::new(a.shift_target_slots(by)), std::sync::Arc::new(b.shift_target_slots(by))),
+            Self::Not(a) => Self::Not(std::sync::Arc::new(a.shift_target_slots(by))),
             other => other.clone(),
         }
     }
@@ -5457,12 +5457,12 @@ impl SelectionRequirement {
         match self {
             Self::ManaValueAtMostConverged => Self::ManaValueAtMost(n),
             Self::And(a, b) => {
-                Self::And(Box::new(a.resolve_converge(n)), Box::new(b.resolve_converge(n)))
+                Self::And(std::sync::Arc::new(a.resolve_converge(n)), std::sync::Arc::new(b.resolve_converge(n)))
             }
             Self::Or(a, b) => {
-                Self::Or(Box::new(a.resolve_converge(n)), Box::new(b.resolve_converge(n)))
+                Self::Or(std::sync::Arc::new(a.resolve_converge(n)), std::sync::Arc::new(b.resolve_converge(n)))
             }
-            Self::Not(inner) => Self::Not(Box::new(inner.resolve_converge(n))),
+            Self::Not(inner) => Self::Not(std::sync::Arc::new(inner.resolve_converge(n))),
             other => other.clone(),
         }
     }
@@ -5476,14 +5476,14 @@ impl SelectionRequirement {
             Self::ManaValueEqualsSourceCounters(kind) => Self::ManaValueExactly(counts(*kind)),
             Self::ManaValueAtMostSourceCounters(kind) => Self::ManaValueAtMost(counts(*kind)),
             Self::And(a, b) => Self::And(
-                Box::new(a.resolve_source_counters(counts)),
-                Box::new(b.resolve_source_counters(counts)),
+                std::sync::Arc::new(a.resolve_source_counters(counts)),
+                std::sync::Arc::new(b.resolve_source_counters(counts)),
             ),
             Self::Or(a, b) => Self::Or(
-                Box::new(a.resolve_source_counters(counts)),
-                Box::new(b.resolve_source_counters(counts)),
+                std::sync::Arc::new(a.resolve_source_counters(counts)),
+                std::sync::Arc::new(b.resolve_source_counters(counts)),
             ),
-            Self::Not(inner) => Self::Not(Box::new(inner.resolve_source_counters(counts))),
+            Self::Not(inner) => Self::Not(std::sync::Arc::new(inner.resolve_source_counters(counts))),
             other => other.clone(),
         }
     }
@@ -7600,7 +7600,7 @@ pub enum DynamicPt {
     PermanentsControlledMatching {
         base_p: i32,
         base_t: i32,
-        filter: Box<SelectionRequirement>,
+        filter: std::sync::Arc<SelectionRequirement>,
     },
     /// Power is the fixed `base_p`; toughness = `base_t` + the number of
     /// permanents matching `filter` the controller controls. The `*`-toughness
@@ -7608,7 +7608,7 @@ pub enum DynamicPt {
     PermanentsControlledMatchingToughness {
         base_p: i32,
         base_t: i32,
-        filter: Box<SelectionRequirement>,
+        filter: std::sync::Arc<SelectionRequirement>,
     },
     /// The `*`-power sibling: power = `base_p` + the number of permanents
     /// matching `filter` the controller controls; toughness is the fixed
@@ -7616,7 +7616,7 @@ pub enum DynamicPt {
     PermanentsControlledMatchingPower {
         base_p: i32,
         base_t: i32,
-        filter: Box<SelectionRequirement>,
+        filter: std::sync::Arc<SelectionRequirement>,
     },
     /// Power is the fixed `base_p`; toughness = `base_t` + the number of
     /// permanents matching `filter` on the battlefield, under **any** control
@@ -7625,7 +7625,7 @@ pub enum DynamicPt {
     PermanentsOnBattlefieldMatchingToughness {
         base_p: i32,
         base_t: i32,
-        filter: Box<SelectionRequirement>,
+        filter: std::sync::Arc<SelectionRequirement>,
     },
     /// Power = `base_p` + the number of permanents matching `filter` on the
     /// battlefield under **any** control; toughness is the fixed `base_t`
@@ -7634,7 +7634,7 @@ pub enum DynamicPt {
     PermanentsOnBattlefieldMatching {
         base_p: i32,
         base_t: i32,
-        filter: Box<SelectionRequirement>,
+        filter: std::sync::Arc<SelectionRequirement>,
     },
     /// `*/*` = the lands of `land_type` on the battlefield, by computed type
     /// (Swampbenders' Swamps, its own "lands you control are Swamps" counted).
@@ -7644,7 +7644,7 @@ pub enum DynamicPt {
     BasePlusOpponentsMatching {
         base_p: i32,
         base_t: i32,
-        filter: Box<SelectionRequirement>,
+        filter: std::sync::Arc<SelectionRequirement>,
     },
     /// Power = toughness = the controller's life total (Serra Avatar).
     ControllerLife,

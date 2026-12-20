@@ -38,7 +38,7 @@ fn aura(name: &'static str, mana: ManaCost, host: R) -> CardDefinition {
 }
 
 fn host() -> Selector {
-    Selector::AttachedTo(Box::new(Selector::This))
+    Selector::AttachedTo(std::sync::Arc::new(Selector::This))
 }
 
 fn inkling() -> Arc<TokenDefinition> {
@@ -267,7 +267,7 @@ pub fn eriette_of_the_charmed_apple() -> CardDefinition {
             effect: Effect::Drain {
                 from: Selector::Player(PlayerRef::EachOpponent),
                 to: Selector::You,
-                amount: Value::CountOf(Box::new(your_auras())),
+                amount: Value::CountOf(std::sync::Arc::new(your_auras())),
             },
         }],
         ..creature(
@@ -316,7 +316,7 @@ pub fn forum_filibuster() -> CardDefinition {
 /// Aura among them free, the rest go to the bottom at random; attacking pumps
 /// it by your Aura count.
 pub fn herald_of_amity() -> CardDefinition {
-    let auras = Value::CountOf(Box::new(your_auras()));
+    let auras = Value::CountOf(std::sync::Arc::new(your_auras()));
     let exiled = |filter: R| Selector::EachMatching { zone: ZoneRef::Exile, filter: R::ExiledWithSource.and(filter) };
     CardDefinition {
         keywords: vec![Keyword::Flying],
@@ -413,13 +413,13 @@ pub fn pearl_ear_imperial_advisor() -> CardDefinition {
             description: "Enchantment spells you cast have affinity for Auras.",
             effect: StaticEffect::CostReductionByValue {
                 filter: R::Enchantment,
-                amount: Value::CountOf(Box::new(your_auras())),
+                amount: Value::CountOf(std::sync::Arc::new(your_auras())),
             },
         }],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl).with_filter(
                 Predicate::CastSpellMatches(R::HasEnchantmentSubtype(EnchantmentSubtype::Aura).and(
-                    R::SpellTargetsMatching(Box::new(R::IsModified.and(R::ControlledByYou))),
+                    R::SpellTargetsMatching(std::sync::Arc::new(R::IsModified.and(R::ControlledByYou))),
                 )),
             ),
             effect: Effect::Draw { who: Selector::You, amount: Value::ONE },
@@ -471,7 +471,7 @@ pub fn scriv_the_obligator() -> CardDefinition {
                     duration: Duration::EndOfTurn,
                 }),
                 else_: Box::new(Effect::LoseLife {
-                    who: Selector::Player(PlayerRef::ControllerOf(Box::new(host()))),
+                    who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(host()))),
                     amount: Value::Const(2),
                 }),
             },

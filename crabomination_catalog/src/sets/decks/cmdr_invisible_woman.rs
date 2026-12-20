@@ -228,7 +228,7 @@ pub fn crystal_inhuman_princess() -> CardDefinition {
         keywords: vec![Keyword::Flying],
         triggered_abilities: vec![on_cast_noncreature(Effect::DealDamage {
             to: Selector::Player(PlayerRef::EachOpponent),
-            amount: Value::ColorCountOf(Box::new(Selector::TriggerSource)),
+            amount: Value::ColorCountOf(std::sync::Arc::new(Selector::TriggerSource)),
         })],
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,

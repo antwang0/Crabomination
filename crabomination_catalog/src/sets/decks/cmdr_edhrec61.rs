@@ -140,7 +140,7 @@ pub fn katilda_dawnhart_martyr() -> CardDefinition {
             description: "Enchanted creature gets +X/+X, where X is the number of permanents you control that are \
                           Spirits and/or enchantments.",
             effect: StaticEffect::PumpPTByValue {
-                applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+                applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 power: x(),
                 toughness: x(),
             },

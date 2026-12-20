@@ -108,8 +108,8 @@ pub fn screams_of_the_damned() -> CardDefinition {
             exile_other_filter: Some((R::InYourGraveyard, 1)),
             effect: Effect::DealDamage {
                 to: Selector::Both(
-                    Box::new(Selector::EachPermanent(R::Creature)),
-                    Box::new(Selector::Player(PlayerRef::EachPlayer)),
+                    std::sync::Arc::new(Selector::EachPermanent(R::Creature)),
+                    std::sync::Arc::new(Selector::Player(PlayerRef::EachPlayer)),
                 ),
                 amount: Value::ONE,
             },
@@ -234,12 +234,12 @@ pub fn squirrel_mob() -> CardDefinition {
             description: "This creature gets +1/+1 for each other Squirrel on the battlefield.",
             effect: StaticEffect::PumpPTByValue {
                 applies_to: Selector::This,
-                power: Value::CountOf(Box::new(Selector::EachPermanent(
+                power: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
                     R::Creature
                         .and(R::HasCreatureType(CreatureType::Squirrel))
                         .and(R::OtherThanSource),
                 ))),
-                toughness: Value::CountOf(Box::new(Selector::EachPermanent(
+                toughness: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
                     R::Creature
                         .and(R::HasCreatureType(CreatureType::Squirrel))
                         .and(R::OtherThanSource),
@@ -339,10 +339,10 @@ pub fn howling_gale() -> CardDefinition {
             cost(&[generic(1), g()]),
             Effect::DealDamage {
                 to: Selector::Both(
-                    Box::new(Selector::EachPermanent(
+                    std::sync::Arc::new(Selector::EachPermanent(
                         R::Creature.and(R::HasKeyword(Keyword::Flying)),
                     )),
-                    Box::new(Selector::Player(PlayerRef::EachPlayer)),
+                    std::sync::Arc::new(Selector::Player(PlayerRef::EachPlayer)),
                 ),
                 amount: Value::ONE,
             },
@@ -415,7 +415,7 @@ pub fn dreamwinder() -> CardDefinition {
     use crate::card::LandType;
     CardDefinition {
         // "Can't attack unless defending player controls an Island."
-        keywords: vec![Keyword::CanAttackOnlyIfDefenderControls(Box::new(R::HasLandType(LandType::Island)))],
+        keywords: vec![Keyword::CanAttackOnlyIfDefenderControls(std::sync::Arc::new(R::HasLandType(LandType::Island)))],
         // "{U}, Sacrifice an Island: Target land becomes an Island until end of turn."
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[u()]),

@@ -110,7 +110,7 @@ pub fn celestial_reunion() -> CardDefinition {
                 who: PlayerRef::You,
                 filter: R::Creature.and(R::ManaValueAtMostXFromCost),
                 to: ZoneDest::IfCard {
-                    filter: Box::new(R::IsSourceChosenCreatureType),
+                    filter: std::sync::Arc::new(R::IsSourceChosenCreatureType),
                     then: Box::new(ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false }),
                     else_: Box::new(ZoneDest::Hand(PlayerRef::You)),
                 },

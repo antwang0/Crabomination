@@ -128,7 +128,7 @@ fn apostles_blessing_offers_protection_from_artifacts() {
     let mut g = game(true, 1);
     let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
     resolve(&mut g, &catalog::apostles_blessing().effect, &EffectContext::for_spell(0, Some(Target::Permanent(bear)), 0, 0));
-    let kw = Keyword::ProtectionFromMatching(Box::new(SelectionRequirement::Artifact));
+    let kw = Keyword::ProtectionFromMatching(std::sync::Arc::new(SelectionRequirement::Artifact));
     assert!(g.computed_permanent(bear).unwrap().keywords().contains(&kw));
 }
 

@@ -324,15 +324,15 @@ pub fn jailbreak() -> CardDefinition {
             Effect::If {
                 cond: Predicate::EntityMatches { what: Selector::LastMoved, filter: R::OnBattlefield },
                 then: Box::new(Effect::WithX {
-                    x: Value::ManaValueOf(Box::new(Selector::LastMoved)),
+                    x: Value::ManaValueOf(std::sync::Arc::new(Selector::LastMoved)),
                     body: Box::new(Effect::Move {
                         what: Selector::TakeGreatestManaValue {
-                            inner: Box::new(Selector::CardsInZone {
+                            inner: std::sync::Arc::new(Selector::CardsInZone {
                                 who: PlayerRef::You,
                                 zone: Zone::Graveyard,
                                 filter: R::PermanentCard.and(R::ManaValueAtMostXFromCost),
                             }),
-                            count: Box::new(Value::ONE),
+                            count: std::sync::Arc::new(Value::ONE),
                         },
                         to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
                     }),
@@ -354,7 +354,7 @@ pub fn kamiz_obscura_oculus() -> CardDefinition {
                 unblockable_eot(target_filtered(R::IsAttacking.and(R::ControlledByYou))),
                 Effect::Connive { what: Selector::Target(0), amount: Value::ONE },
                 Effect::WithX {
-                    x: Value::Diff(Box::new(Value::PowerOf(Box::new(Selector::Target(0)))), Box::new(Value::ONE)),
+                    x: Value::Diff(std::sync::Arc::new(Value::PowerOf(std::sync::Arc::new(Selector::Target(0)))), std::sync::Arc::new(Value::ONE)),
                     body: Box::new(Effect::ChooseOneAmong {
                         what: Selector::EachPermanent(R::IsAttacking.and(R::PowerAtMostXFromCost)),
                         chooser: PlayerRef::You,

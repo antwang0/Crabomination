@@ -251,7 +251,7 @@ pub fn baleful_ammit() -> CardDefinition {
 /// X, where X is its +1/+1 counters.
 pub fn fell_beast_of_mordor() -> CardDefinition {
     let drain = || {
-        let n = Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::PlusOnePlusOne };
+        let n = Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::PlusOnePlusOne };
         Effect::Seq(vec![
             Effect::LoseLife { who: target_filtered(R::Player.and(R::ControlledByOpponent)), amount: n.clone() },
             Effect::GainLife { who: Selector::You, amount: n },
@@ -293,7 +293,7 @@ pub fn the_destined_black_mage() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl).with_filter(Predicate::EntityMatches {
                 what: Selector::TriggerSource,
-                filter: R::Not(Box::new(R::Creature)),
+                filter: R::Not(std::sync::Arc::new(R::Creature)),
             }),
             effect: Effect::If {
                 cond: Predicate::ValueAtLeast(Value::PartyCount, Value::Const(4)),
@@ -324,7 +324,7 @@ pub fn stalactite_dagger() -> CardDefinition {
         equipped_bonus: Some(EquipBonus { power: 1, toughness: 1, ..Default::default() }),
         static_abilities: vec![StaticAbility {
             description: "Equipped creature is all creature types.",
-            effect: StaticEffect::EveryCreatureType { applies_to: Selector::AttachedTo(Box::new(Selector::This)) },
+            effect: StaticEffect::EveryCreatureType { applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)) },
         }],
         triggered_abilities: vec![etb(mint(TokenDefinition {
             keywords: vec![Keyword::Changeling],
@@ -446,7 +446,7 @@ pub fn urzas_command() -> CardDefinition {
             allow_repeats: false,
             modes: vec![
                 Effect::PumpPT {
-                    what: Selector::EachPermanent(R::Creature.and(R::Not(Box::new(R::ControlledByYou)))),
+                    what: Selector::EachPermanent(R::Creature.and(R::Not(std::sync::Arc::new(R::ControlledByYou)))),
                     power: Value::Const(-2),
                     toughness: Value::Const(0),
                     duration: Duration::EndOfTurn,
@@ -584,7 +584,7 @@ pub fn elder_of_laurels() -> CardDefinition {
 /// Equip {1}.
 pub fn swashbucklers_whip() -> CardDefinition {
     let grant = |ability: ActivatedAbility| StaticEffect::GrantActivatedAbility {
-        applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+        applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
         ability,
         condition: None,
     };

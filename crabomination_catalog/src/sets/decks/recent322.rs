@@ -99,7 +99,7 @@ pub fn beacon_of_creation() -> CardDefinition {
         cost(&[generic(3), g()]),
         Effect::CreateToken {
             who: PlayerRef::You,
-            count: Value::CountOf(Box::new(Selector::EachPermanent(
+            count: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
                 R::HasLandType(crate::card::LandType::Forest).and(R::ControlledByYou),
             ))),
             definition: std::sync::Arc::new(TokenDefinition {
@@ -491,7 +491,7 @@ pub fn armed_response() -> CardDefinition {
         false,
         Effect::DealDamage {
             to: target_filtered(R::Creature.and(R::IsAttacking)),
-            amount: Value::CountOf(Box::new(Selector::EachPermanent(
+            amount: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
                 R::HasArtifactSubtype(ArtifactSubtype::Equipment).and(R::ControlledByYou),
             ))),
         },
@@ -507,7 +507,7 @@ pub fn feedback_bolt() -> CardDefinition {
         // "target player or planeswalker".
         Effect::DealDamage {
             to: target_filtered(R::Player.or(R::Planeswalker)),
-            amount: Value::CountOf(Box::new(Selector::EachPermanent(
+            amount: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
                 R::Artifact.and(R::ControlledByYou),
             ))),
         },
@@ -545,7 +545,7 @@ pub fn devour_in_shadow() -> CardDefinition {
             },
             Effect::LoseLife {
                 who: Selector::You,
-                amount: Value::ToughnessOf(Box::new(Selector::Target(0))),
+                amount: Value::ToughnessOf(std::sync::Arc::new(Selector::Target(0))),
             },
         ]),
     )

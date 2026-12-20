@@ -229,7 +229,7 @@ pub fn vren_the_relentless() -> CardDefinition {
 /// Ygra, Eater of All — {3}{B}{G} 6/6. Turns the board into Food and eats it.
 pub fn ygra_eater_of_all() -> CardDefinition {
     CardDefinition {
-        keywords: vec![Keyword::Ward(WardCost::SacrificeMatching(Box::new(
+        keywords: vec![Keyword::Ward(WardCost::SacrificeMatching(std::sync::Arc::new(
             R::HasArtifactSubtype(ArtifactSubtype::Food),
         )))],
         static_abilities: vec![

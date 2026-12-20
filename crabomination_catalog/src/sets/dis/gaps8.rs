@@ -44,7 +44,7 @@ pub fn wars_toll() -> CardDefinition {
             },
             effect: Effect::Tap {
                 what: Selector::ControlledBy {
-                    who: PlayerRef::ControllerOf(Box::new(Selector::TriggerSource)),
+                    who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource)),
                     filter: R::Land,
                 },
             },
@@ -96,7 +96,7 @@ pub fn rakdos_riteknife() -> CardDefinition {
                 effect: Effect::Sacrifice {
                     who: Selector::Player(PlayerRef::Target(0)),
                     count: Value::CountersOn {
-                        what: Box::new(Selector::This),
+                        what: std::sync::Arc::new(Selector::This),
                         kind: CounterType::Blood,
                     },
                     filter: R::Permanent,

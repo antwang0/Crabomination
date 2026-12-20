@@ -105,7 +105,7 @@ pub fn brooding_saurian() -> CardDefinition {
 /// up to two you don't; destroy one of them at random.
 pub fn capricious_efreet() -> CardDefinition {
     let yours = R::Nonland.and(R::Permanent).and(R::ControlledByYou);
-    let theirs = || R::Nonland.and(R::Permanent).and(R::Not(Box::new(R::ControlledByYou)));
+    let theirs = || R::Nonland.and(R::Permanent).and(R::Not(std::sync::Arc::new(R::ControlledByYou)));
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::Upkeep), EventScope::YourControl),
@@ -113,14 +113,14 @@ pub fn capricious_efreet() -> CardDefinition {
                 min: 1,
                 body: Box::new(Effect::Destroy {
                     what: Selector::TakeRandom {
-                        inner: Box::new(Selector::Both(
-                            Box::new(Selector::TargetFiltered { slot: 0, filter: yours }),
-                            Box::new(Selector::Both(
-                                Box::new(Selector::TargetFiltered { slot: 1, filter: theirs() }),
-                                Box::new(Selector::TargetFiltered { slot: 2, filter: theirs() }),
+                        inner: std::sync::Arc::new(Selector::Both(
+                            std::sync::Arc::new(Selector::TargetFiltered { slot: 0, filter: yours }),
+                            std::sync::Arc::new(Selector::Both(
+                                std::sync::Arc::new(Selector::TargetFiltered { slot: 1, filter: theirs() }),
+                                std::sync::Arc::new(Selector::TargetFiltered { slot: 2, filter: theirs() }),
                             )),
                         )),
-                        count: Box::new(Value::ONE),
+                        count: std::sync::Arc::new(Value::ONE),
                     },
                 }),
             },
@@ -185,7 +185,7 @@ pub fn endrek_sahr_master_breeder() -> CardDefinition {
             event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl)
                 .with_filter(Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Creature }),
             effect: make(
-                Value::ManaValueOf(Box::new(Selector::TriggerSource)),
+                Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)),
                 token("Thrull", vec![Color::Black], 1, 1, vec![CreatureType::Thrull], vec![]),
             ),
         }],

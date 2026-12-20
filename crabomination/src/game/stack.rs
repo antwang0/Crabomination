@@ -3382,7 +3382,7 @@ impl GameState {
                             // CR 400.7 — a dashed creature that died stays dead.
                             effect: self.only_while_same_object(card_id, Effect::Move {
                                 what: crate::effect::Selector::This,
-                                to: crate::effect::ZoneDest::Hand(crate::effect::PlayerRef::OwnerOf(Box::new(
+                                to: crate::effect::ZoneDest::Hand(crate::effect::PlayerRef::OwnerOf(std::sync::Arc::new(
                                     crate::effect::Selector::This,
                                 ))),
                             }),

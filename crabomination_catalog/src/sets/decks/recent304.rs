@@ -78,8 +78,8 @@ pub fn psychotic_fury() -> CardDefinition {
 /// of turn for each of its colors.
 pub fn might_of_the_nephilim() -> CardDefinition {
     let bonus = Value::Times(
-        Box::new(Value::Const(2)),
-        Box::new(Value::ColorCountOf(Box::new(Selector::Target(0)))),
+        std::sync::Arc::new(Value::Const(2)),
+        std::sync::Arc::new(Value::ColorCountOf(std::sync::Arc::new(Selector::Target(0)))),
     );
     CardDefinition {
         name: "Might of the Nephilim",

@@ -266,7 +266,7 @@ pub fn tom_bert_and_william() -> CardDefinition {
                 Effect::Move {
                     what: Selector::This,
                     to: ZoneDest::Battlefield {
-                        controller: PlayerRef::OwnerOf(Box::new(Selector::This)),
+                        controller: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This)),
                         tapped: false,
                     },
                 },
@@ -325,7 +325,7 @@ pub fn part_in_friendship() -> CardDefinition {
                 who: PlayerRef::You,
                 find: R::Creature,
                 to: ZoneDest::IfCard {
-                    filter: Box::new(R::ManaValueAtMostYourCount(Box::new(R::Land))),
+                    filter: std::sync::Arc::new(R::ManaValueAtMostYourCount(std::sync::Arc::new(R::Land))),
                     then: Box::new(ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false }),
                     else_: Box::new(ZoneDest::Hand(PlayerRef::You)),
                 },

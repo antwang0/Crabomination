@@ -102,7 +102,7 @@ pub fn boulderbranch_golem() -> CardDefinition {
         toughness: 5,
         triggered_abilities: vec![etb(Effect::GainLife {
             who: Selector::You,
-            amount: Value::PowerOf(Box::new(Selector::This)),
+            amount: Value::PowerOf(std::sync::Arc::new(Selector::This)),
         })],
         prototype: proto(cost(&[generic(3), g()]), 3, 3),
         ..Default::default()
@@ -122,7 +122,7 @@ pub fn spotter_thopter() -> CardDefinition {
         keywords: vec![Keyword::Flying],
         triggered_abilities: vec![etb(Effect::Scry {
             who: PlayerRef::You,
-            amount: Value::PowerOf(Box::new(Selector::This)),
+            amount: Value::PowerOf(std::sync::Arc::new(Selector::This)),
         })],
         prototype: proto(cost(&[generic(3), u()]), 2, 3),
         ..Default::default()
@@ -143,7 +143,7 @@ pub fn cradle_clearcutter() -> CardDefinition {
             tap_cost: true,
             effect: Effect::AddMana {
                 who: PlayerRef::You,
-                pool: ManaPayload::OfColor(Color::Green, Value::PowerOf(Box::new(Selector::This))),
+                pool: ManaPayload::OfColor(Color::Green, Value::PowerOf(std::sync::Arc::new(Selector::This))),
             },
             ..Default::default()
         }],
@@ -222,7 +222,7 @@ pub fn iron_craw_crusher() -> CardDefinition {
         toughness: 6,
         triggered_abilities: vec![on_attack(Effect::PumpPT {
             what: target_filtered(SelectionRequirement::IsAttacking),
-            power: Value::PowerOf(Box::new(Selector::This)),
+            power: Value::PowerOf(std::sync::Arc::new(Selector::This)),
             toughness: Value::Const(0),
             duration: Duration::EndOfTurn,
         })],
@@ -458,7 +458,7 @@ pub fn powerstone_shard() -> CardDefinition {
             tap_cost: true,
             effect: Effect::AddMana {
                 who: PlayerRef::You,
-                pool: ManaPayload::Colorless(Value::CountOf(Box::new(Selector::ControlledBy {
+                pool: ManaPayload::Colorless(Value::CountOf(std::sync::Arc::new(Selector::ControlledBy {
                     who: PlayerRef::You,
                     filter: SelectionRequirement::HasName("Powerstone Shard".into()),
                 }))),

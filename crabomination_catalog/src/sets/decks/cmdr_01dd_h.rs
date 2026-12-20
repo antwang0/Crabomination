@@ -131,7 +131,7 @@ pub fn chandra_flames_fury() -> CardDefinition {
                 Effect::Seq(vec![
                     Effect::DealDamage { to: target_filtered(R::Creature), amount: Value::Const(4) },
                     Effect::DealDamage {
-                        to: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
+                        to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                         amount: Value::Const(2),
                     },
                 ]),

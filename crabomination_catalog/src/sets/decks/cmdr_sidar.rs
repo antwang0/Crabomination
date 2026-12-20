@@ -161,7 +161,7 @@ pub fn aryel_knight_of_windgrace() -> CardDefinition {
                 effect: Effect::If {
                     cond: Predicate::ValueAtLeast(
                         Value::XFromCost,
-                        Value::PowerOf(Box::new(Selector::Target(0))),
+                        Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
                     ),
                     then: Box::new(Effect::Destroy {
                         what: target_filtered(R::Creature.and(R::PowerAtMostXFromCost)),
@@ -448,7 +448,7 @@ pub fn sigiled_sword_of_valeron() -> CardDefinition {
 /// Smitten Swordmaster // Curry Favor — a 2/1 lifelink Knight; its Adventure
 /// drains each opponent for the number of Knights you control.
 pub fn smitten_swordmaster() -> CardDefinition {
-    let knights = || Value::CountOf(Box::new(yours(knight())));
+    let knights = || Value::CountOf(std::sync::Arc::new(yours(knight())));
     CardDefinition {
         keywords: vec![Keyword::Lifelink],
         adventure: Some(Box::new(Adventure {
@@ -516,7 +516,7 @@ pub fn wintermoor_commander() -> CardDefinition {
         dynamic_pt: Some(crate::card::DynamicPt::PermanentsControlledMatchingToughness {
             base_p: 2,
             base_t: 0,
-            filter: Box::new(knight()),
+            filter: std::sync::Arc::new(knight()),
         }),
         triggered_abilities: vec![on_attack(Effect::GrantKeyword {
             what: target_filtered(R::Creature.and(knight()).and(R::ControlledByYou).and(R::OtherThanSource)),

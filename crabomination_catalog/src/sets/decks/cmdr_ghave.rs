@@ -64,7 +64,7 @@ pub fn acorn_catapult() -> CardDefinition {
                     amount: Value::Const(1),
                 },
                 Effect::CreateToken {
-                    who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                    who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                     count: Value::Const(1),
                     definition: token("Squirrel", Color::Green, CreatureType::Squirrel),
                 },
@@ -347,8 +347,8 @@ pub fn vish_kal_blood_arbiter() -> CardDefinition {
                 remove_all_counters_cost: Some(CounterType::PlusOnePlusOne),
                 effect: Effect::PumpPT {
                     what: target_filtered(R::Creature),
-                    power: Value::Negate(Box::new(Value::CountersRemovedAsCost)),
-                    toughness: Value::Negate(Box::new(Value::CountersRemovedAsCost)),
+                    power: Value::Negate(std::sync::Arc::new(Value::CountersRemovedAsCost)),
+                    toughness: Value::Negate(std::sync::Arc::new(Value::CountersRemovedAsCost)),
                     duration: Duration::EndOfTurn,
                 },
                 ..Default::default()

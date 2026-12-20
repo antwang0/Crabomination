@@ -666,7 +666,7 @@ pub fn ellywick_tumblestrum() -> CardDefinition {
                     triggered: vec![],
                     statics: {
                         let yours = || Selector::EachPermanent(R::Creature.and(R::ControlledByYou));
-                        let per = || Value::Times(Box::new(Value::Const(2)), Box::new(Value::DistinctDungeonsCompleted));
+                        let per = || Value::Times(std::sync::Arc::new(Value::Const(2)), std::sync::Arc::new(Value::DistinctDungeonsCompleted));
                         let desc = "Creatures you control have trample and haste and get +2/+2 for each differently named dungeon you've completed.";
                         vec![
                             StaticAbility {
@@ -739,7 +739,7 @@ pub fn circle_of_dreams_druid() -> CardDefinition {
                 who: PlayerRef::You,
                 pool: ManaPayload::OfColor(
                     Color::Green,
-                    Value::CountOf(Box::new(Selector::EachPermanent(
+                    Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
                         R::Creature.and(R::ControlledByYou),
                     ))),
                 ),

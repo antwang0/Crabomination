@@ -296,7 +296,7 @@ pub fn flamekin_herald() -> CardDefinition {
                 what: Selector::TriggerSource,
                 filter: R::IsCommander,
             }),
-            effect: Effect::Cascade { max_mv: Value::ManaValueOf(Box::new(Selector::TriggerSource)), filter: None },
+            effect: Effect::Cascade { max_mv: Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)), filter: None },
         }],
         ..creature("Flamekin Herald", cost(&[generic(2), r()]), vec![CreatureType::Elemental, CreatureType::Wizard], 3, 2)
     }
@@ -500,7 +500,7 @@ pub fn twilight_diviner() -> CardDefinition {
                 effect: Effect::WithTriggerBatch {
                     ids: vec![],
                     body: Box::new(crate::effect::shortcut::choose_one_then(
-                        Selector::MatchingAmong { inner: Box::new(Selector::BoundTriggerBatch), filter: R::Creature },
+                        Selector::MatchingAmong { inner: std::sync::Arc::new(Selector::BoundTriggerBatch), filter: R::Creature },
                         PlayerRef::You,
                         copy_of(crate::effect::shortcut::chosen_one(), false),
                     )),
@@ -535,7 +535,7 @@ fn copy_of(source: Selector, non_legendary: bool) -> Effect {
 pub fn profane_transfusion() -> CardDefinition {
     let life = |slot| Value::LifeOf(PlayerRef::Target(slot));
     let gap = || {
-        Value::Max(Box::new(Value::Diff(Box::new(life(0)), Box::new(life(1)))), Box::new(Value::Diff(Box::new(life(1)), Box::new(life(0)))))
+        Value::Max(std::sync::Arc::new(Value::Diff(std::sync::Arc::new(life(0)), std::sync::Arc::new(life(1)))), std::sync::Arc::new(Value::Diff(std::sync::Arc::new(life(1)), std::sync::Arc::new(life(0)))))
     };
     let horror = TokenDefinition {
         name: "Horror".into(),
@@ -580,7 +580,7 @@ pub fn impostor_syndrome() -> CardDefinition {
 /// onto a creature, gaining that much life and drawing.
 pub fn black_panther_wakandan_king() -> CardDefinition {
     let land = || Selector::TargetFiltered { slot: 0, filter: R::Land.and(R::ControlledByYou) };
-    let on_land = || Value::CountersOn { what: Box::new(Selector::Target(0)), kind: CounterType::PlusOnePlusOne };
+    let on_land = || Value::CountersOn { what: std::sync::Arc::new(Selector::Target(0)), kind: CounterType::PlusOnePlusOne };
     CardDefinition {
         keywords: vec![Keyword::FirstStrike],
         triggered_abilities: vec![TriggeredAbility {
@@ -696,7 +696,7 @@ pub fn the_ten_rings() -> CardDefinition {
                 cond: short(),
                 then: Box::new(Effect::Draw {
                     who: Selector::You,
-                    amount: Value::Diff(Box::new(Value::Const(10)), Box::new(Value::HandSizeOf(PlayerRef::You))),
+                    amount: Value::Diff(std::sync::Arc::new(Value::Const(10)), std::sync::Arc::new(Value::HandSizeOf(PlayerRef::You))),
                 }),
                 else_: Box::new(Effect::Noop),
             },
@@ -762,7 +762,7 @@ pub fn toralf_god_of_fury() -> CardDefinition {
                 3,
                 0,
                 Predicate::EntityMatches {
-                    what: Selector::AttachedTo(Box::new(Selector::This)),
+                    what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                     filter: R::HasSupertype(Supertype::Legendary),
                 },
             )),
@@ -774,7 +774,7 @@ pub fn toralf_god_of_fury() -> CardDefinition {
                     Effect::DealDamage { to: target_filtered(R::any_target()), amount: Value::Const(3) },
                     Effect::Move {
                         what: Selector::AttachmentGranting,
-                        to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::AttachmentGranting))),
+                        to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::AttachmentGranting))),
                     },
                 ]),
                 ..Default::default()
@@ -930,7 +930,7 @@ pub fn gixian_puppeteer() -> CardDefinition {
 /// with the city's blessing you may put it on top of its owner's library.
 pub fn expel_from_orazca() -> CardDefinition {
     let it = || target_filtered(R::Permanent.and(R::Nonland));
-    let owner = || PlayerRef::OwnerOf(Box::new(Selector::Target(0)));
+    let owner = || PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)));
     CardDefinition {
         static_abilities: vec![crate::sets::ascend()],
         ..spell(
@@ -992,7 +992,7 @@ pub fn deaths_oasis() -> CardDefinition {
             sac_cost: true,
             effect: Effect::GainLife {
                 who: Selector::You,
-                amount: Value::ManaValueOf(Box::new(Selector::GreatestManaValueControlledMatching {
+                amount: Value::ManaValueOf(std::sync::Arc::new(Selector::GreatestManaValueControlledMatching {
                     who: PlayerRef::You,
                     filter: R::Creature,
                 })),
@@ -1007,7 +1007,7 @@ pub fn deaths_oasis() -> CardDefinition {
 /// your control at +1/+1; it doesn't untap normally, but its controller may
 /// pay {1}{B} in their upkeep to untap it. Leaving sacrifices it.
 pub fn dance_of_the_dead() -> CardDefinition {
-    let danced = || Selector::AttachedTo(Box::new(Selector::This));
+    let danced = || Selector::AttachedTo(std::sync::Arc::new(Selector::This));
     CardDefinition {
         name: "Dance of the Dead",
         cost: cost(&[generic(1), b()]),
@@ -1040,7 +1040,7 @@ pub fn dance_of_the_dead() -> CardDefinition {
             },
             TriggeredAbility {
                 event: EventSpec::new(EventKind::StepBegins(TurnStep::Upkeep), EventScope::AnyPlayer)
-                    .with_filter(Predicate::ActivePlayerControls(Box::new(danced()))),
+                    .with_filter(Predicate::ActivePlayerControls(std::sync::Arc::new(danced()))),
                 effect: Effect::MayPayBy {
                     who: PlayerRef::ActivePlayer,
                     description: "Pay {1}{B} to untap the danced creature?".into(),
@@ -1078,7 +1078,7 @@ pub fn ugins_labyrinth() -> CardDefinition {
                     who: PlayerRef::You,
                     pool: ManaPayload::Colorless(Value::Sum(vec![
                         Value::ONE,
-                        Value::Min(Box::new(Value::CountOf(Box::new(Selector::CardExiledWithSource))), Box::new(Value::ONE)),
+                        Value::Min(std::sync::Arc::new(Value::CountOf(std::sync::Arc::new(Selector::CardExiledWithSource))), std::sync::Arc::new(Value::ONE)),
                     ])),
                 },
                 ..Default::default()
@@ -1087,7 +1087,7 @@ pub fn ugins_labyrinth() -> CardDefinition {
                 tap_cost: true,
                 effect: Effect::Move {
                     what: Selector::CardExiledWithSource,
-                    to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::CardExiledWithSource))),
+                    to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::CardExiledWithSource))),
                 },
                 ..Default::default()
             },

@@ -52,7 +52,7 @@ pub fn wayward_guide_beast() -> CardDefinition {
 pub fn riftsweeper() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![etb(Effect::Move {
-            what: target_filtered(R::InExile.and(R::Not(Box::new(R::FaceDown)))),
+            what: target_filtered(R::InExile.and(R::Not(std::sync::Arc::new(R::FaceDown)))),
             to: ZoneDest::Library { who: PlayerRef::OwnerOfMoved, pos: LibraryPosition::Shuffled },
         })],
         ..creature("Riftsweeper", cost(&[generic(1), g()]), vec![CreatureType::Elf, CreatureType::Shaman], 2, 2)
@@ -107,8 +107,8 @@ pub fn punishing_punch() -> CardDefinition {
                 source: target_filtered(R::Creature.and(R::ControlledByYou)),
                 to: Selector::TargetFiltered { slot: 1, filter: R::Creature.and(R::ControlledByOpponent) },
                 amount: Value::Times(
-                    Box::new(Value::PowerOf(Box::new(Selector::Target(0)))),
-                    Box::new(Value::Const(2)),
+                    std::sync::Arc::new(Value::PowerOf(std::sync::Arc::new(Selector::Target(0)))),
+                    std::sync::Arc::new(Value::Const(2)),
                 ),
             },
         )
@@ -131,12 +131,12 @@ pub fn compel_brutality() -> CardDefinition {
             Effect::DealDamageFrom {
                 source: target_filtered(R::Creature.and(R::ControlledByYou)),
                 to: victim(),
-                amount: Value::PowerOf(Box::new(Selector::Target(0))),
+                amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
             },
             Effect::DealDamageFrom {
                 source: target_filtered(R::Planeswalker.and(R::ControlledByYou)),
                 to: victim(),
-                amount: Value::LoyaltyOf(Box::new(Selector::Target(0))),
+                amount: Value::LoyaltyOf(std::sync::Arc::new(Selector::Target(0))),
             },
         ]),
     )
@@ -162,7 +162,7 @@ pub fn grafted_growth() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Enchanted land has \"{T}: Add two mana of any one color.\"",
             effect: StaticEffect::GrantActivatedAbility {
-                applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+                applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 ability: crate::card::ActivatedAbility {
                     tap_cost: true,
                     effect: Effect::AddMana { who: PlayerRef::You, pool: ManaPayload::AnyOneColor(Value::Const(2)) },
@@ -200,7 +200,7 @@ pub fn recursive_recruitment() -> CardDefinition {
                     then: Box::new(Effect::AddCounter {
                         what: Selector::LastCreatedTokens,
                         kind: CounterType::PlusOnePlusOne,
-                        amount: Value::DivDown(Box::new(Value::GraveyardSizeOf(PlayerRef::You)), 3),
+                        amount: Value::DivDown(std::sync::Arc::new(Value::GraveyardSizeOf(PlayerRef::You)), 3),
                     }),
                     else_: Box::new(Effect::Noop),
                 },
@@ -380,7 +380,7 @@ pub fn gloom_ripper() -> CardDefinition {
                 Effect::PumpPT {
                     what: Selector::TargetFiltered { slot: 1, filter: R::Creature.and(R::ControlledByOpponent) },
                     power: Value::Const(0),
-                    toughness: Value::Negate(Box::new(n())),
+                    toughness: Value::Negate(std::sync::Arc::new(n())),
                     duration: Duration::EndOfTurn,
                 },
             ])),
@@ -399,7 +399,7 @@ pub fn ravenous_tyrannosaurus() -> CardDefinition {
             min: 0,
             body: Box::new(Effect::DealDamageExcessToController {
                 to: Selector::TargetFiltered { slot: 0, filter: R::Creature.and(R::OtherThanSource) },
-                amount: Value::PowerOf(Box::new(Selector::This)),
+                amount: Value::PowerOf(std::sync::Arc::new(Selector::This)),
             }),
         })],
         ..creature("Ravenous Tyrannosaurus", cost(&[generic(4), r(), g()]), vec![CreatureType::Dinosaur], 6, 6)
@@ -481,7 +481,7 @@ pub fn deceit() -> CardDefinition {
                             slot: 0,
                             filter: R::Permanent.and(R::Nonland).and(R::OtherThanSource),
                         },
-                        to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                        to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
                     }),
                 },
             ),
@@ -587,7 +587,7 @@ pub fn winterthorn_blessing() -> CardDefinition {
 pub fn uneasy_partings() -> CardDefinition {
     CardDefinition {
         self_cost_reduction_if_target: Some((
-            R::Creature.and(R::IsAttacking).and(R::Not(Box::new(R::IsToken))),
+            R::Creature.and(R::IsAttacking).and(R::Not(std::sync::Arc::new(R::IsToken))),
             1,
         )),
         ..spell(
@@ -597,7 +597,7 @@ pub fn uneasy_partings() -> CardDefinition {
             Effect::Move {
                 what: target_filtered(R::Creature),
                 to: ZoneDest::Library {
-                    who: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+                    who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                     pos: LibraryPosition::OwnerChoice,
                 },
             },
@@ -616,7 +616,7 @@ pub fn answered_prayers() -> CardDefinition {
             effect: Effect::Seq(vec![
                 Effect::GainLife { who: Selector::You, amount: Value::ONE },
                 Effect::If {
-                    cond: Predicate::EntityMatches { what: Selector::This, filter: R::Not(Box::new(R::Creature)) },
+                    cond: Predicate::EntityMatches { what: Selector::This, filter: R::Not(std::sync::Arc::new(R::Creature)) },
                     then: Box::new(Effect::BecomeCreature {
                         what: Selector::This,
                         power: Value::Const(3),

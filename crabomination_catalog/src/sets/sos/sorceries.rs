@@ -162,7 +162,7 @@ pub fn daydream() -> CardDefinition {
                 to: ZoneDest::Battlefield {
                     // Printed "under its owner's control" — matters when
                     // the exiled creature was a stolen opponent-owned one.
-                    controller: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+                    controller: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                     tapped: false,
                 },
             },
@@ -342,7 +342,7 @@ pub fn procrastinate() -> CardDefinition {
             Effect::AddCounter {
                 what: Selector::Target(0),
                 kind: CounterType::Stun,
-                amount: Value::Times(Box::new(Value::Const(2)), Box::new(Value::XFromCost)),
+                amount: Value::Times(std::sync::Arc::new(Value::Const(2)), std::sync::Arc::new(Value::XFromCost)),
             },
         ]),
         ..Default::default()
@@ -366,7 +366,7 @@ pub fn mathemagics() -> CardDefinition {
         card_types: vec![CardType::Sorcery],
         effect: Effect::Draw {
             who: target_filtered(SelectionRequirement::Player),
-            amount: Value::Pow2(Box::new(Value::XFromCost)),
+            amount: Value::Pow2(std::sync::Arc::new(Value::XFromCost)),
         },
         ..Default::default()
     }
@@ -544,7 +544,7 @@ pub fn end_of_the_hunt() -> CardDefinition {
         card_types: vec![CardType::Sorcery],
         effect: Effect::Exile {
             what: target_filtered(SelectionRequirement::ControlledByOpponent.and(
-                SelectionRequirement::HasGreatestManaValueAmongControlled(Box::new(inner)),
+                SelectionRequirement::HasGreatestManaValueAmongControlled(std::sync::Arc::new(inner)),
             )),
         },
         ..Default::default()
@@ -579,7 +579,7 @@ pub fn vicious_rivalry() -> CardDefinition {
                 ),
                 body: Box::new(Effect::If {
                     cond: crate::effect::Predicate::ValueAtMost(
-                        Value::ManaValueOf(Box::new(Selector::TriggerSource)),
+                        Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)),
                         Value::XFromCost,
                     ),
                     then: Box::new(Effect::Destroy {
@@ -1074,10 +1074,10 @@ pub fn mind_roots() -> CardDefinition {
             // under the caster's control.
             Effect::Move {
                 what: Selector::Take {
-                    inner: Box::new(Selector::DiscardedThisResolution {
+                    inner: std::sync::Arc::new(Selector::DiscardedThisResolution {
                         filter: SelectionRequirement::HasCardType(CardType::Land),
                     }),
-                    count: Box::new(Value::Const(1)),
+                    count: std::sync::Arc::new(Value::Const(1)),
                 },
                 to: ZoneDest::Battlefield {
                     controller: PlayerRef::You,
@@ -1157,7 +1157,7 @@ pub fn growth_curve() -> CardDefinition {
                 what: Selector::Target(0),
                 kind: CounterType::PlusOnePlusOne,
                 amount: Value::CountersOn {
-                    what: Box::new(Selector::Target(0)),
+                    what: std::sync::Arc::new(Selector::Target(0)),
                     kind: CounterType::PlusOnePlusOne,
                 },
             },
@@ -1215,7 +1215,7 @@ pub fn killians_confidence() -> CardDefinition {
                 mana_cost: return_cost,
                 body: Box::new(Effect::Move {
                     what: Selector::This,
-                    to: crate::effect::ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::This))),
+                    to: crate::effect::ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This))),
                 }),
                 else_: None,
             },
@@ -1292,14 +1292,14 @@ pub fn pox_plague() -> CardDefinition {
                 selector: each_player(),
                 body: Box::new(Effect::LoseLife {
                     who: Selector::Player(PlayerRef::Triggerer),
-                    amount: Value::HalfDown(Box::new(Value::LifeOf(PlayerRef::Triggerer))),
+                    amount: Value::HalfDown(std::sync::Arc::new(Value::LifeOf(PlayerRef::Triggerer))),
                 }),
             },
             Effect::ForEach {
                 selector: each_player(),
                 body: Box::new(Effect::Discard {
                     who: Selector::Player(PlayerRef::Triggerer),
-                    amount: Value::HalfDown(Box::new(Value::HandSizeOf(PlayerRef::Triggerer))),
+                    amount: Value::HalfDown(std::sync::Arc::new(Value::HandSizeOf(PlayerRef::Triggerer))),
                     random: false,
                 }),
             },
@@ -1307,7 +1307,7 @@ pub fn pox_plague() -> CardDefinition {
                 selector: each_player(),
                 body: Box::new(Effect::Sacrifice {
                     who: Selector::Player(PlayerRef::Triggerer),
-                    count: Value::HalfDown(Box::new(Value::PermanentCountControlledBy(
+                    count: Value::HalfDown(std::sync::Arc::new(Value::PermanentCountControlledBy(
                         PlayerRef::Triggerer,
                     ))),
                     filter: SelectionRequirement::Permanent,
@@ -1957,7 +1957,7 @@ pub fn fix_whats_broken() -> CardDefinition {
                 },
                 body: Box::new(Effect::If {
                     cond: Predicate::ValueEquals(
-                        Value::ManaValueOf(Box::new(Selector::TriggerSource)),
+                        Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)),
                         Value::XFromCost,
                     ),
                     then: Box::new(Effect::Move {
@@ -2204,7 +2204,7 @@ pub fn applied_geometry() -> CardDefinition {
                     // Aura token would enter unattached and die to SBA.
                     SelectionRequirement::Permanent
                         .and(SelectionRequirement::ControlledByYou)
-                        .and(SelectionRequirement::Not(Box::new(
+                        .and(SelectionRequirement::Not(std::sync::Arc::new(
                             SelectionRequirement::HasEnchantmentSubtype(
                                 crate::card::EnchantmentSubtype::Aura,
                             ),

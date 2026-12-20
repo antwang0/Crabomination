@@ -1611,7 +1611,7 @@ pub fn quandrix_catalyst() -> CardDefinition {
                 what: Selector::Target(0),
                 kind: CounterType::PlusOnePlusOne,
                 amount: Value::CountersOn {
-                    what: Box::new(Selector::Target(0)),
+                    what: std::sync::Arc::new(Selector::Target(0)),
                     kind: CounterType::PlusOnePlusOne,
                 },
             },

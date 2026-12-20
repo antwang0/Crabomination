@@ -170,7 +170,7 @@ pub fn marketback_walker() -> CardDefinition {
             effect: Effect::Draw {
                 who: Selector::You,
                 amount: Value::CountersOn {
-                    what: Box::new(Selector::This),
+                    what: std::sync::Arc::new(Selector::This),
                     kind: CounterType::PlusOnePlusOne,
                 },
             },
@@ -572,7 +572,7 @@ pub fn howlsquad_heavy() -> CardDefinition {
                 pool: ManaPayload::OfColor(
                     Color::Red,
                     Value::CountMatching {
-                        sel: Box::new(Selector::EachPermanent(
+                        sel: std::sync::Arc::new(Selector::EachPermanent(
                             R::HasCreatureType(CreatureType::Goblin).and(R::ControlledByYou),
                         )),
                         filter: R::Any,
@@ -789,7 +789,7 @@ pub fn haunt_the_network() -> CardDefinition {
             Effect::Drain {
                 from: Selector::Player(PlayerRef::Target(0)),
                 to: Selector::You,
-                amount: Value::CountOf(Box::new(Selector::EachPermanent(
+                amount: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
                     R::HasCardType(CardType::Artifact).and(R::ControlledByYou),
                 ))),
             },

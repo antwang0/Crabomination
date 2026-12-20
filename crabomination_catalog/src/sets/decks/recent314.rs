@@ -206,7 +206,7 @@ pub fn thought_dissector() -> CardDefinition {
                 },
                 Effect::If {
                     cond: Predicate::ValueAtLeast(
-                        Value::CountOf(Box::new(Selector::LastMoved)),
+                        Value::CountOf(std::sync::Arc::new(Selector::LastMoved)),
                         Value::ONE,
                     ),
                     then: Box::new(Effect::SacrificeSource),
@@ -230,7 +230,7 @@ pub fn synod_artificer() -> CardDefinition {
             body: Box::new(Effect::ApplyToTargets {
                 max_targets: 20,
                 min_targets: 0,
-                filter: R::Artifact.and(R::Not(Box::new(R::Creature))),
+                filter: R::Artifact.and(R::Not(std::sync::Arc::new(R::Creature))),
                 effect: Box::new(effect),
             }),
         },
@@ -276,7 +276,7 @@ pub fn dismantle() -> CardDefinition {
                 onto: R::Artifact,
                 kinds: vec![CounterType::PlusOnePlusOne, CounterType::Charge],
                 amount: Value::TotalCountersOn {
-                    what: Box::new(Selector::Target(0)),
+                    what: std::sync::Arc::new(Selector::Target(0)),
                 },
             },
         ]),

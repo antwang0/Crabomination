@@ -256,8 +256,8 @@ pub fn arahbo_roar_of_the_world() -> CardDefinition {
                         },
                         Effect::PumpPT {
                             what: Selector::TriggerSource,
-                            power: Value::PowerOf(Box::new(Selector::TriggerSource)),
-                            toughness: Value::PowerOf(Box::new(Selector::TriggerSource)),
+                            power: Value::PowerOf(std::sync::Arc::new(Selector::TriggerSource)),
+                            toughness: Value::PowerOf(std::sync::Arc::new(Selector::TriggerSource)),
                             duration: Duration::EndOfTurn,
                         },
                     ])),

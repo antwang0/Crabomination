@@ -30,7 +30,7 @@ fn artifact_creature() -> R {
 }
 
 fn negative(v: Value) -> Value {
-    Value::Diff(Box::new(Value::Const(0)), Box::new(v))
+    Value::Diff(std::sync::Arc::new(Value::Const(0)), std::sync::Arc::new(v))
 }
 
 /// A token copy of `source` for `who` — the plain "create a token that's a
@@ -117,8 +117,8 @@ pub fn alela_artful_provocateur() -> CardDefinition {
 pub fn armix_filigree_thrasher() -> CardDefinition {
     let x = || {
         Value::Sum(vec![
-            Value::CountOf(Box::new(Selector::EachPermanent(R::Artifact.and(R::ControlledByYou)))),
-            Value::CountOf(Box::new(Selector::EachMatching {
+            Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(R::Artifact.and(R::ControlledByYou)))),
+            Value::CountOf(std::sync::Arc::new(Selector::EachMatching {
                 zone: ZoneRef::Graveyard(PlayerRef::You),
                 filter: R::Artifact,
             })),
@@ -278,7 +278,7 @@ pub fn one_with_the_machine() -> CardDefinition {
         card_types: vec![CardType::Sorcery],
         effect: Effect::Draw {
             who: Selector::You,
-            amount: Value::HighestManaValueAmong(Box::new(Selector::EachPermanent(
+            amount: Value::HighestManaValueAmong(std::sync::Arc::new(Selector::EachPermanent(
                 R::Artifact.and(R::ControlledByYou),
             ))),
         },
@@ -479,7 +479,7 @@ pub fn urzas_ruinous_blast() -> CardDefinition {
         card_types: vec![CardType::Sorcery],
         effect: Effect::ForEach {
             selector: Selector::EachPermanent(
-                R::Nonland.and(R::Not(Box::new(R::HasSupertype(Supertype::Legendary)))),
+                R::Nonland.and(R::Not(std::sync::Arc::new(R::HasSupertype(Supertype::Legendary)))),
             ),
             body: Box::new(Effect::Move { what: Selector::TriggerSource, to: ZoneDest::Exile }),
         },
@@ -546,8 +546,8 @@ pub fn wreck_hunter() -> CardDefinition {
             selector: target_filtered(R::Player),
             body: Box::new(Effect::CreateToken {
                 who: PlayerRef::You,
-                count: Value::CountOf(Box::new(Selector::CardsInZone {
-                    who: PlayerRef::ControllerOf(Box::new(Selector::TriggerSource)),
+                count: Value::CountOf(std::sync::Arc::new(Selector::CardsInZone {
+                    who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource)),
                     zone: Zone::Graveyard,
                     filter: R::Nonland.and(R::PutIntoGraveyardFromBattlefieldThisTurn),
                 })),

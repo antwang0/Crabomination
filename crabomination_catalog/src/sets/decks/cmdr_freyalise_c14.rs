@@ -84,19 +84,19 @@ pub fn assault_suit() -> CardDefinition {
         }],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::Upkeep), EventScope::OpponentControl)
-                .with_filter(Predicate::SelectorExists(Selector::AttachedTo(Box::new(
+                .with_filter(Predicate::SelectorExists(Selector::AttachedTo(std::sync::Arc::new(
                     Selector::This,
                 )))),
             effect: Effect::MayDo {
                 description: "Lend the equipped creature to that player until end of turn?".into(),
                 body: Box::new(Effect::Seq(vec![
                     Effect::GainControl {
-                        what: Selector::AttachedTo(Box::new(Selector::This)),
+                        what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                         to: Some(PlayerRef::ActivePlayer),
                         duration: Duration::EndOfTurn,
                     },
                     Effect::Untap {
-                        what: Selector::AttachedTo(Box::new(Selector::This)),
+                        what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                         up_to: None,
                     },
                 ])),
@@ -144,7 +144,7 @@ pub fn drove_of_elves() -> CardDefinition {
         dynamic_pt: Some(DynamicPt::PermanentsControlledMatching {
             base_p: 0,
             base_t: 0,
-            filter: Box::new(R::Permanent.and(R::HasColor(Color::Green))),
+            filter: std::sync::Arc::new(R::Permanent.and(R::HasColor(Color::Green))),
         }),
         ..creature("Drove of Elves", cost(&[generic(3), g()]), vec![CreatureType::Elf], 0, 0)
     }
@@ -217,7 +217,7 @@ pub fn grim_flowering() -> CardDefinition {
         card_types: vec![CardType::Sorcery],
         effect: Effect::Draw {
             who: Selector::You,
-            amount: Value::CountOf(Box::new(Selector::CardsInZone {
+            amount: Value::CountOf(std::sync::Arc::new(Selector::CardsInZone {
                 who: PlayerRef::You,
                 zone: Zone::Graveyard,
                 filter: R::Creature,
@@ -239,12 +239,12 @@ pub fn haunted_fengraf() -> CardDefinition {
                 sac_cost: true,
                 effect: Effect::Move {
                     what: Selector::TakeRandom {
-                        inner: Box::new(Selector::CardsInZone {
+                        inner: std::sync::Arc::new(Selector::CardsInZone {
                             who: PlayerRef::You,
                             zone: Zone::Graveyard,
                             filter: R::Creature,
                         }),
-                        count: Box::new(Value::ONE),
+                        count: std::sync::Arc::new(Value::ONE),
                     },
                     to: ZoneDest::Hand(PlayerRef::You),
                 },
@@ -295,7 +295,7 @@ pub fn hunting_triad() -> CardDefinition {
 /// Lifeblood Hydra — enters with X counters; when it dies, gain life and
 /// draw cards equal to its power.
 pub fn lifeblood_hydra() -> CardDefinition {
-    let power = || Value::PowerOf(Box::new(Selector::This));
+    let power = || Value::PowerOf(std::sync::Arc::new(Selector::This));
     CardDefinition {
         keywords: vec![Keyword::Trample],
         enters_with_counters: Some((CounterType::PlusOnePlusOne, Value::XFromCost)),

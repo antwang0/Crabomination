@@ -82,7 +82,7 @@ pub fn rebbec_architect_of_ascension() -> CardDefinition {
             description: "Artifacts you control have protection from each mana value among artifacts you control.",
             effect: StaticEffect::GrantKeyword {
                 applies_to: Selector::EachPermanent(yours.clone()),
-                keyword: Keyword::ProtectionFromMatching(Box::new(R::ManaValueEqualsOneAmong(Box::new(yours)))),
+                keyword: Keyword::ProtectionFromMatching(std::sync::Arc::new(R::ManaValueEqualsOneAmong(std::sync::Arc::new(yours)))),
             },
         }],
         ..Default::default()

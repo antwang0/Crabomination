@@ -146,7 +146,7 @@ pub fn saprazzan_legate() -> CardDefinition {
 /// Deathgazer — {3}{B} 2/2 that kills the nonblack creature it meets.
 pub fn deathgazer() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: combat_partner_punisher(R::Not(Box::new(R::HasColor(Color::Black)))),
+        triggered_abilities: combat_partner_punisher(R::Not(std::sync::Arc::new(R::HasColor(Color::Black)))),
         ..creature("Deathgazer", cost(&[generic(3), b()]), vec![CreatureType::Lizard], 2, 2)
     }
 }
@@ -199,7 +199,7 @@ pub fn saprazzan_outrigger() -> CardDefinition {
                     body: Box::new(Effect::Move {
                         // CR 400.7 — one that died in the combat is a new object: it stays.
                         what: Selector::MatchingAmong {
-                            inner: Box::new(Selector::This),
+                            inner: std::sync::Arc::new(Selector::This),
                             filter: crate::card::SelectionRequirement::OnBattlefield,
                         },
                         to: ZoneDest::Library {
@@ -411,7 +411,7 @@ pub fn liability() -> CardDefinition {
                     filter: R::NotToken,
                 }),
             effect: Effect::LoseLife {
-                who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::TriggerSource))),
+                who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource))),
                 amount: Value::ONE,
             },
         }],
@@ -461,7 +461,7 @@ pub fn black_market() -> CardDefinition {
                     pool: ManaPayload::OfColor(
                         Color::Black,
                         Value::CountersOn {
-                            what: Box::new(Selector::This),
+                            what: std::sync::Arc::new(Selector::This),
                             kind: CounterType::Charge,
                         },
                     ),

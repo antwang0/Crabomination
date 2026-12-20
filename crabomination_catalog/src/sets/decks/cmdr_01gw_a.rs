@@ -43,7 +43,7 @@ pub fn the_ruinous_wrecking_crew() -> CardDefinition {
                 Effect::Destroy { what: target_filtered(R::IsToken) },
                 Effect::Sacrifice { who: Selector::Player(PlayerRef::EachPlayer), count: Value::ONE, filter: R::Creature },
             ],
-            up_to: Some(Box::new(Value::XFromCost)),
+            up_to: Some(std::sync::Arc::new(Value::XFromCost)),
         })],
         ..Default::default()
     }
@@ -175,7 +175,7 @@ pub fn sanar_innovative_first_year() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::PreCombatMain), EventScope::YourControl),
             effect: Effect::RevealUntilNonlandsExileOnePerColor {
-                count: Value::DistinctColorsAmong(Box::new(Selector::EachPermanent(R::ControlledByYou))),
+                count: Value::DistinctColorsAmong(std::sync::Arc::new(Selector::EachPermanent(R::ControlledByYou))),
             },
         }],
         ..Default::default()
@@ -292,7 +292,7 @@ pub fn grubs_command() -> CardDefinition {
                     Effect::Mill { who: Selector::Player(PlayerRef::Target(0)), amount: Value::Const(5) },
                     Effect::Move {
                         what: Selector::MatchingAmong {
-                            inner: Box::new(Selector::LastMoved),
+                            inner: std::sync::Arc::new(Selector::LastMoved),
                             filter: R::HasCreatureType(CreatureType::Goblin).and(R::InGraveyard),
                         },
                         to: ZoneDest::Hand(PlayerRef::Target(0)),

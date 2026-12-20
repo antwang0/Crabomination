@@ -69,7 +69,7 @@ fn cast_with_treasure() -> Predicate {
 }
 
 fn cascade_for_trigger_source() -> Effect {
-    Effect::Cascade { max_mv: Value::ManaValueOf(Box::new(Selector::TriggerSource)), filter: None }
+    Effect::Cascade { max_mv: Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)), filter: None }
 }
 
 /// Bello, Bard of the Brambles — on your turn, your non-Equipment artifacts
@@ -78,9 +78,9 @@ fn cascade_for_trigger_source() -> Effect {
 pub fn bello_bard_of_the_brambles() -> CardDefinition {
     let big = || {
         R::Artifact
-            .and(R::Not(Box::new(R::HasArtifactSubtype(ArtifactSubtype::Equipment))))
-            .or(R::Enchantment.and(R::Not(Box::new(R::HasEnchantmentSubtype(EnchantmentSubtype::Aura)))))
-            .and(R::Not(Box::new(R::ManaValueAtMost(3))))
+            .and(R::Not(std::sync::Arc::new(R::HasArtifactSubtype(ArtifactSubtype::Equipment))))
+            .or(R::Enchantment.and(R::Not(std::sync::Arc::new(R::HasEnchantmentSubtype(EnchantmentSubtype::Aura)))))
+            .and(R::Not(std::sync::Arc::new(R::ManaValueAtMost(3))))
             .and(R::ControlledByYou)
     };
     let draw = || {
@@ -143,7 +143,7 @@ pub fn alchemists_talent() -> CardDefinition {
                 )),
                 effect: Effect::DealDamage {
                     to: Selector::Player(PlayerRef::EachOpponent),
-                    amount: Value::ManaValueOf(Box::new(Selector::TriggerSource)),
+                    amount: Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)),
                 },
             },
         ],
@@ -324,8 +324,8 @@ pub fn grumgully_the_generous() -> CardDefinition {
             effect: StaticEffect::MatchingEntersWithExtraCounters {
                 filter: R::Creature
                     .and(R::ControlledByYou)
-                    .and(R::Not(Box::new(R::IsSource)))
-                    .and(R::Not(Box::new(R::HasCreatureType(CreatureType::Human)))),
+                    .and(R::Not(std::sync::Arc::new(R::IsSource)))
+                    .and(R::Not(std::sync::Arc::new(R::HasCreatureType(CreatureType::Human)))),
                 kind: CounterType::PlusOnePlusOne,
                 amount: 1,
             },
@@ -357,7 +357,7 @@ pub fn kodama_of_the_east_tree() -> CardDefinition {
                 })),
             ),
             effect: Effect::WithX {
-                x: Value::ManaValueOf(Box::new(Selector::TriggerSource)),
+                x: Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)),
                 body: Box::new(Effect::PutFromHandOntoBattlefield {
                     who: PlayerRef::You,
                     filter: R::PermanentCard.and(R::ManaValueAtMostXFromCost),
@@ -406,7 +406,7 @@ pub fn pyreswipe_hawk() -> CardDefinition {
                 event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource),
                 effect: Effect::PumpPT {
                     what: Selector::This,
-                    power: Value::ManaValueOf(Box::new(Selector::GreatestManaValueControlledMatching {
+                    power: Value::ManaValueOf(std::sync::Arc::new(Selector::GreatestManaValueControlledMatching {
                         who: PlayerRef::You,
                         filter: R::Artifact,
                     })),
@@ -489,7 +489,7 @@ pub fn rolling_hamsphere() -> CardDefinition {
 /// Sunbird's Invocation — a spell cast from hand reveals that many cards and
 /// offers one of that mana value or less free.
 pub fn sunbirds_invocation() -> CardDefinition {
-    let mv = || Value::ManaValueOf(Box::new(Selector::TriggerSource));
+    let mv = || Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource));
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl).with_filter(Predicate::CastFromHand),

@@ -161,7 +161,7 @@ pub fn dregs_of_sorrow() -> CardDefinition {
                 body: Box::new(Effect::ApplyToTargets {
                     max_targets: 20,
                     min_targets: 0,
-                    filter: R::Creature.and(R::Not(Box::new(R::HasColor(Color::Black)))),
+                    filter: R::Creature.and(R::Not(std::sync::Arc::new(R::HasColor(Color::Black)))),
                     effect: Box::new(Effect::Destroy { what: Selector::Target(0) }),
                 }),
             },
@@ -178,7 +178,7 @@ pub fn repentance() -> CardDefinition {
         Effect::DealDamageFrom {
             source: Selector::Target(0), // the creature deals it
             to: target_filtered(R::Creature),
-            amount: Value::PowerOf(Box::new(Selector::Target(0))),
+            amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
         },
     )
 }
@@ -492,7 +492,7 @@ pub fn serene_offering() -> CardDefinition {
         Effect::Seq(vec![
             Effect::GainLife {
                 who: Selector::You,
-                amount: Value::ManaValueOf(Box::new(Selector::Target(0))),
+                amount: Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
             },
             Effect::Destroy { what: target_filtered(R::Enchantment) },
         ]),
@@ -528,7 +528,7 @@ pub fn deadshot() -> CardDefinition {
             Effect::DealDamageFrom {
                 source: Selector::Target(0), // "It deals damage"
                 to: Selector::TargetFiltered { slot: 1, filter: R::Creature.and(R::OtherThanTargetSlot(0))},
-                amount: Value::PowerOf(Box::new(Selector::Target(0))),
+                amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
             },
         ]),
     )

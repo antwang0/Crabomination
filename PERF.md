@@ -15823,6 +15823,56 @@ short to say so.
 
 Entries `(-249)` and older were in `PERF_ARCHIVE.md`, verbatim (removed 2026-12-16; in git).
 
+### `(-378)` shape ③'s stock: `Box<SelectionRequirement>`, `Box<Selector>`, `Box<Value>` are `Arc`s — **fixed -0.133 / cube -0.125 / sealed -0.168 %**
+
+TODO NEXT 6's three remaining immutable boxes, swapped as `(-364)` swapped the
+token definition: every `Box<SelectionRequirement>` (the `And` / `Or` / `Not`
+tree itself, the keyword and cost filters, `AffectedPermanents::CardMatch*`),
+every `Box<Selector>` and `Box<Value>` in `effect.rs`, and the
+`Player::attackable_only_by_until_next_turn` filter. Not `Box<Effect>` (see NEXT
+6).
+
+**The census at the base** (`--demangle=no`, calls to each `Box<T>::clone`):
+
+```text
+                          fixed     cube   sealed
+  Box<SelectionRequirement>  2,070   27,827   26,971    nearly all from SelectionRequirement::clone's own recursion
+  Box<Selector>                  0    1,024       64
+  Box<Value>                     0        1      664
+```
+
+**One write site in the tree**: the hidden-agenda resolve in
+`GameState` (`**requirement = requirement.resolve_named_by_source(named)`),
+now a fresh `Arc` for the one filter it rewrites. Everything else was
+`Box::new` -> `std::sync::Arc::new` at a construction site: ~6,000 of them over
+~900 files, rewritten by a script that reads `cargo check --message-format=json`
+for E0308 "expected `Arc<T>`, found `Box<T>`" (primary span or note span)
+and edits the `Box::new` at that span, plus eleven `let f = || Box::new(..)`
+helper closures by hand. ⚠ No encoding change: `Box<T>` and `Arc<T>`
+serialize identically under serde's `rc` feature, so nets need no retrain.
+
+```text
+                  (-377)            (-378)            delta
+  fixed          1,199,549,939     1,197,953,689     -0.133 %
+  cube           4,717,694,533     4,711,784,518     -0.125 %
+  sealed         3,731,989,985     3,725,733,167     -0.168 %
+
+  __rust_alloc calls   fixed 350,074 -> 347,838 (-2,236)
+                       cube 1,377,448 -> 1,346,186 (-31,262)
+                       sealed 1,242,880 -> 1,214,620 (-28,260)
+  Box<SelectionRequirement>::clone   cube 27,827 -> 24 (what is left is Box<Effect>'s)
+  `--bench`            194,086 decisions, byte-identical but `bin_bytes`
+  all three pools      the same games
+```
+
+📐 **189 / 221 Ir per allocation removed on `cube` / `sealed`**, the plain-deletion
+price: these are leaf nodes, no payload `Vec`s. ⚠ `fixed` moved 0.133 % on
+2,236 allocations (713 Ir each), so part of that pool's row is codegen (a
+smaller `drop_in_place` for the three types), not allocations. The atomic is
+the same check `(-364)` passed: each thread builds its own definitions, so no
+refcount is shared across threads.
+
+
 ### `(-377)` candidate (S)'s expensive half: a zone's `Arc<Vec<_>>` box comes off a free list — **fixed -0.468 / cube -0.316 / sealed -0.411 %**
 
 **The census first.** (S) left the pool's hit rate as the one unknown, so a
@@ -24192,6 +24242,8 @@ the pair (`(-355)`..`(-358)`, `(-361)`, `(-362)`, `(-364)`..`(-367)`, `(-370)`).
       -> `Arc<T>`; the clone becomes a refcount bump.             (-364)
 ```
 
+     ✅ **`Box<SelectionRequirement>` / `Box<Selector>` / `Box<Value>` TAKEN as
+     `(-378)`; `Box<Effect>` is what is left.**
      **Shape 3 is the one with stock left.** `Effect` still carries
      `Box<Effect>` (3,354 `Box::clone` calls / 1.24 M inclusive on `cube`),
      `Box<SelectionRequirement>` (~5,900) and `Box<Selector>`/`Box<Value>`.

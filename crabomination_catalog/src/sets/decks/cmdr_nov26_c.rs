@@ -159,7 +159,7 @@ pub fn brazen_bluff() -> CardDefinition {
         card_types: vec![CardType::Instant],
         effect: Effect::Seq(vec![
             Effect::MayDoBy {
-                who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                 description: "Exile your spell? (If you don't, Brazen Bluff's caster may cast a noncreature spell free.)"
                     .into(),
                 body: Box::new(Effect::MoveSpellToZone {

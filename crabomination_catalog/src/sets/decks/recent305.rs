@@ -70,7 +70,7 @@ pub fn dryad_sophisticate() -> CardDefinition {
         },
         power: 2,
         toughness: 1,
-        keywords: vec![Keyword::LandwalkFiltered(Box::new(R::IsNonbasicLand))],
+        keywords: vec![Keyword::LandwalkFiltered(std::sync::Arc::new(R::IsNonbasicLand))],
         ..Default::default()
     }
 }
@@ -120,7 +120,7 @@ pub fn gristleback() -> CardDefinition {
             sac_cost: true,
             effect: Effect::GainLife {
                 who: Selector::You,
-                amount: Value::PowerOf(Box::new(Selector::This)),
+                amount: Value::PowerOf(std::sync::Arc::new(Selector::This)),
             },
             ..Default::default()
         }],
@@ -136,7 +136,7 @@ pub fn frazzle() -> CardDefinition {
         card_types: vec![CardType::Instant],
         effect: Effect::CounterSpell {
             what: target_filtered(
-                R::IsSpellOnStack.and(R::Not(Box::new(R::HasColor(crate::mana::Color::Blue)))),
+                R::IsSpellOnStack.and(R::Not(std::sync::Arc::new(R::HasColor(crate::mana::Color::Blue)))),
             ),
         },
         ..Default::default()

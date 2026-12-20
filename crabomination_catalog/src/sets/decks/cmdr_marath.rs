@@ -160,7 +160,7 @@ pub fn from_the_ashes() -> CardDefinition {
         cost: cost(&[generic(3), r()]),
         card_types: vec![CardType::Sorcery],
         effect: Effect::Seq(vec![
-            Effect::Destroy { what: Selector::EachPermanent(R::Land.and(R::Not(Box::new(R::IsBasicLand)))) },
+            Effect::Destroy { what: Selector::EachPermanent(R::Land.and(R::Not(std::sync::Arc::new(R::IsBasicLand)))) },
             Effect::EachPlayerDoes {
                 who: PlayerRef::EachPlayer,
                 body: Box::new(Effect::SearchUpToN {
@@ -295,7 +295,7 @@ pub fn naya_soulbeast() -> CardDefinition {
             Effect::SpellEntersWithCounters {
                 what: Selector::TriggerSource,
                 kind: CounterType::PlusOnePlusOne,
-                amount: Value::TotalManaValueOf(Box::new(Selector::TopOfLibrary {
+                amount: Value::TotalManaValueOf(std::sync::Arc::new(Selector::TopOfLibrary {
                     who: PlayerRef::EachPlayer,
                     count: Value::ONE,
                 })),

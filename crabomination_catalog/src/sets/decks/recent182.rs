@@ -39,7 +39,7 @@ pub fn finneas_ace_archer() -> CardDefinition {
             },
             Effect::If {
                 cond: Predicate::ValueAtLeast(
-                    Value::PowerOf(Box::new(Selector::EachPermanent(
+                    Value::PowerOf(std::sync::Arc::new(Selector::EachPermanent(
                         R::Creature.and(R::ControlledByYou),
                     ))),
                     Value::Const(10),

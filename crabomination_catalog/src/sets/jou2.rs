@@ -353,7 +353,7 @@ pub fn hour_of_need() -> CardDefinition {
         R::Creature,
         Effect::Seq(vec![
             Effect::CreateToken {
-                who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                 count: Value::Const(1),
                 definition: std::sync::Arc::new(TokenDefinition {
                     name: "Sphinx".into(),
@@ -1053,7 +1053,7 @@ pub fn godhunter_octopus() -> CardDefinition {
         5,
         5,
         vec![CreatureType::Octopus],
-        vec![Keyword::CanAttackOnlyIfDefenderControls(Box::new(
+        vec![Keyword::CanAttackOnlyIfDefenderControls(std::sync::Arc::new(
             R::Enchantment.or(R::IsEnchanted),
         ))],
     )
@@ -1065,7 +1065,7 @@ pub fn squelching_leeches() -> CardDefinition {
         dynamic_pt: Some(DynamicPt::PermanentsControlledMatching {
             base_p: 0,
             base_t: 0,
-            filter: Box::new(R::HasLandType(crate::card::LandType::Swamp)),
+            filter: std::sync::Arc::new(R::HasLandType(crate::card::LandType::Swamp)),
         }),
         ..creature(
             "Squelching Leeches",
@@ -1337,7 +1337,7 @@ pub fn starfall() -> CardDefinition {
                     filter: R::Enchantment,
                 },
                 then: Box::new(Effect::DealDamage {
-                    to: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
+                    to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                     amount: Value::Const(3),
                 }),
                 else_: Box::new(Effect::Noop),
@@ -1494,8 +1494,8 @@ pub fn ritual_of_the_returned() -> CardDefinition {
                         ..Default::default()
                     },
                     dynamic_pt: Some((
-                        Value::PowerOf(Box::new(Selector::Target(0))),
-                        Value::ToughnessOf(Box::new(Selector::Target(0))),
+                        Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
+                        Value::ToughnessOf(std::sync::Arc::new(Selector::Target(0))),
                     )),
                     ..Default::default()
                 }),

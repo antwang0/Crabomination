@@ -200,7 +200,7 @@ pub fn depart_the_realm() -> CardDefinition {
         foretell_cost: Some(cost(&[u()])),
         effect: Effect::Move {
             what: target_filtered(R::Permanent.and(R::Land.negate())),
-            to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+            to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
         },
         ..Default::default()
     }

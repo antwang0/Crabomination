@@ -151,7 +151,7 @@ pub fn convenient_target() -> CardDefinition {
             ..Default::default()
         }),
         triggered_abilities: vec![etb(Effect::Suspect {
-            what: Selector::AttachedTo(Box::new(Selector::This)),
+            what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
         })],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2), r()]),

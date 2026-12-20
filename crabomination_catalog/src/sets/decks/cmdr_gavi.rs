@@ -220,7 +220,7 @@ pub fn ethereal_forager() -> CardDefinition {
             description: "Return an instant or sorcery card exiled with Ethereal Forager to its owner's hand?".into(),
             body: Box::new(Effect::ChooseOneAmong {
                 what: Selector::MatchingAmong {
-                    inner: Box::new(Selector::CardExiledWithSource),
+                    inner: std::sync::Arc::new(Selector::CardExiledWithSource),
                     filter: instant_or_sorcery(),
                 },
                 chooser: PlayerRef::You,
@@ -277,7 +277,7 @@ pub fn nimble_obstructionist() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flash, Keyword::Flying, Keyword::Cycling(cost(&[generic(2), u()]))],
         triggered_abilities: vec![on_cycle_this(Effect::CounterAbility {
-            what: target_filtered(R::HasAbilityOnStack.and(R::Not(Box::new(R::ControlledByYou)))),
+            what: target_filtered(R::HasAbilityOnStack.and(R::Not(std::sync::Arc::new(R::ControlledByYou)))),
         })],
         ..creature(
             "Nimble Obstructionist",

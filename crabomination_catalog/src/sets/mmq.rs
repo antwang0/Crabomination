@@ -467,7 +467,7 @@ pub fn molting_harpy() -> CardDefinition {
 /// Rampart Crawler — {B} 1/1 that slips past Walls.
 pub fn rampart_crawler() -> CardDefinition {
     CardDefinition {
-        keywords: vec![Keyword::CantBeBlockedBy(Box::new(R::HasCreatureType(CreatureType::Wall)))],
+        keywords: vec![Keyword::CantBeBlockedBy(std::sync::Arc::new(R::HasCreatureType(CreatureType::Wall)))],
         ..creature(
             "Rampart Crawler",
             cost(&[b()]),
@@ -701,7 +701,7 @@ pub fn notorious_assassin() -> CardDefinition {
         activated_abilities: vec![spellshaper(
             cost(&[generic(2), b()]),
             Effect::DestroyNoRegen {
-                what: target_filtered(R::Creature.and(R::Not(Box::new(R::HasColor(Color::Black))))),
+                what: target_filtered(R::Creature.and(R::Not(std::sync::Arc::new(R::HasColor(Color::Black))))),
             },
         )],
         ..creature(
@@ -984,7 +984,7 @@ pub fn saprazzan_raider() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![on_blocked(Effect::Move {
             what: Selector::This,
-            to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::This))),
+            to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This))),
         })],
         ..creature("Saprazzan Raider", cost(&[generic(2), u()]), vec![CreatureType::Merfolk], 1, 2)
     }
@@ -1133,7 +1133,7 @@ pub fn soul_channeling() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             life_cost: 2,
-            effect: Effect::Regenerate { what: Selector::AttachedTo(Box::new(Selector::This)) },
+            effect: Effect::Regenerate { what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)) },
             ..Default::default()
         }],
         ..creature_aura("Soul Channeling", cost(&[generic(2), b()]), EquipBonus::default())
@@ -1145,7 +1145,7 @@ pub fn stamina() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             sac_cost: true,
-            effect: Effect::Regenerate { what: Selector::AttachedTo(Box::new(Selector::This)) },
+            effect: Effect::Regenerate { what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)) },
             ..Default::default()
         }],
         ..creature_aura(
@@ -1365,7 +1365,7 @@ pub fn darting_merfolk() -> CardDefinition {
             mana_cost: cost(&[u()]),
             effect: Effect::Move {
             what: Selector::This,
-            to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::This))),
+            to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This))),
         },
             ..Default::default()
         }],
@@ -1575,11 +1575,11 @@ pub fn sever_soul() -> CardDefinition {
         cost(&[generic(3), b(), b()]),
         Effect::Seq(vec![
             Effect::DestroyNoRegen {
-                what: target_filtered(R::Creature.and(R::Not(Box::new(R::HasColor(Color::Black))))),
+                what: target_filtered(R::Creature.and(R::Not(std::sync::Arc::new(R::HasColor(Color::Black))))),
             },
             Effect::GainLife {
                 who: Selector::You,
-                amount: Value::ToughnessOf(Box::new(target())),
+                amount: Value::ToughnessOf(std::sync::Arc::new(target())),
             },
         ]),
     )
@@ -1621,7 +1621,7 @@ pub fn last_breath() -> CardDefinition {
         cost(&[generic(1), w()]),
         Effect::Seq(vec![
             Effect::GainLife {
-                who: Selector::Player(PlayerRef::ControllerOf(Box::new(target()))),
+                who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(target()))),
                 amount: Value::Const(4),
             },
             Effect::Exile { what: target_filtered(R::Creature.and(R::PowerAtMost(2))) },
@@ -1649,7 +1649,7 @@ pub fn collective_unconscious() -> CardDefinition {
         Effect::Draw {
             who: Selector::You,
             amount: Value::CountMatching {
-                sel: Box::new(Selector::EachPermanent(R::Creature.and(R::ControlledByYou))),
+                sel: std::sync::Arc::new(Selector::EachPermanent(R::Creature.and(R::ControlledByYou))),
                 filter: R::Any,
             },
         },

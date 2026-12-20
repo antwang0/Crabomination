@@ -136,7 +136,7 @@ pub fn etherium_horn_sorcerer() -> CardDefinition {
             mana_cost: cost(&[generic(1), u(), r()]),
             effect: Effect::Move {
                 what: Selector::This,
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::This))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This))),
             },
             ..Default::default()
         }],

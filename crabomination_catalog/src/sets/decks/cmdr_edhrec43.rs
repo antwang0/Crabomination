@@ -98,7 +98,7 @@ pub fn kinscaer_sentry() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::FirstStrike, Keyword::Lifelink],
         triggered_abilities: vec![on_attack(Effect::DeployCreatureFromHandAttacking {
-            filter: R::Creature.and(R::ManaValueAtMostYourCount(Box::new(yours().and(R::IsAttacking)))),
+            filter: R::Creature.and(R::ManaValueAtMostYourCount(std::sync::Arc::new(yours().and(R::IsAttacking)))),
             return_to_hand_eot: false, same_defender: false,
         })],
         ..creature("Kinscaer Sentry", cost(&[generic(1), w()]), vec![CreatureType::Kithkin, CreatureType::Soldier], 2, 2)
@@ -149,7 +149,7 @@ pub fn lobelia_sackville_baggins() -> CardDefinition {
                     R::Creature.and(R::InOpponentGraveyard).and(R::PutIntoGraveyardFromBattlefieldThisTurn),
                 ),
             },
-            treasures(Value::PowerOf(Box::new(Selector::Target(0)))),
+            treasures(Value::PowerOf(std::sync::Arc::new(Selector::Target(0)))),
         ]))],
         ..legend(
             "Lobelia Sackville-Baggins",

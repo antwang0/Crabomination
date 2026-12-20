@@ -67,7 +67,7 @@ fn cr_205_3_mana_echoes_count_reads_current_types() {
     g.add_card_to_battlefield(0, catalog::grizzly_bears());
     g.add_card_to_battlefield(0, catalog::grizzly_bears());
     let cat = g.add_card_to_battlefield(0, catalog::savannah_lions());
-    let n = value_for(&mut g, Value::CreaturesSharingTypeWith(Box::new(Selector::Target(0))), Some(Target::Permanent(cat)));
+    let n = value_for(&mut g, Value::CreaturesSharingTypeWith(std::sync::Arc::new(Selector::Target(0))), Some(Target::Permanent(cat)));
     assert_eq!(n, 3, "the Lions share a type with both Bears and itself");
 }
 
@@ -202,7 +202,7 @@ fn cr_205_3_shares_type_with_attached_host_reads_current_types() {
     g.add_card_to_battlefield(1, catalog::savannah_lions());
     let sword = g.add_card_to_battlefield(0, catalog::bonesplitter());
     g.battlefield_find_mut(sword).unwrap().attached_to = Some(host);
-    let count = Value::CountOf(Box::new(Selector::EachPermanent(R::Creature.and(R::SharesCreatureTypeWithAttachedHost))));
+    let count = Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(R::Creature.and(R::SharesCreatureTypeWithAttachedHost))));
     let before = g.players[0].life;
     g.resolve_effect(&Effect::GainLife { who: Selector::You, amount: count }, &EffectContext::for_ability(sword, 0, None))
         .expect("resolves");

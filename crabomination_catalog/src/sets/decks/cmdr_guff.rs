@@ -65,7 +65,7 @@ fn your_walkers() -> R {
 }
 
 fn count_your_walkers() -> Value {
-    Value::CountOf(Box::new(Selector::EachPermanent(your_walkers())))
+    Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(your_walkers())))
 }
 
 fn your_step(step: TurnStep) -> EventSpec {
@@ -155,7 +155,7 @@ pub fn chandra_awakened_inferno() -> CardDefinition {
                     -3,
                     Effect::DealDamage {
                         to: Selector::EachPermanent(
-                            R::Creature.and(R::Not(Box::new(R::HasCreatureType(CreatureType::Elemental)))),
+                            R::Creature.and(R::Not(std::sync::Arc::new(R::HasCreatureType(CreatureType::Elemental)))),
                         ),
                         amount: Value::Const(3),
                     },
@@ -264,7 +264,7 @@ pub fn gatewatch_beacon() -> CardDefinition {
                 Predicate::All(vec![
                     Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Planeswalker },
                     Predicate::ValueAtLeast(
-                        Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Loyalty },
+                        Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Loyalty },
                         Value::ONE,
                     ),
                 ]),
@@ -294,7 +294,7 @@ pub fn guff_rewrites_history() -> CardDefinition {
             body: Box::new(Effect::ApplyToTargets {
                 max_targets: 8,
                 min_targets: 0,
-                filter: R::Nonland.and(R::Not(Box::new(R::Enchantment))),
+                filter: R::Nonland.and(R::Not(std::sync::Arc::new(R::Enchantment))),
                 effect: Box::new(Effect::ShuffleInThenCastFromTopFree { what: Selector::Target(0) }),
             }),
         },
@@ -344,7 +344,7 @@ pub fn jace_mirror_mage() -> CardDefinition {
                         Effect::RemoveCounter {
                             what: Selector::This,
                             kind: CounterType::Loyalty,
-                            amount: Value::ManaValueOf(Box::new(Selector::LastCardYouDrew)),
+                            amount: Value::ManaValueOf(std::sync::Arc::new(Selector::LastCardYouDrew)),
                         },
                     ]),
                 ),
@@ -411,7 +411,7 @@ pub fn leori_sparktouched_hunter() -> CardDefinition {
 pub fn narset_of_the_ancient_way() -> CardDefinition {
     let emblem = TriggeredAbility {
         event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl)
-            .with_filter(Predicate::CastSpellMatches(R::Not(Box::new(R::Creature)))),
+            .with_filter(Predicate::CastSpellMatches(R::Not(std::sync::Arc::new(R::Creature)))),
         effect: Effect::DealDamage { to: crate::effect::shortcut::target_any(), amount: Value::Const(2) },
     };
     walker(
@@ -486,7 +486,7 @@ pub fn narset_enlightened_master() -> CardDefinition {
                 },
                 Effect::GrantMayPlay {
                     what: Selector::ExiledThisResolution {
-                        filter: R::Nonland.and(R::Not(Box::new(R::Creature))),
+                        filter: R::Nonland.and(R::Not(std::sync::Arc::new(R::Creature))),
                     },
                     duration: crate::card::MayPlayDuration::EndOfThisTurn,
                     to_owner: false,
@@ -696,7 +696,7 @@ pub fn vronos_masked_inquisitor() -> CardDefinition {
                         filter: R::Nonland.and(R::ControlledByOpponent),
                         effect: Box::new(Effect::Move {
                             what: Selector::Target(0),
-                            to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                            to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
                         }),
                     }),
                 },

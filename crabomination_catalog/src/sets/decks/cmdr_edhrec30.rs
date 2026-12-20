@@ -41,7 +41,7 @@ fn each_opponent() -> Selector {
 }
 
 fn enchanted() -> Selector {
-    Selector::AttachedTo(Box::new(Selector::This))
+    Selector::AttachedTo(std::sync::Arc::new(Selector::This))
 }
 
 /// "Create a token that's a copy of `source`" with the given extra creature
@@ -108,7 +108,7 @@ pub fn dingus_egg() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::PermanentDied, EventScope::AnyPlayer)
                 .with_filter(Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Land }),
-            effect: deal(2, Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::TriggerSource)))),
+            effect: deal(2, Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource)))),
         }],
         ..Default::default()
     }
@@ -117,7 +117,7 @@ pub fn dingus_egg() -> CardDefinition {
 /// Tunnel Ignus — {1}{R} 2/1 Elemental. A land entering under an opponent's
 /// control, if they had another land enter this turn, deals them 3.
 pub fn tunnel_ignus() -> CardDefinition {
-    let them = || PlayerRef::ControllerOf(Box::new(Selector::TriggerSource));
+    let them = || PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource));
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::OpponentControl).with_filter(
@@ -198,7 +198,7 @@ pub fn cavalier_of_dawn() -> CardDefinition {
                 effect: Box::new(Effect::Seq(vec![
                     Effect::Destroy { what: Selector::Target(0) },
                     Effect::CreateToken {
-                        who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                        who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                         count: Value::ONE,
                         definition: Arc::new(crabomination_base::tokens::golem_3_3_token()),
                     },
@@ -244,7 +244,7 @@ pub fn fiendslayer_paladin() -> CardDefinition {
         keywords: vec![
             Keyword::FirstStrike,
             Keyword::Lifelink,
-            Keyword::CantBeTargetedByOpponentSpellsMatching(Box::new(
+            Keyword::CantBeTargetedByOpponentSpellsMatching(std::sync::Arc::new(
                 R::HasColor(Color::Black).or(R::HasColor(Color::Red)),
             )),
         ],

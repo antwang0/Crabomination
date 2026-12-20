@@ -269,7 +269,7 @@ pub fn thunderbolts_conspiracy() -> CardDefinition {
             Effect::Move {
                 what: Selector::TriggerSource,
                 to: ZoneDest::Battlefield {
-                    controller: PlayerRef::OwnerOf(Box::new(Selector::TriggerSource)),
+                    controller: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::TriggerSource)),
                     tapped: false,
                 },
             },

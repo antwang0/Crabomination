@@ -125,7 +125,7 @@ pub fn fallen_ideal() -> CardDefinition {
             event: EventSpec::new(EventKind::PermanentDied, EventScope::SelfSource),
             effect: Effect::Move {
                 what: Selector::This,
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::This))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This))),
             },
         }],
         ..creature_aura(
@@ -158,7 +158,7 @@ pub fn grave_peril() -> CardDefinition {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::AnyPlayer).with_filter(
                 Predicate::EntityMatches {
                     what: Selector::TriggerSource,
-                    filter: R::Creature.and(R::Not(Box::new(R::HasColor(Color::Black)))),
+                    filter: R::Creature.and(R::Not(std::sync::Arc::new(R::HasColor(Color::Black)))),
                 },
             ),
             // "If you do": a second trigger after the first sacrifice finds
@@ -231,7 +231,7 @@ pub fn necromancers_covenant() -> CardDefinition {
                 Effect::ExilePlayerGraveyard { who: PlayerRef::Target(0), filter: Some(R::Creature) },
                 Effect::CreateToken {
                     who: PlayerRef::You,
-                    count: Value::CountOf(Box::new(Selector::ExiledThisResolution { filter: R::Creature })),
+                    count: Value::CountOf(std::sync::Arc::new(Selector::ExiledThisResolution { filter: R::Creature })),
                     definition: token("Zombie", vec![Color::Black], CreatureType::Zombie, 2, 2, vec![]),
                 },
             ]),
@@ -319,10 +319,10 @@ pub fn sandstone_oracle() -> CardDefinition {
                 then: Box::new(Effect::Draw {
                     who: Selector::You,
                     amount: Value::Max(
-                        Box::new(Value::Const(0)),
-                        Box::new(Value::Diff(
-                            Box::new(Value::HandSizeOf(PlayerRef::ChosenPlayerOfSource)),
-                            Box::new(Value::HandSizeOf(PlayerRef::You)),
+                        std::sync::Arc::new(Value::Const(0)),
+                        std::sync::Arc::new(Value::Diff(
+                            std::sync::Arc::new(Value::HandSizeOf(PlayerRef::ChosenPlayerOfSource)),
+                            std::sync::Arc::new(Value::HandSizeOf(PlayerRef::You)),
                         )),
                     ),
                 }),

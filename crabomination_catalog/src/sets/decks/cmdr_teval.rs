@@ -505,10 +505,10 @@ pub fn the_scarab_god() -> CardDefinition {
                 body: Box::new(Effect::Move {
                     // CR 400.7 — only from the graveyard it went to: a card that left it is a new object.
                     what: Selector::MatchingAmong {
-                        inner: Box::new(Selector::This),
+                        inner: std::sync::Arc::new(Selector::This),
                         filter: crate::card::SelectionRequirement::InGraveyard,
                     },
-                    to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::This))),
+                    to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This))),
                 }),
             }),
         ],
@@ -844,7 +844,7 @@ pub fn amphin_mutineer() -> CardDefinition {
             min: 0,
             body: Box::new(Effect::Seq(vec![
                 Effect::CreateToken {
-                    who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                    who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                     count: Value::ONE,
                     definition: Arc::new(token(
                         "Salamander Warrior",
@@ -1046,7 +1046,7 @@ pub fn dancing_from_dark_to_dawn() -> CardDefinition {
                 effect: Effect::AddCounter {
                     what: target_filtered(R::Creature.and(R::ControlledByYou)),
                     kind: CounterType::PlusOnePlusOne,
-                    amount: Value::ManaValueOf(Box::new(Selector::TriggerSource)),
+                    amount: Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)),
                 },
             },
             landfall(make(
@@ -1295,7 +1295,7 @@ pub fn ashiok_wicked_manipulator() -> CardDefinition {
                 loyalty_cost: -7,
                 effect: Effect::ExileTopOfLibrary {
                     who: Selector::Player(PlayerRef::Target(0)),
-                    amount: Value::TotalManaValueOf(Box::new(Selector::CardsInZone {
+                    amount: Value::TotalManaValueOf(std::sync::Arc::new(Selector::CardsInZone {
                         who: PlayerRef::You,
                         zone: Zone::Exile,
                         filter: R::Any,
@@ -1394,13 +1394,13 @@ pub fn palantir_of_orthanc() -> CardDefinition {
                     Effect::Mill {
                         who: Selector::You,
                         amount: Value::CountersOn {
-                            what: Box::new(Selector::This),
+                            what: std::sync::Arc::new(Selector::This),
                             kind: CounterType::Influence,
                         },
                     },
                     Effect::LoseLife {
                         who: Selector::Player(PlayerRef::Target(0)),
-                        amount: Value::TotalManaValueOf(Box::new(Selector::LastMoved)),
+                        amount: Value::TotalManaValueOf(std::sync::Arc::new(Selector::LastMoved)),
                     },
                 ])),
             },
@@ -1437,8 +1437,8 @@ pub fn midnight_clock() -> CardDefinition {
                         Predicate::SourceHasCountersAtLeast { counter: CounterType::Hour, n: 12 },
                         Predicate::Not(Box::new(Predicate::ValueAtLeast(
                             Value::Diff(
-                                Box::new(Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Hour }),
-                                Box::new(Value::TriggerEventAmount),
+                                std::sync::Arc::new(Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Hour }),
+                                std::sync::Arc::new(Value::TriggerEventAmount),
                             ),
                             Value::Const(12),
                         ))),

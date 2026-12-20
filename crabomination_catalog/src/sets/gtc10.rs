@@ -193,8 +193,8 @@ pub fn luminate_primordial() -> CardDefinition {
                     what: Selector::Target(0),
                 },
                 Effect::GainLife {
-                    who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
-                    amount: Value::PowerOf(Box::new(Selector::Target(0))),
+                    who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
+                    amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
                 },
             ]),
         )],
@@ -221,7 +221,7 @@ pub fn sylvan_primordial() -> CardDefinition {
         // target — the printed "per permanent destroyed" differs only for a
         // target that survives its own Destroy (indestructible, regenerated).
         triggered_abilities: vec![primordial_etb(
-            R::Permanent.and(R::Not(Box::new(R::Creature))).and(R::ControlledByOpponent),
+            R::Permanent.and(R::Not(std::sync::Arc::new(R::Creature))).and(R::ControlledByOpponent),
             Effect::Seq(vec![
                 Effect::Destroy { what: Selector::Target(0) },
                 Effect::Search {

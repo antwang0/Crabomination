@@ -571,14 +571,14 @@ pub enum AffectedPermanents {
     /// no `GameState` is needed (Thalia, Heretic Cathar).
     CardMatch {
         source_controller: usize,
-        requirement: Box<SelectionRequirement>,
+        requirement: std::sync::Arc<SelectionRequirement>,
     },
     /// `CardMatch` also gated on computed power (Temur Ascendancy), evaluated
     /// in a second pass once gate-free power is known; acyclic because a
     /// layer-6 grant doesn't feed layer 7 (CR 613.8).
     CardMatchPowerGated {
         source_controller: usize,
-        requirement: Box<SelectionRequirement>,
+        requirement: std::sync::Arc<SelectionRequirement>,
         power_at_least: i32,
     },
 }

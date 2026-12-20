@@ -109,7 +109,7 @@ pub fn avalanche_of_sector_7() -> CardDefinition {
             event: EventSpec::new(kind, EventScope::OpponentControl)
                 .with_filter(Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Artifact }),
             effect: Effect::DealDamage {
-                to: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::TriggerSource))),
+                to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource))),
                 amount: Value::ONE,
             },
         })
@@ -229,8 +229,8 @@ pub fn conformer_shuriken() -> CardDefinition {
                             what: Selector::This,
                             kind: CounterType::PlusOnePlusOne,
                             amount: Value::Diff(
-                                Box::new(Value::PowerOf(Box::new(Selector::Target(0)))),
-                                Box::new(Value::PowerOf(Box::new(Selector::This))),
+                                std::sync::Arc::new(Value::PowerOf(std::sync::Arc::new(Selector::Target(0)))),
+                                std::sync::Arc::new(Value::PowerOf(std::sync::Arc::new(Selector::This))),
                             ),
                         }),
                         else_: Box::new(Effect::Noop),
@@ -250,7 +250,7 @@ pub fn elena_turk_recruit() -> CardDefinition {
             etb(Effect::Move {
                 what: target_filtered(
                     historic()
-                        .and(R::Not(Box::new(R::HasCreatureType(CreatureType::Assassin))))
+                        .and(R::Not(std::sync::Arc::new(R::HasCreatureType(CreatureType::Assassin))))
                         .and(R::InYourGraveyard),
                 ),
                 to: ZoneDest::Hand(PlayerRef::You),
@@ -359,7 +359,7 @@ pub fn lifestreams_blessing() -> CardDefinition {
                     cond: Predicate::SpellWasCastFromExile,
                     then: Box::new(Effect::GainLife {
                         who: Selector::You,
-                        amount: Value::Times(Box::new(x()), Box::new(Value::Const(2))),
+                        amount: Value::Times(std::sync::Arc::new(x()), std::sync::Arc::new(Value::Const(2))),
                     }),
                     else_: Box::new(Effect::Noop),
                 },

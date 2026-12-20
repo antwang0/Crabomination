@@ -44,7 +44,7 @@ impl GameState {
                 )
             };
             if yes {
-                self.players[p].attackable_only_by_until_next_turn = Some(Box::new(attackers));
+                self.players[p].attackable_only_by_until_next_turn = Some(std::sync::Arc::new(attackers));
                 return true;
             }
         }

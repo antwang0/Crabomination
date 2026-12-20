@@ -204,8 +204,8 @@ pub fn homer_the_hermit() -> CardDefinition {
             effect: Box::new(Effect::Mill {
                 who: Selector::Player(PlayerRef::Target(0)),
                 amount: Value::Times(
-                    Box::new(Value::Const(2)),
-                    Box::new(Value::count(Selector::EachPermanent(
+                    std::sync::Arc::new(Value::Const(2)),
+                    std::sync::Arc::new(Value::count(Selector::EachPermanent(
                         sea_life.and(R::ControlledByYou),
                     ))),
                 ),
@@ -227,7 +227,7 @@ pub fn homer_the_hermit() -> CardDefinition {
 /// tap an Island for mana with three or more tide counters on Rikala, add an
 /// additional {U} (`ExtraManaKind::FixedWhileSourceCounters`).
 pub fn rikala_homarid_king() -> CardDefinition {
-    let tides = || Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Tide };
+    let tides = || Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Tide };
     CardDefinition {
         triggered_abilities: vec![your_upkeep(Effect::Seq(vec![
             Effect::AddCounter { what: Selector::This, kind: CounterType::Tide, amount: Value::ONE },
@@ -294,7 +294,7 @@ pub fn gandalf_shadows_foe() -> CardDefinition {
                     Effect::Move {
                         what: Selector::Target(0),
                         to: ZoneDest::Battlefield {
-                            controller: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+                            controller: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                             tapped: true,
                         },
                     },
@@ -415,7 +415,7 @@ pub fn charix_the_raging_isle() -> CardDefinition {
             effect: Effect::PumpPT {
                 what: Selector::This,
                 power: islands(),
-                toughness: Value::Negate(Box::new(islands())),
+                toughness: Value::Negate(std::sync::Arc::new(islands())),
                 duration: Duration::EndOfTurn,
             },
             ..Default::default()
@@ -1195,7 +1195,7 @@ pub fn open_the_way() -> CardDefinition {
         cost(&[x(), g(), g()]),
         true,
         Effect::RevealUntilLandsToBattlefield {
-            count: Value::Min(Box::new(Value::XFromCost), Box::new(Value::PlayerCount)),
+            count: Value::Min(std::sync::Arc::new(Value::XFromCost), std::sync::Arc::new(Value::PlayerCount)),
             tapped: true,
         },
     )

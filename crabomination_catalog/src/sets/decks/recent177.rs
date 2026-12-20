@@ -89,8 +89,8 @@ pub fn ashroot_animist() -> CardDefinition {
             },
             Effect::PumpPT {
                 what: Selector::Target(0),
-                power: Value::PowerOf(Box::new(Selector::This)),
-                toughness: Value::PowerOf(Box::new(Selector::This)),
+                power: Value::PowerOf(std::sync::Arc::new(Selector::This)),
+                toughness: Value::PowerOf(std::sync::Arc::new(Selector::This)),
                 duration: Duration::EndOfTurn,
             },
         ]))],
@@ -364,12 +364,12 @@ pub fn huskburster_swarm() -> CardDefinition {
             description: "This spell costs {1} less to cast for each creature card you own in exile and in your graveyard.",
             effect: StaticEffect::SelfCostReducedByValue {
                 amount: Value::Sum(vec![
-                    Value::CountOf(Box::new(Selector::CardsInZone {
+                    Value::CountOf(std::sync::Arc::new(Selector::CardsInZone {
                         who: PlayerRef::You,
                         zone: crate::card::Zone::Graveyard,
                         filter: R::Creature,
                     })),
-                    Value::CountOf(Box::new(Selector::CardsInZone {
+                    Value::CountOf(std::sync::Arc::new(Selector::CardsInZone {
                         who: PlayerRef::You,
                         zone: crate::card::Zone::Exile,
                         filter: R::Creature,

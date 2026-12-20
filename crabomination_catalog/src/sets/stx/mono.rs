@@ -287,7 +287,7 @@ pub fn bury_in_books() -> CardDefinition {
         effect: Effect::Move {
             what: target_filtered(SelectionRequirement::Creature),
             to: ZoneDest::Library {
-                who: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+                who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                 pos: LibraryPosition::FromTop(1),
             },
         },
@@ -627,7 +627,7 @@ pub fn rush_of_knowledge() -> CardDefinition {
         card_types: vec![CardType::Sorcery],
         effect: Effect::Draw {
             who: Selector::You,
-            amount: Value::HighestManaValueAmong(Box::new(Selector::ControlledBy {
+            amount: Value::HighestManaValueAmong(std::sync::Arc::new(Selector::ControlledBy {
                 who: PlayerRef::You,
                 filter: SelectionRequirement::Permanent,
             })),
@@ -756,7 +756,7 @@ pub fn introduction_to_annihilation() -> CardDefinition {
             },
             // "Its controller draws a card."
             Effect::Draw {
-                who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
+                who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                 amount: Value::Const(1),
             },
         ]),
@@ -809,7 +809,7 @@ pub fn excavation_technique() -> CardDefinition {
         card_types: vec![CardType::Sorcery],
         effect: Effect::Seq(vec![
             Effect::CreateToken {
-                who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                 count: Value::Const(2),
                 definition: std::sync::Arc::new(crabomination_base::tokens::treasure_token()),
             },
@@ -835,7 +835,7 @@ pub fn healing_technique() -> CardDefinition {
         effect: Effect::Seq(vec![
             Effect::GainLife {
                 who: Selector::You,
-                amount: Value::ManaValueOf(Box::new(Selector::Target(0))),
+                amount: Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
             },
             Effect::Move {
                 what: target_filtered(SelectionRequirement::Any.from_your_graveyard()),
@@ -959,7 +959,7 @@ pub fn transforming_flourish() -> CardDefinition {
                     Value::Const(1),
                 ),
                 then: Box::new(Effect::ExileTopUntilNonlandMayPlay {
-                    who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                    who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                     duration: crate::card::MayPlayDuration::EndOfThisTurn,
                     free: true,
                     hand_unless_mv_below: None,

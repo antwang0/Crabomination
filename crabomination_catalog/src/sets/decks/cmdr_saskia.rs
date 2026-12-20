@@ -113,7 +113,7 @@ pub fn charging_cinderhorn() -> CardDefinition {
                 Effect::AddCounter { what: Selector::This, kind: CounterType::Fury, amount: Value::ONE },
                 Effect::DealDamage {
                     to: Selector::Player(PlayerRef::ActivePlayer),
-                    amount: Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Fury },
+                    amount: Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Fury },
                 },
             ]),
         }],
@@ -130,7 +130,7 @@ pub fn charging_cinderhorn() -> CardDefinition {
 /// Conqueror's Flail — +1/+1 per color among your permanents; while attached,
 /// opponents can't cast spells during your turn. Equip {2}.
 pub fn conquerors_flail() -> CardDefinition {
-    let n = || Value::DistinctColorsAmong(Box::new(yours(R::Any)));
+    let n = || Value::DistinctColorsAmong(std::sync::Arc::new(yours(R::Any)));
     CardDefinition {
         name: "Conqueror's Flail",
         cost: cost(&[generic(2)]),
@@ -141,7 +141,7 @@ pub fn conquerors_flail() -> CardDefinition {
             static_(
                 "Equipped creature gets +1/+1 for each color among permanents you control.",
                 StaticEffect::PumpPTByValue {
-                    applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+                    applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                     power: n(),
                     toughness: n(),
                 },
@@ -176,10 +176,10 @@ pub fn den_protector() -> CardDefinition {
 /// battlefield, shuffling the rest in.
 pub fn divergent_transformations() -> CardDefinition {
     let reveal = |slot: u8| Effect::RevealUntilFind {
-        who: PlayerRef::ControllerOf(Box::new(Selector::Target(slot))),
+        who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(slot))),
         find: R::Creature,
         to: ZoneDest::Battlefield {
-            controller: PlayerRef::ControllerOf(Box::new(Selector::Target(slot))),
+            controller: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(slot))),
             tapped: false,
         },
         cap: Value::Const(500),
@@ -240,7 +240,7 @@ pub fn lavalanche() -> CardDefinition {
             Effect::DealDamage { to: target_filtered(R::Player.or(R::Planeswalker)), amount: Value::XFromCost },
             Effect::DealDamage {
                 to: Selector::ControlledBy {
-                    who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                    who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                     filter: R::Creature,
                 },
                 amount: Value::XFromCost,
@@ -283,7 +283,7 @@ pub fn primeval_protector() -> CardDefinition {
         static_abilities: vec![static_(
             "This spell costs {1} less to cast for each creature your opponents control.",
             StaticEffect::SelfCostReducedByValue {
-                amount: Value::CountOf(Box::new(Selector::EachPermanent(R::Creature.and(R::ControlledByOpponent)))),
+                amount: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(R::Creature.and(R::ControlledByOpponent)))),
             },
         )],
         triggered_abilities: vec![TriggeredAbility {
@@ -411,8 +411,8 @@ pub fn wilderness_elemental() -> CardDefinition {
         dynamic_pt: Some(crate::card::DynamicPt::PermanentsOnBattlefieldMatching {
             base_p: 0,
             base_t: 3,
-            filter: Box::new(
-                R::Land.and(R::Not(Box::new(R::HasSupertype(Supertype::Basic)))).and(R::ControlledByOpponent),
+            filter: std::sync::Arc::new(
+                R::Land.and(R::Not(std::sync::Arc::new(R::HasSupertype(Supertype::Basic)))).and(R::ControlledByOpponent),
             ),
         }),
         ..creature("Wilderness Elemental", cost(&[generic(1), r(), g()]), vec![CreatureType::Elemental], 0, 3)

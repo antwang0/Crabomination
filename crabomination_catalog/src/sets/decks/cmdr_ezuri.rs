@@ -70,7 +70,7 @@ pub fn chameleon_colossus() -> CardDefinition {
         keywords: vec![Keyword::Changeling, Keyword::Protection(Color::Black)],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2), g(), g()]),
-            effect: eot_pump(Selector::This, Value::PowerOf(Box::new(Selector::This))),
+            effect: eot_pump(Selector::This, Value::PowerOf(std::sync::Arc::new(Selector::This))),
             ..Default::default()
         }],
         ..creature(
@@ -260,7 +260,7 @@ pub fn synthetic_destiny() -> CardDefinition {
         cost: cost(&[generic(4), u(), u()]),
         card_types: vec![CardType::Instant],
         effect: Effect::WithX {
-            x: Value::CountOf(Box::new(yours())),
+            x: Value::CountOf(std::sync::Arc::new(yours())),
             body: Box::new(Effect::Seq(vec![
                 Effect::Exile { what: yours() },
                 Effect::AtNextEndStep {

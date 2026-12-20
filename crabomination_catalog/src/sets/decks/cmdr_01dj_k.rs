@@ -111,8 +111,8 @@ pub fn festerhide_boar() -> CardDefinition {
                 pred: Box::new(Predicate::CreaturesDiedThisTurnTotalAtLeast {
                     at_least: Value::ONE,
                 }),
-                then: Box::new(Value::Const(2)),
-                else_: Box::new(Value::Const(0)),
+                then: std::sync::Arc::new(Value::Const(2)),
+                else_: std::sync::Arc::new(Value::Const(0)),
             },
         )),
         ..creature(
@@ -238,8 +238,8 @@ pub fn elder_cathar() -> CardDefinition {
                     what: Selector::Target(0),
                     filter: R::HasCreatureType(CreatureType::Human),
                 }),
-                then: Box::new(Value::Const(2)),
-                else_: Box::new(Value::ONE),
+                then: std::sync::Arc::new(Value::Const(2)),
+                else_: std::sync::Arc::new(Value::ONE),
             },
         ))],
         ..creature(
@@ -345,7 +345,7 @@ pub fn raft_security_officer() -> CardDefinition {
 /// Frozen in Ice — {2}{U} Aura. Entering, tap the creature; it loses all
 /// abilities and can't become untapped.
 pub fn frozen_in_ice() -> CardDefinition {
-    let it = || Selector::AttachedTo(Box::new(Selector::This));
+    let it = || Selector::AttachedTo(std::sync::Arc::new(Selector::This));
     CardDefinition {
         subtypes: Subtypes {
             enchantment_subtypes: vec![EnchantmentSubtype::Aura],
@@ -415,7 +415,7 @@ pub fn atlantis_attacks() -> CardDefinition {
                         filter: R::Permanent.and(R::Nonland),
                         effect: Box::new(Effect::Move {
                             what: Selector::Target(0),
-                            to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                            to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
                         }),
                     },
                 ],

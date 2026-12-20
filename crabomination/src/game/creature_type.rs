@@ -384,7 +384,7 @@ mod tests {
         let mut g = crate::game::multi_player_game(3);
         g.add_card_to_battlefield(1, catalog::maskwood_nexus());
         let bear = g.add_card_to_graveyard(1, catalog::grizzly_bears());
-        let not_zombie = R::Creature.and(R::Not(Box::new(R::HasCreatureType(CreatureType::Zombie))));
+        let not_zombie = R::Creature.and(R::Not(std::sync::Arc::new(R::HasCreatureType(CreatureType::Zombie))));
         let card = g.players[1].graveyard.iter().find(|c| c.id == bear).unwrap().clone();
         // The debug assertion inside is the agreement check.
         assert!(!g.requirement_on_graveyard_card(&not_zombie, &card, 0, None), "every type: a Zombie");

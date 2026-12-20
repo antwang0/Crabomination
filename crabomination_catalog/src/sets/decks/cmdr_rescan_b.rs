@@ -122,7 +122,7 @@ pub fn unforgiving_one() -> CardDefinition {
             what: target_filtered(
                 R::InYourGraveyard
                     .and(R::Creature)
-                    .and(R::ManaValueAtMostYourCount(Box::new(R::Creature.and(R::IsModified)))),
+                    .and(R::ManaValueAtMostYourCount(std::sync::Arc::new(R::Creature.and(R::IsModified)))),
             ),
             to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
         })],
@@ -197,7 +197,7 @@ pub fn meatsqueak_hoard_lord() -> CardDefinition {
     let foods = Value::count(Selector::EachPermanent(
         R::HasArtifactSubtype(ArtifactSubtype::Food).and(R::ControlledByYou),
     ));
-    let n = Value::Times(Box::new(Value::DivDown(Box::new(foods), 7)), Box::new(Value::Const(3)));
+    let n = Value::Times(std::sync::Arc::new(Value::DivDown(std::sync::Arc::new(foods), 7)), std::sync::Arc::new(Value::Const(3)));
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::CreatureDied, EventScope::AnyPlayer)
@@ -247,7 +247,7 @@ pub fn asari_captain() -> CardDefinition {
 /// control dies, a phyresis counter on it; then draw a card if it has seven
 /// or more, else scry 1.
 pub fn weatherlight_compleated() -> CardDefinition {
-    let phyresis = || Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Phyresis };
+    let phyresis = || Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Phyresis };
     CardDefinition {
         name: "Weatherlight Compleated",
         cost: cost(&[generic(2)]),
@@ -290,7 +290,7 @@ pub fn tokka_rahzar_terrible_twos() -> CardDefinition {
             effect: Effect::If {
                 cond: Predicate::Not(Box::new(Predicate::ValueAtLeast(
                     Value::CastSpellManaSpent,
-                    Value::ManaValueOf(Box::new(Selector::TriggerSource)),
+                    Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)),
                 ))),
                 then: Box::new(Effect::DealDamage { to: Selector::Player(PlayerRef::Triggerer), amount: Value::Const(3) }),
                 else_: Box::new(Effect::Noop),
@@ -342,7 +342,7 @@ pub fn vikya_scorching_stalwart() -> CardDefinition {
             untap_self_cost: true,
             discard_cost: Some((R::Any, 1)),
             effect: Effect::Seq(vec![
-                Effect::DealDamage { to: target_any(), amount: Value::PowerOf(Box::new(Selector::This)) },
+                Effect::DealDamage { to: target_any(), amount: Value::PowerOf(std::sync::Arc::new(Selector::This)) },
                 Effect::If {
                     cond: Predicate::All(vec![
                         Predicate::EntityMatches { what: Selector::Target(0), filter: R::Creature },
@@ -499,10 +499,10 @@ pub fn thawing_glaciers() -> CardDefinition {
                     body: Box::new(Effect::Move {
                         // CR 400.7 — one that left the battlefield is a new object: it stays.
                         what: Selector::MatchingAmong {
-                            inner: Box::new(Selector::This),
+                            inner: std::sync::Arc::new(Selector::This),
                             filter: crate::card::SelectionRequirement::OnBattlefield,
                         },
-                        to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::This))),
+                        to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This))),
                     }),
                 },
             ]),
@@ -629,8 +629,8 @@ pub fn see_the_unwritten() -> CardDefinition {
             pick_filter: Some(R::Creature),
             take: Some(Value::IfPred {
                 pred: Box::new(Predicate::FerociousActive { who: PlayerRef::You }),
-                then: Box::new(Value::Const(2)),
-                else_: Box::new(Value::ONE),
+                then: std::sync::Arc::new(Value::Const(2)),
+                else_: std::sync::Arc::new(Value::ONE),
             }),
             to_battlefield: true,
             rest_to_graveyard: true,
@@ -787,7 +787,7 @@ pub fn you_cannot_pass() -> CardDefinition {
         cost: cost(&[w()]),
         card_types: vec![CardType::Instant],
         effect: Effect::Destroy {
-            what: target_filtered(R::Creature.and(R::BlockedOrWasBlockedByThisTurn(Box::new(
+            what: target_filtered(R::Creature.and(R::BlockedOrWasBlockedByThisTurn(std::sync::Arc::new(
                 R::Creature.and(R::HasSupertype(Supertype::Legendary)),
             )))),
         },

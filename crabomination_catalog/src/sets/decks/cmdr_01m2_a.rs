@@ -42,7 +42,7 @@ fn aura(name: &'static str, mana: ManaCost) -> CardDefinition {
 }
 
 fn host() -> Selector {
-    Selector::AttachedTo(Box::new(Selector::This))
+    Selector::AttachedTo(std::sync::Arc::new(Selector::This))
 }
 
 fn cumulative_snow() -> Keyword {
@@ -153,8 +153,8 @@ pub fn snow_devil() -> CardDefinition {
 /// creature gets +3/+3 for each age counter on it.
 pub fn glacial_plating() -> CardDefinition {
     let x = || Value::Times(
-        Box::new(Value::Const(3)),
-        Box::new(Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Age }),
+        std::sync::Arc::new(Value::Const(3)),
+        std::sync::Arc::new(Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Age }),
     );
     CardDefinition {
         supertypes: vec![Supertype::Snow],
@@ -464,8 +464,8 @@ pub fn cinder_strike() -> CardDefinition {
                 to: target_filtered(R::Creature),
                 amount: Value::IfPred {
                     pred: Box::new(Predicate::SpellWasKicked),
-                    then: Box::new(Value::Const(4)),
-                    else_: Box::new(Value::Const(2)),
+                    then: std::sync::Arc::new(Value::Const(4)),
+                    else_: std::sync::Arc::new(Value::Const(2)),
                 },
             },
         )
@@ -515,7 +515,7 @@ pub fn voda_sea_scavenger() -> CardDefinition {
 
 /// Territorial Maro — {4}{G} */* Elemental: twice your domain.
 pub fn territorial_maro() -> CardDefinition {
-    let x = || Value::Times(Box::new(Value::Const(2)), Box::new(domain()));
+    let x = || Value::Times(std::sync::Arc::new(Value::Const(2)), std::sync::Arc::new(domain()));
     CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Territorial Maro's power and toughness are each equal to twice the number of basic land types among lands you control.",
@@ -677,7 +677,7 @@ pub fn verazol_the_split_current() -> CardDefinition {
             event: kicked_cast(),
             effect: Effect::If {
                 cond: Predicate::ValueAtLeast(
-                    Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::PlusOnePlusOne },
+                    Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::PlusOnePlusOne },
                     Value::Const(2),
                 ),
                 then: Box::new(Effect::MayDo {
@@ -840,8 +840,8 @@ pub fn wild_onslaught() -> CardDefinition {
                 kind: CounterType::PlusOnePlusOne,
                 amount: Value::IfPred {
                     pred: Box::new(Predicate::SpellWasKicked),
-                    then: Box::new(Value::Const(2)),
-                    else_: Box::new(Value::ONE),
+                    then: std::sync::Arc::new(Value::Const(2)),
+                    else_: std::sync::Arc::new(Value::ONE),
                 },
             },
         )
@@ -860,8 +860,8 @@ pub fn field_research() -> CardDefinition {
                 who: Selector::You,
                 amount: Value::IfPred {
                     pred: Box::new(Predicate::SpellWasKicked),
-                    then: Box::new(Value::Const(3)),
-                    else_: Box::new(Value::Const(2)),
+                    then: std::sync::Arc::new(Value::Const(3)),
+                    else_: std::sync::Arc::new(Value::Const(2)),
                 },
             },
         )
@@ -893,7 +893,7 @@ fn player_or_walker() -> Selector {
 
 /// "…and each creature that player or that planeswalker's controller controls."
 fn creatures_of_target_slot0() -> Selector {
-    Selector::ControlledBy { who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))), filter: R::Creature }
+    Selector::ControlledBy { who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))), filter: R::Creature }
 }
 
 /// "Search your library and/or graveyard for a card named `name`, reveal it,
@@ -970,12 +970,12 @@ pub fn chandra_heart_of_fire() -> CardDefinition {
                     // "Any number": every match, the most a seat can take.
                     Effect::Move {
                         what: Selector::Both(
-                            Box::new(Selector::CardsInZone {
+                            std::sync::Arc::new(Selector::CardsInZone {
                                 who: PlayerRef::You,
                                 zone: crate::card::Zone::Graveyard,
                                 filter: red_instant_or_sorcery(),
                             }),
-                            Box::new(Selector::CardsInZone {
+                            std::sync::Arc::new(Selector::CardsInZone {
                                 who: PlayerRef::You,
                                 zone: crate::card::Zone::Library,
                                 filter: red_instant_or_sorcery(),
@@ -1008,7 +1008,7 @@ pub fn chandra_heart_of_fire() -> CardDefinition {
 /// copy an instant or sorcery among them three times and cast the copies free.
 pub fn chandra_pyromaster() -> CardDefinition {
     let exiled_spells = Selector::MatchingAmong {
-        inner: Box::new(Selector::CardExiledWithSource),
+        inner: std::sync::Arc::new(Selector::CardExiledWithSource),
         filter: R::HasCardType(CardType::Instant).or(R::HasCardType(CardType::Sorcery)),
     };
     chandra(
@@ -1276,7 +1276,7 @@ pub fn ballynock_trapper() -> CardDefinition {
 /// Cenn's Heir — {1}{W} 1/1 Kithkin Soldier. Attacking, +1/+1 per other
 /// attacking Kithkin until end of turn.
 pub fn cenns_heir() -> CardDefinition {
-    let n = || Value::CountOf(Box::new(Selector::EachPermanent(kithkin().and(R::IsAttacking).and(R::OtherThanSource))));
+    let n = || Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(kithkin().and(R::IsAttacking).and(R::OtherThanSource))));
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource),
@@ -1290,7 +1290,7 @@ pub fn cenns_heir() -> CardDefinition {
 /// greater can't block it.
 pub fn goldmeadow_dodger() -> CardDefinition {
     CardDefinition {
-        keywords: vec![Keyword::CantBeBlockedBy(Box::new(R::PowerAtLeast(4)))],
+        keywords: vec![Keyword::CantBeBlockedBy(std::sync::Arc::new(R::PowerAtLeast(4)))],
         ..plain_creature("Goldmeadow Dodger", cost(&[w()]), vec![CreatureType::Kithkin, CreatureType::Rogue], 1, 1)
     }
 }
@@ -1306,7 +1306,7 @@ pub fn goldmeadow_stalwart() -> CardDefinition {
 
 /// Kithkin Rabble — {3}{W} */* vigilance Kithkin: your white permanents.
 pub fn kithkin_rabble() -> CardDefinition {
-    let n = || Value::CountOf(Box::new(Selector::EachPermanent(white().and(R::ControlledByYou))));
+    let n = || Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(white().and(R::ControlledByYou))));
     CardDefinition {
         keywords: vec![Keyword::Vigilance],
         static_abilities: vec![StaticAbility {
@@ -1325,7 +1325,7 @@ pub fn kithkin_zephyrnaut() -> CardDefinition {
             event: EventSpec::new(EventKind::StepBegins(crate::game::types::TurnStep::Upkeep), EventScope::YourControl),
             effect: Effect::If {
                 cond: Predicate::SelectorExists(Selector::MatchingAmong {
-                    inner: Box::new(Selector::TopOfLibrary { who: PlayerRef::You, count: Value::ONE }),
+                    inner: std::sync::Arc::new(Selector::TopOfLibrary { who: PlayerRef::You, count: Value::ONE }),
                     filter: kithkin().or(R::HasCreatureType(CreatureType::Soldier)),
                 }),
                 then: Box::new(Effect::Seq(vec![
@@ -1402,7 +1402,7 @@ fn vampire() -> R {
 /// an opponent controls until it leaves; attacking, target Vampire gets +X/+X
 /// where X is the exiled card's power.
 pub fn bishop_of_binding() -> CardDefinition {
-    let x = || Value::PowerOf(Box::new(Selector::CardExiledWithSource));
+    let x = || Value::PowerOf(std::sync::Arc::new(Selector::CardExiledWithSource));
     CardDefinition {
         triggered_abilities: vec![
             etb(Effect::ExileUntilSourceLeaves {
@@ -1504,7 +1504,7 @@ pub fn paladin_of_atonement() -> CardDefinition {
             },
             TriggeredAbility {
                 event: EventSpec::new(EventKind::CreatureDied, EventScope::SelfSource),
-                effect: Effect::GainLife { who: Selector::You, amount: Value::ToughnessOf(Box::new(Selector::This)) },
+                effect: Effect::GainLife { who: Selector::You, amount: Value::ToughnessOf(std::sync::Arc::new(Selector::This)) },
             },
         ],
         ..plain_creature("Paladin of Atonement", cost(&[generic(1), w()]), vec![CreatureType::Vampire, CreatureType::Knight], 1, 1)
@@ -1668,7 +1668,7 @@ pub fn rhonass_stalwart() -> CardDefinition {
         vec![CreatureType::Human, CreatureType::Warrior],
         2,
         2,
-        this_until_eot(1, 1, vec![Keyword::CantBeBlockedBy(Box::new(R::PowerAtMost(2)))]),
+        this_until_eot(1, 1, vec![Keyword::CantBeBlockedBy(std::sync::Arc::new(R::PowerAtMost(2)))]),
     )
 }
 
@@ -1733,7 +1733,7 @@ pub fn rohirrim_chargers() -> CardDefinition {
 /// Knotvine Paladin — {G}{W} 2/2 Human Knight. Attacking, +1/+1 per untapped
 /// creature you control.
 pub fn knotvine_paladin() -> CardDefinition {
-    let n = || Value::CountOf(Box::new(Selector::EachPermanent(R::Creature.and(R::Untapped).and(R::ControlledByYou))));
+    let n = || Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(R::Creature.and(R::Untapped).and(R::ControlledByYou))));
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource),
@@ -1904,7 +1904,7 @@ pub fn misfortunes_gain() -> CardDefinition {
         CardType::Sorcery,
         Effect::Seq(vec![
             Effect::Destroy { what: target_filtered(R::Creature) },
-            Effect::GainLife { who: Selector::Player(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))), amount: Value::Const(4) },
+            Effect::GainLife { who: Selector::Player(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))), amount: Value::Const(4) },
         ]),
     )
 }
@@ -1918,8 +1918,8 @@ pub fn peach_garden_oath() -> CardDefinition {
         Effect::GainLife {
             who: Selector::You,
             amount: Value::Times(
-                Box::new(Value::Const(2)),
-                Box::new(Value::CountOf(Box::new(Selector::EachPermanent(R::Creature.and(R::ControlledByYou))))),
+                std::sync::Arc::new(Value::Const(2)),
+                std::sync::Arc::new(Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(R::Creature.and(R::ControlledByYou))))),
             ),
         },
     )

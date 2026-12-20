@@ -161,7 +161,7 @@ pub fn royal_decree() -> CardDefinition {
             event: EventSpec::new(EventKind::Tapped, EventScope::AnyPlayer)
                 .with_filter(Predicate::EntityMatches { what: Selector::TriggerSource, filter: watched }),
             effect: Effect::DealDamage {
-                to: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::TriggerSource))),
+                to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource))),
                 amount: Value::ONE,
             },
         }],
@@ -205,8 +205,8 @@ pub fn starlight() -> CardDefinition {
             Effect::GainLife {
                 who: Selector::You,
                 amount: Value::Times(
-                    Box::new(Value::Const(3)),
-                    Box::new(Value::PermanentCountControlledByMatching(
+                    std::sync::Arc::new(Value::Const(3)),
+                    std::sync::Arc::new(Value::PermanentCountControlledByMatching(
                         PlayerRef::Target(0),
                         R::Creature.and(R::HasColor(Color::Black)),
                     )),

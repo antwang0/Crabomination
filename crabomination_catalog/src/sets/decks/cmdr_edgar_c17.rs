@@ -225,7 +225,7 @@ pub fn drana_kalastria_bloodchief() -> CardDefinition {
                 Effect::PumpPT {
                     what: target_filtered(R::Creature),
                     power: Value::ZERO,
-                    toughness: Value::Times(Box::new(Value::XFromCost), Box::new(Value::Const(-1))),
+                    toughness: Value::Times(std::sync::Arc::new(Value::XFromCost), std::sync::Arc::new(Value::Const(-1))),
                     duration: Duration::EndOfTurn,
                 },
                 Effect::PumpPT {
@@ -256,8 +256,8 @@ pub fn fell_the_mighty() -> CardDefinition {
         card_types: vec![CardType::Sorcery],
         effect: Effect::Destroy {
             what: Selector::PowerAbove {
-                inner: Box::new(Selector::EachPermanent(R::Creature)),
-                than: Box::new(Value::PowerOf(Box::new(target_filtered(R::Creature)))),
+                inner: std::sync::Arc::new(Selector::EachPermanent(R::Creature)),
+                than: std::sync::Arc::new(Value::PowerOf(std::sync::Arc::new(target_filtered(R::Creature)))),
             },
         },
         ..Default::default()

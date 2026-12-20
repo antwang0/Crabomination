@@ -7633,7 +7633,7 @@ impl GameState {
                 let base = self
                     .evaluate_value(
                         &crate::effect::Value::CountersOn {
-                            what: Box::new(crate::effect::Selector::This),
+                            what: std::sync::Arc::new(crate::effect::Selector::This),
                             kind: CounterType::PlusOnePlusOne,
                         },
                         ctx,
@@ -16289,7 +16289,7 @@ impl GameState {
                         Effect::Move {
                             what: Selector::Target(0),
                             to: ZoneDest::Battlefield {
-                                controller: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+                                controller: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                                 tapped: false,
                             },
                         },
@@ -16332,7 +16332,7 @@ impl GameState {
                         effect: linked_return::exiled_card_only(Effect::Move {
                             what: Selector::Target(0),
                             to: ZoneDest::Battlefield {
-                                controller: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+                                controller: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                                 tapped: false,
                             },
                         }),
@@ -16374,7 +16374,7 @@ impl GameState {
                         effect: linked_return::exiled_card_only(Effect::Move {
                             what: Selector::Target(0),
                             to: ZoneDest::Battlefield {
-                                controller: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+                                controller: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                                 tapped: *tapped,
                             },
                         }),
@@ -16444,7 +16444,7 @@ impl GameState {
                         Effect::Move {
                             what: Selector::Target(0),
                             to: ZoneDest::Battlefield {
-                                controller: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+                                controller: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                                 tapped: false,
                             },
                         },
@@ -20816,7 +20816,7 @@ impl GameState {
                 // A colorless threat on top (Walking Ballista, an Eldrazi's
                 // trigger) names colorless where colorless is offered.
                 let kw = if or_colorless && self.stack_threat(ctx.controller, &ids) == Some(None) {
-                    Keyword::ProtectionFromMatching(Box::new(SelectionRequirement::Colorless))
+                    Keyword::ProtectionFromMatching(std::sync::Arc::new(SelectionRequirement::Colorless))
                 } else {
                     Keyword::Protection(match self.stack_threat_color(ctx.controller, &ids) {
                         Some(threat) => self.chosen_color_or(Some(source), &Color::ALL, threat),
@@ -20865,7 +20865,7 @@ impl GameState {
                 let Some(n) = self.ask_controller_mode(ctx.controller, source, texts, effect) else {
                     return Ok(());
                 };
-                let kw = Keyword::ProtectionFromMatching(Box::new(SelectionRequirement::HasCardType(
+                let kw = Keyword::ProtectionFromMatching(std::sync::Arc::new(SelectionRequirement::HasCardType(
                     options[n.min(options.len() - 1)].clone(),
                 )));
                 for cid in ids {
@@ -20915,7 +20915,7 @@ impl GameState {
                 };
                 let kws = [
                     Keyword::HexproofFromColor(color),
-                    Keyword::CantBeBlockedBy(Box::new(SelectionRequirement::HasColor(color))),
+                    Keyword::CantBeBlockedBy(std::sync::Arc::new(SelectionRequirement::HasColor(color))),
                 ];
                 for cid in ids {
                     for kw in &kws {
@@ -23990,7 +23990,7 @@ impl GameState {
 
             Effect::CreaturesCantAttackYouUntilYourNextTurn => {
                 let none = crate::card::SelectionRequirement::Any.negate();
-                self.players[ctx.controller].attackable_only_by_until_next_turn = Some(Box::new(none));
+                self.players[ctx.controller].attackable_only_by_until_next_turn = Some(std::sync::Arc::new(none));
                 Ok(())
             }
 
@@ -27829,7 +27829,7 @@ impl GameState {
                         kind: crate::game::types::DelayedKind::WhenCardLeavesBattlefield(token_id),
                         effect: Effect::Move {
                             what: Selector::Target(0),
-                            to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                            to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
                         },
                         target: Some(crate::game::Target::Permanent(exiled_id)),
                         bound_token: Some(token_id),
@@ -27912,7 +27912,7 @@ impl GameState {
                         kind: crate::game::types::DelayedKind::NextEndStep,
                         effect: self.only_while_same_object(cid, Effect::Move {
                             what: Selector::This,
-                            to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::This))),
+                            to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This))),
                         }),
                         target: None,
                         bound_token: None,
@@ -31157,7 +31157,7 @@ impl GameState {
                         kind: crate::game::types::DelayedKind::NextEndStep,
                         effect: self.only_while_same_object(id, Effect::Move {
                             what: Selector::This,
-                            to: ZoneDest::Hand(crate::effect::PlayerRef::OwnerOf(Box::new(Selector::This))),
+                            to: ZoneDest::Hand(crate::effect::PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This))),
                         }),
                         target: None,
                         bound_token: None,
@@ -31349,12 +31349,12 @@ impl GameState {
                         reduce_generic: 0,
                                 pay_own_cost: false,
                         what: Selector::Take {
-                            inner: Box::new(Selector::CardsInZone {
+                            inner: std::sync::Arc::new(Selector::CardsInZone {
                                 who: crate::effect::PlayerRef::Seat(ctx.controller),
                                 zone: crate::card::Zone::Exile,
                                 filter: crate::card::SelectionRequirement::ExiledWithSource,
                             }),
-                            count: Box::new(crate::card::Value::ONE),
+                            count: std::sync::Arc::new(crate::card::Value::ONE),
                         },
                         source_zone: crate::card::Zone::Exile,
                         exile_after: false,
@@ -31645,7 +31645,7 @@ impl GameState {
                         pid,
                         Effect::Move {
                             what: Selector::MatchingAmong {
-                                inner: Box::new(Selector::Target(0)),
+                                inner: std::sync::Arc::new(Selector::Target(0)),
                                 filter: crate::card::SelectionRequirement::OnBattlefield,
                             },
                             to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
@@ -32237,7 +32237,7 @@ impl GameState {
                             cid,
                             Effect::Move {
                                 what: Selector::MatchingAmong {
-                                    inner: Box::new(Selector::Target(0)),
+                                    inner: std::sync::Arc::new(Selector::Target(0)),
                                     filter: crate::card::SelectionRequirement::OnBattlefield,
                                 },
                                 to: ZoneDest::Hand(crate::effect::PlayerRef::OwnerOfMoved),
@@ -33306,7 +33306,7 @@ impl GameState {
                     return self.run_effect(
                         &Effect::Move {
                             what: Selector::This,
-                            to: ZoneDest::Library { who: PlayerRef::OwnerOf(Box::new(Selector::This)), pos: crate::effect::LibraryPosition::Shuffled },
+                            to: ZoneDest::Library { who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This)), pos: crate::effect::LibraryPosition::Shuffled },
                         },
                         ctx,
                         events,
@@ -39447,8 +39447,8 @@ impl GameState {
                         Some(name) => Some(SelectionRequirement::HasName(name)),
                         // No card named → nothing can match; reveal to cap.
                         None => Some(SelectionRequirement::And(
-                            Box::new(SelectionRequirement::Any),
-                            Box::new(SelectionRequirement::Not(Box::new(SelectionRequirement::Any))),
+                            std::sync::Arc::new(SelectionRequirement::Any),
+                            std::sync::Arc::new(SelectionRequirement::Not(std::sync::Arc::new(SelectionRequirement::Any))),
                         )),
                     }
                 } else if find.mentions_target_card_types() {
@@ -41373,10 +41373,10 @@ impl GameState {
                     use crate::card::SelectionRequirement as R;
                     match f {
                         R::ControlledByYou => R::ControlledBySeat(seat),
-                        R::ControlledByOpponent => R::Not(Box::new(R::ControlledBySeat(seat))),
-                        R::And(a, b) => R::And(Box::new(pin_you(a, seat)), Box::new(pin_you(b, seat))),
-                        R::Or(a, b) => R::Or(Box::new(pin_you(a, seat)), Box::new(pin_you(b, seat))),
-                        R::Not(a) => R::Not(Box::new(pin_you(a, seat))),
+                        R::ControlledByOpponent => R::Not(std::sync::Arc::new(R::ControlledBySeat(seat))),
+                        R::And(a, b) => R::And(std::sync::Arc::new(pin_you(a, seat)), std::sync::Arc::new(pin_you(b, seat))),
+                        R::Or(a, b) => R::Or(std::sync::Arc::new(pin_you(a, seat)), std::sync::Arc::new(pin_you(b, seat))),
+                        R::Not(a) => R::Not(std::sync::Arc::new(pin_you(a, seat))),
                         other => other.clone(),
                     }
                 }
@@ -41397,7 +41397,7 @@ impl GameState {
                     effect: linked_return::graveyard_card_only(Effect::Move {
                         what: Selector::Target(0),
                         to: ZoneDest::Battlefield {
-                            controller: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+                            controller: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                             tapped: true,
                         },
                     }),
@@ -44796,7 +44796,7 @@ impl GameState {
                             then: Box::new(Effect::Move {
                                 what: Selector::This,
                                 to: crate::effect::ZoneDest::Battlefield {
-                                    controller: PlayerRef::OwnerOf(Box::new(Selector::This)),
+                                    controller: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This)),
                                     tapped: false,
                                 },
                             }),
@@ -47658,8 +47658,8 @@ impl GameState {
                     crate::card::SelectionRequirement::HasColor(first.0),
                     |acc, (c, _)| {
                         crate::card::SelectionRequirement::Or(
-                            Box::new(acc),
-                            Box::new(crate::card::SelectionRequirement::HasColor(*c)),
+                            std::sync::Arc::new(acc),
+                            std::sync::Arc::new(crate::card::SelectionRequirement::HasColor(*c)),
                         )
                     },
                 )

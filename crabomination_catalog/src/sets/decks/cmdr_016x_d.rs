@@ -222,7 +222,7 @@ pub fn chief_wargs_company() -> CardDefinition {
 /// +1/+1 counter on target creature.
 pub fn duskwatch_hunter() -> CardDefinition {
     CardDefinition {
-        keywords: vec![Keyword::CantBeBlockedBy(Box::new(R::IsToken))],
+        keywords: vec![Keyword::CantBeBlockedBy(std::sync::Arc::new(R::IsToken))],
         triggered_abilities: vec![etb(Effect::AddCounter {
             what: target_filtered(R::Creature),
             kind: CounterType::PlusOnePlusOne,

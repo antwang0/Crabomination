@@ -195,7 +195,7 @@ pub fn loxodon_sergeant() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Vigilance],
         triggered_abilities: vec![etb(Effect::GrantKeyword {
-            what: Selector::OtherCreaturesControlledByControllerOf(Box::new(Selector::This)),
+            what: Selector::OtherCreaturesControlledByControllerOf(std::sync::Arc::new(Selector::This)),
             keyword: Keyword::Vigilance,
             duration: Duration::EndOfTurn,
         })],
@@ -427,7 +427,7 @@ pub fn war_screecher() -> CardDefinition {
             mana_cost: cost(&[generic(5), w()]),
             tap_cost: true,
             effect: Effect::PumpPT {
-                what: Selector::OtherCreaturesControlledByControllerOf(Box::new(Selector::This)),
+                what: Selector::OtherCreaturesControlledByControllerOf(std::sync::Arc::new(Selector::This)),
                 power: Value::ONE,
                 toughness: Value::ONE,
                 duration: Duration::EndOfTurn,
@@ -1087,7 +1087,7 @@ pub fn trusted_pegasus() -> CardDefinition {
         keywords: vec![Keyword::Flying],
         triggered_abilities: vec![on_attack(Effect::GrantKeyword {
             what: target_filtered(
-                R::IsAttacking.and(R::Not(Box::new(R::HasKeyword(Keyword::Flying)))),
+                R::IsAttacking.and(R::Not(std::sync::Arc::new(R::HasKeyword(Keyword::Flying)))),
             ),
             keyword: Keyword::Flying,
             duration: Duration::EndOfTurn,
@@ -1502,12 +1502,12 @@ pub fn chandras_triumph() -> CardDefinition {
         effect: Effect::DealDamage {
             to: target_filtered((R::Creature.or(R::Planeswalker)).and(R::ControlledByOpponent)),
             amount: Value::IfAtLeast {
-                value: Box::new(Value::count(Selector::EachPermanent(
+                value: std::sync::Arc::new(Value::count(Selector::EachPermanent(
                     R::HasPlaneswalkerType(PlaneswalkerSubtype::Chandra).and(R::ControlledByYou),
                 ))),
                 threshold: 1,
-                then: Box::new(Value::Const(5)),
-                else_: Box::new(Value::Const(3)),
+                then: std::sync::Arc::new(Value::Const(5)),
+                else_: std::sync::Arc::new(Value::Const(3)),
             },
         },
         ..Default::default()
@@ -1725,7 +1725,7 @@ pub fn thundering_ceratok() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Trample],
         triggered_abilities: vec![etb(Effect::GrantKeyword {
-            what: Selector::OtherCreaturesControlledByControllerOf(Box::new(Selector::This)),
+            what: Selector::OtherCreaturesControlledByControllerOf(std::sync::Arc::new(Selector::This)),
             keyword: Keyword::Trample,
             duration: Duration::EndOfTurn,
         })],
@@ -1828,7 +1828,7 @@ pub fn forced_landing() -> CardDefinition {
         effect: Effect::Move {
             what: target_filtered(R::Creature.and(R::HasKeyword(Keyword::Flying))),
             to: ZoneDest::Library {
-                who: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+                who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                 pos: LibraryPosition::Bottom,
             },
         },
@@ -2096,7 +2096,7 @@ pub fn dreadhorde_butcher() -> CardDefinition {
             },
             on_dies(Effect::DealDamage {
                 to: target_any(),
-                amount: Value::PowerOf(Box::new(Selector::This)),
+                amount: Value::PowerOf(std::sync::Arc::new(Selector::This)),
             }),
         ],
         ..vanilla(
@@ -2116,7 +2116,7 @@ pub fn rubblebelt_rioters() -> CardDefinition {
         keywords: vec![Keyword::Haste],
         triggered_abilities: vec![on_attack(Effect::PumpPT {
             what: Selector::This,
-            power: Value::PowerOf(Box::new(Selector::GreatestPowerYouControl)),
+            power: Value::PowerOf(std::sync::Arc::new(Selector::GreatestPowerYouControl)),
             toughness: Value::ZERO,
             duration: Duration::EndOfTurn,
         })],
@@ -2456,7 +2456,7 @@ pub fn ob_nixilis_the_hate_twisted() -> CardDefinition {
                     what: target_filtered(R::Creature),
                 },
                 Effect::Draw {
-                    who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
+                    who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                     amount: Value::Const(2),
                 },
             ]),
@@ -2506,7 +2506,7 @@ fn god_eternal_recur_effect() -> Effect {
         body: Box::new(Effect::Move {
             what: Selector::TriggerSource,
             to: ZoneDest::Library {
-                who: PlayerRef::OwnerOf(Box::new(Selector::TriggerSource)),
+                who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::TriggerSource)),
                 pos: LibraryPosition::FromTop(2),
             },
         }),
@@ -2975,7 +2975,7 @@ pub fn storrev_devkarin_lich() -> CardDefinition {
                     what: target_filtered(
                         (R::Creature.or(R::Planeswalker))
                             .and(R::InYourGraveyard)
-                            .and(R::Not(Box::new(R::PutIntoGraveyardThisCombat))),
+                            .and(R::Not(std::sync::Arc::new(R::PutIntoGraveyardThisCombat))),
                     ),
                     to: ZoneDest::Hand(PlayerRef::You),
                 },
@@ -3328,7 +3328,7 @@ pub fn bioessence_hydra() -> CardDefinition {
         enters_with_counters: Some((
             CounterType::PlusOnePlusOne,
             Value::CountersOn {
-                what: Box::new(Selector::EachPermanent(
+                what: std::sync::Arc::new(Selector::EachPermanent(
                     R::Planeswalker.and(R::ControlledByYou),
                 )),
                 kind: CounterType::Loyalty,
@@ -3570,7 +3570,7 @@ pub fn huatli_the_suns_heart() -> CardDefinition {
             loyalty_cost: -3,
             effect: Effect::GainLife {
                 who: Selector::You,
-                amount: Value::ToughnessOf(Box::new(Selector::GreatestToughnessYouControl)),
+                amount: Value::ToughnessOf(std::sync::Arc::new(Selector::GreatestToughnessYouControl)),
             },
             ..Default::default()
         }],
@@ -4205,8 +4205,8 @@ pub fn the_elderspell() -> CardDefinition {
                     what: crate::effect::shortcut::chosen_one(),
                     kind: CounterType::Loyalty,
                     amount: Value::Times(
-                        Box::new(Value::Const(2)),
-                        Box::new(Value::PermanentsDestroyedThisResolution),
+                        std::sync::Arc::new(Value::Const(2)),
+                        std::sync::Arc::new(Value::PermanentsDestroyedThisResolution),
                     ),
                 },
             ),
@@ -5249,7 +5249,7 @@ pub fn ugin_the_ineffable() -> CardDefinition {
             LoyaltyAbility {
                 loyalty_cost: -3,
                 effect: Effect::Destroy {
-                    what: target_filtered(R::Permanent.and(R::Not(Box::new(R::Colorless)))),
+                    what: target_filtered(R::Permanent.and(R::Not(std::sync::Arc::new(R::Colorless)))),
                 },
                 ..Default::default()
             },

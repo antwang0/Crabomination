@@ -98,8 +98,8 @@ pub fn animists_might() -> CardDefinition {
                     filter: R::Creature.or(R::Planeswalker).and(R::ControlledByYou.negate()),
                 },
                 amount: Value::Times(
-                    Box::new(Value::PowerOf(Box::new(target_filtered(yours(R::Creature))))),
-                    Box::new(Value::Const(2)),
+                    std::sync::Arc::new(Value::PowerOf(std::sync::Arc::new(target_filtered(yours(R::Creature))))),
+                    std::sync::Arc::new(Value::Const(2)),
                 ),
             },
         )
@@ -253,7 +253,7 @@ pub fn karn_gilded_guardian() -> CardDefinition {
     CardDefinition {
         card_types: vec![CardType::Artifact, CardType::Creature],
         keywords: vec![Keyword::Vigilance, Keyword::Trample],
-        triggered_abilities: vec![etb(draw(Value::DistinctColorsAmong(Box::new(Selector::EachPermanent(
+        triggered_abilities: vec![etb(draw(Value::DistinctColorsAmong(std::sync::Arc::new(Selector::EachPermanent(
             yours(R::Artifact).and(R::OtherThanSource),
         )))))],
         ..legend(
@@ -281,7 +281,7 @@ pub fn lake_of_the_dead() -> CardDefinition {
         static_abilities: vec![static_ab(
             "If this land would enter, sacrifice a Swamp instead. If you do, put this land onto the battlefield.",
             StaticEffect::EntersOnlyIfPaid {
-                cost: WardCost::SacrificeMatchingN(Box::new(swamp().and(R::OtherThanSource)), 1),
+                cost: WardCost::SacrificeMatchingN(std::sync::Arc::new(swamp().and(R::OtherThanSource)), 1),
                 optional: false,
             },
         )],
@@ -388,7 +388,7 @@ pub fn nazgul_battle_mace() -> CardDefinition {
 /// strike until end of turn.
 pub fn paladin_class() -> CardDefinition {
     let others = || {
-        Value::CountOf(Box::new(Selector::EachPermanent(R::Creature.and(R::IsAttacking).and(R::ControlledByYou))))
+        Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(R::Creature.and(R::IsAttacking).and(R::ControlledByYou))))
     };
     let attacker = || target_filtered(yours(R::Creature).and(R::IsAttacking));
     CardDefinition {
@@ -447,7 +447,7 @@ pub fn path_of_bravery() -> CardDefinition {
         )],
         triggered_abilities: vec![on_you_attack(Effect::GainLife {
             who: Selector::You,
-            amount: Value::CountOf(Box::new(Selector::EachPermanent(yours(R::Creature).and(R::IsAttacking)))),
+            amount: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(yours(R::Creature).and(R::IsAttacking)))),
         })],
         ..spell("Path of Bravery", cost(&[generic(2), w()]), CardType::Enchantment, Effect::Noop)
     }
@@ -504,12 +504,12 @@ pub fn sphinxs_approach() -> CardDefinition {
                         body: Box::new(Effect::Seq(vec![
                             Effect::Move {
                                 what: Selector::Take {
-                                    inner: Box::new(Selector::CardsInZone {
+                                    inner: std::sync::Arc::new(Selector::CardsInZone {
                                         who: PlayerRef::You,
                                         zone: Zone::Graveyard,
                                         filter: R::HasName("Sphinx's Approach".into()),
                                     }),
-                                    count: Box::new(Value::Const(4)),
+                                    count: std::sync::Arc::new(Value::Const(4)),
                                 },
                                 to: ZoneDest::Exile,
                             },

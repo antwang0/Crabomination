@@ -280,7 +280,7 @@ pub fn goliath_mass_manipulator() -> CardDefinition {
                 counters(2),
                 Effect::Draw {
                     who: Selector::You,
-                    amount: Value::CountOf(Box::new(big)),
+                    amount: Value::CountOf(std::sync::Arc::new(big)),
                 },
             ]),
         )],
@@ -405,7 +405,7 @@ pub fn jack_of_hearts_volatile_hero() -> CardDefinition {
         keywords: vec![Keyword::Flying, Keyword::Haste],
         triggered_abilities: vec![on_dies(Effect::DealDamage {
             to: Selector::EachPermanent(R::Creature),
-            amount: Value::PowerOf(Box::new(Selector::This)),
+            amount: Value::PowerOf(std::sync::Arc::new(Selector::This)),
         })],
         activated_abilities: vec![power_up(
             cost(&[generic(4), r(), r()]),

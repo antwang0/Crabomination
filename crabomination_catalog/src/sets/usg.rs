@@ -177,8 +177,8 @@ pub fn expunge() -> CardDefinition {
             Effect::DestroyNoRegen {
                 what: target_filtered(
                     R::Creature
-                        .and(R::Not(Box::new(R::Artifact)))
-                        .and(R::Not(Box::new(R::HasColor(Color::Black)))),
+                        .and(R::Not(std::sync::Arc::new(R::Artifact)))
+                        .and(R::Not(std::sync::Arc::new(R::HasColor(Color::Black)))),
                 ),
             },
         )
@@ -218,7 +218,7 @@ pub fn rescind() -> CardDefinition {
             cost(&[generic(1), u(), u()]),
             Effect::Move {
                 what: target_filtered(R::Any),
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
             },
         )
     }
@@ -464,7 +464,7 @@ pub fn fire_ants() -> CardDefinition {
                 to: Selector::EachPermanent(
                     R::Creature
                         .and(R::OtherThanSource)
-                        .and(R::Not(Box::new(R::HasKeyword(Keyword::Flying)))),
+                        .and(R::Not(std::sync::Arc::new(R::HasKeyword(Keyword::Flying)))),
                 ),
                 amount: Value::ONE,
             },

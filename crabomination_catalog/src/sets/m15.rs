@@ -519,7 +519,7 @@ pub fn soul_of_ravnica() -> CardDefinition {
         cost(&[generic(5), u(), u()]),
         Effect::Draw {
             who: Selector::You,
-            amount: Value::DistinctColorsAmong(Box::new(Selector::EachPermanent(
+            amount: Value::DistinctColorsAmong(std::sync::Arc::new(Selector::EachPermanent(
                 R::ControlledByYou,
             ))),
         },
@@ -840,7 +840,7 @@ pub fn kalonian_twingrove() -> CardDefinition {
         dynamic_pt: Some(DynamicPt::PermanentsControlledMatching {
             base_p: 0,
             base_t: 0,
-            filter: Box::new(R::HasLandType(LandType::Forest).and(R::ControlledByYou)),
+            filter: std::sync::Arc::new(R::HasLandType(LandType::Forest).and(R::ControlledByYou)),
         }),
         triggered_abilities: vec![etb(Effect::CreateToken {
             who: PlayerRef::You,
@@ -980,7 +980,7 @@ pub fn rotfeaster_maggot() -> CardDefinition {
         triggered_abilities: vec![etb(Effect::Seq(vec![
             Effect::GainLife {
                 who: Selector::You,
-                amount: Value::ToughnessOf(Box::new(Selector::Target(0))),
+                amount: Value::ToughnessOf(std::sync::Arc::new(Selector::Target(0))),
             },
             Effect::Exile {
                 what: target_filtered(R::Creature.and(R::InGraveyard)),
@@ -1281,7 +1281,7 @@ pub fn wall_of_limbs() -> CardDefinition {
             sac_cost: true,
             effect: Effect::LoseLife {
                 who: target_filtered(R::Player),
-                amount: Value::PowerOf(Box::new(Selector::This)),
+                amount: Value::PowerOf(std::sync::Arc::new(Selector::This)),
             },
             ..Default::default()
         }],
@@ -1498,7 +1498,7 @@ pub fn blastfire_bolt() -> CardDefinition {
         // damage is lethal (CR 608.2: SBAs wait for the whole resolution).
         Effect::Seq(vec![
             Effect::Destroy {
-                what: Selector::AttachedToMe(Box::new(target_filtered(R::Creature))),
+                what: Selector::AttachedToMe(std::sync::Arc::new(target_filtered(R::Creature))),
             },
             Effect::DealDamage {
                 to: Selector::Target(0),
@@ -1934,7 +1934,7 @@ pub fn burning_anger() -> CardDefinition {
                 tap_cost: true,
                 effect: Effect::DealDamage {
                     to: target_any(),
-                    amount: Value::PowerOf(Box::new(Selector::This)),
+                    amount: Value::PowerOf(std::sync::Arc::new(Selector::This)),
                 },
                 ..Default::default()
             }],
@@ -2507,7 +2507,7 @@ pub fn garruk_apex_predator() -> CardDefinition {
                     },
                     Effect::GainLife {
                         who: Selector::You,
-                        amount: Value::ToughnessOf(Box::new(Selector::Target(0))),
+                        amount: Value::ToughnessOf(std::sync::Arc::new(Selector::Target(0))),
                     },
                 ]),
                 ..Default::default()

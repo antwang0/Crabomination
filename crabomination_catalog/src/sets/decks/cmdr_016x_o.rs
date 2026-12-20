@@ -224,8 +224,8 @@ pub fn priest_of_the_haunted_edge() -> CardDefinition {
             sorcery_speed: true,
             effect: Effect::PumpPT {
                 what: target_filtered(R::Creature),
-                power: Value::Negate(Box::new(x())),
-                toughness: Value::Negate(Box::new(x())),
+                power: Value::Negate(std::sync::Arc::new(x())),
+                toughness: Value::Negate(std::sync::Arc::new(x())),
                 duration: Duration::EndOfTurn,
             },
             ..Default::default()
@@ -263,11 +263,11 @@ pub fn winters_rest() -> CardDefinition {
         card_types: vec![CardType::Enchantment],
         subtypes: Subtypes { enchantment_subtypes: vec![EnchantmentSubtype::Aura], ..Default::default() },
         effect: Effect::Attach { what: Selector::This, to: target_filtered(R::Creature) },
-        triggered_abilities: vec![etb(Effect::Tap { what: Selector::AttachedTo(Box::new(Selector::This)) })],
+        triggered_abilities: vec![etb(Effect::Tap { what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)) })],
         static_abilities: vec![StaticAbility {
             description: "As long as you control another snow permanent, enchanted creature doesn't untap.",
             effect: StaticEffect::PreventUntapGlobal {
-                applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+                applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 condition: Some(Predicate::ValueAtLeast(
                     Value::count(Selector::EachPermanent(R::IsSnow.and(R::ControlledByYou).and(R::OtherThanSource))),
                     Value::ONE,
@@ -287,8 +287,8 @@ pub fn dead_of_winter() -> CardDefinition {
         card_types: vec![CardType::Sorcery],
         effect: Effect::PumpPT {
             what: Selector::EachPermanent(R::Creature.and(R::IsSnow.negate())),
-            power: Value::Negate(Box::new(snow_you_control())),
-            toughness: Value::Negate(Box::new(snow_you_control())),
+            power: Value::Negate(std::sync::Arc::new(snow_you_control())),
+            toughness: Value::Negate(std::sync::Arc::new(snow_you_control())),
             duration: Duration::EndOfTurn,
         },
         ..Default::default()

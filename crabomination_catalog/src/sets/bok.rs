@@ -162,8 +162,8 @@ pub fn forked_branch_garami() -> CardDefinition {
 /// and soulshift 4.
 pub fn harbinger_of_spring() -> CardDefinition {
     CardDefinition {
-        keywords: vec![Keyword::ProtectionFromMatching(Box::new(
-            R::Creature.and(R::Not(Box::new(R::HasCreatureType(CreatureType::Spirit)))),
+        keywords: vec![Keyword::ProtectionFromMatching(std::sync::Arc::new(
+            R::Creature.and(R::Not(std::sync::Arc::new(R::HasCreatureType(CreatureType::Spirit)))),
         ))],
         triggered_abilities: vec![soulshift(4)],
         ..creature(
@@ -619,7 +619,7 @@ pub fn first_volley() -> CardDefinition {
         cost(&[generic(1), r()]),
         Effect::Seq(vec![
             deal(1, target_filtered(R::Creature)),
-            deal(1, Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0))))),
+            deal(1, Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))))),
         ]),
     )
 }
@@ -747,7 +747,7 @@ pub fn sosukes_summons() -> CardDefinition {
                 .with_filter(Predicate::EntityMatches {
                     what: Selector::TriggerSource,
                     filter: R::HasCreatureType(CreatureType::Snake)
-                        .and(R::Not(Box::new(R::IsToken))),
+                        .and(R::Not(std::sync::Arc::new(R::IsToken))),
                 }),
             effect: Effect::MayDo {
                 description: "Return Sosuke's Summons to your hand?".into(),
@@ -949,7 +949,7 @@ pub fn heed_the_mists() -> CardDefinition {
             Effect::Mill { who: Selector::You, amount: Value::ONE },
             Effect::Draw {
                 who: Selector::You,
-                amount: Value::ManaValueOf(Box::new(Selector::LastMoved)),
+                amount: Value::ManaValueOf(std::sync::Arc::new(Selector::LastMoved)),
             },
         ]),
     )
@@ -970,7 +970,7 @@ pub fn ward_of_piety() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1), w()]),
             effect: Effect::RedirectNextDamage {
-                target: Selector::AttachedTo(Box::new(Selector::This)),
+                target: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 to: target_any(),
                 amount: Value::ONE,
             },
@@ -1034,7 +1034,7 @@ fn genju(
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2)]),
             effect: crate::effect::shortcut::colored_animation(Effect::BecomeCreature {
-                what: Selector::AttachedTo(Box::new(Selector::This)),
+                what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 power: Value::Const(p),
                 toughness: Value::Const(t),
                 creature_types: vec![CreatureType::Spirit],
@@ -1138,7 +1138,7 @@ pub fn genju_of_the_realm() -> CardDefinition {
     // "legendary" on the animated land isn't modelled.)
     d.effect = Effect::Attach { what: Selector::This, to: target_filtered(R::Land) };
     d.activated_abilities[0].effect = Effect::BecomeCreature {
-        what: Selector::AttachedTo(Box::new(Selector::This)),
+        what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
         power: Value::Const(8),
         toughness: Value::Const(12),
         creature_types: vec![CreatureType::Spirit],
@@ -1208,7 +1208,7 @@ pub fn kaijin_of_the_vanishing_touch() -> CardDefinition {
                 body: Box::new(Effect::Move {
                     // CR 400.7 — one that left the battlefield is a new object: it stays.
                     what: Selector::MatchingAmong {
-                        inner: Box::new(Selector::Target(0)),
+                        inner: std::sync::Arc::new(Selector::Target(0)),
                         filter: crate::card::SelectionRequirement::OnBattlefield,
                     },
                     to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
@@ -1426,12 +1426,12 @@ pub fn call_for_blood() -> CardDefinition {
             Effect::PumpPT {
                 what: target_filtered(R::Creature),
                 power: Value::Times(
-                    Box::new(Value::SacrificedPower),
-                    Box::new(Value::Const(-1)),
+                    std::sync::Arc::new(Value::SacrificedPower),
+                    std::sync::Arc::new(Value::Const(-1)),
                 ),
                 toughness: Value::Times(
-                    Box::new(Value::SacrificedPower),
-                    Box::new(Value::Const(-1)),
+                    std::sync::Arc::new(Value::SacrificedPower),
+                    std::sync::Arc::new(Value::Const(-1)),
                 ),
                 duration: Duration::EndOfTurn,
             },
@@ -1472,7 +1472,7 @@ pub fn blademane_baku() -> CardDefinition {
             false,
             Effect::PumpPT {
                 what: Selector::This,
-                power: Value::Times(Box::new(Value::XFromCost), Box::new(Value::Const(2))),
+                power: Value::Times(std::sync::Arc::new(Value::XFromCost), std::sync::Arc::new(Value::Const(2))),
                 toughness: Value::ZERO,
                 duration: Duration::EndOfTurn,
             },
@@ -1520,8 +1520,8 @@ pub fn skullmane_baku() -> CardDefinition {
             true,
             Effect::PumpPT {
                 what: target_filtered(R::Creature),
-                power: Value::Times(Box::new(Value::XFromCost), Box::new(Value::Const(-1))),
-                toughness: Value::Times(Box::new(Value::XFromCost), Box::new(Value::Const(-1))),
+                power: Value::Times(std::sync::Arc::new(Value::XFromCost), std::sync::Arc::new(Value::Const(-1))),
+                toughness: Value::Times(std::sync::Arc::new(Value::XFromCost), std::sync::Arc::new(Value::Const(-1))),
                 duration: Duration::EndOfTurn,
             },
         )],
@@ -1619,8 +1619,8 @@ pub fn sickening_shoal() -> CardDefinition {
         Color::Black,
         Effect::PumpPT {
             what: target_filtered(R::Creature),
-            power: Value::Times(Box::new(Value::XFromCost), Box::new(Value::Const(-1))),
-            toughness: Value::Times(Box::new(Value::XFromCost), Box::new(Value::Const(-1))),
+            power: Value::Times(std::sync::Arc::new(Value::XFromCost), std::sync::Arc::new(Value::Const(-1))),
+            toughness: Value::Times(std::sync::Arc::new(Value::XFromCost), std::sync::Arc::new(Value::Const(-1))),
             duration: Duration::EndOfTurn,
         },
     )
