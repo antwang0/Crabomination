@@ -1449,12 +1449,20 @@ impl GameState {
     /// of `attackers` creatures (Rabble Rousing's "that many" Citizens).
     pub(crate) fn you_attack_token_estimate(&self, seat: usize, attackers: u32) -> i64 {
         let mut n = 0i64;
+        let extra = self.attack_trigger_extra_fires(seat);
         for src in self.battlefield.iter().filter(|s| s.controller == seat) {
             for t in src.definition.triggered_abilities.iter().filter(|t| t.event.kind == crate::card::EventKind::YouAttack) {
                 let mut ctx = EffectContext::for_trigger(src.id, seat, None, 0);
                 ctx.source = Some(src.id);
                 ctx.event_amount = attackers;
-                n = n.saturating_add(self.effect_token_estimate(&t.effect, &ctx));
+                // CR 603.2d — each fire mints, as `combat.rs` counts them: a
+                // legendary-trigger doubler fired Sakashima's and Irma's Rabble
+                // Rousing copies twice, 8 fires priced as 6 (6 seats 32211 game 3946).
+                let fires = 1
+                    + extra
+                    + crate::game::actions::ally_trigger_extra_fires(self, seat, src.id)
+                    + self.source_trigger_extra_fires(src.id);
+                n = n.saturating_add(self.effect_token_estimate(&t.effect, &ctx).saturating_mul(fires as i64));
             }
         }
         n
@@ -10192,6 +10200,18 @@ mod tests {
         assert!(g.removal_mint_runs_away(&kill, &t));
         let pump = Effect::PumpPT { what: Selector::Target(0), power: crate::effect::Value::ONE, toughness: crate::effect::Value::ONE, duration: crate::effect::Duration::EndOfTurn };
         assert!(!g.removal_mint_runs_away(&pump, &t), "a pump removes nothing");
+    }
+
+    /// CR 603.2d — Isshin fires Rabble Rousing's "whenever you attack" again,
+    /// and the attack gate prices both fires (a doubled Rabble Rousing copy
+    /// put 8 fires priced as 6 past the board, 6 seats 32211 game 3946).
+    #[test]
+    fn a_doubled_you_attack_mint_is_priced_per_fire() {
+        let mut g = crate::game::multi_player_game(4);
+        g.add_card_to_battlefield(0, crate::catalog::rabble_rousing());
+        assert_eq!(g.you_attack_token_estimate(0, 3), 3);
+        g.add_card_to_battlefield(0, crate::catalog::isshin_two_heavens_as_one());
+        assert_eq!(g.you_attack_token_estimate(0, 3), 6);
     }
 
     /// CR 603.10a — Nadier, Agent of the Duskenel's "when this leaves" mint
