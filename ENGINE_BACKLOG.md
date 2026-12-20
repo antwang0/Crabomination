@@ -774,7 +774,8 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 ## CLAIMED 2026-12-20 (Commander run, `modern_decks` hundred-sixty-seventh, `01WRuXcuqE` routine) — CR 603.3b, pods
 
 Claimed: CR 603.3b for a prompting seat's declaration attack triggers (FEATURE_ROADMAP's 🟡 row: `combat.rs` pushes
-them without an `OrderTriggers` ask); pod seeds 32250-32259 and their findings.
+them without an `OrderTriggers` ask); pod seeds 32250-32259 and their findings; the hundred-sixty-second's open
+32207 8 seats 578 (775 Scute Swarms past the landfall gate).
 
 ## CLAIMED 2026-12-20 (Commander run, `modern_decks` hundred-sixty-sixth, `01WRuXc38p` routine) — pod sweeps, open caps
 
