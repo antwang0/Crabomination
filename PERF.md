@@ -23611,6 +23611,106 @@ marks out of what the gather witnesses (damage-reading statics would then need t
 `Value::CountOf` threshold (47 catalog uses) resolves its whole selector — cap it like
 `PermanentCountControlledByMatching` if a sweep shows one slow.
 
+### 2026-12-20 — idea sweep across engine, search, inference, training and gates (UNMEASURED; read at `f44428c60`, before the merge into `modern_decks` — line numbers drift)
+
+56 ideas generated from eight angles and each checked against this file, ML_NOTES, TODO and the code by a refuting
+reader; 28 stood as new, 7 as partly done. **Nothing here was built or measured: every figure is a reader's estimate,
+and each row names the census that prices it before a build.** Two-player engine source has almost nothing left (the
+flat-profile reading holds); the stock is in how binaries are built, rollout work the search discards, and gate cost.
+
+**Build and box (no source risk):**
+- **(V1) mimalloc on the tools that lack it.** `#[global_allocator]` is set in `bot_ladder.rs:47`,
+  `selfplay_train.rs:54`, `table_train.rs:34`, server and client only; `fra_card_eval`, `bot_puzzles`,
+  `examples/fra_hidden.rs` / `fra_value.rs`, `deck_policy_train`, `deck_value_train` run glibc malloc. Estimate
+  1.2-1.6x wall on those runs, results unchanged. Add a suite test that fails when an engine-linked bin lacks it;
+  check with `nm | grep -c ' mi_'`. Not a Baseline number.
+- **(V2) PGO for gate binaries.** The `.ladder/xNN/bot_ladder` copies are plain `release-fast` (~290 MB against
+  ~240 MB expected of a matched PGO build). Outcomes are build-invariant, so train a profile on a short paired
+  search-pilot cell (seed outside every gate seed; `PGO_TRAIN=... scripts/pgo_build.sh bot_ladder`). Estimate
+  1.1-1.3x on search cells, more on heuristic cells. Acceptance: one pre-registered cell's win/loss table identical
+  on both builds. Stays opt-in; compare PGO only to PGO.
+- **(V3) Hardware counters exist.** "No `perf`" is the binary, not the kernel: `perf_event_paranoid` = 2 and
+  `perf 7.3.9` is in Arch `extra` (or a ctypes `perf_event_open` script with no install). Cycles / IPC / L1i / iTLB
+  / branch-miss is the instrument (U) is waiting on.
+- **(V4) The box is a 7900X3D: 12 cores x 2 threads, two unequal CCDs** (cpus 0-5 + 12-17 share a 96 MB L3; 6-11 +
+  18-23 a 32 MB L3), governor `powersave`, nothing pinned. Owed: the 6 / 12 / 24-thread scaling curve with
+  `taskset` on `--a gang --b gang --games 2400 --decks fixed --seed 11` and on one net-leaf cell (~10 min, no
+  build). For timing A/Bs: both binaries on sibling-free cores of one CCD, swapped per ABBA block.
+- **(V5) Layout null for (U):** mold `--shuffle-sections=SEED`, 8-10 relinks of one set of objects (rerun the saved
+  link line; `cargo rustc` recompiles the bin), 5 pinned runs each, unshuffled binary included. Once, not a
+  standing mode. If the spread covers 2-3 %, (U) is layout and closes.
+- **(V6) BOLT is not blocked:** `llvm-bolt -instrument` needs no `perf`, and Arch packages `llvm-bolt`. Link the
+  input with lld. Only after (V2), and only if (V3) shows front-end stalls above ~3 % of cycles on the PGO binary.
+  Estimate 0-5 %.
+
+**Search and rollouts (ML_NOTES x45: rollouts are 96.7 % of the client pilot's instructions):**
+- **(V7) Adopt the settled successor in rollouts.** `rollout_holding` (`server/mcts.rs:1550`, `:1602`, `:1653`)
+  calls `next_action` then `perform_action`; `HeuristicBot::next_action` (`bot.rs:4195`) drops the settled state
+  `main_phase_action_with` built. Keep the whole-pool validation and the single `jitter_below` draw and it is
+  stream-identical: a behaviour-preserving row, no gate. Estimate 2-4 % of search Ir, half that on the clock.
+  Price first: count discarded `settled.is_some()` steps per rollout beside `SIM_ACTIONS`.
+- **(V8) Rollout combat by depth.** `uniform_baseline()` is `scored: false` but the attack / block dispatch ignores
+  it (`bot.rs:4769`, `:4670`), so every rollout turn runs the full scored attack search (`pick_attacks_scored`
+  40.6 % of pilot Ir). Keep it for each seat's first attack; cheaper picks at turn >= start+2. Estimate 15-25 % of
+  pilot Ir, strength 0 to -1.5: needs a gate. Census first: bucket the calls by depth and how often the scored
+  pick differs from the cheap one. Largest lever found, and the riskiest.
+- **(V9) One ensemble member per rollout.** `Ensemble::eval` (`server/net_eval.rs:102-111`) runs all four nets at
+  every leaf. Rotate by rollout index, the same member across a round's arms, hint scoped to the leaf call.
+  Estimate 12-16 % of client-pilot CPU if it gates. Step 0: a counter of decisions whose pick would differ.
+- **(V10) Smaller, census-first:** anchor-aware early stop in combat windows (`mcts.rs:2441-2447`; `stop_margin` is
+  off whenever an anchor is kept), 3-8 % of rollouts; `menu_confident` (`mcts.rs:2612`, default 2.0 = never,
+  ungated) skipping MENU_MAIN when confident and no hold arm, 3-10 % of search CPU; half budget in main / block
+  windows as THREE arms (pilot / 128 unpaired / 128 CRN) — the saving is probably the budget, not CRN; rollout
+  early adjudication on decided boards, likely under 3 % — read the existing ENDS split and close it if under 10 %
+  of rollouts cross 0.9 at a turn boundary.
+- **(V11) Menu-search parallel efficiency is 50-62 %** (mt4 2.48x, mt8 3.98x): `arm_rollouts_seeded`
+  (`mcts.rs:2743-2795`) clones one shared root, so every worker bumps the same `Arc`s. Test a thread-private root
+  against a control of N independent single-worker searches. Client latency only.
+
+**Gate cost:**
+- **(V12) Pin the search dice.** `recommend.rs:2301` seeds only the jitter stream; MCTS `SEARCH`
+  (`mcts.rs:237-243`) is the thread RNG in every ladder run, so search games do not replay. A `--pin-search` flag
+  (~15 lines). Null first: P vs P must print 0 non-split pairs. Estimate 2-5x fewer games for rare-firing flags,
+  1.2-1.5x blended. It also gives a deterministic `pilot` callgrind pool (one deck, no `-mt`) — the three-pool gate
+  never executes the path gate cells spend their time in.
+- **(V13) Factorial gate cells:** side A plays base + S, side B base + complement(S), S drawn from the pair seed;
+  k independent search flags from one cell. Estimate 1.5-2.5x on screening rounds. Check on the three rf4 bits
+  against their archived one-flag cells. The two-seed bundle confirm stays the adoption gate.
+- **(V14) `--stop-bar`** (`bot_ladder.rs:1328-1339`, CHUNK at `:2052`) looks at most every 120 pairs and finishes
+  in-flight chunks. CHUNK 1-2 pairs under the flag, `--stop-z 2.5`, `--stop-min-frac 0.15`, a futility bound.
+  Estimate 10-20 % of search-gate thread time.
+- **(V15) `--ledger FILE`:** append-only JSONL per pair (header: binary md5, pilots, net hashes, env). ~80 lines;
+  lets a sequential rule be replayed offline on real gates before it is adopted.
+
+**Commander tail (zero on duels and training):**
+- **(V16) Settle once.** Defer `main_phase_sinks` (`bot.rs:14560`) while the stack is entirely the seat's own
+  triggers and holds >= ~4 of them. The lever the 2026-12-13 sink-sweep entry below names; estimate 60-90 % of
+  wall in its three games. The depth floor keeps `--bench` and golden traces identical by construction.
+- **(V17) The 64-permanent cliff.** `dispatch_members` / `trigger_members` / `grant_members` are one `u64` and
+  `store_*_members` return early past 64 cards (`zone.rs:2033-2036`, `:2072`, `:2164`, `:2292`), so
+  `ability_strip_possible` (`mod.rs:13790-13805`) walks the board exactly on token boards. A `LANE_STRIP` presence
+  lane at the free shift 62. Estimate 2-5 % of 4-seat pod Ir. Census the asks by `battlefield.len() <= 64` first.
+- **(V18) Per-card elision of the CR 613.8 second pass** (`layers.rs:1143-1215`): return pass one when each
+  enabled gate equals its printed read for that card. Estimate 10-30 % where a gate flag is set and layers
+  dominate; under 0.1 % on cube.
+- **(V19) A decision-snapshot corpus + `--tail-bench`:** serialize (state, bot state, next K actions) at slow
+  decisions so tail leads keep an Ir baseline after card changes move the trajectory. Instrument only.
+
+**Two-player engine source (both low confidence; price from an existing `--demangle=no` cube dump, no build):**
+- **(V20) `gather_key` write classes.** `battlefield.writes()` and `Player::writes` move on tap, damage and mana
+  (`zone.rs:1843-1876`, `player.rs:1817-1824`). Census the minimal blocking class per repeat-but-miss gather;
+  expect `stack.len()` and hand to dominate. Likely under 0.2 %.
+- **(V21) `Arc<Effect>` in `PendingTriggerPush` and `StackItem::Trigger`** (`types.rs:1645`, `:3305`): 0.15-0.5 %
+  of cube. Go only if `Effect::clone` plus the `Vec<StackItem>` `make_mut_slow` callers reach 0.4 %.
+
+**Training (little stood):** `TableModel::forward` (`crabomination_ml/src/table.rs:390-391`, pool dedup `:243-252`)
+reads both embedding tables to the host each step and runs a per-pool loop with `to_scalar` syncs; 1.3-2.5x on the
+164 ms step if another TableNet run is approved (`CRAB_TABLE_TIMING=1` first). Recording the heuristic-actor row
+stream once and replaying it (extend `--dump-all-rows`): ~20 -> 8-10 min a net, under 5 % of a gated round.
+
+**REFUTED by inspection, do not build:** a card-resident `ComputedPermanent` memo keyed per card — `(-312)`'s
+"the lane is CLOSED" mechanisms (Arc allocation on batch misses, the CP clone on hits) still apply.
+
 ### 2026-12-14 (`modern_decks` hundred-fifth) — `ability_strip_possible` is 8 % of a Commander pod's Ir (Commander only)
 
 callgrind, `bot_ladder --commander --pod-random --seats 4 --games 40 --seed 31499 --threads 1` at the hundred-fifth's
