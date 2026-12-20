@@ -87,21 +87,26 @@ impl GameState {
     /// The headless keep: the copy carrying the most accumulated board state
     /// (counters + attachments), newest on a tie — "keep newest" alone
     /// sacrificed the aura'd or countered copy to a fresh vanilla one.
-    /// Cards exiled "until it leaves" count too: keeping a fresh copy over an
-    /// Abdel Adrian holding twenty permanents returned them all, and with
-    /// Preston, the Vanisher copying each re-entry the bot looped (pod seed
-    /// 32201, 6 seats, game 581).
+    /// Cards exiled "until it leaves" count too (keeping a fresh copy returned
+    /// everything an Abdel Adrian held), and in a Commander game a tie keeps
+    /// the card over a token copy: keeping Preston, the Vanisher's 0/1 Abdel
+    /// copy sent the card to the graveyard for Karmic Guide to return and
+    /// Preston to copy again, a 6,000-play loop (pod seed 32201, 6 seats, game
+    /// 581). Duels keep newest (Quandrix, the Proof's copies in the frozen SOS
+    /// pools) until the next retrain.
     pub(crate) fn legend_keep_default(&self, duplicates: &[(CardId, String)]) -> CardId {
+        let commander = self.commander_game();
         duplicates
             .iter()
             .map(|(id, _)| {
                 let counters: u32 = self.battlefield_find(*id).map(|c| c.counter_sum()).unwrap_or(0);
                 let attached = self.battlefield.iter().filter(|c| c.attached_to == Some(*id)).count() as u32;
                 let held = self.exile.iter().filter(|c| c.exiled_by.as_ref().is_some_and(|l| l.source == *id)).count() as u32;
-                (counters + attached + held, id.0, *id)
+                let card = commander && self.battlefield_find(*id).is_some_and(|c| !c.is_token);
+                (counters + attached + held, card, id.0, *id)
             })
             .max()
-            .map(|(_, _, id)| id)
+            .map(|(_, _, _, id)| id)
             .unwrap_or(CardId(0))
     }
 

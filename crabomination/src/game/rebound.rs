@@ -13,8 +13,8 @@ use crate::effect::Effect;
 use crate::game::types::{DelayedKind, DelayedTrigger, GameEvent};
 
 impl GameState {
-    /// True when any seat has a commander (CR 903): rules that the frozen duel
-    /// pools still play the legacy way branch on it.
+    /// True when any seat has a commander (CR 903): rules and headless picks
+    /// that the frozen duel pools still play the legacy way branch on it.
     pub(crate) fn commander_game(&self) -> bool {
         self.players.iter().any(|p| !p.commanders.is_empty())
     }
