@@ -317,7 +317,13 @@ fn primed(g: &GameState, seat: usize, w: &super::bot::EvalWeights) -> bool {
     for c in g.battlefield.iter().filter(|c| c.controller == seat) {
         for (i, t) in c.definition.triggered_abilities.iter().enumerate() {
             let self_etb = t.event.kind == EventKind::EntersBattlefield && t.event.scope == EventScope::SelfSource;
+            // A step / turn trigger fires once at its step, never off its own
+            // result; a loop it feeds runs through a listener probed here on its
+            // own. Iridescent Hornbeetle under Doubling Season minted to the cap
+            // in every candidate's probe (pod 32240 6 seats 632: 244 s).
+            let turn_based = matches!(t.event.kind, EventKind::StepBegins(_) | EventKind::TurnBegins);
             if self_etb
+                || turn_based
                 || t.event.once_per_turn
                 || t.effect.requires_target()
                 || !t.effect.any_nested(&|e| matches!(e, Effect::CreateToken { .. } | Effect::CreateTokenCopyOf { .. }))
@@ -852,5 +858,22 @@ mod tests {
         let cast = GameAction::CastSpell { card_id: march, target: None, additional_targets: Vec::new(), mode: None, x_value: None };
         let post = GameState::accept_on(&g, cast).expect("castable");
         assert!(sets_up_loop(&g, &post, 0, &w));
+    }
+    /// CR 104.4b — an end-step mint is not a primed loop: Iridescent
+    /// Hornbeetle's Insects for 300 counters, each heard by Soul Warden, read
+    /// as a loop in every candidate's probe (pod 32240 6 seats 632: 244 s), so
+    /// the action that put the counters there read as setting one up.
+    #[test]
+    fn an_end_step_mint_is_not_primed() {
+        let mut g = crate::game::multi_player_game(3);
+        g.seat_commanders(0, vec![crate::catalog::grizzly_bears()]);
+        g.active_player_idx = 0;
+        g.step = TurnStep::PreCombatMain;
+        g.priority.player_with_priority = 0;
+        g.add_card_to_battlefield(0, crate::catalog::iridescent_hornbeetle());
+        g.add_card_to_battlefield(0, crate::catalog::soul_warden());
+        let turn = g.turn_number;
+        g.own_p1p1_counters.push((turn, 0, 300));
+        assert!(!primed(&g, 0, &crate::server::bot::EvalWeights::default()));
     }
 }
