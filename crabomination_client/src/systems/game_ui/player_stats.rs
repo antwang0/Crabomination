@@ -982,7 +982,7 @@ pub fn update_player_chip_target_outline(
         .battlefield
         .iter()
         .filter(|c| {
-            c.owner != your_seat
+            c.controller != your_seat
                 && c.is_creature()
                 && !c.tapped
                 && (!c.summoning_sick || c.keywords.contains(&Keyword::Haste))
@@ -1736,7 +1736,7 @@ pub fn update_opponent_panel_tint(
         .battlefield
         .iter()
         .filter(|c| {
-            c.owner != cv.your_seat
+            c.controller != cv.your_seat
                 && c.is_creature()
                 && !c.tapped
                 && (!c.summoning_sick || c.keywords.contains(&Keyword::Haste))

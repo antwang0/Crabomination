@@ -88,7 +88,7 @@ pub fn handle_game_input(
     keyboard: Res<ButtonInput<KeyCode>>,
     mouse: Res<ButtonInput<MouseButton>>,
     hovered_hand: Query<&GameCardId, (With<CardHovered>, With<HandCard>)>,
-    hovered_bf: Query<(&GameCardId, &CardOwner), (With<CardHovered>, With<BattlefieldCard>)>,
+    hovered_bf: Query<&GameCardId, (With<CardHovered>, With<BattlefieldCard>)>,
     hovered_stack: Query<&GameCardId, (With<CardHovered>, With<StackCard>, Without<HandCard>)>,
     hovered_target_zone: Query<&PlayerTargetZone, With<CardHovered>>,
     hovered_command_zone: Query<
@@ -195,6 +195,13 @@ pub fn handle_game_input(
         return;
     }
 
+    // Whose side a hovered permanent is on: its *controller* (a stolen
+    // creature attacks, blocks and opens its ability menu for the seat that
+    // controls it, not its owner). `usize::MAX` for an id not on the board.
+    let controller_of = |id: CardId| -> usize {
+        cv.battlefield.iter().find(|c| c.id == id).map_or(usize::MAX, |c| c.controller)
+    };
+
     // Blocking mode is a once-per-combat declaration: it ends as soon as
     // this seat's blocks are in. Reset the flag the moment the step moves
     // on so a second combat phase (Aggravated Assault) blocks normally.
@@ -279,9 +286,9 @@ pub fn handle_game_input(
                 return;
             }
             if activate
-                && let Some((game_id, owner)) = hovered_bf.iter().next()
+                && let Some(game_id) = hovered_bf.iter().next()
             {
-                if cv.may_declare_blocker(your_seat, owner.0) {
+                if cv.may_declare_blocker(your_seat, controller_of(game_id.0)) {
                     let already_assigned = blocking.assignments.iter().any(|(b, _)| *b == game_id.0);
                     let is_creature = cv.battlefield.iter().any(|c| c.id == game_id.0 && c.is_creature());
                     if is_creature && !already_assigned {
@@ -357,9 +364,9 @@ pub fn handle_game_input(
                 let next_opp = default_attack_target_seat(cv);
 
                 let mut consumed = false;
-                if let Some((game_id, owner)) = hovered_bf.iter().next() {
+                if let Some(game_id) = hovered_bf.iter().next() {
                     let bf = cv.battlefield.iter().find(|c| c.id == game_id.0);
-                    if cv.may_declare_attacker(your_seat, owner.0) {
+                    if cv.may_declare_attacker(your_seat, controller_of(game_id.0)) {
                         // The server's per-creature gate, as Attack All and
                         // the drag (`drag_act`) use.
                         let eligible = cv.legal_attackers.contains(&game_id.0);
@@ -517,7 +524,7 @@ pub fn handle_game_input(
                     cancel_targeting(targeting, legal_targets);
                     return;
                 }
-                for (game_id, _owner) in &hovered_bf {
+                for game_id in &hovered_bf {
                     let target = Target::Permanent(game_id.0);
                     // Equip (CR 702.6) takes precedence: the pending session
                     // is moving an Equipment onto the clicked creature.
@@ -897,8 +904,8 @@ pub fn handle_game_input(
                         }
                     }
                 }
-            } else if let Some((game_id, owner)) = hovered_bf.iter().next() {
-                if owner.0 == your_seat {
+            } else if let Some(game_id) = hovered_bf.iter().next() {
+                if controller_of(game_id.0) == your_seat {
                     let card_id = game_id.0;
                     let has_menu_entry = cv.battlefield.iter().find(|c| c.id == card_id)
                         .is_some_and(has_ability_menu_entry);
@@ -1019,8 +1026,8 @@ pub fn handle_game_input(
         // Keyboard-specific: M opens the ability menu for the selected
         // viewer-controlled battlefield card.
         if kb_menu
-            && let Some((game_id, owner)) = hovered_bf.iter().next()
-            && owner.0 == your_seat
+            && let Some(game_id) = hovered_bf.iter().next()
+            && controller_of(game_id.0) == your_seat
         {
             let card_id = game_id.0;
             let has_non_mana = cv.battlefield.iter().find(|c| c.id == card_id)
@@ -1042,8 +1049,8 @@ pub fn handle_game_input(
         // also end the turn (`equip_took_key` below).
         let mut equip_took_key = false;
         if binds.just_pressed(&keyboard, crate::keybinds::Action::Equip)
-            && let Some((game_id, owner)) = hovered_bf.iter().next()
-            && owner.0 == your_seat
+            && let Some(game_id) = hovered_bf.iter().next()
+            && controller_of(game_id.0) == your_seat
         {
             let card_id = game_id.0;
             let is_equippable = cv
@@ -1169,8 +1176,8 @@ pub fn handle_game_input(
         if activate
             && menu_state.card_id.is_none()
             && !targeting.active
-            && let Some((game_id, owner)) = hovered_bf.iter().next()
-            && owner.0 == your_seat
+            && let Some(game_id) = hovered_bf.iter().next()
+            && controller_of(game_id.0) == your_seat
             && let Some(perm) = mana_tap_pick(cv, game_id.0)
         {
             let mana_abilities: Vec<&crabomination::net::AbilityView> = perm
@@ -1418,7 +1425,7 @@ pub(crate) fn mana_tap_pick(
         c.is_land()
             && !c.tapped
             && c.name == perm.name
-            && c.owner == perm.owner
+            && c.controller == perm.controller
             && c.controller == cv.your_seat
             && c.abilities.iter().any(|a| a.is_mana)
     })

@@ -846,17 +846,20 @@ impl ClientView {
         }
     }
 
-    /// May `seat` put `owner`'s creature into this turn's attack declaration?
-    /// Attackers always come from the **active player**, which with a
-    /// `combat_chooser` (Master Warcraft) isn't the declarer's own board.
-    pub fn may_declare_attacker(&self, seat: usize, owner: usize) -> bool {
-        self.declares_attacks(seat) && owner == self.active_player
+    /// May `seat` put a creature `controller` controls into this turn's
+    /// attack declaration? Attackers always come from the **active player**,
+    /// which with a `combat_chooser` (Master Warcraft) isn't the declarer's
+    /// own board. Pass the permanent's controller, not its owner: a stolen
+    /// creature attacks for the seat that controls it.
+    pub fn may_declare_attacker(&self, seat: usize, controller: usize) -> bool {
+        self.declares_attacks(seat) && controller == self.active_player
     }
 
-    /// May `seat` put `owner`'s creature into this turn's block declaration?
-    /// Blockers come from the defending players (everyone but the active one).
-    pub fn may_declare_blocker(&self, seat: usize, owner: usize) -> bool {
-        self.declares_blocks(seat) && owner != self.active_player
+    /// May `seat` put a creature `controller` controls into this turn's
+    /// block declaration? Blockers come from the defending players (everyone
+    /// but the active one).
+    pub fn may_declare_blocker(&self, seat: usize, controller: usize) -> bool {
+        self.declares_blocks(seat) && controller != self.active_player
     }
 }
 

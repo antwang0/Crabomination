@@ -265,9 +265,11 @@ pub fn sync_game_visuals(
         .iter()
         .map(|p| p.graveyard.iter().map(|c| c.id).collect())
         .collect();
-    for (_, gid, owner, _, _, _) in &bf_cards {
-        if gy_id_sets.get(owner.0).is_some_and(|s| s.contains(&gid.0)) {
-            *gy_in_flight.entry(owner.0).or_default() += 1;
+    // `CardOwner` on a permanent is its controller's seat; the card lands
+    // in its owner's graveyard, so look up whose graveyard has it.
+    for (_, gid, _, _, _, _) in &bf_cards {
+        if let Some(seat) = gy_id_sets.iter().position(|s| s.contains(&gid.0)) {
+            *gy_in_flight.entry(seat).or_default() += 1;
         }
     }
     for (_, gid, _, _, _, _) in &hand_cards {
@@ -416,7 +418,7 @@ pub fn sync_game_visuals(
         .map(|seat| {
             (
                 seat,
-                cv.battlefield.iter().filter(|c| c.owner == seat).map(|c| c.id).collect(),
+                cv.battlefield.iter().filter(|c| c.controller == seat).map(|c| c.id).collect(),
             )
         })
         .collect();
@@ -734,9 +736,12 @@ pub fn sync_game_visuals(
                 });
             continue;
         }
-        // Default: fly to the owner's graveyard pile.
-        let gy_pos = graveyard_position(owner.0, viewer, n_seats, &spread);
-        let gy_rot = back_face_rotation(owner.0, viewer, n_seats);
+        // Default: fly to the owner's graveyard pile — the graveyard that
+        // has it (`CardOwner` is the seat it sat at, which for a stolen
+        // permanent is its controller's).
+        let gy_seat = gy_id_sets.iter().position(|s| s.contains(&game_id.0)).unwrap_or(owner.0);
+        let gy_pos = graveyard_position(gy_seat, viewer, n_seats, &spread);
+        let gy_rot = back_face_rotation(gy_seat, viewer, n_seats);
         commands
             .entity(entity)
             .remove::<BattlefieldCard>()
@@ -750,7 +755,7 @@ pub fn sync_game_visuals(
                 start_rotation: transform.rotation,
                 target_translation: gy_pos,
                 target_rotation: gy_rot,
-                owner: owner.0,
+                owner: gy_seat,
             });
     }
 
@@ -763,7 +768,7 @@ pub fn sync_game_visuals(
             .battlefield
             .iter()
             .filter(|c| {
-                c.owner == seat
+                c.controller == seat
                     && !visual_bf_ids.contains(&c.id)
                     // Already on-screen as a stack-card entity (transition step above handles it).
                     && !visual_opp_stack_ids.contains(&c.id)
@@ -929,7 +934,7 @@ pub fn sync_game_visuals(
             }
             continue;
         };
-        let seat = bf_card.owner;
+        let seat = bf_card.controller;
         let is_land = in_back_row(bf_card);
         let target = if is_land {
             back_row_card_transform(&cv.battlefield, seat, viewer, n_seats, game_id.0)
@@ -1101,7 +1106,7 @@ pub fn sync_game_visuals(
         .battlefield
         .iter()
         .filter(|c| {
-            c.owner == viewer
+            c.controller == viewer
                 && !visual_bf_ids.contains(&c.id)
                 && !hand_cards.iter().any(|(_, gid, _, _, _, _)| gid.0 == c.id)
         })
@@ -1193,11 +1198,19 @@ pub fn sync_game_visuals(
         if !all_bf_ids.contains(&game_id.0) { continue; }
         let is_land = bf.is_land;
 
-        let game_tapped = cv.battlefield.iter().find(|c| c.id == game_id.0).is_some_and(|c| c.tapped);
+        let Some(game_card) = cv.battlefield.iter().find(|c| c.id == game_id.0) else { continue };
+        let game_tapped = game_card.tapped;
         let visual_tapped = tap_state.is_some_and(|ts| ts.tapped);
+        // A permanent sits on its controller's side: one that changes hands
+        // (Threaten, Control Magic) moves across the table to its new row,
+        // and its `CardOwner` follows so clicks read the new seat.
+        let seat = game_card.controller;
+        if owner.0 != seat {
+            commands.entity(entity).insert(CardOwner(seat));
+        }
 
         let target = if is_land {
-            let Some(t) = back_row_card_transform(&cv.battlefield, owner.0, viewer, n_seats, game_id.0) else { continue };
+            let Some(t) = back_row_card_transform(&cv.battlefield, seat, viewer, n_seats, game_id.0) else { continue };
             let base_rot = t.rotation;
             let tapped_rot = Quat::from_rotation_y(-std::f32::consts::FRAC_PI_2) * base_rot;
             let rot = if game_tapped { tapped_rot } else { base_rot };
@@ -1205,7 +1218,7 @@ pub fn sync_game_visuals(
         } else {
             // Grouped placement — the same token-pile cascade the spawn
             // path uses, so a rebalance never scatters a pile.
-            let Some(t) = creature_card_transform(&cv.battlefield, owner.0, viewer, n_seats, game_id.0, game_tapped) else { continue };
+            let Some(t) = creature_card_transform(&cv.battlefield, seat, viewer, n_seats, game_id.0, game_tapped) else { continue };
             t
         };
 
@@ -1213,13 +1226,13 @@ pub fn sync_game_visuals(
             // Row rotations depend only on the seat's edge and tap state,
             // not the slot, so a 1-card probe transform supplies both.
             let (untapped_rot, tapped_rot) = if is_land {
-                let base = back_row_card_transform(&cv.battlefield, owner.0, viewer, n_seats, game_id.0)
+                let base = back_row_card_transform(&cv.battlefield, seat, viewer, n_seats, game_id.0)
                     .map(|t| t.rotation).unwrap_or(target.rotation);
                 (base, Quat::from_rotation_y(-std::f32::consts::FRAC_PI_2) * base)
             } else {
                 (
-                    bf_card_transform(owner.0, viewer, n_seats, 0, 1, false, false).rotation,
-                    bf_card_transform(owner.0, viewer, n_seats, 0, 1, false, true).rotation,
+                    bf_card_transform(seat, viewer, n_seats, 0, 1, false, false).rotation,
+                    bf_card_transform(seat, viewer, n_seats, 0, 1, false, true).rotation,
                 )
             };
             let (start, end) = if game_tapped { (untapped_rot, tapped_rot) } else { (tapped_rot, untapped_rot) };
