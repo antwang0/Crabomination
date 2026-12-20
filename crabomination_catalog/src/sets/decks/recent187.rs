@@ -32,9 +32,8 @@ pub fn split_up() -> CardDefinition {
 }
 
 /// Strongbox Raider — {2}{R}{R} 5/2 Orc Pirate. Raid — when it enters, if you
-/// attacked this turn, exile the top two cards of your library; until the end of
-/// your next turn you may play them. (Choose-one collapses to a may-play grant on
-/// both — a strictly-better impulse approximation.)
+/// attacked this turn, exile the top two cards of your library and choose one of
+/// them; until the end of your next turn you may play that card.
 pub fn strongbox_raider() -> CardDefinition {
     CardDefinition {
         name: "Strongbox Raider",

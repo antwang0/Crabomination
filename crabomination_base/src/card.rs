@@ -8961,6 +8961,7 @@ impl CardDefinition {
                 matches!(
                     sa.effect,
                     crate::effect::StaticEffect::HasActivatedAbilitiesOfOpponentCreatures
+                        | crate::effect::StaticEffect::HasActivatedAbilitiesOfChosenPermanent
                         | crate::effect::StaticEffect::HasActivatedAbilitiesOfBattlefieldLands
                         | crate::effect::StaticEffect::HasNonmanaActivatedAbilitiesOfOpponentLands
                 )

@@ -633,8 +633,10 @@ fn dual_tapland(name: &'static str, a: Color, b: Color) -> CardDefinition {
 }
 
 /// Suppression Ray // Orderly Plaza — {3}{W/U}{W/U} Sorcery. Tap all creatures
-/// target player controls. Back is a W/U tapland. (The "pay {E} to stun that
-/// many" rider is omitted.)
+/// target player controls; you may pay any amount of {E} and put a stun counter
+/// on up to that many of the creatures tapped this way (chosen among the
+/// untapped ones and stunned just before the tap — the same end state). Back is
+/// a W/U tapland.
 pub fn suppression_ray() -> CardDefinition {
     use crate::mana::hybrid;
     CardDefinition {
@@ -645,11 +647,30 @@ pub fn suppression_ray() -> CardDefinition {
             hybrid(Color::White, Color::Blue),
         ]),
         card_types: vec![CardType::Sorcery],
-        effect: Effect::Tap {
-            what: Selector::ControlledBy {
-                who: PlayerRef::Target(0),
-                filter: R::Creature,
-            },
+        effect: Effect::PayAnyEnergy {
+            then: Box::new(Effect::Seq(vec![
+                Effect::ChooseSomeAmong {
+                    what: Selector::ControlledBy {
+                        who: PlayerRef::Target(0),
+                        filter: R::Creature.and(R::Untapped),
+                    },
+                    chooser: PlayerRef::You,
+                    count: Value::EnergyPaidThisEffect,
+                    up_to: true,
+                    chosen: Box::new(Effect::AddCounter {
+                        what: Selector::SeparatedPile { chosen: true },
+                        kind: crate::card::CounterType::Stun,
+                        amount: Value::ONE,
+                    }),
+                    other: Box::new(Effect::Noop),
+                },
+                Effect::Tap {
+                    what: Selector::ControlledBy {
+                        who: PlayerRef::Target(0),
+                        filter: R::Creature,
+                    },
+                },
+            ])),
         },
         back_face: Some(Box::new(dual_tapland(
             "Orderly Plaza",
