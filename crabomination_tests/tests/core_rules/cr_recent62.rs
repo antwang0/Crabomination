@@ -5,6 +5,7 @@
 //!   interaction with the doubling/halving chain.
 //! - CR 601.2f — a coloured cost *increase* (the Invasion Leech cycle).
 //! - CR 702.88a — rebound's upkeep trigger is an optional cast (Commander games).
+//! - CR 704.5j — the headless legend keep counts cards exiled "until it leaves".
 
 use crabomination::catalog;
 use crabomination::game::effects::EntityRef;
@@ -355,4 +356,29 @@ fn cr_702_88a_a_declined_rebound_stays_in_exile() {
     assert_eq!(g.players[1].life, 38, "only the hand cast hit");
     assert_eq!(g.players[0].spells_cast_this_turn, 0);
     assert!(g.exile.iter().any(|c| c.id == shock), "a declined rebound stays exiled");
+}
+
+// ── CR 704.5j — the headless legend keep ────────────────────────────────────
+
+/// CR 704.5j — the controller chooses; the headless keep reads board state, and
+/// the cards an Abdel Adrian holds in exile until it leaves are board state: a
+/// fresh copy (Preston, the Vanisher's) no longer sends the original — and its
+/// exiles back — away (pod seed 32201, 6 seats, game 581, a 6,000-play loop).
+#[test]
+fn cr_704_5j_the_legend_keep_counts_cards_held_in_exile() {
+    use crabomination::mana::Color;
+    let mut g = main_phase(2);
+    let bears = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let abdel = g.add_card_to_hand(0, catalog::abdel_adrian_gorions_ward());
+    g.players[0].mana_pool.add(Color::White, 5);
+    g.perform_action(GameAction::CastSpell {
+        card_id: abdel, target: None, additional_targets: vec![], mode: None, x_value: None,
+    })
+    .expect("Abdel casts for {4}{W}");
+    drain_stack(&mut g);
+    assert!(g.exile.iter().any(|c| c.id == bears), "Abdel holds the Bears");
+    g.add_card_to_battlefield(0, catalog::abdel_adrian_gorions_ward());
+    g.check_state_based_actions();
+    assert!(g.battlefield_find(abdel).is_some(), "the Abdel holding a card is kept");
+    assert!(g.exile.iter().any(|c| c.id == bears), "and the Bears stay exiled");
 }
