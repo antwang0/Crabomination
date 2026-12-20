@@ -1,4 +1,11 @@
 //! Export training choices or score FRA samplers. See scripts/fra_hidden.sh.
+// Same allocator swap as `bot_ladder` (on by default, `--no-default-features`
+// restores the system allocator): this tool's time is engine simulation, and
+// the suite's `every_simulating_binary_sets_mimalloc` keeps the list whole.
+#[cfg(feature = "mimalloc")]
+#[global_allocator]
+static ALLOC: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 use crabomination::game::GameState;
 use crabomination::server::posterior::{self, CensusDecks, Sampler, fra};
 use crabomination::table_selfplay::Mode;
