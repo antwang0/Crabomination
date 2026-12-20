@@ -813,7 +813,11 @@ as its own trigger) and the 155th's open "pod seats never pay Smothering Tithe's
   → 30,231 actions a step) to the 4,096 stack bound on a 56-permanent board (Elesh Norn, Grand Cenobite on p5;
   Doubling Season + Slurrk on p4): a delayed trigger re-registering per departed token. 32184 3 seats 900:
   Hollowhenge Overlord ×4 (the 154th's Wolf class).
-- **Gates:** pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical at every fix;
+- **Gates:** full suite 31,155 strict (precon long pole excluded): one red, `no_shipped_card_nests_two_answer_log_arms`
+  (Reckless Detective, Vision of Love's reviewed shape — allowlisted), then green; clippy 0 over `crabomination_base`,
+  `crabomination --lib --tests`, the nine catalog parts and the four touched test binaries; release-fast typecheck
+  clean; `--bench` 606.5 dec/game identical, determinism ok, interleaved x3 359.3 / 356.6 games/s (noise);
+  pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical at every fix;
   golden traces (incl. `seeded_commander_pods_match_their_digests`) identical; release pods 32180 (2..8 × 1,000),
   32181 (`--a dflt` × 150), 32182 (`CRAB_POD_CONCEDE=20` × 1,000), 32183 (× 3,000), 32184 (× 3,000, final
   binary) — 57,050 games, **0 panics**, undecided 0.04-0.1 % (CR 104.4 draws, the board caps above, one action
