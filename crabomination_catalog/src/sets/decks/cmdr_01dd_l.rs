@@ -65,9 +65,8 @@ pub fn dollhouse_of_horrors() -> CardDefinition {
 
 /// Scheming Fence — {W}{U} 2/3 Human Citizen. As it enters, you may choose a
 /// nonland permanent: that permanent's activated abilities can't be
-/// activated, and this creature has all of them except loyalty abilities.
-/// (Its "spend mana as though it were mana of any color to activate those
-/// abilities" is not modeled: a borrowed ability is paid as printed.)
+/// activated, and this creature has all of them except loyalty abilities;
+/// mana of any color activates them (`SpellKind::any_color`).
 pub fn scheming_fence() -> CardDefinition {
     CardDefinition {
         name: "Scheming Fence",

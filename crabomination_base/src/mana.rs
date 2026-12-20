@@ -1391,8 +1391,8 @@ pub struct SpellKind {
     pub from_hand: bool,
     pub activating_ability: bool,
     /// CR 609.4b — the source lets its abilities be paid "as though it were
-    /// mana of any color" (Drana and Linvala's and Manascape Refractor's
-    /// borrowed abilities — neither has printed ones of its own).
+    /// mana of any color" (Drana and Linvala's, Scheming Fence's and Manascape
+    /// Refractor's borrowed abilities — none has printed ones of its own).
     pub any_color: bool,
     /// Casting a Lesson spell (Hermitic Herbalist's Lesson-only mana).
     pub lesson: bool,
