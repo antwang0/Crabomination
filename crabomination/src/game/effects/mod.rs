@@ -25803,6 +25803,13 @@ impl GameState {
                             card.forget_spell_choices();
                             card.drop_counters_for_zone_change(to);
                         }
+                        // CR 711.8 / 702.160a — off the stack a disturbed spell
+                        // shows its front face and a prototyped one is the
+                        // printed card: Memory Lapse put a disturbed Generous
+                        // Soul on its owner's library as the back face (precon
+                        // seat Falthis and Kydele, seed 0x1859, debug invariant).
+                        card.revert_transform();
+                        card.revert_prototype();
                         match zone {
                             // Index 0 is the top (draw = `library.remove(0)`).
                             CounteredSpellZone::OwnerLibraryTop => {

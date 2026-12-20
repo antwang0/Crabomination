@@ -104,6 +104,14 @@ impl GameState {
                 self.auto_target_for_effect_avoiding_set_xc(eff, controller, &avoid, x, converge)
             })?;
             if !self.ability_target_has_protection(&t, source) {
+                // CR 303.4f — another graveyard card when this one loops.
+                if let Target::Permanent(id) = &t
+                    && avoid.len() <= 16
+                    && crate::server::loop_hazard::trigger_target_loops(self, controller, source, eff, &t)
+                {
+                    avoid.push(*id);
+                    return self.auto_target_for_trigger_xc(eff, controller, &avoid, x, converge, source).or(Some(t));
+                }
                 return Some(t);
             }
             // A protected player is passed over like a protected permanent

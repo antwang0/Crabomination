@@ -515,6 +515,37 @@ pub(super) fn action_starts_loop(
     starts_loop(state, post, seat) || probe && sets_up_loop(state, post, seat, w)
 }
 
+/// CR 104.4b / 303.4f — whether `seat`'s trigger `eff` from `source`, aimed
+/// at the graveyard card `target`, resolves into a mandatory loop: Animate
+/// Dead returned by Worldgorger Dragon's leave re-took the Dragon with
+/// another creature card in a graveyard, and its controller may choose that
+/// one (the 165th's 32231 6 seats 1869 shape). Commander seats with a loop
+/// piece in reach; not inside a probe.
+pub(crate) fn trigger_target_loops(
+    state: &GameState,
+    seat: usize,
+    source: crate::card::CardId,
+    eff: &Effect,
+    target: &crate::game::Target,
+) -> bool {
+    let &crate::game::Target::Permanent(id) = target else { return false };
+    if LOOKAHEAD.get()
+        || state.stack.len() >= PRE_STACK_MAX
+        || !state.players.iter().any(|p| p.graveyard.iter().any(|c| c.id == id))
+        || !watch(state, seat)
+    {
+        return false;
+    }
+    let mut h = state.clone();
+    h.push_stack(
+        crate::game::types::TriggerPush::new(source, seat, eff.clone())
+            .target(Some(target.clone()))
+            .trigger_source(Some(crate::game::effects::EntityRef::Permanent(source)))
+            .build(),
+    );
+    resolve_probe(&mut h, &super::bot::EvalWeights::default()) == Probe::Loop
+}
+
 /// [`watch`] for a card the action reaches outside `seat`'s zones: Reanimate
 /// on another seat's Polyraptor beside that seat's Aether Flash (each entering
 /// copy is dealt 2) drew an 8-seat pod (32244 game 1783).
@@ -1146,5 +1177,38 @@ mod tests {
         };
         assert!(cast_loops(true));
         assert!(!cast_loops(false));
+    }
+
+    /// CR 104.4b / 303.4f — Animate Dead beside Worldgorger Dragon and another
+    /// creature card: its entry pick (cast, or returned from the Dragon's
+    /// exile) may take the other card, and a Commander seat does, so the game
+    /// goes on (the auto pick took the Dragon every time: a loop). Bug fix.
+    #[test]
+    fn a_returning_animate_dead_takes_another_card_over_worldgorger() {
+        let mut g = crate::game::multi_player_game(3);
+        g.seat_commanders(0, vec![crate::catalog::grizzly_bears()]);
+        g.active_player_idx = 0;
+        g.step = TurnStep::PreCombatMain;
+        g.priority.player_with_priority = 0;
+        g.add_card_to_graveyard(0, crate::catalog::worldgorger_dragon());
+        let bears = g.add_card_to_graveyard(0, crate::catalog::grizzly_bears());
+        let aura = g.add_card_to_hand(0, crate::catalog::animate_dead());
+        g.players[0].mana_pool.add(Color::Black, 2);
+        g.perform_action(GameAction::CastSpell {
+            card_id: aura,
+            target: None,
+            additional_targets: Vec::new(),
+            mode: None,
+            x_value: None,
+        })
+        .expect("castable");
+        for _ in 0..60 {
+            if g.stack.is_empty() || g.is_game_over() {
+                break;
+            }
+            g.perform_action(GameAction::PassPriority).expect("pass");
+        }
+        assert!(!g.is_game_over(), "no CR 104.4b draw");
+        assert!(g.battlefield.iter().any(|c| c.id == bears), "the Aura took the Bears");
     }
 }
