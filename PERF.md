@@ -16248,6 +16248,27 @@ the same gate would have been a whole-battlefield walk inside the walk it is
 pre-testing.
 
 
+### `(-390)` Commander pods: the main-phase sinks wait while the stack is a pile of the seat's own triggers — a 6-seat pod batch **657.7 s -> 19.1 s**
+
+Candidate (V16), the lever the ninety-fourth's candidate names. `main_phase_sinks` prices every sink by settling
+the whole stack, so a seat whose own triggers stand >= `SINK_DEFER_STACK_FLOOR` (4) deep paid that per priority
+pass. `sinks_wait_for_own_triggers` passes instead (the seat gets priority again after each resolution, CR
+117.3b; the sinks run once the pile is under the floor). Gated on `commander_game()`, so duels, `--bench`, the
+pools and the nets are untouched by construction. A pod decision change, not a pure speedup.
+
+```text
+release, A = 94f5e4c7f, B = A + this row, run side by side
+  --seats 6 --pod-decks 5572,4176,3741,5628,2678,5587 --games 100 --seed 32703 (the ninety-ninth's decks):
+      A 657.7 s, 4,500.8 actions/game, longest 26,155 / B 19.1 s, 4,322.5 a/g, longest 8,029
+      game 46 alone: A 707.9 s at 26,155 actions / B 0.76 s at 6,746 actions (84 turns both)
+  CRAB_POD_FUZZ=100 --seats 3 --pod-decks 2678,3269,5727 --games 100 --seed 32704: 2.66 / 2.77 s, identical
+  the ninety-fourth / ninety-ninth / hundred-thirteenth replays at A: 0.1 s each — no longer slow at this tip
+  32701 / 7 / 345 (31 s at A): 38.0 / 32.6 s, identical 13,646 actions; callgrind 208.525 G / 208.526 G
+  4-seat pod Ir (31499 x 40): 11,861,429,269 -> 11,855,403,759 (-0.051 %), trajectory identical
+  --pod-random 2..8 x 200 seed 32700: games/s flat, actions/game moved <= 0.04 % at 3+ seats
+  callgrind fixed / cube / sealed +0.026 / +0.008 / +0.018 % (the stack-depth test in the sink entry)
+```
+
 ### `(-375)` the strip lane — **fixed +0.032 / cube -2.411 / sealed +0.117 %**; a 6-seat pod game 1,206 s -> 53 s
 
 A correctness-of-runtime fix for pods that pays in `cube` too. `ability_strip_possible` answers
@@ -23686,6 +23707,8 @@ flat-profile reading holds); the stock is in how binaries are built, rollout wor
 - **(V16) Settle once.** Defer `main_phase_sinks` (`bot.rs:14560`) while the stack is entirely the seat's own
   triggers and holds >= ~4 of them. The lever the 2026-12-13 sink-sweep entry below names; estimate 60-90 % of
   wall in its three games. The depth floor keeps `--bench` and golden traces identical by construction.
+  **TAKEN as `(-390)`** (2026-12-20): its three games no longer reproduce at `94f5e4c7f` (0.1 s each); on the
+  ninety-ninth's decks x 100 a 657.7 s batch -> 19.1 s. Gated on `commander_game()` as well as the floor.
 - **(V17) The 64-permanent cliff.** `dispatch_members` / `trigger_members` / `grant_members` are one `u64` and
   `store_*_members` return early past 64 cards (`zone.rs:2033-2036`, `:2072`, `:2164`, `:2292`), so
   `ability_strip_possible` (`mod.rs:13790-13805`) walks the board exactly on token boards. A `LANE_STRIP` presence
@@ -23748,6 +23771,11 @@ trigger dispatch and SBA (1 each). **REFUTED:** `live_statics_any(c, pred)` — 
 match — at all 181 one-line `live_statics(c).iter().any(` sites plus the enters-as-copy walk: same game 422 s
 (−2.5 %, noise), `--pod-random --seats 4 --games 300 --seed 31589` 32.7 / 32.3 vs 31.8 / 34.8 games/s, `--bench`
 decisions identical. The gather rebuild is paid by the next reader anyway; the lever is not rebuilding per mint.
+
+**2026-12-20: the stack half TAKEN as `(-390)`** (sinks wait while >= 4 of the seat's own triggers stand,
+Commander only). The instances above no longer reproduce at `94f5e4c7f` (0.1 s each); the ninety-ninth's decks x
+100 at seed 32703 ran 657.7 s -> 19.1 s (game 46: 707.9 s -> 0.76 s). The hundred-thirteenth's cast-candidate path
+(`pick_by_outcome_with_cut`) is not deferred; it held flat on its decks (2.66 / 2.77 s x 100).
 
 ### 2026-12-13 (`modern_decks` ninety-first) — a 4-seat fuzzed token board at 16 ms an action (Commander only)
 
