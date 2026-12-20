@@ -23645,6 +23645,16 @@ decision). gdb: `attack_chain_candidate` → `simulate_attack_leaf`, ~1.2 s a si
 Shadow Kin copies in every `pod_horizon` turn); `attack_chain_sim_budget` (~200 sims here) prices board² x turns, not a
 sim's per-step cost. Lever: a deterministic work budget across the chain (sim steps x board, or tokens minted).
 
+**2026-12-20 read, not built** (lever (1)): no behaviour-preserving shortcut exists at the trigger. Whether a
+`CreateTokenCopyOf` trigger mints is a *resolution-time* read of `battlefield.len() >= BOARD_GATE`, and the board
+can fall back under the gate before it resolves (a sacrifice or wipe in response, or an earlier trigger in the
+same pile); and each stacked trigger is a CR 117.3 priority window in which any of the seven seats may act
+(instants, activations), so skipping the window or the push moves pod trajectories. A correctness-neutral form
+would have to prove "no seat has a legal non-pass action" per window, which costs what the passes cost. Viable
+directions: make the per-pass decision cheaper on a 1,000-permanent board (the response pickers' walks), or an
+explicit simulator bound — drop a pure-mint trigger at push while the board is past `BOARD_GATE` — accepted as a
+pod-only rules shortcut like `BOARD_GATE` itself (a user call; moves pods, not duels).
+
 ### 2026-12-18 (`modern_decks` hundred-forty-third) — ~1 s a priority pass in a 2-seat pod (Commander only)
 
 `bot_ladder --commander --seats 2 --pod-decks 5458,1782 --first 559 --games 1 --seed 31984 --threads 1` (`release`,
