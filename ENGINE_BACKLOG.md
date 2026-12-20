@@ -765,6 +765,12 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 
 5. **Gates (ninety-ninth):** full suite **30,811 / 0 / 15** strict at `0c521c340`+Get Lost (precon long pole excluded); clippy `-p crabomination_base -p crabomination_catalog -p crabomination -p crabomination_tests --all-targets` **0**; `--bench` 606.5 dec/game byte-identical, `determinism ok`; pools fixed / sos / sealed decision-identical, cube 747,812 (+80, intended: Get Lost / Sip of Hemlock); release pods 31457-31460: 26,600 games, 0 panics, 0 action caps, undecided 0.10 % (21 draws, 5 legal-growth board caps) (PERF ninety-ninth row). **Next seed 31477** (31461-31466 released; the hundred-first claimed 31467-31476). ⚠ **The audit build is `RUSTFLAGS="-C debug-assertions=yes" cargo build --profile overflow`** — the bare `overflow` profile has overflow checks only. ⚠ Compare rates only within one box. ⚠ A pod bug that a cloned state's sweep fixes but the live one didn't is a *gate* or a *silent action*, not a cache — instrument `perform_action_inner`'s gate first. ⚠ `aura_enchant_filter` is `None` for Auras that attach through a trigger (Animate Dead family) — ask `attach_hosts_for` / `enchants_a_graveyard_card`. ⚠ A new resolution-time ask through `ask_seat_cards_logged` must `clear_answer_log()` after its last ask. ⚠ A new hop-into-hand cast must call `unhop_suspended` after its inner cast. ⚠ A new delayed body naming a permanent: wrap it in `only_while_same_object`. ⚠ `growth_loop.rs`'s state lives in 16-bit halves of `mandatory_loop_watch` — no room for a second depth. ⚠ A new counter write on a battlefield permanent goes through `scaled_counter_count_on` / `place_counters` or asks `counters_locked_on` (the gate is in the suite).
 
+## CLAIMED 2026-12-20 (Commander run, `modern_decks` hundred-sixty-fourth, `01WRuXc53M` routine) — Doppelgang, the Manufactor board, Zagorka's opponents
+
+Claimed: pod seeds 32220-32229 and their findings; the hundred-sixty-first's open Doppelgang (32195 8 seats 833, X×X
+copies of ETB-triggerers) and unread 32196 5 seats 806 (Academy Manufactor under Anointed Procession); the
+hundred-sixty-second's open half of Zagorka (opponents' `AnyPlayerMayAccept` Sanctum on a Scute board).
+
 ## CLAIMED 2026-12-20 (Commander run, `modern_decks` hundred-sixty-third, `01WRuXc3zL` routine) — Nadier's leave mint, pod sweeps
 
 Claimed: pod seeds 32210-32219 and their findings; the hundred-sixtieth's open Nadier, Agent of the Duskenel lead
