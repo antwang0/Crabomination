@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FRA · Instant timing</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;padding:32px 4%;max-width:1150px;background:#f6f5ef;color:#132f32;font:16px/1.45 system-ui}
+h1{font:clamp(30px,5vw,52px) Georgia;margin:0}p{max-width:75ch}strong{color:#00736a}
+label,small{font-size:14px}input,select,button{font:inherit;color:inherit}select,input{padding:6px;border:1px solid #829493;border-radius:4px}
+nav{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin:24px 0 12px}section{overflow:auto;max-height:65vh;border:1px solid #ccd6d3}
+table{width:100%;border-collapse:collapse;background:white;font-variant-numeric:tabular-nums;font-size:14px}
+td,th{padding:9px 12px;text-align:right;white-space:nowrap;border-bottom:1px solid #dce4e2}td:first-child,th:first-child{text-align:left}
+th{position:sticky;top:0;background:#153f40;color:white}button{cursor:pointer;background:none;border:none;padding:0;font-weight:600}
+tr:hover{background:#f1f6ef}td:nth-child(4){font-weight:600;background:#1184770d}
+</style>
+<small>FRA &nbsp; / &nbsp; SEALED SIMULATION</small>
+<h1>Instant timing and card ratings</h1>
+<p id="summary"></p>
+<p>Each score estimates the change in win rate from swapping in the card, in percentage points ± an approximate 95% margin. Positive scores favor the card. Small samples can be misleading.</p>
+<nav><select id="group" aria-label="Card group"><option>Instants</option><option>All nonlands</option><option>Other nonlands</option></select>
+<input id="query" type="search" placeholder="Find a card" aria-label="Find a card">
+<label><input id="matched" type="checkbox"> With 17Lands data</label><small id="shown"></small></nav>
+<section><table><thead><tr></tr></thead><tbody></tbody></table></section>
+<p><small>17Lands GIH is the Premier Draft games-in-hand win rate from the 23 October 2026 archive. Correlations use cards with published GIH, across all instants regardless of filters. The two simulations share decks and opponents. The change column subtracts the baseline from the challenger.</small></p>
+<script>
+const data=__DATA__;
+const el=id=>document.getElementById(id);
+const [a,b]=data.rho;
+if(data.onePly){
+ document.title="FRA · One-ply search";
+ document.querySelector("h1").textContent="Instant ratings with one-ply search";
+ el("group").hidden=true;
+}
+el("summary").innerHTML="Across "+a.n+" instants, Spearman correlation with 17Lands GIH went from <strong>"+a.spearman+"</strong> to <strong>"+b.spearman+"</strong> with "+(data.onePly?"one-ply":"instant")+" search.";
+const cols={name:"Card",n:"Decks",base_pp:"Baseline",trial_pp:"Challenger",change_pp:"Change",gih_pct:"GIH %",gih_n:"GIH games"};
+if(data.onePly)cols.trial_pp="One ply";
+let key="trial_pp",dir=-1;
+for(const [k,label] of Object.entries(cols)){
+ const th=document.createElement("th"),btn=document.createElement("button");
+ th.append(btn);document.querySelector("thead tr").append(th);
+ btn.onclick=()=>{dir=key===k?-dir:k==="name"?1:-1;key=k;render()};
+}
+function render(){
+ const g=el("group").selectedIndex;
+ const rows=data.rows.filter(r=>(g===1||(r.types==="Instant")===(g===0))&&(!el("matched").checked||r.gih_pct!=null)&&r.name.toLowerCase().includes(el("query").value.toLowerCase()));
+ rows.sort((a,b)=>a[key]==null||b[key]==null?(a[key]==null)-(b[key]==null):dir*(key==="name"?a.name.localeCompare(b.name):a[key]-b[key]));
+ el("shown").textContent=rows.length+" cards";
+ document.querySelectorAll("th button").forEach((btn,i)=>{const k=Object.keys(cols)[i];btn.textContent=cols[k]+(k===key?(dir===1?" ↑":" ↓"):"")});
+ const body=document.querySelector("tbody");body.replaceChildren();
+ for(const r of rows){
+  const tr=body.insertRow();
+  for(const k of Object.keys(cols)){
+   let v=r[k];
+   if(k==="trial_pp"||k==="base_pp")v=v.toFixed(2)+" ± "+Number(r[k.replace("_pp","_half95")]).toFixed(2);
+   else if(k==="change_pp"||k==="gih_pct")v=v?.toFixed(2);
+   tr.insertCell().textContent=v??"—";
+  }
+ }
+}
+document.querySelector("nav").oninput=render;render();
+</script></html>

@@ -98,7 +98,7 @@ pub fn spider_man_2099() -> CardDefinition {
                 Predicate::ValueAtLeast(Value::SpellsCastNotFromHandThisTurn(PlayerRef::You), Value::ONE),
                 Predicate::PlayedLandNotFromHandThisTurn { who: PlayerRef::You },
             ])),
-            effect: Effect::DealDamage { to: target_any(), amount: Value::PowerOf(Box::new(Selector::This)) },
+            effect: Effect::DealDamage { to: target_any(), amount: Value::PowerOf(std::sync::Arc::new(Selector::This)) },
         }],
         ..creature("Spider-Man 2099", cost(&[u(), r()]), vec![CreatureType::Spider, CreatureType::Human, CreatureType::Hero], 2, 3)
     }

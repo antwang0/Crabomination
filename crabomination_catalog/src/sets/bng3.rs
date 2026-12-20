@@ -445,7 +445,7 @@ pub fn everflame_eidolon() -> CardDefinition {
                     what: Selector::This,
                     filter: R::IsBestowed,
                 },
-                then: Box::new(pump(Selector::AttachedTo(Box::new(Selector::This)))),
+                then: Box::new(pump(Selector::AttachedTo(std::sync::Arc::new(Selector::This)))),
                 else_: Box::new(pump(Selector::This)),
             },
             ..Default::default()
@@ -794,7 +794,7 @@ pub fn vortex_elemental() -> CardDefinition {
                 mana_cost: cost(&[u()]),
                 effect: Effect::Seq(vec![
                     Effect::Move {
-                        what: Selector::CreaturesInCombatWith(Box::new(Selector::This)),
+                        what: Selector::CreaturesInCombatWith(std::sync::Arc::new(Selector::This)),
                         to: ZoneDest::Library {
                             who: PlayerRef::OwnerOfMoved,
                             pos: crate::effect::LibraryPosition::Shuffled,
@@ -835,7 +835,7 @@ pub fn vortex_elemental() -> CardDefinition {
 /// enchantment you control.
 pub fn floodtide_serpent() -> CardDefinition {
     CardDefinition {
-        keywords: vec![Keyword::AttackCostBounce(Box::new(
+        keywords: vec![Keyword::AttackCostBounce(std::sync::Arc::new(
             R::Enchantment.and(R::ControlledByYou),
         ))],
         ..creature(

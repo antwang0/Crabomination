@@ -146,7 +146,7 @@ pub fn trip_up() -> CardDefinition {
         effect: Effect::Move {
             what: target_filtered(R::Nonland),
             to: ZoneDest::Library {
-                who: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+                who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                 pos: crate::effect::LibraryPosition::OwnerChoice,
             },
         },
@@ -170,14 +170,14 @@ pub fn spikeshell_harrier() -> CardDefinition {
         toughness: 4,
         // The speed check reads "that opponent" before the bounce moves it.
         triggered_abilities: vec![etb(Effect::Seq(vec![
-            Effect::ReduceSpeedIfFastest { who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))) },
+            Effect::ReduceSpeedIfFastest { who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))) },
             Effect::Move {
                 what: target_filtered(
                     R::Creature
                         .or(R::HasArtifactSubtype(ArtifactSubtype::Vehicle))
                         .and(R::ControlledByOpponent),
                 ),
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
             },
         ]))],
         ..Default::default()

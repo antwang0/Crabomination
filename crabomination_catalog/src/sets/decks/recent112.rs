@@ -211,7 +211,7 @@ pub fn sage_of_the_falls() -> CardDefinition {
                     what: Selector::TriggerSource,
                     filter: SelectionRequirement::Creature
                         .and(SelectionRequirement::ControlledByYou)
-                        .and(SelectionRequirement::Not(Box::new(
+                        .and(SelectionRequirement::Not(std::sync::Arc::new(
                             SelectionRequirement::HasCreatureType(CreatureType::Human),
                         ))),
                 },

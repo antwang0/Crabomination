@@ -29,7 +29,7 @@ fn giant() -> R {
 }
 
 fn giants_you_control() -> Value {
-    Value::CountOf(Box::new(Selector::EachPermanent(giant().and(R::Creature).and(R::ControlledByYou))))
+    Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(giant().and(R::Creature).and(R::ControlledByYou))))
 }
 
 /// Anya, Merciless Angel — +3/+3 per opponent below half their starting life;
@@ -84,7 +84,7 @@ pub fn borderland_behemoth() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "This creature gets +4/+4 for each other Giant you control.",
             effect: StaticEffect::PumpSelfByValue {
-                amount: Value::CountOf(Box::new(Selector::EachPermanent(
+                amount: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
                     giant().and(R::Creature).and(R::ControlledByYou).and(R::OtherThanSource),
                 ))),
                 per_power: 4,
@@ -177,7 +177,7 @@ pub fn hamletback_goliath() -> CardDefinition {
                 body: Box::new(Effect::AddCounter {
                     what: Selector::This,
                     kind: crate::card::CounterType::PlusOnePlusOne,
-                    amount: Value::PowerOf(Box::new(Selector::TriggerSource)),
+                    amount: Value::PowerOf(std::sync::Arc::new(Selector::TriggerSource)),
                 }),
             },
         }],
@@ -219,7 +219,7 @@ pub fn hostility() -> CardDefinition {
             effect: Effect::Move {
                 what: Selector::This,
                 to: ZoneDest::Library {
-                    who: PlayerRef::OwnerOf(Box::new(Selector::This)),
+                    who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This)),
                     pos: crate::effect::LibraryPosition::Shuffled,
                 },
             },
@@ -315,7 +315,7 @@ pub fn sunrise_sovereign() -> CardDefinition {
 pub fn thundercloud_shaman() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![etb(Effect::DealDamage {
-            to: Selector::EachPermanent(R::Creature.and(R::Not(Box::new(giant())))),
+            to: Selector::EachPermanent(R::Creature.and(R::Not(std::sync::Arc::new(giant())))),
             amount: giants_you_control(),
         })],
         ..creature(

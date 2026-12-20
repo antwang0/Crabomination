@@ -101,12 +101,12 @@ pub fn wicks_patrol() -> CardDefinition {
                 body: Box::new(Effect::PumpPT {
                     what: target_filtered(R::Creature.and(R::ControlledByOpponent)),
                     power: Value::Times(
-                        Box::new(Value::GreatestManaValueInGraveyard(PlayerRef::You)),
-                        Box::new(Value::Const(-1)),
+                        std::sync::Arc::new(Value::GreatestManaValueInGraveyard(PlayerRef::You)),
+                        std::sync::Arc::new(Value::Const(-1)),
                     ),
                     toughness: Value::Times(
-                        Box::new(Value::GreatestManaValueInGraveyard(PlayerRef::You)),
-                        Box::new(Value::Const(-1)),
+                        std::sync::Arc::new(Value::GreatestManaValueInGraveyard(PlayerRef::You)),
+                        std::sync::Arc::new(Value::Const(-1)),
                     ),
                     duration: Duration::EndOfTurn,
                 }),

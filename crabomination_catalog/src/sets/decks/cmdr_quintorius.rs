@@ -209,7 +209,7 @@ pub fn advanced_reconstruction() -> CardDefinition {
                 effect: Effect::Seq(vec![
                     Effect::Mill { who: Selector::You, amount: Value::ONE },
                     Effect::Move {
-                        what: Selector::TakeRandom { inner: Box::new(your_graveyard(R::Any)), count: Box::new(Value::ONE) },
+                        what: Selector::TakeRandom { inner: std::sync::Arc::new(your_graveyard(R::Any)), count: std::sync::Arc::new(Value::ONE) },
                         to: ZoneDest::Exile,
                     },
                     Effect::GrantMayPlay {
@@ -265,8 +265,8 @@ pub fn ao_the_dawn_sky() -> CardDefinition {
                         what: Selector::TopOfLibrary {
                             who: PlayerRef::You,
                             count: Value::Diff(
-                                Box::new(Value::Const(7)),
-                                Box::new(Value::CountOf(Box::new(Selector::LastMoved))),
+                                std::sync::Arc::new(Value::Const(7)),
+                                std::sync::Arc::new(Value::CountOf(std::sync::Arc::new(Selector::LastMoved))),
                             ),
                         },
                     },
@@ -299,7 +299,7 @@ pub fn augusta_order_returned() -> CardDefinition {
             Effect::AddCounter {
                 what: target_filtered(R::Creature.and(R::IsAttacking)),
                 kind: CounterType::PlusOnePlusOne,
-                amount: Value::CountOf(Box::new(Selector::ExiledThisResolution { filter: R::Nonland })),
+                amount: Value::CountOf(std::sync::Arc::new(Selector::ExiledThisResolution { filter: R::Nonland })),
             },
         ]))],
         ..creature("Augusta, Order Returned", cost(&[generic(2), w()]), vec![CreatureType::Spirit, CreatureType::Advisor], 1, 3)
@@ -349,7 +349,7 @@ pub fn currency_converter() -> CardDefinition {
                 // "From your graveyard": a madness card in exile or on the
                 // stack, or one already gone, stays put.
                 body: Box::new(Effect::ExileWithSource {
-                    what: Selector::MatchingAmong { inner: Box::new(Selector::TriggerSource), filter: R::InGraveyard },
+                    what: Selector::MatchingAmong { inner: std::sync::Arc::new(Selector::TriggerSource), filter: R::InGraveyard },
                 }),
             },
         }],
@@ -369,7 +369,7 @@ pub fn currency_converter() -> CardDefinition {
                     Effect::Move { what: chosen_one(), to: ZoneDest::Graveyard },
                     Effect::If {
                         cond: Predicate::SelectorCountAtLeast {
-                            sel: Selector::MatchingAmong { inner: Box::new(Selector::LastMoved), filter: R::Land },
+                            sel: Selector::MatchingAmong { inner: std::sync::Arc::new(Selector::LastMoved), filter: R::Land },
                             n: Value::ONE,
                         },
                         then: Box::new(Effect::CreateToken {
@@ -417,7 +417,7 @@ pub fn excava_the_risen_past() -> CardDefinition {
                     what: target_filtered(
                         R::Artifact
                             .or(R::Creature)
-                            .or(R::Enchantment.and(R::Not(Box::new(R::HasEnchantmentSubtype(EnchantmentSubtype::Aura)))))
+                            .or(R::Enchantment.and(R::Not(std::sync::Arc::new(R::HasEnchantmentSubtype(EnchantmentSubtype::Aura)))))
                             .and(R::ManaValueAtMost(3))
                             .from_your_graveyard(),
                     ),
@@ -453,7 +453,7 @@ pub fn fateful_tempest() -> CardDefinition {
                         Effect::Mill { who: Selector::You, amount: Value::ONE },
                         Effect::DealDamage {
                             to: Selector::Player(PlayerRef::EachOpponent),
-                            amount: Value::TotalManaValueOf(Box::new(Selector::LastMoved)),
+                            amount: Value::TotalManaValueOf(std::sync::Arc::new(Selector::LastMoved)),
                         },
                     ]),
                 ),
@@ -625,7 +625,7 @@ pub fn serra_paragon() -> CardDefinition {
 /// end of turn.
 pub fn spirit_of_resilience() -> CardDefinition {
     let batch_copyable =
-        || Selector::MatchingAmong { inner: Box::new(Selector::BoundTriggerBatch), filter: R::Artifact.or(R::Creature) };
+        || Selector::MatchingAmong { inner: std::sync::Arc::new(Selector::BoundTriggerBatch), filter: R::Artifact.or(R::Creature) };
     CardDefinition {
         // CR 603.2c — one trigger per batch; "from among those cards" is the
         // batch, wherever each card went (the copy is of the card). The batch

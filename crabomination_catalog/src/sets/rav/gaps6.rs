@@ -28,7 +28,7 @@ pub fn hammerfist_giant() -> CardDefinition {
             effect: Effect::Seq(vec![
                 Effect::DealDamage {
                     to: Selector::EachPermanent(
-                        R::Creature.and(R::Not(Box::new(R::HasKeyword(Keyword::Flying)))),
+                        R::Creature.and(R::Not(std::sync::Arc::new(R::HasKeyword(Keyword::Flying)))),
                     ),
                     amount: Value::Const(4),
                 },

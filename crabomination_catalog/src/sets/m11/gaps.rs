@@ -312,8 +312,8 @@ pub fn phylactery_lich() -> CardDefinition {
         keywords: vec![Keyword::Indestructible],
         as_enters_effect: Some(Effect::AddCounter {
             what: Selector::Take {
-                inner: Box::new(Selector::EachPermanent(R::Artifact.and(R::ControlledByYou))),
-                count: Box::new(Value::Const(1)),
+                inner: std::sync::Arc::new(Selector::EachPermanent(R::Artifact.and(R::ControlledByYou))),
+                count: std::sync::Arc::new(Value::Const(1)),
             },
             kind: CounterType::Phylactery,
             amount: Value::Const(1),
@@ -728,7 +728,7 @@ pub fn primal_cocoon() -> CardDefinition {
                     EventScope::YourControl,
                 ),
                 effect: Effect::AddCounter {
-                    what: Selector::AttachedTo(Box::new(Selector::This)),
+                    what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                     kind: CounterType::PlusOnePlusOne,
                     amount: Value::Const(1),
                 },
@@ -1064,8 +1064,8 @@ pub fn stormtide_leviathan() -> CardDefinition {
                 description: "Creatures without flying or islandwalk can't attack.",
                 effect: StaticEffect::AnthemForFilter {
                     filter: R::Creature
-                        .and(R::Not(Box::new(R::HasKeyword(Keyword::Flying))))
-                        .and(R::Not(Box::new(R::HasKeyword(Keyword::Landwalk(
+                        .and(R::Not(std::sync::Arc::new(R::HasKeyword(Keyword::Flying))))
+                        .and(R::Not(std::sync::Arc::new(R::HasKeyword(Keyword::Landwalk(
                             LandType::Island,
                         ))))),
                     power: 0,
@@ -1149,8 +1149,8 @@ pub fn necrotic_plague() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::CreatureDied, EventScope::EnchantedBySource),
             effect: Effect::ReturnSelfAttachedToChoiceOf {
-                chooser: PlayerRef::ControllerOf(Box::new(Selector::TriggerSource)),
-                filter: R::Creature.and(R::Not(Box::new(R::ControlledByYou))),
+                chooser: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource)),
+                filter: R::Creature.and(R::Not(std::sync::Arc::new(R::ControlledByYou))),
             },
         }],
         ..Default::default()

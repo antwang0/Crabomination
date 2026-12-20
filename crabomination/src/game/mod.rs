@@ -1202,6 +1202,43 @@ mod cp_pool {
             Arc::new(cp)
         })
     }
+
+    /// [`alloc`] for a read with no scope to recycle through (the unfrozen and
+    /// mid-gather reads of `computed_permanent_hinted`, whose caller drops the
+    /// handle a moment later): the returned box is parked as well, unexamined,
+    /// so the next ask finds it unique once the caller has let go. PERF
+    /// `(-379)`.
+    pub(super) fn alloc_parked(cp: ComputedPermanent) -> Arc<ComputedPermanent> {
+        POOL.with(|p| {
+            let Ok(mut pool) = p.try_borrow_mut() else { return Arc::new(cp) };
+            let reuse = loop {
+                match pool.pop() {
+                    Some(mut h) => {
+                        if Arc::get_mut(&mut h).is_some() {
+                            break Some(h);
+                        }
+                    }
+                    None => break None,
+                }
+            };
+            let h = match reuse {
+                Some(mut h) => {
+                    if let Some(slot) = Arc::get_mut(&mut h) {
+                        *slot = cp;
+                        h
+                    } else {
+                        // Unreachable: unique a moment ago, nothing cloned it.
+                        Arc::new(cp)
+                    }
+                }
+                None => Arc::new(cp),
+            };
+            if pool.len() < CAP {
+                pool.push(Arc::clone(&h));
+            }
+            h
+        })
+    }
 }
 
 /// [`cp_pool`]'s device applied to the freeze scope's *other* memo, the
@@ -1463,6 +1500,8 @@ pub struct TurnDeaths {
     pub(crate) creature_deaths_this_turn: Vec<CardInstance>,
 }
 
+impl crate::cow::CowRelease for TurnDeaths {}
+
 /// One `TurnRegistries::next_damage_redirect` entry (CR 614.9).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct DamageRedirect {
@@ -1699,6 +1738,8 @@ pub struct TurnRegistries {
     #[serde(default)]
     pub(crate) block_chooser_this_combat: Option<usize>,
 }
+
+impl crate::cow::CowRelease for TurnRegistries {}
 
 /// A queued CR 704.5j group: the controller, the name, the duplicates.
 /// "The next time one or more creatures or planeswalkers enter this turn,
@@ -2501,6 +2542,8 @@ pub struct ColdState {
     pub(crate) drain_watch: Option<Box<drain_shortcut::DrainWatch>>,
 }
 
+impl crate::cow::CowRelease for ColdState {}
+
 /// A declined optional extra-target slot (CR 601.2c — "up to N targets"),
 /// recorded against the exact cast attempt it was answered for so the
 /// prompt stays declined across the replays a hand-paying caster's cast
@@ -3015,6 +3058,8 @@ pub struct ResolutionScratch {
     /// `Box` deep-copied its `Vec<Target>` on nearly every `GameState::clone`.
     pub(crate) resolving_spell_snapshot: Option<std::sync::Arc<ResolvingSpell>>,
 }
+
+impl crate::cow::CowRelease for ResolutionScratch {}
 
 /// Where a card hopped into hand for the cast pipeline really came from
 /// ([`GameState::casting_hop`]).
@@ -14993,7 +15038,7 @@ impl GameState {
                     match &mut e.affected {
                         AffectedPermanents::CardMatch { requirement, .. }
                         | AffectedPermanents::CardMatchPowerGated { requirement, .. } => {
-                            **requirement = requirement.resolve_named_by_source(named);
+                            *requirement = std::sync::Arc::new(requirement.resolve_named_by_source(named));
                         }
                         _ => {}
                     }
@@ -15821,14 +15866,14 @@ impl GameState {
                     }
                     use crate::card::{EnchantmentSubtype, SelectionRequirement as R};
                     let mut req = R::Enchantment
-                        .and(R::Not(Box::new(R::HasEnchantmentSubtype(EnchantmentSubtype::Aura))))
+                        .and(R::Not(std::sync::Arc::new(R::HasEnchantmentSubtype(EnchantmentSubtype::Aura))))
                         .and(R::OtherThanSource);
                     if *yours_only {
                         req = req.and(R::ControlledByYou);
                     }
                     let affected = AffectedPermanents::CardMatch {
                         source_controller: card.controller,
-                        requirement: Box::new(req),
+                        requirement: std::sync::Arc::new(req),
                     };
                     let ts = card.object_timestamp();
                     all_effects.push(ContinuousEffect {
@@ -15870,7 +15915,7 @@ impl GameState {
                     use crate::card::SelectionRequirement as R;
                     let affected = AffectedPermanents::CardMatch {
                         source_controller: card.controller,
-                        requirement: Box::new(R::Artifact.and(R::Not(Box::new(R::Creature)))),
+                        requirement: std::sync::Arc::new(R::Artifact.and(R::Not(std::sync::Arc::new(R::Creature)))),
                     };
                     let ts = card.object_timestamp();
                     all_effects.push(ContinuousEffect {
@@ -15917,7 +15962,7 @@ impl GameState {
                         source: card.id,
                         affected: AffectedPermanents::CardMatch {
                             source_controller: card.controller,
-                            requirement: Box::new(R::Artifact.and(R::Not(Box::new(R::Creature)))),
+                            requirement: std::sync::Arc::new(R::Artifact.and(R::Not(std::sync::Arc::new(R::Creature)))),
                         },
                         layer: Layer::L6Ability,
                         sublayer: None,
@@ -17067,12 +17112,12 @@ impl GameState {
                     // resolved here against live state and pinned to those ids.
                     let affected = if crate::game::layers::requirement_is_card_only(filter) {
                         let req = crate::card::SelectionRequirement::And(
-                            Box::new(filter.clone()),
-                            Box::new(crate::card::SelectionRequirement::ControlledByYou),
+                            std::sync::Arc::new(filter.clone()),
+                            std::sync::Arc::new(crate::card::SelectionRequirement::ControlledByYou),
                         );
                         AffectedPermanents::CardMatch {
                             source_controller: seat,
-                            requirement: Box::new(req),
+                            requirement: std::sync::Arc::new(req),
                         }
                     } else {
                         let ids: crate::game::layers::AffectedIds = self
@@ -18419,9 +18464,9 @@ impl GameState {
             if let Some(partial) = gather_partial::take() {
                 let cp = crate::game::layers::apply_layers_one_gated(card, &partial.0, partial.1);
                 gather_partial::put(partial);
-                return Some(std::sync::Arc::new(cp));
+                return Some(cp_pool::alloc_parked(cp));
             }
-            return Some(std::sync::Arc::new(crate::game::layers::apply_layers_one(card, &[])));
+            return Some(cp_pool::alloc_parked(crate::game::layers::apply_layers_one(card, &[])));
         }
         // Unfrozen (the common case) takes no lock: `depth` is an atomic beside the
         // mutex. Inside a scope **one** acquisition serves the read — `perms` scan,
@@ -18478,7 +18523,7 @@ impl GameState {
         // here was one full gather per read, and an SBA walk reads every
         // permanent — a 30-seat pod spent 568 s on one game in this line.
         let (fx, gates) = self.gathered_effects_and_gates_shared();
-        Some(std::sync::Arc::new(crate::game::layers::apply_layers_one_gated(card, &fx, gates)))
+        Some(cp_pool::alloc_parked(crate::game::layers::apply_layers_one_gated(card, &fx, gates)))
     }
 
     /// CR 613.2 layer 4 — a permanent's creature types after the stored
@@ -35382,7 +35427,7 @@ fn static_effect_to_effects(
                     source,
                     affected: AffectedPermanents::CardMatch {
                         source_controller: card.controller,
-                        requirement: Box::new(filter.clone()),
+                        requirement: std::sync::Arc::new(filter.clone()),
                     },
                     layer: Layer::L4Type,
                     sublayer: None,
@@ -35465,7 +35510,7 @@ fn static_effect_to_effects(
                     source,
                     affected: AffectedPermanents::CardMatch {
                         source_controller: card.controller,
-                        requirement: Box::new(filter.clone()),
+                        requirement: std::sync::Arc::new(filter.clone()),
                     },
                     layer: Layer::L4Type,
                     sublayer: None,
@@ -35483,7 +35528,7 @@ fn static_effect_to_effects(
             } => {
                 let affected = AffectedPermanents::CardMatch {
                     source_controller: card.controller,
-                    requirement: Box::new(filter.clone()),
+                    requirement: std::sync::Arc::new(filter.clone()),
                 };
                 let mk = |layer, sublayer, modification| ContinuousEffect {
                     timestamp,
@@ -36982,9 +37027,9 @@ fn static_effect_to_effects(
                         source,
                         affected: AffectedPermanents::CardMatch {
                             source_controller: card.controller,
-                            requirement: Box::new(SelectionRequirement::And(
-                                Box::new(SelectionRequirement::Creature),
-                                Box::new(SelectionRequirement::ControlledByYou),
+                            requirement: std::sync::Arc::new(SelectionRequirement::And(
+                                std::sync::Arc::new(SelectionRequirement::Creature),
+                                std::sync::Arc::new(SelectionRequirement::ControlledByYou),
                             )),
                         },
                         layer: Layer::L6Ability,
@@ -37128,7 +37173,7 @@ fn extract_power_gate(
                 let ra = walk(a, gate)?;
                 let rb = walk(b, gate)?;
                 Some(match (ra, rb) {
-                    (Some(a), Some(b)) => Some(R::And(Box::new(a), Box::new(b))),
+                    (Some(a), Some(b)) => Some(R::And(std::sync::Arc::new(a), std::sync::Arc::new(b))),
                     (Some(x), None) | (None, Some(x)) => Some(x),
                     (None, None) => None,
                 })
@@ -37210,7 +37255,7 @@ fn card_match_fallback(
 ) -> Option<AffectedPermanents> {
     crate::game::layers::requirement_is_card_only(req).then(|| AffectedPermanents::CardMatch {
         source_controller,
-        requirement: Box::new(req.clone()),
+        requirement: std::sync::Arc::new(req.clone()),
     })
 }
 
@@ -37234,7 +37279,7 @@ pub(crate) fn affected_from_requirement(
     if !simple_walker_can_handle(req) && crate::game::layers::requirement_is_card_only(req) {
         return Some(AffectedPermanents::CardMatch {
             source_controller,
-            requirement: Box::new(req.clone()),
+            requirement: std::sync::Arc::new(req.clone()),
         });
     }
     // Power-gated lord scope (CR 613.8 — Temur Ascendancy's "creatures you
@@ -37245,7 +37290,7 @@ pub(crate) fn affected_from_requirement(
     {
         return Some(AffectedPermanents::CardMatchPowerGated {
             source_controller,
-            requirement: Box::new(residual),
+            requirement: std::sync::Arc::new(residual),
             power_at_least: gate,
         });
     }

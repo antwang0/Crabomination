@@ -68,7 +68,7 @@ fn lure_target() -> Effect {
 /// a creature you control becomes blocked, it gets +3/+3 until end of turn for
 /// each creature blocking it (counted on resolution, 2022-09-09 ruling).
 pub fn general_marhault_elsdragon() -> CardDefinition {
-    let per_blocker = || Value::Times(Box::new(Value::Const(3)), Box::new(Value::BlockersOf(Box::new(Selector::TriggerSource))));
+    let per_blocker = || Value::Times(std::sync::Arc::new(Value::Const(3)), std::sync::Arc::new(Value::BlockersOf(std::sync::Arc::new(Selector::TriggerSource))));
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::BecomesBlocked, EventScope::YourControl),
@@ -499,10 +499,10 @@ pub fn maarika_brutal_gladiator() -> CardDefinition {
         }],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::DealsDamageToCreature, EventScope::SelfSource).with_filter(
-                Predicate::ValueAtLeast(Value::ExcessDamageDealtThisTurnTo(Box::new(Selector::Target(0))), Value::ONE),
+                Predicate::ValueAtLeast(Value::ExcessDamageDealtThisTurnTo(std::sync::Arc::new(Selector::Target(0))), Value::ONE),
             ),
             effect: Effect::Sacrifice {
-                who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
+                who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                 count: Value::ONE,
                 filter: R::Nonland.and(R::Noncreature),
             },
@@ -626,7 +626,7 @@ fn legendary() -> R {
 /// them. Legendary spells you cast cost {1} less for each card exiled with it.
 pub fn the_kenriths_royal_funeral() -> CardDefinition {
     let exiled = || Selector::CardsInZone { who: PlayerRef::You, zone: Zone::Exile, filter: R::ExiledWithSource };
-    let x = || Value::HighestManaValueAmong(Box::new(exiled()));
+    let x = || Value::HighestManaValueAmong(std::sync::Arc::new(exiled()));
     CardDefinition {
         name: "The Kenriths' Royal Funeral",
         cost: cost(&[generic(2), w(), b()]),
@@ -1175,7 +1175,7 @@ pub fn hive_mind() -> CardDefinition {
                 .with_filter(Predicate::EntityMatches { what: Selector::TriggerSource, filter: instant_or_sorcery() }),
             effect: Effect::CopySpellForPlayer {
                 what: Selector::TriggerSource,
-                who: PlayerRef::EachPlayerExceptControllerOf(Box::new(Selector::TriggerSource)),
+                who: PlayerRef::EachPlayerExceptControllerOf(std::sync::Arc::new(Selector::TriggerSource)),
             },
         }],
         ..Default::default()
@@ -1230,11 +1230,11 @@ fn second_spell(effect: Effect) -> TriggeredAbility {
 /// from an opponent's graveyard, copy it, and you may cast the copy free.
 pub fn saruman_of_many_colors() -> CardDefinition {
     CardDefinition {
-        keywords: vec![Keyword::Ward(WardCost::DiscardMatching(Box::new(enchantment_instant_or_sorcery()), 1))],
+        keywords: vec![Keyword::Ward(WardCost::DiscardMatching(std::sync::Arc::new(enchantment_instant_or_sorcery()), 1))],
         triggered_abilities: vec![second_spell(Effect::Seq(vec![
             Effect::Mill { who: Selector::Player(PlayerRef::EachOpponent), amount: Value::Const(2) },
             Effect::WithX {
-                x: Value::ManaValueOf(Box::new(Selector::TriggerSource)),
+                x: Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)),
                 body: Box::new(Effect::Reflexive {
                     body: Box::new(Effect::Seq(vec![
                         Effect::ExileWithSource {
@@ -1280,7 +1280,7 @@ pub fn saruman_the_white() -> CardDefinition {
 pub fn press_the_enemy() -> CardDefinition {
     let free = || Effect::MayCastFromHandFreeMatching {
         filter: instant_or_sorcery(),
-        max_mv: Value::ManaValueOf(Box::new(Selector::Target(0))),
+        max_mv: Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
         else_: Box::new(Effect::Noop),
     };
     spell(

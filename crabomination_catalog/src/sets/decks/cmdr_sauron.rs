@@ -160,7 +160,7 @@ pub fn cavern_hoard_dragon() -> CardDefinition {
         keywords: vec![Keyword::Flying, Keyword::Trample, Keyword::Haste],
         triggered_abilities: vec![on_combat_damage_to_player(Effect::CreateToken {
             who: PlayerRef::You,
-            count: Value::CountOf(Box::new(Selector::EachPermanent(R::Artifact.and(R::ControlledByTriggerPlayer)))),
+            count: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(R::Artifact.and(R::ControlledByTriggerPlayer)))),
             definition: Arc::new(crabomination_base::tokens::treasure_token()),
         })],
         ..creature("Cavern-Hoard Dragon", cost(&[generic(7), r(), r()]), vec![CreatureType::Dragon], 6, 6)
@@ -221,13 +221,13 @@ pub fn grishnakh_brash_instigator() -> CardDefinition {
         triggered_abilities: vec![etb(Effect::Seq(vec![
             amass(Value::Const(2)),
             Effect::WithX {
-                x: Value::PowerOf(Box::new(Selector::AmassedArmy)),
+                x: Value::PowerOf(std::sync::Arc::new(Selector::AmassedArmy)),
                 body: Box::new(Effect::Reflexive {
                     body: Box::new(Effect::ApplyToTargets {
                         max_targets: 1,
                         min_targets: 0,
                         filter: R::Creature
-                            .and(R::Not(Box::new(R::HasSupertype(Supertype::Legendary))))
+                            .and(R::Not(std::sync::Arc::new(R::HasSupertype(Supertype::Legendary))))
                             .and(R::ControlledByOpponent)
                             .and(R::PowerAtMostXFromCost),
                         effect: Box::new(threaten(Selector::Target(0))),
@@ -374,7 +374,7 @@ pub fn lord_of_the_nazgul() -> CardDefinition {
             description: "Wraiths you control have protection from Ring-bearers.",
             effect: StaticEffect::GrantKeyword {
                 applies_to: Selector::EachPermanent(wraiths()),
-                keyword: Keyword::ProtectionFromMatching(Box::new(R::IsRingBearer)),
+                keyword: Keyword::ProtectionFromMatching(std::sync::Arc::new(R::IsRingBearer)),
             },
         }],
         triggered_abilities: vec![cast_instant_or_sorcery(Effect::Seq(vec![
@@ -532,7 +532,7 @@ pub fn revenge_of_ravens() -> CardDefinition {
         event: EventSpec::new(EventKind::Attacks, scope),
         effect: Effect::Seq(vec![
             Effect::LoseLife {
-                who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::TriggerSource))),
+                who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource))),
                 amount: Value::ONE,
             },
             Effect::GainLife { who: Selector::You, amount: Value::ONE },
@@ -566,7 +566,7 @@ pub fn saruman_the_white_hand() -> CardDefinition {
             event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl).with_filter(Predicate::Not(
                 Box::new(Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Creature }),
             )),
-            effect: amass(Value::ManaValueOf(Box::new(Selector::TriggerSource))),
+            effect: amass(Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource))),
         }],
         ..legend(
             "Saruman, the White Hand",
@@ -637,7 +637,7 @@ pub fn subjugate_the_hobbits() -> CardDefinition {
         CardType::Sorcery,
         Effect::GainControl {
             what: Selector::EachPermanent(
-                R::Creature.and(R::Not(Box::new(R::IsCommander))).and(R::ManaValueAtMost(3)),
+                R::Creature.and(R::Not(std::sync::Arc::new(R::IsCommander))).and(R::ManaValueAtMost(3)),
             ),
             to: None,
             duration: Duration::Permanent,
@@ -664,7 +664,7 @@ pub fn summons_of_saruman() -> CardDefinition {
                 Effect::Mill { who: Selector::You, amount: Value::XFromCost },
                 cast_free(
                     Selector::MatchingAmong {
-                        inner: Box::new(Selector::LastMoved),
+                        inner: std::sync::Arc::new(Selector::LastMoved),
                         filter: instant_or_sorcery().and(R::ManaValueAtMostXFromCost),
                     },
                     Zone::Graveyard,

@@ -114,7 +114,7 @@ pub fn estrid_the_masked() -> CardDefinition {
                         what: Selector::CardsInZone {
                             who: PlayerRef::You,
                             zone: Zone::Graveyard,
-                            filter: R::Enchantment.and(R::Not(Box::new(aura_card()))),
+                            filter: R::Enchantment.and(R::Not(std::sync::Arc::new(aura_card()))),
                         },
                         to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
                     },
@@ -377,7 +377,7 @@ pub fn genesis_storm() -> CardDefinition {
 /// number of your Auras and Equipment to it; your other creatures get +1/+1
 /// per attachment on it.
 pub fn heavenly_blademaster() -> CardDefinition {
-    let per = || Value::AttachmentsOn { what: Box::new(Selector::This), filter: aura_or_equipment() };
+    let per = || Value::AttachmentsOn { what: std::sync::Arc::new(Selector::This), filter: aura_or_equipment() };
     CardDefinition {
         keywords: vec![Keyword::Flying, Keyword::DoubleStrike],
         triggered_abilities: vec![etb(Effect::AttachAnyNumberTo {
@@ -427,7 +427,7 @@ pub fn myth_unbound() -> CardDefinition {
             description: "Your commander costs {1} less to cast for each time it's been cast from the command zone this game.",
             effect: StaticEffect::CostReductionByValue {
                 filter: R::IsCommander.and(R::OwnedByYou),
-                amount: Value::CommanderCastsOf(Box::new(Selector::TriggerSource)),
+                amount: Value::CommanderCastsOf(std::sync::Arc::new(Selector::TriggerSource)),
             },
         }],
         triggered_abilities: vec![TriggeredAbility {
@@ -449,8 +449,8 @@ pub fn nyleas_colossus() -> CardDefinition {
             ),
             effect: Effect::PumpPT {
                 what: target_filtered(R::Creature),
-                power: Value::PowerOf(Box::new(Selector::Target(0))),
-                toughness: Value::ToughnessOf(Box::new(Selector::Target(0))),
+                power: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
+                toughness: Value::ToughnessOf(std::sync::Arc::new(Selector::Target(0))),
                 duration: Duration::EndOfTurn,
             },
         }],
@@ -494,7 +494,7 @@ pub fn ravenous_slime() -> CardDefinition {
 /// Tuvasa the Sunlit — +1/+1 per enchantment you control; your first
 /// enchantment spell each turn draws a card.
 pub fn tuvasa_the_sunlit() -> CardDefinition {
-    let n = || Value::CountOf(Box::new(yours(R::Enchantment)));
+    let n = || Value::CountOf(std::sync::Arc::new(yours(R::Enchantment)));
     CardDefinition {
         supertypes: vec![Supertype::Legendary],
         static_abilities: vec![StaticAbility {

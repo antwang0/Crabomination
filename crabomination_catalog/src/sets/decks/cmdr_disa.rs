@@ -93,7 +93,7 @@ pub fn disa_the_restless() -> CardDefinition {
                         what: Selector::TriggerSource,
                         filter: R::PermanentCard
                             .and(R::HasCreatureType(CreatureType::Lhurgoyf))
-                            .and(R::Not(Box::new(R::PutIntoGraveyardFromBattlefieldThisTurn))),
+                            .and(R::Not(std::sync::Arc::new(R::PutIntoGraveyardFromBattlefieldThisTurn))),
                     },
                 ),
                 effect: Effect::Move {
@@ -180,7 +180,7 @@ pub fn tarmogoyf_nest() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Enchanted land has \"{1}{G}, {T}: Create a Tarmogoyf token.\"",
             effect: StaticEffect::GrantActivatedAbility {
-                applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+                applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 ability: ActivatedAbility {
                     tap_cost: true,
                     mana_cost: cost(&[generic(1), g()]),
@@ -217,7 +217,7 @@ pub fn coram_the_undertaker() -> CardDefinition {
                 description: "Coram gets +X/+0, where X is the greatest power among creature cards in all graveyards.",
                 effect: StaticEffect::PumpPTByValue {
                     applies_to: Selector::This,
-                    power: Value::GreatestPowerAmongCards(Box::new(Selector::CardsInZone {
+                    power: Value::GreatestPowerAmongCards(std::sync::Arc::new(Selector::CardsInZone {
                         who: PlayerRef::EachPlayer,
                         zone: Zone::Graveyard,
                         filter: R::Creature,
@@ -339,7 +339,7 @@ pub fn gluttonous_hellkite() -> CardDefinition {
                 Effect::SpellEntersWithCounters {
                     what: Selector::TriggerSource,
                     kind: CounterType::PlusOnePlusOne,
-                    amount: Value::Times(Box::new(Value::SacrificedCount), Box::new(Value::Const(2))),
+                    amount: Value::Times(std::sync::Arc::new(Value::SacrificedCount), std::sync::Arc::new(Value::Const(2))),
                 },
             ]),
         }],
@@ -362,7 +362,7 @@ pub fn infested_thrinax() -> CardDefinition {
         triggered_abilities: vec![etb(Effect::CreaturesYouControlDyingThisTurn {
             body: Box::new(Effect::If {
                 cond: Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::NotToken },
-                then: Box::new(make(Value::PowerOf(Box::new(Selector::TriggerSource)), saproling)),
+                then: Box::new(make(Value::PowerOf(std::sync::Arc::new(Selector::TriggerSource)), saproling)),
                 else_: Box::new(Effect::Noop),
             }),
         })],
@@ -443,7 +443,7 @@ pub fn liliana_deaths_majesty() -> CardDefinition {
                 loyalty_cost: -7,
                 effect: Effect::Destroy {
                     what: Selector::EachPermanent(
-                        R::Creature.and(R::Not(Box::new(R::HasCreatureType(CreatureType::Zombie)))),
+                        R::Creature.and(R::Not(std::sync::Arc::new(R::HasCreatureType(CreatureType::Zombie)))),
                     ),
                 },
                 x_cost: false,
@@ -465,7 +465,7 @@ pub fn riveteers_charm() -> CardDefinition {
             Effect::Sacrifice {
                 who: target_filtered(R::OpponentPlayer),
                 count: Value::ONE,
-                filter: big().and(R::HasGreatestManaValueAmongControlled(Box::new(big()))),
+                filter: big().and(R::HasGreatestManaValueAmongControlled(std::sync::Arc::new(big()))),
             },
             Effect::ExileTopAndGrantMayPlay {
                 who: PlayerRef::You,

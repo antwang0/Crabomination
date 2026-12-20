@@ -345,7 +345,7 @@ pub fn deserts_due() -> CardDefinition {
     let deserts = Value::count(Selector::EachPermanent(
         R::HasLandType(LandType::Desert).and(R::ControlledByYou),
     ));
-    let debuff = Value::Diff(Box::new(Value::Const(-2)), Box::new(deserts));
+    let debuff = Value::Diff(std::sync::Arc::new(Value::Const(-2)), std::sync::Arc::new(deserts));
     CardDefinition {
         name: "Desert's Due",
         cost: cost(&[generic(1), b()]),

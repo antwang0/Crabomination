@@ -53,7 +53,7 @@ pub fn soldevi_excavations() -> CardDefinition {
             description: "If this land would enter, sacrifice an untapped Island instead. If you do, put this land onto the battlefield. If you don't, put it into its owner's graveyard.",
             effect: StaticEffect::EntersOnlyIfPaid {
                 cost: WardCost::SacrificeMatchingN(
-                    Box::new(R::Land.and(R::HasLandType(LandType::Island)).and(R::Untapped).and(R::OtherThanSource)),
+                    std::sync::Arc::new(R::Land.and(R::HasLandType(LandType::Island)).and(R::Untapped).and(R::OtherThanSource)),
                     1,
                 ),
                 optional: false,

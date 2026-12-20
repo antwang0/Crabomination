@@ -32,7 +32,7 @@ pub fn on_target_opponent(body: Effect) -> Effect {
 /// their owner's library in any order" (Drafna's Restoration, Lodestone
 /// Bauble): the moved block is then ordered by this effect's controller.
 pub fn graveyard_targets_to_top_any_order(max: u8, filter: SelectionRequirement) -> Effect {
-    let owner = || PlayerRef::OwnerOf(Box::new(Selector::Target(0)));
+    let owner = || PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)));
     Effect::Seq(vec![
         Effect::ApplyToTargets {
             max_targets: max,
@@ -45,7 +45,7 @@ pub fn graveyard_targets_to_top_any_order(max: u8, filter: SelectionRequirement)
                 to: ZoneDest::Library { who: owner(), pos: LibraryPosition::Top },
             }),
         },
-        Effect::RearrangeTop { who: owner(), amount: Value::CountOf(Box::new(Selector::LastMoved)) },
+        Effect::RearrangeTop { who: owner(), amount: Value::CountOf(std::sync::Arc::new(Selector::LastMoved)) },
     ])
 }
 
@@ -118,7 +118,7 @@ pub fn destroy_target_creature_no_regen() -> Effect {
 pub fn return_target_creature_to_hand() -> Effect {
     Effect::Move {
         what: target_filtered(SelectionRequirement::Creature),
-        to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(target()))),
+        to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(target()))),
     }
 }
 /// "Target creature gets +P/+T until end of turn."
@@ -525,8 +525,8 @@ pub fn revolt_etb(body: Effect) -> TriggeredAbility {
 pub fn revolt_value(n: i32) -> Value {
     Value::IfPred {
         pred: Box::new(Predicate::RevoltActive { who: PlayerRef::You }),
-        then: Box::new(Value::Const(n)),
-        else_: Box::new(Value::Const(0)),
+        then: std::sync::Arc::new(Value::Const(n)),
+        else_: std::sync::Arc::new(Value::Const(0)),
     }
 }
 /// "Raid — this enters with `n` counters if you attacked this turn", the
@@ -534,8 +534,8 @@ pub fn revolt_value(n: i32) -> Value {
 pub fn raid_value(n: i32) -> Value {
     Value::IfPred {
         pred: Box::new(Predicate::PlayerAttackedThisTurn { who: PlayerRef::You }),
-        then: Box::new(Value::Const(n)),
-        else_: Box::new(Value::Const(0)),
+        then: std::sync::Arc::new(Value::Const(n)),
+        else_: std::sync::Arc::new(Value::Const(0)),
     }
 }
 /// CR 702.171 — "Whenever this Mount attacks while saddled, [effect]."
@@ -571,7 +571,7 @@ pub fn provoke() -> TriggeredAbility {
 pub fn combat_partner_punisher(filter: SelectionRequirement) -> Vec<TriggeredAbility> {
     let body = Effect::ForEach {
         selector: Selector::MatchingAmong {
-            inner: Box::new(Selector::CreaturesInCombatWith(Box::new(Selector::This))),
+            inner: std::sync::Arc::new(Selector::CreaturesInCombatWith(std::sync::Arc::new(Selector::This))),
             filter,
         },
         body: Box::new(Effect::DelayUntilWithCapture {
@@ -2565,7 +2565,7 @@ pub fn bolster_value(n: Value) -> Effect {
 pub fn bolster_then(body: Effect) -> Effect {
     use crate::card::SelectionRequirement as R;
     choose_one_then(
-        Selector::EachPermanent(R::HasLeastToughnessAmong(Box::new(R::Creature.and(R::ControlledByYou)))),
+        Selector::EachPermanent(R::HasLeastToughnessAmong(std::sync::Arc::new(R::Creature.and(R::ControlledByYou)))),
         PlayerRef::You,
         body,
     )
@@ -3052,7 +3052,7 @@ pub fn scavenge(cost: crate::mana::ManaCost) -> ActivatedAbility {
         effect: Effect::AddCounter {
             what: target_filtered(SelectionRequirement::Creature),
             kind: CounterType::PlusOnePlusOne,
-            amount: Value::PowerOf(Box::new(Selector::This)),
+            amount: Value::PowerOf(std::sync::Arc::new(Selector::This)),
         },
         ..Default::default()
     }
@@ -3378,7 +3378,7 @@ pub fn exactly_two_colors() -> SelectionRequirement {
             let mut pair = SelectionRequirement::HasColor(all[i]).and(SelectionRequirement::HasColor(all[j]));
             for (k, c) in all.iter().enumerate() {
                 if k != i && k != j {
-                    pair = pair.and(SelectionRequirement::Not(Box::new(SelectionRequirement::HasColor(*c))));
+                    pair = pair.and(SelectionRequirement::Not(std::sync::Arc::new(SelectionRequirement::HasColor(*c))));
                 }
             }
             out = Some(match out {

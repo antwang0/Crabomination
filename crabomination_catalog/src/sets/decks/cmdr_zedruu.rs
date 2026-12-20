@@ -161,7 +161,7 @@ pub fn martyrs_bond() -> CardDefinition {
         card_types: vec![CardType::Enchantment],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::PermanentDied, EventScope::YourControl).with_filter(
-                Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Not(Box::new(R::Land)) },
+                Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Not(std::sync::Arc::new(R::Land)) },
             ),
             effect: Effect::EachOpponentSacrificesSharingTypeWith { what: Selector::TriggerSource },
         }],
@@ -179,7 +179,7 @@ pub fn nin_the_pain_artist() -> CardDefinition {
             effect: Effect::Seq(vec![
                 Effect::DealDamage { to: target_filtered(R::Creature), amount: Value::XFromCost },
                 Effect::Draw {
-                    who: Selector::Player(PlayerRef::ControllerOf(Box::new(target_n(0)))),
+                    who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(target_n(0)))),
                     amount: Value::XFromCost,
                 },
             ]),
@@ -364,7 +364,7 @@ pub fn vow_of_flight() -> CardDefinition {
 /// Whirlpool Whelm — clash, then bounce target creature; on a win you may put it
 /// on top of its owner's library instead.
 pub fn whirlpool_whelm() -> CardDefinition {
-    let owner = || PlayerRef::OwnerOf(Box::new(target_n(0)));
+    let owner = || PlayerRef::OwnerOf(std::sync::Arc::new(target_n(0)));
     spell(
         "Whirlpool Whelm",
         cost(&[generic(1), u()]),

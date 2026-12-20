@@ -285,7 +285,7 @@ pub fn dominion_supervisor() -> CardDefinition {
 /// Aspect of Wolf — {1}{G} Aura. Enchanted creature gets +X/+Y: X is half
 /// your Forests rounded down, Y half rounded up.
 pub fn aspect_of_wolf() -> CardDefinition {
-    let forests = || Box::new(Value::count(Selector::EachPermanent(R::HasLandType(LandType::Forest).and(R::ControlledByYou))));
+    let forests = || std::sync::Arc::new(Value::count(Selector::EachPermanent(R::HasLandType(LandType::Forest).and(R::ControlledByYou))));
     CardDefinition {
         name: "Aspect of Wolf",
         cost: cost(&[generic(1), g()]),
@@ -295,7 +295,7 @@ pub fn aspect_of_wolf() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Enchanted creature gets +X/+Y, X half your Forests rounded down, Y rounded up.",
             effect: StaticEffect::PumpPTByValue {
-                applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+                applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 power: Value::HalvedRoundDown(forests()),
                 toughness: Value::HalvedRoundUp(forests()),
             },
@@ -541,7 +541,7 @@ pub fn super_speed() -> CardDefinition {
         keywords: vec![Keyword::Flash],
         effect: Effect::Attach { what: Selector::This, to: target_filtered(R::Creature) },
         triggered_abilities: vec![etb(Effect::GrantKeyword {
-            what: Selector::AttachedTo(Box::new(Selector::This)),
+            what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
             keyword: Keyword::FirstStrike,
             duration: Duration::EndOfTurn,
         })],
@@ -1000,7 +1000,7 @@ pub fn war_machine_legacy_of_iron() -> CardDefinition {
         keywords: vec![Keyword::Flying],
         triggered_abilities: vec![your_combat(Effect::PumpPT {
             what: target_filtered(yours(R::Creature).and(R::OtherThanSource)),
-            power: Value::PowerOf(Box::new(Selector::This)),
+            power: Value::PowerOf(std::sync::Arc::new(Selector::This)),
             toughness: Value::Const(0),
             duration: Duration::EndOfTurn,
         })],
@@ -1018,7 +1018,7 @@ pub fn war_machine_legacy_of_iron() -> CardDefinition {
 /// Hero; flying, first strike, ward {1}. Attacks: each other Hero you control
 /// gets +X/+X, X its toughness.
 pub fn captain_america_wings_of_freedom() -> CardDefinition {
-    let x = || Value::ToughnessOf(Box::new(Selector::This));
+    let x = || Value::ToughnessOf(std::sync::Arc::new(Selector::This));
     CardDefinition {
         keywords: vec![Keyword::Flying, Keyword::FirstStrike, Keyword::Ward(WardCost::Mana(cost(&[generic(1)])))],
         triggered_abilities: vec![on_attack(Effect::PumpPT {
@@ -1119,7 +1119,7 @@ pub fn captain_america_liberator() -> CardDefinition {
         ..Default::default()
     };
     let equipment = Selector::MatchingAmong {
-        inner: Box::new(Selector::AttachedToMe(Box::new(Selector::This))),
+        inner: std::sync::Arc::new(Selector::AttachedToMe(std::sync::Arc::new(Selector::This))),
         filter: R::HasArtifactSubtype(ArtifactSubtype::Equipment),
     };
     CardDefinition {
@@ -1205,9 +1205,9 @@ pub fn lady_sun() -> CardDefinition {
             effect: Effect::Seq(vec![
                 Effect::Move {
                     what: target_filtered(R::Creature.and(R::OtherThanSource)),
-                    to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                    to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
                 },
-                Effect::Move { what: Selector::This, to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::This))) },
+                Effect::Move { what: Selector::This, to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This))) },
             ]),
             ..Default::default()
         }],
@@ -1242,11 +1242,11 @@ pub fn pucas_mischief() -> CardDefinition {
             effect: Effect::MayDo {
                 description: "Exchange control of your nonland permanent and an opponent's cheaper one?".into(),
                 body: Box::new(Effect::ExchangeControl {
-                    a: Selector::TargetFiltered { slot: 0, filter: R::Permanent.and(R::Not(Box::new(R::Land))).and(R::ControlledByYou) },
+                    a: Selector::TargetFiltered { slot: 0, filter: R::Permanent.and(R::Not(std::sync::Arc::new(R::Land))).and(R::ControlledByYou) },
                     b: Selector::TargetFiltered {
                         slot: 1,
                         filter: R::Permanent
-                            .and(R::Not(Box::new(R::Land)))
+                            .and(R::Not(std::sync::Arc::new(R::Land)))
                             .and(R::ControlledByOpponent)
                             .and(R::ManaValueAtMostTargetSlot(0)),
                     },
@@ -1317,7 +1317,7 @@ pub fn bogslithers_embrace() -> CardDefinition {
 /// creature's controller sacrifices it, then may search for a noncreature
 /// artifact card and put it onto the battlefield.
 pub fn arcum_dagsson() -> CardDefinition {
-    let them = || PlayerRef::ControllerOf(Box::new(Selector::Target(0)));
+    let them = || PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)));
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
@@ -1325,7 +1325,7 @@ pub fn arcum_dagsson() -> CardDefinition {
                 Effect::SacrificePermanent { what: target_filtered(R::Artifact.and(R::Creature)) },
                 Effect::Search {
                     who: them(),
-                    filter: R::Artifact.and(R::Not(Box::new(R::Creature))),
+                    filter: R::Artifact.and(R::Not(std::sync::Arc::new(R::Creature))),
                     to: ZoneDest::Battlefield { controller: them(), tapped: false },
                 },
             ]),
@@ -1408,8 +1408,8 @@ pub fn disruptor_of_currents() -> CardDefinition {
         triggered_abilities: vec![etb(Effect::OptionalTargets {
             min: 0,
             body: Box::new(Effect::Move {
-                what: target_filtered(R::Permanent.and(R::Not(Box::new(R::Land))).and(R::OtherThanSource)),
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                what: target_filtered(R::Permanent.and(R::Not(std::sync::Arc::new(R::Land))).and(R::OtherThanSource)),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
             }),
         })],
         ..creature("Disruptor of Currents", cost(&[generic(3), u(), u()]), vec![CreatureType::Merfolk, CreatureType::Wizard], 3, 3)
@@ -1424,7 +1424,7 @@ pub fn voidmage_husher() -> CardDefinition {
         keywords: vec![Keyword::Flash],
         triggered_abilities: vec![
             etb(Effect::CounterAbility {
-                what: target_filtered(R::HasAbilityOnStack.and(R::Not(Box::new(R::HasTriggeredAbilityOnStack)))),
+                what: target_filtered(R::HasAbilityOnStack.and(R::Not(std::sync::Arc::new(R::HasTriggeredAbilityOnStack)))),
             }),
             TriggeredAbility {
                 event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl),
@@ -1432,7 +1432,7 @@ pub fn voidmage_husher() -> CardDefinition {
                     description: "Return Voidmage Husher to its owner's hand?".into(),
                     body: Box::new(Effect::Move {
                         what: Selector::This,
-                        to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::This))),
+                        to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This))),
                     }),
                 },
             },
@@ -2302,7 +2302,7 @@ pub fn sethron_hurloon_general() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::YourControl).with_filter(Predicate::EntityMatches {
                 what: Selector::TriggerSource,
-                filter: minotaur().and(R::Not(Box::new(R::IsToken))),
+                filter: minotaur().and(R::Not(std::sync::Arc::new(R::IsToken))),
             }),
             effect: Effect::CreateToken { who: PlayerRef::You, count: Value::ONE, definition: Arc::new(token) },
         }],

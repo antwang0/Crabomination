@@ -262,7 +262,7 @@ pub fn go_ninja_go() -> CardDefinition {
                 ]),
                 Effect::DealDamage {
                     to: target_filtered(R::Creature.and(R::ControlledByOpponent)),
-                    amount: Value::PowerOf(Box::new(Selector::GreatestPowerControlledMatching(R::Creature))),
+                    amount: Value::PowerOf(std::sync::Arc::new(Selector::GreatestPowerControlledMatching(R::Creature))),
                 },
             ],
         },
@@ -398,7 +398,7 @@ pub fn rally_for_the_throne() -> CardDefinition {
                 cond: Predicate::ManaSpentOfColorAtLeast { color: Color::White, at_least: 3 },
                 then: Box::new(Effect::GainLife {
                     who: Selector::You,
-                    amount: Value::CountOf(Box::new(Selector::EachPermanent(yours(R::Creature)))),
+                    amount: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(yours(R::Creature)))),
                 }),
                 else_: Box::new(Effect::Noop),
             },
@@ -564,7 +564,7 @@ pub fn viconia_drow_apostate() -> CardDefinition {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::Upkeep), EventScope::YourControl)
                 .with_filter(Predicate::SelectorCountAtLeast { sel: creatures(), n: Value::Const(4) }),
             effect: Effect::Move {
-                what: Selector::RandomOf(Box::new(creatures())),
+                what: Selector::RandomOf(std::sync::Arc::new(creatures())),
                 to: ZoneDest::Hand(PlayerRef::You),
             },
         }],

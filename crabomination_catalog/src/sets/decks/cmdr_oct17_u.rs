@@ -215,7 +215,7 @@ pub fn rhovanion_rampager() -> CardDefinition {
             }),
             on_dies(Effect::Amass {
                 who: PlayerRef::You,
-                count: Value::PowerOf(Box::new(Selector::This)),
+                count: Value::PowerOf(std::sync::Arc::new(Selector::This)),
                 extra_type: Some(CreatureType::Goblin),
             }),
         ],
@@ -237,7 +237,7 @@ pub fn blessed_hippogriff() -> CardDefinition {
         keywords: vec![Keyword::Flying],
         triggered_abilities: vec![on_attack(Effect::GrantKeyword {
             what: target_filtered(
-                R::IsAttacking.and(R::Not(Box::new(R::HasKeyword(Keyword::Flying)))),
+                R::IsAttacking.and(R::Not(std::sync::Arc::new(R::HasKeyword(Keyword::Flying)))),
             ),
             keyword: Keyword::Flying,
             duration: Duration::EndOfTurn,
@@ -408,7 +408,7 @@ pub fn sadistic_obsession() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Enchanted creature has \"{B}, {T}: Put a -1/-1 counter on target creature.\"",
             effect: StaticEffect::GrantActivatedAbility {
-                applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+                applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 ability: ActivatedAbility {
                     mana_cost: cost(&[b()]),
                     tap_cost: true,
@@ -639,7 +639,7 @@ pub fn cement_shoes() -> CardDefinition {
             StaticAbility {
                 description: "Equipped creature doesn't untap during its controller's untap step.",
                 effect: StaticEffect::PreventUntap {
-                    applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+                    applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 },
             },
         ],
@@ -692,7 +692,7 @@ pub fn word_of_undoing() -> CardDefinition {
         Effect::Seq(vec![
             Effect::Move {
                 what: Selector::MatchingAmong {
-                    inner: Box::new(Selector::AttachedToMe(Box::new(Selector::Target(0)))),
+                    inner: std::sync::Arc::new(Selector::AttachedToMe(std::sync::Arc::new(Selector::Target(0)))),
                     filter: R::HasEnchantmentSubtype(EnchantmentSubtype::Aura)
                         .and(R::HasColor(Color::White))
                         .and(R::OwnedByYou),

@@ -58,16 +58,16 @@ pub enum PlayerRef {
     /// Resolves to nothing when two or more players are tied for the lead.
     PlayerWithMostLife,
     /// The owner of a selected entity.
-    OwnerOf(Box<Selector>),
+    OwnerOf(std::sync::Arc<Selector>),
     /// The owner of the card currently being moved (resolved per card by
     /// `place_card_in_dest`), so one `Move` sends each card to its own owner
     /// (Evacuation). `None` outside a placement context.
     OwnerOfMoved,
     /// The controller of a selected entity.
-    ControllerOf(Box<Selector>),
+    ControllerOf(std::sync::Arc<Selector>),
     /// Every player except the controller of the selected entity, in APNAP
     /// order ("each player other than its controller" — Fractured Identity).
-    EachPlayerExceptControllerOf(Box<Selector>),
+    EachPlayerExceptControllerOf(std::sync::Arc<Selector>),
     /// CR 303.4a — the player the source Aura enchants ("enchanted player":
     /// the Curse cycle, Psychic Possession). Resolves to nothing when the
     /// source isn't attached to a player.
@@ -95,14 +95,14 @@ pub enum PlayerRef {
     /// Controller of the source that last dealt combat damage to the inner
     /// permanent (`CardInstance.combat_damager_controller`, which outlives the
     /// `block_map` teardown). Souls of the Faultless.
-    CombatDamagerController(Box<Selector>),
+    CombatDamagerController(std::sync::Arc<Selector>),
     /// CR 506.2 — the player (or planeswalker controller) `selector`'s creature
     /// is attacking; per-attacker `DefendingPlayer` for fan-outs (Jurin).
-    DefendingPlayerOf(Box<Selector>),
+    DefendingPlayerOf(std::sync::Arc<Selector>),
     /// Controller of the last source that dealt damage (combat or not) to the
     /// inner permanent this turn (`CardInstance.damaged_by_this_turn`). Belltower
     /// Sphinx.
-    LastDamagerControllerOf(Box<Selector>),
+    LastDamagerControllerOf(std::sync::Arc<Selector>),
     /// The player with the lowest life total, ties broken by the resolving
     /// controller's choice (auto-picks the earliest seat). Loxodon Peacekeeper.
     LowestLife,
@@ -123,11 +123,11 @@ pub enum PlayerRef {
     /// The single player controlling strictly more permanents matching the
     /// filter than every other player (Thoughtbound Primoc). Unresolved on a
     /// tie, so the effect does nothing.
-    MostControlledMatching(Box<SelectionRequirement>),
+    MostControlledMatching(std::sync::Arc<SelectionRequirement>),
     /// Every living player tied for the fewest permanents matching the filter
     /// they control, in APNAP order ("each player who controls the fewest
     /// creatures" — Gor Muldrak, Amphinologist).
-    EachWithFewestControlled(Box<SelectionRequirement>),
+    EachWithFewestControlled(std::sync::Arc<SelectionRequirement>),
     /// The player the source remembered (`CardInstance.chosen_player`, stamped
     /// by [`Effect::RememberPlayerOnSource`]) — "that player" on a later
     /// trigger. Soul Scourge, Laquatus's Champion.
@@ -174,7 +174,7 @@ pub enum PlayerRef {
     /// [`Self::EachWithFewestControlled`]'s mirror: every living player tied
     /// for the most matching permanents, APNAP ("each player who controls the
     /// most creatures investigates" — No Witnesses).
-    EachWithMostControlled(Box<SelectionRequirement>),
+    EachWithMostControlled(std::sync::Arc<SelectionRequirement>),
 }
 
 impl PlayerRef {
@@ -282,7 +282,7 @@ pub enum Selector {
     TargetsFrom(u8),
     /// "…a card at random from among them" — resolve the inner selector and
     /// keep one entity chosen uniformly at random (Volatile Chimera).
-    RandomOf(Box<Selector>),
+    RandomOf(std::sync::Arc<Selector>),
     /// The object that caused this trigger (attacker, dying creature, etc).
     TriggerSource,
     /// The permanent the source chose as it entered
@@ -312,7 +312,7 @@ pub enum Selector {
     /// Every creature blocking or blocked by the (resolved) subject creature —
     /// the symmetric combat-partner set. Trial // Error's "return all creatures
     /// blocking or blocked by target creature". Excludes the subject itself.
-    CreaturesInCombatWith(Box<Selector>),
+    CreaturesInCombatWith(std::sync::Arc<Selector>),
     /// The permanent whose ability created the source token
     /// (`CardInstance.created_by`) — empty once it has left the battlefield.
     /// Backs a token CDA that reads counters on its creator (Saproling Burst).
@@ -331,7 +331,7 @@ pub enum Selector {
     /// The same read, but scoped to whatever `Selector` resolves to rather
     /// than the effect's source — "creatures that were blocked by target Wall
     /// this turn" (the Legends Glyph cycle).
-    CreaturesBlockedByThisTurn(Box<Selector>),
+    CreaturesBlockedByThisTurn(std::sync::Arc<Selector>),
     /// CR 702.76 — the card hidden (exiled) by the source via Hideaway: the
     /// exile-zone card stamped `exiled_with == ctx.source`. Resolves to that
     /// single card so the activated ability can play it from exile.
@@ -389,7 +389,7 @@ pub enum Selector {
     LastMoved,
     /// The last source that damaged the inner permanent this turn
     /// (`CardInstance.damaged_by_this_turn`) — Vraska the Unseen.
-    LastDamagerOf(Box<Selector>),
+    LastDamagerOf(std::sync::Arc<Selector>),
     /// Every creature in the sector picked by the enclosing
     /// `Effect::ChooseSector`.
     CreaturesInChosenSector,
@@ -425,7 +425,7 @@ pub enum Selector {
     /// permanent sharing a card type and a computed color with it; a colorless
     /// subject is just itself. The non-damage sibling of `Effect::RadianceDamage`
     /// (Rally the Righteous, Leave No Trace).
-    RadianceGroup { subject: Box<Selector> },
+    RadianceGroup { subject: std::sync::Arc<Selector> },
 
     /// All game objects matching `filter` in `zone`.
     EachMatching { zone: ZoneRef, filter: SelectionRequirement },
@@ -449,7 +449,7 @@ pub enum Selector {
     /// Every creature controlled by the controller of `subject`, **except**
     /// `subject` itself ("other creatures that player controls" — Mark for
     /// Death). Empty if `subject` resolves to nothing.
-    OtherCreaturesControlledByControllerOf(Box<Selector>),
+    OtherCreaturesControlledByControllerOf(std::sync::Arc<Selector>),
     /// The controller's creature with the greatest power (first on a tie); empty
     /// with none. Triumph of Gerrard (modeled non-targeted).
     GreatestPowerYouControl,
@@ -465,13 +465,13 @@ pub enum Selector {
     /// toughness, first on a tie; empty with none. Flourishing Hunter.
     GreatestToughnessYouControl,
     /// The permanent this one is attached to (for Auras/Equipment).
-    AttachedTo(Box<Selector>),
+    AttachedTo(std::sync::Arc<Selector>),
     /// All permanents attached to `anchor`.
-    AttachedToMe(Box<Selector>),
+    AttachedToMe(std::sync::Arc<Selector>),
     /// CR 702.22 — the other creatures in the attacking band `anchor`
     /// belongs to this combat ("all creatures banded with it" — Icatian
     /// Skirmishers, Urza's Engine). Empty outside a declared band.
-    BandedWith(Box<Selector>),
+    BandedWith(std::sync::Arc<Selector>),
     /// CR 702.6e — the Aura/Equipment granting the resolving ability, for granted
     /// lines that name their granter (Hankyu). Two granters on one host are
     /// indistinguishable, so all of them match.
@@ -521,48 +521,48 @@ pub enum Selector {
     /// Narrow another selector's result set to the entities matching `filter`
     /// ("the *nonblack* creature blocking or blocked by this" — Deathgazer).
     /// Player entities never match a permanent filter and are dropped.
-    MatchingAmong { inner: Box<Selector>, filter: SelectionRequirement },
+    MatchingAmong { inner: std::sync::Arc<Selector>, filter: SelectionRequirement },
     /// CR 701.54 — `who`'s Ring-bearer, if they have one on the battlefield
     /// (Galadriel, Elven-Queen's "put a +1/+1 counter on your Ring-bearer").
     RingBearerOf(PlayerRef),
     /// At most `count` entities of `inner`, in resolution order ("up to two
     /// creature cards from your graveyard" — Pull from the Grave). `count` is
     /// evaluated in the controller's resolution context.
-    Take { inner: Box<Selector>, count: Box<Value> },
+    Take { inner: std::sync::Arc<Selector>, count: std::sync::Arc<Value> },
     /// Like `Take` but picks `count` entities uniformly at random instead of
     /// the first in resolution order (Capricious Hellraiser's random exile).
-    TakeRandom { inner: Box<Selector>, count: Box<Value> },
+    TakeRandom { inner: std::sync::Arc<Selector>, count: std::sync::Arc<Value> },
     /// Like `Take` but keeps the LAST `count` in resolution order: a zone
     /// lists bottom-first, so this is "the top creature card of a graveyard"
     /// (Corpse Dance, Bone Dancer).
-    TakeLast { inner: Box<Selector>, count: Box<Value> },
+    TakeLast { inner: std::sync::Arc<Selector>, count: std::sync::Arc<Value> },
     /// Like `Take` but keeps the `count` entities with the greatest power
     /// (ties keep resolution order) — a permanent's current power, a card's
     /// printed one: Highcliff Felidar, Stitcher Geralf's exiled cards.
-    TakeGreatestPower { inner: Box<Selector>, count: Box<Value> },
+    TakeGreatestPower { inner: std::sync::Arc<Selector>, count: std::sync::Arc<Value> },
 
     /// Every battlefield permanent (the anchor included) with the same printed
     /// name as `inner` (usually `Target(0)`); empty if `inner` is not a permanent.
     /// Maelstrom Pulse, Echoing Truth.
-    SharingNameWith(Box<Selector>),
+    SharingNameWith(std::sync::Arc<Selector>),
 
     /// Every *other* battlefield permanent sharing at least one colour with
     /// the entity `inner` resolves to (Spreading Plague). Colourless
     /// subjects match nothing.
-    SharingColorWith(Box<Selector>),
+    SharingColorWith(std::sync::Arc<Selector>),
 
     /// Every battlefield creature sharing a creature type with the entity
     /// `inner` resolves to (Faces of the Past). Changelings match everything
     /// (CR 702.73a); a dead anchor is read from its death LKI.
-    SharingCreatureTypeWith(Box<Selector>),
+    SharingCreatureTypeWith(std::sync::Arc<Selector>),
 
     /// The union of two selectors, de-duplicated in left-then-right order.
     /// Lets one effect name two target slots at once (Barrin's Spite).
-    Both(Box<Selector>, Box<Selector>),
+    Both(std::sync::Arc<Selector>, std::sync::Arc<Selector>),
     /// The first selector's entities minus the second's — "all *other* …"
     /// after a sacrifice (The Promise of Kahless: the graveyard's Klingons
     /// except the one just sacrificed).
-    Except(Box<Selector>, Box<Selector>),
+    Except(std::sync::Arc<Selector>, std::sync::Arc<Selector>),
     /// The permanents this source assimilated (`Effect::Assimilate`) — The
     /// Best of Both Worlds' "the Borg assimilated with this Saga".
     AssimilatedBySource,
@@ -581,27 +581,27 @@ pub enum Selector {
     ExactObjects(Vec<crate::card::CardId>),
     /// `inner`'s permanents with power greater than `than`, read once before any
     /// is affected (Fell the Mighty). Cards elsewhere compare printed power.
-    PowerAbove { inner: Box<Selector>, than: Box<Value> },
+    PowerAbove { inner: std::sync::Arc<Selector>, than: std::sync::Arc<Value> },
 
     /// No entities (placeholder/default).
     None,
     /// `TakeGreatestPower` by mana value instead (ties in resolution order) — the
     /// auto-pick for "choose a card exiled this way; you may cast it" (Author of
     /// Shadows).
-    TakeGreatestManaValue { inner: Box<Selector>, count: Box<Value> },
+    TakeGreatestManaValue { inner: std::sync::Arc<Selector>, count: std::sync::Arc<Value> },
 }
 
 impl Selector {
     pub fn attached_to(inner: Selector) -> Self {
-        Selector::AttachedTo(Box::new(inner))
+        Selector::AttachedTo(std::sync::Arc::new(inner))
     }
 
     /// Wrap `inner` so it returns at most `count` entities in resolution
     /// order. Sugar for `Selector::Take { inner, count }`.
     pub fn take(inner: Selector, count: Value) -> Self {
         Selector::Take {
-            inner: Box::new(inner),
-            count: Box::new(count),
+            inner: std::sync::Arc::new(inner),
+            count: std::sync::Arc::new(count),
         }
     }
 
@@ -614,7 +614,7 @@ impl Selector {
     /// `Selector::TakeGreatestManaValue { inner, count }` — the engine's
     /// pick for a choice the controller would spend on their best card.
     pub fn take_priciest(inner: Selector, count: Value) -> Self {
-        Selector::TakeGreatestManaValue { inner: Box::new(inner), count: Box::new(count) }
+        Selector::TakeGreatestManaValue { inner: std::sync::Arc::new(inner), count: std::sync::Arc::new(count) }
     }
 
     /// The priciest one of `inner` (`take_priciest` with a count of one).
@@ -660,40 +660,40 @@ pub enum Value {
     GreatestManaValueAmongPermanents(PlayerRef),
     Const(i32),
     /// Number of entities the selector resolves to.
-    CountOf(Box<Selector>),
+    CountOf(std::sync::Arc<Selector>),
     /// Entities of `sel` also matching `filter` — a filtered count of a non-zone
     /// selector like `LastMoved` (Culmination of Studies).
-    CountMatching { sel: Box<Selector>, filter: SelectionRequirement },
+    CountMatching { sel: std::sync::Arc<Selector>, filter: SelectionRequirement },
     /// Sum of the mana values of the entities the selector resolves to
     /// (Summon: Bahamut's IV — "total mana value of other permanents you
     /// control"). Off-battlefield objects contribute their printed CMC.
-    TotalManaValueOf(Box<Selector>),
-    PowerOf(Box<Selector>),
+    TotalManaValueOf(std::sync::Arc<Selector>),
+    PowerOf(std::sync::Arc<Selector>),
     /// The printed (copiable) power of the first entity `what` resolves to —
     /// "draw cards equal to its base power" (Curie, Emergent Intelligence).
-    BasePowerOf(Box<Selector>),
+    BasePowerOf(std::sync::Arc<Selector>),
     /// CR 700.8 — party size: distinct roles (Cleric, Rogue, Warrior, Wizard)
     /// among the controller's creatures, one role per creature, max 4.
     PartyCount,
     /// Number of creatures currently blocking the resolved permanent
     /// (Spined Sliver's "+1/+1 for each creature blocking it").
-    BlockersOf(Box<Selector>),
+    BlockersOf(std::sync::Arc<Selector>),
     /// CR 509.1b — number of attackers the resolved permanent is blocking
     /// (Guardian of the Gateless's "+1/+1 for each creature it's blocking").
-    CreaturesBlockedBy(Box<Selector>),
-    ToughnessOf(Box<Selector>),
+    CreaturesBlockedBy(std::sync::Arc<Selector>),
+    ToughnessOf(std::sync::Arc<Selector>),
     /// The printed toughness of the selected permanents — no layer effects,
     /// so a static that scales with its own host's toughness can read it
     /// without reading itself (Snowblind's "toughness minus 1").
-    BaseToughnessOf(Box<Selector>),
+    BaseToughnessOf(std::sync::Arc<Selector>),
     /// Marked damage on the selector's first entity (CR 120.3), from the live
     /// permanent or its CR 603.10 LKI, so a dies-trigger can read "damage dealt
     /// to it this turn" (Tangled Colony). Damage removed mid-turn is missed.
-    MarkedDamageOn(Box<Selector>),
+    MarkedDamageOn(std::sync::Arc<Selector>),
     /// CR 120.10 — the excess damage dealt this turn to the selected
     /// creatures (`excess_damage_this_turn`), read off LKI once one has died:
     /// "where X is that excess damage" (Overclocked Electromancer).
-    ExcessDamageDealtThisTurnTo(Box<Selector>),
+    ExcessDamageDealtThisTurnTo(std::sync::Arc<Selector>),
     LifeOf(PlayerRef),
     /// CR 702.179 — `who`'s current speed (0–4). Momentum Breaker's "gain
     /// life equal to your speed". Backed by `Player.speed`.
@@ -749,7 +749,7 @@ pub enum Value {
     PlayersWithFewerTally(crate::card::PlayerTally),
     /// CR 700.2 — how many modes were chosen for the resolved spell (Riku of
     /// Many Paths reads the triggering spell's mode count).
-    ModesChosenOf(Box<Selector>),
+    ModesChosenOf(std::sync::Arc<Selector>),
     /// The number of the source controller's opponents still in the game —
     /// "for each opponent, …" (Mardu Siegebreaker's token copies).
     OpponentCount,
@@ -825,7 +825,7 @@ pub enum Value {
     PlayersDealtCombatDamageThisTurn(PlayerRef),
     /// [`Value::PlayersDealtCombatDamageThisTurn`] narrowed to damage from a `by`
     /// creature (read with the source as "this"). Estinien Varlineau.
-    PlayersDealtCombatDamageThisTurnBy { who: PlayerRef, by: Box<crate::card::SelectionRequirement> },
+    PlayersDealtCombatDamageThisTurnBy { who: PlayerRef, by: std::sync::Arc<crate::card::SelectionRequirement> },
     /// How many players control at least `n` more lands than you (Surveyor's
     /// Scope's "players who control at least two more lands than you").
     PlayersWithLandsAtLeastMore(u32),
@@ -851,7 +851,7 @@ pub enum Value {
     CardTypesInGraveyard(PlayerRef),
     /// Supertypes + card types + subtypes the first entity `what` names has,
     /// read off its computed type line (Embiggen).
-    TypeLineCountOf(Box<Selector>),
+    TypeLineCountOf(std::sync::Arc<Selector>),
     /// Distinct *permanent* types (artifact, battle, creature, enchantment,
     /// land, planeswalker — CR 110.4a) among cards in `who`'s graveyard
     /// (Matzalantli, the Great Door's transform gate).
@@ -863,11 +863,11 @@ pub enum Value {
     /// Distinct card types among the cards `sel` names, in whatever zone
     /// (Occult Epiphany's "for each card type among cards discarded this
     /// way", over `Selector::DiscardedThisResolution`).
-    CardTypesAmong(Box<Selector>),
+    CardTypesAmong(std::sync::Arc<Selector>),
     /// Opponents of the controller who control at least one permanent `sel`
     /// names (Sudden Salvation's "for each opponent who controls one or more
     /// of those permanents").
-    OpponentsControllingAnyOf(Box<Selector>),
+    OpponentsControllingAnyOf(std::sync::Arc<Selector>),
     /// The just-cast spell's distinct targets matching the filter (a
     /// `SpellCast` trigger) — "put that many +1/+1 counters" (Arcee).
     CastSpellTargetsMatching(crate::card::SelectionRequirement),
@@ -1014,11 +1014,11 @@ pub enum Value {
     GraveyardsWithAtLeast(u32),
     /// Greatest printed power among the selector's cards in any zone; 0 when
     /// none. Szat's Will.
-    GreatestPowerAmongCards(Box<Selector>),
+    GreatestPowerAmongCards(std::sync::Arc<Selector>),
     /// The greatest computed power *or* toughness among the battlefield
     /// permanents the selector resolves to; 0 when none (Freelance Muscle's
     /// "greatest power and/or toughness among other creatures you control").
-    GreatestPowerOrToughnessAmong(Box<Selector>),
+    GreatestPowerOrToughnessAmong(std::sync::Arc<Selector>),
     /// Number of cards in `who`'s library. Used by Body of Research's
     /// "for each card in your library" Fractal-token scaling.
     LibrarySizeOf(PlayerRef),
@@ -1063,10 +1063,10 @@ pub enum Value {
     /// drawn this turn (Thought Sponge).
     GreatestCardsDrawnThisTurnByAnOpponent,
     /// Counters of the given type on `what`.
-    CountersOn { what: Box<Selector>, kind: CounterType },
+    CountersOn { what: std::sync::Arc<Selector>, kind: CounterType },
     /// All counters (every kind) on `what` — "for each counter on it"
     /// (Twitching Doll). Sums every counter the permanent carries.
-    TotalCountersOn { what: Box<Selector> },
+    TotalCountersOn { what: std::sync::Arc<Selector> },
     /// CR 702.143 — foretold cards `who` owns in exile: face down with a
     /// foretell cost, printed or granted (Niko Defies Destiny's chapter I).
     ForetoldCardsOwnedInExile(PlayerRef),
@@ -1110,25 +1110,25 @@ pub enum Value {
     /// read as they last existed (Voracious Dragon's Goblins).
     DevouredMatching(crate::card::SelectionRequirement),
     Sum(Vec<Value>),
-    Diff(Box<Value>, Box<Value>),
-    Times(Box<Value>, Box<Value>),
-    Min(Box<Value>, Box<Value>),
-    Max(Box<Value>, Box<Value>),
+    Diff(std::sync::Arc<Value>, std::sync::Arc<Value>),
+    Times(std::sync::Arc<Value>, std::sync::Arc<Value>),
+    Min(std::sync::Arc<Value>, std::sync::Arc<Value>),
+    Max(std::sync::Arc<Value>, std::sync::Arc<Value>),
     /// Clamp the inner value to ≥0.
-    NonNeg(Box<Value>),
+    NonNeg(std::sync::Arc<Value>),
     /// The inner value divided by `by`, rounded down ("for each five counters
     /// removed this way" — Sage of Hours). `by == 0` evaluates to 0.
-    DivDown(Box<Value>, u32),
+    DivDown(std::sync::Arc<Value>, u32),
     /// Half the inner value, rounded up (Tamiyo -7's "half the number of
     /// cards in your library").
-    HalvedRoundUp(Box<Value>),
+    HalvedRoundUp(std::sync::Arc<Value>),
     /// Half the inner value, rounded down (Imskir Iron-Eater's "half the
     /// number of artifacts you control, rounded down").
-    HalvedRoundDown(Box<Value>),
+    HalvedRoundDown(std::sync::Arc<Value>),
     /// Conditional: if `value` ≥ `threshold`, evaluate `then`, else `else_`.
     /// Powers "if X is 4 or more, …" scaling (Mossborn Hydra's doubled
     /// counters at X≥4).
-    IfAtLeast { value: Box<Value>, threshold: i32, then: Box<Value>, else_: Box<Value> },
+    IfAtLeast { value: std::sync::Arc<Value>, threshold: i32, then: std::sync::Arc<Value>, else_: std::sync::Arc<Value> },
     /// The power of the card revealed to pay this cast's
     /// `AdditionalCastCost::RevealFromHand` (Titan's Presence). 0 with no reveal.
     RevealedForCostPower,
@@ -1148,7 +1148,7 @@ pub enum Value {
     CountersRemovedAsCost,
     /// The arithmetic negation of `inner` — "all creatures get -X/-X, where X
     /// is …" (Ichor Explosion) without a bespoke variant per source value.
-    Negate(Box<Value>),
+    Negate(std::sync::Arc<Value>),
     /// Summed power of every permanent sacrificed this resolution — the
     /// "total power of the sacrificed creatures" wording (Soulblast).
     SacrificedTotalPower,
@@ -1285,7 +1285,7 @@ pub enum Value {
     /// CR 903.8 — times the commander(s) `what` names have been cast from the
     /// command zone this game, each partner on its own count. A cost static
     /// reads the spell being cast as `Selector::TriggerSource` (Myth Unbound).
-    CommanderCastsOf(Box<Selector>),
+    CommanderCastsOf(std::sync::Arc<Selector>),
     /// Greatest power among creatures the controller controls *and* creature
     /// cards in the controller's graveyard (0 if none). Ambitious Dragonborn
     /// enters with X +1/+1 counters equal to this.
@@ -1301,18 +1301,18 @@ pub enum Value {
     GreatestPowerControlledLookBack { who: PlayerRef },
     /// Mana value of the selector's first card, looked up on the battlefield and
     /// in graveyards, exile and hands. Wrath of the Skies.
-    ManaValueOf(Box<Selector>),
+    ManaValueOf(std::sync::Arc<Selector>),
     /// Highest mana value among the selector's permanents or cards in any zone; 0
     /// if none. Rush of Knowledge.
-    HighestManaValueAmong(Box<Selector>),
+    HighestManaValueAmong(std::sync::Arc<Selector>),
     /// Number of distinct colors of the resolved permanent/card (CR 105.2 —
     /// "for each of its colors"). Reads printed colors; a colorless/devoid
     /// object counts 0. Breathe Your Last.
-    ColorCountOf(Box<Selector>),
+    ColorCountOf(std::sync::Arc<Selector>),
     /// How many creature types are noted for the permanents the selector
     /// resolves to (Volo, Itinerant Scholar's "for each creature type noted
     /// for target permanent you control named Volo's Journal").
-    NotedCreatureTypesOf(Box<Selector>),
+    NotedCreatureTypesOf(std::sync::Arc<Selector>),
     /// CR 903.4 — colors in `who`'s commanders' color identity (the union for two
     /// commanders, CR 702.124c). War Room.
     ///
@@ -1327,10 +1327,10 @@ pub enum Value {
     GreatestCommanderManaValue(PlayerRef),
     /// Distinct colors across all the selector's entities (Case of the Shattered
     /// Pact). `ColorCountOf` reads one object.
-    DistinctColorsAmong(Box<Selector>),
+    DistinctColorsAmong(std::sync::Arc<Selector>),
     /// Distinct planeswalker types among the selector's planeswalkers (CR
     /// 205.3j). Tam, the Possibility.
-    DistinctPlaneswalkerTypesAmong(Box<Selector>),
+    DistinctPlaneswalkerTypesAmong(std::sync::Arc<Selector>),
     /// The number of colors among permanents the controller controls and
     /// spells they've cast this turn (First Family).
     ColorsAmongYoursAndSpellsCastThisTurn,
@@ -1389,7 +1389,7 @@ pub enum Value {
     CastSpellManaSpent,
     /// Distinct card types in the top `count` of `who`'s library — Atraxa's
     /// reveal approximated as "draw N".
-    DistinctTypesInTopOfLibrary { who: PlayerRef, count: Box<Value> },
+    DistinctTypesInTopOfLibrary { who: PlayerRef, count: std::sync::Arc<Value> },
     /// Number of distinct card types among the cards in `who`'s graveyard.
     /// Backs Broodspinner's "create that many Insects equal to the number of
     /// card types among cards in your graveyard" payoff.
@@ -1535,11 +1535,11 @@ pub enum Value {
     GreatestToxicAmongControlled(PlayerRef),
     /// Two to the inner value, clamped at 30 to avoid overflow (SOS Mathemagics,
     /// "draws 2ˣ cards").
-    Pow2(Box<Value>),
+    Pow2(std::sync::Arc<Value>),
     /// Half of the inner value, rounded down. Used by SOS Pox Plague's
     /// "loses half their life", "discards half", "sacrifices half"
     /// clauses.
-    HalfDown(Box<Value>),
+    HalfDown(std::sync::Arc<Value>),
     /// Permanents the resolved player controls — per-player reads inside a
     /// `ForEach` (Pox Plague), where `EachPermanent(ControlledByYou)` would read
     /// the spell's controller.
@@ -1566,13 +1566,13 @@ pub enum Value {
     GreatestSharedCreatureTypeCount,
     /// Creatures the evaluating player controls that share a creature type
     /// with `.0` (Mana Echoes). Changelings share with everything.
-    CreaturesSharingTypeWith(Box<Selector>),
+    CreaturesSharingTypeWith(std::sync::Arc<Selector>),
     /// Nonbasic lands the resolved player controls, read per recipient inside a
     /// `ForEach` (Sunspine Lynx).
     NonbasicLandCountControlledBy(PlayerRef),
     /// Loyalty counters on the selector's first permanent; 0 for anything else
     /// (Confront the Past).
-    LoyaltyOf(Box<Selector>),
+    LoyaltyOf(std::sync::Arc<Selector>),
     /// The amount on the event that fired this trigger (life gained, damage,
     /// cards drawn, …), from `EffectContext.event_amount`. Light of Promise. 0
     /// outside a trigger.
@@ -1595,7 +1595,7 @@ pub enum Value {
     /// The number of permanents matching `filter` attached to the permanent
     /// `what` resolves to — "as long as this creature is enchanted by exactly
     /// two Auras" (Timber Paladin).
-    AttachmentsOn { what: Box<Selector>, filter: SelectionRequirement },
+    AttachmentsOn { what: std::sync::Arc<Selector>, filter: SelectionRequirement },
     /// Cards in exile linked to the source (`exiled_with`) matching `filter` —
     /// Soulflayer's delved creature cards.
     CardsExiledWithSourceMatching(SelectionRequirement),
@@ -1635,7 +1635,7 @@ pub enum Value {
     /// "Remove any number of counters" as a cast cost (Hierophant
     /// Bio-Titan): the count the casting seat chose, else `default` — the
     /// headless pick, which the cost and its discount both read.
-    CastCounterRemovalOr(Box<Value>),
+    CastCounterRemovalOr(std::sync::Arc<Value>),
     /// Damage the resolving source has dealt this turn (Chandra, Fire of
     /// Kaladesh's "if Chandra has dealt 3 or more damage this turn").
     DamageDealtBySourceThisTurn,
@@ -1690,7 +1690,7 @@ pub enum Value {
     SameNamedInAllGraveyards,
     /// Conditional value: `then` when `pred` holds, else `else_`.
     /// Polukranos, Unchained's "enters with six… escapes with twelve instead".
-    IfPred { pred: Box<Predicate>, then: Box<Value>, else_: Box<Value> },
+    IfPred { pred: Box<Predicate>, then: std::sync::Arc<Value>, else_: std::sync::Arc<Value> },
     /// The number stamped on the source by `Effect::LoseAllButLifeRemembered`
     /// — "the life you lost when it entered" (Soulgorger Orgg). Reads the
     /// source's death LKI too, so a leave trigger still sees it.
@@ -1713,7 +1713,7 @@ pub enum Value {
 impl Value {
     pub const ZERO: Value = Value::Const(0);
     pub const ONE: Value = Value::Const(1);
-    pub fn count(sel: Selector) -> Self { Value::CountOf(Box::new(sel)) }
+    pub fn count(sel: Selector) -> Self { Value::CountOf(std::sync::Arc::new(sel)) }
 }
 
 // ── Predicate ────────────────────────────────────────────────────────────────
@@ -1860,7 +1860,7 @@ pub enum Predicate {
     /// The active player controls something the selector resolves to — "at the
     /// beginning of the upkeep of enchanted permanent's controller" Auras (Warp
     /// Artifact) pair it with an `AnyPlayer` upkeep trigger.
-    ActivePlayerControls(Box<Selector>),
+    ActivePlayerControls(std::sync::Arc<Selector>),
     /// The game is currently in the given turn step (CR 500). Gates
     /// "activate only during [your] upkeep / end step" abilities; pair with
     /// `IsTurnOf(You)` for the "your" qualifier.
@@ -3027,10 +3027,10 @@ pub enum ZoneDest {
     Command,
     /// "If it's a [filter] card, put it [`then`]; otherwise [`else_`]", read off
     /// the card as it is placed (Nazahn's Hammer).
-    IfCard { filter: Box<SelectionRequirement>, then: Box<ZoneDest>, else_: Box<ZoneDest> },
+    IfCard { filter: std::sync::Arc<SelectionRequirement>, then: Box<ZoneDest>, else_: Box<ZoneDest> },
     /// CR 303.4f / 301.5c — onto the battlefield attached to `host` (Unfinished
     /// Business); one that can't legally attach stays (CR 303.4i).
-    BattlefieldAttached { host: Box<Selector> },
+    BattlefieldAttached { host: std::sync::Arc<Selector> },
 }
 
 /// Where a countered spell goes after being lifted off the stack. The
@@ -3061,11 +3061,11 @@ pub enum CounteredSpellZone {
     ExileSuspended(u32),
     /// "…put that card onto the battlefield under your control instead"
     /// (Desertion). Cards that fail the filter fall back to the graveyard.
-    CountererBattlefieldIfMatching(Box<SelectionRequirement>),
+    CountererBattlefieldIfMatching(std::sync::Arc<SelectionRequirement>),
     /// Thranduil's Decree: a countered card matching the filter is exiled with a
     /// free may-cast for the countering player (CR 601.2 / 118.9); the rest go to
     /// the graveyard.
-    ExileCountererMayCastFreeIfMatching(Box<SelectionRequirement>),
+    ExileCountererMayCastFreeIfMatching(std::sync::Arc<SelectionRequirement>),
 }
 
 /// What mana to add to a pool.
@@ -4424,14 +4424,14 @@ pub enum Effect {
         picks: Vec<u8>,
         modes: Vec<Effect>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        up_to: Option<Box<Value>>,
+        up_to: Option<std::sync::Arc<Value>>,
     },
     /// CR 700.2 — "choose up to N" with N a live count: `max`, capped at
     /// `modes.len()`, distinct modes (AutoDecider takes the first). Modes must
     /// not have target slots (gate `no_choose_up_to_n_mode_targets`; a targeted
     /// mode wants `ChooseN { up_to }`). Rankle, Master of Pranks. At the top of
     /// a trigger, chosen as it goes on the stack (CR 700.2b).
-    ChooseUpToN { max: Box<Value>, modes: Vec<Effect> },
+    ChooseUpToN { max: std::sync::Arc<Value>, modes: Vec<Effect> },
     /// A resolution-time "choose one or more": `mode` always runs, a
     /// `Decision::ChooseModes` answer adds distinct modes, `cost` runs per added
     /// mode. Unused: printed escalate (CR 702.120a) is paid at cast via

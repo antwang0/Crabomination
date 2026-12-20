@@ -27,7 +27,7 @@ fn tap_colorless() -> ActivatedAbility {
 /// nonland permanent with mana value equal to its charge counters.`
 pub fn blast_zone() -> CardDefinition {
     let charges = Value::CountersOn {
-        what: Box::new(Selector::This),
+        what: std::sync::Arc::new(Selector::This),
         kind: CounterType::Charge,
     };
     CardDefinition {
@@ -211,7 +211,7 @@ pub fn serras_sanctum() -> CardDefinition {
                 pool: ManaPayload::OfColor(
                     Color::White,
                     Value::CountMatching {
-                        sel: Box::new(Selector::EachPermanent(R::ControlledByYou)),
+                        sel: std::sync::Arc::new(Selector::EachPermanent(R::ControlledByYou)),
                         filter: R::Enchantment,
                     },
                 ),
@@ -236,7 +236,7 @@ pub fn tolarian_academy() -> CardDefinition {
                 pool: ManaPayload::OfColor(
                     Color::Blue,
                     Value::CountMatching {
-                        sel: Box::new(Selector::EachPermanent(R::ControlledByYou)),
+                        sel: std::sync::Arc::new(Selector::EachPermanent(R::ControlledByYou)),
                         filter: R::Artifact,
                     },
                 ),

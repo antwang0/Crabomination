@@ -447,7 +447,7 @@ fn dies_trigger_filters_read_last_known_power() {
     use crabomination::card::{EventKind, EventScope, EventSpec, SelectionRequirement as R, TriggeredAbility};
     use crabomination::effect::{Effect, Predicate, Selector, Value};
     for filter in [
-        Predicate::ValueAtLeast(Value::PowerOf(Box::new(Selector::TriggerSource)), Value::Const(3)),
+        Predicate::ValueAtLeast(Value::PowerOf(std::sync::Arc::new(Selector::TriggerSource)), Value::Const(3)),
         Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::PowerAtLeast(3) },
     ] {
         let mut g = pod(2);

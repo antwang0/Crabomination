@@ -37,8 +37,8 @@ fn spirit_token(count: i32) -> Effect {
             card_types: vec![CardType::Creature],
             subtypes: Subtypes { creature_types: vec![CreatureType::Spirit], ..Default::default() },
             keywords: vec![
-                Keyword::CantBlockMatching(Box::new(R::HasCreatureType(CreatureType::Spirit).negate())),
-                Keyword::CantBeBlockedExceptBy(Box::new(R::HasCreatureType(CreatureType::Spirit))),
+                Keyword::CantBlockMatching(std::sync::Arc::new(R::HasCreatureType(CreatureType::Spirit).negate())),
+                Keyword::CantBeBlockedExceptBy(std::sync::Arc::new(R::HasCreatureType(CreatureType::Spirit))),
             ],
             ..Default::default()
         }),

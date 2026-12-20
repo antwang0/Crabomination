@@ -54,7 +54,7 @@ pub fn assimilation_aegis() -> CardDefinition {
             TriggeredAbility {
                 event: EventSpec::new(EventKind::BecameAttached, EventScope::SelfSource),
                 effect: Effect::BecomeCopyOfFor {
-                    what: Selector::AttachedTo(Box::new(Selector::This)),
+                    what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                     source: Selector::CardExiledWithSource,
                     duration: Duration::WhileSourceAttached,
                     non_legendary: false,
@@ -82,7 +82,7 @@ pub fn breeches_the_blastmaker() -> CardDefinition {
                 }),
                 on_tails: Box::new(Effect::DealDamage {
                     to: target_any(),
-                    amount: Value::ManaValueOf(Box::new(Selector::TriggerSource)),
+                    amount: Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)),
                 }),
             }),
             else_: None,
@@ -105,8 +105,8 @@ pub fn calamity_galloping_inferno() -> CardDefinition {
     let copy_a_saddler = || {
         crate::effect::shortcut::choose_one_then(
             Selector::MatchingAmong {
-                inner: Box::new(Selector::CreaturesThatSaddledSource),
-                filter: R::Not(Box::new(R::HasSupertype(Supertype::Legendary))),
+                inner: std::sync::Arc::new(Selector::CreaturesThatSaddledSource),
+                filter: R::Not(std::sync::Arc::new(R::HasSupertype(Supertype::Legendary))),
             },
             PlayerRef::You,
             Effect::Seq(vec![
@@ -160,7 +160,7 @@ pub fn kellan_the_kid() -> CardDefinition {
                     filter: R::SpellNotCastFromHand,
                 }),
             effect: Effect::MayCastPermanentFromHandFree {
-                max_mv: Value::ManaValueOf(Box::new(Selector::TriggerSource)),
+                max_mv: Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)),
                 else_: Box::new(Effect::MayDo {
                     description: "Put a land from your hand onto the battlefield?".into(),
                     body: Box::new(Effect::Move {
@@ -194,7 +194,7 @@ pub fn lilah_undefeated_slickshot() -> CardDefinition {
                     what: Selector::TriggerSource,
                     filter: R::Multicolored
                         .and(R::HasCardType(CardType::Instant).or(R::HasCardType(CardType::Sorcery)))
-                        .and(R::Not(Box::new(R::SpellNotCastFromHand))),
+                        .and(R::Not(std::sync::Arc::new(R::SpellNotCastFromHand))),
                 },
             ),
             effect: Effect::PlotSpellOnResolve { what: Selector::TriggerSource },
@@ -229,11 +229,11 @@ pub fn riku_of_many_paths() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl)
                 .with_filter(Predicate::ValueAtLeast(
-                    Value::ModesChosenOf(Box::new(Selector::TriggerSource)),
+                    Value::ModesChosenOf(std::sync::Arc::new(Selector::TriggerSource)),
                     Value::ONE,
                 )),
             effect: Effect::ChooseUpToN {
-                max: Box::new(Value::ModesChosenOf(Box::new(Selector::TriggerSource))),
+                max: std::sync::Arc::new(Value::ModesChosenOf(std::sync::Arc::new(Selector::TriggerSource))),
                 modes: vec![
                     Effect::Seq(vec![
                         Effect::ExileTopOfLibrary {

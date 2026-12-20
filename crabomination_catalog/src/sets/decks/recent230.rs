@@ -65,7 +65,7 @@ pub fn resilient_roadrunner() -> CardDefinition {
             mana_cost: cost(&[generic(3)]),
             effect: Effect::GrantKeyword {
                 what: Selector::This,
-                keyword: Keyword::CantBeBlockedExceptBy(Box::new(R::HasKeyword(Keyword::Haste))),
+                keyword: Keyword::CantBeBlockedExceptBy(std::sync::Arc::new(R::HasKeyword(Keyword::Haste))),
                 duration: Duration::EndOfTurn,
             },
             ..Default::default()

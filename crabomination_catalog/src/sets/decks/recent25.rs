@@ -182,7 +182,7 @@ pub fn infernal_phantom() -> CardDefinition {
             });
             t.push(on_dies(Effect::DealDamage {
                 to: target_any(),
-                amount: Value::PowerOf(Box::new(Selector::This)),
+                amount: Value::PowerOf(std::sync::Arc::new(Selector::This)),
             }));
             t
         },

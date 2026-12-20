@@ -329,14 +329,14 @@ pub fn insatiable_frugivore() -> CardDefinition {
             // repeat": the first ask is the MayDo, each later one MayRepeat's
             // (its first pass is unconditional); the three are your picks.
             Effect::If {
-                cond: Predicate::ValueAtLeast(Value::CountOf(Box::new(gy())), Value::Const(3)),
+                cond: Predicate::ValueAtLeast(Value::CountOf(std::sync::Arc::new(gy())), Value::Const(3)),
                 then: Box::new(Effect::MayDo {
                     description: "Exile three cards from your graveyard to make another Food?".into(),
                     body: Box::new(Effect::MayRepeat {
                         description: "Exile three more cards from your graveyard for another Food?".into(),
                         max: 20,
                         body: Box::new(Effect::If {
-                            cond: Predicate::ValueAtLeast(Value::CountOf(Box::new(gy())), Value::Const(3)),
+                            cond: Predicate::ValueAtLeast(Value::CountOf(std::sync::Arc::new(gy())), Value::Const(3)),
                             then: Box::new(Effect::Seq(vec![
                                 choose_some_then(gy(), PlayerRef::You, Value::Const(3), false, Effect::Exile {
                                     what: chosen_one(),
@@ -427,7 +427,7 @@ pub fn rootcast_apprenticeship() -> CardDefinition {
                     remove_keywords: vec![],
                 },
                 Effect::CreateToken {
-                    who: PlayerRef::ControllerOf(Box::new(target_filtered(R::Player))),
+                    who: PlayerRef::ControllerOf(std::sync::Arc::new(target_filtered(R::Player))),
                     count: Value::ONE,
                     definition: squirrel(),
                 },
@@ -444,7 +444,7 @@ pub fn rootcast_apprenticeship() -> CardDefinition {
 /// Saw in Half — destroy target creature; if it died, its controller gets
 /// two token copies with half its power and toughness, rounded up.
 pub fn saw_in_half() -> CardDefinition {
-    let half_up = |v: Value| Value::Diff(Box::new(v.clone()), Box::new(Value::HalfDown(Box::new(v))));
+    let half_up = |v: Value| Value::Diff(std::sync::Arc::new(v.clone()), std::sync::Arc::new(Value::HalfDown(std::sync::Arc::new(v))));
     spell(
         "Saw in Half",
         cost(&[generic(2), b()]),
@@ -455,7 +455,7 @@ pub fn saw_in_half() -> CardDefinition {
                 cond: Predicate::ValueAtLeast(Value::CreaturesDiedThisResolution, Value::ONE),
                 then: Box::new(Effect::Seq(vec![
                     Effect::CreateTokenCopyOf {
-                        who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                        who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                         count: Value::Const(2),
                         source: Selector::Target(0),
                         extra_creature_types: vec![],
@@ -472,8 +472,8 @@ pub fn saw_in_half() -> CardDefinition {
                     },
                     Effect::SetBasePT {
                         what: Selector::LastCreatedTokens,
-                        power: half_up(Value::PowerOf(Box::new(Selector::Target(0)))),
-                        toughness: half_up(Value::ToughnessOf(Box::new(Selector::Target(0)))),
+                        power: half_up(Value::PowerOf(std::sync::Arc::new(Selector::Target(0)))),
+                        toughness: half_up(Value::ToughnessOf(std::sync::Arc::new(Selector::Target(0)))),
                         duration: Duration::Permanent,
                     },
                 ])),
@@ -514,7 +514,7 @@ pub fn skyfisher_spider() -> CardDefinition {
         triggered_abilities: vec![
             etb(Effect::If {
                 cond: Predicate::ValueAtLeast(
-                    Value::CountOf(Box::new(Selector::EachPermanent(others.clone()))),
+                    Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(others.clone()))),
                     Value::ONE,
                 ),
                 then: Box::new(Effect::MayDo {
@@ -535,7 +535,7 @@ pub fn skyfisher_spider() -> CardDefinition {
                     body: Box::new(Effect::Seq(vec![
                         Effect::GainLife {
                             who: Selector::You,
-                            amount: Value::CountOf(Box::new(Selector::EachMatching {
+                            amount: Value::CountOf(std::sync::Arc::new(Selector::EachMatching {
                                 zone: ZoneRef::Graveyard(PlayerRef::You),
                                 filter: R::Creature,
                             })),
@@ -575,8 +575,8 @@ pub fn swarmyard() -> CardDefinition {
 /// Insect, Rat, Spider or Squirrel gets -1/-1 per such creature you control.
 pub fn swarmyard_massacre() -> CardDefinition {
     let n = || Value::Diff(
-        Box::new(Value::Const(0)),
-        Box::new(Value::CountOf(Box::new(yours(R::Creature.and(vermin()))))),
+        std::sync::Arc::new(Value::Const(0)),
+        std::sync::Arc::new(Value::CountOf(std::sync::Arc::new(yours(R::Creature.and(vermin()))))),
     );
     spell(
         "Swarmyard Massacre",
@@ -585,7 +585,7 @@ pub fn swarmyard_massacre() -> CardDefinition {
         Effect::Seq(vec![
             make(Value::Const(2), squirrel()),
             Effect::PumpPT {
-                what: Selector::EachPermanent(R::Creature.and(R::Not(Box::new(vermin())))),
+                what: Selector::EachPermanent(R::Creature.and(R::Not(std::sync::Arc::new(vermin())))),
                 power: n(),
                 toughness: n(),
                 duration: Duration::EndOfTurn,
@@ -599,7 +599,7 @@ pub fn swarmyard_massacre() -> CardDefinition {
 /// it up. Equip {2}. The count is read after layer 7b (CR 613.4b), so a
 /// creature that became a 1/1 counts.
 pub fn sword_of_the_squeak() -> CardDefinition {
-    let n = || Value::CountOf(Box::new(yours(R::BasePowerOrToughnessIs(1))));
+    let n = || Value::CountOf(std::sync::Arc::new(yours(R::BasePowerOrToughnessIs(1))));
     let small = R::HasCreatureType(CreatureType::Hamster)
         .or(R::HasCreatureType(CreatureType::Mouse))
         .or(R::HasCreatureType(CreatureType::Rat))
@@ -613,7 +613,7 @@ pub fn sword_of_the_squeak() -> CardDefinition {
         static_abilities: vec![static_(
             "Equipped creature gets +1/+1 for each creature you control with base power or toughness 1.",
             StaticEffect::PumpPTByValue {
-                applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+                applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 power: n(),
                 toughness: n(),
             },

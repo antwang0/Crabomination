@@ -174,7 +174,7 @@ pub fn eumidian_hatchery() -> CardDefinition {
             event: EventSpec::new(EventKind::PermanentDied, EventScope::SelfSource),
             effect: Effect::CreateToken {
                 who: PlayerRef::You,
-                count: Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Hatchling },
+                count: Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Hatchling },
                 definition: insect_token(),
             },
         }],
@@ -208,8 +208,8 @@ pub fn eumidian_wastewaker() -> CardDefinition {
             Effect::Draw {
                 who: Selector::You,
                 amount: Value::Sum(vec![
-                    Value::CountOf(Box::new(Selector::DiscardedThisResolution { filter: R::Land })),
-                    Value::CountOf(Box::new(Selector::SacrificedThisResolution { filter: R::Land })),
+                    Value::CountOf(std::sync::Arc::new(Selector::DiscardedThisResolution { filter: R::Land })),
+                    Value::CountOf(std::sync::Arc::new(Selector::SacrificedThisResolution { filter: R::Land })),
                 ]),
             },
         ]))],
@@ -274,7 +274,7 @@ pub fn juri_master_of_the_revue() -> CardDefinition {
                 event: you_sacrifice(R::Permanent),
                 effect: Effect::AddCounter { what: Selector::This, kind: CounterType::PlusOnePlusOne, amount: Value::ONE },
             },
-            on_dies(Effect::DealDamage { to: target_any(), amount: Value::PowerOf(Box::new(Selector::This)) }),
+            on_dies(Effect::DealDamage { to: target_any(), amount: Value::PowerOf(std::sync::Arc::new(Selector::This)) }),
         ],
         ..legendary(creature(
             "Juri, Master of the Revue",
@@ -508,7 +508,7 @@ pub fn szarel_genesis_shepherd() -> CardDefinition {
                 effect: Box::new(Effect::AddCounter {
                     what: Selector::Target(0),
                     kind: CounterType::PlusOnePlusOne,
-                    amount: Value::PowerOf(Box::new(Selector::This)),
+                    amount: Value::PowerOf(std::sync::Arc::new(Selector::This)),
                 }),
             },
         }],

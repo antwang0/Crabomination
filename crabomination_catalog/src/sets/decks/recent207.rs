@@ -193,7 +193,7 @@ pub fn exclusion_mage() -> CardDefinition {
         toughness: 2,
         triggered_abilities: vec![etb(Effect::Move {
             what: target_filtered(R::Creature.and(R::ControlledByOpponent)),
-            to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+            to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
         })],
         ..Default::default()
     }
@@ -332,7 +332,7 @@ pub fn volley_veteran() -> CardDefinition {
         triggered_abilities: vec![etb(Effect::DealDamage {
             to: target_filtered(R::Creature.and(R::ControlledByOpponent)),
             amount: Value::CountMatching {
-                sel: Box::new(Selector::ControlledBy {
+                sel: std::sync::Arc::new(Selector::ControlledBy {
                     who: PlayerRef::You,
                     filter: R::HasCreatureType(CreatureType::Goblin),
                 }),

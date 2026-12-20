@@ -42,7 +42,7 @@ fn wubrg() -> ManaCost {
 
 /// "Vivid — … the number of colors among permanents you control."
 fn vivid() -> Value {
-    Value::DistinctColorsAmong(Box::new(Selector::EachPermanent(R::ControlledByYou)))
+    Value::DistinctColorsAmong(std::sync::Arc::new(Selector::EachPermanent(R::ControlledByYou)))
 }
 
 /// A colorless Shapeshifter creature token with changeling.
@@ -264,7 +264,7 @@ pub fn elemental_spectacle() -> CardDefinition {
             Effect::CreateToken { who: PlayerRef::You, count: vivid(), definition: token },
             Effect::GainLife {
                 who: Selector::You,
-                amount: Value::CountOf(Box::new(Selector::EachPermanent(R::Creature.and(R::ControlledByYou)))),
+                amount: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(R::Creature.and(R::ControlledByYou)))),
             },
         ]),
         ..Default::default()
@@ -520,9 +520,9 @@ pub fn slithermuse() -> CardDefinition {
             event: EventSpec::new(EventKind::PermanentLeavesBattlefield, EventScope::SelfSource),
             effect: Effect::Draw {
                 who: Selector::You,
-                amount: Value::NonNeg(Box::new(Value::Diff(
-                    Box::new(Value::HandSizeOf(PlayerRef::MostCardsInHand)),
-                    Box::new(Value::HandSizeOf(PlayerRef::You)),
+                amount: Value::NonNeg(std::sync::Arc::new(Value::Diff(
+                    std::sync::Arc::new(Value::HandSizeOf(PlayerRef::MostCardsInHand)),
+                    std::sync::Arc::new(Value::HandSizeOf(PlayerRef::You)),
                 ))),
             },
         }],

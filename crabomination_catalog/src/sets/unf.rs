@@ -122,7 +122,7 @@ pub fn pick_a_beeble() -> CardDefinition {
             treasures(1),
             Effect::If {
                 cond: crate::effect::Predicate::ValueAtLeast(
-                    Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Luck },
+                    Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Luck },
                     Value::Const(6),
                 ),
                 then: Box::new(Effect::Seq(vec![
@@ -146,7 +146,7 @@ pub fn bounce_chamber() -> CardDefinition {
         // The least toughness among creatures you don't control (not among
         // all creatures); a tie is your choice.
         crate::effect::shortcut::choose_one_then(
-            Selector::EachPermanent(R::HasLeastToughnessAmong(Box::new(
+            Selector::EachPermanent(R::HasLeastToughnessAmong(std::sync::Arc::new(
                 R::Creature.and(R::ControlledByOpponent),
             ))),
             PlayerRef::You,

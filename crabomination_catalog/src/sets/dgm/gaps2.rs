@@ -118,7 +118,7 @@ pub fn dragonshift() -> CardDefinition {
 /// Aura to its owner's hand (a cost, CR 602.2b): two +1/+1 counters on the
 /// creature it enchanted (last known, CR 608.2h).
 pub fn krasis_incubation() -> CardDefinition {
-    let enchanted = || Selector::AttachedTo(Box::new(Selector::This));
+    let enchanted = || Selector::AttachedTo(std::sync::Arc::new(Selector::This));
     CardDefinition {
         name: "Krasis Incubation",
         cost: cost(&[generic(2), g(), u()]),

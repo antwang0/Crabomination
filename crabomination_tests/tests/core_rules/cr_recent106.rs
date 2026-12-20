@@ -109,7 +109,7 @@ fn cr_506_3_attacking_you_is_not_attacking_someone_else() {
         Attack { attacker: b, target: AttackTarget::Player(2) },
     ]);
     let count = Value::CountMatching {
-        sel: Box::new(Selector::EachPermanent(SelectionRequirement::IsAttackingYou)),
+        sel: std::sync::Arc::new(Selector::EachPermanent(SelectionRequirement::IsAttackingYou)),
         filter: SelectionRequirement::Creature,
     };
     for seat in [0, 2] {
@@ -462,7 +462,7 @@ fn cr_603_7c_a_delayed_trigger_keeps_its_x() {
         name: "Delayed Destiny",
         card_types: vec![CardType::Sorcery],
         effect: Effect::WithX {
-            x: Value::CountOf(Box::new(yours())),
+            x: Value::CountOf(std::sync::Arc::new(yours())),
             body: Box::new(Effect::Seq(vec![
                 Effect::Exile { what: yours() },
                 Effect::AtNextEndStep {

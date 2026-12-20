@@ -78,7 +78,7 @@ fn ward(name: &'static str, color: Color) -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Enchanted creature has protection from that color. This effect doesn't remove this Aura.",
             effect: StaticEffect::GrantKeyword {
-                applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+                applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 keyword: Keyword::Protection(color),
             },
         }],
@@ -180,7 +180,7 @@ pub fn gamma_grotesque() -> CardDefinition {
                 counters(3),
                 Effect::Draw {
                     who: Selector::You,
-                    amount: Value::CountOf(Box::new(countered)),
+                    amount: Value::CountOf(std::sync::Arc::new(countered)),
                 },
             ]),
         )],
@@ -279,8 +279,8 @@ pub fn blessed_reversal() -> CardDefinition {
         Effect::GainLife {
             who: Selector::You,
             amount: Value::Times(
-                Box::new(Value::CountOf(Box::new(attackers))),
-                Box::new(Value::Const(3)),
+                std::sync::Arc::new(Value::CountOf(std::sync::Arc::new(attackers))),
+                std::sync::Arc::new(Value::Const(3)),
             ),
         },
     )
@@ -386,7 +386,7 @@ pub fn darwin_adaptive_mutant() -> CardDefinition {
 /// come and go (`SetBasePtLive`).
 pub fn beorns_hospitality() -> CardDefinition {
     let lands = || {
-        Value::CountOf(Box::new(Selector::EachPermanent(
+        Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
             R::Land.and(R::ControlledByYou),
         )))
     };

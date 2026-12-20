@@ -178,7 +178,7 @@ pub fn moon_vigil_adherents() -> CardDefinition {
             description: "This creature gets +1/+1 for each creature you control and each creature card in your graveyard.",
             effect: StaticEffect::PumpSelfByValue {
                 amount: Value::Sum(vec![
-                    Value::CountOf(Box::new(Selector::EachPermanent(R::Creature.and(R::ControlledByYou)))),
+                    Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(R::Creature.and(R::ControlledByYou)))),
                     Value::CardsInGraveyardMatching {
                         who: PlayerRef::You,
                         filter: R::Creature,

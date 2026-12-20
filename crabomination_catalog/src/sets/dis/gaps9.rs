@@ -61,7 +61,7 @@ pub fn bound_determined() -> CardDefinition {
             },
             Effect::ReturnGraveyardCardsToHand {
                 filter: R::Any,
-                max: Value::ColorCountOf(Box::new(Selector::SacrificedCard)),
+                max: Value::ColorCountOf(std::sync::Arc::new(Selector::SacrificedCard)),
             },
         ]),
         split: Some(Box::new(SplitCard {

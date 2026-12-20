@@ -392,7 +392,7 @@ pub fn highcliff_felidar() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Vigilance],
         triggered_abilities: vec![etb(Effect::DestroyOnePerOpponent {
-            filter: R::Creature.and(R::HasGreatestPowerAmongControlled(Box::new(R::Creature))),
+            filter: R::Creature.and(R::HasGreatestPowerAmongControlled(std::sync::Arc::new(R::Creature))),
             random_one: false,
         })],
         ..creature(

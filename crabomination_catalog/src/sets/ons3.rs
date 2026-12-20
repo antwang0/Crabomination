@@ -59,7 +59,7 @@ fn aura(name: &'static str, c: ManaCost, enchant: R) -> CardDefinition {
 }
 
 fn attached() -> Selector {
-    Selector::AttachedTo(Box::new(Selector::This))
+    Selector::AttachedTo(std::sync::Arc::new(Selector::This))
 }
 
 /// "At the beginning of your upkeep, [effect]."
@@ -97,8 +97,8 @@ pub fn glarecaster() -> CardDefinition {
             mana_cost: cost(&[generic(5), w()]),
             effect: Effect::RedirectNextDamageTo {
                 what: Selector::Both(
-                    Box::new(Selector::This),
-                    Box::new(Selector::Player(PlayerRef::You)),
+                    std::sync::Arc::new(Selector::This),
+                    std::sync::Arc::new(Selector::Player(PlayerRef::You)),
                 ),
                 to: target_any(),
                 chosen_source: false,
@@ -525,23 +525,23 @@ pub fn tephraderm() -> CardDefinition {
             event: EventSpec::new(EventKind::DealtDamage, EventScope::SelfSource),
             effect: Effect::If {
                 cond: crate::card::Predicate::EntityMatches {
-                    what: Selector::LastDamagerOf(Box::new(Selector::This)),
+                    what: Selector::LastDamagerOf(std::sync::Arc::new(Selector::This)),
                     filter: R::Creature,
                 },
                 then: Box::new(Effect::DealDamage {
-                    to: Selector::LastDamagerOf(Box::new(Selector::This)),
+                    to: Selector::LastDamagerOf(std::sync::Arc::new(Selector::This)),
                     amount: Value::TriggerEventAmount,
                 }),
                 // "Whenever a SPELL deals damage": an instant or sorcery, never
                 // a noncreature permanent's ability.
                 else_: Box::new(Effect::If {
                     cond: crate::card::Predicate::EntityMatches {
-                        what: Selector::LastDamagerOf(Box::new(Selector::This)),
+                        what: Selector::LastDamagerOf(std::sync::Arc::new(Selector::This)),
                         filter: R::HasCardType(CardType::Instant).or(R::HasCardType(CardType::Sorcery)),
                     },
                     then: Box::new(Effect::DealDamage {
-                        to: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::LastDamagerOf(
-                            Box::new(Selector::This),
+                        to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::LastDamagerOf(
+                            std::sync::Arc::new(Selector::This),
                         )))),
                         amount: Value::TriggerEventAmount,
                     }),
@@ -1043,7 +1043,7 @@ pub fn death_match() -> CardDefinition {
                     filter: R::Creature,
                 }),
             effect: Effect::MayDoBy {
-                who: PlayerRef::ControllerOf(Box::new(Selector::TriggerSource)),
+                who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource)),
                 description: "Give a creature -3/-3 until end of turn?".into(),
                 body: Box::new(Effect::PumpPT {
                     what: target_filtered(R::Creature),
@@ -1171,7 +1171,7 @@ pub fn mana_echoes() -> CardDefinition {
                 body: Box::new(Effect::AddMana {
                     who: PlayerRef::You,
                     pool: crate::effect::ManaPayload::Colorless(Value::CreaturesSharingTypeWith(
-                        Box::new(Selector::TriggerSource),
+                        std::sync::Arc::new(Selector::TriggerSource),
                     )),
                 }),
             },
@@ -1186,7 +1186,7 @@ pub fn thoughtbound_primoc() -> CardDefinition {
         keywords: vec![Keyword::Flying],
         triggered_abilities: vec![on_upkeep(Effect::GainControl {
             what: Selector::This,
-            to: Some(PlayerRef::MostControlledMatching(Box::new(
+            to: Some(PlayerRef::MostControlledMatching(std::sync::Arc::new(
                 R::Creature.and(R::HasCreatureType(CreatureType::Wizard)),
             ))),
             duration: Duration::Permanent,
@@ -1310,7 +1310,7 @@ pub fn riptide_replicator() -> CardDefinition {
             tap_cost: true,
             effect: Effect::CreateTokenOfChosenColorAndType {
                 pt: Value::CountersOn {
-                    what: Box::new(Selector::This),
+                    what: std::sync::Arc::new(Selector::This),
                     kind: CounterType::Charge,
                 },
             },

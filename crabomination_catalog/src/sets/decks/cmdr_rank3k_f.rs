@@ -60,7 +60,7 @@ pub fn imperious_mindbreaker() -> CardDefinition {
         soulbond_bonus: Some(SoulbondBonus {
             triggered_abilities: vec![on_attack(Effect::Mill {
                 who: Selector::Player(PlayerRef::EachOpponent),
-                amount: Value::ToughnessOf(Box::new(Selector::This)),
+                amount: Value::ToughnessOf(std::sync::Arc::new(Selector::This)),
             })],
             ..Default::default()
         }),
@@ -294,7 +294,7 @@ pub fn krang_master_mind() -> CardDefinition {
         }],
         triggered_abilities: vec![etb(Effect::Draw {
             who: Selector::You,
-            amount: Value::Diff(Box::new(Value::Const(4)), Box::new(Value::HandSizeOf(PlayerRef::You))),
+            amount: Value::Diff(std::sync::Arc::new(Value::Const(4)), std::sync::Arc::new(Value::HandSizeOf(PlayerRef::You))),
         })],
         ..legend("Krang, Master Mind", cost(&[generic(6), u(), u()]), vec![CreatureType::Utrom, CreatureType::Warrior], 1, 4)
     }
@@ -349,7 +349,7 @@ pub fn casey_jones_asphalt_hooligan() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(4)]),
             any_player: true,
-            effect: pump_eot(Selector::This, Value::PowerOf(Box::new(Selector::This)), Value::ZERO),
+            effect: pump_eot(Selector::This, Value::PowerOf(std::sync::Arc::new(Selector::This)), Value::ZERO),
             ..Default::default()
         }],
         ..legend(
@@ -375,7 +375,7 @@ pub fn improvised_arsenal() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Equipped creature gets +1/+0 for each artifact you control.",
             effect: StaticEffect::PumpPTByValue {
-                applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+                applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 power: Value::count(yours(R::Artifact)),
                 toughness: Value::ZERO,
             },
@@ -567,7 +567,7 @@ pub fn getaway_car() -> CardDefinition {
         min: 0,
         body: Box::new(Effect::Move {
             what: target_filtered(R::Creature.and(R::CrewedSourceThisTurn)),
-            to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+            to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
         }),
     };
     CardDefinition {

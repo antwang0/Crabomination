@@ -1680,7 +1680,7 @@ pub fn kami_of_the_crescent_moon() -> CardDefinition {
 fn shrines_you_control() -> Value {
     use crate::card::EnchantmentSubtype;
     Value::CountMatching {
-        sel: Box::new(Selector::EachPermanent(
+        sel: std::sync::Arc::new(Selector::EachPermanent(
             SelectionRequirement::ControlledByYou,
         )),
         filter: SelectionRequirement::HasEnchantmentSubtype(EnchantmentSubtype::Shrine),
@@ -1717,7 +1717,7 @@ pub fn honden_of_cleansing_fire() -> CardDefinition {
         subtypes: shrine(),
         triggered_abilities: vec![honden_upkeep(Effect::GainLife {
             who: Selector::You,
-            amount: Value::Times(Box::new(Value::Const(2)), Box::new(shrines_you_control())),
+            amount: Value::Times(std::sync::Arc::new(Value::Const(2)), std::sync::Arc::new(shrines_you_control())),
         })],
         ..Default::default()
     }
@@ -2101,7 +2101,7 @@ pub fn mothrider_patrol() -> CardDefinition {
 /// until end of turn, where X is the number of lands you control.
 pub fn strength_of_cedars() -> CardDefinition {
     let lands = Value::CountMatching {
-        sel: Box::new(Selector::EachPermanent(
+        sel: std::sync::Arc::new(Selector::EachPermanent(
             SelectionRequirement::ControlledByYou,
         )),
         filter: SelectionRequirement::Land,
@@ -2584,7 +2584,7 @@ pub fn cage_of_hands() -> CardDefinition {
             mana_cost: cost(&[generic(1), w()]),
             effect: Effect::Move {
                 what: Selector::This,
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::This))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This))),
             },
             ..Default::default()
         }],
@@ -2681,7 +2681,7 @@ pub fn yukora_the_prisoner() -> CardDefinition {
                 who: Selector::You,
                 filter: SelectionRequirement::Creature
                     .and(SelectionRequirement::ControlledByYou)
-                    .and(crate::card::SelectionRequirement::Not(Box::new(
+                    .and(crate::card::SelectionRequirement::Not(std::sync::Arc::new(
                         SelectionRequirement::HasCreatureType(CreatureType::Ogre),
                     ))),
             },
@@ -2831,8 +2831,8 @@ pub fn silent_chant_zubera() -> CardDefinition {
         Effect::GainLife {
             who: Selector::You,
             amount: Value::Times(
-                Box::new(Value::ZuberasDiedThisTurnTotal),
-                Box::new(Value::Const(2)),
+                std::sync::Arc::new(Value::ZuberasDiedThisTurnTotal),
+                std::sync::Arc::new(Value::Const(2)),
             ),
         },
     )
@@ -2896,7 +2896,7 @@ pub fn kiku_nights_flower() -> CardDefinition {
             effect: Effect::DealDamageFrom {
                 source: target_filtered(SelectionRequirement::Creature),
                 to: Selector::Target(0),
-                amount: Value::PowerOf(Box::new(Selector::Target(0))),
+                amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
             },
             ..Default::default()
         }],
@@ -2966,7 +2966,7 @@ pub fn ghostly_visit() -> CardDefinition {
         card_types: vec![CardType::Sorcery],
         effect: Effect::Destroy {
             what: target_filtered(SelectionRequirement::Creature.and(
-                crate::card::SelectionRequirement::Not(Box::new(SelectionRequirement::HasColor(
+                crate::card::SelectionRequirement::Not(std::sync::Arc::new(SelectionRequirement::HasColor(
                     crate::mana::Color::Black,
                 ))),
             )),
@@ -3033,7 +3033,7 @@ pub fn consuming_vortex() -> CardDefinition {
         )],
         effect: Effect::Move {
             what: target_filtered(SelectionRequirement::Creature),
-            to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+            to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
         },
         ..Default::default()
     }
@@ -3090,7 +3090,7 @@ pub fn kikus_shadow() -> CardDefinition {
         effect: Effect::DealDamageFrom {
             source: target_filtered(SelectionRequirement::Creature),
             to: Selector::Target(0),
-            amount: Value::PowerOf(Box::new(Selector::Target(0))),
+            amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
         },
         ..Default::default()
     }
@@ -3290,7 +3290,7 @@ pub fn eye_of_nowhere() -> CardDefinition {
         subtypes: arcane(),
         effect: Effect::Move {
             what: target_filtered(SelectionRequirement::Permanent),
-            to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+            to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
         },
         ..Default::default()
     }
@@ -3364,12 +3364,12 @@ pub fn mystic_restraints() -> CardDefinition {
             to: target_filtered(SelectionRequirement::Creature),
         },
         triggered_abilities: vec![crate::effect::shortcut::etb(Effect::Tap {
-            what: Selector::AttachedTo(Box::new(Selector::This)),
+            what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
         })],
         static_abilities: vec![StaticAbility {
             description: "Enchanted creature doesn't untap during its controller's untap step.",
             effect: StaticEffect::PreventUntap {
-                applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+                applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
             },
         }],
         ..Default::default()
@@ -3436,7 +3436,7 @@ pub fn throat_slitter() -> CardDefinition {
                 what: target_filtered(
                     SelectionRequirement::Creature
                         .and(SelectionRequirement::ControlledByTriggerPlayer)
-                        .and(crate::card::SelectionRequirement::Not(Box::new(
+                        .and(crate::card::SelectionRequirement::Not(std::sync::Arc::new(
                             SelectionRequirement::HasColor(crate::mana::Color::Black),
                         ))),
                 ),
@@ -3734,7 +3734,7 @@ pub fn phantom_wings() -> CardDefinition {
             // resolves, but the activation itself was unlimited.
             max_activations_per_turn: Some(1),
             effect: Effect::Move {
-                what: Selector::AttachedTo(Box::new(Selector::This)),
+                what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 to: crate::effect::ZoneDest::Hand(PlayerRef::OwnerOfMoved),
             },
             ..Default::default()
@@ -3895,7 +3895,7 @@ pub fn serpent_skin() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[g()]),
             effect: Effect::Regenerate {
-                what: Selector::AttachedTo(Box::new(Selector::This)),
+                what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
             },
             ..Default::default()
         }],
@@ -4008,7 +4008,7 @@ pub fn pus_kami() -> CardDefinition {
             sac_cost: true,
             effect: Effect::Destroy {
                 what: target_filtered(SelectionRequirement::Creature.and(
-                    SelectionRequirement::Not(Box::new(SelectionRequirement::HasColor(
+                    SelectionRequirement::Not(std::sync::Arc::new(SelectionRequirement::HasColor(
                         crate::mana::Color::Black,
                     ))),
                 )),
@@ -4203,7 +4203,7 @@ pub(crate) fn ki_flip_triggers() -> Vec<TriggeredAbility> {
             effect: Effect::If {
                 cond: Predicate::ValueAtLeast(
                     Value::CountersOn {
-                        what: Box::new(Selector::This),
+                        what: std::sync::Arc::new(Selector::This),
                         kind: CounterType::Ki,
                     },
                     Value::Const(2),
@@ -4307,7 +4307,7 @@ pub fn devouring_greed() -> CardDefinition {
     let amount = || {
         Value::Sum(vec![
             Value::Const(2),
-            Value::Times(Box::new(Value::Const(2)), Box::new(Value::SacrificedCount)),
+            Value::Times(std::sync::Arc::new(Value::Const(2)), std::sync::Arc::new(Value::SacrificedCount)),
         ])
     };
     CardDefinition {
@@ -4939,7 +4939,7 @@ pub fn kitsune_mystic() -> CardDefinition {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::End), EventScope::AnyPlayer),
             effect: Effect::If {
                 cond: Predicate::ValueAtLeast(
-                    Value::CountOf(Box::new(Selector::AttachedToMe(Box::new(Selector::This)))),
+                    Value::CountOf(std::sync::Arc::new(Selector::AttachedToMe(std::sync::Arc::new(Selector::This)))),
                     Value::Const(2),
                 ),
                 then: Box::new(Effect::Flip {
@@ -5255,7 +5255,7 @@ pub fn marrow_gnawer() -> CardDefinition {
             sac_other_may_be_source: true,
             effect: Effect::CreateToken {
                 who: PlayerRef::You,
-                count: Value::CountOf(Box::new(Selector::ControlledBy {
+                count: Value::CountOf(std::sync::Arc::new(Selector::ControlledBy {
                     who: PlayerRef::You,
                     filter: SelectionRequirement::HasCreatureType(CreatureType::Rat),
                 })),
@@ -5815,7 +5815,7 @@ pub fn threads_of_disloyalty() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
             effect: Effect::GainControlWhileSourceRemains {
-                what: Selector::AttachedTo(Box::new(Selector::This)),
+                what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
             },
         }],
         ..Default::default()
@@ -5923,7 +5923,7 @@ pub fn nezumi_graverobber() -> CardDefinition {
                 },
                 Effect::If {
                     cond: Predicate::ValueEquals(
-                        Value::GraveyardSizeOf(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                        Value::GraveyardSizeOf(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
                         Value::Const(0),
                     ),
                     then: Box::new(Effect::Flip {
@@ -5949,7 +5949,7 @@ pub fn budoka_gardener() -> CardDefinition {
     use crate::mana::Color;
     // "the number of lands you control"
     let lands_you_control = || {
-        Value::CountOf(Box::new(Selector::ControlledBy {
+        Value::CountOf(std::sync::Arc::new(Selector::ControlledBy {
             who: PlayerRef::You,
             filter: SelectionRequirement::Land,
         }))
@@ -6023,8 +6023,8 @@ pub fn budoka_gardener() -> CardDefinition {
 pub fn kagemaro_first_to_suffer() -> CardDefinition {
     let neg_hand = || {
         Value::Diff(
-            Box::new(Value::Const(0)),
-            Box::new(Value::HandSizeOf(PlayerRef::You)),
+            std::sync::Arc::new(Value::Const(0)),
+            std::sync::Arc::new(Value::HandSizeOf(PlayerRef::You)),
         )
     };
     CardDefinition {
@@ -6070,7 +6070,7 @@ pub fn terashis_grasp() -> CardDefinition {
             },
             Effect::GainLife {
                 who: Selector::You,
-                amount: Value::ManaValueOf(Box::new(Selector::Target(0))),
+                amount: Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
             },
         ]),
         ..Default::default()

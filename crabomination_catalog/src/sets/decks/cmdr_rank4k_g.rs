@@ -301,7 +301,7 @@ pub fn what_must_be_done() -> CardDefinition {
 /// a graveyard onto the battlefield under its owner's control.
 pub fn bilbo_unexpected_adventurer() -> CardDefinition {
     CardDefinition {
-        keywords: vec![Keyword::CantBeBlockedBy(Box::new(R::PowerAtLeast(3)))],
+        keywords: vec![Keyword::CantBeBlockedBy(std::sync::Arc::new(R::PowerAtLeast(3)))],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource).or_battle(),
             effect: Effect::ApplyToTargets {
@@ -314,7 +314,7 @@ pub fn bilbo_unexpected_adventurer() -> CardDefinition {
                 effect: Box::new(Effect::Move {
                     what: Selector::Target(0),
                     to: ZoneDest::Battlefield {
-                        controller: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+                        controller: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                         tapped: false,
                     },
                 }),

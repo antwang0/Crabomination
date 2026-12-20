@@ -432,7 +432,7 @@ fn build_sealed_state() -> GameState {
         }
     };
     let mut state =
-        crabomination::draft::build_draft_match_state(player, opponent, "You".into(), opp_label);
+        crabomination::draft::build_draft_match_state(player, opponent, "Player".into(), opp_label);
     // CR 103.5 — someone wins the die roll. `GameState::new` always seats
     // player 0, which handed the human the play in every sealed game.
     let starting = if rng.random::<bool>() { 0 } else { 1 };
@@ -877,6 +877,32 @@ struct LoadDebugStateButton;
 struct AuditCardsButton;
 
 #[derive(Component)]
+struct DeveloperToggle;
+
+#[derive(Component)]
+struct DeveloperTools;
+
+fn toggle_developer_tools(
+    buttons: Query<(&Interaction, &Children), (Changed<Interaction>, With<DeveloperToggle>)>,
+    mut tools: Query<&mut Node, With<DeveloperTools>>,
+    mut labels: Query<&mut Text>,
+) {
+    for (interaction, children) in &buttons {
+        if *interaction != Interaction::Pressed {
+            continue;
+        }
+        let Ok(mut panel) = tools.single_mut() else { return };
+        let open = panel.display == Display::None;
+        panel.display = if open { Display::Flex } else { Display::None };
+        for child in children.iter() {
+            if let Ok(mut label) = labels.get_mut(child) {
+                label.0 = if open { "Developer ▲" } else { "Developer ▼" }.into();
+            }
+        }
+    }
+}
+
+#[derive(Component)]
 struct DraftButton;
 
 #[derive(Component)]
@@ -955,6 +981,7 @@ impl Plugin for MenuPlugin {
                     handle_pod_toggles,
                     refresh_pod_options,
                     handle_action_buttons,
+                    toggle_developer_tools,
                     refresh_menu_status,
                     update_download_progress,
                     apply_cli_boot_hint,
@@ -1206,13 +1233,19 @@ fn spawn_menu(mut commands: Commands, ui_fonts: Res<UiFonts>) {
                         small_button(row, &tf, "History", crate::systems::match_history::OpenHistoryButton);
                         small_button(row, &tf, "Puzzles", crate::systems::puzzles::OpenPuzzlesButton);
                         if native {
-                            // Audit Cards — the card picker for verifying
-                            // individual card implementations one by one.
-                            small_button(row, &tf, "Audit Cards", AuditCardsButton);
-                            // The most recent file in <repo>/debug/.
-                            small_button(row, &tf, "Load Latest Debug State", LoadDebugStateButton);
+                            small_button(row, &tf, "Developer ▼", DeveloperToggle);
                         }
                     });
+                if native {
+                    p.spawn((
+                        DeveloperTools,
+                        Node { display: Display::None, column_gap: Val::Px(8.0), ..default() },
+                    ))
+                    .with_children(|row| {
+                        small_button(row, &tf, "Audit Cards", AuditCardsButton);
+                        small_button(row, &tf, "Load Latest Debug State", LoadDebugStateButton);
+                    });
+                }
 
                 p.spawn((
                     Text::new("Click a text field to edit. Backspace deletes, Ctrl+V pastes."),
@@ -2384,6 +2417,21 @@ fn spawn_loaded_debug_state(world: &mut World, path: &std::path::Path) -> std::i
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn developer_drawer_toggles_only_on_a_new_press() {
+        let mut app = App::new();
+        app.add_systems(Update, toggle_developer_tools);
+        let panel = app.world_mut().spawn((DeveloperTools, Node { display: Display::None, ..default() })).id();
+        let button = app.world_mut().spawn((DeveloperToggle, Interaction::Pressed, children![Text::new("Developer ▼")])).id();
+        app.update();
+        app.update();
+        assert_eq!(app.world().get::<Node>(panel).unwrap().display, Display::Flex);
+        app.world_mut().entity_mut(button).insert(Interaction::None);
+        app.update();
+        app.world_mut().entity_mut(button).insert(Interaction::Pressed);
+        app.update();
+        assert_eq!(app.world().get::<Node>(panel).unwrap().display, Display::None);
+    }
 
     #[test]
     fn opponent_packs_arg_parses_and_clamps() {

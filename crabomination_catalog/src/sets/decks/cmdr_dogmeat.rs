@@ -219,7 +219,7 @@ pub fn agility_bobblehead() -> CardDefinition {
                         },
                         Effect::GrantKeyword {
                             what: Selector::Target(0),
-                            keyword: Keyword::CantBeBlockedExceptBy(Box::new(R::HasKeyword(Keyword::Haste))),
+                            keyword: Keyword::CantBeBlockedExceptBy(std::sync::Arc::new(R::HasKeyword(Keyword::Haste))),
                             duration: Duration::EndOfTurn,
                         },
                     ])),
@@ -255,10 +255,10 @@ pub fn animal_friend() -> CardDefinition {
     // Animal Friend counts. The granted trigger can't tell its granter apart
     // (`Selector::AttachmentGranting`), so it's all of them less one attached
     // Animal Friend (exact unless this one left while another stays).
-    let attached = |filter: R| Value::AttachmentsOn { what: Box::new(Selector::This), filter };
+    let attached = |filter: R| Value::AttachmentsOn { what: std::sync::Arc::new(Selector::This), filter };
     let others = Value::Diff(
-        Box::new(attached(aura_or_equipment())),
-        Box::new(Value::Min(Box::new(Value::ONE), Box::new(attached(R::HasName("Animal Friend".into()))))),
+        std::sync::Arc::new(attached(aura_or_equipment())),
+        std::sync::Arc::new(Value::Min(std::sync::Arc::new(Value::ONE), std::sync::Arc::new(attached(R::HasName("Animal Friend".into()))))),
     );
     aura(
         "Animal Friend",
@@ -310,7 +310,7 @@ pub fn bighorner_rancher() -> CardDefinition {
                 sac_cost: true,
                 effect: Effect::GainLife {
                     who: Selector::You,
-                    amount: Value::ToughnessOf(Box::new(Selector::GreatestToughnessYouControl)),
+                    amount: Value::ToughnessOf(std::sync::Arc::new(Selector::GreatestToughnessYouControl)),
                 },
                 ..Default::default()
             },
@@ -460,7 +460,7 @@ pub fn commander_sofia_daguerre() -> CardDefinition {
             filter: R::Permanent.and(R::HasSupertype(Supertype::Legendary)),
             effect: Box::new(Effect::Seq(vec![
                 Effect::CreateToken {
-                    who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                    who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                     count: Value::ONE,
                     definition: Arc::new(junk_token()),
                 },
@@ -548,7 +548,7 @@ pub fn grim_reapers_sprint() -> CardDefinition {
 /// Gunner Conscript — trample; +1/+1 per Aura and Equipment on it; dying
 /// enchanted makes a Junk token, and dying equipped makes another.
 pub fn gunner_conscript() -> CardDefinition {
-    let per = || Value::AttachmentsOn { what: Box::new(Selector::This), filter: aura_or_equipment() };
+    let per = || Value::AttachmentsOn { what: std::sync::Arc::new(Selector::This), filter: aura_or_equipment() };
     let dies_with = |filter: R| TriggeredAbility {
         event: EventSpec::new(EventKind::CreatureDied, EventScope::SelfSource).with_filter(died_with(filter)),
         effect: junk(1),
@@ -567,7 +567,7 @@ pub fn gunner_conscript() -> CardDefinition {
 /// Ian the Reckless — attacking while modified, it may deal damage equal to
 /// its power to you and any target.
 pub fn ian_the_reckless() -> CardDefinition {
-    let power = || Value::PowerOf(Box::new(Selector::This));
+    let power = || Value::PowerOf(std::sync::Arc::new(Selector::This));
     CardDefinition {
         // CR 603.4 — "if it's modified" is rechecked on resolution.
         triggered_abilities: vec![crate::effect::shortcut::recheck_filter(TriggeredAbility {
@@ -626,7 +626,7 @@ pub fn junk_jet() -> CardDefinition {
             mana_cost: cost(&[generic(3)]),
             sac_other_filter: Some((R::Artifact, 1)),
             effect: Effect::DoublePower {
-                what: Selector::AttachedTo(Box::new(Selector::This)),
+                what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 times: Value::ONE,
                 duration: Duration::EndOfTurn,
             },
@@ -680,7 +680,7 @@ pub fn mister_gutsy() -> CardDefinition {
             on_cast_aura_or_equipment(plus(Selector::This, 1)),
             on_dies(make(
                 junk_token(),
-                Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::PlusOnePlusOne },
+                Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::PlusOnePlusOne },
             )),
         ],
         ..creature("Mister Gutsy", cost(&[generic(2)]), vec![CreatureType::Robot, CreatureType::Soldier], 1, 1)
@@ -692,7 +692,7 @@ pub fn mister_gutsy() -> CardDefinition {
 /// {1}); whenever you attack, a quest counter on target nonland permanent
 /// you control.
 pub fn moira_brown_guide_author() -> CardDefinition {
-    let quests = || Value::CountersOn { what: Box::new(yours(R::Permanent)), kind: CounterType::Quest };
+    let quests = || Value::CountersOn { what: std::sync::Arc::new(yours(R::Permanent)), kind: CounterType::Quest };
     let guide = TokenDefinition {
         name: "Wasteland Survival Guide".into(),
         card_types: vec![CardType::Artifact],
@@ -704,7 +704,7 @@ pub fn moira_brown_guide_author() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Equipped creature gets +1/+1 for each quest counter among permanents you control.",
             effect: StaticEffect::PumpPTByValue {
-                applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+                applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 power: quests(),
                 toughness: quests(),
             },
@@ -751,7 +751,7 @@ pub fn pip_boy_3000() -> CardDefinition {
             // "that creature" the equipped one.
             triggered_abilities: vec![on_attack(Effect::ChooseMode(vec![
                 Effect::Seq(vec![draw(1), discard(Selector::You)]),
-                plus(Selector::AttachedTo(Box::new(Selector::This)), 1),
+                plus(Selector::AttachedTo(std::sync::Arc::new(Selector::This)), 1),
                 Effect::ApplyToTargets {
                     max_targets: 2,
                     min_targets: 0,

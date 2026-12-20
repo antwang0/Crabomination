@@ -186,7 +186,9 @@ pub struct OpponentHandCard {
 #[derive(Component, Clone, Copy)]
 pub struct GameCardId(pub CardId);
 
-/// Tracks which player owns this visual card entity.
+/// The seat whose side of the table this visual card sits on: a
+/// permanent's **controller** (a stolen creature crosses to its new
+/// controller's rows, `visual_sync`), a hand / stack card's player.
 #[derive(Component, Clone, Copy)]
 pub struct CardOwner(pub usize);
 

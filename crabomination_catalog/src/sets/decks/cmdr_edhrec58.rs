@@ -243,7 +243,7 @@ pub fn bower_passage() -> CardDefinition {
             description: "Creatures with flying can't block creatures you control.",
             effect: StaticEffect::GrantKeyword {
                 applies_to: Selector::EachPermanent(R::Creature.and(R::ControlledByYou)),
-                keyword: Keyword::CantBeBlockedBy(Box::new(R::HasKeyword(Keyword::Flying))),
+                keyword: Keyword::CantBeBlockedBy(std::sync::Arc::new(R::HasKeyword(Keyword::Flying))),
             },
         }],
         ..Default::default()

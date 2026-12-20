@@ -375,7 +375,7 @@ pub fn fractal_trefoil() -> CardDefinition {
         // CR 614.12 — counters land before SBA so the 0/0 base survives ETB.
         enters_with_counters: Some((
             CounterType::PlusOnePlusOne,
-            Value::CountOf(Box::new(Selector::EachPermanent(
+            Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
                 SelectionRequirement::Land.and(SelectionRequirement::ControlledByYou),
             ))),
         )),
@@ -1092,7 +1092,7 @@ pub fn quandrix_geomancer() -> CardDefinition {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
             effect: Effect::CreateToken {
                 who: PlayerRef::You,
-                count: Value::CountOf(Box::new(Selector::EachPermanent(
+                count: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
                     SelectionRequirement::Land.and(SelectionRequirement::ControlledByYou),
                 ))),
                 definition: std::sync::Arc::new(one_one_fractal),

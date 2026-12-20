@@ -36,7 +36,7 @@ pub fn plumecreed_mentor() -> CardDefinition {
                 what: target_filtered(
                     R::Creature
                         .and(R::ControlledByYou)
-                        .and(R::Not(Box::new(R::HasKeyword(Keyword::Flying)))),
+                        .and(R::Not(std::sync::Arc::new(R::HasKeyword(Keyword::Flying)))),
                 ),
                 kind: CounterType::PlusOnePlusOne,
                 amount: Value::ONE,

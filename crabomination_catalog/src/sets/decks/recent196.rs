@@ -74,7 +74,7 @@ pub fn throw_from_the_saddle() -> CardDefinition {
                     slot: 1,
                     filter: R::Creature.and(R::ControlledByOpponent),
                 },
-                amount: Value::PowerOf(Box::new(Selector::Target(0))),
+                amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
             },
         ]),
         ..Default::default()

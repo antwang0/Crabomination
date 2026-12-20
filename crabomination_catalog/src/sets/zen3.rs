@@ -532,7 +532,7 @@ pub fn gigantiform() -> CardDefinition {
                     // The fetched Aura enters attached; it joins this one's host.
                     Effect::Attach {
                         what: Selector::LastMoved,
-                        to: Selector::AttachedTo(Box::new(Selector::This)),
+                        to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                     },
                 ])),
             }),
@@ -550,7 +550,7 @@ pub fn seismic_shudder() -> CardDefinition {
         "Seismic Shudder",
         cost(&[generic(1), r()]),
         Effect::DealDamage {
-            to: Selector::EachPermanent(R::Creature.and(R::Not(Box::new(R::HasKeyword(
+            to: Selector::EachPermanent(R::Creature.and(R::Not(std::sync::Arc::new(R::HasKeyword(
                 Keyword::Flying,
             ))))),
             amount: Value::Const(1),
@@ -789,7 +789,7 @@ pub fn trailblazers_boots() -> CardDefinition {
         cost(&[generic(2)]),
         cost(&[generic(2)]),
         EquipBonus {
-            keywords: vec![Keyword::LandwalkFiltered(Box::new(R::IsNonbasicLand))],
+            keywords: vec![Keyword::LandwalkFiltered(std::sync::Arc::new(R::IsNonbasicLand))],
             ..Default::default()
         },
     )
@@ -807,7 +807,7 @@ pub fn eternity_vessel() -> CardDefinition {
             description: "Your life total becomes the number of charge counters".into(),
             body: Box::new(Effect::SetLifeTotal {
                 who: Selector::You,
-                amount: Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Charge },
+                amount: Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Charge },
             }),
         })],
         ..Default::default()
@@ -991,7 +991,7 @@ pub fn obsidian_fireheart() -> CardDefinition {
             mana_cost: cost(&[generic(1), r(), r()]),
             effect: Effect::Seq(vec![
                 Effect::AddCounter {
-                    what: target_filtered(R::Land.and(R::Not(Box::new(R::WithCounter(
+                    what: target_filtered(R::Land.and(R::Not(std::sync::Arc::new(R::WithCounter(
                         CounterType::Blaze,
                     ))))),
                     kind: CounterType::Blaze,
@@ -1269,8 +1269,8 @@ pub fn nissa_revane() -> CardDefinition {
                 effect: Effect::GainLife {
                     who: Selector::You,
                     amount: Value::Times(
-                        Box::new(Value::Const(2)),
-                        Box::new(Value::count(Selector::EachPermanent(
+                        std::sync::Arc::new(Value::Const(2)),
+                        std::sync::Arc::new(Value::count(Selector::EachPermanent(
                             R::HasCreatureType(CreatureType::Elf).and(R::ControlledByYou),
                         ))),
                     ),

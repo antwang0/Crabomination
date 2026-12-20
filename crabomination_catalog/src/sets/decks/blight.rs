@@ -46,7 +46,7 @@ pub fn auntie_ool_cursewretch() -> CardDefinition {
                     amount: Value::Const(1),
                 }),
                 else_: Box::new(Effect::LoseLife {
-                    who: Selector::Player(PlayerRef::ControllerOf(Box::new(
+                    who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(
                         Selector::TriggerSource,
                     ))),
                     amount: Value::Const(1),

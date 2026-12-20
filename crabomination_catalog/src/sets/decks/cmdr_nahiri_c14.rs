@@ -71,7 +71,7 @@ fn tokens(who: PlayerRef, count: Value, definition: Arc<TokenDefinition>) -> Eff
 }
 
 fn your_creatures() -> Value {
-    Value::CountOf(Box::new(Selector::EachPermanent(R::Creature.and(R::ControlledByYou))))
+    Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(R::Creature.and(R::ControlledByYou))))
 }
 
 /// Nahiri, the Lithomancer — +2: a Kor Soldier, and you may suit it up; −2:
@@ -86,7 +86,7 @@ pub fn nahiri_the_lithomancer() -> CardDefinition {
             zone,
             filter: R::HasArtifactSubtype(ArtifactSubtype::Equipment),
         };
-        Selector::Both(Box::new(card(Zone::Hand)), Box::new(card(Zone::Graveyard)))
+        Selector::Both(std::sync::Arc::new(card(Zone::Hand)), std::sync::Arc::new(card(Zone::Graveyard)))
     };
     CardDefinition {
         name: "Nahiri, the Lithomancer",
@@ -265,16 +265,16 @@ pub fn benevolent_offering() -> CardDefinition {
                 then: Box::new(Effect::Seq(vec![
                     Effect::GainLife {
                         who: Selector::You,
-                        amount: Value::Times(Box::new(your_creatures()), Box::new(Value::Const(2))),
+                        amount: Value::Times(std::sync::Arc::new(your_creatures()), std::sync::Arc::new(Value::Const(2))),
                     },
                     Effect::GainLife {
                         who: Selector::Player(chosen()),
                         amount: Value::Times(
-                            Box::new(Value::CountOf(Box::new(Selector::ControlledBy {
+                            std::sync::Arc::new(Value::CountOf(std::sync::Arc::new(Selector::ControlledBy {
                                 who: chosen(),
                                 filter: R::Creature,
                             }))),
-                            Box::new(Value::Const(2)),
+                            std::sync::Arc::new(Value::Const(2)),
                         ),
                     },
                 ])),
@@ -317,7 +317,7 @@ pub fn deploy_to_the_front() -> CardDefinition {
         card_types: vec![CardType::Sorcery],
         effect: tokens(
             PlayerRef::You,
-            Value::CountOf(Box::new(Selector::EachPermanent(R::Creature))),
+            Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(R::Creature))),
             white_token("Soldier", vec![CreatureType::Soldier], 1, 1, false),
         ),
         ..Default::default()
@@ -331,7 +331,7 @@ pub fn geist_honored_monk() -> CardDefinition {
         dynamic_pt: Some(DynamicPt::PermanentsControlledMatching {
             base_p: 0,
             base_t: 0,
-            filter: Box::new(R::Creature),
+            filter: std::sync::Arc::new(R::Creature),
         }),
         triggered_abilities: vec![etb(tokens(PlayerRef::You, Value::Const(2), spirit()))],
         ..creature(
@@ -351,7 +351,7 @@ pub fn hallowed_spiritkeeper() -> CardDefinition {
         keywords: vec![Keyword::Vigilance],
         triggered_abilities: vec![on_dies(tokens(
             PlayerRef::You,
-            Value::CountOf(Box::new(Selector::CardsInZone {
+            Value::CountOf(std::sync::Arc::new(Selector::CardsInZone {
                 who: PlayerRef::You,
                 zone: Zone::Graveyard,
                 filter: R::Creature,

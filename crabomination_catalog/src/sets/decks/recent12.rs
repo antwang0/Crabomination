@@ -70,7 +70,7 @@ pub fn kemba_kha_regent() -> CardDefinition {
             effect: Effect::CreateToken {
                 who: PlayerRef::You,
                 count: Value::CountMatching {
-                    sel: Box::new(Selector::AttachedToMe(Box::new(Selector::This))),
+                    sel: std::sync::Arc::new(Selector::AttachedToMe(std::sync::Arc::new(Selector::This))),
                     filter: SelectionRequirement::HasArtifactSubtype(ArtifactSubtype::Equipment),
                 },
                 definition: std::sync::Arc::new(cat),
@@ -256,7 +256,7 @@ pub fn valduk_keeper_of_the_flame() -> CardDefinition {
                 Effect::CreateToken {
                     who: PlayerRef::You,
                     count: Value::CountMatching {
-                        sel: Box::new(Selector::AttachedToMe(Box::new(Selector::This))),
+                        sel: std::sync::Arc::new(Selector::AttachedToMe(std::sync::Arc::new(Selector::This))),
                         filter: SelectionRequirement::HasArtifactSubtype(
                             ArtifactSubtype::Equipment,
                         )
@@ -366,7 +366,7 @@ pub fn armory_of_iroas() -> CardDefinition {
             triggered_abilities: vec![TriggeredAbility {
                 event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource),
                 effect: Effect::AddCounter {
-                    what: Selector::AttachedTo(Box::new(Selector::This)),
+                    what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                     kind: CounterType::PlusOnePlusOne,
                     amount: Value::ONE,
                 },
@@ -596,7 +596,7 @@ pub fn coastal_breach() -> CardDefinition {
             selector: Selector::EachPermanent(SelectionRequirement::Nonland),
             body: Box::new(Effect::Move {
                 what: Selector::TriggerSource,
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::TriggerSource))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::TriggerSource))),
             }),
         },
         ..Default::default()

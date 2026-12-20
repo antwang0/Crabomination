@@ -39,7 +39,7 @@ fn aura(name: &'static str, mana: ManaCost, host: R) -> CardDefinition {
 }
 
 fn enchanted() -> Selector {
-    Selector::AttachedTo(Box::new(Selector::This))
+    Selector::AttachedTo(std::sync::Arc::new(Selector::This))
 }
 
 fn pump(what: Selector, p: i32, t: i32) -> Effect {
@@ -195,7 +195,7 @@ pub fn so_tiny() -> CardDefinition {
                 description: "It gets -6/-0 instead as long as its controller has seven or more cards in their graveyard.",
                 effect: StaticEffect::WhileCondition {
                     condition: Predicate::ValueAtLeast(
-                        Value::GraveyardSizeOf(PlayerRef::ControllerOf(Box::new(enchanted()))),
+                        Value::GraveyardSizeOf(PlayerRef::ControllerOf(std::sync::Arc::new(enchanted()))),
                         Value::Const(7),
                     ),
                     inner: Box::new(StaticEffect::PumpPT { applies_to: enchanted(), power: -4, toughness: 0 }),
@@ -215,7 +215,7 @@ pub fn vensers_diffusion() -> CardDefinition {
         CardType::Instant,
         Effect::Move {
             what: target_filtered(R::Permanent.and(R::Nonland).or(R::InExile.and(R::IsSuspended))),
-            to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+            to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
         },
     )
 }
@@ -409,7 +409,7 @@ pub fn medicine_runner() -> CardDefinition {
 /// target; {T}: a +1/+1 counter on it.
 pub fn clockwork_hydra() -> CardDefinition {
     let spit = || Effect::If {
-        cond: Predicate::ValueAtLeast(Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::PlusOnePlusOne }, Value::ONE),
+        cond: Predicate::ValueAtLeast(Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::PlusOnePlusOne }, Value::ONE),
         then: Box::new(Effect::Seq(vec![
             Effect::RemoveCounter { what: Selector::This, kind: CounterType::PlusOnePlusOne, amount: Value::ONE },
             Effect::DealDamage { to: target_filtered(R::any_target()), amount: Value::ONE },

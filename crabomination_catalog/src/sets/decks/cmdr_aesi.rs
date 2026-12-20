@@ -203,8 +203,8 @@ pub fn stumpsquall_hydra() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![etb(Effect::DistributeCountersAmong {
             what: Selector::Both(
-                Box::new(Selector::This),
-                Box::new(Selector::EachPermanent(R::IsCommander)),
+                std::sync::Arc::new(Selector::This),
+                std::sync::Arc::new(Selector::EachPermanent(R::IsCommander)),
             ),
             total: Value::XFromCost,
             counter: CounterType::PlusOnePlusOne,

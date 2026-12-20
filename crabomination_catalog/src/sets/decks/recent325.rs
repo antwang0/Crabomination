@@ -64,7 +64,7 @@ fn squirrel_token() -> TokenDefinition {
 fn other_squirrels() -> R {
     R::HasCreatureType(CreatureType::Squirrel)
         .and(R::ControlledByYou)
-        .and(R::Not(Box::new(R::IsSource)))
+        .and(R::Not(std::sync::Arc::new(R::IsSource)))
 }
 
 // ── Duskmourn ────────────────────────────────────────────────────────────────
@@ -109,12 +109,12 @@ pub fn stay_hidden_stay_silent() -> CardDefinition {
             to: Selector::TargetFiltered { slot: 0, filter: R::Creature },
         },
         triggered_abilities: vec![etb(Effect::Tap {
-            what: Selector::AttachedTo(Box::new(Selector::This)),
+            what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
         })],
         static_abilities: vec![StaticAbility {
             description: "Enchanted creature doesn't untap during its controller's untap step.",
             effect: StaticEffect::PreventUntap {
-                applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+                applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
             },
         }],
         activated_abilities: vec![ActivatedAbility {
@@ -122,9 +122,9 @@ pub fn stay_hidden_stay_silent() -> CardDefinition {
             sorcery_speed: true,
             effect: Effect::Seq(vec![
                 Effect::Move {
-                    what: Selector::AttachedTo(Box::new(Selector::This)),
+                    what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                     to: ZoneDest::Library {
-                        who: PlayerRef::OwnerOf(Box::new(Selector::AttachedTo(Box::new(
+                        who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::AttachedTo(std::sync::Arc::new(
                             Selector::This,
                         )))),
                         pos: LibraryPosition::Shuffled,
@@ -210,7 +210,7 @@ pub fn unidentified_hovership() -> CardDefinition {
                 min: 0,
                 body: Box::new(Effect::Seq(vec![
                     Effect::RememberPlayerOnSource {
-                        who: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+                        who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                     },
                     Effect::ExileUntilSourceLeaves {
                         what: Selector::TargetFiltered {
@@ -324,7 +324,7 @@ pub fn hoarders_overflow() -> CardDefinition {
                 Effect::Draw {
                     who: Selector::You,
                     amount: Value::CountersOn {
-                        what: Box::new(Selector::This),
+                        what: std::sync::Arc::new(Selector::This),
                         kind: CounterType::Stash,
                     },
                 },
@@ -632,7 +632,7 @@ pub fn thunderous_velocipede() -> CardDefinition {
     let others = R::Creature
         .or(R::HasArtifactSubtype(ArtifactSubtype::Vehicle))
         .and(R::ControlledByYou)
-        .and(R::Not(Box::new(R::IsSource)));
+        .and(R::Not(std::sync::Arc::new(R::IsSource)));
     let extra = |cheap: bool, amount: u32| StaticAbility {
         description: "Each other Vehicle and creature you control enters with an additional \
                       +1/+1 counter on it if its mana value is 4 or less, otherwise three.",
@@ -640,7 +640,7 @@ pub fn thunderous_velocipede() -> CardDefinition {
             filter: if cheap {
                 others.clone().and(R::ManaValueAtMost(4))
             } else {
-                others.clone().and(R::Not(Box::new(R::ManaValueAtMost(4))))
+                others.clone().and(R::Not(std::sync::Arc::new(R::ManaValueAtMost(4))))
             },
             kind: CounterType::PlusOnePlusOne,
             amount,

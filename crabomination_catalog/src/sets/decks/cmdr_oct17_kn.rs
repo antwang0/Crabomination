@@ -162,7 +162,7 @@ pub fn increasing_confusion() -> CardDefinition {
             CardType::Sorcery,
             Effect::If {
                 cond: Predicate::CastFromGraveyard,
-                then: Box::new(mill(Value::Times(Box::new(Value::XFromCost), Box::new(Value::Const(2))))),
+                then: Box::new(mill(Value::Times(std::sync::Arc::new(Value::XFromCost), std::sync::Arc::new(Value::Const(2))))),
                 else_: Box::new(mill(Value::XFromCost)),
             },
         )
@@ -219,7 +219,7 @@ pub fn shield_spy_kit() -> CardDefinition {
             triggered_abilities: vec![TriggeredAbility {
                 event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource).with_filter(Predicate::AttackingAlone),
                 effect: Effect::Seq(vec![
-                    Effect::Untap { what: Selector::AttachedTo(Box::new(Selector::This)), up_to: None },
+                    Effect::Untap { what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)), up_to: None },
                     Effect::Scry { who: PlayerRef::You, amount: Value::ONE },
                 ]),
             }],
@@ -322,7 +322,7 @@ pub fn distracting_geist() -> CardDefinition {
 /// controls (CR 506.2: each attacker's own defender).
 pub fn jurin_leading_the_charge() -> CardDefinition {
     let theirs = Value::count(Selector::ControlledBy {
-        who: PlayerRef::DefendingPlayerOf(Box::new(Selector::TriggerSource)),
+        who: PlayerRef::DefendingPlayerOf(std::sync::Arc::new(Selector::TriggerSource)),
         filter: R::Creature,
     });
     CardDefinition {
@@ -1066,13 +1066,13 @@ pub fn corrosive_ooze() -> CardDefinition {
         capture: who,
         body: Box::new(Effect::Destroy {
             what: Selector::MatchingAmong {
-                inner: Box::new(Selector::AttachedToMe(Box::new(Selector::Target(0)))),
+                inner: std::sync::Arc::new(Selector::AttachedToMe(std::sync::Arc::new(Selector::Target(0)))),
                 filter: R::HasArtifactSubtype(ArtifactSubtype::Equipment),
             },
         }),
     };
     let each_equipped = |among: Selector| Effect::ForEach {
-        selector: Selector::MatchingAmong { inner: Box::new(among), filter: R::IsEquipped },
+        selector: Selector::MatchingAmong { inner: std::sync::Arc::new(among), filter: R::IsEquipped },
         body: Box::new(at_end_of_combat(Selector::TriggerSource)),
     };
     CardDefinition {
@@ -1099,7 +1099,7 @@ pub fn displacer_beast() -> CardDefinition {
             mana_cost: cost(&[generic(3), u()]),
             effect: Effect::Move {
                 what: Selector::This,
-                to: crate::effect::ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::This))),
+                to: crate::effect::ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This))),
             },
             ..Default::default()
         }],
@@ -1129,8 +1129,8 @@ pub fn delightful_discovery() -> CardDefinition {
             description: "This spell costs {1} less to cast for each spell your opponents have cast this turn.",
             effect: SE::SelfCostReducedByValue {
                 amount: Value::Diff(
-                    Box::new(Value::SpellsCastThisTurnTotal),
-                    Box::new(Value::SpellsCastThisTurn(PlayerRef::You)),
+                    std::sync::Arc::new(Value::SpellsCastThisTurnTotal),
+                    std::sync::Arc::new(Value::SpellsCastThisTurn(PlayerRef::You)),
                 ),
             },
         }],
@@ -1160,7 +1160,7 @@ pub fn kumano_faces_kakkazan() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "If a creature dealt damage this turn by a source you controlled would die, exile it instead.",
             effect: SE::DiesToExileInstead {
-                filter: R::Creature.and(R::DamagedThisTurnByMatching(Box::new(R::YouControlledAsItDealtDamage))),
+                filter: R::Creature.and(R::DamagedThisTurnByMatching(std::sync::Arc::new(R::YouControlledAsItDealtDamage))),
             },
         }],
         ..creature("Etching of Kumano", ManaCost::default(), vec![CreatureType::Human, CreatureType::Shaman], 2, 2)
@@ -1211,7 +1211,7 @@ pub fn jaces_scrutiny() -> CardDefinition {
 /// Manaplasm — {2}{G} 1/1 Ooze. Whenever you cast a spell, +X/+X until end of
 /// turn, X its mana value.
 pub fn manaplasm() -> CardDefinition {
-    let mv = || Value::ManaValueOf(Box::new(Selector::TriggerSource));
+    let mv = || Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource));
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl),
@@ -1344,7 +1344,7 @@ pub fn draining_whelk() -> CardDefinition {
             Effect::AddCounter {
                 what: Selector::This,
                 kind: CounterType::PlusOnePlusOne,
-                amount: Value::ManaValueOf(Box::new(Selector::Target(0))),
+                amount: Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
             },
             Effect::CounterSpell { what: target_filtered(R::IsSpellOnStack) },
         ]))],
@@ -1507,7 +1507,7 @@ pub fn hallowed_respite() -> CardDefinition {
             CardType::Sorcery,
             Effect::Seq(vec![
                 Effect::ExileAndReturnToOwner {
-                    what: target_filtered(R::Creature.and(R::Not(Box::new(R::HasSupertype(Supertype::Legendary))))),
+                    what: target_filtered(R::Creature.and(R::Not(std::sync::Arc::new(R::HasSupertype(Supertype::Legendary))))),
                 },
                 Effect::If {
                     cond: Predicate::EntityMatches { what: Selector::Target(0), filter: R::ControlledByYou },
@@ -1586,15 +1586,15 @@ pub fn counterlash() -> CardDefinition {
 /// opponent controls gets -X/-X until end of turn.
 pub fn thornmantle_striker() -> CardDefinition {
     let elves = || {
-        Value::CountOf(Box::new(Selector::EachPermanent(R::HasCreatureType(CreatureType::Elf).and(R::ControlledByYou))))
+        Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(R::HasCreatureType(CreatureType::Elf).and(R::ControlledByYou))))
     };
     CardDefinition {
         triggered_abilities: vec![etb(Effect::ChooseMode(vec![
             Effect::RemoveCountersUpTo { what: target_filtered(R::Permanent), amount: elves(), only_helpful: false },
             Effect::PumpPT {
                 what: target_filtered(R::Creature.and(R::ControlledByOpponent)),
-                power: Value::Negate(Box::new(elves())),
-                toughness: Value::Negate(Box::new(elves())),
+                power: Value::Negate(std::sync::Arc::new(elves())),
+                toughness: Value::Negate(std::sync::Arc::new(elves())),
                 duration: Duration::EndOfTurn,
             },
         ]))],
@@ -1614,7 +1614,7 @@ pub fn reality_strobe() -> CardDefinition {
             Effect::Seq(vec![
                 Effect::Move {
                     what: target_filtered(R::Permanent),
-                    to: crate::effect::ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                    to: crate::effect::ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
                 },
                 Effect::ExileSelfSuspended,
             ]),
@@ -1690,7 +1690,7 @@ pub fn jerren_corrupted_bishop() -> CardDefinition {
             TriggeredAbility {
                 event: EventSpec::new(EventKind::CreatureDied, EventScope::AnotherOfYours).with_filter(Predicate::EntityMatches {
                     what: Selector::TriggerSource,
-                    filter: R::HasCreatureType(CreatureType::Human).and(R::Not(Box::new(R::IsToken))),
+                    filter: R::HasCreatureType(CreatureType::Human).and(R::Not(std::sync::Arc::new(R::IsToken))),
                 }),
                 effect: recruit(),
             },
@@ -1767,7 +1767,7 @@ pub fn hostile_hostel() -> CardDefinition {
         }],
         ..creature("Creeping Inn", ManaCost::default(), vec![CreatureType::Horror, CreatureType::Construct], 3, 7)
     };
-    let souls = || Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Soul };
+    let souls = || Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Soul };
     CardDefinition {
         name: "Hostile Hostel",
         card_types: vec![CardType::Land],

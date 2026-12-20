@@ -185,7 +185,7 @@ pub fn carrionette() -> CardDefinition {
             mana_cost: cost(&[generic(2), b(), b()]),
             from_graveyard: true,
             effect: Effect::UnlessPlayerPays {
-                who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                 cost: crate::card::WardCost::Mana(cost(&[generic(2)])),
                 then: Box::new(Effect::Seq(vec![
                     Effect::Exile {
@@ -215,7 +215,7 @@ pub fn starke_of_rath() -> CardDefinition {
                 Effect::Destroy { what: target_filtered(R::Artifact.or(R::Creature)) },
                 Effect::GainControl {
                     what: Selector::This,
-                    to: Some(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
+                    to: Some(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                     duration: Duration::Permanent,
                 },
             ]),
@@ -237,7 +237,7 @@ pub fn magmasaur() -> CardDefinition {
     use crate::card::{EventKind, EventScope, EventSpec};
     use crate::game::TurnStep;
     let counters = Value::CountersOn {
-        what: Box::new(Selector::This),
+        what: std::sync::Arc::new(Selector::This),
         kind: CounterType::PlusOnePlusOne,
     };
     CardDefinition {
@@ -255,7 +255,7 @@ pub fn magmasaur() -> CardDefinition {
                     Effect::SacrificeSelected { what: Selector::This },
                     Effect::DealDamage {
                         to: Selector::EachPermanent(
-                            R::Creature.and(R::Not(Box::new(R::HasKeyword(Keyword::Flying)))),
+                            R::Creature.and(R::Not(std::sync::Arc::new(R::HasKeyword(Keyword::Flying)))),
                         ),
                         amount: counters.clone(),
                     },
@@ -386,7 +386,7 @@ pub fn phyrexian_grimoire() -> CardDefinition {
 /// picked nothing at all.
 pub fn reap() -> CardDefinition {
     use crate::mana::g;
-    let blacks = Value::CountOf(Box::new(Selector::ControlledBy {
+    let blacks = Value::CountOf(std::sync::Arc::new(Selector::ControlledBy {
         who: PlayerRef::Target(0),
         filter: R::HasColor(crate::mana::Color::Black),
     }));
@@ -517,7 +517,7 @@ pub fn escaped_shapeshifter() -> CardDefinition {
                     R::Creature
                         .and(R::ControlledByOpponent)
                         .and(R::HasKeyword(kw.clone()))
-                        .and(R::Not(Box::new(R::HasName("Escaped Shapeshifter".into())))),
+                        .and(R::Not(std::sync::Arc::new(R::HasName("Escaped Shapeshifter".into())))),
                 ),
                 n: Value::ONE,
             },
@@ -672,7 +672,7 @@ fn rider_licid(
 pub fn leeching_licid() -> CardDefinition {
     use crate::card::{EventKind, EventScope, EventSpec};
     use crate::game::TurnStep;
-    let host = || Selector::AttachedTo(Box::new(Selector::This));
+    let host = || Selector::AttachedTo(std::sync::Arc::new(Selector::This));
     rider_licid(
         "Leeching Licid",
         b(),
@@ -680,9 +680,9 @@ pub fn leeching_licid() -> CardDefinition {
         vec![],
         vec![TriggeredAbility {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::Upkeep), EventScope::AnyPlayer)
-                .with_filter(Predicate::IsTurnOf(PlayerRef::ControllerOf(Box::new(host())))),
+                .with_filter(Predicate::IsTurnOf(PlayerRef::ControllerOf(std::sync::Arc::new(host())))),
             effect: Effect::DealDamage {
-                to: Selector::Player(PlayerRef::ControllerOf(Box::new(host()))),
+                to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(host()))),
                 amount: Value::ONE,
             },
         }],
@@ -699,7 +699,7 @@ pub fn nurturing_licid() -> CardDefinition {
         vec![ActivatedAbility {
             mana_cost: cost(&[g()]),
             effect: Effect::Regenerate {
-                what: Selector::AttachedTo(Box::new(Selector::This)),
+                what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
             },
             ..Default::default()
         }],
@@ -720,8 +720,8 @@ pub fn stinging_licid() -> CardDefinition {
             event: EventSpec::new(EventKind::Tapped, EventScope::AnyPlayer)
                 .with_filter(Predicate::TriggerSourceIsSourceHost),
             effect: Effect::DealDamage {
-                to: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::AttachedTo(
-                    Box::new(Selector::This),
+                to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::AttachedTo(
+                    std::sync::Arc::new(Selector::This),
                 )))),
                 amount: Value::Const(2),
             },
@@ -787,7 +787,7 @@ pub fn volraths_curse() -> CardDefinition {
                 mana_cost: cost(&[generic(1), u()]),
                 effect: Effect::Move {
                     what: Selector::This,
-                    to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::This))),
+                    to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This))),
                 },
                 ..Default::default()
             },
@@ -853,7 +853,7 @@ pub fn maddening_imp() -> CardDefinition {
                     what: Selector::ControlledBy {
                         who: PlayerRef::ActivePlayer,
                         filter: R::Creature
-                            .and(R::Not(Box::new(R::HasCreatureType(CreatureType::Wall)))),
+                            .and(R::Not(std::sync::Arc::new(R::HasCreatureType(CreatureType::Wall)))),
                     },
                     keyword: Keyword::MustAttack,
                     duration: Duration::EndOfTurn,
@@ -863,8 +863,8 @@ pub fn maddening_imp() -> CardDefinition {
                         what: Selector::EachPermanent(
                             R::Creature
                                 .and(R::ControlledByActivePlayer)
-                                .and(R::Not(Box::new(R::HasCreatureType(CreatureType::Wall))))
-                                .and(R::Not(Box::new(R::AttackedThisTurn))),
+                                .and(R::Not(std::sync::Arc::new(R::HasCreatureType(CreatureType::Wall))))
+                                .and(R::Not(std::sync::Arc::new(R::AttackedThisTurn))),
                         ),
                     }),
                 },
@@ -976,7 +976,7 @@ pub fn magnetic_web() -> CardDefinition {
             ),
             // CR 509.1c — "block *that creature*", not just "block".
             effect: Effect::MustBlockTarget {
-                blocker: Selector::EachPermanent(magnets().and(R::Not(Box::new(R::IsAttacking)))),
+                blocker: Selector::EachPermanent(magnets().and(R::Not(std::sync::Arc::new(R::IsAttacking)))),
                 attacker: Selector::TriggerSource,
             },
         }],
@@ -1006,7 +1006,7 @@ pub fn booby_trap() -> CardDefinition {
             Effect::ChoosePlayerForSource { opponent: true },
             Effect::NameCard {
                 what: Selector::This,
-                restrict_to: Some(R::Not(Box::new(R::Land.and(R::IsBasicLand)))),
+                restrict_to: Some(R::Not(std::sync::Arc::new(R::Land.and(R::IsBasicLand)))),
             },
         ])),
         // "The chosen player reveals each card they draw" is informational:

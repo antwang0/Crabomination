@@ -61,7 +61,7 @@ pub fn fiendish_panda() -> CardDefinition {
                     slot: 0,
                     filter: R::Creature
                         .and(R::InYourGraveyard)
-                        .and(R::Not(Box::new(R::HasCreatureType(CreatureType::Bear))))
+                        .and(R::Not(std::sync::Arc::new(R::HasCreatureType(CreatureType::Bear))))
                         .and(R::ManaValueAtMostSourcePower),
                 },
                 to: ZoneDest::Battlefield {
@@ -124,7 +124,7 @@ pub fn salvation_swan() -> CardDefinition {
                         slot: 0,
                         filter: R::Creature
                             .and(R::ControlledByYou)
-                            .and(R::Not(Box::new(R::HasKeyword(Keyword::Flying)))),
+                            .and(R::Not(std::sync::Arc::new(R::HasKeyword(Keyword::Flying)))),
                     },
                 },
                 // CR 400.7 — only the card still in exile comes back.
@@ -135,7 +135,7 @@ pub fn salvation_swan() -> CardDefinition {
                             Effect::Move {
                                 what: Selector::Target(0),
                                 to: ZoneDest::Battlefield {
-                                    controller: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+                                    controller: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                                     tapped: false,
                                 },
                             },

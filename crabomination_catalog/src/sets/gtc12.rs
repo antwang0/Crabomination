@@ -24,7 +24,7 @@ pub fn clan_defiance() -> CardDefinition {
         effect: Effect::ChooseModesCast {
             modes: vec![
                 dmg(R::Creature.and(R::HasKeyword(Keyword::Flying))),
-                dmg(R::Creature.and(R::Not(Box::new(R::HasKeyword(Keyword::Flying))))),
+                dmg(R::Creature.and(R::Not(std::sync::Arc::new(R::HasKeyword(Keyword::Flying))))),
                 dmg(R::Player.or(R::Planeswalker)),
             ],
             min: 1,

@@ -96,7 +96,7 @@ pub fn the_fifteenth_doctor() -> CardDefinition {
                     who: PlayerRef::You,
                     types: vec![CardType::Artifact],
                 })),
-                inner: Box::new(StaticEffect::GrantImproviseToSpells { filter: R::Not(Box::new(R::Artifact)) }),
+                inner: Box::new(StaticEffect::GrantImproviseToSpells { filter: R::Not(std::sync::Arc::new(R::Artifact)) }),
             },
         }],
         ..legend(

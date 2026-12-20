@@ -104,7 +104,7 @@ pub fn blooming_blast() -> CardDefinition {
                 },
                 bolt,
                 Effect::DealDamage {
-                    to: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
+                    to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                     amount: Value::Const(3),
                 },
             ]),
@@ -164,7 +164,7 @@ pub fn into_the_flood_maw() -> CardDefinition {
             what: target_filtered(
                 SelectionRequirement::Creature.and(SelectionRequirement::ControlledByOpponent),
             ),
-            to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+            to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
         },
         gift: Some(Box::new(Gift {
             label: "a tapped Fish",
@@ -180,7 +180,7 @@ pub fn into_the_flood_maw() -> CardDefinition {
                             .and(SelectionRequirement::Nonland)
                             .and(SelectionRequirement::ControlledByOpponent),
                     ),
-                    to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                    to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
                 },
             ]),
         })),

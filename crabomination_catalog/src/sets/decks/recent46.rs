@@ -116,7 +116,7 @@ pub fn bramble_sovereign() -> CardDefinition {
                 mana_cost: cost(&[generic(1), g()]),
                 body: Box::new(Effect::CreateTokenCopyOf {
                     extra_keywords: vec![],
-                    who: PlayerRef::ControllerOf(Box::new(Selector::TriggerSource)),
+                    who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource)),
                     count: Value::Const(1),
                     source: Selector::TriggerSource,
                     extra_creature_types: vec![],
@@ -222,8 +222,8 @@ pub fn pathbreaker_ibex() -> CardDefinition {
             // same +X/+X is layered onto every creature you control.
             Effect::PumpPT {
                 what: each_creature(),
-                power: Value::PowerOf(Box::new(Selector::GreatestPowerYouControl)),
-                toughness: Value::PowerOf(Box::new(Selector::GreatestPowerYouControl)),
+                power: Value::PowerOf(std::sync::Arc::new(Selector::GreatestPowerYouControl)),
+                toughness: Value::PowerOf(std::sync::Arc::new(Selector::GreatestPowerYouControl)),
                 duration: Duration::EndOfTurn,
             },
             Effect::GrantKeyword {

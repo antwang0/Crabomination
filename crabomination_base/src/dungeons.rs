@@ -311,8 +311,8 @@ pub fn dungeon_of_the_mad_mage() -> DungeonDefinition {
                         Effect::CastAnyOrderWithoutPaying {
                             // Slots, not `AllTargets` (that reads permanents only).
                             what: Selector::Both(
-                                Box::new(Selector::Target(0)),
-                                Box::new(Selector::Both(Box::new(Selector::Target(1)), Box::new(Selector::Target(2)))),
+                                std::sync::Arc::new(Selector::Target(0)),
+                                std::sync::Arc::new(Selector::Both(std::sync::Arc::new(Selector::Target(1)), std::sync::Arc::new(Selector::Target(2)))),
                             ),
                             source_zone: crate::card::Zone::Hand,
                             filter: None,
@@ -356,7 +356,7 @@ pub fn tomb_of_annihilation() -> DungeonDefinition {
             },
             DungeonRoom {
                 name: "Sandfall Cell",
-                effect: lose_two_unless(crate::card::WardCost::SacrificeMatching(Box::new(
+                effect: lose_two_unless(crate::card::WardCost::SacrificeMatching(std::sync::Arc::new(
                     R::Creature.or(R::Artifact).or(R::Land),
                 ))),
                 next: &[4],

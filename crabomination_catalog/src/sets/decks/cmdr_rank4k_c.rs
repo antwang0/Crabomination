@@ -119,7 +119,7 @@ pub fn eye_of_jace() -> CardDefinition {
 /// Grandeur — discard another card named Tarox Bladewing: +X/+X until end of
 /// turn, where X is its power.
 pub fn tarox_bladewing() -> CardDefinition {
-    let power = || Value::PowerOf(Box::new(Selector::This));
+    let power = || Value::PowerOf(std::sync::Arc::new(Selector::This));
     CardDefinition {
         keywords: vec![Keyword::Flying, Keyword::Haste],
         activated_abilities: vec![ActivatedAbility {

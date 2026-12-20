@@ -158,7 +158,7 @@ pub fn nested_shambler() -> CardDefinition {
             event: EventSpec::new(EventKind::CreatureDied, EventScope::SelfSource),
             effect: Effect::CreateToken {
                 who: PlayerRef::You,
-                count: Value::PowerOf(Box::new(Selector::TriggerSource)),
+                count: Value::PowerOf(std::sync::Arc::new(Selector::TriggerSource)),
                 definition: std::sync::Arc::new(squirrel),
             },
         }],

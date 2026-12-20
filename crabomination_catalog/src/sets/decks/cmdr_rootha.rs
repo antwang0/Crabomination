@@ -143,7 +143,7 @@ pub fn muddle_the_ever_changing() -> CardDefinition {
                         source: target_filtered(
                             R::Creature
                                 .and(R::ControlledByYou)
-                                .and(R::Not(Box::new(R::HasSupertype(Supertype::Legendary)))),
+                                .and(R::Not(std::sync::Arc::new(R::HasSupertype(Supertype::Legendary)))),
                         ),
                         duration: Duration::EndOfTurn,
                         non_legendary: false,
@@ -232,7 +232,7 @@ pub fn dirgur_focusmage() -> CardDefinition {
             effect: StaticEffect::CostReduction { filter: instant_or_sorcery(), amount: 1 },
         }],
         triggered_abilities: vec![on_is_cast(
-            R::ManaValueAtLeast(5).and(R::Not(Box::new(R::SpellNotCastFromHand))),
+            R::ManaValueAtLeast(5).and(R::Not(std::sync::Arc::new(R::SpellNotCastFromHand))),
             become_prepared(),
         )],
         prepare_spell: Some(Arc::new(super::braingeyser())),
@@ -312,7 +312,7 @@ pub fn prismari_pianist() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![
             on_is_cast(R::ManaValueAtLeast(5), make(3)),
-            on_is_cast(R::Not(Box::new(R::ManaValueAtLeast(5))), make(1)),
+            on_is_cast(R::Not(std::sync::Arc::new(R::ManaValueAtLeast(5))), make(1)),
         ],
         ..creature("Prismari Pianist", cost(&[generic(1), r(), r()]), vec![CreatureType::Djinn, CreatureType::Bard], 2, 1)
     }
@@ -329,7 +329,7 @@ pub fn renegade_bull() -> CardDefinition {
                 R::Any,
                 Effect::PumpPT {
                     what: Selector::This,
-                    power: Value::ManaValueOf(Box::new(Selector::TriggerSource)),
+                    power: Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)),
                     toughness: Value::Const(0),
                     duration: Duration::EndOfTurn,
                 },

@@ -832,7 +832,7 @@ mod tests {
             g.clear_sickness(b);
         }
         g.players[1].attackable_only_by_until_next_turn =
-            Some(Box::new(crate::card::SelectionRequirement::HasKeyword(crate::card::Keyword::Flying)));
+            Some(std::sync::Arc::new(crate::card::SelectionRequirement::HasKeyword(crate::card::Keyword::Flying)));
         let attacks = vec![
             Attack { attacker: bears[0], target: AttackTarget::Player(1) },
             Attack { attacker: bears[1], target: AttackTarget::Player(2) },

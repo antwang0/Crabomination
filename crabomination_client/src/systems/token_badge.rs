@@ -90,7 +90,7 @@ pub fn sync_token_pile_badges(
                 continue;
             }
             let entry = piles
-                .entry((c.owner, c.name.as_str(), c.power, c.toughness, c.tapped))
+                .entry((c.controller, c.name.as_str(), c.power, c.toughness, c.tapped))
                 .or_insert((c.id, 0));
             entry.0 = c.id;
             entry.1 += 1;

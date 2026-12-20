@@ -97,7 +97,7 @@ pub fn banishing_stroke() -> CardDefinition {
             Effect::Move {
                 what: target_filtered(R::Artifact.or(R::Creature).or(R::Enchantment)),
                 to: ZoneDest::Library {
-                    who: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+                    who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                     pos: LibraryPosition::Bottom,
                 },
             },
@@ -106,7 +106,7 @@ pub fn banishing_stroke() -> CardDefinition {
 }
 
 fn manifest_aura(name: &'static str, mana: ManaCost, keywords: [Keyword; 2]) -> CardDefinition {
-    let host = || Selector::AttachedTo(Box::new(Selector::This));
+    let host = || Selector::AttachedTo(std::sync::Arc::new(Selector::This));
     CardDefinition {
         name,
         cost: mana,
@@ -361,7 +361,7 @@ pub fn skull_storm() -> CardDefinition {
     let body = Effect::ForEachOpponent {
         body: Box::new(Effect::If {
             cond: Predicate::ValueAtLeast(
-                Value::CountOf(Box::new(Selector::ControlledBy { who: PlayerRef::Triggerer, filter: R::Creature })),
+                Value::CountOf(std::sync::Arc::new(Selector::ControlledBy { who: PlayerRef::Triggerer, filter: R::Creature })),
                 Value::ONE,
             ),
             then: Box::new(Effect::Sacrifice {

@@ -147,7 +147,7 @@ pub fn devourer_of_destiny() -> CardDefinition {
             event: EventSpec::new(EventKind::SpellCast, EventScope::SelfSource),
             effect: Effect::Move {
                 what: target_filtered(SelectionRequirement::Permanent.and(
-                    SelectionRequirement::Not(Box::new(SelectionRequirement::Colorless)),
+                    SelectionRequirement::Not(std::sync::Arc::new(SelectionRequirement::Colorless)),
                 )),
                 to: ZoneDest::Exile,
             },
@@ -369,8 +369,8 @@ pub fn solitude() -> CardDefinition {
                     ),
                 },
                 Effect::GainLife {
-                    who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
-                    amount: Value::PowerOf(Box::new(Selector::Target(0))),
+                    who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
+                    amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
                 },
             ])) },
         }],
@@ -632,7 +632,7 @@ pub fn legion_loyalist() -> CardDefinition {
         triggered_abilities: vec![battalion(Effect::Seq(vec![
             pump(Keyword::FirstStrike),
             pump(Keyword::Trample),
-            pump(Keyword::CantBeBlockedBy(Box::new(
+            pump(Keyword::CantBeBlockedBy(std::sync::Arc::new(
                 SelectionRequirement::Creature.and(SelectionRequirement::IsToken),
             ))),
         ]))],
@@ -816,7 +816,7 @@ pub fn teferi_time_raveler() -> CardDefinition {
                                 .or(SelectionRequirement::Enchantment)
                                 .and(SelectionRequirement::ControlledByOpponent),
                         ),
-                        to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                        to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
                     },
                     Effect::Draw {
                         who: Selector::You,

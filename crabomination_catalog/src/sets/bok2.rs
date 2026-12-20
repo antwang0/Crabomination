@@ -140,7 +140,7 @@ pub fn walker_of_secret_ways() -> CardDefinition {
                         .and(R::HasCreatureType(CreatureType::Ninja))
                         .and(R::ControlledByYou),
                 ),
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
             },
             ..Default::default()
         }],
@@ -233,7 +233,7 @@ pub fn horobis_whisper() -> CardDefinition {
                 cond: controls_land(LandType::Swamp),
                 then: Box::new(Effect::Destroy {
                     what: target_filtered(
-                        R::Creature.and(R::Not(Box::new(R::HasColor(Color::Black)))),
+                        R::Creature.and(R::Not(std::sync::Arc::new(R::HasColor(Color::Black)))),
                     ),
                 }),
                 else_: Box::new(Effect::Noop),
@@ -361,7 +361,7 @@ pub fn flames_of_the_blood_hand() -> CardDefinition {
             Effect::DamageCantBePreventedThisTurn,
             // "That player or that planeswalker's controller" gains no life.
             Effect::LifeGainLockThisTurn {
-                who: Selector::Player(PlayerRef::ControllerOf(Box::new(target_filtered(
+                who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(target_filtered(
                     R::Player.or(R::Planeswalker),
                 )))),
             },
@@ -431,7 +431,7 @@ pub fn akki_raider() -> CardDefinition {
 /// permanents you control.
 pub fn empty_shrine_kannushi() -> CardDefinition {
     CardDefinition {
-        keywords: vec![Keyword::ProtectionFromMatching(Box::new(
+        keywords: vec![Keyword::ProtectionFromMatching(std::sync::Arc::new(
             R::SharesColorWithPermanentYouControl,
         ))],
         ..creature(
@@ -1016,7 +1016,7 @@ pub fn shuriken() -> CardDefinition {
                         })),
                         then: Box::new(Effect::GainControl {
                             what: Selector::AttachmentGranting,
-                            to: Some(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
+                            to: Some(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                             duration: Duration::Permanent,
                         }),
                         else_: Box::new(Effect::Noop),
@@ -1056,14 +1056,14 @@ pub fn clash_of_realities() -> CardDefinition {
                               deal 3 damage to target non-Spirit creature.\"",
                 effect: StaticEffect::GrantTriggeredAbility {
                     filter: spirit.clone(),
-                    ability: bite(R::Creature.and(R::Not(Box::new(spirit.clone())))),
+                    ability: bite(R::Creature.and(R::Not(std::sync::Arc::new(spirit.clone())))),
                 },
             },
             StaticAbility {
                 description: "Non-Spirit creatures have \"When this creature enters, you may \
                               have it deal 3 damage to target Spirit creature.\"",
                 effect: StaticEffect::GrantTriggeredAbility {
-                    filter: R::Creature.and(R::Not(Box::new(spirit.clone()))),
+                    filter: R::Creature.and(R::Not(std::sync::Arc::new(spirit.clone()))),
                     ability: bite(R::Creature.and(spirit)),
                 },
             },

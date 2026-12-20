@@ -74,8 +74,8 @@ fn your_graveyard(filter: R) -> Selector {
 fn reanimate_one(finality: bool) -> Effect {
     let back = Effect::MoveChosen {
         from: Selector::TakeGreatestPower {
-            inner: Box::new(your_graveyard(R::Creature)),
-            count: Box::new(Value::Const(i32::MAX)),
+            inner: std::sync::Arc::new(your_graveyard(R::Creature)),
+            count: std::sync::Arc::new(Value::Const(i32::MAX)),
         },
         filter: None,
         count: Value::ONE,
@@ -388,7 +388,7 @@ pub fn case_of_the_shifting_visage() -> CardDefinition {
             solved_triggered: vec![TriggeredAbility {
                 event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl).with_filter(
                     Predicate::CastSpellMatches(
-                        R::Creature.and(R::Not(Box::new(R::HasSupertype(Supertype::Legendary)))),
+                        R::Creature.and(R::Not(std::sync::Arc::new(R::HasSupertype(Supertype::Legendary)))),
                     ),
                 ),
                 effect: Effect::CopySpell { what: Selector::TriggerSource, count: Value::ONE },
@@ -418,8 +418,8 @@ pub fn foreboding_steamboat() -> CardDefinition {
             etb(Effect::EachPlayerExilesChosenUntilSourceLeaves {
                 count: Value::Const(2),
                 filter: R::Creature
-                    .and(R::Not(Box::new(R::IsToken)))
-                    .and(R::Not(Box::new(R::HasArtifactSubtype(ArtifactSubtype::Vehicle)))),
+                    .and(R::Not(std::sync::Arc::new(R::IsToken)))
+                    .and(R::Not(std::sync::Arc::new(R::HasArtifactSubtype(ArtifactSubtype::Vehicle)))),
             }),
             on_attack(Effect::If {
                 cond: Predicate::SelectorExists(exiled()),
@@ -428,11 +428,11 @@ pub fn foreboding_steamboat() -> CardDefinition {
                     Effect::Move {
                         what: Selector::take(
                             Selector::Both(
-                                Box::new(Selector::MatchingAmong {
-                                    inner: Box::new(exiled()),
-                                    filter: R::Not(Box::new(R::OwnedByYou)),
+                                std::sync::Arc::new(Selector::MatchingAmong {
+                                    inner: std::sync::Arc::new(exiled()),
+                                    filter: R::Not(std::sync::Arc::new(R::OwnedByYou)),
                                 }),
-                                Box::new(exiled()),
+                                std::sync::Arc::new(exiled()),
                             ),
                             Value::ONE,
                         ),
@@ -535,7 +535,7 @@ pub fn counterpoint() -> CardDefinition {
         CardType::Instant,
         // X is read before the counter, while that spell is on the stack.
         Effect::WithX {
-            x: Value::ManaValueOf(Box::new(Selector::Target(0))),
+            x: Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
             body: Box::new(Effect::Seq(vec![
                 counter_target_spell(),
                 // "You may cast a … spell" — the caster picks which.
@@ -678,7 +678,7 @@ pub fn discovery_dispersal() -> CardDefinition {
                         // A tie is that opponent's choice.
                         crate::effect::shortcut::choose_one_then(
                             Selector::EachPermanent(
-                                R::ControlledByYou.and(R::HasGreatestManaValueAmongControlled(Box::new(R::Nonland))),
+                                R::ControlledByYou.and(R::HasGreatestManaValueAmongControlled(std::sync::Arc::new(R::Nonland))),
                             ),
                             PlayerRef::You,
                             Effect::Move {

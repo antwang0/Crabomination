@@ -211,7 +211,7 @@ pub fn elspeth_tirel() -> CardDefinition {
                 loyalty_cost: -5,
                 effect: Effect::Destroy {
                     what: Selector::EachPermanent(
-                        R::OtherThanSource.and(R::Not(Box::new(R::Land))).and(R::NotToken),
+                        R::OtherThanSource.and(R::Not(std::sync::Arc::new(R::Land))).and(R::NotToken),
                     ),
                 },
                 ..Default::default()
@@ -320,7 +320,7 @@ pub fn harmonious_archon() -> CardDefinition {
             description: "Non-Archon creatures have base power and toughness 3/3.",
             effect: StaticEffect::SetBasePtForFilter {
                 applies_to: Selector::EachPermanent(
-                    R::Creature.and(R::Not(Box::new(R::HasCreatureType(CreatureType::Archon)))),
+                    R::Creature.and(R::Not(std::sync::Arc::new(R::HasCreatureType(CreatureType::Archon)))),
                 ),
                 power: 3,
                 toughness: 3,
@@ -351,7 +351,7 @@ pub fn hate_mirage() -> CardDefinition {
         effect: Effect::ApplyToTargets {
             max_targets: 2,
             min_targets: 0,
-            filter: R::Creature.and(R::Not(Box::new(R::ControlledByYou))),
+            filter: R::Creature.and(R::Not(std::sync::Arc::new(R::ControlledByYou))),
             effect: Box::new(Effect::CreateTokenCopiesHasteSac {
                 who: PlayerRef::You,
                 count: Value::ONE,
@@ -569,7 +569,7 @@ pub fn staff_of_the_storyteller() -> CardDefinition {
 /// Vulshok Factory — {T}: {R} and a charge counter; {2}{R}, {T}, sacrifice:
 /// an X/X hasty Golem, X its charge counters (sorcery speed).
 pub fn vulshok_factory() -> CardDefinition {
-    let x = Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Charge };
+    let x = Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Charge };
     CardDefinition {
         name: "Vulshok Factory",
         cost: cost(&[generic(2), r()]),

@@ -514,9 +514,9 @@ pub fn xenagos_god_of_revels() -> CardDefinition {
                 },
                 Effect::PumpPT {
                     what: Selector::Target(0),
-                    power: Value::PowerOf(Box::new(Selector::Target(0))),
+                    power: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
                     // "+X/+X, where X is that creature's power".
-                    toughness: Value::PowerOf(Box::new(Selector::Target(0))),
+                    toughness: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
                     duration: Duration::EndOfTurn,
                 },
             ]),
@@ -538,7 +538,7 @@ pub fn phenax_god_of_deception() -> CardDefinition {
         tap_cost: true,
         effect: Effect::Mill {
             who: target_filtered(SelectionRequirement::Player),
-            amount: Value::ToughnessOf(Box::new(Selector::This)),
+            amount: Value::ToughnessOf(std::sync::Arc::new(Selector::This)),
         },
         ..Default::default()
     };
@@ -593,7 +593,7 @@ pub fn pharika_god_of_affliction() -> CardDefinition {
             mana_cost: cost(&[b(), g()]),
             effect: Effect::Seq(vec![
                 Effect::CreateToken {
-                    who: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+                    who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                     count: Value::Const(1),
                     definition: std::sync::Arc::new(snake),
                 },
@@ -689,7 +689,7 @@ pub fn athreos_god_of_passage() -> CardDefinition {
                     cost: crate::card::WardCost::Life(3),
                     then: Box::new(Effect::Move {
                         what: Selector::TriggerSource,
-                        to: crate::effect::ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(
+                        to: crate::effect::ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(
                             Selector::TriggerSource,
                         ))),
                     }),

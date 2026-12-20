@@ -99,8 +99,46 @@ fn counter_pt(kind: CounterType) -> (i32, i32) {
         CounterType::PlusTwoPlusZero => (2, 0),
         CounterType::PlusZeroPlusTwo => (0, 2),
         CounterType::PlusTwoPlusTwo => (2, 2),
+        CounterType::PlusOnePlusTwo => (1, 2),
+        CounterType::MinusTwoMinusOne => (-2, -1),
         _ => (0, 0),
     }
+}
+
+/// Shared by the inspector and Alt tooltip. Attribute any remainder
+/// to other effects without guessing which card contributed it.
+pub(super) fn pt_breakdown(pv: &PermanentView) -> Vec<String> {
+    let delta = (pv.power - pv.base_power, pv.toughness - pv.base_toughness);
+    let from_counters = pv.counters.iter().fold((0, 0), |(p, t), (kind, n)| {
+        let (dp, dt) = counter_pt(*kind);
+        (p + dp * *n as i32, t + dt * *n as i32)
+    });
+    let from_effects = (delta.0 - from_counters.0, delta.1 - from_counters.1);
+    let signed = |(p, t): (i32, i32)| format!("{p:+}/{t:+}");
+    let mut why = Vec::new();
+    if from_counters != (0, 0) {
+        why.push(format!("{} from counters", signed(from_counters)));
+    }
+    // Each source the engine could name (`PermanentView::pt_shares`),
+    // then whatever they don't account for — interacting effects (a set
+    // under a pump) need not add up source by source.
+    let mut named = (0, 0);
+    for share in &pv.pt_shares {
+        let pt = (share.power, share.toughness);
+        named = (named.0 + pt.0, named.1 + pt.1);
+        let from = if share.label.starts_with("until") || share.label.starts_with("its own") {
+            share.label.clone()
+        } else {
+            format!("from {}", share.label)
+        };
+        why.push(format!("{} {from}", signed(pt)));
+    }
+    let rest = (from_effects.0 - named.0, from_effects.1 - named.1);
+    if rest != (0, 0) {
+        let what = if pv.pt_shares.is_empty() { "from effects" } else { "from other effects" };
+        why.push(format!("{} {what}", signed(rest)));
+    }
+    why
 }
 
 /// A creature's body against its printed one, split into what its counters
@@ -118,35 +156,7 @@ fn body(out: &mut Vec<NowLine>, pv: &PermanentView) {
     }
     let delta = (pv.power - pv.base_power, pv.toughness - pv.base_toughness);
     if delta != (0, 0) {
-        let from_counters = pv.counters.iter().fold((0, 0), |(p, t), (kind, n)| {
-            let (dp, dt) = counter_pt(*kind);
-            (p + dp * *n as i32, t + dt * *n as i32)
-        });
-        let from_effects = (delta.0 - from_counters.0, delta.1 - from_counters.1);
-        let signed = |(p, t): (i32, i32)| format!("{p:+}/{t:+}");
-        let mut why = Vec::new();
-        if from_counters != (0, 0) {
-            why.push(format!("{} from counters", signed(from_counters)));
-        }
-        // Each source the engine could name (`PermanentView::pt_shares`),
-        // then whatever they don't account for — interacting effects (a set
-        // under a pump) need not add up source by source.
-        let mut named = (0, 0);
-        for share in &pv.pt_shares {
-            let pt = (share.power, share.toughness);
-            named = (named.0 + pt.0, named.1 + pt.1);
-            let from = if share.label.starts_with("until") || share.label.starts_with("its own") {
-                share.label.clone()
-            } else {
-                format!("from {}", share.label)
-            };
-            why.push(format!("{} {from}", signed(pt)));
-        }
-        let rest = (from_effects.0 - named.0, from_effects.1 - named.1);
-        if rest != (0, 0) {
-            let what = if pv.pt_shares.is_empty() { "from effects" } else { "from other effects" };
-            why.push(format!("{} {what}", signed(rest)));
-        }
+        let why = pt_breakdown(pv);
         let tone = match delta {
             (p, t) if p >= 0 && t >= 0 => Tone::Up,
             (p, t) if p <= 0 && t <= 0 => Tone::Down,
@@ -207,8 +217,12 @@ pub(crate) fn override_lines(
     let Some(def) = printed else { return out };
     // Only an actual change, so vanilla creatures stay quiet.
     if !creature_subtypes.is_empty() && creature_subtypes != def.subtypes.creature_types.as_slice() {
-        let types: Vec<String> = creature_subtypes.iter().map(|t| format!("{t:?}")).collect();
-        out.push(line(format!("Now a {}", types.join(" ")), Tone::Down));
+        // "Now an Elf", "Now a Time Lord": the type's words, not its
+        // `Debug` name, under the article its first letter takes.
+        let types: Vec<String> =
+            creature_subtypes.iter().map(|t| crate::text::camel_words(&format!("{t:?}"))).collect();
+        let types = types.join(" ");
+        out.push(line(format!("Now {} {types}", crate::text::a_or_an(&types)), Tone::Down));
     }
     let mut printed_colors = def.cost.colors();
     for c in &def.color_indicator {
@@ -502,6 +516,11 @@ mod tests {
             &[crabomination::mana::Color::Blue],
         );
         assert_eq!(texts(&lines), ["Lost all abilities", "Now a Fish", "Now blue"]);
+        // The article follows the type, and a two-word type reads as words.
+        use crabomination::card::CreatureType as T;
+        let now = |t: T| texts(&override_lines(angel.as_ref(), false, &[t], &[crabomination::mana::Color::White]))[0].to_string();
+        assert_eq!(now(T::Elf), "Now an Elf");
+        assert_eq!(now(T::TimeLord), "Now a Time Lord");
     }
 
     #[test]

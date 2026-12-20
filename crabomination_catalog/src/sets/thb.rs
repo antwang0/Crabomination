@@ -204,7 +204,7 @@ pub fn heliods_intervention() -> CardDefinition {
             },
             Effect::GainLife {
                 who: Selector::Player(PlayerRef::Target(0)),
-                amount: Value::Times(Box::new(Value::Const(2)), Box::new(Value::XFromCost)),
+                amount: Value::Times(std::sync::Arc::new(Value::Const(2)), std::sync::Arc::new(Value::XFromCost)),
             },
         ]),
         ..Default::default()
@@ -305,8 +305,8 @@ pub fn polukranos_unchained() -> CardDefinition {
             CounterType::PlusOnePlusOne,
             Value::IfPred {
                 pred: Box::new(Predicate::SourceCastFromEscape),
-                then: Box::new(Value::Const(12)),
-                else_: Box::new(Value::Const(6)),
+                then: std::sync::Arc::new(Value::Const(12)),
+                else_: std::sync::Arc::new(Value::Const(6)),
             },
         )),
         static_abilities: vec![StaticAbility {
@@ -582,7 +582,7 @@ pub fn tymaret_calls_the_dead() -> CardDefinition {
         ])
     };
     let zombies = || Value::CountMatching {
-        sel: Box::new(Selector::EachPermanent(
+        sel: std::sync::Arc::new(Selector::EachPermanent(
             SelectionRequirement::ControlledByYou,
         )),
         filter: SelectionRequirement::HasCreatureType(CreatureType::Zombie),
@@ -810,8 +810,8 @@ pub fn phoenix_of_ash() -> CardDefinition {
             CounterType::PlusOnePlusOne,
             Value::IfPred {
                 pred: Box::new(Predicate::SourceCastFromEscape),
-                then: Box::new(Value::Const(1)),
-                else_: Box::new(Value::ZERO),
+                then: std::sync::Arc::new(Value::Const(1)),
+                else_: std::sync::Arc::new(Value::ZERO),
             },
         )),
         activated_abilities: vec![ActivatedAbility {
@@ -850,8 +850,8 @@ pub fn underworld_rage_hound() -> CardDefinition {
             CounterType::PlusOnePlusOne,
             Value::IfPred {
                 pred: Box::new(Predicate::SourceCastFromEscape),
-                then: Box::new(Value::ONE),
-                else_: Box::new(Value::ZERO),
+                then: std::sync::Arc::new(Value::ONE),
+                else_: std::sync::Arc::new(Value::ZERO),
             },
         )),
         ..Default::default()
@@ -876,7 +876,7 @@ pub fn nessian_boar() -> CardDefinition {
             event: EventSpec::new(EventKind::Blocks, EventScope::AnyPlayer)
                 .with_filter(Predicate::TriggerBlocksSource),
             effect: Effect::Draw {
-                who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::TriggerSource))),
+                who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource))),
                 amount: Value::ONE,
             },
         }],
@@ -894,7 +894,7 @@ pub fn mystic_repeal() -> CardDefinition {
         effect: Effect::Move {
             what: target_filtered(SelectionRequirement::Enchantment),
             to: ZoneDest::Library {
-                who: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+                who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                 pos: crate::effect::LibraryPosition::Bottom,
             },
         },
@@ -2055,8 +2055,8 @@ pub fn loathsome_chimera() -> CardDefinition {
             CounterType::PlusOnePlusOne,
             Value::IfPred {
                 pred: Box::new(Predicate::SourceCastFromEscape),
-                then: Box::new(Value::Const(1)),
-                else_: Box::new(Value::ZERO),
+                then: std::sync::Arc::new(Value::Const(1)),
+                else_: std::sync::Arc::new(Value::ZERO),
             },
         )),
         ..Default::default()
@@ -2486,8 +2486,8 @@ pub fn underworld_charger() -> CardDefinition {
             CounterType::PlusOnePlusOne,
             Value::IfPred {
                 pred: Box::new(Predicate::SourceCastFromEscape),
-                then: Box::new(Value::Const(2)),
-                else_: Box::new(Value::ZERO),
+                then: std::sync::Arc::new(Value::Const(2)),
+                else_: std::sync::Arc::new(Value::ZERO),
             },
         )),
         ..Default::default()
@@ -2512,8 +2512,8 @@ pub fn pharikas_spawn() -> CardDefinition {
             CounterType::PlusOnePlusOne,
             Value::IfPred {
                 pred: Box::new(Predicate::SourceCastFromEscape),
-                then: Box::new(Value::Const(2)),
-                else_: Box::new(Value::ZERO),
+                then: std::sync::Arc::new(Value::Const(2)),
+                else_: std::sync::Arc::new(Value::ZERO),
             },
         )),
         // "When it enters **this way**, each opponent sacrifices a non-Gorgon
@@ -2566,8 +2566,8 @@ pub fn tymaret_chosen_from_death() -> CardDefinition {
                 },
                 Effect::GainLife {
                     who: Selector::You,
-                    amount: Value::CountOf(Box::new(Selector::MatchingAmong {
-                        inner: Box::new(Selector::LastMoved),
+                    amount: Value::CountOf(std::sync::Arc::new(Selector::MatchingAmong {
+                        inner: std::sync::Arc::new(Selector::LastMoved),
                         filter: SelectionRequirement::Creature,
                     })),
                 },
@@ -2667,8 +2667,8 @@ pub fn threnody_singer() -> CardDefinition {
                 SelectionRequirement::Creature.and(SelectionRequirement::ControlledByOpponent),
             ),
             power: Value::Diff(
-                Box::new(Value::ZERO),
-                Box::new(Value::DevotionTo(vec![Color::Blue])),
+                std::sync::Arc::new(Value::ZERO),
+                std::sync::Arc::new(Value::DevotionTo(vec![Color::Blue])),
             ),
             toughness: Value::ZERO,
             duration: Duration::EndOfTurn,
@@ -2681,8 +2681,8 @@ pub fn threnody_singer() -> CardDefinition {
 /// opponent controls gets -X/-X, X = your devotion to black.
 pub fn blight_breath_catoblepas() -> CardDefinition {
     let neg_devotion = Value::Diff(
-        Box::new(Value::ZERO),
-        Box::new(Value::DevotionTo(vec![Color::Black])),
+        std::sync::Arc::new(Value::ZERO),
+        std::sync::Arc::new(Value::DevotionTo(vec![Color::Black])),
     );
     CardDefinition {
         name: "Blight-Breath Catoblepas",
@@ -2776,8 +2776,8 @@ pub fn voracious_typhon() -> CardDefinition {
             CounterType::PlusOnePlusOne,
             Value::IfPred {
                 pred: Box::new(Predicate::SourceCastFromEscape),
-                then: Box::new(Value::Const(3)),
-                else_: Box::new(Value::ZERO),
+                then: std::sync::Arc::new(Value::Const(3)),
+                else_: std::sync::Arc::new(Value::ZERO),
             },
         )),
         ..Default::default()
@@ -3042,7 +3042,7 @@ pub fn dreadful_apathy() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2), w()]),
             effect: Effect::Move {
-                what: Selector::AttachedTo(Box::new(Selector::This)),
+                what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 to: ZoneDest::Exile,
             },
             ..Default::default()
@@ -3806,7 +3806,7 @@ pub fn flicker_of_fate() -> CardDefinition {
             Effect::Move {
                 what: Selector::Target(0),
                 to: ZoneDest::Battlefield {
-                    controller: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+                    controller: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                     tapped: false,
                 },
             },
@@ -3842,7 +3842,7 @@ pub fn aspect_of_manticore() -> CardDefinition {
     let mut c = creature_aura("Aspect of Manticore", cost(&[generic(2), r()]));
     c.keywords = vec![Keyword::Flash];
     c.triggered_abilities = vec![etb(Effect::GrantKeyword {
-        what: Selector::AttachedTo(Box::new(Selector::This)),
+        what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
         keyword: Keyword::FirstStrike,
         duration: Duration::EndOfTurn,
     })];
@@ -3882,7 +3882,7 @@ pub fn hydras_growth() -> CardDefinition {
     let mut c = creature_aura("Hydra's Growth", cost(&[generic(2), g()]));
     c.triggered_abilities = vec![
         etb(Effect::AddCounter {
-            what: Selector::AttachedTo(Box::new(Selector::This)),
+            what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
             kind: CounterType::PlusOnePlusOne,
             amount: Value::ONE,
         }),
@@ -3892,7 +3892,7 @@ pub fn hydras_growth() -> CardDefinition {
                 EventScope::YourControl,
             ),
             effect: Effect::DoubleCountersOnEach {
-                what: Selector::AttachedTo(Box::new(Selector::This)),
+                what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 kind: CounterType::PlusOnePlusOne,
             },
         },
@@ -3916,7 +3916,7 @@ pub fn warbriar_blessing() -> CardDefinition {
     c.triggered_abilities = vec![etb(Effect::OptionalTargets {
         min: 0,
         body: Box::new(Effect::Fight {
-            attacker: Selector::AttachedTo(Box::new(Selector::This)),
+            attacker: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
             defender: target_filtered(
                 SelectionRequirement::Creature.and(SelectionRequirement::ControlledByOpponent),
             ),
@@ -3943,7 +3943,7 @@ pub fn starlit_mantle() -> CardDefinition {
         ),
     };
     c.triggered_abilities = vec![etb(Effect::GrantKeyword {
-        what: Selector::AttachedTo(Box::new(Selector::This)),
+        what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
         keyword: Keyword::Hexproof,
         duration: Duration::EndOfTurn,
     })];
@@ -4030,13 +4030,13 @@ pub fn wings_of_hubris() -> CardDefinition {
             sac_cost: true,
             effect: Effect::Seq(vec![
                 Effect::GrantKeyword {
-                    what: Selector::AttachedTo(Box::new(Selector::This)),
+                    what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                     keyword: Keyword::Unblockable,
                     duration: Duration::EndOfTurn,
                 },
                 Effect::DelayUntilWithCapture {
                     kind: crate::effect::DelayedTriggerKind::NextEndStep,
-                    capture: Selector::AttachedTo(Box::new(Selector::This)),
+                    capture: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                     body: Box::new(Effect::SacrificeSelected { what: Selector::Target(0) }),
                 },
             ]),
@@ -4309,7 +4309,7 @@ pub fn temple_thief() -> CardDefinition {
         },
         power: 2,
         toughness: 2,
-        keywords: vec![Keyword::CantBeBlockedBy(Box::new(
+        keywords: vec![Keyword::CantBeBlockedBy(std::sync::Arc::new(
             SelectionRequirement::IsEnchanted.or(SelectionRequirement::Enchantment),
         ))],
         ..Default::default()
@@ -4345,7 +4345,7 @@ pub fn serpent_of_yawning_depths() -> CardDefinition {
                 applies_to: Selector::EachPermanent(
                     sea().and(SelectionRequirement::ControlledByYou),
                 ),
-                keyword: Keyword::CantBeBlockedExceptBy(Box::new(sea())),
+                keyword: Keyword::CantBeBlockedExceptBy(std::sync::Arc::new(sea())),
             },
         }],
         ..Default::default()
@@ -4693,7 +4693,7 @@ pub fn underworld_sentinel() -> CardDefinition {
 /// -X/-X until end of turn and you gain X life; or exile up to twice X target
 /// cards from graveyards.
 pub fn erebos_s_intervention() -> CardDefinition {
-    let neg_x = Value::Diff(Box::new(Value::ZERO), Box::new(Value::XFromCost));
+    let neg_x = Value::Diff(std::sync::Arc::new(Value::ZERO), std::sync::Arc::new(Value::XFromCost));
     CardDefinition {
         name: "Erebos's Intervention",
         cost: cost(&[x(), b()]),
@@ -4714,7 +4714,7 @@ pub fn erebos_s_intervention() -> CardDefinition {
             // "Up to twice X target cards": targets, chosen on cast and capped
             // at 2X slots (`slot_past_x_cap`).
             Effect::CapTargetsAt {
-                amount: Value::Times(Box::new(Value::XFromCost), Box::new(Value::Const(2))),
+                amount: Value::Times(std::sync::Arc::new(Value::XFromCost), std::sync::Arc::new(Value::Const(2))),
                 body: Box::new(Effect::ApplyToTargets {
                     max_targets: 40,
                     min_targets: 0,
@@ -4751,14 +4751,14 @@ pub fn chainweb_aracnir() -> CardDefinition {
                     .and(SelectionRequirement::HasKeyword(Keyword::Flying))
                     .and(SelectionRequirement::ControlledByOpponent),
             ),
-            amount: Value::PowerOf(Box::new(Selector::This)),
+            amount: Value::PowerOf(std::sync::Arc::new(Selector::This)),
         })],
         enters_with_counters: Some((
             CounterType::PlusOnePlusOne,
             Value::IfPred {
                 pred: Box::new(Predicate::SourceCastFromEscape),
-                then: Box::new(Value::Const(3)),
-                else_: Box::new(Value::Const(0)),
+                then: std::sync::Arc::new(Value::Const(3)),
+                else_: std::sync::Arc::new(Value::Const(0)),
             },
         )),
         ..Default::default()
@@ -5202,7 +5202,7 @@ pub fn mirror_shield() -> CardDefinition {
                 .map(|kind| TriggeredAbility {
                     event: EventSpec::new(kind, EventScope::SelfSource),
                     effect: Effect::ForEach {
-                        selector: Selector::CreaturesInCombatWith(Box::new(Selector::This)),
+                        selector: Selector::CreaturesInCombatWith(std::sync::Arc::new(Selector::This)),
                         body: Box::new(Effect::If {
                             cond: Predicate::EntityMatches {
                                 what: Selector::TriggerSource,
@@ -5371,7 +5371,7 @@ pub fn impending_doom() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::CreatureDied, EventScope::EnchantedBySource),
             effect: Effect::DealDamage {
-                to: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::TriggerSource))),
+                to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource))),
                 amount: Value::Const(3),
             },
         }],
@@ -5639,8 +5639,8 @@ pub fn the_binding_of_the_titans() -> CardDefinition {
                     },
                     Effect::GainLife {
                         who: Selector::You,
-                        amount: Value::CountOf(Box::new(Selector::MatchingAmong {
-                            inner: Box::new(Selector::LastMoved),
+                        amount: Value::CountOf(std::sync::Arc::new(Selector::MatchingAmong {
+                            inner: std::sync::Arc::new(Selector::LastMoved),
                             filter: SelectionRequirement::Creature,
                         })),
                     },
@@ -5774,7 +5774,7 @@ pub fn the_akroan_war() -> CardDefinition {
                     body: Box::new(Effect::DealDamageFrom {
                         source: Selector::TriggerSource,
                         to: Selector::TriggerSource,
-                        amount: Value::PowerOf(Box::new(Selector::TriggerSource)),
+                        amount: Value::PowerOf(std::sync::Arc::new(Selector::TriggerSource)),
                     }),
                 },
             ),
@@ -5805,8 +5805,8 @@ pub fn thassas_intervention() -> CardDefinition {
                 mana_cost: crate::mana::ManaCost::default(),
                 exile: false,
                 extra_generic: Some(Value::Times(
-                    Box::new(Value::Const(2)),
-                    Box::new(Value::XFromCost),
+                    std::sync::Arc::new(Value::Const(2)),
+                    std::sync::Arc::new(Value::XFromCost),
                 )),
                 if_paid: None,
             },
@@ -5989,7 +5989,7 @@ pub fn lagonna_band_storyteller() -> CardDefinition {
             body: Box::new(Effect::Seq(vec![
                 Effect::GainLife {
                     who: Selector::You,
-                    amount: Value::ManaValueOf(Box::new(Selector::Target(0))),
+                    amount: Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
                 },
                 Effect::Move {
                     what: target_filtered(
@@ -6044,7 +6044,7 @@ pub fn purphoross_intervention() -> CardDefinition {
                 to: target_filtered(
                     SelectionRequirement::Creature.or(SelectionRequirement::Planeswalker),
                 ),
-                amount: Value::Times(Box::new(Value::Const(2)), Box::new(Value::XFromCost)),
+                amount: Value::Times(std::sync::Arc::new(Value::Const(2)), std::sync::Arc::new(Value::XFromCost)),
             },
         ]),
         ..Default::default()
@@ -6113,7 +6113,7 @@ pub fn the_triumph_of_anax() -> CardDefinition {
             Effect::PumpPT {
                 what: Selector::Target(0),
                 power: Value::CountersOn {
-                    what: Box::new(Selector::This),
+                    what: std::sync::Arc::new(Selector::This),
                     kind: CounterType::Lore,
                 },
                 toughness: Value::ZERO,
@@ -6415,10 +6415,10 @@ pub fn ashiok_nightmare_muse() -> CardDefinition {
                 effect: Effect::Seq(vec![
                     Effect::Move {
                         what: target_filtered(SelectionRequirement::Nonland),
-                        to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                        to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
                     },
                     Effect::ExileFromHand {
-                        who: Selector::Player(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                        who: Selector::Player(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
                         amount: Value::ONE,
                     },
                 ]),
@@ -6850,7 +6850,7 @@ pub fn one_with_the_stars() -> CardDefinition {
 /// destroy it.
 pub fn heliods_punishment() -> CardDefinition {
     use crate::card::EquipBonus;
-    let tasks = Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Task };
+    let tasks = Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Task };
     CardDefinition {
         name: "Heliod's Punishment",
         cost: cost(&[generic(1), w()]),
@@ -6904,7 +6904,7 @@ pub fn nyleas_intervention() -> CardDefinition {
                     SelectionRequirement::Creature
                         .and(SelectionRequirement::HasKeyword(Keyword::Flying)),
                 ),
-                amount: Value::Times(Box::new(Value::Const(2)), Box::new(Value::XFromCost)),
+                amount: Value::Times(std::sync::Arc::new(Value::Const(2)), std::sync::Arc::new(Value::XFromCost)),
             },
         ]),
         ..Default::default()
@@ -7382,7 +7382,7 @@ pub fn bronzehide_lion() -> CardDefinition {
                 SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou),
             ),
         },
-        activated_abilities: vec![indestructible_pump(Selector::AttachedTo(Box::new(
+        activated_abilities: vec![indestructible_pump(Selector::AttachedTo(std::sync::Arc::new(
             Selector::This,
         )))],
         ..Default::default()

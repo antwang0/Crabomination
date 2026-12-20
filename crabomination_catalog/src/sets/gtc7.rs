@@ -28,7 +28,7 @@ fn aura() -> Subtypes {
 }
 fn creatures_you_control() -> Value {
     Value::CountMatching {
-        sel: Box::new(Selector::EachPermanent(R::ControlledByYou)),
+        sel: std::sync::Arc::new(Selector::EachPermanent(R::ControlledByYou)),
         filter: R::Creature,
     }
 }
@@ -245,7 +245,7 @@ pub fn realmwright() -> CardDefinition {
 /// Miming Slime — {2}{G} Sorcery. Create an X/X green Ooze token, where X is
 /// the greatest power among creatures you control.
 pub fn miming_slime() -> CardDefinition {
-    let x = Value::PowerOf(Box::new(Selector::GreatestPowerYouControl));
+    let x = Value::PowerOf(std::sync::Arc::new(Selector::GreatestPowerYouControl));
     CardDefinition {
         name: "Miming Slime",
         cost: cost(&[generic(2), g()]),
@@ -602,7 +602,7 @@ pub fn skygames() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Enchanted land has \"{T}: Target creature gains flying EOT (sorcery speed).\"",
             effect: StaticEffect::GrantActivatedAbility {
-                applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+                applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 ability: ActivatedAbility {
                     tap_cost: true,
                     sorcery_speed: true,

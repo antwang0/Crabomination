@@ -100,7 +100,7 @@ pub fn kros_defense_contractor() -> CardDefinition {
                 event: EventSpec::new(EventKind::AnyCounterAdded, EventScope::YouPutCounters)
                     .with_filter(Predicate::EntityMatches {
                         what: Selector::TriggerSource,
-                        filter: R::Creature.and(R::Not(Box::new(R::ControlledByYou))),
+                        filter: R::Creature.and(R::Not(std::sync::Arc::new(R::ControlledByYou))),
                     })
                     .once_per_batch(),
                 effect: Effect::Seq(vec![

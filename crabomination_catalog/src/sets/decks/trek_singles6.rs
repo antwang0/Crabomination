@@ -68,7 +68,7 @@ pub fn uhura_xenolinguist() -> CardDefinition {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::AnyPlayer).with_filter(
                 Predicate::EntityMatches {
                     what: Selector::TriggerSource,
-                    filter: R::Creature.and(R::Not(Box::new(R::HasCreatureType(CreatureType::Human)))),
+                    filter: R::Creature.and(R::Not(std::sync::Arc::new(R::HasCreatureType(CreatureType::Human)))),
                 },
             ),
             effect: Effect::MayPay {
@@ -226,8 +226,8 @@ pub fn spock_voice_of_reason() -> CardDefinition {
             tap_cost: true,
             effect: Effect::Draw {
                 who: Selector::You,
-                amount: Value::CountOf(Box::new(Selector::EachPermanent(
-                    R::ControlledByYou.and(R::EnteredThisTurn).and(R::Not(Box::new(R::IsToken))),
+                amount: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
+                    R::ControlledByYou.and(R::EnteredThisTurn).and(R::Not(std::sync::Arc::new(R::IsToken))),
                 ))),
             },
             ..Default::default()

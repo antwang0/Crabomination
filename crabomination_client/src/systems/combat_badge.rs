@@ -93,7 +93,11 @@ pub fn roles(cv: &ClientView, blocking: &BlockingState, plan: &AttackingState) -
     for c in cv.battlefield.iter().filter(|c| !c.blocking_attackers.is_empty()) {
         roles.insert(c.id, Role::Blocking);
     }
-    let picking = cv.step == TurnStep::DeclareBlockers && cv.declares_blocks(cv.your_seat);
+    // Only while the picker is open: once the blocks are in, the plan is
+    // spent (`assignments` taken) and every attacker read "unblocked"; the
+    // declared blocks (`blocking_attackers`, above) speak for themselves.
+    let picking =
+        cv.step == TurnStep::DeclareBlockers && cv.declares_blocks(cv.your_seat) && !blocking.declared;
     if !picking {
         return roles;
     }
@@ -314,6 +318,20 @@ mod tests {
         assert_eq!(picked[&CardId(2)], Role::Unblocked);
         assert_eq!(picked[&CardId(3)], Role::PlannedBlocker);
         assert_eq!(picked[&CardId(4)], Role::SelectedBlocker);
+
+        // Once the defender's blocks are in (the plan spent), the chips read
+        // the declared blocks instead of every attacker turning "unblocked".
+        let mut declared_blocker = permanent(3);
+        declared_blocker.blocking_attackers = vec![CardId(1)];
+        let after = ClientView {
+            battlefield: vec![cv.battlefield[0].clone(), cv.battlefield[1].clone(), declared_blocker],
+            ..cv.clone()
+        };
+        let spent = BlockingState { declared: true, ..Default::default() };
+        let after = roles(&after, &spent, &AttackingState::default());
+        assert_eq!(after[&CardId(1)], Role::Attacking);
+        assert_eq!(after[&CardId(2)], Role::Attacking);
+        assert_eq!(after[&CardId(3)], Role::Blocking);
 
         // The attacker's side sees the declared blocks, not the defender's
         // picker.

@@ -252,7 +252,7 @@ pub fn diminisher_witch() -> CardDefinition {
 /// card from your hand.
 pub fn ego_drain() -> CardDefinition {
     let controls_faerie = Predicate::ValueAtLeast(
-        Value::CountOf(Box::new(Selector::EachPermanent(
+        Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
             R::HasCreatureType(CreatureType::Faerie).and(R::ControlledByYou),
         ))),
         Value::ONE,
@@ -297,7 +297,7 @@ pub fn charging_hooligan() -> CardDefinition {
             event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource),
             effect: Effect::PumpPT {
                 what: Selector::This,
-                power: Value::CountOf(Box::new(Selector::EachPermanent(
+                power: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
                     R::Creature.and(R::IsAttacking),
                 ))),
                 toughness: Value::ZERO,

@@ -11,6 +11,13 @@
 //!
 //! Deterministic, unlike `bot_ladder`: a one-point move is a real change.
 
+// Same allocator swap as `bot_ladder` (on by default, `--no-default-features`
+// restores the system allocator): this tool's time is engine simulation, and
+// the suite's `every_simulating_binary_sets_mimalloc` keeps the list whole.
+#[cfg(feature = "mimalloc")]
+#[global_allocator]
+static ALLOC: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 use crabomination::server::puzzle::{self, Goal};
 use crabomination::server::puzzle_corpus::{Certified, Mechanic, Puzzle, certify};
 use crabomination::server::{Bot, EvalWeights, HeuristicBot, MctsBot, MctsConfig};

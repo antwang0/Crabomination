@@ -105,7 +105,7 @@ pub fn elemental_resonance() -> CardDefinition {
                 EventScope::YourControl,
             ),
             effect: Effect::AddManaEqualToPermanentCost {
-                permanent: Selector::AttachedTo(Box::new(Selector::This)),
+                permanent: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
             },
         }],
         ..Default::default()

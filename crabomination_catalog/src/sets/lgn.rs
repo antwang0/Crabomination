@@ -42,8 +42,8 @@ fn amplify(n: i32, kinds: &[CreatureType]) -> Option<(CounterType, Value)> {
     Some((
         CounterType::PlusOnePlusOne,
         Value::Times(
-            Box::new(Value::CardsInHandMatching { who: PlayerRef::You, filter }),
-            Box::new(Value::Const(n)),
+            std::sync::Arc::new(Value::CardsInHandMatching { who: PlayerRef::You, filter }),
+            std::sync::Arc::new(Value::Const(n)),
         ),
     ))
 }
@@ -84,7 +84,7 @@ fn provoke() -> TriggeredAbility {
 
 /// The number of battlefield permanents matching `filter`.
 fn count_on_battlefield(filter: R) -> Value {
-    Value::CountOf(Box::new(Selector::EachPermanent(filter)))
+    Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(filter)))
 }
 
 /// "You control at least one [filter]."
@@ -280,7 +280,7 @@ pub fn daru_stinger() -> CardDefinition {
             effect: Effect::DealDamage {
                 to: target_filtered(R::Creature.and(R::IsAttacking.or(R::IsBlocking))),
                 amount: Value::CountersOn {
-                    what: Box::new(Selector::This),
+                    what: std::sync::Arc::new(Selector::This),
                     kind: CounterType::PlusOnePlusOne,
                 },
             },
@@ -569,7 +569,7 @@ pub fn echo_tracer() -> CardDefinition {
         keywords: vec![Keyword::Morph(cost(&[generic(2), u()]))],
         triggered_abilities: vec![on_turn_up(Effect::Move {
             what: target_filtered(R::Creature),
-            to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+            to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
         })],
         ..creature(
             "Echo Tracer",
@@ -814,7 +814,7 @@ pub fn embalmed_brawler() -> CardDefinition {
                 effect: Effect::LoseLife {
                     who: Selector::You,
                     amount: Value::CountersOn {
-                        what: Box::new(Selector::This),
+                        what: std::sync::Arc::new(Selector::This),
                         kind: CounterType::PlusOnePlusOne,
                     },
                 },
@@ -1304,10 +1304,10 @@ pub fn primal_whisperer() -> CardDefinition {
             description: "+2/+2 for each face-down creature on the battlefield.",
             effect: StaticEffect::PumpPTByValue {
                 applies_to: Selector::This,
-                power: Value::Times(Box::new(Value::FaceDownCreatures), Box::new(Value::Const(2))),
+                power: Value::Times(std::sync::Arc::new(Value::FaceDownCreatures), std::sync::Arc::new(Value::Const(2))),
                 toughness: Value::Times(
-                    Box::new(Value::FaceDownCreatures),
-                    Box::new(Value::Const(2)),
+                    std::sync::Arc::new(Value::FaceDownCreatures),
+                    std::sync::Arc::new(Value::Const(2)),
                 ),
             },
         }],
@@ -1472,7 +1472,7 @@ pub fn shifting_sliver() -> CardDefinition {
             description: "Slivers can't be blocked except by Slivers.",
             effect: StaticEffect::GrantKeyword {
                 applies_to: all_of(CreatureType::Sliver),
-                keyword: Keyword::CantBeBlockedExceptBy(Box::new(R::HasCreatureType(
+                keyword: Keyword::CantBeBlockedExceptBy(std::sync::Arc::new(R::HasCreatureType(
                     CreatureType::Sliver,
                 ))),
             },
@@ -1577,8 +1577,8 @@ pub fn bane_of_the_living() -> CardDefinition {
         keywords: vec![Keyword::Morph(cost(&[x(), b(), b()]))],
         triggered_abilities: vec![on_turn_up(Effect::PumpPT {
             what: Selector::EachPermanent(R::Creature),
-            power: Value::Times(Box::new(Value::XFromCost), Box::new(Value::Const(-1))),
-            toughness: Value::Times(Box::new(Value::XFromCost), Box::new(Value::Const(-1))),
+            power: Value::Times(std::sync::Arc::new(Value::XFromCost), std::sync::Arc::new(Value::Const(-1))),
+            toughness: Value::Times(std::sync::Arc::new(Value::XFromCost), std::sync::Arc::new(Value::Const(-1))),
             duration: Duration::EndOfTurn,
         })],
         ..creature("Bane of the Living", cost(&[generic(2), b(), b()]), vec![CreatureType::Insect], 4, 3)
@@ -1597,8 +1597,8 @@ pub fn berserk_murlodont() -> CardDefinition {
             ),
             effect: Effect::PumpPT {
                 what: Selector::TriggerSource,
-                power: Value::BlockersOf(Box::new(Selector::TriggerSource)),
-                toughness: Value::BlockersOf(Box::new(Selector::TriggerSource)),
+                power: Value::BlockersOf(std::sync::Arc::new(Selector::TriggerSource)),
+                toughness: Value::BlockersOf(std::sync::Arc::new(Selector::TriggerSource)),
                 duration: Duration::EndOfTurn,
             },
         }],
@@ -1786,7 +1786,7 @@ pub fn infernal_caretaker() -> CardDefinition {
                 zone: crate::card::Zone::Graveyard,
                 filter: R::HasCreatureType(CreatureType::Zombie),
             },
-            to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::TriggerSource))),
+            to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::TriggerSource))),
         })],
         ..creature(
             "Infernal Caretaker",
@@ -2355,7 +2355,7 @@ pub fn keeper_of_the_nine_gales() -> CardDefinition {
             tap_others_cost: Some((R::HasCreatureType(CreatureType::Bird), 2)),
             effect: Effect::Move {
                 what: target_filtered(R::Permanent),
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
             },
             ..Default::default()
         }],
@@ -2492,7 +2492,7 @@ pub fn dermoplasm() -> CardDefinition {
             return_eot: false,
             then: Some(Box::new(Effect::Move {
                 what: Selector::This,
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::This))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This))),
             })),
         })],
         ..creature(
@@ -2614,7 +2614,7 @@ pub fn riptide_mangler() -> CardDefinition {
             mana_cost: cost(&[generic(1), u()]),
             effect: Effect::SetBasePower {
                 what: Selector::This,
-                power: Value::PowerOf(Box::new(target_filtered(R::Creature))),
+                power: Value::PowerOf(std::sync::Arc::new(target_filtered(R::Creature))),
                 duration: Duration::Permanent,
             },
             ..Default::default()
@@ -2630,7 +2630,7 @@ pub fn whipgrass_entangler() -> CardDefinition {
             mana_cost: cost(&[generic(1), w()]),
             effect: Effect::GrantKeyword {
                 what: target_filtered(R::Creature),
-                keyword: Keyword::CantAttackOrBlockUnlessPayPerPermanent(Box::new(
+                keyword: Keyword::CantAttackOrBlockUnlessPayPerPermanent(std::sync::Arc::new(
                     R::HasCreatureType(CreatureType::Cleric),
                 )),
                 duration: Duration::EndOfTurn,

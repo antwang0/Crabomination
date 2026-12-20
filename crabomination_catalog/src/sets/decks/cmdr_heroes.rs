@@ -363,7 +363,7 @@ pub fn baxter_fly_in_the_ointment() -> CardDefinition {
 /// Bebop, Skull & Crossbones — deathtouch; may draw X and lose X on a hit,
 /// X its counters.
 pub fn bebop_skull_crossbones() -> CardDefinition {
-    let x = || Value::TotalCountersOn { what: Box::new(Selector::This) };
+    let x = || Value::TotalCountersOn { what: std::sync::Arc::new(Selector::This) };
     legendary(CardDefinition {
         keywords: vec![Keyword::PartnerWith("Rocksteady, Mutant Marauder".into()), Keyword::Deathtouch],
         triggered_abilities: vec![
@@ -416,7 +416,7 @@ pub fn big_mother_mouser() -> CardDefinition {
             on_attack(Effect::DoubleCountersOnEach { what: Selector::This, kind: CounterType::PlusOnePlusOne }),
             on_dies(create(
                 robot_token(),
-                Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::PlusOnePlusOne },
+                Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::PlusOnePlusOne },
             )),
         ],
         ..creature("Big Mother Mouser", cost(&[generic(4)]), vec![CreatureType::Robot], 0, 0)
@@ -590,7 +590,7 @@ pub fn mona_lisa_science_geek() -> CardDefinition {
             tap_cost: true,
             effect: Effect::AddMana {
                 who: PlayerRef::You,
-                pool: ManaPayload::AnyOneColor(Value::PowerOf(Box::new(Selector::This))),
+                pool: ManaPayload::AnyOneColor(Value::PowerOf(std::sync::Arc::new(Selector::This))),
             },
             ..Default::default()
         }],
@@ -913,7 +913,7 @@ pub fn foot_chopper() -> CardDefinition {
                     // CR 701.21a — only if you control it.
                     Effect::SacrificePermanent {
                         what: Selector::MatchingAmong {
-                            inner: Box::new(Selector::AttachedTo(Box::new(Selector::This))),
+                            inner: std::sync::Arc::new(Selector::AttachedTo(std::sync::Arc::new(Selector::This))),
                             filter: R::ControlledByYou,
                         },
                     },
@@ -1007,12 +1007,12 @@ pub fn level_up() -> CardDefinition {
         card_types: vec![CardType::Enchantment],
         subtypes: Subtypes { enchantment_subtypes: vec![EnchantmentSubtype::Aura], ..Default::default() },
         effect: Effect::Attach { what: Selector::This, to: target_filtered(R::Creature) },
-        triggered_abilities: vec![etb(plus(Selector::AttachedTo(Box::new(Selector::This)), Value::ONE))],
+        triggered_abilities: vec![etb(plus(Selector::AttachedTo(std::sync::Arc::new(Selector::This)), Value::ONE))],
         equipped_bonus: Some(EquipBonus {
             triggered_abilities: vec![on_attack(Effect::Seq(vec![
                 Effect::DoubleCountersOnEach { what: Selector::This, kind: CounterType::PlusOnePlusOne },
                 Effect::If {
-                    cond: Predicate::ValueAtLeast(Value::PowerOf(Box::new(Selector::This)), Value::Const(10)),
+                    cond: Predicate::ValueAtLeast(Value::PowerOf(std::sync::Arc::new(Selector::This)), Value::Const(10)),
                     then: Box::new(draw(Value::ONE)),
                     else_: Box::new(Effect::Noop),
                 },
@@ -1118,7 +1118,7 @@ pub fn game_over() -> CardDefinition {
             effect: StaticEffect::SelfCostReducedIf {
                 condition: Predicate::ValueAtLeast(
                     Value::StartingLifeTotal,
-                    Value::Times(Box::new(Value::LowestLifeTotal), Box::new(Value::Const(2))),
+                    Value::Times(std::sync::Arc::new(Value::LowestLifeTotal), std::sync::Arc::new(Value::Const(2))),
                 ),
                 amount: 2,
             },

@@ -262,7 +262,7 @@ pub fn raise_the_palisade() -> CardDefinition {
         Effect::ChooseCreatureTypeThen {
             who: PlayerRef::You,
             then: Box::new(Effect::Move {
-                what: Selector::EachPermanent(R::Creature.and(R::Not(Box::new(R::IsSourceChosenCreatureType)))),
+                what: Selector::EachPermanent(R::Creature.and(R::Not(std::sync::Arc::new(R::IsSourceChosenCreatureType)))),
                 to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
             }),
         },

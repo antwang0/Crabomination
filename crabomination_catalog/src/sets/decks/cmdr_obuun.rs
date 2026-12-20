@@ -56,7 +56,7 @@ pub fn armorcraft_judge() -> CardDefinition {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
             effect: Effect::Draw {
                 who: Selector::You,
-                amount: Value::CountOf(Box::new(Selector::EachPermanent(
+                amount: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
                     R::Creature.and(R::ControlledByYou).and(with_counter()),
                 ))),
             },
@@ -143,7 +143,7 @@ pub fn hour_of_revelation() -> CardDefinition {
             effect: StaticEffect::SelfCostReducedIfPredicate {
                 amount: 3,
                 condition: Predicate::ValueAtLeast(
-                    Value::CountOf(Box::new(Selector::EachPermanent(R::Nonland))),
+                    Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(R::Nonland))),
                     Value::Const(10),
                 ),
             },
@@ -161,7 +161,7 @@ pub fn keeper_of_fables() -> CardDefinition {
             event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::YourControl)
                 .with_filter(Predicate::EntityMatches {
                     what: Selector::TriggerSource,
-                    filter: R::Creature.and(R::Not(Box::new(R::HasCreatureType(CreatureType::Human)))),
+                    filter: R::Creature.and(R::Not(std::sync::Arc::new(R::HasCreatureType(CreatureType::Human)))),
                 })
                 .once_per_batch(),
             effect: Effect::Draw { who: Selector::You, amount: Value::Const(1) },
@@ -245,8 +245,8 @@ pub fn obuun_mul_daya_ancestor() -> CardDefinition {
                     min: 0,
                     body: Box::new(Effect::BecomeCreature {
                         what: target_filtered(R::Land.and(R::ControlledByYou)),
-                        power: Value::PowerOf(Box::new(Selector::This)),
-                        toughness: Value::PowerOf(Box::new(Selector::This)),
+                        power: Value::PowerOf(std::sync::Arc::new(Selector::This)),
+                        toughness: Value::PowerOf(std::sync::Arc::new(Selector::This)),
                         creature_types: vec![CreatureType::Elemental],
                         keywords: vec![Keyword::Trample, Keyword::Haste],
                         duration: Duration::EndOfTurn,
@@ -309,7 +309,7 @@ pub fn struggle_survive() -> CardDefinition {
         card_types: vec![CardType::Instant],
         effect: Effect::DealDamage {
             to: target_filtered(R::Creature),
-            amount: Value::CountOf(Box::new(Selector::EachPermanent(R::Land.and(R::ControlledByYou)))),
+            amount: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(R::Land.and(R::ControlledByYou)))),
         },
         split: Some(Box::new(SplitCard {
             right: SplitHalf {

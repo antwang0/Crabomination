@@ -29,7 +29,7 @@ pub fn wojek_apothecary() -> CardDefinition {
             tap_cost: true,
             effect: Effect::PreventNextDamage {
                 target: Selector::RadianceGroup {
-                    subject: Box::new(target_filtered(R::Creature)),
+                    subject: std::sync::Arc::new(target_filtered(R::Creature)),
                 },
                 amount: crate::effect::Value::ONE,
             },

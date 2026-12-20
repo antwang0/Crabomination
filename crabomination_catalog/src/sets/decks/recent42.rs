@@ -15,7 +15,7 @@ use crate::mana::{ManaCost, cost, g, generic, w, x};
 /// Charge-counter mana value: the count of charge counters on the source.
 fn charge_count() -> Value {
     Value::CountersOn {
-        what: Box::new(Selector::This),
+        what: std::sync::Arc::new(Selector::This),
         kind: CounterType::Charge,
     }
 }

@@ -51,7 +51,7 @@ fn draw(n: i32) -> Effect {
 }
 
 fn enchanted() -> Selector {
-    Selector::AttachedTo(Box::new(Selector::This))
+    Selector::AttachedTo(std::sync::Arc::new(Selector::This))
 }
 
 /// Aether Gale — return exactly six target nonland permanents to their
@@ -67,7 +67,7 @@ pub fn aether_gale() -> CardDefinition {
             filter: R::Permanent.and(R::Nonland),
             effect: Box::new(Effect::Move {
                 what: Selector::Target(0),
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
             }),
         },
     )
@@ -88,7 +88,7 @@ pub fn azure_mage() -> CardDefinition {
 /// Breaching Leviathan — cast from your hand, it taps every nonblue creature
 /// and they skip their next untap (the ruling: yours too).
 pub fn breaching_leviathan() -> CardDefinition {
-    let nonblue = || Selector::EachPermanent(R::Creature.and(R::Not(Box::new(R::HasColor(Color::Blue)))));
+    let nonblue = || Selector::EachPermanent(R::Creature.and(R::Not(std::sync::Arc::new(R::HasColor(Color::Blue)))));
     let mut t = etb(Effect::Seq(vec![
         Effect::Tap { what: nonblue() },
         Effect::SkipNextUntap { what: nonblue() },
@@ -115,7 +115,7 @@ pub fn brine_elemental() -> CardDefinition {
 pub fn crown_of_doom() -> CardDefinition {
     let recipient = Selector::TargetFiltered {
         slot: 0,
-        filter: R::Player.and(R::Not(Box::new(R::SourceOwnerPlayer))),
+        filter: R::Player.and(R::Not(std::sync::Arc::new(R::SourceOwnerPlayer))),
     };
     CardDefinition {
         name: "Crown of Doom",
@@ -135,7 +135,7 @@ pub fn crown_of_doom() -> CardDefinition {
             condition: Some(Predicate::IsTurnOf(PlayerRef::You)),
             effect: Effect::GainControl {
                 what: Selector::This,
-                to: Some(PlayerRef::ControllerOf(Box::new(recipient))),
+                to: Some(PlayerRef::ControllerOf(std::sync::Arc::new(recipient))),
                 duration: Duration::Permanent,
             },
             ..Default::default()
@@ -148,7 +148,7 @@ pub fn crown_of_doom() -> CardDefinition {
 /// nonattacking creatures until end of turn; untap them; they block this turn
 /// if able. Slot 0 is the player, slots 1-3 the optional creatures.
 pub fn domineering_will() -> CardDefinition {
-    let creature = |slot| Selector::TargetFiltered { slot, filter: R::Creature.and(R::Not(Box::new(R::IsAttacking))) };
+    let creature = |slot| Selector::TargetFiltered { slot, filter: R::Creature.and(R::Not(std::sync::Arc::new(R::IsAttacking))) };
     let each = (1..=3)
         .flat_map(|slot| {
             [
@@ -193,7 +193,7 @@ pub fn dulcet_sirens() -> CardDefinition {
 pub fn fathom_seer() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::MorphCost(Box::new(WardCost::ReturnMatchingToHand(
-            Box::new(R::HasLandType(crate::card::LandType::Island)),
+            std::sync::Arc::new(R::HasLandType(crate::card::LandType::Island)),
             2,
         )))],
         triggered_abilities: vec![on_turn_up(draw(2))],
@@ -217,7 +217,7 @@ pub fn fools_demise() -> CardDefinition {
                 event: EventSpec::new(EventKind::PermanentDied, EventScope::SelfSource),
                 effect: Effect::Move {
                     what: Selector::This,
-                    to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::This))),
+                    to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This))),
                 },
             },
         ],
@@ -229,11 +229,11 @@ pub fn fools_demise() -> CardDefinition {
 /// become copies of the enchanted creature; your nontoken creatures enter as
 /// copies of it.
 pub fn infinite_reflection() -> CardDefinition {
-    let yours = || R::Creature.and(R::ControlledByYou).and(R::Not(Box::new(R::IsToken)));
+    let yours = || R::Creature.and(R::ControlledByYou).and(R::Not(std::sync::Arc::new(R::IsToken)));
     CardDefinition {
         triggered_abilities: vec![etb(Effect::BecomeCopyOf {
             // "Each OTHER nontoken creature": not the enchanted one itself.
-            what: Selector::EachPermanent(yours().and(R::Not(Box::new(R::IsHostOfSource)))),
+            what: Selector::EachPermanent(yours().and(R::Not(std::sync::Arc::new(R::IsHostOfSource)))),
             source: enchanted(),
             extra_creature_types: vec![],
             keep_own_triggered: false,
@@ -317,7 +317,7 @@ pub fn sphinx_of_magosi() -> CardDefinition {
 /// Stitcher Geralf — each player mills three; up to two creature cards milled
 /// this way are exiled (the two strongest); an X/X Zombie, X their total power.
 pub fn stitcher_geralf() -> CardDefinition {
-    let x = || Value::PowerOf(Box::new(Selector::ExiledThisResolution { filter: R::Creature }));
+    let x = || Value::PowerOf(std::sync::Arc::new(Selector::ExiledThisResolution { filter: R::Creature }));
     CardDefinition {
         supertypes: vec![Supertype::Legendary],
         activated_abilities: vec![ActivatedAbility {
@@ -327,11 +327,11 @@ pub fn stitcher_geralf() -> CardDefinition {
                 Effect::Mill { who: Selector::Player(PlayerRef::EachPlayer), amount: Value::Const(3) },
                 Effect::Move {
                     what: Selector::TakeGreatestPower {
-                        inner: Box::new(Selector::MatchingAmong {
-                            inner: Box::new(Selector::LastMoved),
+                        inner: std::sync::Arc::new(Selector::MatchingAmong {
+                            inner: std::sync::Arc::new(Selector::LastMoved),
                             filter: R::Creature,
                         }),
-                        count: Box::new(Value::Const(2)),
+                        count: std::sync::Arc::new(Value::Const(2)),
                     },
                     to: ZoneDest::Exile,
                 },

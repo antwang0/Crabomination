@@ -532,7 +532,7 @@ pub fn soul_search() -> CardDefinition {
             },
             Effect::If {
                 cond: Predicate::ValueAtMost(
-                    Value::ManaValueOf(Box::new(Selector::LastMoved)),
+                    Value::ManaValueOf(std::sync::Arc::new(Selector::LastMoved)),
                     Value::ONE,
                 ),
                 then: Box::new(Effect::CreateToken {
@@ -602,7 +602,7 @@ pub fn tolsimir_midnights_light() -> CardDefinition {
 /// targeted); then each player may fetch a tapped basic per land of theirs
 /// destroyed this way, under their own control.
 pub fn krenkos_buzzcrusher() -> CardDefinition {
-    let nonbasic = || SelectionRequirement::Land.and(SelectionRequirement::Not(Box::new(SelectionRequirement::IsBasicLand)));
+    let nonbasic = || SelectionRequirement::Land.and(SelectionRequirement::Not(std::sync::Arc::new(SelectionRequirement::IsBasicLand)));
     CardDefinition {
         keywords: vec![Keyword::Flying, Keyword::Trample],
         triggered_abilities: vec![etb(Effect::Seq(vec![
@@ -692,7 +692,7 @@ pub fn lost_in_the_maze() -> CardDefinition {
                     Effect::Tap { what: Selector::Target(0) },
                     Effect::AddCounter {
                         what: Selector::MatchingAmong {
-                            inner: Box::new(Selector::Target(0)),
+                            inner: std::sync::Arc::new(Selector::Target(0)),
                             filter: SelectionRequirement::ControlledByOpponent,
                         },
                         kind: CounterType::Stun,
@@ -755,7 +755,7 @@ pub fn relive_the_past() -> CardDefinition {
                         slot: 2,
                         filter: SelectionRequirement::HasCardType(CardType::Enchantment)
                             .and(SelectionRequirement::InYourGraveyard)
-                            .and(SelectionRequirement::Not(Box::new(
+                            .and(SelectionRequirement::Not(std::sync::Arc::new(
                                 SelectionRequirement::HasEnchantmentSubtype(
                                     crate::card::EnchantmentSubtype::Aura,
                                 ),
@@ -863,7 +863,7 @@ pub fn tomik_wielder_of_law() -> CardDefinition {
         // Affinity for planeswalkers.
         self_cost_reduction_per: Some((
             Value::CountMatching {
-                sel: Box::new(Selector::EachPermanent(SelectionRequirement::ControlledByYou)),
+                sel: std::sync::Arc::new(Selector::EachPermanent(SelectionRequirement::ControlledByYou)),
                 filter: SelectionRequirement::HasCardType(CardType::Planeswalker),
             },
             1,
@@ -939,7 +939,7 @@ pub fn the_pride_of_hull_clade() -> CardDefinition {
                         ),
                         effect: Effect::Draw {
                             who: Selector::You,
-                            amount: Value::ToughnessOf(Box::new(Selector::This)),
+                            amount: Value::ToughnessOf(std::sync::Arc::new(Selector::This)),
                         },
                     }),
                 },
@@ -996,7 +996,7 @@ pub fn officious_interrogation() -> CardDefinition {
             min_targets: 1,
             filter: SelectionRequirement::Player,
             effect: Box::new(crate::effect::shortcut::investigate_by(PlayerRef::You, Value::CountMatching {
-                sel: Box::new(Selector::ControlledBy {
+                sel: std::sync::Arc::new(Selector::ControlledBy {
                     who: PlayerRef::Target(0),
                     filter: SelectionRequirement::Creature,
                 }),
@@ -1062,7 +1062,7 @@ pub fn fugitive_codebreaker() -> CardDefinition {
             Keyword::Disguise(cost(&[generic(5), r()])),
         ],
         disguise_cost_reduction_per: Some(Value::CountMatching {
-            sel: Box::new(Selector::CardsInZone {
+            sel: std::sync::Arc::new(Selector::CardsInZone {
                 who: PlayerRef::You,
                 zone: crate::card::Zone::Graveyard,
                 filter: SelectionRequirement::Any,

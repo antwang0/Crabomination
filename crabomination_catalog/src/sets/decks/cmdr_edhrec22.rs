@@ -154,8 +154,8 @@ pub fn mercy_killing() -> CardDefinition {
         // off the target); the sacrifice carries the target slot.
         Effect::Seq(vec![
             Effect::CreateToken {
-                who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
-                count: Value::PowerOf(Box::new(Selector::Target(0))),
+                who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
+                count: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
                 definition: elf,
             },
             Effect::SacrificeSelected { what: target_filtered(R::Creature) },
@@ -216,7 +216,7 @@ pub fn basris_lieutenant() -> CardDefinition {
                 EventScope::YourControl,
                 Effect::If {
                     cond: Predicate::ValueAtLeast(
-                        Value::CountersOn { what: Box::new(Selector::TriggerSource), kind: CounterType::PlusOnePlusOne },
+                        Value::CountersOn { what: std::sync::Arc::new(Selector::TriggerSource), kind: CounterType::PlusOnePlusOne },
                         Value::ONE,
                     ),
                     then: Box::new(Effect::CreateToken { who: PlayerRef::You, count: Value::ONE, definition: knight }),
@@ -326,7 +326,7 @@ pub fn champion_of_the_path() -> CardDefinition {
                 Effect::DealDamageFrom {
                     source: Selector::TriggerSource,
                     to: Selector::Player(PlayerRef::EachOpponent),
-                    amount: Value::PowerOf(Box::new(Selector::TriggerSource)),
+                    amount: Value::PowerOf(std::sync::Arc::new(Selector::TriggerSource)),
                 },
             ),
             on(
@@ -334,7 +334,7 @@ pub fn champion_of_the_path() -> CardDefinition {
                 EventScope::SelfSource,
                 Effect::Move {
                     what: Selector::CardExiledWithSource,
-                    to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::CardExiledWithSource))),
+                    to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::CardExiledWithSource))),
                 },
             ),
         ],
@@ -392,7 +392,7 @@ pub fn jace_reality_sculptor() -> CardDefinition {
                 loyalty_cost: 0,
                 effect: Effect::ExileLibraryExceptBottom { who: PlayerRef::EachOpponent, keep: Value::ONE },
                 condition: Some(Predicate::ValueAtLeast(
-                    Value::CountersOn { what: Box::new(jaces), kind: CounterType::Loyalty },
+                    Value::CountersOn { what: std::sync::Arc::new(jaces), kind: CounterType::Loyalty },
                     Value::Const(25),
                 )),
                 ..Default::default()
@@ -431,7 +431,7 @@ pub fn tenacious_dead() -> CardDefinition {
                 body: Box::new(Effect::Move {
                     what: Selector::This,
                     to: ZoneDest::Battlefield {
-                        controller: PlayerRef::OwnerOf(Box::new(Selector::This)),
+                        controller: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This)),
                         tapped: true,
                     },
                 }),

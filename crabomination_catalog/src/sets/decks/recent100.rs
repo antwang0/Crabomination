@@ -63,8 +63,8 @@ pub fn golden_tail_trainer() -> CardDefinition {
                         .and(R::IsModified)
                         .and(R::OtherThanSource),
                 ),
-                power: Value::PowerOf(Box::new(Selector::This)),
-                toughness: Value::PowerOf(Box::new(Selector::This)),
+                power: Value::PowerOf(std::sync::Arc::new(Selector::This)),
+                toughness: Value::PowerOf(std::sync::Arc::new(Selector::This)),
                 duration: Duration::EndOfTurn,
             },
         }],
@@ -297,7 +297,7 @@ pub fn thundering_raiju() -> CardDefinition {
                 Effect::DealDamage {
                     to: Selector::Player(PlayerRef::EachOpponent),
                     amount: Value::CountMatching {
-                        sel: Box::new(Selector::EachPermanent(
+                        sel: std::sync::Arc::new(Selector::EachPermanent(
                             R::Creature
                                 .and(R::ControlledByYou)
                                 .and(R::IsModified)

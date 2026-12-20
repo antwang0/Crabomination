@@ -91,10 +91,10 @@ pub fn seventy_thousand_light_years_from_home() -> CardDefinition {
                 what: target_filtered(R::Creature.or(R::HasArtifactSubtype(ArtifactSubtype::Spacecraft))),
             },
             Effect::Search {
-                who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                 filter: R::IsBasicLand,
                 // "put it into their hand" — the searcher's, not the caster's.
-                to: ZoneDest::Hand(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
+                to: ZoneDest::Hand(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
             },
         ]),
         ..Default::default()
@@ -185,7 +185,7 @@ pub fn rogue_artificial_intelligence() -> CardDefinition {
 /// target opponent's hand; you may choose a nonland card from it — if you do,
 /// that player exiles it, then draws a card.
 pub fn salt_vampire() -> CardDefinition {
-    let exiled = || Value::CountOf(Box::new(Selector::ExiledThisResolution { filter: R::Any }));
+    let exiled = || Value::CountOf(std::sync::Arc::new(Selector::ExiledThisResolution { filter: R::Any }));
     CardDefinition {
         keywords: vec![Keyword::Lifelink],
         triggered_abilities: vec![etb(Effect::Seq(vec![

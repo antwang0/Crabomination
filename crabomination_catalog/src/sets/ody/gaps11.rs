@@ -70,7 +70,7 @@ pub fn delaying_shield() -> CardDefinition {
             Effect::Seq(vec![
                 Effect::Repeat {
                     count: Value::CountersOn {
-                        what: Box::new(Selector::This),
+                        what: std::sync::Arc::new(Selector::This),
                         kind: CounterType::Delay,
                     },
                     body: Box::new(Effect::UnlessPlayerPays {
@@ -171,7 +171,7 @@ pub fn traveling_plague() -> CardDefinition {
             TriggeredAbility {
                 event: EventSpec::new(EventKind::PermanentLeavesBattlefield, EventScope::EnchantedBySource),
                 effect: Effect::ReturnSelfAttachedToChoiceOf {
-                    chooser: PlayerRef::ControllerOf(Box::new(Selector::TriggerSource)),
+                    chooser: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource)),
                     filter: R::Creature,
                 },
             },
@@ -198,7 +198,7 @@ pub fn steam_vines() -> CardDefinition {
             event: EventSpec::new(EventKind::Tapped, EventScope::EnchantedBySource),
             effect: Effect::Seq(vec![
                 Effect::DealDamage {
-                    to: Selector::Player(PlayerRef::ControllerOf(Box::new(
+                    to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(
                         Selector::attached_to(Selector::This),
                     ))),
                     amount: Value::ONE,
@@ -206,7 +206,7 @@ pub fn steam_vines() -> CardDefinition {
                 Effect::Destroy { what: Selector::attached_to(Selector::This) },
                 // "That player attaches Steam Vines to a land of their choice."
                 Effect::ReturnSelfAttachedToChoiceOf {
-                    chooser: PlayerRef::ControllerOf(Box::new(Selector::TriggerSource)),
+                    chooser: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource)),
                     filter: R::Land,
                 },
             ]),

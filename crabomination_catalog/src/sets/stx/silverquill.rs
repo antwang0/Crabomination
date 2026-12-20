@@ -293,14 +293,14 @@ pub fn felisa_fang_of_silverquill() -> CardDefinition {
                     Predicate::All(vec![
                         Predicate::EntityMatches { what: Selector::TriggerSource, filter: SelectionRequirement::NotToken },
                         Predicate::ValueAtLeast(
-                            Value::TotalCountersOn { what: Box::new(Selector::TriggerSource) },
+                            Value::TotalCountersOn { what: std::sync::Arc::new(Selector::TriggerSource) },
                             Value::ONE,
                         ),
                     ]),
                 ),
                 effect: Effect::CreateToken {
                     who: PlayerRef::You,
-                    count: Value::TotalCountersOn { what: Box::new(Selector::TriggerSource) },
+                    count: Value::TotalCountersOn { what: std::sync::Arc::new(Selector::TriggerSource) },
                     definition: std::sync::Arc::new(crate::card::TokenDefinition {
                         power: 2,
                         toughness: 1,
@@ -535,7 +535,7 @@ pub fn promising_duskmage() -> CardDefinition {
             effect: Effect::If {
                 cond: Predicate::ValueAtLeast(
                     Value::CountersOn {
-                        what: Box::new(Selector::This),
+                        what: std::sync::Arc::new(Selector::This),
                         kind: CounterType::PlusOnePlusOne,
                     },
                     Value::Const(1),

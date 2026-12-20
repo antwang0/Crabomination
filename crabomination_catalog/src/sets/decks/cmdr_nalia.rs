@@ -151,7 +151,7 @@ pub fn calculating_lich() -> CardDefinition {
             }),
             // "that player" — the one the triggering creature attacks.
             effect: Effect::LoseLife {
-                who: Selector::Player(PlayerRef::DefendingPlayerOf(Box::new(Selector::TriggerSource))),
+                who: Selector::Player(PlayerRef::DefendingPlayerOf(std::sync::Arc::new(Selector::TriggerSource))),
                 amount: Value::ONE,
             },
         }],
@@ -320,7 +320,7 @@ pub fn glorious_protector() -> CardDefinition {
 /// player make two Treasures; {B}, sacrifice X Treasures: target creature
 /// gets -X/-X (sorcery speed).
 pub fn grim_hireling() -> CardDefinition {
-    let minus_x = Value::Negate(Box::new(Value::XFromCost));
+    let minus_x = Value::Negate(std::sync::Arc::new(Value::XFromCost));
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::YourControl).once_per_batch(),
@@ -440,7 +440,7 @@ pub fn multiclass_baldric() -> CardDefinition {
         effect: StaticEffect::WhileCondition {
             condition: you_control(t),
             inner: Box::new(StaticEffect::GrantKeyword {
-                applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+                applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 keyword,
             }),
         },
@@ -597,8 +597,8 @@ pub fn valiant_changeling() -> CardDefinition {
             description: "This spell costs {1} less to cast for each creature type among creatures you control.",
             effect: StaticEffect::SelfCostReducedByValue {
                 amount: Value::Min(
-                    Box::new(Value::DistinctCreatureTypesAmongYourCreatures),
-                    Box::new(Value::Const(5)),
+                    std::sync::Arc::new(Value::DistinctCreatureTypesAmongYourCreatures),
+                    std::sync::Arc::new(Value::Const(5)),
                 ),
             },
         }],

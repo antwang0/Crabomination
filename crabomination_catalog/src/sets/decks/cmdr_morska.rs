@@ -129,7 +129,7 @@ pub fn serene_sleuth() -> CardDefinition {
             TriggeredAbility {
                 event: EventSpec::new(EventKind::StepBegins(TurnStep::BeginCombat), EventScope::YourControl),
                 effect: Effect::Seq(vec![
-                    crate::effect::shortcut::investigate_by(PlayerRef::You, Value::CountOf(Box::new(Selector::EachPermanent(mine().and(R::IsGoaded))))),
+                    crate::effect::shortcut::investigate_by(PlayerRef::You, Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(mine().and(R::IsGoaded))))),
                     Effect::Ungoad { what: Selector::EachPermanent(mine()) },
                 ]),
             },
@@ -395,7 +395,7 @@ pub fn ulvenwald_mysteries() -> CardDefinition {
         triggered_abilities: vec![
             TriggeredAbility {
                 event: EventSpec::new(EventKind::CreatureDied, EventScope::YourControl).with_filter(
-                    Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Not(Box::new(R::IsToken)) },
+                    Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Not(std::sync::Arc::new(R::IsToken)) },
                 ),
                 effect: investigate(1),
             },
@@ -466,7 +466,7 @@ pub fn organic_extinction() -> CardDefinition {
         card_types: vec![CardType::Sorcery],
         keywords: vec![Keyword::Improvise],
         effect: Effect::Destroy {
-            what: Selector::EachPermanent(R::Creature.and(R::Not(Box::new(R::HasCardType(CardType::Artifact))))),
+            what: Selector::EachPermanent(R::Creature.and(R::Not(std::sync::Arc::new(R::HasCardType(CardType::Artifact))))),
         },
         ..Default::default()
     }

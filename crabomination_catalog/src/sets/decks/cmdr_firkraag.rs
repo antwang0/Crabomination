@@ -577,7 +577,7 @@ pub fn thunder_dragon() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flying],
         triggered_abilities: vec![etb(Effect::DealDamage {
-            to: Selector::EachPermanent(R::Creature.and(R::Not(Box::new(R::HasKeyword(Keyword::Flying))))),
+            to: Selector::EachPermanent(R::Creature.and(R::Not(std::sync::Arc::new(R::HasKeyword(Keyword::Flying))))),
             amount: Value::Const(3),
         })],
         ..creature("Thunder Dragon", cost(&[generic(5), r(), r()]), vec![CreatureType::Dragon], 5, 5)

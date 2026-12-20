@@ -37,7 +37,7 @@ fn merfolk_token() -> TokenDefinition {
 
 /// "Vivid — … the number of colors among permanents you control."
 fn vivid() -> Value {
-    Value::DistinctColorsAmong(Box::new(Selector::EachPermanent(R::ControlledByYou)))
+    Value::DistinctColorsAmong(std::sync::Arc::new(Selector::EachPermanent(R::ControlledByYou)))
 }
 
 fn vivid_discount() -> StaticAbility {
@@ -95,10 +95,10 @@ pub fn wanderwine_farewell() -> CardDefinition {
             Effect::ApplyToTargets {
                 min_targets: 1,
                 max_targets: 2,
-                filter: R::Permanent.and(R::Not(Box::new(R::Land))),
+                filter: R::Permanent.and(R::Not(std::sync::Arc::new(R::Land))),
                 effect: Box::new(Effect::Move {
                     what: Selector::Target(0),
-                    to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                    to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
                 }),
             },
             Effect::If {
@@ -108,7 +108,7 @@ pub fn wanderwine_farewell() -> CardDefinition {
                 ),
                 then: Box::new(Effect::CreateToken {
                     who: PlayerRef::You,
-                    count: Value::CountOf(Box::new(Selector::LastMoved)),
+                    count: Value::CountOf(std::sync::Arc::new(Selector::LastMoved)),
                     definition: std::sync::Arc::new(merfolk_token()),
                 }),
                 else_: Box::new(Effect::Noop),

@@ -228,7 +228,7 @@ pub fn welcome_to_sweettooth() -> CardDefinition {
                     ),
                     kind: CounterType::PlusOnePlusOne,
                     amount: Value::CountMatching {
-                        sel: Box::new(Selector::EachPermanent(
+                        sel: std::sync::Arc::new(Selector::EachPermanent(
                             SelectionRequirement::ControlledByYou,
                         )),
                         filter: SelectionRequirement::HasArtifactSubtype(

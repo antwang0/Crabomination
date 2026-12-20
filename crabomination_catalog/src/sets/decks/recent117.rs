@@ -27,7 +27,7 @@ pub fn bigfin_bouncer() -> CardDefinition {
         toughness: 2,
         triggered_abilities: vec![etb(Effect::Move {
             what: target_filtered(R::Creature.and(R::ControlledByOpponent)),
-            to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+            to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
         })],
         ..Default::default()
     }
@@ -196,7 +196,7 @@ pub fn bulk_up() -> CardDefinition {
         keywords: vec![Keyword::Flashback(cost(&[generic(4), r(), r()]))],
         effect: Effect::PumpPT {
             what: target_filtered(R::Creature),
-            power: Value::PowerOf(Box::new(Selector::Target(0))),
+            power: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
             toughness: Value::ZERO,
             duration: Duration::EndOfTurn,
         },

@@ -11,7 +11,7 @@ use crate::mana::{cost, generic, u};
 /// Duskmourn's Domination — {4}{U}{U} Aura. Enchant creature; you control it and
 /// it gets -3/-0 and loses all abilities.
 pub fn duskmourns_domination() -> CardDefinition {
-    let enchanted = || Selector::AttachedTo(Box::new(Selector::This));
+    let enchanted = || Selector::AttachedTo(std::sync::Arc::new(Selector::This));
     CardDefinition {
         name: "Duskmourn's Domination",
         cost: cost(&[generic(4), u(), u()]),

@@ -71,7 +71,7 @@ fn rna_stat_and_keyword_lines() {
         (catalog::silhana_wayfinder, 2, 1, &[]),
         (catalog::elite_arrester, 0, 3, &[]),
         (catalog::wall_of_lost_thoughts, 0, 4, &[Keyword::Defender]),
-        (catalog::rubblebelt_runner, 3, 3, &[Keyword::CantBeBlockedBy(Box::new(crabomination::card::SelectionRequirement::IsToken))]),
+        (catalog::rubblebelt_runner, 3, 3, &[Keyword::CantBeBlockedBy(std::sync::Arc::new(crabomination::card::SelectionRequirement::IsToken))]),
         (catalog::frilled_mystic, 3, 2, &[Keyword::Flash]),
         (catalog::zegana_utopian_speaker, 4, 4, &[]),
         (catalog::biogenic_ooze, 2, 2, &[]),

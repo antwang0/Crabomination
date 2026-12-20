@@ -86,7 +86,7 @@ pub fn satya_aetherflux_genius() -> CardDefinition {
                         kind: DelayedTriggerKind::NextEndStep,
                         capture: Selector::LastCreatedToken,
                         body: Box::new(Effect::PayEnergyOrElseValue {
-                            amount: Value::ManaValueOf(Box::new(Selector::Target(0))),
+                            amount: Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
                             otherwise: Box::new(Effect::SacrificePermanent { what: Selector::Target(0) }),
                         }),
                     },
@@ -364,7 +364,7 @@ pub fn hourglass_of_the_lost() -> CardDefinition {
                     what: Selector::CardsInZone {
                         who: PlayerRef::You,
                         zone: Zone::Graveyard,
-                        filter: R::PermanentCard.and(R::Not(Box::new(R::Land))).and(R::ManaValueExactlyXFromCost),
+                        filter: R::PermanentCard.and(R::Not(std::sync::Arc::new(R::Land))).and(R::ManaValueExactlyXFromCost),
                     },
                     to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
                 },
@@ -420,7 +420,7 @@ pub fn overclocked_electromancer() -> CardDefinition {
             on_attack(Effect::DoublePower { what: Selector::This, times: Value::ONE, duration: Duration::EndOfTurn }),
             TriggeredAbility {
                 event: EventSpec::new(EventKind::DealsCombatDamageToCreature, EventScope::SelfSource),
-                effect: Effect::AddEnergy(Value::ExcessDamageDealtThisTurnTo(Box::new(Selector::Target(0)))),
+                effect: Effect::AddEnergy(Value::ExcessDamageDealtThisTurnTo(std::sync::Arc::new(Selector::Target(0)))),
             },
         ],
         ..creature(
@@ -466,7 +466,7 @@ pub fn razorfield_ripper() -> CardDefinition {
             ActivatedAbility {
                 energy_cost: 3,
                 sorcery_speed: true,
-                condition: Some(Predicate::SelectorExists(Selector::AttachedTo(Box::new(Selector::This)))),
+                condition: Some(Predicate::SelectorExists(Selector::AttachedTo(std::sync::Arc::new(Selector::This)))),
                 effect: Effect::Unattach { what: Selector::This },
                 ..Default::default()
             },

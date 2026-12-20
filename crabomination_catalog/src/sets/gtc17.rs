@@ -51,7 +51,7 @@ pub fn contaminated_ground() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Enchanted land is a Swamp.",
             effect: StaticEffect::LandTypeChanger {
-                applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+                applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 land_type: LandType::Swamp,
                 replace: true,
             },
@@ -91,8 +91,8 @@ pub fn guardian_of_the_gateless() -> CardDefinition {
             event: EventSpec::new(EventKind::Blocks, EventScope::SelfSource),
             effect: Effect::PumpPT {
                 what: Selector::This,
-                power: Value::CreaturesBlockedBy(Box::new(Selector::This)),
-                toughness: Value::CreaturesBlockedBy(Box::new(Selector::This)),
+                power: Value::CreaturesBlockedBy(std::sync::Arc::new(Selector::This)),
+                toughness: Value::CreaturesBlockedBy(std::sync::Arc::new(Selector::This)),
                 duration: Duration::EndOfTurn,
             },
         }],

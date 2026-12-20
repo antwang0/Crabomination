@@ -108,7 +108,7 @@ pub fn gone_missing() -> CardDefinition {
             Effect::Move {
                 what: target_filtered(R::Permanent),
                 to: ZoneDest::Library {
-                    who: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+                    who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                     pos: LibraryPosition::Top,
                 },
             },

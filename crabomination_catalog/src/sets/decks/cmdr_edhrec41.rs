@@ -271,7 +271,7 @@ pub fn amzu_swarms_hunger() -> CardDefinition {
                         Effect::AddCounter {
                             what: Selector::LastCreatedToken,
                             kind: CounterType::PlusOnePlusOne,
-                            amount: Value::HighestManaValueAmong(Box::new(Selector::TriggerBatch)),
+                            amount: Value::HighestManaValueAmong(std::sync::Arc::new(Selector::TriggerBatch)),
                         },
                     ])),
                 }),
@@ -353,7 +353,7 @@ pub fn gandalf_the_grey() -> CardDefinition {
                     },
                     Effect::Move {
                         what: Selector::This,
-                        to: ZoneDest::Library { who: PlayerRef::OwnerOf(Box::new(Selector::This)), pos: LibraryPosition::Top },
+                        to: ZoneDest::Library { who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This)), pos: LibraryPosition::Top },
                     },
                 ],
             },
@@ -409,7 +409,7 @@ pub fn glamdring_foe_hammer() -> CardDefinition {
                           creature's power.",
             effect: StaticEffect::CostReductionByValue {
                 filter: instant_or_sorcery(),
-                amount: Value::PowerOf(Box::new(Selector::AttachedTo(Box::new(Selector::This)))),
+                amount: Value::PowerOf(std::sync::Arc::new(Selector::AttachedTo(std::sync::Arc::new(Selector::This)))),
             },
         }],
         adventure: Some(Box::new(Adventure {
@@ -419,7 +419,7 @@ pub fn glamdring_foe_hammer() -> CardDefinition {
             effect: Effect::Seq(vec![
                 Effect::Mill { who: Selector::You, amount: Value::Const(6) },
                 Effect::Move {
-                    what: Selector::MatchingAmong { inner: Box::new(Selector::LastMoved), filter: instant_or_sorcery() },
+                    what: Selector::MatchingAmong { inner: std::sync::Arc::new(Selector::LastMoved), filter: instant_or_sorcery() },
                     to: ZoneDest::Hand(PlayerRef::You),
                 },
             ]),

@@ -402,7 +402,7 @@ pub(crate) fn zendikon(
             event: EventSpec::new(EventKind::CreatureDied, EventScope::EnchantedBySource),
             effect: Effect::Move {
                 what: Selector::TriggerSource,
-                to: crate::effect::ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::TriggerSource))),
+                to: crate::effect::ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::TriggerSource))),
             },
         }],
         ..Default::default()
@@ -590,9 +590,9 @@ pub fn roiling_terrain() -> CardDefinition {
         Effect::Seq(vec![
             Effect::Destroy { what: target_filtered(R::Land) },
             Effect::DealDamage {
-                to: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
+                to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                 amount: Value::CardsInGraveyardMatching {
-                    who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                    who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                     filter: R::Land,
                 },
             },
@@ -747,7 +747,7 @@ pub fn anowon_the_ruin_sage() -> CardDefinition {
             effect: Effect::Sacrifice {
                 who: Selector::Player(PlayerRef::EachPlayer),
                 count: Value::Const(1),
-                filter: R::Creature.and(R::Not(Box::new(R::HasCreatureType(
+                filter: R::Creature.and(R::Not(std::sync::Arc::new(R::HasCreatureType(
                     CreatureType::Vampire,
                 )))),
             },
@@ -788,7 +788,7 @@ pub fn deathforge_shaman() -> CardDefinition {
         keywords: vec![Keyword::Multikicker(cost(&[r()]))],
         triggered_abilities: vec![etb(Effect::DealDamage {
             to: Selector::Player(PlayerRef::Target(0)),
-            amount: Value::Times(Box::new(Value::Const(2)), Box::new(Value::TimesKicked)),
+            amount: Value::Times(std::sync::Arc::new(Value::Const(2)), std::sync::Arc::new(Value::TimesKicked)),
         })],
         ..creature(
             "Deathforge Shaman",
@@ -849,7 +849,7 @@ pub fn archon_of_redemption() -> CardDefinition {
                 description: "Gain life equal to that creature's power?".into(),
                 body: Box::new(Effect::GainLife {
                     who: Selector::You,
-                    amount: Value::PowerOf(Box::new(Selector::TriggerSource)),
+                    amount: Value::PowerOf(std::sync::Arc::new(Selector::TriggerSource)),
                 }),
             },
         }],
@@ -901,7 +901,7 @@ pub fn brink_of_disaster() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::Tapped, EventScope::EnchantedBySource),
             effect: Effect::Destroy {
-                what: Selector::AttachedTo(Box::new(Selector::This)),
+                what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
             },
         }],
         ..Default::default()
@@ -968,7 +968,7 @@ pub fn canopy_cover() -> CardDefinition {
         effect: Effect::Attach { what: Selector::This, to: target_filtered(R::Creature) },
         equipped_bonus: Some(EquipBonus {
             keywords: vec![
-                Keyword::CantBeBlockedExceptBy(Box::new(
+                Keyword::CantBeBlockedExceptBy(std::sync::Arc::new(
                     R::HasKeyword(Keyword::Flying).or(R::HasKeyword(Keyword::Reach)),
                 )),
                 Keyword::Hexproof,

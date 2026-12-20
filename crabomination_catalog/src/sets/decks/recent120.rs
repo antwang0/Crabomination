@@ -308,7 +308,7 @@ pub fn divine_resilience() -> CardDefinition {
         effect: Effect::CapTargetsAt {
             amount: Value::Sum(vec![
                 Value::ONE,
-                Value::Times(Box::new(Value::OneIf(Box::new(Predicate::SpellWasKicked))), Box::new(Value::Const(7))),
+                Value::Times(std::sync::Arc::new(Value::OneIf(Box::new(Predicate::SpellWasKicked))), std::sync::Arc::new(Value::Const(7))),
             ]),
             body: Box::new(Effect::ApplyToTargets {
                 max_targets: 20,

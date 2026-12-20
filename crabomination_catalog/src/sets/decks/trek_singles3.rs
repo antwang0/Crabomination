@@ -332,7 +332,7 @@ pub fn troi_winging_it() -> CardDefinition {
 /// first strike. Becoming tapped adds a promotion counter; at three or more
 /// she removes them and deals 2 damage to each opponent.
 pub fn beckett_mariner_impetuous_ensign() -> CardDefinition {
-    let promotions = || Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Promotion };
+    let promotions = || Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Promotion };
     CardDefinition {
         keywords: vec![Keyword::FirstStrike],
         triggered_abilities: vec![TriggeredAbility {
@@ -599,7 +599,7 @@ pub fn faerie_swarm() -> CardDefinition {
         dynamic_pt: Some(crate::card::DynamicPt::PermanentsControlledMatching {
             base_p: 0,
             base_t: 0,
-            filter: Box::new(R::HasColor(Color::Blue)),
+            filter: std::sync::Arc::new(R::HasColor(Color::Blue)),
         }),
         ..creature("Faerie Swarm", cost(&[generic(3), u()]), vec![CreatureType::Faerie], 0, 0)
     }
@@ -696,7 +696,7 @@ pub fn the_guardian_of_forever() -> CardDefinition {
                 body: Box::new(Effect::Move {
                     what: Selector::Target(0),
                     to: ZoneDest::Battlefield {
-                        controller: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+                        controller: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                         tapped: false,
                     },
                 }),
@@ -765,7 +765,7 @@ pub fn command_chair() -> CardDefinition {
         }],
         activated_abilities: vec![
             tap_any(Value::Const(3)),
-            tap_any(Value::ManaValueOf(Box::new(Selector::GreatestManaValueControlledMatching {
+            tap_any(Value::ManaValueOf(std::sync::Arc::new(Selector::GreatestManaValueControlledMatching {
                 who: PlayerRef::You,
                 filter: R::IsCommander,
             }))),
@@ -932,7 +932,7 @@ pub fn u_s_s_farragut_bold_explorer() -> CardDefinition {
                 Effect::Move {
                     what: Selector::Target(0),
                     to: ZoneDest::Library {
-                        who: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+                        who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                         pos: crate::effect::LibraryPosition::Bottom,
                     },
                 },

@@ -87,7 +87,7 @@ fn time_counter_on_self() -> Effect {
 }
 
 fn time_counters_on_self() -> Value {
-    Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Time }
+    Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Time }
 }
 
 fn step(s: TurnStep, effect: Effect) -> TriggeredAbility {
@@ -420,7 +420,7 @@ pub fn four_knocks() -> CardDefinition {
 /// of yours until she leaves; she has its activated abilities and +X/+X (X =
 /// its mana value), and its triggered abilities.
 pub fn idris_soul_of_the_tardis() -> CardDefinition {
-    let x = || Value::TotalManaValueOf(Box::new(Selector::CardExiledWithSource));
+    let x = || Value::TotalManaValueOf(std::sync::Arc::new(Selector::CardExiledWithSource));
     CardDefinition {
         keywords: vec![Keyword::Vanishing(3)],
         static_abilities: vec![
@@ -489,7 +489,7 @@ pub fn judoon_enforcers() -> CardDefinition {
 /// Soldier; attacking, pay {8} for +X/+X on attackers (X = your time
 /// counters).
 pub fn kate_stewart() -> CardDefinition {
-    let x = || Value::CountersOn { what: Box::new(Selector::EachPermanent(R::ControlledByYou)), kind: CounterType::Time };
+    let x = || Value::CountersOn { what: std::sync::Arc::new(Selector::EachPermanent(R::ControlledByYou)), kind: CounterType::Time };
     CardDefinition {
         triggered_abilities: vec![
             TriggeredAbility {
@@ -630,12 +630,12 @@ pub fn rory_williams() -> CardDefinition {
 /// counter; Doctor's companion.
 pub fn rose_tyler() -> CardDefinition {
     let bad_wolf = Value::Sum(vec![
-        Value::CountOf(Box::new(Selector::CardsInZone {
+        Value::CountOf(std::sync::Arc::new(Selector::CardsInZone {
             who: PlayerRef::You,
             zone: crate::card::Zone::Exile,
             filter: R::HasSuspend.and(R::WithCounter(CounterType::Time)),
         })),
-        Value::CountOf(Box::new(Selector::EachPermanent(
+        Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
             yours(R::WithCounter(CounterType::Time)).and(R::OtherThanSource),
         ))),
     ]);
@@ -702,7 +702,7 @@ pub fn run_for_your_life() -> CardDefinition {
                     Effect::GrantKeyword { what: Selector::Target(0), keyword: Keyword::Haste, duration: Duration::EndOfTurn },
                     Effect::GrantKeyword {
                         what: Selector::Target(0),
-                        keyword: Keyword::CantBeBlockedExceptBy(Box::new(R::HasKeyword(Keyword::Haste))),
+                        keyword: Keyword::CantBeBlockedExceptBy(std::sync::Arc::new(R::HasKeyword(Keyword::Haste))),
                         duration: Duration::EndOfTurn,
                     },
                 ])),
@@ -997,7 +997,7 @@ pub fn the_moment() -> CardDefinition {
                         selector: Selector::EachPermanent(R::Nonland.and(R::OtherThanSource)),
                         body: Box::new(Effect::If {
                             cond: Predicate::ValueAtMost(
-                                Value::ManaValueOf(Box::new(Selector::TriggerSource)),
+                                Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)),
                                 time_counters_on_self(),
                             ),
                             then: Box::new(Effect::Destroy { what: Selector::TriggerSource }),

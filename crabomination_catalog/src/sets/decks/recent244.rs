@@ -64,7 +64,7 @@ pub fn torch_the_witness() -> CardDefinition {
         effect: Effect::Seq(vec![
             Effect::DealDamage {
                 to: target_filtered(R::Creature),
-                amount: Value::Times(Box::new(Value::XFromCost), Box::new(Value::Const(2))),
+                amount: Value::Times(std::sync::Arc::new(Value::XFromCost), std::sync::Arc::new(Value::Const(2))),
             },
             Effect::If {
                 cond: Predicate::ExcessDamageDealtThisResolution,
@@ -242,12 +242,12 @@ pub fn sharp_eyed_rookie() -> CardDefinition {
     // NOT (power ≤ this AND toughness ≤ this).
     let bigger = Predicate::Not(Box::new(Predicate::All(vec![
         Predicate::ValueAtMost(
-            Value::PowerOf(Box::new(Selector::TriggerSource)),
-            Value::PowerOf(Box::new(Selector::This)),
+            Value::PowerOf(std::sync::Arc::new(Selector::TriggerSource)),
+            Value::PowerOf(std::sync::Arc::new(Selector::This)),
         ),
         Predicate::ValueAtMost(
-            Value::ToughnessOf(Box::new(Selector::TriggerSource)),
-            Value::ToughnessOf(Box::new(Selector::This)),
+            Value::ToughnessOf(std::sync::Arc::new(Selector::TriggerSource)),
+            Value::ToughnessOf(std::sync::Arc::new(Selector::This)),
         ),
     ])));
     CardDefinition {

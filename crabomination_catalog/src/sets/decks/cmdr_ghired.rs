@@ -460,7 +460,7 @@ pub fn tectonic_hellion() -> CardDefinition {
 /// Voice of Many — draw a card per opponent with fewer creatures than you.
 pub fn voice_of_many() -> CardDefinition {
     let creatures_of = |who: PlayerRef| {
-        Value::CountOf(Box::new(Selector::ControlledBy { who, filter: R::Creature }))
+        Value::CountOf(std::sync::Arc::new(Selector::ControlledBy { who, filter: R::Creature }))
     };
     CardDefinition {
         triggered_abilities: vec![etb(Effect::ForEachOpponent {

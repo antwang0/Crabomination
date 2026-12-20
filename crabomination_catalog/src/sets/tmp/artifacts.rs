@@ -84,8 +84,8 @@ pub fn essence_bottle() -> CardDefinition {
                 effect: Effect::GainLife {
                     who: Selector::You,
                     amount: Value::Times(
-                        Box::new(Value::Const(2)),
-                        Box::new(Value::CountersRemovedAsCost),
+                        std::sync::Arc::new(Value::Const(2)),
+                        std::sync::Arc::new(Value::CountersRemovedAsCost),
                     ),
                 },
                 ..Default::default()
@@ -291,7 +291,7 @@ pub fn torture_chamber() -> CardDefinition {
                 effect: Effect::DealDamage {
                     to: Selector::Player(PlayerRef::You),
                     amount: Value::CountersOn {
-                        what: Box::new(Selector::This),
+                        what: std::sync::Arc::new(Selector::This),
                         kind: CounterType::Pain,
                     },
                 },

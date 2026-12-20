@@ -240,7 +240,7 @@ pub fn batroc_the_leaper() -> CardDefinition {
                 filter: R::any_target(),
                 effect: Box::new(Effect::DealDamage {
                     to: Selector::Target(0),
-                    amount: Value::PowerOf(Box::new(Selector::This)),
+                    amount: Value::PowerOf(std::sync::Arc::new(Selector::This)),
                 }),
             }),
         })],
@@ -274,7 +274,7 @@ pub fn damocles_base_sword_of_kang() -> CardDefinition {
                 option_b: Box::new(Effect::Seq(vec![
                     Effect::LoseLife { who: Selector::You, amount: Value::Const(2) },
                     Effect::Draw {
-                        who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::This))),
+                        who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::This))),
                         amount: Value::Const(2),
                     },
                 ])),
@@ -672,7 +672,7 @@ pub fn klaw_master_of_sound() -> CardDefinition {
 /// opponent the mana-value difference, and you may cast that card free.
 /// "First each turn" counts spells cast before she was in play too.
 pub fn lady_loki_agent_of_chaos() -> CardDefinition {
-    let spell_mv = || Value::ManaValueOf(Box::new(Selector::TriggerSource));
+    let spell_mv = || Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource));
     let found = || Value::LastExiledManaValue;
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
@@ -686,8 +686,8 @@ pub fn lady_loki_agent_of_chaos() -> CardDefinition {
                 Effect::DealDamage {
                     to: Selector::Player(PlayerRef::EachOpponent),
                     amount: Value::Max(
-                        Box::new(Value::Diff(Box::new(spell_mv()), Box::new(found()))),
-                        Box::new(Value::Diff(Box::new(found()), Box::new(spell_mv()))),
+                        std::sync::Arc::new(Value::Diff(std::sync::Arc::new(spell_mv()), std::sync::Arc::new(found()))),
+                        std::sync::Arc::new(Value::Diff(std::sync::Arc::new(found()), std::sync::Arc::new(spell_mv()))),
                     ),
                 },
                 Effect::CastWithoutPayingImmediate {
@@ -1007,7 +1007,7 @@ pub fn superior_foes_of_spider_man() -> CardDefinition {
 /// The Frightful Four — menace; an opponent's first noncreature spell each
 /// turn costs them life equal to its mana value.
 pub fn the_frightful_four() -> CardDefinition {
-    let caster = || PlayerRef::ControllerOf(Box::new(Selector::TriggerSource));
+    let caster = || PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource));
     CardDefinition {
         keywords: vec![Keyword::Menace],
         triggered_abilities: vec![TriggeredAbility {
@@ -1017,7 +1017,7 @@ pub fn the_frightful_four() -> CardDefinition {
             ])),
             effect: Effect::LoseLife {
                 who: Selector::Player(caster()),
-                amount: Value::ManaValueOf(Box::new(Selector::TriggerSource)),
+                amount: Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)),
             },
         }],
         ..legend("The Frightful Four", cost(&[generic(3), b()]), vec![CreatureType::Villain], 4, 4)

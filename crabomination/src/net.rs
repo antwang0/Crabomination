@@ -819,6 +819,62 @@ pub struct ClientView {
     pub castable_graveyard: Vec<CardId>,
 }
 
+/// A turn step as a player reads it ("Declare attackers", "End of combat"),
+/// for log lines and rejection messages; the enum's `Debug` name
+/// ("PreCombatMain") used to reach the screen.
+pub fn step_label(step: TurnStep) -> &'static str {
+    match step {
+        TurnStep::Untap => "Untap",
+        TurnStep::Upkeep => "Upkeep",
+        TurnStep::Draw => "Draw",
+        TurnStep::PreCombatMain => "Precombat main",
+        TurnStep::BeginCombat => "Beginning of combat",
+        TurnStep::DeclareAttackers => "Declare attackers",
+        TurnStep::DeclareBlockers => "Declare blockers",
+        TurnStep::FirstStrikeDamage => "First-strike damage",
+        TurnStep::CombatDamage => "Combat damage",
+        TurnStep::EndCombat => "End of combat",
+        TurnStep::PostCombatMain => "Postcombat main",
+        TurnStep::End => "End",
+        TurnStep::Cleanup => "Cleanup",
+    }
+}
+
+/// A counter kind as printed on cards: "+1/+1", "-0/-1", "charge",
+/// "time lord" — from its `Debug` name ("PlusOnePlusOne", "Charge").
+pub fn counter_label(kind: crate::card::CounterType) -> String {
+    let name = format!("{kind:?}");
+    let name = name.split(['(', '{', ' ']).next().unwrap_or_default();
+    let mut words: Vec<String> = Vec::new();
+    for (i, ch) in name.char_indices() {
+        if ch.is_uppercase() || i == 0 {
+            words.push(String::new());
+        }
+        if let Some(w) = words.last_mut() {
+            w.push(ch);
+        }
+    }
+    // P/T counters: Plus/Minus followed by a number word, twice.
+    let num = |w: &str| ["Zero", "One", "Two", "Three", "Four", "Five"].iter().position(|n| *n == w);
+    let sign = |w: &str| match w {
+        "Plus" => Some('+'),
+        "Minus" => Some('-'),
+        _ => None,
+    };
+    if let [s1, n1, s2, n2] = words.as_slice()
+        && let (Some(s1), Some(n1), Some(s2), Some(n2)) = (sign(s1), num(n1), sign(s2), num(n2))
+    {
+        return format!("{s1}{n1}/{s2}{n2}");
+    }
+    words.iter().map(|w| w.to_lowercase()).collect::<Vec<_>>().join(" ")
+}
+
+/// "+1/+1 counter", "2 charge counters" minus the count: the counter noun
+/// for `count` of `kind`.
+fn counter_noun(kind: crate::card::CounterType, count: u64) -> String {
+    format!("{} counter{}", counter_label(kind), if count == 1 { "" } else { "s" })
+}
+
 impl ClientView {
     /// Does `seat` submit this turn's attack declaration? The active player,
     /// unless a `combat_chooser` (Master Warcraft) took the job.
@@ -828,10 +884,24 @@ impl ClientView {
 
     /// Does `seat` submit this turn's block declaration? Any defending player,
     /// unless a `block_chooser` (Master Warcraft, Invasion Plans) took the job.
+    ///
+    /// CR 509.1a — mirrors the engine's `GameState::may_declare_blocks`: in a
+    /// duel "not the active player"; at three or more seats only the players
+    /// an attacker is aimed at, or their teammates. A pod seat nobody
+    /// attacked was stopped to declare blocks it has no part in. An attacker
+    /// with no `defending_player` (an older server) counts for everyone.
     pub fn declares_blocks(&self, seat: usize) -> bool {
         match self.block_chooser.or(self.combat_chooser) {
             Some(chooser) => chooser == seat,
-            None => self.active_player != seat,
+            None => {
+                let team = |s: usize| self.players.iter().find(|p| p.seat == s).map(|p| p.team);
+                let mut attackers = self.battlefield.iter().filter(|c| c.attacking).peekable();
+                self.active_player != seat
+                    && (attackers.peek().is_none()
+                        || attackers.any(|a| {
+                            a.defending_player.is_none_or(|d| d == seat || (team(d).is_some() && team(d) == team(seat)))
+                        }))
+            }
         }
     }
 
@@ -846,17 +916,20 @@ impl ClientView {
         }
     }
 
-    /// May `seat` put `owner`'s creature into this turn's attack declaration?
-    /// Attackers always come from the **active player**, which with a
-    /// `combat_chooser` (Master Warcraft) isn't the declarer's own board.
-    pub fn may_declare_attacker(&self, seat: usize, owner: usize) -> bool {
-        self.declares_attacks(seat) && owner == self.active_player
+    /// May `seat` put a creature `controller` controls into this turn's
+    /// attack declaration? Attackers always come from the **active player**,
+    /// which with a `combat_chooser` (Master Warcraft) isn't the declarer's
+    /// own board. Pass the permanent's controller, not its owner: a stolen
+    /// creature attacks for the seat that controls it.
+    pub fn may_declare_attacker(&self, seat: usize, controller: usize) -> bool {
+        self.declares_attacks(seat) && controller == self.active_player
     }
 
-    /// May `seat` put `owner`'s creature into this turn's block declaration?
-    /// Blockers come from the defending players (everyone but the active one).
-    pub fn may_declare_blocker(&self, seat: usize, owner: usize) -> bool {
-        self.declares_blocks(seat) && owner != self.active_player
+    /// May `seat` put a creature `controller` controls into this turn's
+    /// block declaration? Blockers come from the defending players (everyone
+    /// but the active one).
+    pub fn may_declare_blocker(&self, seat: usize, controller: usize) -> bool {
+        self.declares_blocks(seat) && controller != self.active_player
     }
 }
 
@@ -864,12 +937,9 @@ impl ClientView {
 /// declared attackers and blocks *before* damage is actually dealt.
 /// Drives the client's "life swing / who dies" combat math display.
 ///
-/// The projection is a single regular-damage step (first/double strike
-/// is treated as a single hit) and assumes blockers deal their full
-/// power back to their attacker. It mirrors `resolve_combat`'s outcome
-/// for the common cases (unblocked swings, 1-for-1 trades, trample
-/// overflow, deathtouch, lifelink) without mutating state or firing
-/// triggers.
+/// Estimates first-strike and regular damage using default assignments.
+/// Player choices, replacement effects and triggers between damage steps
+/// can change this forecast. Projection never performs a game action.
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct CombatPreview {
     /// `(seat, damage)` — combat damage each player would take (unblocked
@@ -881,6 +951,9 @@ pub struct CombatPreview {
     /// CardIds of creatures (attackers and blockers) projected to die from
     /// this combat's damage.
     pub dying_creatures: Vec<CardId>,
+    /// Estimated incoming combat damage, excluding damage already marked.
+    #[serde(default)]
+    pub damage_to_creatures: Vec<(CardId, i32)>,
     /// `(planeswalker, damage)` — combat damage each attacked planeswalker
     /// would take (unblocked attackers + trample overflow). Loyalty loss.
     #[serde(default)]
@@ -2404,6 +2477,9 @@ pub enum StackItemKind {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct KnownStackItem {
+    /// Printed effect on target zero, before prevention or replacement.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target_label: Option<String>,
     pub source: CardId,
     pub controller: usize,
     pub name: String,
@@ -3605,7 +3681,7 @@ impl GameEventWire {
     ) -> String {
         use GameEventWire as E;
         match self {
-            E::StepChanged(s) => format!("Step → {s:?}"),
+            E::StepChanged(s) => format!("Step → {}", step_label(*s)),
             E::RolledToVisitAttractions { player, result } => {
                 format!("{} rolled a {result} to visit their Attractions", pn(*player))
             }
@@ -3745,7 +3821,7 @@ impl GameEventWire {
                 card_id,
                 counter_type,
                 count,
-            } => format!("+{count} {counter_type:?} on {}", name(*card_id)),
+            } => format!("+{count} {} on {}", counter_noun(*counter_type, *count as u64), name(*card_id)),
             E::KeywordCounterAdded {
                 card_id,
                 keyword,
@@ -3755,7 +3831,7 @@ impl GameEventWire {
                 card_id,
                 counter_type,
                 count,
-            } => format!("−{count} {counter_type:?} on {}", name(*card_id)),
+            } => format!("−{count} {} on {}", counter_noun(*counter_type, *count as u64), name(*card_id)),
             E::PermanentTapped { card_id, .. } => format!("{} tapped", name(*card_id)),
             E::PermanentUntapped { card_id } => format!("{} untapped", name(*card_id)),
             E::Regenerated { card_id } => format!("{} regenerated", name(*card_id)),

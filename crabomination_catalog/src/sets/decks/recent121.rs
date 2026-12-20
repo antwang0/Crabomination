@@ -128,7 +128,7 @@ pub fn brambleguard_captain() -> CardDefinition {
             .with_filter(Predicate::IsTurnOf(PlayerRef::You)),
             effect: Effect::PumpPT {
                 what: target_filtered(R::Creature.and(R::ControlledByYou)),
-                power: Value::PowerOf(Box::new(Selector::This)),
+                power: Value::PowerOf(std::sync::Arc::new(Selector::This)),
                 toughness: Value::ZERO,
                 duration: Duration::EndOfTurn,
             },

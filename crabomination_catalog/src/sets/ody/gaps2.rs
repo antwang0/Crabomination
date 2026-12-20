@@ -394,10 +394,10 @@ pub fn volcanic_spray() -> CardDefinition {
             cost(&[generic(1), r()]),
             Effect::DealDamage {
                 to: Selector::Both(
-                    Box::new(Selector::EachPermanent(
-                        R::Creature.and(R::Not(Box::new(R::HasKeyword(Keyword::Flying)))),
+                    std::sync::Arc::new(Selector::EachPermanent(
+                        R::Creature.and(R::Not(std::sync::Arc::new(R::HasKeyword(Keyword::Flying)))),
                     )),
-                    Box::new(Selector::Player(PlayerRef::EachPlayer)),
+                    std::sync::Arc::new(Selector::Player(PlayerRef::EachPlayer)),
                 ),
                 amount: Value::ONE,
             },
@@ -526,7 +526,7 @@ pub fn price_of_glory() -> CardDefinition {
                 .with_filter(Predicate::All(vec![
                     Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Land },
                     Predicate::Not(Box::new(Predicate::IsTurnOf(
-                        PlayerRef::ControllerOf(Box::new(Selector::TriggerSource)),
+                        PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource)),
                     ))),
                 ])),
             effect: Effect::Destroy { what: Selector::TriggerSource },
@@ -699,8 +699,8 @@ pub fn nantuko_mentor() -> CardDefinition {
             tap_cost: true,
             effect: Effect::PumpPT {
                 what: target_filtered(R::Creature),
-                power: Value::PowerOf(Box::new(Selector::Target(0))),
-                toughness: Value::PowerOf(Box::new(Selector::Target(0))),
+                power: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
+                toughness: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
                 duration: Duration::EndOfTurn,
             },
             ..Default::default()

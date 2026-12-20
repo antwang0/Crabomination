@@ -131,7 +131,7 @@ pub fn laccolith_rig() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::BecomesBlocked, EventScope::EnchantedBySource),
             effect: Effect::MayDealPowerThenNoCombatDamage {
-                dealer: Selector::AttachedTo(Box::new(Selector::This)),
+                dealer: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 to: target_filtered(R::Creature),
             },
         }],
@@ -318,7 +318,7 @@ pub fn rathi_assassin() -> CardDefinition {
                     what: target_filtered(
                         R::Creature
                             .and(R::Tapped)
-                            .and(R::Not(Box::new(R::HasColor(Color::Black)))),
+                            .and(R::Not(std::sync::Arc::new(R::HasColor(Color::Black)))),
                     ),
                 },
                 ..Default::default()
@@ -390,7 +390,7 @@ pub fn rupture() -> CardDefinition {
             Effect::SacrificeAndRemember { who: PlayerRef::You, filter: R::Creature },
             Effect::DealDamage {
                 to: Selector::EachPermanent(
-                    R::Creature.and(R::Not(Box::new(R::HasKeyword(Keyword::Flying)))),
+                    R::Creature.and(R::Not(std::sync::Arc::new(R::HasKeyword(Keyword::Flying)))),
                 ),
                 amount: Value::SacrificedPower,
             },

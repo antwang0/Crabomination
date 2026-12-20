@@ -119,7 +119,7 @@ pub fn aether_helix() -> CardDefinition {
         effect: Effect::Seq(vec![
             Effect::Move {
                 what: target_filtered(SelectionRequirement::Permanent),
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
             },
             Effect::Move {
                 // The second printed target: slot 1, not a second read of slot 0.
@@ -345,7 +345,7 @@ pub fn mavindas_verdict() -> CardDefinition {
             },
             Effect::GainLife {
                 who: Selector::You,
-                amount: Value::ToughnessOf(Box::new(Selector::Target(0))),
+                amount: Value::ToughnessOf(std::sync::Arc::new(Selector::Target(0))),
             },
         ]),
         ..Default::default()
@@ -409,7 +409,7 @@ pub fn quandrix_pop_quiz() -> CardDefinition {
             Effect::CreateToken {
                 who: PlayerRef::You,
                 count: Value::Const(1),
-                definition: std::sync::Arc::new(fractal_token().entering_with(CounterType::PlusOnePlusOne, Value::CountOf(Box::new(Selector::EachPermanent(
+                definition: std::sync::Arc::new(fractal_token().entering_with(CounterType::PlusOnePlusOne, Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
                     SelectionRequirement::Land.and(SelectionRequirement::ControlledByYou),
                 ))))),
             },
@@ -1076,8 +1076,8 @@ pub fn wandering_mind() -> CardDefinition {
             who: PlayerRef::You,
             count: Value::Const(6),
             pick_filter: Some(
-                SelectionRequirement::Not(Box::new(SelectionRequirement::Creature))
-                    .and(SelectionRequirement::Not(Box::new(SelectionRequirement::Land))),
+                SelectionRequirement::Not(std::sync::Arc::new(SelectionRequirement::Creature))
+                    .and(SelectionRequirement::Not(std::sync::Arc::new(SelectionRequirement::Land))),
             ),
             take: Some(Value::Const(1)),
             ..Default::default()

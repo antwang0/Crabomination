@@ -358,7 +358,33 @@ fn combat_preview_flags_a_losing_trade() {
     drain_stack(&mut g);
     let prev = crabomination::server::view::project(&g, 0).combat_preview.expect("preview");
     assert_eq!(prev.dying_creatures, vec![blk], "the 2/2 blocker is projected to die");
+    assert!(prev.damage_to_creatures.contains(&(atk, 2)));
+    assert!(prev.damage_to_creatures.contains(&(blk, 3)));
     assert!(prev.damage_to_players.is_empty(), "no trample, no player damage");
+}
+
+#[test]
+fn combat_preview_first_strike_blocker_stops_the_return_hit() {
+    use crabomination::card::Keyword;
+    let mut g = two_player_game();
+    let atk = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let mut guard = body("Guard", 2, 2, vec![]);
+    guard.keywords = vec![Keyword::FirstStrike];
+    let blk = g.add_card_to_battlefield(1, guard);
+    g.clear_sickness(atk);
+    advance_to(&mut g, TurnStep::DeclareAttackers);
+    g.perform_action(GameAction::DeclareAttackers(vec![Attack {
+        attacker: atk, target: AttackTarget::Player(1),
+    }])).unwrap();
+    drain_stack(&mut g);
+    advance_to(&mut g, TurnStep::DeclareBlockers);
+    g.perform_action(GameAction::DeclareBlockers(vec![(blk, atk)])).unwrap();
+    drain_stack(&mut g);
+    let prev = crabomination::server::view::project(&g, 0).combat_preview.unwrap();
+    assert_eq!(prev.dying_creatures, vec![atk]);
+    assert_eq!(prev.damage_to_creatures, vec![(atk, 2)]);
+    advance_to(&mut g, TurnStep::CombatDamage);
+    assert!(crabomination::server::view::project(&g, 0).combat_preview.is_none());
 }
 
 #[test]
@@ -401,6 +427,50 @@ fn combat_preview_double_strike_unblocked_counts_twice() {
     drain_stack(&mut g);
     let prev = crabomination::server::view::project(&g, 0).combat_preview.expect("preview");
     assert_eq!(prev.damage_to_players, vec![(1, 4)], "double strike unblocked → 2× power");
+}
+
+/// Regression (2026-11-23 client audit): the preview projects damage still
+/// to come. Once combat damage is dealt (CR 510.2) it re-projected the same
+/// hit through the damage and end-of-combat windows, so a player at 3 who
+/// had just taken 3 from a 3/3 still read "☠ LETHAL". After the first-strike
+/// step (CR 510.4) a double striker has one hit left and a first-only
+/// striker none.
+#[test]
+fn combat_preview_drops_damage_already_dealt() {
+    use crabomination::card::Keyword;
+    let mut g = two_player_game();
+    let brute = g.add_card_to_battlefield(0, body("Brute", 3, 3, vec![]));
+    g.clear_sickness(brute);
+    advance_to(&mut g, TurnStep::DeclareAttackers);
+    g.perform_action(GameAction::DeclareAttackers(vec![Attack {
+        attacker: brute, target: AttackTarget::Player(1),
+    }])).expect("attack");
+    drain_stack(&mut g);
+    advance_to(&mut g, TurnStep::CombatDamage);
+    assert_eq!(g.players[1].life, 17, "the hit landed");
+    assert!(crabomination::server::view::project(&g, 1).combat_preview.is_none(), "nothing left to project");
+    advance_to(&mut g, TurnStep::EndCombat);
+    assert!(crabomination::server::view::project(&g, 1).combat_preview.is_none(), "end of combat");
+
+    // First-strike step: the double striker hits once more, the first
+    // striker is done.
+    let mut g = two_player_game();
+    let ds = g.add_card_to_battlefield(0, body_kw("Duelist", 2, 2, vec![Keyword::DoubleStrike]));
+    let fs = g.add_card_to_battlefield(0, body_kw("Fencer", 5, 1, vec![Keyword::FirstStrike]));
+    g.clear_sickness(ds);
+    g.clear_sickness(fs);
+    advance_to(&mut g, TurnStep::DeclareAttackers);
+    g.perform_action(GameAction::DeclareAttackers(vec![
+        Attack { attacker: ds, target: AttackTarget::Player(1) },
+        Attack { attacker: fs, target: AttackTarget::Player(1) },
+    ])).expect("attack");
+    drain_stack(&mut g);
+    let before = crabomination::server::view::project(&g, 1).combat_preview.expect("preview");
+    assert_eq!(before.damage_to_players, vec![(1, 9)], "2 x 2 + 5 before any damage");
+    advance_to(&mut g, TurnStep::FirstStrikeDamage);
+    assert_eq!(g.players[1].life, 13, "first strike dealt 2 + 5");
+    let after = crabomination::server::view::project(&g, 1).combat_preview.expect("preview");
+    assert_eq!(after.damage_to_players, vec![(1, 2)], "only the double striker's second hit is left");
 }
 
 #[test]
@@ -1719,7 +1789,7 @@ fn cr_511_3_attackers_stay_in_combat_through_end_of_combat() {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::EndCombat), EventScope::YourControl),
             effect: Effect::GainLife {
                 who: Selector::You,
-                amount: Value::CountOf(Box::new(Selector::EachPermanent(R::IsAttacking))),
+                amount: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(R::IsAttacking))),
             },
         }],
     );

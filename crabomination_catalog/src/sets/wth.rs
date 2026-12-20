@@ -516,7 +516,7 @@ pub fn dingus_staff() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::CreatureDied, EventScope::AnyPlayer),
-            effect: deal(2, Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::TriggerSource)))),
+            effect: deal(2, Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource)))),
         }],
         ..artifact("Dingus Staff", cost(&[generic(4)]), vec![])
     }

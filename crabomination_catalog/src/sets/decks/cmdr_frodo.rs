@@ -191,7 +191,7 @@ pub fn banquet_guests() -> CardDefinition {
         affinity_filter: Some(food().and(R::ControlledByYou)),
         enters_with_counters: Some((
             CounterType::PlusOnePlusOne,
-            Value::Times(Box::new(Value::XFromCost), Box::new(Value::Const(2))),
+            Value::Times(std::sync::Arc::new(Value::XFromCost), std::sync::Arc::new(Value::Const(2))),
         )),
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2)]),
@@ -628,7 +628,7 @@ pub fn of_herbs_and_stewed_rabbit() -> CardDefinition {
                 ]),
             ),
             (2, Effect::Seq(vec![Effect::Draw { who: Selector::You, amount: Value::ONE }, a_food()])),
-            (3, halflings(Value::CountOf(Box::new(yours(food()))))),
+            (3, halflings(Value::CountOf(std::sync::Arc::new(yours(food()))))),
         ],
         ..spell("Of Herbs and Stewed Rabbit", cost(&[generic(2), w()]), CardType::Enchantment, Effect::Noop)
     }
@@ -637,7 +637,7 @@ pub fn of_herbs_and_stewed_rabbit() -> CardDefinition {
 /// Prize Pig — each lifegain adds that many ribbon counters; at three it
 /// sheds them and untaps; {T}: one mana of any color.
 pub fn prize_pig() -> CardDefinition {
-    let ribbons = || Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Ribbon };
+    let ribbons = || Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Ribbon };
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::LifeGained, EventScope::YourControl),
@@ -682,7 +682,7 @@ pub fn rapacious_guest() -> CardDefinition {
                 event: EventSpec::new(EventKind::PermanentLeavesBattlefield, EventScope::SelfSource),
                 effect: Effect::LoseLife {
                     who: target_filtered(R::OpponentPlayer),
-                    amount: Value::PowerOf(Box::new(Selector::This)),
+                    amount: Value::PowerOf(std::sync::Arc::new(Selector::This)),
                 },
             },
         ],

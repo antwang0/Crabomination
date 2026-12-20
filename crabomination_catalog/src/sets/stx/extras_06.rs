@@ -1002,7 +1002,7 @@ pub fn quandrix_doubling() -> CardDefinition {
             ),
             kind: CounterType::PlusOnePlusOne,
             amount: Value::CountersOn {
-                what: Box::new(Selector::Target(0)),
+                what: std::sync::Arc::new(Selector::Target(0)),
                 kind: CounterType::PlusOnePlusOne,
             },
         },
@@ -1444,7 +1444,7 @@ pub fn quandrix_recall() -> CardDefinition {
         card_types: vec![CardType::Instant],
         effect: Effect::Move {
             what: target_filtered(SelectionRequirement::Creature),
-            to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+            to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
         },
         ..Default::default()
     }
@@ -1635,7 +1635,7 @@ pub fn quandrix_theorist() -> CardDefinition {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
             effect: Effect::Draw {
                 who: Selector::You,
-                amount: Value::CountOf(Box::new(Selector::EachPermanent(
+                amount: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
                     SelectionRequirement::Creature
                         .and(SelectionRequirement::ControlledByYou)
                         .and(SelectionRequirement::WithCounter(

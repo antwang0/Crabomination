@@ -297,7 +297,7 @@ pub fn minion_missile() -> CardDefinition {
             CardType::Sorcery,
             Effect::Seq(vec![
                 Effect::DealDamage {
-                    to: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
+                    to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                     amount: Value::Const(2),
                 },
                 Effect::Destroy { what: target_filtered(R::Creature) },
@@ -367,7 +367,7 @@ pub fn the_blackstaff_of_waterdeep() -> CardDefinition {
             sorcery_speed: true,
             effect: Effect::BecomeCreature {
                 what: target_filtered(
-                    R::HasCardType(CardType::Artifact).and(R::ControlledByYou).and(R::OtherThanSource).and(R::Not(Box::new(R::IsToken))),
+                    R::HasCardType(CardType::Artifact).and(R::ControlledByYou).and(R::OtherThanSource).and(R::Not(std::sync::Arc::new(R::IsToken))),
                 ),
                 power: Value::Const(4),
                 toughness: Value::Const(4),

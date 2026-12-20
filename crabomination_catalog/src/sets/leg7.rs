@@ -104,7 +104,7 @@ pub fn equinox() -> CardDefinition {
             description: "Enchanted land has \"{T}: Counter target spell if it would destroy a \
                           land you control.\"",
             effect: StaticEffect::GrantActivatedAbility {
-                applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+                applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 ability: ActivatedAbility {
                     tap_cost: true,
                     effect: Effect::CounterSpell {

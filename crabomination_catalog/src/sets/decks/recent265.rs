@@ -406,7 +406,7 @@ pub fn wingmantle_chaplain() -> CardDefinition {
             etb(Effect::CreateToken {
                 who: PlayerRef::You,
                 count: Value::CountMatching {
-                    sel: Box::new(Selector::EachPermanent(
+                    sel: std::sync::Arc::new(Selector::EachPermanent(
                         R::Creature
                             .and(R::HasKeyword(Keyword::Defender))
                             .and(R::ControlledByYou),

@@ -202,8 +202,8 @@ pub fn blighted_steppe() -> CardDefinition {
         Effect::GainLife {
             who: Selector::You,
             amount: Value::Times(
-                Box::new(Value::Const(2)),
-                Box::new(Value::count(Selector::EachPermanent(
+                std::sync::Arc::new(Value::Const(2)),
+                std::sync::Arc::new(Value::count(Selector::EachPermanent(
                     R::Creature.and(R::ControlledByYou),
                 ))),
             ),

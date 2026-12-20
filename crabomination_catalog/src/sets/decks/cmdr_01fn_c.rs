@@ -52,7 +52,7 @@ pub fn the_celestial_toymaker() -> CardDefinition {
                 event: EventSpec::new(EventKind::StepBegins(TurnStep::End), EventScope::AnyPlayer),
                 effect: Effect::LoseLife {
                     who: Selector::Player(PlayerRef::EachOpponent),
-                    amount: Value::Times(Box::new(Value::Const(2)), Box::new(Value::PileOrGuessEffectsThisTurn)),
+                    amount: Value::Times(std::sync::Arc::new(Value::Const(2)), std::sync::Arc::new(Value::PileOrGuessEffectsThisTurn)),
                 },
             },
         ],

@@ -210,7 +210,7 @@ pub fn blasphemous_edict() -> CardDefinition {
         alternative_cost: Some(crate::card::AlternativeCost {
             mana_cost: cost(&[b()]),
             condition: Some(crate::effect::Predicate::ValueAtLeast(
-                Value::CountOf(Box::new(Selector::EachPermanent(SelectionRequirement::Creature))),
+                Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(SelectionRequirement::Creature))),
                 Value::Const(13),
             )),
             ..Default::default()
@@ -236,7 +236,7 @@ pub fn upheaval() -> CardDefinition {
             selector: Selector::EachPermanent(SelectionRequirement::Any),
             body: Box::new(Effect::Move {
                 what: Selector::TriggerSource,
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::TriggerSource))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::TriggerSource))),
             }),
         },
         ..Default::default()
@@ -288,7 +288,7 @@ pub fn sundering_eruption() -> CardDefinition {
     };
     // The destroyed land's *owner* stands in for its controller: the search
     // runs after the destruction, when the card is in its owner's graveyard.
-    let owner = PlayerRef::OwnerOf(Box::new(Selector::Target(0)));
+    let owner = PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)));
     CardDefinition {
         name: "Sundering Eruption",
         cost: cost(&[generic(2), r()]),
@@ -302,7 +302,7 @@ pub fn sundering_eruption() -> CardDefinition {
             },
             Effect::MatchingCantBlockThisTurn {
                 filter: SelectionRequirement::Creature
-                    .and(SelectionRequirement::Not(Box::new(SelectionRequirement::HasKeyword(Keyword::Flying)))),
+                    .and(SelectionRequirement::Not(std::sync::Arc::new(SelectionRequirement::HasKeyword(Keyword::Flying)))),
                 live: false,
             },
         ]),
@@ -891,7 +891,7 @@ pub fn sunlance() -> CardDefinition {
         card_types: vec![CardType::Sorcery],
         effect: Effect::DealDamage {
             to: target_filtered(
-                SelectionRequirement::Creature.and(SelectionRequirement::Not(Box::new(
+                SelectionRequirement::Creature.and(SelectionRequirement::Not(std::sync::Arc::new(
                     SelectionRequirement::HasColor(crate::mana::Color::White),
                 ))),
             ),
@@ -1082,7 +1082,7 @@ pub fn flame_sweep() -> CardDefinition {
             // "except for creatures you control with flying": an opponent's
             // flyer is hit.
             selector: Selector::EachPermanent(SelectionRequirement::Creature.and(
-                SelectionRequirement::Not(Box::new(
+                SelectionRequirement::Not(std::sync::Arc::new(
                     SelectionRequirement::ControlledByYou
                         .and(SelectionRequirement::HasKeyword(crate::card::Keyword::Flying)),
                 )),
@@ -1164,7 +1164,7 @@ pub fn planar_cleansing() -> CardDefinition {
         cost: cost(&[generic(3), w(), w(), w()]),
         card_types: vec![CardType::Sorcery],
         effect: Effect::Destroy {
-            what: Selector::EachPermanent(SelectionRequirement::Not(Box::new(
+            what: Selector::EachPermanent(SelectionRequirement::Not(std::sync::Arc::new(
                 SelectionRequirement::Land,
             ))),
         },
@@ -1241,8 +1241,8 @@ pub fn gerrards_wisdom() -> CardDefinition {
         effect: Effect::GainLife {
             who: Selector::You,
             amount: Value::Times(
-                Box::new(Value::HandSizeOf(PlayerRef::You)),
-                Box::new(Value::Const(2)),
+                std::sync::Arc::new(Value::HandSizeOf(PlayerRef::You)),
+                std::sync::Arc::new(Value::Const(2)),
             ),
         },
         ..Default::default()
@@ -1295,7 +1295,7 @@ fn each_your_creature() -> Selector {
 /// creatures you control." X is `Value::PowerOf(GreatestPowerYouControl)` — the
 /// power of the single greatest-power creature you control.
 pub fn overwhelming_stampede() -> CardDefinition {
-    let x = || Value::PowerOf(Box::new(Selector::GreatestPowerYouControl));
+    let x = || Value::PowerOf(std::sync::Arc::new(Selector::GreatestPowerYouControl));
     CardDefinition {
         name: "Overwhelming Stampede",
         cost: cost(&[generic(3), g(), g()]),

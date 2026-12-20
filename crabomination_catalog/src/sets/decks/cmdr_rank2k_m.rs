@@ -106,7 +106,7 @@ pub fn keensight_mentor() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![etb(Effect::AddKeywordCounter {
             what: target_filtered(
-                R::Creature.and(R::ControlledByYou).and(R::Not(Box::new(R::HasCreatureType(CreatureType::Human)))),
+                R::Creature.and(R::ControlledByYou).and(R::Not(std::sync::Arc::new(R::HasCreatureType(CreatureType::Human)))),
             ),
             keyword: Keyword::Vigilance,
             amount: Value::ONE,

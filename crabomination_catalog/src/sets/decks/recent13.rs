@@ -112,7 +112,7 @@ pub fn archfiend_of_the_dross() -> CardDefinition {
                     Effect::If {
                         cond: Predicate::ValueAtMost(
                             Value::CountersOn {
-                                what: Box::new(Selector::This),
+                                what: std::sync::Arc::new(Selector::This),
                                 kind: CounterType::Oil,
                             },
                             Value::Const(0),
@@ -130,7 +130,7 @@ pub fn archfiend_of_the_dross() -> CardDefinition {
                 // last-known controller, else its owner).
                 event: EventSpec::new(EventKind::CreatureDied, EventScope::OpponentControl),
                 effect: Effect::LoseLife {
-                    who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::TriggerSource))),
+                    who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource))),
                     amount: Value::Const(2),
                 },
             },

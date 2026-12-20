@@ -42,9 +42,9 @@ pub fn roiling_canopy() -> CardDefinition {
     let enough = || {
         Predicate::ValueAtLeast(
             Value::Diff(
-                Box::new(Value::count(Selector::ControlledBy { who: PlayerRef::You, filter: forest() })),
-                Box::new(Value::count(Selector::MatchingAmong {
-                    inner: Box::new(Selector::TriggerSource),
+                std::sync::Arc::new(Value::count(Selector::ControlledBy { who: PlayerRef::You, filter: forest() })),
+                std::sync::Arc::new(Value::count(Selector::MatchingAmong {
+                    inner: std::sync::Arc::new(Selector::TriggerSource),
                     filter: forest().and(R::OnBattlefield).and(R::ControlledByYou),
                 })),
             ),
@@ -96,7 +96,7 @@ pub fn old_growth_troll() -> CardDefinition {
         description: "Enchanted Forest has '{T}: Add {G}{G}' and '{1}, {T}, Sacrifice this land: Create a tapped \
                       4/4 green Troll Warrior creature token with trample.'",
         effect: StaticEffect::GrantActivatedAbility {
-            applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+            applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
             ability,
             condition: None,
         },

@@ -243,7 +243,7 @@ pub fn active_volcano() -> CardDefinition {
             Effect::Destroy { what: target_filtered(R::HasColor(Color::Blue)) },
             Effect::Move {
                 what: target_filtered(R::HasLandType(LandType::Island)),
-                to: crate::effect::ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                to: crate::effect::ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
             },
         ]),
     )
@@ -258,7 +258,7 @@ pub fn flash_flood() -> CardDefinition {
             Effect::Destroy { what: target_filtered(R::HasColor(Color::Red)) },
             Effect::Move {
                 what: target_filtered(R::HasLandType(LandType::Mountain)),
-                to: crate::effect::ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                to: crate::effect::ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
             },
         ]),
     )
@@ -272,11 +272,11 @@ pub fn jovial_evil() -> CardDefinition {
         crate::effect::shortcut::on_target_opponent(Effect::DealDamage {
             to: Selector::Player(PlayerRef::Target(0)),
             amount: Value::Times(
-                Box::new(Value::PermanentCountControlledByMatching(
+                std::sync::Arc::new(Value::PermanentCountControlledByMatching(
                     PlayerRef::Target(0),
                     R::Creature.and(R::HasColor(Color::White)),
                 )),
-                Box::new(Value::Const(2)),
+                std::sync::Arc::new(Value::Const(2)),
             ),
         }),
     )
@@ -293,7 +293,7 @@ pub fn moat() -> CardDefinition {
             description: "Creatures without flying can't attack.",
             effect: StaticEffect::GrantKeyword {
                 applies_to: Selector::EachPermanent(
-                    R::Creature.and(R::Not(Box::new(R::HasKeyword(Keyword::Flying)))),
+                    R::Creature.and(R::Not(std::sync::Arc::new(R::HasKeyword(Keyword::Flying)))),
                 ),
                 keyword: Keyword::CantAttack,
             },
@@ -460,7 +460,7 @@ pub fn dakkon_blackblade() -> CardDefinition {
         dynamic_pt: Some(DynamicPt::PermanentsControlledMatching {
             base_p: 0,
             base_t: 0,
-            filter: Box::new(R::Land),
+            filter: std::sync::Arc::new(R::Land),
         }),
         ..legend(
             "Dakkon Blackblade",
@@ -811,7 +811,7 @@ pub fn ramses_overdark() -> CardDefinition {
 /// Elven Riders — only Walls and fliers get in the way.
 pub fn elven_riders() -> CardDefinition {
     CardDefinition {
-        keywords: vec![Keyword::CantBeBlockedExceptBy(Box::new(
+        keywords: vec![Keyword::CantBeBlockedExceptBy(std::sync::Arc::new(
             R::HasCreatureType(CreatureType::Wall).or(R::HasKeyword(Keyword::Flying)),
         ))],
         ..creature("Elven Riders", cost(&[generic(3), g(), g()]), vec![CreatureType::Elf], 3, 3)

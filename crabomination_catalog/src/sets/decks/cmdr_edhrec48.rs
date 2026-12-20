@@ -75,7 +75,7 @@ pub fn draconic_destiny() -> CardDefinition {
 /// Fruit of the First Tree — {3}{G} Aura. When the enchanted creature dies,
 /// you gain X life and draw X cards, X its toughness.
 pub fn fruit_of_the_first_tree() -> CardDefinition {
-    let x = || Value::ToughnessOf(Box::new(Selector::TriggerSource));
+    let x = || Value::ToughnessOf(std::sync::Arc::new(Selector::TriggerSource));
     aura(
         "Fruit of the First Tree",
         cost(&[generic(3), g()]),

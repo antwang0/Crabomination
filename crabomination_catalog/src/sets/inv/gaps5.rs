@@ -167,13 +167,13 @@ pub fn barrins_spite() -> CardDefinition {
         cost(&[generic(2), u(), b()]),
         Effect::ChooseOneAmong {
             what: Selector::Both(
-                Box::new(Selector::TargetFiltered { slot: 0, filter: R::Creature }),
-                Box::new(Selector::TargetFiltered {
+                std::sync::Arc::new(Selector::TargetFiltered { slot: 0, filter: R::Creature }),
+                std::sync::Arc::new(Selector::TargetFiltered {
                     slot: 1,
                     filter: R::Creature.and(R::SameControllerAsTargetSlot(0)),
                 }),
             ),
-            chooser: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+            chooser: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
             chosen: Box::new(Effect::SacrificeSelected { what: chosen_pile() }),
             other: Box::new(Effect::Move {
                 what: other_pile(),
@@ -223,7 +223,7 @@ pub fn artifact_mutation() -> CardDefinition {
             Effect::DestroyNoRegen { what: target_filtered(R::Artifact) },
             Effect::CreateToken {
                 who: PlayerRef::You,
-                count: Value::ManaValueOf(Box::new(Selector::Target(0))),
+                count: Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
                 definition: std::sync::Arc::new(saproling()),
             },
         ]),
@@ -376,8 +376,8 @@ pub fn pure_reflection() -> CardDefinition {
                             ..Default::default()
                         },
                         dynamic_pt: Some((
-                            Value::ManaValueOf(Box::new(Selector::TriggerSource)),
-                            Value::ManaValueOf(Box::new(Selector::TriggerSource)),
+                            Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)),
+                            Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)),
                         )),
                         ..Default::default()
                     }),
@@ -397,7 +397,7 @@ pub fn spreading_plague() -> CardDefinition {
             ),
             effect: Effect::DestroyNoRegen {
                 what: Selector::MatchingAmong {
-                    inner: Box::new(Selector::SharingColorWith(Box::new(Selector::TriggerSource))),
+                    inner: std::sync::Arc::new(Selector::SharingColorWith(std::sync::Arc::new(Selector::TriggerSource))),
                     filter: R::Creature,
                 },
             },
@@ -752,7 +752,7 @@ pub fn spinal_embrace() -> CardDefinition {
                         then: Box::new(Effect::Seq(vec![
                             Effect::GainLife {
                                 who: Selector::You,
-                                amount: Value::ToughnessOf(Box::new(Selector::Target(0))),
+                                amount: Value::ToughnessOf(std::sync::Arc::new(Selector::Target(0))),
                             },
                             Effect::SacrificeSelected { what: Selector::Target(0) },
                         ])),
@@ -774,7 +774,7 @@ pub fn pledge_of_loyalty() -> CardDefinition {
         },
         effect: Effect::Attach { what: Selector::This, to: target_filtered(R::Creature) },
         equipped_bonus: Some(EquipBonus {
-            keywords: vec![Keyword::ProtectionFromMatching(Box::new(
+            keywords: vec![Keyword::ProtectionFromMatching(std::sync::Arc::new(
                 R::SharesColorWithPermanentYouControl,
             ))],
             protection_keeps_self: true,
@@ -860,7 +860,7 @@ pub fn travelers_cloak() -> CardDefinition {
 /// Teferi's Response — counter an opponent's land-targeting spell or ability
 /// (killing a permanent source) and draw two.
 pub fn teferis_response() -> CardDefinition {
-    let your_land = || Box::new(R::Land.and(R::ControlledByYou));
+    let your_land = || std::sync::Arc::new(R::Land.and(R::ControlledByYou));
     instant(
         "Teferi's Response",
         cost(&[generic(1), u()]),

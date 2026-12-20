@@ -283,7 +283,7 @@ pub fn michelangelo_improviser() -> CardDefinition {
 pub fn koya_death_from_above() -> CardDefinition {
     let back = Effect::Move {
         what: Selector::Target(0),
-        to: ZoneDest::Battlefield { controller: PlayerRef::OwnerOf(Box::new(Selector::Target(0))), tapped: false },
+        to: ZoneDest::Battlefield { controller: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))), tapped: false },
     };
     legendary(CardDefinition {
         keywords: vec![Keyword::Flying],
@@ -361,7 +361,7 @@ pub fn pitiless_fists() -> CardDefinition {
         triggered_abilities: vec![etb(Effect::OptionalTargets {
             min: 0,
             body: Box::new(Effect::Fight {
-                attacker: Selector::AttachedTo(Box::new(Selector::This)),
+                attacker: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 defender: Selector::TargetFiltered { slot: 0, filter: R::Creature.and(R::ControlledByOpponent) },
             }),
         })],
@@ -469,7 +469,7 @@ pub fn deadeye_tracker() -> CardDefinition {
 /// Islands.
 pub fn pirate_ship() -> CardDefinition {
     CardDefinition {
-        keywords: vec![Keyword::CanAttackOnlyIfDefenderControls(Box::new(R::HasLandType(LandType::Island)))],
+        keywords: vec![Keyword::CanAttackOnlyIfDefenderControls(std::sync::Arc::new(R::HasLandType(LandType::Island)))],
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
             effect: Effect::DealDamage { to: crate::effect::shortcut::target_any(), amount: Value::ONE },

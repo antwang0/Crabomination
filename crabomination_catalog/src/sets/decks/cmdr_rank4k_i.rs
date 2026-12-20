@@ -315,7 +315,7 @@ pub fn fili_the_pathfinder() -> CardDefinition {
                     Predicate::EntityMatches {
                         what: Selector::TriggerSource,
                         filter: R::HasCreatureType(CreatureType::Dwarf)
-                            .and(R::Not(Box::new(R::IsToken))),
+                            .and(R::Not(std::sync::Arc::new(R::IsToken))),
                     },
                 ])),
             effect: make(Value::ONE, dwarf_token()),
@@ -644,7 +644,7 @@ pub fn the_blue_spirit() -> CardDefinition {
                 .with_filter(Predicate::All(vec![
                     Predicate::EntityMatches {
                         what: Selector::TriggerSource,
-                        filter: R::Creature.and(R::Not(Box::new(R::IsToken))),
+                        filter: R::Creature.and(R::Not(std::sync::Arc::new(R::IsToken))),
                     },
                     in_combat,
                 ])),

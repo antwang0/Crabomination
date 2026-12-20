@@ -59,7 +59,7 @@ pub fn cat_gator() -> CardDefinition {
         triggered_abilities: vec![etb(Effect::DealDamage {
             to: target_any(),
             amount: Value::CountMatching {
-                sel: Box::new(Selector::EachPermanent(
+                sel: std::sync::Arc::new(Selector::EachPermanent(
                     SelectionRequirement::ControlledByYou,
                 )),
                 filter: SelectionRequirement::HasLandType(LandType::Swamp),
@@ -863,7 +863,7 @@ pub fn tiger_dillo() -> CardDefinition {
         power: 4,
         toughness: 3,
         keywords: vec![Keyword::CantAttackOrBlockUnlessYouControlCount {
-            filter: Box::new(
+            filter: std::sync::Arc::new(
                 SelectionRequirement::Creature.and(SelectionRequirement::PowerAtLeast(4)),
             ),
             min: 1,
@@ -953,7 +953,7 @@ pub fn gather_the_white_lotus() -> CardDefinition {
             Effect::CreateToken {
                 who: PlayerRef::You,
                 count: Value::CountMatching {
-                    sel: Box::new(Selector::EachPermanent(
+                    sel: std::sync::Arc::new(Selector::EachPermanent(
                         SelectionRequirement::ControlledByYou,
                     )),
                     filter: SelectionRequirement::HasLandType(LandType::Plains),
@@ -1098,7 +1098,7 @@ pub fn the_spirit_oasis() -> CardDefinition {
             etb(Effect::Draw {
                 who: Selector::You,
                 amount: Value::CountMatching {
-                    sel: Box::new(Selector::EachPermanent(
+                    sel: std::sync::Arc::new(Selector::EachPermanent(
                         SelectionRequirement::ControlledByYou,
                     )),
                     filter: SelectionRequirement::HasEnchantmentSubtype(EnchantmentSubtype::Shrine),
@@ -1126,7 +1126,7 @@ pub fn the_spirit_oasis() -> CardDefinition {
 /// you gain X, X = Shrines you control. Whenever another Shrine enters, drain 1.
 pub fn northern_air_temple() -> CardDefinition {
     let shrines = || Value::CountMatching {
-        sel: Box::new(Selector::EachPermanent(
+        sel: std::sync::Arc::new(Selector::EachPermanent(
             SelectionRequirement::ControlledByYou,
         )),
         filter: SelectionRequirement::HasEnchantmentSubtype(EnchantmentSubtype::Shrine),
@@ -1807,10 +1807,10 @@ pub fn foggy_swamp_spirit_keeper() -> CardDefinition {
                     },
                     // "This token can't block or be blocked by non-Spirit creatures."
                     keywords: vec![
-                        Keyword::CantBlockMatching(Box::new(
+                        Keyword::CantBlockMatching(std::sync::Arc::new(
                             crate::card::SelectionRequirement::HasCreatureType(CreatureType::Spirit).negate(),
                         )),
-                        Keyword::CantBeBlockedExceptBy(Box::new(
+                        Keyword::CantBeBlockedExceptBy(std::sync::Arc::new(
                             crate::card::SelectionRequirement::HasCreatureType(CreatureType::Spirit),
                         )),
                     ],
@@ -2260,7 +2260,7 @@ pub fn boomerang_basics() -> CardDefinition {
                 what: target_filtered(
                     SelectionRequirement::Permanent.and(SelectionRequirement::Nonland),
                 ),
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
             },
         ]),
         ..Default::default()
@@ -2388,11 +2388,11 @@ pub fn sparring_dummy() -> CardDefinition {
                     description: "put a land card milled this way into your hand".into(),
                     body: Box::new(Effect::Move {
                         what: Selector::Take {
-                            inner: Box::new(Selector::MatchingAmong {
-                                inner: Box::new(Selector::LastMoved),
+                            inner: std::sync::Arc::new(Selector::MatchingAmong {
+                                inner: std::sync::Arc::new(Selector::LastMoved),
                                 filter: SelectionRequirement::Land,
                             }),
-                            count: Box::new(Value::ONE),
+                            count: std::sync::Arc::new(Value::ONE),
                         },
                         to: ZoneDest::Hand(PlayerRef::You),
                     }),
@@ -2678,7 +2678,7 @@ pub fn path_to_redemption() -> CardDefinition {
             condition: Some(crate::effect::Predicate::IsTurnOf(crate::effect::PlayerRef::You)),
             effect: Effect::Seq(vec![
                 Effect::Exile {
-                    what: Selector::AttachedTo(Box::new(Selector::This)),
+                    what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 },
                 Effect::CreateToken {
                     who: PlayerRef::You,
@@ -2717,7 +2717,7 @@ pub fn dai_li_agents() -> CardDefinition {
             crate::effect::shortcut::on_attack(Effect::Drain {
                 from: Selector::Player(PlayerRef::EachOpponent),
                 to: Selector::You,
-                amount: Value::CountOf(Box::new(Selector::EachPermanent(
+                amount: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
                     SelectionRequirement::Creature
                         .and(SelectionRequirement::ControlledByYou)
                         .and(SelectionRequirement::WithCounter(CounterType::PlusOnePlusOne)),
@@ -2842,7 +2842,7 @@ pub fn sokka_lateral_strategist() -> CardDefinition {
             event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource).with_filter(
                 // "Sokka and at least one other creature attack" — this combat.
                 Predicate::ValueAtLeast(
-                    Value::CountOf(Box::new(Selector::EachPermanent(
+                    Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
                         SelectionRequirement::IsAttacking.and(SelectionRequirement::ControlledByYou),
                     ))),
                     Value::Const(2),
@@ -2951,7 +2951,7 @@ pub fn iroh_tea_master() -> CardDefinition {
                         Effect::AddCounter {
                             what: Selector::LastCreatedToken,
                             kind: CounterType::PlusOnePlusOne,
-                            amount: Value::CountOf(Box::new(Selector::EachPermanent(
+                            amount: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
                                 SelectionRequirement::OwnedByYou.and(SelectionRequirement::ControlledByOpponent),
                             ))),
                         },
@@ -3525,7 +3525,7 @@ pub fn beifongs_bounty_hunters() -> CardDefinition {
                 },
             ),
             effect: Effect::Earthbend {
-                n: Value::PowerOf(Box::new(Selector::TriggerSource)),
+                n: Value::PowerOf(std::sync::Arc::new(Selector::TriggerSource)),
             },
         }],
         ..Default::default()
@@ -3902,7 +3902,7 @@ pub fn rockalanche() -> CardDefinition {
         keywords: vec![Keyword::Flashback(cost(&[generic(5), g()]))],
         effect: Effect::Earthbend {
             n: Value::CountMatching {
-                sel: Box::new(Selector::EachPermanent(
+                sel: std::sync::Arc::new(Selector::EachPermanent(
                     SelectionRequirement::ControlledByYou,
                 )),
                 filter: SelectionRequirement::HasLandType(LandType::Forest),
@@ -3974,7 +3974,7 @@ pub fn lost_days() -> CardDefinition {
                     SelectionRequirement::Creature.or(SelectionRequirement::Enchantment),
                 ),
                 to: ZoneDest::Library {
-                    who: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+                    who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                     pos: crate::effect::LibraryPosition::FromTop(1),
                 },
             },
@@ -4041,7 +4041,7 @@ fn monk_prowess_token() -> TokenDefinition {
 /// Number of Shrines you control (counts the source Shrine on ETB).
 fn shrines_you_control() -> Value {
     Value::CountMatching {
-        sel: Box::new(Selector::EachPermanent(
+        sel: std::sync::Arc::new(Selector::EachPermanent(
             SelectionRequirement::ControlledByYou,
         )),
         filter: SelectionRequirement::HasEnchantmentSubtype(EnchantmentSubtype::Shrine),
@@ -4207,7 +4207,7 @@ pub fn wan_shi_tong_librarian() -> CardDefinition {
                 },
                 Effect::Draw {
                     who: Selector::You,
-                    amount: Value::HalfDown(Box::new(Value::XFromCost)),
+                    amount: Value::HalfDown(std::sync::Arc::new(Value::XFromCost)),
                 },
             ])),
             // CR 701.23 — "Whenever an opponent searches their library, put a
@@ -4462,7 +4462,7 @@ pub fn zukos_exile() -> CardDefinition {
         subtypes: lesson(),
         effect: Effect::Seq(vec![
             Effect::CreateToken {
-                who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                 count: Value::ONE,
                 definition: std::sync::Arc::new(clue_token()),
             },
@@ -4700,7 +4700,7 @@ pub fn bumi_king_of_three_trials() -> CardDefinition {
         // the trigger goes on the stack.
         triggered_abilities: vec![etb(Effect::ChooseN {
             picks: vec![0, 2, 1],
-            up_to: Some(Box::new(Value::CardsInGraveyardMatching {
+            up_to: Some(std::sync::Arc::new(Value::CardsInGraveyardMatching {
                 who: PlayerRef::You,
                 filter: SelectionRequirement::HasSpellSubtype(SpellSubtype::Lesson),
             })),
@@ -4753,10 +4753,10 @@ pub fn honest_work() -> CardDefinition {
         }],
         triggered_abilities: vec![etb(Effect::Seq(vec![
             Effect::Tap {
-                what: Selector::AttachedTo(Box::new(Selector::This)),
+                what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
             },
             Effect::RemoveAllCounters {
-                what: Selector::AttachedTo(Box::new(Selector::This)),
+                what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
             },
         ]))],
         ..Default::default()
@@ -5155,10 +5155,10 @@ pub fn price_of_freedom() -> CardDefinition {
             // Search the target's controller's library first, while the target
             // (and thus its controller) is still on the battlefield.
             Effect::SearchUpToN {
-                who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                 filter: SelectionRequirement::IsBasicLand,
                 to: ZoneDest::Battlefield {
-                    controller: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                    controller: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                     tapped: true,
                 },
                 count: Value::ONE,
@@ -5187,7 +5187,7 @@ fn realm_of_koh_spirit() -> TokenDefinition {
         card_types: vec![CardType::Creature],
         // "Can't be blocked by non-Spirit creatures"; the symmetric "can't block
         // non-Spirit creatures" half is dropped (no can-block-only filter yet).
-        keywords: vec![Keyword::CantBeBlockedExceptBy(Box::new(
+        keywords: vec![Keyword::CantBeBlockedExceptBy(std::sync::Arc::new(
             SelectionRequirement::HasCreatureType(CreatureType::Spirit),
         ))],
         subtypes: Subtypes {
@@ -5477,7 +5477,7 @@ pub fn serpent_of_the_pass() -> CardDefinition {
             StaticAbility {
                 description: "This spell costs {1} less to cast for each noncreature, nonland card in your graveyard.",
                 effect: StaticEffect::SelfCostReducedPerGraveyardCardMatching {
-                    filter: SelectionRequirement::Not(Box::new(SelectionRequirement::Creature))
+                    filter: SelectionRequirement::Not(std::sync::Arc::new(SelectionRequirement::Creature))
                         .and(SelectionRequirement::Nonland),
                     per: 1,
                 },
@@ -5530,7 +5530,7 @@ pub fn raven_eagle() -> CardDefinition {
             },
             Effect::If {
                 cond: Predicate::ValueAtLeast(
-                    Value::CountOf(Box::new(Selector::ExiledThisResolution {
+                    Value::CountOf(std::sync::Arc::new(Selector::ExiledThisResolution {
                         filter: SelectionRequirement::Creature,
                     })),
                     Value::Const(1),
@@ -5651,7 +5651,7 @@ pub fn diligent_zookeeper() -> CardDefinition {
                 applies_to: Selector::EachPermanent(
                     SelectionRequirement::Creature
                         .and(SelectionRequirement::ControlledByYou)
-                        .and(SelectionRequirement::Not(Box::new(
+                        .and(SelectionRequirement::Not(std::sync::Arc::new(
                             SelectionRequirement::HasCreatureType(CreatureType::Human),
                         ))),
                 ),
@@ -5722,7 +5722,7 @@ pub fn combustion_man() -> CardDefinition {
         power: 4,
         toughness: 6,
         triggered_abilities: vec![on_attack(Effect::UnlessPlayerPays {
-            who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+            who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
             cost: crate::card::WardCost::DamageSourcePower,
             then: Box::new(Effect::Destroy {
                 what: target_filtered(SelectionRequirement::Permanent),
@@ -5831,7 +5831,7 @@ pub fn momo_friendly_flier() -> CardDefinition {
                 inner: Box::new(StaticEffect::FirstMatchingSpellEachTurnCostsLess {
                     filter: SelectionRequirement::Creature
                         .and(SelectionRequirement::HasKeyword(Keyword::Flying))
-                        .and(SelectionRequirement::Not(Box::new(SelectionRequirement::HasCreatureType(
+                        .and(SelectionRequirement::Not(std::sync::Arc::new(SelectionRequirement::HasCreatureType(
                             CreatureType::Lemur,
                         )))),
                     amount: 1,
@@ -6171,8 +6171,8 @@ pub fn toph_hardheaded_teacher() -> CardDefinition {
                         pred: Box::new(Predicate::CastSpellMatches(SelectionRequirement::HasSpellSubtype(
                             SpellSubtype::Lesson,
                         ))),
-                        then: Box::new(Value::Const(2)),
-                        else_: Box::new(Value::ONE),
+                        then: std::sync::Arc::new(Value::Const(2)),
+                        else_: std::sync::Arc::new(Value::ONE),
                     },
                 },
             },
@@ -6221,14 +6221,14 @@ pub fn avatar_destiny() -> CardDefinition {
             effect: Effect::Seq(vec![
                 Effect::Mill {
                     who: Selector::You,
-                    amount: Value::PowerOf(Box::new(Selector::TriggerSource)),
+                    amount: Value::PowerOf(std::sync::Arc::new(Selector::TriggerSource)),
                 },
                 // The milled cards are `LastMoved` until the next move, so the
                 // creature comes back before this returns to hand.
                 // "up to one creature card milled this way" — your pick.
                 Effect::MoveChosen {
                     from: Selector::MatchingAmong {
-                        inner: Box::new(Selector::LastMoved),
+                        inner: std::sync::Arc::new(Selector::LastMoved),
                         filter: SelectionRequirement::Creature,
                     },
                     filter: None,

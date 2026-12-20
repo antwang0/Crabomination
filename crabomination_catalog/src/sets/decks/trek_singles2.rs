@@ -212,7 +212,7 @@ pub fn jadzia_dax_living_legacy() -> CardDefinition {
             Effect::AddMana {
                 who: PlayerRef::You,
                 // "equal to the number of counters on her" — every kind.
-                pool: ManaPayload::OfColor(Color::Green, Value::TotalCountersOn { what: Box::new(Selector::This) }),
+                pool: ManaPayload::OfColor(Color::Green, Value::TotalCountersOn { what: std::sync::Arc::new(Selector::This) }),
             },
         ]))],
         activated_abilities: vec![ActivatedAbility {
@@ -440,7 +440,7 @@ pub fn captain_jonathan_archer() -> CardDefinition {
 /// creature types; three or more cards drawn put two +1/+1 counters on each of
 /// your creatures.
 pub fn sarek_federation_ambassador() -> CardDefinition {
-    let n = || Value::DivDown(Box::new(federation()), 5);
+    let n = || Value::DivDown(std::sync::Arc::new(federation()), 5);
     CardDefinition {
         triggered_abilities: vec![your_combat(Effect::Seq(vec![
             draw(n()),
@@ -766,7 +766,7 @@ pub fn mega_flare() -> CardDefinition {
                     max_targets: 15,
                     min_targets: 0,
                     filter: R::Creature.and(R::ControlledByOpponent),
-                    effect: Box::new(Effect::DealDamage { to: Selector::Target(0), amount: Value::PowerOf(Box::new(Selector::GreatestPowerYouControl)) }),
+                    effect: Box::new(Effect::DealDamage { to: Selector::Target(0), amount: Value::PowerOf(std::sync::Arc::new(Selector::GreatestPowerYouControl)) }),
                 }),
             },
         ]),
@@ -965,7 +965,7 @@ pub fn impossible_choice() -> CardDefinition {
                 Effect::Destroy { what: target_filtered(R::Creature) },
                 // "Its controller" reads the destroyed creature's LKI (CR 608.2h).
                 Effect::CreateToken {
-                    who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                    who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                     count: Value::Const(2),
                     definition: officer_token(),
                 },
@@ -990,7 +990,7 @@ pub fn jett_reno_problem_solver() -> CardDefinition {
             TriggeredAbility {
                 event: EventSpec::new(EventKind::Tapped, EventScope::SelfSource),
                 effect: Effect::If {
-                    cond: Predicate::ValueAtLeast(Value::PowerOf(Box::new(Selector::This)), Value::Const(4)),
+                    cond: Predicate::ValueAtLeast(Value::PowerOf(std::sync::Arc::new(Selector::This)), Value::Const(4)),
                     then: Box::new(draw(Value::ONE)),
                     else_: Box::new(Effect::Surveil { who: PlayerRef::You, amount: Value::ONE }),
                 },

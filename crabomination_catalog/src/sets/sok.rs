@@ -383,7 +383,7 @@ pub fn aether_shockwave() -> CardDefinition {
                     ),
             },
             Effect::Tap {
-                what: Selector::EachPermanent(R::Creature.and(R::Not(Box::new(
+                what: Selector::EachPermanent(R::Creature.and(R::Not(std::sync::Arc::new(
                     R::HasCreatureType(CreatureType::Spirit),
                 )))),
             },
@@ -408,7 +408,7 @@ pub fn araba_mothrider() -> CardDefinition {
 /// Ayumi, the Last Visitor — {3}{G}{G} 7/3 with legendary landwalk.
 pub fn ayumi_the_last_visitor() -> CardDefinition {
     CardDefinition {
-        keywords: vec![Keyword::LandwalkFiltered(Box::new(
+        keywords: vec![Keyword::LandwalkFiltered(std::sync::Arc::new(
             R::Land.and(R::HasSupertype(crate::card::Supertype::Legendary)),
         ))],
         ..legend(
@@ -425,7 +425,7 @@ pub fn ayumi_the_last_visitor() -> CardDefinition {
 pub fn burning_eye_zubera() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![crate::effect::shortcut::on_dies(Effect::If {
-            cond: Predicate::ValueAtLeast(Value::MarkedDamageOn(Box::new(Selector::This)), Value::Const(4)),
+            cond: Predicate::ValueAtLeast(Value::MarkedDamageOn(std::sync::Arc::new(Selector::This)), Value::Const(4)),
             then: Box::new(Effect::DealDamage { to: target_any(), amount: Value::Const(3) }),
             else_: Box::new(Effect::Noop),
         })],
@@ -467,7 +467,7 @@ pub fn cut_the_earthly_bond() -> CardDefinition {
         cost(&[u()]),
         Effect::Move {
             what: target_filtered(R::IsEnchanted),
-            to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+            to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
         },
     )
 }
@@ -630,12 +630,12 @@ pub fn freed_from_the_real() -> CardDefinition {
         activated_abilities: vec![
             ActivatedAbility {
                 mana_cost: cost(&[u()]),
-                effect: Effect::Tap { what: Selector::AttachedTo(Box::new(Selector::This)) },
+                effect: Effect::Tap { what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)) },
                 ..Default::default()
             },
             ActivatedAbility {
                 mana_cost: cost(&[u()]),
-                effect: Effect::Untap { what: Selector::AttachedTo(Box::new(Selector::This)), up_to: None },
+                effect: Effect::Untap { what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)), up_to: None },
                 ..Default::default()
             },
         ],
@@ -654,7 +654,7 @@ pub fn glitterfang() -> CardDefinition {
             ),
             effect: Effect::Move {
                 what: Selector::This,
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::This))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This))),
             },
         }],
         ..creature("Glitterfang", cost(&[r()]), vec![CreatureType::Spirit], 1, 1)

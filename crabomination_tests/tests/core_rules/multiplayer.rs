@@ -7201,7 +7201,7 @@ fn cr_603_2_spell_cast_trigger_excludes_the_caster_as_another_player() {
     watcher.triggered_abilities = vec![TriggeredAbility {
         event: EventSpec::new(EventKind::SpellCast, EventScope::AnyPlayer),
         effect: Effect::DealDamage {
-            to: target_filtered(R::Player.and(R::Not(Box::new(R::ControlledByTriggerPlayer)))),
+            to: target_filtered(R::Player.and(R::Not(std::sync::Arc::new(R::ControlledByTriggerPlayer)))),
             amount: Value::Const(2),
         },
     }];

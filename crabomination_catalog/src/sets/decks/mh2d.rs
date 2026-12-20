@@ -161,7 +161,7 @@ pub fn flay_essence() -> CardDefinition {
             Effect::GainLife {
                 who: Selector::You,
                 amount: Value::TotalCountersOn {
-                    what: Box::new(Selector::Target(0)),
+                    what: std::sync::Arc::new(Selector::Target(0)),
                 },
             },
             Effect::Exile {
@@ -239,7 +239,7 @@ pub fn glinting_creeper() -> CardDefinition {
         keywords: vec![Keyword::CantBeBlockedByPowerAtMost(2)],
         enters_with_counters: Some((
             CounterType::PlusOnePlusOne,
-            Value::Times(Box::new(Value::Const(2)), Box::new(Value::ConvergedValue)),
+            Value::Times(std::sync::Arc::new(Value::Const(2)), std::sync::Arc::new(Value::ConvergedValue)),
         )),
         ..Default::default()
     }
@@ -431,7 +431,7 @@ pub fn magus_of_the_bridge() -> CardDefinition {
             },
             TriggeredAbility {
                 event: EventSpec::new(EventKind::CreatureDied, EventScope::AnyPlayer).with_filter(
-                    Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Not(Box::new(R::OwnedByYou)) },
+                    Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Not(std::sync::Arc::new(R::OwnedByYou)) },
                 ),
                 effect: Effect::Exile {
                     what: Selector::This,
@@ -657,7 +657,7 @@ pub fn recalibrate() -> CardDefinition {
         effect: Effect::Seq(vec![
             Effect::Move {
                 what: target_filtered(R::Creature),
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
             },
             Effect::If {
                 cond: Predicate::DiscardedThisTurn {
@@ -761,7 +761,7 @@ pub fn scour_the_desert() -> CardDefinition {
         effect: Effect::Seq(vec![
             Effect::CreateToken {
                 who: PlayerRef::You,
-                count: Value::ToughnessOf(Box::new(Selector::Target(0))),
+                count: Value::ToughnessOf(std::sync::Arc::new(Selector::Target(0))),
                 definition: std::sync::Arc::new(bird),
             },
             Effect::Move {
@@ -1125,7 +1125,7 @@ pub fn vectis_gloves() -> CardDefinition {
         keywords: vec![Keyword::Equip(cost(&[generic(2)]))],
         equipped_bonus: Some(crate::card::EquipBonus {
             power: 2,
-            keywords: vec![Keyword::LandwalkFiltered(Box::new(
+            keywords: vec![Keyword::LandwalkFiltered(std::sync::Arc::new(
                 R::Land.and(R::Artifact),
             ))],
             ..Default::default()

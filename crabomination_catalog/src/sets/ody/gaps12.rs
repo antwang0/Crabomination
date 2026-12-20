@@ -77,8 +77,8 @@ pub fn liquid_fire() -> CardDefinition {
                     amount: Value::ChosenNumber,
                 },
                 Effect::DealDamage {
-                    to: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
-                    amount: Value::Diff(Box::new(Value::Const(5)), Box::new(Value::ChosenNumber)),
+                    to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
+                    amount: Value::Diff(std::sync::Arc::new(Value::Const(5)), std::sync::Arc::new(Value::ChosenNumber)),
                 },
             ])),
         },
@@ -102,7 +102,7 @@ fn detonate() -> Effect {
             // "That creature deals 4 damage to its controller."
             Effect::DealDamageFrom {
                 source: Selector::TriggerSource,
-                to: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::TriggerSource))),
+                to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource))),
                 amount: Value::Const(4),
             },
             Effect::Destroy { what: Selector::TriggerSource },
@@ -200,7 +200,7 @@ pub fn shifty_doppelganger() -> CardDefinition {
                                 then: Box::new(Effect::Move {
                                     what: Selector::This,
                                     to: crate::effect::ZoneDest::Battlefield {
-                                        controller: PlayerRef::OwnerOf(Box::new(Selector::This)),
+                                        controller: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This)),
                                         tapped: false,
                                     },
                                 }),

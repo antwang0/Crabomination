@@ -240,9 +240,9 @@ pub fn proud_mentor() -> CardDefinition {
 /// Attacking, it gets +X/+0, X the greatest power among tapped creatures your
 /// opponents control.
 pub fn impetuous_protege() -> CardDefinition {
-    let greatest = Value::PowerOf(Box::new(Selector::TakeGreatestPower {
-        inner: Box::new(Selector::EachPermanent(R::Creature.and(R::Tapped).and(R::ControlledByOpponent))),
-        count: Box::new(Value::ONE),
+    let greatest = Value::PowerOf(std::sync::Arc::new(Selector::TakeGreatestPower {
+        inner: std::sync::Arc::new(Selector::EachPermanent(R::Creature.and(R::Tapped).and(R::ControlledByOpponent))),
+        count: std::sync::Arc::new(Value::ONE),
     }));
     CardDefinition {
         keywords: vec![Keyword::PartnerWith("Proud Mentor".into())],
@@ -611,7 +611,7 @@ pub fn riveteers_decoy() -> CardDefinition {
 /// creature and removes it from combat. While that creature isn't legendary,
 /// it doesn't untap during its controller's untap step.
 pub fn stunning_strike() -> CardDefinition {
-    let enchanted = || Selector::AttachedTo(Box::new(Selector::This));
+    let enchanted = || Selector::AttachedTo(std::sync::Arc::new(Selector::This));
     CardDefinition {
         subtypes: Subtypes { enchantment_subtypes: vec![EnchantmentSubtype::Aura], ..Default::default() },
         keywords: vec![Keyword::Flash],
@@ -721,7 +721,7 @@ pub fn tezzeret_the_schemer() -> CardDefinition {
                 Effect::PumpPT {
                     what: target_filtered(R::Creature),
                     power: artifacts(),
-                    toughness: Value::Diff(Box::new(Value::Const(0)), Box::new(artifacts())),
+                    toughness: Value::Diff(std::sync::Arc::new(Value::Const(0)), std::sync::Arc::new(artifacts())),
                     duration: Duration::EndOfTurn,
                 },
             ),
@@ -786,12 +786,12 @@ pub fn prepare_fight() -> CardDefinition {
 /// +1/+1 counters for each {G}{G} spent to cast it; entering, up to two other
 /// target creatures you control each get a +1/+1 counter for each {W}{W} spent.
 pub fn clay_champion() -> CardDefinition {
-    let pairs = |c: Color| Value::DivDown(Box::new(Value::SourceCastManaOfColor(c)), 2);
+    let pairs = |c: Color| Value::DivDown(std::sync::Arc::new(Value::SourceCastManaOfColor(c)), 2);
     CardDefinition {
         card_types: vec![CardType::Artifact, CardType::Creature],
         enters_with_counters: Some((
             CounterType::PlusOnePlusOne,
-            Value::Times(Box::new(pairs(Color::Green)), Box::new(Value::Const(3))),
+            Value::Times(std::sync::Arc::new(pairs(Color::Green)), std::sync::Arc::new(Value::Const(3))),
         )),
         triggered_abilities: vec![etb(Effect::ApplyToTargets {
             max_targets: 2,
@@ -975,7 +975,7 @@ pub fn nevermaker() -> CardDefinition {
             effect: Effect::Move {
                 what: target_filtered(R::Permanent.and(R::Nonland)),
                 to: ZoneDest::Library {
-                    who: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+                    who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                     pos: LibraryPosition::Top,
                 },
             },
@@ -1023,8 +1023,8 @@ pub fn voracious_dragon() -> CardDefinition {
         triggered_abilities: vec![etb(Effect::DealDamage {
             to: crate::effect::shortcut::target_any(),
             amount: Value::Times(
-                Box::new(Value::DevouredMatching(R::HasCreatureType(CreatureType::Goblin))),
-                Box::new(Value::Const(2)),
+                std::sync::Arc::new(Value::DevouredMatching(R::HasCreatureType(CreatureType::Goblin))),
+                std::sync::Arc::new(Value::Const(2)),
             ),
         })],
         ..creature("Voracious Dragon", cost(&[generic(3), r(), r()]), vec![CreatureType::Dragon], 4, 4)
@@ -1160,7 +1160,7 @@ pub fn hallar_the_firefletcher() -> CardDefinition {
                 Effect::AddCounter { what: Selector::This, kind: CounterType::PlusOnePlusOne, amount: Value::ONE },
                 Effect::DealDamage {
                     to: Selector::Player(PlayerRef::EachOpponent),
-                    amount: Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::PlusOnePlusOne },
+                    amount: Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::PlusOnePlusOne },
                 },
             ]),
         }],
@@ -1288,7 +1288,7 @@ pub fn shieldhide_dragon() -> CardDefinition {
 pub fn grand_master_of_flowers() -> CardDefinition {
     let big = || {
         Predicate::ValueAtLeast(
-            Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Loyalty },
+            Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Loyalty },
             Value::Const(7),
         )
     };
@@ -1381,7 +1381,7 @@ pub fn hateflayer() -> CardDefinition {
             untap_self_cost: true,
             effect: Effect::DealDamage {
                 to: crate::effect::shortcut::target_any(),
-                amount: Value::PowerOf(Box::new(Selector::This)),
+                amount: Value::PowerOf(std::sync::Arc::new(Selector::This)),
             },
             ..Default::default()
         }],
@@ -1523,7 +1523,7 @@ pub fn champion_of_the_clachan() -> CardDefinition {
             event: EventSpec::new(EventKind::PermanentLeavesBattlefield, EventScope::SelfSource),
             effect: Effect::Move {
                 what: Selector::CardExiledWithSource,
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::CardExiledWithSource))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::CardExiledWithSource))),
             },
         }],
         ..creature("Champion of the Clachan", cost(&[generic(3), w()]), vec![CreatureType::Kithkin, CreatureType::Knight], 4, 5)
@@ -1791,7 +1791,7 @@ pub fn aegar_the_freezing_flame() -> CardDefinition {
             event: EventSpec::new(EventKind::DealtExcessDamage { noncombat_only: false }, EventScope::OpponentControl).with_filter(
                 Predicate::EntityMatches {
                     what: Selector::TriggerSource,
-                    filter: R::Creature.or(R::Planeswalker).and(R::DamagedThisTurnByMatching(Box::new(mine))),
+                    filter: R::Creature.or(R::Planeswalker).and(R::DamagedThisTurnByMatching(std::sync::Arc::new(mine))),
                 },
             ),
             effect: draw(1),
@@ -1864,7 +1864,7 @@ fn saga(name: &'static str, mana: ManaCost, chapters: Vec<(u32, Effect)>) -> Car
 /// creature and each planeswalker. II: scry 3. III: whenever you cast a spell
 /// with mana value 5 or greater this turn, draw two cards, then discard a card.
 pub fn battle_of_frost_and_fire() -> CardDefinition {
-    let victims = R::Creature.and(R::Not(Box::new(R::HasCreatureType(CreatureType::Giant)))).or(R::Planeswalker);
+    let victims = R::Creature.and(R::Not(std::sync::Arc::new(R::HasCreatureType(CreatureType::Giant)))).or(R::Planeswalker);
     saga(
         "Battle of Frost and Fire",
         cost(&[generic(3), u(), r()]),
@@ -1960,7 +1960,7 @@ pub fn fires_of_mount_doom() -> CardDefinition {
             // whole ability (CR 704.3), so the order changes nothing, and the
             // damage can leave the target unreadable as a permanent.
             Effect::ForEach {
-                selector: Selector::AttachedToMe(Box::new(Selector::Target(0))),
+                selector: Selector::AttachedToMe(std::sync::Arc::new(Selector::Target(0))),
                 body: Box::new(Effect::If {
                     cond: Predicate::EntityMatches {
                         what: Selector::TriggerSource,

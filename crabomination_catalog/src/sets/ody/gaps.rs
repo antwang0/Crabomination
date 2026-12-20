@@ -50,7 +50,7 @@ fn bounce_at_end_of_combat() -> Effect {
         body: Box::new(Effect::Move {
             // CR 400.7 — one that died in the combat is a new object: it stays.
             what: Selector::MatchingAmong {
-                inner: Box::new(Selector::This),
+                inner: std::sync::Arc::new(Selector::This),
                 filter: crate::card::SelectionRequirement::OnBattlefield,
             },
             to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
@@ -61,8 +61,8 @@ fn bounce_at_end_of_combat() -> Effect {
 /// Rabid Elephant — +2/+2 for each creature blocking it.
 fn blocker_pump() -> Value {
     Value::Times(
-        Box::new(Value::Const(2)),
-        Box::new(Value::BlockersOf(Box::new(Selector::This))),
+        std::sync::Arc::new(Value::Const(2)),
+        std::sync::Arc::new(Value::BlockersOf(std::sync::Arc::new(Selector::This))),
     )
 }
 
@@ -450,7 +450,7 @@ pub fn deluge() -> CardDefinition {
         cost(&[generic(2), u()]),
         Effect::Tap {
             what: Selector::EachPermanent(
-                R::Creature.and(R::Not(Box::new(R::HasKeyword(Keyword::Flying)))),
+                R::Creature.and(R::Not(std::sync::Arc::new(R::HasKeyword(Keyword::Flying)))),
             ),
         },
     )
@@ -695,7 +695,7 @@ pub fn ghastly_demise() -> CardDefinition {
         Effect::Destroy {
             what: target_filtered(
                 R::Creature
-                    .and(R::Not(Box::new(R::HasColor(Color::Black))))
+                    .and(R::Not(std::sync::Arc::new(R::HasColor(Color::Black))))
                     .and(R::ToughnessAtMostGraveyardCount),
             ),
         },
@@ -975,8 +975,8 @@ pub fn life_burst() -> CardDefinition {
             amount: Value::Sum(vec![
                 Value::Const(4),
                 Value::Times(
-                    Box::new(Value::Const(4)),
-                    Box::new(Value::CardsNamedLikeSourceInAllGraveyards),
+                    std::sync::Arc::new(Value::Const(4)),
+                    std::sync::Arc::new(Value::CardsNamedLikeSourceInAllGraveyards),
                 ),
             ]),
         },
@@ -1106,7 +1106,7 @@ pub fn standstill() -> CardDefinition {
                     cond: Predicate::PlayerSacrificedThisResolution(PlayerRef::You),
                     then: Box::new(Effect::Draw {
                         who: Selector::Player(PlayerRef::OpponentOf(Box::new(
-                            PlayerRef::ControllerOf(Box::new(Selector::TriggerSource)),
+                            PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource)),
                         ))),
                         amount: Value::Const(3),
                     }),

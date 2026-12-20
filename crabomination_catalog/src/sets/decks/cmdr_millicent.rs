@@ -347,7 +347,7 @@ pub fn haunted_library() -> CardDefinition {
 /// hand.
 pub fn haunting_imitation() -> CardDefinition {
     let creatures_on_top = || Selector::MatchingAmong {
-        inner: Box::new(Selector::TopOfLibrary {
+        inner: std::sync::Arc::new(Selector::TopOfLibrary {
             who: PlayerRef::EachPlayer,
             count: Value::ONE,
         }),
@@ -425,7 +425,7 @@ pub fn occult_epiphany() -> CardDefinition {
                 amount: Value::XFromCost,
                 random: false,
             },
-            make_spirits(Value::CardTypesAmong(Box::new(
+            make_spirits(Value::CardTypesAmong(std::sync::Arc::new(
                 Selector::DiscardedThisResolution { filter: R::Any },
             ))),
         ]),
@@ -500,7 +500,7 @@ pub fn spectral_arcanist() -> CardDefinition {
                 zone: Zone::Graveyard,
                 filter: R::HasCardType(CardType::Instant)
                     .or(R::HasCardType(CardType::Sorcery))
-                    .and(R::ManaValueAtMostYourCount(Box::new(spirit()))),
+                    .and(R::ManaValueAtMostYourCount(std::sync::Arc::new(spirit()))),
             },
             PlayerRef::You,
             Effect::CastWithoutPayingImmediate {
@@ -570,7 +570,7 @@ pub fn sudden_salvation() -> CardDefinition {
             },
             Effect::Draw {
                 who: Selector::You,
-                amount: Value::OpponentsControllingAnyOf(Box::new(Selector::AllTargets)),
+                amount: Value::OpponentsControllingAnyOf(std::sync::Arc::new(Selector::AllTargets)),
             },
         ]),
     )

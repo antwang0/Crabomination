@@ -13,6 +13,55 @@ use crate::net_plugin::{CurrentView, NetOutbox};
 use crate::systems::ui::RevealPopupState;
 use crate::theme::{self, UiFonts};
 
+/// Anchor the near corner so the panel grows into the larger half of
+/// the window, even when keyboard selection and the cursor are far apart.
+pub(super) fn menu_axis(anchor: f32, extent: f32, gap: f32) -> (Val, Val) {
+    let offset = Val::Px((anchor.min(extent - anchor) + gap).max(8.0));
+    if anchor <= extent * 0.5 { (offset, Val::Auto) } else { (Val::Auto, offset) }
+}
+
+#[derive(bevy::ecs::system::SystemParam)]
+pub struct CardMenuPlacement<'w, 's> {
+    scale: Res<'w, UiScale>,
+    windows: Query<'w, 's, &'static Window, With<bevy::window::PrimaryWindow>>,
+    camera: Query<'w, 's, (&'static Camera, &'static GlobalTransform), With<crate::MainCamera>>,
+    cards: Query<'w, 's, (&'static crate::card::GameCardId, &'static GlobalTransform),
+        Or<(With<crate::card::HandCard>, With<crate::card::BattlefieldCard>)>>,
+}
+
+impl CardMenuPlacement<'_, '_> {
+    /// Snapshot the card at open time so hover animations cannot move a
+    /// button out from under the pointer. Fall back to the invocation point.
+    pub(super) fn node(&self, id: CardId, cursor: Vec2) -> Node {
+        let projected = self.camera.single().ok().and_then(|(cam, eye)| {
+            let (_, card) = self.cards.iter().find(|(g, _)| g.0 == id)?;
+            let project = |point| theme::project_to_ui(cam, eye, &self.scale, point);
+            let centre = project(card.translation())?;
+            let edge = project(card.transform_point(Vec3::X * crate::card::CARD_WIDTH * 0.5))?;
+            Some((centre, centre.distance(edge)))
+        });
+        let (pos, radius) = projected.unwrap_or((cursor / self.scale.0, 0.0));
+        let mut node = Node {
+            position_type: PositionType::Absolute,
+            flex_direction: FlexDirection::Column,
+            row_gap: Val::Px(4.0),
+            padding: UiRect::all(Val::Px(8.0)),
+            border_radius: BorderRadius::all(Val::Px(8.0)),
+            ..default()
+        };
+        if let Ok(window) = self.windows.single() {
+            let size = window.resolution.size() / self.scale.0;
+            (node.left, node.right) = menu_axis(pos.x, size.x, radius + 6.0);
+            (node.top, node.bottom) = menu_axis(pos.y, size.y, 0.0);
+            node.max_width = Val::Px((size.x * 0.5 - radius - 16.0).max(120.0));
+        } else {
+            node.left = Val::Px(pos.x);
+            node.top = Val::Px(pos.y);
+        }
+        node
+    }
+}
+
 // ── Ability menu (right-click context menu on own battlefield cards) ─────────
 
 /// Root entity of the floating ability context menu.
@@ -90,7 +139,7 @@ pub fn spawn_ability_menu(
     ui_fonts: Res<UiFonts>,
     menu_state: Res<AbilityMenuState>,
     existing: Query<Entity, With<AbilityMenu>>,
-    ui_scale: Res<UiScale>,
+    placement: CardMenuPlacement,
 ) {
     if !menu_state.is_changed() { return; }
 
@@ -239,20 +288,9 @@ pub fn spawn_ability_menu(
     }
     let card_name = pv.name.clone();
 
-    // The cursor, in window px; a node's `Val::Px` is scaled by `UiScale`.
-    let pos = menu_state.spawn_pos / ui_scale.0;
-
     commands
         .spawn((
-            Node {
-                position_type: PositionType::Absolute,
-                left: Val::Px(pos.x),
-                top: Val::Px(pos.y),
-                flex_direction: FlexDirection::Column,
-                row_gap: Val::Px(4.0),
-                padding: UiRect::all(Val::Px(8.0)),
-                ..default()
-            },
+            placement.node(card_id, menu_state.spawn_pos),
             BackgroundColor(theme::PANEL_BG_SUNKEN),
             AbilityMenu,
             GlobalZIndex(theme::layer::MODAL),

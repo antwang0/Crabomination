@@ -115,7 +115,7 @@ pub fn elda_conjurer_of_spectacle() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl)
                 .with_filter(Predicate::CastSpellFirstMatchingThisTurn(
-                    R::Creature.and(R::Not(Box::new(R::HasSupertype(Supertype::Legendary)))),
+                    R::Creature.and(R::Not(std::sync::Arc::new(R::HasSupertype(Supertype::Legendary)))),
                 )),
             effect: Effect::Demonstrate,
         }],

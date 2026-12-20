@@ -4263,7 +4263,7 @@ pub(super) fn settle_action(state: &GameState, seat: usize, action: &GameAction,
 
 /// The effect `a` resolves (a hand cast's mode, an activated ability), or
 /// `None` for anything else.
-fn action_effect<'s>(state: &'s GameState, seat: usize, a: &GameAction) -> Option<&'s Effect> {
+pub(super) fn action_effect<'s>(state: &'s GameState, seat: usize, a: &GameAction) -> Option<&'s Effect> {
     match a {
         GameAction::CastSpell { card_id, mode, .. } => {
             let c = state.players[seat].hand.iter().find(|c| c.id == *card_id)?;
@@ -4351,7 +4351,7 @@ fn each_player_damage(eff: &Effect) -> i32 {
 /// planeswalker entering under its control sets off (Liliana the
 /// Repentant: mill two), once, when `a` casts one or puts one onto the
 /// battlefield.
-fn own_mills(state: &GameState, seat: usize, a: &GameAction, eff: &Effect) -> u32 {
+pub(super) fn own_mills(state: &GameState, seat: usize, a: &GameAction, eff: &Effect) -> u32 {
     use crate::effect::{EventKind, EventScope, PlayerRef as P, Selector, Value, ZoneDest};
     let mills_of = |e: &Effect| {
         let n = std::cell::Cell::new(0u32);
@@ -4402,7 +4402,7 @@ fn refills_library(eff: &Effect, own: bool) -> bool {
 }
 
 /// Constant draws `eff` makes its controller take.
-fn own_draws(eff: &Effect) -> u32 {
+pub(super) fn own_draws(eff: &Effect) -> u32 {
     use crate::effect::{PlayerRef as P, Selector};
     let n = std::cell::Cell::new(0u32);
     eff.any_nested(&|e| {
@@ -4800,7 +4800,20 @@ impl HeuristicBot {
                         let forced = super::pod_attack::settle_declaration(state, seat, forced);
                         return Some(BotStep::plain(GameAction::DeclareAttackers(forced)));
                     }
-                    let attacks = board_bound_attacks(state, pick_attacks_scored(state, seat, &self.weights));
+                    let scored = match super::mcts::rollout_attack_census::bucket(state.turn_number) {
+                        // PERF "(V8)" step 0: price cheap attacks deep in rollouts.
+                        Some(b) => {
+                            let t = std::time::Instant::now();
+                            let scored = pick_attacks_scored(state, seat, &self.weights);
+                            let scored_ns = t.elapsed().as_nanos() as u64;
+                            let t = std::time::Instant::now();
+                            let cheap = pick_attacks_w(state, seat, &self.weights);
+                            super::mcts::rollout_attack_census::record(b, cheap != scored, scored_ns, t.elapsed().as_nanos() as u64);
+                            scored
+                        }
+                        None => pick_attacks_scored(state, seat, &self.weights),
+                    };
+                    let attacks = board_bound_attacks(state, scored);
                     let attacks = super::tap_maker::hold_tap_token_makers(state, seat, attacks, &self.weights);
                     let attacks = super::pod_attack::reaim_prohibited_attacks(state, seat, attacks);
                     let attacks = add_free_attackers(state, seat, attacks, &self.weights);
@@ -4919,6 +4932,9 @@ impl HeuristicBot {
                 // before the casts and sinks (`server/lethal_swing.rs`).
                 if super::lethal_swing::lethal_swing_first(state, seat) {
                     return Some(BotStep::plain(GameAction::PassPriority));
+                }
+                if let Some(a) = super::lethal_swing::pick_pump_swing(state, seat, &self.weights) {
+                    return Some(BotStep::plain(a));
                 }
                 let action = main_phase_action_with(state, seat, self.scored, &self.weights);
                 // CR 702.143a — nothing better to do: foretell with the idle mana.
@@ -15005,7 +15021,30 @@ fn leftover_sorcery_cast(state: &GameState, seat: usize, budget: u32, baseline: 
     best.map(|(_, a)| a)
 }
 
+/// [`sinks_wait_for_own_triggers`]'s depth floor.
+const SINK_DEFER_STACK_FLOOR: usize = 4;
+
+/// Commander games: the stack is at least [`SINK_DEFER_STACK_FLOOR`] deep
+/// and every item on it is a trigger `seat` controls. Each sink is priced by
+/// settling the whole stack (`evaluate_action_sequence` →
+/// `settle_to_quiescence`), so a deep pile of the seat's own triggers made
+/// every priority pass seconds (PERF ninety-fourth: 7-13 Lonis investigate
+/// triggers, 4.6-7.2 s a pass). Nothing is lost by passing: the seat gets
+/// priority again after each resolution (CR 117.3b), and the sinks run once
+/// the pile is under the floor. Duels never take it (`commander_game`), so
+/// `--bench`, the pools and the nets are untouched.
+fn sinks_wait_for_own_triggers(state: &GameState, seat: usize) -> bool {
+    state.stack.len() >= SINK_DEFER_STACK_FLOOR
+        && state.stack.iter().all(|item| {
+            matches!(item, crate::game::StackItem::Trigger { controller, activated: false, .. } if *controller == seat)
+        })
+        && state.commander_game()
+}
+
 fn main_phase_sinks<'a>(state: &'a GameState, seat: usize, w: &EvalWeights, have_mana: &SweepMana<'a>) -> BotStep {
+    if sinks_wait_for_own_triggers(state, seat) {
+        return BotStep::plain(GameAction::PassPriority);
+    }
     // Below here the bot has no cast and no land, and every generator that
     // follows used to take its own walk of the seat's board to ask "is there
     // anything here for me". One walk answers all of them — see `sink`.
@@ -30023,7 +30062,7 @@ mod tests {
                 tap_cost: true,
                 effect: Effect::DealDamage {
                     to: Selector::TargetFiltered { slot: 0, filter: crate::card::SelectionRequirement::Creature },
-                    amount: Value::PowerOf(Box::new(Selector::This)),
+                    amount: Value::PowerOf(std::sync::Arc::new(Selector::This)),
                 },
                 ..Default::default()
             }],
@@ -37326,14 +37365,14 @@ mod tests {
         use crate::effect::{Duration, Selector, Value};
         let shrink = Effect::PumpPT {
             what: Selector::Target(0),
-            power: Value::Times(Box::new(Value::Const(-1)), Box::new(Value::XFromCost)),
+            power: Value::Times(std::sync::Arc::new(Value::Const(-1)), std::sync::Arc::new(Value::XFromCost)),
             toughness: Value::Const(0),
             duration: Duration::EndOfTurn,
         };
         assert!(!shrink.prefers_friendly_target());
         let grow = Effect::PumpPT {
             what: Selector::Target(0),
-            power: Value::Times(Box::new(Value::Const(2)), Box::new(Value::XFromCost)),
+            power: Value::Times(std::sync::Arc::new(Value::Const(2)), std::sync::Arc::new(Value::XFromCost)),
             toughness: Value::Const(0),
             duration: Duration::EndOfTurn,
         };

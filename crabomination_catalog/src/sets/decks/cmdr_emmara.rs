@@ -68,7 +68,7 @@ fn other_creatures_get_one() -> StaticAbility {
 /// Camaraderie — gain X life and draw X cards, X your creatures; your
 /// creatures get +1/+1 until end of turn.
 pub fn camaraderie() -> CardDefinition {
-    let x = || Value::CountOf(Box::new(Selector::EachPermanent(your_creatures())));
+    let x = || Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(your_creatures())));
     CardDefinition {
         name: "Camaraderie",
         cost: cost(&[generic(4), g(), w()]),
@@ -96,7 +96,7 @@ pub fn champion_of_lambholt() -> CardDefinition {
             description: "Creatures with power less than this creature's power can't block creatures you control.",
             effect: StaticEffect::GrantKeyword {
                 applies_to: Selector::EachPermanent(your_creatures()),
-                keyword: Keyword::CantBeBlockedByPowerLessThanGreatestAmong(Box::new(
+                keyword: Keyword::CantBeBlockedByPowerLessThanGreatestAmong(std::sync::Arc::new(
                     R::Creature.and(R::HasName("Champion of Lambholt".into())),
                 )),
             },
@@ -168,7 +168,7 @@ pub fn harvest_season() -> CardDefinition {
             who: PlayerRef::You,
             filter: R::Land.and(R::HasSupertype(Supertype::Basic)),
             to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: true },
-            count: Value::CountOf(Box::new(Selector::EachPermanent(your_creatures().and(R::Tapped)))),
+            count: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(your_creatures().and(R::Tapped)))),
         },
         ..Default::default()
     }
@@ -215,10 +215,10 @@ pub fn leafkin_druid() -> CardDefinition {
                 pool: ManaPayload::OfColor(
                     Color::Green,
                     Value::IfAtLeast {
-                        value: Box::new(Value::CountOf(Box::new(Selector::EachPermanent(your_creatures())))),
+                        value: std::sync::Arc::new(Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(your_creatures())))),
                         threshold: 4,
-                        then: Box::new(Value::Const(2)),
-                        else_: Box::new(Value::Const(1)),
+                        then: std::sync::Arc::new(Value::Const(2)),
+                        else_: std::sync::Arc::new(Value::Const(1)),
                     },
                 ),
             },
@@ -331,7 +331,7 @@ pub fn trostani_discordant() -> CardDefinition {
                     body: Box::new(Effect::GainControl {
                         what: Selector::OwnedBy {
                             who: PlayerRef::You,
-                            filter: R::Creature.and(R::Not(Box::new(R::ControlledByYou))),
+                            filter: R::Creature.and(R::Not(std::sync::Arc::new(R::ControlledByYou))),
                         },
                         to: None,
                         duration: Duration::Permanent,

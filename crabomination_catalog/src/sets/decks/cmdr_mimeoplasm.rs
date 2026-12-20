@@ -40,7 +40,7 @@ pub fn the_mimeoplasm() -> CardDefinition {
         // enters" abilities trigger (the 2011-09-22 ruling).
         as_enters_effect: Some(Effect::If {
             // "You can't choose to exile just one creature card."
-            cond: Predicate::ValueAtLeast(Value::CountOf(Box::new(in_graveyards.clone())), Value::Const(2)),
+            cond: Predicate::ValueAtLeast(Value::CountOf(std::sync::Arc::new(in_graveyards.clone())), Value::Const(2)),
             then: Box::new(Effect::MayDo {
                 description: "Exile two creature cards from graveyards and enter as a copy of one?".into(),
                 body: Box::new(Effect::Seq(vec![
@@ -68,7 +68,7 @@ pub fn the_mimeoplasm() -> CardDefinition {
                             Effect::AddCounter {
                                 what: Selector::This,
                                 kind: CounterType::PlusOnePlusOne,
-                                amount: Value::PowerOf(Box::new(chosen_one())),
+                                amount: Value::PowerOf(std::sync::Arc::new(chosen_one())),
                             },
                             Effect::Move { what: chosen_one(), to: ZoneDest::Exile },
                         ]),
@@ -98,7 +98,7 @@ pub fn damia_sage_of_stone() -> CardDefinition {
             // CR 603.4 — re-read on resolution: the difference, never below 0.
             effect: Effect::Draw {
                 who: Selector::You,
-                amount: Value::Max(Box::new(Value::Const(0)), Box::new(Value::Diff(Box::new(Value::Const(7)), Box::new(hand())))),
+                amount: Value::Max(std::sync::Arc::new(Value::Const(0)), std::sync::Arc::new(Value::Diff(std::sync::Arc::new(Value::Const(7)), std::sync::Arc::new(hand())))),
             },
         }],
         ..legend(
@@ -121,10 +121,10 @@ pub fn desecrator_hag() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![etb(choose_one_then(
             Selector::PowerAbove {
-                inner: Box::new(creature_cards()),
-                than: Box::new(Value::Diff(
-                    Box::new(Value::GreatestPowerAmongCards(Box::new(creature_cards()))),
-                    Box::new(Value::ONE),
+                inner: std::sync::Arc::new(creature_cards()),
+                than: std::sync::Arc::new(Value::Diff(
+                    std::sync::Arc::new(Value::GreatestPowerAmongCards(std::sync::Arc::new(creature_cards()))),
+                    std::sync::Arc::new(Value::ONE),
                 )),
             },
             PlayerRef::You,

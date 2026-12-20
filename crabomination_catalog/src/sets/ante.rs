@@ -184,7 +184,7 @@ pub fn timmerian_fiends() -> CardDefinition {
             sac_cost: true,
             mana_cost: cost(&[b(), b(), b()]),
             effect: Effect::AnteTopOfLibrary {
-                who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                 optional: true,
                 then: None,
                 else_: Some(Box::new(Effect::ExchangeOwnership {
@@ -218,7 +218,7 @@ pub fn bronze_tablet() -> CardDefinition {
             sac_cost: true,
             mana_cost: cost(&[generic(4)]),
             effect: Effect::PlayerMayPayLifeElse {
-                who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                 life: Value::Const(10),
                 else_: Box::new(Effect::ExchangeOwnership {
                     a: target_filtered(R::Permanent.and(R::NotToken).and(R::ControlledByOpponent)),

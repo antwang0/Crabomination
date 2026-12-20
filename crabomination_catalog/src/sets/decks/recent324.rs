@@ -273,7 +273,7 @@ pub fn vedalken_shackles() -> CardDefinition {
             effect: Effect::GainControlWhileSourceTapped {
                 what: Selector::TargetFiltered {
                     slot: 0,
-                    filter: R::Creature.and(R::PowerAtMostYourCount(Box::new(
+                    filter: R::Creature.and(R::PowerAtMostYourCount(std::sync::Arc::new(
                         R::HasLandType(crate::card::LandType::Island).and(R::ControlledByYou),
                     ))),
                 },
@@ -317,7 +317,7 @@ pub fn clearwater_goblet() -> CardDefinition {
             body: Box::new(Effect::GainLife {
                 who: Selector::You,
                 amount: Value::CountersOn {
-                    what: Box::new(Selector::This),
+                    what: std::sync::Arc::new(Selector::This),
                     kind: CounterType::Charge,
                 },
             }),
@@ -336,7 +336,7 @@ pub fn heliophial() -> CardDefinition {
             effect: Effect::DealDamage {
                 to: target_filtered(R::any_target()),
                 amount: Value::CountersOn {
-                    what: Box::new(Selector::This),
+                    what: std::sync::Arc::new(Selector::This),
                     kind: CounterType::Charge,
                 },
             },
@@ -355,8 +355,8 @@ pub fn infused_arrows() -> CardDefinition {
             remove_counter_x: Some(CounterType::Charge),
             effect: Effect::PumpPT {
                 what: target_filtered(R::Creature),
-                power: Value::Times(Box::new(Value::Const(-1)), Box::new(Value::XFromCost)),
-                toughness: Value::Times(Box::new(Value::Const(-1)), Box::new(Value::XFromCost)),
+                power: Value::Times(std::sync::Arc::new(Value::Const(-1)), std::sync::Arc::new(Value::XFromCost)),
+                toughness: Value::Times(std::sync::Arc::new(Value::Const(-1)), std::sync::Arc::new(Value::XFromCost)),
                 duration: Duration::EndOfTurn,
             },
             ..Default::default()

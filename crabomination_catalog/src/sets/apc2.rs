@@ -232,7 +232,7 @@ pub fn tahngarths_glare() -> CardDefinition {
             Effect::AsPlayer {
                 who: PlayerRef::Target(0),
                 body: Box::new(Effect::RearrangeTop {
-                    who: PlayerRef::ControllerOf(Box::new(Selector::This)),
+                    who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::This)),
                     amount: Value::Const(3),
                 }),
             },
@@ -301,7 +301,7 @@ pub fn soul_link() -> CardDefinition {
 /// Planar Despair — {3}{B}{B}. Domain sweeper.
 pub fn planar_despair() -> CardDefinition {
     let per_domain =
-        || Value::Times(Box::new(Value::Const(-1)), Box::new(Value::DomainCount(PlayerRef::You)));
+        || Value::Times(std::sync::Arc::new(Value::Const(-1)), std::sync::Arc::new(Value::DomainCount(PlayerRef::You)));
     sorcery(
         "Planar Despair",
         cost(&[generic(3), b(), b()]),
@@ -407,7 +407,7 @@ pub fn guided_passage() -> CardDefinition {
             then: Box::new(Effect::Seq(vec![
                 pick(R::Creature),
                 pick(R::Land),
-                pick(R::Not(Box::new(R::Creature.or(R::Land)))),
+                pick(R::Not(std::sync::Arc::new(R::Creature.or(R::Land)))),
             ])),
         },
     )
@@ -422,8 +422,8 @@ pub fn last_stand() -> CardDefinition {
             Effect::LoseLife {
                 who: Selector::TargetFiltered { slot: 0, filter: R::OpponentPlayer },
                 amount: Value::Times(
-                    Box::new(Value::Const(2)),
-                    Box::new(lands_you_control(LandType::Swamp)),
+                    std::sync::Arc::new(Value::Const(2)),
+                    std::sync::Arc::new(lands_you_control(LandType::Swamp)),
                 ),
             },
             Effect::DealDamage {
@@ -438,8 +438,8 @@ pub fn last_stand() -> CardDefinition {
             Effect::GainLife {
                 who: Selector::You,
                 amount: Value::Times(
-                    Box::new(Value::Const(2)),
-                    Box::new(lands_you_control(LandType::Plains)),
+                    std::sync::Arc::new(Value::Const(2)),
+                    std::sync::Arc::new(lands_you_control(LandType::Plains)),
                 ),
             },
             Effect::Draw { who: Selector::You, amount: lands_you_control(LandType::Island) },
@@ -537,7 +537,7 @@ pub fn life_death() -> CardDefinition {
                     },
                     Effect::LoseLife {
                         who: Selector::You,
-                        amount: Value::ManaValueOf(Box::new(Selector::Target(0))),
+                        amount: Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
                     },
                 ]),
             },
@@ -644,7 +644,7 @@ pub fn cromat() -> CardDefinition {
                 Effect::Move {
                     what: Selector::This,
                     to: ZoneDest::Library {
-                        who: PlayerRef::OwnerOf(Box::new(Selector::This)),
+                        who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This)),
                         pos: LibraryPosition::Top,
                     },
                 },
@@ -662,7 +662,7 @@ pub fn cromat() -> CardDefinition {
 
 /// Dead Ringers — {4}{B}. Kills two nonblack creatures, but only a matched pair.
 pub fn dead_ringers() -> CardDefinition {
-    let nonblack = || R::Creature.and(R::Not(Box::new(R::HasColor(Color::Black))));
+    let nonblack = || R::Creature.and(R::Not(std::sync::Arc::new(R::HasColor(Color::Black))));
     sorcery(
         "Dead Ringers",
         cost(&[generic(4), b()]),
@@ -725,7 +725,7 @@ pub fn squees_revenge() -> CardDefinition {
             per_loss: Box::new(Effect::Noop),
             all_won: Box::new(Effect::Draw {
                 who: Selector::You,
-                amount: Value::Times(Box::new(Value::Const(2)), Box::new(Value::XFromCost)),
+                amount: Value::Times(std::sync::Arc::new(Value::Const(2)), std::sync::Arc::new(Value::XFromCost)),
             }),
             all_won_min: 1,
             stop_on_loss: true,
@@ -952,7 +952,7 @@ pub fn illuminate() -> CardDefinition {
                 Effect::If {
                     cond: Predicate::SpellWasKickedWith(0),
                     then: Box::new(Effect::DealDamage {
-                        to: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
+                        to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                         amount: Value::XFromCost,
                     }),
                     else_: Box::new(Effect::Noop),
@@ -1009,7 +1009,7 @@ pub fn zombie_boa() -> CardDefinition {
                         event: EventSpec::new(EventKind::BecomesBlocked, EventScope::SelfSource),
                         effect: Effect::Destroy {
                             what: Selector::MatchingAmong {
-                                inner: Box::new(Selector::BlockingCreatures),
+                                inner: std::sync::Arc::new(Selector::BlockingCreatures),
                                 filter: R::HasChosenColorOfSource,
                             },
                         },

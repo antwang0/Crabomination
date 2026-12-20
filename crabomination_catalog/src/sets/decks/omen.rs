@@ -139,8 +139,8 @@ pub fn scavenger_regent() -> CardDefinition {
                 ),
                 body: Box::new(Effect::PumpPT {
                     what: Selector::TriggerSource,
-                    power: Value::Diff(Box::new(Value::Const(0)), Box::new(Value::XFromCost)),
-                    toughness: Value::Diff(Box::new(Value::Const(0)), Box::new(Value::XFromCost)),
+                    power: Value::Diff(std::sync::Arc::new(Value::Const(0)), std::sync::Arc::new(Value::XFromCost)),
+                    toughness: Value::Diff(std::sync::Arc::new(Value::Const(0)), std::sync::Arc::new(Value::XFromCost)),
                     duration: Duration::EndOfTurn,
                 }),
             },

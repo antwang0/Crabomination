@@ -116,7 +116,7 @@ pub fn spire_mechcycle() -> CardDefinition {
                     what: Selector::This,
                     kind: CounterType::PlusOnePlusOne,
                     amount: Value::CountMatching {
-                        sel: Box::new(Selector::EachPermanent(vehicles_you_control)),
+                        sel: std::sync::Arc::new(Selector::EachPermanent(vehicles_you_control)),
                         filter: R::Any,
                     },
                 },
