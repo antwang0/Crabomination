@@ -777,6 +777,16 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 
 5. **Gates (ninety-ninth):** full suite **30,811 / 0 / 15** strict at `0c521c340`+Get Lost (precon long pole excluded); clippy `-p crabomination_base -p crabomination_catalog -p crabomination -p crabomination_tests --all-targets` **0**; `--bench` 606.5 dec/game byte-identical, `determinism ok`; pools fixed / sos / sealed decision-identical, cube 747,812 (+80, intended: Get Lost / Sip of Hemlock); release pods 31457-31460: 26,600 games, 0 panics, 0 action caps, undecided 0.10 % (21 draws, 5 legal-growth board caps) (PERF ninety-ninth row). **Next seed 31477** (31461-31466 released; the hundred-first claimed 31467-31476). ⚠ **The audit build is `RUSTFLAGS="-C debug-assertions=yes" cargo build --profile overflow`** — the bare `overflow` profile has overflow checks only. ⚠ Compare rates only within one box. ⚠ A pod bug that a cloned state's sweep fixes but the live one didn't is a *gate* or a *silent action*, not a cache — instrument `perform_action_inner`'s gate first. ⚠ `aura_enchant_filter` is `None` for Auras that attach through a trigger (Animate Dead family) — ask `attach_hosts_for` / `enchants_a_graveyard_card`. ⚠ A new resolution-time ask through `ask_seat_cards_logged` must `clear_answer_log()` after its last ask. ⚠ A new hop-into-hand cast must call `unhop_suspended` after its inner cast. ⚠ A new delayed body naming a permanent: wrap it in `only_while_same_object`. ⚠ `growth_loop.rs`'s state lives in 16-bit halves of `mandatory_loop_watch` — no room for a second depth. ⚠ A new counter write on a battlefield permanent goes through `scaled_counter_count_on` / `place_counters` or asks `counters_locked_on` (the gate is in the suite).
 
+### The Commander NEXT's lines 3n, 3p, 5p and 5q as `01WRuXc3EW` (hundred-sixty-eighth) found them (moved verbatim, 2026-12-20)
+
+3n. **Hundred-sixty-fourth (`01WRuXc53M`): five pod gates** — pools identical at every fix: **cast gate (CR 603.6a):** a token batch's entry-trigger load is priced (`game/entry_load.rs`; Doppelgang X 20 on a Selvala board, 4,036 triggers — the 161st's 32195 8 seats 833 decides); **may gate (CR 111.1):** Zagorka's `AnyPlayerMayAccept` offer is priced for the asked seat; **engine (CR 702.116a):** myriad's "you may" declines a runaway doubler copy, projected once per trigger (CR 614.16; Auton Soldier as Bard, King of Dale — the 161st's 32191 5 seats 635); **CR 715.3a:** a token copy of a Saga prices its chapters (`saga_copy_mint`; Romana II on City of Death under Adrix, 32222 7 seats 60); **CR 702.82a:** a devour's free run prices the per-counter mint it feeds (`counter_fed_mint`; Mycoloth, 32224 8 seats 275). 💡 Open: 32222 7 seats 422 (Nadier + Hollowhenge Overlord, 980 Wolves — the 163rd's claim). Earlier: ENGINE_BACKLOG sixty-ninth..hundred-sixty-fourth.
+
+3p. **Hundred-sixty-third (`01WRuXc3zL`): eight pod gates, a token-copier loop** — pools fixed / cube / sos / sealed identical at every binary: **engine (CR 733.2a / 111.1):** the copier-repeat stop keyed the copier's `CardId`, and each token copier is new (Replication Technique on Naru Meha: 105,523 actions); **gates:** counters on a power-counting leave minter (Nadier, `counter_mint_runs_away`; `sacrifice_token_estimate` prices a SelfSource leave mint), a token copy of a trigger doubler (Veyran under Vesuvan Duplimancy, `trigger_doubler_copy_runs_away`), a doubler copy beside a token copier (Ojer Taq + Ocelot Pride), each fire of a "whenever you attack" mint (Rabble Rousing copies under a legendary-trigger doubler), a paid activation past the gate under a sacrifice mint (Quina + Ninja Pizza + Nuka-Cola), a free "tap it or an opponent mints" paid on a crowded board even past the optional-loop cap (Charismatic Conqueror), and a budget for the sim-priced defensive removal on a crowded board (`--a dflt` 32214 3 seats 401: 1,737 → 780 s, still the slowest game). 💡 Open: 32211 6 seats 3838 action cap (33 Darksteel Angels, a 94-turn stall, unread). Earlier: ENGINE_BACKLOG sixty-ninth..hundred-sixty-third.
+
+5p. **Gates (hundred-sixty-third, `01WRuXc3zL`):** clippy `-p crabomination --lib --tests` 0 after one fix (69 min cold); targeted lib / core_rules tests green; pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical at five binaries; `--bench` 194,086 / 606.5 / 0 stalls identical, determinism ok; release pods 32210 (2..8 × 500), 32211 (× 5,000), 32212 (CONCEDE=20 × 3,000), 32213 (× 6,000), 32214 (`--a dflt` × 1,500, seats 2-4 before a worker restart), 32215 (final binary × 2,000: 0 board caps, one 7-seat action cap unread) — ~133,000 games, 0 panics, ~0.06 % undecided (simultaneous losses, nine board / action caps — seven fixed). Full suite 31,177 / 0 / 15 strict (457 s; precon long pole excluded); release-fast typecheck clean. **Next seed: claim past 32229** (32216-32219 released).
+
+5q. **Gates (hundred-sixty-second, `01WRuXc2JV`):** full suite 31,169 / 0 / 15 strict at `e5165ed` (674 s run; precon long pole excluded; golden traces identical — pod digests moved once, by rebound alone, stash-verified); `--bench` 194,086 / 606.5 / 0 stalls byte-identical, determinism ok (105-116k dec/s, ~10 % run-to-run on this box; no wall-clock A/B — the changes are off the hot path); pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical at the tip; release pods 32200-32204 (66,500 games, 2..8 seats): 0 panics, undecided ~0.05 % (CR 104.4 draws, the 581 cap — fixed — and 1870's legal growth). Final binary pods 32205 (2..8 × 1,000), 32206 (`CRAB_POD_CONCEDE=20`, × 500), 32207 (× 1,000) — 17,500 games, 0 panics; board caps read legal (Toxrill vs Toxrill under Primal Vigor, 32205 3 seats 445; 64 Ondu Spiritdancers × 64 Myrkul tokens, 32207 4 seats 663; 32207 8 seats 578 is the open lead above). Workspace clippy (`--exclude crabomination_client --all-targets`, 116 min cold): one concurrent `clone_on_copy` (`server/copy_pick.rs`), fixed; release-fast typecheck clean. **Next seed: claim past 32219** (32208-32209 released; 32210-32219 the hundred-sixty-third's).
+
 ### The Commander NEXT's lines 3r, 5n and 5r as `01WRuXcuqE` (hundred-sixty-seventh) found them (moved verbatim, 2026-12-20)
 
 3r. **Hundred-sixtieth (`01WRuXc2zr`): seated residuals, two pod gates** — pools identical at every fix: **cards** (residual-free decks 6,193 → 6,210): Renegade Krasis's evolves trigger (CR 702.100b), The Creation of Avacyn face down (`Effect::TurnExiledWithSourceFaceUp`), Honest Work's Humble Merchant (`StaticEffect::AttachedIsNamed`), Reckless Detective's artifact sacrifice, four stale docs. **Pods:** Ondu Spiritdancer's copy of Smothering Tithe under three Doubling Seasons is declined (`token_copy_of_runaway_minter`; the 155th's 32139 7 seats 246 decides — opponents *do* pay the {2} while untapped); a counted mint (mobilize X) resolves before fixed mints, and ⚠ **a declaration's self-source attack triggers never asked `OrderTriggers`** (`combat.rs`) — a Commander seat now sorts them (`trigger_order::push_score`; Infantry Shield on Devilish Valet, 32183 3 seats 248). 💡 Open: a prompting seat is still never asked to order its attack triggers (CR 603.3b; a duel fix moves the pools); Nadier's leave mint at ~480 power (32183 6 seats 587); Abyssal Persecutor ×3 action cap (32183 4 seats 301). Earlier: ENGINE_BACKLOG sixty-ninth..hundred-sixtieth.
@@ -790,10 +800,41 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 Claimed: pod seeds 32270-32279 and their findings; the perf batch's note that the excluded
 `cr_903_5a_a_sample_of_the_official_precon_seats_play_pod_games` fails at base (Generous Soul's transformed state).
 
-## CLAIMED 2026-12-20 (Commander run, `modern_decks` hundred-sixty-eighth, `01WRuXc3EW` routine) — pod sweeps, open caps
+## LANDED 2026-12-20 (Commander run, `modern_decks` hundred-sixty-eighth, `01WRuXc3EW` routine) — a team pump, three loop shapes, a countered disturb
 
 Claimed: pod seeds 32260-32269 and their findings; the hundred-sixty-sixth's open 32245 7 seats 1526 (Food / Treasure
 board under Parallel Lives) and 32244 5 seats 1986 (three Abyssal Persecutors, action cap).
+
+- ✅ **Bot / pods — a team pump that makes the precombat swing lethal is used first** (`lethal_swing::pick_pump_swing`):
+  a "creatures you control get +X/+X until end of turn" activation or sorcery whose settled state passes
+  `lethal_swing_first`. A seat on 299 Foods held Night of the Sweets' Revenge for 67 turns against one opponent at 104
+  life and grew to the board cap (32245 7 seats 1526, now decided); also decides 32244 7 seats 135 (the 166th's
+  unread Gyome / Greta Food board).
+- ✅ **Engine / pods, CR 104.4b — a headless free cast at a Commander seat skips a loop-priming permanent**
+  (`GameState::auto_free_cast_ok`, every `DeciderKind::Auto => true` free cast: Etali, Invasion of Alara, the re-offer
+  loop, the energy cast, rebound / suspend): Etali, Primal Storm cast Marauding Raptor beside its controller's
+  Polyraptor and the first blocker's damage drew a 6-seat pod (32260 6 seats 944).
+- ✅ **Bot / pods, CR 104.4b — a death-fed table ping beside a damage-fed copier is a primed loop**
+  (`loop_hazard::primed`): Last Laugh is probed as many times as the frailest Polyraptor takes to die; cast beside
+  Polyraptor it board-capped a 6-seat pod at 565 Polyraptors and 3,223 pending pings (32261 6 seats 53).
+- ✅ **Engine / pods, CR 303.4f — a trigger's graveyard-card target that loops is passed over**
+  (`loop_hazard::trigger_target_loops` in `auto_target_for_trigger_xc`): Animate Dead's entry pick took Worldgorger
+  Dragon every time with another creature card in a graveyard (the 165th's open, 32231 6 seats 1869's shape).
+- ✅ **Engine, CR 711.8 / 702.160a — a spell countered or moved to a zone shows its front face and printed card**
+  (`Effect::CounterSpellToZone` / `MoveSpellToZone`): Memory Lapse put a disturbed Generous Soul on its owner's
+  library as the back face; the graveyard route already reverted transform and prototype, the hand / library / exile
+  arms didn't. Caught by the pod debug invariant in the precon seat test (Falthis and Kydele, seed 0x1859);
+  `cr_recent140::memory_lapse_on_a_disturbed_spell_tops_its_front_face` (`311ca67` — ⚠ the hundred-sixty-ninth's
+  claimed precon long-pole failure; with it the sampled precon test runs clean here).
+- 🔎 Read, legal: 32244 5 seats 1986 (a table-wide Abyssal Persecutor lock, no removal in reach); 32244 7 seats 2070
+  (Dina + Exquisite Blood into an opponent's own Platinum Angel at −400, no removal: a CR 104.4b draw); 32260 4 seats
+  679 (Chaos Warp revealed Polyraptor under its owner's Aether Flash — hidden information); CR 104.4a all-lose draws
+  (the rest of 32260-32263's undecided).
+- 💡 Open: fuzzed 32263 7 seats 189 (Kalonian Hydra at 525 counters feeds Iridescent Hornbeetle's end-step mint, 974
+  Insects — the attack gate doesn't price `end_step_mint` for an attack trigger's counters); an untargeted spell cast
+  with a `target` is accepted and an Aura spell then fizzles on a graveyard target (Animate Dead with
+  `target: Some(card)` goes to the graveyard; the bot and UI send `None` — a missing `GameError`, unreachable in
+  self-play).
 
 ## LANDED 2026-12-20 (Commander run, `modern_decks` hundred-sixty-seventh, `01WRuXcuqE` routine) — CR 603.3b, three pod gates
 
