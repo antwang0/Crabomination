@@ -10817,6 +10817,12 @@ impl GameState {
                 }
                 Ok(())
             }
+            Effect::CastReboundSourceFree => {
+                if let Some(id) = ctx.source {
+                    events.append(&mut self.cast_rebound_free(id, ctx.controller));
+                }
+                Ok(())
+            }
             Effect::TimeTravel { who } => self.time_travel(who, ctx, events),
             Effect::TimeCountersOnEachPermanentAndSuspended { add, amount } => {
                 self.time_counters_on_each(*add, *amount, ctx, events)

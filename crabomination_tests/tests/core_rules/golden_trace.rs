@@ -577,7 +577,9 @@ const POD_DIGESTS: &[PodDigest] = &[
     // 2026-12-15: 1709 -> 1716 actions — equip / reconfigure use the stack
     // (CR 602.2a): a round of priority passes per equip; plays, turns, winner
     // unchanged.
-    (3, 0x903_0001, Some(0), 1716, 238, 50),
+    // 2026-12-20: 1716 -> 1749 actions, 238 -> 246 plays — rebound is CR
+    // 702.88a's optional cast in Commander games (`rebound.rs`; moved by it alone).
+    (3, 0x903_0001, Some(0), 1749, 246, 50),
     // 2026-11-23: 3392 -> 3911 actions, 363 -> 455 plays, 67 -> 77 turns, seat
     // 0 -> seat 2 — the same sacrifice-baseline change.
     // 2026-12-03: 3911 -> 3845 actions (plays, turns, winner unchanged) — a
@@ -591,7 +593,8 @@ const POD_DIGESTS: &[PodDigest] = &[
     // 2026-12-18: seat 1 at 3657 / 419 / 83 -> seat 0 at 3954 / 465 / 92 — a
     // pod seat swings before its precombat casts when the swing is lethal
     // through every chump (`server/lethal_swing.rs`; moved by it alone).
-    (4, 0x903_0002, Some(0), 3954, 465, 92),
+    // 2026-12-20: 3954 -> 3958 actions, 465 -> 463 plays — the same rebound cast.
+    (4, 0x903_0002, Some(0), 3958, 463, 92),
 ];
 
 #[test]

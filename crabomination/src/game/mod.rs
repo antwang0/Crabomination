@@ -206,6 +206,7 @@ mod trigger_batch;
 mod vow;
 mod graveyard_cast;
 mod helper_cast;
+mod rebound;
 pub(crate) mod search_batch;
 mod move_spell;
 mod quest_copy;
@@ -10046,67 +10047,14 @@ impl GameState {
     /// exiled" (still in exile with no time counters), its owner may cast it
     /// free; a creature so cast gains haste on ETB.
     pub(crate) fn cast_suspended_free(&mut self, id: CardId) -> Vec<crate::game::GameEvent> {
-        use crate::card::CounterType;
-        let mut events = Vec::new();
-        let Some(card) = self.exile.iter_mut().find(|c| c.id == id) else { return events };
-        if card.counter_count(CounterType::Time) > 0 {
-            return events;
+        let Some(card) = self.exile.iter_mut().find(|c| c.id == id) else { return Vec::new() };
+        if card.counter_count(crate::card::CounterType::Time) > 0 {
+            return Vec::new();
         }
         let owner = card.owner;
-        // Compute an auto-target against the card's effect (the owner chooses
-        // in real play; we collapse to the AutoDecider's first-legal pick).
         // Stamp the suspend-cast flag so a creature gains haste on ETB.
         card.cast_from_suspend = true;
-        let effect = card.definition.effect.clone();
-        let auto_target = self.auto_target_for_effect_avoiding(&effect, owner, Some(id));
-        // "You may cast it" — passed up when the cast would carry the
-        // battlefield past the engine's bound (a suspended Rousing Refrain
-        // over a board of Leitmotif Composers); it stays exiled, as an
-        // uncastable one does (CR 702.62a).
-        if let est = self.spell_token_estimate(id, owner)
-            && est > 0
-            && self.battlefield.len() as i64 + est > crate::recommend::BOARD_GATE as i64
-        {
-            return events;
-        }
-        // CR 702.62a — "you may play it": a declined card stays exiled with
-        // no time counters (a headless seat takes the free cast).
-        let take = match self.decider.kind() {
-            crate::decision::DeciderKind::Auto => true,
-            _ => {
-                let name = self.exile.iter().find(|c| c.id == id).map_or("", |c| c.definition.name);
-                matches!(
-                    self.decider.decide(&crate::decision::Decision::OptionalTrigger {
-                        source: id,
-                        description: format!("Cast {name} without paying its mana cost?"),
-                        kind: crate::decision::OptionalKind::CastFree,
-                    }),
-                    crate::decision::DecisionAnswer::Bool(true)
-                )
-            }
-        };
-        if !take {
-            return events;
-        }
-        let saved_priority = self.priority.player_with_priority;
-        self.priority.player_with_priority = owner;
-        let cast = self.cast_card_for_free(
-            owner,
-            id,
-            crate::card::Zone::Exile,
-            auto_target,
-            vec![],
-            None,
-            None,
-            false,
-        );
-        self.priority.player_with_priority = saved_priority;
-        // If it can't be cast (e.g. no legal target) CR 702.62a leaves it
-        // exiled with 0 time counters.
-        if let Ok(mut evs) = cast {
-            events.append(&mut evs);
-        }
-        events
+        self.offer_free_cast_from_exile(id, owner)
     }
 
     /// CR 702.62 accelerants — when `caster` casts a spell, tick a time
@@ -32827,10 +32775,8 @@ impl GameState {
             }
             return Ok(events);
         }
-        // Rebound: if this card has Keyword::Rebound and was cast from
-        // hand, exile it instead of sending it to the graveyard, and
-        // schedule a delayed trigger at the caster's next upkeep that
-        // re-runs the spell's effect with a fresh auto-target.
+        // CR 702.88a — rebound: cast from hand, exile it instead of the
+        // graveyard; the caster's next upkeep offers it (`rebound.rs`).
         if card.cast_from_hand
             && (card.definition.keywords.has_kw(&crate::card::Keyword::Rebound)
                 || self.rebound_granted_spells.contains(&card.id)
@@ -32842,20 +32788,7 @@ impl GameState {
                             })
                     })))
         {
-            use crate::game::types::{DelayedKind, DelayedTrigger};
-            let source = card.id;
-            let body = card.definition.effect.clone();
-            self.delayed_triggers.push(DelayedTrigger {
-                controller: caster,
-                source,
-                kind: DelayedKind::YourNextUpkeep,
-                effect: body,
-                target: None, // re-pick at fire time
-                bound_token: None,
-                bound_subject: None,
-                fires_once: true,
-                expires_after_turn: None,
-            });
+            self.schedule_rebound(&card, caster);
             self.exile.push(card);
             return Ok(events);
         }
