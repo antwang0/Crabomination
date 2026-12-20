@@ -27618,9 +27618,16 @@ fn pick_defensive_removal_scored(state: &GameState, seat: usize, w: &EvalWeights
             .filter(|c| c.controller == seat && c.definition.is_creature())
             .map(|c| c.id),
     );
-    let cands = combat_instant_candidates(state, seat, w, &creatures);
+    let mut cands = combat_instant_candidates(state, seat, w, &creatures);
     if cands.is_empty() {
         return None;
+    }
+    // Each candidate is a combat-window sim whose cost grows with the board:
+    // every instant aimed at every combat creature on a 281-permanent board
+    // took ~11 s a priority pass, 1,737 s for one game (`--a dflt` 3 seats
+    // 32214 game 401). A crowded board probes a budget, in candidate order.
+    if state.battlefield.len() >= crate::recommend::BOARD_GATE / 8 {
+        cands.truncate((4096 / state.battlefield.len()).max(4));
     }
     let base = {
         let mut g = sim_start_state(state, seat, w, 0);
