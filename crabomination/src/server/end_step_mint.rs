@@ -6,7 +6,7 @@
 
 use crate::card::{EventKind, EventScope};
 use crate::effect::Effect;
-use crate::game::types::{GameAction, TurnStep};
+use crate::game::types::{Attack, GameAction, TurnStep};
 use crate::game::GameState;
 
 fn mints(e: &Effect) -> bool {
@@ -71,6 +71,41 @@ pub(crate) fn outgrows_board(state: &GameState, seat: usize, action: &GameAction
     after > before && post.battlefield.len() as i64 + after > crate::recommend::BOARD_GATE as i64
 }
 
+/// CR 508.1 / 603.2 — `attacks` less its attack-trigger attackers, last
+/// first, until the declaration's triggers no longer grow `seat`'s end-step
+/// mint past the gate: Kalonian Hydra at 525 counters doubled every creature's
+/// counters into Iridescent Hornbeetle's end step, 974 Insects (fuzzed 7 seats
+/// 32263 game 189). Commander seats only; probed on a clone.
+pub(crate) fn trim_attacks_outgrowing(state: &GameState, seat: usize, attacks: Vec<Attack>) -> Vec<Attack> {
+    let triggers_on_attack = |id| {
+        state.battlefield_find(id).is_some_and(|c| c.definition.triggered_abilities.iter().any(|t| t.event.kind == EventKind::Attacks))
+    };
+    let end = EventKind::StepBegins(TurnStep::End);
+    if state.players.get(seat).is_none_or(|p| p.commanders.is_empty())
+        || !attacks.iter().any(|a| triggers_on_attack(a.attacker))
+        || !state.battlefield.iter().any(|c| {
+            c.controller == seat
+                && c.definition.triggered_abilities.iter().any(|t| t.event.kind == end && t.effect.any_nested(&mints))
+        })
+    {
+        return attacks;
+    }
+    let before = pending(state, seat);
+    let outgrows = |atk: &[Attack]| {
+        state.accept(GameAction::DeclareAttackers(atk.to_vec())).is_some_and(|mut post| {
+            super::loop_hazard::drain(&mut post, &super::bot::EvalWeights::default());
+            let after = pending(&post, seat);
+            after > before && post.battlefield.len() as i64 + after > crate::recommend::BOARD_GATE as i64
+        })
+    };
+    let mut attacks = attacks;
+    while outgrows(&attacks) {
+        let Some(i) = attacks.iter().rposition(|a| triggers_on_attack(a.attacker)) else { break };
+        attacks.remove(i);
+    }
+    attacks
+}
+
 #[cfg(test)]
 mod tests {
     use crate::mana::Color;
@@ -104,6 +139,29 @@ mod tests {
         assert!(super::outgrows_board(&g, 0, &cast, None));
         g.active_player_idx = 1;
         assert!(!super::outgrows_board(&g, 0, &cast, None), "not my end step");
+    }
+
+    /// CR 508.1 / 603.2 — Kalonian Hydra's attack doubles every creature's
+    /// counters into Iridescent Hornbeetle's end step: it attacks on a small
+    /// board, stays home near the gate (fuzzed 7 seats 32263 game 189).
+    #[test]
+    fn a_counter_doubling_attack_under_a_hornbeetle_stops_at_the_board_gate() {
+        use crate::game::types::{Attack, AttackTarget};
+        let mut g = multi_player_game(4);
+        g.seat_commanders(0, vec![catalog::grizzly_bears()]);
+        g.active_player_idx = 0;
+        g.step = TurnStep::DeclareAttackers;
+        g.priority.player_with_priority = 0;
+        g.add_card_to_battlefield(0, catalog::iridescent_hornbeetle());
+        let hydra = g.add_card_to_battlefield(0, catalog::kalonian_hydra());
+        g.clear_sickness(hydra);
+        g.battlefield_find_mut(hydra).unwrap().add_counters(crate::card::CounterType::PlusOnePlusOne, 40);
+        let attacks = vec![Attack { attacker: hydra, target: AttackTarget::Player(1) }];
+        assert_eq!(super::trim_attacks_outgrowing(&g, 0, attacks.clone()).len(), 1, "40 Insects fit");
+        while g.battlefield.len() < crate::recommend::BOARD_GATE - 30 {
+            g.add_card_to_battlefield(1, catalog::forest());
+        }
+        assert!(super::trim_attacks_outgrowing(&g, 0, attacks).is_empty());
     }
 
     /// CR 603.2 / 614.13 — another token doubler grows Ocelot Pride's end-step
