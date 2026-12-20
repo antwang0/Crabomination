@@ -458,7 +458,7 @@ pub(super) fn action_starts_loop(
     // Enchanted Evening beside a 468-Swarm seat drew an 8-seat pod (each
     // Pegasus an enchantment; 32101 game 334) — the loop met the CR 104.4b
     // draw, not the board cap.
-    let probe = watch(state, seat);
+    let probe = watch(state, seat) || targets_repeat_minter(state, seat, &step.action);
     if !probe && !static_watch(state, seat, &step.action) {
         return false;
     }
@@ -474,6 +474,25 @@ pub(super) fn action_starts_loop(
         },
     };
     starts_loop(state, post, seat) || probe && sets_up_loop(state, post, seat, w)
+}
+
+/// [`watch`] for a card the action reaches outside `seat`'s zones: Reanimate
+/// on another seat's Polyraptor beside that seat's Aether Flash (each entering
+/// copy is dealt 2) drew an 8-seat pod (32244 game 1783).
+fn targets_repeat_minter(state: &GameState, seat: usize, action: &GameAction) -> bool {
+    let (target, more) = match action {
+        GameAction::CastSpell { target, additional_targets, .. }
+        | GameAction::ActivateAbility { target, additional_targets, .. } => (target, additional_targets),
+        _ => return false,
+    };
+    !state.players[seat].commanders.is_empty()
+        && state.battlefield.len() < PROBE_BOARD_MAX
+        && target.iter().chain(more).any(|t| match t {
+            crate::game::Target::Permanent(id) => {
+                state.find_card_anywhere(*id).is_some_and(|c| makes_tokens_repeatably(&c.definition))
+            }
+            _ => false,
+        })
 }
 
 /// [`action_starts_loop`]'s gate past [`PROBE_BOARD_MAX`]: a Commander seat
@@ -606,6 +625,34 @@ mod tests {
         let cast = GameAction::CastSpell { card_id: visitor, target: None, additional_targets: Vec::new(), mode: None, x_value: None };
         let post = GameState::accept_on(&g, cast).expect("castable");
         assert!(starts_loop(&g, &post, 0));
+    }
+
+    /// CR 104.4b — Reanimate on an opponent's Polyraptor beside their Aether
+    /// Flash: each entering copy is dealt 2 and copies again (8 seats 32244
+    /// game 1783). The card is in no zone of the caster's, so `watch` was off.
+    #[test]
+    fn reanimating_a_polyraptor_into_aether_flash_is_a_loop() {
+        let mut g = crate::game::multi_player_game(3);
+        g.seat_commanders(0, vec![crate::catalog::grizzly_bears()]);
+        g.active_player_idx = 0;
+        g.step = TurnStep::PreCombatMain;
+        g.priority.player_with_priority = 0;
+        g.add_card_to_battlefield(1, crate::catalog::aether_flash());
+        let raptor = g.add_card_to_graveyard(1, crate::catalog::polyraptor());
+        let reanimate = g.add_card_to_hand(0, crate::catalog::reanimate());
+        g.players[0].mana_pool.add(Color::Black, 1);
+        let step = crate::server::bot::BotStep {
+            action: GameAction::CastSpell {
+                card_id: reanimate,
+                target: Some(crate::game::Target::Permanent(raptor)),
+                additional_targets: Vec::new(),
+                mode: None,
+                x_value: None,
+            },
+            settled: None,
+        };
+        assert!(!watch(&g, 0));
+        assert!(action_starts_loop(&g, 0, &step, &crate::server::bot::EvalWeights::default()));
     }
 
     /// CR 104.4b — Archon of Sun's Grace cast under Enchanted Evening (each
