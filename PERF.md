@@ -24026,7 +24026,35 @@ stream once and replaying it (extend `--dump-all-rows`): ~20 -> 8-10 min a net, 
 - (V15) DONE: `--ledger FILE` + `scripts/ledger_replay.py`.
 - (V17) WAS ALREADY TAKEN on `modern_decks` as `(-375)` the strip lane; the sweep was read on a branch
   without it.
-- (V4), (V5): owed on a quiet box.
+- (V4) MEASURED at `676fd9582` (`release`, idle box, governor `powersave`). Fixed pool, `--bench --games 2000`
+  (8,000 games), `taskset`, 3 interleaved reps, median decisions/s:
+
+  | cpus | threads | dec/s | per thread |
+  |---|---|---|---|
+  | 0-5 (CCD0, 96 MB V-cache) | 6 | 432,573 | 72,096 |
+  | 6-11 (CCD1, 32 MB) | 6 | 484,869 | 80,812 |
+  | 0-5,12-17 (CCD0 + SMT) | 12 | 533,298 | 44,442 |
+  | 6-11,18-23 (CCD1 + SMT) | 12 | 579,232 | 48,269 |
+  | 0-11 (both, no SMT) | 12 | 899,315 | 74,943 |
+  | 0-23 | 24 | 1,067,783 | 44,491 |
+
+  Net-leaf cell (client pilot `-it64` vs `gang`, `CRAB_NET=nets/champion` + `policy-champion`, `--decks fixed
+  --games 240 --seed 11`, 960 games, one rep, wall s): CCD0 x6 325.6, CCD1 x6 298.4, both x12 170.5, all x24 149.1.
+  Read: **the engine is frequency-bound, not cache-bound** — CCD1 beats the V-cache CCD by 12 % (fixed) / 9 %
+  (net), so a timing A/B must keep both binaries on one CCD (CCD1's 6-11 for speed, siblings 18-23 idle).
+  The two CCDs add near-linearly (899 k vs 433 + 485 = 918 k); SMT adds +19-23 % on the fixed pool and **+14 %**
+  on the net cell. A 24-thread run is ~1.19x a 12-thread one, not 2x: size ladder cells by physical cores.
+- (V5) MEASURED at `676fd9582`: the `release` bin's objects kept with `cargo rustc -- -C save-temps --print
+  link-args`, relinked with mold (control relink md5-identical to the shipped binary) and with
+  `-Wl,--shuffle-sections=1..9`. `perf_stat.py --cpus 7`, `--bench --threads 1`, 5 interleaved rounds, all ten
+  binaries 194,086 decisions and instructions within 0.01 %. Median cycles: control 11.99 G; the nine shuffles
+  12.88-13.11 G, **+7.40..+9.36 %**; within-binary sd 0.2-0.5 %. Cause: iTLB misses 22.9 M -> 44.7 / 46.5 M
+  (2x); L1i misses and branch misses flat (`perf_stat.py --events cycles,iTLB-misses,...`). So (1) the default
+  layout is worth ~8 % over a random one, via the hot code's page footprint; (2) random layouts spread 1.8 %
+  among themselves. **(U) is not closed by the pre-registered rule** (1.8 % < 2-3 %), but it is now cheap to
+  settle: rebuild (U)'s two commits and compare `iTLB-misses`; a code change that moves rustc's emission order
+  can plausibly cost 2-3 %. (V6) gains a mechanism: a hot/cold function order (BOLT, or a linker symbol order
+  file) attacks the iTLB term directly; the front-end stall share is 55 % on the control.
 
 **REFUTED by inspection, do not build:** a card-resident `ComputedPermanent` memo keyed per card — `(-312)`'s
 "the lane is CLOSED" mechanisms (Arc allocation on batch misses, the CP clone on hits) still apply.
