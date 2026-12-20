@@ -5,10 +5,13 @@ use crabomination_nn::{EncodedState, NUM_GROUPS, OBJ_FEATS};
 use serde::Deserialize;
 
 pub const WIDTH: usize = 45;
+/// One group row: a kind and its (feature index, value) pairs.
+type GroupRow = (u16, Vec<(usize, f32)>);
+
 #[derive(Deserialize)]
 struct State {
     global: Vec<f32>,
-    groups: Vec<Vec<(u16, Vec<(usize, f32)>)>>,
+    groups: Vec<Vec<GroupRow>>,
     width: usize,
 }
 #[derive(Deserialize)]

@@ -2932,7 +2932,9 @@ impl MctsBot {
             return split((0..jobs.len()).map(one).collect());
         }
         let next = std::sync::atomic::AtomicUsize::new(0);
-        let mut done: Vec<(usize, (usize, Option<f64>, Option<f64>))> = std::thread::scope(|scope| {
+        // (job, (arm, reward, census reward))
+        type Done = (usize, (usize, Option<f64>, Option<f64>));
+        let mut done: Vec<Done> = std::thread::scope(|scope| {
             let (one, next) = (&one, &next);
             let pull = move || {
                 let mut out = Vec::new();

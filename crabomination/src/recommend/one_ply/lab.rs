@@ -267,6 +267,7 @@ fn prune(scores: &[Vec<f64>], active: &mut Vec<usize>, best: usize) {
 }
 // Only extend actual tradeoffs. The two actions must differ in whether
 // at least one currently payable instant is still available after the move.
+#[allow(clippy::too_many_arguments)]
 fn reservation(
     g: &GameState,
     s: usize,
@@ -330,6 +331,7 @@ fn reservation(
 
 static RESERVE: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn choose(
     g: &GameState,
     s: usize,

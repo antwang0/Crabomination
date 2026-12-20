@@ -413,6 +413,7 @@ fn rollout(
         used,
     })
 }
+#[allow(clippy::too_many_arguments)]
 fn compare(
     g: &G,
     s: usize,

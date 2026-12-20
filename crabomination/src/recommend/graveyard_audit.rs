@@ -15,44 +15,41 @@ pub(super) fn record(
     if let Some(b) = branches
         .as_deref_mut()
         .filter(|b| b.land_mode && b.seat == seat)
+        && g.active_player_idx == seat
+        && g.stack.is_empty()
+        && g.pending_decision.is_none()
+        && g.player_with_priority() == seat
+        && matches!(g.step, TurnStep::PreCombatMain | TurnStep::PostCombatMain)
     {
-        if g.active_player_idx == seat
-            && g.stack.is_empty()
-            && g.pending_decision.is_none()
-            && g.player_with_priority() == seat
-            && matches!(g.step, TurnStep::PreCombatMain | TurnStep::PostCombatMain)
+        let mut lands = Vec::new();
+        let mut names = Vec::new();
+        // Keep the actual copy when multiple basic lands have the same name.
+        for c in g.players[seat]
+            .hand
+            .iter()
+            .filter(|c| c.definition.is_land())
         {
-            let mut lands = Vec::new();
-            let mut names = Vec::new();
-            // Keep the actual copy when multiple basic lands have the same name.
-            for c in g.players[seat]
-                .hand
-                .iter()
-                .filter(|c| c.definition.is_land())
-            {
-                if !names.contains(&c.definition.name) && g.would_accept(GameAction::PlayLand(c.id))
-                {
-                    names.push(c.definition.name);
-                    lands.push(c.id);
-                }
+            if !names.contains(&c.definition.name) && g.would_accept(GameAction::PlayLand(c.id)) {
+                names.push(c.definition.name);
+                lands.push(c.id);
             }
-            if lands.len() >= 2 {
-                if let GameAction::PlayLand(id) = action {
-                    lands.retain(|other| {
-                        g.find_card_anywhere(*other).unwrap().definition.name
-                            != g.find_card_anywhere(*id).unwrap().definition.name
-                    });
-                }
-                b.roots.push(Root {
-                    g: g.clone(),
-                    action: action.clone(),
-                    index: lines.len(),
-                    priority: 0,
-                    lands,
-                    casts: vec![],
-                    activations: vec![],
+        }
+        if lands.len() >= 2 {
+            if let GameAction::PlayLand(id) = action {
+                lands.retain(|other| {
+                    g.find_card_anywhere(*other).unwrap().definition.name
+                        != g.find_card_anywhere(*id).unwrap().definition.name
                 });
             }
+            b.roots.push(Root {
+                g: g.clone(),
+                action: action.clone(),
+                index: lines.len(),
+                priority: 0,
+                lands,
+                casts: vec![],
+                activations: vec![],
+            });
         }
     }
     // Follow-up experiment at the actual prepared spell decision. Observe
