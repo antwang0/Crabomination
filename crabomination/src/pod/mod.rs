@@ -39253,41 +39253,7 @@ fn token_blowup(g: &GameState, seat: usize, action: &crate::game::GameAction) ->
     };
     // CR 707.2 — a blink re-enters uncast, so an entering-copy trigger
     // (Preston, the Vanisher) copies a blinked doubler (6 seats 32101 game 815).
-    let more: &[crate::game::Target] = match action {
-        GameAction::ActivateAbility { additional_targets, .. }
-        | GameAction::CastSpell { additional_targets, .. }
-        | GameAction::CastFromCommandZone { additional_targets, .. }
-        | GameAction::CastSpellSpree { additional_targets, .. }
-        | GameAction::CastFlashback { additional_targets, .. }
-        | GameAction::CastMayhem { additional_targets, .. }
-        | GameAction::CastForetold { additional_targets, .. }
-        | GameAction::CastPlotted { additional_targets, .. }
-        | GameAction::CastSpellAlternative { additional_targets, .. }
-        | GameAction::CastSpellGrantedAlternative { additional_targets, .. }
-        | GameAction::CastSpellKicked { additional_targets, .. }
-        | GameAction::CastSpellKickers { additional_targets, .. }
-        | GameAction::CastSpellMultikicked { additional_targets, .. }
-        | GameAction::CastSpellBuyback { additional_targets, .. }
-        | GameAction::CastSpellEntwine { additional_targets, .. }
-        | GameAction::CastGift { additional_targets, .. }
-        | GameAction::CastSpellCasualty { additional_targets, .. }
-        | GameAction::CastSpellBargain { additional_targets, .. }
-        | GameAction::CastSpellSpliced { additional_targets, .. }
-        | GameAction::CastSpellSacrificeReduce { additional_targets, .. }
-        | GameAction::CastSpellSquad { additional_targets, .. }
-        | GameAction::CastSpellReplicate { additional_targets, .. }
-        | GameAction::CastSpellConspire { additional_targets, .. }
-        | GameAction::CastSpellConvoke { additional_targets, .. }
-        | GameAction::CastSpellWaterbend { additional_targets, .. }
-        | GameAction::CastSpellDelve { additional_targets, .. }
-        | GameAction::CastSpellConvokeDelve { additional_targets, .. }
-        | GameAction::CastHarmonize { additional_targets, .. }
-        | GameAction::CastRetrace { additional_targets, .. }
-        | GameAction::CastEscape { additional_targets, .. }
-        | GameAction::CastFlashbackTap { additional_targets, .. }
-        | GameAction::CastFromZoneWithoutPaying { additional_targets, .. } => additional_targets,
-        _ => &[],
-    };
+    let more = action.targets().1;
     if GameState::effect_blinks(effect) && target.iter().chain(more).any(|t| matches!(t, crate::game::Target::Permanent(id) if g.blink_copy_runs_away(seat, *id)))
     {
         return true;
@@ -48611,6 +48577,24 @@ mod tests {
         assert!(!token_blowup(&g, 0, &cast), "three Adrixes fit");
         g.add_card_to_battlefield(0, crate::catalog::octomancer());
         assert!(token_blowup(&g, 0, &cast), "Octomancer copies a token Adrix: 3 + 8");
+    }
+
+    /// CR 714.2 / 707.10f — City of Death's copy chapters still to come take
+    /// the token Adrix and Nev The Sixth Doctor's copy makes, one doubling
+    /// pass each: 80 -> 1,025 (8 seats 32254 game 522). A spent Saga is fine.
+    #[test]
+    fn cr_714_2_a_doublers_cast_copy_under_a_token_copying_saga_is_a_runaway() {
+        let blowup_at = |lore: u32| {
+            let mut g = crate::game::multi_player_game(4);
+            g.add_card_to_battlefield(0, crate::catalog::the_sixth_doctor());
+            let city = g.add_card_to_battlefield(0, crate::catalog::city_of_death());
+            g.battlefield_find_mut(city).unwrap().add_counters(crate::card::CounterType::Lore, lore);
+            let adrix = g.add_card_to_hand(0, crate::catalog::adrix_and_nev_twincasters());
+            let cast = crate::game::GameAction::CastSpell { card_id: adrix, target: None, additional_targets: vec![], mode: None, x_value: None };
+            token_blowup(&g, 0, &cast)
+        };
+        assert!(blowup_at(3), "IV, V and VI copy a token Adrix");
+        assert!(!blowup_at(6), "no chapter left");
     }
 
     /// CR 707.10 — a cast is priced with the copies its cast triggers make:

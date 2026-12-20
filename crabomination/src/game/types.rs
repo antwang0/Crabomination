@@ -2204,6 +2204,61 @@ impl GameAction {
             _ => None,
         }
     }
+
+    /// The targets a cast or an activation names: slot 0, then slots 1+.
+    /// Every variant that carries them, so a target-reading gate sees a
+    /// kicked, convoked or flashback cast as it sees `CastSpell`.
+    pub fn targets(&self) -> (Option<&Target>, &[Target]) {
+        use GameAction as A;
+        match self {
+            A::CastSpell { target, additional_targets, .. }
+            | A::CastSpellKickers { target, additional_targets, .. }
+            | A::CastSpellKicked { target, additional_targets, .. }
+            | A::CastSpellMultikicked { target, additional_targets, .. }
+            | A::CastBestow { target, additional_targets, .. }
+            | A::CastSpellBuyback { target, additional_targets, .. }
+            | A::CastSpellEntwine { target, additional_targets, .. }
+            | A::CastForetold { target, additional_targets, .. }
+            | A::CastAdventure { target, additional_targets, .. }
+            | A::CastOmen { target, additional_targets, .. }
+            | A::CastGift { target, additional_targets, .. }
+            | A::CastAdventureCreature { target, additional_targets, .. }
+            | A::CastPrototype { target, additional_targets, .. }
+            | A::CastSplitRight { target, additional_targets, .. }
+            | A::CastSplitFused { target, additional_targets, .. }
+            | A::CastAftermath { target, additional_targets, .. }
+            | A::CastSpellCasualty { target, additional_targets, .. }
+            | A::CastSpellBargain { target, additional_targets, .. }
+            | A::CastSpellSpree { target, additional_targets, .. }
+            | A::CastSpellSpliced { target, additional_targets, .. }
+            | A::CastSpellSacrificeReduce { target, additional_targets, .. }
+            | A::CastSpellSquad { target, additional_targets, .. }
+            | A::CastSpellReplicate { target, additional_targets, .. }
+            | A::CastSpellConspire { target, additional_targets, .. }
+            | A::CastPlotted { target, additional_targets, .. }
+            | A::CastSpellBack { target, additional_targets, .. }
+            | A::CastPrepareSpell { target, additional_targets, .. }
+            | A::CastSpellConvoke { target, additional_targets, .. }
+            | A::CastSpellWaterbend { target, additional_targets, .. }
+            | A::CastSpellDelve { target, additional_targets, .. }
+            | A::CastSpellConvokeDelve { target, additional_targets, .. }
+            | A::CastSpellAlternative { target, additional_targets, .. }
+            | A::CastSpellGrantedAlternative { target, additional_targets, .. }
+            | A::CastFlashback { target, additional_targets, .. }
+            | A::CastMayhem { target, additional_targets, .. }
+            | A::CastHarmonize { target, additional_targets, .. }
+            | A::CastDisturb { target, additional_targets, .. }
+            | A::CastRetrace { target, additional_targets, .. }
+            | A::CastEscape { target, additional_targets, .. }
+            | A::CastFlashbackTap { target, additional_targets, .. }
+            | A::CastFromZoneWithoutPaying { target, additional_targets, .. }
+            | A::CastFromCommandZone { target, additional_targets, .. }
+            | A::ActivateAbility { target, additional_targets, .. }
+            | A::ActivateAbilityWaterbend { target, additional_targets, .. } => (target.as_ref(), additional_targets),
+            A::ActivateLoyaltyAbility { target, .. } => (target.as_ref(), &[]),
+            _ => (None, &[]),
+        }
+    }
 }
 
 /// Which of an attacker's two combat-damage choices a `ResumeContext::

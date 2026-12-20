@@ -93,7 +93,31 @@ impl GameState {
                         && t.effect.any_nested(&|e| matches!(e, Effect::CreateTokenCopyOf { .. }))
                 })
         });
-        after >= ceiling || end_step_copier && after + (1i64 << after.clamp(0, 30)) * w >= ceiling
+        // CR 714.2 — each "copy target token you control" chapter still to come
+        // on `seat`'s Sagas is one more copier pass: an Adrix and Nev copied by
+        // The Sixth Doctor with City of Death at III was the only non-Saga token
+        // its chapters could take, 80 -> 1,025 (8 seats 32254 game 522).
+        let chapters: usize = self
+            .battlefield
+            .iter()
+            .filter(|c| c.controller == seat)
+            .map(|c| {
+                let lore = c.counter_count(crate::card::CounterType::Lore);
+                c.definition
+                    .saga_chapters
+                    .iter()
+                    .filter(|(n, e)| *n > lore && e.any_nested(&|e| matches!(e, Effect::CreateTokenCopyOf { .. })))
+                    .count()
+            })
+            .sum();
+        let mut d = after;
+        for _ in 0..chapters + usize::from(end_step_copier) {
+            if d >= ceiling {
+                break;
+            }
+            d += (1i64 << d.clamp(0, 30)) * w;
+        }
+        d >= ceiling
     }
 
     /// Doublings `seat`'s token copies of a multiplier already on the stack

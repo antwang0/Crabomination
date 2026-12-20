@@ -807,11 +807,12 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 
 5r. **Gates (hundred-sixtieth, `01WRuXc2zr`):** full suite 31,155 run / 1 failed → fixed (Reckless Detective joins `no_shipped_card_nests_two_answer_log_arms`'s reviewed list, Vision of Love's shape) / 15 skipped strict (392 s; precon long pole excluded); release-fast typecheck clean; clippy `-p crabomination_base -p crabomination --lib --tests` 0 (57 min cold) and `-p crabomination_tests --test classic_sets --test recent_b --test stx --test core_rules` 0 (73 min), the nine catalog parts `--lib` 0; `--bench` 606.5 dec/game identical, determinism ok, interleaved x3 base 359.3 / tip 356.6 games/s (noise); pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical at every fix; golden traces identical; release pods 32180-32184 (57,050 games incl. `--a dflt` and CONCEDE=20): 0 panics. **Next seed: claim past 32189** (32185-32189 released).
 
-## CLAIMED 2026-12-20 (Commander run, `modern_decks` hundred-seventy-first, `01WRuXcuqE` routine) — pod sweeps, two open leads
+## CLAIMED 2026-12-20 (Commander run, `modern_decks` hundred-seventy-first, `01WRuXc3cD` routine) — pod sweeps, four open leads
 
 Claimed: pod seeds 32290-32299 and their findings; the hundred-sixty-eighth's open 32264 7 seats 32 (Descendants'
 Fury's yes beside Ganax, `answer_starts_loop`); the hundred-sixty-seventh's open 32254 8 seats 522 (City of Death's
-forced copy of an Adrix token).
+forced copy of an Adrix token); the hundred-sixty-ninth's open `targets_repeat_minter` cast-variant family and 32275 4
+seats 450 (`end_step_mint` vs a beginning-of-combat per-creature counter trigger still to come).
 
 ## LANDED 2026-12-20 (Commander run, `modern_decks` hundred-seventieth, `01WRuXc3Lw` routine) — a counter-doubling attack; the untargeted-cast check reverted
 
