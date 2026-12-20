@@ -39088,6 +39088,15 @@ fn token_blowup(g: &GameState, seat: usize, action: &crate::game::GameAction) ->
             let Some(c) = g.players.get(seat).and_then(|p| p.hand.iter().find(|c| c.id == *card_id)) else {
                 return false;
             };
+            // Equip's spiral as an Aura: Followed Footsteps on Mondrak, Glory
+            // Dominus copied a doubler each upkeep — 11 Mondraks, 735 Knights
+            // (4 seats 32241 game 2607).
+            if let Some(crate::game::Target::Permanent(t)) = target
+                && GameState::copies_its_host(&c.definition)
+                && g.battlefield_find(*t).is_some_and(GameState::multiplies_tokens)
+            {
+                return true;
+            }
             (*card_id, target, &c.definition.effect, *x_value, c.definition.is_permanent().then_some(c))
         }
         // A commander cast from the command zone is priced as a hand cast.
@@ -39637,6 +39646,7 @@ pub(crate) fn play_pod_game_observed(
             if !repeats.admit_named(g.turn_number, seat, &action, cast_name.or(equip_name))
                 || (duplicate_legend && !repeats.admit_duplicate_legend(g.turn_number, seat, cast_name.unwrap_or("")))
                 || token_blowup(&g, seat, &action)
+                || crate::server::end_step_mint::outgrows_board(&g, seat, &action, settled.as_deref())
                 || extends_optional_loop(&g, &action)
             {
                 action = crate::game::GameAction::PassPriority;
@@ -47835,6 +47845,27 @@ mod tests {
             mode: None,
         };
         assert!(!token_blowup(&g, 0, &act));
+    }
+
+    /// CR 614.13 — an Aura that copies its host each upkeep cast on a token
+    /// doubler is Helm of the Host's spiral: Followed Footsteps on Mondrak,
+    /// Glory Dominus made 11 Mondraks and 735 Knights (4 seats 32241 game
+    /// 2607). On a Bear it is free.
+    #[test]
+    fn an_aura_that_copies_its_host_is_held_off_a_doubler() {
+        let mut g = crate::game::multi_player_game(4);
+        let mondrak = g.add_card_to_battlefield(0, crate::catalog::mondrak_glory_dominus());
+        let bear = g.add_card_to_battlefield(0, crate::catalog::grizzly_bears());
+        let steps = g.add_card_to_hand(0, crate::catalog::followed_footsteps());
+        let act = |t: crate::card::CardId| crate::game::GameAction::CastSpell {
+            card_id: steps,
+            target: Some(crate::game::Target::Permanent(t)),
+            additional_targets: vec![],
+            mode: None,
+            x_value: None,
+        };
+        assert!(!token_blowup(&g, 0, &act(bear)));
+        assert!(token_blowup(&g, 0, &act(mondrak)));
     }
 
     /// CR 707.2 / 603.2d — a blinked doubler re-enters uncast, and each

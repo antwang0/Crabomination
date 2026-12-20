@@ -208,6 +208,7 @@ mod vow;
 mod graveyard_cast;
 mod helper_cast;
 mod rebound;
+mod declare_trigger_order;
 pub(crate) mod search_batch;
 mod move_spell;
 mod quest_copy;
@@ -2578,6 +2579,10 @@ pub struct ResolutionScratch {
     /// the targets (`resolve_top_of_stack` drains it). Empty in bot play.
     #[serde(default)]
     pub(crate) prompt_trigger_backlog: Vec<crate::game::types::PendingTriggerPush>,
+    /// CR 603.3b — a prompting attacker's held order ask over its declaration
+    /// triggers: (seat, stack base). `declare_trigger_order.rs`; never set in bot play.
+    #[serde(default)]
+    pub(crate) held_trigger_order: Option<(usize, usize)>,
     /// Jinnie Fay's answer for the creation event in progress: (the token
     /// definition's address, its controller, the ballot index). Cleared at
     /// each resolution's start (CR 614.1a, "that many" share one choice).
@@ -30232,6 +30237,13 @@ impl GameState {
                 if let Some(all) = self.continue_trigger_ordering(ordered, rest) {
                     self.push_ordered_trigger_candidates(all);
                 }
+                vec![]
+            }
+            ResumeContext::StackTriggerOrder { player, base } => {
+                let DecisionAnswer::TriggerOrder(order) = answer else {
+                    return Err(GameError::DecisionAnswerMismatch);
+                };
+                self.apply_stack_trigger_order(player, base, order);
                 vec![]
             }
             ResumeContext::TriggerModePick { mut pending, remaining } => {

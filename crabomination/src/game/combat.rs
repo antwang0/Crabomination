@@ -1255,6 +1255,8 @@ impl GameState {
             return Err(attack_reject(line!(), GameError::CannotAttack(attacks[0].attacker)));
         }
         let p = self.active_player_idx;
+        // CR 603.3b — the declaration's triggers land above this.
+        let stack_base = self.stack.len();
         // One battlefield walk for the four static prohibitions; see
         // [`attack_static`]. Two are asked per attacker.
         let statics = attack_static_scan(self);
@@ -2659,10 +2661,11 @@ impl GameState {
             }
         }
 
-        // CR 603.3b — the attacking player orders their own attack triggers,
-        // which this walk pushes without an `OrderTriggers` ask: a Commander
-        // seat takes the pod heuristic (`trigger_order::push_score`; a counted
-        // mint before a fixed one), a duel keeps the declaration order.
+        // CR 603.3b — the attacking player orders their own attack triggers:
+        // a prompting seat is asked once they are all on the stack
+        // (`hold_declaration_trigger_order`); a Commander bot seat takes the pod
+        // heuristic (`trigger_order::push_score`; a counted mint before a fixed
+        // one), a duel bot keeps the declaration order.
         if triggers.len() > 1
             && self.players.get(p).is_some_and(|pl| !pl.commanders.is_empty())
             && triggers.iter().all(|t| t.2 == p)
@@ -2956,6 +2959,7 @@ impl GameState {
         }
 
         self.fire_declare_attackers_delayed();
+        self.hold_declaration_trigger_order(p, stack_base);
         self.give_priority_to_active();
         Ok(events)
     }
