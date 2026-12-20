@@ -379,6 +379,18 @@ fn resolution_loops(post: &GameState, w: &super::bot::EvalWeights) -> bool {
 /// enchantment. One probe per distinct trigger; a targeted one is skipped.
 fn primed(g: &GameState, seat: usize, w: &super::bot::EvalWeights) -> bool {
     let mut seen: Vec<(&str, usize)> = Vec::new();
+    // A death-fed table ping (Last Laugh) beside a damage-fed copier
+    // (Polyraptor): each ping copies every copier and the last one a copier
+    // survives kills the originals, whose deaths ping again — 565 Polyraptors
+    // and 3,223 pending pings board-capped a 6-seat pod (32261 game 53). The
+    // ping is probed as many times as the frailest copier takes to die (<= 6).
+    let pings = g
+        .battlefield
+        .iter()
+        .filter(|c| c.controller == seat && makes_tokens_repeatably(&c.definition) && g.computed_is_creature(c))
+        .filter_map(|c| g.computed_permanent(c.id).map(|cp| cp.toughness.clamp(1, 6) as usize))
+        .min()
+        .unwrap_or(0);
     for c in g.battlefield.iter().filter(|c| c.controller == seat) {
         for (i, t) in c.definition.triggered_abilities.iter().enumerate() {
             let self_etb = t.event.kind == EventKind::EntersBattlefield && t.event.scope == EventScope::SelfSource;
@@ -387,22 +399,28 @@ fn primed(g: &GameState, seat: usize, w: &super::bot::EvalWeights) -> bool {
             // own. Iridescent Hornbeetle under Doubling Season minted to the cap
             // in every candidate's probe (pod 32240 6 seats 632: 244 s).
             let turn_based = matches!(t.event.kind, EventKind::StepBegins(_) | EventKind::TurnBegins);
+            let mints = t.effect.any_nested(&|e| matches!(e, Effect::CreateToken { .. } | Effect::CreateTokenCopyOf { .. }));
+            let ping = pings > 0
+                && matches!(t.event.kind, EventKind::PermanentDied | EventKind::CreatureDied)
+                && t.effect.any_nested(&|e| matches!(e, Effect::DealDamage { .. }));
             if self_etb
                 || turn_based
                 || t.event.once_per_turn
                 || t.effect.requires_target()
-                || !t.effect.any_nested(&|e| matches!(e, Effect::CreateToken { .. } | Effect::CreateTokenCopyOf { .. }))
+                || !(mints || ping)
                 || seen.contains(&(c.definition.name, i))
             {
                 continue;
             }
             seen.push((c.definition.name, i));
             let mut h = g.clone();
-            h.push_stack(
-                crate::game::types::TriggerPush::new(c.id, seat, t.effect.clone())
-                    .trigger_source(Some(crate::game::effects::EntityRef::Permanent(c.id)))
-                    .build(),
-            );
+            for _ in 0..if mints { 1 } else { pings } {
+                h.push_stack(
+                    crate::game::types::TriggerPush::new(c.id, seat, t.effect.clone())
+                        .trigger_source(Some(crate::game::effects::EntityRef::Permanent(c.id)))
+                        .build(),
+                );
+            }
             if resolve_probe(&mut h, w) == Probe::Loop {
                 return true;
             }
@@ -1101,5 +1119,32 @@ mod tests {
         };
         assert!(!cast(true), "Polyraptor beside it: declined");
         assert!(cast(false), "no loop: cast");
+    }
+
+    /// CR 104.4b — Last Laugh cast beside Polyraptor: every death pings each
+    /// creature, each ping copies every Polyraptor, and the fifth kills the
+    /// originals, whose deaths ping again (32261 6 seats game 53: 565
+    /// Polyraptors, 3,223 pending pings). Bug fix. Beside a Bear it's fine.
+    #[test]
+    fn last_laugh_beside_polyraptor_primes_a_loop() {
+        let cast_loops = |poly: bool| {
+            let mut g = crate::game::multi_player_game(3);
+            g.seat_commanders(0, vec![crate::catalog::grizzly_bears()]);
+            g.active_player_idx = 0;
+            g.step = TurnStep::PreCombatMain;
+            g.priority.player_with_priority = 0;
+            for p in 0..3 {
+                g.players[p].life = 200;
+            }
+            let def = if poly { crate::catalog::polyraptor() } else { crate::catalog::grizzly_bears() };
+            g.add_card_to_battlefield(0, def);
+            let laugh = g.add_card_to_hand(0, crate::catalog::last_laugh());
+            g.players[0].mana_pool.add(Color::Black, 4);
+            let cast = GameAction::CastSpell { card_id: laugh, target: None, additional_targets: Vec::new(), mode: None, x_value: None };
+            let step = crate::server::bot::BotStep::plain(cast);
+            action_starts_loop(&g, 0, &step, &crate::server::bot::EvalWeights::default())
+        };
+        assert!(cast_loops(true));
+        assert!(!cast_loops(false));
     }
 }
