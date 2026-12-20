@@ -1200,6 +1200,43 @@ mod cp_pool {
             Arc::new(cp)
         })
     }
+
+    /// [`alloc`] for a read with no scope to recycle through (the unfrozen and
+    /// mid-gather reads of `computed_permanent_hinted`, whose caller drops the
+    /// handle a moment later): the returned box is parked as well, unexamined,
+    /// so the next ask finds it unique once the caller has let go. PERF
+    /// `(-379)`.
+    pub(super) fn alloc_parked(cp: ComputedPermanent) -> Arc<ComputedPermanent> {
+        POOL.with(|p| {
+            let Ok(mut pool) = p.try_borrow_mut() else { return Arc::new(cp) };
+            let reuse = loop {
+                match pool.pop() {
+                    Some(mut h) => {
+                        if Arc::get_mut(&mut h).is_some() {
+                            break Some(h);
+                        }
+                    }
+                    None => break None,
+                }
+            };
+            let h = match reuse {
+                Some(mut h) => {
+                    if let Some(slot) = Arc::get_mut(&mut h) {
+                        *slot = cp;
+                        h
+                    } else {
+                        // Unreachable: unique a moment ago, nothing cloned it.
+                        Arc::new(cp)
+                    }
+                }
+                None => Arc::new(cp),
+            };
+            if pool.len() < CAP {
+                pool.push(Arc::clone(&h));
+            }
+            h
+        })
+    }
 }
 
 /// [`cp_pool`]'s device applied to the freeze scope's *other* memo, the
@@ -18413,9 +18450,9 @@ impl GameState {
             if let Some(partial) = gather_partial::take() {
                 let cp = crate::game::layers::apply_layers_one_gated(card, &partial.0, partial.1);
                 gather_partial::put(partial);
-                return Some(std::sync::Arc::new(cp));
+                return Some(cp_pool::alloc_parked(cp));
             }
-            return Some(std::sync::Arc::new(crate::game::layers::apply_layers_one(card, &[])));
+            return Some(cp_pool::alloc_parked(crate::game::layers::apply_layers_one(card, &[])));
         }
         // Unfrozen (the common case) takes no lock: `depth` is an atomic beside the
         // mutex. Inside a scope **one** acquisition serves the read — `perms` scan,
@@ -18472,7 +18509,7 @@ impl GameState {
         // here was one full gather per read, and an SBA walk reads every
         // permanent — a 30-seat pod spent 568 s on one game in this line.
         let (fx, gates) = self.gathered_effects_and_gates_shared();
-        Some(std::sync::Arc::new(crate::game::layers::apply_layers_one_gated(card, &fx, gates)))
+        Some(cp_pool::alloc_parked(crate::game::layers::apply_layers_one_gated(card, &fx, gates)))
     }
 
     /// CR 613.2 layer 4 — a permanent's creature types after the stored

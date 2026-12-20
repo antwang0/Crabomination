@@ -15823,6 +15823,44 @@ short to say so.
 
 Entries `(-249)` and older were in `PERF_ARCHIVE.md`, verbatim (removed 2026-12-16; in git).
 
+### `(-379)` the shortlist's `computed_permanent_hinted` row: the unfrozen read's `Arc` box comes off `cp_pool` — **fixed -0.169 / cube -0.135 / sealed -0.165 %**
+
+(O)'s shortlist had this row at 5,852 allocations on `sealed`, "unread". At
+the `(-378)` tip it is **36,200 / 136,848 / 126,744** (fixed / cube / sealed),
+one `__rust_alloc` call site (all three `Arc::new`s in the function fold into
+it), and reading the paths says why it grew: `cp_pool` only serves the
+freeze-scope memo, whose handles come back through `recycle` when the scope
+closes. The **unfrozen** read (`(-303)`'s cross-memo path) and the two
+mid-gather reads have no scope, so each one was `Arc::new` plus a free
+moments later when the caller dropped the view.
+
+**The change:** `cp_pool::alloc_parked` = `alloc`, then park the returned
+handle unexamined (`(-166)`'s rule: ask "is it unique" at the reuse, not
+the release). The caller drops its view, the next read pops a unique box.
+Used at the three scope-less `Arc::new`s; the scoped path is unchanged.
+
+```text
+                  (-378)            (-379)            delta
+  fixed          1,197,953,689     1,195,925,608     -0.169 %
+  cube           4,711,784,518     4,705,428,567     -0.135 %
+  sealed         3,725,733,167     3,719,576,293     -0.165 %
+
+  __rust_alloc calls   fixed 347,838 -> 311,638 (-36,200)
+                       cube 1,346,186 -> 1,210,474 (-135,712)
+                       sealed 1,214,620 -> 1,088,079 (-126,541)
+  alloc_parked (cube)  136,848 calls, 33 misses (99.98 % hits)
+  `--bench`            194,086 decisions, byte-identical but `bin_bytes`
+  all three pools      the same games
+```
+
+📐 **Only 47-56 Ir per allocation removed**, a quarter of the 222 a deletion
+pays: every call still pays a pool pop, a `get_mut`, a `push` of a clone and
+the old `ComputedPermanent`'s drop in place (`drop_glue`, 4.8 M of the
+function's 17.1 M on `cube`). The allocation is gone; the round trip it
+rode on is not. A one-slot "last view" cell would skip the `RefCell<Vec>`
+but would lose the views a caller holds two at a time; not measured.
+
+
 ### `(-378)` shape ③'s stock: `Box<SelectionRequirement>`, `Box<Selector>`, `Box<Value>` are `Arc`s — **fixed -0.133 / cube -0.125 / sealed -0.168 %**
 
 TODO NEXT 6's three remaining immutable boxes, swapped as `(-364)` swapped the
@@ -25255,7 +25293,7 @@ costs. `profiling-lto` separates the two as well but costs a cold build;
    2,642    ~2,600 mod.rs active_team_members `Vec<usize>`        ✅ TAKEN as (-366), with 3 siblings
    ——       8,796  combat.rs:1263 declare_attackers `events`      ❌ a deliberate `with_capacity`, returned
    ——       8,482  stack.rs:2194 Arc::new(ResolvingSpell)         structural
-   ——       5,852  mod.rs computed_permanent_hinted               unread
+   ——       5,852  mod.rs computed_permanent_hinted               ✅ TAKEN as (-379) (136,848 on cube by then)
 ```
 
      📐📐 **AND THE `TokenDefinition::clone` ROW IS THE ENTRY'S OWN LESSON
