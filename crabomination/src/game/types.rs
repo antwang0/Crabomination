@@ -1517,6 +1517,7 @@ impl PendingDecision {
                 run.first().map(|c| c.controller).unwrap_or(0)
             }
             ResumeContext::LandEntry { player, .. } => *player,
+            ResumeContext::StackTriggerOrder { player, .. } => *player,
             ResumeContext::CleanupDiscard { player } => *player,
             ResumeContext::CommanderReturn { owner, .. } => *owner,
             ResumeContext::LegendRule { player, .. } => *player,
@@ -1767,6 +1768,12 @@ pub enum ResumeContext {
         ordered: Vec<TriggerCandidate>,
         run: Vec<TriggerCandidate>,
         rest: Vec<TriggerCandidate>,
+    },
+    /// CR 603.3b — `player` orders its triggers already on the stack at or
+    /// above `base` (an attack declaration's; `declare_trigger_order.rs`).
+    StackTriggerOrder {
+        player: usize,
+        base: usize,
     },
     Spell {
         card: Box<CardInstance>,
