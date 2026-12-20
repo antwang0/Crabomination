@@ -72,7 +72,7 @@ pub fn surge_of_zeal() -> CardDefinition {
         card_types: vec![CardType::Instant],
         effect: Effect::GrantKeyword {
             what: Selector::RadianceGroup {
-                subject: Box::new(target_filtered(R::Creature)),
+                subject: std::sync::Arc::new(target_filtered(R::Creature)),
             },
             keyword: Keyword::Haste,
             duration: Duration::EndOfTurn,
@@ -90,7 +90,7 @@ pub fn incite_hysteria() -> CardDefinition {
         card_types: vec![CardType::Sorcery],
         effect: Effect::GrantKeyword {
             what: Selector::RadianceGroup {
-                subject: Box::new(target_filtered(R::Creature)),
+                subject: std::sync::Arc::new(target_filtered(R::Creature)),
             },
             keyword: Keyword::CantBlock,
             duration: Duration::EndOfTurn,
@@ -108,7 +108,7 @@ pub fn leave_no_trace() -> CardDefinition {
         card_types: vec![CardType::Instant],
         effect: Effect::Destroy {
             what: Selector::RadianceGroup {
-                subject: Box::new(target_filtered(R::Enchantment)),
+                subject: std::sync::Arc::new(target_filtered(R::Enchantment)),
             },
         },
         ..Default::default()
@@ -125,7 +125,7 @@ pub fn bathe_in_light() -> CardDefinition {
         card_types: vec![CardType::Instant],
         effect: Effect::GrantProtectionFromChosenColor {
             what: Selector::RadianceGroup {
-                subject: Box::new(target_filtered(R::Creature)),
+                subject: std::sync::Arc::new(target_filtered(R::Creature)),
             },
             duration: Duration::EndOfTurn,
         },
@@ -149,8 +149,8 @@ pub fn induce_paranoia() -> CardDefinition {
                     at_least: 1,
                 },
                 then: Box::new(Effect::Mill {
-                    who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
-                    amount: Value::ManaValueOf(Box::new(Selector::Target(0))),
+                    who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
+                    amount: Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
                 }),
                 else_: Box::new(Effect::Noop),
             },

@@ -68,7 +68,7 @@ pub fn act_of_authority() -> CardDefinition {
                 body: Box::new(Effect::Seq(vec![
                     Effect::GainControl {
                         what: Selector::This,
-                        to: Some(PlayerRef::ControllerOf(Box::new(artifact_or_enchantment()))),
+                        to: Some(PlayerRef::ControllerOf(std::sync::Arc::new(artifact_or_enchantment()))),
                         duration: Duration::Permanent,
                     },
                     Effect::Exile { what: artifact_or_enchantment() },
@@ -88,7 +88,7 @@ pub fn augury_adept() -> CardDefinition {
             event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource),
             effect: Effect::Seq(vec![
                 // Read the mana value before the card moves.
-                Effect::GainLife { who: Selector::You, amount: Value::ManaValueOf(Box::new(top())) },
+                Effect::GainLife { who: Selector::You, amount: Value::ManaValueOf(std::sync::Arc::new(top())) },
                 Effect::Move { what: top(), to: ZoneDest::Hand(PlayerRef::You) },
             ]),
         }],
@@ -302,7 +302,7 @@ pub fn razor_hippogriff() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flying],
         triggered_abilities: vec![etb(Effect::Seq(vec![
-            Effect::GainLife { who: Selector::You, amount: Value::ManaValueOf(Box::new(Selector::Target(0))) },
+            Effect::GainLife { who: Selector::You, amount: Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))) },
             Effect::Move { what: card(), to: ZoneDest::Hand(PlayerRef::You) },
         ]))],
         ..creature("Razor Hippogriff", cost(&[generic(3), w(), w()]), vec![CreatureType::Hippogriff], 3, 3)

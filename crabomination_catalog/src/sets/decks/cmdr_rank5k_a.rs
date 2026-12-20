@@ -60,7 +60,7 @@ pub fn inundate() -> CardDefinition {
         cost: cost(&[generic(3), u(), u(), u()]),
         card_types: vec![CardType::Sorcery],
         effect: Effect::Move {
-            what: Selector::EachPermanent(R::Creature.and(R::Not(Box::new(R::HasColor(Color::Blue))))),
+            what: Selector::EachPermanent(R::Creature.and(R::Not(std::sync::Arc::new(R::HasColor(Color::Blue))))),
             to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
         },
         ..Default::default()
@@ -84,7 +84,7 @@ pub fn luminous_bonds() -> CardDefinition {
 pub fn awakened_awareness() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![etb(Effect::AddCounter {
-            what: Selector::AttachedTo(Box::new(Selector::This)),
+            what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
             kind: CounterType::PlusOnePlusOne,
             amount: Value::XFromCost,
         })],
@@ -382,7 +382,7 @@ pub fn fugitive_droid() -> CardDefinition {
             mana_cost: cost(&[u()]),
             sac_cost: true,
             effect: Effect::CounterSpell {
-                what: target_filtered(R::IsSpellOnStack.and(R::SpellTargetsMatching(Box::new(
+                what: target_filtered(R::IsSpellOnStack.and(R::SpellTargetsMatching(std::sync::Arc::new(
                     R::Artifact.or(R::Creature).and(R::ControlledByYou),
                 )))),
             },
@@ -483,8 +483,8 @@ pub fn chandra_chill_of_compliance() -> CardDefinition {
                             cond: Predicate::EntityMatches {
                                 what: Selector::TriggerSource,
                                 filter: R::InYourGraveyard
-                                    .and(R::Not(Box::new(R::Creature)))
-                                    .and(R::Not(Box::new(R::Land))),
+                                    .and(R::Not(std::sync::Arc::new(R::Creature)))
+                                    .and(R::Not(std::sync::Arc::new(R::Land))),
                             },
                             then: Box::new(Effect::Move {
                                 what: Selector::TriggerSource,
@@ -563,7 +563,7 @@ pub fn jaya_fiery_negotiator() -> CardDefinition {
                     capture: target_filtered(R::Creature.and(R::ControlledByOpponent)),
                     body: Box::new(Effect::DealDamage {
                         to: Selector::Target(0),
-                        amount: Value::CountOf(Box::new(Selector::EachPermanent(
+                        amount: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
                             R::Creature.and(R::IsAttacking).and(R::ControlledByYou),
                         ))),
                     }),

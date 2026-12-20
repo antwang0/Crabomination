@@ -34,7 +34,7 @@ pub fn darkstar_augur() -> CardDefinition {
             effect: Effect::Seq(vec![
                 Effect::LoseLife {
                     who: Selector::You,
-                    amount: Value::ManaValueOf(Box::new(Selector::TopOfLibrary {
+                    amount: Value::ManaValueOf(std::sync::Arc::new(Selector::TopOfLibrary {
                         who: PlayerRef::You,
                         count: Value::ONE,
                     })),
@@ -56,7 +56,7 @@ pub fn honored_dreyleader() -> CardDefinition {
     let squirrel_or_food =
         R::HasCreatureType(CreatureType::Squirrel).or(R::HasArtifactSubtype(ArtifactSubtype::Food));
     let count = Value::CountMatching {
-        sel: Box::new(Selector::EachPermanent(R::Any)),
+        sel: std::sync::Arc::new(Selector::EachPermanent(R::Any)),
         filter: squirrel_or_food
             .clone()
             .and(R::ControlledByYou)
@@ -118,7 +118,7 @@ pub fn fecund_greenshell() -> CardDefinition {
             effect: StaticEffect::PumpTeamIf {
                 condition: Predicate::ValueAtLeast(
                     Value::CountMatching {
-                        sel: Box::new(Selector::EachPermanent(R::Any)),
+                        sel: std::sync::Arc::new(Selector::EachPermanent(R::Any)),
                         filter: R::Land.and(R::ControlledByYou),
                     },
                     Value::Const(10),
@@ -260,7 +260,7 @@ pub fn steampath_charger() -> CardDefinition {
 /// number of creatures you control.
 pub fn treeguard_duo() -> CardDefinition {
     let creatures = Value::CountMatching {
-        sel: Box::new(Selector::EachPermanent(R::Any)),
+        sel: std::sync::Arc::new(Selector::EachPermanent(R::Any)),
         filter: R::Creature.and(R::ControlledByYou),
     };
     CardDefinition {

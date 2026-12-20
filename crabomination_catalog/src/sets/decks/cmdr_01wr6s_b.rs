@@ -161,7 +161,7 @@ pub fn karns_sylex() -> CardDefinition {
             exile_self_cost: true,
             sorcery_speed: true,
             effect: Effect::Destroy {
-                what: Selector::EachPermanent(R::Not(Box::new(R::Land)).and(R::ManaValueAtMostXFromCost)),
+                what: Selector::EachPermanent(R::Not(std::sync::Arc::new(R::Land)).and(R::ManaValueAtMostXFromCost)),
             },
             ..Default::default()
         }],

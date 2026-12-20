@@ -674,7 +674,7 @@ pub fn consign_to_the_pit() -> CardDefinition {
         card_types: vec![CardType::Sorcery],
         effect: Effect::Seq(vec![
             Effect::DealDamage {
-                to: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
+                to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                 amount: Value::Const(2),
             },
             Effect::Destroy {
@@ -1053,11 +1053,11 @@ pub fn cindervines() -> CardDefinition {
             event: EventSpec::new(EventKind::SpellCast, EventScope::OpponentControl).with_filter(
                 Predicate::EntityMatches {
                     what: Selector::TriggerSource,
-                    filter: R::Not(Box::new(R::Creature)),
+                    filter: R::Not(std::sync::Arc::new(R::Creature)),
                 },
             ),
             effect: Effect::DealDamage {
-                to: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::TriggerSource))),
+                to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource))),
                 amount: Value::ONE,
             },
         }],
@@ -1066,7 +1066,7 @@ pub fn cindervines() -> CardDefinition {
             sac_cost: true,
             effect: Effect::Seq(vec![
                 Effect::DealDamage {
-                    to: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
+                    to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                     amount: Value::Const(2),
                 },
                 Effect::Destroy {
@@ -1269,7 +1269,7 @@ pub fn regenesis() -> CardDefinition {
         effect: Effect::ApplyToTargets {
             max_targets: 2,
             min_targets: 0,
-            filter: R::InYourGraveyard.and(R::Not(Box::new(
+            filter: R::InYourGraveyard.and(R::Not(std::sync::Arc::new(
                 R::HasCardType(CardType::Instant).or(R::HasCardType(CardType::Sorcery)),
             ))),
             effect: Box::new(Effect::Move {
@@ -1316,7 +1316,7 @@ pub fn gruul_beastmaster() -> CardDefinition {
                     what: target_filtered(
                         R::Creature.and(R::ControlledByYou).and(R::OtherThanSource),
                     ),
-                    power: Value::PowerOf(Box::new(Selector::This)),
+                    power: Value::PowerOf(std::sync::Arc::new(Selector::This)),
                     toughness: Value::ZERO,
                     duration: Duration::EndOfTurn,
                 },
@@ -1824,7 +1824,7 @@ pub fn thought_collapse() -> CardDefinition {
                 what: target_filtered(crate::card::SelectionRequirement::IsSpellOnStack.and(R::Any)),
             },
             Effect::Mill {
-                who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
+                who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                 amount: Value::Const(3),
             },
         ]),
@@ -2203,7 +2203,7 @@ pub fn sentinels_mark() -> CardDefinition {
         effect: Effect::If {
             cond: Predicate::YourMainPhase,
             then: Box::new(Effect::GrantKeyword {
-                what: Selector::AttachedTo(Box::new(Selector::This)),
+                what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 keyword: Keyword::Lifelink,
                 duration: Duration::EndOfTurn,
             }),
@@ -2401,7 +2401,7 @@ pub fn rubblebelt_runner() -> CardDefinition {
         3,
         3,
         vec![CreatureType::Lizard, CreatureType::Warrior],
-        vec![Keyword::CantBeBlockedBy(Box::new(R::IsToken))],
+        vec![Keyword::CantBeBlockedBy(std::sync::Arc::new(R::IsToken))],
     )
 }
 
@@ -3437,7 +3437,7 @@ pub fn carnival_carnage() -> CardDefinition {
                 amount: Value::Const(1),
             },
             Effect::DealDamage {
-                to: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
+                to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                 amount: Value::Const(1),
             },
         ]),
@@ -3454,7 +3454,7 @@ pub fn carnival_carnage() -> CardDefinition {
                         amount: Value::Const(3),
                     },
                     Effect::Discard {
-                        who: Selector::Player(PlayerRef::ControllerOf(Box::new(
+                        who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(
                             Selector::TargetFiltered {
                                 slot: 0,
                                 filter: R::OpponentPlayer,
@@ -3523,7 +3523,7 @@ pub fn tin_street_dodger() -> CardDefinition {
             mana_cost: cost(&[r()]),
             effect: Effect::GrantKeyword {
                 what: Selector::This,
-                keyword: Keyword::CantBeBlockedExceptBy(Box::new(R::HasKeyword(Keyword::Defender))),
+                keyword: Keyword::CantBeBlockedExceptBy(std::sync::Arc::new(R::HasKeyword(Keyword::Defender))),
                 duration: Duration::EndOfTurn,
             },
             ..Default::default()
@@ -3681,7 +3681,7 @@ pub fn bedeck_bedazzle() -> CardDefinition {
                             slot: 0,
                             filter: R::Land
                                 .and(R::NotToken)
-                                .and(R::Not(Box::new(R::IsBasicLand))),
+                                .and(R::Not(std::sync::Arc::new(R::IsBasicLand))),
                         },
                     },
                     Effect::DealDamage {
@@ -3725,7 +3725,7 @@ pub fn incubation_incongruity() -> CardDefinition {
                         what: target_filtered(R::Creature),
                     },
                     Effect::CreateToken {
-                        who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                        who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                         count: Value::Const(1),
                         definition: std::sync::Arc::new(token(
                             "Frog Lizard",
@@ -4175,7 +4175,7 @@ pub fn ethereal_absolution() -> CardDefinition {
                 Effect::If {
                     cond: Predicate::ValueAtLeast(
                         Value::CountMatching {
-                            sel: Box::new(Selector::LastMoved),
+                            sel: std::sync::Arc::new(Selector::LastMoved),
                             filter: R::Creature,
                         },
                         Value::ONE,
@@ -4312,12 +4312,12 @@ pub fn flames_of_the_raze_boar() -> CardDefinition {
             },
             Effect::If {
                 cond: Predicate::ValueAtLeast(
-                    Value::PowerOf(Box::new(Selector::GreatestPowerYouControl)),
+                    Value::PowerOf(std::sync::Arc::new(Selector::GreatestPowerYouControl)),
                     Value::Const(4),
                 ),
                 then: Box::new(Effect::DealDamage {
                     to: Selector::ControlledBy {
-                        who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                        who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                         filter: R::Creature,
                     },
                     amount: Value::Const(2),
@@ -4424,7 +4424,7 @@ pub fn immolation_shaman() -> CardDefinition {
                     filter: R::Artifact.or(R::Creature).or(R::Land),
                 }),
             effect: Effect::DealDamage {
-                to: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::TriggerSource))),
+                to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource))),
                 amount: Value::ONE,
             },
         }],
@@ -4505,7 +4505,7 @@ pub fn clear_the_stage() -> CardDefinition {
             },
             Effect::If {
                 cond: Predicate::ValueAtLeast(
-                    Value::PowerOf(Box::new(Selector::GreatestPowerYouControl)),
+                    Value::PowerOf(std::sync::Arc::new(Selector::GreatestPowerYouControl)),
                     Value::Const(4),
                 ),
                 then: Box::new(Effect::ReturnGraveyardCardsToHand {
@@ -4834,11 +4834,11 @@ pub fn hydroid_krasis() -> CardDefinition {
             effect: Effect::Seq(vec![
                 Effect::GainLife {
                     who: Selector::You,
-                    amount: Value::HalvedRoundDown(Box::new(Value::XFromCost)),
+                    amount: Value::HalvedRoundDown(std::sync::Arc::new(Value::XFromCost)),
                 },
                 Effect::Draw {
                     who: Selector::You,
-                    amount: Value::HalvedRoundDown(Box::new(Value::XFromCost)),
+                    amount: Value::HalvedRoundDown(std::sync::Arc::new(Value::XFromCost)),
                 },
             ]),
         }],
@@ -4950,8 +4950,8 @@ pub fn incubation_druid() -> CardDefinition {
                             what: Selector::This,
                             filter: R::WithCounter(CounterType::PlusOnePlusOne),
                         }),
-                        then: Box::new(Value::Const(3)),
-                        else_: Box::new(Value::ONE),
+                        then: std::sync::Arc::new(Value::Const(3)),
+                        else_: std::sync::Arc::new(Value::ONE),
                     }),
                 },
                 ..Default::default()
@@ -5042,12 +5042,12 @@ pub fn deputy_of_detention() -> CardDefinition {
             // `named` minus (`named` minus `theirs`).
             Effect::ExileUntilSourceLeaves {
                 what: {
-                    let named = || Box::new(Selector::SharingNameWith(Box::new(Selector::Target(0))));
+                    let named = || std::sync::Arc::new(Selector::SharingNameWith(std::sync::Arc::new(Selector::Target(0))));
                     let theirs = Selector::ControlledBy {
-                        who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                        who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                         filter: R::Nonland,
                     };
-                    Selector::Except(named(), Box::new(Selector::Except(named(), Box::new(theirs))))
+                    Selector::Except(named(), std::sync::Arc::new(Selector::Except(named(), std::sync::Arc::new(theirs))))
                 },
                 return_to: ExileReturnZone::Battlefield,
             },
@@ -5173,7 +5173,7 @@ pub fn verity_circle() -> CardDefinition {
             mana_cost: cost(&[generic(4), u()]),
             effect: Effect::Tap {
                 what: target_filtered(
-                    R::Creature.and(R::Not(Box::new(R::HasKeyword(Keyword::Flying)))),
+                    R::Creature.and(R::Not(std::sync::Arc::new(R::HasKeyword(Keyword::Flying)))),
                 ),
             },
             ..Default::default()

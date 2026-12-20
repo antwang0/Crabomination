@@ -45,7 +45,7 @@ fn aura(name: &'static str, mana: ManaCost, enchant: R, bonus: EquipBonus) -> Ca
 }
 
 fn host() -> Selector {
-    Selector::AttachedTo(Box::new(Selector::This))
+    Selector::AttachedTo(std::sync::Arc::new(Selector::This))
 }
 
 fn trigger_is(filter: R) -> Predicate {
@@ -76,7 +76,7 @@ pub fn demonic_vigor() -> CardDefinition {
                 event: EventSpec::new(EventKind::CreatureDied, EventScope::SelfSource),
                 effect: Effect::Move {
                     what: Selector::This,
-                    to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::This))),
+                    to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This))),
                 },
             }],
             ..Default::default()
@@ -270,7 +270,7 @@ pub fn vogar_necropolis_tyrant() -> CardDefinition {
             },
             on_dies(Effect::Draw {
                 who: Selector::You,
-                amount: Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::PlusOnePlusOne },
+                amount: Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::PlusOnePlusOne },
             }),
         ],
         ..legend(
@@ -298,7 +298,7 @@ pub fn herald_of_ilharg() -> CardDefinition {
                     cond: trigger_is(R::ManaValueAtLeast(5)),
                     then: Box::new(Effect::DealDamage {
                         to: Selector::Player(PlayerRef::EachOpponent),
-                        amount: Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::PlusOnePlusOne },
+                        amount: Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::PlusOnePlusOne },
                     }),
                     else_: Box::new(Effect::Noop),
                 },
@@ -414,7 +414,7 @@ pub fn nadier_agent_of_the_duskenel() -> CardDefinition {
                 event: EventSpec::new(EventKind::PermanentLeavesBattlefield, EventScope::SelfSource),
                 effect: Effect::CreateToken {
                     who: PlayerRef::You,
-                    count: Value::PowerOf(Box::new(Selector::This)),
+                    count: Value::PowerOf(std::sync::Arc::new(Selector::This)),
                     definition: elf,
                 },
             },
@@ -465,7 +465,7 @@ pub fn leafkin_avenger() -> CardDefinition {
                 mana_cost: cost(&[generic(7), r()]),
                 effect: Effect::DealDamage {
                     to: target_filtered(R::Player.or(R::Planeswalker)),
-                    amount: Value::PowerOf(Box::new(Selector::This)),
+                    amount: Value::PowerOf(std::sync::Arc::new(Selector::This)),
                 },
                 ..Default::default()
             },
@@ -554,7 +554,7 @@ pub fn orca_siege_demon() -> CardDefinition {
                 effect: Effect::AddCounter { what: Selector::This, kind: CounterType::PlusOnePlusOne, amount: Value::ONE },
             },
             on_dies(Effect::DealDamageDivided {
-                total: Value::PowerOf(Box::new(Selector::This)),
+                total: Value::PowerOf(std::sync::Arc::new(Selector::This)),
                 filter: R::Any,
                 max_targets: 20,
                 retaliate_to_source: false,
@@ -581,7 +581,7 @@ pub fn desperate_plea() -> CardDefinition {
                 // creature's power" is checked on resolution, not a target
                 // restriction.
                 Effect::If {
-                    cond: Predicate::ValueAtLeast(Value::SacrificedPower, Value::PowerOf(Box::new(Selector::Target(0)))),
+                    cond: Predicate::ValueAtLeast(Value::SacrificedPower, Value::PowerOf(std::sync::Arc::new(Selector::Target(0)))),
                     then: Box::new(Effect::Move {
                         what: target_filtered(R::Creature.and(R::InYourGraveyard)),
                         to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },

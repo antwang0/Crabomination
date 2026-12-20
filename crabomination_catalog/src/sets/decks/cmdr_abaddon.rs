@@ -82,7 +82,7 @@ fn on_instant_or_sorcery_cast(effect: Effect) -> TriggeredAbility {
 fn next_spell_cascades(filter: R) -> Effect {
     Effect::OnYourNextSpellMatchingThisTurn {
         filter,
-        body: Box::new(Effect::Cascade { max_mv: Value::ManaValueOf(Box::new(Selector::TriggerSource)), filter: None }),
+        body: Box::new(Effect::Cascade { max_mv: Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)), filter: None }),
     }
 }
 
@@ -130,11 +130,11 @@ pub fn abaddon_the_despoiler() -> CardDefinition {
                 Predicate::IsTurnOf(PlayerRef::You),
                 Predicate::CastFromHand,
                 Predicate::ValueAtMost(
-                    Value::ManaValueOf(Box::new(Selector::TriggerSource)),
+                    Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)),
                     Value::TotalLifeLostThisTurn(PlayerRef::EachOpponent),
                 ),
             ])),
-            effect: Effect::Cascade { max_mv: Value::ManaValueOf(Box::new(Selector::TriggerSource)), filter: None },
+            effect: Effect::Cascade { max_mv: Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)), filter: None },
         }],
         ..legend(
             "Abaddon the Despoiler",
@@ -184,7 +184,7 @@ pub fn aspiring_champion() -> CardDefinition {
 /// Be'lakor, the Dark Master — flying; entering draws and loses X (X = your
 /// Demons); another Demon of yours entering deals its power to any target.
 pub fn belakor_the_dark_master() -> CardDefinition {
-    let demons = || Value::CountOf(Box::new(Selector::EachPermanent(yours(demon()))));
+    let demons = || Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(yours(demon()))));
     CardDefinition {
         keywords: vec![Keyword::Flying],
         triggered_abilities: vec![
@@ -319,7 +319,7 @@ pub fn chaos_mutation() -> CardDefinition {
                 min_targets: 0,
                 filter: R::Creature,
                 effect: Box::new(Effect::AsPlayer {
-                    who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                    who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                     body: Box::new(Effect::Seq(vec![
                         Effect::Move { what: Selector::Target(0), to: ZoneDest::Exile },
                         Effect::RevealUntilOneToBattlefieldRestBottom { filter: R::Creature, damage_controller: false, may: false },
@@ -377,7 +377,7 @@ pub fn deny_reality() -> CardDefinition {
             CardType::Sorcery,
             Effect::Move {
                 what: target_filtered(R::Permanent),
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
             },
         )
     }
@@ -397,8 +397,8 @@ pub fn drachnyen() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Equipped creature gets +X/+0, where X is the exiled card's power.",
             effect: StaticEffect::PumpPTByValue {
-                applies_to: Selector::AttachedTo(Box::new(Selector::This)),
-                power: Value::PowerOf(Box::new(Selector::CardExiledWithSource)),
+                applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
+                power: Value::PowerOf(std::sync::Arc::new(Selector::CardExiledWithSource)),
                 toughness: Value::ZERO,
             },
         }],
@@ -558,14 +558,14 @@ pub fn let_the_galaxy_burn() -> CardDefinition {
         keywords: vec![Keyword::Cascade],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::SpellCast, EventScope::SelfSource),
-            effect: Effect::Cascade { max_mv: Value::ManaValueOf(Box::new(Selector::TriggerSource)), filter: None },
+            effect: Effect::Cascade { max_mv: Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)), filter: None },
         }],
         ..spell(
             "Let the Galaxy Burn",
             cost(&[x(), generic(5), r()]),
             CardType::Sorcery,
             Effect::DealDamage {
-                to: Selector::EachPermanent(R::Creature.and(R::Not(Box::new(R::EnteredThisTurn)))),
+                to: Selector::EachPermanent(R::Creature.and(R::Not(std::sync::Arc::new(R::EnteredThisTurn)))),
                 amount: Value::Sum(vec![Value::XFromCost, Value::Const(2)]),
             },
         )
@@ -610,7 +610,7 @@ pub fn magnus_the_red() -> CardDefinition {
             description: "Instant and sorcery spells you cast cost {1} less to cast for each creature token you control.",
             effect: StaticEffect::CostReductionByValue {
                 filter: instant_or_sorcery(),
-                amount: Value::CountOf(Box::new(Selector::EachPermanent(yours(R::Creature.and(R::IsToken))))),
+                amount: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(yours(R::Creature.and(R::IsToken))))),
             },
         }],
         triggered_abilities: vec![on_combat_damage_to_player(make(spawn(), Value::ONE))],
@@ -705,7 +705,7 @@ pub fn nurgles_conscription() -> CardDefinition {
                 to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: true },
             },
             Effect::ExilePlayerGraveyard {
-                who: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+                who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                 filter: None,
             },
         ]),
@@ -724,7 +724,7 @@ pub fn nurgles_rot() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::CreatureDied, EventScope::EnchantedBySource),
             effect: Effect::Seq(vec![
-                Effect::Move { what: Selector::This, to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::This))) },
+                Effect::Move { what: Selector::This, to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This))) },
                 make(plaguebearer(), Value::ONE),
             ]),
         }],
@@ -851,15 +851,15 @@ pub fn the_horus_heresy() -> CardDefinition {
                         min_targets: 0,
                         filter: R::Creature
                             .and(R::ControlledByOpponent)
-                            .and(R::Not(Box::new(R::HasSupertype(Supertype::Legendary)))),
+                            .and(R::Not(std::sync::Arc::new(R::HasSupertype(Supertype::Legendary)))),
                         effect: Box::new(Effect::GainControlWhileSourceRemains { what: Selector::Target(0) }),
                     }),
                 },
             ),
             (
                 2,
-                draw(Value::CountOf(Box::new(Selector::EachPermanent(
-                    yours(R::Creature).and(R::Not(Box::new(R::OwnedByYou))),
+                draw(Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
+                    yours(R::Creature).and(R::Not(std::sync::Arc::new(R::OwnedByYou))),
                 )))),
             ),
             (3, Effect::EachPlayerChoosesToDestroy { filter: R::Creature, starting_with_you: true, may: false }),
@@ -924,8 +924,8 @@ pub fn the_ruinous_powers() -> CardDefinition {
                 event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl)
                     .with_filter(Predicate::All(vec![Predicate::CastSpellFromExile, Predicate::TriggerCardExiledWithSource])),
                 effect: Effect::LoseLife {
-                    who: Selector::Player(PlayerRef::OwnerOf(Box::new(Selector::TriggerSource))),
-                    amount: Value::ManaValueOf(Box::new(Selector::TriggerSource)),
+                    who: Selector::Player(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::TriggerSource))),
+                    amount: Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)),
                 },
             },
         ],

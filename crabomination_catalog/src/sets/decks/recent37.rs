@@ -124,11 +124,11 @@ fn wipe(power: Value, toughness: Value) -> Effect {
 /// Mutilate — {2}{B}{B} Sorcery. All creatures get -1/-1 until end of turn for
 /// each Swamp you control.
 pub fn mutilate() -> CardDefinition {
-    let swamps = Value::CountOf(Box::new(Selector::ControlledBy {
+    let swamps = Value::CountOf(std::sync::Arc::new(Selector::ControlledBy {
         who: PlayerRef::You,
         filter: SelectionRequirement::HasLandType(LandType::Swamp),
     }));
-    let minus = Value::Times(Box::new(Value::Const(-1)), Box::new(swamps));
+    let minus = Value::Times(std::sync::Arc::new(Value::Const(-1)), std::sync::Arc::new(swamps));
     CardDefinition {
         name: "Mutilate",
         cost: cost(&[generic(2), b(), b()]),

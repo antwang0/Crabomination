@@ -2836,3 +2836,57 @@ fn cr_701_6a_a_counter_cant_target_a_permanent() {
     g.players[0].mana_pool.add(Color::Blue, 1);
     cast(&mut g, spell).expect("an enchantment spell is a target");
 }
+
+/// Every binary or example that simulates games sets mimalloc as its global
+/// allocator. The swap is worth +21.9 % on the bench (PERF), and on
+/// 2026-12-20 `fra_card_eval`, `bot_puzzles`, the deck trainers and the
+/// `fra_*` / decision examples were found running glibc malloc because each
+/// new tool copied a `main` without the three lines. A tool that never plays
+/// a game goes in `EXEMPT` with its reason.
+#[test]
+fn every_simulating_binary_sets_mimalloc() {
+    use std::path::PathBuf;
+    // (file stem, why it doesn't need the allocator)
+    const EXEMPT: &[(&str, &str)] = &[
+        ("dump_cards", "prints card definitions, plays no game"),
+        ("audit_incomplete", "walks definitions, plays no game"),
+    ];
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
+    let dirs = [
+        "crabomination/src/bin",
+        "crabomination/examples",
+        "crabomination_ml/src/bin",
+        "crabomination_ml/examples",
+        "crabomination_server/src",
+    ];
+    let mut missing = Vec::new();
+    let mut seen = 0;
+    for dir in dirs {
+        let Ok(entries) = std::fs::read_dir(root.join(dir)) else { continue };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.extension().is_none_or(|e| e != "rs") {
+                continue;
+            }
+            let stem = path.file_stem().unwrap().to_string_lossy().into_owned();
+            // In `crabomination_server/src` only the binary root counts.
+            if dir.ends_with("server/src") && stem != "main" {
+                continue;
+            }
+            seen += 1;
+            if EXEMPT.iter().any(|(s, _)| *s == stem) {
+                continue;
+            }
+            let text = std::fs::read_to_string(&path).unwrap();
+            if !text.contains("#[global_allocator]") || !text.contains("mimalloc::MiMalloc") {
+                missing.push(format!("{dir}/{stem}.rs"));
+            }
+        }
+    }
+    assert!(seen >= 10, "found only {seen} binaries — did a directory move?");
+    assert!(
+        missing.is_empty(),
+        "these binaries simulate games on glibc malloc; add the `#[cfg(feature = \"mimalloc\")] \
+         #[global_allocator]` block from bot_ladder.rs (or exempt them with a reason): {missing:?}"
+    );
+}

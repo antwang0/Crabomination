@@ -51,7 +51,7 @@ pub fn aurora_awakener() -> CardDefinition {
         keywords: vec![Keyword::Trample],
         triggered_abilities: vec![etb(Effect::RevealUntilMatchingToBattlefield {
             filter: R::Permanent,
-            count: Value::DistinctColorsAmong(Box::new(Selector::EachPermanent(R::ControlledByYou))),
+            count: Value::DistinctColorsAmong(std::sync::Arc::new(Selector::EachPermanent(R::ControlledByYou))),
             rest_bottom: true,
             any_number: true,
         })],

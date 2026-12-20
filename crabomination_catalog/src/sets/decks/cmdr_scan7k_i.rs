@@ -84,7 +84,7 @@ pub fn slinza_the_spiked_stampede() -> CardDefinition {
                 body: Box::new(Effect::ReflexiveTrigger {
                     body: Box::new(Effect::Fight {
                         attacker: Selector::This,
-                        defender: target_filtered(R::Creature.and(R::Not(Box::new(R::ControlledByYou)))),
+                        defender: target_filtered(R::Creature.and(R::Not(std::sync::Arc::new(R::ControlledByYou)))),
                     }),
                 }),
                 else_: None,
@@ -161,7 +161,7 @@ pub fn power_of_fire() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Enchanted creature has \"{T}: This creature deals 1 damage to any target.\"",
             effect: StaticEffect::GrantActivatedAbility {
-                applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+                applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 ability: ActivatedAbility {
                     tap_cost: true,
                     effect: Effect::DealDamage { to: target_any(), amount: Value::ONE },
@@ -336,7 +336,7 @@ pub fn justice_vance_astrovik() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flying],
         triggered_abilities: vec![
-            etb(bounce_up_to_one(R::Permanent.and(R::Nonland).and(R::Not(Box::new(R::IsToken))))),
+            etb(bounce_up_to_one(R::Permanent.and(R::Nonland).and(R::Not(std::sync::Arc::new(R::IsToken))))),
             TriggeredAbility {
                 event: EventSpec::new(EventKind::PermanentReturnedToHand, EventScope::YourControl).with_filter(
                     Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Nonland.and(R::OtherThanSource) },
@@ -439,7 +439,7 @@ pub fn fire_nation_sentinels() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::CreatureDied, EventScope::OpponentControl).with_filter(
-                Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Not(Box::new(R::IsToken)) },
+                Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Not(std::sync::Arc::new(R::IsToken)) },
             ),
             effect: plus_one(yours(R::Creature), Value::ONE),
         }],
@@ -563,7 +563,7 @@ pub fn leering_emblem() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl),
             effect: Effect::PumpPT {
-                what: Selector::AttachedTo(Box::new(Selector::This)),
+                what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 power: Value::Const(2),
                 toughness: Value::Const(2),
                 duration: Duration::EndOfTurn,

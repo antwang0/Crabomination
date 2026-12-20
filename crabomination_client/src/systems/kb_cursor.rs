@@ -102,7 +102,7 @@ fn build_rows(cv: &crabomination::net::ClientView) -> Vec<(KbRow, Vec<KbSelectio
         cv.battlefield
             .iter()
             .filter(|c| {
-                (c.owner == viewer) == owner_match
+                (c.controller == viewer) == owner_match
                     && crate::card::in_back_row(c) == want_back_row
             })
             .map(|c| KbSelection::Battlefield(c.id))

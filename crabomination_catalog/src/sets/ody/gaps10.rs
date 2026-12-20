@@ -78,7 +78,7 @@ pub fn blazing_salvo() -> CardDefinition {
         "Blazing Salvo",
         cost(&[r()]),
         unless_takes(
-            PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+            PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
             5,
             Effect::DealDamage { to: target_filtered(R::Creature), amount: Value::Const(3) },
         ),
@@ -91,7 +91,7 @@ pub fn lava_blister() -> CardDefinition {
         "Lava Blister",
         cost(&[generic(1), r()]),
         unless_takes(
-            PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+            PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
             6,
             Effect::Destroy { what: target_filtered(R::Land.and(R::IsNonbasicLand)) },
         ),
@@ -104,7 +104,7 @@ pub fn molten_influence() -> CardDefinition {
         "Molten Influence",
         cost(&[generic(1), r()]),
         unless_takes(
-            PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+            PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
             4,
             Effect::CounterSpell {
                 what: target_filtered(
@@ -237,7 +237,7 @@ pub fn immobilizing_ink() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Enchanted creature doesn't untap during its untap step.",
             effect: StaticEffect::PreventUntap {
-                applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+                applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
             },
         }],
         equipped_bonus: Some(EquipBonus {

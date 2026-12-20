@@ -17,12 +17,12 @@ fn take_greatest_mana_value_keeps_the_priciest_cards() {
     let mid = g.add_card_to_graveyard(0, catalog::craw_wurm());
     let take = |count: i32| Effect::Move {
         what: Selector::TakeGreatestManaValue {
-            inner: Box::new(Selector::CardsInZone {
+            inner: std::sync::Arc::new(Selector::CardsInZone {
                 who: PlayerRef::You,
                 zone: Zone::Graveyard,
                 filter: crabomination::card::SelectionRequirement::Creature,
             }),
-            count: Box::new(Value::Const(count)),
+            count: std::sync::Arc::new(Value::Const(count)),
         },
         to: ZoneDest::Hand(PlayerRef::You),
     };

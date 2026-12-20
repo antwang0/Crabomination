@@ -36,7 +36,7 @@ pub fn squall_gunblade_duelist() -> CardDefinition {
                 cond: hit,
                 then: Box::new(Effect::DealDamage {
                     to: Selector::Player(PlayerRef::Triggerer),
-                    amount: Value::PowerOf(Box::new(Selector::This)),
+                    amount: Value::PowerOf(std::sync::Arc::new(Selector::This)),
                 }),
                 else_: Box::new(Effect::Noop),
             },
@@ -85,7 +85,7 @@ pub fn duelists_flame() -> CardDefinition {
 /// the result equals its mana value, sacrifice it, then it deals that much
 /// damage to any target".
 pub fn captain_rex_nebula() -> CardDefinition {
-    let mv = || Value::ManaValueOf(Box::new(Selector::Target(0)));
+    let mv = || Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0)));
     let crash_land = TriggeredAbility {
         event: EventSpec::new(EventKind::DealsDamage, EventScope::SelfSource),
         // One arm over every result: `LastDieRoll` is the face only inside an
@@ -100,7 +100,7 @@ pub fn captain_rex_nebula() -> CardDefinition {
                 0,
                 u8::MAX,
                 Effect::If {
-                    cond: Predicate::ValueEquals(Value::LastDieRoll, Value::ManaValueOf(Box::new(Selector::This))),
+                    cond: Predicate::ValueEquals(Value::LastDieRoll, Value::ManaValueOf(std::sync::Arc::new(Selector::This))),
                     then: Box::new(Effect::Seq(vec![
                         Effect::SacrificePermanent { what: Selector::This },
                         Effect::DealDamage { to: target_any(), amount: Value::LastDieRoll },
@@ -511,7 +511,7 @@ pub fn ray_of_enfeeblement() -> CardDefinition {
         effect: Effect::PumpPT {
             what: target_filtered(R::Creature),
             power: Value::Const(-4),
-            toughness: Value::IfPred { pred: Box::new(white), then: Box::new(Value::Const(-4)), else_: Box::new(Value::Const(-1)) },
+            toughness: Value::IfPred { pred: Box::new(white), then: std::sync::Arc::new(Value::Const(-4)), else_: std::sync::Arc::new(Value::Const(-1)) },
             duration: Duration::EndOfTurn,
         },
         ..Default::default()
@@ -833,7 +833,7 @@ pub fn wasp_shrinking_savior() -> CardDefinition {
                 },
                 Effect::Draw {
                     who: Selector::You,
-                    amount: Value::CountOf(Box::new(Selector::EachPermanent(R::Creature.and(R::PowerAtMost(-1))))),
+                    amount: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(R::Creature.and(R::PowerAtMost(-1))))),
                 },
             ]),
         }],
@@ -1044,7 +1044,7 @@ pub fn justice() -> CardDefinition {
             TriggeredAbility {
                 event: EventSpec::new(EventKind::DealsDamage, EventScope::AnyPlayer).dealt_by(red_dealer),
                 effect: Effect::DealDamage {
-                    to: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::TriggerSource))),
+                    to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource))),
                     amount: Value::TriggerEventAmount,
                 },
             },
@@ -1425,7 +1425,7 @@ pub fn chandras_outrage() -> CardDefinition {
         effect: Effect::Seq(vec![
             Effect::DealDamage { to: target_filtered(R::Creature), amount: Value::Const(4) },
             Effect::DealDamage {
-                to: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
+                to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                 amount: Value::Const(2),
             },
         ]),
@@ -1691,7 +1691,7 @@ pub fn rime_transfusion() -> CardDefinition {
                     mana_cost: snow(1),
                     effect: Effect::GrantKeyword {
                         what: Selector::This,
-                        keyword: Keyword::CantBeBlockedExceptBy(Box::new(R::Creature.and(R::HasSupertype(Supertype::Snow)))),
+                        keyword: Keyword::CantBeBlockedExceptBy(std::sync::Arc::new(R::Creature.and(R::HasSupertype(Supertype::Snow)))),
                         duration: Duration::EndOfTurn,
                     },
                     ..Default::default()

@@ -331,7 +331,7 @@ pub fn secret_arcade_dusty_parlor() -> CardDefinition {
                         // A cast spell that isn't an instant or sorcery is a permanent spell.
                         Predicate::EntityMatches {
                             what: Selector::TriggerSource,
-                            filter: R::Not(Box::new(R::HasCardType(CardType::Instant).or(R::HasCardType(CardType::Sorcery)))),
+                            filter: R::Not(std::sync::Arc::new(R::HasCardType(CardType::Instant).or(R::HasCardType(CardType::Sorcery)))),
                         },
                         Predicate::EntityMatches { what: Selector::This, filter: R::RoomDoorUnlocked(1) },
                     ]),
@@ -341,7 +341,7 @@ pub fn secret_arcade_dusty_parlor() -> CardDefinition {
                     body: Box::new(Effect::AddCounter {
                         what: target_filtered(R::Creature),
                         kind: CounterType::PlusOnePlusOne,
-                        amount: Value::ManaValueOf(Box::new(Selector::TriggerSource)),
+                        amount: Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)),
                     }),
                 },
             }],
@@ -436,7 +436,7 @@ pub fn the_master_of_keys() -> CardDefinition {
             Effect::AddCounter { what: Selector::This, kind: CounterType::PlusOnePlusOne, amount: Value::XFromCost },
             Effect::Mill {
                 who: Selector::You,
-                amount: Value::Times(Box::new(Value::Const(2)), Box::new(Value::XFromCost)),
+                amount: Value::Times(std::sync::Arc::new(Value::Const(2)), std::sync::Arc::new(Value::XFromCost)),
             },
         ]))],
         static_abilities: vec![StaticAbility {

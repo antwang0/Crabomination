@@ -218,7 +218,7 @@ pub fn relentless_rats() -> CardDefinition {
             crate::sets::deck_may_have_copies(None),StaticAbility {
             description: "Gets +1/+1 for each other Relentless Rats",
             effect: StaticEffect::PumpSelfByValue {
-                amount: Value::CountOf(Box::new(Selector::EachPermanent(
+                amount: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
                     R::Creature
                         .and(R::HasName("Relentless Rats".into()))
                         .and(R::OtherThanSource),
@@ -299,10 +299,10 @@ pub fn viridian_lorebearers() -> CardDefinition {
             tap_cost: true,
             effect: Effect::PumpPT {
                 what: target_filtered(R::Creature),
-                power: Value::CountOf(Box::new(Selector::EachPermanent(
+                power: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
                     R::Artifact.and(R::ControlledByOpponent),
                 ))),
-                toughness: Value::CountOf(Box::new(Selector::EachPermanent(
+                toughness: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
                     R::Artifact.and(R::ControlledByOpponent),
                 ))),
                 duration: Duration::EndOfTurn,
@@ -544,7 +544,7 @@ pub fn vedalken_mastermind() -> CardDefinition {
                     slot: 0,
                     filter: R::Permanent.and(R::ControlledByYou),
                 },
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
             },
             ..Default::default()
         }],
@@ -900,7 +900,7 @@ pub fn hoverguard_sweepers() -> CardDefinition {
             filter: R::Creature,
             effect: Box::new(Effect::Move {
                 what: Selector::Target(0),
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
             }),
         })],
         ..creature(
@@ -991,7 +991,7 @@ pub fn suncrusher() -> CardDefinition {
                 remove_counter_cost: Some((CounterType::PlusOnePlusOne, 1)),
                 effect: Effect::Move {
                     what: Selector::This,
-                    to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::This))),
+                    to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This))),
                 },
                 ..Default::default()
             },
@@ -1127,7 +1127,7 @@ pub fn mana_geyser() -> CardDefinition {
             who: PlayerRef::You,
             pool: ManaPayload::OfColor(
                 crate::mana::Color::Red,
-                Value::CountOf(Box::new(Selector::EachPermanent(
+                Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
                     R::Land.and(R::Tapped).and(R::ControlledByOpponent),
                 ))),
             ),
@@ -1194,7 +1194,7 @@ pub fn into_thin_air() -> CardDefinition {
             false,
             Effect::Move {
                 what: target_filtered(R::Artifact),
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
             },
         )
     }
@@ -1232,10 +1232,10 @@ pub fn vicious_betrayal() -> CardDefinition {
             true,
             Effect::PumpPT {
                 what: target_filtered(R::Creature),
-                power: Value::Times(Box::new(Value::Const(2)), Box::new(Value::SacrificedCount)),
+                power: Value::Times(std::sync::Arc::new(Value::Const(2)), std::sync::Arc::new(Value::SacrificedCount)),
                 toughness: Value::Times(
-                    Box::new(Value::Const(2)),
-                    Box::new(Value::SacrificedCount),
+                    std::sync::Arc::new(Value::Const(2)),
+                    std::sync::Arc::new(Value::SacrificedCount),
                 ),
                 duration: Duration::EndOfTurn,
             },

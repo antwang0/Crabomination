@@ -271,7 +271,7 @@ pub fn reito_sentinel() -> CardDefinition {
             effect: Effect::Move {
                 what: target_filtered(R::InGraveyard),
                 to: ZoneDest::Library {
-                    who: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+                    who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                     pos: LibraryPosition::Bottom,
                 },
             },

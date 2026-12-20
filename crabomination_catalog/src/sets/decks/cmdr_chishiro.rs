@@ -104,7 +104,7 @@ pub fn ascendant_acolyte() -> CardDefinition {
         enters_with_counters: Some((
             CounterType::PlusOnePlusOne,
             Value::CountersOn {
-                what: Box::new(Selector::EachPermanent(
+                what: std::sync::Arc::new(Selector::EachPermanent(
                     R::Creature.and(R::ControlledByYou).and(R::OtherThanSource),
                 )),
                 kind: CounterType::PlusOnePlusOne,
@@ -206,7 +206,7 @@ pub fn elemental_mastery() -> CardDefinition {
                 effect: Effect::Seq(vec![
                     Effect::CreateToken {
                         who: PlayerRef::You,
-                        count: Value::PowerOf(Box::new(Selector::This)),
+                        count: Value::PowerOf(std::sync::Arc::new(Selector::This)),
                         definition: token(
                             "Elemental",
                             Some(Color::Red),
@@ -242,7 +242,7 @@ pub fn goblin_razerunners() -> CardDefinition {
                 description: "Deal damage equal to its +1/+1 counters?".into(),
                 body: Box::new(Effect::DealDamage {
                     to: target_filtered(R::Player.or(R::Planeswalker)),
-                    amount: Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::PlusOnePlusOne },
+                    amount: Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::PlusOnePlusOne },
                 }),
             },
         )],
@@ -268,7 +268,7 @@ pub fn kaima_the_fractured_calm() -> CardDefinition {
                 Effect::AddCounter {
                     what: Selector::This,
                     kind: CounterType::PlusOnePlusOne,
-                    amount: Value::CountOf(Box::new(enchanted())),
+                    amount: Value::CountOf(std::sync::Arc::new(enchanted())),
                 },
                 Effect::Goad { what: enchanted() },
             ]),
@@ -327,9 +327,9 @@ pub fn mage_slayer() -> CardDefinition {
             // The Equipment's own trigger (CR 603.3a); "it" deals the damage.
             triggers_on_equipment: true,
             triggered_abilities: vec![on_attack(Effect::DealDamageFrom {
-                source: Selector::AttachedTo(Box::new(Selector::This)),
+                source: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 to: Selector::AttackedBySource,
-                amount: Value::PowerOf(Box::new(Selector::AttachedTo(Box::new(Selector::This)))),
+                amount: Value::PowerOf(std::sync::Arc::new(Selector::AttachedTo(std::sync::Arc::new(Selector::This)))),
             })],
             ..Default::default()
         }),
@@ -345,7 +345,7 @@ pub fn mage_slayer() -> CardDefinition {
 pub fn one_with_the_kami() -> CardDefinition {
     let spirits = || Effect::CreateToken {
         who: PlayerRef::You,
-        count: Value::PowerOf(Box::new(Selector::TriggerSource)),
+        count: Value::PowerOf(std::sync::Arc::new(Selector::TriggerSource)),
         definition: colorless_spirit(),
     };
     CardDefinition {
@@ -399,7 +399,7 @@ pub fn rampant_rejuvenator() -> CardDefinition {
                 who: PlayerRef::You,
                 filter: R::IsBasicLand,
                 to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
-                count: Value::PowerOf(Box::new(Selector::This)),
+                count: Value::PowerOf(std::sync::Arc::new(Selector::This)),
             },
         }],
         ..creature(
@@ -460,7 +460,7 @@ fn smoke_blessing() -> TokenDefinition {
             effect: Effect::Seq(vec![
                 Effect::DealDamageFrom {
                     source: Selector::TriggerSource,
-                    to: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::TriggerSource))),
+                    to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource))),
                     amount: Value::ONE,
                 },
                 Effect::CreateToken {
@@ -520,7 +520,7 @@ pub fn tanuki_transplanter() -> CardDefinition {
         on_attack(Effect::AddManaKeptThisTurnCount {
             who: PlayerRef::You,
             color: Color::Green,
-            amount: Value::PowerOf(Box::new(Selector::This)),
+            amount: Value::PowerOf(std::sync::Arc::new(Selector::This)),
         })
     };
     CardDefinition {
@@ -553,7 +553,7 @@ pub fn unquenchable_fury() -> CardDefinition {
             event: EventSpec::new(EventKind::PermanentDied, EventScope::SelfSource),
             effect: Effect::Move {
                 what: Selector::This,
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::This))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This))),
             },
         }],
         ..aura("Unquenchable Fury", cost(&[generic(2), r()]), R::Creature)

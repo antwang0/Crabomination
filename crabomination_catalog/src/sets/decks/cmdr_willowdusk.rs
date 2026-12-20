@@ -87,7 +87,7 @@ pub fn willowdusk_essence_seer() -> CardDefinition {
             effect: Effect::AddCounter {
                 what: target_filtered(R::Creature.and(R::OtherThanSource)),
                 kind: CounterType::PlusOnePlusOne,
-                amount: Value::Max(Box::new(gained()), Box::new(Value::LifeLostThisTurn(PlayerRef::You))),
+                amount: Value::Max(std::sync::Arc::new(gained()), std::sync::Arc::new(Value::LifeLostThisTurn(PlayerRef::You))),
             },
             ..Default::default()
         }],
@@ -174,7 +174,7 @@ pub fn druidic_satchel() -> CardDefinition {
 /// Essence Pulse — gain 2 life, then each creature gets -X/-X, X the life you
 /// gained this turn.
 pub fn essence_pulse() -> CardDefinition {
-    let minus = Value::Negate(Box::new(gained()));
+    let minus = Value::Negate(std::sync::Arc::new(gained()));
     spell(
         "Essence Pulse",
         cost(&[generic(3), b()]),
@@ -228,7 +228,7 @@ pub fn gift_of_paradise() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Enchanted land has \"{T}: Add two mana of any one color.\"",
             effect: StaticEffect::GrantActivatedAbility {
-                applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+                applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 ability: ActivatedAbility {
                     tap_cost: true,
                     effect: Effect::AddMana {
@@ -381,8 +381,8 @@ pub fn sapling_of_colfenor() -> CardDefinition {
             who: PlayerRef::You,
             filter: R::Creature,
             then: Box::new(Effect::Seq(vec![
-                Effect::GainLife { who: Selector::You, amount: Value::ToughnessOf(Box::new(top())) },
-                Effect::LoseLife { who: Selector::You, amount: Value::PowerOf(Box::new(top())) },
+                Effect::GainLife { who: Selector::You, amount: Value::ToughnessOf(std::sync::Arc::new(top())) },
+                Effect::LoseLife { who: Selector::You, amount: Value::PowerOf(std::sync::Arc::new(top())) },
                 Effect::Move { what: top(), to: ZoneDest::Hand(PlayerRef::You) },
             ])),
             else_: None,
@@ -402,7 +402,7 @@ pub fn sapling_of_colfenor() -> CardDefinition {
 /// 1..=X the cards in that player's graveyard (`Effect::SlotGroups`; CR
 /// 601.2c "target player" + "X target cards").
 pub fn suffer_the_past() -> CardDefinition {
-    let exiled = || Value::CountOf(Box::new(Selector::ExiledThisResolution { filter: R::Any }));
+    let exiled = || Value::CountOf(std::sync::Arc::new(Selector::ExiledThisResolution { filter: R::Any }));
     spell(
         "Suffer the Past",
         cost(&[x(), b()]),

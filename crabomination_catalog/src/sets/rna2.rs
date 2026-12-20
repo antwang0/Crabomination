@@ -127,7 +127,7 @@ pub fn gideon_champion_of_justice() -> CardDefinition {
                     then: Box::new(Effect::AddCounter {
                         what: Selector::This,
                         kind: CounterType::Loyalty,
-                        amount: Value::CountOf(Box::new(Selector::ControlledBy {
+                        amount: Value::CountOf(std::sync::Arc::new(Selector::ControlledBy {
                             who: PlayerRef::Target(0),
                             filter: R::Creature,
                         })),
@@ -141,11 +141,11 @@ pub fn gideon_champion_of_justice() -> CardDefinition {
                     Effect::BecomeCreature {
                         what: Selector::This,
                         power: Value::CountersOn {
-                            what: Box::new(Selector::This),
+                            what: std::sync::Arc::new(Selector::This),
                             kind: CounterType::Loyalty,
                         },
                         toughness: Value::CountersOn {
-                            what: Box::new(Selector::This),
+                            what: std::sync::Arc::new(Selector::This),
                             kind: CounterType::Loyalty,
                         },
                         creature_types: vec![CreatureType::Human, CreatureType::Soldier],

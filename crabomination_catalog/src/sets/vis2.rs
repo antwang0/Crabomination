@@ -126,7 +126,7 @@ pub fn bogardan_phoenix() -> CardDefinition {
             effect: Effect::If {
                 cond: crate::effect::Predicate::ValueAtLeast(
                     Value::CountersOn {
-                        what: Box::new(Selector::This),
+                        what: std::sync::Arc::new(Selector::This),
                         kind: CounterType::Death,
                     },
                     Value::Const(1),
@@ -219,7 +219,7 @@ pub fn desertion() -> CardDefinition {
         cost(&[generic(3), u(), u()]),
         Effect::CounterSpellToZone {
             what: Selector::Target(0),
-            zone: CounteredSpellZone::CountererBattlefieldIfMatching(Box::new(
+            zone: CounteredSpellZone::CountererBattlefieldIfMatching(std::sync::Arc::new(
                 R::Creature.or(R::Artifact),
             )),
         },
@@ -241,7 +241,7 @@ pub fn tithe() -> CardDefinition {
             Effect::If {
                 cond: crate::effect::Predicate::ValueAtLeast(
                     Value::CountMatching {
-                        sel: Box::new(Selector::ControlledBy {
+                        sel: std::sync::Arc::new(Selector::ControlledBy {
                             who: PlayerRef::Target(0),
                             filter: R::Land,
                         }),
@@ -249,7 +249,7 @@ pub fn tithe() -> CardDefinition {
                     },
                     Value::Sum(vec![
                         Value::CountMatching {
-                            sel: Box::new(Selector::EachPermanent(R::Land.and(R::ControlledByYou))),
+                            sel: std::sync::Arc::new(Selector::EachPermanent(R::Land.and(R::ControlledByYou))),
                             filter: R::Land,
                         },
                         Value::Const(1),
@@ -274,12 +274,12 @@ pub fn eye_of_singularity() -> CardDefinition {
             etb(Effect::Seq(vec![
                 Effect::CantBeRegeneratedThisTurn {
                     what: Selector::EachPermanent(
-                        R::SharesNameWithAnotherPermanent.and(R::Not(Box::new(R::IsBasicLand))),
+                        R::SharesNameWithAnotherPermanent.and(R::Not(std::sync::Arc::new(R::IsBasicLand))),
                     ),
                 },
                 Effect::Destroy {
                     what: Selector::EachPermanent(
-                        R::SharesNameWithAnotherPermanent.and(R::Not(Box::new(R::IsBasicLand))),
+                        R::SharesNameWithAnotherPermanent.and(R::Not(std::sync::Arc::new(R::IsBasicLand))),
                     ),
                 },
             ])),
@@ -287,14 +287,14 @@ pub fn eye_of_singularity() -> CardDefinition {
                 event: EventSpec::new(EventKind::EntersBattlefield, EventScope::AnyPlayer)
                     .with_filter(crate::effect::Predicate::EntityMatches {
                         what: Selector::TriggerSource,
-                        filter: R::Not(Box::new(R::IsBasicLand)),
+                        filter: R::Not(std::sync::Arc::new(R::IsBasicLand)),
                     }),
                 effect: Effect::Seq(vec![
                     Effect::CantBeRegeneratedThisTurn {
-                        what: Selector::SharingNameWith(Box::new(Selector::TriggerSource)),
+                        what: Selector::SharingNameWith(std::sync::Arc::new(Selector::TriggerSource)),
                     },
                     Effect::Destroy {
-                        what: Selector::SharingNameWith(Box::new(Selector::TriggerSource)),
+                        what: Selector::SharingNameWith(std::sync::Arc::new(Selector::TriggerSource)),
                     },
                 ]),
             },
@@ -423,7 +423,7 @@ pub fn kookus() -> CardDefinition {
 pub fn ovinomancer() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![etb(Effect::SacrificeSourceUnlessCost {
-            cost: WardCost::ReturnMatchingToHand(Box::new(R::IsBasicLand), 3),
+            cost: WardCost::ReturnMatchingToHand(std::sync::Arc::new(R::IsBasicLand), 3),
         })],
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
@@ -432,7 +432,7 @@ pub fn ovinomancer() -> CardDefinition {
                 Effect::CantBeRegeneratedThisTurn { what: target_filtered(R::Creature) },
                 Effect::Destroy { what: Selector::Target(0) },
                 Effect::CreateToken {
-                    who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                    who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                     count: Value::Const(1),
                     definition: std::sync::Arc::new(TokenDefinition {
                         name: "Sheep".into(),
@@ -601,18 +601,18 @@ pub fn equipoise() -> CardDefinition {
     }
     let excess = |filter: R, pick: Pick| {
         let theirs = Value::CountMatching {
-            sel: Box::new(Selector::ControlledBy {
+            sel: std::sync::Arc::new(Selector::ControlledBy {
                 who: PlayerRef::Target(0),
                 filter: filter.clone(),
             }),
             filter: filter.clone(),
         };
         let yours = Value::CountMatching {
-            sel: Box::new(Selector::EachPermanent(filter.clone().and(R::ControlledByYou))),
+            sel: std::sync::Arc::new(Selector::EachPermanent(filter.clone().and(R::ControlledByYou))),
             filter: filter.clone(),
         };
-        let inner = Box::new(Selector::ControlledBy { who: PlayerRef::Target(0), filter });
-        let count = Box::new(Value::NonNeg(Box::new(Value::Diff(Box::new(theirs), Box::new(yours)))));
+        let inner = std::sync::Arc::new(Selector::ControlledBy { who: PlayerRef::Target(0), filter });
+        let count = std::sync::Arc::new(Value::NonNeg(std::sync::Arc::new(Value::Diff(std::sync::Arc::new(theirs), std::sync::Arc::new(yours)))));
         Effect::PhaseOut {
             what: match pick {
                 Pick::Board => Selector::Take { inner, count },
@@ -740,7 +740,7 @@ pub fn elephant_grass() -> CardDefinition {
                 effect: StaticEffect::AttackTaxToController {
                     amount: Value::Const(2),
                     protect_planeswalkers: false,
-                    filter: Some(R::Not(Box::new(R::HasColor(Color::Black)))),
+                    filter: Some(R::Not(std::sync::Arc::new(R::HasColor(Color::Black)))),
                 },
             },
         ],
@@ -767,7 +767,7 @@ pub fn heat_wave() -> CardDefinition {
                 effect: StaticEffect::BlockTaxToController {
                     amount: Value::Const(1),
                     only_while_attacking: false,
-                    filter: Some(R::Not(Box::new(R::HasColor(Color::Blue)))),
+                    filter: Some(R::Not(std::sync::Arc::new(R::HasColor(Color::Blue)))),
                     life: true,
                 },
             },
@@ -840,13 +840,13 @@ pub fn dream_tides() -> CardDefinition {
                     mana_cost: cost(&[generic(2)]),
                     body: Box::new(Effect::Untap {
                         what: Selector::Take {
-                            inner: Box::new(Selector::EachPermanent(
+                            inner: std::sync::Arc::new(Selector::EachPermanent(
                                 R::Creature
                                     .and(R::ControlledByYou)
                                     .and(R::Tapped)
-                                    .and(R::Not(Box::new(R::HasColor(Color::Green)))),
+                                    .and(R::Not(std::sync::Arc::new(R::HasColor(Color::Green)))),
                             )),
-                            count: Box::new(Value::Const(1)),
+                            count: std::sync::Arc::new(Value::Const(1)),
                         },
                         up_to: None,
                     }),
@@ -942,7 +942,7 @@ pub fn necromancy() -> CardDefinition {
                     EventScope::SelfSource,
                 ),
                 effect: Effect::SacrificeSelected {
-                    what: Selector::AttachedTo(Box::new(Selector::This)),
+                    what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 },
             },
         ],

@@ -1277,7 +1277,7 @@ fn cr_702_126a_a_granted_improvise_taps_artifacts() {
         card_types: vec![CardType::Artifact],
         static_abilities: vec![StaticAbility {
             description: "Nonartifact spells you cast have improvise.",
-            effect: StaticEffect::GrantImproviseToSpells { filter: R::Not(Box::new(R::Artifact)) },
+            effect: StaticEffect::GrantImproviseToSpells { filter: R::Not(std::sync::Arc::new(R::Artifact)) },
         }],
         ..Default::default()
     };
@@ -1351,7 +1351,7 @@ fn cr_107_3_an_exiled_this_way_filter_reads_x() {
                 x: Value::Const(x),
                 body: Box::new(Effect::GainLife {
                     who: Selector::You,
-                    amount: Value::CountOf(Box::new(Selector::ExiledThisResolution {
+                    amount: Value::CountOf(std::sync::Arc::new(Selector::ExiledThisResolution {
                         filter: R::ManaValueAtMostXFromCost,
                     })),
                 }),

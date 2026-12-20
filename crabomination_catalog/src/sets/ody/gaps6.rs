@@ -110,7 +110,7 @@ pub fn dwarven_shrine() -> CardDefinition {
         cost(&[generic(1), r(), r()]),
         Effect::DealDamage {
             to: Selector::Player(PlayerRef::TriggerEventPlayer),
-            amount: Value::Times(Box::new(Value::Const(2)), Box::new(shrine_count())),
+            amount: Value::Times(std::sync::Arc::new(Value::Const(2)), std::sync::Arc::new(shrine_count())),
         },
     )
 }
@@ -346,7 +346,7 @@ pub fn ashen_firebeast() -> CardDefinition {
             mana_cost: cost(&[generic(1), r()]),
             effect: Effect::DealDamage {
                 to: Selector::EachPermanent(
-                    R::Creature.and(R::Not(Box::new(R::HasKeyword(Keyword::Flying)))),
+                    R::Creature.and(R::Not(std::sync::Arc::new(R::HasKeyword(Keyword::Flying)))),
                 ),
                 amount: Value::ONE,
             },
@@ -521,8 +521,8 @@ pub fn ancestral_tribute() -> CardDefinition {
             Effect::GainLife {
                 who: Selector::You,
                 amount: Value::Times(
-                    Box::new(Value::Const(2)),
-                    Box::new(Value::CardsInGraveyardMatching {
+                    std::sync::Arc::new(Value::Const(2)),
+                    std::sync::Arc::new(Value::CardsInGraveyardMatching {
                         who: PlayerRef::You,
                         filter: R::Any,
                     }),

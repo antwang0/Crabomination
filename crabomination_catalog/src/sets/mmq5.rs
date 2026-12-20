@@ -81,19 +81,19 @@ pub fn statecraft() -> CardDefinition {
 /// Insubordination — {B}{B} Aura that bites its host's controller for 2 each
 /// end step unless that creature attacked.
 pub fn insubordination() -> CardDefinition {
-    let host = || Selector::AttachedTo(Box::new(Selector::This));
+    let host = || Selector::AttachedTo(std::sync::Arc::new(Selector::This));
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::End), EventScope::AnyPlayer)
                 .with_filter(Predicate::All(vec![
-                    Predicate::IsTurnOf(PlayerRef::ControllerOf(Box::new(host()))),
+                    Predicate::IsTurnOf(PlayerRef::ControllerOf(std::sync::Arc::new(host()))),
                     Predicate::Not(Box::new(Predicate::EntityMatches {
                         what: host(),
                         filter: R::AttackedThisTurn,
                     })),
                 ])),
             effect: Effect::DealDamage {
-                to: Selector::Player(PlayerRef::ControllerOf(Box::new(host()))),
+                to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(host()))),
                 amount: Value::Const(2),
             },
         }],
@@ -275,7 +275,7 @@ pub fn ferocity() -> CardDefinition {
 /// divided as you choose; the count is fixed as it is cast.
 pub fn volcanic_wind() -> CardDefinition {
     CardDefinition {
-        x_as_cast: Some(Value::CountOf(Box::new(Selector::EachPermanent(R::Creature)))),
+        x_as_cast: Some(Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(R::Creature)))),
         ..sorcery(
             "Volcanic Wind",
             cost(&[generic(4), r(), r()]),
@@ -409,9 +409,9 @@ pub fn karns_touch() -> CardDefinition {
         "Karn's Touch",
         cost(&[u(), u()]),
         Effect::BecomeCreature {
-            what: target_filtered(R::Artifact.and(R::Not(Box::new(R::Creature)))),
-            power: Value::ManaValueOf(Box::new(Selector::Target(0))),
-            toughness: Value::ManaValueOf(Box::new(Selector::Target(0))),
+            what: target_filtered(R::Artifact.and(R::Not(std::sync::Arc::new(R::Creature)))),
+            power: Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
+            toughness: Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
             creature_types: vec![],
             keywords: vec![],
             duration: Duration::EndOfTurn,
@@ -428,9 +428,9 @@ pub fn toymaker() -> CardDefinition {
             tap_cost: true,
             discard_cost: Some((R::Any, 1)),
             effect: Effect::BecomeCreature {
-                what: target_filtered(R::Artifact.and(R::Not(Box::new(R::Creature)))),
-                power: Value::ManaValueOf(Box::new(Selector::Target(0))),
-                toughness: Value::ManaValueOf(Box::new(Selector::Target(0))),
+                what: target_filtered(R::Artifact.and(R::Not(std::sync::Arc::new(R::Creature)))),
+                power: Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
+                toughness: Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
                 creature_types: vec![],
                 keywords: vec![],
                 duration: Duration::EndOfTurn,
@@ -532,12 +532,12 @@ pub fn common_cause() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Nonartifact creatures get +2/+2 as long as they all share a color.",
             effect: StaticEffect::AnthemForFilterIf {
-                filter: R::Creature.and(R::Not(Box::new(R::Artifact))),
+                filter: R::Creature.and(R::Not(std::sync::Arc::new(R::Artifact))),
                 power: 2,
                 toughness: 2,
                 keywords: vec![],
                 condition: Predicate::AllMatchingShareAColor(
-                    R::Creature.and(R::Not(Box::new(R::Artifact))),
+                    R::Creature.and(R::Not(std::sync::Arc::new(R::Artifact))),
                 ),
                 all_players: true,
             },
@@ -663,7 +663,7 @@ pub fn monkey_cage() -> CardDefinition {
                 Effect::SacrificeSource,
                 Effect::CreateToken {
                     who: PlayerRef::You,
-                    count: Value::ManaValueOf(Box::new(Selector::TriggerSource)),
+                    count: Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)),
                     definition: std::sync::Arc::new(crate::card::TokenDefinition {
                         name: "Monkey".into(),
                         power: 2,
@@ -736,7 +736,7 @@ pub fn unmask() -> CardDefinition {
             Effect::DiscardChosen {
                 from: Selector::Player(PlayerRef::Target(0)),
                 count: Value::ONE,
-                filter: R::Not(Box::new(R::Land)),
+                filter: R::Not(std::sync::Arc::new(R::Land)),
             },
         )
     }
@@ -745,19 +745,19 @@ pub fn unmask() -> CardDefinition {
 /// Unnatural Hunger — {3}{B}{B} Aura. Each upkeep the host's controller feeds
 /// it a creature or takes the host's power in damage.
 pub fn unnatural_hunger() -> CardDefinition {
-    let host = || Selector::AttachedTo(Box::new(Selector::This));
+    let host = || Selector::AttachedTo(std::sync::Arc::new(Selector::This));
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::Upkeep), EventScope::AnyPlayer)
-                .with_filter(Predicate::IsTurnOf(PlayerRef::ControllerOf(Box::new(host())))),
+                .with_filter(Predicate::IsTurnOf(PlayerRef::ControllerOf(std::sync::Arc::new(host())))),
             effect: Effect::UnlessPlayerPays {
-                who: PlayerRef::ControllerOf(Box::new(host())),
-                cost: crate::card::WardCost::SacrificeMatching(Box::new(
+                who: PlayerRef::ControllerOf(std::sync::Arc::new(host())),
+                cost: crate::card::WardCost::SacrificeMatching(std::sync::Arc::new(
                     R::Creature.and(R::OtherThanSource),
                 )),
                 then: Box::new(Effect::DealDamage {
-                    to: Selector::Player(PlayerRef::ControllerOf(Box::new(host()))),
-                    amount: Value::PowerOf(Box::new(host())),
+                    to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(host()))),
+                    amount: Value::PowerOf(std::sync::Arc::new(host())),
                 }),
                 if_paid: None,
             },
@@ -821,11 +821,11 @@ pub fn mercadias_downfall() -> CardDefinition {
             body: Box::new(Effect::PumpPT {
                 what: Selector::TriggerSource,
                 power: Value::CountMatching {
-                    sel: Box::new(Selector::ControlledBy {
-                        who: PlayerRef::DefendingPlayerOf(Box::new(Selector::TriggerSource)),
+                    sel: std::sync::Arc::new(Selector::ControlledBy {
+                        who: PlayerRef::DefendingPlayerOf(std::sync::Arc::new(Selector::TriggerSource)),
                         filter: R::Land,
                     }),
-                    filter: R::Not(Box::new(R::IsBasicLand)),
+                    filter: R::Not(std::sync::Arc::new(R::IsBasicLand)),
                 },
                 toughness: Value::ZERO,
                 duration: Duration::EndOfTurn,
@@ -903,7 +903,7 @@ pub fn crag_saurian() -> CardDefinition {
             event: EventSpec::new(EventKind::DealtDamage, EventScope::SelfSource),
             effect: Effect::GainControl {
                 what: Selector::This,
-                to: Some(PlayerRef::LastDamagerControllerOf(Box::new(Selector::This))),
+                to: Some(PlayerRef::LastDamagerControllerOf(std::sync::Arc::new(Selector::This))),
                 duration: Duration::Permanent,
             },
         }],
@@ -924,7 +924,7 @@ pub fn diplomatic_escort() -> CardDefinition {
                 what: target_filtered(
                     R::IsSpellOnStack
                         .and(R::SpellTargetsCreature)
-                        .or(R::HasAbilityOnStack.and(R::AbilityTargetsMatching(Box::new(R::Creature)))),
+                        .or(R::HasAbilityOnStack.and(R::AbilityTargetsMatching(std::sync::Arc::new(R::Creature)))),
                 ),
             },
             ..Default::default()
@@ -1063,7 +1063,7 @@ pub fn brawl() -> CardDefinition {
                 tap_cost: true,
                 effect: Effect::DealDamage {
                     to: target_filtered(R::Creature),
-                    amount: Value::PowerOf(Box::new(Selector::This)),
+                    amount: Value::PowerOf(std::sync::Arc::new(Selector::This)),
                 },
                 ..Default::default()
             }),

@@ -1155,7 +1155,7 @@ pub fn volatile_chimera() -> CardDefinition {
             mana_cost: cost(&[generic(1), r()]),
             effect: Effect::BecomeCopyOf {
                 what: Selector::This,
-                source: Selector::RandomOf(Box::new(draft_exiled(R::Creature))),
+                source: Selector::RandomOf(std::sync::Arc::new(draft_exiled(R::Creature))),
                 extra_creature_types: vec![],
                 keep_own_triggered: false,
                 keep_own_activated: true,
@@ -1271,7 +1271,7 @@ pub fn echoing_boon() -> CardDefinition {
                     what: Selector::TriggerSource,
                     filter: R::HasCardType(CardType::Instant)
                         .or(R::HasCardType(CardType::Sorcery))
-                        .and(R::SpellTargetsMatching(Box::new(
+                        .and(R::SpellTargetsMatching(std::sync::Arc::new(
                             R::Creature.and(R::ControlledByYou).and(R::NamedBySource),
                         ))),
                 },

@@ -99,14 +99,14 @@ fn upkeep(effect: Effect) -> TriggeredAbility {
 
 /// The permanent this Aura is attached to.
 fn host() -> Selector {
-    Selector::AttachedTo(Box::new(Selector::This))
+    Selector::AttachedTo(std::sync::Arc::new(Selector::This))
 }
 
 /// "At the beginning of the upkeep of enchanted [permanent]'s controller, …"
 fn host_upkeep(effect: Effect) -> TriggeredAbility {
     TriggeredAbility {
         event: EventSpec::new(EventKind::StepBegins(TurnStep::Upkeep), EventScope::AnyPlayer)
-            .with_filter(Predicate::IsTurnOf(PlayerRef::ControllerOf(Box::new(host())))),
+            .with_filter(Predicate::IsTurnOf(PlayerRef::ControllerOf(std::sync::Arc::new(host())))),
         effect,
     }
 }
@@ -122,11 +122,11 @@ pub fn banshee() -> CardDefinition {
             effect: Effect::Seq(vec![
                 Effect::DealDamage {
                     to: target_any(),
-                    amount: Value::HalvedRoundDown(Box::new(Value::XFromCost)),
+                    amount: Value::HalvedRoundDown(std::sync::Arc::new(Value::XFromCost)),
                 },
                 Effect::DealDamage {
                     to: Selector::You,
-                    amount: Value::HalvedRoundUp(Box::new(Value::XFromCost)),
+                    amount: Value::HalvedRoundUp(std::sync::Arc::new(Value::XFromCost)),
                 },
             ]),
             ..Default::default()
@@ -364,7 +364,7 @@ pub fn spitting_slug() -> CardDefinition {
             duration: Duration::EndOfTurn,
         }),
         else_: Some(Box::new(Effect::GrantKeywords {
-            what: Selector::CreaturesInCombatWith(Box::new(Selector::This)),
+            what: Selector::CreaturesInCombatWith(std::sync::Arc::new(Selector::This)),
             keywords: vec![Keyword::FirstStrike],
             duration: Duration::EndOfTurn,
         })),
@@ -394,11 +394,11 @@ pub fn tracker() -> CardDefinition {
                 Effect::DealDamageFrom {
                     source: Selector::Target(0), // the creature deals it
                     to: target_filtered(R::Creature),
-                    amount: Value::PowerOf(Box::new(Selector::This)),
+                    amount: Value::PowerOf(std::sync::Arc::new(Selector::This)),
                 },
                 Effect::DealDamage {
                     to: Selector::This,
-                    amount: Value::PowerOf(Box::new(Selector::Target(0))),
+                    amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
                 },
             ]),
             ..Default::default()
@@ -455,7 +455,7 @@ pub fn living_armor() -> CardDefinition {
             effect: Effect::AddCounter {
                 what: target_filtered(R::Creature),
                 kind: CounterType::PlusZeroPlusOne,
-                amount: Value::ManaValueOf(Box::new(Selector::Target(0))),
+                amount: Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
             },
             ..Default::default()
         }],
@@ -472,7 +472,7 @@ pub fn necropolis() -> CardDefinition {
             effect: Effect::AddCounter {
                 what: Selector::This,
                 kind: CounterType::PlusZeroPlusOne,
-                amount: Value::TotalManaValueOf(Box::new(Selector::CostExiledCards)),
+                amount: Value::TotalManaValueOf(std::sync::Arc::new(Selector::CostExiledCards)),
             },
             ..Default::default()
         }],
@@ -537,7 +537,7 @@ pub fn city_of_shadows() -> CardDefinition {
                 effect: Effect::AddMana {
                     who: PlayerRef::You,
                     pool: ManaPayload::Colorless(Value::CountersOn {
-                        what: Box::new(Selector::This),
+                        what: std::sync::Arc::new(Selector::This),
                         kind: CounterType::Storage,
                     }),
                 },
@@ -591,7 +591,7 @@ pub fn eternal_flame() -> CardDefinition {
             },
             Effect::DealDamage {
                 to: Selector::You,
-                amount: Value::HalvedRoundUp(Box::new(mountains())),
+                amount: Value::HalvedRoundUp(std::sync::Arc::new(mountains())),
             },
         ]),
     )
@@ -648,7 +648,7 @@ pub fn flood() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[u(), u()]),
             effect: Effect::Tap {
-                what: target_filtered(R::Creature.and(R::Not(Box::new(R::HasKeyword(
+                what: target_filtered(R::Creature.and(R::Not(std::sync::Arc::new(R::HasKeyword(
                     Keyword::Flying,
                 ))))),
             },
@@ -695,7 +695,7 @@ pub fn gaeas_touch() -> CardDefinition {
 pub fn venom() -> CardDefinition {
     let body = || Effect::AtEndOfCombat {
         body: Box::new(Effect::Destroy {
-            what: Selector::CreaturesInCombatWith(Box::new(host())),
+            what: Selector::CreaturesInCombatWith(std::sync::Arc::new(host())),
         }),
     };
     let not_wall = |what: Selector| {
@@ -731,10 +731,10 @@ pub fn venom() -> CardDefinition {
 pub fn curse_artifact() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![host_upkeep(Effect::UnlessPlayerPays {
-            who: PlayerRef::ControllerOf(Box::new(host())),
+            who: PlayerRef::ControllerOf(std::sync::Arc::new(host())),
             cost: WardCost::SacrificeAttachedHost,
             then: Box::new(Effect::DealDamage {
-                to: Selector::Player(PlayerRef::ControllerOf(Box::new(host()))),
+                to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(host()))),
                 amount: Value::Const(2),
             }),
             if_paid: None,
@@ -747,7 +747,7 @@ pub fn curse_artifact() -> CardDefinition {
 pub fn erosion() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![host_upkeep(Effect::UnlessPlayerPays {
-            who: PlayerRef::ControllerOf(Box::new(host())),
+            who: PlayerRef::ControllerOf(std::sync::Arc::new(host())),
             cost: WardCost::ManaOrLife(cost(&[generic(1)]), 1),
             then: Box::new(Effect::Destroy { what: host() }),
             if_paid: None,
@@ -764,7 +764,7 @@ pub fn angry_mob() -> CardDefinition {
             inner: Box::new(crate::card::DynamicPt::BasePlusOpponentsMatching {
                 base_p: 2,
                 base_t: 2,
-                filter: Box::new(R::HasLandType(LandType::Swamp)),
+                filter: std::sync::Arc::new(R::HasLandType(LandType::Swamp)),
             }),
             base_p: 2,
             base_t: 2,
@@ -962,7 +962,7 @@ pub fn leviathan() -> CardDefinition {
     CardDefinition {
         keywords: vec![
             Keyword::Trample,
-            Keyword::AttackCostSacrifice(Box::new(R::HasLandType(LandType::Island)), 2),
+            Keyword::AttackCostSacrifice(std::sync::Arc::new(R::HasLandType(LandType::Island)), 2),
         ],
         static_abilities: vec![
             StaticAbility {
@@ -1012,9 +1012,9 @@ pub fn season_of_the_witch() -> CardDefinition {
                     what: Selector::EachPermanent(
                         R::Creature
                             .and(R::ControlledByActivePlayer)
-                            .and(R::Not(Box::new(R::Tapped)))
-                            .and(R::Not(Box::new(R::AttackedThisTurn)))
-                            .and(R::Not(Box::new(R::HasKeyword(Keyword::Defender))))
+                            .and(R::Not(std::sync::Arc::new(R::Tapped)))
+                            .and(R::Not(std::sync::Arc::new(R::AttackedThisTurn)))
+                            .and(R::Not(std::sync::Arc::new(R::HasKeyword(Keyword::Defender))))
                             .and(R::ControlledSinceYourTurnBegan.or(R::HasKeyword(Keyword::Haste))),
                     ),
                 },
@@ -1171,8 +1171,8 @@ pub fn wand_of_ith() -> CardDefinition {
                             what: Selector::LastRevealedCard,
                             filter: R::Land,
                         }),
-                        then: Box::new(Value::ONE),
-                        else_: Box::new(Value::LastRevealedManaValue),
+                        then: std::sync::Arc::new(Value::ONE),
+                        else_: std::sync::Arc::new(Value::LastRevealedManaValue),
                     },
                     else_: Box::new(Effect::Move {
                         what: Selector::LastRevealedCard,
@@ -1191,7 +1191,7 @@ pub fn mana_vortex() -> CardDefinition {
         triggered_abilities: vec![
             crate::effect::shortcut::on_cast(Effect::UnlessPlayerPays {
                 who: PlayerRef::You,
-                cost: crate::card::WardCost::SacrificeMatching(Box::new(R::Land)),
+                cost: crate::card::WardCost::SacrificeMatching(std::sync::Arc::new(R::Land)),
                 then: Box::new(Effect::CounterSpell { what: Selector::This }),
                 if_paid: None,
             }),
@@ -1228,8 +1228,8 @@ pub fn reflecting_mirror() -> CardDefinition {
             condition: Some(Predicate::ValueAtLeast(
                 Value::XFromCost,
                 Value::Times(
-                    Box::new(Value::Const(2)),
-                    Box::new(Value::ManaValueOf(Box::new(Selector::Target(0)))),
+                    std::sync::Arc::new(Value::Const(2)),
+                    std::sync::Arc::new(Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0)))),
                 ),
             )),
             effect: Effect::ChangeSpellTarget {
@@ -1282,7 +1282,7 @@ pub fn fasting() -> CardDefinition {
                 Effect::If {
                     cond: Predicate::ValueAtLeast(
                         Value::CountersOn {
-                            what: Box::new(Selector::This),
+                            what: std::sync::Arc::new(Selector::This),
                             kind: CounterType::Hunger,
                         },
                         Value::Const(5),
@@ -1308,10 +1308,10 @@ pub fn nameless_race() -> CardDefinition {
         dynamic_pt: Some(crate::card::DynamicPt::ChosenNumberAsEntered),
         as_enters_effect: Some(Effect::PayAnyAmountOfLifeCapped {
             max: Value::Sum(vec![
-                Value::CountOf(Box::new(Selector::EachPermanent(
+                Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
                     R::HasColor(Color::White)
                         .and(R::ControlledByOpponent)
-                        .and(R::Not(Box::new(R::IsToken))),
+                        .and(R::Not(std::sync::Arc::new(R::IsToken))),
                 ))),
                 Value::CardsInOpponentsGraveyardsMatching {
                     filter: R::HasColor(Color::White),
@@ -1333,7 +1333,7 @@ pub fn dance_of_many() -> CardDefinition {
                     Effect::CreateTokenCopyOf {
                         who: PlayerRef::You,
                         count: Value::ONE,
-                        source: target_filtered(R::Creature.and(R::Not(Box::new(R::IsToken)))),
+                        source: target_filtered(R::Creature.and(R::Not(std::sync::Arc::new(R::IsToken)))),
                         extra_creature_types: vec![],
                         extra_card_types: vec![],
                         extra_keywords: vec![],

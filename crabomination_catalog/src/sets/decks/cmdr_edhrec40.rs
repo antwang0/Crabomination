@@ -225,7 +225,7 @@ pub fn loot_the_key_to_everything() -> CardDefinition {
             TurnStep::Upkeep,
             Effect::ExileTopAndGrantMayPlay {
                 who: PlayerRef::You,
-                count: Value::CardTypesAmong(Box::new(Selector::EachPermanent(
+                count: Value::CardTypesAmong(std::sync::Arc::new(Selector::EachPermanent(
                     R::Nonland.and(R::ControlledByYou).and(R::OtherThanSource),
                 ))),
                 duration: MayPlayDuration::EndOfThisTurn,
@@ -304,7 +304,7 @@ pub fn invasion_of_kaldheim() -> CardDefinition {
 pub fn omenpath_journey() -> CardDefinition {
     let fetch = || Effect::Search {
         who: PlayerRef::You,
-        filter: R::Land.and(R::Not(Box::new(R::SameNameAsExiledWithSource))),
+        filter: R::Land.and(R::Not(std::sync::Arc::new(R::SameNameAsExiledWithSource))),
         to: ZoneDest::ExileWithSourceStamp,
     };
     CardDefinition {
@@ -382,7 +382,7 @@ pub fn omni_changeling() -> CardDefinition {
 /// control dies, a slime counter here, then a green Ooze token whose P/T are
 /// the slime counters on Gutter Grime.
 pub fn gutter_grime() -> CardDefinition {
-    let slime = || Value::CountersOn { what: Box::new(Selector::CreatorOfSource), kind: CounterType::Slime };
+    let slime = || Value::CountersOn { what: std::sync::Arc::new(Selector::CreatorOfSource), kind: CounterType::Slime };
     let ooze = TokenDefinition {
         name: "Ooze".into(),
         colors: vec![Color::Green],
@@ -414,7 +414,7 @@ pub fn gutter_grime() -> CardDefinition {
 // ── Edea, Possessed Sorceress ────────────────────────────────────────────────
 
 fn not_owned() -> R {
-    R::Not(Box::new(R::OwnedByYou))
+    R::Not(std::sync::Arc::new(R::OwnedByYou))
 }
 
 /// Edea, Possessed Sorceress — {2}{U}{B}{R} legendary 2/5 Human Warlock. Ward
@@ -444,7 +444,7 @@ pub fn edea_possessed_sorceress() -> CardDefinition {
                     Effect::Move {
                         what: Selector::TriggerSource,
                         to: ZoneDest::Battlefield {
-                            controller: PlayerRef::OwnerOf(Box::new(Selector::TriggerSource)),
+                            controller: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::TriggerSource)),
                             tapped: false,
                         },
                     },
@@ -515,7 +515,7 @@ pub fn garland_royal_kidnapper() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![
             etb(Effect::BecomeMonarch {
-                who: PlayerRef::ControllerOf(Box::new(Selector::TargetFiltered { slot: 0, filter: R::OpponentPlayer })),
+                who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TargetFiltered { slot: 0, filter: R::OpponentPlayer })),
             }),
             TriggeredAbility {
                 event: EventSpec::new(EventKind::BecameMonarch, EventScope::OpponentControl),

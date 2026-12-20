@@ -570,7 +570,7 @@ pub fn aura_mutation() -> CardDefinition {
         effect: Effect::Seq(vec![
             Effect::CreateToken {
                 who: PlayerRef::You,
-                count: Value::ManaValueOf(Box::new(Selector::Target(0))),
+                count: Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
                 definition: std::sync::Arc::new(saproling_token()),
             },
             Effect::Destroy {

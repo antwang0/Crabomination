@@ -191,13 +191,13 @@ pub fn curse_of_clinging_webs() -> CardDefinition {
             event: EventSpec::new(EventKind::CreatureDied, EventScope::AnyPlayer).with_filter(Predicate::All(vec![
                 Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::NotToken },
                 Predicate::SamePlayer(
-                    PlayerRef::ControllerOf(Box::new(Selector::TriggerSource)),
+                    PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource)),
                     PlayerRef::EnchantedPlayer,
                 ),
             ])),
             effect: Effect::Seq(vec![
                 Effect::Move {
-                    what: Selector::MatchingAmong { inner: Box::new(Selector::TriggerSource), filter: R::InGraveyard },
+                    what: Selector::MatchingAmong { inner: std::sync::Arc::new(Selector::TriggerSource), filter: R::InGraveyard },
                     to: ZoneDest::Exile,
                 },
                 make(token("Spider", Color::Green, 1, 2, vec![CreatureType::Spider], vec![Keyword::Reach])),
@@ -213,7 +213,7 @@ pub fn curse_of_clinging_webs() -> CardDefinition {
 pub fn curse_of_conformity() -> CardDefinition {
     let theirs = || Selector::ControlledBy {
         who: PlayerRef::EnchantedPlayer,
-        filter: R::Creature.and(R::Not(Box::new(R::HasSupertype(Supertype::Legendary)))),
+        filter: R::Creature.and(R::Not(std::sync::Arc::new(R::HasSupertype(Supertype::Legendary)))),
     };
     CardDefinition {
         static_abilities: vec![
@@ -278,7 +278,7 @@ pub fn heronblade_elite() -> CardDefinition {
             tap_cost: true,
             effect: Effect::AddMana {
                 who: PlayerRef::You,
-                pool: ManaPayload::AnyOneColor(Value::PowerOf(Box::new(Selector::This))),
+                pool: ManaPayload::AnyOneColor(Value::PowerOf(std::sync::Arc::new(Selector::This))),
             },
             ..Default::default()
         }],
@@ -316,7 +316,7 @@ pub fn kurbis_harvest_celebrant() -> CardDefinition {
 /// entering; other Humans you control get +1/+1 per counter (of any kind) on
 /// Kyler.
 pub fn kyler_sigardian_emissary() -> CardDefinition {
-    let per = || Value::TotalCountersOn { what: Box::new(Selector::This) };
+    let per = || Value::TotalCountersOn { what: std::sync::Arc::new(Selector::This) };
     CardDefinition {
         triggered_abilities: vec![another_human_enters_counter()],
         static_abilities: vec![StaticAbility {
@@ -350,13 +350,13 @@ pub fn moorland_rescuer() -> CardDefinition {
                     filter: R::Creature.and(R::OtherThanSource),
                 },
                 filter: R::Creature,
-                cap: Value::PowerOf(Box::new(Selector::This)),
+                cap: Value::PowerOf(std::sync::Arc::new(Selector::This)),
                 to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
                 max_count: None,
                 by_power: true,
             },
             Effect::Move {
-                what: Selector::MatchingAmong { inner: Box::new(Selector::This), filter: R::InGraveyard },
+                what: Selector::MatchingAmong { inner: std::sync::Arc::new(Selector::This), filter: R::InGraveyard },
                 to: ZoneDest::Exile,
             },
         ]))],
@@ -385,7 +385,7 @@ pub fn ruinous_intrusion() -> CardDefinition {
             Effect::AddCounter {
                 what: Selector::TargetFiltered { slot: 1, filter: R::Creature.and(R::ControlledByYou) },
                 kind: CounterType::PlusOnePlusOne,
-                amount: Value::ManaValueOf(Box::new(Selector::Target(0))),
+                amount: Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
             },
         ]),
     )
@@ -426,7 +426,7 @@ pub fn sigarda_herons_grace() -> CardDefinition {
 pub fn sigardian_zealot() -> CardDefinition {
     // The picks are made once, before the pump moves any power.
     let chosen = || Selector::SeparatedPile { chosen: true };
-    let x = || Value::PowerOf(Box::new(Selector::This));
+    let x = || Value::PowerOf(std::sync::Arc::new(Selector::This));
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::BeginCombat), EventScope::YourControl),
@@ -516,8 +516,8 @@ pub fn wall_of_mourning() -> CardDefinition {
                 TurnStep::End,
                 Effect::Move {
                     what: Selector::TakeRandom {
-                        inner: Box::new(Selector::CardExiledWithSource),
-                        count: Box::new(Value::ONE),
+                        inner: std::sync::Arc::new(Selector::CardExiledWithSource),
+                        count: std::sync::Arc::new(Value::ONE),
                     },
                     to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
                 },

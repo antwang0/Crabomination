@@ -98,7 +98,7 @@ pub fn ghastlord_of_fugue() -> CardDefinition {
 /// controls; roll a d20: 1-9 bounce it; 10-19 its owner puts it on top or
 /// bottom of their library; 20 you control it until the end of your next turn.
 pub fn power_of_persuasion() -> CardDefinition {
-    let owner = || PlayerRef::OwnerOf(Box::new(Selector::Target(0)));
+    let owner = || PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)));
     CardDefinition {
         name: "Power of Persuasion",
         cost: cost(&[generic(2), u()]),

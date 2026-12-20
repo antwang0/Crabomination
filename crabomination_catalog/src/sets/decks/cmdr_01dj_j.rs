@@ -259,7 +259,7 @@ pub fn uneasy_alliance() -> CardDefinition {
             sorcery_speed: true,
             effect: Effect::Seq(vec![
                 Effect::Move {
-                    what: Selector::AttachedTo(Box::new(Selector::This)),
+                    what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                     to: ZoneDest::Exile,
                 },
                 Effect::CreateToken {
@@ -315,7 +315,7 @@ pub fn karais_technique() -> CardDefinition {
 /// player.
 pub fn time_bomb() -> CardDefinition {
     let n = || Value::CountersOn {
-        what: Box::new(Selector::This),
+        what: std::sync::Arc::new(Selector::This),
         kind: CounterType::Time,
     };
     CardDefinition {
@@ -472,7 +472,7 @@ pub fn chong_and_lily_nomads() -> CardDefinition {
                 pump(
                     Selector::EachPermanent(mine()),
                     Value::CountersOn {
-                        what: Box::new(sagas()),
+                        what: std::sync::Arc::new(sagas()),
                         kind: CounterType::Lore,
                     },
                     Value::Const(0),

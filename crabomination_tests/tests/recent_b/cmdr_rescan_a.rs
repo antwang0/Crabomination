@@ -897,7 +897,7 @@ fn nephilim_epochal_pumps_other_nephilim() {
     let epochal = ready(&mut g, 0, catalog::nephilim_epochal());
     ready(&mut g, 0, catalog::nephilim_epochal());
     assert_eq!(pt(&g, epochal), (6, 6), "each Epochal's static counts the other");
-    assert!(g.permanent_has_keyword(epochal, &Keyword::CantBeBlockedBy(Box::new(crabomination::card::SelectionRequirement::Monocolored))));
+    assert!(g.permanent_has_keyword(epochal, &Keyword::CantBeBlockedBy(std::sync::Arc::new(crabomination::card::SelectionRequirement::Monocolored))));
 }
 
 /// Getaway Barrel dying puts a creature from the top thirteen onto the

@@ -256,7 +256,7 @@ pub fn sarpadian_simulacrum() -> CardDefinition {
 /// control.
 pub fn consuming_corruption() -> CardDefinition {
     let swamps = Value::CountMatching {
-        sel: Box::new(Selector::EachPermanent(
+        sel: std::sync::Arc::new(Selector::EachPermanent(
             SelectionRequirement::HasLandType(crate::card::LandType::Swamp)
                 .and(SelectionRequirement::ControlledByYou),
         )),
@@ -434,7 +434,7 @@ pub fn roil_cartographer() -> CardDefinition {
 /// attacks, you may draw cards equal to its power. If you do, discard that
 /// many cards."
 pub fn horrid_shadowspinner() -> CardDefinition {
-    let power = Value::PowerOf(Box::new(Selector::This));
+    let power = Value::PowerOf(std::sync::Arc::new(Selector::This));
     CardDefinition {
         name: "Horrid Shadowspinner",
         cost: cost(&[generic(1), u(), b()]),
@@ -543,7 +543,7 @@ pub fn breathe_your_last() -> CardDefinition {
         effect: Effect::Seq(vec![
             Effect::GainLife {
                 who: Selector::You,
-                amount: Value::ColorCountOf(Box::new(target())),
+                amount: Value::ColorCountOf(std::sync::Arc::new(target())),
             },
             Effect::Destroy { what: target() },
         ]),

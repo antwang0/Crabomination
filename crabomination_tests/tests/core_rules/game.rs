@@ -5231,7 +5231,7 @@ fn an_optional_slot_declines_rather_than_targeting_our_own_side() {
         filter: SelectionRequirement::Permanent.and(SelectionRequirement::Nonland),
         effect: Box::new(Effect::Move {
             what: Selector::Target(0),
-            to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+            to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
         }),
     };
     let mut g = two_player_game();
@@ -7912,7 +7912,7 @@ fn cr_122_7_nth_counter_threshold_trigger() {
             effect: Effect::If {
                 cond: Predicate::ValueEquals(
                     Value::CountersOn {
-                        what: Box::new(Selector::This),
+                        what: std::sync::Arc::new(Selector::This),
                         kind: CounterType::PlusOnePlusOne,
                     },
                     Value::Const(3),
@@ -7960,7 +7960,7 @@ fn cr_701_10b_double_power_is_plus_x_zero() {
             slot: 0,
             filter: crabomination::card::SelectionRequirement::Creature,
         },
-        power: Value::PowerOf(Box::new(Selector::Target(0))),
+        power: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
         toughness: Value::Const(0),
         duration: Duration::EndOfTurn,
     };

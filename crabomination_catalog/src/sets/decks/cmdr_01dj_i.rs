@@ -153,7 +153,7 @@ pub fn return_to_the_sewers() -> CardDefinition {
             Effect::Move {
                 what: target_filtered(R::Creature),
                 to: ZoneDest::Library {
-                    who: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+                    who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                     pos: LibraryPosition::OwnerChoice,
                 },
             },
@@ -517,8 +517,8 @@ pub fn burning_hands() -> CardDefinition {
                     what: Selector::Target(0),
                     filter: R::HasColor(Color::Green),
                 }),
-                then: Box::new(Value::Const(6)),
-                else_: Box::new(Value::Const(2)),
+                then: std::sync::Arc::new(Value::Const(6)),
+                else_: std::sync::Arc::new(Value::Const(2)),
             },
         },
     )

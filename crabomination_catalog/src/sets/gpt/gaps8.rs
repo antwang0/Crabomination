@@ -72,8 +72,8 @@ pub fn beastmasters_magemark() -> CardDefinition {
             ),
             effect: Effect::PumpPT {
                 what: Selector::TriggerSource,
-                power: Value::BlockersOf(Box::new(Selector::TriggerSource)),
-                toughness: Value::BlockersOf(Box::new(Selector::TriggerSource)),
+                power: Value::BlockersOf(std::sync::Arc::new(Selector::TriggerSource)),
+                toughness: Value::BlockersOf(std::sync::Arc::new(Selector::TriggerSource)),
                 duration: Duration::EndOfTurn,
             },
         }],
@@ -217,7 +217,7 @@ pub fn living_inferno() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
             effect: Effect::DealDamageDivided {
-                total: Value::PowerOf(Box::new(Selector::This)),
+                total: Value::PowerOf(std::sync::Arc::new(Selector::This)),
                 filter: R::Creature,
                 max_targets: 20,
                 retaliate_to_source: true,
@@ -322,7 +322,7 @@ pub fn sword_of_the_paruns() -> CardDefinition {
                     toughness: 0,
                     keywords: vec![],
                     condition: Predicate::EntityMatches {
-                        what: Selector::AttachedTo(Box::new(Selector::This)),
+                        what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                         filter: R::Tapped,
                     },
                     all_players: false,
@@ -336,7 +336,7 @@ pub fn sword_of_the_paruns() -> CardDefinition {
                     toughness: 2,
                     keywords: vec![],
                     condition: Predicate::EntityMatches {
-                        what: Selector::AttachedTo(Box::new(Selector::This)),
+                        what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                         filter: R::Untapped,
                     },
                     all_players: false,
@@ -346,7 +346,7 @@ pub fn sword_of_the_paruns() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(3)]),
             effect: Effect::TapOrUntap {
-                what: Selector::AttachedTo(Box::new(Selector::This)),
+                what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
             },
             ..Default::default()
         }],

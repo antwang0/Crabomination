@@ -145,7 +145,7 @@ pub fn pangosaur() -> CardDefinition {
                 .with_filter(crate::effect::shortcut::land_was_played()), // "plays a land"
             effect: Effect::Move {
                 what: Selector::This,
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::This))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This))),
             },
         }],
         ..creature("Pangosaur", cost(&[generic(2), g(), g()]), vec![CreatureType::Dinosaur], 6, 6)

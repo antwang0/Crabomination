@@ -68,7 +68,7 @@ pub fn paul_atreides_ducal_heir() -> CardDefinition {
         triggered_abilities: vec![training()],
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
-            condition: Some(Predicate::ValueAtLeast(Value::PowerOf(Box::new(Selector::This)), Value::Const(4))),
+            condition: Some(Predicate::ValueAtLeast(Value::PowerOf(std::sync::Arc::new(Selector::This)), Value::Const(4))),
             effect: Effect::AddCounter {
                 what: Selector::EachPermanent(R::Creature.and(R::ControlledByYou).and(R::OtherThanSource)),
                 kind: CounterType::PlusOnePlusOne,
@@ -138,7 +138,7 @@ pub fn padishah_emperor_shaddam_iv() -> CardDefinition {
             TriggeredAbility {
                 event: EventSpec::new(EventKind::StepBegins(TurnStep::End), EventScope::YourControl),
                 effect: Effect::Destroy {
-                    what: target_filtered(theirs().and(R::HasGreatestPowerAmong(Box::new(theirs())))),
+                    what: target_filtered(theirs().and(R::HasGreatestPowerAmong(std::sync::Arc::new(theirs())))),
                 },
             },
         ],
@@ -224,15 +224,15 @@ pub fn shai_hulud() -> CardDefinition {
 /// nonland one costs its owner life equal to its mana value and is plotted.
 pub fn mohiam_imperial_truthsayer() -> CardDefinition {
     let exile_top = |slot: u8, filter: R| {
-        let who = PlayerRef::ControllerOf(Box::new(Selector::TargetFiltered { slot, filter }));
+        let who = PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TargetFiltered { slot, filter }));
         Effect::ForEach {
             selector: Selector::TopOfLibrary { who, count: Value::ONE },
             body: Box::new(Effect::If {
                 cond: Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Nonland },
                 then: Box::new(Effect::Seq(vec![
                     Effect::LoseLife {
-                        who: Selector::Player(PlayerRef::OwnerOf(Box::new(Selector::TriggerSource))),
-                        amount: Value::ManaValueOf(Box::new(Selector::TriggerSource)),
+                        who: Selector::Player(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::TriggerSource))),
+                        amount: Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)),
                     },
                     Effect::Move { what: Selector::TriggerSource, to: ZoneDest::ExilePlotted },
                 ])),
@@ -246,7 +246,7 @@ pub fn mohiam_imperial_truthsayer() -> CardDefinition {
             // "You may put it into their graveyard": the look-then-choose
             // primitive at a life cost of 0.
             effect: Effect::LookTopMayPayLifeToBin {
-                who: PlayerRef::ControllerOf(Box::new(target_filtered(R::Player))),
+                who: PlayerRef::ControllerOf(std::sync::Arc::new(target_filtered(R::Player))),
                 filter: R::Any,
                 life: 0,
             },

@@ -77,9 +77,9 @@ pub fn famished_worldsire() -> CardDefinition {
             etb(Effect::Seq(vec![
                 Effect::LookPickToHand(Box::new(LookPick {
                     who: PlayerRef::You,
-                    count: Value::PowerOf(Box::new(Selector::This)),
+                    count: Value::PowerOf(std::sync::Arc::new(Selector::This)),
                     pick_filter: Some(R::Land),
-                    take: Some(Value::PowerOf(Box::new(Selector::This))),
+                    take: Some(Value::PowerOf(std::sync::Arc::new(Selector::This))),
                     picked_lands_to_battlefield: true,
                     optional: true,
                     ..Default::default()
@@ -135,7 +135,7 @@ pub fn requiem_monolith() -> CardDefinition {
                     duration: Duration::EndOfTurn,
                 },
                 Effect::MayDoBy {
-                    who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                    who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                     description: "Have Requiem Monolith deal 1 damage to that creature?".into(),
                     body: Box::new(Effect::DealDamage {
                         to: Selector::Target(0),

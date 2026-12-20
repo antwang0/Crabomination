@@ -75,7 +75,7 @@ pub fn vicious_battlerager() -> CardDefinition {
                 effect: Effect::ForEach {
                     selector: Selector::BlockingCreatures,
                     body: Box::new(Effect::LoseLife {
-                        who: Selector::Player(PlayerRef::ControllerOf(Box::new(
+                        who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(
                             Selector::TriggerSource,
                         ))),
                         amount: Value::Const(5),
@@ -122,10 +122,10 @@ pub fn safana_calimport_cutthroat() -> CardDefinition {
             effect: Effect::CreateToken {
                 who: PlayerRef::You,
                 count: Value::IfAtLeast {
-                    value: Box::new(Value::DungeonsCompleted),
+                    value: std::sync::Arc::new(Value::DungeonsCompleted),
                     threshold: 1,
-                    then: Box::new(Value::Const(3)),
-                    else_: Box::new(Value::ONE),
+                    then: std::sync::Arc::new(Value::Const(3)),
+                    else_: std::sync::Arc::new(Value::ONE),
                 },
                 definition: Arc::new(crabomination_base::tokens::treasure_token()),
             },
@@ -272,8 +272,8 @@ pub fn tamiyo_meets_the_story_circle() -> CardDefinition {
                     investigate_by(
                         PlayerRef::You,
                         Value::Times(
-                            Box::new(Value::CardsDiscardedThisEffect),
-                            Box::new(Value::Const(2)),
+                            std::sync::Arc::new(Value::CardsDiscardedThisEffect),
+                            std::sync::Arc::new(Value::Const(2)),
                         ),
                     ),
                 ]),
@@ -338,7 +338,7 @@ pub fn eater_of_virtue() -> CardDefinition {
                     Value::ONE,
                 ),
                 inner: Box::new(StaticEffect::GrantKeyword {
-                    applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+                    applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                     keyword: kw,
                 }),
             },
@@ -359,7 +359,7 @@ pub fn eater_of_virtue() -> CardDefinition {
             event: EventSpec::new(EventKind::CreatureDied, EventScope::EnchantedBySource),
             effect: Effect::ExileWithSource {
                 what: Selector::MatchingAmong {
-                    inner: Box::new(Selector::TriggerSource),
+                    inner: std::sync::Arc::new(Selector::TriggerSource),
                     filter: R::InGraveyard,
                 },
             },

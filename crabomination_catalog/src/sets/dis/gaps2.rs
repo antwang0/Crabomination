@@ -111,8 +111,8 @@ pub fn stormscale_anarch() -> CardDefinition {
                 to: target_any(),
                 amount: Value::IfPred {
                     pred: Box::new(Predicate::LastDiscardedWasMulticolored),
-                    then: Box::new(Value::Const(4)),
-                    else_: Box::new(Value::Const(2)),
+                    then: std::sync::Arc::new(Value::Const(4)),
+                    else_: std::sync::Arc::new(Value::Const(2)),
                 },
             },
             ..Default::default()
@@ -183,8 +183,8 @@ pub fn hit_run() -> CardDefinition {
                 effect: Effect::PumpPT {
                     what: Selector::EachPermanent(R::IsAttacking.and(R::ControlledByYou)),
                     power: Value::Diff(
-                        Box::new(Value::count(Selector::EachPermanent(R::IsAttacking))),
-                        Box::new(Value::ONE),
+                        std::sync::Arc::new(Value::count(Selector::EachPermanent(R::IsAttacking))),
+                        std::sync::Arc::new(Value::ONE),
                     ),
                     toughness: Value::Const(0),
                     duration: Duration::EndOfTurn,
@@ -209,14 +209,14 @@ pub fn rise_fall() -> CardDefinition {
         effect: Effect::Seq(vec![
             Effect::Move {
                 what: target_filtered(R::InGraveyard.and(R::Creature)),
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
             },
             Effect::Move {
                 what: Selector::TargetFiltered {
                     slot: 1,
                     filter: R::Creature,
                 },
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(1)))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(1)))),
             },
         ]),
         split: Some(Box::new(SplitCard {

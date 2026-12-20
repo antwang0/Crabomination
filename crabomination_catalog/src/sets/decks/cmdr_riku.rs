@@ -189,7 +189,7 @@ pub fn firespout() -> CardDefinition {
         cost(&[generic(2), hybrid(Color::Red, Color::Green)]),
         CardType::Sorcery,
         Effect::Seq(vec![
-            if_spent(Color::Red, R::Creature.and(R::Not(Box::new(flying())))),
+            if_spent(Color::Red, R::Creature.and(R::Not(std::sync::Arc::new(flying())))),
             if_spent(Color::Green, R::Creature.and(flying())),
         ]),
     )
@@ -395,7 +395,7 @@ pub fn vengeful_rebirth() -> CardDefinition {
                         slot: 1,
                         filter: R::any_target(),
                     },
-                    amount: Value::ManaValueOf(Box::new(Selector::Target(0))),
+                    amount: Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
                 }),
                 else_: Box::new(Effect::Noop),
             },

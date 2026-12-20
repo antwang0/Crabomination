@@ -927,6 +927,31 @@ pub fn fire_impacts_for_screenshot(
     let Some(cv) = view.0.as_mut() else { return };
     let opponent = (viewer + 1) % cv.players.len();
 
+    // Move two counters and spend one charge. The network reports a
+    // transfer as consecutive removal and placement events.
+    for (name, kind, delta) in [
+        ("Walking Ballista", CounterType::PlusOnePlusOne, -2i32),
+        ("Hangarback Walker", CounterType::PlusOnePlusOne, 2),
+        ("Everflowing Chalice", CounterType::Charge, -1),
+    ] {
+        let Some(p) = cv.battlefield.iter_mut().find(|p| p.controller == viewer && p.name == name) else { continue };
+        let Some((_, n)) = p.counters.iter_mut().find(|(k, _)| *k == kind) else { continue };
+        *n = n.saturating_add_signed(delta);
+        if kind == CounterType::PlusOnePlusOne {
+            p.power += delta;
+            p.toughness += delta;
+        }
+        let count = delta.unsigned_abs();
+        events.0.push(if delta < 0 {
+            E::CounterRemoved { card_id: p.id, counter_type: kind, count }
+        } else {
+            E::CounterAdded { card_id: p.id, counter_type: kind, count }
+        });
+    }
+    // With three items, pop Shock so the stack spotlight runs while
+    // the mana demo below still has a destination.
+    if cv.stack.len() == 3 { cv.stack.pop(); }
+
     // The deaths: gone from the board, the Angel to its graveyard.
     let token = cv.battlefield.iter().find(|p| p.controller == opponent && p.is_token).map(|p| p.id);
     for id in find(cv, opponent, "Serra Angel").into_iter().chain(token) {
@@ -1072,14 +1097,29 @@ fn stage_view(cv: &mut crabomination::net::ClientView, scene: CombatScene) {
         p.defending_player = Some(seat);
     }
     if scene == CombatScene::Declared {
+        // Supply the same incoming damage fields a real declaration gets
+        // from the server. These two fixture fights are single blocks.
+        let mut preview = crabomination::net::CombatPreview::default();
         // Each of the first two attackers' defenders blocks it.
         for (i, blocker) in [(0, "Tarmogoyf"), (1, "Serra Angel")] {
             let Some(attacker) = permanent_id(cv, viewer, ATTACKERS[i]) else { continue };
             let seat = defender_for(i, seats);
             if let Some(b) = cv.battlefield.iter_mut().find(|p| p.controller == seat && p.name == blocker) {
                 b.blocking_attackers = vec![attacker];
+                let blocker = b.id;
+                let Some(a) = cv.battlefield.iter().find(|p| p.id == attacker) else { continue };
+                let b = cv.battlefield.iter().find(|p| p.id == blocker).unwrap();
+                for (card, damage) in [(a, b.power), (b, a.power)] {
+                    if damage > 0 {
+                        preview.damage_to_creatures.push((card.id, damage));
+                        if damage + card.damage as i32 >= card.toughness {
+                            preview.dying_creatures.push(card.id);
+                        }
+                    }
+                }
             }
         }
+        cv.combat_preview = Some(preview);
     }
 }
 
@@ -1317,6 +1357,18 @@ mod tests {
         let staged: Vec<String> = ["--hand", "15", "--decision", "search"].iter().map(|s| s.to_string()).collect();
         let h = HarnessArgs::parse(&staged);
         assert_eq!((h.hand, h.decision), (Some(15), Some(HarnessDecision::Search)));
+    }
+
+    #[test]
+    fn direct_effects_label_their_targets() {
+        let mut game = fixture_state(2, false, None);
+        put_spells_on_stack(&mut game, 3);
+        let cv = crabomination::server::view::project(&game, 0);
+        let labels: Vec<_> = cv.stack.iter().filter_map(|item| match item {
+            crabomination::net::StackItemView::Known(k) => k.target_label.as_deref(),
+            _ => None,
+        }).collect();
+        assert_eq!(labels, ["3 damage", "+3/+3", "2 damage"]);
     }
 
     #[test]

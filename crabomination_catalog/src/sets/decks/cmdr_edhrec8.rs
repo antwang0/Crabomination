@@ -328,7 +328,7 @@ pub fn laezels_acrobatics() -> CardDefinition {
             body: Box::new(Effect::Move {
                 what: Selector::Target(0),
                 to: ZoneDest::Battlefield {
-                    controller: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+                    controller: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                     tapped: false,
                 },
             }),
@@ -491,7 +491,7 @@ pub fn chandra_acolyte_of_flame() -> CardDefinition {
 /// Kraken, Leviathan, Octopus or Serpent spell cast from your hand digs its
 /// mana value deep for a cheaper free spell.
 pub fn kiora_sovereign_of_the_deep() -> CardDefinition {
-    let mv = || Value::ManaValueOf(Box::new(Selector::TriggerSource));
+    let mv = || Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource));
     let deep = R::HasCreatureType(CreatureType::Kraken)
         .or(R::HasCreatureType(CreatureType::Leviathan))
         .or(R::HasCreatureType(CreatureType::Octopus))
@@ -503,7 +503,7 @@ pub fn kiora_sovereign_of_the_deep() -> CardDefinition {
                 .with_filter(Predicate::All(vec![Predicate::CastFromHand, Predicate::CastSpellMatches(deep)])),
             effect: Effect::RevealTopMayCastOneFree {
                 count: mv(),
-                max_mv: Value::Diff(Box::new(mv()), Box::new(Value::ONE)),
+                max_mv: Value::Diff(std::sync::Arc::new(mv()), std::sync::Arc::new(Value::ONE)),
                 filter: None,
             },
         }],
@@ -560,7 +560,7 @@ pub fn engulf_the_shore() -> CardDefinition {
         cost(&[generic(3), u()]),
         CardType::Instant,
         Effect::Move {
-            what: Selector::EachPermanent(R::Creature.and(R::ToughnessAtMostYourCount(Box::new(
+            what: Selector::EachPermanent(R::Creature.and(R::ToughnessAtMostYourCount(std::sync::Arc::new(
                 R::HasLandType(LandType::Island).and(R::ControlledByYou),
             )))),
             to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
@@ -682,10 +682,10 @@ pub fn scrappy_bruiser() -> CardDefinition {
                     body: Box::new(Effect::Move {
                         // CR 400.7 — one that died in the combat is a new object: it stays.
                         what: Selector::MatchingAmong {
-                            inner: Box::new(Selector::Target(0)),
+                            inner: std::sync::Arc::new(Selector::Target(0)),
                             filter: crate::card::SelectionRequirement::OnBattlefield,
                         },
-                        to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                        to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
                     }),
                 },
             ])),
@@ -764,7 +764,7 @@ pub fn evereth_viceroy_of_plunder() -> CardDefinition {
                 mana_cost: cost(&[generic(1), hybrid(Color::Black, Color::Red)]),
                 body: Box::new(Effect::DealDamage {
                     to: Selector::Player(PlayerRef::EachOpponent),
-                    amount: Value::PowerOf(Box::new(Selector::This)),
+                    amount: Value::PowerOf(std::sync::Arc::new(Selector::This)),
                 }),
                 else_: None,
             },
@@ -797,7 +797,7 @@ pub fn bramble_familiar() -> CardDefinition {
                 discard_cost: Some((R::Any, 1)),
                 effect: Effect::Move {
                     what: Selector::This,
-                    to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::This))),
+                    to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This))),
                 },
                 ..Default::default()
             },
@@ -829,7 +829,7 @@ pub fn bramble_familiar() -> CardDefinition {
 /// exactly the revealed rest.
 pub fn talent_of_the_telepath() -> CardDefinition {
     let is = || R::HasCardType(CardType::Instant).or(R::HasCardType(CardType::Sorcery));
-    let cast_now = || Value::Diff(Box::new(Value::SpellsCastThisTurn(PlayerRef::You)), Box::new(Value::XFromCost));
+    let cast_now = || Value::Diff(std::sync::Arc::new(Value::SpellsCastThisTurn(PlayerRef::You)), std::sync::Arc::new(Value::XFromCost));
     spell(
         "Talent of the Telepath",
         cost(&[generic(2), u(), u()]),
@@ -844,10 +844,10 @@ pub fn talent_of_the_telepath() -> CardDefinition {
                         source_zone: Zone::Library,
                         filter: Some(is()),
                         cap: Some(Value::IfAtLeast {
-                            value: Box::new(Value::CardsInGraveyardMatching { who: PlayerRef::You, filter: is() }),
+                            value: std::sync::Arc::new(Value::CardsInGraveyardMatching { who: PlayerRef::You, filter: is() }),
                             threshold: 2,
-                            then: Box::new(Value::Const(2)),
-                            else_: Box::new(Value::ONE),
+                            then: std::sync::Arc::new(Value::Const(2)),
+                            else_: std::sync::Arc::new(Value::ONE),
                         }),
                         total_mana_value: None,
                         exile_after: false,
@@ -855,7 +855,7 @@ pub fn talent_of_the_telepath() -> CardDefinition {
                     Effect::Move {
                         what: Selector::TopOfLibrary {
                             who: PlayerRef::Target(0),
-                            count: Value::Diff(Box::new(Value::Const(7)), Box::new(cast_now())),
+                            count: Value::Diff(std::sync::Arc::new(Value::Const(7)), std::sync::Arc::new(cast_now())),
                         },
                         to: ZoneDest::Graveyard,
                     },

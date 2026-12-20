@@ -92,7 +92,7 @@ pub fn leonin_vanguard() -> CardDefinition {
             effect: Effect::If {
                 cond: Predicate::ValueAtLeast(
                     Value::CountMatching {
-                        sel: Box::new(Selector::EachPermanent(R::Creature.and(R::ControlledByYou))),
+                        sel: std::sync::Arc::new(Selector::EachPermanent(R::Creature.and(R::ControlledByYou))),
                         filter: R::Creature.and(R::ControlledByYou),
                     },
                     Value::Const(3),
@@ -673,7 +673,7 @@ pub fn assemble_the_legion() -> CardDefinition {
                 Effect::CreateToken {
                     who: PlayerRef::You,
                     count: Value::TotalCountersOn {
-                        what: Box::new(Selector::This),
+                        what: std::sync::Arc::new(Selector::This),
                     },
                     definition: std::sync::Arc::new(soldier),
                 },
@@ -723,9 +723,9 @@ pub fn goldnight_redeemer() -> CardDefinition {
         triggered_abilities: vec![etb(Effect::GainLife {
             who: Selector::Player(PlayerRef::You),
             amount: Value::Times(
-                Box::new(Value::Const(2)),
-                Box::new(Value::CountMatching {
-                    sel: Box::new(Selector::EachPermanent(
+                std::sync::Arc::new(Value::Const(2)),
+                std::sync::Arc::new(Value::CountMatching {
+                    sel: std::sync::Arc::new(Selector::EachPermanent(
                         R::Creature.and(R::ControlledByYou).and(R::OtherThanSource),
                     )),
                     filter: R::Creature,
@@ -767,7 +767,7 @@ pub fn kinsbaile_borderguard() -> CardDefinition {
         enters_with_counters: Some((
             CounterType::PlusOnePlusOne,
             Value::CountMatching {
-                sel: Box::new(Selector::EachPermanent(
+                sel: std::sync::Arc::new(Selector::EachPermanent(
                     R::Creature
                         .and(R::HasCreatureType(CreatureType::Kithkin))
                         .and(R::ControlledByYou)
@@ -779,7 +779,7 @@ pub fn kinsbaile_borderguard() -> CardDefinition {
         triggered_abilities: vec![on_dies(Effect::CreateToken {
             who: PlayerRef::You,
             count: Value::TotalCountersOn {
-                what: Box::new(Selector::This),
+                what: std::sync::Arc::new(Selector::This),
             },
             definition: std::sync::Arc::new(kithkin()),
         })],
@@ -805,7 +805,7 @@ pub fn warstorm_surge() -> CardDefinition {
             effect: Effect::DealDamageFrom {
                 source: Selector::TriggerSource,
                 to: crate::effect::shortcut::target_any(),
-                amount: Value::PowerOf(Box::new(Selector::TriggerSource)),
+                amount: Value::PowerOf(std::sync::Arc::new(Selector::TriggerSource)),
             },
         }],
         ..Default::default()
@@ -839,7 +839,7 @@ pub fn terror_of_the_peaks() -> CardDefinition {
                 }),
             effect: Effect::DealDamage {
                 to: crate::effect::shortcut::target_any(),
-                amount: Value::PowerOf(Box::new(Selector::TriggerSource)),
+                amount: Value::PowerOf(std::sync::Arc::new(Selector::TriggerSource)),
             },
         }],
         ..Default::default()

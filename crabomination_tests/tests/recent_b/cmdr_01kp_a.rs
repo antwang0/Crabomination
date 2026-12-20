@@ -1219,7 +1219,7 @@ fn glittering_frost_and_rime_transfusion() {
     })
     .expect("{S} off the frosted Forest");
     drain_stack(&mut g);
-    assert!(g.permanent_has_keyword(bears, &Keyword::CantBeBlockedExceptBy(Box::new(
+    assert!(g.permanent_has_keyword(bears, &Keyword::CantBeBlockedExceptBy(std::sync::Arc::new(
         crabomination::card::SelectionRequirement::Creature
             .and(crabomination::card::SelectionRequirement::HasSupertype(crabomination::card::Supertype::Snow))
     ))));

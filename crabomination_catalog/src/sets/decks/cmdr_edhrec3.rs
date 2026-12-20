@@ -293,7 +293,7 @@ fn shards(count: Value) -> Effect {
 pub fn niko_aris() -> CardDefinition {
     let bounce_on_damage = TriggeredAbility {
         event: EventSpec::new(EventKind::DealsDamage, EventScope::SelfSource),
-        effect: Effect::Move { what: Selector::This, to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::This))) },
+        effect: Effect::Move { what: Selector::This, to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This))) },
     };
     CardDefinition {
         name: "Niko Aris",
@@ -328,8 +328,8 @@ pub fn niko_aris() -> CardDefinition {
                 effect: Effect::DealDamage {
                     to: target_filtered(R::Creature.and(R::Tapped)),
                     amount: Value::Times(
-                        Box::new(Value::Const(2)),
-                        Box::new(Value::CardsDrawnThisTurn(PlayerRef::You)),
+                        std::sync::Arc::new(Value::Const(2)),
+                        std::sync::Arc::new(Value::CardsDrawnThisTurn(PlayerRef::You)),
                     ),
                 },
                 ..Default::default()
@@ -546,7 +546,7 @@ fn bird_soldier() -> TokenDefinition {
 pub fn the_eagles_are_coming() -> CardDefinition {
     let cap = Value::Sum(vec![
         Value::ONE,
-        Value::Times(Box::new(Value::OneIf(Box::new(Predicate::SpellWasKicked))), Box::new(Value::Const(99))),
+        Value::Times(std::sync::Arc::new(Value::OneIf(Box::new(Predicate::SpellWasKicked))), std::sync::Arc::new(Value::Const(99))),
     ]);
     CardDefinition {
         name: "The Eagles Are Coming!",
@@ -589,10 +589,10 @@ pub fn imoti_celebrant_of_bounty() -> CardDefinition {
         keywords: vec![Keyword::Cascade],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl).with_filter(Predicate::ValueAtLeast(
-                Value::ManaValueOf(Box::new(Selector::TriggerSource)),
+                Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)),
                 Value::Const(6),
             )),
-            effect: Effect::Cascade { max_mv: Value::ManaValueOf(Box::new(Selector::TriggerSource)), filter: None },
+            effect: Effect::Cascade { max_mv: Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)), filter: None },
         }],
         ..legend(
             "Imoti, Celebrant of Bounty",
@@ -608,7 +608,7 @@ pub fn imoti_celebrant_of_bounty() -> CardDefinition {
 /// creature has ward {2} and "{T}: Add five mana in any combination of
 /// colors. Spend this mana only to cast spells."
 pub fn leyline_immersion() -> CardDefinition {
-    let host = || Selector::AttachedTo(Box::new(Selector::This));
+    let host = || Selector::AttachedTo(std::sync::Arc::new(Selector::This));
     CardDefinition {
         name: "Leyline Immersion",
         cost: cost(&[generic(3), g()]),
@@ -911,7 +911,7 @@ pub fn cryptolith_fragment() -> CardDefinition {
 /// total mana value X or less from your graveyard (CR 601.2c across the
 /// slots), and they gain haste until end of turn.
 pub fn orcus_prince_of_undeath() -> CardDefinition {
-    let minus_x = || Value::Times(Box::new(Value::Const(-1)), Box::new(Value::XFromCost));
+    let minus_x = || Value::Times(std::sync::Arc::new(Value::Const(-1)), std::sync::Arc::new(Value::XFromCost));
     let wither = Effect::Seq(vec![
         Effect::PumpPT {
             what: Selector::EachPermanent(R::Creature.and(R::OtherThanSource)),
@@ -1213,7 +1213,7 @@ pub fn burning_rune_demon() -> CardDefinition {
                 opponent_picks: 1,
                 chosen_to: ZoneDest::Hand(PlayerRef::You),
                 rest_to: ZoneDest::Graveyard,
-                filter: Some(R::Not(Box::new(R::HasName("Burning-Rune Demon".into())))),
+                filter: Some(R::Not(std::sync::Arc::new(R::HasName("Burning-Rune Demon".into())))),
             }),
         })],
         ..creature(
@@ -1444,7 +1444,7 @@ pub fn saving_grace() -> CardDefinition {
         effect: Effect::Attach { what: Selector::This, to: target_filtered(R::Creature.and(R::ControlledByYou)) },
         equipped_bonus: Some(crate::card::EquipBonus { toughness: 3, ..Default::default() }),
         triggered_abilities: vec![etb(Effect::RedirectYourDamageToChosen {
-            what: Selector::AttachedTo(Box::new(Selector::This)),
+            what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
             creatures_only: false,
         })],
         ..Default::default()
@@ -1717,12 +1717,12 @@ pub fn arna_kennerud_skycaptain() -> CardDefinition {
                 // Inside the walk `TriggerSource` is the attachment, so its
                 // host is the attacker; the list is fixed before any copy.
                 Effect::ForEach {
-                    selector: Selector::AttachedToMe(Box::new(Selector::TriggerSource)),
+                    selector: Selector::AttachedToMe(std::sync::Arc::new(Selector::TriggerSource)),
                     body: Box::new(Effect::If {
                         cond: Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::IsToken.negate() },
                         then: Box::new(Effect::CreateTokenCopyOfAttachedToEach {
                             source: Selector::TriggerSource,
-                            hosts: Selector::AttachedTo(Box::new(Selector::TriggerSource)),
+                            hosts: Selector::AttachedTo(std::sync::Arc::new(Selector::TriggerSource)),
                         }),
                         else_: Box::new(Effect::Noop),
                     }),
@@ -1792,7 +1792,7 @@ pub fn biorganic_carapace() -> CardDefinition {
                 event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource),
                 effect: Effect::Draw {
                     who: Selector::You,
-                    amount: Value::CountOf(Box::new(Selector::EachPermanent(
+                    amount: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
                         R::Creature.and(R::ControlledByYou).and(R::IsModified),
                     ))),
                 },
@@ -1849,7 +1849,7 @@ pub fn halvar_god_of_battle() -> CardDefinition {
                 event: EventSpec::new(EventKind::CreatureDied, EventScope::SelfSource),
                 effect: Effect::Move {
                     what: Selector::TriggerSource,
-                    to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::TriggerSource))),
+                    to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::TriggerSource))),
                 },
             }],
             ..Default::default()
@@ -1900,7 +1900,7 @@ pub fn tom_bombadil() -> CardDefinition {
     let lore_at_least_four = || {
         Predicate::ValueAtLeast(
             Value::CountersOn {
-                what: Box::new(Selector::EachPermanent(
+                what: std::sync::Arc::new(Selector::EachPermanent(
                     R::HasEnchantmentSubtype(EnchantmentSubtype::Saga).and(R::ControlledByYou),
                 )),
                 kind: CounterType::Lore,
@@ -2011,7 +2011,7 @@ pub fn o_kagachi_made_manifest() -> CardDefinition {
                 },
                 Effect::PumpPT {
                     what: Selector::This,
-                    power: Value::ManaValueOf(Box::new(Selector::LastMoved)),
+                    power: Value::ManaValueOf(std::sync::Arc::new(Selector::LastMoved)),
                     toughness: Value::Const(0),
                     duration: Duration::EndOfTurn,
                 },
@@ -2047,7 +2047,7 @@ pub fn the_kami_war() -> CardDefinition {
                         filter: R::Permanent.and(R::Nonland).and(R::OtherThanSource),
                         effect: Box::new(Effect::Move {
                             what: Selector::Target(0),
-                            to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                            to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
                         }),
                     },
                     Effect::Discard {
@@ -2285,7 +2285,7 @@ pub fn mjolnir_storm_hammer() -> CardDefinition {
                     Effect::ForEachOpponent {
                         body: Box::new(Effect::DealDamage {
                             to: Selector::Player(PlayerRef::Triggerer),
-                            amount: Value::CountOf(Box::new(Selector::ControlledBy {
+                            amount: Value::CountOf(std::sync::Arc::new(Selector::ControlledBy {
                                 who: PlayerRef::Triggerer,
                                 filter: R::Creature.and(R::Tapped),
                             })),
@@ -2322,7 +2322,7 @@ pub fn gornog_the_red_reaper() -> CardDefinition {
                     applies_to: Selector::EachPermanent(
                         R::Creature.and(R::ControlledByYou).and(R::IsAttacking).and(warrior()),
                     ),
-                    power: Value::CountOf(Box::new(Selector::EachPermanent(
+                    power: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
                         R::HasCreatureType(CreatureType::Coward).and(R::ControlledByOpponent),
                     ))),
                     toughness: Value::Const(0),
@@ -2568,7 +2568,7 @@ pub fn venom_deadly_devourer() -> CardDefinition {
                         body: Box::new(Effect::AddCounter {
                             what: target_filtered(R::HasCreatureType(CreatureType::Symbiote)),
                             kind: CounterType::PlusOnePlusOne,
-                            amount: Value::ToughnessOf(Box::new(exiled())),
+                            amount: Value::ToughnessOf(std::sync::Arc::new(exiled())),
                         }),
                     }),
                     else_: Box::new(Effect::Noop),
@@ -2635,7 +2635,7 @@ fn empower_jace(n: i32) -> Effect {
     Effect::Seq(vec![
         Effect::If {
             cond: Predicate::ValueAtMost(
-                Value::CountOf(Box::new(Selector::EachPermanent(jace_token()))),
+                Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(jace_token()))),
                 Value::Const(0),
             ),
             then: Box::new(Effect::CreateToken {
@@ -2720,11 +2720,11 @@ pub fn lilianas_talent() -> CardDefinition {
             event: EventSpec::new(EventKind::DealtDamage, EventScope::EnchantedBySource),
             effect: Effect::If {
                 cond: Predicate::EntityMatches {
-                    what: Selector::LastDamagerOf(Box::new(Selector::AttachedTo(Box::new(Selector::This)))),
+                    what: Selector::LastDamagerOf(std::sync::Arc::new(Selector::AttachedTo(std::sync::Arc::new(Selector::This)))),
                     filter: R::Creature,
                 },
                 then: Box::new(Effect::Destroy {
-                    what: Selector::LastDamagerOf(Box::new(Selector::AttachedTo(Box::new(Selector::This)))),
+                    what: Selector::LastDamagerOf(std::sync::Arc::new(Selector::AttachedTo(std::sync::Arc::new(Selector::This)))),
                 }),
                 else_: Box::new(Effect::Noop),
             },
@@ -2738,7 +2738,7 @@ pub fn lilianas_talent() -> CardDefinition {
 /// to target player or planeswalker; that player (or its controller) discards
 /// seven cards, then sacrifices seven permanents.
 pub fn nicol_bolas_planeswalker() -> CardDefinition {
-    let victim = || PlayerRef::ControllerOf(Box::new(Selector::Target(0)));
+    let victim = || PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)));
     bolas_walker(
         "Nicol Bolas, Planeswalker",
         cost(&[generic(4), u(), b(), b(), r()]),
@@ -3029,7 +3029,7 @@ pub fn rampage_of_the_valkyries() -> CardDefinition {
                     },
                 ),
                 effect: Effect::Sacrifice {
-                    who: Selector::Player(PlayerRef::EachPlayerExceptControllerOf(Box::new(Selector::This))),
+                    who: Selector::Player(PlayerRef::EachPlayerExceptControllerOf(std::sync::Arc::new(Selector::This))),
                     count: Value::ONE,
                     filter: R::Creature,
                 },
@@ -3157,7 +3157,7 @@ pub fn powerbalance() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::SpellCast, EventScope::OpponentControl),
             effect: Effect::WithX {
-                x: Value::ManaValueOf(Box::new(Selector::TriggerSource)),
+                x: Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)),
                 body: Box::new(Effect::RevealTopMayCastFreeKeepOnTop { filter: R::ManaValueExactlyXFromCost }),
             },
         }],
@@ -3177,10 +3177,10 @@ pub fn wild_magic_surge() -> CardDefinition {
         effect: Effect::Seq(vec![
             Effect::Destroy { what: target_filtered(R::Permanent.and(R::ControlledByOpponent)) },
             Effect::RevealUntilFind {
-                who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                 find: R::PermanentCard.and(R::SharesCardTypeWithTarget),
                 to: ZoneDest::Battlefield {
-                    controller: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                    controller: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                     tapped: false,
                 },
                 cap: Value::Const(100),
@@ -3229,7 +3229,7 @@ fn yours(filter: R) -> Selector {
 pub fn aang_and_katara() -> CardDefinition {
     let allies = || Effect::CreateToken {
         who: PlayerRef::You,
-        count: Value::CountOf(Box::new(yours(R::Tapped.and(R::Artifact.or(R::Creature))))),
+        count: Value::CountOf(std::sync::Arc::new(yours(R::Tapped.and(R::Artifact.or(R::Creature))))),
         definition: Arc::new(ally()),
     };
     CardDefinition {
@@ -3846,7 +3846,7 @@ pub fn maralen_fae_ascendant() -> CardDefinition {
                 Effect::OneCastPerTurnAmongGranted { what: Selector::ExiledThisResolution { filter: R::Any } },
                 Effect::CapGrantedCastsAtCast {
                     what: Selector::ExiledThisResolution { filter: R::Any },
-                    max_mana_value: Value::CountOf(Box::new(yours(R::Creature.and(kin())))),
+                    max_mana_value: Value::CountOf(std::sync::Arc::new(yours(R::Creature.and(kin())))),
                 },
             ])),
         }],
@@ -3903,7 +3903,7 @@ pub fn woodland_weavemaster() -> CardDefinition {
             },
         }],
         activated_abilities: vec![tap_for(ManaPayload::Restricted(
-            Box::new(ManaPayload::AnyOneColor(Value::PowerOf(Box::new(Selector::This)))),
+            Box::new(ManaPayload::AnyOneColor(Value::PowerOf(std::sync::Arc::new(Selector::This)))),
             SpendRestriction::TypeSpellOrItsAbility(CreatureType::Elf),
         ))],
         ..creature("Woodland Weavemaster", cost(&[generic(1), g()]), vec![CreatureType::Elf, CreatureType::Druid], 1, 2)
@@ -3959,7 +3959,7 @@ pub fn champions_of_the_perfect() -> CardDefinition {
                 event: EventSpec::new(EventKind::PermanentLeavesBattlefield, EventScope::SelfSource),
                 effect: Effect::Move {
                     what: Selector::CardExiledWithSource,
-                    to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::CardExiledWithSource))),
+                    to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::CardExiledWithSource))),
                 },
             },
         ],
@@ -3981,7 +3981,7 @@ pub fn glen_elendra_guardian() -> CardDefinition {
                 Effect::CounterSpell { what: target_filtered(R::IsSpellOnStack.and(R::Noncreature)) },
                 Effect::Draw {
                     // "Its controller draws a card."
-                    who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
+                    who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                     amount: Value::ONE,
                 },
             ]),
@@ -4369,8 +4369,8 @@ pub fn the_legend_of_kyoshi() -> CardDefinition {
 pub fn earthshape() -> CardDefinition {
     let shielded = || {
         Predicate::ValueAtLeast(
-            Value::PowerOf(Box::new(Selector::Target(0))),
-            Value::PowerOf(Box::new(Selector::TriggerSource)),
+            Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
+            Value::PowerOf(std::sync::Arc::new(Selector::TriggerSource)),
         )
     };
     CardDefinition {
@@ -4535,8 +4535,8 @@ pub fn avatar_kuruk() -> CardDefinition {
                     card_types: vec![CardType::Creature],
                     subtypes: Subtypes { creature_types: vec![CreatureType::Spirit], ..Default::default() },
                     keywords: vec![
-                        Keyword::CantBlockMatching(Box::new(R::HasCreatureType(CreatureType::Spirit).negate())),
-                        Keyword::CantBeBlockedExceptBy(Box::new(R::HasCreatureType(CreatureType::Spirit))),
+                        Keyword::CantBlockMatching(std::sync::Arc::new(R::HasCreatureType(CreatureType::Spirit).negate())),
+                        Keyword::CantBeBlockedExceptBy(std::sync::Arc::new(R::HasCreatureType(CreatureType::Spirit))),
                     ],
                     ..Default::default()
                 }),

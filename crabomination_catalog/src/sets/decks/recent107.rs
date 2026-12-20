@@ -364,11 +364,11 @@ pub fn tezzeret_agent_of_bolas() -> CardDefinition {
                     from: target_filtered(SelectionRequirement::Player),
                     to: Selector::You,
                     amount: Value::Times(
-                        Box::new(Value::CountOf(Box::new(Selector::EachPermanent(
+                        std::sync::Arc::new(Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
                             SelectionRequirement::Artifact
                                 .and(SelectionRequirement::ControlledByYou),
                         )))),
-                        Box::new(Value::Const(2)),
+                        std::sync::Arc::new(Value::Const(2)),
                     ),
                 },
                 ..Default::default()

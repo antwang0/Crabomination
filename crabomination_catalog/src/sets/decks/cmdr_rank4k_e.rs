@@ -255,7 +255,7 @@ pub fn jessica_jones_private_eye() -> CardDefinition {
             add_counter_cost: Some((CounterType::Stun, 1)),
             effect: Effect::ExileTopAndGrantMayPlay {
                 who: PlayerRef::You,
-                count: Value::PowerOf(Box::new(Selector::This)),
+                count: Value::PowerOf(std::sync::Arc::new(Selector::This)),
                 duration: MayPlayDuration::EndOfThisTurn,
                 pay_any_color: false,
                 max_mana_value: None,
@@ -426,7 +426,7 @@ pub fn gardenize() -> CardDefinition {
                     pool: ManaPayload::OfColor(
                         Color::Green,
                         Value::CountersOn {
-                            what: Box::new(Selector::This),
+                            what: std::sync::Arc::new(Selector::This),
                             kind: CounterType::Charge,
                         },
                     ),
@@ -455,7 +455,7 @@ pub fn appa_aangs_companion() -> CardDefinition {
                 R::Creature
                     .and(R::IsAttacking)
                     .and(R::OtherThanSource)
-                    .and(R::Not(Box::new(R::HasKeyword(Keyword::Flying)))),
+                    .and(R::Not(std::sync::Arc::new(R::HasKeyword(Keyword::Flying)))),
             ),
             keyword: Keyword::Flying,
             duration: Duration::EndOfTurn,

@@ -285,7 +285,7 @@ pub fn cerulean_sphinx() -> CardDefinition {
             effect: Effect::Move {
                 what: Selector::This,
                 to: ZoneDest::Library {
-                    who: PlayerRef::OwnerOf(Box::new(Selector::This)),
+                    who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This)),
                     pos: crate::effect::LibraryPosition::Shuffled,
                 },
             },

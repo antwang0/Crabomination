@@ -52,7 +52,7 @@ fn white_ward(name: &'static str, keeps_self: bool) -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Enchanted creature has protection from white.",
             effect: StaticEffect::GrantKeyword {
-                applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+                applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 keyword: Keyword::Protection(Color::White),
             },
         }],

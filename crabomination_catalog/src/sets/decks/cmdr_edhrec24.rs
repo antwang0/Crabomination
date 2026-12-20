@@ -339,7 +339,7 @@ pub fn unified_will() -> CardDefinition {
             cond: Predicate::ValueAtLeast(
                 creatures_of(PlayerRef::You),
                 Value::Sum(vec![
-                    creatures_of(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
+                    creatures_of(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                     Value::ONE,
                 ]),
             ),
@@ -591,7 +591,7 @@ pub fn rush_of_blood() -> CardDefinition {
         CardType::Instant,
         Effect::PumpPT {
             what: target_filtered(R::Creature),
-            power: Value::PowerOf(Box::new(Selector::Target(0))),
+            power: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
             toughness: Value::Const(0),
             duration: Duration::EndOfTurn,
         },

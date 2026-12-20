@@ -55,8 +55,8 @@ pub fn price_of_progress() -> CardDefinition {
             body: Box::new(Effect::DealDamage {
                 to: Selector::Player(PlayerRef::Triggerer),
                 amount: Value::Times(
-                    Box::new(Value::Const(2)),
-                    Box::new(Value::NonbasicLandCountControlledBy(PlayerRef::Triggerer)),
+                    std::sync::Arc::new(Value::Const(2)),
+                    std::sync::Arc::new(Value::NonbasicLandCountControlledBy(PlayerRef::Triggerer)),
                 ),
             }),
         },
@@ -451,8 +451,8 @@ pub fn natures_chant() -> CardDefinition {
         card_types: vec![CardType::Instant],
         effect: Effect::Destroy {
             what: target_filtered(SelectionRequirement::Or(
-                Box::new(SelectionRequirement::Artifact),
-                Box::new(SelectionRequirement::Enchantment),
+                std::sync::Arc::new(SelectionRequirement::Artifact),
+                std::sync::Arc::new(SelectionRequirement::Enchantment),
             )),
         },
         ..Default::default()
@@ -662,8 +662,8 @@ pub fn orcish_hellraiser() -> CardDefinition {
             event: EventSpec::new(EventKind::CreatureDied, EventScope::SelfSource),
             effect: Effect::DealDamage {
                 to: target_filtered(SelectionRequirement::Or(
-                    Box::new(SelectionRequirement::Player),
-                    Box::new(SelectionRequirement::Planeswalker),
+                    std::sync::Arc::new(SelectionRequirement::Player),
+                    std::sync::Arc::new(SelectionRequirement::Planeswalker),
                 )),
                 amount: Value::Const(2),
             },
@@ -957,7 +957,7 @@ pub fn viashino_sandsprinter() -> CardDefinition {
             ),
             effect: Effect::Move {
                 what: Selector::This,
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::This))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This))),
             },
         }],
         ..Default::default()

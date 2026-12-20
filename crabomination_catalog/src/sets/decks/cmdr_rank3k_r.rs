@@ -177,7 +177,7 @@ pub fn super_adaptoid() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Super-Adaptoid's power is equal to the number of legendary creatures you control.",
             effect: StaticEffect::SelfBasePtFromValue {
-                power: Value::CountOf(Box::new(legends())),
+                power: Value::CountOf(std::sync::Arc::new(legends())),
                 toughness: Value::Const(2),
             },
         }],

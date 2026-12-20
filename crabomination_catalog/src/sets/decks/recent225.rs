@@ -199,7 +199,7 @@ pub fn unauthorized_exit() -> CardDefinition {
                     slot: 0,
                     filter: R::Permanent.and(R::Nonland),
                 },
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
             },
             Effect::Surveil {
                 who: PlayerRef::You,

@@ -142,7 +142,7 @@ pub fn anikthea_hand_of_erebos() -> CardDefinition {
             Effect::Move {
                 what: target_filtered(
                     R::Enchantment
-                        .and(R::Not(Box::new(R::HasEnchantmentSubtype(EnchantmentSubtype::Aura))))
+                        .and(R::Not(std::sync::Arc::new(R::HasEnchantmentSubtype(EnchantmentSubtype::Aura))))
                         .and(R::InYourGraveyard),
                 ),
                 to: ZoneDest::Exile,
@@ -198,7 +198,7 @@ pub fn battle_at_the_helvault() -> CardDefinition {
             min_targets: 0,
             filter: R::Permanent
                 .and(R::Nonland)
-                .and(R::Not(Box::new(R::HasEnchantmentSubtype(EnchantmentSubtype::Saga)))),
+                .and(R::Not(std::sync::Arc::new(R::HasEnchantmentSubtype(EnchantmentSubtype::Saga)))),
             effect: Box::new(Effect::ExileUntilSourceLeaves {
                 what: Selector::Target(0),
                 return_to: ExileReturnZone::Battlefield,
@@ -329,7 +329,7 @@ pub fn cacophony_unleashed() -> CardDefinition {
         triggered_abilities: vec![
             etb(Effect::If {
                 cond: Predicate::SourceWasCast,
-                then: Box::new(Effect::Destroy { what: Selector::EachPermanent(R::Creature.and(R::Not(Box::new(R::Enchantment))),) }),
+                then: Box::new(Effect::Destroy { what: Selector::EachPermanent(R::Creature.and(R::Not(std::sync::Arc::new(R::Enchantment))),) }),
                 else_: Box::new(Effect::Noop),
             }),
             constellation(Effect::Seq(vec![
@@ -361,7 +361,7 @@ pub fn composer_of_spring() -> CardDefinition {
                 }),
             effect: Effect::If {
                 cond: Predicate::ValueAtLeast(
-                    Value::CountOf(Box::new(Selector::ControlledBy {
+                    Value::CountOf(std::sync::Arc::new(Selector::ControlledBy {
                         who: PlayerRef::You,
                         filter: R::Enchantment,
                     })),
@@ -537,9 +537,9 @@ pub fn nyxborn_behemoth() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "This spell costs {X} less to cast, where X is the total mana value of noncreature enchantments you control.",
             effect: StaticEffect::SelfCostReducedByValue {
-                amount: Value::TotalManaValueOf(Box::new(Selector::ControlledBy {
+                amount: Value::TotalManaValueOf(std::sync::Arc::new(Selector::ControlledBy {
                     who: PlayerRef::You,
-                    filter: R::Enchantment.and(R::Not(Box::new(R::Creature))),
+                    filter: R::Enchantment.and(R::Not(std::sync::Arc::new(R::Creature))),
                 })),
             },
         }],

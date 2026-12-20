@@ -289,8 +289,8 @@ pub fn slice_from_the_shadows() -> CardDefinition {
                 slot: 0,
                 filter: R::Creature,
             },
-            power: Value::Times(Box::new(Value::Const(-1)), Box::new(Value::XFromCost)),
-            toughness: Value::Times(Box::new(Value::Const(-1)), Box::new(Value::XFromCost)),
+            power: Value::Times(std::sync::Arc::new(Value::Const(-1)), std::sync::Arc::new(Value::XFromCost)),
+            toughness: Value::Times(std::sync::Arc::new(Value::Const(-1)), std::sync::Arc::new(Value::XFromCost)),
             duration: Duration::EndOfTurn,
         },
         ..Default::default()
@@ -722,7 +722,7 @@ pub fn glint_weaver() -> CardDefinition {
             },
             Effect::GainLife {
                 who: Selector::You,
-                amount: Value::ToughnessOf(Box::new(Selector::GreatestToughnessYouControl)),
+                amount: Value::ToughnessOf(std::sync::Arc::new(Selector::GreatestToughnessYouControl)),
             },
         ]))],
         ..Default::default()
@@ -881,7 +881,7 @@ pub fn frantic_scapegoat() -> CardDefinition {
                             description: "Suspect one of the other creatures instead?".into(),
                             body: Box::new(crate::effect::shortcut::choose_one_then(
                                 Selector::MatchingAmong {
-                                    inner: Box::new(Selector::BoundTriggerBatch),
+                                    inner: std::sync::Arc::new(Selector::BoundTriggerBatch),
                                     filter: R::Creature.and(R::ControlledByYou).and(R::OtherThanSource),
                                 },
                                 PlayerRef::You,

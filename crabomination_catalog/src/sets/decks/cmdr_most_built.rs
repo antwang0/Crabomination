@@ -126,7 +126,7 @@ pub fn manabarbs() -> CardDefinition {
             event: EventSpec::new(EventKind::TappedForMana, EventScope::AnyPlayer)
                 .with_filter(Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Land }),
             effect: Effect::DealDamage {
-                to: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::TriggerSource))),
+                to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource))),
                 amount: Value::ONE,
             },
         }],
@@ -294,7 +294,7 @@ pub fn indoraptor_the_perfect_hybrid() -> CardDefinition {
                 }],
                 otherwise: Box::new(Effect::DealDamage {
                     to: Selector::Player(PlayerRef::ChosenPlayerOfSource),
-                    amount: Value::PowerOf(Box::new(Selector::This)),
+                    amount: Value::PowerOf(std::sync::Arc::new(Selector::This)),
                 }),
             }),
         })],
@@ -429,7 +429,7 @@ pub fn shadow_the_hedgehog() -> CardDefinition {
 pub fn knuckles_the_echidna() -> CardDefinition {
     let thirty = || {
         Predicate::ValueAtLeast(
-            Value::CountOf(Box::new(Selector::EachPermanent(R::Artifact.and(R::ControlledByYou)))),
+            Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(R::Artifact.and(R::ControlledByYou)))),
             Value::Const(30),
         )
     };
@@ -508,7 +508,7 @@ pub fn smaug_wicked_worm() -> CardDefinition {
         triggered_abilities: vec![
             etb(Effect::CreateToken {
                 who: PlayerRef::You,
-                count: Value::CountOf(Box::new(Selector::EachPermanent(R::Artifact.and(R::ControlledByOpponent)))),
+                count: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(R::Artifact.and(R::ControlledByOpponent)))),
                 definition: Arc::new(crate::card::TokenDefinition { tapped: true, ..treasure_token() }),
             }),
             TriggeredAbility {
@@ -725,7 +725,7 @@ pub fn burning_earth() -> CardDefinition {
                 filter: R::Land.and(R::IsBasicLand.negate()),
             }),
             effect: Effect::DealDamage {
-                to: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::TriggerSource))),
+                to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource))),
                 amount: Value::ONE,
             },
         }],
@@ -858,8 +858,8 @@ pub fn battle_at_the_bridge() -> CardDefinition {
         effect: Effect::Seq(vec![
             Effect::PumpPT {
                 what: target_filtered(R::Creature),
-                power: Value::Negate(Box::new(Value::XFromCost)),
-                toughness: Value::Negate(Box::new(Value::XFromCost)),
+                power: Value::Negate(std::sync::Arc::new(Value::XFromCost)),
+                toughness: Value::Negate(std::sync::Arc::new(Value::XFromCost)),
                 duration: crate::effect::Duration::EndOfTurn,
             },
             Effect::GainLife { who: Selector::You, amount: Value::XFromCost },
@@ -968,7 +968,7 @@ pub fn elturel_survivors() -> CardDefinition {
             effect: StaticEffect::WhileCondition {
                 condition: Predicate::EntityMatches { what: Selector::This, filter: R::IsAttacking },
                 inner: Box::new(StaticEffect::PumpSelfByValue {
-                    amount: Value::CountOf(Box::new(Selector::ControlledBy { who: PlayerRef::DefendingPlayer, filter: R::Land })),
+                    amount: Value::CountOf(std::sync::Arc::new(Selector::ControlledBy { who: PlayerRef::DefendingPlayer, filter: R::Land })),
                     per_power: 1,
                     per_toughness: 0,
                 }),
@@ -1185,7 +1185,7 @@ pub fn cunning_evasion() -> CardDefinition {
                 description: "Return the blocked creature to its owner's hand?".into(),
                 body: Box::new(Effect::Move {
                     what: Selector::TriggerSource,
-                    to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::TriggerSource))),
+                    to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::TriggerSource))),
                 }),
             },
         }],
@@ -1257,13 +1257,13 @@ pub fn kaito_shizuki() -> CardDefinition {
 
 /// A creature card sharing no creature type with a creature you control.
 fn new_creature_kind() -> R {
-    R::Creature.and(R::Not(Box::new(R::SharesCreatureTypeWithCreatureYouControl)))
+    R::Creature.and(R::Not(std::sync::Arc::new(R::SharesCreatureTypeWithCreatureYouControl)))
 }
 
 /// Volo, Guide to Monsters — a creature spell sharing no creature type with a
 /// creature you control or a creature card in your graveyard is copied.
 pub fn volo_guide_to_monsters() -> CardDefinition {
-    let unseen = new_creature_kind().and(R::Not(Box::new(R::SharesCreatureTypeWithCreatureCardInYourGraveyard)));
+    let unseen = new_creature_kind().and(R::Not(std::sync::Arc::new(R::SharesCreatureTypeWithCreatureCardInYourGraveyard)));
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl)
@@ -1307,7 +1307,7 @@ pub fn volo_itinerant_scholar() -> CardDefinition {
             mana_cost: cost(&[generic(2)]),
             effect: Effect::Draw {
                 who: Selector::You,
-                amount: Value::NotedCreatureTypesOf(Box::new(target_filtered(
+                amount: Value::NotedCreatureTypesOf(std::sync::Arc::new(target_filtered(
                     R::ControlledByYou.and(R::HasName("Volo's Journal".into())),
                 ))),
             },
@@ -1333,7 +1333,7 @@ pub fn radagast_the_brown() -> CardDefinition {
             ),
             effect: Effect::LookPickToHand(Box::new(crate::effect::LookPick {
                 who: PlayerRef::You,
-                count: Value::ManaValueOf(Box::new(Selector::TriggerSource)),
+                count: Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)),
                 pick_filter: Some(new_creature_kind()),
                 optional: true,
                 rest_bottom_random: true,
@@ -1399,7 +1399,7 @@ pub fn dutiful_replicator() -> CardDefinition {
                     target_filtered(
                         R::ControlledByYou
                             .and(R::IsToken)
-                            .and(R::Not(Box::new(R::HasName("Dutiful Replicator".into())))),
+                            .and(R::Not(std::sync::Arc::new(R::HasName("Dutiful Replicator".into())))),
                     ),
                 )),
             }),
@@ -1419,7 +1419,7 @@ fn robot_types() -> crate::card::Subtypes {
 /// lets you put a Construct, Robot, or Vehicle card from your hand onto the
 /// battlefield (CR 701.55 villainous choice).
 pub fn dr_eggman() -> CardDefinition {
-    let me = PlayerRef::ControllerOf(Box::new(Selector::This));
+    let me = PlayerRef::ControllerOf(std::sync::Arc::new(Selector::This));
     let deploy = Effect::EachPlayerDoes {
         who: me,
         // PutFromHandOntoBattlefield is itself optional (an up-to pick).
@@ -1687,7 +1687,7 @@ pub fn desynchronization() -> CardDefinition {
         cost: cost(&[generic(2), u(), u()]),
         card_types: vec![CardType::Instant],
         effect: Effect::Move {
-            what: Selector::EachPermanent(R::Nonland.and(R::Not(Box::new(historic)))),
+            what: Selector::EachPermanent(R::Nonland.and(R::Not(std::sync::Arc::new(historic)))),
             to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
         },
         ..Default::default()
@@ -1759,7 +1759,7 @@ pub fn chromatic_orrery() -> CardDefinition {
                 tap_cost: true,
                 effect: Effect::Draw {
                     who: Selector::You,
-                    amount: Value::DistinctColorsAmong(Box::new(Selector::EachPermanent(R::ControlledByYou))),
+                    amount: Value::DistinctColorsAmong(std::sync::Arc::new(Selector::EachPermanent(R::ControlledByYou))),
                 },
                 ..Default::default()
             },

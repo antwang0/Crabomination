@@ -41,7 +41,7 @@ fn aura(name: &'static str, mana: ManaCost, statics: Vec<StaticAbility>) -> Card
 }
 
 fn enchanted() -> Selector {
-    Selector::AttachedTo(Box::new(Selector::This))
+    Selector::AttachedTo(std::sync::Arc::new(Selector::This))
 }
 
 fn grant(description: &'static str, keyword: Keyword) -> StaticAbility {

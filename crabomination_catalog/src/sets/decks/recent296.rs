@@ -18,7 +18,7 @@ use crate::mana::{Color, b, cost, g, generic, hybrid, r, u, w};
 /// +2/+0 until end of turn.
 pub fn rally_the_righteous() -> CardDefinition {
     let group = || Selector::RadianceGroup {
-        subject: Box::new(target_filtered(R::Creature)),
+        subject: std::sync::Arc::new(target_filtered(R::Creature)),
     };
     CardDefinition {
         name: "Rally the Righteous",
@@ -118,7 +118,7 @@ pub fn petrahydrox() -> CardDefinition {
             event: EventSpec::new(EventKind::BecameTarget, EventScope::SelfSource),
             effect: Effect::Move {
                 what: Selector::This,
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::This))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This))),
             },
         }],
         ..Default::default()
@@ -150,7 +150,7 @@ pub fn souls_of_the_faultless() -> CardDefinition {
                     amount: Value::TriggerEventAmount,
                 },
                 Effect::LoseLife {
-                    who: Selector::Player(PlayerRef::CombatDamagerController(Box::new(
+                    who: Selector::Player(PlayerRef::CombatDamagerController(std::sync::Arc::new(
                         Selector::This,
                     ))),
                     amount: Value::TriggerEventAmount,
@@ -184,7 +184,7 @@ pub fn shadow_lance() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1), b()]),
             effect: Effect::PumpPT {
-                what: Selector::AttachedTo(Box::new(Selector::This)),
+                what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 power: Value::Const(2),
                 toughness: Value::Const(2),
                 duration: Duration::EndOfTurn,
@@ -270,7 +270,7 @@ pub fn poison_the_well() -> CardDefinition {
         card_types: vec![CardType::Sorcery],
         effect: Effect::Seq(vec![
             Effect::DealDamage {
-                to: Selector::Player(PlayerRef::ControllerOf(Box::new(target_filtered(R::Land)))),
+                to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(target_filtered(R::Land)))),
                 amount: Value::Const(2),
             },
             Effect::Destroy {

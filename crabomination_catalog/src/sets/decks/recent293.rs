@@ -95,12 +95,12 @@ pub fn clutch_of_the_undercity() -> CardDefinition {
         // Lose life first (controller still on the battlefield), then bounce.
         effect: Effect::Seq(vec![
             Effect::LoseLife {
-                who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
+                who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                 amount: Value::Const(3),
             },
             Effect::Move {
                 what: target_filtered(R::Permanent),
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
             },
         ]),
         activated_abilities: vec![transmute(cost(&[generic(1), u(), b()]), 4)],
@@ -474,7 +474,7 @@ pub fn vedalken_dismisser() -> CardDefinition {
             effect: Effect::Move {
                 what: target_filtered(R::Creature),
                 to: ZoneDest::Library {
-                    who: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+                    who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                     pos: LibraryPosition::Top,
                 },
             },

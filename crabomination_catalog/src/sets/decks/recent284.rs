@@ -57,7 +57,7 @@ pub fn scrapshooter() -> CardDefinition {
 /// it enters, tap enchanted creature; if the gift wasn't promised, put three
 /// stun counters on it (and if it was, the opponent drew a card).
 pub fn kitnap() -> CardDefinition {
-    let enchanted = || Selector::AttachedTo(Box::new(Selector::This));
+    let enchanted = || Selector::AttachedTo(std::sync::Arc::new(Selector::This));
     CardDefinition {
         name: "Kitnap",
         cost: cost(&[generic(2), u(), u()]),

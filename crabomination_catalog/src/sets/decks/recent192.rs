@@ -20,8 +20,8 @@ pub fn pillage_the_bog() -> CardDefinition {
             rest_bottom_random: true,
             who: PlayerRef::You,
             count: Value::Times(
-                Box::new(Value::Const(2)),
-                Box::new(Value::CountOf(Box::new(Selector::EachPermanent(
+                std::sync::Arc::new(Value::Const(2)),
+                std::sync::Arc::new(Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
                     R::Land.and(R::ControlledByYou),
                 )))),
             ),

@@ -60,8 +60,8 @@ pub fn epochrasite() -> CardDefinition {
             CounterType::PlusOnePlusOne,
             Value::IfPred {
                 pred: Box::new(Predicate::Not(Box::new(Predicate::CastFromHand))),
-                then: Box::new(Value::Const(3)),
-                else_: Box::new(Value::Const(0)),
+                then: std::sync::Arc::new(Value::Const(3)),
+                else_: std::sync::Arc::new(Value::Const(0)),
             },
         )),
         triggered_abilities: vec![TriggeredAbility {
@@ -123,7 +123,7 @@ pub fn hoard_smelter_dragon() -> CardDefinition {
                 // artifact's mana value" either way).
                 Effect::PumpPT {
                     what: Selector::This,
-                    power: Value::ManaValueOf(Box::new(Selector::Target(0))),
+                    power: Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
                     toughness: Value::Const(0),
                     duration: Duration::EndOfTurn,
                 },
@@ -164,7 +164,7 @@ pub fn incite_rebellion() -> CardDefinition {
         effect: Effect::ForEach {
             selector: Selector::Player(PlayerRef::EachPlayer),
             body: Box::new(Effect::WithX {
-                x: Value::CountOf(Box::new(theirs())),
+                x: Value::CountOf(std::sync::Arc::new(theirs())),
                 body: Box::new(Effect::Seq(vec![
                     Effect::DealDamage { to: Selector::Player(PlayerRef::Triggerer), amount: Value::XFromCost },
                     Effect::DealDamage { to: theirs(), amount: Value::XFromCost },

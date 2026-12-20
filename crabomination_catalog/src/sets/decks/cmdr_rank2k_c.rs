@@ -343,7 +343,7 @@ pub fn ivorytusk_fortress() -> CardDefinition {
 /// it. Any kind of counter pays (CR 122.1).
 pub fn loch_mare() -> CardDefinition {
     let m = CounterType::MinusOneMinusOne;
-    let own = || R::Not(Box::new(R::OtherThanSource));
+    let own = || R::Not(std::sync::Arc::new(R::OtherThanSource));
     CardDefinition {
         enters_with_counters: Some((m, Value::Const(3))),
         activated_abilities: vec![
@@ -541,7 +541,7 @@ pub fn soot_imp() -> CardDefinition {
             event: EventSpec::new(EventKind::SpellCast, EventScope::AnyPlayer)
                 .with_filter(Predicate::CastSpellMatches(R::HasColor(Color::Black).negate())),
             effect: Effect::LoseLife {
-                who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::TriggerSource))),
+                who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource))),
                 amount: Value::ONE,
             },
         }],

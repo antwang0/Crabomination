@@ -90,7 +90,7 @@ pub fn banishing_knack() -> CardDefinition {
             ability: Box::new(ActivatedAbility {
                 tap_cost: true,
                 effect: Effect::Move {
-                    what: target_filtered(R::Permanent.and(R::Not(Box::new(R::Land)))),
+                    what: target_filtered(R::Permanent.and(R::Not(std::sync::Arc::new(R::Land)))),
                     to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
                 },
                 ..Default::default()
@@ -131,7 +131,7 @@ pub fn ferocity_of_the_hunt() -> CardDefinition {
             effect: Effect::Move {
                 what: Selector::TriggerSource,
                 to: ZoneDest::Battlefield {
-                    controller: PlayerRef::OwnerOf(Box::new(Selector::TriggerSource)),
+                    controller: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::TriggerSource)),
                     tapped: true,
                 },
             },
@@ -271,8 +271,8 @@ pub fn fantastic_bounce() -> CardDefinition {
             CardType::Sorcery,
             Effect::Seq(vec![
                 Effect::Move {
-                    what: target_filtered(R::Permanent.and(R::Not(Box::new(R::Land)))),
-                    to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                    what: target_filtered(R::Permanent.and(R::Not(std::sync::Arc::new(R::Land)))),
+                    to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
                 },
                 Effect::Draw {
                     who: Selector::You,
@@ -486,7 +486,7 @@ pub fn captain_james_t_kirk() -> CardDefinition {
     let pick = move || Effect::If {
         cond: Predicate::ValueEquals(Value::HandSizeOf(PlayerRef::You), Value::ZERO),
         then: Box::new(Effect::ChooseUpToN {
-            max: Box::new(Value::Const(3)),
+            max: std::sync::Arc::new(Value::Const(3)),
             modes: modes(),
         }),
         else_: Box::new(Effect::ChooseMode(modes())),

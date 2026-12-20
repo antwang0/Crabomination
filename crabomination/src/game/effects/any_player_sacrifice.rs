@@ -68,7 +68,7 @@ impl GameState {
                 return self.run_effect(
                     &Effect::Move {
                         what: Selector::This,
-                        to: ZoneDest::Library { who: PlayerRef::OwnerOf(Box::new(Selector::This)), pos: LibraryPosition::Top },
+                        to: ZoneDest::Library { who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This)), pos: LibraryPosition::Top },
                     },
                     ctx,
                     events,

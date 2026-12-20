@@ -150,7 +150,7 @@ pub fn curse_of_the_swine() -> CardDefinition {
                 filter: R::Creature,
                 effect: Box::new(Effect::Seq(vec![
                     Effect::CreateToken {
-                        who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                        who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                         count: Value::ONE,
                         definition: std::sync::Arc::new(TokenDefinition {
                             name: "Boar".into(),
@@ -198,7 +198,7 @@ pub fn daxos_of_meletis() -> CardDefinition {
                 ]),
                 Effect::GainLife {
                     who: Selector::You,
-                    amount: Value::ManaValueOf(Box::new(Selector::LastMoved)),
+                    amount: Value::ManaValueOf(std::sync::Arc::new(Selector::LastMoved)),
                 },
             ]),
         }],
@@ -235,7 +235,7 @@ pub fn gift_of_immortality() -> CardDefinition {
                 Effect::Move {
                     what: Selector::TriggerSource,
                     to: ZoneDest::Battlefield {
-                        controller: PlayerRef::OwnerOf(Box::new(Selector::TriggerSource)),
+                        controller: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::TriggerSource)),
                         tapped: false,
                     },
                 },
@@ -461,7 +461,7 @@ pub fn triad_of_fates() -> CardDefinition {
                     Effect::Move {
                         what: Selector::Target(0),
                         to: ZoneDest::Battlefield {
-                            controller: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+                            controller: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                             tapped: false,
                         },
                     },
@@ -476,7 +476,7 @@ pub fn triad_of_fates() -> CardDefinition {
                         what: target_filtered(fated()),
                     },
                     Effect::Draw {
-                        who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(
+                        who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(
                             0,
                         )))),
                         amount: Value::Const(2),
@@ -588,7 +588,7 @@ pub fn xenagos_the_reveler() -> CardDefinition {
                     who: PlayerRef::You,
                     pool: ManaPayload::OfColors(
                         vec![Color::Red, Color::Green],
-                        Value::CountOf(Box::new(Selector::EachPermanent(
+                        Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
                             R::Creature.and(R::ControlledByYou),
                         ))),
                     ),

@@ -111,7 +111,7 @@ pub fn poison_blade_mentor() -> CardDefinition {
 /// that player may pay {2} for each of their tapped creatures without flying;
 /// untap each one paid for.
 pub fn mudslide() -> CardDefinition {
-    let grounded = || R::Creature.and(R::Not(Box::new(R::HasKeyword(Keyword::Flying))));
+    let grounded = || R::Creature.and(R::Not(std::sync::Arc::new(R::HasKeyword(Keyword::Flying))));
     CardDefinition {
         name: "Mudslide",
         cost: cost(&[generic(2), r()]),
@@ -159,10 +159,10 @@ pub fn string_of_disappearances() -> CardDefinition {
         effect: Effect::Seq(vec![
             Effect::Move {
                 what: target_filtered(R::Creature),
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
             },
             Effect::MayCopyThisSpell {
-                who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                 cost: ChainCopyCost::Mana(cost(&[u(), u()])),
             },
         ]),
@@ -229,7 +229,7 @@ pub fn blessing_of_frost() -> CardDefinition {
             },
             Effect::Draw {
                 who: Selector::You,
-                amount: Value::CountOf(Box::new(Selector::EachPermanent(
+                amount: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
                     R::Creature.and(R::ControlledByYou).and(R::PowerAtLeast(4)),
                 ))),
             },
@@ -453,7 +453,7 @@ pub fn tetsuko_umezawa_pursuer() -> CardDefinition {
                 },
             ),
             effect: Effect::DealDamage {
-                to: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::TriggerSource))),
+                to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource))),
                 amount: Value::ONE,
             },
         }],

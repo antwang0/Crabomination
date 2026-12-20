@@ -79,7 +79,7 @@ pub fn scheming_fence() -> CardDefinition {
         power: 2,
         toughness: 3,
         as_enters_effect: Some(Effect::ChoosePermanentForSource {
-            filter: R::Permanent.and(R::Not(Box::new(R::Land))).and(R::HasActivatedAbility),
+            filter: R::Permanent.and(R::Not(std::sync::Arc::new(R::Land))).and(R::HasActivatedAbility),
         }),
         static_abilities: vec![
             StaticAbility {

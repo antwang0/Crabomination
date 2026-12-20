@@ -171,7 +171,7 @@ pub fn volatile_stormdrake() -> CardDefinition {
             },
             Effect::AddEnergy(Value::Const(4)),
             Effect::PayEnergyOrElseValue {
-                amount: Value::ManaValueOf(Box::new(Selector::Target(0))),
+                amount: Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
                 otherwise: Box::new(Effect::SacrificePermanent {
                     what: Selector::Target(0),
                 }),
@@ -197,7 +197,7 @@ pub fn jolted_awake() -> CardDefinition {
             Effect::MayDo {
                 description: "Pay energy equal to its mana value to return it?".into(),
                 body: Box::new(Effect::PayEnergyValue {
-                    amount: Value::ManaValueOf(Box::new(Selector::Target(0))),
+                    amount: Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
                     then: Box::new(Effect::Move {
                         what: Selector::TargetFiltered {
                             slot: 0,
@@ -240,7 +240,7 @@ pub fn lethal_throwdown() -> CardDefinition {
                     // "If the modified creature was sacrificed, draw a card."
                     Effect::If {
                         cond: Predicate::ValueAtLeast(
-                            Value::CountOf(Box::new(Selector::SacrificedThisResolution { filter: R::Any })),
+                            Value::CountOf(std::sync::Arc::new(Selector::SacrificedThisResolution { filter: R::Any })),
                             Value::ONE,
                         ),
                         then: Box::new(Effect::Draw {
@@ -283,7 +283,7 @@ pub fn pyretic_rebirth() -> CardDefinition {
                         slot: 1,
                         filter: R::Creature.or(R::Planeswalker),
                     },
-                    amount: Value::ManaValueOf(Box::new(Selector::Target(0))),
+                    amount: Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
                 },
             ])),
         },
@@ -322,7 +322,7 @@ pub fn argent_dais() -> CardDefinition {
                     what: target_filtered(R::Permanent.and(R::Nonland).and(R::OtherThanSource)),
                 },
                 Effect::Draw {
-                    who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
+                    who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                     amount: Value::Const(2),
                 },
             ]),

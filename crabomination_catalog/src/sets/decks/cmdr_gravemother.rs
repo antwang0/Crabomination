@@ -164,7 +164,7 @@ pub fn descendants_fury() -> CardDefinition {
                 body: Box::new(Effect::Seq(vec![
                     crate::effect::shortcut::choose_one_then(
                         Selector::MatchingAmong {
-                            inner: Box::new(Selector::BoundTriggerBatch),
+                            inner: std::sync::Arc::new(Selector::BoundTriggerBatch),
                             filter: R::OnBattlefield,
                         },
                         PlayerRef::You,
@@ -377,7 +377,7 @@ pub fn taunting_sliver() -> CardDefinition {
 /// discard one.
 pub fn titan_of_littjara() -> CardDefinition {
     let loot = || {
-        let n = Value::CountOf(Box::new(Selector::EachPermanent(
+        let n = Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
             R::Creature
                 .and(R::ControlledByYou)
                 .and(R::OtherThanSource)

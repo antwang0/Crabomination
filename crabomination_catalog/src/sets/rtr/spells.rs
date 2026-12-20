@@ -191,7 +191,7 @@ pub fn assassins_strike() -> CardDefinition {
                 what: target_filtered(R::Creature),
             },
             Effect::Discard {
-                who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
+                who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                 amount: Value::ONE,
                 random: false,
             },

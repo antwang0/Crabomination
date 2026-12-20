@@ -1400,7 +1400,7 @@ fn cmdr_teval_utility_land_activations() {
     let gate = g.add_card_to_battlefield(0, catalog::the_black_gate());
     let bears = g.add_card_to_battlefield(0, catalog::grizzly_bears());
     activate(&mut g, gate, 1, Some(Target::Permanent(bears)));
-    let seat2 = Keyword::CantBeBlockedBy(Box::new(SelectionRequirement::ControlledBySeat(2)));
+    let seat2 = Keyword::CantBeBlockedBy(std::sync::Arc::new(SelectionRequirement::ControlledBySeat(2)));
     assert!(has_keyword(&g, bears, seat2));
     assert!(!has_keyword(&g, bears, Keyword::Unblockable));
     let wall1 = g.add_card_to_battlefield(1, catalog::grizzly_bears());
@@ -1420,7 +1420,7 @@ fn cmdr_teval_utility_land_activations() {
     let gate = g.add_card_to_battlefield(0, catalog::the_black_gate());
     let bears = g.add_card_to_battlefield(0, catalog::grizzly_bears());
     activate(&mut g, gate, 1, Some(Target::Permanent(bears)));
-    let seat = |n| Keyword::CantBeBlockedBy(Box::new(SelectionRequirement::ControlledBySeat(n)));
+    let seat = |n| Keyword::CantBeBlockedBy(std::sync::Arc::new(SelectionRequirement::ControlledBySeat(n)));
     assert!(has_keyword(&g, bears, seat(2)) && !has_keyword(&g, bears, seat(1)));
 }
 

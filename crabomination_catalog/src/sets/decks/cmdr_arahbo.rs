@@ -202,7 +202,7 @@ pub fn kindred_summons() -> CardDefinition {
             who: PlayerRef::You,
             then: Box::new(Effect::RevealUntilMatchingToBattlefield {
                 filter: chosen(),
-                count: Value::CountOf(Box::new(Selector::EachPermanent(
+                count: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
                     chosen().and(R::ControlledByYou),
                 ))),
                 rest_bottom: false,

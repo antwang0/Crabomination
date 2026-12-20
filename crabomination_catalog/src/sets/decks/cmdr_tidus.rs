@@ -313,12 +313,12 @@ pub fn maester_seymour() -> CardDefinition {
     legendary(CardDefinition {
         triggered_abilities: vec![begin_combat_on_your_turn(plus(
             target_filtered(yours(R::Creature).and(R::OtherThanSource)),
-            Value::PowerOf(Box::new(Selector::This)),
+            Value::PowerOf(std::sync::Arc::new(Selector::This)),
         ))],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(3), g(), g()]),
             effect: Effect::Monstrosity {
-                n: Value::TotalCountersOn { what: Box::new(Selector::EachPermanent(yours(R::Creature))) },
+                n: Value::TotalCountersOn { what: std::sync::Arc::new(Selector::EachPermanent(yours(R::Creature))) },
             },
             ..Default::default()
         }],
@@ -423,7 +423,7 @@ pub fn sin_unending_cataclysm() -> CardDefinition {
             Effect::RemoveAllCountersFromAnyNumber {
                 filter: R::Artifact.or(R::Creature).or(R::Enchantment),
             },
-            plus(Selector::This, Value::Times(Box::new(Value::Const(2)), Box::new(Value::CountersRemovedThisEffect))),
+            plus(Selector::This, Value::Times(std::sync::Arc::new(Value::Const(2)), std::sync::Arc::new(Value::CountersRemovedThisEffect))),
         ])),
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::CreatureDied, EventScope::SelfSource),
@@ -431,7 +431,7 @@ pub fn sin_unending_cataclysm() -> CardDefinition {
                 Effect::MoveAllCounters { from: Selector::This, to: target_filtered(yours(R::Creature)) },
                 Effect::Move {
                     what: Selector::This,
-                    to: ZoneDest::Library { who: PlayerRef::OwnerOf(Box::new(Selector::This)), pos: LibraryPosition::Shuffled },
+                    to: ZoneDest::Library { who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This)), pos: LibraryPosition::Shuffled },
                 },
             ]),
         }],
@@ -534,7 +534,7 @@ pub fn yuna_grand_summoner() -> CardDefinition {
                 "Put that many +1/+1 counters on target creature?",
                 plus(
                     target_filtered(R::Creature),
-                    Value::TotalCountersOn { what: Box::new(Selector::TriggerSource) },
+                    Value::TotalCountersOn { what: std::sync::Arc::new(Selector::TriggerSource) },
                 ),
             ),
         }],
@@ -629,7 +629,7 @@ pub fn summon_valefor() -> CardDefinition {
                 (
                     1,
                     Effect::EachPlayerReturnsAMatchingPermanent {
-                        filter: R::Creature.and(R::HasGreatestManaValueAmongControlled(Box::new(R::Creature))),
+                        filter: R::Creature.and(R::HasGreatestManaValueAmongControlled(std::sync::Arc::new(R::Creature))),
                         opponents: true,
                     },
                 ),
@@ -673,7 +673,7 @@ pub fn summon_yojimbo() -> CardDefinition {
                     4,
                     Effect::CreateToken {
                         who: PlayerRef::You,
-                        count: Value::OpponentsControllingAnyOf(Box::new(Selector::EachPermanent(
+                        count: Value::OpponentsControllingAnyOf(std::sync::Arc::new(Selector::EachPermanent(
                             R::Creature.and(R::PowerAtLeast(4)),
                         ))),
                         definition: Arc::new(treasure_token()),
@@ -729,7 +729,7 @@ pub fn endless_detour() -> CardDefinition {
     let to_library = |what: Selector| Effect::Move {
         what,
         to: ZoneDest::Library {
-            who: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+            who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
             pos: LibraryPosition::OwnerChoice,
         },
     };
@@ -933,7 +933,7 @@ pub fn yunas_whistle() -> CardDefinition {
                 then: Box::new(Effect::Reflexive {
                     body: Box::new(plus(
                         target_filtered(yours(R::Creature)),
-                        Value::ManaValueOf(Box::new(Selector::LastMoved)),
+                        Value::ManaValueOf(std::sync::Arc::new(Selector::LastMoved)),
                     )),
                 }),
                 else_: Box::new(Effect::Noop),

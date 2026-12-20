@@ -81,7 +81,7 @@ pub fn angel_of_jubilation() -> CardDefinition {
                     applies_to: Selector::EachPermanent(
                         R::Creature
                             .and(R::ControlledByYou)
-                            .and(R::Not(Box::new(R::HasColor(Color::Black))))
+                            .and(R::Not(std::sync::Arc::new(R::HasColor(Color::Black))))
                             .and(R::OtherThanSource),
                     ),
                     power: 1,
@@ -148,7 +148,7 @@ pub fn mystic_reflection() -> CardDefinition {
         card_types: vec![CardType::Instant],
         foretell_cost: Some(cost(&[u()])),
         effect: Effect::NextEntriesEnterAsCopy {
-            of: target_filtered(R::Creature.and(R::Not(Box::new(R::HasSupertype(Supertype::Legendary))))),
+            of: target_filtered(R::Creature.and(R::Not(std::sync::Arc::new(R::HasSupertype(Supertype::Legendary))))),
         },
         ..Default::default()
     }

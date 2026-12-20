@@ -108,7 +108,7 @@ pub fn curious_herd() -> CardDefinition {
             Effect::Draw { who: Selector::TargetFiltered { slot: 0, filter: R::OpponentPlayer }, amount: Value::Const(0) },
             Effect::CreateToken {
                 who: PlayerRef::You,
-                count: Value::CountOf(Box::new(Selector::ControlledBy { who: PlayerRef::Target(0), filter: R::Artifact })),
+                count: Value::CountOf(std::sync::Arc::new(Selector::ControlledBy { who: PlayerRef::Target(0), filter: R::Artifact })),
                 definition: Arc::new(token("Beast", vec![Color::Green], vec![CreatureType::Beast], 3, 3)),
             },
         ]),
@@ -127,13 +127,13 @@ pub fn decoy_gambit() -> CardDefinition {
                 min_targets: 0,
                 filter: R::Creature.and(R::ControlledByOpponent),
                 effect: Box::new(Effect::PlayersMayAccept {
-                    who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                    who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                     description: "Let the caster draw a card to keep your creature?".into(),
                     on_accept: Box::new(Effect::Noop),
                     if_any: Box::new(draw(1)),
                     otherwise: Box::new(Effect::Move {
                         what: Selector::Target(0),
-                        to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                        to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
                     }),
                 }),
             }),
@@ -239,7 +239,7 @@ pub fn pako_arcane_retriever() -> CardDefinition {
             Effect::ExileLinked { what: Selector::TopOfLibrary { who: PlayerRef::EachPlayer, count: Value::ONE } },
             Effect::AddCounter { what: exiled(R::Any), kind: CounterType::Fetch, amount: Value::ONE },
             Effect::GrantMayPlay {
-                what: exiled(R::Not(Box::new(R::Creature))),
+                what: exiled(R::Not(std::sync::Arc::new(R::Creature))),
                 duration: MayPlayDuration::WhileHolderControlsFetchPlayer { holder: 0 },
                 to_owner: false,
                 exile_after: false,
@@ -249,7 +249,7 @@ pub fn pako_arcane_retriever() -> CardDefinition {
             Effect::AddCounter {
                 what: Selector::This,
                 kind: CounterType::PlusOnePlusOne,
-                amount: Value::CountOf(Box::new(exiled(R::Not(Box::new(R::Creature))))),
+                amount: Value::CountOf(std::sync::Arc::new(exiled(R::Not(std::sync::Arc::new(R::Creature))))),
             },
         ])),
         // CR 702.124c — the "Partner with" ETB search.
@@ -297,7 +297,7 @@ pub fn lavabrink_floodgates() -> CardDefinition {
                 },
                 Effect::If {
                     cond: Predicate::ValueAtLeast(
-                        Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Doom },
+                        Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Doom },
                         Value::Const(3),
                     ),
                     then: Box::new(Effect::Seq(vec![
@@ -372,7 +372,7 @@ pub fn ravenous_gigantotherium() -> CardDefinition {
     CardDefinition {
         as_enters_effect: Some(crate::effect::shortcut::devour(3)),
         triggered_abilities: vec![etb(Effect::DealDamageDivided {
-            total: Value::PowerOf(Box::new(Selector::This)),
+            total: Value::PowerOf(std::sync::Arc::new(Selector::This)),
             filter: R::Creature,
             max_targets: 20,
             retaliate_to_source: true,
@@ -440,11 +440,11 @@ pub fn whiplash_trap() -> CardDefinition {
             Effect::Seq(vec![
                 Effect::Move {
                     what: target_filtered(R::Creature),
-                    to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                    to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
                 },
                 Effect::Move {
                     what: Selector::TargetFiltered { slot: 1, filter: R::Creature },
-                    to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(1)))),
+                    to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(1)))),
                 },
             ]),
         )

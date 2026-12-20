@@ -141,7 +141,7 @@ pub fn sidisis_faithful() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![exploit(Effect::Move {
             what: target_filtered(R::Creature),
-            to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+            to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
         })],
         ..creature(
             "Sidisi's Faithful",

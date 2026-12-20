@@ -25,7 +25,7 @@ pub fn kessig_malcontents() -> CardDefinition {
         toughness: 1,
         triggered_abilities: vec![etb(Effect::DealDamage {
             to: target_filtered(R::Player.or(R::Planeswalker)),
-            amount: Value::CountOf(Box::new(Selector::EachPermanent(
+            amount: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
                 R::HasCreatureType(CreatureType::Human).and(R::ControlledByYou),
             ))),
         })],
@@ -206,7 +206,7 @@ pub fn fireblade_charger() -> CardDefinition {
             event: EventSpec::new(EventKind::CreatureDied, EventScope::SelfSource),
             effect: Effect::DealDamage {
                 to: target_filtered(R::any_target()),
-                amount: Value::PowerOf(Box::new(Selector::TriggerSource)),
+                amount: Value::PowerOf(std::sync::Arc::new(Selector::TriggerSource)),
             },
         }],
         ..Default::default()

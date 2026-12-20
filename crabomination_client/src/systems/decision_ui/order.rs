@@ -224,9 +224,13 @@ pub(super) fn scry_tiles(
         ScryMode::Rearrange => ("Rearrange top", None),
         ScryMode::OrderBottom => ("Order bottom", None),
     };
+    // OrderBottom's cards are the library's bottom ones (listed first =
+    // highest), so they're captioned and explained as such, not "Top".
+    let bottom = mode == ScryMode::OrderBottom;
     let n = order.len();
     let prompt = match second {
         Some(pile) => format!("{verb} {n}: click card to toggle {pile}  ·  ← → to reorder  ·  left = top of library"),
+        None if bottom => format!("{verb} {n}: ← → to reorder  ·  right = bottom of library"),
         None => format!("{verb} {n}: ← → to reorder  ·  left = top of library"),
     };
     let tiles = order
@@ -236,6 +240,7 @@ pub(super) fn scry_tiles(
             name: names.get(id).cloned().unwrap_or_default(),
             caption: match second {
                 Some(pile) if *in_second => pile.to_string(),
+                _ if bottom => "Bottom".to_string(),
                 _ => "Top".to_string(),
             },
             second_pile: second.map(|_| *in_second),
@@ -329,5 +334,10 @@ mod tests {
         let (prompt, rearrange) = scry_tiles(&order, &names, ScryMode::Rearrange);
         assert!(rearrange.iter().all(|t| t.second_pile.is_none() && t.caption == "Top"));
         assert!(prompt.starts_with("Rearrange top 2"), "{prompt}");
+        // "Put the rest on the bottom in any order": these are the bottom
+        // cards, captioned so (they read "Top").
+        let (prompt, bottom) = scry_tiles(&order, &names, ScryMode::OrderBottom);
+        assert!(bottom.iter().all(|t| t.caption == "Bottom"), "{:?}", bottom.iter().map(|t| &t.caption).collect::<Vec<_>>());
+        assert!(prompt.contains("right = bottom of library"), "{prompt}");
     }
 }

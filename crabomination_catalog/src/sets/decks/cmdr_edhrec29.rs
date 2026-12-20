@@ -84,7 +84,7 @@ pub fn sword_coast_serpent() -> CardDefinition {
             card_types: vec![CardType::Instant],
             effect: Effect::Move {
                 what: target_filtered(R::Creature),
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
             },
         })),
         ..creature("Sword Coast Serpent", cost(&[generic(5), u(), u()]), vec![CreatureType::Serpent, CreatureType::Dragon], 6, 6)

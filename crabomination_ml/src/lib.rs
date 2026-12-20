@@ -15,6 +15,7 @@
 use std::collections::{HashMap, VecDeque};
 
 pub mod table;
+pub mod counterfactual;
 
 use candle_core::{DType, Device, Result as CResult, Tensor};
 use candle_nn::{

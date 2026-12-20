@@ -170,7 +170,7 @@ pub fn velomachus_lorehold() -> CardDefinition {
             event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource),
             effect: Effect::RevealTopMayCastOneFree {
                 count: crate::card::Value::Const(7),
-                max_mv: crate::card::Value::PowerOf(Box::new(Selector::This)),
+                max_mv: crate::card::Value::PowerOf(std::sync::Arc::new(Selector::This)),
                 filter: Some(
                     SelectionRequirement::HasCardType(CardType::Instant)
                         .or(SelectionRequirement::HasCardType(CardType::Sorcery)),
@@ -244,8 +244,8 @@ pub fn tanazir_quandrix() -> CardDefinition {
                                 .and(SelectionRequirement::ControlledByYou)
                                 .and(SelectionRequirement::OtherThanSource),
                         ),
-                        power: Value::PowerOf(Box::new(Selector::This)),
-                        toughness: Value::ToughnessOf(Box::new(Selector::This)),
+                        power: Value::PowerOf(std::sync::Arc::new(Selector::This)),
+                        toughness: Value::ToughnessOf(std::sync::Arc::new(Selector::This)),
                         duration: Duration::EndOfTurn,
                     }),
                 },

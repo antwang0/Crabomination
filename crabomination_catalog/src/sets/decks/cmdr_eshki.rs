@@ -68,7 +68,7 @@ pub fn eshki_temurs_roar() -> CardDefinition {
                     cond: cast_power_at_least(6),
                     then: Box::new(Effect::DealDamage {
                         to: Selector::Player(PlayerRef::EachOpponent),
-                        amount: Value::PowerOf(Box::new(Selector::This)),
+                        amount: Value::PowerOf(std::sync::Arc::new(Selector::This)),
                     }),
                     else_: Box::new(Effect::Noop),
                 },
@@ -95,7 +95,7 @@ pub fn become_the_avalanche() -> CardDefinition {
         Effect::Seq(vec![
             Effect::Draw {
                 who: Selector::You,
-                amount: Value::CountOf(Box::new(yours(R::Creature.and(R::PowerAtLeast(4))))),
+                amount: Value::CountOf(std::sync::Arc::new(yours(R::Creature.and(R::PowerAtLeast(4))))),
             },
             Effect::PumpPT {
                 what: yours(R::Creature),
@@ -175,7 +175,7 @@ pub fn gadrak_the_crown_scourge() -> CardDefinition {
         keywords: vec![
             Keyword::Flying,
             Keyword::CantAttackOrBlockUnlessYouControlCount {
-                filter: Box::new(R::Artifact),
+                filter: std::sync::Arc::new(R::Artifact),
                 min: 4,
                 attack_only: true,
                 block_only: false,
@@ -212,7 +212,7 @@ pub fn hammerhead_tyrant() -> CardDefinition {
                     what: target_filtered(
                         R::Permanent.and(R::Nonland).and(R::ControlledByOpponent).and(mv_at_most_event()),
                     ),
-                    to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                    to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
                 }),
             },
         }],

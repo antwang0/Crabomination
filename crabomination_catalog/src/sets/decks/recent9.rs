@@ -317,7 +317,7 @@ pub fn shadow_urchin() -> CardDefinition {
                 ),
                 effect: Effect::ExileTopAndGrantMayPlay {
                     who: PlayerRef::You,
-                    count: Value::TotalCountersOn { what: Box::new(Selector::TriggerSource) },
+                    count: Value::TotalCountersOn { what: std::sync::Arc::new(Selector::TriggerSource) },
                     duration: crate::card::MayPlayDuration::UntilYourNextEndStep,
                     pay_any_color: false,
                     max_mana_value: None,
@@ -474,7 +474,7 @@ pub fn unlucky_cabbage_merchant() -> CardDefinition {
                         Effect::Move {
                             what: Selector::This,
                             to: ZoneDest::Library {
-                                who: PlayerRef::OwnerOf(Box::new(Selector::This)),
+                                who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This)),
                                 pos: LibraryPosition::Bottom,
                             },
                         },

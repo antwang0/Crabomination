@@ -146,7 +146,7 @@ pub fn norns_choirmaster() -> CardDefinition {
 /// their creatures shrinks by its own controller's poison count.
 pub fn phyresis_outbreak() -> CardDefinition {
     let poison = || {
-        Value::Negate(Box::new(Value::PoisonCountersOf(PlayerRef::ControllerOf(Box::new(
+        Value::Negate(std::sync::Arc::new(Value::PoisonCountersOf(PlayerRef::ControllerOf(std::sync::Arc::new(
             Selector::TriggerSource,
         )))))
     };

@@ -141,7 +141,7 @@ fn flamethrower_sonata() -> CardDefinition {
                             .or(SelectionRequirement::Planeswalker)
                             .and(SelectionRequirement::ControlledByYou.negate()),
                     },
-                    amount: Value::ManaValueOf(Box::new(Selector::DiscardedThisResolution {
+                    amount: Value::ManaValueOf(std::sync::Arc::new(Selector::DiscardedThisResolution {
                         filter: is,
                     })),
                 }),
@@ -180,8 +180,8 @@ pub fn torrent_sculptor() -> CardDefinition {
             Effect::AddCounter {
                 what: Selector::This,
                 kind: CounterType::PlusOnePlusOne,
-                amount: Value::HalfDown(Box::new(Value::Sum(vec![
-                    Value::ManaValueOf(Box::new(Selector::LastMoved)),
+                amount: Value::HalfDown(std::sync::Arc::new(Value::Sum(vec![
+                    Value::ManaValueOf(std::sync::Arc::new(Selector::LastMoved)),
                     Value::Const(1),
                 ]))),
             },
@@ -413,12 +413,12 @@ pub fn radiant_scrollwielder() -> CardDefinition {
             effect: Effect::Seq(vec![
                 Effect::Move {
                     what: Selector::TakeRandom {
-                        inner: Box::new(Selector::CardsInZone {
+                        inner: std::sync::Arc::new(Selector::CardsInZone {
                             who: PlayerRef::You,
                             zone: Zone::Graveyard,
                             filter: is,
                         }),
-                        count: Box::new(Value::Const(1)),
+                        count: std::sync::Arc::new(Value::Const(1)),
                     },
                     to: ZoneDest::Exile,
                 },
@@ -620,7 +620,7 @@ fn lukka_wayward_bonder() -> CardDefinition {
                             to: target_filtered(
                                 SelectionRequirement::any_target(),
                             ),
-                            amount: Value::PowerOf(Box::new(Selector::TriggerSource)),
+                            amount: Value::PowerOf(std::sync::Arc::new(Selector::TriggerSource)),
                         },
                     }],
                 },
@@ -737,7 +737,7 @@ fn will_scholar_of_frost() -> CardDefinition {
                     filter: SelectionRequirement::Permanent,
                     effect: Box::new(Effect::Seq(vec![
                         Effect::CreateToken {
-                            who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                            who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                             count: Value::ONE,
                             definition: std::sync::Arc::new(TokenDefinition {
                                 name: "Elemental".into(),
@@ -893,7 +893,7 @@ pub fn extus_oriq_overlord() -> CardDefinition {
             Selector::CardsInZone {
                 who: PlayerRef::You,
                 zone: Zone::Graveyard,
-                filter: SelectionRequirement::Creature.and(SelectionRequirement::Not(Box::new(
+                filter: SelectionRequirement::Creature.and(SelectionRequirement::Not(std::sync::Arc::new(
                 SelectionRequirement::HasSupertype(Supertype::Legendary),
                 ))),
             },
@@ -999,8 +999,8 @@ pub fn codie_vociferous_codex() -> CardDefinition {
                 Effect::OnYourNextSpellCastThisTurn {
                     body: Box::new(Effect::Discover {
                         n: Value::Diff(
-                            Box::new(Value::ManaValueOf(Box::new(Selector::TriggerSource))),
-                            Box::new(Value::Const(1)),
+                            std::sync::Arc::new(Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource))),
+                            std::sync::Arc::new(Value::Const(1)),
                         ),
                         filter: Some(lesser_is),
                     }),

@@ -239,7 +239,7 @@ pub fn street_sweeper() -> CardDefinition {
         power: 4,
         toughness: 6,
         triggered_abilities: vec![on_attack(Effect::Destroy {
-            what: Selector::AttachedToMe(Box::new(target_filtered(R::Land))),
+            what: Selector::AttachedToMe(std::sync::Arc::new(target_filtered(R::Land))),
         })],
         ..Default::default()
     }
@@ -289,7 +289,7 @@ pub fn racecourse_fury() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Enchanted land has \"{T}: Target creature gains haste until end of turn.\"",
             effect: StaticEffect::GrantActivatedAbility {
-                applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+                applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 ability: ActivatedAbility {
                     tap_cost: true,
                     effect: Effect::GrantKeyword {
@@ -343,7 +343,7 @@ pub fn security_blockade() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Enchanted land has \"{T}: Prevent the next 1 damage that would be dealt to you this turn.\"",
             effect: StaticEffect::GrantActivatedAbility {
-                applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+                applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 ability: ActivatedAbility {
                     tap_cost: true,
                     effect: Effect::PreventNextDamage {
@@ -385,7 +385,7 @@ pub fn mana_bloom() -> CardDefinition {
             )
             .with_filter(Predicate::ValueAtMost(
                 Value::CountersOn {
-                    what: Box::new(Selector::This),
+                    what: std::sync::Arc::new(Selector::This),
                     kind: CounterType::Charge,
                 },
                 Value::Const(0),

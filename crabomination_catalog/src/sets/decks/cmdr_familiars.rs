@@ -163,8 +163,8 @@ pub fn lozhan_dragons_legacy() -> CardDefinition {
                 },
             ),
             effect: Effect::DealDamage {
-                to: target_filtered(R::any_target().and(R::Not(Box::new(R::IsCommander)))),
-                amount: Value::ManaValueOf(Box::new(Selector::TriggerSource)),
+                to: target_filtered(R::any_target().and(R::Not(std::sync::Arc::new(R::IsCommander)))),
+                amount: Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)),
             },
         }],
         ..Default::default()
@@ -228,7 +228,7 @@ pub fn tavern_brawler() -> CardDefinition {
             },
             Effect::PumpPT {
                 what: Selector::This,
-                power: Value::ManaValueOf(Box::new(Selector::ExiledThisResolution { filter: R::Any })),
+                power: Value::ManaValueOf(std::sync::Arc::new(Selector::ExiledThisResolution { filter: R::Any })),
                 toughness: Value::Const(0),
                 duration: Duration::EndOfTurn,
             },
@@ -366,10 +366,10 @@ pub fn noble_heritage() -> CardDefinition {
                     },
                     Effect::If {
                         cond: Predicate::PlayerIsOpponent {
-                            who: PlayerRef::ControllerOf(Box::new(Selector::This)),
+                            who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::This)),
                         },
                         then: Box::new(Effect::GainProtectionFromPlayer {
-                            what: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::This))),
+                            what: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::This))),
                             from: PlayerRef::You,
                             duration: Duration::UntilNextTurn,
                         }),
@@ -420,7 +420,7 @@ pub fn astarions_thirst() -> CardDefinition {
                 Effect::AddCounter {
                     what: chosen_one(),
                     kind: crate::card::CounterType::PlusOnePlusOne,
-                    amount: Value::PowerOf(Box::new(Selector::ExiledThisResolution { filter: R::Creature })),
+                    amount: Value::PowerOf(std::sync::Arc::new(Selector::ExiledThisResolution { filter: R::Creature })),
                 },
             ),
         ]),

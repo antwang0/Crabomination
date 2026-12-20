@@ -154,7 +154,7 @@ pub fn acolyte_hybrid() -> CardDefinition {
                 Effect::If {
                     cond: Predicate::ValueAtLeast(Value::PermanentsDestroyedThisResolution, Value::ONE),
                     then: Box::new(Effect::Draw {
-                        who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::DestroyedThisResolution {
+                        who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::DestroyedThisResolution {
                             filter: R::Artifact,
                         }))),
                         amount: Value::ONE,
@@ -222,7 +222,7 @@ pub fn bone_sabres() -> CardDefinition {
         // The Equipment's own trigger (CR 603.3a): "you" is its controller.
         equipped_bonus: Some(EquipBonus {
             triggers_on_equipment: true,
-            triggered_abilities: vec![on_attack(plus(Selector::AttachedTo(Box::new(Selector::This)), Value::Const(4)))],
+            triggered_abilities: vec![on_attack(plus(Selector::AttachedTo(std::sync::Arc::new(Selector::This)), Value::Const(4)))],
             ..Default::default()
         }),
         ..Default::default()
@@ -480,12 +480,12 @@ pub fn haruspex() -> CardDefinition {
 /// carrying the most.
 pub fn hierophant_bio_titan() -> CardDefinition {
     let removable = || {
-        Value::CastCounterRemovalOr(Box::new(Value::Min(
-            Box::new(Value::CountersOn {
-                what: Box::new(Selector::EachPermanent(yours(R::Creature))),
+        Value::CastCounterRemovalOr(std::sync::Arc::new(Value::Min(
+            std::sync::Arc::new(Value::CountersOn {
+                what: std::sync::Arc::new(Selector::EachPermanent(yours(R::Creature))),
                 kind: CounterType::PlusOnePlusOne,
             }),
-            Box::new(Value::Const(5)),
+            std::sync::Arc::new(Value::Const(5)),
         )))
     };
     CardDefinition {
@@ -498,7 +498,7 @@ pub fn hierophant_bio_titan() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "This spell costs {2} less to cast for each +1/+1 counter removed this way.",
             effect: StaticEffect::SelfCostReducedByValue {
-                amount: Value::Times(Box::new(removable()), Box::new(Value::Const(2))),
+                amount: Value::Times(std::sync::Arc::new(removable()), std::sync::Arc::new(Value::Const(2))),
             },
         }],
         additional_cast_cost: vec![AdditionalCastCost::RemoveCountersAmong {
@@ -585,7 +585,7 @@ pub fn malanthrope() -> CardDefinition {
         triggered_abilities: vec![etb(Effect::Seq(vec![
             // Declares slot 0 as "target player" (an inert life loss of 0).
             Effect::LoseLife { who: target_filtered(R::Player), amount: Value::Const(0) },
-            plus(Selector::This, Value::CountOf(Box::new(yard(R::Creature)))),
+            plus(Selector::This, Value::CountOf(std::sync::Arc::new(yard(R::Creature)))),
             Effect::Move { what: yard(R::Any), to: ZoneDest::Exile },
         ]))],
         ..tyranid("Malanthrope", cost(&[generic(1), g(), u()]), 2, 2)
@@ -672,7 +672,7 @@ pub fn purestrain_genestealer() -> CardDefinition {
         enters_with_counters: Some((CounterType::PlusOnePlusOne, Value::Const(2))),
         triggered_abilities: vec![on_attack(Effect::If {
             cond: Predicate::ValueAtLeast(
-                Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::PlusOnePlusOne },
+                Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::PlusOnePlusOne },
                 Value::ONE,
             ),
             then: Box::new(Effect::MayDo {
@@ -813,7 +813,7 @@ pub fn the_swarmlord() -> CardDefinition {
     CardDefinition {
         enters_with_counters: Some((
             CounterType::PlusOnePlusOne,
-            Value::Times(Box::new(Value::CommanderCastsFromCommandZone(PlayerRef::You)), Box::new(Value::Const(2))),
+            Value::Times(std::sync::Arc::new(Value::CommanderCastsFromCommandZone(PlayerRef::You)), std::sync::Arc::new(Value::Const(2))),
         )),
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::CreatureDied, EventScope::YourControl)

@@ -179,7 +179,7 @@ pub fn bortuk_bonerattle() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource).with_filter(Predicate::SourceWasCast),
             effect: Effect::If {
-                cond: Predicate::ValueAtMost(Value::ManaValueOf(Box::new(Selector::Target(0))), Value::DomainCount(PlayerRef::You)),
+                cond: Predicate::ValueAtMost(Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))), Value::DomainCount(PlayerRef::You)),
                 then: Box::new(back(ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false })),
                 else_: Box::new(back(ZoneDest::Hand(PlayerRef::You))),
             },
@@ -195,7 +195,7 @@ pub fn bortuk_bonerattle() -> CardDefinition {
 /// graveyard.
 pub fn sailors_bane() -> CardDefinition {
     let spells = || R::HasCardType(CardType::Instant).or(R::HasCardType(CardType::Sorcery)).or(R::HasAdventure);
-    let count = |zone: Zone| Value::CountOf(Box::new(Selector::CardsInZone { who: PlayerRef::You, zone, filter: spells() }));
+    let count = |zone: Zone| Value::CountOf(std::sync::Arc::new(Selector::CardsInZone { who: PlayerRef::You, zone, filter: spells() }));
     CardDefinition {
         name: "Sailors' Bane",
         cost: cost(&[generic(7), u(), u()]),
@@ -264,7 +264,7 @@ pub fn symbiote_spider_man() -> CardDefinition {
 /// "Abilities" reads the printed card on both sides (`R::HasNoAbilities`).
 pub fn jasmine_boreal_of_the_seven() -> CardDefinition {
     let plain = || R::HasNoAbilities;
-    let with_abilities = R::Creature.and(R::Not(Box::new(plain())));
+    let with_abilities = R::Creature.and(R::Not(std::sync::Arc::new(plain())));
     CardDefinition {
         name: "Jasmine Boreal of the Seven",
         cost: cost(&[generic(1), g(), w()]),
@@ -288,7 +288,7 @@ pub fn jasmine_boreal_of_the_seven() -> CardDefinition {
             description: "Creatures you control with no abilities can't be blocked by creatures with abilities.",
             effect: StaticEffect::GrantKeyword {
                 applies_to: Selector::EachPermanent(R::Creature.and(R::ControlledByYou).and(plain())),
-                keyword: Keyword::CantBeBlockedBy(Box::new(with_abilities)),
+                keyword: Keyword::CantBeBlockedBy(std::sync::Arc::new(with_abilities)),
             },
         }],
         ..Default::default()
@@ -377,7 +377,7 @@ pub fn cantankerous_keepers() -> CardDefinition {
         triggered_abilities: vec![etb(Effect::Seq(vec![
             Effect::Mill { who: Selector::You, amount: Value::Const(4) },
             Effect::Move {
-                what: Selector::MatchingAmong { inner: Box::new(Selector::LastMoved), filter: elf() },
+                what: Selector::MatchingAmong { inner: std::sync::Arc::new(Selector::LastMoved), filter: elf() },
                 to: ZoneDest::Hand(PlayerRef::You),
             },
         ]))],
@@ -409,7 +409,7 @@ pub fn sentinel_totem() -> CardDefinition {
 /// if it's a creature card, draw cards equal to its power and gain life equal
 /// to its toughness (both read before the draw moves it).
 pub fn nissas_revelation() -> CardDefinition {
-    let top = || Box::new(Selector::TopOfLibrary { who: PlayerRef::You, count: Value::ONE });
+    let top = || std::sync::Arc::new(Selector::TopOfLibrary { who: PlayerRef::You, count: Value::ONE });
     CardDefinition {
         name: "Nissa's Revelation",
         cost: cost(&[generic(5), g(), g()]),
@@ -479,7 +479,7 @@ pub fn along_the_crooked_way() -> CardDefinition {
 /// control entering: you may discard your hand and draw that many; with an
 /// enduring story, Balin also deals that much damage to each opponent.
 pub fn balin_loremaster() -> CardDefinition {
-    let discarded = || Value::CountOf(Box::new(Selector::DiscardedThisResolution { filter: R::Any }));
+    let discarded = || Value::CountOf(std::sync::Arc::new(Selector::DiscardedThisResolution { filter: R::Any }));
     CardDefinition {
         supertypes: vec![Supertype::Legendary],
         static_abilities: vec![StaticAbility {
@@ -618,7 +618,7 @@ pub fn pull_from_eternity() -> CardDefinition {
         name: "Pull from Eternity",
         cost: cost(&[w()]),
         card_types: vec![CardType::Instant],
-        effect: Effect::Move { what: target_filtered(R::InExile.and(R::Not(Box::new(R::FaceDown)))), to: ZoneDest::Graveyard },
+        effect: Effect::Move { what: target_filtered(R::InExile.and(R::Not(std::sync::Arc::new(R::FaceDown)))), to: ZoneDest::Graveyard },
         ..Default::default()
     }
 }
@@ -883,7 +883,7 @@ pub fn reach_of_branches() -> CardDefinition {
 /// up to one other target creature you control has base P/T equal to Galion's
 /// until end of turn.
 pub fn galion_elvenkings_butler() -> CardDefinition {
-    let mine = || Box::new(Selector::This);
+    let mine = || std::sync::Arc::new(Selector::This);
     CardDefinition {
         supertypes: vec![Supertype::Legendary],
         // "choose up to one other target creature you control".
@@ -1031,12 +1031,12 @@ pub fn rhinos_rampage() -> CardDefinition {
             // "This way": X snapshots the victim's excess-damage tally before
             // the fight, so excess dealt to it earlier this turn doesn't count.
             Effect::WithX {
-                x: Value::ExcessDamageDealtThisTurnTo(Box::new(Selector::Target(1))),
+                x: Value::ExcessDamageDealtThisTurnTo(std::sync::Arc::new(Selector::Target(1))),
                 body: Box::new(Effect::Seq(vec![
                     Effect::Fight { attacker: Selector::Target(0), defender: theirs() },
                     Effect::If {
                         cond: Predicate::ValueAtLeast(
-                            Value::ExcessDamageDealtThisTurnTo(Box::new(Selector::Target(1))),
+                            Value::ExcessDamageDealtThisTurnTo(std::sync::Arc::new(Selector::Target(1))),
                             Value::Sum(vec![Value::XFromCost, Value::ONE]),
                         ),
                         then: Box::new(Effect::ReflexiveTrigger {
@@ -1045,7 +1045,7 @@ pub fn rhinos_rampage() -> CardDefinition {
                                 min: 0,
                                 body: Box::new(Effect::Destroy {
                                     what: target_filtered(
-                                        R::Artifact.and(R::Not(Box::new(R::Creature))).and(R::ManaValueAtMost(3)),
+                                        R::Artifact.and(R::Not(std::sync::Arc::new(R::Creature))).and(R::ManaValueAtMost(3)),
                                     ),
                                 }),
                             }),
@@ -1077,7 +1077,7 @@ pub fn smeagol_helpful_guide() -> CardDefinition {
             TriggeredAbility {
                 event: EventSpec::new(EventKind::RingTempted, EventScope::YourControl),
                 effect: Effect::RevealUntilFind {
-                    who: PlayerRef::ControllerOf(Box::new(target_filtered(R::OpponentPlayer))),
+                    who: PlayerRef::ControllerOf(std::sync::Arc::new(target_filtered(R::OpponentPlayer))),
                     find: R::Land,
                     to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: true },
                     cap: Value::Const(1000),
@@ -1219,7 +1219,7 @@ pub fn psychic_pickpocket() -> CardDefinition {
                 body: Box::new(Effect::OptionalTargets {
                     min: 0,
                     body: Box::new(Effect::Move {
-                        what: target_filtered(R::Permanent.and(R::Not(Box::new(R::Land)))),
+                        what: target_filtered(R::Permanent.and(R::Not(std::sync::Arc::new(R::Land)))),
                         to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
                     }),
                 }),

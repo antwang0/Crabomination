@@ -169,7 +169,7 @@ pub fn fatehold_charm() -> CardDefinition {
             },
             Effect::Move {
                 what: target_filtered(R::Creature),
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
             },
             Effect::PumpPT {
                 what: Selector::EachPermanent(R::Creature.and(R::ControlledByYou)),
@@ -202,7 +202,7 @@ fn gingerbrute_token() -> TokenDefinition {
                 mana_cost: cost(&[generic(1)]),
                 effect: Effect::GrantKeyword {
                     what: Selector::This,
-                    keyword: Keyword::CantBeBlockedExceptBy(Box::new(R::HasKeyword(Keyword::Haste))),
+                    keyword: Keyword::CantBeBlockedExceptBy(std::sync::Arc::new(R::HasKeyword(Keyword::Haste))),
                     duration: Duration::EndOfTurn,
                 },
                 ..Default::default()
@@ -278,7 +278,7 @@ pub fn jace_multiverse_architect() -> CardDefinition {
                 body: Box::new(Effect::Noop),
                 else_: Some(Box::new(Effect::CantAttackPlaneswalkerTypeThisTurn {
                     who: PlayerRef::ActivePlayer,
-                    defender: PlayerRef::ControllerOf(Box::new(Selector::This)),
+                    defender: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::This)),
                     subtype: PlaneswalkerSubtype::Jace,
                 })),
             },
@@ -330,7 +330,7 @@ pub fn jhoira_weatherlight_corsair() -> CardDefinition {
                 life_per_revealed: 0,
                 miss_dest: RevealMissDest::BottomRandom,
             },
-            Effect::LoseLife { who: Selector::You, amount: Value::ManaValueOf(Box::new(Selector::LastMoved)) },
+            Effect::LoseLife { who: Selector::You, amount: Value::ManaValueOf(std::sync::Arc::new(Selector::LastMoved)) },
         ])
     };
     let mut on_etb = etb(raid());
@@ -505,7 +505,7 @@ pub fn plan_for_all_outcomes() -> CardDefinition {
                 effect: Box::new(Effect::Move {
                     what: Selector::Target(0),
                     to: ZoneDest::Library {
-                        who: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+                        who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                         pos: LibraryPosition::OwnerChoice,
                     },
                 }),

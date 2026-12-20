@@ -1383,7 +1383,7 @@ fn twilight_drover_grows_on_token_bounce() {
     let ctx = crabomination::game::effects::EffectContext::for_ability(sap, 1, Some(Target::Permanent(sap)));
     let bounce = crabomination::effect::Effect::Move {
         what: crabomination::effect::Selector::Target(0),
-        to: crabomination::effect::ZoneDest::Hand(crabomination::effect::PlayerRef::OwnerOf(Box::new(
+        to: crabomination::effect::ZoneDest::Hand(crabomination::effect::PlayerRef::OwnerOf(std::sync::Arc::new(
             crabomination::effect::Selector::Target(0),
         ))),
     };

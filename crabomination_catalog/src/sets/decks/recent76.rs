@@ -105,7 +105,7 @@ pub fn firebreathing() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[r()]),
             effect: Effect::PumpPT {
-                what: Selector::AttachedTo(Box::new(Selector::This)),
+                what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 power: Value::ONE,
                 toughness: Value::Const(0),
                 duration: Duration::EndOfTurn,

@@ -32,7 +32,7 @@ fn legend(name: &'static str, mana: ManaCost, types: Vec<CreatureType>, p: i32, 
 fn noncreature_cast(effect: Effect) -> TriggeredAbility {
     TriggeredAbility {
         event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl)
-            .with_filter(Predicate::CastSpellMatches(R::Not(Box::new(R::Creature)))),
+            .with_filter(Predicate::CastSpellMatches(R::Not(std::sync::Arc::new(R::Creature)))),
         effect,
     }
 }
@@ -284,7 +284,7 @@ pub fn moku_meandering_drummer() -> CardDefinition {
 /// +X/+X until end of turn, X its power". Equip {3}.
 pub fn dragon_throne_of_tarkir() -> CardDefinition {
     let others = || Selector::ControlledBy { who: PlayerRef::You, filter: R::Creature.and(R::OtherThanSource) };
-    let power = || Value::PowerOf(Box::new(Selector::This));
+    let power = || Value::PowerOf(std::sync::Arc::new(Selector::This));
     CardDefinition {
         supertypes: vec![Supertype::Legendary],
         ..equipment(
@@ -465,7 +465,7 @@ pub fn iron_fist_living_weapon() -> CardDefinition {
         tap_cost: true,
         effect: Effect::DealDamage {
             to: target_filtered(R::any_target().and(R::OtherThanSource)),
-            amount: Value::PowerOf(Box::new(Selector::This)),
+            amount: Value::PowerOf(std::sync::Arc::new(Selector::This)),
         },
         ..Default::default()
     };
@@ -651,7 +651,7 @@ pub fn nightmares_and_daydreams() -> CardDefinition {
             }),
             effect: Effect::Mill {
                 who: target_filtered(R::Player),
-                amount: Value::ManaValueOf(Box::new(Selector::TriggerSource)),
+                amount: Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)),
             },
         }),
         duration: Duration::UntilNextTurn,

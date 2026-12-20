@@ -96,16 +96,24 @@ pub fn card_pick(cv: &ClientView, wire: &DecisionWire) -> Option<CardPick> {
             verb: "Take",
             none: "Find nothing",
         },
-        DecisionWire::PutOnLibrary { count, hand, .. } => CardPick {
-            prompt: format!("Put {} from your hand on the bottom of your library", cards(*count)),
-            candidates: hand.clone(),
-            eligible: None,
-            min: *count,
-            max: *count,
-            in_hand: in_hand(hand),
-            verb: "Put on bottom",
-            none: "Put on bottom",
-        },
+        // One decision, two ends of the library: the London mulligan
+        // bottoms (a turn's own ask, no source card), a resolving effect
+        // (Brainstorm, Scroll Rack) puts the cards on top. The prompt said
+        // "bottom" for both.
+        DecisionWire::PutOnLibrary { count, hand, .. } => {
+            let on_top = cv.pending_decision.as_ref().is_some_and(|p| p.source_name.is_some());
+            let (end, verb) = if on_top { ("top", "Put on top") } else { ("bottom", "Put on bottom") };
+            CardPick {
+                prompt: format!("Put {} from your hand on the {end} of your library", cards(*count)),
+                candidates: hand.clone(),
+                eligible: None,
+                min: *count,
+                max: *count,
+                in_hand: in_hand(hand),
+                verb,
+                none: verb,
+            }
+        }
         DecisionWire::Discard { count, hand, .. } => {
             // A hand smaller than the count discards what it has.
             let n = (*count as usize).min(hand.len());
@@ -554,6 +562,28 @@ mod tests {
         assert_eq!(two, [a, b]);
         toggle(&mut two, a, 2);
         assert_eq!(two, [b]);
+    }
+
+    /// Brainstorm's put-back goes on top; the London mulligan's on the
+    /// bottom. The prompt said "bottom" for both. An effect's ask names its
+    /// source card; the mulligan's has none.
+    #[test]
+    fn a_put_back_names_the_end_of_the_library() {
+        let (mut cv, ..) = table();
+        let put = DecisionWire::PutOnLibrary { player: 0, count: 2, hand: named(&[CardId(1), CardId(2)]) };
+        let ask = |source: Option<&str>| crabomination::net::PendingDecisionView {
+            acting_player: 0,
+            decision: Some(put.clone()),
+            cancellable: false,
+            source_name: source.map(str::to_string),
+        };
+        cv.pending_decision = Some(ask(Some("Brainstorm")));
+        let top = card_pick(&cv, &put).unwrap();
+        assert!(top.prompt.contains("on the top of your library"), "{}", top.prompt);
+        assert_eq!(top.confirm_label(2), "Put on top");
+        cv.pending_decision = Some(ask(None));
+        let mulligan = card_pick(&cv, &put).unwrap();
+        assert!(mulligan.prompt.contains("on the bottom of your library"), "{}", mulligan.prompt);
     }
 
     /// Each decision gets its own answer from the same picks.

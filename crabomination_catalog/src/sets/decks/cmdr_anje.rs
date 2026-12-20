@@ -71,7 +71,7 @@ fn zombie(tapped: bool) -> TokenDefinition {
 }
 
 fn nonblack() -> R {
-    R::Not(Box::new(R::HasColor(Color::Black)))
+    R::Not(std::sync::Arc::new(R::HasColor(Color::Black)))
 }
 
 fn draw(n: Value) -> Effect {
@@ -136,7 +136,7 @@ pub fn alchemists_greeting() -> CardDefinition {
 /// Archfiend of Spite — whoever damages it loses that much life unless they
 /// sacrifice that many permanents (their choice); madness {3}{B}{B}.
 pub fn archfiend_of_spite() -> CardDefinition {
-    let damager = || Selector::Player(PlayerRef::LastDamagerControllerOf(Box::new(Selector::This)));
+    let damager = || Selector::Player(PlayerRef::LastDamagerControllerOf(std::sync::Arc::new(Selector::This)));
     madness(
         CardDefinition {
             keywords: vec![Keyword::Flying],
@@ -292,7 +292,7 @@ pub fn chainer_nightmare_adept() -> CardDefinition {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::YourControl).with_filter(
                 Predicate::EntityMatches {
                     what: Selector::TriggerSource,
-                    filter: R::Creature.and(R::NotToken).and(R::Not(Box::new(R::WasCastFromHand))),
+                    filter: R::Creature.and(R::NotToken).and(R::Not(std::sync::Arc::new(R::WasCastFromHand))),
                 },
             ),
             effect: Effect::GrantKeyword {
@@ -560,7 +560,7 @@ pub fn malevolent_whispers() -> CardDefinition {
 /// Nightshade Assassin — reveal X black cards to give a creature -X/-X;
 /// madness {1}{B}.
 pub fn nightshade_assassin() -> CardDefinition {
-    let x_neg = Value::Diff(Box::new(Value::ZERO), Box::new(Value::CardsRevealedThisEffect));
+    let x_neg = Value::Diff(std::sync::Arc::new(Value::ZERO), std::sync::Arc::new(Value::CardsRevealedThisEffect));
     madness(
         CardDefinition {
             keywords: vec![Keyword::FirstStrike],

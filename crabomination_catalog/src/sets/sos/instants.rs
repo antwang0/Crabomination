@@ -28,10 +28,10 @@ pub fn erode() -> CardDefinition {
                 ),
             },
             Effect::Search {
-                who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                 filter: SelectionRequirement::IsBasicLand,
                 to: ZoneDest::Battlefield {
-                    controller: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                    controller: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                     tapped: true,
                 },
             },
@@ -56,7 +56,7 @@ pub fn harsh_annotation() -> CardDefinition {
                 what: target_filtered(SelectionRequirement::Creature),
             },
             Effect::CreateToken {
-                who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                 count: Value::Const(1),
                 definition: std::sync::Arc::new(inkling_token()),
             },
@@ -155,7 +155,7 @@ pub fn banishing_betrayal() -> CardDefinition {
                 what: target_filtered(
                     SelectionRequirement::Permanent.and(SelectionRequirement::Nonland),
                 ),
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
             },
             Effect::Surveil {
                 who: PlayerRef::You,
@@ -249,7 +249,7 @@ pub fn run_behind() -> CardDefinition {
         effect: Effect::Move {
             what: target_filtered(SelectionRequirement::Creature),
             to: ZoneDest::Library {
-                who: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+                who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                 pos: LibraryPosition::OwnerChoice,
             },
         },
@@ -318,7 +318,7 @@ pub fn foolish_fate() -> CardDefinition {
                     at_least: Value::Const(1),
                 },
                 then: Box::new(Effect::LoseLife {
-                    who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
+                    who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                     amount: Value::Const(3),
                 }),
                 else_: Box::new(Effect::Noop),
@@ -480,7 +480,7 @@ pub fn heated_argument() -> CardDefinition {
                     body: Box::new(Effect::Seq(vec![
                         Effect::ExileFromGraveyard { who: PlayerRef::You, count: Value::ONE, filter: SelectionRequirement::Any },
                         Effect::DealDamage {
-                            to: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
+                            to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                             amount: Value::Const(2),
                         },
                     ])),
@@ -685,7 +685,7 @@ pub fn proctors_gaze() -> CardDefinition {
                 filter: SelectionRequirement::Permanent.and(SelectionRequirement::Nonland),
                 effect: Box::new(Effect::Move {
                     what: Selector::Target(0),
-                    to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                    to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
                 }),
             },
             Effect::Search {
@@ -1595,7 +1595,7 @@ pub fn prismari_charm() -> CardDefinition {
                 what: target_filtered(
                     SelectionRequirement::Permanent.and(SelectionRequirement::Nonland),
                 ),
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
             },
         ]),
         ..Default::default()

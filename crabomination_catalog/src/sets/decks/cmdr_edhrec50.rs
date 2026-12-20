@@ -35,7 +35,7 @@ fn borborygmos_loot() -> Effect {
                 body: Box::new(Effect::ReflexiveTrigger {
                     body: Box::new(Effect::DealDamage {
                         to: target_filtered(R::Creature),
-                        amount: Value::Times(Box::new(Value::Const(2)), Box::new(Value::XFromCost)),
+                        amount: Value::Times(std::sync::Arc::new(Value::Const(2)), std::sync::Arc::new(Value::XFromCost)),
                     }),
                 }),
             }),
@@ -59,7 +59,7 @@ pub fn borborygmos_and_fblthp() -> CardDefinition {
             effect: Effect::Move {
                 what: Selector::This,
                 to: ZoneDest::Library {
-                    who: PlayerRef::OwnerOf(Box::new(Selector::This)),
+                    who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This)),
                     pos: LibraryPosition::FromTop(2),
                 },
             },
@@ -97,7 +97,7 @@ pub fn fblthp_impossibly_lost() -> CardDefinition {
                 Effect::Move {
                     what: Selector::This,
                     to: ZoneDest::Library {
-                        who: PlayerRef::OwnerOf(Box::new(Selector::This)),
+                        who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This)),
                         pos: LibraryPosition::Shuffled,
                     },
                 },

@@ -15,6 +15,7 @@ use std::sync::{mpsc, Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use crate::card::CardId;
 use crate::game::{GameAction, GameState, TurnStep};
 use crate::net::{ClientMsg, DebugAction, GameEventWire, ServerMsg};
 use crate::snapshot::GameSnapshot;
@@ -160,6 +161,7 @@ mod zone_picks;
 mod divide_damage;
 mod mode_life;
 pub mod encode;
+pub mod decision;
 pub mod encode_table;
 pub mod card_tokens;
 pub mod vocab_snapshot;
@@ -1664,7 +1666,7 @@ fn handle_action(
                     let _ = tx.send(ServerMsg::View(Box::new(view::project_spectator(state))));
                 }
             }
-            report_error(seat, &e.to_string(), seat_tx);
+            report_error(seat, &player_facing_error(state, seat, &e), seat_tx);
             if suspended { Applied::Suspended } else { Applied::Rejected }
         }
     }
@@ -1846,6 +1848,50 @@ fn apply_debug(
         let _ = tx.send(ServerMsg::View(Box::new(view::project_spectator(state))));
     }
     true
+}
+
+/// An engine rejection as `seat` reads it in the log. The `GameError`
+/// messages are written with `Debug` fields, so "Card CardId(42) is tapped"
+/// and "(currently PreCombatMain)" reached the screen. Card ids become the
+/// card's name where `seat` may see it (the battlefield face up, a
+/// graveyard, exile face up, the stack, its own hand) and "that card"
+/// otherwise, so a probe can't read a hidden card's name; steps read as
+/// [`crate::net::step_label`].
+pub fn player_facing_error(state: &GameState, seat: usize, e: &crate::game::GameError) -> String {
+    let msg = match e {
+        crate::game::GameError::WrongStep { actual } => {
+            format!("Wrong step for this action (currently {})", crate::net::step_label(*actual).to_lowercase())
+        }
+        _ => e.to_string(),
+    };
+    let name_of = |id: CardId| -> String {
+        let hidden = state.players.iter().enumerate().any(|(i, p)| {
+            (i != seat && p.hand.iter().any(|c| c.id == id)) || p.library.iter().any(|c| c.id == id)
+        });
+        match state.find_card_anywhere(id).or_else(|| state.exile.iter().find(|c| c.id == id)) {
+            Some(c) if !hidden && !c.face_down => c.definition.name.to_string(),
+            _ => "that card".to_string(),
+        }
+    };
+    let mut out = String::with_capacity(msg.len());
+    let mut rest = msg.as_str();
+    while let Some(at) = rest.find("CardId(") {
+        out.push_str(&rest[..at]);
+        let tail = &rest[at + "CardId(".len()..];
+        let digits = tail.find(|c: char| !c.is_ascii_digit()).unwrap_or(tail.len());
+        match (tail[..digits].parse::<u32>(), tail[digits..].starts_with(')')) {
+            (Ok(n), true) => {
+                out.push_str(&name_of(CardId(n)));
+                rest = &tail[digits + 1..];
+            }
+            _ => {
+                out.push_str("CardId(");
+                rest = tail;
+            }
+        }
+    }
+    out.push_str(rest);
+    out
 }
 
 fn report_error(seat: usize, err: &str, seat_tx: &[Option<mpsc::Sender<ServerMsg>>]) {

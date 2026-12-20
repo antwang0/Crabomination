@@ -218,7 +218,7 @@ pub fn emperor_mihail_ii() -> CardDefinition {
             },
             StaticAbility {
                 description: "You may cast Merfolk spells from the top of your library.",
-                effect: StaticEffect::PlayFromLibraryTop { filter: is_merfolk().and(R::Not(Box::new(R::Land))) },
+                effect: StaticEffect::PlayFromLibraryTop { filter: is_merfolk().and(R::Not(std::sync::Arc::new(R::Land))) },
             },
         ],
         triggered_abilities: vec![on_merfolk_cast(Effect::MayPay {
@@ -437,7 +437,7 @@ pub fn tishana_voice_of_thunder() -> CardDefinition {
         }],
         triggered_abilities: vec![etb(Effect::Draw {
             who: Selector::You,
-            amount: Value::CountOf(Box::new(Selector::EachPermanent(R::Creature.and(R::ControlledByYou)))),
+            amount: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(R::Creature.and(R::ControlledByYou)))),
         })],
         ..legend(merfolk(
             "Tishana, Voice of Thunder",
@@ -499,7 +499,7 @@ pub fn wave_goodbye() -> CardDefinition {
         cost: cost(&[generic(2), u(), u()]),
         card_types: vec![CardType::Sorcery],
         effect: Effect::Move {
-            what: Selector::EachPermanent(R::Creature.and(R::Not(Box::new(R::WithCounter(CounterType::PlusOnePlusOne))))),
+            what: Selector::EachPermanent(R::Creature.and(R::Not(std::sync::Arc::new(R::WithCounter(CounterType::PlusOnePlusOne))))),
             to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
         },
         ..Default::default()

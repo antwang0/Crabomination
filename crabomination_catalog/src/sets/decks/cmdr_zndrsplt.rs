@@ -134,7 +134,7 @@ pub fn footfall_crater() -> CardDefinition {
             description: "Enchanted land has \"{T}: Target creature gains trample and haste until \
                           end of turn.\"",
             effect: StaticEffect::GrantActivatedAbility {
-                applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+                applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 ability: ActivatedAbility {
                     tap_cost: true,
                     effect: Effect::GrantKeywords {
@@ -327,8 +327,8 @@ pub fn okaun_eye_of_chaos() -> CardDefinition {
             // Doubling is +current: both amounts are read before the pump.
             on_any_flip_won(Effect::PumpPT {
                 what: Selector::This,
-                power: Value::PowerOf(Box::new(Selector::This)),
-                toughness: Value::ToughnessOf(Box::new(Selector::This)),
+                power: Value::PowerOf(std::sync::Arc::new(Selector::This)),
+                toughness: Value::ToughnessOf(std::sync::Arc::new(Selector::This)),
                 duration: Duration::EndOfTurn,
             }),
         ],

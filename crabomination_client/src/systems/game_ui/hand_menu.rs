@@ -319,7 +319,7 @@ pub fn spawn_hand_menu(
     ui_fonts: Res<UiFonts>,
     menu_state: Res<HandMenuState>,
     existing: Query<Entity, With<HandMenu>>,
-    ui_scale: Res<UiScale>,
+    placement: super::popups::CardMenuPlacement,
 ) {
     if !menu_state.is_changed() {
         return;
@@ -334,20 +334,11 @@ pub fn spawn_hand_menu(
     if options.is_empty() {
         return;
     }
-    // The cursor, in window px; a node's `Val::Px` is scaled by `UiScale`.
-    let pos = menu_state.spawn_pos / ui_scale.0;
     commands
         .spawn((
-            Node {
-                position_type: PositionType::Absolute,
-                left: Val::Px(pos.x),
-                top: Val::Px(pos.y),
-                flex_direction: FlexDirection::Column,
-                row_gap: Val::Px(4.0),
-                padding: UiRect::all(Val::Px(8.0)),
-                ..default()
-            },
+            placement.node(card_id, menu_state.spawn_pos),
             BackgroundColor(theme::PANEL_BG_SUNKEN),
+            GlobalZIndex(theme::layer::MODAL),
             HandMenu,
         ))
         .with_children(|menu| {
@@ -364,6 +355,7 @@ pub fn spawn_hand_menu(
                         ..default()
                     },
                     BackgroundColor(theme::BUTTON_NEUTRAL_BG),
+                    theme::HoverTint::new(theme::BUTTON_NEUTRAL_BG),
                     HandMenuItem { card_id, option },
                 ))
                 .with_children(|b| {
@@ -466,6 +458,14 @@ fn known_card(cv: &ClientView, card_id: CardId) -> Option<KnownCard> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hand_menu_opens_inward_from_either_edge() {
+        use super::super::popups::menu_axis;
+        assert_eq!(menu_axis(30.0, 800.0, 50.0), (Val::Px(80.0), Val::Auto));
+        assert_eq!(menu_axis(770.0, 800.0, 50.0), (Val::Auto, Val::Px(80.0)));
+        assert_eq!(menu_axis(810.0, 800.0, 0.0), (Val::Auto, Val::Px(8.0)));
+    }
 
     fn empty_view() -> ClientView {
         ClientView { your_seat: 0, ..Default::default() }

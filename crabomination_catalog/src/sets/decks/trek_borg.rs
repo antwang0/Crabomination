@@ -203,7 +203,7 @@ pub fn maturation_chamber() -> CardDefinition {
             mana_cost: cost(&[generic(4)]),
             tap_cost: true,
             sorcery_speed: true,
-            effect: borgs(Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Charge }),
+            effect: borgs(Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Charge }),
             ..Default::default()
         }],
         ..Default::default()
@@ -214,7 +214,7 @@ pub fn maturation_chamber() -> CardDefinition {
 /// Borg per point of its power.
 pub fn stratagem_emulator() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![on_dies(borgs(Value::PowerOf(Box::new(Selector::This))))],
+        triggered_abilities: vec![on_dies(borgs(Value::PowerOf(std::sync::Arc::new(Selector::This))))],
         ..borg("Stratagem Emulator", cost(&[generic(2), w()]), 2, 1)
     }
 }
@@ -478,7 +478,7 @@ pub fn assimilation_assessor() -> CardDefinition {
 /// Battle of Wolf 359 — {3}{B}{B} sorcery. Nonartifact creatures get -X/-X
 /// until end of turn, X your artifact creatures.
 pub fn battle_of_wolf_359() -> CardDefinition {
-    let x = || Value::Negate(Box::new(Value::CountOf(Box::new(your_artifact_creatures()))));
+    let x = || Value::Negate(std::sync::Arc::new(Value::CountOf(std::sync::Arc::new(your_artifact_creatures()))));
     spell(
         "Battle of Wolf 359",
         cost(&[generic(3), b(), b()]),
@@ -589,7 +589,7 @@ pub fn the_best_of_both_worlds() -> CardDefinition {
 /// out): a 1/1 Borg per attacking creature; or draw a card per attacking
 /// creature.
 pub fn collective_override() -> CardDefinition {
-    let attackers = || Value::CountOf(Box::new(Selector::EachPermanent(R::Creature.and(R::IsAttacking))));
+    let attackers = || Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(R::Creature.and(R::IsAttacking))));
     spell(
         "Collective Override",
         cost(&[generic(2), w(), u()]),
@@ -751,7 +751,7 @@ pub fn queens_diamond() -> CardDefinition {
             who: PlayerRef::You,
             pool: ManaPayload::Restricted(
                 Box::new(ManaPayload::AnyOneColor(Value::CountersOn {
-                    what: Box::new(Selector::This),
+                    what: std::sync::Arc::new(Selector::This),
                     kind: CounterType::Charge,
                 })),
                 SpendRestriction::CommanderSpellsOnly,

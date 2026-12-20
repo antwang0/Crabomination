@@ -227,7 +227,7 @@ pub fn bottle_golems() -> CardDefinition {
         keywords: vec![Keyword::Trample],
         triggered_abilities: vec![on_dies(Effect::GainLife {
             who: Selector::You,
-            amount: Value::PowerOf(Box::new(Selector::This)),
+            amount: Value::PowerOf(std::sync::Arc::new(Selector::This)),
         })],
         ..Default::default()
     }
@@ -515,7 +515,7 @@ pub fn landscaper_colos() -> CardDefinition {
             // the owner in one atom.
             what: target_filtered(R::InOpponentGraveyard),
             to: ZoneDest::Library {
-                who: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+                who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                 pos: crate::effect::LibraryPosition::Bottom,
             },
         })],

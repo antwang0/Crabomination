@@ -187,7 +187,7 @@ fn thragtusk_bounced_still_makes_a_beast() {
     let ctx = crabomination::game::effects::EffectContext::for_ability(tusk, 1, Some(Target::Permanent(tusk)));
     let bounce = crabomination::effect::Effect::Move {
         what: crabomination::effect::Selector::Target(0),
-        to: crabomination::effect::ZoneDest::Hand(crabomination::effect::PlayerRef::OwnerOf(Box::new(
+        to: crabomination::effect::ZoneDest::Hand(crabomination::effect::PlayerRef::OwnerOf(std::sync::Arc::new(
             crabomination::effect::Selector::Target(0),
         ))),
     };

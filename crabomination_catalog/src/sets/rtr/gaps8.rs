@@ -56,7 +56,7 @@ pub fn paralyzing_grasp() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Enchanted creature doesn't untap during its controller's untap step.",
             effect: StaticEffect::PreventUntap {
-                applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+                applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
             },
         }],
         ..Default::default()
@@ -75,8 +75,8 @@ pub fn essence_backlash() -> CardDefinition {
                 what: target_filtered(R::IsSpellOnStack.and(R::Creature)),
             },
             Effect::DealDamage {
-                to: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
-                amount: Value::PowerOf(Box::new(Selector::Target(0))),
+                to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
+                amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
             },
         ]),
         ..Default::default()
@@ -132,7 +132,7 @@ pub fn destroy_the_evidence() -> CardDefinition {
                 what: target_filtered(R::Land),
             },
             Effect::MillUntilLands {
-                who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
+                who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                 lands: Value::ONE,
             },
         ]),

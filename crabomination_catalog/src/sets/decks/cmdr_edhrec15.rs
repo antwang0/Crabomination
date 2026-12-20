@@ -175,7 +175,7 @@ pub fn faerie_trickery() -> CardDefinition {
             cost(&[generic(1), u(), u()]),
             CardType::Instant,
             Effect::CounterSpellToZone {
-                what: target_filtered(R::IsSpellOnStack.and(R::Not(Box::new(R::HasCreatureType(CreatureType::Faerie))))),
+                what: target_filtered(R::IsSpellOnStack.and(R::Not(std::sync::Arc::new(R::HasCreatureType(CreatureType::Faerie))))),
                 zone: crate::effect::CounteredSpellZone::Exile,
             },
         )
@@ -372,8 +372,8 @@ pub fn retribution_of_the_ancients() -> CardDefinition {
             remove_counter_among_x: Some((Some(CounterType::PlusOnePlusOne), yours(R::Creature))),
             effect: Effect::PumpPT {
                 what: target_filtered(R::Creature),
-                power: Value::Diff(Box::new(Value::Const(0)), Box::new(Value::XFromCost)),
-                toughness: Value::Diff(Box::new(Value::Const(0)), Box::new(Value::XFromCost)),
+                power: Value::Diff(std::sync::Arc::new(Value::Const(0)), std::sync::Arc::new(Value::XFromCost)),
+                toughness: Value::Diff(std::sync::Arc::new(Value::Const(0)), std::sync::Arc::new(Value::XFromCost)),
                 duration: Duration::EndOfTurn,
             },
             ..Default::default()
@@ -604,9 +604,9 @@ pub fn iymrith_desert_doom() -> CardDefinition {
                 draw(1),
                 Effect::Draw {
                     who: Selector::You,
-                    amount: Value::NonNeg(Box::new(Value::Diff(
-                        Box::new(Value::Const(3)),
-                        Box::new(Value::HandSizeOf(PlayerRef::You)),
+                    amount: Value::NonNeg(std::sync::Arc::new(Value::Diff(
+                        std::sync::Arc::new(Value::Const(3)),
+                        std::sync::Arc::new(Value::HandSizeOf(PlayerRef::You)),
                     ))),
                 },
             ]),
@@ -687,12 +687,12 @@ pub fn koll_the_forgemaster() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::CreatureDied, EventScope::YourControl).with_filter(Predicate::All(vec![
-                trigger_is(R::Not(Box::new(R::IsToken)).and(R::OtherThanSource)),
+                trigger_is(R::Not(std::sync::Arc::new(R::IsToken)).and(R::OtherThanSource)),
                 Predicate::ValueAtLeast(Value::AttachmentsOnDyingSubject { filter: attachment }, Value::ONE),
             ])),
             effect: Effect::Move {
                 what: Selector::TriggerSource,
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::TriggerSource))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::TriggerSource))),
             },
         }],
         static_abilities: vec![static_ab(
@@ -775,7 +775,7 @@ pub fn the_magic_mirror() -> CardDefinition {
                 Effect::AddCounter { what: Selector::This, kind: CounterType::Knowledge, amount: Value::ONE },
                 Effect::Draw {
                     who: Selector::You,
-                    amount: Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Knowledge },
+                    amount: Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Knowledge },
                 },
             ]),
         }],
@@ -907,7 +907,7 @@ pub fn ferocity_of_the_wilds() -> CardDefinition {
         static_abilities: vec![static_ab(
             "Attacking non-Human creatures you control get +1/+0 and have trample.",
             StaticEffect::AnthemForFilter {
-                filter: yours(R::Creature.and(R::IsAttacking).and(R::Not(Box::new(R::HasCreatureType(CreatureType::Human))))),
+                filter: yours(R::Creature.and(R::IsAttacking).and(R::Not(std::sync::Arc::new(R::HasCreatureType(CreatureType::Human))))),
                 power: 1,
                 toughness: 0,
                 keywords: vec![Keyword::Trample],
@@ -979,7 +979,7 @@ pub fn otherworld_atlas() -> CardDefinition {
                 tap_cost: true,
                 effect: Effect::Draw {
                     who: Selector::Player(PlayerRef::EachPlayer),
-                    amount: Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Charge },
+                    amount: Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Charge },
                 },
                 ..Default::default()
             },
@@ -1034,7 +1034,7 @@ pub fn light_the_way() -> CardDefinition {
             ]),
             Effect::Move {
                 what: target_filtered(yours(R::Permanent)),
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
             },
         ]),
     )
@@ -1068,7 +1068,7 @@ pub fn iron_lad_diverging_destiny() -> CardDefinition {
 /// X = the greatest power among other creatures you control.
 pub fn tuya_bearclaw() -> CardDefinition {
     let x = || {
-        Value::PowerOf(Box::new(Selector::GreatestPowerControlledMatching(R::Creature.and(R::OtherThanSource))))
+        Value::PowerOf(std::sync::Arc::new(Selector::GreatestPowerControlledMatching(R::Creature.and(R::OtherThanSource))))
     };
     CardDefinition {
         triggered_abilities: vec![crate::effect::shortcut::on_attack(Effect::PumpPT {
@@ -1191,7 +1191,7 @@ pub fn barrin_tolarian_archmage() -> CardDefinition {
                 min: 0,
                 body: Box::new(Effect::Move {
                     what: target_filtered(R::Creature.or(R::Planeswalker).and(R::OtherThanSource)),
-                    to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                    to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
                 }),
             }),
             TriggeredAbility {
@@ -1215,7 +1215,7 @@ pub fn watcher_for_tomorrow() -> CardDefinition {
                 event: EventSpec::new(EventKind::PermanentLeavesBattlefield, EventScope::SelfSource),
                 effect: Effect::Move {
                     what: Selector::CardExiledWithSource,
-                    to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::CardExiledWithSource))),
+                    to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::CardExiledWithSource))),
                 },
             },
         ],
@@ -1341,7 +1341,7 @@ pub fn ghalta_the_unstoppable() -> CardDefinition {
             static_ab(
                 "This spell costs {X} less to cast, where X is the greatest power among creatures you control.",
                 StaticEffect::SelfCostReducedByValue {
-                    amount: Value::PowerOf(Box::new(Selector::GreatestPowerYouControl)),
+                    amount: Value::PowerOf(std::sync::Arc::new(Selector::GreatestPowerYouControl)),
                 },
             ),
             static_ab(
@@ -1395,7 +1395,7 @@ pub fn ancient_imperiosaur() -> CardDefinition {
         // CR 614.1c — enters with the counters (a replacement, not a trigger).
         enters_with_counters: Some((
             CounterType::PlusOnePlusOne,
-            Value::Times(Box::new(Value::Const(2)), Box::new(Value::count(Selector::CreaturesThatConvokedSource))),
+            Value::Times(std::sync::Arc::new(Value::Const(2)), std::sync::Arc::new(Value::count(Selector::CreaturesThatConvokedSource))),
         )),
         ..creature("Ancient Imperiosaur", cost(&[generic(5), g(), g()]), vec![CreatureType::Dinosaur], 6, 6)
     }
@@ -1412,7 +1412,7 @@ pub fn cult_conscript() -> CardDefinition {
             from_graveyard: true,
             condition: Some(Predicate::ValueAtLeast(
                 Value::CreatureDeathsThisTurnMatching {
-                    filter: R::Not(Box::new(R::HasCreatureType(CreatureType::Skeleton))).and(R::ControlledByYou),
+                    filter: R::Not(std::sync::Arc::new(R::HasCreatureType(CreatureType::Skeleton))).and(R::ControlledByYou),
                 },
                 Value::ONE,
             )),
@@ -1783,7 +1783,7 @@ pub fn primal_amulet() -> CardDefinition {
                 Effect::AddCounter { what: Selector::This, kind: CounterType::Charge, amount: Value::ONE },
                 Effect::If {
                     cond: Predicate::ValueAtLeast(
-                        Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Charge },
+                        Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Charge },
                         Value::Const(4),
                     ),
                     then: Box::new(may(
@@ -1792,7 +1792,7 @@ pub fn primal_amulet() -> CardDefinition {
                             Effect::RemoveCounter {
                                 what: Selector::This,
                                 kind: CounterType::Charge,
-                                amount: Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Charge },
+                                amount: Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Charge },
                             },
                             Effect::Transform { what: Selector::This },
                         ]),
@@ -1826,7 +1826,7 @@ pub fn gelatinous_cube() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![etb(Effect::ExileUntilSourceLeaves {
             what: target_filtered(
-                R::Creature.and(R::ControlledByOpponent).and(R::Not(Box::new(R::HasCreatureType(CreatureType::Ooze)))),
+                R::Creature.and(R::ControlledByOpponent).and(R::Not(std::sync::Arc::new(R::HasCreatureType(CreatureType::Ooze)))),
             ),
             return_to: crate::card::ExileReturnZone::Battlefield,
         })],
@@ -1921,7 +1921,7 @@ pub fn masters_councillors() -> CardDefinition {
             "This creature gets +2/+0 for each graveyard with seven or more cards in it.",
             StaticEffect::PumpPTByValue {
                 applies_to: Selector::This,
-                power: Value::Times(Box::new(Value::Const(2)), Box::new(Value::GraveyardsWithAtLeast(7))),
+                power: Value::Times(std::sync::Arc::new(Value::Const(2)), std::sync::Arc::new(Value::GraveyardsWithAtLeast(7))),
                 toughness: Value::ZERO,
             },
         )],
@@ -2106,7 +2106,7 @@ pub fn last_light_of_durins_day() -> CardDefinition {
                 Effect::AddCounter { what: Selector::This, kind: CounterType::Quest, amount: Value::ONE },
                 Effect::If {
                     cond: Predicate::ValueAtLeast(
-                        Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Quest },
+                        Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Quest },
                         Value::Const(6),
                     ),
                     then: Box::new(Effect::Seq(vec![
@@ -2120,12 +2120,12 @@ pub fn last_light_of_durins_day() -> CardDefinition {
                             }),
                             then: Box::new(Effect::Move {
                                 what: Selector::TakeGreatestManaValue {
-                                    inner: Box::new(Selector::CardsInZone {
+                                    inner: std::sync::Arc::new(Selector::CardsInZone {
                                         who: PlayerRef::You,
                                         zone: crate::card::Zone::Hand,
                                         filter: dragon(),
                                     }),
-                                    count: Box::new(Value::ONE),
+                                    count: std::sync::Arc::new(Value::ONE),
                                 },
                                 to: to_bf.clone(),
                             }),
@@ -2219,7 +2219,7 @@ pub fn neerdiv_devious_diver() -> CardDefinition {
                 event: EventSpec::new(EventKind::Tapped, EventScope::SelfSource),
                 effect: Effect::Mill {
                     who: target_filtered(R::Player),
-                    amount: Value::PowerOf(Box::new(Selector::This)),
+                    amount: Value::PowerOf(std::sync::Arc::new(Selector::This)),
                 },
             },
             TriggeredAbility {
@@ -2540,7 +2540,7 @@ pub fn clever_conjurer() -> CardDefinition {
             tap_cost: true,
             sorcery_speed: true,
             effect: Effect::Untap {
-                what: target_filtered(R::Permanent.and(R::Not(Box::new(R::HasName("Clever Conjurer".into()))))),
+                what: target_filtered(R::Permanent.and(R::Not(std::sync::Arc::new(R::HasName("Clever Conjurer".into()))))),
                 up_to: None,
             },
             ..Default::default()
@@ -2580,9 +2580,9 @@ pub fn runadi_behemoth_caller() -> CardDefinition {
                 "Whenever you cast a creature spell with mana value 5 or greater, that creature enters with X additional +1/+1 counters on it, where X is its mana value minus 4.",
                 StaticEffect::ExtraEtbCountersForCreatureCasts {
                     kind: CounterType::PlusOnePlusOne,
-                    value: Value::NonNeg(Box::new(Value::Diff(
-                        Box::new(Value::ManaValueOf(Box::new(Selector::This))),
-                        Box::new(Value::Const(4)),
+                    value: Value::NonNeg(std::sync::Arc::new(Value::Diff(
+                        std::sync::Arc::new(Value::ManaValueOf(std::sync::Arc::new(Selector::This))),
+                        std::sync::Arc::new(Value::Const(4)),
                     ))),
                 },
             ),
@@ -2658,7 +2658,7 @@ pub fn vraska_the_cutting_glare() -> CardDefinition {
             effect: Effect::Seq(vec![
                 // Their Treasure first, while the target still names its controller.
                 Effect::CreateToken {
-                    who: PlayerRef::ControllerOf(Box::new(target_filtered(R::Permanent.and(R::ControlledByOpponent)))),
+                    who: PlayerRef::ControllerOf(std::sync::Arc::new(target_filtered(R::Permanent.and(R::ControlledByOpponent)))),
                     count: Value::ONE,
                     definition: Arc::new(crabomination_base::tokens::treasure_token()),
                 },
@@ -2995,7 +2995,7 @@ pub fn storm_cauldron() -> CardDefinition {
             event: EventSpec::new(EventKind::TappedForMana, EventScope::AnyPlayer).with_filter(trigger_is(R::Land)),
             effect: Effect::Move {
                 what: Selector::TriggerSource,
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::TriggerSource))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::TriggerSource))),
             },
         }],
         ..permanent("Storm Cauldron", cost(&[generic(5)]), CardType::Artifact)
@@ -3054,7 +3054,7 @@ pub fn sheoldred() -> CardDefinition {
         triggered_abilities: vec![etb(Effect::Sacrifice {
             who: opps(),
             count: Value::ONE,
-            filter: threat().and(R::Not(Box::new(R::IsToken))),
+            filter: threat().and(R::Not(std::sync::Arc::new(R::IsToken))),
         })],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(4), b()]),
@@ -3158,9 +3158,9 @@ pub fn waking_the_trolls() -> CardDefinition {
             (
                 3,
                 make(
-                    Value::NonNeg(Box::new(Value::Diff(
-                        Box::new(Value::count(Selector::EachPermanent(yours(R::Land)))),
-                        Box::new(Value::count(Selector::ControlledBy { who: PlayerRef::Target(0), filter: R::Land })),
+                    Value::NonNeg(std::sync::Arc::new(Value::Diff(
+                        std::sync::Arc::new(Value::count(Selector::EachPermanent(yours(R::Land)))),
+                        std::sync::Arc::new(Value::count(Selector::ControlledBy { who: PlayerRef::Target(0), filter: R::Land })),
                     ))),
                     troll,
                 ),
@@ -3194,7 +3194,7 @@ pub fn crovax_ascendant_hero() -> CardDefinition {
         ],
         activated_abilities: vec![ActivatedAbility {
             life_cost: 2,
-            effect: Effect::Move { what: Selector::This, to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::This))) },
+            effect: Effect::Move { what: Selector::This, to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This))) },
             ..Default::default()
         }],
         ..legend("Crovax, Ascendant Hero", cost(&[generic(4), w(), w()]), vec![CreatureType::Human, CreatureType::Noble], 4, 4)
@@ -3278,7 +3278,7 @@ pub fn rise_of_the_dread_marn() -> CardDefinition {
             cost(&[generic(2), b()]),
             CardType::Instant,
             make(
-                Value::CreatureDeathsThisTurnMatching { filter: R::Not(Box::new(R::IsToken)) },
+                Value::CreatureDeathsThisTurnMatching { filter: R::Not(std::sync::Arc::new(R::IsToken)) },
                 token("Zombie Berserker", 2, 2, vec![Color::Black], vec![CreatureType::Zombie, CreatureType::Berserker]),
             ),
         )
@@ -3297,14 +3297,14 @@ pub fn bane_lord_of_darkness() -> CardDefinition {
             StaticEffect::SelfHasKeywordWhilePredicate {
                 keyword: Keyword::Indestructible,
                 condition: Predicate::ValueAtMost(
-                    Value::Times(Box::new(Value::Const(2)), Box::new(Value::LifeOf(PlayerRef::You))),
+                    Value::Times(std::sync::Arc::new(Value::Const(2)), std::sync::Arc::new(Value::LifeOf(PlayerRef::You))),
                     Value::StartingLifeTotal,
                 ),
             },
         )],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::CreatureDied, EventScope::YourControl)
-                .with_filter(trigger_is(R::Not(Box::new(R::IsToken)).and(R::OtherThanSource))),
+                .with_filter(trigger_is(R::Not(std::sync::Arc::new(R::IsToken)).and(R::OtherThanSource))),
             effect: Effect::TargetPlayerThen {
                 filter: R::OpponentPlayer,
                 then: Box::new(Effect::AnyPlayerMayAccept {
@@ -3313,7 +3313,7 @@ pub fn bane_lord_of_darkness() -> CardDefinition {
                         .into(),
                     accepted: Box::new(draw(1)),
                     otherwise: Box::new(Effect::WithX {
-                        x: Value::ToughnessOf(Box::new(Selector::TriggerSource)),
+                        x: Value::ToughnessOf(std::sync::Arc::new(Selector::TriggerSource)),
                         body: Box::new(Effect::MoveChosen {
                             from: Selector::CardsInZone { who: PlayerRef::You, zone: crate::card::Zone::Hand, filter: R::Creature },
                             filter: Some(R::ToughnessAtMostXFromCost),
@@ -3339,7 +3339,7 @@ pub fn body_launderer() -> CardDefinition {
         triggered_abilities: vec![
             TriggeredAbility {
                 event: EventSpec::new(EventKind::CreatureDied, EventScope::YourControl)
-                    .with_filter(trigger_is(R::Not(Box::new(R::IsToken)).and(R::OtherThanSource))),
+                    .with_filter(trigger_is(R::Not(std::sync::Arc::new(R::IsToken)).and(R::OtherThanSource))),
                 effect: Effect::Connive { what: Selector::This, amount: Value::ONE },
             },
             crate::effect::shortcut::on_dies(Effect::Move {
@@ -3347,7 +3347,7 @@ pub fn body_launderer() -> CardDefinition {
                     R::Creature
                         .and(R::InYourGraveyard)
                         .and(R::OtherThanSource)
-                        .and(R::Not(Box::new(R::HasCreatureType(CreatureType::Rogue))))
+                        .and(R::Not(std::sync::Arc::new(R::HasCreatureType(CreatureType::Rogue))))
                         .and(R::PowerAtMostSourcePower),
                 ),
                 to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
@@ -3430,7 +3430,7 @@ pub fn titania_voice_of_gaea() -> CardDefinition {
 /// graveyard returns tapped. {3}{G}: four +1/+1 counters on target land of
 /// yours; it becomes a 0/0 Elemental creature with haste, still a land.
 pub fn titania_gaea_incarnate() -> CardDefinition {
-    let lands = || Value::CountMatching { sel: Box::new(Selector::EachPermanent(R::ControlledByYou)), filter: R::Land };
+    let lands = || Value::CountMatching { sel: std::sync::Arc::new(Selector::EachPermanent(R::ControlledByYou)), filter: R::Land };
     CardDefinition {
         // CR 202.1b — the melded face prints no mana cost.
         no_mana_cost: true,
@@ -3688,8 +3688,8 @@ pub fn jackal_genius_geneticist() -> CardDefinition {
             event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl).with_filter(Predicate::All(vec![
                 trigger_is(R::Creature),
                 Predicate::ValueEquals(
-                    Value::ManaValueOf(Box::new(Selector::TriggerSource)),
-                    Value::PowerOf(Box::new(Selector::This)),
+                    Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)),
+                    Value::PowerOf(std::sync::Arc::new(Selector::This)),
                 ),
             ])),
             effect: Effect::Seq(vec![
@@ -3735,7 +3735,7 @@ pub fn lluwen_imperfect_naturalist() -> CardDefinition {
         triggered_abilities: vec![etb(Effect::Seq(vec![
             Effect::Mill { who: Selector::You, amount: Value::Const(4) },
             Effect::ChooseSomeAmong {
-                what: Selector::MatchingAmong { inner: Box::new(Selector::LastMoved), filter: R::Creature.or(R::Land) },
+                what: Selector::MatchingAmong { inner: std::sync::Arc::new(Selector::LastMoved), filter: R::Creature.or(R::Land) },
                 chooser: PlayerRef::You,
                 count: Value::ONE,
                 up_to: true,
@@ -3799,7 +3799,7 @@ pub fn inniaz_the_gale_force() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::YouAttack, EventScope::YourControl).with_filter(Predicate::ValueAtLeast(
                 Value::CountMatching {
-                    sel: Box::new(Selector::EachPermanent(R::ControlledByYou)),
+                    sel: std::sync::Arc::new(Selector::EachPermanent(R::ControlledByYou)),
                     filter: attacking_fliers(),
                 },
                 Value::Const(3),
@@ -3827,10 +3827,10 @@ pub fn faerie_slumber_party() -> CardDefinition {
         cost(&[generic(4), u(), u()]),
         CardType::Sorcery,
         Effect::WithX {
-            x: Value::OpponentsControllingAnyOf(Box::new(all())),
+            x: Value::OpponentsControllingAnyOf(std::sync::Arc::new(all())),
             body: Box::new(Effect::Seq(vec![
                 Effect::Move { what: all(), to: ZoneDest::Hand(PlayerRef::OwnerOfMoved) },
-                make(Value::Times(Box::new(Value::Const(2)), Box::new(Value::XFromCost)), faerie),
+                make(Value::Times(std::sync::Arc::new(Value::Const(2)), std::sync::Arc::new(Value::XFromCost)), faerie),
             ])),
         },
     )
@@ -3867,8 +3867,8 @@ pub fn tezzeret_artifice_master() -> CardDefinition {
                             Value::count(Selector::EachPermanent(yours(R::Artifact))),
                             Value::Const(3),
                         )),
-                        then: Box::new(Value::Const(2)),
-                        else_: Box::new(Value::ONE),
+                        then: std::sync::Arc::new(Value::Const(2)),
+                        else_: std::sync::Arc::new(Value::ONE),
                     },
                 },
                 ..Default::default()
@@ -3999,7 +3999,7 @@ pub fn lucy_maclean_positively_armed() -> CardDefinition {
             Effect::ApplyToTargets {
                 max_targets: 1,
                 min_targets: 1,
-                filter: R::Player.and(R::Not(Box::new(R::TriggerPlayer))),
+                filter: R::Player.and(R::Not(std::sync::Arc::new(R::TriggerPlayer))),
                 effect: Box::new(Effect::Seq(vec![
                     Effect::CreateTokenCopyOf {
                         who: PlayerRef::Target(0),
@@ -4227,7 +4227,7 @@ pub fn nashi_moons_legacy() -> CardDefinition {
                 filter: R::HasSupertype(Supertype::Legendary)
                     .or(R::HasCreatureType(CreatureType::Rat))
                     .and(R::InYourGraveyard)
-                    .and(R::Not(Box::new(R::Land))),
+                    .and(R::Not(std::sync::Arc::new(R::Land))),
                 effect: Box::new(Effect::Seq(vec![
                     Effect::Move { what: Selector::Target(0), to: ZoneDest::Exile },
                     Effect::CastWithoutPayingImmediate {
@@ -4271,7 +4271,7 @@ pub fn elesh_norn() -> CardDefinition {
                         .map(|_| Effect::Incubate { who: PlayerRef::You, amount: Value::Const(2) })
                         .chain(std::iter::once(Effect::Transform {
                             what: Selector::EachPermanent(yours(
-                                R::IsToken.and(R::HasName("Incubator".into())).and(R::Not(Box::new(R::Creature))),
+                                R::IsToken.and(R::HasName("Incubator".into())).and(R::Not(std::sync::Arc::new(R::Creature))),
                             )),
                         }))
                         .collect(),
@@ -4283,9 +4283,9 @@ pub fn elesh_norn() -> CardDefinition {
                 Effect::Seq(vec![
                     Effect::Destroy {
                         what: Selector::EachPermanent(
-                            R::Not(Box::new(R::Artifact))
-                                .and(R::Not(Box::new(R::Land)))
-                                .and(R::Not(Box::new(R::HasCreatureType(CreatureType::Phyrexian))))
+                            R::Not(std::sync::Arc::new(R::Artifact))
+                                .and(R::Not(std::sync::Arc::new(R::Land)))
+                                .and(R::Not(std::sync::Arc::new(R::HasCreatureType(CreatureType::Phyrexian))))
                                 .and(R::OtherThanSource),
                         ),
                     },
@@ -4300,7 +4300,7 @@ pub fn elesh_norn() -> CardDefinition {
         triggered_abilities: vec![
             TriggeredAbility {
                 event: EventSpec::new(EventKind::PlayerDamaged, EventScope::OpponentSourceDamagedYou),
-                effect: toll(PlayerRef::ControllerOf(Box::new(Selector::TriggerSource))),
+                effect: toll(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource))),
             },
             TriggeredAbility {
                 // Recipient-keyed: the dealer's controller is the trigger
@@ -4362,7 +4362,7 @@ pub fn tameshi_reality_architect() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec { once_per_turn: true, ..EventSpec::new(EventKind::PermanentReturnedToHand, EventScope::AnyPlayer) }
-                .with_filter(trigger_is(R::Not(Box::new(R::Creature)))),
+                .with_filter(trigger_is(R::Not(std::sync::Arc::new(R::Creature)))),
             effect: draw(1),
         }],
         activated_abilities: vec![ActivatedAbility {
@@ -4396,7 +4396,7 @@ pub fn starving_revenant() -> CardDefinition {
             etb(Effect::Seq(vec![
                 Effect::Surveil { who: PlayerRef::You, amount: Value::Const(2) },
                 Effect::Draw { who: Selector::You, amount: kept() },
-                Effect::LoseLife { who: Selector::You, amount: Value::Times(Box::new(kept()), Box::new(Value::Const(3))) },
+                Effect::LoseLife { who: Selector::You, amount: Value::Times(std::sync::Arc::new(kept()), std::sync::Arc::new(Value::Const(3))) },
             ])),
             crate::effect::shortcut::recheck_filter(TriggeredAbility {
                 event: EventSpec::new(EventKind::CardDrawn, EventScope::YourControl).with_filter(descend),
@@ -4499,7 +4499,7 @@ pub fn vorinclex() -> CardDefinition {
         mana_cost: cost(&[generic(1)]),
         effect: Effect::Fight {
             attacker: Selector::This,
-            defender: target_filtered(R::Creature.and(R::Not(Box::new(R::ControlledByYou)))),
+            defender: target_filtered(R::Creature.and(R::Not(std::sync::Arc::new(R::ControlledByYou)))),
         },
         ..Default::default()
     };
@@ -4512,7 +4512,7 @@ pub fn vorinclex() -> CardDefinition {
                     Effect::ClearLastMoved,
                     Effect::Mill { who: Selector::You, amount: Value::Const(10) },
                     Effect::ChooseSomeAmong {
-                        what: Selector::MatchingAmong { inner: Box::new(Selector::LastMoved), filter: R::Creature },
+                        what: Selector::MatchingAmong { inner: std::sync::Arc::new(Selector::LastMoved), filter: R::Creature },
                         chooser: PlayerRef::You,
                         count: Value::Const(2),
                         up_to: true,
@@ -5045,7 +5045,7 @@ pub fn ellie_and_alan_paleontologists() -> CardDefinition {
             sorcery_speed: true,
             exile_other_filter: Some((R::Creature, 1)),
             effect: Effect::Discover {
-                n: Value::ManaValueOf(Box::new(Selector::CostExiledCards)),
+                n: Value::ManaValueOf(std::sync::Arc::new(Selector::CostExiledCards)),
                 filter: None,
             },
             ..Default::default()
@@ -5080,7 +5080,7 @@ pub fn baru_wurmspeaker() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(7), g()]),
             tap_cost: true,
-            cost_reduction_value: Some(Value::PowerOf(Box::new(Selector::GreatestPowerControlledMatching(
+            cost_reduction_value: Some(Value::PowerOf(std::sync::Arc::new(Selector::GreatestPowerControlledMatching(
                 R::Creature.and(R::HasCreatureType(CreatureType::Wurm)),
             )))),
             effect: make(Value::ONE, token("Wurm", 4, 4, vec![Color::Green], vec![CreatureType::Wurm])),

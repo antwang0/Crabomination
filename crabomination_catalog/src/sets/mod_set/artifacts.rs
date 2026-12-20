@@ -234,7 +234,7 @@ pub fn aether_spellbomb() -> CardDefinition {
                 mana_cost: cost(&[u()]),
                 effect: Effect::Move {
                     what: target_filtered(SelectionRequirement::Creature),
-                    to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                    to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
                 },
                 once_per_turn: false,
                 sorcery_speed: false,
@@ -767,7 +767,7 @@ pub fn hangarback_walker() -> CardDefinition {
             effect: Effect::CreateToken {
                 who: PlayerRef::You,
                 count: Value::CountersOn {
-                    what: Box::new(Selector::This),
+                    what: std::sync::Arc::new(Selector::This),
                     kind: CounterType::PlusOnePlusOne,
                 },
                 definition: std::sync::Arc::new(thopter),
@@ -791,7 +791,7 @@ pub fn everflowing_chalice() -> CardDefinition {
             effect: Effect::AddMana {
                 who: PlayerRef::You,
                 pool: ManaPayload::Colorless(Value::CountersOn {
-                    what: Box::new(Selector::This),
+                    what: std::sync::Arc::new(Selector::This),
                     kind: CounterType::Charge,
                 }),
             },
@@ -1571,7 +1571,7 @@ pub fn mox_diamond() -> CardDefinition {
         static_abilities: vec![crate::effect::StaticAbility {
             description: "If this would enter, you may discard a land card instead.",
             effect: crate::effect::StaticEffect::EntersOnlyIfPaid {
-                cost: crate::card::WardCost::DiscardMatching(Box::new(SelectionRequirement::Land), 1),
+                cost: crate::card::WardCost::DiscardMatching(std::sync::Arc::new(SelectionRequirement::Land), 1),
                 optional: true,
             },
         }],
@@ -1738,10 +1738,10 @@ pub fn scrap_trawler() -> CardDefinition {
             ),
             effect: Effect::Move {
                 what: target_filtered(SelectionRequirement::And(
-                    Box::new(SelectionRequirement::Artifact),
-                    Box::new(SelectionRequirement::And(
-                        Box::new(SelectionRequirement::InYourGraveyard),
-                        Box::new(SelectionRequirement::ManaValueLessThanEventAmount),
+                    std::sync::Arc::new(SelectionRequirement::Artifact),
+                    std::sync::Arc::new(SelectionRequirement::And(
+                        std::sync::Arc::new(SelectionRequirement::InYourGraveyard),
+                        std::sync::Arc::new(SelectionRequirement::ManaValueLessThanEventAmount),
                     )),
                 )),
                 to: ZoneDest::Hand(PlayerRef::You),

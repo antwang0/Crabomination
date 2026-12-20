@@ -405,7 +405,7 @@ pub fn mirage_phalanx() -> CardDefinition {
     let paired_copy = TriggeredAbility {
         event: EventSpec::new(EventKind::StepBegins(TurnStep::BeginCombat), EventScope::YourControl)
             .with_filter(Predicate::ValueAtLeast(
-                Value::CountOf(Box::new(Selector::SoulbondPartner)),
+                Value::CountOf(std::sync::Arc::new(Selector::SoulbondPartner)),
                 Value::ONE,
             )),
         effect: Effect::Seq(temp_copy(Selector::This).into_iter().collect()),
@@ -517,10 +517,10 @@ pub fn kindle_the_inner_flame() -> CardDefinition {
         keywords: vec![Keyword::Flashback(cost(&[generic(1), r()]))],
         flashback_condition: Some(Predicate::ValueAtLeast(
             Value::Sum(vec![
-                Value::CountOf(Box::new(Selector::EachPermanent(
+                Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
                     R::HasCreatureType(CreatureType::Elemental).and(R::ControlledByYou),
                 ))),
-                Value::CountOf(Box::new(Selector::CardsInZone {
+                Value::CountOf(std::sync::Arc::new(Selector::CardsInZone {
                     who: PlayerRef::You,
                     zone: Zone::Hand,
                     filter: R::HasCreatureType(CreatureType::Elemental),
@@ -767,7 +767,7 @@ pub fn passionate_archaeologist() -> CardDefinition {
                         .with_filter(Predicate::CastSpellFromExile),
                     effect: Effect::DealDamage {
                         to: target_filtered(R::OpponentPlayer),
-                        amount: Value::ManaValueOf(Box::new(Selector::TriggerSource)),
+                        amount: Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)),
                     },
                 }),
             },
@@ -922,7 +922,7 @@ pub fn keeper_of_secrets() -> CardDefinition {
             ),
             effect: Effect::DealDamage {
                 to: target_filtered(R::OpponentPlayer),
-                amount: Value::ManaValueOf(Box::new(Selector::TriggerSource)),
+                amount: Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)),
             },
         }],
         ..Default::default()
@@ -1070,7 +1070,7 @@ pub fn tibalts_trickery() -> CardDefinition {
         effect: Effect::Seq(vec![
             Effect::CounterSpell { what: target_filtered(R::IsSpellOnStack) },
             Effect::EachPlayerDoes {
-                who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                 body: Box::new(Effect::Seq(vec![
                     Effect::ChooseModeAtRandom(vec![mill(1), mill(2), mill(3)]),
                     Effect::Cascade { max_mv: Value::Const(1000), filter: Some(R::SameNameAsTarget.negate()) },
@@ -1210,8 +1210,8 @@ pub fn world_war_hulk() -> CardDefinition {
                 Effect::Seq(vec![
                     Effect::PumpPT {
                         what: target_filtered(yours()),
-                        power: Value::PowerOf(Box::new(Selector::Target(0))),
-                        toughness: Value::ToughnessOf(Box::new(Selector::Target(0))),
+                        power: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
+                        toughness: Value::ToughnessOf(std::sync::Arc::new(Selector::Target(0))),
                         duration: Duration::EndOfTurn,
                     },
                     Effect::GrantKeyword {
@@ -1335,7 +1335,7 @@ pub fn dragons_desire() -> CardDefinition {
             who: PlayerRef::You,
             pool: ManaPayload::OfColor(
                 Color::Red,
-                Value::CountOf(Box::new(Selector::EachPermanent(
+                Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
                     R::Artifact.and(R::ControlledByOpponent),
                 ))),
             ),
@@ -1557,7 +1557,7 @@ pub fn radagast_of_rhosgobel() -> CardDefinition {
 /// noncreature-spell count equals one), not once per turn, so it fires for
 /// each opponent in a pod.
 pub fn shadow_in_the_warp() -> CardDefinition {
-    let caster = || PlayerRef::ControllerOf(Box::new(Selector::TriggerSource));
+    let caster = || PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource));
     CardDefinition {
         name: "Shadow in the Warp",
         cost: cost(&[generic(1), r(), g()]),
@@ -2021,7 +2021,7 @@ pub fn last_march_of_the_ents() -> CardDefinition {
             // creatures you control" here.
             Effect::Draw {
                 who: Selector::You,
-                amount: Value::ToughnessOf(Box::new(Selector::GreatestToughnessYouControl)),
+                amount: Value::ToughnessOf(std::sync::Arc::new(Selector::GreatestToughnessYouControl)),
             },
             Effect::PutFromHandOntoBattlefield {
                 who: PlayerRef::You,
@@ -2063,7 +2063,7 @@ pub fn cream_of_the_crop() -> CardDefinition {
                 description: "Look at the top X cards of your library?".into(),
                 body: Box::new(Effect::Seq(vec![
                     Effect::LookTopKeepOneRestToGraveyard {
-                        count: Value::PowerOf(Box::new(Selector::TriggerSource)),
+                        count: Value::PowerOf(std::sync::Arc::new(Selector::TriggerSource)),
                         who: None,
                         exile_rest: false,
                         rest_bottom_random: true,
@@ -2073,11 +2073,11 @@ pub fn cream_of_the_crop() -> CardDefinition {
                         who: PlayerRef::You,
                         // A short library: the one kept on top isn't bottomed.
                         count: Value::Diff(
-                            Box::new(Value::Min(
-                                Box::new(Value::PowerOf(Box::new(Selector::TriggerSource))),
-                                Box::new(Value::LibrarySizeOf(PlayerRef::You)),
+                            std::sync::Arc::new(Value::Min(
+                                std::sync::Arc::new(Value::PowerOf(std::sync::Arc::new(Selector::TriggerSource))),
+                                std::sync::Arc::new(Value::LibrarySizeOf(PlayerRef::You)),
                             )),
-                            Box::new(Value::ONE),
+                            std::sync::Arc::new(Value::ONE),
                         ),
                     },
                 ])),
@@ -2238,7 +2238,7 @@ pub fn invasion_of_ikoria() -> CardDefinition {
                 applies_to: Selector::EachPermanent(
                     R::Creature
                         .and(R::ControlledByYou)
-                        .and(R::Not(Box::new(R::HasCreatureType(CreatureType::Human)))),
+                        .and(R::Not(std::sync::Arc::new(R::HasCreatureType(CreatureType::Human)))),
                 ),
                 keyword: Keyword::AssignsDamageAsThoughUnblocked,
             },
@@ -2260,7 +2260,7 @@ pub fn invasion_of_ikoria() -> CardDefinition {
             zones: vec![Zone::Library, Zone::Graveyard],
             library_optional: true,
             filter: R::Creature
-                .and(R::Not(Box::new(R::HasCreatureType(CreatureType::Human))))
+                .and(R::Not(std::sync::Arc::new(R::HasCreatureType(CreatureType::Human))))
                 .and(R::ManaValueAtMostXFromCost),
             to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
         })],

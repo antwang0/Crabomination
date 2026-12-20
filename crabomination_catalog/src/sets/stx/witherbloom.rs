@@ -368,8 +368,8 @@ pub fn rushed_rebirth() -> CardDefinition {
             body: Box::new(Effect::Search {
                 who: PlayerRef::You,
                 filter: SelectionRequirement::And(
-                    Box::new(SelectionRequirement::Creature),
-                    Box::new(SelectionRequirement::ManaValueLessThanEventAmount),
+                    std::sync::Arc::new(SelectionRequirement::Creature),
+                    std::sync::Arc::new(SelectionRequirement::ManaValueLessThanEventAmount),
                 ),
                 to: ZoneDest::Battlefield {
                     controller: PlayerRef::You,
@@ -15489,8 +15489,8 @@ pub fn witherbloom_bloodfeast_b207() -> CardDefinition {
         effect: Effect::GainLife {
             who: Selector::You,
             amount: Value::Times(
-                Box::new(Value::Const(2)),
-                Box::new(Value::CreaturesDiedThisTurn(PlayerRef::You)),
+                std::sync::Arc::new(Value::Const(2)),
+                std::sync::Arc::new(Value::CreaturesDiedThisTurn(PlayerRef::You)),
             ),
         },
         ..Default::default()

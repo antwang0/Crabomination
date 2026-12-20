@@ -10072,10 +10072,10 @@ mod tests {
     fn value_arithmetic_saturates() {
         let g = crate::game::two_player_game();
         let ctx = EffectContext::for_spell(0, None, 0, 0);
-        let big = || Box::new(Value::Const(i32::MAX));
+        let big = || std::sync::Arc::new(Value::Const(i32::MAX));
         assert_eq!(g.evaluate_value(&Value::Sum(vec![Value::Const(i32::MAX), Value::Const(5)]), &ctx), i32::MAX);
-        assert_eq!(g.evaluate_value(&Value::Times(big(), Box::new(Value::Const(3))), &ctx), i32::MAX);
-        assert_eq!(g.evaluate_value(&Value::Diff(Box::new(Value::Const(i32::MIN)), big()), &ctx), i32::MIN);
+        assert_eq!(g.evaluate_value(&Value::Times(big(), std::sync::Arc::new(Value::Const(3))), &ctx), i32::MAX);
+        assert_eq!(g.evaluate_value(&Value::Diff(std::sync::Arc::new(Value::Const(i32::MIN)), big()), &ctx), i32::MIN);
     }
 
     /// Counter totals saturate too: two permanents near `u32::MAX` +1/+1
@@ -10091,7 +10091,7 @@ mod tests {
             g.battlefield_find_mut(id).unwrap().counters.insert(CounterType::PlusOnePlusOne, u32::MAX - 1);
         }
         let ctx = EffectContext::for_spell(0, None, 0, 0);
-        let total = Value::TotalCountersOn { what: Box::new(Selector::EachPermanent(R::Creature)) };
+        let total = Value::TotalCountersOn { what: std::sync::Arc::new(Selector::EachPermanent(R::Creature)) };
         assert_eq!(g.evaluate_value(&total, &ctx), i32::MAX);
         assert_eq!(g.counters_among_permanents_of(0), u32::MAX);
     }

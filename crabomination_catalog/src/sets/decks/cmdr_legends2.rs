@@ -130,7 +130,7 @@ pub fn kratos_god_of_war() -> CardDefinition {
                 to: Selector::Player(PlayerRef::ActivePlayer),
                 amount: Value::PermanentCountControlledByMatching(
                     PlayerRef::ActivePlayer,
-                    R::Creature.and(R::Not(Box::new(R::AttackedThisTurn))),
+                    R::Creature.and(R::Not(std::sync::Arc::new(R::AttackedThisTurn))),
                 ),
             },
         }],
@@ -181,9 +181,9 @@ pub fn myrel_shield_of_argive() -> CardDefinition {
 /// X the difference between its power and toughness.
 pub fn doran_besieged_by_time() -> CardDefinition {
     let pump = || {
-        let p = || Value::PowerOf(Box::new(Selector::TriggerSource));
-        let t = || Value::ToughnessOf(Box::new(Selector::TriggerSource));
-        let x = Value::Max(Box::new(Value::Diff(Box::new(p()), Box::new(t()))), Box::new(Value::Diff(Box::new(t()), Box::new(p()))));
+        let p = || Value::PowerOf(std::sync::Arc::new(Selector::TriggerSource));
+        let t = || Value::ToughnessOf(std::sync::Arc::new(Selector::TriggerSource));
+        let x = Value::Max(std::sync::Arc::new(Value::Diff(std::sync::Arc::new(p()), std::sync::Arc::new(t()))), std::sync::Arc::new(Value::Diff(std::sync::Arc::new(t()), std::sync::Arc::new(p()))));
         Effect::PumpPT { what: Selector::TriggerSource, power: x.clone(), toughness: x, duration: Duration::EndOfTurn }
     };
     CardDefinition {
@@ -224,7 +224,7 @@ pub fn gargos_vicious_watcher() -> CardDefinition {
                 min: 0,
                 body: Box::new(Effect::Fight {
                     attacker: Selector::This,
-                    defender: target_filtered(R::Creature.and(R::Not(Box::new(R::ControlledByYou)))),
+                    defender: target_filtered(R::Creature.and(R::Not(std::sync::Arc::new(R::ControlledByYou)))),
                 }),
             },
         }],
@@ -967,7 +967,7 @@ pub fn aloy_savior_of_meridian() -> CardDefinition {
                 Predicate::SelectorExists(Selector::EachPermanent(attackers().and(R::ControlledByYou))),
             ),
             effect: Effect::Discover {
-                n: Value::PowerOf(Box::new(Selector::GreatestPowerControlledMatching(attackers()))),
+                n: Value::PowerOf(std::sync::Arc::new(Selector::GreatestPowerControlledMatching(attackers()))),
                 filter: None,
             },
         }],

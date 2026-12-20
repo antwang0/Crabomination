@@ -93,7 +93,7 @@ pub fn staff_of_the_sun_magus() -> CardDefinition {
 /// creature with a +1/+1 counter gains first strike — double strike with two
 /// or more.
 pub fn urdnan_dromoka_warrior() -> CardDefinition {
-    let counters = || Value::CountersOn { what: Box::new(Selector::Target(0)), kind: CounterType::PlusOnePlusOne };
+    let counters = || Value::CountersOn { what: std::sync::Arc::new(Selector::Target(0)), kind: CounterType::PlusOnePlusOne };
     CardDefinition {
         triggered_abilities: vec![
             etb(plus_one(target_filtered(R::Creature), 1)),
@@ -184,7 +184,7 @@ pub fn gixs_command() -> CardDefinition {
                 Effect::Sacrifice {
                     who: Selector::Player(PlayerRef::EachOpponent),
                     count: Value::ONE,
-                    filter: R::Creature.and(R::HasGreatestPowerAmongControlled(Box::new(R::Creature))),
+                    filter: R::Creature.and(R::HasGreatestPowerAmongControlled(std::sync::Arc::new(R::Creature))),
                 },
             ],
         },
@@ -307,7 +307,7 @@ pub fn fang_rokus_companion() -> CardDefinition {
                 what: target_filtered(
                     R::Creature.and(R::HasSupertype(Supertype::Legendary)).and(R::ControlledByYou).and(R::OtherThanSource),
                 ),
-                power: Value::PowerOf(Box::new(Selector::This)),
+                power: Value::PowerOf(std::sync::Arc::new(Selector::This)),
                 toughness: Value::Const(0),
                 duration: Duration::EndOfTurn,
             }),
@@ -344,7 +344,7 @@ pub fn drana_the_last_bloodchief() -> CardDefinition {
             what: Selector::CardsInZone {
                 who: PlayerRef::You,
                 zone: Zone::Graveyard,
-                filter: R::Creature.and(R::Not(Box::new(R::HasSupertype(Supertype::Legendary)))),
+                filter: R::Creature.and(R::Not(std::sync::Arc::new(R::HasSupertype(Supertype::Legendary)))),
             },
             chooser: PlayerRef::DefendingPlayer,
             chosen: Box::new(Effect::Seq(vec![

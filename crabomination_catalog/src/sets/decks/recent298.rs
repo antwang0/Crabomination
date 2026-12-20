@@ -144,7 +144,7 @@ pub fn vindictive_mob() -> CardDefinition {
         },
         power: 5,
         toughness: 5,
-        keywords: vec![Keyword::CantBeBlockedBy(Box::new(R::HasCreatureType(
+        keywords: vec![Keyword::CantBeBlockedBy(std::sync::Arc::new(R::HasCreatureType(
             CreatureType::Saproling,
         )))],
         triggered_abilities: vec![TriggeredAbility {

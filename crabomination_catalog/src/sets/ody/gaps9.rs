@@ -139,8 +139,8 @@ pub fn rites_of_refusal() -> CardDefinition {
                 mana_cost: ManaCost::default(),
                 exile: false,
                 extra_generic: Some(Value::Times(
-                    Box::new(Value::CardsDiscardedThisEffect),
-                    Box::new(Value::Const(3)),
+                    std::sync::Arc::new(Value::CardsDiscardedThisEffect),
+                    std::sync::Arc::new(Value::Const(3)),
                 )),
                 if_paid: None,
             },
@@ -195,7 +195,7 @@ pub fn cursed_monstrosity() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::BecameTarget, EventScope::SelfSource),
             effect: Effect::SacrificeSourceUnlessCost {
-                cost: WardCost::DiscardMatching(Box::new(R::Land), 1),
+                cost: WardCost::DiscardMatching(std::sync::Arc::new(R::Land), 1),
             },
         }],
         ..creature("Cursed Monstrosity", cost(&[generic(4), b()]), vec![CreatureType::Horror], 4, 3)
@@ -223,7 +223,7 @@ pub fn haunting_echoes() -> CardDefinition {
         Effect::Seq(vec![
             Effect::ExilePlayerGraveyard {
                 who: PlayerRef::Target(0),
-                filter: Some(R::Not(Box::new(R::IsBasicLand))),
+                filter: Some(R::Not(std::sync::Arc::new(R::IsBasicLand))),
             },
             Effect::ExileLibraryCardsNamedLikeExiledThisResolution { who: PlayerRef::Target(0), all_zones: false },
         ]),
@@ -553,7 +553,7 @@ pub fn verdant_succession() -> CardDefinition {
                 },
             ),
             effect: Effect::SearchSameNameToBattlefield {
-                who: PlayerRef::ControllerOf(Box::new(Selector::TriggerSource)),
+                who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource)),
                 what: Selector::TriggerSource,
                 creature: false,
             },

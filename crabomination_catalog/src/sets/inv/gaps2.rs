@@ -575,7 +575,7 @@ pub fn wandering_stream() -> CardDefinition {
     sorcery(
         "Wandering Stream",
         cost(&[generic(2), g()]),
-        Effect::GainLife { who: Selector::You, amount: Value::Times(Box::new(Value::Const(2)), Box::new(domain())) },
+        Effect::GainLife { who: Selector::You, amount: Value::Times(std::sync::Arc::new(Value::Const(2)), std::sync::Arc::new(domain())) },
     )
 }
 
@@ -741,7 +741,7 @@ pub fn urborg_skeleton() -> CardDefinition {
 pub fn vodalian_serpent() -> CardDefinition {
     CardDefinition {
         keywords: vec![
-            Keyword::CanAttackOnlyIfDefenderControls(Box::new(R::HasLandType(LandType::Island))),
+            Keyword::CanAttackOnlyIfDefenderControls(std::sync::Arc::new(R::HasLandType(LandType::Island))),
             Keyword::Kicker(cost(&[generic(2)])),
         ],
         enters_with_counters: crate::sets::kicked_counters(4),
@@ -760,8 +760,8 @@ pub fn hypnotic_cloud() -> CardDefinition {
                 who: Selector::Target(0),
                 amount: Value::IfPred {
                     pred: Box::new(Predicate::SpellWasKicked),
-                    then: Box::new(Value::Const(3)),
-                    else_: Box::new(Value::ONE),
+                    then: std::sync::Arc::new(Value::Const(3)),
+                    else_: std::sync::Arc::new(Value::ONE),
                 },
                 random: false,
             },
@@ -1072,7 +1072,7 @@ pub fn marauding_knight() -> CardDefinition {
 
 fn opponent_lands(kind: LandType) -> Value {
     Value::CountMatching {
-        sel: Box::new(Selector::EachPermanent(R::ControlledByOpponent)),
+        sel: std::sync::Arc::new(Selector::EachPermanent(R::ControlledByOpponent)),
         filter: R::HasLandType(kind),
     }
 }
@@ -1082,7 +1082,7 @@ fn opponent_lands(kind: LandType) -> Value {
 /// Molimo, Maro-Sorcerer — {4}{G}{G}{G} trampler sized by your lands.
 pub fn molimo_maro_sorcerer() -> CardDefinition {
     let lands = || Value::CountMatching {
-        sel: Box::new(Selector::EachPermanent(R::ControlledByYou)),
+        sel: std::sync::Arc::new(Selector::EachPermanent(R::ControlledByYou)),
         filter: R::Land,
     };
     CardDefinition {
@@ -1106,7 +1106,7 @@ pub fn molimo_maro_sorcerer() -> CardDefinition {
 /// Yavimaya Kavu — {2}{R}{G} sized by the red and green creature counts.
 pub fn yavimaya_kavu() -> CardDefinition {
     let of_color = |k: Color| Value::CountMatching {
-        sel: Box::new(Selector::EachPermanent(R::Creature)),
+        sel: std::sync::Arc::new(Selector::EachPermanent(R::Creature)),
         filter: R::HasColor(k),
     };
     CardDefinition {
@@ -1198,7 +1198,7 @@ pub fn phyrexian_delver() -> CardDefinition {
             },
             Effect::LoseLife {
                 who: Selector::You,
-                amount: Value::ManaValueOf(Box::new(Selector::LastMoved)),
+                amount: Value::ManaValueOf(std::sync::Arc::new(Selector::LastMoved)),
             },
         ]))],
         ..creature(
@@ -1296,7 +1296,7 @@ fn blocked_by_color_kills(color: Color) -> TriggeredAbility {
         event: EventSpec::new(EventKind::BecomesBlocked, EventScope::SelfSource),
         effect: Effect::DestroyNoRegen {
             what: Selector::MatchingAmong {
-                inner: Box::new(Selector::BlockingCreatures),
+                inner: std::sync::Arc::new(Selector::BlockingCreatures),
                 filter: R::HasColor(color),
             },
         },
@@ -1311,8 +1311,8 @@ pub fn sparring_golem() -> CardDefinition {
             event: EventSpec::new(EventKind::BecomesBlocked, EventScope::SelfSource),
             effect: Effect::PumpPT {
                 what: Selector::This,
-                power: Value::CountOf(Box::new(Selector::BlockingCreatures)),
-                toughness: Value::CountOf(Box::new(Selector::BlockingCreatures)),
+                power: Value::CountOf(std::sync::Arc::new(Selector::BlockingCreatures)),
+                toughness: Value::CountOf(std::sync::Arc::new(Selector::BlockingCreatures)),
                 duration: Duration::EndOfTurn,
             },
         }],
@@ -1522,7 +1522,7 @@ pub fn recoil() -> CardDefinition {
         Effect::Seq(vec![
             Effect::Move { what: target_filtered(R::Permanent), to: ZoneDest::Hand(PlayerRef::OwnerOfMoved) },
             Effect::Discard {
-                who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
+                who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                 amount: Value::ONE,
                 random: false,
             },
@@ -1538,7 +1538,7 @@ pub fn undermine() -> CardDefinition {
         Effect::Seq(vec![
             Effect::CounterSpell { what: target_filtered(R::IsSpellOnStack) },
             Effect::LoseLife {
-                who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
+                who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                 amount: Value::Const(3),
             },
         ]),
@@ -1589,8 +1589,8 @@ pub fn lightning_dart() -> CardDefinition {
                     what: Selector::Target(0),
                     filter: R::HasColor(Color::White).or(R::HasColor(Color::Blue)),
                 }),
-                then: Box::new(Value::Const(4)),
-                else_: Box::new(Value::ONE),
+                then: std::sync::Arc::new(Value::Const(4)),
+                else_: std::sync::Arc::new(Value::ONE),
             },
         },
     )
@@ -1651,7 +1651,7 @@ pub fn reviving_vapors() -> CardDefinition {
                 rest_to_graveyard: true,
     ..Default::default()
 })),
-            Effect::GainLife { who: Selector::You, amount: Value::ManaValueOf(Box::new(Selector::LastMoved)) },
+            Effect::GainLife { who: Selector::You, amount: Value::ManaValueOf(std::sync::Arc::new(Selector::LastMoved)) },
         ]),
     )
 }

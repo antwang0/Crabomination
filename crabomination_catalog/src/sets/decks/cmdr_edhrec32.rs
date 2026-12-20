@@ -300,7 +300,7 @@ pub fn gor_muldrak_amphinologist() -> CardDefinition {
         triggered_abilities: vec![at_your_end_step(
             None,
             Effect::CreateToken {
-                who: PlayerRef::EachWithFewestControlled(Box::new(R::Creature)),
+                who: PlayerRef::EachWithFewestControlled(std::sync::Arc::new(R::Creature)),
                 count: Value::ONE,
                 definition: Arc::new(salamander),
             },

@@ -47,7 +47,7 @@ pub fn dark_depths() -> CardDefinition {
         // Hexmage, a counterless copy) makes Marit Lage.
         state_trigger: Some(crate::card::StateTriggeredAbility {
             condition: Predicate::ValueAtMost(
-                Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Ice },
+                Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Ice },
                 Value::Const(0),
             ),
             effect: Effect::Seq(vec![
@@ -115,7 +115,7 @@ pub fn smokestack() -> CardDefinition {
                 effect: Effect::Sacrifice {
                     who: Selector::Player(PlayerRef::ActivePlayer),
                     count: Value::CountersOn {
-                        what: Box::new(Selector::This),
+                        what: std::sync::Arc::new(Selector::This),
                         kind: CounterType::Soot,
                     },
                     filter: SelectionRequirement::Permanent,
@@ -145,7 +145,7 @@ pub fn tangle_wire() -> CardDefinition {
                     .or(SelectionRequirement::Creature)
                     .or(SelectionRequirement::Land),
                 amount: Value::CountersOn {
-                    what: Box::new(Selector::This),
+                    what: std::sync::Arc::new(Selector::This),
                     kind: CounterType::Fade,
                 },
             },

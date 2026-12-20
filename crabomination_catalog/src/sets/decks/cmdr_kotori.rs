@@ -210,7 +210,7 @@ pub fn colossal_plow() -> CardDefinition {
 /// 4/4 creatures too. A prompting seat names each graveyard target.
 pub fn dance_of_the_manse() -> CardDefinition {
     let filter = artifact()
-        .or(R::HasCardType(CardType::Enchantment).and(R::Not(Box::new(R::HasEnchantmentSubtype(EnchantmentSubtype::Aura)))))
+        .or(R::HasCardType(CardType::Enchantment).and(R::Not(std::sync::Arc::new(R::HasEnchantmentSubtype(EnchantmentSubtype::Aura)))))
         .and(R::ManaValueAtMostXFromCost)
         .from_your_graveyard();
     CardDefinition {
@@ -296,7 +296,7 @@ pub fn ironsoul_enforcer() -> CardDefinition {
 /// your upkeep, a +1/+1 counter on each of up to three target noncreature
 /// artifacts.
 pub fn katsumasa_the_animator() -> CardDefinition {
-    let noncreature_artifact = || artifact().and(R::Not(Box::new(R::Creature)));
+    let noncreature_artifact = || artifact().and(R::Not(std::sync::Arc::new(R::Creature)));
     CardDefinition {
         supertypes: vec![Supertype::Legendary],
         keywords: vec![Keyword::Flying],
@@ -481,7 +481,7 @@ pub fn release_to_memory() -> CardDefinition {
                 Effect::ExilePlayerGraveyard { who: PlayerRef::Target(0), filter: None },
                 Effect::CreateToken {
                     who: PlayerRef::You,
-                    count: Value::CountOf(Box::new(Selector::ExiledThisResolution { filter: R::Creature })),
+                    count: Value::CountOf(std::sync::Arc::new(Selector::ExiledThisResolution { filter: R::Creature })),
                     definition: Arc::new(spirit),
                 },
             ])),
@@ -511,7 +511,7 @@ pub fn surgehacker_mech() -> CardDefinition {
         keywords: vec![Keyword::Menace, Keyword::Crew(4)],
         triggered_abilities: vec![etb(Effect::DealDamage {
             to: target_filtered(R::Creature.or(R::Planeswalker).and(R::ControlledByOpponent)),
-            amount: Value::Times(Box::new(Value::Const(2)), Box::new(Value::CountOf(Box::new(yours(vehicle()))))),
+            amount: Value::Times(std::sync::Arc::new(Value::Const(2)), std::sync::Arc::new(Value::CountOf(std::sync::Arc::new(yours(vehicle()))))),
         })],
         ..vehicle_card("Surgehacker Mech", cost(&[generic(4)]), 5, 5, 4)
     }

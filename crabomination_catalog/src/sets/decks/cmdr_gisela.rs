@@ -86,8 +86,8 @@ pub fn ajani_strength_of_the_pride() -> CardDefinition {
                 effect: Effect::GainLife {
                     who: Selector::You,
                     amount: Value::Sum(vec![
-                        Value::CountOf(Box::new(yours(R::Creature))),
-                        Value::CountOf(Box::new(yours(R::Planeswalker))),
+                        Value::CountOf(std::sync::Arc::new(yours(R::Creature))),
+                        Value::CountOf(std::sync::Arc::new(yours(R::Planeswalker))),
                     ]),
                 },
                 x_cost: false,
@@ -216,7 +216,7 @@ pub fn breathkeeper_seraph() -> CardDefinition {
                     body: Box::new(Effect::AtYourNextUpkeep {
                         body: Box::new(Effect::Move {
                             what: Selector::This,
-                            to: ZoneDest::Battlefield { controller: PlayerRef::OwnerOf(Box::new(Selector::This)), tapped: false },
+                            to: ZoneDest::Battlefield { controller: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This)), tapped: false },
                         }),
                     }),
                 },
@@ -336,8 +336,8 @@ pub fn dawnbreak_reclaimer() -> CardDefinition {
 pub fn keeper_of_the_accord() -> CardDefinition {
     let more = |filter: R| {
         Predicate::ValueAtLeast(
-            Value::CountOf(Box::new(Selector::EachPermanent(filter.clone().and(R::ControlledByActivePlayer)))),
-            Value::Sum(vec![Value::CountOf(Box::new(yours(filter))), Value::Const(1)]),
+            Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(filter.clone().and(R::ControlledByActivePlayer)))),
+            Value::Sum(vec![Value::CountOf(std::sync::Arc::new(yours(filter))), Value::Const(1)]),
         )
     };
     let opp_end = || EventSpec::new(EventKind::StepBegins(TurnStep::End), EventScope::OpponentControl);

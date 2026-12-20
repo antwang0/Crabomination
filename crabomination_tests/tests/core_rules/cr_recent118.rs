@@ -2078,7 +2078,7 @@ fn a_saturated_kept_mana_amount_makes_a_bounded_pool() {
 fn cr_702_139_a_bounce_through_a_move_effect_counts_as_leaving() {
     let mut g = main_phase();
     let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
-    let move_home = Effect::Move { what: Selector::Target(0), to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))) };
+    let move_home = Effect::Move { what: Selector::Target(0), to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))) };
     g.resolve_effect(&move_home, &EffectContext::for_spell(0, Some(Target::Permanent(bear)), 0, 0)).expect("bounce");
     assert!(g.players[0].hand.iter().any(|c| c.id == bear));
     assert!(g.players[0].permanent_left_battlefield_this_turn);

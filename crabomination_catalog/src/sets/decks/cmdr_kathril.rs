@@ -151,8 +151,8 @@ pub fn ajani_unyielding() -> CardDefinition {
                 effect: Effect::Seq(vec![
                     Effect::Exile { what: target_filtered(R::Creature) },
                     Effect::GainLife {
-                        who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
-                        amount: Value::PowerOf(Box::new(Selector::Target(0))),
+                        who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
+                        amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
                     },
                 ]),
             },
@@ -314,7 +314,7 @@ pub fn ever_after() -> CardDefinition {
 /// Majestic Myriarch — twice your creature count in power and toughness; at
 /// each combat, gains each listed keyword a creature you control has.
 pub fn majestic_myriarch() -> CardDefinition {
-    let pt = || Value::Times(Box::new(Value::Const(2)), Box::new(Value::CountOf(Box::new(yours(R::Creature)))));
+    let pt = || Value::Times(std::sync::Arc::new(Value::Const(2)), std::sync::Arc::new(Value::CountOf(std::sync::Arc::new(yours(R::Creature)))));
     let mut kws = kathril_keywords();
     kws.insert(4, Keyword::Haste);
     CardDefinition {
@@ -372,8 +372,8 @@ pub fn netherborn_altar() -> CardDefinition {
                 Effect::LoseLife {
                     who: Selector::You,
                     amount: Value::Times(
-                        Box::new(Value::Const(3)),
-                        Box::new(Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Soul }),
+                        std::sync::Arc::new(Value::Const(3)),
+                        std::sync::Arc::new(Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Soul }),
                     ),
                 },
             ]),
@@ -570,7 +570,7 @@ pub fn yannik_scavenging_sentinel() -> CardDefinition {
             // X is pinned before the exile: an exiled token ceases to exist
             // and "still lets the ability distribute counters".
             Effect::WithX {
-                x: Value::PowerOf(Box::new(crate::effect::shortcut::chosen_one())),
+                x: Value::PowerOf(std::sync::Arc::new(crate::effect::shortcut::chosen_one())),
                 body: Box::new(Effect::Seq(vec![
                     Effect::ExileUntilSourceLeaves {
                         what: crate::effect::shortcut::chosen_one(),

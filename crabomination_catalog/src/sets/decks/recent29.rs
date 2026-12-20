@@ -252,7 +252,7 @@ pub fn fleeting_effigy() -> CardDefinition {
             ),
             effect: Effect::Move {
                 what: Selector::This,
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::This))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This))),
             },
         }],
         activated_abilities: vec![ActivatedAbility {
@@ -466,7 +466,7 @@ pub fn rainveil_rejuvenator() -> CardDefinition {
             tap_cost: true,
             effect: Effect::AddMana {
                 who: PlayerRef::You,
-                pool: ManaPayload::OfColor(Color::Green, Value::PowerOf(Box::new(Selector::This))),
+                pool: ManaPayload::OfColor(Color::Green, Value::PowerOf(std::sync::Arc::new(Selector::This))),
             },
             ..Default::default()
         }],
@@ -526,12 +526,12 @@ pub fn tersa_lightshatter() -> CardDefinition {
                 then: Box::new(Effect::Seq(vec![
                     Effect::Move {
                         what: Selector::TakeRandom {
-                            inner: Box::new(Selector::CardsInZone {
+                            inner: std::sync::Arc::new(Selector::CardsInZone {
                                 who: PlayerRef::You,
                                 zone: crate::card::Zone::Graveyard,
                                 filter: SelectionRequirement::Any,
                             }),
-                            count: Box::new(Value::ONE),
+                            count: std::sync::Arc::new(Value::ONE),
                         },
                         to: ZoneDest::Exile,
                     },
@@ -632,7 +632,7 @@ pub fn teeming_dragonstorm() -> CardDefinition {
                     }),
                 effect: Effect::Move {
                     what: Selector::This,
-                    to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::This))),
+                    to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This))),
                 },
             },
         ],

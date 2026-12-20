@@ -184,7 +184,7 @@ pub fn aysen_crusader() -> CardDefinition {
         dynamic_pt: Some(crate::card::DynamicPt::PermanentsControlledMatching {
             base_p: 2,
             base_t: 2,
-            filter: Box::new(
+            filter: std::sync::Arc::new(
                 R::HasCreatureType(CreatureType::Soldier).or(R::HasCreatureType(CreatureType::Warrior)),
             ),
         }),
@@ -676,7 +676,7 @@ pub fn an_havva_inn() -> CardDefinition {
             amount: Value::Sum(vec![
                 Value::ONE,
                 Value::CountMatching {
-                    sel: Box::new(Selector::EachPermanent(R::Any)),
+                    sel: std::sync::Arc::new(Selector::EachPermanent(R::Any)),
                     filter: R::Creature.and(R::HasColor(Color::Green)),
                 },
             ]),
@@ -873,7 +873,7 @@ pub fn primal_order() -> CardDefinition {
             effect: Effect::DealDamage {
                 to: Selector::Player(PlayerRef::ActivePlayer),
                 amount: Value::CountMatching {
-                    sel: Box::new(Selector::ControlledBy {
+                    sel: std::sync::Arc::new(Selector::ControlledBy {
                         who: PlayerRef::ActivePlayer,
                         filter: R::Land,
                     }),
@@ -920,7 +920,7 @@ pub fn torture() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1), b()]),
             effect: Effect::AddCounter {
-                what: Selector::AttachedTo(Box::new(Selector::This)),
+                what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 kind: CounterType::MinusOneMinusOne,
                 amount: Value::ONE,
             },
@@ -1010,7 +1010,7 @@ pub fn an_havva_constable() -> CardDefinition {
         dynamic_pt: Some(crate::card::DynamicPt::PermanentsOnBattlefieldMatchingToughness {
             base_p: 2,
             base_t: 1,
-            filter: Box::new(R::Creature.and(R::HasColor(Color::Green))),
+            filter: std::sync::Arc::new(R::Creature.and(R::HasColor(Color::Green))),
         }),
         ..creature("An-Havva Constable", cost(&[generic(1), g(), g()]), vec![CreatureType::Human], 2, 1)
     }
@@ -1152,7 +1152,7 @@ pub fn greater_werewolf() -> CardDefinition {
             event: EventSpec::new(EventKind::Blocks, EventScope::SelfSource),
             effect: Effect::AtEndOfCombat {
                 body: Box::new(Effect::AddCounter {
-                    what: Selector::CreaturesInCombatWith(Box::new(Selector::This)),
+                    what: Selector::CreaturesInCombatWith(std::sync::Arc::new(Selector::This)),
                     kind: CounterType::MinusZeroMinusTwo,
                     amount: Value::ONE,
                 }),
@@ -1162,7 +1162,7 @@ pub fn greater_werewolf() -> CardDefinition {
             event: EventSpec::new(EventKind::BecomesBlocked, EventScope::SelfSource),
             effect: Effect::AtEndOfCombat {
                 body: Box::new(Effect::AddCounter {
-                    what: Selector::CreaturesInCombatWith(Box::new(Selector::This)),
+                    what: Selector::CreaturesInCombatWith(std::sync::Arc::new(Selector::This)),
                     kind: CounterType::MinusZeroMinusTwo,
                     amount: Value::ONE,
                 }),
@@ -1189,7 +1189,7 @@ pub fn funeral_march() -> CardDefinition {
                 EventScope::EnchantedBySource,
             ),
             effect: Effect::Sacrifice {
-                who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::TriggerSource))),
+                who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource))),
                 count: Value::ONE,
                 filter: R::Creature,
             },
@@ -1214,12 +1214,12 @@ pub fn roots() -> CardDefinition {
         },
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
-            effect: Effect::Tap { what: Selector::AttachedTo(Box::new(Selector::This)) },
+            effect: Effect::Tap { what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)) },
         }],
         static_abilities: vec![StaticAbility {
             description: "Enchanted creature doesn't untap during its controller's untap step.",
             effect: StaticEffect::PreventUntap {
-                applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+                applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
             },
         }],
         ..Default::default()
@@ -1317,7 +1317,7 @@ pub fn serra_inquisitors() -> CardDefinition {
 
 /// Clockwork Steed — winds down as it fights, and winds back up at upkeep.
 pub fn clockwork_steed() -> CardDefinition {
-    clockwork("Clockwork Steed", CreatureType::Horse, Keyword::CantBeBlockedBy(Box::new(R::Artifact.and(R::Creature))))
+    clockwork("Clockwork Steed", CreatureType::Horse, Keyword::CantBeBlockedBy(std::sync::Arc::new(R::Artifact.and(R::Creature))))
 }
 
 /// Clockwork Swarm — the same engine, walled off instead.
@@ -1428,7 +1428,7 @@ pub fn jovens_tools() -> CardDefinition {
             tap_cost: true,
             effect: Effect::GrantKeyword {
                 what: target_filtered(R::Creature),
-                keyword: Keyword::CantBeBlockedExceptBy(Box::new(R::HasCreatureType(
+                keyword: Keyword::CantBeBlockedExceptBy(std::sync::Arc::new(R::HasCreatureType(
                     CreatureType::Wall,
                 ))),
                 duration: Duration::EndOfTurn,

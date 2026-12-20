@@ -538,7 +538,7 @@ mod offboard_gate {
         let exile_it = Effect::Exile {
             what: Selector::TargetFiltered {
                 slot: 0,
-                filter: R::And(Box::new(R::Creature), Box::new(R::InGraveyard)),
+                filter: R::And(std::sync::Arc::new(R::Creature), std::sync::Arc::new(R::InGraveyard)),
             },
         };
         assert_eq!(
@@ -1649,7 +1649,7 @@ fn a_player_ref_that_reads_a_selector_carries_its_target() {
     use crabomination::card::SelectionRequirement as R;
     use crabomination::effect::{Effect, PlayerRef, Selector};
 
-    let aimed = || Box::new(Selector::TargetFiltered { slot: 0, filter: R::Creature });
+    let aimed = || std::sync::Arc::new(Selector::TargetFiltered { slot: 0, filter: R::Creature });
     let refs: Vec<(&str, PlayerRef)> = vec![
         ("OwnerOf", PlayerRef::OwnerOf(aimed())),
         ("ControllerOf", PlayerRef::ControllerOf(aimed())),

@@ -145,7 +145,7 @@ pub fn curse_of_the_restless_dead() -> CardDefinition {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::AnyPlayer).with_filter(Predicate::All(vec![
                 Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Land },
                 Predicate::SamePlayer(
-                    PlayerRef::ControllerOf(Box::new(Selector::TriggerSource)),
+                    PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource)),
                     PlayerRef::EnchantedPlayer,
                 ),
             ])),
@@ -160,8 +160,8 @@ pub fn curse_of_the_restless_dead() -> CardDefinition {
 pub fn dark_salvation() -> CardDefinition {
     let shrink = || {
         Value::Diff(
-            Box::new(Value::Const(0)),
-            Box::new(Value::PermanentCountControlledByMatching(PlayerRef::Target(0), R::Creature.and(zombie()))),
+            std::sync::Arc::new(Value::Const(0)),
+            std::sync::Arc::new(Value::PermanentCountControlledByMatching(PlayerRef::Target(0), R::Creature.and(zombie()))),
         )
     };
     spell(
@@ -269,7 +269,7 @@ pub fn ghouls_night_out() -> CardDefinition {
 /// its owner's hand.
 pub fn gorex_the_tombshell() -> CardDefinition {
     let return_one = || Effect::Move {
-        what: Selector::TakeRandom { inner: Box::new(Selector::CardExiledWithSource), count: Box::new(Value::ONE) },
+        what: Selector::TakeRandom { inner: std::sync::Arc::new(Selector::CardExiledWithSource), count: std::sync::Arc::new(Value::ONE) },
         to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
     };
     CardDefinition {
@@ -432,12 +432,12 @@ pub fn prowling_geistcatcher() -> CardDefinition {
 /// Ravenous Rotbelly — {4}{B} 4/5 Zombie Horror. ETB: you may sacrifice up to
 /// three Zombies (itself included); each opponent sacrifices that many creatures.
 pub fn ravenous_rotbelly() -> CardDefinition {
-    let zombies = || Value::CountOf(Box::new(Selector::EachPermanent(your_zombies())));
+    let zombies = || Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(your_zombies())));
     CardDefinition {
         triggered_abilities: vec![etb(Effect::MaySacrifice {
             description: "Sacrifice up to three Zombies?".into(),
             filter: R::Creature.and(zombie()),
-            count: Value::Min(Box::new(Value::Const(3)), Box::new(zombies())),
+            count: Value::Min(std::sync::Arc::new(Value::Const(3)), std::sync::Arc::new(zombies())),
             then: Box::new(Effect::Sacrifice {
                 who: Selector::Player(PlayerRef::EachOpponent),
                 count: Value::SacrificedThisResolutionBy { who: PlayerRef::You, filter: zombie() },
@@ -492,7 +492,7 @@ pub fn shadow_kin() -> CardDefinition {
                     body: Box::new(Effect::Seq(vec![
                         Effect::ChooseOneAmong {
                             what: Selector::MatchingAmong {
-                                inner: Box::new(Selector::LastMoved),
+                                inner: std::sync::Arc::new(Selector::LastMoved),
                                 filter: R::Creature.and(R::InGraveyard),
                             },
                             chooser: PlayerRef::You,
@@ -541,10 +541,10 @@ pub fn tomb_tyrant() -> CardDefinition {
             sac_other_may_be_source: true,
             condition: Some(Predicate::All(vec![
                 Predicate::IsTurnOf(PlayerRef::You),
-                Predicate::ValueAtLeast(Value::CountOf(Box::new(gy_zombies())), Value::Const(3)),
+                Predicate::ValueAtLeast(Value::CountOf(std::sync::Arc::new(gy_zombies())), Value::Const(3)),
             ])),
             effect: Effect::Move {
-                what: Selector::TakeRandom { inner: Box::new(gy_zombies()), count: Box::new(Value::ONE) },
+                what: Selector::TakeRandom { inner: std::sync::Arc::new(gy_zombies()), count: std::sync::Arc::new(Value::ONE) },
                 to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
             },
             ..Default::default()

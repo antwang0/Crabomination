@@ -93,9 +93,9 @@ pub fn ancient_cornucopia() -> CardDefinition {
         card_types: vec![CardType::Artifact],
         triggered_abilities: vec![crate::effect::shortcut::may_once_each_turn(
             EventSpec::new(EventKind::SpellCast, EventScope::YourControl)
-                .with_filter(Predicate::CastSpellMatches(R::Not(Box::new(R::Colorless)))),
+                .with_filter(Predicate::CastSpellMatches(R::Not(std::sync::Arc::new(R::Colorless)))),
             "Gain 1 life for each of that spell's colors?",
-            Effect::GainLife { who: Selector::You, amount: Value::ColorCountOf(Box::new(Selector::TriggerSource)) },
+            Effect::GainLife { who: Selector::You, amount: Value::ColorCountOf(std::sync::Arc::new(Selector::TriggerSource)) },
         )],
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
@@ -224,7 +224,7 @@ pub fn conclave_evangelist() -> CardDefinition {
 /// attacking X/X trampling Dinosaur (X the greatest power among other
 /// attackers), or X 1/1 lifelink Vampires (X the other attackers).
 pub fn ghalta_and_mavren() -> CardDefinition {
-    let biggest = Value::PowerOf(Box::new(Selector::GreatestPowerControlledMatching(other_attackers())));
+    let biggest = Value::PowerOf(std::sync::Arc::new(Selector::GreatestPowerControlledMatching(other_attackers())));
     let dinosaur = TokenDefinition {
         dynamic_pt: Some((biggest.clone(), biggest)),
         ..token("Dinosaur", CreatureType::Dinosaur, vec![Color::Green], 0, vec![Keyword::Trample])
@@ -243,7 +243,7 @@ pub fn ghalta_and_mavren() -> CardDefinition {
             },
             Effect::CreateToken {
                 who: PlayerRef::You,
-                count: Value::CountOf(Box::new(Selector::EachPermanent(other_attackers()))),
+                count: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(other_attackers()))),
                 definition: Arc::new(vampire),
             },
         ]))],
@@ -420,7 +420,7 @@ pub fn pest_infestation() -> CardDefinition {
             },
             Effect::CreateToken {
                 who: PlayerRef::You,
-                count: Value::Times(Box::new(Value::XFromCost), Box::new(Value::Const(2))),
+                count: Value::Times(std::sync::Arc::new(Value::XFromCost), std::sync::Arc::new(Value::Const(2))),
                 definition: Arc::new(crabomination_base::tokens::stx_pest_token()),
             },
         ]),

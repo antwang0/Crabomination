@@ -78,7 +78,7 @@ pub fn season_of_the_burrow() -> CardDefinition {
                         to: ZoneDest::Exile,
                     },
                     Effect::Draw {
-                        who: Selector::Player(PlayerRef::ControllerOf(Box::new(
+                        who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(
                             Selector::Target(0),
                         ))),
                         amount: Value::ONE,
@@ -276,7 +276,7 @@ pub fn helga_skittish_seer() -> CardDefinition {
             effect: Effect::AddMana {
                 who: PlayerRef::You,
                 pool: ManaPayload::Restricted(
-                    Box::new(ManaPayload::AnyOneColor(Value::PowerOf(Box::new(Selector::This)))),
+                    Box::new(ManaPayload::AnyOneColor(Value::PowerOf(std::sync::Arc::new(Selector::This)))),
                     crate::mana::SpendRestriction::CreatureSpellMv4OrX,
                 ),
             },
@@ -525,7 +525,7 @@ pub fn artists_talent() -> CardDefinition {
         activated_abilities: vec![level_up(2), level_up(3)],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl)
-                .with_filter(Predicate::CastSpellMatches(R::Not(Box::new(R::Creature)))),
+                .with_filter(Predicate::CastSpellMatches(R::Not(std::sync::Arc::new(R::Creature)))),
             effect: Effect::MayDo {
                 description: "Discard a card to draw a card?".into(),
                 body: Box::new(Effect::Seq(vec![
@@ -544,7 +544,7 @@ pub fn artists_talent() -> CardDefinition {
                 effect: StaticEffect::WhileClassLevelAtLeast {
                     n: 2,
                     inner: Box::new(StaticEffect::CostReduction {
-                        filter: R::Not(Box::new(R::Creature)),
+                        filter: R::Not(std::sync::Arc::new(R::Creature)),
                         amount: 1,
                     }),
                 },

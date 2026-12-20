@@ -635,7 +635,7 @@ pub fn powder_keg() -> CardDefinition {
             effect: Effect::DestroyEachMatchingWithManaValue {
                 filter: R::Artifact.or(R::Creature),
                 value: Value::CountersOn {
-                    what: Box::new(Selector::This),
+                    what: std::sync::Arc::new(Selector::This),
                     kind: CounterType::Fuse,
                 },
             },
@@ -656,8 +656,8 @@ pub fn metalworker() -> CardDefinition {
                 then: Box::new(Effect::AddMana {
                     who: PlayerRef::You,
                     pool: ManaPayload::Colorless(Value::Times(
-                        Box::new(Value::CardsRevealedThisEffect),
-                        Box::new(Value::Const(2)),
+                        std::sync::Arc::new(Value::CardsRevealedThisEffect),
+                        std::sync::Arc::new(Value::Const(2)),
                     )),
                 }),
             },
@@ -761,7 +761,7 @@ pub fn attrition() -> CardDefinition {
             mana_cost: cost(&[b()]),
             sac_other_filter: Some((R::Creature, 1)),
             effect: Effect::Destroy {
-                what: target_filtered(R::Creature.and(R::Not(Box::new(R::HasColor(Color::Black))))),
+                what: target_filtered(R::Creature.and(R::Not(std::sync::Arc::new(R::HasColor(Color::Black))))),
             },
             ..Default::default()
         }],
@@ -825,7 +825,7 @@ pub fn repercussion() -> CardDefinition {
                 Predicate::EntityMatches { what: Selector::TriggerSource, filter: crate::card::SelectionRequirement::Creature },
             ),
             effect: Effect::DealDamage {
-                to: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::TriggerSource))),
+                to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource))),
                 amount: Value::TriggerEventAmount,
             },
         }],
@@ -954,7 +954,7 @@ pub fn chime_of_night() -> CardDefinition {
         triggered_abilities: vec![crate::card::TriggeredAbility {
             event: crate::card::EventSpec::new(crate::card::EventKind::PermanentDied, crate::card::EventScope::SelfSource),
             effect: Effect::Destroy {
-                what: target_filtered(R::Creature.and(R::Not(Box::new(R::HasColor(Color::Black))))),
+                what: target_filtered(R::Creature.and(R::Not(std::sync::Arc::new(R::HasColor(Color::Black))))),
             },
         }],
         ..aura("Chime of Night", cost(&[generic(1), b()]), EquipBonus::default())
@@ -999,7 +999,7 @@ pub fn private_research() -> CardDefinition {
                 effect: Effect::Draw {
                     who: Selector::You,
                     amount: Value::CountersOn {
-                        what: Box::new(Selector::This),
+                        what: std::sync::Arc::new(Selector::This),
                         kind: CounterType::Page,
                     },
                 },
@@ -1032,7 +1032,7 @@ pub fn incendiary() -> CardDefinition {
                 effect: Effect::DealDamage {
                     to: target_any(),
                     amount: Value::CountersOn {
-                        what: Box::new(Selector::This),
+                        what: std::sync::Arc::new(Selector::This),
                         kind: CounterType::Fuse,
                     },
                 },
@@ -1065,15 +1065,15 @@ pub fn festering_wound() -> CardDefinition {
                     EventKind::StepBegins(TurnStep::Upkeep),
                     EventScope::AnyPlayer,
                 )
-                .with_filter(Predicate::IsTurnOf(PlayerRef::ControllerOf(Box::new(
-                    Selector::AttachedTo(Box::new(Selector::This)),
+                .with_filter(Predicate::IsTurnOf(PlayerRef::ControllerOf(std::sync::Arc::new(
+                    Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 )))),
                 effect: Effect::DealDamage {
-                    to: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::AttachedTo(
-                        Box::new(Selector::This),
+                    to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::AttachedTo(
+                        std::sync::Arc::new(Selector::This),
                     )))),
                     amount: Value::CountersOn {
-                        what: Box::new(Selector::This),
+                        what: std::sync::Arc::new(Selector::This),
                         kind: CounterType::Infection,
                     },
                 },
@@ -1090,8 +1090,8 @@ pub fn disappear() -> CardDefinition {
             mana_cost: cost(&[u()]),
             effect: Effect::Seq(vec![
                 Effect::Move {
-                    what: Selector::AttachedTo(Box::new(Selector::This)),
-                    to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::AttachedTo(Box::new(Selector::This))))),
+                    what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
+                    to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::AttachedTo(std::sync::Arc::new(Selector::This))))),
                 },
                 Effect::Move { what: Selector::This, to: ZoneDest::Hand(PlayerRef::You) },
             ]),
@@ -1138,7 +1138,7 @@ pub fn rescue() -> CardDefinition {
         cost(&[u()]),
         Effect::Move {
             what: target_filtered(R::ControlledByYou),
-            to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+            to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
         },
     )
 }
@@ -1162,7 +1162,7 @@ pub fn flicker() -> CardDefinition {
         "Flicker",
         cost(&[generic(1), w()]),
         Effect::ExileAndReturnToOwner {
-            what: target_filtered(R::Not(Box::new(R::IsToken))),
+            what: target_filtered(R::Not(std::sync::Arc::new(R::IsToken))),
         },
     )
 }
@@ -1177,8 +1177,8 @@ pub fn multanis_decree() -> CardDefinition {
             Effect::GainLife {
                 who: Selector::You,
                 amount: Value::Times(
-                    Box::new(Value::PermanentsDestroyedThisResolution),
-                    Box::new(Value::Const(2)),
+                    std::sync::Arc::new(Value::PermanentsDestroyedThisResolution),
+                    std::sync::Arc::new(Value::Const(2)),
                 ),
             },
         ]),
@@ -1211,7 +1211,7 @@ pub fn plow_under() -> CardDefinition {
             effect: Box::new(Effect::Move {
                 what: Selector::Target(0),
                 to: ZoneDest::Library {
-                    who: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+                    who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                     pos: crate::effect::LibraryPosition::Top,
                 },
             }),
@@ -1245,7 +1245,7 @@ pub fn encroach() -> CardDefinition {
         cost(&[b()]),
         Effect::RevealHandDiscardAllMatching {
             who: PlayerRef::Target(0),
-            filter: R::Land.and(R::Not(Box::new(R::IsBasicLand))),
+            filter: R::Land.and(R::Not(std::sync::Arc::new(R::IsBasicLand))),
         },
     )
 }
@@ -1277,8 +1277,8 @@ pub fn scent_of_jasmine() -> CardDefinition {
             then: Box::new(Effect::GainLife {
                 who: Selector::You,
                 amount: Value::Times(
-                    Box::new(Value::CardsRevealedThisEffect),
-                    Box::new(Value::Const(2)),
+                    std::sync::Arc::new(Value::CardsRevealedThisEffect),
+                    std::sync::Arc::new(Value::Const(2)),
                 ),
             }),
         },
@@ -1311,10 +1311,10 @@ pub fn scent_of_nightshade() -> CardDefinition {
             filter: R::HasColor(Color::Black),
             then: Box::new(Effect::PumpPT {
                 what: target_filtered(R::Creature),
-                power: Value::Diff(Box::new(Value::ZERO), Box::new(Value::CardsRevealedThisEffect)),
+                power: Value::Diff(std::sync::Arc::new(Value::ZERO), std::sync::Arc::new(Value::CardsRevealedThisEffect)),
                 toughness: Value::Diff(
-                    Box::new(Value::ZERO),
-                    Box::new(Value::CardsRevealedThisEffect),
+                    std::sync::Arc::new(Value::ZERO),
+                    std::sync::Arc::new(Value::CardsRevealedThisEffect),
                 ),
                 duration: Duration::EndOfTurn,
             }),
@@ -1405,7 +1405,7 @@ pub fn jasmine_seer() -> CardDefinition {
         R::HasColor(Color::White),
         Effect::GainLife {
             who: Selector::You,
-            amount: Value::Times(Box::new(Value::CardsRevealedThisEffect), Box::new(Value::Const(2))),
+            amount: Value::Times(std::sync::Arc::new(Value::CardsRevealedThisEffect), std::sync::Arc::new(Value::Const(2))),
         },
     )
 }
@@ -1420,8 +1420,8 @@ pub fn nightshade_seer() -> CardDefinition {
         R::HasColor(Color::Black),
         Effect::PumpPT {
             what: target_filtered(R::Creature),
-            power: Value::Diff(Box::new(Value::ZERO), Box::new(Value::CardsRevealedThisEffect)),
-            toughness: Value::Diff(Box::new(Value::ZERO), Box::new(Value::CardsRevealedThisEffect)),
+            power: Value::Diff(std::sync::Arc::new(Value::ZERO), std::sync::Arc::new(Value::CardsRevealedThisEffect)),
+            toughness: Value::Diff(std::sync::Arc::new(Value::ZERO), std::sync::Arc::new(Value::CardsRevealedThisEffect)),
             duration: Duration::EndOfTurn,
         },
     )
@@ -1470,7 +1470,7 @@ pub fn eradicate() -> CardDefinition {
         "Eradicate",
         cost(&[generic(2), b(), b()]),
         Effect::ExileAllCopiesOfTargetName {
-            what: target_filtered(R::Creature.and(R::Not(Box::new(R::HasColor(Color::Black))))),
+            what: target_filtered(R::Creature.and(R::Not(std::sync::Arc::new(R::HasColor(Color::Black))))),
         },
     )
 }
@@ -1490,7 +1490,7 @@ pub fn sowing_salt() -> CardDefinition {
         "Sowing Salt",
         cost(&[generic(2), r(), r()]),
         Effect::ExileAllCopiesOfTargetName {
-            what: target_filtered(R::Land.and(R::Not(Box::new(R::IsBasicLand)))),
+            what: target_filtered(R::Land.and(R::Not(std::sync::Arc::new(R::IsBasicLand)))),
         },
     )
 }
@@ -1686,7 +1686,7 @@ pub fn temporal_adept() -> CardDefinition {
             tap_cost: true,
             effect: Effect::Move {
                 what: target_filtered(R::Any),
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
             },
             ..Default::default()
         }],
@@ -1952,7 +1952,7 @@ pub fn thran_golem() -> CardDefinition {
 /// Bubbling Beebles — {4}{U} 3/3 that walks past enchanted defenders.
 pub fn bubbling_beebles() -> CardDefinition {
     CardDefinition {
-        keywords: vec![Keyword::CantBeBlockedIfDefenderControls(Box::new(R::Enchantment))],
+        keywords: vec![Keyword::CantBeBlockedIfDefenderControls(std::sync::Arc::new(R::Enchantment))],
         ..creature("Bubbling Beebles", cost(&[generic(4), u()]), vec![CreatureType::Beeble], 3, 3)
     }
 }
@@ -1966,7 +1966,7 @@ pub fn treachery() -> CardDefinition {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
             effect: Effect::Seq(vec![
                 Effect::GainControlWhileSourceRemains {
-                    what: Selector::AttachedTo(Box::new(Selector::This)),
+                    what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 },
                 Effect::Untap {
                     what: Selector::ControlledBy { who: PlayerRef::You, filter: R::Land },
@@ -1991,7 +1991,7 @@ pub fn sigil_of_sleep() -> CardDefinition {
                         slot: 1,
                         filter: R::Creature.and(R::ControlledByTriggerPlayer),
                     },
-                    to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(1)))),
+                    to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(1)))),
                 },
             }],
             ..Default::default()
@@ -2003,7 +2003,7 @@ pub fn sigil_of_sleep() -> CardDefinition {
 /// Pattern of Rebirth — {3}{G}. The host's death fetches a replacement for
 /// "that creature's controller" (not the Aura's controller).
 pub fn pattern_of_rebirth() -> CardDefinition {
-    let them = || PlayerRef::ControllerOf(Box::new(Selector::TriggerSource));
+    let them = || PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource));
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::PermanentDied, EventScope::EnchantedBySource),
@@ -2043,7 +2043,7 @@ pub fn archery_training() -> CardDefinition {
                     effect: Effect::DealDamage {
                         to: target_filtered(R::Creature.and(R::IsAttacking.or(R::IsBlocking))),
                         amount: Value::CountersOn {
-                            what: Box::new(Selector::AttachmentGranting),
+                            what: std::sync::Arc::new(Selector::AttachmentGranting),
                             kind: CounterType::Arrow,
                         },
                     },
@@ -2123,7 +2123,7 @@ pub fn body_snatcher() -> CardDefinition {
                 event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
                 effect: Effect::UnlessPlayerPays {
                     who: PlayerRef::You,
-                    cost: WardCost::DiscardMatching(Box::new(R::Creature), 1),
+                    cost: WardCost::DiscardMatching(std::sync::Arc::new(R::Creature), 1),
                     then: Box::new(Effect::Move { what: Selector::This, to: ZoneDest::Exile }),
                     if_paid: None,
                 },

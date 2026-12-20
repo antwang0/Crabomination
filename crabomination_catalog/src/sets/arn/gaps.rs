@@ -171,7 +171,7 @@ pub fn camel() -> CardDefinition {
     CardDefinition {
         keywords: vec![
             Keyword::Banding,
-            Keyword::PreventDamageFromMatching(Box::new(R::HasLandType(LandType::Desert))),
+            Keyword::PreventDamageFromMatching(std::sync::Arc::new(R::HasLandType(LandType::Desert))),
         ],
         ..creature("Camel", cost(&[w()]), vec![CreatureType::Camel], 0, 1)
     }
@@ -182,7 +182,7 @@ pub fn desert_nomads() -> CardDefinition {
     CardDefinition {
         keywords: vec![
             Keyword::Landwalk(LandType::Desert),
-            Keyword::PreventDamageFromMatching(Box::new(R::HasLandType(LandType::Desert))),
+            Keyword::PreventDamageFromMatching(std::sync::Arc::new(R::HasLandType(LandType::Desert))),
         ],
         ..creature(
             "Desert Nomads",
@@ -381,7 +381,7 @@ pub fn sorceress_queen() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
             effect: Effect::SetBasePT {
-                what: target_filtered(R::Creature.and(R::Not(Box::new(R::IsSource)))),
+                what: target_filtered(R::Creature.and(R::Not(std::sync::Arc::new(R::IsSource)))),
                 power: Value::ZERO,
                 toughness: Value::Const(2),
                 duration: Duration::EndOfTurn,
@@ -422,7 +422,7 @@ pub fn erhnam_djinn() -> CardDefinition {
             what: target_filtered(
                 R::Creature
                     .and(R::ControlledByOpponent)
-                    .and(R::Not(Box::new(R::HasCreatureType(CreatureType::Wall)))),
+                    .and(R::Not(std::sync::Arc::new(R::HasCreatureType(CreatureType::Wall)))),
             ),
             keyword: Keyword::Landwalk(LandType::Forest),
             duration: Duration::UntilYourNextUpkeep,
@@ -490,10 +490,10 @@ pub fn unstable_mutation() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::Upkeep), EventScope::AnyPlayer).with_filter(
-                Predicate::IsTurnOf(PlayerRef::ControllerOf(Box::new(Selector::AttachedTo(Box::new(Selector::This))))),
+                Predicate::IsTurnOf(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::AttachedTo(std::sync::Arc::new(Selector::This))))),
             ),
             effect: Effect::AddCounter {
-                what: Selector::AttachedTo(Box::new(Selector::This)),
+                what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 kind: CounterType::MinusOneMinusOne,
                 amount: Value::ONE,
             },
@@ -730,7 +730,7 @@ pub fn abu_jafar() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::CreatureDied, EventScope::SelfSource),
             effect: Effect::DestroyNoRegen {
-                what: Selector::CreaturesInCombatWith(Box::new(Selector::This)),
+                what: Selector::CreaturesInCombatWith(std::sync::Arc::new(Selector::This)),
             },
         }],
         ..creature("Abu Ja'far", cost(&[w()]), vec![CreatureType::Human], 0, 1)
@@ -1005,8 +1005,8 @@ pub fn city_in_a_bottle() -> CardDefinition {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::Upkeep), EventScope::AnyPlayer),
             effect: Effect::SacrificeAllMatching {
                 who: Selector::Player(PlayerRef::EachPlayer),
-                filter: R::Not(Box::new(R::IsToken))
-                    .and(R::Not(Box::new(R::IsSource)))
+                filter: R::Not(std::sync::Arc::new(R::IsToken))
+                    .and(R::Not(std::sync::Arc::new(R::IsSource)))
                     .and(R::OriginallyPrintedIn(crate::card::OriginalSet::ArabianNights)),
             },
         }],
@@ -1074,7 +1074,7 @@ pub fn drop_of_honey() -> CardDefinition {
         triggered_abilities: vec![
             // "If two or more creatures are tied for least power, you choose one."
             upkeep(crate::effect::shortcut::choose_one_then(
-                Selector::EachPermanent(R::HasLeastPowerAmong(Box::new(R::Creature))),
+                Selector::EachPermanent(R::HasLeastPowerAmong(std::sync::Arc::new(R::Creature))),
                 PlayerRef::You,
                 Effect::DestroyNoRegen { what: crate::effect::shortcut::chosen_one() },
             )),
@@ -1105,11 +1105,11 @@ pub fn cyclone() -> CardDefinition {
                 then: Box::new(Effect::Seq(vec![
                     Effect::DealDamage {
                         to: Selector::EachPermanent(R::Creature),
-                        amount: Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Wind },
+                        amount: Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Wind },
                     },
                     Effect::DealDamage {
                         to: Selector::Player(PlayerRef::EachPlayer),
-                        amount: Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Wind },
+                        amount: Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Wind },
                     },
                 ])),
             },
@@ -1159,7 +1159,7 @@ pub fn guardian_beast() -> CardDefinition {
         static_abilities: vec![crate::card::StaticAbility {
             description: "While untapped, your noncreature artifacts are indestructible and can't be enchanted.",
             effect: crate::effect::StaticEffect::AnthemForFilterIf {
-                filter: R::Artifact.and(R::Not(Box::new(R::Creature))),
+                filter: R::Artifact.and(R::Not(std::sync::Arc::new(R::Creature))),
                 power: 0,
                 toughness: 0,
                 keywords: vec![Keyword::Indestructible, Keyword::CantBeTargetedByAuras],
@@ -1228,7 +1228,7 @@ pub fn jihad() -> CardDefinition {
     let chosen_on_board = || {
         Predicate::SelectorExists(Selector::EachPermanent(
             R::HasChosenColorOfSource
-                .and(R::Not(Box::new(R::IsToken)))
+                .and(R::Not(std::sync::Arc::new(R::IsToken)))
                 .and(R::ControlledByOpponent),
         ))
     };

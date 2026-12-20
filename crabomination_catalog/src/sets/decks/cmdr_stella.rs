@@ -281,8 +281,8 @@ pub fn lock_and_load() -> CardDefinition {
                 Effect::Draw {
                     who: Selector::You,
                     amount: Value::Diff(
-                        Box::new(Value::InstantsOrSorceriesCastThisTurn(PlayerRef::You)),
-                        Box::new(Value::ONE),
+                        std::sync::Arc::new(Value::InstantsOrSorceriesCastThisTurn(PlayerRef::You)),
+                        std::sync::Arc::new(Value::ONE),
                     ),
                 },
             ]),
@@ -453,7 +453,7 @@ pub fn arcane_bombardment() -> CardDefinition {
                 .once_per_turn(),
             effect: Effect::Seq(vec![
                 Effect::ExileLinked {
-                    what: Selector::RandomOf(Box::new(Selector::EachMatching {
+                    what: Selector::RandomOf(std::sync::Arc::new(Selector::EachMatching {
                         zone: ZoneRef::Graveyard(PlayerRef::You),
                         filter: instant_or_sorcery(),
                     })),

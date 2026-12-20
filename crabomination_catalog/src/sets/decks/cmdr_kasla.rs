@@ -143,7 +143,7 @@ pub fn deluxe_dragster() -> CardDefinition {
         toughness: 3,
         keywords: vec![
             Keyword::Crew(2),
-            Keyword::CantBeBlockedExceptBy(Box::new(R::HasArtifactSubtype(ArtifactSubtype::Vehicle))),
+            Keyword::CantBeBlockedExceptBy(std::sync::Arc::new(R::HasArtifactSubtype(ArtifactSubtype::Vehicle))),
         ],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource),
@@ -344,7 +344,7 @@ pub fn temporal_cleansing() -> CardDefinition {
         Effect::Move {
             what: target_filtered(R::Permanent.and(R::Nonland)),
             to: ZoneDest::Library {
-                who: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+                who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                 pos: LibraryPosition::SecondFromTopOrBottom,
             },
         },

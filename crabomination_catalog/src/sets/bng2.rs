@@ -513,7 +513,7 @@ pub fn kraken_of_the_straits() -> CardDefinition {
         6,
         6,
         vec![CreatureType::Kraken],
-        vec![Keyword::CantBeBlockedByPowerLessThanCount(Box::new(
+        vec![Keyword::CantBeBlockedByPowerLessThanCount(std::sync::Arc::new(
             R::HasLandType(crate::card::LandType::Island),
         ))],
     )
@@ -569,7 +569,7 @@ pub fn pain_seer() -> CardDefinition {
             // Read the mana value off the live top card before it moves.
             Effect::LoseLife {
                 who: Selector::You,
-                amount: Value::ManaValueOf(Box::new(Selector::TopOfLibrary {
+                amount: Value::ManaValueOf(std::sync::Arc::new(Selector::TopOfLibrary {
                     who: PlayerRef::You,
                     count: Value::ONE,
                 })),
@@ -897,7 +897,7 @@ pub fn whelming_wave() -> CardDefinition {
         cost(&[generic(2), u(), u()]),
         CardType::Sorcery,
         Effect::Move {
-            what: Selector::EachPermanent(R::Creature.and(R::Not(Box::new(spared)))),
+            what: Selector::EachPermanent(R::Creature.and(R::Not(std::sync::Arc::new(spared)))),
             to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
         },
     )
@@ -1042,7 +1042,7 @@ pub fn retraction_helix() -> CardDefinition {
             ability: Box::new(ActivatedAbility {
                 tap_cost: true,
                 effect: Effect::Move {
-                    what: target_filtered(R::Permanent.and(R::Not(Box::new(R::Land)))),
+                    what: target_filtered(R::Permanent.and(R::Not(std::sync::Arc::new(R::Land)))),
                     to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
                 },
                 ..Default::default()
@@ -1191,7 +1191,7 @@ pub fn epharas_enlightenment() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![
             etb(Effect::AddCounter {
-                what: Selector::AttachedTo(Box::new(Selector::This)),
+                what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 kind: CounterType::PlusOnePlusOne,
                 amount: Value::ONE,
             }),
@@ -1228,7 +1228,7 @@ pub fn thunderous_might() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::Attacks, EventScope::EnchantedBySource),
             effect: Effect::PumpPT {
-                what: Selector::AttachedTo(Box::new(Selector::This)),
+                what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 power: Value::DevotionTo(vec![Color::Red]),
                 toughness: Value::Const(0),
                 duration: Duration::EndOfTurn,
@@ -1282,7 +1282,7 @@ pub fn astral_cornucopia() -> CardDefinition {
             effect: Effect::AddMana {
                 who: PlayerRef::You,
                 pool: ManaPayload::AnyOneColor(Value::CountersOn {
-                    what: Box::new(Selector::This),
+                    what: std::sync::Arc::new(Selector::This),
                     kind: CounterType::Charge,
                 }),
             },

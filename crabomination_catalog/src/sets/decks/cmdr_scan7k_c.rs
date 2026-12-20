@@ -54,7 +54,7 @@ fn aura(name: &'static str, mana: ManaCost, host: R, extra: Vec<EnchantmentSubty
 }
 
 fn enchanted() -> Selector {
-    Selector::AttachedTo(Box::new(Selector::This))
+    Selector::AttachedTo(std::sync::Arc::new(Selector::This))
 }
 
 fn tap_mana(mana: ManaCost, pool: ManaPayload) -> ActivatedAbility {
@@ -381,7 +381,7 @@ pub fn monica_rambeau() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl).with_filter(Predicate::EntityMatches {
                 what: Selector::TriggerSource,
-                filter: R::Not(Box::new(R::Creature)),
+                filter: R::Not(std::sync::Arc::new(R::Creature)),
             }),
             effect: Effect::AddCounter {
                 what: Selector::EachPermanent(R::Creature.and(R::ControlledByYou).and(R::OtherThanSource)),
@@ -490,7 +490,7 @@ pub fn donatello_mutant_mechanic() -> CardDefinition {
             effect: Effect::Seq(vec![
                 Effect::AddCounter { what: artifact(), kind: CounterType::PlusOnePlusOne, amount: Value::Const(3) },
                 Effect::If {
-                    cond: Predicate::EntityMatches { what: Selector::Target(0), filter: R::Not(Box::new(R::Creature)) },
+                    cond: Predicate::EntityMatches { what: Selector::Target(0), filter: R::Not(std::sync::Arc::new(R::Creature)) },
                     then: Box::new(Effect::BecomeCreature {
                         what: Selector::Target(0),
                         power: Value::Const(0),

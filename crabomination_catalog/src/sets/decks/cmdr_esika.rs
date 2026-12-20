@@ -177,7 +177,7 @@ pub fn arlinn_kord() -> CardDefinition {
                             description: "Creatures you control have \"{T}: This creature deals damage equal to its power to any target.\"",
                             effect: StaticEffect::GrantActivatedAbility {
                                 applies_to: yours(R::Creature),
-                                ability: tap(Effect::DealDamage { to: target_any(), amount: Value::PowerOf(Box::new(Selector::This)) }),
+                                ability: tap(Effect::DealDamage { to: target_any(), amount: Value::PowerOf(std::sync::Arc::new(Selector::This)) }),
                                 condition: None,
                             },
                         },
@@ -621,7 +621,7 @@ pub fn garruk_relentless() -> CardDefinition {
                         Effect::DealDamageFrom {
                             source: Selector::Target(0),
                             to: Selector::This,
-                            amount: Value::PowerOf(Box::new(Selector::Target(0))),
+                            amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
                         },
                     ]),
                 ),
@@ -648,8 +648,8 @@ pub fn hadanas_climb() -> CardDefinition {
                     },
                     Effect::PumpPT {
                         what: Selector::Target(0),
-                        power: Value::PowerOf(Box::new(Selector::Target(0))),
-                        toughness: Value::PowerOf(Box::new(Selector::Target(0))),
+                        power: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
+                        toughness: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
                         duration: Duration::EndOfTurn,
                     },
                 ]),
@@ -672,7 +672,7 @@ pub fn hadanas_climb() -> CardDefinition {
                 },
                 Effect::If {
                     cond: Predicate::ValueAtLeast(
-                        Value::CountersOn { what: Box::new(Selector::Target(0)), kind: CounterType::PlusOnePlusOne },
+                        Value::CountersOn { what: std::sync::Arc::new(Selector::Target(0)), kind: CounterType::PlusOnePlusOne },
                         Value::Const(3),
                     ),
                     then: Box::new(transform_self()),
@@ -1033,7 +1033,7 @@ pub fn ludevic_necrogenius() -> CardDefinition {
     let olag = CardDefinition {
         as_transforms_effect: Some(Effect::Seq(vec![
             crate::effect::shortcut::choose_one_then(
-                Selector::MatchingAmong { inner: Box::new(Selector::CardExiledWithSource), filter: R::Creature },
+                Selector::MatchingAmong { inner: std::sync::Arc::new(Selector::CardExiledWithSource), filter: R::Creature },
                 PlayerRef::You,
                 Effect::BecomeCopyOfExiledCard { what: crate::effect::shortcut::chosen_one(), base_pt: Some((4, 4)) },
             ),
@@ -1095,7 +1095,7 @@ pub fn nicol_bolas_the_ravager() -> CardDefinition {
                 -12,
                 Effect::ExileTopOfLibrary {
                     who: target_filtered(R::Player),
-                    amount: Value::Diff(Box::new(Value::LibrarySizeOf(PlayerRef::Target(0))), Box::new(Value::ONE)),
+                    amount: Value::Diff(std::sync::Arc::new(Value::LibrarySizeOf(PlayerRef::Target(0))), std::sync::Arc::new(Value::ONE)),
                     link_to_source: false,
                     face_down: false,
                 },
@@ -1138,7 +1138,7 @@ pub fn nissa_vastwood_seer() -> CardDefinition {
                 1,
                 Effect::If {
                     cond: Predicate::SelectorExists(Selector::MatchingAmong {
-                        inner: Box::new(Selector::TopOfLibrary { who: PlayerRef::You, count: Value::ONE }),
+                        inner: std::sync::Arc::new(Selector::TopOfLibrary { who: PlayerRef::You, count: Value::ONE }),
                         filter: R::Land,
                     }),
                     then: Box::new(Effect::Move {
@@ -1167,7 +1167,7 @@ pub fn nissa_vastwood_seer() -> CardDefinition {
                 Effect::Seq(vec![
                     Effect::Untap { what: yours(R::Land), up_to: Some(Value::Const(6)) },
                     Effect::BecomeCreature {
-                        what: Selector::Take { inner: Box::new(yours(R::Land)), count: Box::new(Value::Const(6)) },
+                        what: Selector::Take { inner: std::sync::Arc::new(yours(R::Land)), count: std::sync::Arc::new(Value::Const(6)) },
                         power: Value::Const(6),
                         toughness: Value::Const(6),
                         creature_types: vec![CreatureType::Elemental],
@@ -1211,7 +1211,7 @@ pub fn rimewood_falls() -> CardDefinition {
 /// mana value less than its power.
 pub fn sisay_weatherlight_captain() -> CardDefinition {
     let colors = || {
-        Value::DistinctColorsAmong(Box::new(yours(R::Permanent.and(R::HasSupertype(Supertype::Legendary)).and(R::OtherThanSource))))
+        Value::DistinctColorsAmong(std::sync::Arc::new(yours(R::Permanent.and(R::HasSupertype(Supertype::Legendary)).and(R::OtherThanSource))))
     };
     legendary(CardDefinition {
         static_abilities: vec![StaticAbility {
@@ -1387,7 +1387,7 @@ pub fn valki_god_of_lies() -> CardDefinition {
             mana_cost: cost(&[x()]),
             effect: Effect::BecomeCopyOfExiledCard {
                 what: Selector::MatchingAmong {
-                    inner: Box::new(Selector::CardExiledWithSource),
+                    inner: std::sync::Arc::new(Selector::CardExiledWithSource),
                     filter: R::ManaValueExactlyXFromCost,
                 },
                 base_pt: None,

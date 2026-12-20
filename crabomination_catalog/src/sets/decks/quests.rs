@@ -74,7 +74,7 @@ pub fn quest_for_ulas_temple() -> CardDefinition {
                 )
                 .with_filter(Predicate::ValueAtLeast(
                     Value::CountersOn {
-                        what: Box::new(Selector::This),
+                        what: std::sync::Arc::new(Selector::This),
                         kind: CounterType::Quest,
                     },
                     Value::Const(3),
@@ -119,7 +119,7 @@ pub fn quest_for_the_nihil_stone() -> CardDefinition {
                     ),
                     Predicate::ValueAtLeast(
                         Value::CountersOn {
-                            what: Box::new(Selector::This),
+                            what: std::sync::Arc::new(Selector::This),
                             kind: CounterType::Quest,
                         },
                         Value::Const(2),

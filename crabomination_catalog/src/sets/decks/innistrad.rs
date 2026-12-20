@@ -480,7 +480,7 @@ pub fn lunar_rejection() -> CardDefinition {
         Effect::Seq(vec![
             Effect::Move {
                 what: target_filtered(filter),
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
             },
             Effect::Draw {
                 who: Selector::You,
@@ -1439,7 +1439,7 @@ pub fn dormant_grove() -> CardDefinition {
                 },
                 Effect::If {
                     cond: Predicate::ValueAtLeast(
-                        Value::ToughnessOf(Box::new(Selector::Target(0))),
+                        Value::ToughnessOf(std::sync::Arc::new(Selector::Target(0))),
                         Value::Const(6),
                     ),
                     then: Box::new(Effect::Transform {
@@ -1949,7 +1949,7 @@ pub fn clear_shot() -> CardDefinition {
                     filter: SelectionRequirement::Creature
                         .and(SelectionRequirement::ControlledByOpponent),
                 },
-                amount: Value::PowerOf(Box::new(Selector::Target(0))),
+                amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
             },
         ]),
         ..Default::default()
@@ -2050,8 +2050,8 @@ pub fn hamlet_vanguard() -> CardDefinition {
         enters_with_counters: Some((
             CounterType::PlusOnePlusOne,
             Value::Times(
-                Box::new(Value::Const(2)),
-                Box::new(Value::count(Selector::EachPermanent(
+                std::sync::Arc::new(Value::Const(2)),
+                std::sync::Arc::new(Value::count(Selector::EachPermanent(
                     SelectionRequirement::OtherThanSource
                         .and(SelectionRequirement::HasCreatureType(CreatureType::Human))
                         .and(SelectionRequirement::NotToken)
@@ -2092,7 +2092,7 @@ pub fn willow_geist() -> CardDefinition {
             },
             on_dies(Effect::GainLife {
                 who: Selector::You,
-                amount: Value::PowerOf(Box::new(Selector::This)),
+                amount: Value::PowerOf(std::sync::Arc::new(Selector::This)),
             }),
         ],
         ..Default::default()
@@ -2140,7 +2140,7 @@ pub fn packsong_pup() -> CardDefinition {
             },
             on_dies(Effect::GainLife {
                 who: Selector::You,
-                amount: Value::PowerOf(Box::new(Selector::This)),
+                amount: Value::PowerOf(std::sync::Arc::new(Selector::This)),
             }),
         ],
         ..Default::default()
@@ -2355,7 +2355,7 @@ pub fn neonates_rush() -> CardDefinition {
                 amount: Value::Const(1),
             },
             Effect::DealDamage {
-                to: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
+                to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                 amount: Value::Const(1),
             },
             Effect::Draw {
@@ -2387,7 +2387,7 @@ pub fn rending_flame() -> CardDefinition {
                     filter: SelectionRequirement::HasCreatureType(CreatureType::Spirit),
                 },
                 then: Box::new(Effect::DealDamage {
-                    to: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
+                    to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                     amount: Value::Const(2),
                 }),
                 else_: Box::new(Effect::Noop),
@@ -2890,7 +2890,7 @@ pub fn wolf_strike() -> CardDefinition {
                     filter: SelectionRequirement::Creature
                         .and(SelectionRequirement::ControlledByOpponent),
                 },
-                amount: Value::PowerOf(Box::new(Selector::Target(0))),
+                amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
             },
         ]),
         ..Default::default()
@@ -2905,7 +2905,7 @@ pub fn fateful_absence() -> CardDefinition {
         cost: cost(&[generic(1), w()]),
         card_types: vec![CardType::Instant],
         effect: Effect::Seq(vec![
-            crate::effect::shortcut::investigate_by(PlayerRef::ControllerOf(Box::new(Selector::Target(0))), Value::Const(1)),
+            crate::effect::shortcut::investigate_by(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))), Value::Const(1)),
             Effect::Destroy {
                 what: target_filtered(
                     SelectionRequirement::Creature.or(SelectionRequirement::Planeswalker),
@@ -3138,7 +3138,7 @@ pub fn lambholt_pacifist() -> CardDefinition {
         power: 3,
         toughness: 3,
         keywords: vec![Keyword::CantAttackOrBlockUnlessYouControlCount {
-            filter: Box::new(
+            filter: std::sync::Arc::new(
                 SelectionRequirement::Creature.and(SelectionRequirement::PowerAtLeast(4)),
             ),
             min: 1,
@@ -3280,8 +3280,8 @@ pub fn secrets_of_the_key() -> CardDefinition {
         card_types: vec![CardType::Instant],
         effect: crate::effect::shortcut::investigate_by(PlayerRef::You, Value::IfPred {
                 pred: Box::new(Predicate::CastFromGraveyard),
-                then: Box::new(Value::Const(2)),
-                else_: Box::new(Value::ONE),
+                then: std::sync::Arc::new(Value::Const(2)),
+                else_: std::sync::Arc::new(Value::ONE),
             }),
         keywords: vec![Keyword::Flashback(cost(&[generic(3), u()]))],
         ..Default::default()
@@ -3924,7 +3924,7 @@ pub fn dreadfeast_demon() -> CardDefinition {
                     who: Selector::You,
                     count: Value::Const(1),
                     filter: SelectionRequirement::Creature.and(SelectionRequirement::Not(
-                        Box::new(SelectionRequirement::HasCreatureType(CreatureType::Demon)),
+                        std::sync::Arc::new(SelectionRequirement::HasCreatureType(CreatureType::Demon)),
                     )),
                 },
                 Effect::If {
@@ -4067,7 +4067,7 @@ pub fn dominating_vampire() -> CardDefinition {
         triggered_abilities: vec![etb(Effect::Seq(vec![
             Effect::GainControl {
                 what: target_filtered(SelectionRequirement::Creature.and(
-                    SelectionRequirement::ManaValueAtMostControlledCount(Box::new(
+                    SelectionRequirement::ManaValueAtMostControlledCount(std::sync::Arc::new(
                         SelectionRequirement::HasCreatureType(CreatureType::Vampire),
                     )),
                 )),
@@ -4808,7 +4808,7 @@ pub fn flourishing_hunter() -> CardDefinition {
         toughness: 6,
         triggered_abilities: vec![etb(Effect::GainLife {
             who: Selector::You,
-            amount: Value::ToughnessOf(Box::new(Selector::GreatestToughnessYouControl)),
+            amount: Value::ToughnessOf(std::sync::Arc::new(Selector::GreatestToughnessYouControl)),
         })],
         ..Default::default()
     }
@@ -5437,7 +5437,7 @@ pub fn spiked_ripsaw() -> CardDefinition {
                 filter: SelectionRequirement::HasLandType(LandType::Forest),
                 count: Value::Const(1),
                 then: Box::new(Effect::GrantKeyword {
-                    what: Selector::AttachedTo(Box::new(Selector::This)),
+                    what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                     keyword: Keyword::Trample,
                     duration: Duration::EndOfTurn,
                 }),

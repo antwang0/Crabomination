@@ -128,7 +128,7 @@ pub fn comforting_counsel() -> CardDefinition {
             effect: StaticEffect::PumpTeamIf {
                 condition: Predicate::ValueAtLeast(
                     Value::CountersOn {
-                        what: Box::new(Selector::This),
+                        what: std::sync::Arc::new(Selector::This),
                         kind: CounterType::Growth,
                     },
                     Value::Const(5),

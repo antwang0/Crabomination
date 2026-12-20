@@ -74,6 +74,9 @@ pub mod timing {
     pub static FWD_NS: AtomicU64 = AtomicU64::new(0);
     pub static ROLLOUTS: AtomicU64 = AtomicU64::new(0);
     pub static SIM_ACTIONS: AtomicU64 = AtomicU64::new(0);
+    /// Rollout steps whose picker handed back its dry-run successor, which
+    /// the rollout adopted instead of re-running the action (PERF "(V7)").
+    pub static SIM_SETTLED: AtomicU64 = AtomicU64::new(0);
     pub static DECISIONS: AtomicU64 = AtomicU64::new(0);
     /// Leaf rewards: count, sum and sum of squares, in billionths — how
     /// flat the reward the bandit sees is.
@@ -192,11 +195,12 @@ pub mod timing {
         // from the percentage base.
         let subs = [("  \u{21b3} encode", ENC_NS.load(Relaxed)), ("  \u{21b3} forward", FWD_NS.load(Relaxed))];
         let mut out = format!(
-            "mcts timing: {} decisions, {} rollouts, {} sim actions ({:.1} per rollout)\n",
+            "mcts timing: {} decisions, {} rollouts, {} sim actions ({:.1} per rollout, {} adopted settled)\n",
             DECISIONS.load(Relaxed),
             rollouts,
             SIM_ACTIONS.load(Relaxed),
             SIM_ACTIONS.load(Relaxed) as f64 / rollouts as f64,
+            SIM_SETTLED.load(Relaxed),
         );
         for (name, ns) in rows.iter().copied().chain(subs) {
             out.push_str(&format!(
@@ -240,6 +244,9 @@ thread_local! {
     /// it instead of the thread RNG. `None` — every ladder, bench and
     /// training run — is the thread RNG, as always.
     static SEARCH: std::cell::RefCell<Option<StdRng>> = const { std::cell::RefCell::new(None) };
+    /// `CRAB_ENSEMBLE_CENSUS` only: this decision's rollouts scored off one
+    /// ensemble member, `(arm, reward)` (`net_eval::ensemble_census`).
+    static ENSEMBLE_ALT: std::cell::RefCell<Vec<(usize, Option<f64>)>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
 /// `CRAB_MCTS_ROOT` — read once.
@@ -267,6 +274,28 @@ fn rollout_board(g: &GameState) -> String {
         out += &format!(" | p{i} {} bf {bf:?} gy {gy:?} hand {hand:?}", p.life);
     }
     out
+}
+
+/// `bot_ladder --pin-search` (2026-12-20, PERF "(V12)"): seed each game's
+/// search stream from its jitter seed, so a search or net-leaf game replays
+/// from `(seed, game index)` the way a scored game always has. Off: the
+/// thread RNG, as every gate before it ran.
+static PIN_SEARCH_PER_GAME: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Turn per-game search pinning on for this process (see
+/// [`PIN_SEARCH_PER_GAME`]). Set once, before any game starts.
+pub fn set_pin_search_per_game(on: bool) {
+    PIN_SEARCH_PER_GAME.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Install (`Some`) or clear (`None`) this thread's search stream for one
+/// game when per-game pinning is on; a no-op otherwise. Salted away from the
+/// jitter stream the same seed feeds.
+pub(crate) fn set_game_search_seed(seed: Option<u64>) {
+    if !PIN_SEARCH_PER_GAME.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
+    SEARCH.with(|s| *s.borrow_mut() = seed.map(|x| StdRng::seed_from_u64(x ^ 0x5EA2_C4ED_6A3E_0001)));
 }
 
 /// The next seed off the pinned search stream, when there is one.
@@ -1224,6 +1253,78 @@ pub mod search_census {
     }
 }
 
+/// `CRAB_ROLLOUT_ATTACK_CENSUS=1` (2026-12-20, PERF "(V8)" step 0): inside
+/// rollouts, every heuristic attack declaration also runs the cheap greedy
+/// picker (`pick_attacks_w`) beside the scored search and records, per
+/// rollout depth (turns since the rollout started: 0, 1, 2, 3+), how many
+/// declarations there were, how often the two picks differ, and the wall
+/// time of each. It prices "cheap attacks deep in rollouts" before anyone
+/// builds or gates it. A census, not a play mode: the extra picker may draw
+/// jitter, so a census run's games are not the plain run's games.
+pub mod rollout_attack_census {
+    use std::cell::Cell;
+    use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+
+    thread_local! {
+        static START: Cell<Option<u32>> = const { Cell::new(None) };
+    }
+
+    /// `[depth bucket][0 declarations, 1 picks differ, 2 scored ns, 3 cheap ns]`.
+    pub static N: [[AtomicU64; 4]; 4] = [const { [const { AtomicU64::new(0) }; 4] }; 4];
+
+    pub fn on() -> bool {
+        static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        *ON.get_or_init(|| std::env::var("CRAB_ROLLOUT_ATTACK_CENSUS").is_ok_and(|v| !v.is_empty() && v != "0"))
+    }
+
+    /// Mark this thread as inside a rollout that started on `turn` (`None`
+    /// clears it).
+    pub(crate) fn enter(turn: Option<u32>) {
+        if on() {
+            START.with(|s| s.set(turn));
+        }
+    }
+
+    /// The depth bucket of a declaration on `turn`, when the census is on
+    /// and this thread is inside a rollout.
+    pub(crate) fn bucket(turn: u32) -> Option<usize> {
+        if !on() {
+            return None;
+        }
+        START.with(|s| s.get()).map(|start| (turn.saturating_sub(start) as usize).min(3))
+    }
+
+    pub(crate) fn record(bucket: usize, differs: bool, scored_ns: u64, cheap_ns: u64) {
+        let row = &N[bucket];
+        row[0].fetch_add(1, Relaxed);
+        row[1].fetch_add(differs as u64, Relaxed);
+        row[2].fetch_add(scored_ns, Relaxed);
+        row[3].fetch_add(cheap_ns, Relaxed);
+    }
+
+    pub fn report() -> Option<String> {
+        if !on() {
+            return None;
+        }
+        let mut out = String::from("  rollout_attack_census (depth: declarations, picks differ, scored ms, cheap ms)\n");
+        let total_scored: u64 = N.iter().map(|r| r[2].load(Relaxed)).sum();
+        for (d, row) in N.iter().enumerate() {
+            let n: Vec<u64> = row.iter().map(|x| x.load(Relaxed)).collect();
+            out.push_str(&format!(
+                "    {}{}: {} declarations, differ {:.1} %, scored {:.1} ms ({:.1} % of scored), cheap {:.1} ms\n",
+                d,
+                if d == 3 { "+" } else { " " },
+                n[0],
+                if n[0] == 0 { 0.0 } else { 100.0 * n[1] as f64 / n[0] as f64 },
+                n[2] as f64 / 1e6,
+                if total_scored == 0 { 0.0 } else { 100.0 * n[2] as f64 / total_scored as f64 },
+                n[3] as f64 / 1e6,
+            ));
+        }
+        Some(out)
+    }
+}
+
 /// Standard-Gumbel noise: `-ln(-ln u)`, u uniform in (0, 1). Added once
 /// per arm per decision — sampling without replacement over the prior in
 /// disguise, which is what lets a fixed deterministic procedure explore.
@@ -1573,7 +1674,10 @@ impl MctsBot {
                     Box::new(super::policy_pilot::PolicyBot::for_rollout(
                         EvalWeights { net_slot: self.cfg.policy_slot, ..self.cfg.weights },
                         self.cfg.rollout_temp,
-                        rng().random::<u64>() ^ s as u64,
+                        // Off the pinned stream when there is one, so a
+                        // pinned decision (server, `--pin-search`) replays
+                        // with policy rollouts too.
+                        search_draw().unwrap_or_else(|| rng().random::<u64>()) ^ s as u64,
                     ))
                 } else if self.cfg.heuristic_rollouts {
                     Box::new(HeuristicBot::with_weights(self.cfg.weights))
@@ -1594,6 +1698,7 @@ impl MctsBot {
             400u32
         };
         let mut stale = 0u32;
+        rollout_attack_census::enter(Some(start_turn));
         while !g.is_game_over() && g.turn_number < stop_turn && fuel > 0 && (stale as usize) < STALE_ROUNDS {
             fuel -= 1;
             if net_rollouts && let Some(owner) = g.pending_decision.as_ref().map(|p| p.acting_player()) {
@@ -1650,9 +1755,21 @@ impl MctsBot {
             }
             let mut acted = false;
             for (s, p) in policy.iter_mut().enumerate() {
-                let Some(a) = p.next_action(&g, s) else { continue };
+                // A picker that dry-ran its finalist hands the result back
+                // (`Bot::next_action_settled`); adopt it rather than run the
+                // same action again (PERF "(V7)"). Events are discarded here,
+                // which is the condition the trait names for adopting.
+                let Some(step) = p.next_action_settled(&g, s) else { continue };
                 actions += 1;
-                if g.perform_action(a).is_ok() {
+                let ok = match step.settled {
+                    Some(next) => {
+                        timing::count(&timing::SIM_SETTLED, 1);
+                        g = *next;
+                        true
+                    }
+                    None => g.perform_action(step.action).is_ok(),
+                };
+                if ok {
                     acted = true;
                     if g.is_game_over() {
                         break;
@@ -1661,6 +1778,7 @@ impl MctsBot {
             }
             if acted { stale = 0 } else { stale += 1 }
         }
+        rollout_attack_census::enter(None);
         timing::count(&timing::SIM_ACTIONS, actions);
         timing::rollout_end(if g.is_game_over() {
             0
@@ -2651,6 +2769,10 @@ impl MctsBot {
         let mut visits = vec![0u32; n];
         let mut total = vec![0.0f64; n];
         let mut dead = vec![false; n];
+        let census = super::net_eval::ensemble_census::on();
+        if census {
+            ENSEMBLE_ALT.with(|a| a.borrow_mut().clear());
+        }
         let crn_base: Option<u64> = self.cfg.menu_crn.then(|| {
             use rand::RngExt;
             draw_rng().random::<u64>()
@@ -2726,6 +2848,27 @@ impl MctsBot {
                 (noise[a] + logits[a] + sig[a]).partial_cmp(&(noise[b] + logits[b] + sig[b])).unwrap_or(std::cmp::Ordering::Equal)
             })
             .unwrap_or(0);
+        if census {
+            // PERF "(V9)": the same rule over the one-member totals.
+            let mut alt_total = vec![0.0f64; n];
+            for (i, r) in ENSEMBLE_ALT.with(|a| std::mem::take(&mut *a.borrow_mut())) {
+                if let Some(r) = r {
+                    alt_total[i] += r;
+                }
+            }
+            let alt_sig = completed_sigma(&visits, &alt_total, self.cfg.gumbel_c_visit, self.cfg.gumbel_c_scale);
+            let alt_best = (0..n)
+                .filter(|&i| visits[i] > 0 && (!survivors || finalists.contains(&i)))
+                .max_by(|&a, &b| {
+                    (noise[a] + logits[a] + alt_sig[a])
+                        .partial_cmp(&(noise[b] + logits[b] + alt_sig[b]))
+                        .unwrap_or(std::cmp::Ordering::Equal)
+                })
+                .unwrap_or(0);
+            if visits.iter().filter(|&&v| v > 0).count() > 1 {
+                super::net_eval::ensemble_census::decision(alt_best != best);
+            }
+        }
         PriorStats { best, visits, total, dead, noise }
     }
 
@@ -2750,19 +2893,48 @@ impl MctsBot {
         seeds: Option<&[u64]>,
     ) -> Vec<(usize, Option<f64>)> {
         let base = if seeds.is_none() { search_draw() } else { None };
+        let census = super::net_eval::ensemble_census::on();
         let one = |j: usize| {
             let i = jobs[j];
             let pin = seeds.map(|s| s[j]).or_else(|| base.map(|b| crn_seed(b, j as u32)));
             let _pin = pin.map(PinnedStreams::install);
-            (i, self.arm_rollout(state, seat, &arms[i], hold == Some(i)))
+            if census {
+                super::net_eval::ensemble_census::take();
+            }
+            let r = self.arm_rollout(state, seat, &arms[i], hold == Some(i));
+            if census {
+                // PERF "(V9)": the same reward read off one member, rotated
+                // by the rollout's ordinal among its arm's jobs this round.
+                let members = super::net_eval::ensemble_census::take();
+                let alt = r.map(|r| {
+                    if members.is_empty() {
+                        return r;
+                    }
+                    let k = jobs[..j].iter().filter(|&&x| x == i).count() % members.len();
+                    let mean = members.iter().sum::<f32>() as f64 / members.len() as f64;
+                    r + members[k] as f64 - mean
+                });
+                return (i, r, alt);
+            }
+            (i, r, None)
         };
         let threads = if self.cfg.menu_threads > 0 { self.cfg.menu_threads } else { self.cfg.search_threads };
         let workers = threads.min(jobs.len()).max(1);
+        // Hand each job's census reward to the calling thread's accumulator
+        // (`ENSEMBLE_ALT`, read back by `prior_search`).
+        let split = |all: Vec<(usize, Option<f64>, Option<f64>)>| -> Vec<(usize, Option<f64>)> {
+            if census {
+                ENSEMBLE_ALT.with(|a| a.borrow_mut().extend(all.iter().map(|&(i, _, alt)| (i, alt))));
+            }
+            all.into_iter().map(|(i, r, _)| (i, r)).collect()
+        };
         if workers == 1 {
-            return (0..jobs.len()).map(one).collect();
+            return split((0..jobs.len()).map(one).collect());
         }
         let next = std::sync::atomic::AtomicUsize::new(0);
-        let mut done: Vec<(usize, (usize, Option<f64>))> = std::thread::scope(|scope| {
+        // (job, (arm, reward, census reward))
+        type Done = (usize, (usize, Option<f64>, Option<f64>));
+        let mut done: Vec<Done> = std::thread::scope(|scope| {
             let (one, next) = (&one, &next);
             let pull = move || {
                 let mut out = Vec::new();
@@ -2786,7 +2958,7 @@ impl MctsBot {
                 .collect()
         });
         done.sort_unstable_by_key(|x| x.0);
-        done.into_iter().map(|x| x.1).collect()
+        split(done.into_iter().map(|x| x.1).collect())
     }
 
     /// One rollout of `arm`: the hidden zones redealt *before* the arm is

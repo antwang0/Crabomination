@@ -300,7 +300,7 @@ pub fn rumbling_rockslide() -> CardDefinition {
         effect: Effect::DealDamage {
             to: target_filtered(SelectionRequirement::Creature),
             amount: Value::CountMatching {
-                sel: Box::new(Selector::EachPermanent(SelectionRequirement::Any)),
+                sel: std::sync::Arc::new(Selector::EachPermanent(SelectionRequirement::Any)),
                 filter: SelectionRequirement::Land.and(SelectionRequirement::ControlledByYou),
             },
         },

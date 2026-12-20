@@ -46,7 +46,7 @@ pub fn contaminated_drink() -> CardDefinition {
             Effect::Draw { who: Selector::You, amount: Value::XFromCost },
             Effect::AddRadCounters {
                 who: Selector::You,
-                amount: Value::HalvedRoundUp(Box::new(Value::XFromCost)),
+                amount: Value::HalvedRoundUp(std::sync::Arc::new(Value::XFromCost)),
             },
         ]),
         ..Default::default()
@@ -109,7 +109,7 @@ pub fn feral_ghoul() -> CardDefinition {
             // included.
             on_dies(Effect::AddRadCounters {
                 who: Selector::Player(PlayerRef::EachOpponent),
-                amount: Value::PowerOf(Box::new(Selector::This)),
+                amount: Value::PowerOf(std::sync::Arc::new(Selector::This)),
             }),
         ],
         ..creature(

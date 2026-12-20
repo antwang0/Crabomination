@@ -35,8 +35,8 @@ pub fn saw() -> CardDefinition {
                     description: "Sacrifice another permanent to draw a card.".into(),
                     // "Other than that creature or this Equipment."
                     filter: R::ControlledByYou
-                        .and(R::Not(Box::new(R::IsSource)))
-                        .and(R::Not(Box::new(R::IsHostOfSource))),
+                        .and(R::Not(std::sync::Arc::new(R::IsSource)))
+                        .and(R::Not(std::sync::Arc::new(R::IsHostOfSource))),
                     count: Value::ONE,
                     then: Box::new(draw(1)),
                     else_: None,
@@ -100,7 +100,7 @@ pub fn sporogenic_infection() -> CardDefinition {
             etb(Effect::Sacrifice {
                 who: target_filtered(R::Player),
                 count: Value::ONE,
-                filter: R::Creature.and(R::Not(Box::new(R::IsHostOfSource))),
+                filter: R::Creature.and(R::Not(std::sync::Arc::new(R::IsHostOfSource))),
             }),
             TriggeredAbility {
                 event: EventSpec::new(EventKind::DealtDamage, EventScope::EnchantedBySource),

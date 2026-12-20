@@ -86,7 +86,7 @@ pub fn sol_kanar_the_tainted() -> CardDefinition {
 /// permanent you control; then each player loses life and discards cards
 /// equal to the permanents they control but don't own.
 pub fn blim_comedic_genius() -> CardDefinition {
-    let not_owned = || Value::PermanentCountControlledByMatching(PlayerRef::You, R::Permanent.and(R::Not(Box::new(R::OwnedByYou))));
+    let not_owned = || Value::PermanentCountControlledByMatching(PlayerRef::You, R::Permanent.and(R::Not(std::sync::Arc::new(R::OwnedByYou))));
     CardDefinition {
         keywords: vec![Keyword::Flying],
         triggered_abilities: vec![TriggeredAbility {
@@ -159,7 +159,7 @@ pub fn the_trickster_gods_heist() -> CardDefinition {
             b: Selector::TargetFiltered { slot: 1, filter: filter.and(R::SharesCardTypeWithTargetSlot(0)) },
         }),
     };
-    let nonbasic_noncreature = R::Permanent.and(R::Not(Box::new(R::Creature))).and(R::Not(Box::new(R::IsBasicLand)));
+    let nonbasic_noncreature = R::Permanent.and(R::Not(std::sync::Arc::new(R::Creature))).and(R::Not(std::sync::Arc::new(R::IsBasicLand)));
     CardDefinition {
         name: "The Trickster-God's Heist",
         cost: cost(&[generic(2), u(), b()]),

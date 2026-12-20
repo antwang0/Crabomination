@@ -143,7 +143,7 @@ pub fn down_in_the_valley() -> CardDefinition {
 /// a creature dies with more power than Drizzt, he gets the difference in
 /// +1/+1 counters.
 pub fn drizzt_dourden() -> CardDefinition {
-    let excess = || Value::Diff(Box::new(Value::PowerOf(Box::new(Selector::TriggerSource))), Box::new(Value::PowerOf(Box::new(Selector::This))));
+    let excess = || Value::Diff(std::sync::Arc::new(Value::PowerOf(std::sync::Arc::new(Selector::TriggerSource))), std::sync::Arc::new(Value::PowerOf(std::sync::Arc::new(Selector::This))));
     CardDefinition {
         keywords: vec![Keyword::DoubleStrike],
         triggered_abilities: vec![

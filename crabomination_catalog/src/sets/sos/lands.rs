@@ -146,7 +146,7 @@ pub fn great_hall_of_the_biblioplex() -> CardDefinition {
         mana_cost: cost(&[crate::mana::generic(5)]),
         condition: Some(crate::effect::Predicate::EntityMatches {
             what: crate::effect::Selector::This,
-            filter: crate::card::SelectionRequirement::Not(Box::new(
+            filter: crate::card::SelectionRequirement::Not(std::sync::Arc::new(
                 crate::card::SelectionRequirement::Creature,
             )),
         }),

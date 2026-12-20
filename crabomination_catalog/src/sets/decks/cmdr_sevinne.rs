@@ -233,7 +233,7 @@ pub fn dockside_extortionist() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![etb(Effect::CreateToken {
             who: PlayerRef::You,
-            count: Value::CountOf(Box::new(Selector::EachPermanent(
+            count: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
                 R::Artifact.or(R::Enchantment).and(R::ControlledByOpponent),
             ))),
             definition: Arc::new(crate::game::effects::treasure_token()),
@@ -467,11 +467,11 @@ pub fn refuse_cooperate() -> CardDefinition {
             cost(&[generic(3), r()]),
             CardType::Instant,
             Effect::DealDamage {
-                to: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::TargetFiltered {
+                to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TargetFiltered {
                     slot: 0,
                     filter: R::IsSpellOnStack,
                 }))),
-                amount: Value::ManaValueOf(Box::new(Selector::Target(0))),
+                amount: Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
             },
         )
     }

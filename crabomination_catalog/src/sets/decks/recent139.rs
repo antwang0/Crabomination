@@ -104,8 +104,8 @@ pub fn faerie_fencing() -> CardDefinition {
         effect: Effect::Seq(vec![
             Effect::PumpPT {
                 what: target_filtered(R::Creature),
-                power: Value::Diff(Box::new(Value::Const(0)), Box::new(Value::XFromCost)),
-                toughness: Value::Diff(Box::new(Value::Const(0)), Box::new(Value::XFromCost)),
+                power: Value::Diff(std::sync::Arc::new(Value::Const(0)), std::sync::Arc::new(Value::XFromCost)),
+                toughness: Value::Diff(std::sync::Arc::new(Value::Const(0)), std::sync::Arc::new(Value::XFromCost)),
                 duration: Duration::EndOfTurn,
             },
             Effect::If {

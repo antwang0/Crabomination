@@ -25,7 +25,7 @@ pub fn shaman_of_the_pack() -> CardDefinition {
         triggered_abilities: vec![etb(Effect::LoseLife {
             who: crate::effect::shortcut::target_filtered(SelectionRequirement::OpponentPlayer),
             amount: Value::CountMatching {
-                sel: Box::new(Selector::EachPermanent(
+                sel: std::sync::Arc::new(Selector::EachPermanent(
                     SelectionRequirement::HasCreatureType(CreatureType::Elf)
                         .and(SelectionRequirement::ControlledByYou),
                 )),

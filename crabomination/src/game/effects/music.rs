@@ -16,7 +16,7 @@ pub(crate) fn music_toll() -> TriggeredAbility {
     TriggeredAbility {
         event: EventSpec::new(EventKind::StepBegins(TurnStep::Upkeep), EventScope::YourControl),
         effect: Effect::DestroySourceUnlessPayValue {
-            generic: Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Music },
+            generic: Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Music },
         },
     }
 }

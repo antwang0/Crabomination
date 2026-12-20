@@ -187,7 +187,7 @@ pub fn thorin_companys_leader() -> CardDefinition {
 /// an instant or sorcery with mana value equal to its charge counters from
 /// your hand free. {3}, {T}, remove X charge counters: scry X.
 pub fn brain_in_a_jar() -> CardDefinition {
-    let charges = Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Charge };
+    let charges = Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Charge };
     CardDefinition {
         name: "Brain in a Jar",
         cost: cost(&[generic(2)]),

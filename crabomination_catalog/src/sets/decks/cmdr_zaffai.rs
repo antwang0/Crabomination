@@ -165,7 +165,7 @@ pub fn elementalists_palette() -> CardDefinition {
                     who: PlayerRef::You,
                     pool: ManaPayload::Restricted(
                         Box::new(ManaPayload::Colorless(Value::CountersOn {
-                            what: Box::new(Selector::This),
+                            what: std::sync::Arc::new(Selector::This),
                             kind: CounterType::Charge,
                         })),
                         SpendRestriction::XCostsOnly,
@@ -188,7 +188,7 @@ pub fn erratic_cyclops() -> CardDefinition {
                 .with_filter(cast_is_instant_or_sorcery()),
             effect: Effect::PumpPT {
                 what: Selector::This,
-                power: Value::ManaValueOf(Box::new(Selector::TriggerSource)),
+                power: Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)),
                 toughness: Value::Const(0),
                 duration: Duration::EndOfTurn,
             },
@@ -250,7 +250,7 @@ pub fn inferno_project() -> CardDefinition {
         keywords: vec![Keyword::Trample],
         enters_with_counters: Some((
             CounterType::PlusOnePlusOne,
-            Value::TotalManaValueOf(Box::new(Selector::EachMatching {
+            Value::TotalManaValueOf(std::sync::Arc::new(Selector::EachMatching {
                 zone: ZoneRef::Graveyard(PlayerRef::You),
                 filter: instant_or_sorcery(),
             })),
@@ -451,7 +451,7 @@ pub fn reinterpret() -> CardDefinition {
 /// creatures get +X/+0 (its mana value); this turn each one that connects
 /// casts a free copy of it.
 pub fn surge_to_victory() -> CardDefinition {
-    let mv = || Value::ManaValueOf(Box::new(Selector::CardExiledWithSource));
+    let mv = || Value::ManaValueOf(std::sync::Arc::new(Selector::CardExiledWithSource));
     spell(
         "Surge to Victory",
         cost(&[generic(4), r(), r()]),
@@ -499,7 +499,7 @@ pub fn zaffai_thunder_conductor() -> CardDefinition {
         ..Default::default()
     });
     let mv_at_least = |n: i32| {
-        Predicate::ValueAtLeast(Value::ManaValueOf(Box::new(Selector::TriggerSource)), Value::Const(n))
+        Predicate::ValueAtLeast(Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)), Value::Const(n))
     };
     let body = Effect::Seq(vec![
         Effect::Scry { who: PlayerRef::You, amount: Value::ONE },

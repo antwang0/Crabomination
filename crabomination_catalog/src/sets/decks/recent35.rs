@@ -305,7 +305,7 @@ pub fn narcolepsy() -> CardDefinition {
                 EventScope::AnyPlayer,
             ),
             effect: Effect::Tap {
-                what: Selector::AttachedTo(Box::new(Selector::This)),
+                what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
             },
         }],
         ..Default::default()
@@ -320,7 +320,7 @@ pub fn bile_blight() -> CardDefinition {
         cost: cost(&[b(), b()]),
         card_types: vec![CardType::Instant],
         effect: Effect::PumpPT {
-            what: Selector::SharingNameWith(Box::new(Selector::TargetFiltered {
+            what: Selector::SharingNameWith(std::sync::Arc::new(Selector::TargetFiltered {
                 slot: 0,
                 filter: SelectionRequirement::Creature,
             })),

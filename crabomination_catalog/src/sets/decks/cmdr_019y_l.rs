@@ -165,7 +165,7 @@ pub fn sigil_of_myrkul() -> CardDefinition {
                 Effect::Mill { who: Selector::You, amount: Value::ONE },
                 Effect::If {
                     cond: Predicate::ValueAtLeast(
-                        Value::CountOf(Box::new(Selector::CardsInZone {
+                        Value::CountOf(std::sync::Arc::new(Selector::CardsInZone {
                             who: PlayerRef::You,
                             zone: Zone::Graveyard,
                             filter: R::Creature,

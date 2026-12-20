@@ -157,7 +157,7 @@ pub fn cazur_ruthless_stalker() -> CardDefinition {
 /// can't be blocked; leaving, it deals its power (CR 603.10, last known) to
 /// target player and you gain that much.
 pub fn ukkima_stalking_shadow() -> CardDefinition {
-    let power = Value::PowerOf(Box::new(Selector::This));
+    let power = Value::PowerOf(std::sync::Arc::new(Selector::This));
     legend(CardDefinition {
         keywords: vec![Keyword::PartnerWith("Cazur, Ruthless Stalker".into()), Keyword::Unblockable],
         triggered_abilities: vec![
@@ -282,7 +282,7 @@ pub fn nissa_steward_of_elements() -> CardDefinition {
                 loyalty_cost: 0,
                 x_cost: false,
                 effect: Effect::LookTopMayPutLandOrCreatureMvAtMost {
-                    max_mv: Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Loyalty },
+                    max_mv: Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Loyalty },
                 },
             },
             LoyaltyAbility { condition: None,
@@ -320,7 +320,7 @@ pub fn pouncing_shoreshark() -> CardDefinition {
             description: "Return target creature an opponent controls to its owner's hand?".into(),
             body: Box::new(Effect::Move {
                 what: target_filtered(R::Creature.and(R::ControlledByOpponent)),
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
             }),
         })],
         ..creature(
@@ -375,7 +375,7 @@ pub fn vastwood_hydra() -> CardDefinition {
             description: "Distribute its +1/+1 counters among creatures you control?".into(),
             body: Box::new(Effect::DistributeCountersAmong {
                 what: Selector::EachPermanent(R::Creature.and(R::ControlledByYou)),
-                total: Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::PlusOnePlusOne },
+                total: Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::PlusOnePlusOne },
                 counter: CounterType::PlusOnePlusOne,
             }),
         })],
@@ -429,7 +429,7 @@ pub fn wydwen_the_biting_gale() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[u(), b()]),
             life_cost: 1,
-            effect: Effect::Move { what: Selector::This, to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::This))) },
+            effect: Effect::Move { what: Selector::This, to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This))) },
             ..Default::default()
         }],
         ..creature(

@@ -13,7 +13,7 @@ use crate::mana::{b, cost, generic, w};
 /// block and its activated abilities can't be activated; at the upkeep of its
 /// controller, that player loses 1 life.
 pub fn one_thousand_lashes() -> CardDefinition {
-    let attached = || Selector::AttachedTo(Box::new(Selector::This));
+    let attached = || Selector::AttachedTo(std::sync::Arc::new(Selector::This));
     CardDefinition {
         name: "One Thousand Lashes",
         cost: cost(&[generic(2), w(), b()]),
@@ -39,9 +39,9 @@ pub fn one_thousand_lashes() -> CardDefinition {
                 EventKind::StepBegins(crate::game::TurnStep::Upkeep),
                 EventScope::AnyPlayer,
             )
-            .with_filter(Predicate::ActivePlayerControls(Box::new(attached()))),
+            .with_filter(Predicate::ActivePlayerControls(std::sync::Arc::new(attached()))),
             effect: Effect::LoseLife {
-                who: Selector::Player(PlayerRef::ControllerOf(Box::new(attached()))),
+                who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(attached()))),
                 amount: Value::ONE,
             },
         }],
