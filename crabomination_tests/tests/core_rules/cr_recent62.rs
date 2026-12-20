@@ -4,6 +4,7 @@
 //! - CR 614 / 616 — the new damage-threshold replacements and their
 //!   interaction with the doubling/halving chain.
 //! - CR 601.2f — a coloured cost *increase* (the Invasion Leech cycle).
+//! - CR 702.88a — rebound's upkeep trigger is an optional cast (Commander games).
 
 use crabomination::catalog;
 use crabomination::game::effects::EntityRef;
@@ -297,4 +298,61 @@ fn cr_728_1_a_commander_restart_keeps_the_pod_and_the_command_zone() {
     assert_eq!(g.skip_first_draw, skip);
     assert_eq!(g.resolve_zone_change(cmds[0], crabomination::card::Zone::Battlefield, crabomination::card::Zone::Hand),
         crabomination::card::Zone::Command, "still a commander: the 903.9b redirect is armed");
+}
+
+// ── CR 702.88a — Rebound ────────────────────────────────────────────────────
+
+/// Seat 0 casts Staggershock from hand at seat 1 in a two-seat Commander game,
+/// then the turn passes to seat 0's next upkeep (the rebound trigger resolves).
+fn staggershock_to_next_upkeep(decider: Option<Box<dyn crabomination::decision::Decider + Send + Sync>>) -> (GameState, crabomination::card::CardId) {
+    use crabomination::format::Format;
+    use crabomination::game::types::Target;
+    use crabomination::mana::Color;
+    let mut g = game_with_format(Format::Commander, 2);
+    g.seat_commanders(0, vec![catalog::grizzly_bears()]);
+    g.active_player_idx = 0;
+    g.priority.player_with_priority = 0;
+    g.step = TurnStep::PreCombatMain;
+    let shock = g.add_card_to_hand(0, catalog::staggershock());
+    g.players[0].mana_pool.add(Color::Red, 3);
+    g.perform_action(GameAction::CastSpell {
+        card_id: shock, target: Some(Target::Player(1)), additional_targets: vec![], mode: None, x_value: None,
+    })
+    .expect("Staggershock casts for {2}{R}");
+    drain_stack(&mut g);
+    assert!(g.exile.iter().any(|c| c.id == shock), "rebound exiles a hand-cast Staggershock");
+    if let Some(d) = decider {
+        g.decider = d;
+    }
+    g.step = TurnStep::Cleanup;
+    g.active_player_idx = 1;
+    for _ in 0..20 {
+        if g.active_player_idx == 0 && g.step == TurnStep::Upkeep && g.stack.is_empty() {
+            break;
+        }
+        g.perform_action(GameAction::PassPriority).unwrap();
+    }
+    (g, shock)
+}
+
+/// CR 702.88a — "you may cast this card from exile": the rebound is a cast (a
+/// spell this turn, on the stack), and a card cast from exile doesn't rebound
+/// again — it goes to the graveyard (it used to re-run the effect, uncounted).
+#[test]
+fn cr_702_88a_a_rebound_casts_the_card_from_exile() {
+    let (g, shock) = staggershock_to_next_upkeep(None);
+    assert_eq!(g.players[1].life, 36, "both Staggershocks hit seat 1");
+    assert_eq!(g.players[0].spells_cast_this_turn, 1, "the rebound is a cast this turn");
+    assert!(g.players[0].graveyard.iter().any(|c| c.id == shock), "cast from exile, it goes to the graveyard");
+    assert!(g.delayed_triggers.is_empty(), "no second rebound");
+}
+
+/// CR 702.88a — the cast is optional: declined, the card stays in exile.
+#[test]
+fn cr_702_88a_a_declined_rebound_stays_in_exile() {
+    use crabomination::decision::{DecisionAnswer, ScriptedDecider};
+    let (g, shock) = staggershock_to_next_upkeep(Some(Box::new(ScriptedDecider::new([DecisionAnswer::Bool(false)]))));
+    assert_eq!(g.players[1].life, 38, "only the hand cast hit");
+    assert_eq!(g.players[0].spells_cast_this_turn, 0);
+    assert!(g.exile.iter().any(|c| c.id == shock), "a declined rebound stays exiled");
 }

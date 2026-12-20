@@ -838,6 +838,7 @@ impl Effect {
             | Effect::MarkDoneThisTurn
             | Effect::RemoveTimeCounterFromSuspendedSource
             | Effect::CastSuspendedSourceFree
+            | Effect::CastReboundSourceFree
             | Effect::PhaseInHeldBySource
             | Effect::AcquireAbilitiesOfExiledWithSource
             | Effect::BorrowAbilitiesOfChosenExiled { .. }

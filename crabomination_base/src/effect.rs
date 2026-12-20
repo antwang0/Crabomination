@@ -4973,6 +4973,10 @@ pub enum Effect {
     /// is removed from this card, if it's exiled, you may play it without paying
     /// its mana cost." The source is the exiled card. Engine-built only.
     CastSuspendedSourceFree,
+    /// CR 702.88a — rebound's upkeep trigger: "you may cast this card from
+    /// exile without paying its mana cost." The source is the exiled card;
+    /// the trigger's controller casts. Engine-built only (Commander games).
+    CastReboundSourceFree,
     /// CR 701.56 — `who` time travels, adding or removing a time counter on each
     /// permanent / suspended card with one. Bot heuristic: remove from suspended
     /// cards, add to permanents. Per-object UI choice is a follow-up.
