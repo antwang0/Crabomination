@@ -163,10 +163,7 @@ pub(super) fn watch(state: &GameState, seat: usize) -> bool {
 /// (32231 6 seats game 1869).
 fn exile_loop_piece_in_reach(state: &GameState, seat: usize) -> bool {
     let piece = |c: &CardInstance| {
-        c.definition
-            .static_abilities
-            .iter()
-            .any(|s| matches!(s.effect, crate::effect::StaticEffect::ExileReturnIsLeaveTrigger))
+        state.live_statics(c).iter().any(|s| matches!(s.effect, crate::effect::StaticEffect::ExileReturnIsLeaveTrigger))
     };
     state.battlefield.iter().filter(|c| c.controller == seat).chain(state.players[seat].hand.iter()).any(piece)
         || state.players.iter().flat_map(|p| p.graveyard.iter()).any(piece)
