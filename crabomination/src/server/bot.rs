@@ -4626,9 +4626,12 @@ impl HeuristicBot {
                 if matches!(pending.decision, crate::decision::Decision::OptionalTrigger { .. })
                     && answer == crate::decision::DecisionAnswer::Bool(true)
                 {
-                    if self.optional_yes_this_step >= OPTIONAL_LOOP_CAP
+                    // A free pay that denies an opponent's mint is no loop
+                    // to stop: the cap declined Charismatic Conqueror's taps.
+                    if (self.optional_yes_this_step >= OPTIONAL_LOOP_CAP
                         || state.stack.len() >= OPTIONAL_LOOP_STACK
-                        || super::may_gate::may_body_passes_board_gate(state, seat)
+                        || super::may_gate::may_body_passes_board_gate(state, seat))
+                        && !super::may_gate::free_pay_denies_a_crowded_mint(state, seat)
                     {
                         answer = crate::decision::DecisionAnswer::Bool(false);
                     } else {
