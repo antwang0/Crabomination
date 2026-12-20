@@ -785,12 +785,17 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 
 5r. **Gates (hundred-sixtieth, `01WRuXc2zr`):** full suite 31,155 run / 1 failed → fixed (Reckless Detective joins `no_shipped_card_nests_two_answer_log_arms`'s reviewed list, Vision of Love's shape) / 15 skipped strict (392 s; precon long pole excluded); release-fast typecheck clean; clippy `-p crabomination_base -p crabomination --lib --tests` 0 (57 min cold) and `-p crabomination_tests --test classic_sets --test recent_b --test stx --test core_rules` 0 (73 min), the nine catalog parts `--lib` 0; `--bench` 606.5 dec/game identical, determinism ok, interleaved x3 base 359.3 / tip 356.6 games/s (noise); pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical at every fix; golden traces identical; release pods 32180-32184 (57,050 games incl. `--a dflt` and CONCEDE=20): 0 panics. **Next seed: claim past 32189** (32185-32189 released).
 
+## CLAIMED 2026-12-20 (Commander run, `modern_decks` hundred-sixty-ninth, `01WRuXc5Cv` routine) — pod sweeps, the precon long pole
+
+Claimed: pod seeds 32270-32279 and their findings; the perf batch's note that the excluded
+`cr_903_5a_a_sample_of_the_official_precon_seats_play_pod_games` fails at base (Generous Soul's transformed state).
+
 ## CLAIMED 2026-12-20 (Commander run, `modern_decks` hundred-sixty-eighth, `01WRuXc3EW` routine) — pod sweeps, open caps
 
 Claimed: pod seeds 32260-32269 and their findings; the hundred-sixty-sixth's open 32245 7 seats 1526 (Food / Treasure
 board under Parallel Lives) and 32244 5 seats 1986 (three Abyssal Persecutors, action cap).
 
-## LANDED 2026-12-20 (Commander run, `modern_decks` hundred-sixty-seventh, `01WRuXcuqE` routine) — CR 603.3b, two pod gates
+## LANDED 2026-12-20 (Commander run, `modern_decks` hundred-sixty-seventh, `01WRuXcuqE` routine) — CR 603.3b, three pod gates
 
 Claimed: CR 603.3b for a prompting seat's declaration attack triggers; pod seeds 32250-32259 and their findings; the
 hundred-sixty-second's open 32207 8 seats 578.
@@ -811,11 +816,24 @@ hundred-sixty-second's open 32207 8 seats 578.
   `CreateTokenCopyOf` of a land, scaled by the doublers; `ForEach` binds each entity as the body's trigger source):
   Second Harvest copied twelve Forest Dryads under Parallel Lives beside 448 Scute Swarms, 4,096 copies (32250 6 seats
   713). It decides (66 turns).
+- ✅ **Bot / pods, CR 603.2 / 614.13 — the end-step gate prices every end-step token mint** (`server/end_step_mint.rs`:
+  any `CreateToken` / `CreateTokenCopyOf` in a seat's end-step trigger, not only "per +1/+1 counter put"): a Spark Double
+  copy of Adrix and Nev (a fourth token doubler) took Ocelot Pride's end step ("a Cat, then a copy of each token that
+  entered this turn") from 47 permanents to 1,025 (32254 3 seats 736 and 6 seats 736 — same deck). Both decide.
+- 💡 **Open: 32254 8 seats 522** — The Sixth Doctor's mandatory copy of an Adrix and Nev cast made a token Adrix, and City
+  of Death's later chapters ("a token copy of target non-Saga token you control") were *forced* onto Adrix tokens (the
+  only legal targets): 80 → 1,025. The copy pick already drops compounding doublers (`token_copy_nonlegend_targets`);
+  the free choice was the Adrix cast under The Sixth Doctor with chapters left on a token-copying Saga. Unclaimed.
 - **Gates:** pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 and `--bench` 194,086 / 606.5 /
   0 stalls identical, `determinism ok`; golden and pod digests identical; core_rules 3,329 / 0 strict, engine lib
   1,444 / 0. Release pods: 32250 (2..8 × 1,000, pre-gate binary), 32251 (× 1,000), 32252 (`CRAB_POD_CONCEDE=20` ×
   1,000) — 21,000 games, **0 panics**, undecided 9 (0.04 %): 7 simultaneous-loss draws (CR 104.4a; 32250 4s 736 and 7s
-  662 read), 32250 6s 713 (fixed above). Seeds 32254-32259 released.
+  662 read), 32250 6s 713 (fixed above). Later binaries: 32253 (`--a dflt` + `CRAB_POD_FUZZ=100` × 500), 32254 (×
+  2,000), 32255 (final binary × 1,000) — 24,500 more games, **0 panics**; 32253 5s 417 read (Altar of the Brood mills
+  Vigor, Vigor shuffles itself back, Zellix makes a Horror: a genuine mandatory loop, CR 104.4b); 32254's three board
+  caps read (two fixed above, 8s 522 open). Workspace clippy (`--exclude crabomination_client --all-targets`, 102 min
+  cold under a sweep) 0; full suite 31,218 / 0 / 16 strict (511 s, precon long pole excluded); release-fast typecheck
+  clean. Seeds 32256-32259 released.
 
 ## LANDED 2026-12-20 (Commander run, `modern_decks` hundred-sixty-sixth, `01WRuXc38p` routine) — a twin's delayed sacrifice, seven pod gates
 

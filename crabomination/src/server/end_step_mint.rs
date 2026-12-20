@@ -1,17 +1,19 @@
-//! CR 603.2 — an end-step "a token for each +1/+1 counter you put on creatures
-//! this turn" (Iridescent Hornbeetle) is sized by every counter the turn's
-//! actions put: priced on the action that adds them, not at the end step.
+//! CR 603.2 — an end-step token mint is sized by what the turn's actions did:
+//! "a token for each +1/+1 counter you put on creatures this turn" (Iridescent
+//! Hornbeetle), "a copy of each token that entered this turn" under the token
+//! doublers (Ocelot Pride). Priced on the action that grows it, not at the end
+//! step.
 
 use crate::card::{EventKind, EventScope};
-use crate::effect::{Effect, Value};
+use crate::effect::Effect;
 use crate::game::types::{GameAction, TurnStep};
 use crate::game::GameState;
 
-fn per_put(e: &Effect) -> bool {
-    matches!(e, Effect::CreateToken { count: Value::PlusOneCountersPutOnYourCreaturesThisTurn(_), .. })
+fn mints(e: &Effect) -> bool {
+    matches!(e, Effect::CreateToken { .. } | Effect::CreateTokenCopyOf { .. })
 }
 
-/// The tokens `seat`'s end-step per-counter mints would make now.
+/// The tokens `seat`'s end-step mints would make now.
 fn pending(state: &GameState, seat: usize) -> i64 {
     let end = EventKind::StepBegins(TurnStep::End);
     state
@@ -19,7 +21,7 @@ fn pending(state: &GameState, seat: usize) -> i64 {
         .iter()
         .filter(|c| c.controller == seat)
         .flat_map(|c| c.definition.triggered_abilities.iter().map(move |t| (c.id, t)))
-        .filter(|(_, t)| t.event.kind == end && t.event.scope == EventScope::YourControl && t.effect.any_nested(&per_put))
+        .filter(|(_, t)| t.event.kind == end && t.event.scope == EventScope::YourControl && t.effect.any_nested(&mints))
         .map(|(id, t)| {
             let ctx = crate::game::effects::EffectContext::for_trigger(id, seat, None, 0);
             state.effect_token_estimate(&t.effect, &ctx)
@@ -28,10 +30,12 @@ fn pending(state: &GameState, seat: usize) -> i64 {
 }
 
 /// `seat`'s `action` (settled as `settled` when the bot already played it)
-/// grows its pending end-step per-counter mint past
-/// [`crate::recommend::BOARD_GATE`]: Chatterfang's Squirrel sacrifices under
-/// Mazirek put a counter on ~80 creatures each, 972 Insects at Iridescent
-/// Hornbeetle's end step (8 seats 32240 game 263). Commander seats only.
+/// grows its pending end-step mint past [`crate::recommend::BOARD_GATE`]:
+/// Chatterfang's Squirrel sacrifices under Mazirek put a counter on ~80
+/// creatures each, 972 Insects at Iridescent Hornbeetle's end step (8 seats
+/// 32240 game 263); a Spark Double copy of Adrix and Nev (a fourth token
+/// doubler) took Ocelot Pride's end step from 47 permanents to 1,025 (3 seats
+/// 32254 game 736). Commander seats only.
 pub(crate) fn outgrows_board(state: &GameState, seat: usize, action: &GameAction, settled: Option<&GameState>) -> bool {
     if matches!(
         action,
@@ -47,12 +51,14 @@ pub(crate) fn outgrows_board(state: &GameState, seat: usize, action: &GameAction
     {
         return false;
     }
-    let before = pending(state, seat);
+    let end = EventKind::StepBegins(TurnStep::End);
     if !state.battlefield.iter().any(|c| {
-        c.controller == seat && c.definition.triggered_abilities.iter().any(|t| t.effect.any_nested(&per_put))
+        c.controller == seat
+            && c.definition.triggered_abilities.iter().any(|t| t.event.kind == end && t.effect.any_nested(&mints))
     }) {
         return false;
     }
+    let before = pending(state, seat);
     let mut post = match settled {
         Some(g) => g.clone(),
         None => match GameState::accept_on(state, action.clone()) {
@@ -98,5 +104,36 @@ mod tests {
         assert!(super::outgrows_board(&g, 0, &cast, None));
         g.active_player_idx = 1;
         assert!(!super::outgrows_board(&g, 0, &cast, None), "not my end step");
+    }
+
+    /// CR 603.2 / 614.13 — another token doubler grows Ocelot Pride's end-step
+    /// mint (a Cat, then a copy of each token that entered this turn): held near
+    /// the gate, cast on a small board (3 seats 32254 game 736: a Spark Double
+    /// copy of Adrix and Nev took the end step from 47 permanents to 1,025).
+    #[test]
+    fn a_token_doubler_under_ocelot_pride_stops_at_the_board_gate() {
+        let mut g = multi_player_game(4);
+        g.seat_commanders(0, vec![catalog::grizzly_bears()]);
+        g.active_player_idx = 0;
+        g.step = TurnStep::PostCombatMain;
+        g.priority.player_with_priority = 0;
+        g.add_card_to_battlefield(0, catalog::ocelot_pride());
+        g.add_card_to_battlefield(0, catalog::adrix_and_nev_twincasters());
+        let turn = g.turn_number;
+        for _ in 0..6 {
+            let cat = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+            let c = g.battlefield_find_mut(cat).unwrap();
+            c.is_token = true;
+            c.entered_turn = Some(turn);
+        }
+        let lives = g.add_card_to_hand(0, catalog::parallel_lives());
+        g.players[0].mana_pool.add(Color::Green, 4);
+        let cast =
+            GameAction::CastSpell { card_id: lives, target: None, additional_targets: Vec::new(), mode: None, x_value: None };
+        assert!(!super::outgrows_board(&g, 0, &cast, None), "a small board takes it");
+        while g.battlefield.len() < crate::recommend::BOARD_GATE - 20 {
+            g.add_card_to_battlefield(1, catalog::forest());
+        }
+        assert!(super::outgrows_board(&g, 0, &cast, None));
     }
 }
