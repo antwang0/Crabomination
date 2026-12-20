@@ -39170,6 +39170,11 @@ fn token_blowup(g: &GameState, seat: usize, action: &crate::game::GameAction) ->
     let mut ctx = crate::game::effects::EffectContext::for_ability(card_id, seat, target.clone());
     ctx.source = Some(card_id);
     ctx.x_value = x_value.unwrap_or(0);
+    // CR 603.10a — counters on a power-counting leave minter (Nadier) grow
+    // the tokens its leave makes.
+    if target.iter().chain(more).any(|t| g.counter_mint_runs_away(effect, &ctx, t)) {
+        return true;
+    }
     // CR 305.2 / 603.2 — each land the effect puts onto the battlefield fires
     // the seat's landfall mints: Nissa, Who Shakes the World's -8 fetched
     // Forests one by one under 299 Scute Swarms, 4,042 triggers (4 seats 32101

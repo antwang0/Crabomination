@@ -1132,11 +1132,15 @@ impl GameState {
         // Its own "when this dies" mint: Goldvein Hydra's Treasure per counter
         // (246 counters under Doubling Season + Primal Vigor: 986 Treasures,
         // 6 seats 32074 game 1686).
-        if dies && let Some(v) = self.battlefield_find(victim) {
+        // A "when this leaves" mint too: Nadier, Agent of the Duskenel's Elf
+        // Warrior per power (CR 603.10a).
+        if let Some(v) = self.battlefield_find(victim) {
             let mut vctx = EffectContext::for_trigger(victim, v.controller, None, 0);
             vctx.source = Some(victim);
             for t in v.definition.triggered_abilities.iter().filter(|t| {
-                t.event.kind == EventKind::CreatureDied && t.event.scope == EventScope::SelfSource
+                t.event.scope == EventScope::SelfSource
+                    && ((dies && t.event.kind == EventKind::CreatureDied)
+                        || t.event.kind == EventKind::PermanentLeavesBattlefield)
             }) {
                 n += self.effect_token_estimate(&t.effect, &vctx);
             }
@@ -1166,6 +1170,52 @@ impl GameState {
         }
         let d = self.sacrifice_token_estimate(victim.controller, id);
         d > 0 && self.battlefield.len() as i64 + d > crate::recommend::BOARD_GATE as i64
+    }
+
+    /// `effect` puts +1/+1 counters on the permanent `t` whose own leave mint
+    /// counts its power or counters, and that mint would then carry the board
+    /// past [`crate::recommend::BOARD_GATE`]: Death's Presence and Reyhan fed
+    /// Nadier, Agent of the Duskenel to ~480 power, 960 Elf Warriors when it
+    /// left (6 seats 32183 game 587). CR 122.6 — Doubling Season scales the put.
+    pub(crate) fn counter_mint_runs_away(&self, effect: &crate::effect::Effect, ctx: &EffectContext, t: &crate::game::Target) -> bool {
+        use crate::card::{CounterType, EventKind, EventScope};
+        use crate::effect::{Effect, Selector, Value};
+        let crate::game::Target::Permanent(id) = *t else { return false };
+        let Some(c) = self.battlefield_find(id) else { return false };
+        let Some(amount) = effect.find_nested(&|e| match e {
+            Effect::AddCounter { kind: CounterType::PlusOnePlusOne, amount, .. } => Some(amount),
+            _ => None,
+        }) else {
+            return false;
+        };
+        let mut vctx = EffectContext::for_trigger(id, c.controller, None, 0);
+        vctx.source = Some(id);
+        // The mint's count before the put and whether its tokens are creatures.
+        let Some((base, creature)) = c
+            .definition
+            .triggered_abilities
+            .iter()
+            .filter(|t| {
+                t.event.scope == EventScope::SelfSource
+                    && matches!(t.event.kind, EventKind::PermanentLeavesBattlefield | EventKind::CreatureDied)
+            })
+            .find_map(|t| {
+                t.effect.find_nested(&|e| match e {
+                    Effect::CreateToken { count: v @ (Value::PowerOf(s) | Value::CountersOn { what: s, kind: CounterType::PlusOnePlusOne }), definition, .. }
+                        if matches!(**s, Selector::This) =>
+                    {
+                        Some((self.evaluate_value(v, &vctx).max(0) as u32, definition.card_types.contains(&crate::card::CardType::Creature)))
+                    }
+                    _ => None,
+                })
+            })
+        else {
+            return false;
+        };
+        let k = self.evaluate_value(amount, ctx).max(1) as u32;
+        let placed = self.scaled_counter_count_on(id, CounterType::PlusOnePlusOne, k);
+        let made = self.scaled_token_count(c.controller, base.saturating_add(placed), creature);
+        self.battlefield.len() as i64 + i64::from(made) > crate::recommend::BOARD_GATE as i64
     }
 
     /// Of `candidates` (one seat's permanents, all but one about to die), the
@@ -10142,6 +10192,30 @@ mod tests {
         assert!(g.removal_mint_runs_away(&kill, &t));
         let pump = Effect::PumpPT { what: Selector::Target(0), power: crate::effect::Value::ONE, toughness: crate::effect::Value::ONE, duration: crate::effect::Duration::EndOfTurn };
         assert!(!g.removal_mint_runs_away(&pump, &t), "a pump removes nothing");
+    }
+
+    /// CR 603.10a — Nadier, Agent of the Duskenel's "when this leaves" mint
+    /// counts its power, so its leave is priced and +1/+1 counters on it are
+    /// held near the gate: Death's Presence and Reyhan fed it to ~480 power,
+    /// 960 Elf Warriors under Doubling Season (6 seats 32183 game 587).
+    #[test]
+    fn counters_on_a_power_counting_leave_minter_run_away_near_the_gate() {
+        use crate::effect::{Effect, Selector, Value};
+        let mut g = crate::game::multi_player_game(4);
+        let nadier = g.add_card_to_battlefield(0, crate::catalog::nadier_agent_of_the_duskenel());
+        let bear = g.add_card_to_battlefield(0, crate::catalog::grizzly_bears());
+        g.add_card_to_battlefield(0, crate::catalog::doubling_season());
+        g.battlefield_find_mut(nadier).unwrap().add_counters(crate::card::CounterType::PlusOnePlusOne, 97);
+        assert_eq!(g.sacrifice_token_estimate(0, nadier), 200, "100 power, doubled");
+        let grow = Effect::AddCounter { what: Selector::Target(0), kind: crate::card::CounterType::PlusOnePlusOne, amount: Value::Const(100) };
+        let ctx = EffectContext::for_trigger(bear, 0, None, 0);
+        let (on_nadier, on_bear) = (crate::game::Target::Permanent(nadier), crate::game::Target::Permanent(bear));
+        assert!(!g.counter_mint_runs_away(&grow, &ctx, &on_nadier), "600 Elves fit an empty board");
+        while g.battlefield.len() < crate::recommend::BOARD_GATE - 500 {
+            g.add_card_to_battlefield(2, crate::catalog::forest());
+        }
+        assert!(g.counter_mint_runs_away(&grow, &ctx, &on_nadier));
+        assert!(!g.counter_mint_runs_away(&grow, &ctx, &on_bear), "a Bear mints nothing");
     }
 
     /// CR 603.10a — a dying creature leaves the battlefield, so The Ooze's

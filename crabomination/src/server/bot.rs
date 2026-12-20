@@ -5095,9 +5095,11 @@ fn decide_pending_policy_inner(
     }
     // CR 707.2 — a blink of a doubler under Preston, the Vanisher copies it.
     // CR 603.10a — a removed permanent's leave mints (The Ooze) land too.
+    // So does a counter put on a power-counting leave minter (Nadier).
     if let crate::decision::Decision::ChooseTarget { legal, .. } = decision
         && let Some(safe) = super::copy_pick::blink_safe_targets(state, legal)
             .or_else(|| super::copy_pick::removal_safe_targets(state, legal))
+            .or_else(|| super::copy_pick::counter_safe_targets(state, legal))
     {
         let mut d = decision.clone();
         if let crate::decision::Decision::ChooseTarget { legal, .. } = &mut d {
