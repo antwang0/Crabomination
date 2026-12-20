@@ -158,6 +158,7 @@ mod zone_picks;
 mod divide_damage;
 mod mode_life;
 pub mod encode;
+pub mod decision;
 pub mod encode_table;
 pub mod card_tokens;
 pub mod vocab_snapshot;

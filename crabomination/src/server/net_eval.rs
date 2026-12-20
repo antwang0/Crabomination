@@ -167,7 +167,7 @@ fn net_for(slot: u8) -> Option<Arc<dyn NetEvaluator>> {
 /// state is not [`super::encode::encodable`] (a Commander pod). Every caller
 /// already treats `None` as "use the heuristic", so a pod bot built on a net
 /// profile plays on the material leaf instead of crashing.
-fn net_for_state(state: &GameState, slot: u8) -> Option<Arc<dyn NetEvaluator>> {
+pub(crate) fn net_for_state(state: &GameState, slot: u8) -> Option<Arc<dyn NetEvaluator>> {
     if !super::encode::encodable(state) {
         return None;
     }
@@ -274,7 +274,12 @@ pub fn win_prob(state: &GameState, seat: usize, slot: u8) -> Option<f32> {
         encode_state(state, seat, vocab())
     };
     let _t = super::mcts::timing::lap(&super::mcts::timing::FWD_NS);
-    Some(net.eval(enc))
+    let p = net.eval(enc);
+    Some(if slot == SLOT_CANDIDATE {
+        super::posterior::value::adjust(state, seat, p)
+    } else {
+        p
+    })
 }
 
 /// The policy head's logit for `seat` — the Gumbel search's prior score

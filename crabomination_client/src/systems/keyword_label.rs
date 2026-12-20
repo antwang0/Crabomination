@@ -3,8 +3,8 @@
 //! A creature's evergreen combat keywords (flying, deathtouch, lifelink, …)
 //! only live in the card's text box, which is illegible once the card is
 //! minified at the table's oblique angle — especially across the table on an
-//! opponent's board. This floats a small abbreviated strip ("Fly DT LL") over
-//! the top of each creature so the board reads at a glance.
+//! opponent's board. Common keywords get medallions with hover reminders.
+//! Other states keep their short text labels.
 //!
 //! Mechanism mirrors `pt_label`: a screen-space UI strip reprojected from the
 //! card's world position every frame, reconciled against the engine view
@@ -57,7 +57,82 @@ fn strip_font_size(card_width: f32) -> f32 {
 
 /// Screen-space keyword strip tied to a battlefield card's `CardId`.
 #[derive(Component)]
-pub struct KeywordLabel(pub CardId);
+pub struct KeywordLabel(pub CardId, String, f32);
+
+/// Short tags with unique silhouettes in the bundled font set.
+fn medal(tag: &str) -> Option<&'static str> {
+    Some(match tag {
+        "Fly" => "↗",
+        "Rch" => "↑",
+        "Hst" => "⚡",
+        "DT" => "☠",
+        "LL" => "♥",
+        "Tmp" => "»",
+        "Ind" => "🛡",
+        "FS" => "⚔",
+        "Vig" => "☀",
+        "Hex" => "✦",
+        _ => return None,
+    })
+}
+
+#[derive(Component)]
+pub struct MedalHint(pub String);
+
+fn expiry(p: &crabomination::net::PermanentView) -> bool {
+    p.pt_shares.iter().any(|s| s.label == "until end of turn") || p.saddled || p.cant_attack_this_turn
+}
+
+fn spawn_strip(parent: &mut ChildSpawnerCommands, p: &crabomination::net::PermanentView,
+               body: &str, size: f32, fonts: &UiFonts) {
+    let mut words = Vec::new();
+    for tag in body.split_whitespace() {
+        let hint = if tag == "⏱" {
+            Some(("⏱", "Until end of turn".to_string()))
+        } else {
+            medal(tag).and_then(|symbol| {
+                let kw = p.keywords.iter().find(|k| keyword_tag(k) == Some(tag))?;
+                let name = super::counter_tooltip::keyword_label(kw);
+                let detail = super::counter_tooltip::keyword_reminder(kw)?;
+                Some((symbol, format!("{name} — {detail}")))
+            })
+        };
+        if let Some((symbol, hint)) = hint {
+            let tone = match tag {
+                "⏱" => Color::srgb(1.0, 0.78, 0.34),
+                "LL" | "Hst" => Color::srgb(1.0, 0.59, 0.52),
+                "DT" | "Hex" => Color::srgb(0.85, 0.71, 1.0),
+                _ => Color::srgb(0.65, 0.9, 1.0),
+            };
+            let diameter = Val::Px(size + 6.0);
+            parent.spawn((
+                MedalHint(hint),
+                Node {
+                    width: diameter, height: diameter, flex_shrink: 0.0,
+                    align_items: AlignItems::Center, justify_content: JustifyContent::Center,
+                    border_radius: BorderRadius::all(Val::Percent(50.0)),
+                    border: UiRect::all(Val::Px(1.0)), ..default()
+                },
+                BackgroundColor(Color::srgb(0.035, 0.055, 0.09)),
+                BorderColor::all(tone), Pickable::IGNORE,
+                children![(Text::new(symbol), fonts.tf(size), TextColor(tone), Pickable::IGNORE)],
+            ));
+        } else {
+            words.push(tag);
+        }
+    }
+    if !words.is_empty() {
+        parent.spawn((
+            Text::new(words.join(" ")), fonts.tf(size), TextLayout::no_wrap(),
+            TextColor(Color::srgb(0.96, 0.94, 0.80)),
+            BackgroundColor(Color::srgba(0.05, 0.05, 0.08, 0.9)),
+            Node {
+                padding: UiRect::axes(Val::Px(3.0), Val::Px(1.0)),
+                border_radius: BorderRadius::all(Val::Px(4.0)), ..default()
+            }, Pickable::IGNORE,
+        ));
+    }
+}
 
 /// Short tag for the combat/board-relevant keywords worth surfacing on a
 /// permanent. Casting-only keywords (Flashback, Kicker, Buyback, …) return
@@ -621,7 +696,7 @@ pub fn sync_keyword_labels(
     camera_q: Query<(&Camera, &GlobalTransform), With<MainCamera>>,
     ui_scale: Res<UiScale>,
     badges: Query<(&PtLabel, &Node, &ComputedNode), Without<KeywordLabel>>,
-    mut labels: Query<(Entity, &KeywordLabel, &mut Node, &mut Text, &mut TextFont, &mut UiTransform)>,
+    mut labels: Query<(Entity, &mut KeywordLabel, &mut Node, &mut UiTransform)>,
     mut desired_cache: Local<HashMap<CardId, String>>,
 ) {
     // No view (between matches): clear every strip and bail.
@@ -664,7 +739,7 @@ pub fn sync_keyword_labels(
                     })
                     .collect()
             });
-            let strip = board_status_strip(
+            let mut strip = board_status_strip(
                 &p.keywords,
                 p.summoning_sick,
                 p.suspected,
@@ -681,6 +756,7 @@ pub fn sync_keyword_labels(
                 p.attack_benched,
                 p.must_block,
             );
+            if expiry(p) { strip.push_str(" ⏱"); }
             if !strip.is_empty() {
                 desired_cache.insert(p.id, strip);
             }
@@ -730,15 +806,12 @@ pub fn sync_keyword_labels(
     // Update existing strips; despawn any whose creature lost all keywords or
     // left the battlefield.
     let mut seen: HashSet<CardId> = HashSet::new();
-    for (e, label, mut node, mut text, mut font, mut transform) in &mut labels {
+    for (e, mut label, mut node, mut transform) in &mut labels {
         let Some(strip) = desired.get(&label.0) else {
             commands.entity(e).despawn();
             continue;
         };
         seen.insert(label.0);
-        if text.0 != *strip {
-            *text = Text::new(strip.clone());
-        }
         let Some(&(end, run, size)) = placed.get(&label.0) else {
             crate::theme::place_overlay(&mut node, None);
             continue;
@@ -747,33 +820,28 @@ pub fn sync_keyword_labels(
         if transform.translation != run {
             transform.translation = run;
         }
-        let size = FontSize::Px(size);
-        if font.font_size != size {
-            font.font_size = size;
+        if (label.1 != *strip || label.2 != size)
+            && let Some(p) = cv.battlefield.iter().find(|p| p.id == label.0)
+        {
+            label.1.clone_from(strip);
+            label.2 = size;
+            commands.entity(e).despawn_children().with_children(|row| spawn_strip(row, p, strip, size, &ui_fonts));
         }
     }
 
     // Spawn strips for newly-keyworded creatures, parked off-screen until
     // the next frame places them.
-    for (id, strip) in desired.iter() {
-        if seen.contains(id) {
-            continue;
-        }
+    for id in desired.keys() {
+        if seen.contains(id) { continue; }
         commands.spawn((
-            KeywordLabel(*id),
+            KeywordLabel(*id, String::new(), 0.0),
             crate::systems::focus::CardOverlay(*id),
-            Text::new(strip.clone()),
-            ui_fonts.tf(12.0),
-            TextColor(Color::srgb(0.96, 0.94, 0.80)),
-            BackgroundColor(Color::srgba(0.05, 0.05, 0.08, 0.72)),
-            // One line: a strip that wrapped stood taller than the P/T line.
-            TextLayout::no_wrap(),
             Node {
                 position_type: PositionType::Absolute,
                 left: Val::Px(-1000.0),
                 top: Val::Px(-1000.0),
-                padding: UiRect::axes(Val::Px(4.0), Val::Px(1.0)),
-                border_radius: BorderRadius::all(Val::Px(3.0)),
+                align_items: AlignItems::Center,
+                column_gap: Val::Px(2.0),
                 ..default()
             },
             Pickable::IGNORE,
@@ -785,8 +853,21 @@ pub fn sync_keyword_labels(
 
 #[cfg(test)]
 mod tests {
+    use super::{expiry, medal};
     use super::{board_status_strip, goad_tag, keyword_strip, req_short};
     use crabomination::card::Keyword;
+
+    #[test]
+    fn temporary_stats_and_keyword_medals_are_distinct() {
+        let mut card = crate::systems::counter_tooltip::tests::make_permanent_view(0, 2);
+        assert!(!expiry(&card));
+        card.pt_shares.push(crabomination::game::PtShare {
+            label: "until end of turn".into(), power: 2, toughness: 1,
+        });
+        assert!(expiry(&card));
+        assert_ne!(medal("Fly"), medal("LL"));
+        assert_eq!(medal("Stun"), None);
+    }
 
     #[test]
     fn a_strip_runs_toward_the_cards_left_as_seen() {

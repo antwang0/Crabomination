@@ -2669,6 +2669,8 @@ dependencies = [
  "crabomination_nn",
  "mimalloc",
  "rand 0.10.5",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

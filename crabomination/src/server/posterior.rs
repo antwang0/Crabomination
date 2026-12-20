@@ -54,6 +54,9 @@ use crate::game::GameState;
 use crate::game::types::StackItem;
 use crate::table_selfplay::Mode;
 
+pub mod fra;
+pub mod value;
+
 type CardFactory = fn() -> CardDefinition;
 
 static REDEALS: AtomicU64 = AtomicU64::new(0);
@@ -584,12 +587,16 @@ fn posterior(u: &'static Universe, o: &Obs, w: Weighting) -> Rc<Post> {
         Some(ds) if !o.commanders.is_empty() && w != Weighting::Prior => ds.clone(),
         _ => (0..u.decks.len() as u32).collect(),
     };
-    let logs: Vec<f64> = if w == Weighting::Prior {
+    let mut logs: Vec<f64> = if w == Weighting::Prior {
         vec![0.0; candidates.len()]
     } else {
         candidates.iter().map(|&d| u.log_likelihood(&u.decks[d as usize], o)).collect()
     };
-    let max = logs.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    let mut max = logs.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    if u.label == "fra" && w != Weighting::Prior {
+        fra::temper(&mut logs, max);
+        max = logs.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    }
     let mut acc = 0.0;
     let cum = logs
         .iter()
@@ -778,10 +785,18 @@ fn deal_one(g: &mut GameState, p: usize, u: &Universe, deck: &Deck, mut hidden: 
     // by how well the card fits the slot's evidence (step 4).
     let mut hand_names: Vec<u32> = Vec::with_capacity(hand_slots.len());
     let mut weights: Vec<f64> = Vec::new();
+    let learned = evidence && u.label == "fra" && fra::enabled();
+    let lands = if learned { fra::land_count(g, p) } else { 0 };
     for &(_, ev) in &hand_slots {
-        let i = if evidence && ev != 0 {
+        let i = if learned || (evidence && ev != 0) {
             weights.clear();
-            weights.extend(hidden.iter().map(|&n| evidence_weight(u, n, ev)));
+            weights.extend(hidden.iter().map(|&n| {
+                if learned {
+                    fra::weight(&u.def(n), ev, lands, g.turn_number)
+                } else {
+                    evidence_weight(u, n, ev)
+                }
+            }));
             let total: f64 = weights.iter().sum();
             let mut x = rng.random_range(0.0..total.max(f64::MIN_POSITIVE));
             weights.iter().position(|&wt| {

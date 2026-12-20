@@ -140,10 +140,11 @@ pub fn update_pass_button(
     binds: Res<crate::keybinds::Keybinds>,
     mut commands: Commands,
     view: Res<CurrentView>,
+    blocking: Res<crate::game::BlockingState>,
     mut btn_q: Query<(Entity, &mut BackgroundColor), With<PassPriorityButton>>,
     mut label_q: Query<&mut Text, With<PassButtonLabel>>,
 ) {
-    if !view.is_changed() {
+    if !view.is_changed() && !binds.is_changed() && !blocking.is_changed() {
         return;
     }
     let Ok((btn_entity, mut bg)) = btn_q.single_mut() else { return };
@@ -169,14 +170,17 @@ pub fn update_pass_button(
     // at spawn time (which would fight the swaps).
     let key = binds.label(crate::keybinds::Action::Pass);
     let (new_bg, new_label, urgent): (Color, String, bool) =
-        if your_priority && top_is_opp_spell {
-            (theme::BUTTON_URGENT_BG, format!("Pass / Respond ({key})"), true)
+        if your_priority && cv.step == TurnStep::DeclareBlockers && cv.declares_blocks(cv.your_seat) && !blocking.declared {
+            let action = if blocking.assignments.is_empty() { "No blocks" } else { "Block" };
+            (theme::BUTTON_PRIMARY_BG, format!("{action} ({key})"), false)
+        } else if your_priority && top_is_opp_spell {
+            (theme::BUTTON_URGENT_BG, format!("Resolve ({key})"), true)
         } else if your_priority && !cv.stack.is_empty() {
-            (theme::BUTTON_PRIMARY_BG, format!("Pass ({key})"), false)
+            (theme::BUTTON_PRIMARY_BG, format!("Resolve ({key})"), false)
         } else if your_priority {
             (theme::BUTTON_INFO_BG, format!("Pass ({key})"), false)
         } else {
-            (theme::BUTTON_DISABLED_BG, format!("Pass ({key})"), false)
+            (theme::BUTTON_DISABLED_BG, "Waiting…".into(), false)
         };
     *bg = BackgroundColor(new_bg);
     label.0 = new_label;

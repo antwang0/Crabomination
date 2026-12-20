@@ -8594,7 +8594,7 @@ impl GameState {
 /// under `AssignsCombatDamageByToughness` (Doran; unconditional, so a 5/1
 /// assigns 1), |power| for a negative-power
 /// `AssignsCombatDamageAsThoughPowerPositive` bearer (Loot), else its power.
-fn combat_damage_value(cp: &ComputedPermanent) -> i32 {
+pub(crate) fn combat_damage_value(cp: &ComputedPermanent) -> i32 {
     if cp.keywords().has_kw(&Keyword::AssignsCombatDamageByToughness) {
         cp.toughness
     } else if cp.power < 0 && cp.keywords().has_kw(&Keyword::AssignsCombatDamageAsThoughPowerPositive) {

@@ -358,7 +358,33 @@ fn combat_preview_flags_a_losing_trade() {
     drain_stack(&mut g);
     let prev = crabomination::server::view::project(&g, 0).combat_preview.expect("preview");
     assert_eq!(prev.dying_creatures, vec![blk], "the 2/2 blocker is projected to die");
+    assert!(prev.damage_to_creatures.contains(&(atk, 2)));
+    assert!(prev.damage_to_creatures.contains(&(blk, 3)));
     assert!(prev.damage_to_players.is_empty(), "no trample, no player damage");
+}
+
+#[test]
+fn combat_preview_first_strike_blocker_stops_the_return_hit() {
+    use crabomination::card::Keyword;
+    let mut g = two_player_game();
+    let atk = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let mut guard = body("Guard", 2, 2, vec![]);
+    guard.keywords = vec![Keyword::FirstStrike];
+    let blk = g.add_card_to_battlefield(1, guard);
+    g.clear_sickness(atk);
+    advance_to(&mut g, TurnStep::DeclareAttackers);
+    g.perform_action(GameAction::DeclareAttackers(vec![Attack {
+        attacker: atk, target: AttackTarget::Player(1),
+    }])).unwrap();
+    drain_stack(&mut g);
+    advance_to(&mut g, TurnStep::DeclareBlockers);
+    g.perform_action(GameAction::DeclareBlockers(vec![(blk, atk)])).unwrap();
+    drain_stack(&mut g);
+    let prev = crabomination::server::view::project(&g, 0).combat_preview.unwrap();
+    assert_eq!(prev.dying_creatures, vec![atk]);
+    assert_eq!(prev.damage_to_creatures, vec![(atk, 2)]);
+    advance_to(&mut g, TurnStep::CombatDamage);
+    assert!(crabomination::server::view::project(&g, 0).combat_preview.is_none());
 }
 
 #[test]

@@ -736,9 +736,111 @@ pub fn animate_mana_motes(
     }
 }
 
+/// Keep the last visible top item and its endpoints. By the time the
+/// stack shrinks a target may already have left the battlefield.
+pub struct StackFocus {
+    source: CardId,
+    depth: usize,
+    start: Vec3,
+    ends: Vec<Vec3>,
+}
+
+impl StackFocus {
+    fn popped(&self, depth: usize, events: &[GameEventWire]) -> bool {
+        depth < self.depth && !events.iter().any(|event| {
+            matches!(event, GameEventWire::SpellCountered { card_id, .. } if *card_id == self.source)
+        })
+    }
+}
+
+#[derive(Component)]
+pub struct ResolutionLight {
+    start: Vec3,
+    ends: Vec<Vec3>,
+    age: f32,
+}
+
+pub fn watch_resolution(
+    mut commands: Commands,
+    view: Res<CurrentView>,
+    events: Res<LatestServerEvents>,
+    home: Res<super::camera_zoom::CameraHome>,
+    board: super::gizmos::BoardSpots,
+    state: Res<State<crate::menu::AppState>>,
+    mut previous: Local<Option<StackFocus>>,
+) {
+    use crabomination::game::Target;
+    if state.is_changed() || view.0.is_none() {
+        *previous = None;
+    }
+    if !view.is_changed() { return; }
+    let Some(cv) = &view.0 else { return };
+    let depth = cv.stack.len();
+    if let Some(old) = previous.take()
+        && old.popped(depth, &events.0)
+    {
+        commands.spawn((ResolutionLight { start: old.start, ends: old.ends, age: 0.0 }, InGameRoot));
+    }
+    let Some(StackItemView::Known(item)) = cv.stack.last() else { return };
+    let spots = board.spots();
+    let start = if item.kind == crabomination::net::StackItemKind::Trigger {
+        spots.centre(item.source, 0.3)
+    } else { None }.unwrap_or_else(|| home.stack_lane.card(depth - 1, depth).translation);
+    let ends = item.target.iter().chain(&item.additional_targets).filter_map(|target| match target {
+        Target::Player(seat) if *seat < cv.players.len() => Some(player_hand_anchor(*seat, cv.your_seat, cv.players.len())),
+        Target::Permanent(id) => spots.centre(*id, 0.3).or_else(|| {
+            cv.stack.iter().position(|s| matches!(s, StackItemView::Known(k) if k.source == *id))
+                .map(|i| home.stack_lane.card(i, depth).translation)
+        }),
+        _ => None,
+    }).collect();
+    *previous = Some(StackFocus { source: item.source, depth, start, ends });
+}
+
+pub fn animate_resolution(
+    mut commands: Commands,
+    mut lights: Query<(Entity, &mut ResolutionLight)>,
+    mut glow: ResMut<Glow>,
+    mut motion: ResMut<super::frame_pacing::LightMotion>,
+    time: Res<Time>,
+    reduced: Res<super::animate::ReducedMotion>,
+) {
+    let gold = LinearRgba::rgb(1.9, 1.05, 0.34);
+    for (e, mut light) in &mut lights {
+        light.age += super::animate::anim_dt(&time);
+        if light.age >= 0.56 {
+            commands.entity(e).despawn();
+            continue;
+        }
+        motion.transient = true;
+        let t = light.age / 0.36;
+        let source = (1.0 - t).max(0.0);
+        glow.push(Light::Orb { at: light.start, radius: 2.2, colour: scaled(gold, 0.48 * source) });
+        for &end in &light.ends {
+            if t < 1.0 && !reduced.0 {
+                let path = super::arrows::curve(light.start, end);
+                let points = (0..8).map(|i| path((t - i as f32 * 0.022).max(0.0))).collect();
+                glow.push(Light::Trail { points, half: 0.16, colour: gold });
+                glow.push(Light::Orb { at: path(t), radius: 0.44, colour: gold });
+            } else {
+                let fade = ((0.56 - light.age) / 0.2).min(1.0);
+                glow.push(Light::Pool { at: end, radius: 2.5, colour: scaled(gold, 0.6 * fade) });
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn countered_spells_do_not_light_their_targets() {
+        let top = StackFocus { source: CardId(3), depth: 2, start: Vec3::ZERO, ends: vec![] };
+        assert!(!top.popped(2, &[]));
+        assert!(top.popped(1, &[]));
+        assert!(!top.popped(1, &[GameEventWire::SpellCountered { card_id: CardId(3), player: 0 }]));
+    }
 
     #[test]
     fn a_damage_numeral_lands_big_and_snaps_to_size() {

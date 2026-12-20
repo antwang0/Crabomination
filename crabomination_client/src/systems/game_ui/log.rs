@@ -131,6 +131,14 @@ pub(super) fn format_event(
     names: &crate::game::CardNames,
     view: Option<&crabomination::net::ClientView>,
 ) -> String {
+    use crabomination::net::GameEventWire as E;
+    if let E::CounterAdded { card_id, counter_type, count }
+        | E::CounterRemoved { card_id, counter_type, count } = ev
+    {
+        let sign = if matches!(ev, E::CounterAdded { .. }) { "+" } else { "−" };
+        let label = crate::systems::counter_tooltip::counter_label(*counter_type);
+        return format!("{sign}{count}× {label} on {}", names.get(*card_id));
+    }
     ev.fmt_for_log(
         &|id| names.get(id),
         &|seat| {

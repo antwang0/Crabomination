@@ -864,12 +864,9 @@ impl ClientView {
 /// declared attackers and blocks *before* damage is actually dealt.
 /// Drives the client's "life swing / who dies" combat math display.
 ///
-/// The projection is a single regular-damage step (first/double strike
-/// is treated as a single hit) and assumes blockers deal their full
-/// power back to their attacker. It mirrors `resolve_combat`'s outcome
-/// for the common cases (unblocked swings, 1-for-1 trades, trample
-/// overflow, deathtouch, lifelink) without mutating state or firing
-/// triggers.
+/// Estimates first-strike and regular damage using default assignments.
+/// Player choices, replacement effects and triggers between damage steps
+/// can change this forecast. Projection never performs a game action.
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct CombatPreview {
     /// `(seat, damage)` — combat damage each player would take (unblocked
@@ -881,6 +878,9 @@ pub struct CombatPreview {
     /// CardIds of creatures (attackers and blockers) projected to die from
     /// this combat's damage.
     pub dying_creatures: Vec<CardId>,
+    /// Estimated incoming combat damage, excluding damage already marked.
+    #[serde(default)]
+    pub damage_to_creatures: Vec<(CardId, i32)>,
     /// `(planeswalker, damage)` — combat damage each attacked planeswalker
     /// would take (unblocked attackers + trample overflow). Loyalty loss.
     #[serde(default)]
@@ -2404,6 +2404,9 @@ pub enum StackItemKind {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct KnownStackItem {
+    /// Printed effect on target zero, before prevention or replacement.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target_label: Option<String>,
     pub source: CardId,
     pub controller: usize,
     pub name: String,

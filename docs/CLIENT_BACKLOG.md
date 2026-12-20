@@ -27,7 +27,22 @@ kind needs arms in `counter_coins.rs` and `counter_tooltip.rs`.)
 Shipped rows were dropped in the same pass unless they carried an open
 residual; bodies are otherwise verbatim.
 
-## UI ideas from a third screenshot read (2026-12-13) — open (five shipped)
+## Combat and spell feedback (2026-12-17)
+
+- The dark stat badge shows current power and remaining toughness. A gold
+  arrow points to estimated remaining toughness after combat. A red skull
+  means a projected death. The estimate assumes default damage assignments.
+- Hover a keyword medallion for a reminder. The stopwatch flags a temporary
+  stat change, saddle or attack restriction. Hold Alt for the card details.
+- The leading stack arrow shows its direct effect when known. Ability
+  arrows have violet diamond heads, blocks have shields and attack plans
+  have a crossguard. The client infers resolution from a shrinking stack
+  and suppresses the pulse for spells reported countered.
+- A matching removal and addition on different cards in consecutive
+  events animates a transfer. For a visual check use the layout fixture
+  with `--stack-depth 3 --impacts 0.2` or `--combat declared`.
+
+## UI ideas from a third screenshot read (2026-12-13) — open (six shipped)
 
 12 harness screens at 1920x1080 (duel, pod, stack, scry, triggers, attack
 plan, hover, settings, puzzle, menu, deck picker, draft), read against this
@@ -65,12 +80,10 @@ fixtures (`scripts/client_shot.sh`), not in a played game.
   column beside the pack" (fewer columns, taller cards), not a scale.
 - ✅ **An empty game log is a blank dark bar.** It now reads "Game log:
   nothing yet" (`LogEmptyHint`) until the first entry.
-- **A two-digit count on a counter coin doesn't read at 1080p.** Seen:
-  Walking Ballista's eleven +1/+1 counters show as a smudge on the coin
-  (`count_font_size` bottoms out at 10 px; the ink is the kind's colour
-  at 20 %). The tag beside it could carry the count once the coin is too
-  small for it. (First filed as "keyword strips run under P/T chips": a
-  full-size crop shows a gap, it was the downscale.)
+- ✅ **Two-digit counter quantities** (2026-12-17). The coin carries one
+  symbol and the dark tag beside it shows the quantity and type together.
+  Checked Walking Ballista’s “11× +1/+1” in the 1920×1080 duel fixture
+  with `--stack-depth 5`.
 - **The hand sits on the land row.** Seen: in a duel at 1080p the fan covers
   the lower third of the viewer's land / artifact row. Sink the hand below
   the edge until hovered (rises on hover), which also frees room for the
@@ -296,9 +309,8 @@ unless they start with `crabomination/`.
 - Cards going to exile fly to the library or graveyard pile.
 - Spectating a duel puts both boards on the far side (`layout.rs:168`).
 - Opponents' face-down hand cards leak into the next match.
-- **(V)** Combat preview re-projects damage already dealt (false "☠ LETHAL")
-  through the damage and end-combat windows (`server/view.rs` `combat_preview`
-  never checks the step).
+- ✅ Combat preview now stops after regular damage. In the first-strike
+  priority window it projects only the remaining regular damage step.
 - **(V)** After blocks are declared every attacker's chip turns red
   "unblocked" (`combat_badge.rs:96` ignores `blocking.declared`).
 - **(V)** "Zzz" shows through the opponent's turn on creatures that can block
@@ -1574,8 +1586,8 @@ Cross-references the detailed entries below where one exists.
   card-art tiles: the top item gets a large gold-framed tile with a
   "resolves next" line, the rest smaller thumbnail rows, each with a
   controller-colored edge strip (green = yours / orange = opponent's);
-  the footer offers a "Let resolve ▶" button while the viewer holds
-  priority (else "Waiting for <name>…"). Hidden items show the cardback.
+  the action column now has one contextual Pass / Resolve button.
+  Hidden items show the cardback.
   ✅ Hover a tile → large preview (`ui_card_hover`); ✅ click → the log
   scrolls to the newest line about that object and flashes it
   (`systems::log_links`, 2026-11-15).
