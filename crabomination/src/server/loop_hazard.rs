@@ -154,7 +154,31 @@ pub(super) fn watch(state: &GameState, seat: usize) -> bool {
                 makes_tokens_repeatably(&c.definition)
                     || c.face_up_def.as_deref().is_some_and(makes_tokens_repeatably)
             })
-            || exile_loop_piece_in_reach(state, seat))
+            || exile_loop_piece_in_reach(state, seat)
+            || spell_copy_loop_in_reach(state, seat))
+}
+
+/// An entering "copy target instant or sorcery spell you control" beside a
+/// spell that copies a permanent: Replication Technique demonstrated on Naru
+/// Meha — each Naru token's entry copies the Technique still on the stack,
+/// and under Twinning Staff 512 copies stacked (8 seats 32232 game 938).
+fn spell_copy_loop_in_reach(state: &GameState, seat: usize) -> bool {
+    let p = &state.players[seat];
+    let copies_spells = |c: &CardInstance| {
+        c.definition.triggered_abilities.iter().any(|t| {
+            t.event.kind == EventKind::EntersBattlefield
+                && t.event.scope == EventScope::SelfSource
+                && t.effect.any_nested(&|e| {
+                    matches!(e, Effect::CopySpell { .. } | Effect::CopySpellMayChooseTargets { .. } | Effect::CopySpellWithRiders { .. })
+                })
+        })
+    };
+    let copies_permanents = |c: &CardInstance| c.definition.effect.any_nested(&|e| matches!(e, Effect::CreateTokenCopyOf { .. }));
+    state.battlefield.iter().filter(|c| c.controller == seat).chain(p.hand.iter()).chain(p.command.iter()).any(copies_spells)
+        && p.hand.iter().chain(seat_permanent_spells(state, seat)).chain(state.stack.iter().filter_map(|item| match item {
+            StackItem::Spell { card, caster, .. } if *caster == seat => Some(&**card),
+            _ => None,
+        })).any(copies_permanents)
 }
 
 /// A card whose exile returns by its own leave trigger (Worldgorger Dragon)
@@ -570,6 +594,45 @@ mod tests {
         };
         assert!(cast_loops(true));
         assert!(!cast_loops(false));
+    }
+
+    /// CR 104.4b — Replication Technique demonstrated on Naru Meha: the copy's
+    /// token enters and copies the Technique still on the stack, whose copy
+    /// makes two more Naru under Twinning Staff (8 seats 32232 game 938, 512
+    /// copies stacked). Bug fix. The same demonstrate on a vanilla is fine.
+    #[test]
+    fn demonstrating_replication_technique_on_naru_meha_is_a_loop() {
+        let yes_loops = |naru: bool| {
+            let mut g = crate::game::multi_player_game(4);
+            g.seat_commanders(0, vec![crate::catalog::grizzly_bears()]);
+            g.players[0].wants_ui = true;
+            g.active_player_idx = 0;
+            g.step = TurnStep::PreCombatMain;
+            g.priority.player_with_priority = 0;
+            let def = if naru { crate::catalog::naru_meha_master_wizard() } else { crate::catalog::grizzly_bears() };
+            let host = g.add_card_to_battlefield(0, def);
+            g.add_card_to_battlefield(0, crate::catalog::twinning_staff());
+            let spell = g.add_card_to_hand(0, crate::catalog::replication_technique());
+            g.players[0].mana_pool.add(Color::Blue, 5);
+            g.perform_action(GameAction::CastSpell {
+                card_id: spell,
+                target: Some(crate::game::Target::Permanent(host)),
+                additional_targets: Vec::new(),
+                mode: None,
+                x_value: None,
+            })
+            .expect("castable");
+            for _ in 0..12 {
+                if g.pending_decision.as_ref().is_some_and(|pd| pd.acting_player() == 0) {
+                    let yes = crate::decision::DecisionAnswer::Bool(true);
+                    return answer_starts_loop(&g, 0, &yes, &crate::server::bot::EvalWeights::default());
+                }
+                g.perform_action(GameAction::PassPriority).expect("pass");
+            }
+            panic!("never asked to demonstrate");
+        };
+        assert!(yes_loops(true));
+        assert!(!yes_loops(false));
     }
 
     /// CR 104.4b / 702.26 — Draconic Visitor cast while Out of Time holds
