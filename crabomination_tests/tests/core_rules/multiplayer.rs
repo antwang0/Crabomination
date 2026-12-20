@@ -10062,6 +10062,18 @@ fn cr_104_3d_the_default_opponent_skips_a_seat_that_cant_lose() {
     assert_eq!(g.default_hostile_opponent(0), Some(2));
 }
 
+/// CR 704.5a — nor one whose zero-life loss is waived: Soul Echo's seat at
+/// -191 took HYDRA Assault Robot's ping for each Treasure Malcolm minted, an
+/// 8-seat CR 104.4b draw (32244 game 1837).
+#[test]
+fn cr_704_5a_the_default_opponent_skips_a_seat_whose_zero_life_is_waived() {
+    let mut g = multi_player_game(3);
+    g.add_card_to_battlefield(1, catalog::phyrexian_unlife());
+    g.players[1].life = -50;
+    assert!(g.player_zero_life_waived(1));
+    assert_eq!(g.default_hostile_opponent(0), Some(2));
+}
+
 /// CR 800.4a / 400.7 — a phased-out permanent the departed seat controlled is
 /// exiled as a new object: no phasing hold, untapped. Birgi kept the hold of
 /// the card that phased it out (six-seat audit pod, seed 3141116 game 11).

@@ -6432,7 +6432,10 @@ impl GameState {
         // opponent loses that much life" kept picking the lowest life total,
         // at -9,740, and a Bloodthirsty Conqueror loop ran to the action cap
         // (six-seat audit pod, seed 3130344 game 4).
-        let cant_lose = if self.player_cant_lose_game(q) { 1_000 } else { 0 };
+        // CR 704.5a — so is one whose zero-life loss is waived: Soul Echo's
+        // seat at -191 took HYDRA Assault Robot's ping for each Treasure
+        // Malcolm minted from it, an 8-seat CR 104.4b draw (32244 game 1837).
+        let cant_lose = if self.player_cant_lose_game(q) || self.player_zero_life_waived(q) { 1_000 } else { 0 };
         i64::from(race) * 3
             + i64::from(100 - self.effective_life(q).clamp(0, 100)) * 2
             + (10 - untapped.min(10)) as i64
