@@ -154,7 +154,31 @@ pub(super) fn watch(state: &GameState, seat: usize) -> bool {
                 makes_tokens_repeatably(&c.definition)
                     || c.face_up_def.as_deref().is_some_and(makes_tokens_repeatably)
             })
-            || exile_loop_piece_in_reach(state, seat))
+            || exile_loop_piece_in_reach(state, seat)
+            || spell_copy_loop_in_reach(state, seat))
+}
+
+/// An entering "copy target instant or sorcery spell you control" beside a
+/// spell that copies a permanent: Replication Technique demonstrated on Naru
+/// Meha — each Naru token's entry copies the Technique still on the stack,
+/// and under Twinning Staff 512 copies stacked (8 seats 32232 game 938).
+fn spell_copy_loop_in_reach(state: &GameState, seat: usize) -> bool {
+    let p = &state.players[seat];
+    let copies_spells = |c: &CardInstance| {
+        c.definition.triggered_abilities.iter().any(|t| {
+            t.event.kind == EventKind::EntersBattlefield
+                && t.event.scope == EventScope::SelfSource
+                && t.effect.any_nested(&|e| {
+                    matches!(e, Effect::CopySpell { .. } | Effect::CopySpellMayChooseTargets { .. } | Effect::CopySpellWithRiders { .. })
+                })
+        })
+    };
+    let copies_permanents = |c: &CardInstance| c.definition.effect.any_nested(&|e| matches!(e, Effect::CreateTokenCopyOf { .. }));
+    state.battlefield.iter().filter(|c| c.controller == seat).chain(p.hand.iter()).chain(p.command.iter()).any(copies_spells)
+        && p.hand.iter().chain(seat_permanent_spells(state, seat)).chain(state.stack.iter().filter_map(|item| match item {
+            StackItem::Spell { card, caster, .. } if *caster == seat => Some(&**card),
+            _ => None,
+        })).any(copies_permanents)
 }
 
 /// A card whose exile returns by its own leave trigger (Worldgorger Dragon)
@@ -163,10 +187,7 @@ pub(super) fn watch(state: &GameState, seat: usize) -> bool {
 /// (32231 6 seats game 1869).
 fn exile_loop_piece_in_reach(state: &GameState, seat: usize) -> bool {
     let piece = |c: &CardInstance| {
-        c.definition
-            .static_abilities
-            .iter()
-            .any(|s| matches!(s.effect, crate::effect::StaticEffect::ExileReturnIsLeaveTrigger))
+        state.live_statics(c).iter().any(|s| matches!(s.effect, crate::effect::StaticEffect::ExileReturnIsLeaveTrigger))
     };
     state.battlefield.iter().filter(|c| c.controller == seat).chain(state.players[seat].hand.iter()).any(piece)
         || state.players.iter().flat_map(|p| p.graveyard.iter()).any(piece)
@@ -339,6 +360,12 @@ fn resolve_probe_inner(g: &mut GameState, w: &super::bot::EvalWeights) -> Probe 
     if !g.stack.is_empty() && grew(g) { Probe::Loop } else { Probe::Unknown }
 }
 
+/// Resolve `g` toward an empty stack as [`resolve_probe`] does (every seat
+/// passing, each ask answered by policy), for a caller that reads the result.
+pub(super) fn drain(g: &mut GameState, w: &super::bot::EvalWeights) {
+    resolve_probe(g, w);
+}
+
 /// Resolve `post` (an action's settled state): a loop already running — Polyraptor cast beside Marauding Raptor, a Room door
 /// returning Ghostly Dancers under Secret Arcade. A finite cascade drains.
 #[cfg(test)]
@@ -408,7 +435,7 @@ pub(super) fn sets_up_loop(pre: &GameState, post: &GameState, seat: usize, w: &s
 /// number of them onto the battlefield" pick — Gishath's reveal) starts or
 /// primes a mandatory loop: Polyraptor beside Marauding Raptor. Commander
 /// seats only; the probe runs only when the card or the seat could feed one.
-pub(super) fn entry_starts_loop(
+pub(crate) fn entry_starts_loop(
     state: &GameState,
     seat: usize,
     def: &std::sync::Arc<crate::card::CardDefinition>,
@@ -452,7 +479,7 @@ pub(super) fn action_starts_loop(
     // Enchanted Evening beside a 468-Swarm seat drew an 8-seat pod (each
     // Pegasus an enchantment; 32101 game 334) — the loop met the CR 104.4b
     // draw, not the board cap.
-    let probe = watch(state, seat);
+    let probe = watch(state, seat) || targets_repeat_minter(state, seat, &step.action);
     if !probe && !static_watch(state, seat, &step.action) {
         return false;
     }
@@ -468,6 +495,25 @@ pub(super) fn action_starts_loop(
         },
     };
     starts_loop(state, post, seat) || probe && sets_up_loop(state, post, seat, w)
+}
+
+/// [`watch`] for a card the action reaches outside `seat`'s zones: Reanimate
+/// on another seat's Polyraptor beside that seat's Aether Flash (each entering
+/// copy is dealt 2) drew an 8-seat pod (32244 game 1783).
+fn targets_repeat_minter(state: &GameState, seat: usize, action: &GameAction) -> bool {
+    let (target, more) = match action {
+        GameAction::CastSpell { target, additional_targets, .. }
+        | GameAction::ActivateAbility { target, additional_targets, .. } => (target, additional_targets),
+        _ => return false,
+    };
+    !state.players[seat].commanders.is_empty()
+        && state.battlefield.len() < PROBE_BOARD_MAX
+        && target.iter().chain(more).any(|t| match t {
+            crate::game::Target::Permanent(id) => {
+                state.find_card_anywhere(*id).is_some_and(|c| makes_tokens_repeatably(&c.definition))
+            }
+            _ => false,
+        })
 }
 
 /// [`action_starts_loop`]'s gate past [`PROBE_BOARD_MAX`]: a Commander seat
@@ -489,6 +535,7 @@ pub(super) fn answer_starts_loop(
     state: &GameState,
     seat: usize,
     answer: &crate::decision::DecisionAnswer,
+    decline: crate::decision::DecisionAnswer,
     w: &super::bot::EvalWeights,
 ) -> bool {
     if LOOKAHEAD.get() || state.stack.len() >= PRE_STACK_MAX || !watch(state, seat) {
@@ -497,7 +544,7 @@ pub(super) fn answer_starts_loop(
     let loops = |a: crate::decision::DecisionAnswer| {
         GameState::accept_on(state, GameAction::SubmitDecision(a)).is_some_and(|post| sets_up_loop(state, &post, seat, w))
     };
-    loops(answer.clone()) && !loops(crate::decision::DecisionAnswer::DeclineTarget)
+    loops(answer.clone()) && !loops(decline)
 }
 
 /// Whether taking the action that settled `pre` into `post` starts (or sets
@@ -581,6 +628,50 @@ mod tests {
         assert!(!cast_loops(false));
     }
 
+    /// CR 104.4b — Replication Technique demonstrated on Naru Meha: the copy's
+    /// token enters and copies the Technique still on the stack, whose copy
+    /// makes two more Naru under Twinning Staff (8 seats 32232 game 938, 512
+    /// copies stacked). Bug fix. The same demonstrate on a vanilla is fine.
+    #[test]
+    fn demonstrating_replication_technique_on_naru_meha_is_a_loop() {
+        let yes_loops = |naru: bool| {
+            let mut g = crate::game::multi_player_game(4);
+            g.seat_commanders(0, vec![crate::catalog::grizzly_bears()]);
+            g.players[0].wants_ui = true;
+            g.active_player_idx = 0;
+            g.step = TurnStep::PreCombatMain;
+            g.priority.player_with_priority = 0;
+            let def = if naru { crate::catalog::naru_meha_master_wizard() } else { crate::catalog::grizzly_bears() };
+            let host = g.add_card_to_battlefield(0, def);
+            g.add_card_to_battlefield(0, crate::catalog::twinning_staff());
+            let spell = g.add_card_to_hand(0, crate::catalog::replication_technique());
+            g.players[0].mana_pool.add(Color::Blue, 5);
+            g.perform_action(GameAction::CastSpell {
+                card_id: spell,
+                target: Some(crate::game::Target::Permanent(host)),
+                additional_targets: Vec::new(),
+                mode: None,
+                x_value: None,
+            })
+            .expect("castable");
+            for _ in 0..12 {
+                if g.pending_decision.as_ref().is_some_and(|pd| pd.acting_player() == 0) {
+                    let yes = crate::decision::DecisionAnswer::Bool(true);
+                    let no = crate::decision::DecisionAnswer::Bool(false);
+                    let loops = answer_starts_loop(&g, 0, &yes, no.clone(), &crate::server::bot::EvalWeights::default());
+                    use crate::server::bot::Bot;
+                    let pick = crate::server::bot::HeuristicBot::new().next_action(&g, 0);
+                    assert_eq!(loops, pick == Some(GameAction::SubmitDecision(no)), "the bot declines exactly the loop");
+                    return loops;
+                }
+                g.perform_action(GameAction::PassPriority).expect("pass");
+            }
+            panic!("never asked to demonstrate");
+        };
+        assert!(yes_loops(true));
+        assert!(!yes_loops(false));
+    }
+
     /// CR 104.4b / 702.26 — Draconic Visitor cast while Out of Time holds
     /// Ganax phased out loops once Ganax phases in (each Treasure a Dragon):
     /// 32171 3 seats game 1507 drew at 400 Dragons.
@@ -600,6 +691,34 @@ mod tests {
         let cast = GameAction::CastSpell { card_id: visitor, target: None, additional_targets: Vec::new(), mode: None, x_value: None };
         let post = GameState::accept_on(&g, cast).expect("castable");
         assert!(starts_loop(&g, &post, 0));
+    }
+
+    /// CR 104.4b — Reanimate on an opponent's Polyraptor beside their Aether
+    /// Flash: each entering copy is dealt 2 and copies again (8 seats 32244
+    /// game 1783). The card is in no zone of the caster's, so `watch` was off.
+    #[test]
+    fn reanimating_a_polyraptor_into_aether_flash_is_a_loop() {
+        let mut g = crate::game::multi_player_game(3);
+        g.seat_commanders(0, vec![crate::catalog::grizzly_bears()]);
+        g.active_player_idx = 0;
+        g.step = TurnStep::PreCombatMain;
+        g.priority.player_with_priority = 0;
+        g.add_card_to_battlefield(1, crate::catalog::aether_flash());
+        let raptor = g.add_card_to_graveyard(1, crate::catalog::polyraptor());
+        let reanimate = g.add_card_to_hand(0, crate::catalog::reanimate());
+        g.players[0].mana_pool.add(Color::Black, 1);
+        let step = crate::server::bot::BotStep {
+            action: GameAction::CastSpell {
+                card_id: reanimate,
+                target: Some(crate::game::Target::Permanent(raptor)),
+                additional_targets: Vec::new(),
+                mode: None,
+                x_value: None,
+            },
+            settled: None,
+        };
+        assert!(!watch(&g, 0));
+        assert!(action_starts_loop(&g, 0, &step, &crate::server::bot::EvalWeights::default()));
     }
 
     /// CR 104.4b — Archon of Sun's Grace cast under Enchanted Evening (each
@@ -945,5 +1064,42 @@ mod tests {
         let turn = g.turn_number;
         g.own_p1p1_counters.push((turn, 0, 300));
         assert!(!primed(&g, 0, &crate::server::bot::EvalWeights::default()));
+    }
+
+    /// CR 104.4b — Etali, Primal Storm's headless free cast put Marauding
+    /// Raptor beside its controller's Polyraptor: the first damage to it drew
+    /// a 6-seat pod (32260 game 944). The Raptor stays exiled; with no
+    /// Polyraptor it is cast.
+    #[test]
+    fn an_etali_free_cast_declines_a_raptor_that_primes_polyraptor() {
+        use crate::card::SelectionRequirement;
+        use crate::effect::{Effect, PlayerRef, Selector, Value};
+        let cast = |poly: bool| {
+            let mut g = crate::game::multi_player_game(3);
+            g.seat_commanders(0, vec![crate::catalog::grizzly_bears()]);
+            g.active_player_idx = 0;
+            g.step = TurnStep::PreCombatMain;
+            if poly {
+                g.add_card_to_battlefield(0, crate::catalog::polyraptor());
+            }
+            g.players[0].library.clear();
+            let raptor = g.add_card_to_library(0, crate::catalog::marauding_raptor());
+            let etali = g.add_card_to_battlefield(0, crate::catalog::etali_primal_storm());
+            let body = Effect::Seq(vec![
+                Effect::ExileTopOfLibrary {
+                    who: Selector::Player(PlayerRef::You),
+                    amount: Value::Const(1),
+                    link_to_source: false,
+                    face_down: false,
+                },
+                Effect::CastExiledFree { what: Selector::ExiledThisResolution { filter: SelectionRequirement::Any } },
+            ]);
+            let ctx = crate::game::effects::EffectContext::for_trigger(etali, 0, None, 0);
+            let mut events = Vec::new();
+            g.run_effect(&body, &ctx, &mut events).expect("resolves");
+            !g.exile.iter().any(|c| c.id == raptor)
+        };
+        assert!(!cast(true), "Polyraptor beside it: declined");
+        assert!(cast(false), "no loop: cast");
     }
 }

@@ -7406,6 +7406,9 @@ impl GameState {
             let queue = std::mem::take(&mut self.scratch.prompt_trigger_backlog);
             self.drain_trigger_queue(queue);
         }
+        if self.scratch.held_trigger_order.is_some() {
+            self.pose_held_trigger_order();
+        }
     }
 
     /// The sweep an effect runs part-way through its own resolution so a later

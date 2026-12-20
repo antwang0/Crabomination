@@ -4,6 +4,8 @@
 //! they resolve, and an illegal target by then does nothing (CR 608.2b).
 //! The hundred-twenty-sixth: CR 117.3c — the caster / activator, not the
 //! active player, receives priority next (Commander games).
+//! The hundred-sixty-seventh: CR 603.3b — a prompting attacker orders its
+//! declaration's attack triggers.
 
 use crabomination::card::{CardId, CounterType};
 use crabomination::catalog;
@@ -1195,4 +1197,83 @@ fn cr_613_6_a_stripped_sources_animation_keeps_its_later_layers() {
     assert_eq!(g.computed_permanent(bello).map(|b| (b.power, b.toughness)), Some((0, 1)), "Bello is stripped");
     g.check_state_based_actions();
     assert!(g.battlefield_find(lotus).is_some(), "no 0/0 creature to die");
+}
+
+use crabomination::decision::DecisionAnswer;
+
+fn declare_two(g: &mut GameState, a: CardId, b: CardId) {
+    use crabomination::game::types::{Attack, AttackTarget};
+    g.clear_sickness(a);
+    g.clear_sickness(b);
+    g.active_player_idx = 0;
+    g.priority.player_with_priority = 0;
+    g.step = TurnStep::DeclareAttackers;
+    let atk = |attacker| Attack { attacker, target: AttackTarget::Player(1) };
+    g.declare_attackers(vec![atk(a), atk(b)]).expect("attack");
+}
+
+fn trigger_sources(g: &GameState) -> Vec<CardId> {
+    g.stack.iter().filter_map(|it| match it {
+        StackItem::Trigger { source, .. } => Some(*source),
+        _ => None,
+    }).collect()
+}
+
+fn asks_order(g: &GameState) -> bool {
+    matches!(g.pending_decision.as_ref().map(|d| &d.decision), Some(crabomination::decision::Decision::OrderTriggers { player: 0, .. }))
+}
+
+/// CR 603.3b — the attacking player puts its simultaneous attack triggers on
+/// the stack in any order it chooses: a prompting seat in a Commander game is
+/// asked (two Dream Trawlers); an AutoDecider seat, or a duel (the frozen
+/// pools), keeps the declaration order.
+#[test]
+fn cr_603_3b_a_prompting_attacker_orders_its_attack_triggers() {
+    for (prompting, commander) in [(false, true), (true, false), (true, true)] {
+        let mut g = two_player_game();
+        let t1 = g.add_card_to_battlefield(0, catalog::dream_trawler());
+        let t2 = g.add_card_to_battlefield(0, catalog::dream_trawler());
+        if commander {
+            g.players[1].commanders.push(t1);
+        }
+        g.players[0].wants_ui = prompting;
+        let prompting = prompting && commander;
+        declare_two(&mut g, t1, t2);
+        assert_eq!(trigger_sources(&g), vec![t1, t2]);
+        assert_eq!(asks_order(&g), prompting);
+        if prompting {
+            g.submit_decision(DecisionAnswer::TriggerOrder(vec![t2, t1])).expect("order");
+            assert!(g.pending_decision.is_none());
+            assert_eq!(trigger_sources(&g), vec![t2, t1], "the push order is applied (t1 resolves first)");
+        }
+    }
+}
+
+/// CR 603.3b / 603.3d — a targeted attack trigger's pick comes first; the
+/// order ask follows once every trigger is on the stack (Tidus beside a
+/// Dream Trawler; a Commander game).
+#[test]
+fn cr_603_3b_the_order_ask_follows_a_target_pick() {
+    let mut g = two_player_game();
+    let tidus = g.add_card_to_battlefield(0, catalog::tidus_blitzball_star());
+    let trawler = g.add_card_to_battlefield(0, catalog::dream_trawler());
+    let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    g.add_card_to_library(0, catalog::island());
+    g.players[1].commanders.push(bear);
+    g.players[0].wants_ui = true;
+    declare_two(&mut g, tidus, trawler);
+    for _ in 0..4 {
+        if asks_order(&g) {
+            break;
+        }
+        assert!(g.pending_decision.is_some(), "Tidus's target is asked");
+        g.submit_decision(DecisionAnswer::Target(Target::Permanent(bear))).expect("target");
+    }
+    assert!(asks_order(&g), "then the order");
+    let before = trigger_sources(&g);
+    assert_eq!(before.len(), 2);
+    g.submit_decision(DecisionAnswer::TriggerOrder(vec![before[1], before[0]])).expect("order");
+    assert_eq!(trigger_sources(&g), vec![before[1], before[0]]);
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(bear).unwrap().tapped, "Tidus's trigger kept its target");
 }

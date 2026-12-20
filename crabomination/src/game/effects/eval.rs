@@ -1088,6 +1088,34 @@ impl GameState {
                 let creature = definition.card_types.contains(&CardType::Creature);
                 i64::from(self.scaled_token_count(ctx.controller, n(count).min(i64::from(u32::MAX)) as u32, creature))
             }
+            // A token copy of a land is a land entering (CR 707.2 / 111.1):
+            // Second Harvest copied twelve Forest Dryads under Parallel Lives
+            // beside 448 Scute Swarms, 4,096 copies (6 seats 32250 game 713).
+            Effect::CreateTokenCopyOf { count, source, .. } => {
+                let lands: Vec<bool> = self
+                    .resolve_selector(source, ctx)
+                    .iter()
+                    .filter_map(|e| match e {
+                        EntityRef::Permanent(id) => self.battlefield_find(*id),
+                        _ => None,
+                    })
+                    .filter(|c| self.is_land_now(c))
+                    .map(|c| self.computed_is_creature(c))
+                    .collect();
+                let each = n(count).min(i64::from(u32::MAX)) as u32;
+                lands.into_iter().map(|creature| i64::from(self.scaled_token_count(ctx.controller, each, creature))).sum()
+            }
+            // "For each …" binds each entity as the body's trigger source.
+            Effect::ForEach { selector, body } => {
+                let mut sub = ctx.clone();
+                self.resolve_selector(selector, ctx)
+                    .into_iter()
+                    .map(|ent| {
+                        sub.trigger_source = Some(ent);
+                        self.effect_land_entry_estimate(body, &sub)
+                    })
+                    .sum()
+            }
             Effect::Seq(es) => es.iter().map(|e| self.effect_land_entry_estimate(e, ctx)).sum(),
             Effect::MayDo { body, .. } | Effect::OneSearch { body } => self.effect_land_entry_estimate(body, ctx),
             Effect::If { then, else_, .. } => {
@@ -1215,7 +1243,7 @@ impl GameState {
         let mut vctx = EffectContext::for_trigger(id, c.controller, None, 0);
         vctx.source = Some(id);
         // The mint's count before the put and whether its tokens are creatures.
-        let Some((base, creature)) = c
+        let own = c
             .definition
             .triggered_abilities
             .iter()
@@ -1232,13 +1260,35 @@ impl GameState {
                     }
                     _ => None,
                 })
-            })
-        else {
-            return false;
+            });
+        // The controller's "whenever a creature you control leaves, a token per
+        // +1/+1 counter on it" (The Ooze): Mutagens sacrificed into Mutagen
+        // Man under Doubling Season + Primal Vigor, then an opponent's exile,
+        // 984 Mutagens (4 seats 32244 game 2603).
+        let per_counter = |e: &Effect| {
+            matches!(e, Effect::CreateToken { count: Value::CountersOn { what, kind: CounterType::PlusOnePlusOne }, .. }
+                if matches!(**what, Selector::TriggerSource))
         };
+        let watchers = self
+            .battlefield
+            .iter()
+            .filter(|w| w.controller == c.controller)
+            .flat_map(|w| w.definition.triggered_abilities.iter())
+            .filter(|t| {
+                matches!(t.event.kind, EventKind::PermanentLeavesBattlefield | EventKind::CreatureDied)
+                    && matches!(t.event.scope, EventScope::YourControl | EventScope::AnotherOfYours)
+                    && t.effect.any_nested(&per_counter)
+            })
+            .count() as u32;
+        if own.is_none() && watchers == 0 {
+            return false;
+        }
+        let (base, creature) = own.unwrap_or((0, false));
         let k = self.evaluate_value(amount, ctx).max(1) as u32;
         let placed = self.scaled_counter_count_on(id, CounterType::PlusOnePlusOne, k);
-        let made = self.scaled_token_count(c.controller, base.saturating_add(placed), creature);
+        let made = if own.is_some() { self.scaled_token_count(c.controller, base.saturating_add(placed), creature) } else { 0 };
+        let held = c.counter_count(CounterType::PlusOnePlusOne).saturating_add(placed);
+        let made = made.saturating_add(watchers.saturating_mul(self.scaled_token_count(c.controller, held, false)));
         self.battlefield.len() as i64 + i64::from(made) > crate::recommend::BOARD_GATE as i64
     }
 
@@ -10265,6 +10315,29 @@ mod tests {
         assert!(!g.counter_mint_runs_away(&grow, &ctx, &on_bear), "a Bear mints nothing");
     }
 
+    /// CR 603.10a — counters on any creature under The Ooze grow the Mutagens
+    /// its leave makes: Mutagen sacrifices into Mutagen Man under Doubling
+    /// Season + Primal Vigor, then an opponent's exile, 984 Mutagens (4 seats
+    /// 32244 game 2603).
+    #[test]
+    fn counters_on_a_creature_under_the_ooze_run_away_near_the_gate() {
+        use crate::effect::{Effect, Selector, Value};
+        let mut g = crate::game::multi_player_game(4);
+        let bear = g.add_card_to_battlefield(0, crate::catalog::grizzly_bears());
+        g.add_card_to_battlefield(0, crate::catalog::doubling_season());
+        g.battlefield_find_mut(bear).unwrap().add_counters(crate::card::CounterType::PlusOnePlusOne, 50);
+        let grow = Effect::AddCounter { what: Selector::Target(0), kind: crate::card::CounterType::PlusOnePlusOne, amount: Value::Const(50) };
+        let ctx = EffectContext::for_trigger(bear, 0, None, 0);
+        let on_bear = crate::game::Target::Permanent(bear);
+        assert!(!g.counter_mint_runs_away(&grow, &ctx, &on_bear), "no Ooze");
+        g.add_card_to_battlefield(0, crate::catalog::the_ooze());
+        assert!(!g.counter_mint_runs_away(&grow, &ctx, &on_bear), "300 Mutagens fit an empty board");
+        while g.battlefield.len() < crate::recommend::BOARD_GATE - 200 {
+            g.add_card_to_battlefield(2, crate::catalog::forest());
+        }
+        assert!(g.counter_mint_runs_away(&grow, &ctx, &on_bear));
+    }
+
     /// CR 603.10a — a dying creature leaves the battlefield, so The Ooze's
     /// Mutagen per counter is its death mint (980 off one Ozolith-fed creature
     /// under Doubling Season, 8 seats 32136 game 1533).
@@ -10463,6 +10536,28 @@ mod tests {
         }
         let woods = g.add_card_to_hand(0, crate::catalog::awaken_the_woods());
         assert!(g.spell_token_estimate_cast(woods, 0, &[], 3) >= 3 * 300, "{}", g.spell_token_estimate_cast(woods, 0, &[], 3));
+    }
+
+    /// CR 707.2 / 111.1 — a token copy of a land enters as a land: Second
+    /// Harvest copied twelve Forest Dryads under Parallel Lives beside 448
+    /// Scute Swarms, 4,096 copies (6 seats 32250 game 713). Bug fix.
+    #[test]
+    fn token_copies_of_lands_price_their_landfall_fan_out() {
+        let mut g = crate::game::multi_player_game(2);
+        for _ in 0..7 {
+            g.add_card_to_battlefield(0, crate::catalog::forest());
+        }
+        for _ in 0..300 {
+            g.add_card_to_battlefield(0, crate::catalog::scute_swarm());
+        }
+        let harvest = g.add_card_to_hand(0, crate::catalog::second_harvest());
+        let bare = g.spell_token_estimate_cast(harvest, 0, &[], 0);
+        for _ in 0..3 {
+            let dryad = g.add_card_to_battlefield(0, crate::catalog::dryad_arbor());
+            g.battlefield_find_mut(dryad).unwrap().is_token = true;
+        }
+        let with = g.spell_token_estimate_cast(harvest, 0, &[], 0);
+        assert!(with >= bare + 3 * 300, "{bare} -> {with}");
     }
 
     #[test]

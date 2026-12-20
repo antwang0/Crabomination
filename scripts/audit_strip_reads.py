@@ -44,10 +44,7 @@ def sites():
 
 # 117: `server/aura_host.rs::is_redirect_aura` reads a Pariah card being cast
 # from hand (a card-shape predicate; no permanent, nothing to strip).
-# 118: `server/loop_hazard.rs::exile_loop_piece_in_reach` (7d3d74b09) is a bot
-# hazard predicate over hand + graveyard + own battlefield (Worldgorger shape);
-# no rules read, and hand / graveyard cards have nothing to strip.
-FLOOR = 118
+FLOOR = 117
 
 
 def main():

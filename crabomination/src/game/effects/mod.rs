@@ -11377,7 +11377,7 @@ impl GameState {
                 // energy payment keeps this out of the generic may-cast
                 // suspension (interactive choice tracked in TODO.md).
                 let take = match self.decider.kind() {
-                    crate::decision::DeciderKind::Auto => true,
+                    crate::decision::DeciderKind::Auto => self.auto_free_cast_ok(p, top_id),
                     _ => matches!(
                         self.decider.decide(&Decision::OptionalTrigger {
                             source: src,
@@ -37202,6 +37202,24 @@ impl GameState {
                 Ok(())
             }
 
+            Effect::DelayUntil { body, .. }
+                if self.scratch.last_token_twins.len() > 1
+                    && self.scratch.last_token_twins.last().is_some_and(|t| Some(*t) == self.last_created_token)
+                    && delayed::names_last_created_token(body) =>
+            {
+                // CR 614.13 — a doubled one-token mint's "sacrifice / exile it"
+                // binds every twin: Reflection of Kiki-Jiki under Exalted
+                // Sunborn kept all but one copy (pod 32240 6 seats 103).
+                let twins = std::mem::take(&mut self.scratch.last_token_twins);
+                let saved = self.last_created_token;
+                for &id in &twins {
+                    self.last_created_token = Some(id);
+                    self.run_effect(effect, ctx, events)?;
+                }
+                self.last_created_token = saved;
+                self.scratch.last_token_twins = twins;
+                Ok(())
+            }
             Effect::DelayUntil { kind, body } => {
                 // Capture the current target so the delayed body can read it as
                 // `Selector::Target(0)` (Goryo's exiles what it reanimated). With
@@ -46936,7 +46954,7 @@ impl GameState {
                         // re-offer loop can't suspend per card; scripted
                         // deciders express custom orders.
                         let take = match self.decider.kind() {
-                            crate::decision::DeciderKind::Auto => true,
+                            crate::decision::DeciderKind::Auto => self.auto_free_cast_ok(ctx.controller, cid),
                             _ => matches!(
                                 self.decider.decide(&Decision::OptionalTrigger {
                                     source: source_for_ask,

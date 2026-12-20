@@ -3197,6 +3197,35 @@ fn delayed_end_step_sacrifices_are_sacrifices() {
     assert!(g.battlefield_find(bear).is_none(), "the creature is sacrificed at end step");
 }
 
+/// CR 614.13 — a doubled one-token mint's "sacrifice it" is every twin
+/// (Doubling Season rulings): Reflection of Kiki-Jiki under Exalted Sunborn
+/// kept all but one copy, 68 Sunborns at the board cap (pod 32240 6 seats 103).
+#[test]
+fn cr_614_13_a_doubled_kiki_copy_sacrifices_every_twin() {
+    fn end_step(g: &mut GameState) {
+        g.step = TurnStep::End;
+        g.fire_step_triggers(TurnStep::End);
+        drain_stack(g);
+        g.check_state_based_actions();
+    }
+    for kiki in [catalog::kiki_jiki_mirror_breaker(), catalog::reflection_of_kiki_jiki()] {
+        let mut g = main_phase();
+        g.add_card_to_battlefield(0, catalog::parallel_lives());
+        let k = g.add_card_to_battlefield(0, kiki);
+        g.clear_sickness(k);
+        let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+        g.players[0].mana_pool.add(Color::Red, 1);
+        g.perform_action(GameAction::ActivateAbility {
+            card_id: k, ability_index: 0, target: Some(Target::Permanent(bear)),
+            additional_targets: vec![], x_value: None, mode: None,
+        }).expect("copy");
+        drain_stack(&mut g);
+        assert_eq!(g.battlefield.iter().filter(|c| c.is_token).count(), 2, "doubled");
+        end_step(&mut g);
+        assert_eq!(g.battlefield.iter().filter(|c| c.is_token).count(), 0, "both twins sacrificed");
+    }
+}
+
 /// Corpse Dance: the returned creature gains haste and is EXILED at the next
 /// end step; it sacrificed "a creature" of the caster's choosing instead.
 #[test]

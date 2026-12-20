@@ -157,6 +157,18 @@ pub(crate) fn object_bound_body(body: &crate::effect::Effect) -> Option<bool> {
     }
 }
 
+/// A plain delayed body that takes "it" (the token just made) off the
+/// battlefield — sacrifice, exile or move `LastCreatedToken` (Kiki-Jiki).
+pub(crate) fn names_last_created_token(body: &crate::effect::Effect) -> bool {
+    use crate::effect::{Effect, Selector};
+    matches!(
+        body,
+        Effect::Move { what: Selector::LastCreatedToken, .. }
+            | Effect::Exile { what: Selector::LastCreatedToken }
+            | Effect::SacrificeSelected { what: Selector::LastCreatedToken }
+    )
+}
+
 impl crate::game::GameState {
     /// CR 400.7 — a "when this / that creature dies this turn" watch on the
     /// permanent `id` as the object it is now (a blinked one is new), lapsing at

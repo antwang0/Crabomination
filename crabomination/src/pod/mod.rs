@@ -39005,6 +39005,23 @@ fn sacrifice_mints(g: &GameState, seat: usize) -> bool {
     })
 }
 
+/// CR 614.13 — `copies` token copies of the doubler `id` for `seat`, each
+/// under the doublings the ones before it added, reach
+/// [`POD_TOKEN_DOUBLER_CEILING`] (one copy is `token_copy_is_runaway_doubler`).
+fn cast_copies_compound(g: &GameState, seat: usize, id: crate::card::CardId, copies: u32) -> bool {
+    let Some(w) = g.battlefield_find(id).map(GameState::token_multiplier_weight).filter(|w| *w > 0) else {
+        return false;
+    };
+    let mut d = g.token_doubling_equivalents(seat);
+    for _ in 0..copies {
+        d = d.saturating_add(w.saturating_mul(1u32 << d.min(POD_TOKEN_DOUBLER_CEILING)));
+        if d >= POD_TOKEN_DOUBLER_CEILING {
+            return true;
+        }
+    }
+    false
+}
+
 fn token_blowup(g: &GameState, seat: usize, action: &crate::game::GameAction) -> bool {
     use crate::effect::{Effect, Selector};
     use crate::game::GameAction;
@@ -39072,22 +39089,44 @@ fn token_blowup(g: &GameState, seat: usize, action: &crate::game::GameAction) ->
             // spell targets: aiming any spell at a doubler past the ceiling
             // is the copy-spiral the gate below stops (seed 31154 / 8 / 594's
             // Extravagant Replication twin).
-            if let Some(crate::game::Target::Permanent(t)) = target
-                && g.token_copy_is_runaway_doubler(seat, *t)
-                && g.battlefield.iter().any(|p| {
-                    p.controller == seat
-                        && p.definition.triggered_abilities.iter().any(|tr| {
-                            tr.effect.any_nested(&|e| {
-                                matches!(e, Effect::CreateTokenCopyOf { source: Selector::CastSpellTarget(_), .. })
-                            })
-                        })
-                })
-            {
-                return true;
+            // Orvar, the All-Form copies "one of those" targets too, and each
+            // copier's copy lands under the doublings the earlier ones made:
+            // Quasiduplicate on Mondrak beside two Mondraks and three Orvars
+            // made 11 Mondraks, 735 Knights (4 seats 32241 game 2607).
+            if let Some(crate::game::Target::Permanent(t)) = target {
+                fn reads_cast_target(s: &Selector) -> bool {
+                    match s {
+                        Selector::CastSpellTarget(_) | Selector::AllCastSpellTargets => true,
+                        Selector::MatchingAmong { inner, .. } | Selector::TakeGreatestManaValue { inner, .. } => {
+                            reads_cast_target(inner)
+                        }
+                        _ => false,
+                    }
+                }
+                let copiers = g
+                    .battlefield
+                    .iter()
+                    .filter(|p| p.controller == seat)
+                    .flat_map(|p| p.definition.triggered_abilities.iter())
+                    .filter(|tr| {
+                        tr.effect.any_nested(&|e| matches!(e, Effect::CreateTokenCopyOf { source, .. } if reads_cast_target(source)))
+                    })
+                    .count() as u32;
+                if copiers > 0 && (g.token_copy_is_runaway_doubler(seat, *t) || cast_copies_compound(g, seat, *t, copiers)) {
+                    return true;
+                }
             }
             let Some(c) = g.players.get(seat).and_then(|p| p.hand.iter().find(|c| c.id == *card_id)) else {
                 return false;
             };
+            // Equip's spiral as an Aura: Followed Footsteps on a doubler copies
+            // it each upkeep, every copy under the last (Helm of the Host's).
+            if let Some(crate::game::Target::Permanent(t)) = target
+                && GameState::copies_its_host(&c.definition)
+                && g.battlefield_find(*t).is_some_and(GameState::multiplies_tokens)
+            {
+                return true;
+            }
             (*card_id, target, &c.definition.effect, *x_value, c.definition.is_permanent().then_some(c))
         }
         // A commander cast from the command zone is priced as a hand cast.
@@ -39637,6 +39676,8 @@ pub(crate) fn play_pod_game_observed(
             if !repeats.admit_named(g.turn_number, seat, &action, cast_name.or(equip_name))
                 || (duplicate_legend && !repeats.admit_duplicate_legend(g.turn_number, seat, cast_name.unwrap_or("")))
                 || token_blowup(&g, seat, &action)
+                || crate::server::land_return_gate::action_spends_returning_lands(&g, seat, &action, settled.as_deref())
+                || crate::server::end_step_mint::outgrows_board(&g, seat, &action, settled.as_deref())
                 || extends_optional_loop(&g, &action)
             {
                 action = crate::game::GameAction::PassPriority;
@@ -47835,6 +47876,50 @@ mod tests {
             mode: None,
         };
         assert!(!token_blowup(&g, 0, &act));
+    }
+
+    /// CR 614.13 — Orvar's "copy one of those" reads the cast's targets too:
+    /// Quasiduplicate on Mondrak beside two Mondraks and three Orvars made 11
+    /// Mondraks, 735 Knights (4 seats 32241 game 2607). One Orvar beside one
+    /// Mondrak is two copies; three Orvars beside two compound past the ceiling.
+    #[test]
+    fn a_spell_at_a_doubler_under_cast_target_copiers_is_priced() {
+        let mut g = crate::game::multi_player_game(4);
+        let mondrak = g.add_card_to_battlefield(0, crate::catalog::mondrak_glory_dominus());
+        g.add_card_to_battlefield(0, crate::catalog::orvar_the_all_form());
+        let quasi = g.add_card_to_hand(0, crate::catalog::quasiduplicate());
+        let act = crate::game::GameAction::CastSpell {
+            card_id: quasi,
+            target: Some(crate::game::Target::Permanent(mondrak)),
+            additional_targets: vec![],
+            mode: None,
+            x_value: None,
+        };
+        assert!(!token_blowup(&g, 0, &act), "1 + 2 doublings");
+        g.add_card_to_battlefield(0, crate::catalog::mondrak_glory_dominus());
+        g.add_card_to_battlefield(0, crate::catalog::orvar_the_all_form());
+        g.add_card_to_battlefield(0, crate::catalog::orvar_the_all_form());
+        assert!(token_blowup(&g, 0, &act));
+    }
+
+    /// CR 614.13 — an Aura that copies its host each upkeep cast on a token
+    /// doubler is Helm of the Host's spiral (Followed Footsteps beside Mondrak,
+    /// Glory Dominus, 4 seats 32241 game 2607). On a Bear it is free.
+    #[test]
+    fn an_aura_that_copies_its_host_is_held_off_a_doubler() {
+        let mut g = crate::game::multi_player_game(4);
+        let mondrak = g.add_card_to_battlefield(0, crate::catalog::mondrak_glory_dominus());
+        let bear = g.add_card_to_battlefield(0, crate::catalog::grizzly_bears());
+        let steps = g.add_card_to_hand(0, crate::catalog::followed_footsteps());
+        let act = |t: crate::card::CardId| crate::game::GameAction::CastSpell {
+            card_id: steps,
+            target: Some(crate::game::Target::Permanent(t)),
+            additional_targets: vec![],
+            mode: None,
+            x_value: None,
+        };
+        assert!(!token_blowup(&g, 0, &act(bear)));
+        assert!(token_blowup(&g, 0, &act(mondrak)));
     }
 
     /// CR 707.2 / 603.2d — a blinked doubler re-enters uncast, and each
