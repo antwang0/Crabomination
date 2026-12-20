@@ -51,6 +51,37 @@ pub(super) fn may_body_passes_board_gate(state: &GameState, seat: usize) -> bool
         > crate::recommend::BOARD_GATE as i64
 }
 
+/// The pending ask is a resolving trigger's free `MayPayBy` whose "if you
+/// don't" mints for another seat, on a crowded board: the bot pays.
+/// Charismatic Conqueror's "tap it, or I make a Vampire" was declined for 459
+/// Squirrels, a board cap (8 seats 32213 game 3472).
+pub(super) fn free_pay_denies_a_crowded_mint(state: &GameState, seat: usize) -> bool {
+    use crate::effect::Effect;
+    let Some(pd) = state.pending_decision.as_ref() else { return false };
+    let Decision::OptionalTrigger { description, .. } = &pd.decision else { return false };
+    let ResumeContext::Trigger { source, controller, target, remaining, trigger_source_ent, .. } = &pd.resume else {
+        return false;
+    };
+    if state.battlefield.len() < crate::recommend::BOARD_GATE / 4 {
+        return false;
+    }
+    let Some(else_) = remaining.find_nested(&|e| match e {
+        Effect::MayPayBy { description: d, mana_cost, else_: Some(e), .. } if d == description && mana_cost.cmc() == 0 => {
+            Some(&**e)
+        }
+        _ => None,
+    }) else {
+        return false;
+    };
+    let mut ctx = EffectContext::for_trigger(*source, *controller, target.clone(), 0);
+    ctx.trigger_source = *trigger_source_ent;
+    let to_other = else_.find_nested(&|e| match e {
+        Effect::CreateToken { who, .. } => Some(state.resolve_players(who, &ctx)),
+        _ => None,
+    });
+    to_other.is_some_and(|to| to.iter().any(|&p| p != seat)) && state.effect_token_estimate(else_, &ctx) > 0
+}
+
 /// An optional blink slot ("you may exile target creature you control, then
 /// return it" — Conjurer's Closet) drops a creature whose own ETB mints,
 /// beside the stack's, would carry the board past the gate: five Closets on
@@ -125,6 +156,46 @@ mod tests {
         let yes = Some(GameAction::SubmitDecision(DecisionAnswer::Bool(true)));
         assert_eq!(ask(10), yes, "a small board copies");
         assert_ne!(ask(300), yes, "300 copied, then 600 from the original, past a 302-permanent board");
+    }
+
+    /// Bug fix (32213 8 seats game 3472): on a crowded board the bot taps its
+    /// entering creature for Charismatic Conqueror rather than hand the
+    /// Conqueror's controller a Vampire (459 were made); the predicate is off
+    /// on a small board.
+    #[test]
+    fn a_free_tap_denies_charismatic_conquerors_vampire_on_a_crowded_board() {
+        let ask = |filler: usize| {
+            let mut g = crate::game::multi_player_game(3);
+            g.players[1].wants_ui = true;
+            g.add_card_to_battlefield(0, crate::catalog::charismatic_conqueror());
+            for _ in 0..filler {
+                g.add_card_to_battlefield(2, crate::catalog::forest());
+            }
+            g.active_player_idx = 1;
+            g.priority.player_with_priority = 1;
+            g.step = TurnStep::PreCombatMain;
+            let bear = g.add_card_to_hand(1, crate::catalog::grizzly_bears());
+            g.players[1].mana_pool.add(crate::mana::Color::Green, 2);
+            g.perform_action(GameAction::CastSpell { card_id: bear, target: None, additional_targets: vec![], mode: None, x_value: None })
+                .expect("cast");
+            for _ in 0..20 {
+                if let Some(pd) = g.pending_decision.as_ref()
+                    && matches!(&pd.decision, Decision::OptionalTrigger { .. })
+                {
+                    return (super::free_pay_denies_a_crowded_mint(&g, 1), HeuristicBot::new().next_action(&g, 1));
+                }
+                let a = match g.pending_decision.as_ref() {
+                    Some(pd) => HeuristicBot::new().next_action(&g, pd.acting_player()).expect("an answer"),
+                    None => GameAction::PassPriority,
+                };
+                g.perform_action(a).expect("legal");
+            }
+            panic!("never asked to tap");
+        };
+        assert!(!ask(10).0, "a small board answers on its merits");
+        let (crowded, answer) = ask(crate::recommend::BOARD_GATE / 4);
+        assert!(crowded);
+        assert_eq!(answer, Some(GameAction::SubmitDecision(DecisionAnswer::Bool(true))));
     }
 
     /// Bug fix (32201 7 seats game 1870): Zagorka, Mother of Sanctum's "you may

@@ -4634,6 +4634,10 @@ impl HeuristicBot {
                     } else {
                         self.optional_yes_this_step += 1;
                     }
+                } else if answer == crate::decision::DecisionAnswer::Bool(false)
+                    && super::may_gate::free_pay_denies_a_crowded_mint(state, seat)
+                {
+                    answer = crate::decision::DecisionAnswer::Bool(true);
                 }
                 // An "up to N" upside is the same stop (CR 733.2): a token copy
                 // of a nonlegendary Esper Terra takes up to three lore counters
