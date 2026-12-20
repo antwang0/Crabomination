@@ -17456,6 +17456,11 @@ fn board_bound_attacks(state: &GameState, attacks: Vec<Attack>) -> Vec<Attack> {
     let start = state.battlefield.len() as i64;
     let mut board = start;
     let crowded = state.battlefield.len() >= BOARD_GATE / 16;
+    // On a board already past the gate the bound is half the room left below
+    // `MAX_BATTLEFIELD`: against the bare gate one token per hit dropped every
+    // seat's attackers, and a 769-Scute board froze the table's combat for 50
+    // turns (7 seats 32231 game 2072, 192 s).
+    let gate = (BOARD_GATE as i64).max(start + (crate::recommend::MAX_BATTLEFIELD as i64 - start).max(0) / 2);
     // CR 614.13 — a token doubler copied by its own attack or hit compounds
     // the next one: two stolen Exalted Sunborns under Impostor Syndrome went
     // 2 -> 6 -> 70 doublings in one combat, 924 Edeas (4 seats 31995 game 301).
@@ -17516,7 +17521,7 @@ fn board_bound_attacks(state: &GameState, attacks: Vec<Attack>) -> Vec<Attack> {
             && (crowded || GameState::token_multiplier_weight(c) > 0)
             && let d = state.sacrifice_token_estimate(c.controller, a.attacker)
             && d > 0
-            && board.saturating_add(d) > BOARD_GATE as i64
+            && board.saturating_add(d) > gate
         {
             continue;
         }
@@ -17536,7 +17541,7 @@ fn board_bound_attacks(state: &GameState, attacks: Vec<Attack>) -> Vec<Attack> {
         for _ in 0..if n == 0 && growth == 0 { 0 } else { fires } {
             after = after.saturating_add(n.saturating_add(growth.saturating_mul(after - start)));
         }
-        if after > BOARD_GATE as i64 {
+        if after > gate {
             continue;
         }
         board = after;
@@ -40868,6 +40873,34 @@ mod stack_response_tests {
         assert_eq!(swing(3, 1), 1, "four Bards: six doublings");
         assert_eq!(swing(3, 2), 0, "eight Bards, then 2,048");
         assert_eq!(swing(2, 2), 2, "a duel's myriad makes nothing");
+    }
+
+    /// A board already past the gate keeps attacking while each hit mints a
+    /// token: the bare gate dropped every seat's attackers for 50 turns beside
+    /// a 769-Scute seat (7 seats 32231 game 2072). Bug fix.
+    #[test]
+    fn board_bound_attacks_past_the_gate_keeps_a_one_token_hit() {
+        use crate::effect::{Effect, EventKind, EventScope, EventSpec, PlayerRef, TriggeredAbility, Value};
+        let mut g = crate::game::multi_player_game(3);
+        g.active_player_idx = 0;
+        g.step = TurnStep::DeclareAttackers;
+        let mut watcher = catalog::grizzly_bears();
+        watcher.triggered_abilities.push(TriggeredAbility {
+            event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::AnyPlayer),
+            effect: Effect::CreateToken {
+                who: PlayerRef::You,
+                count: Value::ONE,
+                definition: std::sync::Arc::new(crabomination_base::tokens::food_token()),
+            },
+        });
+        g.add_card_to_battlefield(2, watcher);
+        while g.battlefield.len() < crate::recommend::BOARD_GATE + 10 {
+            g.add_card_to_battlefield(1, catalog::grizzly_bears());
+        }
+        let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+        g.clear_sickness(bear);
+        let attack = vec![Attack { attacker: bear, target: AttackTarget::Player(1) }];
+        assert_eq!(board_bound_attacks(&g, attack).len(), 1);
     }
 
     /// CR 506.4 / 614.13 — the gate runs on the final declaration: under an
