@@ -17502,6 +17502,26 @@ fn board_bound_attacks(state: &GameState, attacks: Vec<Attack>) -> Vec<Attack> {
                 c.tapped = true;
             }
         }
+        // CR 702.116a — myriad's tapped and attacking copies (one per other
+        // opponent) resolve first and count too: four The Master, Multiplied
+        // and 20 Aang and Katara under it made 931 Allies (7 seats 32301 game 654).
+        for a in &attacks {
+            let Some(c) = state.battlefield_find(a.attacker) else { continue };
+            let myriad = c.definition.triggered_abilities.iter().any(|t| {
+                t.event.kind == crate::card::EventKind::Attacks
+                    && matches!(t.effect, crate::effect::Effect::Myriad | crate::effect::Effect::CopiesAttackEachOtherOpponent { .. })
+            });
+            if !myriad || !matches!(a.target, AttackTarget::Player(_)) {
+                continue;
+            }
+            for _ in 1..state.opponents_of(c.controller).len() {
+                let copy = g.add_card_to_battlefield(c.controller, (**c.definition).clone());
+                if let Some(t) = g.battlefield_find_mut(copy) {
+                    t.tapped = true;
+                    t.is_token = true;
+                }
+            }
+        }
         tapped = g;
         &tapped
     } else {
@@ -41002,6 +41022,27 @@ mod stack_response_tests {
         let kept = board_bound_attacks(&g, attacks);
         assert!(kept.len() < 41, "41 fires of X >= 41 Allies is past the bound");
         assert!(start + 41 * kept.len() <= crate::recommend::BOARD_GATE, "{} kept", kept.len());
+        assert!(!kept.is_empty(), "the trim keeps what fits");
+    }
+
+    /// CR 702.116a — myriad's tapped and attacking copies enter before Aang and
+    /// Katara's "X = tapped artifacts and/or creatures" resolves: four The
+    /// Master, Multiplied in a 7-seat pod added 20 tapped copies, and 20 Aangs
+    /// made 931 Allies (7 seats 32301 game 654). Read without them, 20 x 24 fit.
+    #[test]
+    fn board_bound_attacks_counts_myriad_copies_as_tapped() {
+        let mut g = crate::game::multi_player_game(7);
+        g.active_player_idx = 0;
+        g.step = TurnStep::DeclareAttackers;
+        let mut add = |def: crate::card::CardDefinition| {
+            let id = g.add_card_to_battlefield(0, def);
+            g.clear_sickness(id);
+            Attack { attacker: id, target: AttackTarget::Player(1) }
+        };
+        let mut attacks: Vec<Attack> = (0..4).map(|_| add(catalog::the_master_multiplied())).collect();
+        attacks.extend((0..20).map(|_| add(catalog::aang_and_katara())));
+        let kept = board_bound_attacks(&g, attacks);
+        assert!(kept.len() < 24, "20 fires of X = 44 is past the bound: {} kept", kept.len());
         assert!(!kept.is_empty(), "the trim keeps what fits");
     }
 
