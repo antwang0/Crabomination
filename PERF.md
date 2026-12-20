@@ -3212,6 +3212,28 @@ pods             release A --pod-random x 2..8: 31457 x 300, 31458 x 2,000, 3145
                  legal-growth board caps). Turns/game (31458) 18.88 / 29.18 / 39.13 / 49.23 / 59.75 / 69.66 / 80.47
 ```
 
+### 2026-12-20 (Commander run, `modern_decks` V16 / V18 tail pass) — guardrail; sinks wait for the seat's own triggers, the CR 613.8 re-run elided
+
+`release`, 24-core box shared with two other builders, A = `94f5e4c7f` (base) vs B = A + `(-390)` (sinks wait) vs C =
+B + `(-391)` (second-pass elision). Seeds claimed **32700-32709** (32709 released):
+
+```
+--bench          194,086 decisions / 27.74 turns / 606.5 dec/game, 0 stalls, determinism ok — byte-identical A, B, C
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 751,390 / 463,388 / 1,065,888
+                 decisions A and C — identical
+Ir               callgrind --a gang --b gang --games 6 --seed 1 --threads 1, A -> B -> C: fixed 1,135,750,839 ->
+                 1,136,045,730 -> 1,134,903,800 (-0.075 %), cube 4,492,110,177 -> 4,492,469,757 -> 4,485,383,586
+                 (-0.150 %), sealed 3,523,726,108 -> 3,524,353,438 -> 3,518,329,016 (-0.153 %)
+pod Ir           --pod-random --seats 4 --games 40 --seed 31499 --threads 1: 11.861 G -> 11.855 G -> 11.058 G (-6.77 %),
+                 1,938.1 actions/game all three (trajectory identical)
+pods             release --pod-random x 2..8: B 32700 x 200 (beside A, same seed); C-draft 32705 x 200, 32706 x 200
+                 CONCEDE=20; C 32707 x 300, 32708 x 300 CONCEDE=20 — 8,400 games, 0 panics, 8 undecided (7 CR 104.4a
+                 draws, 1 action cap: 32705 / 5 / 96, 19,483 actions, the same at A). Tail hunts 32701-32704 (below)
+suite            31,182 / 1 / 16 strict at C (124 s run): the one failure is `no_bare_env_lookup_on_a_simulator_path`
+                 on `recommend.rs`'s `CRAB_GY_AUDIT` read from `5f7b49d07`, already red at A; golden traces identical
+build            release bot_ladder 12m (A, cold), 9m / 7m warm; `release-fast` typecheck clean
+```
+
 ### 2026-12-19 (Commander run, `modern_decks` hundred-forty-eighth `01WRuXc5jHDc`) — guardrail; free-sacrifice run, -X/-X lock pick, runaway sim
 
 `release`, 4-core box. Fixes `92fdb82` (attack-lock -X/-X, pods only), `c1a0035` (free-sacrifice per-victim trim, every
@@ -16269,6 +16291,55 @@ callgrind release-fast, the pilot -it64 self-mirror, SOS sealed, CRAB_LADDER_ONL
 The sweep's 2-4 % estimate assumed more settled finalists than rollouts produce: a rollout's
 steps are mostly passes, declarations and prompts, which carry no dry run.
 
+### `(-391)` the CR 613.8 second pass returns pass 1 when its gates are moot — **4-seat pod Ir -6.72 %**; fixed -0.101 / cube -0.158 / sealed -0.171 %
+
+Candidate (V18). `compute_permanent_second_pass` re-ran the whole layer walk whenever a list held both halves of
+a gate (a keyword grant and a keyword-filtered set, a type changer and a type lord, ...), for every permanent —
+including the ones whose computed characteristic equals the printed one, where the re-run gathers exactly pass
+1's set. `affects` is the gates' only reader, so `second_pass_is_moot` compares what each enabled gate would hand
+in against the printed read pass 1 used — creature types and card types as sets, colours against
+`colors_from_card`, changeling's `every_type` against the instance — and returns pass 1 when all agree. Power-gated
+lists never elide (pass 1 excludes those sets). Keywords: a pristine card (`cold_pristine`) reads its printed
+list, so an equal set settles it; otherwise each keyword-filtered `CardMatch` is asked under both gates. A
+`debug_assert!` recomputes pass 2 and compares every computed field, so the suite checks the equivalence on every
+elided call.
+
+**Census** (4-seat pods, seed 31499 x 40): 570,891 second passes, **555,176 elided (97.2 %)**, 15,715 re-runs;
+the keyword fallback asked 61,702 sets. First cut (the per-effect keyword check only, no pristine path) took
+-5.15 %; calling `affects` from the check took it out of line in `compute_permanent_pass`'s loop (`cube` +0.26 %
+Ir), hence `affected_includes_gated` there.
+
+```text
+callgrind, release, B = (-390) tip, C = B + this row
+                  B                  C                  delta
+  pod 4 x 40       11,855,403,759     11,058,359,836     -6.723 %   (second pass incl. 1.92 G -> 1.17 G)
+  fixed             1,136,045,730      1,134,903,800     -0.101 %
+  cube              4,492,469,757      4,485,383,586     -0.158 %
+  sealed            3,524,353,438      3,518,329,016     -0.171 %
+--bench 194,086 identical; pools fixed / cube / sos / sealed identical; pod trajectory identical (1,938.1 a/g)
+```
+
+### `(-390)` Commander pods: the main-phase sinks wait while the stack is a pile of the seat's own triggers — a 6-seat pod batch **657.7 s -> 19.1 s**
+
+Candidate (V16), the lever the ninety-fourth's candidate names. `main_phase_sinks` prices every sink by settling
+the whole stack, so a seat whose own triggers stand >= `SINK_DEFER_STACK_FLOOR` (4) deep paid that per priority
+pass. `sinks_wait_for_own_triggers` passes instead (the seat gets priority again after each resolution, CR
+117.3b; the sinks run once the pile is under the floor). Gated on `commander_game()`, so duels, `--bench`, the
+pools and the nets are untouched by construction. A pod decision change, not a pure speedup.
+
+```text
+release, A = 94f5e4c7f, B = A + this row, run side by side
+  --seats 6 --pod-decks 5572,4176,3741,5628,2678,5587 --games 100 --seed 32703 (the ninety-ninth's decks):
+      A 657.7 s, 4,500.8 actions/game, longest 26,155 / B 19.1 s, 4,322.5 a/g, longest 8,029
+      game 46 alone: A 707.9 s at 26,155 actions / B 0.76 s at 6,746 actions (84 turns both)
+  CRAB_POD_FUZZ=100 --seats 3 --pod-decks 2678,3269,5727 --games 100 --seed 32704: 2.66 / 2.77 s, identical
+  the ninety-fourth / ninety-ninth / hundred-thirteenth replays at A: 0.1 s each — no longer slow at this tip
+  32701 / 7 / 345 (31 s at A): 38.0 / 32.6 s, identical 13,646 actions; callgrind 208.525 G / 208.526 G
+  4-seat pod Ir (31499 x 40): 11,861,429,269 -> 11,855,403,759 (-0.051 %), trajectory identical
+  --pod-random 2..8 x 200 seed 32700: games/s flat, actions/game moved <= 0.04 % at 3+ seats
+  callgrind fixed / cube / sealed +0.026 / +0.008 / +0.018 % (the stack-depth test in the sink entry)
+```
+
 ### `(-375)` the strip lane — **fixed +0.032 / cube -2.411 / sealed +0.117 %**; a 6-seat pod game 1,206 s -> 53 s
 
 A correctness-of-runtime fix for pods that pays in `cube` too. `ability_strip_possible` answers
@@ -23595,6 +23666,16 @@ decision). gdb: `attack_chain_candidate` → `simulate_attack_leaf`, ~1.2 s a si
 Shadow Kin copies in every `pod_horizon` turn); `attack_chain_sim_budget` (~200 sims here) prices board² x turns, not a
 sim's per-step cost. Lever: a deterministic work budget across the chain (sim steps x board, or tokens minted).
 
+**2026-12-20 read, not built** (lever (1)): no behaviour-preserving shortcut exists at the trigger. Whether a
+`CreateTokenCopyOf` trigger mints is a *resolution-time* read of `battlefield.len() >= BOARD_GATE`, and the board
+can fall back under the gate before it resolves (a sacrifice or wipe in response, or an earlier trigger in the
+same pile); and each stacked trigger is a CR 117.3 priority window in which any of the seven seats may act
+(instants, activations), so skipping the window or the push moves pod trajectories. A correctness-neutral form
+would have to prove "no seat has a legal non-pass action" per window, which costs what the passes cost. Viable
+directions: make the per-pass decision cheaper on a 1,000-permanent board (the response pickers' walks), or an
+explicit simulator bound — drop a pure-mint trigger at push while the board is past `BOARD_GATE` — accepted as a
+pod-only rules shortcut like `BOARD_GATE` itself (a user call; moves pods, not duels).
+
 ### 2026-12-18 (`modern_decks` hundred-forty-third) — ~1 s a priority pass in a 2-seat pod (Commander only)
 
 `bot_ladder --commander --seats 2 --pod-decks 5458,1782 --first 559 --games 1 --seed 31984 --threads 1` (`release`,
@@ -23707,13 +23788,20 @@ flat-profile reading holds); the stock is in how binaries are built, rollout wor
 - **(V16) Settle once.** Defer `main_phase_sinks` (`bot.rs:14560`) while the stack is entirely the seat's own
   triggers and holds >= ~4 of them. The lever the 2026-12-13 sink-sweep entry below names; estimate 60-90 % of
   wall in its three games. The depth floor keeps `--bench` and golden traces identical by construction.
+  **TAKEN as `(-390)`** (2026-12-20): its three games no longer reproduce at `94f5e4c7f` (0.1 s each); on the
+  ninety-ninth's decks x 100 a 657.7 s batch -> 19.1 s. Gated on `commander_game()` as well as the floor.
 - **(V17) The 64-permanent cliff.** `dispatch_members` / `trigger_members` / `grant_members` are one `u64` and
   `store_*_members` return early past 64 cards (`zone.rs:2033-2036`, `:2072`, `:2164`, `:2292`), so
   `ability_strip_possible` (`mod.rs:13790-13805`) walks the board exactly on token boards. A `LANE_STRIP` presence
   lane at the free shift 62. Estimate 2-5 % of 4-seat pod Ir. Census the asks by `battlefield.len() <= 64` first.
+  **Already landed as `(-375)`** (the sweep was read on a branch without it). Re-census at `94f5e4c7f` (seed
+  31499 x 40): `ability_strip_possible` 623 M incl. (5.25 %), of which 302 M self (the <= 64 member walk) and 320 M
+  `ability_strip_off_command_zone` (2.73 M calls, ~117 Ir each); the past-64 board walk ran 1,629 times. Left: memo
+  the command-zone half (it changes only on a command-zone or emblem write).
 - **(V18) Per-card elision of the CR 613.8 second pass** (`layers.rs:1143-1215`): return pass one when each
   enabled gate equals its printed read for that card. Estimate 10-30 % where a gate flag is set and layers
   dominate; under 0.1 % on cube.
+  **TAKEN as `(-391)`** (2026-12-20): 97.2 % of second passes elide in 4-seat pods, Ir -6.72 %; cube -0.16 %.
 - **(V19) A decision-snapshot corpus + `--tail-bench`:** serialize (state, bot state, next K actions) at slow
   decisions so tail leads keep an Ir baseline after card changes move the trajectory. Instrument only.
 
@@ -23765,6 +23853,8 @@ final tip: 4.2 M calls, 1.05 G Ir of 15.30 G. Every
 funnels (`etb_trigger_multiplier` 359 k calls, `attack_left_right_defender` 235 k, `apply_enters_tapped_replacement`
 220 k, `active_static` 105 k), or memo it on `gather_key` (per thread, as `stripped_now` does). `--bench` can't see it (`fixed` has
 no strip source): measure with interleaved 4-seat pods.
+**2026-12-20 re-census** (`94f5e4c7f`, same command): 623 M of 11.86 G (5.25 %), 2.73 M calls; half of it is
+`ability_strip_off_command_zone` (320 M) — the next lever (see (V17) above).
 
 ### 2026-12-13 (`modern_decks` ninety-fourth) — the main-phase sink sweep settles a deep trigger stack per candidate, 152 s (Commander only)
 
@@ -23794,6 +23884,11 @@ trigger dispatch and SBA (1 each). **REFUTED:** `live_statics_any(c, pred)` — 
 match — at all 181 one-line `live_statics(c).iter().any(` sites plus the enters-as-copy walk: same game 422 s
 (−2.5 %, noise), `--pod-random --seats 4 --games 300 --seed 31589` 32.7 / 32.3 vs 31.8 / 34.8 games/s, `--bench`
 decisions identical. The gather rebuild is paid by the next reader anyway; the lever is not rebuilding per mint.
+
+**2026-12-20: the stack half TAKEN as `(-390)`** (sinks wait while >= 4 of the seat's own triggers stand,
+Commander only). The instances above no longer reproduce at `94f5e4c7f` (0.1 s each); the ninety-ninth's decks x
+100 at seed 32703 ran 657.7 s -> 19.1 s (game 46: 707.9 s -> 0.76 s). The hundred-thirteenth's cast-candidate path
+(`pick_by_outcome_with_cut`) is not deferred; it held flat on its decks (2.66 / 2.77 s x 100).
 
 ### 2026-12-13 (`modern_decks` ninety-first) — a 4-seat fuzzed token board at 16 ms an action (Commander only)
 

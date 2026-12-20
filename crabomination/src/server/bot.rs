@@ -14996,7 +14996,30 @@ fn leftover_sorcery_cast(state: &GameState, seat: usize, budget: u32, baseline: 
     best.map(|(_, a)| a)
 }
 
+/// [`sinks_wait_for_own_triggers`]'s depth floor.
+const SINK_DEFER_STACK_FLOOR: usize = 4;
+
+/// Commander games: the stack is at least [`SINK_DEFER_STACK_FLOOR`] deep
+/// and every item on it is a trigger `seat` controls. Each sink is priced by
+/// settling the whole stack (`evaluate_action_sequence` →
+/// `settle_to_quiescence`), so a deep pile of the seat's own triggers made
+/// every priority pass seconds (PERF ninety-fourth: 7-13 Lonis investigate
+/// triggers, 4.6-7.2 s a pass). Nothing is lost by passing: the seat gets
+/// priority again after each resolution (CR 117.3b), and the sinks run once
+/// the pile is under the floor. Duels never take it (`commander_game`), so
+/// `--bench`, the pools and the nets are untouched.
+fn sinks_wait_for_own_triggers(state: &GameState, seat: usize) -> bool {
+    state.stack.len() >= SINK_DEFER_STACK_FLOOR
+        && state.stack.iter().all(|item| {
+            matches!(item, crate::game::StackItem::Trigger { controller, activated: false, .. } if *controller == seat)
+        })
+        && state.commander_game()
+}
+
 fn main_phase_sinks<'a>(state: &'a GameState, seat: usize, w: &EvalWeights, have_mana: &SweepMana<'a>) -> BotStep {
+    if sinks_wait_for_own_triggers(state, seat) {
+        return BotStep::plain(GameAction::PassPriority);
+    }
     // Below here the bot has no cast and no land, and every generator that
     // follows used to take its own walk of the seat's board to ask "is there
     // anything here for me". One walk answers all of them — see `sink`.
