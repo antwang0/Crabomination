@@ -338,7 +338,7 @@ pub(super) fn land_drop_chip_body(remaining: u32, played: u32) -> Option<String>
         (0, 0) => Some("\u{1F726} no land drops".to_string()),
         (0, _) => None,
         (1, 0) => None,
-        (n, _) => Some(format!("\u{1F726} {n} land drops")),
+        (n, _) => Some(format!("\u{1F726} {}", crate::text::count(n as usize, "land drop"))),
     }
 }
 

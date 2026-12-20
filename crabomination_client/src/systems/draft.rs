@@ -747,7 +747,7 @@ fn spawn_drafting_screen(
                         Pickable::IGNORE,
                     ));
                     col.spawn((
-                        Text::new(format!("Picked {} cards", user_picks.len())),
+                        Text::new(format!("Picked {}", crate::text::count(user_picks.len(), "card"))),
                         ui_fonts.tf(14.0),
                         TextColor(theme::TEXT_BODY),
                         Pickable::IGNORE,

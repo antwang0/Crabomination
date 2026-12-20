@@ -607,7 +607,7 @@ fn update_lobby_status(lobby: Res<LobbyState>, mut q: Query<&mut Text, With<Lobb
     } else if let Some((info, _slot)) = &lobby.joined {
         let occupied = info.players + info.bots;
         let bot_note = if info.bots > 0 {
-            format!(" + {} bot", info.bots)
+            format!(" + {}", crate::text::count(info.bots as usize, "bot"))
         } else {
             String::new()
         };

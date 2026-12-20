@@ -432,7 +432,7 @@ fn build_sealed_state() -> GameState {
         }
     };
     let mut state =
-        crabomination::draft::build_draft_match_state(player, opponent, "You".into(), opp_label);
+        crabomination::draft::build_draft_match_state(player, opponent, "Player".into(), opp_label);
     // CR 103.5 — someone wins the die roll. `GameState::new` always seats
     // player 0, which handed the human the play in every sealed game.
     let starting = if rng.random::<bool>() { 0 } else { 1 };

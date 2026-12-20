@@ -207,8 +207,12 @@ pub(crate) fn override_lines(
     let Some(def) = printed else { return out };
     // Only an actual change, so vanilla creatures stay quiet.
     if !creature_subtypes.is_empty() && creature_subtypes != def.subtypes.creature_types.as_slice() {
-        let types: Vec<String> = creature_subtypes.iter().map(|t| format!("{t:?}")).collect();
-        out.push(line(format!("Now a {}", types.join(" ")), Tone::Down));
+        // "Now an Elf", "Now a Time Lord": the type's words, not its
+        // `Debug` name, under the article its first letter takes.
+        let types: Vec<String> =
+            creature_subtypes.iter().map(|t| crate::text::camel_words(&format!("{t:?}"))).collect();
+        let types = types.join(" ");
+        out.push(line(format!("Now {} {types}", crate::text::a_or_an(&types)), Tone::Down));
     }
     let mut printed_colors = def.cost.colors();
     for c in &def.color_indicator {
@@ -502,6 +506,11 @@ mod tests {
             &[crabomination::mana::Color::Blue],
         );
         assert_eq!(texts(&lines), ["Lost all abilities", "Now a Fish", "Now blue"]);
+        // The article follows the type, and a two-word type reads as words.
+        use crabomination::card::CreatureType as T;
+        let now = |t: T| texts(&override_lines(angel.as_ref(), false, &[t], &[crabomination::mana::Color::White]))[0].to_string();
+        assert_eq!(now(T::Elf), "Now an Elf");
+        assert_eq!(now(T::TimeLord), "Now a Time Lord");
     }
 
     #[test]
