@@ -788,6 +788,10 @@ unread 32184 7 seats 2056 (end-step triggers of a departed source growing x2-3 a
   moved the frozen SOS pools — Quandrix, the Proof's copies — so duels keep newest until the retrain). Preston, the Vanisher's 0/1 copy
   of a returned Abdel Adrian won as the newest id; the card went to the graveyard, Karmic Guide returned it, Preston
   copied it again — 1,745 legend-rule collisions on one turn, the 6,000-play cap (32201 6 seats 581; decides now).
+- ✅ **Bot / pods, CR 111.1 — a resolving "you may" that makes a land token prices the landfall fan-out**
+  (`may_body_passes_board_gate`): Zagorka, Mother of Sanctum's Sanctum under Parallel Lives + Primal Vigor fired 793
+  Scute Swarms' landfall four times, 4,080 triggers (32201 7 seats 1870). 💡 Open, same shape: Zagorka's *opponents'*
+  Sanctum (`AnyPlayerMayAccept`) on an opponent's Scute board isn't priced.
 - ✅ **Cards (residual-free decks 6,210 → 6,212):** Scheming Fence pays its borrowed abilities with mana of any color
   (`ability_spend_kind`'s `any_color`, CR 609.4b); Suppression Ray's paid {E} stuns that many tapped creatures
   (`PayAnyEnergy` → `ChooseSomeAmong` over the untapped ones, stunned just before the tap); Strongbox Raider's doc.
