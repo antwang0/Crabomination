@@ -853,11 +853,11 @@ Hollowhenge Overlord); the hundred-sixty-third's unread 32211 6 seats 3838 (Dark
   turns, a no-progress draw); 32241 7 seats 858 (Eloise + March of the Machines primed while Marionette Master was
   the payoff — the probe read a win — then Marionette died attacking: a CR 104.4b draw); 32245 7 seats 2904 (Dina +
   Exquisite Blood into Platinum Angel); 32244 8 seats 305 (Divine Intervention); 32243 2 / 5 seats (fuzzed play
-  started Harmonic Prodigy / Ganax loops). Simultaneous-loss draws: the rest.
+  started Harmonic Prodigy / Ganax loops); 32244 5 seats 1986 (p0's three Abyssal Persecutors and p3's one: no seat
+  can lose, `no_win.locked` spends the budget by design). Simultaneous-loss draws: the rest.
 - 💡 Open: **32245 7 seats 1526** (Food / Treasure board under Parallel Lives, Nuka-Cola, Peregrin Took, Ninja
   Pizza: batches of +10 permanents per attack-step trigger round, Teething Wurmlet ordering, 1,005 at turn 67);
-  32244 7 seats 135 (Gyome / Greta / Doubling Season Food board, unread); 32244 5 seats 1986 (three Abyssal
-  Persecutors, action cap, unread); 32244 7 seats 2070 (Platinum Angel at -400, a no-progress draw).
+  32244 7 seats 135 (Gyome / Greta / Doubling Season Food board, unread); 32244 7 seats 2070 (Platinum Angel at -400, a no-progress draw).
 - **Gates:** see TODO's Commander NEXT line 5t (suite 31,196 / 0 / 15; clippy 0; pools and `--bench` identical;
   105,000 release pod games, 0 panics). Open slow game: 32246 6 seats 160 (698 s, Scute Swarm + Avenger of Zendikar).
 
