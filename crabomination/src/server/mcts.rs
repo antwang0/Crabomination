@@ -74,6 +74,9 @@ pub mod timing {
     pub static FWD_NS: AtomicU64 = AtomicU64::new(0);
     pub static ROLLOUTS: AtomicU64 = AtomicU64::new(0);
     pub static SIM_ACTIONS: AtomicU64 = AtomicU64::new(0);
+    /// Rollout steps whose picker handed back its dry-run successor, which
+    /// the rollout adopted instead of re-running the action (PERF "(V7)").
+    pub static SIM_SETTLED: AtomicU64 = AtomicU64::new(0);
     pub static DECISIONS: AtomicU64 = AtomicU64::new(0);
     /// Leaf rewards: count, sum and sum of squares, in billionths — how
     /// flat the reward the bandit sees is.
@@ -192,11 +195,12 @@ pub mod timing {
         // from the percentage base.
         let subs = [("  \u{21b3} encode", ENC_NS.load(Relaxed)), ("  \u{21b3} forward", FWD_NS.load(Relaxed))];
         let mut out = format!(
-            "mcts timing: {} decisions, {} rollouts, {} sim actions ({:.1} per rollout)\n",
+            "mcts timing: {} decisions, {} rollouts, {} sim actions ({:.1} per rollout, {} adopted settled)\n",
             DECISIONS.load(Relaxed),
             rollouts,
             SIM_ACTIONS.load(Relaxed),
             SIM_ACTIONS.load(Relaxed) as f64 / rollouts as f64,
+            SIM_SETTLED.load(Relaxed),
         );
         for (name, ns) in rows.iter().copied().chain(subs) {
             out.push_str(&format!(
@@ -1675,9 +1679,20 @@ impl MctsBot {
             }
             let mut acted = false;
             for (s, p) in policy.iter_mut().enumerate() {
-                let Some(a) = p.next_action(&g, s) else { continue };
+                // A picker that dry-ran its finalist hands the result back
+                // (`Bot::next_action_settled`); adopt it rather than run the
+                // same action again (PERF "(V7)"). Events are discarded here,
+                // which is the condition the trait names for adopting.
+                let Some(step) = p.next_action_settled(&g, s) else { continue };
                 actions += 1;
-                let ok = g.perform_action(a).is_ok();
+                let ok = match step.settled {
+                    Some(next) => {
+                        timing::count(&timing::SIM_SETTLED, 1);
+                        g = *next;
+                        true
+                    }
+                    None => g.perform_action(step.action).is_ok(),
+                };
                 if ok {
                     acted = true;
                     if g.is_game_over() {
