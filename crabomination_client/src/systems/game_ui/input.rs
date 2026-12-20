@@ -207,6 +207,15 @@ pub fn handle_game_input(
         return;
     }
 
+    // And while the alt-cost picker is up: it is a keyboard-walkable modal
+    // (`modal_keys`), whose Enter / Space press the focused button. Falling
+    // through here let the same keys also cast the hovered card (Enter is
+    // `activate`) or pass priority (Space), and a click on the picker also
+    // reached the card under it.
+    if r.alt_cast.pending.is_some() {
+        return;
+    }
+
     // While a decision is pending for this viewer (mulligan, scry, search,
     // put-on-library, …), drop into decision-handling mode: the dedicated
     // decision UI systems own input — including 3D hand-card clicks for
