@@ -1337,6 +1337,16 @@ struct Args {
     stop_bar: Option<f64>,
     stop_z: f64,
     stop_min_frac: f64,
+    /// `--stop-chunk N` (2026-12-20, PERF "(V14)"): pairs per chunk under
+    /// `--stop-bar`. Default 10 (the plain chunk, so a pre-registered gate
+    /// replays its games); 2 lets the rule look and stop at a finer grain
+    /// and leaves less in flight when it fires. A different chunk size
+    /// seeds different games.
+    stop_chunk: usize,
+    /// `--ledger FILE` (PERF "(V15)"): append one JSON line per finished
+    /// pair (plus a header line per run), so a sequential rule can be
+    /// replayed offline over real gates before it is adopted.
+    ledger: Option<String>,
 }
 
 fn parse_args() -> Result<Args, String> {
@@ -1360,6 +1370,8 @@ fn parse_args() -> Result<Args, String> {
     let mut stop_bar = None;
     let mut stop_z = 3.0f64;
     let mut stop_min_frac = 0.25f64;
+    let mut stop_chunk = 10usize;
+    let mut ledger = None;
     let mut games = if commander { 300 } else { games };
     let argv: Vec<String> = std::env::args().skip(1).collect();
     let mut i = 0;
@@ -1401,7 +1413,19 @@ fn parse_args() -> Result<Args, String> {
             "--stop-min-frac" => {
                 stop_min_frac = need(i)?.parse().map_err(|_| "--stop-min-frac must be a fraction")?
             }
+            "--stop-chunk" => {
+                stop_chunk = need(i)?.parse().map_err(|_| "--stop-chunk must be a number of pairs")?;
+                if stop_chunk == 0 {
+                    return Err("--stop-chunk must be at least 1".into());
+                }
+            }
+            "--ledger" => ledger = Some(need(i)?),
             "--bench" => step = 1,
+            "--pin-search" => {
+                // PERF "(V12)": search / net-leaf games replay from their seed.
+                crabomination::server::mcts::set_pin_search_per_game(true);
+                step = 1;
+            }
             "--commander" => step = 1,
             "--card-census" => step = 1,
             "--pod-random" => step = 1,
@@ -1426,6 +1450,12 @@ fn parse_args() -> Result<Args, String> {
                      --stop-bar P stops early once the paired win% is --stop-z (3.0) SEs\n\
                      from P, after at least --stop-min-frac (0.25) of the games; it\n\
                      interleaves the archetypes and reports the finished prefix.\n\
+                     It also stops once the remaining pairs can't carry the estimate\n\
+                     across P. --stop-chunk N plays N pairs a chunk under it (default\n\
+                     10, the plain chunk; 2 looks finer and wastes less in flight).\n\
+                     --ledger FILE appends one JSON line per pair (offline replays).\n\
+                     --pin-search seeds each game's search stream from its seed, so\n\
+                     search and net-leaf games replay (scored games always did).\n\
                      --paired (default) plays each shuffle twice with the seats swapped\n\
                      and reports the variance-reduced estimate; --unpaired is the old\n\
                      independent-shuffle behaviour, kept as the measurement control.\n\
@@ -1630,6 +1660,8 @@ fn parse_args() -> Result<Args, String> {
         stop_bar,
         stop_z,
         stop_min_frac,
+        stop_chunk,
+        ledger,
     })
 }
 
@@ -2022,6 +2054,59 @@ fn report_aivat(pairs: &[i8], luck: &[f64]) {
     );
 }
 
+/// A content hash of a file for the `--ledger` header (FNV-1a over the
+/// bytes; identity, not security), with its length. `None` if unreadable.
+fn ledger_file_id(path: &std::path::Path) -> Option<(u64, u64)> {
+    let bytes = std::fs::read(path).ok()?;
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for chunk in bytes.chunks(8) {
+        let mut w = [0u8; 8];
+        w[..chunk.len()].copy_from_slice(chunk);
+        h = (h ^ u64::from_le_bytes(w)).wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    Some((bytes.len() as u64, h))
+}
+
+/// The `--ledger` run header: one JSON line naming what produced the pairs
+/// that follow — the binary (path, size, hash), argv (which names the
+/// pilots), and every
+/// `CRAB_*` variable, with the size and hash of each that names a file (the
+/// nets). Two gates are comparable only if these agree.
+fn ledger_header(args: &Args) -> String {
+    fn q(s: &str) -> String {
+        format!("{s:?}")
+    }
+    let exe = std::env::current_exe().ok();
+    let exe_id = exe.as_deref().and_then(ledger_file_id);
+    let argv: Vec<String> = std::env::args().map(|a| q(&a)).collect();
+    let mut env: Vec<(String, String)> =
+        std::env::vars().filter(|(k, _)| k.starts_with("CRAB_")).collect();
+    env.sort();
+    let env_json: Vec<String> = env
+        .iter()
+        .map(|(k, v)| {
+            let path = std::path::Path::new(v);
+            match path.is_file().then(|| ledger_file_id(path)).flatten() {
+                Some((len, h)) => format!("{}:{{\"value\":{},\"bytes\":{len},\"fnv\":\"{h:016x}\"}}", q(k), q(v)),
+                None => format!("{}:{}", q(k), q(v)),
+            }
+        })
+        .collect();
+    let unix = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    format!(
+        "{{\"header\":1,\"unix\":{unix},\"exe\":{},\"exe_bytes\":{},\"exe_fnv\":\"{}\",\"argv\":[{}],\"seed\":{},\"games\":{},\"stop_bar\":{},\"stop_chunk\":{},\"env\":{{{}}}}}",
+        q(&exe.map(|p| p.display().to_string()).unwrap_or_default()),
+        exe_id.map_or(0, |x| x.0),
+        exe_id.map_or(String::new(), |x| format!("{:016x}", x.1)),
+        argv.join(","),
+        args.seed,
+        args.games,
+        args.stop_bar.map_or("null".to_string(), |b| b.to_string()),
+        args.stop_chunk,
+        env_json.join(","),
+    )
+}
+
 /// Build the chunked job queue for `field` and run it on `threads` workers,
 /// returning the summed cost and per-archetype rows. Factored out of `main`
 /// so `CRAB_THREAD_CHECK` can replay the identical workload at a second thread
@@ -2069,8 +2154,10 @@ fn run_jobs(
             continue;
         }
         let mut done = 0;
+        // `--stop-chunk` resizes chunks only under `--stop-bar`.
+        let chunk = if args.stop_bar.is_some() && args.paired { args.stop_chunk } else { CHUNK };
         while done < per_arch {
-            let n = CHUNK.min(per_arch - done);
+            let n = chunk.min(per_arch - done);
             jobs.push(Job {
                 arch: ai,
                 units: n,
@@ -2126,6 +2213,18 @@ fn run_jobs(
         );
     }
 
+    let ledger: Option<Mutex<std::fs::File>> = args.ledger.as_ref().map(|path| {
+        let mut f = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(path)
+            .unwrap_or_else(|e| panic!("--ledger {path}: {e}"));
+        let header = ledger_header(args);
+        use std::io::Write;
+        writeln!(f, "{header}").unwrap_or_else(|e| panic!("--ledger {path}: {e}"));
+        Mutex::new(f)
+    });
+    let ledger = ledger.as_ref();
     let next = AtomicUsize::new(0);
     let cost: Mutex<SimCost> = Mutex::new(SimCost::default());
     let rows: Mutex<Vec<Row>> = Mutex::new(
@@ -2154,6 +2253,7 @@ fn run_jobs(
             // `move` closure has to capture references to it.
             let (jobs, next, cost, rows, aborted) = (&jobs, &next, &cost, &rows, &aborted);
             let (outs, stopped, stop_note) = (&outs, &stopped, &stop_note);
+            let n_jobs_pairs: usize = jobs.iter().map(|j| j.units).sum();
             // A worker plays whole games, and resolution recurses through
             // `Effect` trees with debug-build frames big enough that the
             // 2 MB spawn default runs out on deep boards — this crashed a
@@ -2249,6 +2349,19 @@ fn run_jobs(
                             aborted.store(true, Ordering::Relaxed);
                             break;
                         }
+                        if let Some(f) = ledger {
+                            use std::io::Write;
+                            let mut f = f.lock().unwrap();
+                            for (k, sc) in pairs.iter().enumerate() {
+                                // One line per pair: enough to replay any
+                                // stopping rule in queue order (`job`).
+                                let _ = writeln!(
+                                    f,
+                                    "{{\"job\":{i},\"arch\":{},\"arch_name\":{:?},\"job_seed\":{},\"pair\":{k},\"score\":{sc}}}",
+                                    job.arch, field[job.arch].name, job.seed,
+                                );
+                            }
+                        }
                         if let Some(bar) = args.stop_bar {
                             let mut o = outs.lock().unwrap();
                             let (results, prefix) = &mut *o;
@@ -2266,7 +2379,23 @@ fn run_jobs(
                             {
                                 let all: Vec<i8> =
                                     results[..*prefix].iter().flat_map(|r| r.as_ref().unwrap().3.iter().copied()).collect();
-                                if let Some(st) = paired_stat(&all)
+                                // Curtailment: even if every pair not yet in
+                                // the prefix swept one way, the full run's
+                                // estimate stays on this side of P. No
+                                // statistical risk: the verdict is settled.
+                                let left = n_jobs_pairs.saturating_sub(all.len()) as f64;
+                                let (sum, total) = (all.iter().map(|&x| x as f64).sum::<f64>(), n_jobs_pairs as f64);
+                                let lo = 100.0 * ((sum - left) / total + 1.0) / 2.0;
+                                let hi = 100.0 * ((sum + left) / total + 1.0) / 2.0;
+                                if (lo > bar || hi < bar) && !stopped.load(Ordering::Relaxed) {
+                                    stopped.store(true, Ordering::Relaxed);
+                                    *stop_note.lock().unwrap() = Some(format!(
+                                        "early stop (curtailed): the full run's estimate is settled in [{lo:.1}, {hi:.1}] vs bar {bar} after {} of {} chunks ({} pairs)",
+                                        *prefix,
+                                        results.len(),
+                                        all.len(),
+                                    ));
+                                } else if let Some(st) = paired_stat(&all)
                                     && st.se > 0.0
                                 {
                                     let z = (100.0 * st.p - bar) / (100.0 * st.se);

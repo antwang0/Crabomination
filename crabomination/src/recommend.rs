@@ -2299,6 +2299,7 @@ fn play_one_game_traced(
     // Installed for this game and cleared after, so a seeded game can't
     // leak its stream into the worker's next one. See `bot::set_jitter_seed`.
     crate::server::bot::set_jitter_seed(jitter_seed);
+    crate::server::mcts::set_game_search_seed(jitter_seed);
     let mut g = template.clone();
     // Profile settings the engine reads off the seat, not the bot.
     for (seat, pilot) in pilots.into_iter().enumerate() {
@@ -2532,6 +2533,7 @@ fn play_one_game_traced(
         }
     }
     crate::server::bot::set_jitter_seed(None);
+    crate::server::mcts::set_game_search_seed(None);
     // The loop's own order: `is_game_over` wins over the caps, and a game
     // that hits a cap on the same iteration it goes stale is reported as
     // capped. A cross-play fault breaks out early with no reason of its own.

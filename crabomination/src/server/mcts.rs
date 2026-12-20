@@ -269,6 +269,28 @@ fn rollout_board(g: &GameState) -> String {
     out
 }
 
+/// `bot_ladder --pin-search` (2026-12-20, PERF "(V12)"): seed each game's
+/// search stream from its jitter seed, so a search or net-leaf game replays
+/// from `(seed, game index)` the way a scored game always has. Off: the
+/// thread RNG, as every gate before it ran.
+static PIN_SEARCH_PER_GAME: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Turn per-game search pinning on for this process (see
+/// [`PIN_SEARCH_PER_GAME`]). Set once, before any game starts.
+pub fn set_pin_search_per_game(on: bool) {
+    PIN_SEARCH_PER_GAME.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Install (`Some`) or clear (`None`) this thread's search stream for one
+/// game when per-game pinning is on; a no-op otherwise. Salted away from the
+/// jitter stream the same seed feeds.
+pub(crate) fn set_game_search_seed(seed: Option<u64>) {
+    if !PIN_SEARCH_PER_GAME.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
+    SEARCH.with(|s| *s.borrow_mut() = seed.map(|x| StdRng::seed_from_u64(x ^ 0x5EA2_C4ED_6A3E_0001)));
+}
+
 /// The next seed off the pinned search stream, when there is one.
 pub(super) fn search_draw() -> Option<u64> {
     SEARCH.with(|s| s.borrow_mut().as_mut().map(|r| r.random()))
@@ -1573,7 +1595,10 @@ impl MctsBot {
                     Box::new(super::policy_pilot::PolicyBot::for_rollout(
                         EvalWeights { net_slot: self.cfg.policy_slot, ..self.cfg.weights },
                         self.cfg.rollout_temp,
-                        rng().random::<u64>() ^ s as u64,
+                        // Off the pinned stream when there is one, so a
+                        // pinned decision (server, `--pin-search`) replays
+                        // with policy rollouts too.
+                        search_draw().unwrap_or_else(|| rng().random::<u64>()) ^ s as u64,
                     ))
                 } else if self.cfg.heuristic_rollouts {
                     Box::new(HeuristicBot::with_weights(self.cfg.weights))
@@ -1652,7 +1677,8 @@ impl MctsBot {
             for (s, p) in policy.iter_mut().enumerate() {
                 let Some(a) = p.next_action(&g, s) else { continue };
                 actions += 1;
-                if g.perform_action(a).is_ok() {
+                let ok = g.perform_action(a).is_ok();
+                if ok {
                     acted = true;
                     if g.is_game_over() {
                         break;
