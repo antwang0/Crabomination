@@ -775,11 +775,34 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 
 Claimed: pod seeds 32230-32239 and their findings.
 
-## CLAIMED 2026-12-20 (Commander run, `modern_decks` hundred-sixty-fourth, `01WRuXc53M` routine) — Doppelgang, the Manufactor board, Zagorka's opponents
+## LANDED 2026-12-20 (Commander run, `modern_decks` hundred-sixty-fourth, `01WRuXc53M` routine) — five pod gates
 
 Claimed: pod seeds 32220-32229 and their findings; the hundred-sixty-first's open Doppelgang (32195 8 seats 833, X×X
 copies of ETB-triggerers) and unread 32196 5 seats 806 (Academy Manufactor under Anointed Procession); the
 hundred-sixty-second's open half of Zagorka (opponents' `AnyPlayerMayAccept` Sanctum on a Scute board).
+
+- ✅ **Bot / pods, CR 603.6a — the cast gate prices a token batch's entry triggers** (`game/entry_load.rs`,
+  `token_entry_trigger_load`): a Doppelgang for X 20 on a Selvala board made 21 Selvalas each hearing ~400 entries,
+  4,036 triggers to the stack bound (32195 8 seats 833); the token count was in bounds. A cast whose tokens' listener
+  load (the board's, plus each token copy of a listener hearing its own batch) passes `MAX_STACK_ITEMS / 2` is held.
+- ✅ **Bot / pods, CR 111.1 — Zagorka's offer is priced on the asked seat** (`may_body_passes_board_gate(state,
+  seat)`): `find_maydo_body` matched only `MayDo`-family prompts, so an `AnyPlayerMayAccept` offer was never
+  screened; it is now found by its prompt and priced for the seat answering.
+- ✅ **Engine, CR 702.116a — myriad's "you may" declines a runaway copy** (`turtle_power.rs`, `optional`): Auton
+  Soldier as Bard, King of Dale (a token doubler) made each myriad copy one more doubler; the second trigger minted
+  924 (32191 5 seats 635, the 161st's "Sakashima-as-Bard"). Projected from the doublings before the trigger (CR
+  614.16: sized once — the sacred `cr_614_16_myriad_copies_of_a_doubler_are_sized_once` caught a per-opponent
+  re-read). Myriad can't fire in a duel.
+- ✅ **Bot / pods, CR 715.3a — a token copy of a Saga is priced with its chapters** (`saga_copy_mint`): Romana II
+  copied City of Death tokens under four Adrix and Nev, 16 Treasures a copy then five copies of 16 (32222 7 seats 60:
+  354 City of Death, 525 Treasures).
+- ✅ **Bot / pods, CR 702.82a — a devour's free run prices the per-counter mint it feeds** (`counter_fed_mint`, in
+  `SacrificeAnyNumber`'s board gate): Mycoloth devoured ~50 tokens under Doubling Season + Parallel Lives, 211
+  counters, 844 Saprolings at its upkeep (32224 8 seats 275).
+- 🔎 Read: 32226 4 seats 465 (`CRAB_POD_FUZZ=100`: Rise from the Tides under Thousand-Year Storm, fuzzed play) left.
+  32196 5 seats 806 decides at this tip (a later run's fix). 32220 7 seats 180, 32222 ×6 and 32223 ×2 draws
+  are simultaneous losses. 💡 Open: **32222 7 seats 422** — Nadier, Agent of the Duskenel + Hollowhenge Overlord,
+  980 Wolves (the hundred-sixty-third's Nadier claim; left to them).
 
 ## LANDED 2026-12-20 (Commander run, `modern_decks` hundred-sixty-third, `01WRuXc3zL` routine) — eight pod gates, a token-copier loop
 
