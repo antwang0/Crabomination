@@ -1088,6 +1088,34 @@ impl GameState {
                 let creature = definition.card_types.contains(&CardType::Creature);
                 i64::from(self.scaled_token_count(ctx.controller, n(count).min(i64::from(u32::MAX)) as u32, creature))
             }
+            // A token copy of a land is a land entering (CR 707.2 / 111.1):
+            // Second Harvest copied twelve Forest Dryads under Parallel Lives
+            // beside 448 Scute Swarms, 4,096 copies (6 seats 32250 game 713).
+            Effect::CreateTokenCopyOf { count, source, .. } => {
+                let lands: Vec<bool> = self
+                    .resolve_selector(source, ctx)
+                    .iter()
+                    .filter_map(|e| match e {
+                        EntityRef::Permanent(id) => self.battlefield_find(*id),
+                        _ => None,
+                    })
+                    .filter(|c| self.is_land_now(c))
+                    .map(|c| self.computed_is_creature(c))
+                    .collect();
+                let each = n(count).min(i64::from(u32::MAX)) as u32;
+                lands.into_iter().map(|creature| i64::from(self.scaled_token_count(ctx.controller, each, creature))).sum()
+            }
+            // "For each …" binds each entity as the body's trigger source.
+            Effect::ForEach { selector, body } => {
+                let mut sub = ctx.clone();
+                self.resolve_selector(selector, ctx)
+                    .into_iter()
+                    .map(|ent| {
+                        sub.trigger_source = Some(ent);
+                        self.effect_land_entry_estimate(body, &sub)
+                    })
+                    .sum()
+            }
             Effect::Seq(es) => es.iter().map(|e| self.effect_land_entry_estimate(e, ctx)).sum(),
             Effect::MayDo { body, .. } | Effect::OneSearch { body } => self.effect_land_entry_estimate(body, ctx),
             Effect::If { then, else_, .. } => {
@@ -10463,6 +10491,28 @@ mod tests {
         }
         let woods = g.add_card_to_hand(0, crate::catalog::awaken_the_woods());
         assert!(g.spell_token_estimate_cast(woods, 0, &[], 3) >= 3 * 300, "{}", g.spell_token_estimate_cast(woods, 0, &[], 3));
+    }
+
+    /// CR 707.2 / 111.1 — a token copy of a land enters as a land: Second
+    /// Harvest copied twelve Forest Dryads under Parallel Lives beside 448
+    /// Scute Swarms, 4,096 copies (6 seats 32250 game 713). Bug fix.
+    #[test]
+    fn token_copies_of_lands_price_their_landfall_fan_out() {
+        let mut g = crate::game::multi_player_game(2);
+        for _ in 0..7 {
+            g.add_card_to_battlefield(0, crate::catalog::forest());
+        }
+        for _ in 0..300 {
+            g.add_card_to_battlefield(0, crate::catalog::scute_swarm());
+        }
+        let harvest = g.add_card_to_hand(0, crate::catalog::second_harvest());
+        let bare = g.spell_token_estimate_cast(harvest, 0, &[], 0);
+        for _ in 0..3 {
+            let dryad = g.add_card_to_battlefield(0, crate::catalog::dryad_arbor());
+            g.battlefield_find_mut(dryad).unwrap().is_token = true;
+        }
+        let with = g.spell_token_estimate_cast(harvest, 0, &[], 0);
+        assert!(with >= bare + 3 * 300, "{bare} -> {with}");
     }
 
     #[test]
