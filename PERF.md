@@ -16248,6 +16248,27 @@ the same gate would have been a whole-battlefield walk inside the walk it is
 pre-testing.
 
 
+### `(-376)` MCTS rollouts adopt the picker's settled successor — **-0.75 % Ir on the client pilot**, stream-identical (2026-12-20, sweep (V7))
+
+`rollout_holding` ran `next_action` and then `perform_action`, dropping the dry-run state
+`HeuristicBot`'s finalist path had already built. The rollout owns its state and discards events
+(`Bot::next_action_settled`'s condition), so it now adopts the settled state;
+`CRAB_MCTS_TIMING` prints the count. Search pilots only: scored pilots never reach the loop, so
+`--bench` and the three pools can't move.
+
+```text
+replay  --pin-search, the x45 pilot -it64 vs mcts-dflt-256, SOS sealed, --games 6 --seed 777
+        (72 games): identical report before and after
+adopted 1,224,082 of 49,205,428 rollout steps (2.5 %), the pilot at full budget, SOS sealed,
+        --games 4 --seed 2001 self-mirror
+callgrind release-fast, the pilot -it64 self-mirror, SOS sealed, CRAB_LADDER_ONLY=0 --games 2
+        --seed 4503 --threads 1 --pin-search, same games both sides:
+        55,261,590,003 -> 54,849,570,252 Ir (-0.746 %)
+```
+
+The sweep's 2-4 % estimate assumed more settled finalists than rollouts produce: a rollout's
+steps are mostly passes, declarations and prompts, which carry no dry run.
+
 ### `(-375)` the strip lane — **fixed +0.032 / cube -2.411 / sealed +0.117 %**; a 6-seat pod game 1,206 s -> 53 s
 
 A correctness-of-runtime fix for pods that pays in `cube` too. `ability_strip_possible` answers
@@ -23707,6 +23728,31 @@ flat-profile reading holds); the stock is in how binaries are built, rollout wor
 reads both embedding tables to the host each step and runs a per-pool loop with `to_scalar` syncs; 1.3-2.5x on the
 164 ms step if another TableNet run is approved (`CRAB_TABLE_TIMING=1` first). Recording the heuristic-actor row
 stream once and replaying it (extend `--dump-all-rows`): ~20 -> 8-10 min a net, under 5 % of a gated round.
+
+**Outcomes, 2026-12-20 (same day, `claude/modern_decks` after the FRA branch merged in):**
+- (V1) DONE: mimalloc in `fra_card_eval`, `bot_puzzles`, both deck trainers and four examples, plus
+  `structural_audit::every_simulating_binary_sets_mimalloc` (proved red by removing one). Speedup not measured.
+- (V3) DONE without installing anything: `scripts/perf_stat.py` (perf_event_open, user space only).
+  Five events run unscaled (six PMU slots, the NMI watchdog holds one); `--cpus`, `--repeat`.
+- (V7) TAKEN as `(-376)`: -0.75 % Ir on the client pilot, stream-identical (the estimate was 2-4 %).
+- (V8) CENSUS (`CRAB_ROLLOUT_ATTACK_CENSUS=1`), the client pilot at full budget, SOS sealed, champion
+  leaf, `--games 4 --seed 2001 --pin-search` self-mirror (48 games): the scored attack search inside
+  rollouts is **770 s of 1,461 s rollout sim (53 %)**; by depth (turns since the rollout started)
+  0: 440 k declarations, 161 s, cheap pick differs 19.5 %; 1: 729 k, 304 s, 22.9 %; 2: 682 k, 305 s,
+  25.4 %. The greedy picker costs ~1 % of the scored one. Cheap picks at depth >= 1 would save ~39 % of
+  search CPU, but the pick differs on a quarter of those declarations: a strength gate is owed, not run.
+- (V9) CENSUS (`CRAB_ENSEMBLE_CENSUS=1`), the same pilot on the four v9 FRA nets, FRA sealed,
+  `--games 4 --seed 2002 --pin-search` (48 games): one member per rollout (rotated by rollout ordinal)
+  changes the pick in **2.97 % of menu decisions (134 / 4,510)**, over 999,944 ensemble leaves. Small
+  enough to gate; read the leaf's share of CPU (`CRAB_MCTS_TIMING`) on this cell first.
+- (V12) DONE: `bot_ladder --pin-search`. Null: two pinned runs identical, two unpinned 72.2 vs 80.6 %.
+  Policy-net rollouts also seed off the pinned stream now.
+- (V14) DONE in part: `--stop-chunk N` (default 10 keeps pre-registered games) and a curtailment stop.
+  z stays 3.0 (2.5 with more looks is unvalidated). In-flight chunks still finish.
+- (V15) DONE: `--ledger FILE` + `scripts/ledger_replay.py`.
+- (V17) WAS ALREADY TAKEN on `modern_decks` as `(-375)` the strip lane; the sweep was read on a branch
+  without it.
+- (V4), (V5): owed on a quiet box.
 
 **REFUTED by inspection, do not build:** a card-resident `ComputedPermanent` memo keyed per card — `(-312)`'s
 "the lane is CLOSED" mechanisms (Arc allocation on batch misses, the CP clone on hits) still apply.

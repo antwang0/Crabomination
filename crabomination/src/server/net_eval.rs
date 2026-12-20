@@ -99,9 +99,75 @@ pub fn load_slot(slot: u8, path: &std::path::Path) -> Result<(), String> {
 /// κ < 0 optimistic; 0 is the plain mean (x28, 2026-12-05).
 pub struct Ensemble(pub Vec<PlayNet>, pub f32);
 
+/// `CRAB_ENSEMBLE_CENSUS=1` (2026-12-20, PERF "(V9)" step 0): would one
+/// ensemble member per rollout pick the same move? The ensemble keeps each
+/// leaf's member values on the thread; the menu search scores every rollout
+/// a second way (the mean, shifted to member `k mod n`, k = the rollout's
+/// ordinal in its arm's round) and compares the two picks over the same
+/// rollouts at each decision. An approximation of the real lever (the
+/// halving schedule would follow the cheaper values too), enough to size it.
+pub mod ensemble_census {
+    use std::cell::RefCell;
+    use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+
+    thread_local! {
+        static LAST: RefCell<Vec<f32>> = const { RefCell::new(Vec::new()) };
+    }
+    /// `[0 decisions compared, 1 picks differ, 2 leaves seen]`.
+    pub static N: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
+
+    pub fn on() -> bool {
+        static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        *ON.get_or_init(|| std::env::var("CRAB_ENSEMBLE_CENSUS").is_ok_and(|v| !v.is_empty() && v != "0"))
+    }
+
+    pub(crate) fn store(members: &[f32]) {
+        N[2].fetch_add(1, Relaxed);
+        LAST.with(|l| {
+            let mut l = l.borrow_mut();
+            l.clear();
+            l.extend_from_slice(members);
+        });
+    }
+
+    /// The last leaf's member values on this thread, cleared.
+    pub(crate) fn take() -> Vec<f32> {
+        LAST.with(|l| std::mem::take(&mut *l.borrow_mut()))
+    }
+
+    pub(crate) fn decision(differs: bool) {
+        N[0].fetch_add(1, Relaxed);
+        N[1].fetch_add(differs as u64, Relaxed);
+    }
+
+    pub fn report() -> Option<String> {
+        if !on() {
+            return None;
+        }
+        let n: Vec<u64> = N.iter().map(|x| x.load(Relaxed)).collect();
+        Some(format!(
+            "  ensemble_census {} menu decisions, one-member-per-rollout pick differs {:.2} % ({}); {} ensemble leaves",
+            n[0],
+            if n[0] == 0 { 0.0 } else { 100.0 * n[1] as f64 / n[0] as f64 },
+            n[1],
+            n[2],
+        ))
+    }
+}
+
 impl NetEvaluator for Ensemble {
     fn eval(&self, s: EncodedState) -> f32 {
         let n = self.0.len() as f32;
+        if ensemble_census::on() {
+            let ps: Vec<f32> = self.0.iter().map(|net| net.eval(s.clone())).collect();
+            ensemble_census::store(&ps);
+            let mean = ps.iter().sum::<f32>() / n;
+            if self.1 == 0.0 {
+                return mean;
+            }
+            let sd = (ps.iter().map(|p| (p - mean).powi(2)).sum::<f32>() / n).sqrt();
+            return (mean - self.1 * sd).clamp(0.0, 1.0);
+        }
         if self.1 == 0.0 {
             return self.0.iter().map(|net| net.eval(s.clone())).sum::<f32>() / n;
         }

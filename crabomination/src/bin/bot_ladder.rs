@@ -3390,6 +3390,12 @@ fn main() {
     if let Some(r) = crabomination::server::mcts::search_census::report() {
         println!("{r}");
     }
+    if let Some(r) = crabomination::server::mcts::rollout_attack_census::report() {
+        print!("{r}");
+    }
+    if let Some(r) = crabomination::server::net_eval::ensemble_census::report() {
+        println!("{r}");
+    }
     // Round 76: the modal / X holes as the scored main-phase pick sees them.
     // Off unless `CRAB_MENU_CENSUS` is set; `=2` adds the per-card tables.
     if crabomination::server::bot::menu_census::on() {

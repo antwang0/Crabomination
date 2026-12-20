@@ -4793,7 +4793,20 @@ impl HeuristicBot {
                         let forced = super::pod_attack::settle_declaration(state, seat, forced);
                         return Some(BotStep::plain(GameAction::DeclareAttackers(forced)));
                     }
-                    let attacks = board_bound_attacks(state, pick_attacks_scored(state, seat, &self.weights));
+                    let scored = match super::mcts::rollout_attack_census::bucket(state.turn_number) {
+                        // PERF "(V8)" step 0: price cheap attacks deep in rollouts.
+                        Some(b) => {
+                            let t = std::time::Instant::now();
+                            let scored = pick_attacks_scored(state, seat, &self.weights);
+                            let scored_ns = t.elapsed().as_nanos() as u64;
+                            let t = std::time::Instant::now();
+                            let cheap = pick_attacks_w(state, seat, &self.weights);
+                            super::mcts::rollout_attack_census::record(b, cheap != scored, scored_ns, t.elapsed().as_nanos() as u64);
+                            scored
+                        }
+                        None => pick_attacks_scored(state, seat, &self.weights),
+                    };
+                    let attacks = board_bound_attacks(state, scored);
                     let attacks = super::tap_maker::hold_tap_token_makers(state, seat, attacks, &self.weights);
                     let attacks = super::pod_attack::reaim_prohibited_attacks(state, seat, attacks);
                     let attacks = add_free_attackers(state, seat, attacks, &self.weights);
