@@ -98,7 +98,7 @@ mod tests {
         let dopp = g.add_card_to_hand(0, crate::catalog::doppelgang());
         assert_eq!(g.token_entry_trigger_load(dopp, 0, &[Target::Permanent(selvala)], 400), 400 * 401);
         assert_eq!(g.token_entry_trigger_load(dopp, 0, &[Target::Permanent(bear)], 400), 400, "only the board's Selvala");
-        assert!(400 <= crate::recommend::MAX_STACK_ITEMS / 2 && 400 * 401 > crate::recommend::MAX_STACK_ITEMS / 2);
+        const { assert!(400 <= crate::recommend::MAX_STACK_ITEMS / 2 && 400 * 401 > crate::recommend::MAX_STACK_ITEMS / 2) };
     }
 
     /// Bug fix (8 seats 32224 game 275), CR 702.82a: a headless Mycoloth's
