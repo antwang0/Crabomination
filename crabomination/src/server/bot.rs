@@ -4920,6 +4920,9 @@ impl HeuristicBot {
                 if super::lethal_swing::lethal_swing_first(state, seat) {
                     return Some(BotStep::plain(GameAction::PassPriority));
                 }
+                if let Some(a) = super::lethal_swing::pick_pump_swing(state, seat, &self.weights) {
+                    return Some(BotStep::plain(a));
+                }
                 let action = main_phase_action_with(state, seat, self.scored, &self.weights);
                 // CR 702.143a — nothing better to do: foretell with the idle mana.
                 if matches!(action.action, GameAction::PassPriority)
