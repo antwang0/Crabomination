@@ -2371,7 +2371,12 @@ fn play_one_game_traced(
         score_draws(&mut luck);
     }
     let mut bots: Vec<Box<dyn Bot>> = pilots.into_iter().map(Pilot::build).collect();
-    let audit_gy = end_zones.is_some() && std::env::var_os("CRAB_GY_AUDIT").is_some();
+    // `CRAB_GY_AUDIT`, read once per process (a per-game `getenv` walks the
+    // whole environment block; `no_bare_env_lookup_on_a_simulator_path`).
+    let audit_gy = end_zones.is_some() && {
+        static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        *ON.get_or_init(|| std::env::var_os("CRAB_GY_AUDIT").is_some())
+    };
     let mut timing = [instant::Tracker::default(), instant::Tracker::default()];
     let challenger = audit_seat.and_then(|s| v10::model().map(|m| (s, m)));
     let mut branches = audit_gy.then(|| graveyard_audit::Branches::new(audit_seat, jitter_seed)).flatten();
