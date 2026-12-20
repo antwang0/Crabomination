@@ -819,6 +819,62 @@ pub struct ClientView {
     pub castable_graveyard: Vec<CardId>,
 }
 
+/// A turn step as a player reads it ("Declare attackers", "End of combat"),
+/// for log lines and rejection messages; the enum's `Debug` name
+/// ("PreCombatMain") used to reach the screen.
+pub fn step_label(step: TurnStep) -> &'static str {
+    match step {
+        TurnStep::Untap => "Untap",
+        TurnStep::Upkeep => "Upkeep",
+        TurnStep::Draw => "Draw",
+        TurnStep::PreCombatMain => "Precombat main",
+        TurnStep::BeginCombat => "Beginning of combat",
+        TurnStep::DeclareAttackers => "Declare attackers",
+        TurnStep::DeclareBlockers => "Declare blockers",
+        TurnStep::FirstStrikeDamage => "First-strike damage",
+        TurnStep::CombatDamage => "Combat damage",
+        TurnStep::EndCombat => "End of combat",
+        TurnStep::PostCombatMain => "Postcombat main",
+        TurnStep::End => "End",
+        TurnStep::Cleanup => "Cleanup",
+    }
+}
+
+/// A counter kind as printed on cards: "+1/+1", "-0/-1", "charge",
+/// "time lord" — from its `Debug` name ("PlusOnePlusOne", "Charge").
+pub fn counter_label(kind: crate::card::CounterType) -> String {
+    let name = format!("{kind:?}");
+    let name = name.split(['(', '{', ' ']).next().unwrap_or_default();
+    let mut words: Vec<String> = Vec::new();
+    for (i, ch) in name.char_indices() {
+        if ch.is_uppercase() || i == 0 {
+            words.push(String::new());
+        }
+        if let Some(w) = words.last_mut() {
+            w.push(ch);
+        }
+    }
+    // P/T counters: Plus/Minus followed by a number word, twice.
+    let num = |w: &str| ["Zero", "One", "Two", "Three", "Four", "Five"].iter().position(|n| *n == w);
+    let sign = |w: &str| match w {
+        "Plus" => Some('+'),
+        "Minus" => Some('-'),
+        _ => None,
+    };
+    if let [s1, n1, s2, n2] = words.as_slice()
+        && let (Some(s1), Some(n1), Some(s2), Some(n2)) = (sign(s1), num(n1), sign(s2), num(n2))
+    {
+        return format!("{s1}{n1}/{s2}{n2}");
+    }
+    words.iter().map(|w| w.to_lowercase()).collect::<Vec<_>>().join(" ")
+}
+
+/// "+1/+1 counter", "2 charge counters" minus the count: the counter noun
+/// for `count` of `kind`.
+fn counter_noun(kind: crate::card::CounterType, count: u64) -> String {
+    format!("{} counter{}", counter_label(kind), if count == 1 { "" } else { "s" })
+}
+
 impl ClientView {
     /// Does `seat` submit this turn's attack declaration? The active player,
     /// unless a `combat_chooser` (Master Warcraft) took the job.
@@ -3628,7 +3684,7 @@ impl GameEventWire {
     ) -> String {
         use GameEventWire as E;
         match self {
-            E::StepChanged(s) => format!("Step → {s:?}"),
+            E::StepChanged(s) => format!("Step → {}", step_label(*s)),
             E::RolledToVisitAttractions { player, result } => {
                 format!("{} rolled a {result} to visit their Attractions", pn(*player))
             }
@@ -3768,7 +3824,7 @@ impl GameEventWire {
                 card_id,
                 counter_type,
                 count,
-            } => format!("+{count} {counter_type:?} on {}", name(*card_id)),
+            } => format!("+{count} {} on {}", counter_noun(*counter_type, *count as u64), name(*card_id)),
             E::KeywordCounterAdded {
                 card_id,
                 keyword,
@@ -3778,7 +3834,7 @@ impl GameEventWire {
                 card_id,
                 counter_type,
                 count,
-            } => format!("−{count} {counter_type:?} on {}", name(*card_id)),
+            } => format!("−{count} {} on {}", counter_noun(*counter_type, *count as u64), name(*card_id)),
             E::PermanentTapped { card_id, .. } => format!("{} tapped", name(*card_id)),
             E::PermanentUntapped { card_id } => format!("{} untapped", name(*card_id)),
             E::Regenerated { card_id } => format!("{} regenerated", name(*card_id)),
