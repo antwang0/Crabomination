@@ -701,6 +701,12 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 
 5. **Gates (hundred-thirteenth, tip `b645003f0` + clippy fix):** full suite 30,903 / 0 / 15 strict at `120f86fb8` (445 s run; persist fix: its 33 related core_rules tests; precon long pole excluded — ⚠ forget the `-E` filter and `-p crabomination` alone hangs ~20 min on it); workspace clippy (`--exclude crabomination_client --all-targets`) 0 after fixing cr_recent146's `type_complexity` (98 min cold, 46 min warm); `--bench` 194,086 / 27.74 / 606.5 byte-identical at `b645003f0`, 204k dec/s, `determinism ok`; pools fixed / cube / sos / sealed 499,324 / 747,986 / 463,388 / 1,065,450 identical. **Next seed: claim past the hundred-fourteenth's 31602** (31589-31590 released). ⚠ A 1,200 s `pod_sweep.py` HUNG on an `--a dflt` 6-seat block can be a 433 s release game — replay it in release before calling it a hang. ⚠ **The audit build is `RUSTFLAGS="-C debug-assertions=yes" cargo build --profile overflow`** — the bare `overflow` profile has overflow checks only. ⚠ clippy holds the cargo lock for its whole run: a test build started beside it waits (and a 30-min background command dies waiting). Standing ⚠ list (gates, asks, funnels) unchanged — ENGINE_BACKLOG "The Commander NEXT's lines 3 and 5 as hundred-thirteenth found them".
 
+### The Commander NEXT's lines 3r and 5r as `01WRuXc5Cv` (hundred-sixty-ninth) found them (moved verbatim, 2026-12-20)
+
+3r. **Hundred-sixty-fifth (`01WRuXc5xb`): myriad, a frozen table, two loop shapes** — pools fixed / cube / sos / sealed identical at every fix: **attack gate (CR 702.116a):** a doubler's own myriad is a self-copy (Auton Soldier + Sakashima as Bard: 8 then 2^11 Bards, 32191 5 seats 635); **(CR 603.2d):** past `BOARD_GATE` the trim bounds growth by half the room left — one table-wide hit mint froze *every* seat's attack beside a 769-Scute board (32231 7 seats 2072: 192 s → 1.4 s); **loop probe (CR 104.4b):** a Worldgorger cycle (gate: an `ExileReturnIsLeaveTrigger` card in reach; verdict: the probe returning to one state twice — 32231 6 seats 1869 drew on turn 23) and Replication Technique demonstrated on Naru Meha under Twinning Staff (32232 8 seats 938). 💡 Open: myriad's "you may" is dropped by the engine; the Animate Dead re-entry auto-picks Worldgorger over another creature card (CR 303.4f); 32232 4 seats 2749 (Saproling / Sapling Nursery board cap, unread). Earlier: ENGINE_BACKLOG sixty-ninth..hundred-sixty-fifth.
+
+5r. **Gates (hundred-sixty-fifth, `01WRuXc5xb`):** full suite 31,183 / 1 failed → fixed (`audit_strip_reads.py` floor: the Worldgorger gate read raw statics) / 15 skipped strict (913 s; precon long pole excluded; golden traces identical) at the first three fixes, and 31,192 / 0 / 15 strict at the merged tip `2e3122e` (573 s; golden traces and the seeded pod table identical); pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical at every binary; `--bench` 194,086 / 606.5 / 0 stalls, `determinism ok`; clippy `-p crabomination --lib --tests` at `164ee73` (64 min cold): one concurrent `assertions_on_constants` (`entry_load.rs`, fixed upstream before this push), none of this run's; release-fast typecheck clean; release pods 32230 (2..8 × 500), 32231 / 32232 (× 3,000), 32233 (`CRAB_POD_CONCEDE=20` × 1,000), 32234 (× 2,000, final binary) — 63,500 games, 0 panics, undecided ~0.06 % (CR 104.4a all-lose draws, Persecutor / Platinum Angel locks; board caps 32234 2 seats 1578 (Scute Swarm), 5 seats 750 (Elspeth, Storm Slayer), 8 seats 1839 (Magda) cap identically on the pre-fix binary — unread). **Next seed: claim past 32249** (32235-32239 released; 32240-32249 the hundred-sixty-sixth's).
+
 ### The Commander NEXT's lines 3o and 5o as `01WRuXc38p` (hundred-sixty-sixth) found them (moved verbatim, 2026-12-20)
 
 3o. **Hundred-sixty-first (`01WRuXc2Li`): a once-a-turn attack trigger, a third seat's lock, seven gates** — `--bench` and pools identical: **engine (CR 603.3d):** the `YouAttack` walk ignored `once_per_turn` (Desert Were-Worm's extra combat every combat — an endless turn called a draw); **bot (CR 104.3d):** another seat's Abyssal Persecutor keeping a losing seat in is a lock (`pick_break_win_lock`; a decked / poisoned seat keeps its shield); **gates:** stacked permanent spells count the ones resolving first (the 158th's Thrumming Stone lead, `stacked_permanent_count_mint`), a creature card put onto the battlefield under Preston (`entering_copy_mint`; the 157th's 32155 2521 decides), a power-counted attack mint under Byrke's counter doubling (`attack_counter_boost`), a disturbed Ghastly Mimicry and Springheart Nantuko's host copy skip doublers, renewal_guard's copy test is now the engine's `token_copy_is_runaway_doubler` (a tripler copy was untripled — Cadric / Ojer Taq), land tokens price landfall (Awaken the Woods). 💡 Open: Doppelgang's X×X copies of ETB-triggerers fill the stack quadratically (32195 8 seats 833, 4,036 Selvala triggers — a mint's entry-trigger load is unpriced); 32191 5 seats 635 (a Sakashima-as-Bard attack mint, unread); Nadier (32183 6 seats 587). Earlier: ENGINE_BACKLOG sixty-ninth..hundred-sixty-first.
@@ -807,36 +813,74 @@ Claimed: pod seeds 32290-32299 and their findings; the hundred-sixty-eighth's op
 Fury's yes beside Ganax, `answer_starts_loop`); the hundred-sixty-seventh's open 32254 8 seats 522 (City of Death's
 forced copy of an Adrix token).
 
-## LANDED 2026-12-20 (Commander run, `modern_decks` hundred-seventieth, `01WRuXc3Lw` routine) — a target on an untargeted cast, a counter-doubling attack
+## LANDED 2026-12-20 (Commander run, `modern_decks` hundred-seventieth, `01WRuXc3Lw` routine) — a counter-doubling attack; the untargeted-cast check reverted
 
 Claimed: the hundred-sixty-eighth's open "an untargeted spell cast with a `target` is accepted" (a missing `GameError`);
 the hundred-sixty-eighth's open fuzzed 32263 7 seats 189 (Kalonian Hydra feeding Iridescent Hornbeetle's end-step mint);
 pod seeds 32280-32289 and their findings.
 
-- ✅ **Engine, CR 115.1 / 601.2c — a target sent for an untargeted hand-cast instant or sorcery is refused**
-  (`GameState::spell_has_no_target_slot`, asked by `cast_spell_with_convoke` before `spell_targets_legal`): a Wrath of
-  God cast with a stray permanent or player stored it, and the CR 608.2b resolution check fizzled the Wrath once that
-  permanent left. `cr_recent140::cr_601_2c_a_target_for_an_untargeted_spell_is_refused`. ⚠ **Not in the shared
-  gate:** a permanent spell's cast target feeds its entry trigger (evoke, echo, detain, gift, partner with), Spree /
-  `ChooseModesCast` roots name targets per mode, and a half-card probe (`half_spell_probe`) carries the main face's
-  effect — the shared-gate version failed 28 core_rules tests and moved the pod digests. 💡 Residual: an Aura with no
-  `Attach` filter (Animate Dead) sent a target still takes it and fizzles on a graveyard card (unreachable in
-  self-play: the bot and UI send `None`).
+- ↩️ **Reverted: Engine, CR 115.1 / 601.2c — refusing a target sent for an untargeted hand-cast instant or sorcery**
+  (`6ea63dd`, reverted by `1f87538`). A Wrath of God cast with a stray permanent or player stores it, and the CR 608.2b
+  resolution check fizzles the Wrath once that permanent leaves — still open. The check keyed on
+  `Effect::requires_target()`, which **misses whole encoding families**: a `PlayerRef::Target(0)` inside `biggest(..)`
+  (Juxtapose), `MoveChosen`'s targets (Divergent Equation), gift promises (Wildfire Howl, Valley Rally), Time Wipe,
+  Glyph of Doom, Reversal of Fortune, Season of the Burrow, Faebloom Trick, Foray of Orcs, Silverquill Inquisitor's
+  Mark — 12 suite failures outside core_rules, i.e. legal casts the bot makes. In the shared gate it was worse (28
+  core_rules failures, pod digests moved): a permanent spell's cast target feeds its entry trigger (evoke, echo,
+  detain, partner with), Spree / `ChooseModesCast` name targets per mode, and `half_spell_probe` carries the main
+  face's effect. 💡 **Next step:** an exhaustive "does slot 0 exist" walker that agrees with
+  `target_filter_for_slot_in_mode` *and* every resolver that reads `Target(0)` (the requires_target / target-filter
+  family the Commander prompt names as one bug class) — then the refusal is one line. Animate Dead (an Aura with no
+  `Attach` filter) is the same lead. Unreachable in self-play: the bot and UI send `None` for an untargeted spell.
 - ✅ **Bot / pods, CR 508.1 / 603.2 — an attack trigger that grows the end-step mint past the gate is held**
   (`end_step_mint::trim_attacks_outgrowing`, after the land-return trim in the declaration pipeline): attack-trigger
   attackers are dropped, last first, while the probed declaration outgrows `BOARD_GATE`. Kalonian Hydra at 525
   counters doubled every creature's counters into Iridescent Hornbeetle's end step, 974 Insects (fuzzed 32263 7 seats
   189 — now decided, 81 turns). Commander seats with an end-step mint only.
-- **Gates:** core_rules 3,335 / 0 / 1; the engine lib's gate tests green; golden and pod digests identical;
+- **Gates** (pods, `--bench` and pools on a binary that still carried `6ea63dd`; golden traces identical with and
+  without it): core_rules 3,335 / 0 / 1; the engine lib's gate tests green; golden and pod digests identical;
   `--bench` 194,086 / 606.5 / 0 stalls byte-identical, `determinism ok` (308 games/s); pools fixed / cube / sos /
   sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical. Release pods 32280 (2..8 × 500), 32281
   (`CRAB_POD_FUZZ=100` × 300), 32282 (× 3,000), 32283 (`CRAB_POD_CONCEDE=20` × 1,500) — 37,100 games, **0 panics**,
   11 undecided (0.03 %, all draws; 32280 6 seats 32 read: a CR 104.4a all-lose). Seeds 32284-32289 released.
 
-## CLAIMED 2026-12-20 (Commander run, `modern_decks` hundred-sixty-ninth, `01WRuXc5Cv` routine) — pod sweeps, the precon long pole
+## LANDED 2026-12-20 (Commander run, `modern_decks` hundred-sixty-ninth, `01WRuXc5Cv` routine) — three pod gates, a cast-variant class
 
 Claimed: pod seeds 32270-32279 and their findings. (The precon long pole's Generous Soul failure was the
 hundred-sixty-eighth's, `311ca67`, landed concurrently — released.)
+
+- ✅ **Bot / pods, CR 601.2 / 614.13 — a free-cast pick off a reveal is priced as the cast** (`token_blowup`'s
+  `SubmitDecision(Cards([id]))` arm on a min-0 "… without paying its mana cost" `ChooseCards`): Cosmic Cube cast
+  Second Harvest over three Adrix and Nev tokens (19 doublers), then Koma, Cosmos Serpent — 2^19 Coils at the next
+  upkeep (32271 6 seats 1870; decides on turn 81). A gated decision answer now takes its decline
+  (`accepted_optional_pick`) instead of an illegal pass; every other gate is false on a decision, so nothing else
+  moved. `pod::tests::a_free_cast_pick_of_an_upkeep_minter_under_doublers_is_priced`.
+- ✅ **Bot / pods, CR 601.2b — class: `token_blowup` priced 8 of the ~40 cast actions.** A kicked / convoked /
+  delved / escaped / retraced / bargained / replicated … cast fell to `_ => return false`. Every cast of the card's
+  own face now shares the zone-agnostic arm (split / adventure / omen / prototype / back-face / bestow / mutate casts
+  stay out: their effect isn't the card's). `a_convoked_or_kicked_cast_is_priced_like_a_plain_cast`. 💡 Same shape
+  still open: `loop_hazard::targets_repeat_minter` reads only `CastSpell` / `ActivateAbility` targets, and
+  `bot.rs`'s `action_x` / `with_x` size 8 shapes — a `GameAction::cast_targets()` accessor would close the family.
+- ✅ **Bot / pods, CR 714.2 / 714.3b — a Saga's chapter mints are priced at its cast** (`saga_copy_mint` in
+  `token_blowup`): a convoked Of Herbs and Stewed Rabbit (III: a Halfling per Food) over 270 Foods under three
+  doublers board-capped two turns later (32273 3 seats 1452; decides on turn 31).
+  `a_saga_s_chapter_mint_is_priced_at_its_cast`.
+- ✅ **Bot / pods, CR 702.49 / 733.2a — a seat's ninjutsus share the per-turn repeat cap** (`RepeatGuard::admit_named`):
+  Ninjutsu is its own action and was never counted. Moon-Circuit Hacker and Mistblade Shinobi returned each other
+  ~330 times in one declare-blockers step, each entry investigating under Academy Manufactor, its Treasure paying the
+  next {U} (32274 7 seats 174; decides on turn 64). `cr_733_2a_a_seat_stops_ninjutsu_swaps_past_the_cap`.
+- **Read, legal:** 32271 7 seats 2014 (Tomb Blade's punisher: the seat sacrificed a ~180-counter Big Mother Mouser
+  rather than lose 1 life; its Robots + The Ooze's Mutagens under Doubling Season were 977 tokens — the option eval
+  prices the tokens over the life, defensible); 32271 8 seats 2327 (a lock: Pariah's Shield on a Darksteel Plate
+  creature soaks 653 Insects a turn while Hornbeetle grows the board); 32273 8 seats 1012 (Hollowhenge Overlord's
+  upkeep doubling against an Authority of the Consuls seat at 326 life — the hundred-sixty-sixth's 422 shape).
+- 💡 **Open:** 32271 8 seats 926 — Springheart Nantuko bestowed on Kodama of the East Tree beside Sakashima of a
+  Thousand Faces (a real landfall combo): each land's "pay {1}{G}: copy the host" made 14 Kodamas over 718 Scute
+  Swarms; 61,846 actions, 421 s, action cap before the board cap. 32275 4 seats 450 (`CRAB_POD_CONCEDE=20`) —
+  The Earth Crystal cast precombat beside Doubling Season, then Loyal Guardian's mandatory beginning-of-combat
+  lieutenant counter on ~125 Insects fed Iridescent Hornbeetle's end step (1,025 permanents): `end_step_mint` reads
+  only counters already placed this turn, not a beginning-of-combat per-creature counter trigger still to come.
+- **Gates:** see TODO's Commander NEXT 5w.
 
 ## LANDED 2026-12-20 (Commander run, `modern_decks` hundred-sixty-eighth, `01WRuXc3EW` routine) — a team pump, three loop shapes, a countered disturb
 
