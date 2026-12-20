@@ -48508,6 +48508,10 @@ mod tests {
         assert_eq!(g.attack_token_estimate(rabbit).0, 10, "power 5, doubled");
         g.add_card_to_battlefield(0, crate::catalog::byrke_long_ear_of_the_law());
         assert_eq!(g.attack_token_estimate(rabbit).0, 26, "4 + 8 counters: power 13, doubled");
+        // Sovereign Okinec Ahau's attack adds the power over base again (8
+        // seats 32301 game 2504: 890 Rabbits in one swing).
+        g.add_card_to_battlefield(0, crate::catalog::sovereign_okinec_ahau());
+        assert_eq!(g.attack_token_estimate(rabbit).0, 74, "4 + 8 + 24 counters: power 37, doubled");
     }
 
     /// CR 603.2 — a self-mill ETB fires "whenever you mill creature cards"

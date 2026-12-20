@@ -1436,8 +1436,9 @@ impl GameState {
     }
 
     /// The +1/+1 counters `c`'s controller's "whenever a creature you control
-    /// attacks, double the counters on it" triggers add to `c` as it attacks,
-    /// each fire doubling the last under the counter doublers.
+    /// attacks, double the counters on it" triggers (and Sovereign Okinec
+    /// Ahau's "power over base" one) add to `c` as it attacks, each fire
+    /// doubling the last under the counter doublers.
     fn attack_counter_boost(&self, c: &CardInstance) -> i64 {
         use crate::card::CounterType::PlusOnePlusOne;
         let start = c.counter_count(PlusOnePlusOne);
@@ -1453,12 +1454,19 @@ impl GameState {
                     crate::card::EventScope::SelfSource => src.id == c.id,
                     _ => false,
                 };
+                // Sovereign Okinec Ahau's "counters equal to the difference" on
+                // each creature with power over base is another doubling of
+                // the counters (its own attack, so any scope may carry it):
+                // after Byrke it took Jacked Rabbit to ~445 power under
+                // Doubling Season, 890 Rabbits (8 seats 32301 game 2504).
+                let over_base = matches!(&t.effect, crate::effect::Effect::AddCountersForPowerOverBase { .. });
                 if t.event.kind != crate::card::EventKind::Attacks
-                    || !scoped
-                    || !matches!(&t.effect, crate::effect::Effect::DoubleCountersOnEach {
-                        what: crate::effect::Selector::TriggerSource | crate::effect::Selector::This,
-                        kind: PlusOnePlusOne,
-                    })
+                    || !(scoped || over_base)
+                    || !(over_base
+                        || matches!(&t.effect, crate::effect::Effect::DoubleCountersOnEach {
+                            what: crate::effect::Selector::TriggerSource | crate::effect::Selector::This,
+                            kind: PlusOnePlusOne,
+                        }))
                 {
                     continue;
                 }
