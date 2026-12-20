@@ -234,12 +234,15 @@ Ten read-only auditors over `crabomination_client`; the detail (file:line,
 scenario, evidence, fix) is `docs/CLIENT_BACKLOG.md`'s "Code audit, ten areas
 (2026-11-23)" section, **(V)** = confirmed by a second read. The five that
 changed game actions are fixed (trample split, keyboard selection eating
-clicks, choose-N modes, stuck pass-until, sticky audit target).
+clicks, choose-N modes, stuck pass-until, sticky audit target). The
+2026-12-20 batch fixed the alt-cost keys, Attack All, pod blocks,
+owner→controller, the combat preview and chips, and the text items below
+(plurals, "You", raw errors / Debug enums, put-back end).
 
 **Wrong action / blocked action**
-- [ ] Alt-cost modal: Enter / Space also cast the hovered card / pass.
-- [ ] Attack All guesses attackers instead of `cv.legal_attackers` (one "can't attack" creature rejects the batch; stolen creatures left out).
-- [ ] Pods: a seat nobody attacked is stopped to declare blocks (`declares_blocks` is the duel rule).
+- [x] Alt-cost modal: Enter / Space also cast the hovered card / pass.
+- [x] Attack All guesses attackers instead of `cv.legal_attackers` (one "can't attack" creature rejects the batch; stolen creatures left out).
+- [x] Pods: a seat nobody attacked is stopped to declare blocks (`declares_blocks` is the duel rule).
 - [ ] Next Turn / End Turn presses dropped unless holding priority.
 - [ ] Rematch after a lobby / LAN / puzzle / draft match starts the wrong game.
 - [ ] Cast pickers aren't `InGameRoot`: they outlive the rope, game over and the match.
@@ -247,15 +250,15 @@ clicks, choose-N modes, stuck pass-until, sticky audit target).
 - [ ] Rejected resume token: "reconnecting" banner forever; dead Rejoin kept.
 
 **Board / panels show the wrong state**
-- [ ] (V) Rows, clicks and the abilities menu key on `owner`, not `controller` (stolen permanents).
+- [x] (V) Rows, clicks and the abilities menu key on `owner`, not `controller` (stolen permanents).
 - [ ] (V) Pod seats 2+ have no graveyard pile or player target zone.
 - [ ] Animated Vehicles / lands keep their spawn row and never show tapped.
 - [ ] Transform / turn face up never re-skins; back-face MDFC art path wrong.
 - [ ] Exiled cards fly to the library / graveyard pile.
 - [ ] Spectating a duel stacks both boards on the far side.
 - [ ] Opponents' face-down hand cards leak into the next match.
-- [ ] (V) Combat preview re-projects dealt damage (false LETHAL) — server `combat_preview`.
-- [ ] (V) Attackers all read "unblocked" after blocks are declared.
+- [x] (V) Combat preview re-projects dealt damage (false LETHAL) — server `combat_preview`.
+- [x] (V) Attackers all read "unblocked" after blocks are declared.
 - [ ] (V) "Zzz" through the opponent's turn on creatures that can block.
 - [ ] Pod threat alarm sums every opponent (on at full life).
 - [ ] (V) Spectators see "Defeat.".
@@ -275,11 +278,13 @@ clicks, choose-N modes, stuck pass-until, sticky audit target).
 - [ ] (V) Menu text fields: no space bar, no ':' in paths, no `~`; focused field types under overlays.
 
 **Text**
-- [ ] (V) Raw engine errors in the log ("CardId(42)"); (V) Debug enums ("Step → PreCombatMain", "PlusOnePlusOne", "TimeLord", "Now a Elf").
-- [ ] Brainstorm prompt says bottom (it's top); search wording for non-library picks; OrderBottom captioned "Top".
+- [x] (V) Raw engine errors in the log ("CardId(42)"); (V) Debug enums ("Step → PreCombatMain", "PlusOnePlusOne", "TimeLord", "Now a Elf").
+- [x] Brainstorm prompt says bottom (it's top); OrderBottom captioned "Top".
+- [ ] Search wording reused for hand / graveyard / top-N picks.
 - [ ] Seat placeholders ("May play (P1)", "seat 1", "→ P2", "player 2", "#7").
-- [ ] (V) Draft / sealed seat named "You" ("You loses", "You's", "You wins").
-- [ ] Plurals ((V) "1 land drops", (V) "Picked 1 cards", "1 picks", "(1 cards)", "1 spells", "2 bot"); land-drop chip on opponents' turns.
+- [x] (V) Draft / sealed seat named "You" ("You loses", "You's", "You wins").
+- [x] Plurals ((V) "1 land drops", (V) "Picked 1 cards", "1 picks", "(1 cards)", "1 spells", "2 bot").
+- [ ] Land-drop chip on opponents' turns.
 - [ ] Lobby: bots counted twice, menu format ignored, fake Sealed.
 - [ ] Labels that ignore rebinds (Space, Keep (K), Mulligan (M), V, X, I).
 - [ ] Danger-coloured "on the play" / "your priority" chips.
