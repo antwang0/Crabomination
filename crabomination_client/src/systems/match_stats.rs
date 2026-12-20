@@ -41,10 +41,10 @@ impl MatchStats {
     pub fn seat_line(&self, seat: usize, label: &str) -> String {
         let get = |m: &HashMap<usize, u32>| m.get(&seat).copied().unwrap_or(0);
         let mut line = format!(
-            "{label} — {} drawn · {} spells · {} lands · {} dmg taken · {} life gained",
+            "{label} — {} drawn · {} · {} · {} dmg taken · {} life gained",
             get(&self.drawn),
-            get(&self.spells),
-            get(&self.lands_played),
+            crate::text::count(get(&self.spells) as usize, "spell"),
+            crate::text::count(get(&self.lands_played) as usize, "land"),
             get(&self.damage_taken),
             get(&self.life_gained),
         );
@@ -57,6 +57,7 @@ impl MatchStats {
         ] {
             let n = get(map);
             if n > 0 {
+                let noun = if n == 1 && noun == "gifts given" { "gift given" } else { noun };
                 line.push_str(&format!(" · {n} {noun}"));
             }
         }

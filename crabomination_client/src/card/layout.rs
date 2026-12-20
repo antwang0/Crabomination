@@ -1075,7 +1075,7 @@ pub fn back_row_group_info_from_view(
 ) -> Option<(usize, usize, usize)> {
     let backs: Vec<_> = battlefield
         .iter()
-        .filter(|c| c.owner == owner && in_back_row(c))
+        .filter(|c| c.controller == owner && in_back_row(c))
         .collect();
     backs.iter().find(|c| c.id == card_id)?;
 
@@ -1145,7 +1145,7 @@ pub fn creature_group_info_from_view(
 ) -> Option<(usize, usize, usize)> {
     let mut groups: Vec<(PileKey<'_>, usize)> = Vec::new();
     let mut found: Option<(usize, usize)> = None;
-    for c in battlefield.iter().filter(|c| c.owner == owner && !in_back_row(c)) {
+    for c in battlefield.iter().filter(|c| c.controller == owner && !in_back_row(c)) {
         let k = PileKey::of(c);
         let gi = match groups.iter().position(|(gk, _)| *gk == k) {
             Some(i) => {
@@ -1185,7 +1185,7 @@ impl<'a> PileKey<'a> {
 /// How many groups `owner`'s creature row holds.
 fn creature_group_count(battlefield: &[crabomination::net::PermanentView], owner: usize) -> usize {
     let mut keys: Vec<PileKey<'_>> = Vec::new();
-    for c in battlefield.iter().filter(|c| c.owner == owner && !in_back_row(c)) {
+    for c in battlefield.iter().filter(|c| c.controller == owner && !in_back_row(c)) {
         let k = PileKey::of(c);
         if !keys.contains(&k) {
             keys.push(k);
@@ -1389,6 +1389,20 @@ mod tests {
         let mut p = crabomination::server::view::project(&g, 0).battlefield.remove(0);
         p.id = CardId(id);
         p
+    }
+
+    /// A stolen creature (owner 1, controller 0) sits in its controller's
+    /// row: seat 0's creature row holds it, seat 1's doesn't (audit
+    /// 2026-11-23: rows were laid out by owner).
+    #[test]
+    fn a_stolen_creature_sits_in_its_controllers_row() {
+        let mine = creature(1, 0);
+        let mut stolen = creature(2, 1);
+        stolen.controller = 0;
+        let board = vec![mine, stolen];
+        assert_eq!(creature_group_info_from_view(&board, 0, CardId(2)), Some((1, 0, 2)));
+        assert_eq!(creature_group_info_from_view(&board, 1, CardId(2)), None);
+        assert_eq!(creature_group_count(&board, 1), 0);
     }
 
     /// A 1v1 creature row lays out as it always has while its groups fit

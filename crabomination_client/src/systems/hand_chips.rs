@@ -129,10 +129,13 @@ pub fn sync_hand_chips(
         .map(|(id, gtf, _)| (id.0, gtf.transform_point(corner_local)))
         .collect();
     // The hovered permanent: the input handler opens its ability menu for
-    // one you own that has an entry.
-    if plays && let Some((id, owner, gtf)) = battlefield.iter().next() {
-        let menu = owner.0 == cv.your_seat
-            && cv.battlefield.iter().find(|p| p.id == id.0).is_some_and(super::game_ui::has_ability_menu_entry);
+    // one you control that has an entry.
+    if plays && let Some((id, _, gtf)) = battlefield.iter().next() {
+        let menu = cv
+            .battlefield
+            .iter()
+            .find(|p| p.id == id.0)
+            .is_some_and(|p| p.controller == cv.your_seat && super::game_ui::has_ability_menu_entry(p));
         if menu {
             desired.insert(id.0, Chips { free: false, right_click: Some("Abilities".into()) });
             corner.insert(id.0, gtf.transform_point(corner_local));

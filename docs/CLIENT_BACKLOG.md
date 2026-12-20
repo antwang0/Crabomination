@@ -239,7 +239,7 @@ screenshot, "read" = in the code; nothing here was played by hand.
   spells and say play or draw.
 - **Raw ids in the log.** Seen: "Bot 1 drew #197" (with D's raw-text items).
 
-## Code audit, ten areas (2026-11-23) — open (five fixed)
+## Code audit, ten areas (2026-11-23) — open (sixteen fixed)
 
 ✅ Fixed the same day: the trample split, the keyboard selection eating
 mouse clicks (`kb_cursor::drop_kb_selection_on_mouse` + `PointerHovered`),
@@ -265,8 +265,9 @@ unless they start with `crabomination/`.
   click (`game_ui/input.rs:236`): Tab to a land, then mouse-click Pass → the
   land is played too. In declare-attackers the click toggles that creature
   instead of attacking.
-- Enter / Space in the alt-cost modal also cast the hovered card / pass
-  (`handle_game_input` doesn't stand down for it).
+- ✅ 2026-12-20: Enter / Space in the alt-cost modal also cast the hovered
+  card / pass (`handle_game_input` doesn't stand down for it). It now
+  returns while `AltCastState::pending` is set.
 - **(V)** "Choose N" modes: the repaint query has `Without<Interaction>`, which
   every `ui_button::Button` has, so a dropped mode stays lit and the answer
   silently differs (`decision_ui/mod.rs:2050`).
@@ -274,12 +275,15 @@ unless they start with `crabomination/`.
   Blockers with no attack) never disarms: every later priority window,
   the viewer's own turns included, auto-passes (`phase_bar.rs:97`,
   `auto_advance.rs:74`).
-- Attack All decides attackers itself, not from `cv.legal_attackers`: one
-  "can't attack" creature gets the whole batch rejected; a stolen hasty
-  creature is never included (`buttons.rs:106`, `input.rs:1262`).
-- Pods: a seat nobody attacked is stopped to declare blocks
+- ✅ 2026-12-20: Attack All decides attackers itself, not from
+  `cv.legal_attackers`: one "can't attack" creature gets the whole batch
+  rejected; a stolen hasty creature is never included. Now
+  `input::attack_all_batch` = `legal_attackers`; the button and the
+  per-creature click use the same list.
+- ✅ 2026-12-20: Pods: a seat nobody attacked is stopped to declare blocks
   (`ClientView::declares_blocks` is the duel rule; engine's
-  `may_declare_blocks` was fixed).
+  `may_declare_blocks` was fixed). It now mirrors the engine via each
+  attacker's `defending_player` and the seats' teams.
 - Next Turn / End Turn presses are dropped unless the viewer holds priority
   and isn't blocking (`input.rs:418`, `:300`).
 - **(V)** `AuditTarget` survives Leave Game: every later Play vs Bot / Rematch
@@ -296,9 +300,12 @@ unless they start with `crabomination/`.
   and keeps offering the dead Rejoin (`net_plugin.rs:607`).
 
 **B. The board or a panel shows the wrong state**
-- **(V)** Battlefield rows are laid out by `owner`, not `controller`
-  (`card/layout.rs:1078,1148,1188`): a stolen creature stays on its owner's
-  side; clicks to attack / block and the abilities menu also key on owner.
+- ✅ 2026-12-20: **(V)** Battlefield rows are laid out by `owner`, not
+  `controller` (`card/layout.rs:1078,1148,1188`): a stolen creature stays on
+  its owner's side; clicks to attack / block and the abilities menu also key
+  on owner. Layout, spawn, rebalance (moves a permanent that changes hands;
+  `CardOwner` now = the seat it sits at), input, chips, piles, threat alarm
+  all read `controller`; leaving cards fly to the graveyard that has them.
 - **(V)** Graveyard piles and player target zones are spawned once at startup
   for the 2-seat demo state (`main.rs:1205`): pod seats 2+ have none, and the
   keyboard cursor can't select those players.
@@ -310,9 +317,13 @@ unless they start with `crabomination/`.
 - Spectating a duel puts both boards on the far side (`layout.rs:168`).
 - Opponents' face-down hand cards leak into the next match.
 - ✅ Combat preview now stops after regular damage. In the first-strike
-  priority window it projects only the remaining regular damage step.
-- **(V)** After blocks are declared every attacker's chip turns red
-  "unblocked" (`combat_badge.rs:96` ignores `blocking.declared`).
+  priority window it projects only the remaining regular damage step
+  (`f44428c60`); the client batch's regression test
+  `combat_preview_drops_damage_already_dealt` (core_rules) pins it.
+- ✅ 2026-12-20: **(V)** After blocks are declared every attacker's chip
+  turns red "unblocked" (`combat_badge.rs:96` ignores `blocking.declared`).
+  The picker roles now need `!blocking.declared` (a client cause, not the
+  preview's).
 - **(V)** "Zzz" shows through the opponent's turn on creatures that can block
   (`keyword_label.rs:596`; the inspector already checks the active player).
 - Pods: the "threatened" alarm sums every opponent's power, by owner, so it's
@@ -352,19 +363,27 @@ unless they start with `crabomination/`.
   Settings / History / Puzzles overlays.
 
 **D. Wrong or raw text**
-- **(V)** Server rejections reach the log raw: "Card CardId(42) is tapped".
-- **(V)** Debug enums in the log: "Step → PreCombatMain", "+1 PlusOnePlusOne on
-  …" (`crabomination/src/net.rs` `fmt_for_log`); phase-chart log lines; "Now a
-  Elf" / "TimeLord" in the inspector.
-- Brainstorm's prompt says "bottom" (it's top); search wording reused for
-  hand / graveyard / top-N picks; OrderBottom tiles captioned "Top".
+- ✅ 2026-12-20: **(V)** Server rejections reach the log raw: "Card
+  CardId(42) is tapped". `server::player_facing_error` names cards the seat
+  may see ("that card" otherwise) and the step.
+- ✅ 2026-12-20: **(V)** Debug enums in the log: "Step → PreCombatMain", "+1
+  PlusOnePlusOne on …" (`crabomination/src/net.rs` `fmt_for_log`; now
+  `net::step_label` / `counter_label`); "Now a Elf" / "TimeLord" in the
+  inspector (now "Now an Elf" / "Now a Time Lord"). The phase-chart log
+  lines already used `step_name`.
+- ✅ 2026-12-20: Brainstorm's prompt says "bottom" (it's top; told apart from
+  the mulligan by `source_name`); OrderBottom tiles captioned "Top" (now
+  "Bottom"). Open: search wording reused for hand / graveyard / top-N picks.
 - Seat placeholders: "May play (P1)", "⛓ seat 1", "draws → P2",
   "Enchanting: player 2", "(blocking #7)".
-- **(V)** Draft and sealed matches name seat 0 "You" (`menu.rs:435`): "You
-  loses 3 life", "You's graveyard", "Victory! You wins.".
-- Plurals: **(V)** "1 land drops", **(V)** "Picked 1 cards", "1 picks", "(1
-  cards)", "1 spells · 1 lands", "+ 2 bot". Land-drop chip shows on
-  opponents' turns.
+- ✅ 2026-12-20: **(V)** Draft and sealed matches name seat 0 "You"
+  (`menu.rs:435`): "You loses 3 life", "You's graveyard", "Victory! You
+  wins.". Already unreachable at the audit (every local path renames seat 0
+  via `name_seats`; the draft path passes the menu name); the placeholder is
+  now "Player" anyway.
+- ✅ 2026-12-20: Plurals: **(V)** "1 land drops", **(V)** "Picked 1 cards",
+  "1 picks", "(1 cards)", "1 spells · 1 lands", "+ 2 bot" (`crate::text`
+  helpers). Open: land-drop chip shows on opponents' turns.
 - Lobby: counts bots twice ("3/4 + 2 bot"), ignores the menu's format, offers a
   Sealed that is SOS.
 - Labels that don't follow a rebind: "Space" in two hints, "Keep (K)",

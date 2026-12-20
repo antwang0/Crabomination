@@ -160,7 +160,7 @@ pub fn auto_advance_p0(
         // attacking is restricted.
         let any_attacker = cv.battlefield.iter().any(|c| c.attacking);
         let any_blocker = cv.battlefield.iter().any(|c| {
-            cv.may_declare_blocker(your_seat, c.owner)
+            cv.may_declare_blocker(your_seat, c.controller)
                 && c.is_creature()
                 && !c.tapped
                 && !c.keywords.contains(&Keyword::Defender)

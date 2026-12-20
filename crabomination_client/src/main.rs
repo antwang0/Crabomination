@@ -41,6 +41,7 @@ mod storage;
 #[cfg(target_arch = "wasm32")]
 mod ws_client;
 mod systems;
+mod text;
 mod theme;
 mod ui_button;
 

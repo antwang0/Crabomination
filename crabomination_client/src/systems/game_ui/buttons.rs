@@ -72,8 +72,8 @@ pub fn poll_player_chip_clicks(
 // ── Attack-all panel ─────────────────────────────────────────────────────────
 
 /// Show the Attack All panel iff: it's the viewer's `DeclareAttackers`
-/// step, and the viewer has at least one creature legally able to attack
-/// (untapped, no summoning sickness without haste, no Defender).
+/// step, and the server lists at least one creature able to attack
+/// (`ClientView::legal_attackers`).
 pub fn update_attack_all_visibility(
     view: Res<CurrentView>,
     mut q: Query<&mut Node, With<AttackAllPanel>>,
@@ -102,14 +102,10 @@ pub fn update_attack_all_visibility(
         show(false);
         return;
     }
-    use crabomination::card::Keyword;
-    let has_attackers = cv.battlefield.iter().any(|c| {
-        cv.may_declare_attacker(your_seat, c.owner)
-            && c.is_creature()
-            && !c.tapped
-            && (!c.summoning_sick || c.keywords.contains(&Keyword::Haste))
-            && (!c.keywords.contains(&Keyword::Defender) || c.can_attack_despite_defender)
-    });
+    // The server's list (the engine's own gate), not a guess from the
+    // board: a guess offered the button for a lone "can't attack" creature
+    // and hid it for a stolen hasty one.
+    let has_attackers = !cv.legal_attackers.is_empty();
     show(has_attackers);
 }
 

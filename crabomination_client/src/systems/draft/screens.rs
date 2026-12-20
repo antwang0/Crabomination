@@ -38,10 +38,10 @@ pub(super) fn spawn_deckbuilding_screen(
                 ));
                 let total = session.main_total();
                 let label = format!(
-                    "Main: {} ({} spells + {} basics)  ·  Sideboard: {}",
+                    "Main: {} ({} + {})  ·  Sideboard: {}",
                     total,
-                    session.main.len(),
-                    total as usize - session.main.len(),
+                    crate::text::count(session.main.len(), "spell"),
+                    crate::text::count(total as usize - session.main.len(), "basic"),
                     session.sideboard.len(),
                 );
                 h.spawn((
@@ -206,7 +206,7 @@ pub(super) fn spawn_deckbuilding_screen(
                     // Confirm button.
                     let confirm_enabled = session.main_total() >= 40;
                     let confirm_label = if confirm_enabled {
-                        format!("Confirm Deck ({} cards) →", session.main_total())
+                        format!("Confirm Deck ({}) →", crate::text::count(session.main_total() as usize, "card"))
                     } else {
                         format!(
                             "Need at least 40 cards (currently {})",
@@ -451,10 +451,10 @@ pub(super) fn spawn_opponent_select_screen(
                     }
                     let colors = top_two_colors(&session.pod.picks[seat]);
                     let label = format!(
-                        "Bot {seat}\n{}{}\n{} picks",
+                        "Bot {seat}\n{}{}\n{}",
                         color_short(colors[0]),
                         color_short(colors[1]),
-                        session.pod.picks[seat].len()
+                        crate::text::count(session.pod.picks[seat].len(), "pick")
                     );
                     grid.spawn((
                         Button,

@@ -176,7 +176,7 @@ pub fn graveyard_browser(
                     ))
                     .with_children(|row| {
                         row.spawn((
-                            Text::new(format!("{owner_label} Graveyard ({count} cards) · newest first")),
+                            Text::new(format!("{owner_label} Graveyard ({}) · newest first", crate::text::count(count, "card"))),
                             ui_fonts.tf(18.0),
                             TextColor(theme::TEXT_PRIMARY),
                             Pickable::IGNORE,
@@ -477,7 +477,7 @@ pub fn exile_browser(
         panel.spawn((
             Text::new(match owner_filter {
                 Some(o) => format!("Exile — {}'s cards ({count})", owner_label(o)),
-                None => format!("Exile ({count} cards)"),
+                None => format!("Exile ({})", crate::text::count(count, "card")),
             }),
             ui_fonts.tf(18.0),
             TextColor(theme::TEXT_PRIMARY),
