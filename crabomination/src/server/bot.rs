@@ -17507,10 +17507,13 @@ fn board_bound_attacks(state: &GameState, attacks: Vec<Attack>) -> Vec<Attack> {
         // and 20 Aang and Katara under it made 931 Allies (7 seats 32301 game 654).
         for a in &attacks {
             let Some(c) = state.battlefield_find(a.attacker) else { continue };
-            let myriad = c.definition.triggered_abilities.iter().any(|t| {
+            let is_myriad = |t: &crate::card::TriggeredAbility| {
                 t.event.kind == crate::card::EventKind::Attacks
                     && matches!(t.effect, crate::effect::Effect::Myriad | crate::effect::Effect::CopiesAttackEachOtherOpponent { .. })
-            });
+            };
+            let myriad = c.definition.triggered_abilities.iter().any(is_myriad)
+                || state.granted_triggers(a.attacker).any(is_myriad)
+                || state.statics_granted_triggers_for(c).iter().any(is_myriad);
             if !myriad || !matches!(a.target, AttackTarget::Player(_)) {
                 continue;
             }
