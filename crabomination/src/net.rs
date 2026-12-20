@@ -828,10 +828,24 @@ impl ClientView {
 
     /// Does `seat` submit this turn's block declaration? Any defending player,
     /// unless a `block_chooser` (Master Warcraft, Invasion Plans) took the job.
+    ///
+    /// CR 509.1a — mirrors the engine's `GameState::may_declare_blocks`: in a
+    /// duel "not the active player"; at three or more seats only the players
+    /// an attacker is aimed at, or their teammates. A pod seat nobody
+    /// attacked was stopped to declare blocks it has no part in. An attacker
+    /// with no `defending_player` (an older server) counts for everyone.
     pub fn declares_blocks(&self, seat: usize) -> bool {
         match self.block_chooser.or(self.combat_chooser) {
             Some(chooser) => chooser == seat,
-            None => self.active_player != seat,
+            None => {
+                let team = |s: usize| self.players.iter().find(|p| p.seat == s).map(|p| p.team);
+                let mut attackers = self.battlefield.iter().filter(|c| c.attacking).peekable();
+                self.active_player != seat
+                    && (attackers.peek().is_none()
+                        || attackers.any(|a| {
+                            a.defending_player.is_none_or(|d| d == seat || (team(d).is_some() && team(d) == team(seat)))
+                        }))
+            }
         }
     }
 

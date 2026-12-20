@@ -1695,4 +1695,34 @@ mod attack_all_tests {
             "the engine takes the batch"
         );
     }
+
+    /// CR 509.1a — in a pod only an attacked seat (or its team) declares
+    /// blocks; the client's `declares_blocks` used the duel rule and stopped
+    /// every non-active seat. It now agrees with the engine for every seat.
+    #[test]
+    fn only_an_attacked_pod_seat_declares_blocks() {
+        let mut g = crabomination::game::multi_player_game(4);
+        g.step = TurnStep::DeclareAttackers;
+        g.priority.player_with_priority = 0;
+        let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+        g.clear_sickness(bear);
+        g.perform_action(GameAction::DeclareAttackers(vec![crabomination::game::Attack {
+            attacker: bear,
+            target: crabomination::game::AttackTarget::Player(2),
+        }]))
+        .expect("the attack is legal");
+        for seat in 0..4 {
+            let cv = crabomination::server::view::project(&g, seat);
+            assert_eq!(cv.declares_blocks(seat), seat == 2, "seat {seat}");
+            assert_eq!(cv.declares_blocks(seat), g.may_declare_blocks(seat), "seat {seat} agrees with the engine");
+        }
+        // A duel keeps "anyone but the active player".
+        let mut duel = crabomination::game::two_player_game();
+        duel.step = TurnStep::DeclareAttackers;
+        duel.priority.player_with_priority = 0;
+        let bear = duel.add_card_to_battlefield(0, catalog::grizzly_bears());
+        duel.clear_sickness(bear);
+        let cv = crabomination::server::view::project(&duel, 1);
+        assert!(cv.declares_blocks(1) && !cv.declares_blocks(0));
+    }
 }
