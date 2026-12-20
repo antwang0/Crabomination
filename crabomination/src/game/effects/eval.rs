@@ -419,13 +419,6 @@ impl GameState {
             // 32111 game 2793). Each entering creature card also feeds the
             // entering-copy triggers (Preston, the Vanisher).
             Effect::Move { what, to: crate::effect::ZoneDest::Battlefield { .. } } => {
-                let minting = |c: &CardInstance| {
-                    c.definition.triggered_abilities.iter().any(|t| {
-                        t.event.kind == crate::card::EventKind::EntersBattlefield
-                            && t.event.scope == crate::card::EventScope::SelfSource
-                            && t.effect.any_nested(&|e| matches!(e, Effect::CreateToken { .. } | Effect::CreateTokenCopyOf { .. }))
-                    })
-                };
                 let entering: Vec<CardInstance> = self
                     .resolve_selector(what, ctx)
                     .iter()
@@ -433,24 +426,21 @@ impl GameState {
                     .filter(|&id| self.battlefield_find(id).is_none())
                     .filter_map(|id| self.find_card_anywhere(id).cloned())
                     .collect();
-                let copies = entering
+                self.mass_entry_mint(&entering, ctx.controller)
+            }
+            // The same for "return all ... from your graveyard": Ascend from
+            // Avernus at X = 18 returned 28 Hare Apparents beside Delney, the
+            // board cap in one resolution (5 seats 32293 game 1007).
+            Effect::ReturnAllMatchingFromGraveyardToBattlefield { who, filter, .. } => {
+                let Some(p) = self.resolve_player(who, ctx) else { return 0 };
+                let filter = filter.resolve_x(ctx.x_value);
+                let entering: Vec<CardInstance> = self.players[p]
+                    .graveyard
                     .iter()
-                    .map(|c| self.entering_copy_mint(ctx.controller, c))
-                    .fold(0i64, i64::saturating_add);
-                if !entering.iter().any(minting) {
-                    return copies;
-                }
-                let mut g = self.clone();
-                for c in &entering {
-                    let mut c = c.clone();
-                    c.controller = ctx.controller;
-                    g.battlefield.push(c);
-                }
-                let cap = crate::recommend::MAX_BATTLEFIELD as i64 + 1;
-                entering
-                    .iter()
-                    .filter(|c| minting(c))
-                    .fold(copies.min(cap), |n, c| n.saturating_add(g.entering_mint_estimate(c, ctx.controller, 0)).min(cap))
+                    .filter(|c| self.evaluate_requirement_static(&filter, &Target::Permanent(c.id), ctx.controller, ctx.source))
+                    .cloned()
+                    .collect();
+                self.mass_entry_mint(&entering, ctx.controller)
             }
             // A token copy of a random permanent card from the graveyard: a
             // copied multiplier past the ceiling is board-bound (Sin, Spira's
@@ -881,6 +871,36 @@ impl GameState {
             .fold(0i64, i64::saturating_add)
     }
 
+    /// The tokens `entering` (cards entering at once under `seat`) mint: each
+    /// self-ETB mint read with the others already in (CR 603.6a), plus the
+    /// entering-copy triggers each one feeds (Preston, the Vanisher).
+    fn mass_entry_mint(&self, entering: &[CardInstance], seat: usize) -> i64 {
+        let minting = |c: &CardInstance| {
+            c.definition.triggered_abilities.iter().any(|t| {
+                t.event.kind == crate::card::EventKind::EntersBattlefield
+                    && t.event.scope == crate::card::EventScope::SelfSource
+                    && t.effect.any_nested(&|e| {
+                        matches!(e, crate::effect::Effect::CreateToken { .. } | crate::effect::Effect::CreateTokenCopyOf { .. })
+                    })
+            })
+        };
+        let copies = entering.iter().map(|c| self.entering_copy_mint(seat, c)).fold(0i64, i64::saturating_add);
+        if !entering.iter().any(minting) {
+            return copies;
+        }
+        let mut g = self.clone();
+        for c in entering {
+            let mut c = c.clone();
+            c.controller = seat;
+            g.battlefield.push(c);
+        }
+        let cap = crate::recommend::MAX_BATTLEFIELD as i64 + 1;
+        entering
+            .iter()
+            .filter(|c| minting(c))
+            .fold(copies.min(cap), |n, c| n.saturating_add(g.entering_mint_estimate(c, seat, 0)).min(cap))
+    }
+
     /// A permanent card's own "when this enters" mint, once per fire (CR
     /// 603.2d); 0 for a non-permanent. Thrumming Stone's ripple stacked twelve
     /// free Hare Apparents under Panharmonicon + Delney, each priced at 0, to
@@ -953,6 +973,7 @@ impl GameState {
                         | crate::effect::Effect::CreateTokenCopyOf { .. }
                         | crate::effect::Effect::Populate { .. }
                         | crate::effect::Effect::Move { .. }
+                        | crate::effect::Effect::ReturnAllMatchingFromGraveyardToBattlefield { .. }
                         | crate::effect::Effect::ForEach { .. }
                         | crate::effect::Effect::Investigate { .. }
                         | crate::effect::Effect::Seq(_)
@@ -10247,6 +10268,21 @@ mod tests {
         }
         let raise = g.add_card_to_hand(0, crate::catalog::raise_the_past());
         assert_eq!(g.spell_token_estimate(raise, 0), 20);
+    }
+
+    /// CR 603.6a — Ascend from Avernus returns every creature card with mana
+    /// value X or less at once, priced like Raise the Past: 28 Hare Apparents
+    /// beside Delney board-capped a pod in one resolution (5 seats 32293 game
+    /// 1007). X below the Hares' mana value returns none.
+    #[test]
+    fn cr_603_6a_ascend_from_avernus_prices_its_etb_mints_together() {
+        let mut g = crate::game::multi_player_game(4);
+        for _ in 0..5 {
+            g.add_card_to_graveyard(0, crate::catalog::hare_apparent());
+        }
+        let ascend = g.add_card_to_hand(0, crate::catalog::ascend_from_avernus());
+        assert_eq!(g.spell_token_estimate_cast(ascend, 0, &[], 2), 20);
+        assert_eq!(g.spell_token_estimate_cast(ascend, 0, &[], 1), 0);
     }
 
     /// CR 707.10 — two Sixth Doctors copy a cast Adrix and Nev, three more

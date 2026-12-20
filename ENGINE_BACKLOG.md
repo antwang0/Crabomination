@@ -867,9 +867,9 @@ hundred-sixty-eighth's, `311ca67`, landed concurrently — released.)
 - ✅ **Bot / pods, CR 601.2b — class: `token_blowup` priced 8 of the ~40 cast actions.** A kicked / convoked /
   delved / escaped / retraced / bargained / replicated … cast fell to `_ => return false`. Every cast of the card's
   own face now shares the zone-agnostic arm (split / adventure / omen / prototype / back-face / bestow / mutate casts
-  stay out: their effect isn't the card's). `a_convoked_or_kicked_cast_is_priced_like_a_plain_cast`. 💡 Same shape
-  still open: `loop_hazard::targets_repeat_minter` reads only `CastSpell` / `ActivateAbility` targets, and
-  `bot.rs`'s `action_x` / `with_x` size 8 shapes — a `GameAction::cast_targets()` accessor would close the family.
+  stay out: their effect isn't the card's). `a_convoked_or_kicked_cast_is_priced_like_a_plain_cast`. The same shape in
+  `loop_hazard::targets_repeat_minter` was closed by the hundred-seventy-first's `GameAction::targets()` (`7d35005`);
+  left: `bot.rs`'s `action_x` / `with_x` size 8 shapes (X enumeration, bot-side).
 - ✅ **Bot / pods, CR 714.2 / 714.3b — a Saga's chapter mints are priced at its cast** (`saga_copy_mint` in
   `token_blowup`): a convoked Of Herbs and Stewed Rabbit (III: a Halfling per Food) over 270 Foods under three
   doublers board-capped two turns later (32273 3 seats 1452; decides on turn 31).
