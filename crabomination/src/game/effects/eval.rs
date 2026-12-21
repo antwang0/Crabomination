@@ -1264,6 +1264,39 @@ impl GameState {
         }
     }
 
+    /// "Sacrifice any number of [filter]. When you do, up to that many target
+    /// …" (Campsite Cuisine, Swashbuckler Extraordinaire): the payoff's legal
+    /// targets now, past which a sacrifice buys nothing from it (CR 601.2c).
+    /// `None` when `source`'s abilities hold no such X-capped payoff.
+    pub(crate) fn sacrifice_payoff_slots(&self, seat: usize, source: Option<CardId>, filter: &SelectionRequirement) -> Option<u32> {
+        use crate::effect::Effect;
+        let src = source.and_then(|s| self.battlefield_find(s))?;
+        let def = &src.definition;
+        let found = std::cell::RefCell::new(None);
+        // The targets must be the reflexive trigger's whole body: Nyssa of
+        // Traken's also draws that many, so every sacrifice still pays.
+        let payoff = |e: &Effect| {
+            if let Effect::ReflexiveTrigger { body } = e
+                && let Effect::CapTargetsAtX { body } = &**body
+                && let Effect::ApplyToTargets { filter, .. } = &**body
+            {
+                *found.borrow_mut() = Some(filter.clone());
+                return true;
+            }
+            false
+        };
+        let sacs = |e: &Effect| matches!(e, Effect::SacrificeAnyNumber { filter: f, .. } if f == filter);
+        let effects = def.triggered_abilities.iter().map(|t| &t.effect).chain(def.activated_abilities.iter().map(|a| &a.effect));
+        for e in effects {
+            if e.any_nested(&sacs) && e.any_nested(&payoff) {
+                let tf = found.borrow_mut().take()?;
+                let n = self.battlefield.iter().filter(|c| self.evaluate_requirement_static_on(&tf, c, seat, source)).count();
+                return Some(n as u32);
+            }
+        }
+        None
+    }
+
     /// Tokens `seat`'s "whenever you sacrifice a [Food]" triggers would mint
     /// for one sacrifice of `victim` (Nuka-Cola Vending Machine's Treasure
     /// under Doubling Season and Peregrin Took), and its "whenever a creature
