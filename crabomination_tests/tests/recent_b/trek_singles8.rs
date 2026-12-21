@@ -619,7 +619,7 @@ fn trek9_planets_enter_tapped_and_gain_one() {
 fn trek9_collation_trimatrix_taps_three_to_draw() {
     let mut g = pod(3);
     let tri = ready(&mut g, 0, catalog::collation_trimatrix());
-    let draw = GameAction::ActivateAbility { card_id: tri, ability_index: 0, target: None, additional_targets: vec![], x_value: None };
+    let draw = GameAction::ActivateAbility { card_id: tri, ability_index: 0, target: None, additional_targets: vec![], x_value: None, mode: None };
     ready(&mut g, 0, catalog::tenacious_drone());
     assert!(!g.would_accept(draw.clone()), "two artifact creatures are not three");
     ready(&mut g, 0, catalog::assembly_specialist());
