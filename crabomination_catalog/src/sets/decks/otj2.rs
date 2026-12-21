@@ -136,7 +136,9 @@ pub fn calamity_galloping_inferno() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource)
                 .with_filter(Predicate::SourceSaddled),
-            effect: Effect::Seq(vec![copy_a_saddler(), copy_a_saddler()]),
+            // "Repeat this process once": the second copy enters after the
+            // first, so it doesn't hear it (CR 603.2).
+            effect: Effect::RepeatWhile { body: Box::new(copy_a_saddler()), again: Predicate::True, max: 2 },
         }],
         ..legend(
             "Calamity, Galloping Inferno",
