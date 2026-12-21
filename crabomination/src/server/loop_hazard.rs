@@ -9,7 +9,7 @@
 
 use crate::card::CardInstance;
 use crate::card::TokenDefinition;
-use crate::effect::{Effect, EventKind, EventScope, PlayerRef};
+use crate::effect::{Effect, EventKind, EventScope, PlayerRef, Selector};
 use crate::game::GameState;
 use crate::game::types::{GameAction, StackItem};
 
@@ -497,6 +497,9 @@ pub(super) fn action_starts_loop(
     // Enchanted Evening beside a 468-Swarm seat drew an 8-seat pod (each
     // Pegasus an enchantment; 32101 game 334) — the loop met the CR 104.4b
     // draw, not the board cap.
+    if arms_drain_loop(state, seat, step) {
+        return true;
+    }
     let probe = watch(state, seat) || targets_repeat_minter(state, seat, &step.action);
     if !probe && !static_watch(state, seat, &step.action) {
         return false;
@@ -544,6 +547,62 @@ pub(crate) fn trigger_target_loops(
             .build(),
     );
     resolve_probe(&mut h, &super::bot::EvalWeights::default()) == Probe::Loop
+}
+
+/// CR 104.4b — a drain pair: a mandatory "whenever you gain life, an opponent
+/// loses life" trigger (Vito, Sanguine Bond) beside a mandatory "whenever an
+/// opponent loses life, you gain life" one (Exquisite Blood) on `seat`'s side,
+/// a spell of `seat`'s on its way counting.
+fn drain_pair(state: &GameState, seat: usize) -> bool {
+    let (mut gain, mut loss) = (false, false);
+    let sources = state.battlefield.iter().filter(|c| c.controller == seat).chain(seat_permanent_spells(state, seat));
+    for t in sources.flat_map(|c| c.definition.triggered_abilities.iter()) {
+        if t.event.once_per_turn || matches!(t.effect, Effect::MayDo { .. }) {
+            continue;
+        }
+        gain |= drain_gain_side(t);
+        loss |= t.event.kind == EventKind::LifeLost
+            && t.event.scope == EventScope::OpponentControl
+            && t.effect.any_nested(&|e| matches!(e, Effect::GainLife { who, .. } if is_you(who)));
+    }
+    gain && loss
+}
+
+fn drain_gain_side(t: &crate::effect::TriggeredAbility) -> bool {
+    t.event.kind == EventKind::LifeGained
+        && t.event.scope == EventScope::YourControl
+        && t.effect.any_nested(&|e| matches!(e, Effect::LoseLife { who, .. } if !is_you(who)))
+}
+
+fn is_you(who: &Selector) -> bool {
+    matches!(who, Selector::You | Selector::Player(PlayerRef::You))
+}
+
+/// A drain pair whose loop no death can end: a live opponent can't lose
+/// (Platinum Angel), so the first life gained or lost draws the game.
+fn drain_loop_armed(state: &GameState, seat: usize) -> bool {
+    drain_pair(state, seat) && state.opponents_of(seat).into_iter().any(|o| state.player_cant_lose_game(o))
+}
+
+/// Whether casting `action`'s card arms a drain loop `state` didn't have:
+/// Vito cast beside Exquisite Blood against a Platinum Angel seat drew a
+/// 6-seat pod at 639 life (pod sweep 32315, seed 3237410), Sanguine Bond with
+/// Bloodthirsty Conqueror against Darksteel Angel an 8-seat one (32312 game
+/// 1701). Commander seats only.
+fn arms_drain_loop(state: &GameState, seat: usize, step: &super::bot::BotStep) -> bool {
+    let piece = |d: &crate::card::CardDefinition| {
+        d.triggered_abilities.iter().any(|t| drain_gain_side(t) || t.event.kind == EventKind::LifeLost)
+    };
+    if state.players[seat].commanders.is_empty()
+        || !step.action.cast_card_id().and_then(|id| state.find_card_anywhere(id)).is_some_and(|c| piece(&c.definition))
+        || drain_loop_armed(state, seat)
+    {
+        return false;
+    }
+    match step.settled.as_deref() {
+        Some(g) => drain_loop_armed(g, seat),
+        None => GameState::accept_on(state, step.action.clone()).is_some_and(|g| drain_loop_armed(&g, seat)),
+    }
 }
 
 /// [`watch`] for a card the action reaches outside `seat`'s zones: Reanimate
@@ -648,6 +707,32 @@ mod tests {
         g.priority.player_with_priority = 0;
         let room = g.add_card_to_battlefield(0, crate::catalog::secret_arcade_dusty_parlor());
         (g, room)
+    }
+
+    /// CR 104.4b — Vito cast beside Exquisite Blood while a live opponent
+    /// can't lose (Platinum Angel) arms a drain loop no death ends: the first
+    /// life gained draws the game. Declined; without the Angel it's the combo.
+    #[test]
+    fn vito_beside_exquisite_blood_against_platinum_angel_is_a_loop() {
+        let mut g = crate::game::multi_player_game(3);
+        g.seat_commanders(0, vec![crate::catalog::grizzly_bears()]);
+        g.active_player_idx = 0;
+        g.step = TurnStep::PreCombatMain;
+        g.priority.player_with_priority = 0;
+        g.add_card_to_battlefield(0, crate::catalog::exquisite_blood());
+        let vito = g.add_card_to_hand(0, crate::catalog::vito_thorn_of_the_dusk_rose());
+        g.players[0].mana_pool.add(Color::Black, 3);
+        let cast = super::super::bot::BotStep::plain(GameAction::CastSpell {
+            card_id: vito,
+            target: None,
+            additional_targets: Vec::new(),
+            mode: None,
+            x_value: None,
+        });
+        let w = super::super::bot::EvalWeights::default();
+        assert!(!action_starts_loop(&g, 0, &cast, &w), "every opponent can lose: the loop ends in a win");
+        g.add_card_to_battlefield(2, crate::catalog::platinum_angel());
+        assert!(action_starts_loop(&g, 0, &cast, &w), "seat 2 can't lose: the loop never ends");
     }
 
     /// CR 104.4b — Gremlin Tamer cast under an unlocked Secret Arcade enters
