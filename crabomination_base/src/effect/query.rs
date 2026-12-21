@@ -2589,6 +2589,7 @@ impl Effect {
             | Effect::FlipUntilLossThenTokenCopies { what }
             | Effect::ExileReturnAtYourNextUpkeep { what }
             | Effect::ExileReturnToOwnerNextEndStep { what, .. }
+            | Effect::ExileReturnAtOwnersNextEndStep { what }
             | Effect::PhaseOut { what, .. }
             | Effect::PhaseOutUntilYourNextTurnEnds { what }
             | Effect::UntargetableByYourOpponentsThisTurn { what }
@@ -3514,6 +3515,7 @@ impl Effect {
             | Effect::FlipUntilLossThenTokenCopies { what }
             | Effect::ExileReturnAtYourNextUpkeep { what }
             | Effect::ExileReturnToOwnerNextEndStep { what, .. }
+            | Effect::ExileReturnAtOwnersNextEndStep { what }
             | Effect::Provoke { what }
             | Effect::MustBlockSource { what, .. }
             | Effect::DestroyThenVictimControllersMakeToken { what, .. }
@@ -6586,6 +6588,7 @@ impl Effect {
                 | Effect::ExileUntilSourceLeaves { what, .. }
                 | Effect::ExileReturnAtYourNextUpkeep { what }
             | Effect::ExileReturnToOwnerNextEndStep { what, .. }
+            | Effect::ExileReturnAtOwnersNextEndStep { what }
                 | Effect::ExileReturnNextEndStep { what, .. }
                 | Effect::Assimilate { what }
                 | Effect::FlipUntilLossThenTokenCopies { what }

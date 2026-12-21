@@ -16358,10 +16358,14 @@ impl GameState {
                 Ok(())
             }
 
-            Effect::ExileReturnToOwnerNextEndStep { what, tapped } => {
+            Effect::ExileReturnToOwnerNextEndStep { what, .. } | Effect::ExileReturnAtOwnersNextEndStep { what } => {
                 // Plain flicker: exile now, return under the card's OWNER's
-                // control at the next end step with no extra counter.
+                // control at the next end step with no extra counter — or at
+                // the owner's next end step (this turn's if theirs and not
+                // begun, `PlayersNextEndStep`'s `after_turn` one back).
                 use crate::game::types::{DelayedKind, DelayedTrigger};
+                let tapped = matches!(effect, Effect::ExileReturnToOwnerNextEndStep { tapped: true, .. });
+                let owners = matches!(effect, Effect::ExileReturnAtOwnersNextEndStep { .. });
                 let source = ctx.source.unwrap_or(CardId(0));
                 let ents = self.resolve_selector(what, ctx);
                 let batch = self.open_exile_batch(ents.iter().filter_map(|e| e.as_permanent_id()));
@@ -16378,15 +16382,21 @@ impl GameState {
                             self.players[ctx.controller].cards_exiled_this_turn.saturating_add(1);
                     }
                     events.push(GameEvent::PermanentExiled { card_id: cid });
+                    let kind = match self.exile.iter().find(|c| c.id == cid).map(|c| c.owner) {
+                        Some(player) if owners => {
+                            DelayedKind::PlayersNextEndStep { player, after_turn: self.turn_number.saturating_sub(1) }
+                        }
+                        _ => DelayedKind::NextEndStep,
+                    };
                     self.delayed_triggers.push(DelayedTrigger {
                         controller: ctx.controller,
                         source,
-                        kind: DelayedKind::NextEndStep,
+                        kind,
                         effect: linked_return::exiled_card_only(Effect::Move {
                             what: Selector::Target(0),
                             to: ZoneDest::Battlefield {
                                 controller: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
-                                tapped: *tapped,
+                                tapped,
                             },
                         }),
                         target: Some(Target::Permanent(cid)),

@@ -6266,7 +6266,8 @@ fn effect_shields_permanents(eff: &Effect) -> bool {
     match eff {
         Effect::PhaseOut { .. }
         | Effect::ExileReturnNextEndStep { .. }
-        | Effect::ExileReturnToOwnerNextEndStep { .. } => true,
+        | Effect::ExileReturnToOwnerNextEndStep { .. }
+        | Effect::ExileReturnAtOwnersNextEndStep { .. } => true,
         Effect::GrantKeyword { keyword: crate::card::Keyword::Indestructible, .. } => true,
         Effect::ApplyToTargets { effect, .. } => effect_shields_permanents(effect),
         Effect::Seq(v) => v.iter().any(effect_shields_permanents),

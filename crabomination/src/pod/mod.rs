@@ -39050,6 +39050,7 @@ fn token_blowup(g: &GameState, seat: usize, action: &crate::game::GameAction) ->
                     Effect::ExileAndReturnToOwner { .. }
                         | Effect::ExileAndReturnUnderYourControl { .. }
                         | Effect::ExileReturnToOwnerNextEndStep { .. }
+                        | Effect::ExileReturnAtOwnersNextEndStep { .. }
                         | Effect::ExileReturnNextEndStep { .. }
                         | Effect::ExileReturnAtYourNextUpkeep { .. }
                 )
