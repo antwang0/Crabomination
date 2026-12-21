@@ -9917,6 +9917,32 @@ impl<'a> LandfallGate<'a> {
     }
 }
 
+/// `candidates` less the cards whose pick, as the pending trigger's target,
+/// resolves into a mandatory loop (`loop_hazard::pick_starts_loop`);
+/// `None` when the ask isn't `seat`'s trigger target pick, or when no card
+/// (or every card) loops.
+fn loop_free_trigger_picks(
+    state: &GameState,
+    seat: usize,
+    w: &EvalWeights,
+    candidates: &[(crate::card::CardId, String)],
+) -> Option<Vec<(crate::card::CardId, String)>> {
+    let crate::game::types::ResumeContext::TriggerTargetPick { pending, chooser, .. } = &state.pending_decision.as_ref()?.resume
+    else {
+        return None;
+    };
+    // One probe per candidate: bounded as the headless pick's avoid list.
+    if chooser.unwrap_or(pending.controller) != seat || !(2..=16).contains(&candidates.len()) {
+        return None;
+    }
+    let kept: Vec<_> = candidates
+        .iter()
+        .filter(|(id, _)| !super::loop_hazard::pick_starts_loop(state, seat, crate::decision::DecisionAnswer::Cards(vec![*id]), w))
+        .cloned()
+        .collect();
+    (!kept.is_empty() && kept.len() < candidates.len()).then_some(kept)
+}
+
 fn decide_choose_cards(
     w: &EvalWeights,
     state: &GameState,
@@ -9932,6 +9958,18 @@ fn decide_choose_cards(
         return DecisionAnswer::Cards(candidates.iter().take(n).map(|(id, _)| *id).collect());
     }
     let gain = matches!(value, crate::decision::PickValue::Gain);
+    // CR 104.4b — a trigger's off-board target pick passes over a card that
+    // resolves into a mandatory loop, as the headless pick does: Guardian
+    // Scalelord returned Draconic Visitor beside Ganax (each Treasure a Dragon)
+    // and drew a 20-10 game (2 seats 32366 game 1267).
+    let safe;
+    let candidates = match loop_free_trigger_picks(state, seat, w, candidates) {
+        Some(v) => {
+            safe = v;
+            &safe[..]
+        }
+        None => candidates,
+    };
     // **An answer shorter than `min` is rejected, and a rejected answer ends
     // the match**: `drive_bots` counts only accepted actions as progress, so a
     // seat that can only propose one illegal answer stops proposing anything.
