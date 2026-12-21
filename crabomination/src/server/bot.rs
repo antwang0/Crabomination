@@ -8818,14 +8818,33 @@ fn may_draw_would_deck(state: &GameState, seat: usize, source: CardId, descripti
     if library == 0 && description.starts_with("Draw") {
         return true;
     }
-    fn draws(e: &Effect) -> usize {
+    // A computed amount is read off the suspended trigger in Commander games
+    // (CR 107.3): Mister Negative's "draw that many" after a 96-life swap
+    // decked its seat beside the kill, a draw (6 seats seed 3235630).
+    fn draws(state: &GameState, e: &Effect, ctx: Option<&crate::game::effects::EffectContext>) -> usize {
         match e {
             Effect::Draw { who: Selector::You, amount: Value::Const(n) } => (*n).max(0) as usize,
-            Effect::Draw { who: Selector::You, .. } => 1,
-            Effect::Seq(v) => v.iter().map(draws).sum(),
+            Effect::Draw { who: Selector::You, amount } => ctx.map_or(1, |c| state.evaluate_value(amount, c).max(0) as usize),
+            Effect::Seq(v) => v.iter().map(|e| draws(state, e, ctx)).sum(),
+            Effect::WithX { x, body } => match ctx {
+                Some(c) => {
+                    let mut c = c.clone();
+                    c.x_value = state.evaluate_value(x, &c).max(0) as u32;
+                    draws(state, body, Some(&c))
+                }
+                None => 0,
+            },
             _ => 0,
         }
     }
+    let ctx = state.pending_decision.as_ref().and_then(|pd| match &pd.resume {
+        crate::game::types::ResumeContext::Trigger { source: s, controller, target, mode, .. }
+            if *s == source && state.commander_game() =>
+        {
+            Some(crate::game::effects::EffectContext::for_trigger(source, *controller, target.clone(), *mode))
+        }
+        _ => None,
+    });
     let Some(def) = optional_trigger_def(state, source) else { return false };
     // Pods: a hand of three full grips has no use for more and only feeds an
     // opponent's "whenever you draw" loop — 24 Consecrated Sphinxes across five
@@ -8833,7 +8852,7 @@ fn may_draw_would_deck(state: &GameState, seat: usize, source: CardId, descripti
     // keeps its line (a cube game's 21-card hand moved its pool).
     let surplus = state.players.len() > 2 && state.players[seat].hand.len() >= 3 * 7;
     optional_trigger_body(def, description).is_some_and(|b| {
-        let n = draws(b);
+        let n = draws(state, b, ctx.as_ref());
         n > 0 && (library < n || surplus)
     })
 }
@@ -33266,6 +33285,36 @@ mod tests {
         assert!(may_draw_would_deck(&g, 0, src, "Draw a card?"));
         g.add_card_to_library(0, catalog::forest());
         assert!(!may_draw_would_deck(&g, 0, src, "Draw a card?"));
+    }
+
+    /// CR 704.5b / 107.3 — Mister Negative's "draw that many" is read off the
+    /// suspended trigger: swapping 109 life for 13 draws 96 off a 10-card
+    /// library, so it is declined (6 seats seed 3235630: the kill and the
+    /// deck-out at once drew the game). A 9-life swap is taken.
+    #[test]
+    fn a_may_draw_that_many_reads_its_amount_off_the_trigger() {
+        let mut g = crate::game::multi_player_game(3);
+        g.seat_commanders(0, vec![catalog::grizzly_bears()]);
+        g.players[0].wants_ui = true;
+        for _ in 0..10 {
+            g.add_card_to_library(0, catalog::forest());
+        }
+        g.players[0].life = 109;
+        g.players[1].life = 13;
+        let neg = g.add_card_to_battlefield(0, catalog::mister_negative());
+        let eff = catalog::mister_negative().triggered_abilities[0].effect.clone();
+        g.push_stack(
+            crate::game::types::TriggerPush::new(neg, 0, eff)
+                .target(Some(crate::game::Target::Player(1)))
+                .trigger_source(Some(crate::game::effects::EntityRef::Permanent(neg)))
+                .build(),
+        );
+        let _ = g.resolve_top_of_stack();
+        assert!(g.pending_decision.is_some(), "the may is asked");
+        let ask = "Exchange life totals with target opponent?";
+        assert!(may_draw_would_deck(&g, 0, neg, ask), "96 cards off 10");
+        g.players[1].life = 100;
+        assert!(!may_draw_would_deck(&g, 0, neg, ask), "9 cards off 10");
     }
 
     /// A "may draw two" on a 21-card hand is declined: 24 Consecrated Sphinxes
