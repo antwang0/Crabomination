@@ -3496,7 +3496,6 @@ Ardenn and Elrond were closed 2026-10-11 late (CR 701.3b host legality;
 | 🟡 Lens of Clarity | the look-at-top half is `MayLookAtOwnLibraryTop`; looking at face-down creatures you don't control isn't surfaced to the seat's view | — |
 | 🟡 Jasmine Boreal of the Seven | an attacker that gained a keyword loses the evasion since 2026-12-05 (`names_creatures_with_abilities` at block legality); a granted non-keyword ability (an Equipment's "has '{T}: …'") still doesn't disqualify it, and a printed-ability attacker that lost all abilities isn't granted it | `GrantKeyword { CantBeBlockedBy }` filtered printed `HasNoAbilities` |
 | ~~Cantankerous Keepers~~ ✅ | fixed 2026-10-28: `Mill` then `Move` of every Elf among `LastMoved` — no pick | — |
-| 🟡 Wonder Man, Hollywood Hero | two Wonder Men still allow only one extra activation (it's legendary) | `StaticEffect::PowerUpOnceMore` |
 | 🟡 Glamerdye / Sleight of Mind | the color-word swap targets a permanent only; "target spell" isn't offered | `ReplaceColorWord` |
 | ~~Obsidian Battle-Axe~~ ✅ | fixed 2026-12-05: any player's Warrior triggers it (Thornbite Staff, Cloak and Dagger, Veteran's Armaments too); the bot declines arming another seat's (`equip_offer_arms_another_seat`) | — |
 | ~~Planar Atlas~~ ✅ | fixed 2026-10-28: an optional look that keeps up to one LAND on top (`LookPick { pick_filter: Land, keep_on_top }`), the rest bottomed at random | — |

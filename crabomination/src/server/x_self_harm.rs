@@ -129,6 +129,72 @@ pub(super) fn self_harm_x_cap(state: &GameState, seat: usize, def: &CardDefiniti
     Some(((state.effective_life(seat) - 1).max(0) as u32 / (1 + copies)) >> doublers)
 }
 
+/// CR 104.4a — life `seat` loses and damage it is dealt by the self-ETB of the
+/// permanent spell `a` casts (hand or command zone), its amounts evaluated
+/// now: `(loss, damage)`. Themberchaud ("X damage to … each player, where X
+/// is the number of Mountains you control") at 9 life with 10 Mountains drew
+/// a pod it was level in (4 seats 32730 g826); `kills_self` read only the
+/// spell's own effect. `X` costs are [`self_harm_x_cap`]'s.
+pub(super) fn etb_self_harm(state: &GameState, seat: usize, a: &crate::game::GameAction) -> (i32, i32) {
+    use crate::effect::{EventKind, EventScope, StaticEffect};
+    let Some(c) = (match a {
+        crate::game::GameAction::CastSpell { card_id, .. } | crate::game::GameAction::CastFromCommandZone { card_id, .. } => {
+            state.find_card_anywhere(*card_id).filter(|c| c.owner == seat && c.definition.is_permanent())
+        }
+        _ => None,
+    }) else {
+        return (0, 0);
+    };
+    let ctx = crate::game::effects::EffectContext::for_spell(seat, None, 0, 0);
+    let eval = |v: &Value| match v {
+        Value::XFromCost => 0,
+        v => state.evaluate_value(v, &ctx).clamp(0, 1 << 20),
+    };
+    let (loss, damage) = (std::cell::Cell::new(0i32), std::cell::Cell::new(0i32));
+    let add = |cell: &std::cell::Cell<i32>, v: &Value| cell.set(cell.get().saturating_add(eval(v)));
+    let leaf = |e: &Effect, each: bool| match e {
+        Effect::DealDamage { to, amount } if covers_caster(to) || (each && matches!(to, Selector::TriggerSource)) => {
+            add(&damage, amount)
+        }
+        Effect::LoseLife { who, amount } if covers_caster(who) || (each && matches!(who, Selector::TriggerSource)) => {
+            add(&loss, amount)
+        }
+        _ => {}
+    };
+    for t in c.definition.triggered_abilities.iter() {
+        if t.event.kind != EventKind::EntersBattlefield || t.event.scope != EventScope::SelfSource {
+            continue;
+        }
+        t.effect.any_nested(&|e| {
+            match e {
+                Effect::ForEach { selector, body } if covers_caster(selector) => {
+                    body.any_nested(&|inner| {
+                        leaf(inner, true);
+                        false
+                    });
+                }
+                Effect::ForEach { .. } => {}
+                other => leaf(other, false),
+            }
+            false
+        });
+    }
+    // CR 603.2d — Panharmonicon-style doublers of `seat` fire the ETB again.
+    let fires = 1 + state
+        .battlefield
+        .iter()
+        .filter(|o| o.controller == seat)
+        .flat_map(|o| state.live_statics(o).iter())
+        .filter(|sa| {
+            matches!(&sa.effect, StaticEffect::DoubleControllerEtbTriggers { entering }
+                if matches!(entering, crate::card::SelectionRequirement::Any)
+                    || state.evaluate_requirement_on_card(entering, c, seat))
+        })
+        .count()
+        .min(8) as i32;
+    (loss.get().saturating_mul(fires), damage.get().saturating_mul(fires))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -158,6 +224,44 @@ mod tests {
         assert_eq!(self_harm_x_cap(&g, 0, &quake), Some(9));
         g.add_card_to_battlefield(0, crate::catalog::pyromancers_goggles());
         assert_eq!(self_harm_x_cap(&g, 0, &quake), Some(4));
+    }
+
+    /// CR 104.4a / 903.8 — Themberchaud's ETB deals X (your Mountains) to
+    /// each player, its caster included: at 9 life with 10 Mountains it is not
+    /// cast, from the hand or the command zone (4 seats 32730 g826, a level
+    /// two-seat endgame drawn). At 11 life it is.
+    #[test]
+    fn a_self_etb_that_kills_its_caster_is_held() {
+        let mut g = crate::game::multi_player_game(3);
+        for _ in 0..10 {
+            g.add_card_to_battlefield(0, crate::catalog::mountain());
+        }
+        let hand = g.add_card_to_hand(0, crate::catalog::themberchaud());
+        let id = g.next_id();
+        g.players[0].command.push(crate::card::CardInstance::new(id, crate::catalog::themberchaud(), 0));
+        g.players[0].commanders.push(id);
+        let cast = crate::game::GameAction::CastSpell {
+            card_id: hand,
+            target: None,
+            additional_targets: vec![],
+            mode: None,
+            x_value: None,
+        };
+        let zone = crate::game::GameAction::CastFromCommandZone {
+            card_id: id,
+            target: None,
+            additional_targets: vec![],
+            mode: None,
+            x_value: None,
+            alternative: false,
+            pitch_card: None,
+        };
+        g.players[0].life = 9;
+        assert!(crate::server::bot::kills_self(&g, 0, &cast));
+        assert!(crate::server::bot::kills_self(&g, 0, &zone));
+        g.players[0].life = 11;
+        assert!(!crate::server::bot::kills_self(&g, 0, &cast));
+        assert!(!crate::server::bot::kills_self(&g, 0, &zone));
     }
 
     /// CR 104.4a / 614.2 / 707.10 — a pod seat doesn't cast symmetric burn

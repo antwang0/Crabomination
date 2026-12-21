@@ -8717,6 +8717,21 @@ impl GameState {
         })
     }
 
+    /// Extra activations each of `seat`'s power-up abilities gets: one per
+    /// live `StaticEffect::PowerUpOnceMore` it controls (Wonder Man).
+    pub(crate) fn power_up_extra_activations(&self, seat: usize) -> usize {
+        self.battlefield
+            .iter()
+            .filter(|c| c.controller == seat)
+            .map(|c| {
+                self.live_statics(c)
+                    .iter()
+                    .filter(|sa| matches!(sa.effect, crate::effect::StaticEffect::PowerUpOnceMore))
+                    .count()
+            })
+            .sum()
+    }
+
     /// Number of `StaticEffect::DoublePlusOneCounters` permanents `seat`
     /// controls — each doubles a +1/+1 placement onto one of `seat`'s
     /// creatures (Branching Evolution / The Earth Crystal). Multiplicative,
