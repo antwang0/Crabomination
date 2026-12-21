@@ -10456,7 +10456,7 @@ impl GameState {
             }
 
             Effect::RedistributeLifeTotals => {
-                self.redistribute_life_totals(ctx.controller, events);
+                self.redistribute_life_totals(ctx, effect, events);
                 Ok(())
             }
 
