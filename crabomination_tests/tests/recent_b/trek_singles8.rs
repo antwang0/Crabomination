@@ -599,3 +599,60 @@ fn swampbenders_counts_every_swamp() {
     let cp = g.computed_permanent(sb).unwrap();
     assert_eq!((cp.power, cp.toughness), (3, 3));
 }
+
+/// The three Planet duals of `trek_singles9` enter tapped and gain 1 life.
+#[test]
+fn trek9_planets_enter_tapped_and_gain_one() {
+    for def in [catalog::andoria(), catalog::orion(), catalog::romulus()] {
+        let mut g = pod(3);
+        let name = def.name;
+        let land = g.add_card_to_hand(0, def);
+        g.perform_action(GameAction::PlayLand(land)).expect(name);
+        drain_stack(&mut g);
+        assert!(g.battlefield_find(land).unwrap().tapped, "{name}");
+        assert_eq!(g.players[0].life, 21, "{name}");
+    }
+}
+
+/// Collation Trimatrix taps itself and two Borg bodies to draw.
+#[test]
+fn trek9_collation_trimatrix_taps_three_to_draw() {
+    let mut g = pod(3);
+    let tri = ready(&mut g, 0, catalog::collation_trimatrix());
+    let draw = GameAction::ActivateAbility { card_id: tri, ability_index: 0, target: None, additional_targets: vec![], x_value: None };
+    ready(&mut g, 0, catalog::tenacious_drone());
+    assert!(!g.would_accept(draw.clone()), "two artifact creatures are not three");
+    ready(&mut g, 0, catalog::assembly_specialist());
+    let (hand, life) = (g.players[0].hand.len(), g.players[0].life);
+    g.perform_action(draw.clone()).expect("tap three");
+    drain_stack(&mut g);
+    assert_eq!((g.players[0].hand.len(), g.players[0].life), (hand + 1, life - 1));
+    assert!(!g.would_accept(draw), "all three are tapped");
+}
+
+/// Tribble Cluster dies with a +1/+1 counter: two Tribbles (CR 603.10a, its
+/// last-known power).
+#[test]
+fn trek9_tribble_cluster_leaves_its_power_in_tribbles() {
+    let mut g = pod(3);
+    let cluster = ready(&mut g, 0, catalog::tribble_cluster());
+    g.battlefield_find_mut(cluster).unwrap().add_counters(CounterType::PlusOnePlusOne, 1);
+    g.battlefield_find_mut(cluster).unwrap().damage = 2;
+    g.check_state_based_actions();
+    drain_stack(&mut g);
+    let tribbles = g.battlefield.iter().filter(|c| c.controller == 0 && c.definition.name == "Tribble").count();
+    assert_eq!(tribbles, 2);
+}
+
+/// Year of Hell's first chapter: each player draws and takes 2.
+#[test]
+fn trek9_year_of_hell_hits_every_player() {
+    let mut g = pod(3);
+    flood(&mut g, 0);
+    let hands: Vec<usize> = g.players.iter().map(|p| p.hand.len()).collect();
+    let year = g.add_card_to_hand(0, catalog::year_of_hell());
+    cast(&mut g, year);
+    for seat in 0..3 {
+        assert_eq!((g.players[seat].hand.len(), g.players[seat].life), (hands[seat] + 1, 18), "seat {seat}");
+    }
+}
