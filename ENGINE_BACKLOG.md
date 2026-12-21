@@ -911,7 +911,11 @@ seeds 32720-32729 and their findings.
   32721 3s g195 / g1618, 5s g2066, 6s g2818, 8s g2428; 32722 3s g93 / 6s g94; 32724 3s g1048, 7s g79 / g889, 8s
   g899); slow games past 20 s on the fix: 0. 💡 Descent is now the *only* residual undecided cause.
   Still slow, unchanged by the cap: the 180th's 6s 32714 g203 (21.7 s; a ~170-item Etali stack, priority passes).
-  Released: 32726-32729.
+  Then 32726 (`CRAB_POD_FUZZ=100`, 3..8 x 1,000, the fix binary): 6,000 games, **0 panics**, 6 undecided, all read
+  legal — two Descent draws (4s g869, 6s g6), CR 104.4b loops: Polyraptor (4s g853), Ganax (5s g494), and a new one,
+  3s g625: Pain for All on p1's indestructible Hazoret, Godseeker with p0's Pariah on it too — p0's damage goes to
+  Hazoret, which deals it to each opponent again (the loop drained p2 first); a board cap, 7s g120, is deck 4337's
+  Hollowhenge Overlord mint (read legal by the 178th). Released: 32727-32729.
 
 ## LANDED 2026-12-21 (Commander run, `modern_decks` hundred-eightieth, `01WRuXc4sd` routine) — a free-sacrifice payoff cap, an every-deck audit sweep
 
