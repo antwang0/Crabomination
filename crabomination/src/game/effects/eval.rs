@@ -1688,14 +1688,44 @@ impl GameState {
     /// (Song of the Worldsoul's populate), filters ignored — the safe side for
     /// a board gate.
     pub(crate) fn you_cast_token_estimate(&self, seat: usize) -> i64 {
+        use crate::card::{EventKind, EventScope};
         let mut n = 0i64;
+        let mut flip_mint: Option<i64> = None;
         for src in self.battlefield.iter().filter(|s| s.controller == seat) {
             for t in src.definition.triggered_abilities.iter().filter(|t| {
-                t.event.kind == crate::card::EventKind::SpellCast && t.event.scope == crate::card::EventScope::YourControl
+                t.event.kind == EventKind::SpellCast && t.event.scope == EventScope::YourControl
             }) {
                 let mut ctx = EffectContext::for_trigger(src.id, seat, None, 0);
                 ctx.source = Some(src.id);
                 n = n.saturating_add(self.effect_token_estimate(&t.effect, &ctx));
+                // CR 705.1 — a coin-flip cast trigger (Krark, the Thumbless)
+                // feeds "whenever you win a coin flip" mints once a fire, each
+                // flip read as a win: 32 Harmonic Prodigies fired Krark 33 times
+                // a cast beside 16 Tavern Scoundrels, 949 Treasures (4 seats
+                // 32355 game 1981).
+                if t.effect.any_nested(&|e| matches!(e, crate::effect::Effect::FlipCoin { .. })) {
+                    let mint = *flip_mint.get_or_insert_with(|| self.won_flip_token_estimate(seat));
+                    let fires = 1 + crate::game::actions::ally_trigger_extra_fires(self, seat, src.id) as i64;
+                    n = n.saturating_add(mint.saturating_mul(fires));
+                }
+            }
+        }
+        n
+    }
+
+    /// Tokens `seat`'s "whenever you win a coin flip" triggers mint for one
+    /// won flip, each trigger's own extra fires counted.
+    fn won_flip_token_estimate(&self, seat: usize) -> i64 {
+        use crate::card::{EventKind, EventScope};
+        let mut n = 0i64;
+        for src in self.battlefield.iter().filter(|s| s.controller == seat) {
+            for t in src.definition.triggered_abilities.iter().filter(|t| {
+                t.event.kind == EventKind::WonContest { clash: false } && t.event.scope == EventScope::YourControl
+            }) {
+                let mut ctx = EffectContext::for_trigger(src.id, seat, None, 0);
+                ctx.source = Some(src.id);
+                let fires = 1 + crate::game::actions::ally_trigger_extra_fires(self, seat, src.id) as i64;
+                n = n.saturating_add(self.effect_token_estimate(&t.effect, &ctx).saturating_mul(fires));
             }
         }
         n
@@ -10606,6 +10636,20 @@ mod tests {
         }
         g.add_card_to_graveyard(0, crate::catalog::parallel_lives());
         assert_eq!(g.attack_token_estimate(sin).0, crate::recommend::MAX_BATTLEFIELD as i64 + 1);
+    }
+
+    /// CR 705.1 / 603.2d — Krark, the Thumbless's cast flip feeds Tavern
+    /// Scoundrel's won-flip Treasures once a fire, and Harmonic Prodigy fires
+    /// the Wizard's trigger again (4 seats 32355 game 1981: 949 Treasures).
+    #[test]
+    fn a_coin_flip_cast_trigger_prices_the_won_flip_mints() {
+        let mut g = crate::game::multi_player_game(4);
+        g.add_card_to_battlefield(0, crate::catalog::krark_the_thumbless());
+        assert_eq!(g.you_cast_token_estimate(0), 0);
+        g.add_card_to_battlefield(0, crate::catalog::tavern_scoundrel());
+        assert_eq!(g.you_cast_token_estimate(0), 2);
+        g.add_card_to_battlefield(0, crate::catalog::harmonic_prodigy());
+        assert_eq!(g.you_cast_token_estimate(0), 4, "Krark fires twice");
     }
 
     /// CR 111.1 — Sin repeats on a land card, and each land copy fires the
