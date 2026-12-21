@@ -93,7 +93,31 @@ impl GameState {
                         && t.effect.any_nested(&|e| matches!(e, Effect::CreateTokenCopyOf { .. }))
                 })
         });
-        after >= ceiling || end_step_copier && after + (1i64 << after.clamp(0, 30)) * w >= ceiling
+        // CR 714.2 — each "copy target token you control" chapter still to come
+        // on `seat`'s Sagas is one more copier pass: an Adrix and Nev copied by
+        // The Sixth Doctor with City of Death at III was the only non-Saga token
+        // its chapters could take, 80 -> 1,025 (8 seats 32254 game 522).
+        let chapters: usize = self
+            .battlefield
+            .iter()
+            .filter(|c| c.controller == seat)
+            .map(|c| {
+                let lore = c.counter_count(crate::card::CounterType::Lore);
+                c.definition
+                    .saga_chapters
+                    .iter()
+                    .filter(|(n, e)| *n > lore && e.any_nested(&|e| matches!(e, Effect::CreateTokenCopyOf { .. })))
+                    .count()
+            })
+            .sum();
+        let mut d = after;
+        for _ in 0..chapters + usize::from(end_step_copier) {
+            if d >= ceiling {
+                break;
+            }
+            d += (1i64 << d.clamp(0, 30)) * w;
+        }
+        d >= ceiling
     }
 
     /// Doublings `seat`'s token copies of a multiplier already on the stack
@@ -146,7 +170,7 @@ impl GameState {
 impl GameState {
     /// A "whenever another nontoken creature you control enters, create a
     /// token that's a copy of it" trigger (Preston, the Vanisher).
-    fn copies_entering_creatures(t: &crate::card::TriggeredAbility) -> bool {
+    pub(crate) fn copies_entering_creatures(t: &crate::card::TriggeredAbility) -> bool {
         t.event.kind == crate::card::EventKind::EntersBattlefield
             && matches!(t.event.scope, crate::card::EventScope::AnotherOfYours | crate::card::EventScope::YourControl)
             && t.effect.any_nested(&|e| matches!(e, Effect::CreateTokenCopyOf { source: Selector::TriggerSource, .. }))
@@ -189,6 +213,18 @@ impl GameState {
             }
         }
         false
+    }
+
+    /// True when a nontoken doubler `seat` owns waits in exile for a delayed
+    /// return to the battlefield (a flicker's "return it at the beginning of
+    /// the next end step", CR 603.7): it re-enters uncast, under whatever
+    /// entering-copy triggers are out by then (CR 707.2).
+    pub(crate) fn doubler_awaits_return(&self, seat: usize) -> bool {
+        self.delayed_triggers.iter().any(|d| {
+            matches!(d.target, Some(super::types::Target::Permanent(id))
+                if self.exile.iter().any(|c| c.id == id && c.owner == seat && !c.is_token && Self::token_multiplier_weight(c) > 0))
+                && d.effect.any_nested(&|e| matches!(e, Effect::Move { to: crate::effect::ZoneDest::Battlefield { .. }, .. }))
+        })
     }
 
     /// How many entering-copy triggers (Preston, the Vanisher) fire for

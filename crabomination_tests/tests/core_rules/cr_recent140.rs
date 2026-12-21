@@ -213,3 +213,27 @@ fn a_pro_red_spellskite_cant_take_a_red_spell() {
     assert!(g.battlefield_find(bear).is_none(), "the Bolt stayed on the bear");
     assert_eq!(g.battlefield_find(skite).unwrap().damage, 0);
 }
+
+/// CR 711.8 — Memory Lapse on a disturbed Generous Soul puts Beloved Beggar on
+/// top of its owner's library: off the stack the card shows its front face.
+/// Bug fix: the to-zone counter left it transformed (precon seat Falthis and
+/// Kydele, seed 0x1859 — a debug-invariant panic).
+#[test]
+fn memory_lapse_on_a_disturbed_spell_tops_its_front_face() {
+    let mut g = two_player_game();
+    g.active_player_idx = 0;
+    g.step = TurnStep::PreCombatMain;
+    g.priority.player_with_priority = 0;
+    let beggar = g.add_card_to_graveyard(0, catalog::beloved_beggar());
+    g.players[0].mana_pool.add(Color::White, 6);
+    g.perform_action(GameAction::CastDisturb { card_id: beggar, target: None, additional_targets: vec![] })
+        .expect("disturb");
+    let lapse = g.add_card_to_hand(1, catalog::memory_lapse());
+    g.players[1].mana_pool.add(Color::Blue, 2);
+    cast(&mut g, 1, lapse, Some(Target::Permanent(beggar)));
+    drain_stack(&mut g);
+    let top = g.players[0].library.first().expect("on top");
+    assert_eq!(top.id, beggar);
+    assert!(!top.transformed);
+    assert_eq!(top.definition.name, "Beloved Beggar");
+}

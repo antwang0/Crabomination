@@ -419,13 +419,6 @@ impl GameState {
             // 32111 game 2793). Each entering creature card also feeds the
             // entering-copy triggers (Preston, the Vanisher).
             Effect::Move { what, to: crate::effect::ZoneDest::Battlefield { .. } } => {
-                let minting = |c: &CardInstance| {
-                    c.definition.triggered_abilities.iter().any(|t| {
-                        t.event.kind == crate::card::EventKind::EntersBattlefield
-                            && t.event.scope == crate::card::EventScope::SelfSource
-                            && t.effect.any_nested(&|e| matches!(e, Effect::CreateToken { .. } | Effect::CreateTokenCopyOf { .. }))
-                    })
-                };
                 let entering: Vec<CardInstance> = self
                     .resolve_selector(what, ctx)
                     .iter()
@@ -433,24 +426,21 @@ impl GameState {
                     .filter(|&id| self.battlefield_find(id).is_none())
                     .filter_map(|id| self.find_card_anywhere(id).cloned())
                     .collect();
-                let copies = entering
+                self.mass_entry_mint(&entering, ctx.controller)
+            }
+            // The same for "return all ... from your graveyard": Ascend from
+            // Avernus at X = 18 returned 28 Hare Apparents beside Delney, the
+            // board cap in one resolution (5 seats 32293 game 1007).
+            Effect::ReturnAllMatchingFromGraveyardToBattlefield { who, filter, .. } => {
+                let Some(p) = self.resolve_player(who, ctx) else { return 0 };
+                let filter = filter.resolve_x(ctx.x_value);
+                let entering: Vec<CardInstance> = self.players[p]
+                    .graveyard
                     .iter()
-                    .map(|c| self.entering_copy_mint(ctx.controller, c))
-                    .fold(0i64, i64::saturating_add);
-                if !entering.iter().any(minting) {
-                    return copies;
-                }
-                let mut g = self.clone();
-                for c in &entering {
-                    let mut c = c.clone();
-                    c.controller = ctx.controller;
-                    g.battlefield.push(c);
-                }
-                let cap = crate::recommend::MAX_BATTLEFIELD as i64 + 1;
-                entering
-                    .iter()
-                    .filter(|c| minting(c))
-                    .fold(copies.min(cap), |n, c| n.saturating_add(g.entering_mint_estimate(c, ctx.controller, 0)).min(cap))
+                    .filter(|c| self.evaluate_requirement_static(&filter, &Target::Permanent(c.id), ctx.controller, ctx.source))
+                    .cloned()
+                    .collect();
+                self.mass_entry_mint(&entering, ctx.controller)
             }
             // A token copy of a random permanent card from the graveyard: a
             // copied multiplier past the ceiling is board-bound (Sin, Spira's
@@ -508,7 +498,20 @@ impl GameState {
                     total = (total + made).min(cap);
                     extra = extra.saturating_add((made.min(64) as u32).saturating_mul(weight));
                 }
-                total
+                // CR 603.6a — each copy enters and fires the source's own "when
+                // this enters" mint: five Aang and Katara with myriad made 15
+                // copies, ~47 Allies each (7 seats 32301 game 654).
+                let etb: i64 = src
+                    .definition
+                    .triggered_abilities
+                    .iter()
+                    .filter(|t| {
+                        t.event.kind == crate::card::EventKind::EntersBattlefield
+                            && t.event.scope == crate::card::EventScope::SelfSource
+                    })
+                    .map(|t| self.effect_token_estimate(&t.effect, ctx))
+                    .fold(0i64, i64::saturating_add);
+                total.saturating_add(total.saturating_mul(etb)).min(cap)
             }
             // CR 707.10f — a copy of a permanent spell resolves as a token; a
             // copied multiplier compounds over the later copies (See Double
@@ -863,22 +866,90 @@ impl GameState {
     /// chapter's token copy is one scaled token, not a recursion. Romana II
     /// copied City of Death tokens under four Adrix and Nev, each copy 16
     /// Treasures then five copies of 16 (7 seats 32222 game 60). 0 for a non-Saga.
+    ///
+    /// CR 614.13 — a chapter whose only token targets are `p`'s doublers
+    /// compounds: each copy is another doubler for the next chapter. Three
+    /// Blind Mice entered on two lore counters under Doubling Season, so II
+    /// fired beside I and could take only a Doubling Season token: 16, then
+    /// the board cap (3 seats 32316 game 1343).
     pub(crate) fn saga_copy_mint(&self, p: usize, c: &CardInstance) -> i64 {
         if c.definition.saga_chapters.is_empty() {
             return 0;
         }
+        let copies = |e: &crate::effect::Effect| e.any_nested(&|e| matches!(e, crate::effect::Effect::CreateTokenCopyOf { .. }));
+        let cap = crate::recommend::MAX_BATTLEFIELD as i64 + 1;
+        let tokens = || self.battlefield.iter().filter(|t| t.controller == p && t.is_token);
+        let w = tokens().map(|t| i64::from(GameState::token_multiplier_weight(t))).max().unwrap_or(0);
+        let mut plain = tokens().any(|t| GameState::token_multiplier_weight(t) == 0);
+        // CR 714.3b — chapters up to the entering lore count trigger together,
+        // their targets chosen before any of them makes a token.
+        let entry_lore = if w > 0 && !plain && c.definition.saga_chapters.iter().any(|(_, e)| copies(e)) {
+            let mut g = self.clone();
+            let mut s = c.clone();
+            s.controller = p;
+            let id = s.id;
+            g.battlefield.push(s);
+            g.scaled_counter_count_on(id, crate::card::CounterType::Lore, 1)
+        } else {
+            1
+        };
+        let mut doublings = i64::from(self.token_doubling_equivalents(p));
+        let mut extra = 0u32;
+        let mut made_plain = false;
         let ctx = EffectContext::for_trigger(c.id, p, None, 0);
-        c.definition
-            .saga_chapters
-            .iter()
-            .map(|(_, e)| {
-                if e.any_nested(&|e| matches!(e, crate::effect::Effect::CreateTokenCopyOf { .. })) {
-                    i64::from(self.scaled_token_count(p, 1, false))
-                } else {
-                    self.effect_token_estimate(e, &ctx)
+        let mut total = 0i64;
+        for (chapter, e) in &c.definition.saga_chapters {
+            if *chapter > entry_lore {
+                plain |= made_plain;
+            }
+            let n = if copies(e) {
+                let made = (i64::from(self.scaled_token_count(p, 1, false)) << extra.min(16)).min(cap);
+                if w > 0 && !plain {
+                    doublings = doublings.saturating_add(made.saturating_mul(w));
+                    if doublings >= i64::from(crate::recommend::TOKEN_DOUBLER_CEILING) {
+                        return cap;
+                    }
+                    extra = extra.saturating_add(u32::try_from(made.saturating_mul(w)).unwrap_or(u32::MAX));
                 }
+                made
+            } else {
+                let n = self.effect_token_estimate(e, &ctx);
+                made_plain |= n > 0;
+                n
+            };
+            total = total.saturating_add(n);
+        }
+        total
+    }
+
+    /// The tokens `entering` (cards entering at once under `seat`) mint: each
+    /// self-ETB mint read with the others already in (CR 603.6a), plus the
+    /// entering-copy triggers each one feeds (Preston, the Vanisher).
+    fn mass_entry_mint(&self, entering: &[CardInstance], seat: usize) -> i64 {
+        let minting = |c: &CardInstance| {
+            c.definition.triggered_abilities.iter().any(|t| {
+                t.event.kind == crate::card::EventKind::EntersBattlefield
+                    && t.event.scope == crate::card::EventScope::SelfSource
+                    && t.effect.any_nested(&|e| {
+                        matches!(e, crate::effect::Effect::CreateToken { .. } | crate::effect::Effect::CreateTokenCopyOf { .. })
+                    })
             })
-            .fold(0i64, i64::saturating_add)
+        };
+        let copies = entering.iter().map(|c| self.entering_copy_mint(seat, c)).fold(0i64, i64::saturating_add);
+        if !entering.iter().any(minting) {
+            return copies;
+        }
+        let mut g = self.clone();
+        for c in entering {
+            let mut c = c.clone();
+            c.controller = seat;
+            g.battlefield.push(c);
+        }
+        let cap = crate::recommend::MAX_BATTLEFIELD as i64 + 1;
+        entering
+            .iter()
+            .filter(|c| minting(c))
+            .fold(copies.min(cap), |n, c| n.saturating_add(g.entering_mint_estimate(c, seat, 0)).min(cap))
     }
 
     /// A permanent card's own "when this enters" mint, once per fire (CR
@@ -953,6 +1024,7 @@ impl GameState {
                         | crate::effect::Effect::CreateTokenCopyOf { .. }
                         | crate::effect::Effect::Populate { .. }
                         | crate::effect::Effect::Move { .. }
+                        | crate::effect::Effect::ReturnAllMatchingFromGraveyardToBattlefield { .. }
                         | crate::effect::Effect::ForEach { .. }
                         | crate::effect::Effect::Investigate { .. }
                         | crate::effect::Effect::Seq(_)
@@ -1436,8 +1508,9 @@ impl GameState {
     }
 
     /// The +1/+1 counters `c`'s controller's "whenever a creature you control
-    /// attacks, double the counters on it" triggers add to `c` as it attacks,
-    /// each fire doubling the last under the counter doublers.
+    /// attacks, double the counters on it" triggers (and Sovereign Okinec
+    /// Ahau's "power over base" one) add to `c` as it attacks, each fire
+    /// doubling the last under the counter doublers.
     fn attack_counter_boost(&self, c: &CardInstance) -> i64 {
         use crate::card::CounterType::PlusOnePlusOne;
         let start = c.counter_count(PlusOnePlusOne);
@@ -1453,12 +1526,19 @@ impl GameState {
                     crate::card::EventScope::SelfSource => src.id == c.id,
                     _ => false,
                 };
+                // Sovereign Okinec Ahau's "counters equal to the difference" on
+                // each creature with power over base is another doubling of
+                // the counters (its own attack, so any scope may carry it):
+                // after Byrke it took Jacked Rabbit to ~445 power under
+                // Doubling Season, 890 Rabbits (8 seats 32301 game 2504).
+                let over_base = matches!(&t.effect, crate::effect::Effect::AddCountersForPowerOverBase { .. });
                 if t.event.kind != crate::card::EventKind::Attacks
-                    || !scoped
-                    || !matches!(&t.effect, crate::effect::Effect::DoubleCountersOnEach {
-                        what: crate::effect::Selector::TriggerSource | crate::effect::Selector::This,
-                        kind: PlusOnePlusOne,
-                    })
+                    || !(scoped || over_base)
+                    || !(over_base
+                        || matches!(&t.effect, crate::effect::Effect::DoubleCountersOnEach {
+                            what: crate::effect::Selector::TriggerSource | crate::effect::Selector::This,
+                            kind: PlusOnePlusOne,
+                        }))
                 {
                     continue;
                 }
@@ -10165,6 +10245,25 @@ mod tests {
         assert!(n >= 3 + 81, "two copies, the second under four triplers: {n}");
     }
 
+    /// CR 702.116a / 603.6a — each myriad copy enters and fires the source's
+    /// own "when this enters" mint: five Aang and Katara with myriad made 15
+    /// copies, ~47 Allies each, past the board cap (7 seats 32301 game 654).
+    #[test]
+    fn cr_702_116a_a_myriad_copy_fires_its_own_entry_mint() {
+        use crate::effect::{Effect, EventKind, EventScope, EventSpec, TriggeredAbility};
+        let mut g = crate::game::multi_player_game(4);
+        let mut def = crate::catalog::aang_and_katara();
+        def.triggered_abilities
+            .push(TriggeredAbility { event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource), effect: Effect::Myriad });
+        let aang = g.add_card_to_battlefield(0, def);
+        for _ in 0..10 {
+            let b = g.add_card_to_battlefield(0, crate::catalog::grizzly_bears());
+            g.battlefield_find_mut(b).unwrap().tapped = true;
+        }
+        let (n, _, _) = g.attack_token_estimate(aang);
+        assert_eq!(n, 10 + 2 + 2 * 10, "its own X, two copies, and each copy's X on entry");
+    }
+
     /// The attack gate prices an attacker's own "deals combat damage to a
     /// player" mint: Cadira under Doubling Season swung into a Worship seat
     /// each turn and tripled the tokens to 772 Rabbits (6 seats 32077 game 303).
@@ -10239,6 +10338,21 @@ mod tests {
         }
         let raise = g.add_card_to_hand(0, crate::catalog::raise_the_past());
         assert_eq!(g.spell_token_estimate(raise, 0), 20);
+    }
+
+    /// CR 603.6a — Ascend from Avernus returns every creature card with mana
+    /// value X or less at once, priced like Raise the Past: 28 Hare Apparents
+    /// beside Delney board-capped a pod in one resolution (5 seats 32293 game
+    /// 1007). X below the Hares' mana value returns none.
+    #[test]
+    fn cr_603_6a_ascend_from_avernus_prices_its_etb_mints_together() {
+        let mut g = crate::game::multi_player_game(4);
+        for _ in 0..5 {
+            g.add_card_to_graveyard(0, crate::catalog::hare_apparent());
+        }
+        let ascend = g.add_card_to_hand(0, crate::catalog::ascend_from_avernus());
+        assert_eq!(g.spell_token_estimate_cast(ascend, 0, &[], 2), 20);
+        assert_eq!(g.spell_token_estimate_cast(ascend, 0, &[], 1), 0);
     }
 
     /// CR 707.10 — two Sixth Doctors copy a cast Adrix and Nev, three more

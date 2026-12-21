@@ -142,21 +142,459 @@ fn implicit_player_for_bare_player_slot(
         .then_some(&IMPLICIT_PLAYER_TARGET)
 }
 
-/// The `PlayerRef` a selector reads a player out of, if any. One list for two
-/// readers, `requires_target`'s census and `target_filter_for_slot`'s filter
-/// walk, which drifted: the filter walk missed `CardsInZone` / `TopOfLibrary` /
-/// `BottomOfLibrary`, so Mudhole aimed "target player's graveyard" at a land
-/// permanent and did nothing.
-fn selector_player_ref(s: &Selector) -> Option<&PlayerRef> {
+/// Every node of a `Selector` a target can hide in: inner selectors, the
+/// player it reads, a counted value. One exhaustive list for two readers,
+/// `requires_target`'s census and `target_filter_for_slot`'s filter walk, which
+/// drifted twice: the filter walk missed `CardsInZone` / `TopOfLibrary` (Mudhole
+/// aimed at a land), and the census missed `CreaturesBlockedByThisTurn` and
+/// `GreatestManaValueControlledMatching`, so the bot cast Glyph of Doom and
+/// Juxtapose with no target (CR 115.1). A new variant stops compiling here.
+struct SelectorParts<'a> {
+    sels: [Option<&'a Selector>; 2],
+    who: Option<&'a PlayerRef>,
+    val: Option<&'a Value>,
+}
+fn selector_parts(s: &Selector) -> SelectorParts<'_> {
+    use Selector as S;
+    let (mut sels, mut who, mut val) = ([None, None], None, None);
     match s {
-        Selector::TopOfLibrary { who, .. }
-        | Selector::BottomOfLibrary { who, .. }
-        | Selector::CardsInZone { who, .. }
-        | Selector::ControlledBy { who, .. }
-        | Selector::OwnedBy { who, .. }
-        | Selector::Player(who) => Some(who),
-        _ => None,
+        S::RandomOf(i)
+        | S::CreaturesInCombatWith(i)
+        | S::CreaturesBlockedByThisTurn(i)
+        | S::LastDamagerOf(i)
+        | S::RadianceGroup { subject: i }
+        | S::OtherCreaturesControlledByControllerOf(i)
+        | S::AttachedTo(i)
+        | S::AttachedToMe(i)
+        | S::BandedWith(i)
+        | S::SharingNameWith(i)
+        | S::SharingColorWith(i)
+        | S::SharingCreatureTypeWith(i)
+        | S::MatchingAmong { inner: i, .. } => sels[0] = Some(&**i),
+        S::Both(a, b) | S::Except(a, b) => sels = [Some(&**a), Some(&**b)],
+        S::PowerAbove { inner, than: count }
+        | S::Take { inner, count }
+        | S::TakeRandom { inner, count }
+        | S::TakeLast { inner, count }
+        | S::TakeGreatestPower { inner, count }
+        | S::TakeGreatestManaValue { inner, count } => {
+            sels[0] = Some(&**inner);
+            val = Some(&**count);
+        }
+        S::GreatestPowerTopN { count, .. } => val = Some(count),
+        S::TopOfLibrary { who: w, count }
+        | S::BottomOfLibrary { who: w, count }
+        | S::TopOfLibraryUntilMvAtLeast { who: w, threshold: count } => {
+            who = Some(w);
+            val = Some(count);
+        }
+        S::CardsInZone { who: w, .. }
+        | S::ControlledBy { who: w, .. }
+        | S::OwnedBy { who: w, .. }
+        | S::GreatestManaValueControlledMatching { who: w, .. }
+        | S::RingBearerOf(w)
+        | S::Player(w) => who = Some(w),
+        // Leaves: a target itself (the callers' own arm), or no node at all.
+        S::Target(_)
+        | S::TargetFiltered { .. }
+        | S::This
+        | S::You
+        | S::TriggerBatch
+        | S::BoundTriggerBatch
+        | S::AllTargets
+        | S::TargetsFrom(_)
+        | S::TriggerSource
+        | S::ChosenPermanentOfSource
+        | S::CostTappedPermanentOfSource
+        | S::BlockedAttacker
+        | S::AttackedBySource
+        | S::AttackedByTriggerSource
+        | S::BlockingCreatures
+        | S::CreaturesBlockingTriggerSource
+        | S::CreatorOfSource
+        | S::TokensCreatedBySource
+        | S::CreaturesBlockedBySourceThisTurn
+        | S::CreaturesThatSaddledSource
+        | S::CardExiledWithSource
+        | S::ExiledForCost
+        | S::SoulbondPartner
+        | S::LastCardYouDrew
+        | S::LastCreatedToken
+        | S::AmassedArmy
+        | S::LastRevealedCard
+        | S::LastCreatedTokens
+        | S::ProliferatedThisResolution
+        | S::CreaturesThatConvokedSource
+        | S::PlayersControlling(_)
+        | S::OnePerDistinctName(_)
+        | S::LastMoved
+        | S::CreaturesInChosenSector
+        | S::SacrificedCard
+        | S::CostExiledCards
+        | S::SacrificedThisResolution { .. }
+        | S::DamagedBySourceThisGame
+        | S::OpponentsCombatDamagedByOwnName
+        | S::CastSpellTarget(_)
+        | S::AllCastSpellTargets
+        | S::EachMatching { .. }
+        | S::EachPermanent(_)
+        | S::EachPermanentExceptTargets(_)
+        | S::EachPermanentExceptLastCreated(_)
+        | S::GreatestPowerYouControl
+        | S::GreatestPowerControlledMatching(_)
+        | S::GreatestToughnessYouControl
+        | S::AttachmentGranting
+        | S::ChosenCardInHand(_)
+        | S::RandomAmong(_)
+        | S::DiscardedThisResolution { .. }
+        | S::ExiledThisResolution { .. }
+        | S::DamagedThisResolution { .. }
+        | S::DestroyedThisResolution { .. }
+        | S::AssimilatedBySource
+        | S::SeparatedPile { .. }
+        | S::ExactObjects(_)
+        | S::None => {}
     }
+    SelectorParts { sels, who, val }
+}
+
+/// Every node of a `Value` a target can hide in — the [`selector_parts`] of
+/// values, one exhaustive list for `requires_target`'s census and the slot-filter
+/// walk (`val_find` read `TotalCountersOn` and the census didn't; the census read
+/// `MarkedDamageOn` and `val_find` didn't). A new variant stops compiling here.
+#[derive(Default)]
+struct ValueParts<'a> {
+    sel: Option<&'a Selector>,
+    who: Option<&'a PlayerRef>,
+    vals: [Option<&'a Value>; 3],
+    list: &'a [Value],
+    pred: Option<&'a Predicate>,
+}
+fn value_parts(v: &Value) -> ValueParts<'_> {
+    use Value as V;
+    let mut p = ValueParts::default();
+    match v {
+        V::GreatestManaValueInExile
+        | V::ArtifactsToGraveyardFromBattlefieldThisTurn
+        | V::Const(_)
+        | V::PartyCount
+        | V::LowestLifeTotal
+        | V::LowestOpponentLife
+        | V::MostControlledByAnOpponent(_)
+        | V::HighestLifeTotal
+        | V::OpponentsWithHandSizeAtMost(_)
+        | V::OpponentsBelowHalfStartingLife
+        | V::SourceActivationsThisTurn
+        | V::OpponentsWithHandSizeAtLeast(_)
+        | V::OpponentsWithCardsInLibrary
+        | V::PlayersWithGreaterTally(_)
+        | V::PlayersWithFewerTally(_)
+        | V::OpponentCount
+        | V::PlayersWithLandsAtLeastMore(_)
+        | V::DamageDealtToSourceThisTurn
+        | V::DamageToSourceThisTurnFromOthersNamedSame
+        | V::CreaturesDiedThisResolution
+        | V::CastSpellTargetsMatching(_)
+        | V::LastDiscardedCardTypes
+        | V::LastDiscardedManaValue
+        | V::CastDiscardedManaValue
+        | V::LastRevealedManaValue
+        | V::GreatestSameStoredResult
+        | V::CardTypesInAllGraveyards
+        | V::SpellsCastThisTurnTotal
+        | V::PileOrGuessEffectsThisTurn
+        | V::GreatestManaValueNotedForSource
+        | V::OpponentsAttackedThisCombat
+        | V::OpponentsYouAttackedThisCombat
+        | V::OpponentsAttackedThisTurn
+        | V::TurnNumber
+        | V::DraftNoteNumber { .. }
+        | V::CardsInAllGraveyardsMatching { .. }
+        | V::CardsInOpponentsGraveyardsMatching { .. }
+        | V::MaxGraveyardSize
+        | V::GraveyardsWithAtLeast(_)
+        | V::XFromCost
+        | V::StormCount
+        | V::DungeonsCompleted
+        | V::ControllerExperience
+        | V::MutateCount
+        | V::DevotionTo(_)
+        | V::LargestCreatureTypeCount
+        | V::DistinctCreatureTypesAmongYourCreatures
+        | V::DistinctCreatureTypesAmongYourNonBorgCreatures
+        | V::DistinctCreatureTypesAmongYourOtherNonBorgCreatures
+        | V::GreatestCardsDrawnThisTurnByAnOpponent
+        | V::ExcessDamageDealtThisResolution
+        | V::FaceDownCreatures
+        | V::DamageDealtThisResolution
+        | V::CounteredSpellManaSpent
+        | V::CounteredSpellManaValue
+        | V::StartingLifeTotal
+        | V::ChosenNumber
+        | V::ChosenNumberOfSource
+        | V::EmergeSacrificedToughness
+        | V::NonlandCardsExiledThisEffect
+        | V::SourceCastManaOfColor(_)
+        | V::DevouredMatching(_)
+        | V::RevealedForCostPower
+        | V::RevealedForCostManaValue
+        | V::SacrificedPower
+        | V::CountersRemovedThisEffect
+        | V::CountersRemovedAsCost
+        | V::SacrificedTotalPower
+        | V::SacrificedCount
+        | V::CardTypesAmongCostSacrificed
+        | V::CommandersSacrificedThisResolution
+        | V::TappedForCostPower
+        | V::TreasureManaSpentToActivate
+        | V::TimesPaidThisEffect
+        | V::SacrificedToughness
+        | V::SacrificedManaValue
+        | V::ExiledForCostManaValue
+        | V::CardsNamedLikeSourceInAllGraveyards
+        | V::CardsNamedLikeTriggerSpellInAllGraveyards
+        | V::CardsDiscardedThisEffect
+        | V::CardsDrawnThisEffect
+        | V::LastExiledManaValue
+        | V::LastExiledPower
+        | V::PermanentsReturnedThisEffect
+        | V::PermanentsTappedThisEffect
+        | V::CardsRevealedThisEffect
+        | V::SurveilKeptOnTopThisEffect
+        | V::DiscoveredManaValue
+        | V::LandCardsRevealedThisEffect
+        | V::ParleyGreatestManaValue
+        | V::EnergyPaidThisEffect
+        | V::MaxCardsDiscardedThisEffectByAnyPlayer
+        | V::CreatureCardsDiscardedThisEffect
+        | V::GreatestDiscardedManaValueThisEffect
+        | V::CreatureCardsMilledThisEffect
+        | V::CardsMilledThisEffectMatching { .. }
+        | V::DistinctManaValuesInExileWithCounter { .. }
+        | V::DistinctManaValuesAmongControlledNonland
+        | V::GreatestPowerControlledAndGraveyard
+        | V::ColorsAmongYoursAndSpellsCastThisTurn
+        | V::CardTypesAmongSpellsCastThisTurn
+        | V::ConvergedValue
+        | V::DistinctColorsSpent
+        | V::ArtifactManaSpentToCastSource
+        | V::CreatureManaSpentToCastTriggerSource
+        | V::DesertManaSpentToCastSource
+        | V::SnowManaSpentToCastSource
+        | V::TreasureManaSpentToCastSource
+        | V::SquadCount
+        | V::TimesKicked
+        | V::CastSpellTimesKicked
+        | V::CastSpellPipsOf(_)
+        | V::CastSpellManaSpent
+        | V::DistinctCardTypesExiledWith
+        | V::DistinctManaValuesExiledWith
+        | V::CardsExiledWithSourceCount
+        | V::UntappedLandsActivePlayerHadAtTurnStart
+        | V::DistinctPowerYouControl
+        | V::TotalToughnessControlled
+        | V::TotalPowerControlled
+        | V::SourceCrewerCount
+        | V::DistinctNamesControlledMatching(_)
+        | V::DistinctlyNamedGatesControlled
+        | V::DifferentlyNamedCreatureTokensControlled
+        | V::OozesInExileAndGraveyard
+        | V::CardsDrawnThisTurnByOpponents
+        | V::OtherCreaturesOfTypeEnteredThisTurn(_)
+        | V::LastRollFaceCount(_)
+        | V::CountersAmongPlayers
+        | V::OpponentsWhoLostLifeThisTurn
+        | V::OpponentsDealtDamageThisTurn
+        | V::PlayersWhoLostLifeThisTurn
+        | V::PlayerCount
+        | V::TimesDescendedThisTurn
+        | V::GreatestSharedCreatureTypeCount
+        | V::TriggerEventAmount
+        | V::TriggerManaProduced
+        | V::AurasYouControlledOnDyingSubject
+        | V::AttachmentsOnDyingSubject { .. }
+        | V::CardsExiledWithSourceMatching(_)
+        | V::LastDieRoll
+        | V::LastRollDistinctResults
+        | V::CreaturesDiedThisTurnTotal
+        | V::ControllerCreaturesDiedThisTurn
+        | V::GreatestDamageFromOneSourceThisTurn
+        | V::DamageDealtBySourceThisTurn
+        | V::GreatestSacrificedPowerThisResolution
+        | V::CreatureDeathsThisTurnMatching { .. }
+        | V::CreatureDeathsThisTurnTotalPower { .. }
+        | V::ZuberasDiedThisTurnTotal
+        | V::PermanentsDestroyedThisResolution
+        | V::PlayersWithPermanentsDestroyedThisResolution
+        | V::NonartifactCreaturesDestroyedThisResolution
+        | V::SameNamedInAllGraveyards
+        | V::RememberedAmountOfSource
+        | V::NameStickerUniqueVowels
+        | V::DistinctDungeonsCompleted => {}
+        V::Sum(l0) => { p.list = l0.as_slice(); }
+        V::OneIf(p0) => { p.pred = Some(&**p0); }
+        V::CountOf(s0)
+        | V::CountMatching { sel: s0, .. }
+        | V::TotalManaValueOf(s0)
+        | V::PowerOf(s0)
+        | V::BasePowerOf(s0)
+        | V::BlockersOf(s0)
+        | V::CreaturesBlockedBy(s0)
+        | V::ToughnessOf(s0)
+        | V::BaseToughnessOf(s0)
+        | V::MarkedDamageOn(s0)
+        | V::ExcessDamageDealtThisTurnTo(s0)
+        | V::ModesChosenOf(s0)
+        | V::TypeLineCountOf(s0)
+        | V::CardTypesAmong(s0)
+        | V::OpponentsControllingAnyOf(s0)
+        | V::GreatestPowerAmongCards(s0)
+        | V::GreatestPowerOrToughnessAmong(s0)
+        | V::CountersOn { what: s0, .. }
+        | V::TotalCountersOn { what: s0 }
+        | V::CommanderCastsOf(s0)
+        | V::ManaValueOf(s0)
+        | V::HighestManaValueAmong(s0)
+        | V::ColorCountOf(s0)
+        | V::NotedCreatureTypesOf(s0)
+        | V::DistinctColorsAmong(s0)
+        | V::DistinctPlaneswalkerTypesAmong(s0)
+        | V::CreaturesSharingTypeWith(s0)
+        | V::LoyaltyOf(s0)
+        | V::AttachmentsOn { what: s0, .. } => { p.sel = Some(&**s0); }
+        V::NonNeg(v0)
+        | V::DivDown(v0, _)
+        | V::HalvedRoundUp(v0)
+        | V::HalvedRoundDown(v0)
+        | V::Negate(v0)
+        | V::Pow2(v0)
+        | V::HalfDown(v0)
+        | V::CastCounterRemovalOr(v0) => { p.vals[0] = Some(&**v0); }
+        V::HalfLibrarySizeRoundedUp(w0)
+        | V::HalfLifeRoundedUp(w0)
+        | V::DistinctTwoColorPairsControlled(w0)
+        | V::GreatestManaValueInGraveyard(w0)
+        | V::GreatestManaValueAmongPermanents(w0)
+        | V::LifeOf(w0)
+        | V::PlayerSpeed(w0)
+        | V::LifeAtTurnStart(w0)
+        | V::HandSizeOf(w0)
+        | V::UnspentManaOf(w0)
+        | V::UnlockedDoorsControlled(w0)
+        | V::CreaturesExiledFromControlThisTurn(w0)
+        | V::LifeGainedThisTurn(w0)
+        | V::DilemmasFacedThisTurn(w0)
+        | V::ReturnedToHandThisTurn(w0)
+        | V::LifeLostThisTurn(w0)
+        | V::TotalLifeLostThisTurn(w0)
+        | V::PlusOneCountersPutOnYourCreaturesThisTurn(w0)
+        | V::PlusOneCounterOnYourPermanentThisTurn(w0)
+        | V::LandYouControlledDiedThisTurn(w0)
+        | V::EnergyOf(w0)
+        | V::EnergySpentThisTurn(w0)
+        | V::DamageTakenThisTurn(w0)
+        | V::MostDamageTakenThisTurn(w0)
+        | V::DiceRolledThisTurn(w0)
+        | V::AttractionsVisitedThisTurn(w0)
+        | V::AttachedToPlayerMatching { who: w0, .. }
+        | V::NoncombatDamageTakenThisTurn(w0)
+        | V::RedNoncombatDamageDealtThisTurn(w0)
+        | V::CombatDamageTakenThisTurn(w0)
+        | V::PlayersDealtCombatDamageThisTurn(w0)
+        | V::PlayersDealtCombatDamageThisTurnBy { who: w0, .. }
+        | V::CardsInExileOwnedBy(w0)
+        | V::CardsInExileOwnedMatching { who: w0, .. }
+        | V::CardTypesInGraveyard(w0)
+        | V::PermanentTypesInGraveyard(w0)
+        | V::CardTypesAmongPermanentsAndGraveyard(w0)
+        | V::CardsDiscardedThisTurn(w0)
+        | V::CardsPutIntoGraveyardThisTurn(w0)
+        | V::CardsPutIntoGraveyardNotFromBattlefieldThisTurn(w0)
+        | V::CreatureCardsPutIntoGraveyardThisTurn(w0)
+        | V::DistinctManaCostsInGraveyard(w0)
+        | V::CardsPutIntoGraveyardFromHandOrLibraryThisTurn(w0)
+        | V::NoncreatureSpellsCastThisTurn(w0)
+        | V::SpellsCastThisTurn(w0)
+        | V::HistoricSpellsCastThisTurn(w0)
+        | V::OtherSpellsCastThisTurn(w0)
+        | V::InstantsOrSorceriesCastThisTurn(w0)
+        | V::TotalManaValueOfOtherSpellsCastThisTurn(w0)
+        | V::GreatestInstantOrSorceryManaValueCastThisTurn(w0)
+        | V::CreaturesAttackedWithThisTurn(w0)
+        | V::CreaturesAttackingPlayer(w0)
+        | V::AttackersOfPlayerMatching { who: w0, .. }
+        | V::EquipsActivatedThisTurn(w0)
+        | V::TurnsBegunBy(w0)
+        | V::GraveyardSizeOf(w0)
+        | V::GreatestGraveyardSizeAmong(w0)
+        | V::CardsInGraveyardMatching { who: w0, .. }
+        | V::CardsInHandMatching { who: w0, .. }
+        | V::LibrarySizeOf(w0)
+        | V::ForetoldCardsOwnedInExile(w0)
+        | V::SacrificedThisResolutionBy { who: w0, .. }
+        | V::NonlandCardsDiscardedThisEffectBy(w0)
+        | V::DistinctManaValuesInGraveyard(w0)
+        | V::DistinctManaValuesInHand(w0)
+        | V::DistinctManaValuesInGraveyardMatching { who: w0, .. }
+        | V::CommanderCastsFromCommandZone(w0)
+        | V::GreatestPowerControlled { who: w0 }
+        | V::GreatestPowerControlledLookBack { who: w0 }
+        | V::CommandersColorIdentityCount(w0)
+        | V::GreatestCommanderManaValue(w0)
+        | V::CreaturesThatCombatDamagedAPlayerThisTurn(w0)
+        | V::DistinctTypesInGraveyard { who: w0 }
+        | V::ArtifactDamageToPlayerThisTurn { who: w0 }
+        | V::HalfGreatestSorceryDamageThisTurn { who: w0 }
+        | V::CounterKindsAmong { who: w0, .. }
+        | V::CardsDrawnThisTurn(w0)
+        | V::CluesSacrificedThisTurn(w0)
+        | V::CardsDrawnThisStep(w0)
+        | V::LandsPlayedThisTurn(w0)
+        | V::LandsEnteredThisTurn(w0)
+        | V::ArtifactsEnteredThisTurn(w0)
+        | V::TokensCreatedThisTurn(w0)
+        | V::TreasuresCreatedThisTurn(w0)
+        | V::CardsCycledThisTurn(w0)
+        | V::MountsVehiclesEnteredThisTurn(w0)
+        | V::EquipmentSpacecraftEnteredThisTurn(w0)
+        | V::NontokenCreaturesEnteredThisTurn(w0)
+        | V::CreaturesEnteredThisTurn(w0)
+        | V::DistinctPowersAmongCreaturesControlled(w0)
+        | V::PoisonCountersOf(w0)
+        | V::ContractCountersOf(w0)
+        | V::PoisonCountersAmong(w0)
+        | V::RadCountersAmong(w0)
+        | V::PlayersWithPoisonAtLeast { who: w0, .. }
+        | V::MulticoloredSpellsCastThisTurn(w0)
+        | V::GreatestToxicAmongControlled(w0)
+        | V::PermanentCountControlledBy(w0)
+        | V::PermanentCountControlledByMatching(w0, _)
+        | V::PlayersIn(w0)
+        | V::CreatureCountControlledBy(w0)
+        | V::NonbasicLandCountControlledBy(w0)
+        | V::SpellsCastNotFromHandThisTurn(w0)
+        | V::CreaturesDiedThisTurn(w0)
+        | V::CreaturesLeftBattlefieldThisTurn(w0)
+        | V::PermanentsSacrificedThisTurn(w0)
+        | V::ArtifactsOrCreaturesSacrificedThisTurn(w0)
+        | V::CardTypesSacrificedThisTurn(w0)
+        | V::CreaturesDestroyedThisResolutionControlledBy(w0)
+        | V::NontokenCreaturesDestroyedThisResolutionControlledBy(w0)
+        | V::PermanentsDestroyedThisResolutionControlledBy(w0)
+        | V::PermanentsDestroyedThisResolutionControlledByOrToken(w0)
+        | V::SnowPermanentCountControlledBy(w0)
+        | V::DomainCount(w0)
+        | V::GreatestCommanderManaValueInPlayOrCommandZone(w0)
+        | V::CardsPutIntoGraveyardFromLibraryThisTurn(w0) => { p.who = Some(w0); }
+        V::Diff(v0, v1)
+        | V::Times(v0, v1)
+        | V::Min(v0, v1)
+        | V::Max(v0, v1) => { p.vals[0] = Some(&**v0); p.vals[1] = Some(&**v1); }
+        V::DistinctTypesInTopOfLibrary { who: w0, count: v0 } => { p.who = Some(w0); p.vals[0] = Some(&**v0); }
+        V::IfPred { pred: p0, then: v0, else_: v1 } => { p.pred = Some(&**p0); p.vals[0] = Some(&**v0); p.vals[1] = Some(&**v1); }
+        V::IfAtLeast { value: v0, then: v1, else_: v2, .. } => { p.vals[0] = Some(&**v0); p.vals[1] = Some(&**v1); p.vals[2] = Some(&**v2); }
+    }
+    p
 }
 
 /// The `Selector` a [`PlayerRef`] reads a player out of, if any — the inverse
@@ -5227,68 +5665,34 @@ impl Effect {
                 // Parallectric Feedback's slot 0 is the *spell*, reached
                 // through `Player(ControllerOf(TargetFiltered))`. Same one
                 // list as the census; see [`player_ref_selector`].
-                Selector::Player(who) if player_ref_selector(who).is_some() => {
-                    sel_find(player_ref_selector(who).expect("checked"), slot)
+                // Everything else from the one exhaustive list: an inner
+                // selector, a player ref (a bare `PlayerRef::Target(n)` declares
+                // slot `n` as a player — Lord of the Void's `Player(Target(0))`,
+                // Mudhole's "target player's graveyard"; "the controller **of**
+                // X" declares whatever X does — Parallectric Feedback), a value.
+                _ => {
+                    let p = selector_parts(s);
+                    p.sels
+                        .iter()
+                        .flatten()
+                        .find_map(|i| sel_find(i, slot))
+                        .or_else(|| p.who.and_then(|w| pref_find(w, slot)))
+                        .or_else(|| p.val.and_then(|v| val_find(v, slot)))
                 }
-                Selector::AttachedTo(i)
-                | Selector::AttachedToMe(i)
-                | Selector::RadianceGroup { subject: i }
-                | Selector::CreaturesInCombatWith(i)
-                | Selector::SharingNameWith(i)
-                | Selector::SharingColorWith(i) => sel_find(i, slot),
-                Selector::Both(a, b) | Selector::Except(a, b) => sel_find(a, slot).or_else(|| sel_find(b, slot)),
-                Selector::MatchingAmong { inner, .. }
-                | Selector::Take { inner, .. }
-                | Selector::TakeRandom { inner, .. }
-                | Selector::TakeLast { inner, .. }
-                | Selector::TakeGreatestPower { inner, .. }
-                | Selector::TakeGreatestManaValue { inner, .. } => {
-                    sel_find(inner, slot)
-                }
-                Selector::PowerAbove { inner, than } => {
-                    sel_find(inner, slot).or_else(|| val_find(than, slot))
-                }
-                // A bare `PlayerRef::Target(n)` inside any player-reading
-                // selector declares slot `n` as a player target — Lord of the
-                // Void's `Player(Target(0))`, Mudhole's `CardsInZone { who:
-                // Target(0) }` ("target player's graveyard").
-                _ => selector_player_ref(s).and_then(|w| pref_find(w, slot)),
             }
         }
         // A target slot can hide inside a `Value` sub-tree — Rabid Bite
         // deals damage equal to `Value::PowerOf(TargetFiltered{slot:0})`.
         // Descend so slot 0's filter is discoverable for cast/auto-target.
         fn val_find(v: &Value, slot: u8) -> Option<&SelectionRequirement> {
-            match v {
-                Value::CountOf(s)
-                | Value::PowerOf(s)
-                | Value::ToughnessOf(s)
-                | Value::ManaValueOf(s)
-                | Value::NotedCreatureTypesOf(s)
-                | Value::LoyaltyOf(s) => sel_find(s, slot),
-                Value::CountersOn { what, .. } => sel_find(what, slot),
-                // Nexus Mentality: "draw a card for each counter removed" from
-                // target nonland permanent — the slot's only mention.
-                Value::TotalCountersOn { what } => sel_find(what, slot),
-                // Arithmetic combinators can wrap a target-bearing value
-                // (Polliwallop: `Times(PowerOf(slot 0), 2)`). Descend both arms.
-                Value::Times(a, b) | Value::Diff(a, b) | Value::Min(a, b) | Value::Max(a, b) => {
-                    val_find(a, slot).or_else(|| val_find(b, slot))
-                }
-                Value::NonNeg(a) | Value::HalvedRoundUp(a) => val_find(a, slot),
-                Value::Sum(vs) => vs.iter().find_map(|x| val_find(x, slot)),
-                // Player-ref values carrying a bare `PlayerRef::Target(n)`
-                // register a player slot (Channeled Force's "the chosen
-                // opponent's hand size" — the opponent's ONLY mention is
-                // inside the draw amount).
-                Value::HandSizeOf(p)
-                | Value::LifeOf(p)
-                | Value::GraveyardSizeOf(p)
-                | Value::LibrarySizeOf(p)
-                | Value::PermanentCountControlledBy(p)
-                | Value::CreatureCountControlledBy(p) => pref_find(p, slot),
-                _ => None,
-            }
+            // Rabid Bite's `PowerOf(slot 0)`, Polliwallop's `Times(..)`, Channeled
+            // Force's "the chosen opponent's hand size" (a bare player ref) —
+            // every node from the one exhaustive list, [`value_parts`].
+            let p = value_parts(v);
+            p.sel
+                .and_then(|s| sel_find(s, slot))
+                .or_else(|| p.who.and_then(|w| pref_find(w, slot)))
+                .or_else(|| p.vals.iter().copied().flatten().chain(p.list).find_map(|x| val_find(x, slot)))
         }
         fn eff_find(
             e: &Effect,
@@ -6947,28 +7351,13 @@ impl Effect {
 
 // The target walkers `Effect::requires_target` shares with its siblings.
 fn sel_has_target(s: &Selector) -> bool {
-    match s {
-        Selector::Target(_) | Selector::TargetFiltered { .. } => true,
-        Selector::AttachedTo(i)
-        | Selector::AttachedToMe(i)
-        | Selector::RadianceGroup { subject: i }
-        | Selector::CreaturesInCombatWith(i)
-        | Selector::SharingNameWith(i)
-        | Selector::SharingColorWith(i) => sel_has_target(i),
-        Selector::Both(a, b) | Selector::Except(a, b) => sel_has_target(a) || sel_has_target(b),
-        Selector::MatchingAmong { inner, .. } => sel_has_target(inner),
-        Selector::PowerAbove { inner, than } => {
-            sel_has_target(inner) || value_has_target(than)
-        }
-        Selector::Take { inner, count }
-        | Selector::TakeRandom { inner, count }
-        | Selector::TakeLast { inner, count }
-        | Selector::TakeGreatestPower { inner, count }
-        | Selector::TakeGreatestManaValue { inner, count } => {
-            sel_has_target(inner) || value_has_target(count)
-        }
-        _ => selector_player_ref(s).is_some_and(player_has_target),
+    if matches!(s, Selector::Target(_) | Selector::TargetFiltered { .. }) {
+        return true;
     }
+    let p = selector_parts(s);
+    p.sels.iter().flatten().any(|i| sel_has_target(i))
+        || p.who.is_some_and(player_has_target)
+        || p.val.is_some_and(value_has_target)
 }
 fn player_has_target(p: &PlayerRef) -> bool {
     match p {
@@ -6980,41 +7369,11 @@ fn player_has_target(p: &PlayerRef) -> bool {
     }
 }
 fn value_has_target(v: &Value) -> bool {
-    match v {
-        Value::CountOf(s)
-        | Value::PowerOf(s)
-        | Value::ToughnessOf(s)
-        | Value::MarkedDamageOn(s)
-        | Value::ExcessDamageDealtThisTurnTo(s) => sel_has_target(s),
-        Value::CountersOn { what, .. } => sel_has_target(what),
-        Value::LifeOf(p)
-        | Value::HandSizeOf(p)
-        | Value::UnspentManaOf(p)
-        | Value::GraveyardSizeOf(p)
-        | Value::LibrarySizeOf(p)
-        | Value::PlayerSpeed(p)
-        | Value::PermanentCountControlledBy(p)
-        // Same shape as `PermanentCountControlledBy` with a filter
-        // riding along (Honorable Scout's "2 life for each black or
-        // red creature *target opponent* controls"). The filter can't
-        // hold a target; the player ref can.
-        | Value::PermanentCountControlledByMatching(p, _)
-        | Value::CreatureCountControlledBy(p) => player_has_target(p),
-        // "…for each Island *target opponent* controls" (Carpet of
-        // Flowers): the target hides in the counted selector.
-        Value::CountMatching { sel, .. } => sel_has_target(sel),
-        Value::TotalManaValueOf(s) => sel_has_target(s),
-        Value::Sum(vs) => vs.iter().any(value_has_target),
-        Value::Diff(a, b) | Value::Times(a, b) | Value::Min(a, b) | Value::Max(a, b) => {
-            value_has_target(a) || value_has_target(b)
-        }
-        Value::NonNeg(v) => value_has_target(v),
-        Value::ManaValueOf(s) => sel_has_target(s),
-        Value::ColorCountOf(s) => sel_has_target(s),
-        Value::NotedCreatureTypesOf(s) => sel_has_target(s),
-        Value::LoyaltyOf(s) => sel_has_target(s),
-        _ => false,
-    }
+    let p = value_parts(v);
+    p.sel.is_some_and(sel_has_target)
+        || p.who.is_some_and(player_has_target)
+        || p.vals.iter().copied().flatten().chain(p.list).any(value_has_target)
+        || p.pred.is_some_and(pred_has_target)
 }
 fn pred_has_target(p: &Predicate) -> bool {
     match p {

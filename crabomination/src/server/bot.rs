@@ -4834,6 +4834,7 @@ impl HeuristicBot {
                     // Myrel, and the re-aim then sent Myrel alone — 879 Soldiers
                     // to 1,744 (6 seats 32040 game 716).
                     let attacks = super::land_return_gate::trim_attacks_spending_returning_lands(state, seat, attacks);
+                    let attacks = super::end_step_mint::trim_attacks_outgrowing(state, seat, attacks);
                     let attacks = board_bound_attacks(state, attacks);
                     Some(BotStep::plain(GameAction::DeclareAttackers(attacks)))
                 } else if self.weights.rating_fixes & RF_ABILITY != 0
@@ -5085,6 +5086,9 @@ pub(crate) fn decide_pending_policy(
     // resolve: an attack sim's gain pick probed every candidate and held a
     // 6-seat strict sweep block past 20 minutes (seed 2943032).
     if !eval_modes {
+        if let Some(no) = super::loop_hazard::declined_in_probe(decision) {
+            return no;
+        }
         return super::loop_hazard::in_lookahead(decide);
     }
     let answer = decide();
@@ -8934,10 +8938,11 @@ pub(super) fn optional_trigger_body<'a>(def: &'a CardDefinition, description: &s
 
 /// A "you may create a token" on a board at the gate, or on an overkill /
 /// cluttered board of its controller's, only grows the board; so does a copy
-/// of a doubler past the doubling ceiling.
+/// of a doubler past the doubling ceiling, or a fifth copy of an entry listener.
 fn token_offer_on_full_board(state: &GameState, source: CardId, body: &Effect) -> bool {
     super::renewal_guard::token_copy_of_runaway_doubler(state, body)
         || super::renewal_guard::token_copy_of_runaway_minter(state, body)
+        || super::renewal_guard::token_copy_of_crowded_entry_listener(state, body)
         || (ability_makes_token(body) || super::renewal_guard::makes_token_copy(body))
         && (state.battlefield.len() >= crate::recommend::BOARD_GATE
             || state.battlefield.find_by_id(source).is_some_and(|c| {
@@ -17498,6 +17503,29 @@ fn board_bound_attacks(state: &GameState, attacks: Vec<Attack>) -> Vec<Attack> {
             let vigilant = state.computed_permanent(a.attacker).is_some_and(|cp| cp.keywords().has_kw(&crate::card::Keyword::Vigilance));
             if let Some(c) = g.battlefield_find_mut(a.attacker).filter(|c| !c.tapped && !vigilant) {
                 c.tapped = true;
+            }
+        }
+        // CR 702.116a — myriad's tapped and attacking copies (one per other
+        // opponent) resolve first and count too: four The Master, Multiplied
+        // and 20 Aang and Katara under it made 931 Allies (7 seats 32301 game 654).
+        for a in &attacks {
+            let Some(c) = state.battlefield_find(a.attacker) else { continue };
+            let is_myriad = |t: &crate::card::TriggeredAbility| {
+                t.event.kind == crate::card::EventKind::Attacks
+                    && matches!(t.effect, crate::effect::Effect::Myriad | crate::effect::Effect::CopiesAttackEachOtherOpponent { .. })
+            };
+            let myriad = c.definition.triggered_abilities.iter().any(is_myriad)
+                || state.granted_triggers(a.attacker).any(is_myriad)
+                || state.statics_granted_triggers_for(c).iter().any(is_myriad);
+            if !myriad || !matches!(a.target, AttackTarget::Player(_)) {
+                continue;
+            }
+            for _ in 1..state.opponents_of(c.controller).len() {
+                let copy = g.add_card_to_battlefield(c.controller, (**c.definition).clone());
+                if let Some(t) = g.battlefield_find_mut(copy) {
+                    t.tapped = true;
+                    t.is_token = true;
+                }
             }
         }
         tapped = g;
@@ -41000,6 +41028,27 @@ mod stack_response_tests {
         let kept = board_bound_attacks(&g, attacks);
         assert!(kept.len() < 41, "41 fires of X >= 41 Allies is past the bound");
         assert!(start + 41 * kept.len() <= crate::recommend::BOARD_GATE, "{} kept", kept.len());
+        assert!(!kept.is_empty(), "the trim keeps what fits");
+    }
+
+    /// CR 702.116a — myriad's tapped and attacking copies enter before Aang and
+    /// Katara's "X = tapped artifacts and/or creatures" resolves: four The
+    /// Master, Multiplied in a 7-seat pod added 20 tapped copies, and 20 Aangs
+    /// made 931 Allies (7 seats 32301 game 654). Read without them, 20 x 24 fit.
+    #[test]
+    fn board_bound_attacks_counts_myriad_copies_as_tapped() {
+        let mut g = crate::game::multi_player_game(7);
+        g.active_player_idx = 0;
+        g.step = TurnStep::DeclareAttackers;
+        let mut add = |def: crate::card::CardDefinition| {
+            let id = g.add_card_to_battlefield(0, def);
+            g.clear_sickness(id);
+            Attack { attacker: id, target: AttackTarget::Player(1) }
+        };
+        let mut attacks: Vec<Attack> = (0..4).map(|_| add(catalog::the_master_multiplied())).collect();
+        attacks.extend((0..20).map(|_| add(catalog::aang_and_katara())));
+        let kept = board_bound_attacks(&g, attacks);
+        assert!(kept.len() < 24, "20 fires of X = 44 is past the bound: {} kept", kept.len());
         assert!(!kept.is_empty(), "the trim keeps what fits");
     }
 

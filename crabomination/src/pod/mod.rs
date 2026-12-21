@@ -38922,6 +38922,12 @@ impl RepeatGuard {
             A::Reconfigure { equipment, .. } => (equipment, usize::MAX - 2),
             A::Crew { vehicle, .. } => (vehicle, usize::MAX - 3),
             A::Saddle { mount, .. } => (mount, usize::MAX - 4),
+            // CR 702.49 — one seat's ninjutsus count together: Moon-Circuit
+            // Hacker and Mistblade Shinobi returned each other ~330 times in a
+            // declare-blockers step, each entry investigating under Academy
+            // Manufactor (its Treasure paid the next {U}; 7 seats 32274 game
+            // 174, board cap).
+            A::Ninjutsu { .. } => (crate::card::CardId(0), usize::MAX - 5),
             _ => match action.cast_card_id() {
                 Some(id) => (id, usize::MAX),
                 None => return true,
@@ -39030,7 +39036,21 @@ fn token_blowup(g: &GameState, seat: usize, action: &crate::game::GameAction) ->
             && g.battlefield_find(*equipment).is_some_and(|eq| GameState::copies_its_host(&eq.definition));
     }
     let chosen_modes;
+    let no_target = None;
     let (card_id, target, effect, x_value, entering) = match action {
+        // CR 601.2 — a "you may cast it without paying its mana cost" pick off
+        // a reveal is priced as the cast: Cosmic Cube cast Second Harvest over
+        // three Adrix and Nev tokens (19 doublers), then Koma, Cosmos Serpent,
+        // whose next upkeep was 2^19 Coils (6 seats 32271 game 1870).
+        GameAction::SubmitDecision(crate::decision::DecisionAnswer::Cards(ids)) => {
+            let ([id], Some(pd)) = (ids.as_slice(), g.pending_decision.as_ref()) else { return false };
+            let crate::decision::Decision::ChooseCards { prompt, min: 0, .. } = &pd.decision else { return false };
+            if !prompt.contains("without paying") || g.players.get(seat).is_none_or(|p| p.commanders.is_empty()) {
+                return false;
+            }
+            let Some(c) = g.find_card_anywhere(*id) else { return false };
+            (*id, &no_target, &c.definition.effect, None, c.definition.is_permanent().then_some(c))
+        }
         GameAction::ActivateAbility { card_id, ability_index, target, x_value, .. } => {
             let Some(ab) = g.battlefield_find(*card_id).and_then(|c| c.definition.activated_abilities.get(*ability_index))
             else {
@@ -39158,11 +39178,38 @@ fn token_blowup(g: &GameState, seat: usize, action: &crate::game::GameAction) ->
             };
             (*card_id, target, &chosen_modes, *x_value, c.definition.is_permanent().then_some(c))
         }
+        // Every other cast of the card's own face, whatever its cost rider:
+        // a convoked Of Herbs and Stewed Rabbit (chapter III, a Halfling per
+        // Food over 270 Foods) and a convoked Anointed Procession beside it
+        // were never priced (3 seats 32273 game 1452, board cap).
         GameAction::CastFlashback { card_id, target, x_value, .. }
         | GameAction::CastMayhem { card_id, target, x_value, .. }
         | GameAction::CastForetold { card_id, target, x_value, .. }
         | GameAction::CastPlotted { card_id, target, x_value, .. }
-        | GameAction::CastSpellAlternative { card_id, target, x_value, .. } => {
+        | GameAction::CastSpellAlternative { card_id, target, x_value, .. }
+        | GameAction::CastSpellGrantedAlternative { card_id, target, x_value, .. }
+        | GameAction::CastSpellKicked { card_id, target, x_value, .. }
+        | GameAction::CastSpellKickers { card_id, target, x_value, .. }
+        | GameAction::CastSpellMultikicked { card_id, target, x_value, .. }
+        | GameAction::CastSpellBuyback { card_id, target, x_value, .. }
+        | GameAction::CastSpellEntwine { card_id, target, x_value, .. }
+        | GameAction::CastGift { card_id, target, x_value, .. }
+        | GameAction::CastSpellCasualty { card_id, target, x_value, .. }
+        | GameAction::CastSpellBargain { card_id, target, x_value, .. }
+        | GameAction::CastSpellSpliced { card_id, target, x_value, .. }
+        | GameAction::CastSpellSacrificeReduce { card_id, target, x_value, .. }
+        | GameAction::CastSpellSquad { card_id, target, x_value, .. }
+        | GameAction::CastSpellReplicate { card_id, target, x_value, .. }
+        | GameAction::CastSpellConspire { card_id, target, x_value, .. }
+        | GameAction::CastSpellConvoke { card_id, target, x_value, .. }
+        | GameAction::CastSpellWaterbend { card_id, target, x_value, .. }
+        | GameAction::CastSpellDelve { card_id, target, x_value, .. }
+        | GameAction::CastSpellConvokeDelve { card_id, target, x_value, .. }
+        | GameAction::CastHarmonize { card_id, target, x_value, .. }
+        | GameAction::CastRetrace { card_id, target, x_value, .. }
+        | GameAction::CastEscape { card_id, target, x_value, .. }
+        | GameAction::CastFlashbackTap { card_id, target, x_value, .. }
+        | GameAction::CastFromZoneWithoutPaying { card_id, target, x_value, .. } => {
             let Some(c) = g.find_card_anywhere(*card_id).filter(|c| c.owner == seat) else { return false };
             (*card_id, target, &c.definition.effect, *x_value, c.definition.is_permanent().then_some(c))
         }
@@ -39206,18 +39253,7 @@ fn token_blowup(g: &GameState, seat: usize, action: &crate::game::GameAction) ->
     };
     // CR 707.2 — a blink re-enters uncast, so an entering-copy trigger
     // (Preston, the Vanisher) copies a blinked doubler (6 seats 32101 game 815).
-    let more: &[crate::game::Target] = match action {
-        GameAction::ActivateAbility { additional_targets, .. }
-        | GameAction::CastSpell { additional_targets, .. }
-        | GameAction::CastFromCommandZone { additional_targets, .. }
-        | GameAction::CastSpellSpree { additional_targets, .. }
-        | GameAction::CastFlashback { additional_targets, .. }
-        | GameAction::CastMayhem { additional_targets, .. }
-        | GameAction::CastForetold { additional_targets, .. }
-        | GameAction::CastPlotted { additional_targets, .. }
-        | GameAction::CastSpellAlternative { additional_targets, .. } => additional_targets,
-        _ => &[],
-    };
+    let more = action.targets().1;
     if GameState::effect_blinks(effect) && target.iter().chain(more).any(|t| matches!(t, crate::game::Target::Permanent(id) if g.blink_copy_runs_away(seat, *id)))
     {
         return true;
@@ -39247,7 +39283,23 @@ fn token_blowup(g: &GameState, seat: usize, action: &crate::game::GameAction) ->
     {
         return true;
     }
-    if !mints(effect) && etb_mints().next().is_none() && cast_mints == 0 && landfall == 0 {
+    // CR 603.7 / 707.2 — an entering copier cast while a flickered doubler of
+    // the seat waits in exile copies it as it comes back: Semester's End and
+    // Eerie Interlude took Exalted Sunborn, Preston, the Vanisher was cast, and
+    // the end step made 11 Sunborns, then 846 Skyclave Apparitions (8 seats
+    // 32301 game 2626).
+    if let Some(c) = entering
+        && c.definition.triggered_abilities.iter().any(GameState::copies_entering_creatures)
+        && g.doubler_awaits_return(seat)
+    {
+        return true;
+    }
+    // CR 714.2 / 714.3b — a Saga's chapters fire on their own once it lands:
+    // Of Herbs and Stewed Rabbit's III (a Halfling per Food) cast over 270
+    // Foods under three doublers board-capped two turns later (3 seats 32273
+    // game 1452).
+    let saga = entering.map_or(0, |c| g.saga_copy_mint(seat, c));
+    if !mints(effect) && etb_mints().next().is_none() && cast_mints == 0 && landfall == 0 && saga == 0 {
         return false;
     }
     // CR 603.2d — each ETB doubler fires the entering mint again (Hare
@@ -39266,7 +39318,8 @@ fn token_blowup(g: &GameState, seat: usize, action: &crate::game::GameAction) ->
             })
             .sum::<i64>()
         + cast_mints
-        + landfall;
+        + landfall
+        + saga;
     // CR 707.2 — a token copy carries the copied permanent's own mints: Romana
     // II copied a Koma, Cosmos Serpent token under six Mondraks, and the 64
     // Komas made 4,096 Coils at the next upkeep (FUZZ=100 32022 7 seats game 818).
@@ -39680,7 +39733,11 @@ pub(crate) fn play_pod_game_observed(
                 || crate::server::end_step_mint::outgrows_board(&g, seat, &action, settled.as_deref())
                 || extends_optional_loop(&g, &action)
             {
-                action = crate::game::GameAction::PassPriority;
+                // A gated decision answer (a free-cast pick) takes its decline.
+                action = match accepted_optional_pick(&g, &action) {
+                    Some((_, decline)) => crate::game::GameAction::SubmitDecision(decline),
+                    None => crate::game::GameAction::PassPriority,
+                };
                 settled = None;
             }
             // An accepted optional pick, counted per source name.
@@ -47619,6 +47676,24 @@ mod tests {
         assert!(!guard.admit(38, 3, &equip(343)), "the 65th equip of one Equipment is a pass");
     }
 
+    /// CR 702.49 / 733.2a — a seat's ninjutsus share one per-turn count: two
+    /// Ninjas returning each other is one loop (Moon-Circuit Hacker and
+    /// Mistblade Shinobi under Academy Manufactor, 7 seats 32274 game 174).
+    #[test]
+    fn cr_733_2a_a_seat_stops_ninjutsu_swaps_past_the_cap() {
+        let swap = |i: u32| crate::game::GameAction::Ninjutsu {
+            ninja: crate::card::CardId(339 + i % 2),
+            returning: crate::card::CardId(340 - i % 2),
+        };
+        let mut guard = RepeatGuard::default();
+        for i in 0..POD_SAME_ACTIVATION_PER_TURN {
+            assert!(guard.admit(32, 3, &swap(i)));
+        }
+        assert!(!guard.admit(32, 3, &swap(0)), "the 65th ninjutsu is a pass");
+        assert!(guard.admit(32, 4, &swap(0)), "another seat");
+        assert!(guard.admit(33, 3, &swap(0)), "a new turn resets it");
+    }
+
     /// CR 734.1 — a cast its own answer made illegal is rewound; casting the
     /// same card again past the per-turn cap is a pass (Launch the Fleet, 643
     /// rewound casts in one turn under `--a uniform`).
@@ -47900,6 +47975,129 @@ mod tests {
         g.add_card_to_battlefield(0, crate::catalog::orvar_the_all_form());
         g.add_card_to_battlefield(0, crate::catalog::orvar_the_all_form());
         assert!(token_blowup(&g, 0, &act));
+    }
+
+    /// CR 601.2 / 614.13 — a free-cast pick off a reveal is priced as the
+    /// cast: Cosmic Cube cast Koma, Cosmos Serpent beside 19 Adrix and Nev
+    /// copies, 2^19 Coils at the next upkeep (6 seats 32271 game 1870). The
+    /// pick declines under ten doublers and is taken under one.
+    #[test]
+    fn a_free_cast_pick_of_an_upkeep_minter_under_doublers_is_priced() {
+        use crate::decision::{Decision, DecisionAnswer as A, PickValue};
+        let mut g = crate::game::multi_player_game(4);
+        g.seat_commanders(0, vec![crate::catalog::grizzly_bears()]);
+        let cube = g.add_card_to_battlefield(0, crate::catalog::cosmic_cube());
+        let koma = g.add_card_to_library(0, crate::catalog::koma_cosmos_serpent());
+        g.add_card_to_battlefield(0, crate::catalog::adrix_and_nev_twincasters());
+        let pick = |prompt: &str| {
+            Box::new(crate::game::types::PendingDecision {
+                decision: Decision::ChooseCards {
+                    source: cube,
+                    prompt: prompt.into(),
+                    candidates: vec![(koma, String::new())],
+                    min: 0,
+                    max: 1,
+                    eligible: None,
+                    value: PickValue::Gain,
+                },
+                resume: crate::game::types::ResumeContext::Mulligan { player: 0, mulligans_taken: 0, next_player: None },
+            })
+        };
+        let take = crate::game::GameAction::SubmitDecision(A::Cards(vec![koma]));
+        g.pending_decision = Some(pick("Cast a revealed spell without paying its mana cost?"));
+        assert!(!token_blowup(&g, 0, &take), "one doubler: two Coils an upkeep");
+        for _ in 0..9 {
+            let id = g.add_card_to_battlefield(0, crate::catalog::adrix_and_nev_twincasters());
+            g.battlefield_find_mut(id).unwrap().is_token = true;
+        }
+        assert!(token_blowup(&g, 0, &take));
+        assert_eq!(accepted_optional_pick(&g, &take).map(|p| p.1), Some(A::Cards(vec![])), "declined, not passed");
+        g.pending_decision = Some(pick("Put a card into your hand?"));
+        assert!(!token_blowup(&g, 0, &take), "not a cast");
+    }
+
+    /// CR 601.2b / 614.13 — a cast with a cost rider (convoke, kicker) is
+    /// priced like the plain cast: a convoked Saga and doubler over 270 Foods
+    /// were never priced (3 seats 32273 game 1452, board cap).
+    #[test]
+    fn a_convoked_or_kicked_cast_is_priced_like_a_plain_cast() {
+        use crate::game::GameAction as A;
+        let mut g = crate::game::multi_player_game(4);
+        g.seat_commanders(0, vec![crate::catalog::grizzly_bears()]);
+        let koma = g.add_card_to_hand(0, crate::catalog::koma_cosmos_serpent());
+        g.add_card_to_battlefield(0, crate::catalog::adrix_and_nev_twincasters());
+        let casts = [
+            A::CastSpell { card_id: koma, target: None, additional_targets: vec![], mode: None, x_value: None },
+            A::CastSpellConvoke {
+                card_id: koma,
+                target: None,
+                additional_targets: vec![],
+                mode: None,
+                x_value: None,
+                convoke_creatures: vec![],
+            },
+            A::CastSpellKicked { card_id: koma, target: None, additional_targets: vec![], mode: None, x_value: None },
+        ];
+        assert!(casts.iter().all(|a| !token_blowup(&g, 0, a)), "one doubler");
+        for _ in 0..9 {
+            let id = g.add_card_to_battlefield(0, crate::catalog::adrix_and_nev_twincasters());
+            g.battlefield_find_mut(id).unwrap().is_token = true;
+        }
+        assert!(casts.iter().all(|a| token_blowup(&g, 0, a)));
+    }
+
+    /// CR 714.2 / 714.3b — a Saga's chapters are priced at its cast: Of Herbs
+    /// and Stewed Rabbit's III makes a Halfling per Food (3 seats 32273 game
+    /// 1452: 270 Foods under three doublers). Ten Foods are a small board.
+    #[test]
+    fn a_saga_s_chapter_mint_is_priced_at_its_cast() {
+        let mut g = crate::game::multi_player_game(4);
+        g.seat_commanders(0, vec![crate::catalog::grizzly_bears()]);
+        g.add_card_to_battlefield(0, crate::catalog::doubling_season());
+        g.add_card_to_battlefield(0, crate::catalog::adrix_and_nev_twincasters());
+        let saga = g.add_card_to_hand(0, crate::catalog::of_herbs_and_stewed_rabbit());
+        let cast = crate::game::GameAction::CastSpell {
+            card_id: saga,
+            target: None,
+            additional_targets: vec![],
+            mode: None,
+            x_value: None,
+        };
+        for _ in 0..10 {
+            g.add_token_to_battlefield(0, &crabomination_base::tokens::food_token());
+        }
+        assert!(!token_blowup(&g, 0, &cast), "40 Halflings fit");
+        for _ in 0..240 {
+            g.add_token_to_battlefield(0, &crabomination_base::tokens::food_token());
+        }
+        assert!(token_blowup(&g, 0, &cast));
+    }
+
+    /// CR 614.13 / 714.3b — Three Blind Mice enters on two lore counters under
+    /// Doubling Season, so II fires beside I; with only Doubling Season tokens
+    /// to copy, each copy is a doubler for the next (3 seats 32316 game 1343:
+    /// 16, then the board cap). A Food token is a harmless target instead.
+    #[test]
+    fn a_saga_copying_only_doubler_tokens_is_priced_as_compounding() {
+        let mut g = crate::game::multi_player_game(3);
+        g.seat_commanders(0, vec![crate::catalog::grizzly_bears()]);
+        g.add_card_to_battlefield(0, crate::catalog::doubling_season());
+        g.add_card_to_battlefield(0, crate::catalog::parallel_lives());
+        for _ in 0..2 {
+            let id = g.add_card_to_battlefield(0, crate::catalog::doubling_season());
+            g.battlefield_find_mut(id).unwrap().is_token = true;
+        }
+        let mice = g.add_card_to_hand(0, crate::catalog::three_blind_mice());
+        let cast = crate::game::GameAction::CastSpell {
+            card_id: mice,
+            target: None,
+            additional_targets: vec![],
+            mode: None,
+            x_value: None,
+        };
+        assert!(token_blowup(&g, 0, &cast), "II can take only a Doubling Season token");
+        g.add_token_to_battlefield(0, &crabomination_base::tokens::food_token());
+        assert!(!token_blowup(&g, 0, &cast), "II can take the Food");
     }
 
     /// CR 614.13 — an Aura that copies its host each upkeep cast on a token
@@ -48348,6 +48546,36 @@ mod tests {
         assert_eq!(g.attack_token_estimate(rabbit).0, 10, "power 5, doubled");
         g.add_card_to_battlefield(0, crate::catalog::byrke_long_ear_of_the_law());
         assert_eq!(g.attack_token_estimate(rabbit).0, 26, "4 + 8 counters: power 13, doubled");
+        // Sovereign Okinec Ahau's attack adds the power over base again (8
+        // seats 32301 game 2504: 890 Rabbits in one swing).
+        g.add_card_to_battlefield(0, crate::catalog::sovereign_okinec_ahau());
+        assert_eq!(g.attack_token_estimate(rabbit).0, 74, "4 + 8 + 24 counters: power 37, doubled");
+    }
+
+    /// CR 603.7 / 707.2 — Preston, the Vanisher cast while a flickered Exalted
+    /// Sunborn waits for its end-step return copies the doubler as it comes
+    /// back: 11 Sunborns, then 846 Skyclave Apparitions (8 seats 32301 game 2626).
+    #[test]
+    fn cr_707_2_an_entering_copier_waits_out_a_flickered_doubler() {
+        use crate::game::effects::EffectContext;
+        let mut g = crate::game::multi_player_game(3);
+        let sunborn = g.add_card_to_battlefield(0, crate::catalog::exalted_sunborn());
+        let preston = g.add_card_to_hand(0, crate::catalog::preston_the_vanisher());
+        let cast = crate::game::GameAction::CastSpell {
+            card_id: preston,
+            target: None,
+            additional_targets: vec![],
+            mode: None,
+            x_value: None,
+        };
+        assert!(!token_blowup(&g, 0, &cast), "the Sunborn is out: nothing comes back");
+        let flicker = crate::effect::Effect::ExileReturnToOwnerNextEndStep {
+            what: crate::effect::Selector::ExactObjects(vec![sunborn]),
+            tapped: false,
+        };
+        g.resolve_effect(&flicker, &EffectContext::for_ability(sunborn, 0, None)).expect("flicker");
+        assert!(g.exile.iter().any(|c| c.id == sunborn), "fixture: exiled until the end step");
+        assert!(token_blowup(&g, 0, &cast), "Preston would copy the returning Sunborn");
     }
 
     /// CR 603.2 — a self-mill ETB fires "whenever you mill creature cards"
@@ -48417,6 +48645,24 @@ mod tests {
         assert!(!token_blowup(&g, 0, &cast), "three Adrixes fit");
         g.add_card_to_battlefield(0, crate::catalog::octomancer());
         assert!(token_blowup(&g, 0, &cast), "Octomancer copies a token Adrix: 3 + 8");
+    }
+
+    /// CR 714.2 / 707.10f — City of Death's copy chapters still to come take
+    /// the token Adrix and Nev The Sixth Doctor's copy makes, one doubling
+    /// pass each: 80 -> 1,025 (8 seats 32254 game 522). A spent Saga is fine.
+    #[test]
+    fn cr_714_2_a_doublers_cast_copy_under_a_token_copying_saga_is_a_runaway() {
+        let blowup_at = |lore: u32| {
+            let mut g = crate::game::multi_player_game(4);
+            g.add_card_to_battlefield(0, crate::catalog::the_sixth_doctor());
+            let city = g.add_card_to_battlefield(0, crate::catalog::city_of_death());
+            g.battlefield_find_mut(city).unwrap().add_counters(crate::card::CounterType::Lore, lore);
+            let adrix = g.add_card_to_hand(0, crate::catalog::adrix_and_nev_twincasters());
+            let cast = crate::game::GameAction::CastSpell { card_id: adrix, target: None, additional_targets: vec![], mode: None, x_value: None };
+            token_blowup(&g, 0, &cast)
+        };
+        assert!(blowup_at(3), "IV, V and VI copy a token Adrix");
+        assert!(!blowup_at(6), "no chapter left");
     }
 
     /// CR 707.10 — a cast is priced with the copies its cast triggers make:

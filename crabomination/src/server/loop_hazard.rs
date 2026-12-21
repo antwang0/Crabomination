@@ -9,7 +9,7 @@
 
 use crate::card::CardInstance;
 use crate::card::TokenDefinition;
-use crate::effect::{Effect, EventKind, EventScope, PlayerRef};
+use crate::effect::{Effect, EventKind, EventScope, PlayerRef, Selector};
 use crate::game::GameState;
 use crate::game::types::{GameAction, StackItem};
 
@@ -379,6 +379,18 @@ fn resolution_loops(post: &GameState, w: &super::bot::EvalWeights) -> bool {
 /// enchantment. One probe per distinct trigger; a targeted one is skipped.
 fn primed(g: &GameState, seat: usize, w: &super::bot::EvalWeights) -> bool {
     let mut seen: Vec<(&str, usize)> = Vec::new();
+    // A death-fed table ping (Last Laugh) beside a damage-fed copier
+    // (Polyraptor): each ping copies every copier and the last one a copier
+    // survives kills the originals, whose deaths ping again — 565 Polyraptors
+    // and 3,223 pending pings board-capped a 6-seat pod (32261 game 53). The
+    // ping is probed as many times as the frailest copier takes to die (<= 6).
+    let pings = g
+        .battlefield
+        .iter()
+        .filter(|c| c.controller == seat && makes_tokens_repeatably(&c.definition) && g.computed_is_creature(c))
+        .filter_map(|c| g.computed_permanent(c.id).map(|cp| cp.toughness.clamp(1, 6) as usize))
+        .min()
+        .unwrap_or(0);
     for c in g.battlefield.iter().filter(|c| c.controller == seat) {
         for (i, t) in c.definition.triggered_abilities.iter().enumerate() {
             let self_etb = t.event.kind == EventKind::EntersBattlefield && t.event.scope == EventScope::SelfSource;
@@ -387,22 +399,28 @@ fn primed(g: &GameState, seat: usize, w: &super::bot::EvalWeights) -> bool {
             // own. Iridescent Hornbeetle under Doubling Season minted to the cap
             // in every candidate's probe (pod 32240 6 seats 632: 244 s).
             let turn_based = matches!(t.event.kind, EventKind::StepBegins(_) | EventKind::TurnBegins);
+            let mints = t.effect.any_nested(&|e| matches!(e, Effect::CreateToken { .. } | Effect::CreateTokenCopyOf { .. }));
+            let ping = pings > 0
+                && matches!(t.event.kind, EventKind::PermanentDied | EventKind::CreatureDied)
+                && t.effect.any_nested(&|e| matches!(e, Effect::DealDamage { .. }));
             if self_etb
                 || turn_based
                 || t.event.once_per_turn
                 || t.effect.requires_target()
-                || !t.effect.any_nested(&|e| matches!(e, Effect::CreateToken { .. } | Effect::CreateTokenCopyOf { .. }))
+                || !(mints || ping)
                 || seen.contains(&(c.definition.name, i))
             {
                 continue;
             }
             seen.push((c.definition.name, i));
             let mut h = g.clone();
-            h.push_stack(
-                crate::game::types::TriggerPush::new(c.id, seat, t.effect.clone())
-                    .trigger_source(Some(crate::game::effects::EntityRef::Permanent(c.id)))
-                    .build(),
-            );
+            for _ in 0..if mints { 1 } else { pings } {
+                h.push_stack(
+                    crate::game::types::TriggerPush::new(c.id, seat, t.effect.clone())
+                        .trigger_source(Some(crate::game::effects::EntityRef::Permanent(c.id)))
+                        .build(),
+                );
+            }
             if resolve_probe(&mut h, w) == Probe::Loop {
                 return true;
             }
@@ -479,6 +497,9 @@ pub(super) fn action_starts_loop(
     // Enchanted Evening beside a 468-Swarm seat drew an 8-seat pod (each
     // Pegasus an enchantment; 32101 game 334) — the loop met the CR 104.4b
     // draw, not the board cap.
+    if arms_drain_loop(state, seat, step) {
+        return true;
+    }
     let probe = watch(state, seat) || targets_repeat_minter(state, seat, &step.action);
     if !probe && !static_watch(state, seat, &step.action) {
         return false;
@@ -497,18 +518,101 @@ pub(super) fn action_starts_loop(
     starts_loop(state, post, seat) || probe && sets_up_loop(state, post, seat, w)
 }
 
+/// CR 104.4b / 303.4f — whether `seat`'s trigger `eff` from `source`, aimed
+/// at the graveyard card `target`, resolves into a mandatory loop: Animate
+/// Dead returned by Worldgorger Dragon's leave re-took the Dragon with
+/// another creature card in a graveyard, and its controller may choose that
+/// one (the 165th's 32231 6 seats 1869 shape). Commander seats with a loop
+/// piece in reach; not inside a probe.
+pub(crate) fn trigger_target_loops(
+    state: &GameState,
+    seat: usize,
+    source: crate::card::CardId,
+    eff: &Effect,
+    target: &crate::game::Target,
+) -> bool {
+    let &crate::game::Target::Permanent(id) = target else { return false };
+    if LOOKAHEAD.get()
+        || state.stack.len() >= PRE_STACK_MAX
+        || !state.players.iter().any(|p| p.graveyard.iter().any(|c| c.id == id))
+        || !watch(state, seat)
+    {
+        return false;
+    }
+    let mut h = state.clone();
+    h.push_stack(
+        crate::game::types::TriggerPush::new(source, seat, eff.clone())
+            .target(Some(target.clone()))
+            .trigger_source(Some(crate::game::effects::EntityRef::Permanent(source)))
+            .build(),
+    );
+    resolve_probe(&mut h, &super::bot::EvalWeights::default()) == Probe::Loop
+}
+
+/// CR 104.4b — a drain pair: a mandatory "whenever you gain life, an opponent
+/// loses life" trigger (Vito, Sanguine Bond) beside a mandatory "whenever an
+/// opponent loses life, you gain life" one (Exquisite Blood) on `seat`'s side,
+/// a spell of `seat`'s on its way counting.
+fn drain_pair(state: &GameState, seat: usize) -> bool {
+    let (mut gain, mut loss) = (false, false);
+    let sources = state.battlefield.iter().filter(|c| c.controller == seat).chain(seat_permanent_spells(state, seat));
+    for t in sources.flat_map(|c| c.definition.triggered_abilities.iter()) {
+        if t.event.once_per_turn || matches!(t.effect, Effect::MayDo { .. }) {
+            continue;
+        }
+        gain |= drain_gain_side(t);
+        loss |= t.event.kind == EventKind::LifeLost
+            && t.event.scope == EventScope::OpponentControl
+            && t.effect.any_nested(&|e| matches!(e, Effect::GainLife { who, .. } if is_you(who)));
+    }
+    gain && loss
+}
+
+fn drain_gain_side(t: &crate::effect::TriggeredAbility) -> bool {
+    t.event.kind == EventKind::LifeGained
+        && t.event.scope == EventScope::YourControl
+        && t.effect.any_nested(&|e| matches!(e, Effect::LoseLife { who, .. } if !is_you(who)))
+}
+
+fn is_you(who: &Selector) -> bool {
+    matches!(who, Selector::You | Selector::Player(PlayerRef::You))
+}
+
+/// A drain pair whose loop no death can end: a live opponent can't lose
+/// (Platinum Angel), so the first life gained or lost draws the game.
+fn drain_loop_armed(state: &GameState, seat: usize) -> bool {
+    drain_pair(state, seat) && state.opponents_of(seat).into_iter().any(|o| state.player_cant_lose_game(o))
+}
+
+/// Whether casting `action`'s card arms a drain loop `state` didn't have:
+/// Vito cast beside Exquisite Blood against a Platinum Angel seat drew a
+/// 6-seat pod at 639 life (pod sweep 32315, seed 3237410), Sanguine Bond with
+/// Bloodthirsty Conqueror against Darksteel Angel an 8-seat one (32312 game
+/// 1701). Commander seats only.
+fn arms_drain_loop(state: &GameState, seat: usize, step: &super::bot::BotStep) -> bool {
+    let piece = |d: &crate::card::CardDefinition| {
+        d.triggered_abilities.iter().any(|t| drain_gain_side(t) || t.event.kind == EventKind::LifeLost)
+    };
+    if state.players[seat].commanders.is_empty()
+        || !step.action.cast_card_id().and_then(|id| state.find_card_anywhere(id)).is_some_and(|c| piece(&c.definition))
+        || drain_loop_armed(state, seat)
+    {
+        return false;
+    }
+    match step.settled.as_deref() {
+        Some(g) => drain_loop_armed(g, seat),
+        None => GameState::accept_on(state, step.action.clone()).is_some_and(|g| drain_loop_armed(&g, seat)),
+    }
+}
+
 /// [`watch`] for a card the action reaches outside `seat`'s zones: Reanimate
 /// on another seat's Polyraptor beside that seat's Aether Flash (each entering
 /// copy is dealt 2) drew an 8-seat pod (32244 game 1783).
 fn targets_repeat_minter(state: &GameState, seat: usize, action: &GameAction) -> bool {
-    let (target, more) = match action {
-        GameAction::CastSpell { target, additional_targets, .. }
-        | GameAction::ActivateAbility { target, additional_targets, .. } => (target, additional_targets),
-        _ => return false,
-    };
+    let (target, more) = action.targets();
     !state.players[seat].commanders.is_empty()
         && state.battlefield.len() < PROBE_BOARD_MAX
-        && target.iter().chain(more).any(|t| match t {
+        && target.into_iter().chain(more).any(|t| match t {
             crate::game::Target::Permanent(id) => {
                 state.find_card_anywhere(*id).is_some_and(|c| makes_tokens_repeatably(&c.definition))
             }
@@ -544,7 +648,39 @@ pub(super) fn answer_starts_loop(
     let loops = |a: crate::decision::DecisionAnswer| {
         GameState::accept_on(state, GameAction::SubmitDecision(a)).is_some_and(|post| sets_up_loop(state, &post, seat, w))
     };
-    loops(answer.clone()) && !loops(decline)
+    // The decline world declines the same source's later asks too: a second
+    // Descendants' Fury trigger below answered yes inside the probe, so the
+    // decline read as a loop as well and the yes went through (32264 7 seats
+    // game 32: Draconic Visitor revealed beside Ganax).
+    let source = state.pending_decision.as_ref().and_then(|p| match &p.decision {
+        crate::decision::Decision::OptionalTrigger { source, .. }
+        | crate::decision::Decision::ChooseTarget { source, .. } => Some(*source),
+        _ => None,
+    });
+    loops(answer.clone()) && !{
+        let was = DECLINED.replace(source);
+        let out = loops(decline);
+        DECLINED.set(was);
+        out
+    }
+}
+
+thread_local! {
+    /// The source whose optional asks [`answer_starts_loop`]'s decline world
+    /// declines throughout its probe.
+    static DECLINED: std::cell::Cell<Option<crate::card::CardId>> = const { std::cell::Cell::new(None) };
+}
+
+/// Inside [`answer_starts_loop`]'s decline probe, the decline for a later
+/// optional ask from the declined source.
+pub(super) fn declined_in_probe(decision: &crate::decision::Decision) -> Option<crate::decision::DecisionAnswer> {
+    use crate::decision::{Decision, DecisionAnswer};
+    let declined = DECLINED.get()?;
+    match decision {
+        Decision::OptionalTrigger { source, .. } if *source == declined => Some(DecisionAnswer::Bool(false)),
+        Decision::ChooseTarget { source, optional: true, .. } if *source == declined => Some(DecisionAnswer::DeclineTarget),
+        _ => None,
+    }
 }
 
 /// Whether taking the action that settled `pre` into `post` starts (or sets
@@ -571,6 +707,32 @@ mod tests {
         g.priority.player_with_priority = 0;
         let room = g.add_card_to_battlefield(0, crate::catalog::secret_arcade_dusty_parlor());
         (g, room)
+    }
+
+    /// CR 104.4b — Vito cast beside Exquisite Blood while a live opponent
+    /// can't lose (Platinum Angel) arms a drain loop no death ends: the first
+    /// life gained draws the game. Declined; without the Angel it's the combo.
+    #[test]
+    fn vito_beside_exquisite_blood_against_platinum_angel_is_a_loop() {
+        let mut g = crate::game::multi_player_game(3);
+        g.seat_commanders(0, vec![crate::catalog::grizzly_bears()]);
+        g.active_player_idx = 0;
+        g.step = TurnStep::PreCombatMain;
+        g.priority.player_with_priority = 0;
+        g.add_card_to_battlefield(0, crate::catalog::exquisite_blood());
+        let vito = g.add_card_to_hand(0, crate::catalog::vito_thorn_of_the_dusk_rose());
+        g.players[0].mana_pool.add(Color::Black, 3);
+        let cast = super::super::bot::BotStep::plain(GameAction::CastSpell {
+            card_id: vito,
+            target: None,
+            additional_targets: Vec::new(),
+            mode: None,
+            x_value: None,
+        });
+        let w = super::super::bot::EvalWeights::default();
+        assert!(!action_starts_loop(&g, 0, &cast, &w), "every opponent can lose: the loop ends in a win");
+        g.add_card_to_battlefield(2, crate::catalog::platinum_angel());
+        assert!(action_starts_loop(&g, 0, &cast, &w), "seat 2 can't lose: the loop never ends");
     }
 
     /// CR 104.4b — Gremlin Tamer cast under an unlocked Secret Arcade enters
@@ -670,6 +832,68 @@ mod tests {
         };
         assert!(yes_loops(true));
         assert!(!yes_loops(false));
+    }
+
+    /// CR 601.2c — the repeat-minter watch reads the targets of every cast
+    /// variant: a flashback cast naming another seat's Polyraptor is the
+    /// Reanimate shape (32244 8 seats game 1783), and it read only `CastSpell`.
+    #[test]
+    fn a_flashback_cast_at_a_repeat_minter_is_watched() {
+        let mut g = crate::game::multi_player_game(4);
+        g.seat_commanders(0, vec![crate::catalog::grizzly_bears()]);
+        let raptor = g.add_card_to_graveyard(1, crate::catalog::polyraptor());
+        let at = Some(crate::game::Target::Permanent(raptor));
+        let plain = GameAction::CastSpell { card_id: crate::card::CardId(9_999), target: at.clone(), additional_targets: vec![], mode: None, x_value: None };
+        let flashback = GameAction::CastFlashback { card_id: crate::card::CardId(9_999), target: at, additional_targets: vec![], mode: None, x_value: None };
+        assert!(targets_repeat_minter(&g, 0, &plain));
+        assert!(targets_repeat_minter(&g, 0, &flashback));
+    }
+
+    /// CR 104.4b / 603.2c — two Descendants' Fury triggers (two damaged
+    /// players): the first's yes reveals Draconic Visitor beside Ganax (each
+    /// Treasure a Dragon). The decline world declines the second as well, so
+    /// the bot declines; the second's in-probe yes made both answers loop
+    /// (32264 7 seats game 32 drew). Bug fix.
+    #[test]
+    fn a_second_fury_trigger_does_not_mask_the_first_ones_loop() {
+        use crate::game::types::{Attack, AttackTarget};
+        use crate::server::bot::Bot;
+        let mut g = crate::game::multi_player_game(3);
+        g.seat_commanders(0, vec![crate::catalog::grizzly_bears()]);
+        g.players[0].wants_ui = true;
+        g.players[0].library.clear();
+        g.add_card_to_library(0, crate::catalog::draconic_visitor());
+        g.add_card_to_battlefield(0, crate::catalog::ganax_astral_hunter());
+        g.add_card_to_battlefield(0, crate::catalog::descendants_fury());
+        let a = g.add_card_to_battlefield(0, crate::catalog::shivan_dragon());
+        let b = g.add_card_to_battlefield(0, crate::catalog::shivan_dragon());
+        g.clear_sickness(a);
+        g.clear_sickness(b);
+        g.active_player_idx = 0;
+        g.priority.player_with_priority = 0;
+        g.step = TurnStep::DeclareAttackers;
+        g.perform_action(GameAction::DeclareAttackers(vec![
+            Attack { attacker: a, target: AttackTarget::Player(1) },
+            Attack { attacker: b, target: AttackTarget::Player(2) },
+        ]))
+        .expect("attack");
+        let mut bot = crate::server::bot::HeuristicBot::new();
+        for _ in 0..200 {
+            if let Some(pd) = g.pending_decision.as_ref()
+                && pd.acting_player() == 0
+                && matches!(pd.decision, crate::decision::Decision::OptionalTrigger { .. })
+            {
+                let (yes, no) = (crate::decision::DecisionAnswer::Bool(true), crate::decision::DecisionAnswer::Bool(false));
+                assert_eq!(g.stack.len(), 1, "the other Fury trigger waits below");
+                assert!(answer_starts_loop(&g, 0, &yes, no.clone(), &crate::server::bot::EvalWeights::default()));
+                assert_eq!(bot.next_action(&g, 0), Some(GameAction::SubmitDecision(no)));
+                return;
+            }
+            let who = g.pending_decision.as_ref().map_or(g.priority.player_with_priority, |p| p.acting_player());
+            let step = bot.next_action(&g, who).expect("an action");
+            g.perform_action(step).expect("legal");
+        }
+        panic!("never asked to sacrifice");
     }
 
     /// CR 104.4b / 702.26 — Draconic Visitor cast while Out of Time holds
@@ -1101,5 +1325,65 @@ mod tests {
         };
         assert!(!cast(true), "Polyraptor beside it: declined");
         assert!(cast(false), "no loop: cast");
+    }
+
+    /// CR 104.4b — Last Laugh cast beside Polyraptor: every death pings each
+    /// creature, each ping copies every Polyraptor, and the fifth kills the
+    /// originals, whose deaths ping again (32261 6 seats game 53: 565
+    /// Polyraptors, 3,223 pending pings). Bug fix. Beside a Bear it's fine.
+    #[test]
+    fn last_laugh_beside_polyraptor_primes_a_loop() {
+        let cast_loops = |poly: bool| {
+            let mut g = crate::game::multi_player_game(3);
+            g.seat_commanders(0, vec![crate::catalog::grizzly_bears()]);
+            g.active_player_idx = 0;
+            g.step = TurnStep::PreCombatMain;
+            g.priority.player_with_priority = 0;
+            for p in 0..3 {
+                g.players[p].life = 200;
+            }
+            let def = if poly { crate::catalog::polyraptor() } else { crate::catalog::grizzly_bears() };
+            g.add_card_to_battlefield(0, def);
+            let laugh = g.add_card_to_hand(0, crate::catalog::last_laugh());
+            g.players[0].mana_pool.add(Color::Black, 4);
+            let cast = GameAction::CastSpell { card_id: laugh, target: None, additional_targets: Vec::new(), mode: None, x_value: None };
+            let step = crate::server::bot::BotStep::plain(cast);
+            action_starts_loop(&g, 0, &step, &crate::server::bot::EvalWeights::default())
+        };
+        assert!(cast_loops(true));
+        assert!(!cast_loops(false));
+    }
+
+    /// CR 104.4b / 303.4f — Animate Dead beside Worldgorger Dragon and another
+    /// creature card: its entry pick (cast, or returned from the Dragon's
+    /// exile) may take the other card, and a Commander seat does, so the game
+    /// goes on (the auto pick took the Dragon every time: a loop). Bug fix.
+    #[test]
+    fn a_returning_animate_dead_takes_another_card_over_worldgorger() {
+        let mut g = crate::game::multi_player_game(3);
+        g.seat_commanders(0, vec![crate::catalog::grizzly_bears()]);
+        g.active_player_idx = 0;
+        g.step = TurnStep::PreCombatMain;
+        g.priority.player_with_priority = 0;
+        g.add_card_to_graveyard(0, crate::catalog::worldgorger_dragon());
+        let bears = g.add_card_to_graveyard(0, crate::catalog::grizzly_bears());
+        let aura = g.add_card_to_hand(0, crate::catalog::animate_dead());
+        g.players[0].mana_pool.add(Color::Black, 2);
+        g.perform_action(GameAction::CastSpell {
+            card_id: aura,
+            target: None,
+            additional_targets: Vec::new(),
+            mode: None,
+            x_value: None,
+        })
+        .expect("castable");
+        for _ in 0..60 {
+            if g.stack.is_empty() || g.is_game_over() {
+                break;
+            }
+            g.perform_action(GameAction::PassPriority).expect("pass");
+        }
+        assert!(!g.is_game_over(), "no CR 104.4b draw");
+        assert!(g.battlefield.iter().any(|c| c.id == bears), "the Aura took the Bears");
     }
 }

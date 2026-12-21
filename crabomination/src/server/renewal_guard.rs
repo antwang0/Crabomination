@@ -164,6 +164,22 @@ pub(super) fn token_copy_of_runaway_minter(state: &GameState, body: &Effect) -> 
     copies.saturating_mul(per_round) >= (crate::recommend::BOARD_GATE / 4) as i64
 }
 
+/// True when `body` token-copies a permanent that hears its controller's
+/// entries (CR 603.6a) and [`SELF_COPY_CAP`] permanents of that name are already
+/// out: each further copy adds a trigger to every later entry. Springheart
+/// Nantuko bestowed on Kodama of the East Tree paid "copy the host" on each
+/// landfall — 14 Kodamas over 718 Scute Swarms, 6,703 Kodama asks and an action
+/// cap (8 seats 32271 game 926). Commander games only (the frozen duel pools).
+pub(super) fn token_copy_of_crowded_entry_listener(state: &GameState, body: &Effect) -> bool {
+    if !state.commander_game() {
+        return false;
+    }
+    let Some((controller, id)) = copied_object(state, body) else { return false };
+    let Some(c) = state.battlefield.find_by_id(id) else { return false };
+    GameState::entry_listeners_on(c, controller, controller) > 0
+        && state.battlefield.iter().filter(|o| o.definition.name == c.definition.name).count() >= SELF_COPY_CAP
+}
+
 /// How many same-named permanents a token copier may reach before the bot
 /// stops copying: past it, the copier is copying itself.
 const SELF_COPY_CAP: usize = 4;
@@ -510,6 +526,60 @@ mod tests {
         };
         assert!(ask(1), "Bard alone: two more doublers");
         assert!(!ask(3), "Bard and two Doubling Seasons: eight more");
+    }
+
+    /// CR 603.6a — Springheart Nantuko bestowed on Kodama of the East Tree pays
+    /// "copy the host" each landfall; every Kodama hears every later entry
+    /// (14 Kodamas, 6,703 asks: 8 seats 32271 game 926). In a Commander game
+    /// the fifth copy is declined; a duel keeps the legacy answer.
+    #[test]
+    fn a_paid_copy_of_a_fourth_entry_listener_host_is_declined() {
+        use crate::decision::Decision;
+        use crate::server::bot::{Bot, HeuristicBot, decide_optional_trigger};
+        let ask = |kodamas: usize, commander: bool| {
+            let mut g = multi_player_game(3);
+            let me = 0;
+            g.players[me].wants_ui = true;
+            if commander {
+                let cmd = g.add_card_to_battlefield(me, catalog::grizzly_bears());
+                g.players[me].commanders.push(cmd);
+            }
+            // Kodama is legendary: Sakashima keeps the legend rule off, as in the pod.
+            g.add_card_to_battlefield(me, catalog::sakashima_of_a_thousand_faces());
+            let host = g.add_card_to_battlefield(me, catalog::kodama_of_the_east_tree());
+            for _ in 1..kodamas {
+                let k = g.add_card_to_battlefield(me, catalog::kodama_of_the_east_tree());
+                g.battlefield_find_mut(k).unwrap().is_token = true;
+            }
+            let nantuko = g.add_card_to_battlefield(me, catalog::springheart_nantuko());
+            g.battlefield_find_mut(nantuko).unwrap().attached_to = Some(host);
+            for _ in 0..4 {
+                g.add_card_to_battlefield(me, catalog::forest());
+            }
+            g.players[me].hand.clear();
+            let land = g.add_card_to_hand(me, catalog::forest());
+            g.active_player_idx = me;
+            g.step = TurnStep::PreCombatMain;
+            g.priority.player_with_priority = me;
+            g.perform_action(GameAction::PlayLand(land)).expect("land");
+            for _ in 0..40 {
+                if let Some(pd) = g.pending_decision.as_ref()
+                    && let Decision::OptionalTrigger { description, kind, .. } = &pd.decision
+                    && description == "Pay {1}{G}: copy the host?"
+                {
+                    return decide_optional_trigger(&g, me, nantuko, kind, description, &EvalWeights::default(), true);
+                }
+                let a = match g.pending_decision.as_ref() {
+                    Some(pd) => HeuristicBot::new().next_action(&g, pd.acting_player()).expect("an answer"),
+                    None => GameAction::PassPriority,
+                };
+                g.perform_action(a).expect("legal");
+            }
+            panic!("never asked to copy the host");
+        };
+        assert!(ask(3, true), "three Kodamas: a fourth is taken");
+        assert!(!ask(4, true), "four Kodamas: the fifth is declined");
+        assert!(ask(4, false), "no commander: the duel pools' answer");
     }
 
     /// Lucy MacLean hands each copy to another player, whose Lucy copies back:
