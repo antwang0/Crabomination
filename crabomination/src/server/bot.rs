@@ -43103,6 +43103,24 @@ fn token_copy_nonlegend_targets(
     let legend = |t: &crate::game::types::Target| {
         id_of(t).and_then(|id| state.battlefield_find(id)).is_some_and(|c| c.definition.supertypes.contains(&crate::card::Supertype::Legendary))
     };
+    // CR 603.6a — a copy batch whose entries the board's listeners (and each
+    // copy of a listening target) hear past the stack bound: a Three Blind
+    // Mice chapter copied a Trostani token under six Mondraks beside 68
+    // Trostanis, 4,096 triggers (4 seats 32390 game 49). Commander games only.
+    let seat = pending.controller;
+    let heavy = |t: &crate::game::types::Target| {
+        state.commander_game()
+            && id_of(t).and_then(|id| state.battlefield_find(id)).is_some_and(|c| {
+                let made = i64::from(state.scaled_token_count(seat, 1, state.computed_is_creature(c)));
+                let board: i64 =
+                    state.battlefield.iter().map(|o| GameState::entry_listeners_on(o, o.controller, seat)).sum();
+                let own = GameState::entry_listeners_on(c, seat, seat).saturating_mul(made);
+                made >= 2
+                    && state.stack.len() as i64 + made.saturating_mul(board.saturating_add(own))
+                        > (crate::recommend::MAX_STACK_ITEMS / 2) as i64
+            })
+    };
+    let runaway = |t: &crate::game::types::Target| runaway(t) || heavy(t);
     let safe: Vec<_> = legal.iter().filter(|t| !runaway(t)).cloned().collect();
     let base = if safe.is_empty() { legal.to_vec() } else { safe };
     let nonlegend: Vec<_> = base.iter().filter(|t| !legend(t)).cloned().collect();

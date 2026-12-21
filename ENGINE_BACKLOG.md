@@ -899,7 +899,19 @@ fuzzed 7s 32369 g321 (Ganax + Visitor).
   returned beside Ganax — a mandatory CR 104.4b loop); 32370 8s 866 (the same Wolf deck 4337 under a Propaganda
   seat: 988 Wolves, 514 Chief of the Wilds triggers).
 - Sweeps (release): 32370 (2..8 x 1,000), 32371 (`CRAB_POD_CONCEDE=20` x 500), 32372 (3..8 x 500 on each of
-  two binaries) — 16,500 games, **0 panics**, 10 undecided (9 draws, 1 board cap read legal).
+  two binaries) — 16,500 games, **0 panics**, 10 undecided (9 draws, 1 board cap read legal). Then 32373 (2..8 x
+  1,000, binary B), 32374 (`CRAB_POD_CONCEDE=20` x 500) and 32375 (`CRAB_POD_FUZZ=100` x 300) on C, 32376 (2..8 x
+  500) on the final binary D — 16,100 more, **0 panics**, 4 undecided (2 draws; 32373 6s 239 fixed above; 32376 7s
+  151 open below). Pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 and `--bench` 194,086 /
+  0 stalls identical at A, B (fixed) and D; golden + pod digests re-blessed as above. 32377-32379 released.
+- 💡 **Open: 32376 7s 151 — a seat taps its creature army for mana before combat and never attacks.** A Hobbit
+  token seat (Farmer Cotton / Notary Hobbits / Parallel Lives, 100+ 1/1 Halflings, later 523) with Cryptolith Rite
+  and Elven Chorus (creatures tap for mana) reaches each declaration with 3-6 untapped creatures, swings Bilbo and
+  Craterhoof only into a five-creature Grave Pact seat on ~100 life for 25 turns (68 Food activations), then caps.
+  Not the computed-P/T change: a debug probe re-ran `pick_attacks_scored` with the printed read forced at every
+  declaration from t81 and it chose the same attackers; base and A only decide at t67 on a different trajectory.
+  Lead: precombat mana payment / activations that tap would-be attackers (prefer lands and non-creature sources
+  before combat on the seat's own turn), or hold the creature-mana Food loop until after combat.
 
 ## LANDED 2026-12-21 (Commander run, `modern_decks` hundred-seventy-seventh, `01WRuXc6BU` routine) — two prompting asks, three attack-gate gaps, a looping graveyard pick
 

@@ -72,12 +72,22 @@ pub(super) fn decide_copy_source(
     // 631). Commander seats only.
     let token_clone = state.battlefield_find(source).is_some_and(|c| c.is_token)
         && state.players.get(seat).is_some_and(|p| !p.commanders.is_empty());
+    // CR 707.2 — so is one entering as a self-ETB token copier: Astral
+    // Dragon's two copies of a Cursed Mirror token each entered as another
+    // Astral Dragon, 404 of them (2 seats 32390 game 1802).
     let replicates = |id: CardId| {
+        use crate::effect::Effect;
         token_clone
             && state.battlefield_find(id).is_some_and(|c| {
                 c.copiable_definition().triggered_abilities.iter().any(|t| {
+                    let self_etb = t.event.kind == crate::card::EventKind::EntersBattlefield
+                        && t.event.scope == crate::card::EventScope::SelfSource;
                     matches!(t.event.kind, crate::card::EventKind::StepBegins(_))
-                        && t.effect.any_nested(&|e| matches!(e, crate::effect::Effect::Populate { .. }))
+                        && t.effect.any_nested(&|e| matches!(e, Effect::Populate { .. }))
+                        || self_etb
+                            && t.effect.any_nested(&|e| {
+                                matches!(e, Effect::CreateTokenCopyOf { .. } | Effect::CreateTokenCopiesHasteSac { .. })
+                            })
                 })
             })
     };
@@ -218,6 +228,23 @@ mod tests {
         assert_eq!(pick(&g, clone, 0), vec![hawk], "a card clone");
         g.battlefield_find_mut(clone).unwrap().is_token = true;
         assert_eq!(pick(&g, clone, 0), vec![], "a token clone");
+    }
+
+    /// CR 707.2 / 104.4b — a clone token declines a self-ETB token copier:
+    /// Astral Dragon's copies of a Cursed Mirror token each entered as
+    /// another Astral Dragon aiming at the Mirror again (404 Dragons, 2 seats
+    /// 32390 game 1802). A card clone may; another creature is still copied.
+    #[test]
+    fn a_clone_token_declines_a_self_etb_token_copier() {
+        let mut g = crate::game::multi_player_game(2);
+        g.seat_commanders(0, vec![catalog::grizzly_bears()]);
+        let dragon = g.add_card_to_battlefield(0, catalog::astral_dragon());
+        let mirror = g.add_card_to_battlefield(0, catalog::cursed_mirror());
+        assert_eq!(pick(&g, mirror, 0), vec![dragon], "a card clone");
+        g.battlefield_find_mut(mirror).unwrap().is_token = true;
+        assert_eq!(pick(&g, mirror, 0), vec![], "a token clone");
+        let angel = g.add_card_to_battlefield(1, catalog::serra_angel());
+        assert_eq!(pick(&g, mirror, 0), vec![angel]);
     }
 
     /// CR 614.13 — Brudiclad's "each other token becomes a copy" skips a
