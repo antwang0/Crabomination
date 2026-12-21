@@ -847,6 +847,11 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 
 5r. **Gates (hundred-sixtieth, `01WRuXc2zr`):** full suite 31,155 run / 1 failed → fixed (Reckless Detective joins `no_shipped_card_nests_two_answer_log_arms`'s reviewed list, Vision of Love's shape) / 15 skipped strict (392 s; precon long pole excluded); release-fast typecheck clean; clippy `-p crabomination_base -p crabomination --lib --tests` 0 (57 min cold) and `-p crabomination_tests --test classic_sets --test recent_b --test stx --test core_rules` 0 (73 min), the nine catalog parts `--lib` 0; `--bench` 606.5 dec/game identical, determinism ok, interleaved x3 base 359.3 / tip 356.6 games/s (noise); pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical at every fix; golden traces identical; release pods 32180-32184 (57,050 games incl. `--a dflt` and CONCEDE=20): 0 panics. **Next seed: claim past 32189** (32185-32189 released).
 
+## CLAIMED 2026-12-21 (Commander run, `modern_decks` hundred-eighty-third, `01WRuXc9n0` routine) — the sequential-entry residue, pod sweeps
+
+Claimed: the hundred-seventy-eighth's left sequential-entry resolvers (Grist's Insects, Cultivator Colossus, Insatiable
+Frugivore, Claim Jumper, Calamity, Another Round); pod seeds 32740-32749 and their findings.
+
 ## CLAIMED 2026-12-21 (Commander run, `modern_decks` hundred-eighty-second, `01WRuXc2qr` routine) — pod sweeps, Descent into Avernus
 
 Claimed: pod seeds 32730-32739 and their findings; the bot lever on Descent into Avernus draws (TODO 3ε's 💡).
@@ -885,8 +890,13 @@ Claimed: pod seeds 32710-32719 and their findings.
   (25 s; Etali, Primal Conqueror blinked by Displacer Kitten off each free cast — a ~170-item stack, ~0.3 s a
   priority pass; PERF candidate).
 - Sweeps (release): 32710 (2..8 x 1,000), 32711 (`CRAB_POD_CONCEDE=20`, 3..8 x 500), 32712 (4..8 x 3,000) on the
-  base; 32714 (2..8 x 1,500), 32715 (`CRAB_POD_CONCEDE=20`, 3..8 x 800) on the fix — 50,800 games, **0 panics**, 11
-  undecided (10 draws, 1 board cap fixed). Released: 32716-32719.
+  base; 32714 (2..8 x 1,500), 32715 (`CRAB_POD_CONCEDE=20`, 3..8 x 800), 32716 (`--a dflt`, 3 / 4 / 6 x 150),
+  32717 (`CRAB_POD_FUZZ=100`, 3..8 x 400) on the fix — 53,650 games, **0 panics**, 12 undecided (11 draws, 1 board
+  cap fixed). Fuzzed 6s 32717 g271 read legal: Blor's lifelinked trample killed p0 as Plague Drone turned p2's
+  60-life gain into a loss (CR 104.4a). 32718 (3..8 x 1,000): 0 panics, 2 draws (Descent; Polyraptor, CR 104.4b). Released: 32719.
+- Gates: full suite 31,274 / 0 / 16 strict at `5e00dad` (688 s; precon long pole excluded; golden traces
+  identical); clippy `-p crabomination --lib --tests -D warnings` 0 (87 min cold) and `-p crabomination_tests --test recent_b` 0 (49 min); release-fast typecheck clean;
+  `--bench` 194,086 identical, determinism ok.
 - Tracker: INCOMPLETE_CARDS' Nael / Voda "keep none" row was stale (`up_to: true` since the fiftieth) — removed.
 
 ### The Commander NEXT's lines 3za, 5za, 3β and 5β as `01WRuXc5et` (hundred-seventy-ninth) found them (moved verbatim, 2026-12-21)

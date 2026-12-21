@@ -3183,6 +3183,19 @@ the A/B base. ⚠ **Every reading below this line was taken on 1.95.0** — no
 1.99.0 baseline has been taken yet, so the first perf row on the new pin
 re-takes its own base rather than diffing against one of them.
 
+### 2026-12-21 (Commander run, `modern_decks` hundred-eightieth `01WRuXc4sd`) — guardrail; a free-sacrifice payoff cap
+
+One headless-hint cap in `Effect::SacrificeAnyNumber`'s arm (`sacrifice_payoff_slots`: a definition walk only when the
+source holds an X-capped reflexive payoff). `release`, 4-core Xeon, base `1a2cea7` vs tip `22ea95b`:
+
+```
+--bench          194,086 / 0 stalls — byte-identical, determinism ok; interleaved x2 (under a clippy build) base
+                 77.1k / 90.5k, tip 93.5k / 81.7k dec/s (noise)
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 751,390 / 463,388 /
+                 1,065,888 — identical
+pods             32710-32717 (53,650 games incl. CONCEDE=20, FUZZ=100, --a dflt): 0 panics, 12 undecided (11 draws)
+```
+
 ### 2026-12-21 (Commander run, `modern_decks` hundred-seventy-ninth `01WRuXc5et`) — guardrail; two Commander-gated copy picks
 
 Bot only: `copy_pick.rs`'s `replicates` (read at an entering clone's off-stack ask, Commander seats) and
