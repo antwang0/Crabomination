@@ -847,11 +847,17 @@ impl GameState {
         crate::game::token_scale_memo::cached_stack(self, || self.pending_stack_tokens_uncached())
     }
 
+    /// Stops at the board bound: every reader subtracts it from
+    /// `BOARD_GATE` room, and pricing 424 stacked Second Harvests against
+    /// ~300 tokens each took 27 minutes of one 6-seat pod (32721 game 938).
     fn pending_stack_tokens_uncached(&self) -> i64 {
-        self.stack
-            .iter()
-            .enumerate()
-            .map(|(i, si)| match si {
+        let cap = crate::recommend::MAX_BATTLEFIELD as i64 + 1;
+        let mut total = 0i64;
+        for (i, si) in self.stack.iter().enumerate() {
+            if total >= cap {
+                return cap;
+            }
+            total = total.saturating_add(match si {
                 StackItem::Trigger { source, controller, effect, trigger_source, .. } => {
                     let mut tctx = EffectContext::for_spell(*controller, None, 0, 0);
                     tctx.source = Some(*source);
@@ -865,8 +871,9 @@ impl GameState {
                         .saturating_add(self.stacked_permanent_count_mint(card, *caster, &self.stack[i + 1..]))
                         .saturating_add(self.effect_token_estimate(&card.definition.effect, &tctx))
                 }
-            })
-            .fold(0i64, i64::saturating_add)
+            });
+        }
+        total.min(cap)
     }
 
     /// Tokens `seat`'s "whenever you mill" triggers mint off one mill: the
