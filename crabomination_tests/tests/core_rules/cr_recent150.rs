@@ -1277,3 +1277,85 @@ fn cr_603_3b_the_order_ask_follows_a_target_pick() {
     drain_stack(&mut g);
     assert!(g.battlefield_find(bear).unwrap().tapped, "Tidus's trigger kept its target");
 }
+
+/// CR 901.10 / 800.4p — the planar controller leaves with their face-up plane:
+/// the next player still in the game becomes the planar controller and turns
+/// up the top card of their own planar deck.
+#[test]
+fn cr_901_10_a_new_plane_turns_up_when_the_planes_owner_leaves() {
+    let mut g = multi_player_game(4);
+    g.active_player_idx = 1;
+    g.seat_planar_deck(1, vec![catalog::naar_isle(), catalog::the_hippodrome()]);
+    g.seat_planar_deck(2, vec![catalog::the_hippodrome()]);
+    g.seat_planar_deck(0, vec![catalog::naar_isle()]);
+    g.set_starting_plane(1);
+    g.players[1].life = 0;
+    g.check_state_based_actions();
+    assert!(!g.players[1].is_alive());
+    let owners: Vec<usize> =
+        g.face_up_planes().iter().filter_map(|&id| g.find_card_anywhere(id)).map(|c| c.owner).collect();
+    assert_eq!(owners, vec![2], "seat 2 is the planar controller now");
+    assert_eq!(g.planar_controller(), 2);
+}
+
+/// CR 901.10 — a player leaving without the face-up plane changes nothing.
+#[test]
+fn cr_901_10_the_plane_stays_when_another_player_leaves() {
+    let mut g = multi_player_game(4);
+    g.active_player_idx = 1;
+    g.seat_planar_deck(1, vec![catalog::naar_isle(), catalog::the_hippodrome()]);
+    let plane = g.set_starting_plane(1);
+    g.players[3].life = 0;
+    g.check_state_based_actions();
+    assert_eq!(g.face_up_planes(), plane.into_iter().collect::<Vec<_>>());
+}
+
+/// CR 102.3 — a teammate isn't an opponent: "each opponent" statics and
+/// "in an opponent's graveyard" pass over them.
+#[test]
+fn cr_102_3_a_teammate_is_not_an_opponent() {
+    use crabomination::card::SelectionRequirement as R;
+    let mut g = multi_player_game(4);
+    g.assign_teams(vec![vec![0, 1], vec![2, 3]]).expect("two teams");
+    // Erebos, God of the Dead: "Your opponents can't gain life."
+    g.add_card_to_battlefield(0, catalog::erebos_god_of_the_dead());
+    let life: Vec<i32> = g.players.iter().map(|p| p.life).collect();
+    for seat in 0..4 {
+        g.adjust_life(seat, 3);
+    }
+    let gained: Vec<i32> = g.players.iter().zip(&life).map(|(p, l)| p.life - l).collect();
+    assert_eq!(gained, vec![3, 3, 0, 0], "the teammate still gains");
+
+    let theirs = g.add_card_to_graveyard(1, catalog::grizzly_bears());
+    let opposing = g.add_card_to_graveyard(2, catalog::grizzly_bears());
+    let in_opponents = |id: CardId| {
+        g.evaluate_requirement_static(&R::InOpponentGraveyard, &Target::Permanent(id), 0, None)
+    };
+    assert!(!in_opponents(theirs), "a teammate's graveyard isn't an opponent's");
+    assert!(in_opponents(opposing));
+}
+
+/// CR 810.6 / 103.8b — the starting team of a Two-Headed Giant game skips its
+/// first draw step, both players of it; the other team draws as usual.
+#[test]
+fn cr_810_6_the_starting_team_skips_its_first_draw_step() {
+    let mut g = multi_player_game(4);
+    g.apply_format(crabomination::format::Format::TwoHeadedGiant);
+    g.set_starting_player(0);
+    for seat in 0..4 {
+        for _ in 0..5 {
+            g.add_card_to_library(seat, catalog::forest());
+        }
+    }
+    let hands = |g: &GameState| g.players.iter().map(|p| p.hand.len()).collect::<Vec<_>>();
+    let pass_to = |g: &mut GameState, turn: u32| {
+        while !(g.turn_number == turn && g.step == TurnStep::PreCombatMain) {
+            g.perform_action(GameAction::PassPriority).expect("pass");
+        }
+    };
+    g.step = TurnStep::Upkeep;
+    pass_to(&mut g, 1);
+    assert_eq!(hands(&g), vec![0, 0, 0, 0], "no draw for the starting team");
+    pass_to(&mut g, 2);
+    assert_eq!(hands(&g), vec![0, 0, 1, 1]);
+}
