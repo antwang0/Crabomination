@@ -901,7 +901,7 @@ Claimed: pod seeds 32710-32719 and their findings.
   cap fixed). Fuzzed 6s 32717 g271 read legal: Blor's lifelinked trample killed p0 as Plague Drone turned p2's
   60-life gain into a loss (CR 104.4a). 32718 (3..8 x 1,000): 0 panics, 2 draws (Descent; Polyraptor, CR 104.4b). All claimed seeds used.
 - Gates: full suite 31,274 / 0 / 16 strict at `5e00dad` (688 s; precon long pole excluded; golden traces
-  identical); clippy `-p crabomination --lib --tests -D warnings` 0 (87 min cold) and `-p crabomination_tests --test recent_b` 0 (49 min); release-fast typecheck clean;
+  identical) and the precon long pole alone green at `846198c` (2,414 s); clippy `-p crabomination --lib --tests -D warnings` 0 (87 min cold) and `-p crabomination_tests --test recent_b` 0 (49 min); release-fast typecheck clean;
   `--bench` 194,086 identical, determinism ok.
 - Tracker: INCOMPLETE_CARDS' Nael / Voda "keep none" row was stale (`up_to: true` since the fiftieth) — removed.
 
