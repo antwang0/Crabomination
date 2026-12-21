@@ -105,7 +105,7 @@ pub(crate) fn blocker_damage_mint(state: &GameState, a: &Attack) -> i64 {
         _ => None,
     };
     let (Some(d), Some(atk)) = (defender, state.battlefield_find(a.attacker)) else { return 0 };
-    let power = super::heuristic_pt::power(state, atk);
+    let power = super::heuristic_pt::power(state, atk).saturating_add(self_attack_pump(atk));
     if power <= 0 {
         return 0;
     }
@@ -117,6 +117,25 @@ pub(crate) fn blocker_damage_mint(state: &GameState, a: &Attack) -> i64 {
         .map(|b| state.damage_mint_estimate(b, power))
         .max()
         .unwrap_or(0)
+}
+
+/// The power an attacker's own "whenever this attacks, it gets +N/+0" adds
+/// before blocks (Jumbo Cactuar's +9,999 — 1 power at the declaration).
+fn self_attack_pump(c: &crate::card::CardInstance) -> i32 {
+    use crate::card::{EventKind, EventScope};
+    use crate::effect::{Effect, Selector, Value};
+    let total = std::cell::Cell::new(0i32);
+    for t in &c.definition.triggered_abilities {
+        if t.event.kind == EventKind::Attacks && t.event.scope == EventScope::SelfSource {
+            t.effect.any_nested(&|e| {
+                if let Effect::PumpPT { what: Selector::This, power: Value::Const(n), .. } = e {
+                    total.set(total.get().saturating_add(*n));
+                }
+                false
+            });
+        }
+    }
+    total.get()
 }
 
 /// CR 508.1a — `pick` if `seat` may attack it, else the most hostile seat it

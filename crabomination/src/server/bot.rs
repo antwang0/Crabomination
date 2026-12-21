@@ -40973,7 +40973,8 @@ mod stack_response_tests {
 
     /// CR 510.1 / 603.2 — bug fix (6 seats 32373 game 239): a 900-power
     /// attacker into an untapped Hornet Nest would mint 900 Insects past the
-    /// gate, so it stays home; a 3-power one still swings.
+    /// gate, so it stays home, as does a 1-power Jumbo Cactuar (its attack
+    /// trigger's +9,999 lands before blocks); a 2-power Bear still swings.
     #[test]
     fn a_hornet_nest_blocker_s_mint_is_priced() {
         let mut g = crate::game::multi_player_game(3);
@@ -40982,14 +40983,15 @@ mod stack_response_tests {
         let big = g.add_card_to_battlefield(0, catalog::grizzly_bears());
         g.battlefield_find_mut(big).unwrap().add_counters(crate::card::CounterType::PlusOnePlusOne, 898);
         let small = g.add_card_to_battlefield(0, catalog::grizzly_bears());
-        for id in [big, small] {
+        let cactuar = g.add_card_to_battlefield(0, catalog::jumbo_cactuar());
+        for id in [big, small, cactuar] {
             g.clear_sickness(id);
         }
         g.active_player_idx = 0;
         g.step = crate::game::types::TurnStep::DeclareAttackers;
         g.priority.player_with_priority = 0;
         let at = |id| Attack { attacker: id, target: AttackTarget::Player(1) };
-        let kept = board_bound_attacks(&g, vec![at(big), at(small)]);
+        let kept = board_bound_attacks(&g, vec![at(big), at(small), at(cactuar)]);
         assert_eq!(kept.iter().map(|a| a.attacker).collect::<Vec<_>>(), vec![small]);
     }
 
