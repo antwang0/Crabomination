@@ -1208,6 +1208,25 @@ mod recent214 {
         assert_eq!(g.scale_damage_to(Some(mine), EntityRef::Player(1), 2), 4, "your creature doubles");
         assert_eq!(g.scale_damage_to(Some(theirs), EntityRef::Player(0), 2), 2, "opponent's is normal");
     }
+
+    /// CR 608.2h — a creature source that left is doubled as it last existed:
+    /// Coalhauler Swine killed by 4 damage deals 8 to each player (4 seats
+    /// 32772 game 1418 read 12 under Fiery Emancipation, not 24).
+    #[test]
+    fn gratuitous_violence_doubles_a_dead_creatures_trigger() {
+        use crabomination::effect::{Effect, Selector};
+        use crabomination::game::effects::EffectContext;
+        let mut g = two_player_game();
+        g.add_card_to_battlefield(0, catalog::gratuitous_violence());
+        let swine = g.add_card_to_battlefield(0, catalog::coalhauler_swine());
+        let ctx = EffectContext { targets: vec![Target::Permanent(swine)], ..EffectContext::for_spell(1, None, 0, 0) };
+        let burn = Effect::DealDamage { to: Selector::Target(0), amount: crabomination::card::Value::Const(4) };
+        let ev = g.resolve_effect(&burn, &ctx).expect("burn");
+        g.dispatch_triggers_for_events(&ev);
+        drain_stack(&mut g);
+        assert!(g.battlefield_find(swine).is_none(), "the Swine died");
+        assert_eq!((g.players[0].life, g.players[1].life), (12, 12), "4 doubled to each player");
+    }
 }
 
 mod recent215 {

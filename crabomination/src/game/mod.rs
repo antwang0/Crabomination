@@ -11196,15 +11196,19 @@ impl GameState {
                 .count() as u32;
         }
         // Gratuitous Violence — a creature you control deals double damage to
-        // any permanent or player (CR 614.2), source-controller-restricted.
-        if let Some(src) = source
-            && let Some(sc) = self.battlefield_find(src)
-            && self.computed_is_creature(sc)
-        {
+        // any permanent or player (CR 614.2), source-controller-restricted. A
+        // source that left is read as it last existed (CR 608.2h): Coalhauler
+        // Swine killed by the damage it answers still doubles.
+        let creature_ctrl = source.and_then(|src| match self.battlefield_find(src) {
+            Some(sc) => self.computed_is_creature(sc).then_some(sc.controller),
+            None if self.offboard_source_is_creature(src) => source_info.as_ref().map(|(c, _)| *c),
+            None => None,
+        });
+        if let Some(ctrl) = creature_ctrl {
             d += self
                 .battlefield
                 .iter()
-                .filter(|c| c.controller == sc.controller)
+                .filter(|c| c.controller == ctrl)
                 .flat_map(|c| self.live_statics(c))
                 .filter(|sa| matches!(sa.effect, StaticEffect::DoubleDamageFromControlledCreatures))
                 .count() as u32;
