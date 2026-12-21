@@ -6953,8 +6953,17 @@ fn pick_copy_response(state: &GameState, seat: usize, w: &EvalWeights) -> Option
     let makes_tokens = def.effect.any_nested(&|e| {
         matches!(e, Effect::CreateToken { .. } | Effect::CreateTokenCopyOf { .. })
     });
+    // The mint already stacked counts, and the copy's own: Twinning Staff
+    // tokens copied Second Harvest over 424 waiting copies on a 170-permanent
+    // board (6 seats 32721 game 938).
+    let copy_overflows = || {
+        let mut ctx = crate::game::effects::EffectContext::for_spell(seat, None, 0, 0);
+        ctx.source = Some(spell_id);
+        state.battlefield.len() as i64 + state.pending_stack_tokens() + state.effect_token_estimate(&def.effect, &ctx)
+            >= crate::recommend::BOARD_GATE as i64
+    };
     if makes_tokens
-        && (state.battlefield.len() >= crate::recommend::BOARD_GATE
+        && (copy_overflows()
             || super::renewal_guard::board_is_saturated(state, seat)
             || super::renewal_guard::board_is_cluttered(state, seat))
     {
@@ -40914,6 +40923,30 @@ mod stack_response_tests {
             g.add_card_to_battlefield(1, catalog::grizzly_bears());
         }
         assert!(pick_copy_response(&g, 0, &EvalWeights::default()).is_none(), "a full board doesn't");
+    }
+
+    /// The copy gate counts the mint already on the stack: 70 waiting copies of
+    /// Army of the Damned (13 Zombies each) over a small board are board-bound,
+    /// so the top one isn't copied again (Twinning Staff tokens re-copied Second
+    /// Harvest to 424 stacked copies, 6 seats 32721 game 938: 27 minutes).
+    #[test]
+    fn copy_response_counts_the_stacked_mint() {
+        use crate::mana::Color;
+        let mut g = crate::game::multi_player_game(3);
+        g.active_player_idx = 0;
+        g.step = TurnStep::PreCombatMain;
+        let staff = g.add_card_to_battlefield(0, catalog::twinning_staff());
+        g.clear_sickness(staff);
+        g.players[0].mana_pool.add(Color::Black, 20);
+        g.players[0].mana_pool.add_colorless(20);
+        g.priority.player_with_priority = 0;
+        let army = g.add_card_to_hand(0, catalog::army_of_the_damned());
+        g.perform_action(GameAction::CastSpell { card_id: army, target: None, additional_targets: vec![], mode: None, x_value: None })
+            .expect("Army of the Damned");
+        assert!(pick_copy_response(&g, 0, &EvalWeights::default()).is_some(), "one stacked copy is copied");
+        g.copy_stack_spell_unannounced(army, 70, None, &mut Vec::new());
+        assert!(g.battlefield.len() < 100);
+        assert!(pick_copy_response(&g, 0, &EvalWeights::default()).is_none(), "70 waiting copies aren't");
     }
 
     /// The board-bound trim counts another permanent's "whenever a Warrior
