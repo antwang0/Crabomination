@@ -5924,7 +5924,7 @@ fn attacker_damage_value_hinted(
         }
         base
     } else {
-        state.battlefield_find(id).map(|c| c.power()).unwrap_or(0)
+        state.battlefield_find(id).map(|c| super::heuristic_pt::power(state, c)).unwrap_or(0)
     }
 }
 
@@ -10122,7 +10122,7 @@ fn decide_choose_cards(
                 // Only enemy creatures; prefer untapped (tapping a tapped
                 // creature is wasted) and higher power.
                 (!state.same_team(c.controller, seat))
-                    .then_some((*id, c.power().saturating_add(if c.tapped { -100 } else { 0 })))
+                    .then_some((*id, super::heuristic_pt::power(state, c).saturating_add(if c.tapped { -100 } else { 0 })))
             })
             .collect();
         ranked.sort_by_key(|b| std::cmp::Reverse(b.1));
@@ -17103,7 +17103,7 @@ fn pick_attach_ability(state: &GameState, seat: usize) -> Option<GameAction> {
         .battlefield
         .iter()
         .filter(|c| c.controller == seat && c.definition.is_creature())
-        .max_by_key(|c| c.power())
+        .max_by_key(|c| super::heuristic_pt::power(state, c))
         .map(|c| c.id)?;
     for card in state.battlefield.iter().filter(|c| c.controller == seat) {
         for (idx, ab) in card.definition.activated_abilities.iter().enumerate() {
@@ -17780,7 +17780,7 @@ fn attack_is_safe_guarded(
     if c.has_keyword(&Keyword::Menace) && eligible.len() < 2 {
         return true;
     }
-    let deathtouch = c.has_keyword(&Keyword::Deathtouch) && c.power() >= 1;
+    let deathtouch = c.has_keyword(&Keyword::Deathtouch) && super::heuristic_pt::power(state, c) >= 1;
     if deathtouch {
         // CR 702.2: whatever blocks it dies — at worst an even trade.
         return true;
@@ -17795,8 +17795,8 @@ fn attack_is_safe_guarded(
     if racing {
         return true;
     }
-    let max_power = eligible.iter().map(|b| b.power()).max().unwrap_or(0);
-    c.power() > max_power
+    let max_power = eligible.iter().map(|b| super::heuristic_pt::power(state, b)).max().unwrap_or(0);
+    super::heuristic_pt::power(state, c) > max_power
 }
 
 /// Does anything `seat` controls trigger on attacking ("whenever this / a
@@ -17822,7 +17822,7 @@ fn seat_has_attack_trigger(state: &GameState, seat: usize) -> bool {
 /// which the power read already over-counts, and the layer walk stays off
 /// the common path.
 fn blocker_damage(state: &GameState, b: &crate::card::CardInstance) -> i32 {
-    let (p, t) = (b.power(), b.toughness());
+    let (p, t) = (super::heuristic_pt::power(state, b), super::heuristic_pt::toughness(state, b));
     if t > p
         && state
             .computed_permanent_on(b)
@@ -17841,14 +17841,14 @@ fn block_outcomes(
 ) -> (bool, bool) {
     use crate::card::Keyword;
     let strikes_first = c.has_keyword(&Keyword::FirstStrike) || c.has_keyword(&Keyword::DoubleStrike);
-    let deathtouch = c.has_keyword(&Keyword::Deathtouch) && c.power() >= 1;
+    let deathtouch = c.has_keyword(&Keyword::Deathtouch) && super::heuristic_pt::power(state, c) >= 1;
     let mut killer = false;
     let mut every_killer_dies = true;
     for b in blockers.iter().filter(|b| state.blocker_can_block_attacker(b.id, c.id)) {
         let b_strikes_first = b.has_keyword(&Keyword::FirstStrike) || b.has_keyword(&Keyword::DoubleStrike);
-        let c_kills_b = deathtouch || c.power() >= b.toughness();
+        let c_kills_b = deathtouch || super::heuristic_pt::power(state, c) >= super::heuristic_pt::toughness(state, b);
         let b_damage = blocker_damage(state, b);
-        let b_kills_c = (b.has_keyword(&Keyword::Deathtouch) && b_damage >= 1) || b_damage >= c.toughness();
+        let b_kills_c = (b.has_keyword(&Keyword::Deathtouch) && b_damage >= 1) || b_damage >= super::heuristic_pt::toughness(state, c);
         // First strike: `c` kills `b` before `b` deals damage, unless `b`
         // strikes first too.
         let b_kills_c = b_kills_c && !(strikes_first && c_kills_b && !b_strikes_first);
@@ -18189,7 +18189,7 @@ fn pick_attacks_inner(
                 && !c.has_keyword(&Keyword::Defender)
                 && !c.has_keyword(&Keyword::CantAttack)
         })
-        .fold(0i32, |a, c| a.saturating_add(c.power().max(0)));
+        .fold(0i32, |a, c| a.saturating_add(super::heuristic_pt::power(state, c).max(0)));
     let racing = total_raw_power > 0 && opp_clock > 0 && {
         let our_turns = turns_to_lethal(opp_life, total_raw_power);
         let their_turns = turns_to_lethal(state.effective_life(seat), opp_clock);
@@ -18324,7 +18324,7 @@ fn pick_attacks_inner(
             // with it dies (CR 702.2), so blocking is at
             // best an even trade for the opponent — swinging
             // is always at least fine.
-            if kw & combat_kw::DEATHTOUCH != 0 && c.power() >= 1 {
+            if kw & combat_kw::DEATHTOUCH != 0 && super::heuristic_pt::power(state, c) >= 1 {
                 return true;
             }
             // Menace (CR 702.111): needs two+ blockers. If
@@ -18350,10 +18350,10 @@ fn pick_attacks_inner(
                 let max_blocker_toughness: i32 = opp_blockers
                     .iter()
                     .filter(|b| b.combat_keywords() & combat_kw::FLYING == 0 || flying)
-                    .map(|b| b.toughness())
+                    .map(|b| super::heuristic_pt::toughness(state, b))
                     .max()
                     .unwrap_or(0);
-                if c.power() > max_blocker_toughness {
+                if super::heuristic_pt::power(state, c) > max_blocker_toughness {
                     return true;
                 }
             }
@@ -18377,7 +18377,7 @@ fn pick_attacks_inner(
             // Push (claude/modern_decks, batches 192-197).
             if c.counter_count(crate::card::CounterType::Finality) > 0
                 && !flying
-                && max_ground_blocker_power >= c.toughness()
+                && max_ground_blocker_power >= super::heuristic_pt::toughness(state, c)
             {
                 return false;
             }
@@ -18385,8 +18385,8 @@ fn pick_attacks_inner(
             // blocker power and we wouldn't kill them
             // (basic suicide filter).
             if !flying
-                && max_ground_blocker_power >= c.toughness()
-                && c.power() <= max_ground_blocker_power
+                && max_ground_blocker_power >= super::heuristic_pt::toughness(state, c)
+                && super::heuristic_pt::power(state, c) <= max_ground_blocker_power
             {
                 return false;
             }
@@ -19018,7 +19018,7 @@ pub(crate) fn attack_candidates_for_mcts(
     if greedy.len() > 1 {
         let mut order: Vec<usize> = (0..greedy.len()).collect();
         order.sort_by_cached_key(|&i| {
-            state.battlefield_find(greedy[i].attacker).map(|c| c.toughness()).unwrap_or(0)
+            state.battlefield_find(greedy[i].attacker).map(|c| super::heuristic_pt::toughness(state, c)).unwrap_or(0)
         });
         for &i in order.iter().take(w.attack_search as usize) {
             let mut alt = greedy.clone();
@@ -19056,10 +19056,10 @@ pub(crate) fn attack_candidates_for_mcts(
             .iter()
             .enumerate()
             .filter(|(_, a)| {
-                state.battlefield_find(a.attacker).map(|c| c.power()).unwrap_or(0) >= 2
+                state.battlefield_find(a.attacker).map(|c| super::heuristic_pt::power(state, c)).unwrap_or(0) >= 2
             })
             .min_by_key(|(_, a)| {
-                state.battlefield_find(a.attacker).map(|c| c.power()).unwrap_or(0)
+                state.battlefield_find(a.attacker).map(|c| super::heuristic_pt::power(state, c)).unwrap_or(0)
             })
             .map(|(i, _)| i)
     {
@@ -20825,7 +20825,7 @@ pub(crate) fn block_candidates_for_mcts(
     if greedy.len() > 1 {
         let mut order: Vec<usize> = (0..greedy.len()).collect();
         order.sort_by_cached_key(|&i| {
-            state.battlefield_find(greedy[i].0).map(|c| c.toughness()).unwrap_or(0)
+            state.battlefield_find(greedy[i].0).map(|c| super::heuristic_pt::toughness(state, c)).unwrap_or(0)
         });
         for &i in order.iter().take(w.block_search as usize) {
             let mut alt = greedy.clone();
@@ -20990,7 +20990,7 @@ fn enforce_block_requirements(
                     && state.block_requirement_able(b, atk.attacker)
                     && state.blocker_can_block_attacker(b.id, atk.attacker)
             })
-            .min_by_key(|b| b.power())
+            .min_by_key(|b| super::heuristic_pt::power(state, b))
             .map(|b| b.id);
         if let Some(b) = pick {
             pin(blocks, b, atk.attacker);
@@ -21027,7 +21027,7 @@ fn enforce_block_requirements(
             if idle.len() < need {
                 continue;
             }
-            idle.sort_by_key(|b| (b.power(), b.id));
+            idle.sort_by_key(|b| (super::heuristic_pt::power(state, b), b.id));
             for b in idle.into_iter().take(need) {
                 pin(blocks, b.id, atk.attacker);
             }
@@ -21060,7 +21060,7 @@ fn enforce_block_requirements(
             if on + idle.len() < n {
                 continue;
             }
-            idle.sort_by_key(|b| (b.power(), b.id));
+            idle.sort_by_key(|b| (super::heuristic_pt::power(state, b), b.id));
             for b in idle.into_iter().take(n - on) {
                 pin(blocks, b.id, atk.attacker);
             }
@@ -21365,12 +21365,12 @@ fn block_chain_candidate(
             }
         }
         for (j, (a, _)) in attackers.iter().enumerate() {
-            let a_tough = a.toughness().saturating_sub(a.damage.min(i32::MAX as u32) as i32);
+            let a_tough = super::heuristic_pt::toughness(state, a).saturating_sub(a.damage.min(i32::MAX as u32) as i32);
             let already: i32 = current
                 .iter()
                 .filter(|(_, aid)| *aid == a.id)
                 .filter_map(|(bid, _)| state.battlefield_find(*bid))
-                .fold(0i32, |a, b| a.saturating_add(b.power().max(0)));
+                .fold(0i32, |a, b| a.saturating_add(super::heuristic_pt::power(state, b).max(0)));
             if already >= a_tough {
                 continue;
             }
@@ -21381,7 +21381,7 @@ fn block_chain_candidate(
                     continue;
                 }
                 gang.push(blockers[i].0.id);
-                dmg = dmg.saturating_add(blockers[i].0.power().max(0));
+                dmg = dmg.saturating_add(super::heuristic_pt::power(state, blockers[i].0).max(0));
                 if blockers[i].1.keywords().has_kw(&Keyword::Deathtouch) || dmg >= a_tough {
                     break;
                 }
@@ -21815,7 +21815,7 @@ fn gang_block_candidates(
             Some(cp) => cp.keywords().has_kw(&Keyword::Flying),
             None => atk.has_keyword(&Keyword::Flying),
         };
-        let a_tough = atk.toughness().saturating_sub(atk.damage.min(i32::MAX as u32) as i32);
+        let a_tough = super::heuristic_pt::toughness(state, atk).saturating_sub(atk.damage.min(i32::MAX as u32) as i32);
         let mut gang: Vec<CardId> = Vec::new();
         let mut dmg = 0i32;
         for (b, bcp) in &idle {
@@ -21827,7 +21827,7 @@ fn gang_block_candidates(
                 continue;
             }
             gang.push(b.id);
-            dmg = dmg.saturating_add(b.power().max(0));
+            dmg = dmg.saturating_add(super::heuristic_pt::power(state, b).max(0));
             if bcp.keywords().has_kw(&Keyword::Deathtouch) || dmg >= a_tough {
                 break;
             }
@@ -22761,8 +22761,7 @@ fn pick_blocks_inner(state: &GameState, seat: usize, clean_first: bool) -> Vec<(
                 // overflowed it in a 25-seat debug pod.
                 power: attacker_damage_value_on(state, a)
                     .clamp(-crate::player::SCALE_CEILING, crate::player::SCALE_CEILING),
-                toughness: a
-                    .toughness()
+                toughness: super::heuristic_pt::toughness(state, a)
                     .clamp(-crate::player::SCALE_CEILING, crate::player::SCALE_CEILING),
                 flying: akw & combat_kw::FLYING != 0,
                 deathtouch: akw & combat_kw::DEATHTOUCH != 0,
@@ -22822,7 +22821,7 @@ fn pick_blocks_inner(state: &GameState, seat: usize, clean_first: bool) -> Vec<(
                         None => akw & combat_kw::INFECT != 0,
                     };
                     if infect {
-                        p = p.saturating_add(a.power().max(0) as u32);
+                        p = p.saturating_add(super::heuristic_pt::power(state, a).max(0) as u32);
                     }
                     p += match &cp {
                         Some(c) => crate::game::combat::toxic_poison_value(c.keywords()),
@@ -22858,7 +22857,7 @@ fn pick_blocks_inner(state: &GameState, seat: usize, clean_first: bool) -> Vec<(
                 && let Some(a) = state.battlefield.find_by_id(atk.attacker)
             {
                 let e = pw_attackers.entry_or_default(pw);
-                e.0 = e.0.saturating_add(a.power().max(0) as u32);
+                e.0 = e.0.saturating_add(super::heuristic_pt::power(state, a).max(0) as u32);
                 e.1.push(atk.attacker);
             }
         }
@@ -22933,9 +22932,8 @@ fn pick_blocks_inner(state: &GameState, seat: usize, clean_first: bool) -> Vec<(
                 card: c,
                 view: cp,
                 // Clamped like `AttackerFacts`' pair.
-                power: c.power().clamp(-crate::player::SCALE_CEILING, crate::player::SCALE_CEILING),
-                toughness: c
-                    .toughness()
+                power: super::heuristic_pt::power(state, c).clamp(-crate::player::SCALE_CEILING, crate::player::SCALE_CEILING),
+                toughness: super::heuristic_pt::toughness(state, c)
                     .clamp(-crate::player::SCALE_CEILING, crate::player::SCALE_CEILING),
                 flying: v.kw & combat_kw::FLYING != 0,
                 reach: v.kw & combat_kw::REACH != 0,
@@ -23156,8 +23154,8 @@ fn pick_blocks_inner(state: &GameState, seat: usize, clean_first: bool) -> Vec<(
             .map(|(c, cp)| {
                 (
                     c.id,
-                    c.power(),
-                    c.toughness(),
+                    super::heuristic_pt::power(state, c),
+                    super::heuristic_pt::toughness(state, c),
                     cp.keywords().has_kw(&Keyword::Flying),
                     cp.keywords().has_kw(&Keyword::Reach),
                     cp.keywords().has_kw(&Keyword::Deathtouch),
@@ -23241,7 +23239,7 @@ fn pick_blocks_inner(state: &GameState, seat: usize, clean_first: bool) -> Vec<(
                     && state.block_requirement_able(c, *a_id)
                     && state.blocker_can_block_attacker(c.id, *a_id)
             })
-            .min_by_key(|(c, _)| c.power())
+            .min_by_key(|(c, _)| super::heuristic_pt::power(state, c))
         {
             assignments.push((idle.id, *a_id));
         }
@@ -23281,7 +23279,7 @@ fn pick_blocks_inner(state: &GameState, seat: usize, clean_first: bool) -> Vec<(
                     !assignments.iter().any(|(bid, _)| *bid == c.id)
                         && state.blocker_can_block_attacker(c.id, *a_id)
                 })
-                .min_by_key(|(c, _)| c.power());
+                .min_by_key(|(c, _)| super::heuristic_pt::power(state, c));
             match extra {
                 Some((c, _)) => {
                     assignments.push((c.id, *a_id));
@@ -23350,7 +23348,7 @@ fn pick_blocks_inner(state: &GameState, seat: usize, clean_first: bool) -> Vec<(
         for b_id in multi {
             let Some(b) = state.battlefield_find(b_id) else { continue };
             let (b_tough, b_flying, b_reach) = (
-                b.toughness(),
+                super::heuristic_pt::toughness(state, b),
                 b.has_keyword(&Keyword::Flying),
                 b.has_keyword(&Keyword::Reach),
             );
@@ -23430,7 +23428,7 @@ fn enforce_block_caps(
             .filter(|(_, aid)| *aid == a_id)
             .max_by_key(|(bid, aid)| {
                 let pinned = forced.contains(&(*bid, *aid));
-                let power = state.battlefield_find(*bid).map(|c| c.power()).unwrap_or(0);
+                let power = state.battlefield_find(*bid).map(|c| super::heuristic_pt::power(state, c)).unwrap_or(0);
                 (pinned, power)
             })
             .map(|(bid, _)| *bid);
@@ -24672,7 +24670,7 @@ fn creature_only_x_damage_cap(state: &GameState, seat: usize, def: &CardDefiniti
         .battlefield
         .iter()
         .filter(|c| !state.same_team(c.controller, seat) && c.definition.is_creature())
-        .map(|c| c.toughness().max(0) as u32)
+        .map(|c| super::heuristic_pt::toughness(state, c).max(0) as u32)
         .max()
 }
 

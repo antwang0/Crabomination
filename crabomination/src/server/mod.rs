@@ -82,6 +82,7 @@ pub mod mcts;
 pub mod aivat;
 pub mod bot;
 mod pod_attack;
+mod heuristic_pt;
 pub(crate) mod land_return_gate;
 mod lethal_swing;
 mod may_gate;
