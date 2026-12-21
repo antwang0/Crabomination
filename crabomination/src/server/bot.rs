@@ -4800,6 +4800,7 @@ impl HeuristicBot {
                         let forced = super::pod_attack::settle_declaration(state, seat, forced);
                         return Some(BotStep::plain(GameAction::DeclareAttackers(forced)));
                     }
+                    let cheap_now = super::mcts::rollout_cheap_attacks::now(state.turn_number);
                     let scored = match super::mcts::rollout_attack_census::bucket(state.turn_number) {
                         // PERF "(V8)" step 0: price cheap attacks deep in rollouts.
                         Some(b) => {
@@ -4809,8 +4810,10 @@ impl HeuristicBot {
                             let t = std::time::Instant::now();
                             let cheap = pick_attacks_w(state, seat, &self.weights);
                             super::mcts::rollout_attack_census::record(b, cheap != scored, scored_ns, t.elapsed().as_nanos() as u64);
-                            scored
+                            if cheap_now { cheap } else { scored }
                         }
+                        // PERF "(V8)": the greedy pick deep in a rollout.
+                        None if cheap_now => pick_attacks_w(state, seat, &self.weights),
                         None => pick_attacks_scored(state, seat, &self.weights),
                     };
                     let attacks = board_bound_attacks(state, scored);

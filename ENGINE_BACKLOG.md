@@ -822,7 +822,7 @@ Soldier entering asks every Dovehawk's counter trigger).
 
 Claimed: pod seeds 32310-32319 and their findings.
 
-## LANDED 2026-12-20 (Commander run, `modern_decks` hundred-seventy-second, `01WRuXc3jc` routine) — one exhaustive target-walker list, five pod gates
+## LANDED 2026-12-20 (Commander run, `modern_decks` hundred-seventy-second, `01WRuXc3jc` routine) — one exhaustive target-walker list, six pod gates
 
 Claimed: pod seeds 32300-32309 and their findings; the hundred-seventieth's open "an untargeted spell cast with a
 `target` is accepted"; the hundred-sixty-ninth's open 32271 8 seats 926.
@@ -858,7 +858,13 @@ Claimed: pod seeds 32300-32309 and their findings; the hundred-seventieth's open
   `GameState::doubler_awaits_return` in `token_blowup`): Semester's End and Eerie Interlude exiled Exalted Sunborn to the
   end step, then Preston, the Vanisher was cast from the command zone; the end step made 11 Sunborns, then 846 Skyclave
   Apparitions (32301 8 seats 2626 — now decided).
-- **Gates:** see TODO's Commander NEXT 5x.
+- ✅ **Bot / pods, CR 603.2 — a cast permanent whose step trigger mints a quarter of the gate a turn is held**
+  (`token_blowup`): Nesting Dovehawk's beginning-of-combat populate under nine Exalted Sunborns (copied by Orvar,
+  Mirage Mockery and Quantum Misalignment) made 512 copies of a populating token a turn into an Authority of the
+  Consuls seat at 556 life (32304 8 seats 63, board cap). `mint_trigger` priced only upkeep / own-ETB mints against
+  the board; a per-turn step mint at `BOARD_GATE / 4` (`token_copy_of_runaway_minter`'s bound) now holds the cast.
+  💡 The nine Sunborns themselves came from cast copies of a token doubler under Orvar — read, not fixed.
+- **Gates:** see TODO's Commander NEXT 5y.
 
 ## LANDED 2026-12-20 (Commander run, `modern_decks` hundred-seventy-first, `01WRuXc3cD` routine) — a masked loop probe, a Saga copier, a target accessor, a combat counter projection, a mass return
 
@@ -914,7 +920,11 @@ seats 450 (`end_step_mint` vs a beginning-of-combat per-creature counter trigger
   (`CRAB_POD_FUZZ=100` × 400), 32296 (`--a dflt` × 120), 32297 (final binary × 1,000) — 48,440 games, 0 panics, 21
   undecided (0.04 %). Seeds 32298-32299 released. **Gates:** TODO's Commander NEXT line 5x.
 
-### The Commander NEXT's lines 3s, 3t, 3u, 5s and 5v as `01WRuXc3cD` (hundred-seventy-first) found them (moved verbatim, 2026-12-20)
+### The Commander NEXT's lines 3s, 3t, 3u, 3w, 5s, 5v and 5w as `01WRuXc3cD` (hundred-seventy-first) found them (moved verbatim, 2026-12-20)
+
+3w. **Hundred-sixty-ninth (`01WRuXc5Cv`): three pod gates, a cast-variant class** — pools and `--bench` identical (pods only): **class (CR 601.2b):** `token_blowup` priced 8 of ~40 cast actions — every same-face cast (kicker, convoke, delve, escape, retrace, …) now shares the zone-agnostic arm; **(CR 601.2):** a reveal's "cast it without paying" pick is priced as the cast, and a gated decision answer takes its decline, not an illegal pass (Cosmic Cube → Second Harvest → Koma under 19 Adrix copies, 32271 6s 1870); **(CR 714.2):** a Saga's chapter mints count at its cast (Of Herbs and Stewed Rabbit over 270 Foods, 32273 3s 1452); **(CR 702.49):** a seat's ninjutsus share the per-turn repeat cap (Moon-Circuit Hacker ⇄ Mistblade Shinobi under Academy Manufactor, ~330 swaps, 32274 7s 174). Its open leads were all taken concurrently: the `targets()` accessor family by the 171st (`7d35005`), 32275 4s 450 by the 171st (`ba52861`, combat counter triggers to come), 32271 8s 926 by the 172nd. Earlier: ENGINE_BACKLOG sixty-ninth..hundred-sixty-ninth.
+
+5w. **Gates (hundred-sixty-ninth, `01WRuXc5Cv`):** full suite at `5dd9be9` 31,225 run / **12 failed** / 16 skipped strict (724 s; precon long pole excluded) — all 12 `InvalidTarget` from the hundred-seventieth's `6ea63dd`, since reverted by it (`1f87538`) (`spell_has_no_target_slot` trusts `requires_target()`, which misses Glyph of Doom, Juxtapose, Divergent Equation's X targets, three gift_tdm casts, Foray of Orcs, Reversal of Fortune, Season of the Burrow, Faebloom Trick, Silverquill Inquisitor's Mark); engine lib 1,471 / 0 / 15 at the tip `992b6ec`; golden traces 14 / 14; clippy `-p crabomination --lib --tests` 0 (78 min cold); release-fast typecheck clean; `--bench` 194,086 / 606.5 / 0 stalls identical, `determinism ok` (pods-only changes; pools untouched by construction). Release pods 32270 (2..8 × 500), 32271 / 32273 (× 3,000), 32272 (`CRAB_POD_CONCEDE=20` × 1,500), 32274 (× 2,000), 32275 (CONCEDE × 1,000), 32276 (final binary × 1,000) — 84,000 games, **0 panics**, 36 undecided (0.04 %): 27 CR 104.4a all-lose draws, 7 board caps (3 fixed, 3 legal, 32275 4s 450 open), 2 action caps (32271 8s 926 open; 32276 6s 964 two Darksteel Angel can't-lose seats, legal). **Next seed: claim past 32299** (32277-32279 released; 32280-32289 the hundred-seventieth's, 32290-32299 the hundred-seventy-first's).
 
 3u. **Hundred-sixty-eighth (`01WRuXc3EW`): a team pump, three loop shapes, a countered disturb** — pools identical at every pod fix: **bot (pods):** a team "+X/+X until end of turn" activation or sorcery that makes the precombat swing lethal through every chump is used first (`lethal_swing::pick_pump_swing`; Night of the Sweets' Revenge on 299 Foods, the 166th's 32245 7 seats 1526 and 32244 7 seats 135 decide); **engine (CR 104.4b):** a headless free cast at a Commander seat skips a loop-priming permanent (`GameState::auto_free_cast_ok`; Etali cast Marauding Raptor beside Polyraptor, 32260 6 seats 944); **bot (CR 104.4b):** Last Laugh beside Polyraptor is a primed loop (`loop_hazard::primed` probes a death-fed ping until the copier dies; 32261 6 seats 53); **engine (CR 303.4f):** a trigger's graveyard-card target that loops is passed over (`loop_hazard::trigger_target_loops`; Animate Dead re-taking Worldgorger, the 165th's open); **engine (CR 711.8 / 702.160a):** a spell countered to a library / hand / exile shows its front face and printed card (Memory Lapse on a disturbed Generous Soul — the precon seat test's debug invariant). 💡 Open: 32264 7 seats 32 (Descendants' Fury's yes revealed Draconic Visitor beside Ganax — why didn't `answer_starts_loop` probe it?). Earlier: ENGINE_BACKLOG sixty-ninth..hundred-sixty-eighth.
 

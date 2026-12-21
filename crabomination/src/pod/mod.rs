@@ -39294,6 +39294,25 @@ fn token_blowup(g: &GameState, seat: usize, action: &crate::game::GameAction) ->
     {
         return true;
     }
+    // CR 603.2 — a step trigger on the cast permanent mints every turn it
+    // stays: Nesting Dovehawk's beginning-of-combat populate under nine Exalted
+    // Sunborns made 512 copies of a populating token a turn into an Authority
+    // of the Consuls seat (8 seats 32304 game 63). A quarter of the gate a turn
+    // is a runaway rate (`token_copy_of_runaway_minter`'s bound).
+    if let Some(c) = entering {
+        let mut sctx = crate::game::effects::EffectContext::for_ability(c.id, seat, None);
+        sctx.source = Some(c.id);
+        let per_turn = c
+            .definition
+            .triggered_abilities
+            .iter()
+            .filter(|t| matches!(t.event.kind, crate::card::EventKind::StepBegins(_)))
+            .map(|t| g.effect_token_estimate(&t.effect, &sctx))
+            .fold(0i64, i64::saturating_add);
+        if per_turn >= (crate::recommend::BOARD_GATE / 4) as i64 {
+            return true;
+        }
+    }
     // CR 714.2 / 714.3b — a Saga's chapters fire on their own once it lands:
     // Of Herbs and Stewed Rabbit's III (a Halfling per Food) cast over 270
     // Foods under three doublers board-capped two turns later (3 seats 32273
@@ -48613,6 +48632,30 @@ mod tests {
         g.resolve_effect(&flicker, &EffectContext::for_ability(sunborn, 0, None)).expect("flicker");
         assert!(g.exile.iter().any(|c| c.id == sunborn), "fixture: exiled until the end step");
         assert!(token_blowup(&g, 0, &cast), "Preston would copy the returning Sunborn");
+    }
+
+    /// CR 603.2 — Nesting Dovehawk's beginning-of-combat populate under eight
+    /// Exalted Sunborns makes 256 tokens a turn: the cast is held (8 seats
+    /// 32304 game 63, nine Sunborns, 512 a turn into the board cap).
+    #[test]
+    fn cr_603_2_a_per_turn_step_mint_past_a_quarter_gate_is_held() {
+        let mut g = crate::game::multi_player_game(4);
+        let bear = g.add_card_to_battlefield(0, crate::catalog::grizzly_bears());
+        g.battlefield_find_mut(bear).unwrap().is_token = true;
+        g.add_card_to_battlefield(0, crate::catalog::exalted_sunborn());
+        let dovehawk = g.add_card_to_hand(0, crate::catalog::nesting_dovehawk());
+        let cast = crate::game::GameAction::CastSpell {
+            card_id: dovehawk,
+            target: None,
+            additional_targets: vec![],
+            mode: None,
+            x_value: None,
+        };
+        assert!(!token_blowup(&g, 0, &cast), "one Sunborn: two tokens a turn");
+        for _ in 0..7 {
+            g.add_card_to_battlefield(0, crate::catalog::exalted_sunborn());
+        }
+        assert!(token_blowup(&g, 0, &cast), "eight Sunborns: 256 tokens a turn");
     }
 
     /// CR 603.2 — a self-mill ETB fires "whenever you mill creature cards"
