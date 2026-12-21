@@ -1211,7 +1211,6 @@ fn witherbloom_pestmaster_gets_counter_on_other_pest_death() {
 
 #[test]
 fn silverquill_inquisitors_mark_drops_opps_noncreature_nonland_card() {
-    use crabomination::game::types::Target;
     let mut g = two_player_game();
     // Seed opp with a non-creature non-land + a creature + a land.
     let _ = g.add_card_to_hand(1, catalog::lightning_bolt()); // Instant — pickable

@@ -3349,7 +3349,7 @@ fn cleansing_nova_mode_zero_wraths_creatures() {
 #[test]
 fn time_wipe_saves_one_creature_then_wraths() {
     let mut g = two_player_game();
-    let mine = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let _mine = g.add_card_to_battlefield(0, catalog::grizzly_bears());
     let theirs = g.add_card_to_battlefield(1, catalog::serra_angel());
     let id = g.add_card_to_hand(0, catalog::time_wipe());
     g.players[0].mana_pool.add(Color::White, 2);
