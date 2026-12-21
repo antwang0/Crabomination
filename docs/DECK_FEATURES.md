@@ -34,6 +34,8 @@ name a gap, with the cards; a deck absent from the table carries none.
 Snapshot 2026-10-07 (Commander routine, 183/183; 179 at the 2026-10-06 routine; 169 at `01CyDrsA`; 162 at `01G3AuwS` — the scan now also counts open INCOMPLETE_CARDS rows; the scan also flags collapsed "may"s and resolution-picked targets). The per-deck narratives below predate the script — where
 they call a deck 🟡, the table wins.
 
+Commander run `modern_decks` hundred-eighty-fourth (`01WRuXc43T`, 2026-12-21): **no new seats; residual-free decks 6,221 / 6,374 at the tip** (6,214 at the hundred-seventy-seventh, concurrent runs between) — Wonder Man counts each `PowerUpOnceMore` source; Jean-Luc's federation (and Giada, Font of Hope's same count) skips tokens entering in the same batch (CR 614.12). Pod fixes in ENGINE_BACKLOG.
+
 Commander run `modern_decks` hundred-seventy-seventh (`01WRuXc6BU`, 2026-12-21): **no new seats; residual-free decks 6,210 → 6,214 / 6,374** — Reverse the Sands asks a prompting caster each redistributed total (CR 701.12c; its "engine picks" doc was the residual, 4 sole decks); a prompting seat is asked each myriad copy (CR 702.116a). Pod fixes in ENGINE_BACKLOG.
 
 Commander run `modern_decks` hundred-sixty-second (`01WRuXc2JV`, 2026-12-20): **no new seats; residual-free decks 6,210 → 6,212 / 6,374** — Scheming Fence pays its borrowed abilities with any color; Suppression Ray's {E} stun rider; Strongbox Raider's stale doc (ENGINE_BACKLOG hundred-sixty-second).
