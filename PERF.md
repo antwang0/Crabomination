@@ -15942,6 +15942,10 @@ Wall clock, `bench_ab.py` 10 paired runs at 23 threads: plain vs PGO + order, `-
 (2.08x, sd 11 %). PGO binary 277 MB vs 320 MB plain (-13.5 %, the size check `pgo_build.sh` documents
 for a fully applied profile).
 
+**On a real gate the gain is about 1.5x, not 2.08x** (x57, 2026-12-21): two concurrent 11-thread FRA cells of 120 x 12
+took 7,764 / 8,585 s against x41's 12,539 / 11,932 s, same pilot and threads. The tips differ and x41 did not pin the
+search, so this is a rough reading. 2.08x is `--bench` on the fixed pool; plan gates on 1.5x.
+
 **Trap found on the way (a void measurement, corrected here):** `layout_build.sh` first built with `-p
 crabomination` (`cargo rustc` needs `-p`). In this workspace `-p` resolves features for that package only,
 so its objects differ from `pgo_build.sh`'s `--bin` build and **most of the PGO profile silently fell
