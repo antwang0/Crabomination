@@ -2899,7 +2899,11 @@ impl GameState {
                     _ => None,
                 };
                 let mut seen: Vec<crate::card::CreatureType> = Vec::new();
-                for c in self.battlefield.iter().filter(|c| c.controller == ctx.controller && Some(c.id) != skip) {
+                // CR 614.12 — "already control": not a token entering in the
+                // same batch.
+                for c in self.battlefield.iter().filter(|c| {
+                    c.controller == ctx.controller && Some(c.id) != skip && !(skip.is_some() && self.entered_with_token_batch(c))
+                }) {
                     let Some(cp) = self.computed_permanent(c.id) else { continue };
                     if !cp.card_types().contains(&crate::card::CardType::Creature)
                         || (skip_borg && cp.subtypes().creature_types.contains(&crate::card::CreatureType::Borg))
