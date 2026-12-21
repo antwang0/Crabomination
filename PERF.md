@@ -3183,6 +3183,20 @@ the A/B base. ⚠ **Every reading below this line was taken on 1.95.0** — no
 1.99.0 baseline has been taken yet, so the first perf row on the new pin
 re-takes its own base rather than diffing against one of them.
 
+### 2026-12-21 (Commander run, `modern_decks` hundred-eighty-second `01WRuXc2qr`) — guardrail; two Commander-gated bot reads
+
+Bot only, behind `commander_game()` / a non-empty `commander_damage` / `is_commander`: `x_self_harm::etb_self_harm`
+in `kills_self`, `heuristic_pt::commander_hit` in the block / fog / lethal-pump commander reads. `release`, 4-core
+Xeon, base `b1fdfd0` vs `0d24b45` (the two later commits are unreachable in a duel by construction):
+
+```
+--bench          194,086 / 0 stalls — identical, determinism ok
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 751,390 / 463,388 /
+                 1,065,888 — identical
+pods             --pod-random 2..8, 90,000 games over 32730-32735 (CONCEDE / FUZZ legs included): 0 panics,
+                 0.036 % undecided
+```
+
 ### 2026-12-21 (Commander run, `modern_decks` hundred-eightieth `01WRuXc4sd`) — guardrail; a free-sacrifice payoff cap
 
 One headless-hint cap in `Effect::SacrificeAnyNumber`'s arm (`sacrifice_payoff_slots`: a definition walk only when the
