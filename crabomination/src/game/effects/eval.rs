@@ -1117,7 +1117,9 @@ impl GameState {
             {
                 ctx.source = Some(id);
                 let each = self.effect_token_estimate(&card.definition.effect, &ctx);
-                if each == 0 { 0 } else { each.saturating_mul(1 + self.cast_copy_estimate(caster, card)) }
+                // CR 702.40a / 702.69a — the spell's own storm / gravestorm copies mint too.
+                let copies = self.cast_copy_estimate(caster, card).saturating_add(self.storm_copy_estimate(card, caster) as i64);
+                if each == 0 { 0 } else { each.saturating_mul(1 + copies) }
             }
             _ => 0,
         };
@@ -10457,6 +10459,20 @@ mod tests {
         g.add_card_to_battlefield(0, crate::catalog::ancient_greenwarden());
         let rage = g.add_card_to_hand(0, crate::catalog::worldsouls_rage());
         assert_eq!(g.spell_token_estimate_cast(rage, 0, &[], 4), 4 * 300 * 2);
+    }
+
+    /// CR 702.69a — a gravestorm spell's copies mint too: Follow the Bodies
+    /// at gravestorm 72 under two Adrix and Nev and Academy Manufactor made
+    /// ~980 Clues, Foods, Treasures and Maps and board-capped a 7-seat audit
+    /// pod (seed 3275828) — the gate priced one Investigate.
+    #[test]
+    fn cr_702_69a_the_cast_gate_prices_gravestorm_copies() {
+        let mut g = crate::game::multi_player_game(3);
+        let bodies = g.add_card_to_hand(0, crate::catalog::follow_the_bodies());
+        let one = g.spell_token_estimate(bodies, 0);
+        assert!(one > 0);
+        g.permanents_to_graveyard_this_turn = 9;
+        assert_eq!(g.spell_token_estimate(bodies, 0), 10 * one, "the original and nine copies");
     }
 
     /// CR 614.1a — Second Harvest over 250 Foods with Academy Manufactor and
