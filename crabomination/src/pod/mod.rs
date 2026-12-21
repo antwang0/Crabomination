@@ -39475,7 +39475,23 @@ fn trace_line(g: &GameState, action: &crate::game::GameAction) -> String {
             g.find_card_anywhere(id).map_or_else(|| format!("{n}=?"), |c| format!("{n}={}", c.definition.name))
         })
         .collect();
-    let dbg = if names.is_empty() { dbg } else { format!("{dbg} [{}]", names.join(", ")) };
+    let mut dbg = if names.is_empty() { dbg } else { format!("{dbg} [{}]", names.join(", ")) };
+    // An attack declaration carries the declarer's creature census, so an
+    // attack stall reads without a probe: untapped able / tapped / sick.
+    if let crate::game::GameAction::DeclareAttackers(_) = action {
+        let seat = g.active_player_idx;
+        let (mut able, mut tapped, mut sick) = (0, 0, 0);
+        for c in g.battlefield.iter().filter(|c| c.controller == seat && g.computed_is_creature(c)) {
+            if c.tapped {
+                tapped += 1;
+            } else if c.summoning_sick && !c.has_keyword(&crate::card::Keyword::Haste) {
+                sick += 1;
+            } else {
+                able += 1;
+            }
+        }
+        dbg = format!("{dbg} <creatures able {able} tapped {tapped} sick {sick}>");
+    }
     // Name the stack's top object, so a trigger loop names its trigger.
     match g.stack.last() {
         Some(crate::game::StackItem::Trigger { source, .. }) => {

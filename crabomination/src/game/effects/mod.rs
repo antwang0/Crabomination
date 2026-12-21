@@ -36329,6 +36329,15 @@ impl GameState {
                     candidates.sort_by_key(|id| !tapped(id));
                     free = free.max(candidates.iter().filter(|id| tapped(id)).count() as u32);
                 }
+                // "When you do, up to that many target …": a sacrifice past the
+                // payoff's legal targets buys it nothing — Campsite Cuisine gave
+                // 58 Foods for six attackers under Nuka-Cola, Gandalf the White
+                // and Academy Manufactor, 1,011 permanents (8 seats 32712 g2545).
+                if matches!(**per_each, Effect::Noop)
+                    && let Some(slots) = self.sacrifice_payoff_slots(p, ctx.source, filter)
+                {
+                    free = free.min(slots);
+                }
                 // Board gate: the free run stops where the sacrifices' own
                 // mint triggers would carry the board past `BOARD_GATE` —
                 // Campsite Cuisine gave up 232 Foods, each a doubled Treasure
