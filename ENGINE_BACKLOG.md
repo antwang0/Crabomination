@@ -853,8 +853,11 @@ another Nesting Dovehawk beside Ojer Taq copies; stack cap).
   Stiltzkin 6, Iroh 5, Jon Irenicus, Reap, Elspeth's Nightmare, Zedruu, Gerrard Capashen, Dubious Delicacy, Bill
   Ferny) now declare the opponent filter per slot (`declare_target_opponent_slot(n)`, new, for "target opponent gains
   control of target permanent you control"). `scripts/audit_implicit_target_opponent.py --gate` (Keeper of the Flame
-  reviewed) runs in `every_audit_gate_holds`. Read and dropped: `audit_target_player_acts.py`'s 12 rows are regex
-  misses (`target_player()` / `target_opponent()` helpers, implicit-opponent unit variants).
+  reviewed) runs in `every_audit_gate_holds`. Two sibling scripts read row by row and gated with `REVIEWED` lists:
+  `audit_each_opponent.py` (16: dedicated per-opponent statics / values, two token-name collisions) and
+  `audit_target_player_acts.py` (12: helpers and implicit-opponent unit variants the regex can't see). 💡 One real
+  gap, frozen-pool: **End of the Hunt** (sos, 2 seats) targets the creature, not the opponent — exact fix
+  `on_target_opponent` + the opponent's pick among its greatest-MV creatures / planeswalkers.
 - ✅ **Bot / pods, CR 701.36 — a clone token declines a recurring populater** (`e442dc5`, `copy_pick`): the only
   populate target was a Sakashima token, each copy entering as another Dovehawk — 82 Dovehawks under four Ojer Taqs, a
   4,096-deep stack (32342 7 seats 631). `populate_copy_runs_away` counts populaters by name and can't see a clone that
