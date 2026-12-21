@@ -355,7 +355,8 @@ impl GameState {
                 }
                 let under = |p: usize| {
                     let made = self.token_replacement_estimate(p, self.scaled_token_count(p, n, creature), &definition.name);
-                    made.saturating_add(made.saturating_mul(self.token_entry_fanout(p, definition)))
+                    let fanned = made.saturating_add(made.saturating_mul(self.token_entry_fanout(p, definition)));
+                    fanned.saturating_add(self.end_step_token_echo(p, fanned))
                 };
                 // Each recipient's doublers, not the caster's: Rapid
                 // Hybridization on one of ten Exalted Sunborns handed their
@@ -1557,6 +1558,27 @@ impl GameState {
         }
         INSIDE.with(|f| f.set(false));
         n
+    }
+
+    /// CR 603.2 — tokens `p`'s end-step "X tokens, where X is the number of
+    /// tokens you created this turn" mints add for `made` more this turn,
+    /// each under `p`'s doublers. Read only on a crowded board: Deploy to the
+    /// Front's 264 Soldiers under Thalisse, Reverent Medium echoed past the
+    /// board bound (8 seats 32774 game 1625).
+    fn end_step_token_echo(&self, p: usize, made: i64) -> i64 {
+        use crate::card::{EventKind, Value};
+        use crate::effect::{Effect, PlayerRef};
+        if made <= 0 || self.battlefield.len() < crate::recommend::BOARD_GATE / 16 {
+            return 0;
+        }
+        let echoes = |e: &Effect| matches!(e, Effect::CreateToken { count: Value::TokensCreatedThisTurn(PlayerRef::You), .. });
+        self.battlefield
+            .iter()
+            .filter(|c| c.controller == p)
+            .flat_map(|c| c.definition.triggered_abilities.iter())
+            .filter(|t| matches!(t.event.kind, EventKind::StepBegins(crate::game::TurnStep::End)) && t.effect.any_nested(&echoes))
+            .map(|_| i64::from(self.scaled_token_count(p, u32::try_from(made).unwrap_or(u32::MAX), true)))
+            .fold(0i64, i64::saturating_add)
     }
 
     /// Triggers and other permanents' tokens one hit of `attacker` on a player
@@ -11036,6 +11058,28 @@ mod tests {
         let spell = g.add_card_to_hand(0, crate::catalog::rapid_hybridization());
         let made = g.spell_token_estimate_cast(spell, 0, &[crate::game::Target::Permanent(sunborns[0])], 0);
         assert!(made >= 512, "{made}");
+    }
+
+    /// CR 603.2 — a token mint is priced with the end-step echo of "tokens you
+    /// created this turn": Deploy to the Front's Soldiers under Thalisse,
+    /// Reverent Medium came back as as many Spirits and the board passed its
+    /// bound (8 seats 32774 game 1625).
+    #[test]
+    fn a_token_mint_counts_thalisses_end_step_echo() {
+        let price = |thalisse: bool| {
+            let mut g = crate::game::multi_player_game(2);
+            for _ in 0..60 {
+                g.add_card_to_battlefield(0, crate::catalog::grizzly_bears());
+            }
+            if thalisse {
+                g.add_card_to_battlefield(0, crate::catalog::thalisse_reverent_medium());
+            }
+            let deploy = g.add_card_to_hand(0, crate::catalog::deploy_to_the_front());
+            g.spell_token_estimate(deploy, 0)
+        };
+        let (bare, echoed) = (price(false), price(true));
+        assert!(bare >= 60, "{bare}");
+        assert!(echoed >= 2 * bare, "{bare} -> {echoed}");
     }
 
     /// "Return all land cards from your graveyard to the battlefield" counts
