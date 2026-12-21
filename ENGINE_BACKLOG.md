@@ -783,6 +783,12 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 
 5. **Gates (ninety-ninth):** full suite **30,811 / 0 / 15** strict at `0c521c340`+Get Lost (precon long pole excluded); clippy `-p crabomination_base -p crabomination_catalog -p crabomination -p crabomination_tests --all-targets` **0**; `--bench` 606.5 dec/game byte-identical, `determinism ok`; pools fixed / sos / sealed decision-identical, cube 747,812 (+80, intended: Get Lost / Sip of Hemlock); release pods 31457-31460: 26,600 games, 0 panics, 0 action caps, undecided 0.10 % (21 draws, 5 legal-growth board caps) (PERF ninety-ninth row). **Next seed 31477** (31461-31466 released; the hundred-first claimed 31467-31476). ⚠ **The audit build is `RUSTFLAGS="-C debug-assertions=yes" cargo build --profile overflow`** — the bare `overflow` profile has overflow checks only. ⚠ Compare rates only within one box. ⚠ A pod bug that a cloned state's sweep fixes but the live one didn't is a *gate* or a *silent action*, not a cache — instrument `perform_action_inner`'s gate first. ⚠ `aura_enchant_filter` is `None` for Auras that attach through a trigger (Animate Dead family) — ask `attach_hosts_for` / `enchants_a_graveyard_card`. ⚠ A new resolution-time ask through `ask_seat_cards_logged` must `clear_answer_log()` after its last ask. ⚠ A new hop-into-hand cast must call `unhop_suspended` after its inner cast. ⚠ A new delayed body naming a permanent: wrap it in `only_while_same_object`. ⚠ `growth_loop.rs`'s state lives in 16-bit halves of `mandatory_loop_watch` — no room for a second depth. ⚠ A new counter write on a battlefield permanent goes through `scaled_counter_count_on` / `place_counters` or asks `counters_locked_on` (the gate is in the suite).
 
+### The Commander NEXT's lines 3x and 5x as `01WRuXc665` (hundred-seventy-fifth) found them (moved verbatim, 2026-12-21)
+
+3x. **Hundred-seventy-first (`01WRuXc3cD`): a masked loop probe, a Saga copier, a target accessor, a combat counter projection, a mass return** — pools and `--bench` identical at both binaries, callgrind `fixed` −0.02 % / `cube` −0.03 %: **bot (CR 104.4b):** the loop probe's decline world declines the same source's later asks (`loop_hazard::declined_in_probe`; a second Descendants' Fury trigger's in-probe yes masked the first's loop — the 168th's 32264 7 seats 32 decides); **pods (CR 714.2):** a doubler cast's copies are priced against token-copying Saga chapters to come (City of Death IV-VI, the 167th's 32254 8 seats 522 decides); **class (CR 601.2c):** `GameAction::targets()` covers every cast / activation variant (`targets_repeat_minter` read two); **pods (CR 603.2):** the end-step mint gate resolves the seat's beginning-of-combat counter triggers first (The Earth Crystal before Loyal Guardian into Hornbeetle, the 169th's 32275 4 seats 450 — still caps on mandatory growth, read legal); **bot (CR 603.6a):** a "return all … from your graveyard" spell prices its entering mints together (Ascend from Avernus, 28 Hare Apparents beside Delney, 32293 5 seats 1007 decides). 💡 Open: myriad's per-opponent "you may" for a prompting seat; Descent into Avernus is every draw but four of ~45k games. Earlier: ENGINE_BACKLOG sixty-ninth..hundred-seventy-first.
+
+5x. **Gates (hundred-seventy-first, `01WRuXc3cD`):** full suite 31,230 / 0 / 16 strict at `7393bb3` (701 s; precon long pole excluded; golden traces identical); release-fast typecheck clean; workspace clippy (`--exclude crabomination_client --all-targets`) 0 (~2 h cold over two passes — the first hit the 2-hour background limit in `recent_b`); `--bench` 194,086 / 606.5 / 0 stalls byte-identical, determinism ok, at three binaries; pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical at each (the last carries the every-seat Ascend gate); callgrind `--games 6` base vs tip `fixed` −0.02 % / `cube` −0.03 % Ir; release pods 32290 (2..8 × 300), 32291 / 32292 / 32293 (× 1,500), 32294 (`CRAB_POD_CONCEDE=20` × 600), 32295 (`CRAB_POD_FUZZ=100` × 400), 32296 (`--a dflt` × 120), 32297 (final binary × 1,000) — 48,440 games, **0 panics**, 21 undecided (0.04 %: 18 CR 104.4a/b draws — 12 Descent into Avernus — and 3 board caps, one fixed, two read legal). **Next seed: claim past 32309** (32298-32299 released; 32300-32309 the hundred-seventy-second's).
+
 ### The Commander NEXT's lines 3s and 5s as `01WRuXc3jc` (hundred-seventy-second) found them (moved verbatim, 2026-12-20)
 
 3s. **Hundred-sixty-seventh (`01WRuXcuqE`): CR 603.3b for a prompting attacker, two pod gates** — pools and `--bench` identical: **engine (CR 603.3b):** a prompting seat orders its declaration's attack triggers once they are all on the stack (`game/declare_trigger_order.rs`), 🟡 Commander / Brawl only — ⚠ the simulator's duel seats prompt, so ungated it moved the golden digests; **pods (CR 701.66a / 605.1a):** a payment that sacrifices an earthbent (returning) land prices its landfall (`server/land_return_gate.rs`; the 162nd's 32207 8 seats 578 — Evendo Brushrazer paid a Ghostly Prison tax with earthbent lands under 395 Scute Swarms); **pods (CR 707.2):** a token copy of a land prices its landfall (Second Harvest's Forest Dryads, 32250 6 seats 713); **pods (CR 603.2):** the end-step gate prices every end-step token mint (Ocelot Pride under a Spark Double Adrix and Nev, 32254 3 seats 736). 💡 Open: 32254 8 seats 522 (City of Death's forced copy of an Adrix token after The Sixth Doctor copied an Adrix cast — the cast is the free choice). Earlier: ENGINE_BACKLOG sixty-ninth..hundred-sixty-seventh.
@@ -824,10 +830,42 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 Claimed: pod seeds 32350-32359 and their findings; the hundred-seventy-third's two opens: Extravagant Replication
 copying Paradox Haze (debug 32317 seed 3235348) and a seat already holding a drain pair when an opponent's Angel lands.
 
-## CLAIMED 2026-12-21 (Commander run, `modern_decks` hundred-seventy-fifth, `01WRuXc665` routine) — pod sweeps
+## LANDED 2026-12-21 (Commander run, `modern_decks` hundred-seventy-fifth, `01WRuXc665` routine) — the stray-target refusal, a redistribution, a "target opponent" class, a populate clone
 
 Claimed: pod seeds 32340-32349 and their findings, incl. 32342 7 seats 631 (a populated Sakashima token entering as
 another Nesting Dovehawk beside Ojer Taq copies; stack cap).
+
+- ✅ **Engine, CR 115.1 / 601.2c — a target sent for an untargeted hand-cast spell is refused** (`8a09d2e`;
+  `required_target::spell_has_no_target_slot`, the mirror of `required_target_missing`). The hundred-seventieth's
+  attempt failed on the walker; after the 172nd's exhaustive `selector_parts` list its failure list classified as:
+  the promised gift's body is the one read (Wildfire Howl, Valley Rally); modes chosen later are skipped
+  (`has_mode_choice` + Spree / Tiered / Escalate roots); **Reversal of Fortune was a real bug** ("target opponent
+  reveals" had no slot — the bot cast it untargeted; now the Liar's Pendulum lists); six tests sent stray targets
+  the body never reads (Time Wipe, Silverquill Inquisitor's Mark, Divergent Equation ×2, and Foray of Orcs /
+  Faebloom Trick, whose reflexive payoff picks its own target when pushed, CR 603.7d). Unreachable in self-play.
+- ✅ **Engine + card, CR 701.12c / 119.7-8 / 810.9f — `Effect::RedistributeLifeTotals`** (`60fc124`, `457a31d`;
+  `game/effects/life_redistribute.rs`). Reverse the Sands (4 seats) traded with the richest opponent only; now every
+  chosen player gets one whole total back (rulings 2004-12-01), a can't-gain / can't-lose player sits out, one member
+  per team. Engine-picked for every seat: the highest total to the caster, the lowest to the opponents with the most
+  life. 💡 A prompting seat is not asked (a permutation decision).
+- ✅ **Cards, CR 115.1 — "target opponent" never takes its controller; class gated at 0** (`960af6a`). A bare
+  `PlayerRef::Target(n)` slot is any player: 17 cards (11 seated — Sting, Bilbo's Sword 20 seats, Rush of Dread 7,
+  Stiltzkin 6, Iroh 5, Jon Irenicus, Reap, Elspeth's Nightmare, Zedruu, Gerrard Capashen, Dubious Delicacy, Bill
+  Ferny) now declare the opponent filter per slot (`declare_target_opponent_slot(n)`, new, for "target opponent gains
+  control of target permanent you control"). `scripts/audit_implicit_target_opponent.py --gate` (Keeper of the Flame
+  reviewed) runs in `every_audit_gate_holds`. Two sibling scripts read row by row and gated with `REVIEWED` lists:
+  `audit_each_opponent.py` (16: dedicated per-opponent statics / values, two token-name collisions) and
+  `audit_target_player_acts.py` (12: helpers and implicit-opponent unit variants the regex can't see). 💡 One real
+  gap, frozen-pool: **End of the Hunt** (sos, 2 seats) targets the creature, not the opponent — exact fix
+  `on_target_opponent` + the opponent's pick among its greatest-MV creatures / planeswalkers.
+- ✅ **Bot / pods, CR 701.36 — a clone token declines a recurring populater** (`e442dc5`, `copy_pick`): the only
+  populate target was a Sakashima token, each copy entering as another Dovehawk — 82 Dovehawks under four Ojer Taqs, a
+  4,096-deep stack (32342 7 seats 631). `populate_copy_runs_away` counts populaters by name and can't see a clone that
+  becomes one.
+- Read, legal: 32341 6 seats 707 (Silent Arbiter lets one creature attack a combat; Loyal Guardian's lieutenant
+  counters under Doubling Season feed Iridescent Hornbeetle to 975 Insects); fuzzed 32344 8 seats 265 (a
+  `CRAB_POD_FUZZ` swing put ~400 Wolves into one 15-life seat beside a 5-life one, then Hollowhenge Overlord doubled
+  the pack — `pod_attack::spread_face_attacks` splits in an unfuzzed pick).
 
 ## CLAIMED 2026-12-21 (Commander run, `modern_decks` hundred-seventy-fourth, `01WRuXc3MX` routine) — pod sweeps
 

@@ -5,7 +5,11 @@ card can be taken, player hexproof is ignored, and no "becomes the target"
 trigger sees the player (CR 115.1). The player-target shape is
 `TargetPlayerThen` / `R::Player` in a slot, then the verb over `Target(0)`.
 
-    python3 scripts/audit_target_player_acts.py
+    python3 scripts/audit_target_player_acts.py [--gate]
+
+`--gate` exits 1 on a row outside `REVIEWED` (the hundred-seventy-fifth read
+all twelve: eleven name the player through a helper or a unit variant the
+regex can't see; End of the Hunt is a real gap held by the frozen sos pool).
 """
 
 import glob
@@ -29,7 +33,21 @@ PLAYER_TARGET = re.compile(
 )
 
 # Reviewed and left as an object target, with the reason.
-REVIEWED = {}
+REVIEWED = {
+    "Lonis, Cryptozoologist": "OpponentRevealsPickToBattlefield: IMPLICIT_OPPONENT_TARGET",
+    "Jace, the Perfected Mind": "target_player() helper",
+    "Vindictive Lich": "target_opponent() helper per mode",
+    "Cabal Therapy": "NameCardTargetDiscardsMatching: IMPLICIT_PLAYER_TARGET",
+    "Cabal Therapist": "NameCardTargetDiscardsMatching: IMPLICIT_PLAYER_TARGET",
+    "Brain Pry": "NameCardTargetDiscardsOneOrYouDraw: IMPLICIT_PLAYER_TARGET",
+    "Lobotomy": "NameCardExileMatchingAllZones: IMPLICIT_PLAYER_TARGET",
+    "Fertile Imagination": "IMPLICIT_OPPONENT_TARGET",
+    "Reversal of Fortune": "IMPLICIT_OPPONENT_TARGET (hundred-seventy-fifth)",
+    "Guild Feud": "Effect::GuildFeud reads its opponent slot",
+    "Tribute to Hunger": "on_target_opponent() shell",
+    "End of the Hunt": "GAP, frozen sos pool: targets the creature, not the opponent; exact fix is "
+    "on_target_opponent + the opponent's pick among its greatest-MV creatures / planeswalkers",
+}
 
 
 def snake(name):
@@ -61,6 +79,8 @@ def main():
     for n, name, clause in sorted(rows, key=lambda r: (-r[0], r[1])):
         print(f"{n:4}  {name}  — {clause}")
     print(f"# {len(rows)} cards", file=sys.stderr)
+    if "--gate" in sys.argv and rows:
+        sys.exit(1)
 
 
 if __name__ == "__main__":

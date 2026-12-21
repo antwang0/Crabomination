@@ -4,9 +4,11 @@
 The method that found Esper Sentinel and Adeline, widened from the pod decks
 to the whole catalog: read the printed text for a per-opponent clause, read
 the factory body for a fan-out reference, and list the ones with the first
-and not the second.
+and not the second. `--gate` exits 1 on a row outside `REVIEWED` (read row by
+row by the hundred-seventy-fifth: each is a dedicated per-opponent static,
+value or effect, or a token whose name collides with another card's oracle).
 """
-import json, re, pathlib
+import json, re, pathlib, sys
 
 root = pathlib.Path('crabomination_catalog/src')
 fn_re = re.compile(r'^pub fn (\w+)\(\) -> CardDefinition', re.M)
@@ -80,6 +82,25 @@ FANOUT = re.compile(
     r'|PlayerIsOpponent \{ who: PlayerRef::ActivePlayer'
     r'|TemptingOffer|OpponentPlayer|OpponentsSorceryTimingOnly|PlayersMayAccept'
     r'|JoinForces|VoteTally|Monarch|Goad')
+# Read, not gaps: the per-opponent reach lives inside a dedicated variant.
+REVIEWED = {
+    'Absolute Virtue': 'StaticEffect::ControllerProtectionFromMatching { ControlledByOpponent }',
+    'Alhammarret, High Arbiter': 'Effect::NameCardAmongOpponentsHands',
+    'Avatar': "token-name collision (Ajani Goldmane's Avatar is not the cached 'Avatar' oracle)",
+    'Damping Engine': 'StaticEffect::MostPermanentsCantPlay',
+    'Grim Reminder': 'Effect::SearchRevealPunishSameNameCasters walks the opponents',
+    'Itazura, Lingering Wick': 'Effect::OpponentsBidDamageForFreeCast',
+    "Kaya, Spirits' Justice": 'per-controller slots 1..8 with DifferentControllerFromTargetSlot',
+    'Lavinia, Azorius Renegade': 'StaticEffect::OpponentsCantCastNoncreatureAboveLandCount',
+    'Malcolm, Keen-Eyed Navigator': 'a once-per-batch DealsDamageToPlayer trigger (CR 603.2c)',
+    'Own the Day': 'Value::OpponentsAttackedThisTurn',
+    'Sculpted Sunburst': 'Effect::ChooseCreaturesByPowerExileRest',
+    'Spikeshell Harrier': "Effect::ReduceSpeedIfFastest compares every player's speed",
+    'Trove of Temptation': 'StaticEffect::OpponentsMustAttackYouWithAtLeastOne',
+    'Ward of Bones': 'StaticEffect::OpponentsWithMoreCantPlayThatType',
+    'Wizard': "token-name collision (Kasmina's Wizard is not the cached 'Wizard' oracle)",
+    "You've Been Caught Stealing": 'Value::OpponentsDealtDamageThisTurn',
+}
 rows = []
 for nm, (ident, path, body) in bodies.items():
     e = sc.get(nm)
@@ -106,8 +127,11 @@ for nm, (ident, path, body) in bodies.items():
     if FANOUT.search(reach):
         continue
     rows.append((nm, ident, path.split('/')[-1], clauses[0].strip()))
+rows = [r for r in rows if r[0] not in REVIEWED]
 rows.sort()
 print(f"{len(rows)} implemented cards print a per-opponent clause with no fan-out ref in the body\n")
 for nm, ident, f, clause in rows:
     print(f"- {nm}  [{f}::{ident}]")
     print(f"    {clause[:170]}")
+if '--gate' in sys.argv and rows:
+    sys.exit(1)
