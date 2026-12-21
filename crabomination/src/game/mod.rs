@@ -215,7 +215,7 @@ mod move_spell;
 mod quest_copy;
 mod new_targets;
 mod discard_pick;
-mod growth_loop;
+pub(crate) mod growth_loop;
 mod drain_shortcut;
 mod text_exchange;
 mod mana_pips;

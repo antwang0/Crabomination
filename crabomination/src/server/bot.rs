@@ -5398,6 +5398,12 @@ fn decide_pending_policy_inner(
         crate::decision::Decision::OrderTriggers { .. } if super::trigger_order::order(state, seat).is_some() => {
             super::trigger_order::order(state, seat).expect("guarded")
         }
+        // Pods: a damage trigger in a runaway chain goes face (`damage_pick.rs`).
+        crate::decision::Decision::ChooseTarget { legal, .. }
+            if state.commander_game() && super::damage_pick::runaway_face(state, seat, legal).is_some() =>
+        {
+            crate::decision::DecisionAnswer::Target(super::damage_pick::runaway_face(state, seat, legal).expect("guarded"))
+        }
         // `burn_for_lethal`: a damage trigger that kills the opponent hits them.
         crate::decision::Decision::ChooseTarget { legal, .. }
             if w.burn_for_lethal && super::damage_pick::lethal_face(state, seat, legal).is_some() =>
