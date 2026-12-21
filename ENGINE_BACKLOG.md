@@ -849,7 +849,7 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 
 ## CLAIMED 2026-12-21 (Commander run, `modern_decks` hundred-seventy-ninth, `01WRuXc5et` routine) — pod sweeps
 
-Claimed: pod seeds 32380-32389 and their findings.
+Claimed: pod seeds 32380-32399 and their findings (32390-32399 sweep the tip after the 178th's attack-gate commits).
 
 ## LANDED 2026-12-21 (Commander run, `modern_decks` hundred-seventy-eighth, `01WRuXc5uc` routine) — a sequential-entry primitive, an owner's end step, two attack-aim reads
 
