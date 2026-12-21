@@ -15845,6 +15845,122 @@ short to say so.
 
 Entries `(-249)` and older were in `PERF_ARCHIVE.md`, verbatim (removed 2026-12-16; in git).
 
+### `(-383)` PGO gate binaries (V2) — **release-fast `bot_ladder` -40..-44 % cycles on search-pilot and gang cells, with the (-382) order on top -41..-46 %; 2.08x games/s at 23 threads**; pre-registered outcome tables identical
+
+**What:** `.ladder/xNN` gates ran plain release-fast copies. Outcomes are build-invariant, so a gate can run
+a PGO binary if its tables come out identical. `pgo_build.sh` now lets `PGO_TRAIN` replace the built-in
+heuristic workload for any binary (it used to apply only to binaries without one, so `bot_ladder` could
+not be trained on search) and honours `CARGO_TARGET_DIR`. Built in its own target dir (`~/crab-pgo-target`,
+so the main cache is not rebuilt twice; 12 min cold end to end).
+Training: the client pilot (`mcts-net67-...-kx-it64`, champion nets) vs gang, FRA and SOS sealed, 4
+games each, `--pin-search`; gang cube 40 and fixed 100; **seed 101**, outside every gate seed.
+
+**Pre-registered** before any build: exactness = TOTAL tables identical plain vs PGO on (a) the pilot vs gang,
+FRA sealed, seed 5, `--games 2 --pin-search` and (b) gang vs gang, cube, seed 1, `--games 6`. Both
+**identical** (whole report, timings aside), and every speed cell below also matched.
+
+| `perf_stat.py --cpus 7`, ABBA, 3-4 rounds, at `afb8d51eb` | (a) pilot FRA s5 | (b) gang cube s1 | (c) pilot SOS s5 (not pre-registered) | `--bench` 1 thread |
+|---|---|---|---|---|
+| PGO vs plain | **-42.84 %** (instr -16.2 %) | **-39.75 %** (-17.6 %) | **-43.83 %** (-15.3 %) | -50.5 % |
+| PGO + (-382) order (graph profiled on the PGO binary) vs PGO, two runs | -1.95..-2.16 % | -2.95..-3.69 % | -1.17..-2.51 % | -1.3 % (1 reading) |
+| `scripts/pgo_gate_build.sh` output vs PGO | -3.11 % | -2.47 % | -1.02 % | |
+| PGO + order, committed release-fast graph (90 % of edges resolve) vs PGO | -2.00 % | -1.89 % | -1.00 % | |
+
+Wall clock, `bench_ab.py` 10 paired runs at 23 threads: plain vs PGO + order, `--bench` fixed pool, **+108 % games/s**
+(2.08x, sd 11 %). PGO binary 277 MB vs 320 MB plain (-13.5 %, the size check `pgo_build.sh` documents
+for a fully applied profile).
+
+**Trap found on the way (a void measurement, corrected here):** `layout_build.sh` first built with `-p
+crabomination` (`cargo rustc` needs `-p`). In this workspace `-p` resolves features for that package only,
+so its objects differ from `pgo_build.sh`'s `--bin` build and **most of the PGO profile silently fell
+away**: the "PGO" binary had plain cycles on `--bench` and was 313 MB. The size check caught it. The
+script now builds with the same `cargo build --bin` (it touches the bin's source and passes the
+ordering file through `.cargo/mold-cc`'s new `CRAB_LINK_ARGS`), which also made the plain-build order
+win larger (`(-382)`'s release-fast row).
+
+**How a gate uses it:** `scripts/pgo_gate_build.sh .ladder/xNN` (PILOT / CRAB_NET overridable) does all of
+it: PGO as above, callgrind of the PGO binary over `--bench`, cube and FRA sealed at seed 101, the graph
+(`LAYOUT_KEEP=0.995`), the order; ~17 min cold. Its output measured -3.11 / -2.47 / -1.02 % cycles over PGO
+alone (row above) and its (a) table was identical to plain. **Check one cell's table against
+a plain binary before trusting it.** Still opt-in; never a PERF baseline; compare PGO only to PGO.
+
+### `(-382)` opt-in link order: `scripts/layout_build.sh` relinks with lld's `--call-graph-ordering-file` — **release `bot_ladder` -4.2..-5.6 % cycles, +7.3 % games/s; release-fast trainer actors -5.5..-6.5 % cycles**; same instructions (±1 %), identical outcomes and shards
+
+**What (V6, the 2026-12-20 sweep's layout item, done without BOLT):** the 7900X3D's front end was the
+open question since (U) closed as layout. Ordering the hot functions closes most of it, and it is an
+ordinary lld flag, so no BOLT, no instrumented binary, no `perf`. Profiles: callgrind `--demangle=no`
+call edges (`fn=`/`cfn=`/`calls=`) of `--bench`, `--decks cube` and FRA `--decks sealed` (`--a gang --b
+gang --games 6 --threads 1 --seed 1`), each normalized by its own total so the three weigh the same,
+merged and cut to the edges carrying 99.9 % of the weight (release 4,372 of 68 k; release-fast 16,575 of
+215 k). Stored per build profile in `scripts/layout/callgraph.<profile>.txt` with crate hashes blanked;
+the script fills them in from the target binary's `nm`, also matching `.llvm.<n>` locals without the
+suffix, and warns when under 90 % of edges resolve (the shipped files resolve 99.9 % / 99.6-99.9 %).
+
+**Measured** at `7be4e235d`, `perf_stat.py --cpus 7` (one CCD1 core), ABBA, 4 rounds per binary unless
+noted; plain = the normal mold build of the same objects (md5 equal to the shipped binary):
+
+| binary / workload | cycles | iTLB misses | L1i misses | instructions | outcomes |
+|---|---|---|---|---|---|
+| release `bot_ladder` `--bench` | **-5.61 %** | -63.8 % | -16.0 % | -0.26 % | same |
+| release, cube | **-5.31 %** | -55.4 % | -16.6 % | -0.75 % | same |
+| release, FRA sealed | **-4.22 %** | -59.4 % | -14.4 % | -0.32 % | same |
+| release, SOS sealed seed 7 (never profiled) | **-4.81 %** | -55.4 % | -16.3 % | -0.90 % | same |
+| release, net-leaf search pilot cell (never profiled; lld-control base, full uncut release graph) | **-4.05 %** | -54.7 % | +8.4 % | 0.00 % | same |
+| release-fast `bot_ladder` `--bench` / cube / FRA / SOS s7, as the script builds it now (`--bin`, no `-p`) | **-6.80 / -3.87 / -4.82 / -6.37 %** | -32..-63 % | +2.5..+5 % | -0.3..-0.9 % | same |
+| (first version, built `-p crabomination`, superseded) | -3.49 / -2.54 / -2.12 / -2.77 % | -28..-31 % | +4..+8 % | -0.3..-0.9 % | same |
+| release-fast `selfplay_train`, FRA actors 200 games, 6 rounds, twice | **-6.50 / -5.48 %** (plain sd 1.8 %) | -61..-75 % | +3..+4 % | -0.22 % | shard byte-identical |
+
+Wall clock, `bench_ab.py` 16 paired runs, 23 threads: release `bot_ladder` **+7.30 % games/s** (sd 5.3).
+Instructions drop a little because lld relaxes and lays out PLT/GOT differently from mold; an lld
+control with no ordering file is within +0.1 % cycles of mold (sd 0.3), so the win is the order, not
+the linker.
+
+**Rejected on the way:** `--symbol-ordering-file` with the 1,958 hottest functions sorted by Ir
+(`--bench` -2.11 %, cube -0.86 %, FRA -0.24 %: iTLB -27..-46 % but L1i +9..+15 %, since sorting by
+self cost scatters callers from callees). The full 69 k-edge call graph measured no better than the
+99.9 % cut (`--bench` -4.91 vs -5.25 %, cube -4.35 vs -4.36, FRA -3.50 vs -3.64). A `release` graph used
+on a `release-fast` binary resolves only ~41 % of its edges (release-fast leaves out of line what thin
+LTO inlines), hence one file per profile.
+
+**Why opt-in, like PGO:** mold (the default linker, 2.3x on debug links) has no ordering option, and an
+ordered binary's speed depends on the profiled workloads, so it may only be compared to another ordered
+binary, never to the baselines here. Outcomes are build-invariant, so gate cells and trainer actors
+can use it freely. **Refresh** the graphs with `scripts/layout_profile.py <profile> dumps...` when the
+script warns. **Untested:** stacking with PGO (`pgo_build.sh` then this relink; orders should compose,
+since PGO changes code, not order, but the PGO binary needs its own profiled graph).
+
+### `(-381)` the whole-board strip answer is memoized on (`gather_key`, the set's `Arc`) — **FRA actor run -2.10 % Ir** (200 games; -2.69 / -1.19 % per hundred); fixed +0.005 / cube -0.001 / sealed +0.009 % (noise)
+
+**Found by the 2026-12-21 actor census** (ML_NOTES "x55"): callgrind of `selfplay_train --write-holdout
+PATH --dump-all-rows --holdout-games 100 --actors 1 --actor-rated-decks` under `CRAB_SEALED_SET=fra`
+(`profiling-fast`, recipe H's exact actor games: default pilot both seats, rated sealed builds, no learner).
+`permanents_with_abilities_removed_cold` was **13.9 %** of the run and `lost_all_abilities` 10.7 %: Flourishing
+Grapple (FRA, `LoseAllAbilities` until end of turn on one target) puts a real strip in the gathered set, so the
+presence gate says yes and the trigger dispatcher paid a whole-board `apply_layers` per event batch (84 k
+calls, 776 M Ir of `apply_layers` inside attack sims alone), nearly all repeats.
+
+**The change:** `stripped_by_memoized` keeps the thread's last whole-board answer on (`gather_key`, `Arc` of
+the effect set) — the key and the `Arc`-held guard `stripped_now` already used; `fx_pool::park` checks
+`Arc::get_mut`, so a held box is never recycled. `stripped_now` answers from that memo when it matches.
+`debug_assert_eq!` against a fresh `stripped_by` on every hit; suite 31,252 / 0 / 16 strict, golden traces
+identical.
+
+**Numbers.** Actor run (the shard is the instrument: **byte-identical** both ways): first 100 games
+15,887,238,869 -> 15,460,485,956 (-2.69 %); 200 games -2.10 % (games 100-199 alone -1.19 %). It is a
+property of how often a Grapple is live. `bot_ladder --a gang --b gang --games 6 --threads 1 --seed 1`
+(`profiling-fast --no-default-features`): fixed 1,198,403,489 -> 1,198,468,114 (+0.005 %), cube -0.001 %,
+sealed +0.009 %, and **FRA sealed** 11,255,151,594 -> 11,256,394,141 (+0.011 %, its six games rarely cast
+Grapple); outcomes identical in all four.
+
+**Tried and REVERTED, no build kept:** a shortcut answering "every strip is a resolved `Specific` effect and
+no permanent / command card / emblem can strip" from `continuous_effects` alone, skipping the gather: actor
+run 15,460,485,956 -> 15,492,659,785 (+0.21 % over the memo). The gathers it skipped were served by the cross
+memo anyway, and its own lane walk ran on every ask.
+
+📐 **What is left on that path is the gather itself:** `gathered_effects_and_gates_shared` is 21 % of the
+FRA actor run (368 k cross-memo misses at ~8.5 k Ir). The census's bigger number is the attack picker
+(47 %; PERF (V8) closed its greedy shortcut, so only an exact cheaper scored picker is left).
+
 ### `(-380)` REFUTED — `affected_from_requirement`'s `types` as an inline `SmallVec<[CardType; 16]>`: **fixed +0.055 / cube -0.034 / sealed +0.025 %**, reverted
 
 The shortlist's other row. Census at the `(-379)` tip: `affected_from_requirement`
@@ -23920,11 +24036,8 @@ flat-profile reading holds); the stock is in how binaries are built, rollout wor
   `examples/fra_hidden.rs` / `fra_value.rs`, `deck_policy_train`, `deck_value_train` run glibc malloc. Estimate
   1.2-1.6x wall on those runs, results unchanged. Add a suite test that fails when an engine-linked bin lacks it;
   check with `nm | grep -c ' mi_'`. Not a Baseline number.
-- **(V2) PGO for gate binaries.** The `.ladder/xNN/bot_ladder` copies are plain `release-fast` (~290 MB against
-  ~240 MB expected of a matched PGO build). Outcomes are build-invariant, so train a profile on a short paired
-  search-pilot cell (seed outside every gate seed; `PGO_TRAIN=... scripts/pgo_build.sh bot_ladder`). Estimate
-  1.1-1.3x on search cells, more on heuristic cells. Acceptance: one pre-registered cell's win/loss table identical
-  on both builds. Stays opt-in; compare PGO only to PGO.
+- **(V2) DONE 2026-12-21 as `(-383)`:** PGO gate binaries, tables identical, -40..-44 % cycles on search cells
+  (the estimate was 1.1-1.3x; it is 1.75x), 2.08x games/s with the `(-382)` order on top. `scripts/pgo_gate_build.sh`.
 - **(V3) Hardware counters exist.** "No `perf`" is the binary, not the kernel: `perf_event_paranoid` = 2 and
   `perf 7.3.9` is in Arch `extra` (or a ctypes `perf_event_open` script with no install). Cycles / IPC / L1i / iTLB
   / branch-miss is the instrument (U) is waiting on.
@@ -23935,9 +24048,9 @@ flat-profile reading holds); the stock is in how binaries are built, rollout wor
 - **(V5) Layout null for (U):** mold `--shuffle-sections=SEED`, 8-10 relinks of one set of objects (rerun the saved
   link line; `cargo rustc` recompiles the bin), 5 pinned runs each, unshuffled binary included. Once, not a
   standing mode. If the spread covers 2-3 %, (U) is layout and closes.
-- **(V6) BOLT is not blocked:** `llvm-bolt -instrument` needs no `perf`, and Arch packages `llvm-bolt`. Link the
-  input with lld. Only after (V2), and only if (V3) shows front-end stalls above ~3 % of cycles on the PGO binary.
-  Estimate 0-5 %.
+- **(V6) DONE 2026-12-21 without BOLT, as `(-382)`:** lld `--call-graph-ordering-file` from callgrind call
+  edges, opt-in `scripts/layout_build.sh` (release -4.2..-5.6 % cycles, +7.3 % games/s; trainer actors
+  -5.5..-6.5 %). BOLT would add basic-block reordering and hot/cold splitting on top; not tried.
 
 **Search and rollouts (ML_NOTES x45: rollouts are 96.7 % of the client pilot's instructions):**
 - **(V7) Adopt the settled successor in rollouts.** `rollout_holding` (`server/mcts.rs:1550`, `:1602`, `:1653`)

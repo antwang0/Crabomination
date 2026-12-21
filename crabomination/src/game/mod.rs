@@ -202,6 +202,7 @@ mod sba_loss_cover;
 mod strive_slots;
 mod departed_listeners;
 mod entry_load;
+mod sequential_entry;
 mod attack_apnap;
 mod trigger_batch;
 mod vow;
@@ -2576,12 +2577,12 @@ fn serde_true() -> bool {
 /// +2.15 % on `fixed`, `(-143)`).
 #[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
 pub struct ResolutionScratch {
-    /// CR 603.2 / 603.6a — (listener, entrant) pairs from one resolution's
-    /// sequential entries (Sin's "repeat this process"): a permanent that
-    /// entered after `entrant` doesn't hear its entry. Written only by such a
-    /// loop; cleared by the dispatch that reads it.
+    /// CR 603.2 / 603.6a — (entrant, pass) of one resolution's sequential
+    /// process, sorted by id (`sequential_entry.rs`): a later pass's entrant
+    /// doesn't hear an earlier pass's entry. Written only by such a process;
+    /// cleared by the dispatch that reads it.
     #[serde(skip)]
-    pub(crate) late_entrants: Vec<(CardId, CardId)>,
+    pub(crate) entry_passes: Vec<(CardId, u32)>,
     /// CR 603.10a — permanents one `Effect::Exile` of several objects has
     /// already exiled (snapshots): one simultaneous event, so a leaves listener
     /// among them sees the later ones leave. `None` outside such an exile;
@@ -13632,6 +13633,10 @@ impl GameState {
         }
         let Some(card) = self.battlefield.find_by_id(id) else { return false };
         let key = self.gather_key();
+        // The whole-board answer, when the dispatcher already paid for it.
+        if let Some(ids) = strip_board_memo::get_ref(key, &fx, |ids| ids.contains(&id)) {
+            return ids;
+        }
         let cached = STRIP.with(|m| match &*m.borrow() {
             Some(m) if m.key == key && std::sync::Arc::ptr_eq(&m.fx, &fx) => {
                 m.cards.iter().find(|(c, _)| *c == id).map(|&(_, b)| b)
@@ -13684,13 +13689,35 @@ impl GameState {
     /// function needs no stack frame.
     #[inline(never)]
     fn permanents_with_abilities_removed_cold(&self) -> Vec<CardId> {
-        if let Some(fx) = self.frozen_effects() {
-            return self.stripped_by(&fx);
-        }
         if self.in_layer_gather.load(std::sync::atomic::Ordering::Relaxed) {
             return self.stripped_by(&self.gather_continuous_effects());
         }
-        self.stripped_by(&self.gathered_effects_and_gates_shared().0)
+        let fx = match self.frozen_effects() {
+            Some(fx) => fx,
+            None => self.gathered_effects_and_gates_shared().0,
+        };
+        self.stripped_by_memoized(fx)
+    }
+
+    /// [`stripped_by`](Self::stripped_by) for a shared effect set, remembered
+    /// per thread on (`gather_key`, the set's `Arc`) — the key and the
+    /// `Arc`-held guard [`stripped_now`](Self::stripped_now) uses. On a board
+    /// that really holds a strip (FRA sealed), the trigger dispatcher asked for
+    /// a whole-board layer pass on every event batch: the cold path was
+    /// 13.9 % of a FRA actor run's instructions (2026-12-21, `selfplay_train
+    /// --dump-all-rows` callgrind), nearly all of it repeats.
+    fn stripped_by_memoized(&self, fx: std::sync::Arc<Vec<ContinuousEffect>>) -> Vec<CardId> {
+        if !fx.iter().any(|e| matches!(e.modification, Modification::RemoveAllAbilities | Modification::RemoveAllAbilitiesButMana)) {
+            return Vec::new();
+        }
+        let key = self.gather_key();
+        if let Some(hit) = strip_board_memo::get(key, &fx) {
+            debug_assert_eq!(hit, self.stripped_by(&fx), "the whole-board strip memo is stale");
+            return hit;
+        }
+        let ids = self.stripped_by(&fx);
+        strip_board_memo::put(key, fx, &ids);
+        ids
     }
 
     /// The off-battlefield half of a cheap over-approximation of "the gathered
@@ -26678,9 +26705,9 @@ impl GameState {
                     if dies_suppressed && matches!(ev, GameEvent::CreatureDied { .. }) {
                         continue;
                     }
-                    if !self.scratch.late_entrants.is_empty()
+                    if !self.scratch.entry_passes.is_empty()
                         && let GameEvent::LandPlayed { card_id: e, .. } | GameEvent::PermanentEntered { card_id: e } = ev
-                        && self.scratch.late_entrants.contains(&(card.id, *e))
+                        && self.entered_after(card.id, *e)
                     {
                         continue;
                     }
@@ -27709,8 +27736,8 @@ impl GameState {
                 _ => {}
             }
         }
-        if !self.scratch.late_entrants.is_empty() {
-            self.scratch.late_entrants.clear();
+        if !self.scratch.entry_passes.is_empty() {
+            self.scratch.entry_passes.clear();
         }
         // May suspend on a networked controller's `OrderTriggers` pick (CR 603.3b);
         // the resume re-enters `push_ordered_trigger_candidates` with the order.
@@ -34580,6 +34607,49 @@ pub(crate) fn effective_loyalty_abilities(
 /// for an emblem — can contribute a `RemoveAllAbilities` to the gathered set.
 /// Covers the attachment half (Heliod's Punishment's `remove_abilities`) plus
 /// every static-ability route, including CR 722.2a Station bands.
+/// The thread's last whole-board strip answer — see
+/// [`GameState::stripped_by_memoized`]. Holding the `Arc` keeps its address
+/// from being reused while the entry lives.
+mod strip_board_memo {
+    use super::{CardId, ContinuousEffect, GatherKey};
+    use std::cell::RefCell;
+    use std::sync::Arc;
+
+    struct Memo {
+        key: GatherKey,
+        fx: Arc<Vec<ContinuousEffect>>,
+        ids: Vec<CardId>,
+    }
+
+    thread_local!(static MEMO: RefCell<Option<Memo>> = const { RefCell::new(None) });
+
+    pub(super) fn get(key: GatherKey, fx: &Arc<Vec<ContinuousEffect>>) -> Option<Vec<CardId>> {
+        get_ref(key, fx, |ids| ids.to_vec())
+    }
+
+    pub(super) fn get_ref<T>(key: GatherKey, fx: &Arc<Vec<ContinuousEffect>>, f: impl FnOnce(&[CardId]) -> T) -> Option<T> {
+        MEMO.with(|m| match &*m.borrow() {
+            Some(m) if m.key == key && Arc::ptr_eq(&m.fx, fx) => Some(f(&m.ids)),
+            _ => None,
+        })
+    }
+
+    pub(super) fn put(key: GatherKey, fx: Arc<Vec<ContinuousEffect>>, ids: &[CardId]) {
+        MEMO.with(|m| {
+            let mut m = m.borrow_mut();
+            match &mut *m {
+                Some(memo) => {
+                    memo.key = key;
+                    memo.fx = fx;
+                    memo.ids.clear();
+                    memo.ids.extend_from_slice(ids);
+                }
+                slot => *slot = Some(Memo { key, fx, ids: ids.to_vec() }),
+            }
+        });
+    }
+}
+
 fn card_can_strip_abilities(card: &CardInstance) -> bool {
     // Both halves come off the per-object memo — see `card::dispatch_bits`.
     // This is a whole-battlefield `any`, and the walks it replaces are every

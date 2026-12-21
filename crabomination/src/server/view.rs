@@ -2973,7 +2973,9 @@ pub fn ability_effect_label(effect: &Effect) -> &'static str {
         Effect::RemoveCounter { .. } => "Remove counter",
         Effect::RemoveAnyCounter { .. } => "Remove a counter",
         Effect::RemoveCountersUpTo { .. } | Effect::RemoveAnyNumberOfCounters { .. } => "Remove counters",
-        Effect::ExileReturnNextEndStep { .. } | Effect::ExileReturnToOwnerNextEndStep { .. } => {
+        Effect::ExileReturnNextEndStep { .. }
+        | Effect::ExileReturnToOwnerNextEndStep { .. }
+        | Effect::ExileReturnAtOwnersNextEndStep { .. } => {
             "Flicker until end of turn"
         }
         Effect::CreateToken { .. } => "Create token",

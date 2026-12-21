@@ -460,6 +460,7 @@ impl GameState {
             Effect::ExileAndReturnToOwner { what }
             | Effect::ExileAndReturnUnderYourControl { what }
             | Effect::ExileReturnToOwnerNextEndStep { what, .. }
+            | Effect::ExileReturnAtOwnersNextEndStep { what }
             | Effect::ExileReturnNextEndStep { what, .. }
             | Effect::ExileReturnAtYourNextUpkeep { what } => {
                 let under_you = matches!(e, Effect::ExileAndReturnUnderYourControl { .. });
@@ -1088,6 +1089,7 @@ impl GameState {
                         | crate::effect::Effect::ExileAndReturnToOwner { .. }
                         | crate::effect::Effect::ExileAndReturnUnderYourControl { .. }
                         | crate::effect::Effect::ExileReturnToOwnerNextEndStep { .. }
+                        | crate::effect::Effect::ExileReturnAtOwnersNextEndStep { .. }
                         | crate::effect::Effect::ExileReturnNextEndStep { .. }
                         | crate::effect::Effect::ExileReturnAtYourNextUpkeep { .. }
                         | crate::effect::Effect::ForEach { .. }

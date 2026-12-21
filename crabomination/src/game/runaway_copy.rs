@@ -188,6 +188,7 @@ impl GameState {
                     | Effect::ExileReturnAtYourNextUpkeep { .. }
                     | Effect::ExileReturnNextEndStep { .. }
                     | Effect::ExileReturnToOwnerNextEndStep { .. }
+                    | Effect::ExileReturnAtOwnersNextEndStep { .. }
             )
         }) || e.any_nested(&|e| matches!(e, Effect::Exile { .. }))
             && e.any_nested(&|e| matches!(e, Effect::Move { to: crate::effect::ZoneDest::Battlefield { .. }, .. }))

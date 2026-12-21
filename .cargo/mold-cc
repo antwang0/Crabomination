@@ -32,8 +32,15 @@
 # To pin the old linker for an A/B:  CRAB_LINKER=lld cargo build ...
 # To point at a mold outside the search list:  CRAB_MOLD=/path/to/ld.mold
 
+#
+# `CRAB_LINK_ARGS` (lld only) is appended to the link line, unquoted, so it
+# can carry several words: `scripts/layout_build.sh` passes its call-graph
+# ordering file this way. A link arg in RUSTFLAGS would rebuild every crate,
+# and `cargo rustc` needs `-p`, which scopes features differently from the
+# `--bin` build `pgo_build.sh` profiles (PERF (V2)).
 case "$CRAB_LINKER" in
-  lld) exec clang -fuse-ld=lld "$@" ;;
+  # shellcheck disable=SC2086
+  lld) exec clang -fuse-ld=lld "$@" $CRAB_LINK_ARGS ;;
 esac
 
 for candidate in \

@@ -1,6 +1,7 @@
 //! The hundred-twenty-second Commander run: CR 602.2b — the activation tax
 //! reaches loyalty, crew, saddle and non-mana cycling costs; CR 109.2 — type
-//! locks read permanents, not cards in hand.
+//! locks read permanents, not cards in hand. The hundred-seventy-eighth: CR
+//! 603.2 — a "repeat this process" enters its permanents one pass at a time.
 
 use crabomination::card::{CardId, CounterType};
 use crabomination::catalog;
@@ -416,5 +417,58 @@ fn cr_102_3_tithe_taker_taxes_opponents_not_teammates() {
         let r = g.perform_action(GameAction::Cycle { card_id: wraith, x_value: None });
         drain_stack(&mut g);
         assert_eq!(r.is_err(), taxed, "seat {seat}: {r:?}");
+    }
+}
+
+/// Resolve `def`'s spell effect for seat 0 and put its triggers on the stack.
+fn resolve_spell(g: &mut GameState, def: crabomination::card::CardDefinition) {
+    let src = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let ctx = crabomination::game::effects::EffectContext::for_ability(src, 0, None);
+    let eff = def.effect.clone();
+    let events = g.resolve_effect(&eff, &ctx).unwrap();
+    g.dispatch_triggers_for_events(&events);
+    drain_stack(g);
+}
+
+/// CR 603.2 / 603.6a — "repeat this process" puts permanents onto the
+/// battlefield one at a time (Hypergenesis ruling: "later ones may cause
+/// triggered abilities of earlier ones to trigger, but not vice versa"). Bug
+/// fix: every entrant of Primal Surge heard every other, a Soul Warden exiled
+/// last gained life for the creatures before it.
+#[test]
+fn cr_603_2_primal_surge_s_later_entrant_does_not_hear_the_earlier_ones() {
+    for (warden_first, gain) in [(true, 1), (false, 0)] {
+        let mut g = two_player_game();
+        g.players[0].library.clear();
+        if warden_first {
+            g.add_card_to_library(0, catalog::soul_warden());
+            g.add_card_to_library(0, catalog::serra_angel());
+        } else {
+            g.add_card_to_library(0, catalog::serra_angel());
+            g.add_card_to_library(0, catalog::soul_warden());
+        }
+        g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true), DecisionAnswer::Bool(true)]));
+        let life = g.players[0].life;
+        resolve_spell(&mut g, catalog::primal_surge());
+        let on = |n: &str| g.battlefield.iter().any(|c| c.definition.name == n);
+        assert!(on("Soul Warden") && on("Serra Angel"), "both put");
+        assert_eq!(g.players[0].life - life, gain, "Warden first: {warden_first}");
+    }
+}
+
+/// CR 603.2 — Eureka's puts are sequential across seats: the opponent's
+/// Soul Warden, put after the caster's creature, hears nothing; the caster's
+/// Soul Warden, put first, hears the opponent's creature.
+#[test]
+fn cr_603_2_eureka_s_puts_enter_one_at_a_time() {
+    for (warden_seat, gain) in [(0usize, 1), (1, 0)] {
+        let mut g = two_player_game();
+        g.add_card_to_hand(warden_seat, catalog::soul_warden());
+        g.add_card_to_hand(1 - warden_seat, catalog::serra_angel());
+        let life = g.players[warden_seat].life;
+        resolve_spell(&mut g, catalog::eureka());
+        let on = |n: &str| g.battlefield.iter().any(|c| c.definition.name == n);
+        assert!(on("Soul Warden") && on("Serra Angel"), "both put");
+        assert_eq!(g.players[warden_seat].life - life, gain, "Warden at seat {warden_seat}");
     }
 }
