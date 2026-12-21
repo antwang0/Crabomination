@@ -5407,9 +5407,11 @@ fn decide_pending_policy_inner(
         {
             crate::decision::DecisionAnswer::Target(super::damage_pick::runaway_face(state, seat, legal).expect("guarded"))
         }
-        // `burn_for_lethal`: a damage trigger that kills the opponent hits them.
+        // `burn_for_lethal` (always on in pods): a damage trigger that kills
+        // an opponent hits them.
         crate::decision::Decision::ChooseTarget { legal, .. }
-            if w.burn_for_lethal && super::damage_pick::lethal_face(state, seat, legal).is_some() =>
+            if (w.burn_for_lethal || state.commander_game())
+                && super::damage_pick::lethal_face(state, seat, legal).is_some() =>
         {
             crate::decision::DecisionAnswer::Target(super::damage_pick::lethal_face(state, seat, legal).expect("guarded"))
         }
