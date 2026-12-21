@@ -140,6 +140,18 @@ impl crate::game::GameState {
         }
     }
 
+    /// Whether an optional free cast of `card` by `seat` would stack spells
+    /// past [`crate::recommend::STACK_GATE`], its storm copies counted:
+    /// Displacer Kitten re-blinking Etali, Primal Conqueror under Prismari's
+    /// granted storm stacked 697 objects (6 seats 32351 game 1582, 549 s).
+    pub(crate) fn free_cast_overflows_stack(&self, card: crate::card::CardId, seat: usize) -> bool {
+        let stacked = self.stack_spell_count();
+        stacked >= crate::recommend::STACK_GATE
+            || self.find_card_anywhere(card).is_some_and(|c| {
+                stacked + 1 + self.storm_copy_estimate(c, seat) >= crate::recommend::STACK_GATE
+            })
+    }
+
     /// Bot default for the next storm-style copy (CR 702.40a "you may choose
     /// new targets for the copies"): once the shots already `aimed` at the
     /// original's opposing permanent cover it — any removal, or damage summing
@@ -214,5 +226,20 @@ mod tests {
         g.add_card_to_battlefield(0, catalog::prismari_the_inspiration());
         assert_eq!(est(&g, bolt), 5, "granted");
         assert_eq!(g.storm_copy_estimate(g.find_card_anywhere(bolt).unwrap(), 1), 0, "only its controller's");
+    }
+
+    /// CR 702.40a — a headless free cast is declined when its storm copies
+    /// would stack past the gate (Etali under Prismari: 697 stack objects, 6
+    /// seats 32351 game 1582); an unstormed spell still goes.
+    #[test]
+    fn cr_702_40a_a_free_cast_whose_storm_copies_overflow_the_stack_is_declined() {
+        let mut g = crate::game::multi_player_game(3);
+        let bolt = g.add_card_to_exile(0, catalog::lightning_bolt());
+        g.spells_cast_this_turn = crate::recommend::STACK_GATE as u32;
+        assert!(g.auto_free_cast_ok(0, bolt));
+        g.add_card_to_battlefield(0, catalog::prismari_the_inspiration());
+        assert!(!g.auto_free_cast_ok(0, bolt));
+        g.spells_cast_this_turn = 5;
+        assert!(g.auto_free_cast_ok(0, bolt));
     }
 }

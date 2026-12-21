@@ -5354,6 +5354,29 @@ fn sin_repeats_on_lands() {
     assert_eq!(copies, 2, "two tapped Forest token copies");
 }
 
+/// CR 603.2 — Sin's passes are sequential: a landfall minter copied last
+/// wasn't on the battlefield as the land copies entered, so it mints nothing
+/// for them (bug fix: eight copied Tireless Provisioners heard 24 land copies,
+/// 8 seats 32351 game 2277).
+#[test]
+fn sin_s_last_copy_does_not_hear_the_lands_before_it() {
+    let mut g = two_player_game();
+    let sin = g.add_card_to_battlefield(0, catalog::sin_spiras_punishment());
+    for _ in 0..6 {
+        g.add_card_to_graveyard(0, catalog::forest());
+    }
+    g.add_card_to_graveyard(0, catalog::tireless_provisioner());
+    let eff = catalog::sin_spiras_punishment().triggered_abilities[0].effect.clone();
+    let ctx = crabomination::game::effects::EffectContext::for_trigger(sin, 0, None, 0);
+    let events = g.resolve_effect(&eff, &ctx).unwrap();
+    g.dispatch_triggers_for_events(&events);
+    drain_stack(&mut g);
+    let named = |g: &GameState, n: &str| g.battlefield.iter().filter(|c| c.is_token && c.definition.name == n).count();
+    assert!(named(&g, "Forest") >= 1, "a land copy entered first (the seeded pick)");
+    assert_eq!(named(&g, "Tireless Provisioner"), 1);
+    assert_eq!(named(&g, "Food") + named(&g, "Treasure"), 0, "no landfall heard");
+}
+
 /// Noctis lets you cast an artifact from your graveyard for +3 life; it
 /// enters with a finality counter.
 #[test]

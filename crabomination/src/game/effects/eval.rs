@@ -349,7 +349,10 @@ impl GameState {
                 if n == 0 {
                     return 0;
                 }
-                let under = |p: usize| self.token_replacement_estimate(p, self.scaled_token_count(p, n, creature), &definition.name);
+                let under = |p: usize| {
+                    let made = self.token_replacement_estimate(p, self.scaled_token_count(p, n, creature), &definition.name);
+                    made.saturating_add(made.saturating_mul(self.token_entry_fanout(p, definition)))
+                };
                 // Each recipient's doublers, not the caster's: Rapid
                 // Hybridization on one of ten Exalted Sunborns handed their
                 // controller 512 Frog Lizards (5 seats 32164 game 2712). An
@@ -457,6 +460,7 @@ impl GameState {
             Effect::ExileAndReturnToOwner { what }
             | Effect::ExileAndReturnUnderYourControl { what }
             | Effect::ExileReturnToOwnerNextEndStep { what, .. }
+            | Effect::ExileReturnAtOwnersNextEndStep { what }
             | Effect::ExileReturnNextEndStep { what, .. }
             | Effect::ExileReturnAtYourNextUpkeep { what } => {
                 let under_you = matches!(e, Effect::ExileAndReturnUnderYourControl { .. });
@@ -487,7 +491,17 @@ impl GameState {
                 if runaway {
                     return crate::recommend::MAX_BATTLEFIELD as i64 + 1;
                 }
-                i64::from(self.scaled_token_count(seat, 1, true))
+                // A land card repeats the process (CR 111.1: each copy is a land
+                // entering): graveyard lands under three doublers and eight
+                // Tireless Provisioners minted 512 Foods a land in one attack (8
+                // seats 32351 game 2277). Every land counted: the safe side.
+                let lands = self.players[p].graveyard.iter().filter(|c| c.definition.is_land()).count() as i64;
+                let land_tokens = lands.saturating_mul(i64::from(self.scaled_token_count(seat, 1, false)));
+                let landfall = if land_tokens > 0 { self.landfall_token_estimate_any_board(seat) } else { 0 };
+                let last = self.players[p].graveyard.iter().any(|c| c.definition.is_permanent() && !c.definition.is_land());
+                let last = if last { i64::from(self.scaled_token_count(seat, 1, true)) } else { 0 };
+                last.saturating_add(land_tokens.saturating_mul(landfall.saturating_add(1)))
+                    .min(crate::recommend::MAX_BATTLEFIELD as i64 + 1)
             }
             // CR 701.36 — one creature token's copy under the doublers; a forced
             // pick (every creature token a runaway) is board-bound outright
@@ -1075,6 +1089,7 @@ impl GameState {
                         | crate::effect::Effect::ExileAndReturnToOwner { .. }
                         | crate::effect::Effect::ExileAndReturnUnderYourControl { .. }
                         | crate::effect::Effect::ExileReturnToOwnerNextEndStep { .. }
+                        | crate::effect::Effect::ExileReturnAtOwnersNextEndStep { .. }
                         | crate::effect::Effect::ExileReturnNextEndStep { .. }
                         | crate::effect::Effect::ExileReturnAtYourNextUpkeep { .. }
                         | crate::effect::Effect::ForEach { .. }
@@ -1429,6 +1444,57 @@ impl GameState {
         mints.iter().max_by_key(|(m, id)| (*m, std::cmp::Reverse(*id))).map(|(_, id)| *id)
     }
 
+    /// CR 603.2 / 603.6a — tokens the board's "whenever another [Dragon] you
+    /// control enters" mints add per `definition` token entering under `p`,
+    /// each under its fires (Panharmonicon). One level deep, read only on a
+    /// crowded board: 190 Utvara Hellkite attack triggers made a Dragon and
+    /// five Ganax Treasures each, priced as one (fuzzed 5 seats 32363 game 192).
+    fn token_entry_fanout(&self, p: usize, definition: &crate::card::TokenDefinition) -> i64 {
+        use crate::card::{EventKind, EventScope};
+        thread_local!(static INSIDE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
+        if self.battlefield.len() < crate::recommend::BOARD_GATE / 16 || INSIDE.with(|f| f.get()) {
+            return 0;
+        }
+        let listens = |c: &CardInstance| {
+            c.definition.triggered_abilities.iter().any(|t| {
+                t.event.kind == EventKind::EntersBattlefield
+                    && matches!(t.event.scope, EventScope::YourControl | EventScope::AnotherOfYours | EventScope::AnyPlayer)
+            })
+        };
+        if !self.battlefield.iter().any(listens) {
+            return 0;
+        }
+        INSIDE.with(|f| f.set(true));
+        let probe = CardInstance::new_token(CardId(u32::MAX), crabomination_base::tokens::token_card_arc(definition), p);
+        let mut n = 0i64;
+        for src in self.battlefield.iter().filter(|c| listens(c)) {
+            for t in &src.definition.triggered_abilities {
+                let hears = t.event.kind == EventKind::EntersBattlefield
+                    && match t.event.scope {
+                        EventScope::YourControl | EventScope::AnotherOfYours => src.controller == p,
+                        EventScope::AnyPlayer => true,
+                        _ => false,
+                    }
+                    && match t.event.filter.as_ref() {
+                        Some(Predicate::EntityMatches { what: crate::effect::Selector::TriggerSource, filter }) => {
+                            self.evaluate_requirement_on_card(filter, &probe, src.controller)
+                        }
+                        _ => true,
+                    };
+                if !hears {
+                    continue;
+                }
+                let ctx = EffectContext::for_trigger(src.id, src.controller, None, 0);
+                let e = self.effect_token_estimate(&t.effect, &ctx);
+                if e > 0 {
+                    n = n.saturating_add(e.saturating_mul(self.entering_etb_fires(src.controller, &probe).max(1)));
+                }
+            }
+        }
+        INSIDE.with(|f| f.set(false));
+        n
+    }
+
     /// Triggers and other permanents' tokens one hit of `attacker` on a player
     /// fires from the board's "deals combat damage to a player" abilities,
     /// each once more per Felix Five-Boots static (`felix`) its controller
@@ -1489,20 +1555,64 @@ impl GameState {
         // myriad on 963 Soldiers under Anointed Procession (6 seats 32104 game
         // 2741). Grants are read only on a board big enough to matter.
         let crowded = self.battlefield.len() >= crate::recommend::BOARD_GATE / 16;
-        let granted: Vec<crate::card::TriggeredAbility> = if crowded {
+        let mut granted: Vec<crate::card::TriggeredAbility> = if crowded {
             self.granted_triggers(attacker).cloned().chain(self.statics_granted_triggers_for(c)).collect()
         } else {
             Vec::new()
         };
+        // CR 702.6e — an attachment's `equipped_bonus` triggers (not in either
+        // list above) on any board: The Reaver Cleaver's "that many Treasures"
+        // on a 108-power double striker dealing 216 a step went 47 -> 263 ->
+        // the cap in one combat (7 seats 32364 game 1358).
+        granted.extend(
+            self.battlefield
+                .iter()
+                .filter(|e| e.attached_to == Some(attacker))
+                .filter_map(|e| e.definition.equipped_bonus.as_ref())
+                .flat_map(|b| b.triggered_abilities.iter().cloned()),
+        );
+        // CR 510.2 / 603.2 — a combat-damage mint's "that many" is the damage,
+        // read as the attacker's power unblocked, once per damage step (double
+        // strike); a player trigger and a planeswalker one don't both count.
+        let (mut to_player, mut to_walker) = (0i64, 0i64);
+        let mut dctx: Option<EffectContext> = None;
         for t in c.definition.triggered_abilities.iter().chain(granted.iter()) {
-            if matches!(t.event.kind, crate::card::EventKind::Attacks | crate::card::EventKind::DealsCombatDamageToPlayer)
-                && t.event.scope == crate::card::EventScope::SelfSource
+            use crate::card::EventKind as K;
+            if t.event.scope != crate::card::EventScope::SelfSource
+                || !matches!(t.event.kind, K::Attacks | K::DealsCombatDamageToPlayer | K::DealsCombatDamageToPlaneswalker)
             {
+                continue;
+            }
+            if t.event.kind == K::Attacks {
                 n += self.effect_token_estimate(&t.effect, &ctx);
                 // Read with no tokens yet too: Cadira's count starts at 0.
                 growth = growth.max(self.attack_mint_growth(&t.effect, &ctx));
+                continue;
+            }
+            let dctx = dctx.get_or_insert_with(|| {
+                let mut d = ctx.clone();
+                d.event_amount = self.combat_hit_amount(c, self.effective_power(c).max(0) as u32);
+                d
+            });
+            let strikes = if self.computed_permanent(attacker).is_some_and(|cp| cp.keywords().has_kw(&crate::card::Keyword::DoubleStrike)) {
+                2
+            } else {
+                1
+            };
+            let first = self.effect_token_estimate(&t.effect, dctx);
+            let m = if strikes == 2 && first > 0 {
+                first.saturating_add(self.second_strike_mint(c, &t.effect, dctx, first))
+            } else {
+                first
+            };
+            if t.event.kind == K::DealsCombatDamageToPlayer {
+                to_player = to_player.saturating_add(m);
+                growth = growth.max(self.attack_mint_growth(&t.effect, dctx));
+            } else {
+                to_walker = to_walker.saturating_add(m);
             }
         }
+        n = n.saturating_add(to_player.max(to_walker));
         // CR 603.3b — a "double the +1/+1 counters on it" attack trigger
         // (Byrke, Long Ear of the Law) may resolve before a power-counted
         // mint: Jacked Rabbit under Doubling Season and Branching Evolution
@@ -1530,13 +1640,14 @@ impl GameState {
         // only on a board already big enough for one combat to near the bound.
         let controller = c.controller;
         let mut other = 0i64;
-        for src in self.battlefield.iter().filter(|s| crowded && s.id != attacker) {
+        // The attacker's own "whenever a Dragon you control attacks" hears it
+        // too (Utvara Hellkite); only an "another" scope skips it.
+        for src in self.battlefield.iter().filter(|_| crowded) {
             for t in &src.definition.triggered_abilities {
                 let scoped = match t.event.scope {
                     crate::card::EventScope::AnyPlayer => true,
-                    crate::card::EventScope::YourControl | crate::card::EventScope::AnotherOfYours => {
-                        src.controller == controller
-                    }
+                    crate::card::EventScope::YourControl => src.controller == controller,
+                    crate::card::EventScope::AnotherOfYours => src.controller == controller && src.id != attacker,
                     _ => false,
                 };
                 if t.event.kind != crate::card::EventKind::Attacks || !scoped {
@@ -1557,6 +1668,38 @@ impl GameState {
             }
         }
         (n + other, growth, fires)
+    }
+
+    /// Combat damage `c` deals a player at `power` after the doubling
+    /// replacements (CR 614.1a): its attachments' (The Sound of Drums) and the
+    /// board's (Furnace of Rath). A 108-power hit dealt 216.
+    fn combat_hit_amount(&self, c: &CardInstance, power: u32) -> u32 {
+        let attached = self.attached_combat_damage_doubling(Some(c.id), None, power);
+        attached.saturating_mul(1u32 << self.damage_doublers().min(8))
+    }
+
+    /// A double striker's second-step "that many" mint, read at its power
+    /// grown by the first step's `first` tokens (CR 510.4): Adaptive Omnitool's
+    /// +1/+1 per artifact turned 216 first-strike Treasures into 1,512 more (7
+    /// seats 32364 game 1358). The growth per token is probed on a clone.
+    fn second_strike_mint(&self, c: &CardInstance, e: &crate::effect::Effect, dctx: &EffectContext, first: i64) -> i64 {
+        fn minted(e: &crate::effect::Effect) -> Option<&std::sync::Arc<crate::card::TokenDefinition>> {
+            match e {
+                crate::effect::Effect::CreateToken { definition, .. } => Some(definition),
+                crate::effect::Effect::Seq(es) => es.iter().find_map(minted),
+                _ => None,
+            }
+        }
+        let Some(def) = minted(e) else { return first };
+        let mut probe = self.clone();
+        let mut ev = Vec::new();
+        probe.mint_token_onto_battlefield(crabomination_base::tokens::token_card_arc(def), c.controller, false, &mut ev);
+        let p0 = i64::from(self.effective_power(c).max(0));
+        let p1 = probe.battlefield_find(c.id).map_or(p0, |pc| i64::from(probe.effective_power(pc).max(0)));
+        let grown = p0.saturating_add((p1 - p0).max(0).saturating_mul(first));
+        let mut d = dctx.clone();
+        d.event_amount = self.combat_hit_amount(c, u32::try_from(grown).unwrap_or(u32::MAX));
+        self.effect_token_estimate(e, &d)
     }
 
     /// The +1/+1 counters `c`'s controller's "whenever a creature you control
@@ -1678,14 +1821,44 @@ impl GameState {
     /// (Song of the Worldsoul's populate), filters ignored — the safe side for
     /// a board gate.
     pub(crate) fn you_cast_token_estimate(&self, seat: usize) -> i64 {
+        use crate::card::{EventKind, EventScope};
         let mut n = 0i64;
+        let mut flip_mint: Option<i64> = None;
         for src in self.battlefield.iter().filter(|s| s.controller == seat) {
             for t in src.definition.triggered_abilities.iter().filter(|t| {
-                t.event.kind == crate::card::EventKind::SpellCast && t.event.scope == crate::card::EventScope::YourControl
+                t.event.kind == EventKind::SpellCast && t.event.scope == EventScope::YourControl
             }) {
                 let mut ctx = EffectContext::for_trigger(src.id, seat, None, 0);
                 ctx.source = Some(src.id);
                 n = n.saturating_add(self.effect_token_estimate(&t.effect, &ctx));
+                // CR 705.1 — a coin-flip cast trigger (Krark, the Thumbless)
+                // feeds "whenever you win a coin flip" mints once a fire, each
+                // flip read as a win: 32 Harmonic Prodigies fired Krark 33 times
+                // a cast beside 16 Tavern Scoundrels, 949 Treasures (4 seats
+                // 32355 game 1981).
+                if t.effect.any_nested(&|e| matches!(e, crate::effect::Effect::FlipCoin { .. })) {
+                    let mint = *flip_mint.get_or_insert_with(|| self.won_flip_token_estimate(seat));
+                    let fires = 1 + crate::game::actions::ally_trigger_extra_fires(self, seat, src.id) as i64;
+                    n = n.saturating_add(mint.saturating_mul(fires));
+                }
+            }
+        }
+        n
+    }
+
+    /// Tokens `seat`'s "whenever you win a coin flip" triggers mint for one
+    /// won flip, each trigger's own extra fires counted.
+    fn won_flip_token_estimate(&self, seat: usize) -> i64 {
+        use crate::card::{EventKind, EventScope};
+        let mut n = 0i64;
+        for src in self.battlefield.iter().filter(|s| s.controller == seat) {
+            for t in src.definition.triggered_abilities.iter().filter(|t| {
+                t.event.kind == EventKind::WonContest { clash: false } && t.event.scope == EventScope::YourControl
+            }) {
+                let mut ctx = EffectContext::for_trigger(src.id, seat, None, 0);
+                ctx.source = Some(src.id);
+                let fires = 1 + crate::game::actions::ally_trigger_extra_fires(self, seat, src.id) as i64;
+                n = n.saturating_add(self.effect_token_estimate(&t.effect, &ctx).saturating_mul(fires));
             }
         }
         n
@@ -10333,6 +10506,49 @@ mod tests {
         assert_eq!(n, 200, "a Rabbit per token, doubled");
     }
 
+    /// CR 603.2 / 603.6a — a minted token's entry fan-out is priced: each
+    /// Utvara Hellkite Dragon also fires every Ganax's Treasure, 190 attack
+    /// triggers ~1,140 permanents (fuzzed 5 seats 32363 game 192). Bug fix.
+    #[test]
+    fn a_minted_tokens_entry_fan_out_is_priced() {
+        let mut g = crate::game::multi_player_game(4);
+        g.add_card_to_battlefield(0, crate::catalog::utvara_hellkite());
+        let dragon = g.add_card_to_battlefield(0, crate::catalog::utvara_hellkite());
+        let treasure = crabomination_base::tokens::token_card_arc(&crabomination_base::tokens::treasure_token());
+        let mut ev = Vec::new();
+        for _ in 0..60 {
+            g.mint_token_onto_battlefield(treasure.clone(), 0, false, &mut ev);
+        }
+        let (bare, _, _) = g.attack_token_estimate(dragon);
+        assert_eq!(bare, 2, "a Dragon from each Utvara");
+        for _ in 0..3 {
+            g.add_card_to_battlefield(0, crate::catalog::ganax_astral_hunter());
+        }
+        let (n, _, _) = g.attack_token_estimate(dragon);
+        assert_eq!(n, 2 * (1 + 3), "each Dragon also mints three Treasures");
+    }
+
+    /// CR 510.2 / 603.2 — an Equipment's granted "create that many" combat
+    /// damage mint is priced on any board at the attacker's power, once per
+    /// damage step: The Reaver Cleaver on a 108-power double striker went 47
+    /// -> 263 -> the cap in one combat (7 seats 32364 game 1358). Bug fix.
+    #[test]
+    fn a_granted_damage_scaled_mint_is_priced_at_the_power() {
+        let mut g = crate::game::multi_player_game(4);
+        let bears = g.add_card_to_battlefield(0, crate::catalog::grizzly_bears());
+        assert_eq!(g.attack_token_estimate(bears).0, 0);
+        let cleaver = g.add_card_to_battlefield(0, crate::catalog::the_reaver_cleaver());
+        g.battlefield_find_mut(cleaver).unwrap().attached_to = Some(bears);
+        assert_eq!(g.attack_token_estimate(bears).0, 3, "2/2 +1/+1: three Treasures, player or planeswalker");
+        let ace = g.add_card_to_battlefield(0, crate::catalog::fencing_ace());
+        g.battlefield_find_mut(cleaver).unwrap().attached_to = Some(ace);
+        assert_eq!(g.attack_token_estimate(ace).0, 4, "a 2/2 double striker: two damage steps");
+        let tool = g.add_card_to_battlefield(0, crate::catalog::adaptive_omnitool());
+        g.battlefield_find_mut(tool).unwrap().attached_to = Some(ace);
+        // 2/2 + Omnitool's two artifacts = 4: four Treasures, then 4 + 4.
+        assert_eq!(g.attack_token_estimate(ace).0, 4 + 8, "the second step reads the first's Treasures");
+    }
+
     /// "A token for each excess damage" is priced at the damage before it:
     /// Windswift Slice off a 2,203-power Priest of Titania under Doubling
     /// Season made 979 Elf Warriors (5 seats 32111 game 2347).
@@ -10596,6 +10812,35 @@ mod tests {
         }
         g.add_card_to_graveyard(0, crate::catalog::parallel_lives());
         assert_eq!(g.attack_token_estimate(sin).0, crate::recommend::MAX_BATTLEFIELD as i64 + 1);
+    }
+
+    /// CR 705.1 / 603.2d — Krark, the Thumbless's cast flip feeds Tavern
+    /// Scoundrel's won-flip Treasures once a fire, and Harmonic Prodigy fires
+    /// the Wizard's trigger again (4 seats 32355 game 1981: 949 Treasures).
+    #[test]
+    fn a_coin_flip_cast_trigger_prices_the_won_flip_mints() {
+        let mut g = crate::game::multi_player_game(4);
+        g.add_card_to_battlefield(0, crate::catalog::krark_the_thumbless());
+        assert_eq!(g.you_cast_token_estimate(0), 0);
+        g.add_card_to_battlefield(0, crate::catalog::tavern_scoundrel());
+        assert_eq!(g.you_cast_token_estimate(0), 2);
+        g.add_card_to_battlefield(0, crate::catalog::harmonic_prodigy());
+        assert_eq!(g.you_cast_token_estimate(0), 4, "Krark fires twice");
+    }
+
+    /// CR 111.1 — Sin repeats on a land card, and each land copy fires the
+    /// seat's landfall mints: under Doubling Season a Forest is two land
+    /// tokens, each two Tireless Provisioner tokens (8 seats 32351 game 2277:
+    /// 938 Foods in one attack).
+    #[test]
+    fn a_random_graveyard_land_copy_prices_its_landfall() {
+        let mut g = crate::game::multi_player_game(4);
+        let sin = g.add_card_to_battlefield(0, crate::catalog::sin_spiras_punishment());
+        g.add_card_to_battlefield(0, crate::catalog::tireless_provisioner());
+        g.add_card_to_graveyard(0, crate::catalog::forest());
+        assert_eq!(g.attack_token_estimate(sin).0, 2, "a Forest and its Food");
+        g.add_card_to_battlefield(0, crate::catalog::doubling_season());
+        assert_eq!(g.attack_token_estimate(sin).0, 6, "two Forests, two Foods each");
     }
 
     /// A free "sacrifice any number" run stops where the sacrifices' own

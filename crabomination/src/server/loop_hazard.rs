@@ -646,6 +646,21 @@ fn static_watch(state: &GameState, seat: usize, action: &GameAction) -> bool {
                 .is_some_and(|c| !token_triggers(&c.definition).is_empty()))
 }
 
+/// Whether answering `seat`'s pending pick with `answer` starts or primes a
+/// mandatory loop (the pick submitted on a clone, then resolved by policy).
+/// Commander seats with a loop piece in reach; not inside a probe.
+pub(super) fn pick_starts_loop(
+    state: &GameState,
+    seat: usize,
+    answer: crate::decision::DecisionAnswer,
+    w: &super::bot::EvalWeights,
+) -> bool {
+    !LOOKAHEAD.get()
+        && state.stack.len() < PRE_STACK_MAX
+        && watch(state, seat)
+        && GameState::accept_on(state, GameAction::SubmitDecision(answer)).is_some_and(|post| sets_up_loop(state, &post, seat, w))
+}
+
 /// Whether answering an optional target ask with `answer` starts a mandatory
 /// loop that declining it doesn't: Brago's blink returning Ganax beside
 /// Draconic Visitor (each Treasure a Dragon) drew an 8-seat pod (release sweep
@@ -1392,6 +1407,40 @@ mod tests {
         };
         assert!(cast_loops(true));
         assert!(!cast_loops(false));
+    }
+
+    /// CR 104.4b — a trigger's graveyard target picked through the off-board
+    /// modal skips a card that resolves into a mandatory loop: Guardian
+    /// Scalelord's attack return took Draconic Visitor beside Ganax (each
+    /// Treasure a Dragon, each Dragon a Treasure) and drew a game the seat led
+    /// 20-10 (2 seats 32366 game 1267). Bug fix.
+    #[test]
+    fn a_trigger_graveyard_pick_skips_a_loop_piece() {
+        use crate::server::bot::Bot;
+        let mut g = crate::game::multi_player_game(3);
+        g.seat_commanders(0, vec![crate::catalog::grizzly_bears()]);
+        g.players[0].wants_ui = true;
+        g.active_player_idx = 0;
+        g.priority.player_with_priority = 0;
+        g.add_card_to_battlefield(0, crate::catalog::ganax_astral_hunter());
+        let lord = g.add_card_to_battlefield(0, crate::catalog::guardian_scalelord());
+        g.clear_sickness(lord);
+        g.battlefield_find_mut(lord).unwrap().add_counters(crate::card::CounterType::PlusOnePlusOne, 3);
+        let visitor = g.add_card_to_graveyard(0, crate::catalog::draconic_visitor());
+        let shivan = g.add_card_to_graveyard(0, crate::catalog::shivan_dragon());
+        g.step = TurnStep::DeclareAttackers;
+        g.perform_action(GameAction::DeclareAttackers(vec![crate::game::Attack {
+            attacker: lord,
+            target: crate::game::AttackTarget::Player(1),
+        }]))
+        .expect("attack");
+        let Some(crate::decision::Decision::ChooseCards { candidates, .. }) = g.pending_decision.as_ref().map(|pd| &pd.decision)
+        else {
+            panic!("the off-board modal: {:?}", g.pending_decision.as_ref().map(|pd| &pd.decision))
+        };
+        assert!(candidates.iter().any(|(id, _)| *id == visitor), "Draconic Visitor is a legal target");
+        let pick = crate::server::bot::HeuristicBot::new().next_action(&g, 0);
+        assert_eq!(pick, Some(GameAction::SubmitDecision(crate::decision::DecisionAnswer::Cards(vec![shivan]))));
     }
 
     /// CR 104.4b / 303.4f — Animate Dead beside Worldgorger Dragon and another

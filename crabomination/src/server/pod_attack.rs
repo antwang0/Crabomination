@@ -14,7 +14,9 @@ use crate::game::types::{Attack, AttackTarget};
 /// opponent by [`GameState::hostile_opponent_score`], the same way, then the
 /// next. A defender the surplus can't finish gets none of it: what is left
 /// stays on `first`, as every attacker did before (a Krenko board killed one
-/// seat a turn with 292 Goblins while the table sat on 40 life).
+/// seat a turn with 292 Goblins while the table sat on 40 life). When `first`
+/// can't be finished at all, the attack still finishes any seat it can and
+/// the rest stays on `first`.
 ///
 /// A duel has one defender, so the answer there is unchanged. Goaded
 /// attackers stay on `first` (CR 701.15b is the planner's business).
@@ -60,10 +62,14 @@ pub(crate) fn spread_face_attacks(
         first_powers.push(power(free[next]));
         next += 1;
     }
-    out.extend(pinned.into_iter().chain(free[..next].iter().copied()).map(|id| at(id, first)));
     if !finished(first, &mut first_powers) {
-        return;
+        // CR 104.3a / 508.1b — bug fix (7 seats 32356 game 956): 14 attackers
+        // with ~500 power stayed on a 35-life seat behind a dozen blockers
+        // while the last other seat sat on 53 behind nine; a board cap later
+        // drew the game. Spend the free attackers on seats they do finish.
+        next = 0;
     }
+    out.extend(pinned.into_iter().chain(free[..next].iter().copied()).map(|id| at(id, first)));
     for d in others {
         let start = next;
         let mut powers = Vec::new();
@@ -621,13 +627,26 @@ mod tests {
         assert_eq!(aimed(&out), [0, 3, 3, 0]);
     }
 
-    /// Not lethal on the chosen defender → everything stays on it, as before.
+    /// Not lethal on the chosen defender or anyone else → everything stays
+    /// on it.
     #[test]
     fn no_kill_no_spill() {
-        let (g, bears) = table([40, 40, 4, 4]);
+        let (g, bears) = table([40, 40, 40, 40]);
         let mut out = Vec::new();
         spread_face_attacks(&g, 0, 1, bears, &mut out);
         assert_eq!(aimed(&out), [0, 6, 0, 0]);
+    }
+
+    /// CR 104.3a / 508.1b — bug fix (7 seats 32356 game 956): the chosen
+    /// defender can't be finished, so the attack finishes the two seats on 4
+    /// and the rest stays on it (everything stayed on it, and a board cap drew
+    /// the game).
+    #[test]
+    fn cr_508_1b_an_unfinishable_defender_still_lets_the_others_be_finished() {
+        let (g, bears) = table([40, 40, 4, 4]);
+        let mut out = Vec::new();
+        spread_face_attacks(&g, 0, 1, bears, &mut out);
+        assert_eq!(aimed(&out), [0, 2, 2, 2]);
     }
 
     /// CR 508.1d / 508.1g — a Juggernaut must attack if able, and it is able:

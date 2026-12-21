@@ -10456,7 +10456,7 @@ impl GameState {
             }
 
             Effect::RedistributeLifeTotals => {
-                self.redistribute_life_totals(ctx.controller, events);
+                self.redistribute_life_totals(ctx, effect, events);
                 Ok(())
             }
 
@@ -13298,6 +13298,8 @@ impl GameState {
                 }
                 let source = ctx.source.unwrap_or(CardId(0));
                 let mut seat = 0usize;
+                // CR 603.2 — each claimed card enters after the ones before it.
+                let mut passes = crate::game::sequential_entry::EntryPasses::default();
                 while !pool.is_empty() {
                     let picker = order[seat % order.len()];
                     seat += 1;
@@ -13322,6 +13324,7 @@ impl GameState {
                     }
                     .unwrap_or(candidates[0].0);
                     pool.retain(|id| *id != chosen);
+                    let from = events.len();
                     self.move_card_to(
                         chosen,
                         &ZoneDest::Battlefield {
@@ -13331,7 +13334,9 @@ impl GameState {
                         ctx,
                         events,
                     );
+                    passes.record(&events[from..]);
                 }
+                passes.commit(self);
                 Ok(())
             }
 
@@ -16353,10 +16358,14 @@ impl GameState {
                 Ok(())
             }
 
-            Effect::ExileReturnToOwnerNextEndStep { what, tapped } => {
+            Effect::ExileReturnToOwnerNextEndStep { what, .. } | Effect::ExileReturnAtOwnersNextEndStep { what } => {
                 // Plain flicker: exile now, return under the card's OWNER's
-                // control at the next end step with no extra counter.
+                // control at the next end step with no extra counter — or at
+                // the owner's next end step (this turn's if theirs and not
+                // begun, `PlayersNextEndStep`'s `after_turn` one back).
                 use crate::game::types::{DelayedKind, DelayedTrigger};
+                let tapped = matches!(effect, Effect::ExileReturnToOwnerNextEndStep { tapped: true, .. });
+                let owners = matches!(effect, Effect::ExileReturnAtOwnersNextEndStep { .. });
                 let source = ctx.source.unwrap_or(CardId(0));
                 let ents = self.resolve_selector(what, ctx);
                 let batch = self.open_exile_batch(ents.iter().filter_map(|e| e.as_permanent_id()));
@@ -16373,15 +16382,21 @@ impl GameState {
                             self.players[ctx.controller].cards_exiled_this_turn.saturating_add(1);
                     }
                     events.push(GameEvent::PermanentExiled { card_id: cid });
+                    let kind = match self.exile.iter().find(|c| c.id == cid).map(|c| c.owner) {
+                        Some(player) if owners => {
+                            DelayedKind::PlayersNextEndStep { player, after_turn: self.turn_number.saturating_sub(1) }
+                        }
+                        _ => DelayedKind::NextEndStep,
+                    };
                     self.delayed_triggers.push(DelayedTrigger {
                         controller: ctx.controller,
                         source,
-                        kind: DelayedKind::NextEndStep,
+                        kind,
                         effect: linked_return::exiled_card_only(Effect::Move {
                             what: Selector::Target(0),
                             to: ZoneDest::Battlefield {
                                 controller: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
-                                tapped: *tapped,
+                                tapped,
                             },
                         }),
                         target: Some(Target::Permanent(cid)),
@@ -25097,11 +25112,11 @@ impl GameState {
             }
             Effect::TokenCopyTappedAttacking { source } => self.token_copy_tapped_attacking(source, ctx, events),
             Effect::Myriad => {
-                self.copies_attack_each_other_opponent(ctx, false, AttackingTokenCleanup::ExileAtEndOfCombat, false, true, events);
+                self.copies_attack_each_other_opponent(ctx, effect, false, AttackingTokenCleanup::ExileAtEndOfCombat, false, true, events);
                 Ok(())
             }
             Effect::CopiesAttackEachOtherOpponent { non_legendary, cleanup } => {
-                self.copies_attack_each_other_opponent(ctx, *non_legendary, *cleanup, true, false, events);
+                self.copies_attack_each_other_opponent(ctx, effect, *non_legendary, *cleanup, true, false, events);
                 Ok(())
             }
 
@@ -25341,6 +25356,10 @@ impl GameState {
                 let Some(p) = self.resolve_player(who, ctx) else { return Ok(()); };
                 // Bounded: each pass exiles one card, so the initial graveyard
                 // size caps the land-repeat loop.
+                // CR 603.2 — each pass's tokens enter after the last pass's, so
+                // they don't hear those entries (a copied Tireless Provisioner
+                // heard 24 land copies before it: 8 seats 32351 game 2277).
+                let mut passes = crate::game::sequential_entry::EntryPasses::default();
                 for _ in 0..self.players[p].graveyard.len() {
                     let candidates: Vec<(CardId, bool)> = self.players[p]
                         .graveyard
@@ -25361,6 +25380,7 @@ impl GameState {
                         &sub,
                         events,
                     )?;
+                    let from = events.len();
                     self.run_effect(
                         &Effect::CreateTokenCopyOf {
                             extra_keywords: vec![],
@@ -25381,10 +25401,12 @@ impl GameState {
                         &sub,
                         events,
                     )?;
+                    passes.record(&events[from..]);
                     if !is_land {
                         break;
                     }
                 }
+                passes.commit(self);
                 Ok(())
             }
 
@@ -26675,6 +26697,10 @@ impl GameState {
                 // Each put empties a hand slot, so the loop ends; the cap only
                 // bounds a card that returns itself to hand.
                 let mut budget = self.players.iter().map(|p| p.hand.len()).sum::<usize>() * order.len() + order.len();
+                // CR 603.2 — the repeating process (Eureka, Hypergenesis) puts
+                // its permanents one at a time; a single round (Kynaios and
+                // Tiro) is choices then one simultaneous put (CR 101.4).
+                let mut passes = crate::game::sequential_entry::EntryPasses::default();
                 loop {
                     if step >= order.len() {
                         if !*repeat || !put_round {
@@ -26729,6 +26755,7 @@ impl GameState {
                         continue;
                     };
                     let octx = EffectContext::for_ability(pick, p, None);
+                    let from = events.len();
                     self.move_card_to(
                         pick,
                         &crate::effect::ZoneDest::Battlefield {
@@ -26738,8 +26765,12 @@ impl GameState {
                         &octx,
                         events,
                     );
+                    if *repeat {
+                        passes.record(&events[from..]);
+                    }
                     put_round = true;
                 }
+                passes.commit(self);
                 Ok(())
             }
 
@@ -38578,16 +38609,21 @@ impl GameState {
                 // makes "roll again" near-certain, so always-yes never stopped.
                 const HEADLESS_REPEAT_CAP: u32 = 30;
                 let mut repeats = 0u32;
+                // CR 603.2 — each repeat's entrants are later than the last's.
+                let mut passes = crate::game::sequential_entry::EntryPasses::default();
                 loop {
+                    let from = events.len();
                     self.run_effect(body, ctx, events)?;
+                    passes.record(&events[from..]);
                     if self.suspend_signal.is_some() || self.game_over.is_some() || !self.evaluate_predicate(again, ctx) {
-                        return Ok(());
+                        break;
                     }
                     repeats += 1;
                     if repeats > HEADLESS_REPEAT_CAP && !self.seat_prompts(ctx.controller) {
-                        return Ok(());
+                        break;
                     }
                     if self.seat_prompts(ctx.controller) {
+                        passes.commit(self);
                         let ask = Effect::MayDo { description: description.clone(), body: Box::new(effect.clone()) };
                         return self.run_effect(&ask, ctx, events);
                     }
@@ -38597,9 +38633,11 @@ impl GameState {
                         kind: OptionalKind::MayBody,
                     };
                     if !matches!(self.decider.decide(&decision), crate::decision::DecisionAnswer::Bool(true)) {
-                        return Ok(());
+                        break;
                     }
                 }
+                passes.commit(self);
+                Ok(())
             }
 
             Effect::RepeatWhile { body, again } => {
@@ -38607,19 +38645,25 @@ impl GameState {
                 // seat's "you may put it") parks the rest of the process after
                 // its own continuation. The bound only stops a runaway loop.
                 const REPEAT_BOUND: u32 = 1_000;
+                // CR 603.2 — each repeat's entrants are later than the last's
+                // (Primal Surge's ruling: they trigger once it has resolved).
+                let mut passes = crate::game::sequential_entry::EntryPasses::default();
                 for _ in 0..REPEAT_BOUND {
+                    let from = events.len();
                     self.run_effect(body, ctx, events)?;
+                    passes.record(&events[from..]);
                     if splice_after_suspend(&mut self.suspend_signal, || Effect::If {
                         cond: again.clone(),
                         then: Box::new(effect.clone()),
                         else_: Box::new(Effect::Noop),
                     }) {
-                        return Ok(());
+                        break;
                     }
                     if self.game_over.is_some() || !self.evaluate_predicate(again, ctx) {
-                        return Ok(());
+                        break;
                     }
                 }
+                passes.commit(self);
                 Ok(())
             }
 

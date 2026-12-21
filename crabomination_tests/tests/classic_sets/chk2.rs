@@ -375,6 +375,48 @@ fn reverse_the_sands_redistributes_every_total() {
     }
 }
 
+/// CR 701.12c — the redistribution is the caster's choice: a prompting seat is
+/// asked each player's total in turn order, the headless pick listed first,
+/// and nothing changes until the last ask (the last player takes what's left).
+#[test]
+fn reverse_the_sands_asks_a_prompting_caster_each_total() {
+    use crabomination::decision::{Decision, DecisionAnswer};
+    use crabomination::mana::Color::*;
+    let mut g = multi_player_game(3);
+    g.active_player_idx = 0;
+    g.step = crabomination::game::types::TurnStep::PreCombatMain;
+    g.priority.player_with_priority = 0;
+    g.players[0].wants_ui = true;
+    for (p, l) in [4, 25, 30].into_iter().enumerate() {
+        g.players[p].life = l;
+    }
+    let s = g.add_card_to_hand(0, catalog::reverse_the_sands());
+    g.players[0].mana_pool.add(White, 2);
+    g.players[0].mana_pool.add_colorless(6);
+    g.perform_action(GameAction::CastSpell { card_id: s, target: None, additional_targets: vec![], mode: None, x_value: None })
+        .expect("cast");
+    let mut asked = vec![];
+    for _ in 0..20 {
+        if let Some(pd) = g.pending_decision.as_ref() {
+            let Decision::ChooseOption { options, .. } = &pd.decision else { panic!("{:?}", pd.decision) };
+            asked.push(options.clone());
+            assert_eq!(g.players.iter().map(|p| p.life).collect::<Vec<_>>(), [4, 25, 30], "no change mid-choice");
+            // Keep 4 for the caster, then give player 2 the 30 (the headless pick is 4).
+            let pick = if asked.len() == 1 { 1 } else { 0 };
+            let pick = options.iter().position(|o| o.starts_with(if pick == 1 { "4 " } else { "30 " })).unwrap();
+            g.perform_action(GameAction::SubmitDecision(DecisionAnswer::Amount(pick as u32))).expect("answer");
+            continue;
+        }
+        if g.stack.is_empty() {
+            break;
+        }
+        g.perform_action(GameAction::PassPriority).expect("pass");
+    }
+    assert_eq!(asked.len(), 2, "two asks for three players: {asked:?}");
+    assert!(asked[0][0].starts_with("30 "), "the headless pick (highest to the caster) is listed first: {:?}", asked[0]);
+    assert_eq!(g.players.iter().map(|p| p.life).collect::<Vec<_>>(), [4, 30, 25]);
+}
+
 /// Soulblast sacrifices the whole board as a cost and throws its total power.
 #[test]
 fn soulblast_throws_the_teams_total_power() {

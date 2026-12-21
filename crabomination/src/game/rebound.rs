@@ -61,17 +61,19 @@ impl GameState {
     /// `AutoDecider` yes) at a Commander seat declines a permanent card whose
     /// arrival starts or primes a mandatory loop: Etali, Primal Storm cast
     /// Marauding Raptor beside its controller's Polyraptor, and the first
-    /// blocker's damage drew a 6-seat pod (32260 game 944).
+    /// blocker's damage drew a 6-seat pod (32260 game 944). Any seat declines
+    /// a cast whose storm copies overflow the stack gate.
     pub(crate) fn auto_free_cast_ok(&self, seat: usize, card: CardId) -> bool {
-        self.find_card_anywhere(card).is_none_or(|c| {
-            !c.definition.is_permanent()
-                || !crate::server::loop_hazard::entry_starts_loop(
-                    self,
-                    seat,
-                    &c.definition.arc(),
-                    &crate::server::bot::EvalWeights::default(),
-                )
-        })
+        !self.free_cast_overflows_stack(card, seat)
+            && self.find_card_anywhere(card).is_none_or(|c| {
+                !c.definition.is_permanent()
+                    || !crate::server::loop_hazard::entry_starts_loop(
+                        self,
+                        seat,
+                        &c.definition.arc(),
+                        &crate::server::bot::EvalWeights::default(),
+                    )
+            })
     }
 
     pub(crate) fn offer_free_cast_from_exile(&mut self, id: CardId, player: usize) -> Vec<GameEvent> {

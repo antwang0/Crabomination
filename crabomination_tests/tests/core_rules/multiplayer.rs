@@ -4690,6 +4690,54 @@ fn cr_702_115_myriad_copies_attack_each_other_opponent_then_exile() {
     assert!(!g.exile.iter().any(|c| c.id == copy_id), "exiled token ceased to exist");
 }
 
+/// CR 702.116a — myriad's copy is a "you may" per other opponent: a prompting
+/// controller is asked once for each, before any copy is made.
+#[test]
+fn cr_702_116a_myriad_asks_a_prompting_controller_per_opponent() {
+    use crabomination::card::{CardDefinition, CardType};
+    use crabomination::decision::Decision;
+    let mut g = multi_player_game(4);
+    g.players[0].wants_ui = true;
+    let m = g.add_card_to_battlefield(0, CardDefinition {
+        name: "Myriad Marauder",
+        card_types: vec![CardType::Creature],
+        power: 3,
+        toughness: 3,
+        triggered_abilities: vec![crabomination::effect::shortcut::myriad()],
+        ..Default::default()
+    });
+    g.clear_sickness(m);
+    g.active_player_idx = 0;
+    g.priority.player_with_priority = 0;
+    g.step = TurnStep::DeclareAttackers;
+    g.perform_action(GameAction::DeclareAttackers(vec![Attack { attacker: m, target: AttackTarget::Player(1) }]))
+        .expect("attack seat 1");
+    let mut asked = 0;
+    for _ in 0..40 {
+        if let Some(pd) = g.pending_decision.as_ref() {
+            assert!(matches!(pd.decision, Decision::OptionalTrigger { .. }), "{:?}", pd.decision);
+            assert!(!g.battlefield.iter().any(|c| c.is_token), "no copy before the last ask");
+            asked += 1;
+            if asked == 1 {
+                use crabomination::server::bot::Bot;
+                let bot = crabomination::server::bot::HeuristicBot::new().next_action(&g, 0);
+                assert_eq!(bot, Some(GameAction::SubmitDecision(DecisionAnswer::Bool(true))), "a pod bot still makes the copy");
+            }
+            // Yes for seat 2, no for seat 3.
+            g.perform_action(GameAction::SubmitDecision(DecisionAnswer::Bool(asked == 1))).expect("answer");
+            continue;
+        }
+        if g.stack.is_empty() {
+            break;
+        }
+        g.perform_action(GameAction::PassPriority).expect("pass");
+    }
+    assert_eq!(asked, 2, "one ask per other opponent");
+    let copies: Vec<_> = g.battlefield.iter().filter(|c| c.is_token).map(|c| c.id).collect();
+    assert_eq!(copies.len(), 1);
+    assert!(g.attacking().iter().any(|a| a.attacker == copies[0] && a.target == AttackTarget::Player(2)));
+}
+
 /// CR 702.116a + 800.4a — a seat that has left the game is no longer an
 /// opponent, so myriad mints no copy attacking it (it used to walk every seat
 /// index, eliminated or not).
