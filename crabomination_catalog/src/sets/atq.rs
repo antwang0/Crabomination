@@ -358,7 +358,7 @@ pub fn dragon_engine() -> CardDefinition {
         ..artifact_creature(
             "Dragon Engine",
             cost(&[generic(3)]),
-            vec![CreatureType::Construct],
+            vec![CreatureType::Dragon, CreatureType::Construct],
             1,
             3,
         )
