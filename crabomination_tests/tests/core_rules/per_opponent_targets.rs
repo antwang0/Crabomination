@@ -319,3 +319,26 @@ fn cr_115_1_target_opponent_refuses_its_own_controller() {
     assert_eq!(g.players[1].life, 17, "Dubious Delicacy drained seat 1");
     assert_eq!(g.battlefield_find(gift).map(|c| c.controller), Some(1), "Zedruu gave seat 1 the Mind Stone");
 }
+
+/// Sylvan Primordial's current Oracle: "up to X Forest cards, where X is the
+/// number of permanents destroyed this way" — an indestructible target is
+/// destroyed by nothing and fetches nothing (CR 702.12b).
+#[test]
+fn cr_702_12b_sylvan_primordial_counts_only_what_it_destroyed() {
+    use crabomination::decision::{DecisionAnswer, ScriptedDecider};
+    let mut g = multi_player_game(3);
+    let idol = g.add_card_to_battlefield(1, catalog::darksteel_ingot());
+    let whip = g.add_card_to_battlefield(2, catalog::razortip_whip());
+    let f1 = g.add_card_to_library(0, catalog::forest());
+    let f2 = g.add_card_to_library(0, catalog::forest());
+    let prim = g.add_card_to_battlefield(0, catalog::sylvan_primordial());
+    g.decider = Box::new(ScriptedDecider::new([
+        DecisionAnswer::Search(Some(f1)),
+        DecisionAnswer::Search(Some(f2)),
+    ]));
+    g.fire_self_etb_triggers(prim, 0);
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(idol).is_some() && g.battlefield_find(whip).is_none());
+    let forests = [f1, f2].iter().filter(|f| g.battlefield_find(**f).is_some()).count();
+    assert_eq!(forests, 1, "one permanent destroyed, one Forest");
+}
