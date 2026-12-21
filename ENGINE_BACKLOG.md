@@ -841,7 +841,8 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 
 Claimed: pod seeds 32370-32379 and their findings; the hundred-seventy-sixth's opens: The Eternal Wanderer's
 "that player's next end step"; 32356 7s 956 (`spread_face_attacks` skipped a 53-life seat); the sequential-entry
-census beyond Sin.
+census beyond Sin. Later: the hundred-seventy-seventh's opens 7s 32364 g1358 (The Reaver Cleaver's doubled hits) and
+fuzzed 7s 32369 g321 (Ganax + Visitor).
 
 ## LANDED 2026-12-21 (Commander run, `modern_decks` hundred-seventy-seventh, `01WRuXc6BU` routine) — two prompting asks, three attack-gate gaps, a looping graveyard pick
 
