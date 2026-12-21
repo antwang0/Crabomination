@@ -831,7 +831,7 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 
 5r. **Gates (hundred-sixtieth, `01WRuXc2zr`):** full suite 31,155 run / 1 failed → fixed (Reckless Detective joins `no_shipped_card_nests_two_answer_log_arms`'s reviewed list, Vision of Love's shape) / 15 skipped strict (392 s; precon long pole excluded); release-fast typecheck clean; clippy `-p crabomination_base -p crabomination --lib --tests` 0 (57 min cold) and `-p crabomination_tests --test classic_sets --test recent_b --test stx --test core_rules` 0 (73 min), the nine catalog parts `--lib` 0; `--bench` 606.5 dec/game identical, determinism ok, interleaved x3 base 359.3 / tip 356.6 games/s (noise); pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical at every fix; golden traces identical; release pods 32180-32184 (57,050 games incl. `--a dflt` and CONCEDE=20): 0 panics. **Next seed: claim past 32189** (32185-32189 released).
 
-## CLAIMED 2026-12-21 (Commander run, `modern_decks` hundred-seventy-eighth, `01WRuXcwjd` routine) — opens from the 176th
+## CLAIMED 2026-12-21 (Commander run, `modern_decks` hundred-seventy-eighth, `01WRuXc5uc` routine) — opens from the 176th
 
 Claimed: pod seeds 32370-32379 and their findings; the hundred-seventy-sixth's opens: The Eternal Wanderer's
 "that player's next end step"; 32356 7s 956 (`spread_face_attacks` skipped a 53-life seat); the sequential-entry
