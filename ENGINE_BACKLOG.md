@@ -851,9 +851,42 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 
 Claimed: pod seeds 32710-32719 and their findings.
 
-## CLAIMED 2026-12-21 (Commander run, `modern_decks` hundred-seventy-ninth, `01WRuXc5et` routine) — pod sweeps
+### The Commander NEXT's lines 3za and 5za as `01WRuXc5et` (hundred-seventy-ninth) found them (moved verbatim, 2026-12-21)
 
-Claimed: pod seeds 32380-32399 and their findings (32390-32399 sweep the tip after the 178th's attack-gate commits).
+3za. **Hundred-seventy-fourth (`01WRuXc3MX`): three blink / Saga pod gates** — pools identical at every binary: **(CR 603.6a)** a flicker prices its returning cards' ETB mints (Eerie Interlude on 20 Hare Apparents under Panharmonicon + Delney read 0; 32323 7s 1248 decides); **(CR 714.2)** a Treasure / Food shields only the Saga chapters that fire on entry — City of Death's later chapters need a lasting plain token (32325 6s 870: still caps after an opponent's wipe took its Arcane Signet token, read); **(CR 603.2d / 614.13)** `GameState::reentry_mint` (ETB + entering copies) prices a blink, `entering_copy_mint` compounds for a doubler, and **`entering_copier_fires` counts Elesh Norn, Mother of Machines** (The Mind Stone's blink of Exalted Sunborn under Preston, 32325 7s 187 decides); an optional blink pick with no safe target declines. Released unworked: 32291 8s 1477 (N Dovehawks × M entries is the rules' own cost). Earlier: ENGINE_BACKLOG sixty-ninth..hundred-seventy-fourth.
+5za. **Gates (hundred-seventy-fourth, `01WRuXc3MX`):** full suite 31,247 / 0 / 16 strict at `58b0c48` (568 s; precon long pole excluded; golden traces identical); release-fast typecheck clean; workspace clippy (`--exclude crabomination_client --all-targets`) 0 (two unused bindings left by `8a09d2e`, fixed concurrently as `301d4b6`; ⚠ both cold passes hit the 2-hour background limit inside `recent_b` — finish it alone with `-p crabomination_tests --test recent_b`, 114 min with its own engine recheck); `--bench` 194,086 / 606.5 / 0 stalls byte-identical, determinism ok; pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical at every binary; release pods 32320-32328 (107,800 games incl. `CRAB_POD_FUZZ=100` and `CRAB_POD_CONCEDE=20`): **0 panics**, 41 undecided (0.04 %: Descent into Avernus draws, CR 104.4b loops — Polyraptor, Vigor / Worldspine Wurm under Altar of the Brood + Zellix, Archon of Sun's Grace under Secret Arcade — and five read board / action caps). **Next seed: claim past 32349** (32329 released; 32330-32334 the 173rd's, 32340-32349 the 175th's).
+
+## LANDED 2026-12-21 (Commander run, `modern_decks` hundred-seventy-ninth, `01WRuXc5et` routine) — a replicating clone token, a flooding copy pick
+
+Claimed: pod seeds 32380-32399 and their findings (32394-32399 released).
+
+- ✅ **Bot / pods, CR 707.2 — a clone token declines a self-ETB token copier** (`58d3d66`; `copy_pick.rs`):
+  Astral Dragon's ETB copied a Cursed Mirror; each Mirror token entered as another Astral Dragon aiming at the Mirror
+  again — 404 Dragons, a growth-loop draw at turn 14 (2s 32390 g1802). The copy is a "may", so the loop is the bot's
+  to stop; `entry_starts_loop` never probed it (`makes_tokens_repeatably` skips a self-ETB). The CR 701.36
+  `replicates` guard (token clone + Commander seat) now also covers a candidate whose self-ETB makes token copies.
+- ✅ **Bot / pods, CR 603.6a — a trigger's token-copy pick skips a listener whose batch floods the stack**
+  (`b990224`; `bot.rs::token_copy_nonlegend_targets`): Three Blind Mice's III copied a Trostani token under six
+  Mondraks, 64 Trostanis each hearing the batch, 4,096 triggers (4s 32390 g49) where a Mouse copy queued ~256. A
+  target whose batch load passes `MAX_STACK_ITEMS / 2` (the cast gate's `entry_load.rs` bound) is dropped while
+  another remains; `commander_game()` only.
+- Read, legal: Donna Noble under an opponent's Pariah, indestructible on her turn via Anara (CR 104.4b; 4s 32382
+  g978); Divine Intervention; Homunculus Horde copies doubling under Consecrated Sphinx vs Kazuul's Ogres (fuzz board
+  cap, 7s 32383 g1010); Blech + Iridescent Hornbeetle (oracle counts counters, not creatures — the implementation is
+  right; board cap 7s 32382 g1262); a Ghostly Prison / Static Orb prison whose Ilharg cycles a 1-card library
+  (no-progress draw, 7s 32382 g1572); fuzz-armed loops — Archon of Sun's Grace under Enchanted Evening, Sanguine Bond
+  + Exquisite Blood against Darksteel Angel, Polyraptor + Marauding Raptor, Ganax (the 178th's claim). Every other
+  undecided a CR 104.4a simultaneous loss: **Descent into Avernus is ~60 % of them** (it hits each player), then
+  Themberchaud, Repercussion, Sulfuric Vortex, Impact Tremors.
+- Sweeps (release-fast): binary A (`6031c82`) 32380 (2..8 × 300), 32381 (CONCEDE × 300), 32382 (× 3,000), 32383
+  (FUZZ=100 × 1,500), 32384 (CONCEDE × 1,500), 32385 (× 2,000), 32388 (`--a dflt` × 120); binary B (`1a2cea7`, the
+  178th's attack gates) 32390 (× 2,000), 32391 (CONCEDE × 1,500); binary C (the fixes) 32392 (× 2,000), 32393
+  (FUZZ=100 × 1,500) — 110,040 games, **0 panics**, 34 undecided (0.031 %; 3 board caps — one fixed, two legal — the
+  rest draws, one fixed). Audit build (`overflow` + debug-assertions, binary A): 32386 (4,6 CONCEDE), 32387 (3,5,8
+  FUZZ=2000), 32389 (2,7 CONCEDE) — 10,952 games, 0 panics, 0 assertions, 9 undecided (fuzz loops, above). Turns/game
+  32382: 18.93 / 28.48 / 38.78 / 48.90 / 59.39 / 68.91 / 79.35. Pools fixed / cube / sos / sealed 499,324 / 751,390 /
+  463,388 / 1,065,888 and `--bench` 194,086 / 0 stalls identical B vs C, determinism ok; `bench_ab.py` 8 pairs
+  paired median +1.10 % (noise); golden traces + pod digests identical.
 
 ## LANDED 2026-12-21 (Commander run, `modern_decks` hundred-seventy-eighth, `01WRuXc5uc` routine) — a sequential-entry primitive, an owner's end step, two attack-aim reads
 

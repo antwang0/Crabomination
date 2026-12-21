@@ -3183,6 +3183,22 @@ the A/B base. ⚠ **Every reading below this line was taken on 1.95.0** — no
 1.99.0 baseline has been taken yet, so the first perf row on the new pin
 re-takes its own base rather than diffing against one of them.
 
+### 2026-12-21 (Commander run, `modern_decks` hundred-seventy-ninth `01WRuXc5et`) — guardrail; two Commander-gated copy picks
+
+Bot only: `copy_pick.rs`'s `replicates` (read at an entering clone's off-stack ask, Commander seats) and
+`token_copy_nonlegend_targets`' entry-load filter (behind `commander_game()`). `release-fast`, 4-core Xeon, base
+`1a2cea7` vs tip `b990224`:
+
+```
+--bench          194,086 / 0 stalls — byte-identical, determinism ok; bench_ab.py 8 pairs: base median 175.72,
+                 tip 183.34 games/s, paired median +1.10 % (noise)
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 751,390 / 463,388 /
+                 1,065,888 — identical
+pods             --pod-random 2..8 x 2,000, turns/game 18.98 / 28.90 / 39.13 / 48.85 / 58.62 / 68.94 / 79.87 (base,
+                 32390) vs 18.76 / 28.52 / 38.55 / 48.62 / 58.51 / 69.07 / 79.53 (tip, 32392) — different seeds,
+                 within seed-to-seed spread
+```
+
 ### 2026-12-21 (Commander run, `modern_decks` hundred-seventy-eighth `01WRuXc5uc`) — guardrail; sequential entry, computed P/T for pod combat
 
 Engine (`sequential_entry.rs`, a resolver-local tag list), one card, and pod-only bot reads
