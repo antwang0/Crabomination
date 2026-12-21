@@ -4294,10 +4294,15 @@ pub(super) fn action_effect<'s>(state: &'s GameState, seat: usize, a: &GameActio
 /// Emancipation with Pyromancer's Goggles dealt 24 to every seat at 20 life,
 /// an eight-seat draw (31965 game 175).
 pub(super) fn kills_self(state: &GameState, seat: usize, a: &GameAction) -> bool {
-    let Some(eff) = action_effect(state, seat, a) else { return false };
-    let harm = fixed_self_harm(eff);
+    // Commander: a permanent's own ETB harm too (`x_self_harm::etb_self_harm`).
+    let (etb_loss, etb_damage) =
+        if state.commander_game() { super::x_self_harm::etb_self_harm(state, seat, a) } else { (0, 0) };
+    let Some(eff) = action_effect(state, seat, a).or((etb_loss + etb_damage > 0).then_some(&Effect::Noop)) else {
+        return false;
+    };
+    let harm = fixed_self_harm(eff).saturating_add(etb_loss).saturating_add(etb_damage);
     if state.players.len() > 2 {
-        let loss = self_life_loss(eff);
+        let loss = self_life_loss(eff).saturating_add(etb_loss);
         let copies = a
             .cast_card_id()
             .and_then(|id| state.players[seat].hand.iter().find(|c| c.id == id))
