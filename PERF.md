@@ -3183,6 +3183,22 @@ the A/B base. ⚠ **Every reading below this line was taken on 1.95.0** — no
 1.99.0 baseline has been taken yet, so the first perf row on the new pin
 re-takes its own base rather than diffing against one of them.
 
+### 2026-12-21 (Commander run, `modern_decks` hundred-seventy-eighth `01WRuXc5uc`) — guardrail; sequential entry, computed P/T for pod combat
+
+Engine (`sequential_entry.rs`, a resolver-local tag list), one card, and pod-only bot reads
+(`server/heuristic_pt.rs`: `commander_game()` then `computed_permanent_on`; the duel pays the `commander_game()` scan
+only). `release`, 4-core Xeon, base `0258500` vs tip `6031c82`:
+
+```
+--bench          194,086 / 0 stalls — byte-identical, determinism ok; interleaved x3 base 109.0k / 136.0k / 142.6k,
+                 tip 146.5k / 165.6k / 147.7k dec/s (noise: no regression)
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 751,390 / 463,388 /
+                 1,065,888 — identical
+pods             A/B 32372 x 500, 3..8 seats, turns/game 28.48 / 39.30 / 49.25 / 58.99 / 69.32 / 79.77 (base) vs
+                 28.46 / 39.19 / 49.39 / 58.76 / 69.52 / 79.66 (tip); undecided 2 / 3,000 each. Pod wall clock ~4-6 %
+                 slower at the tip under concurrent load — a candidate, not a measurement
+```
+
 ### 2026-12-09 (Commander run, `modern_decks` fifty-eighth) — guardrail; who-vs-picker over hands and permanents
 
 Catalog only (8 card definitions re-encoded onto existing shapes; no engine change). `release`, 4-core Xeon, at 0927b1d1d:
