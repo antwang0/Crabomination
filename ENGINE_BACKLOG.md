@@ -962,6 +962,10 @@ another Nesting Dovehawk beside Ojer Taq copies; stack cap).
   populate target was a Sakashima token, each copy entering as another Dovehawk — 82 Dovehawks under four Ojer Taqs, a
   4,096-deep stack (32342 7 seats 631). `populate_copy_runs_away` counts populaters by name and can't see a clone that
   becomes one.
+- Re-blessed: the seeded pod table's 4242 (60 / 2,874 → 54 / 2,601) for the 178th's `536de8e` (CR 508.1b attack
+  spill; bisected by revert — it landed without the re-bless and the merged tip was red on that test alone).
+- Read, legal: 32345 8 seats 660 (2,994-turn action cap: Uba Mask replaces every draw from two empty libraries, CR
+  121.6a, beside Island Sanctuary; neither survivor can attack or kill the other).
 - Read, legal: 32341 6 seats 707 (Silent Arbiter lets one creature attack a combat; Loyal Guardian's lieutenant
   counters under Doubling Season feed Iridescent Hornbeetle to 975 Insects); fuzzed 32344 8 seats 265 (a
   `CRAB_POD_FUZZ` swing put ~400 Wolves into one 15-life seat beside a 5-life one, then Hollowhenge Overlord doubled
