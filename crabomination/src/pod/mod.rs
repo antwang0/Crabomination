@@ -48062,6 +48062,33 @@ mod tests {
         assert!(token_blowup(&g, 0, &cast));
     }
 
+    /// CR 614.13 / 714.3b — Three Blind Mice enters on two lore counters under
+    /// Doubling Season, so II fires beside I; with only Doubling Season tokens
+    /// to copy, each copy is a doubler for the next (3 seats 32316 game 1343:
+    /// 16, then the board cap). A Food token is a harmless target instead.
+    #[test]
+    fn a_saga_copying_only_doubler_tokens_is_priced_as_compounding() {
+        let mut g = crate::game::multi_player_game(3);
+        g.seat_commanders(0, vec![crate::catalog::grizzly_bears()]);
+        g.add_card_to_battlefield(0, crate::catalog::doubling_season());
+        g.add_card_to_battlefield(0, crate::catalog::parallel_lives());
+        for _ in 0..2 {
+            let id = g.add_card_to_battlefield(0, crate::catalog::doubling_season());
+            g.battlefield_find_mut(id).unwrap().is_token = true;
+        }
+        let mice = g.add_card_to_hand(0, crate::catalog::three_blind_mice());
+        let cast = crate::game::GameAction::CastSpell {
+            card_id: mice,
+            target: None,
+            additional_targets: vec![],
+            mode: None,
+            x_value: None,
+        };
+        assert!(token_blowup(&g, 0, &cast), "II can take only a Doubling Season token");
+        g.add_token_to_battlefield(0, &crabomination_base::tokens::food_token());
+        assert!(!token_blowup(&g, 0, &cast), "II can take the Food");
+    }
+
     /// CR 614.13 — an Aura that copies its host each upkeep cast on a token
     /// doubler is Helm of the Host's spiral (Followed Footsteps beside Mondrak,
     /// Glory Dominus, 4 seats 32241 game 2607). On a Bear it is free.

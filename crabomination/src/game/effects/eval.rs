@@ -853,22 +853,60 @@ impl GameState {
     /// chapter's token copy is one scaled token, not a recursion. Romana II
     /// copied City of Death tokens under four Adrix and Nev, each copy 16
     /// Treasures then five copies of 16 (7 seats 32222 game 60). 0 for a non-Saga.
+    ///
+    /// CR 614.13 — a chapter whose only token targets are `p`'s doublers
+    /// compounds: each copy is another doubler for the next chapter. Three
+    /// Blind Mice entered on two lore counters under Doubling Season, so II
+    /// fired beside I and could take only a Doubling Season token: 16, then
+    /// the board cap (3 seats 32316 game 1343).
     pub(crate) fn saga_copy_mint(&self, p: usize, c: &CardInstance) -> i64 {
         if c.definition.saga_chapters.is_empty() {
             return 0;
         }
+        let copies = |e: &crate::effect::Effect| e.any_nested(&|e| matches!(e, crate::effect::Effect::CreateTokenCopyOf { .. }));
+        let cap = crate::recommend::MAX_BATTLEFIELD as i64 + 1;
+        let tokens = || self.battlefield.iter().filter(|t| t.controller == p && t.is_token);
+        let w = tokens().map(|t| i64::from(GameState::token_multiplier_weight(t))).max().unwrap_or(0);
+        let mut plain = tokens().any(|t| GameState::token_multiplier_weight(t) == 0);
+        // CR 714.3b — chapters up to the entering lore count trigger together,
+        // their targets chosen before any of them makes a token.
+        let entry_lore = if w > 0 && !plain && c.definition.saga_chapters.iter().any(|(_, e)| copies(e)) {
+            let mut g = self.clone();
+            let mut s = c.clone();
+            s.controller = p;
+            let id = s.id;
+            g.battlefield.push(s);
+            g.scaled_counter_count_on(id, crate::card::CounterType::Lore, 1)
+        } else {
+            1
+        };
+        let mut doublings = i64::from(self.token_doubling_equivalents(p));
+        let mut extra = 0u32;
+        let mut made_plain = false;
         let ctx = EffectContext::for_trigger(c.id, p, None, 0);
-        c.definition
-            .saga_chapters
-            .iter()
-            .map(|(_, e)| {
-                if e.any_nested(&|e| matches!(e, crate::effect::Effect::CreateTokenCopyOf { .. })) {
-                    i64::from(self.scaled_token_count(p, 1, false))
-                } else {
-                    self.effect_token_estimate(e, &ctx)
+        let mut total = 0i64;
+        for (chapter, e) in &c.definition.saga_chapters {
+            if *chapter > entry_lore {
+                plain |= made_plain;
+            }
+            let n = if copies(e) {
+                let made = (i64::from(self.scaled_token_count(p, 1, false)) << extra.min(16)).min(cap);
+                if w > 0 && !plain {
+                    doublings = doublings.saturating_add(made.saturating_mul(w));
+                    if doublings >= i64::from(crate::recommend::TOKEN_DOUBLER_CEILING) {
+                        return cap;
+                    }
+                    extra = extra.saturating_add(u32::try_from(made.saturating_mul(w)).unwrap_or(u32::MAX));
                 }
-            })
-            .fold(0i64, i64::saturating_add)
+                made
+            } else {
+                let n = self.effect_token_estimate(e, &ctx);
+                made_plain |= n > 0;
+                n
+            };
+            total = total.saturating_add(n);
+        }
+        total
     }
 
     /// The tokens `entering` (cards entering at once under `seat`) mint: each
