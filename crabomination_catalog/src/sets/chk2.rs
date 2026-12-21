@@ -1670,7 +1670,8 @@ pub fn mana_seism() -> CardDefinition {
 }
 
 /// Reverse the Sands — {6}{W}{W} Sorcery. Redistribute any number of players'
-/// life totals (`Effect::RedistributeLifeTotals`; the engine picks for every seat).
+/// life totals (`Effect::RedistributeLifeTotals`; a prompting caster assigns each
+/// total, a headless one takes the highest and hands the lowest to the richest).
 pub fn reverse_the_sands() -> CardDefinition {
     CardDefinition {
         name: "Reverse the Sands",
