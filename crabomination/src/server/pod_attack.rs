@@ -38,7 +38,12 @@ pub(crate) fn spread_face_attacks(
         out.extend(attackers.into_iter().map(|id| at(id, first)));
         return;
     }
-    let power = |id: CardId| state.battlefield.find_by_id(id).map_or(0, |c| c.power().max(0));
+    // Computed power (CR 613.4): anthems and equipment count.
+    let power = |id: CardId| {
+        state.battlefield.find_by_id(id).map_or(0, |c| {
+            state.computed_permanent_on(c).map_or_else(|| c.power(), |cp| cp.power).max(0)
+        })
+    };
     let (pinned, mut free): (Vec<CardId>, Vec<CardId>) = attackers.into_iter().partition(|&id| {
         state.battlefield.find_by_id(id).is_some_and(|c| state.is_goaded(c))
     });
@@ -63,10 +68,9 @@ pub(crate) fn spread_face_attacks(
         next += 1;
     }
     if !finished(first, &mut first_powers) {
-        // CR 104.3a / 508.1b — bug fix (7 seats 32356 game 956): 14 attackers
-        // with ~500 power stayed on a 35-life seat behind a dozen blockers
-        // while the last other seat sat on 53 behind nine; a board cap later
-        // drew the game. Spend the free attackers on seats they do finish.
+        // CR 104.3a / 508.1b — the attack can't finish `first`: spend the
+        // free attackers on seats it does finish (it used to keep every one
+        // on `first`), the rest stay on `first`.
         next = 0;
     }
     out.extend(pinned.into_iter().chain(free[..next].iter().copied()).map(|id| at(id, first)));
@@ -637,16 +641,43 @@ mod tests {
         assert_eq!(aimed(&out), [0, 6, 0, 0]);
     }
 
-    /// CR 104.3a / 508.1b — bug fix (7 seats 32356 game 956): the chosen
-    /// defender can't be finished, so the attack finishes the two seats on 4
-    /// and the rest stays on it (everything stayed on it, and a board cap drew
-    /// the game).
+    /// CR 104.3a / 508.1b — the chosen defender can't be finished, so the
+    /// attack finishes the two seats on 4 and the rest stays on it (everything
+    /// used to stay on it).
     #[test]
     fn cr_508_1b_an_unfinishable_defender_still_lets_the_others_be_finished() {
         let (g, bears) = table([40, 40, 4, 4]);
         let mut out = Vec::new();
         spread_face_attacks(&g, 0, 1, bears, &mut out);
         assert_eq!(aimed(&out), [0, 2, 2, 2]);
+    }
+
+    /// CR 613.4 / 506.2 — bug fix (7 seats 32364 game 1358): the walker
+    /// redirect ranked attackers by printed power, so the Colossus-Hammered
+    /// Bear (12) went at a 2-loyalty Jace beside a plain Bear. In a Commander
+    /// game the plain Bear takes the walker and the 12 goes face.
+    #[test]
+    fn cr_613_4_the_walker_redirect_reads_computed_power() {
+        let mut g = multi_player_game(3);
+        let big = g.add_card_to_battlefield(0, crate::catalog::grizzly_bears());
+        let small = g.add_card_to_battlefield(0, crate::catalog::grizzly_bears());
+        let hammer = g.add_card_to_battlefield(0, crate::catalog::colossus_hammer());
+        g.battlefield_find_mut(hammer).unwrap().attached_to = Some(big);
+        let jace = g.add_card_to_battlefield(1, crate::catalog::jace_beleren());
+        g.battlefield_find_mut(jace).unwrap().counters.insert(crate::card::CounterType::Loyalty, 2);
+        g.players[0].commanders.push(small);
+        for id in [big, small] {
+            g.clear_sickness(id);
+        }
+        g.players[1].life = 12;
+        g.monarch = Some(1);
+        g.active_player_idx = 0;
+        g.step = TurnStep::DeclareAttackers;
+        g.priority.player_with_priority = 0;
+        let attacks = crate::server::bot::pick_attacks(&g, 0);
+        let aim = |id| attacks.iter().find(|a| a.attacker == id).map(|a| a.target);
+        assert_eq!(aim(small), Some(AttackTarget::Planeswalker(jace)), "{attacks:?}");
+        assert_eq!(aim(big), Some(AttackTarget::Player(1)), "{attacks:?}");
     }
 
     /// CR 508.1d / 508.1g — a Juggernaut must attack if able, and it is able:
