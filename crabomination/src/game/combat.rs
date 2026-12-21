@@ -76,7 +76,7 @@ type DamageTrigger = (CardId, Effect, usize, Option<crate::card::Predicate>, boo
 /// damaged object is its own event: an alpha strike across three pod seats
 /// is three events. The dedupe key collapses the per-attacker walk to one
 /// fire per damaged subject.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, serde::Serialize, serde::Deserialize)]
 pub(crate) enum BatchSubject {
     Player(usize),
     Permanent(CardId),

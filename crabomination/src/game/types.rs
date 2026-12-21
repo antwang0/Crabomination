@@ -333,43 +333,20 @@ impl<K: PartialEq, V> FromIterator<(K, V)> for IdMap<K, V> {
     }
 }
 
-/// Serialized as a **map**, so swapping a `HashMap` field for an `IdMap` one
-/// leaves the wire shape alone (`IdSet` does the same for a sequence).
+/// Serialized as `[[key, value], …]`: a JSON object's keys are strings, and a
+/// `#[serde(flatten)]` group (every CoW group) can't read one back as an id.
+/// An older snapshot's map still loads.
 impl<K: serde::Serialize, V: serde::Serialize> serde::Serialize for IdMap<K, V> {
     fn serialize<S: serde::Serializer>(&self, ser: S) -> Result<S::Ok, S::Error> {
-        use serde::ser::SerializeMap;
-        let mut m = ser.serialize_map(Some(self.0.len()))?;
-        for (k, v) in &self.0 {
-            m.serialize_entry(k, v)?;
-        }
-        m.end()
+        self.0.serialize(ser)
     }
 }
 
-impl<'de, K: serde::Deserialize<'de>, V: serde::Deserialize<'de>> serde::Deserialize<'de>
+impl<'de, K: serde::Deserialize<'de> + PartialEq, V: serde::Deserialize<'de>> serde::Deserialize<'de>
     for IdMap<K, V>
 {
     fn deserialize<D: serde::Deserializer<'de>>(de: D) -> Result<Self, D::Error> {
-        struct Vis<K, V>(std::marker::PhantomData<(K, V)>);
-        impl<'de, K: serde::Deserialize<'de>, V: serde::Deserialize<'de>> serde::de::Visitor<'de>
-            for Vis<K, V>
-        {
-            type Value = IdMap<K, V>;
-            fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-                f.write_str("a map")
-            }
-            fn visit_map<A: serde::de::MapAccess<'de>>(
-                self,
-                mut a: A,
-            ) -> Result<Self::Value, A::Error> {
-                let mut out = Vec::with_capacity(a.size_hint().unwrap_or(0));
-                while let Some((k, v)) = a.next_entry()? {
-                    out.push((k, v));
-                }
-                Ok(IdMap(out))
-            }
-        }
-        de.deserialize_map(Vis(std::marker::PhantomData))
+        super::serde_pairs::read(de)
     }
 }
 

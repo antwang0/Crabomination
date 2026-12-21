@@ -14,6 +14,7 @@ pub(crate) mod fuzz;
 mod no_win;
 pub mod power;
 mod power_table;
+mod reload;
 
 use rand::rngs::StdRng;
 use rand::seq::SliceRandom;
@@ -39752,6 +39753,7 @@ pub(crate) fn play_pod_game_observed(
     let mut pass_streak = 0usize;
     let (diag_floor, mut diag_said) = (crate::recommend::cap_diag_floor().flatten(), false);
     let trace_from = pod_trace_from();
+    let reload_every = reload::rate();
     let mut repeats = RepeatGuard::default();
     let mut no_win = no_win::NoWinWatch::default();
     #[cfg(debug_assertions)]
@@ -39844,6 +39846,9 @@ pub(crate) fn play_pod_game_observed(
             // it is still in the zone it is cast from.
             let key = census.key_for(&g, seat, &action);
             let traced = trace_from.is_some_and(|n| actions >= n).then(|| trace_line(&g, &action));
+            let reloaded = reload_every
+                .filter(|n| actions.is_multiple_of(*n) && fallback.is_none())
+                .map(|_| (trace_line(&g, &action), g.step, reload::Reloaded::of(&g, &action)));
             let ok = if let Some(settled) = settled {
                 g = *settled;
                 true
@@ -39867,6 +39872,12 @@ pub(crate) fn play_pod_game_observed(
                 }
             };
             if ok {
+                if let Some((line, step, copy)) = reloaded {
+                    let found = copy.map_or_else(|e| vec![e], |c| c.differences(&g));
+                    if !found.is_empty() {
+                        reload::report(format!("seed {seed} action {actions} {step:?} p{seat} {line}: {}", found.join(" | ")));
+                    }
+                }
                 if let Some(a) = traced {
                     let life: Vec<i32> = g.players.iter().map(|p| p.life).collect();
                     eprintln!("{actions} t{} {:?} stack {} bf {} life {life:?} p{seat} {a}", g.turn_number, g.step, g.stack.len(), g.battlefield.len());
@@ -47975,6 +47986,19 @@ mod tests {
         let a = play_one_pod_game(&t, &pilots, 3_000, 0xC0FFEE);
         let b = play_one_pod_game(&t, &pilots, 3_000, 0xC0FFEE);
         assert_eq!((a.winner, a.actions, a.turns), (b.winner, b.actions, b.turns));
+    }
+
+    /// A state read back from its JSON plays on exactly as the live one: a
+    /// remote bot, a debug export and a record checkpoint all resume from it.
+    /// A strict probe panics on the first differing result (`reload.rs`).
+    #[test]
+    fn a_reloaded_state_plays_the_next_action_identically() {
+        let t = build_pod_template(&pod_field(3));
+        // ~1 s a probe in a debug build: a sample, `reload_sweep.sh` is the sweep.
+        reload::set_strict(Some(150));
+        let o = play_pod_game(&t, &vec![Pilot::default(); 3], 20_000, 21, None, None);
+        assert!(o.actions > 450, "a few probes ran: {} actions", o.actions);
+        reload::set_strict(None);
     }
 
     /// CR 104.3a / 800.4a — a player may concede at any time, so the leave
