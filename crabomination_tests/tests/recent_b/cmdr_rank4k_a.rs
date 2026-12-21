@@ -126,11 +126,10 @@ fn joven_and_chandler_grows_on_dead_artifacts_and_borrows_one() {
     let engine = ready(&mut g, 1, catalog::dragon_engine());
     let ring = ready(&mut g, 2, catalog::sol_ring());
     g.battlefield_find_mut(ring).unwrap().tapped = true;
-    g.battlefield_find_mut(engine).unwrap().damage = 3;
-    g.check_state_based_actions();
-    drain_stack(&mut g);
+    flood(&mut g);
+    let shatter = g.add_card_to_hand(0, catalog::shatter());
+    cast(&mut g, shatter, Some(Target::Permanent(engine)), None);
     assert_eq!(plus(&g, joven), 3, "Dragon Engine's mana value");
-    g.players[0].mana_pool.add(Color::Red, 3);
     g.perform_action(GameAction::ActivateAbility {
         card_id: joven,
         ability_index: 0,

@@ -888,12 +888,9 @@ fn every_card_has_the_subtypes_its_printing_has() {
         // A name here is a claim about the *cache*, never about the card.
         if matches!(
             def.name,
-            // A theme-deck placeholder: the cache holds `type_line: "Card"`
-            // and `oracle_text: "(Theme color: {B})"`.
-            "Bounty Hunter"
-                // Strixhaven reprinted both as `Sorcery — Lesson`; the cache
-                // holds the older same-named card, which is a plain Sorcery.
-                | "Brilliant Plan"
+            // Strixhaven reprinted both as `Sorcery — Lesson`; the cache
+            // holds the older same-named card, which is a plain Sorcery.
+            "Brilliant Plan"
                 | "Reduce to Ashes"
                 // A Cave in its Lost Caverns printing; the cache's entry has
                 // no subtype, so the two are not the same card and this
@@ -2434,9 +2431,8 @@ fn every_card_carries_its_printed_numbers() {
         .collect();
 
     // A card the cache holds under the same name but a different frame:
-    // "Bounty Hunter" resolves to a non-Magic `Card` type line, and
-    // "Maraxus of Keld" to the Vanguard avatar rather than the creature.
-    const HOMONYMS: &[&str] = &["Bounty Hunter", "Maraxus of Keld"];
+    // "Maraxus of Keld" resolves to the Vanguard avatar rather than the creature.
+    const HOMONYMS: &[&str] = &["Maraxus of Keld"];
 
     let numeric = |v: Option<&serde_json::Value>| -> Option<i32> {
         v.and_then(|v| v.as_str()).and_then(|s| s.parse::<i32>().ok())
@@ -2833,7 +2829,7 @@ fn every_card_carries_its_printed_type_line() {
         .filter(|(_, v)| v.is_object())
         .map(|(k, v)| (k.to_lowercase(), v))
         .collect();
-    const HOMONYMS: &[&str] = &["Maraxus of Keld", "Bounty Hunter", "Resurgent Belief"];
+    const HOMONYMS: &[&str] = &["Maraxus of Keld", "Resurgent Belief"];
     let normalize = |w: &str| match w.replace(['-', '\'', '\u{2019}'], "").as_str() {
         // `{:?}` spellings the printed words do not match letter for letter.
         "Urzas" => "Urza".to_string(),
@@ -3845,8 +3841,6 @@ const KNOWN_IDENTITY_GAPS: &[(&str, &str)] = &[
     ("Balduvian Fallen", "the \"+1/+0 for each {R} spent\" cumulative-upkeep payoff is dropped"),
     // A printed face the catalog has not implemented at all.
     // No primitive for "pay {W}{U}{B}{R}{G} rather than the mana cost".
-    // Scryfall resolves the name to a different card than the catalog's.
-    ("Bounty Hunter", "the cache entry is the Vanguard avatar; the catalog holds the creature"),
 ];
 
 /// CR 701.27a — any double-faced card can transform, a modal one included: a
