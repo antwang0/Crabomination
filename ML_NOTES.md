@@ -11758,3 +11758,41 @@ rollout cost is on the table.
   into an untapped 3/3): the eval prices the drain and counter but not
   Liliana's exhaust reanimation. An eval gap (activated-ability value), not
   a rules bug; not fixed.
+
+## x54 / x55: an offline proxy for value-net gates; the actor census (2026-12-21)
+
+No training run in either (the training-run half of the 2026-12-21 idea list waits in TODO.md).
+
+**x55, actor census.** `selfplay_train --write-holdout PATH --dump-all-rows --holdout-games 100
+--actors 1 --actor-rated-decks`, `CRAB_SEALED_SET=fra`, is recipe H's exact actor workload with no
+learner (default pilot both seats, rated sealed builds; ~40 games/s on one thread, 129 rows a game,
+~10 KB a row, so 125k games ≈ 16 M rows ≈ 160 GB uncompressed — the "saved corpus" idea needs a
+compact format first). Callgrind (`profiling-fast`): heuristic decisions 85.5 % of instructions,
+**`pick_attacks_scored` 47.2 %** (2,260 picks, 7,759 sims, 3.4 sims and ~944 k Ir a sim),
+`pick_blocks_scored` 10.3 %, row encoding 2.4 %, deck building < 1 %. The chain already reuses the
+menu's sim scores, so a pick's remaining cost is the sims themselves (ordinary engine work: priority,
+steps, layers, SBA). The census also found the strip-answer repeats taken as PERF `(-381)` (FRA
+actors -1.2..-2.7 %, rows byte-identical). PERF (V8) closed the greedy shortcut; an exact cheaper
+attack picker is the open lead.
+
+**x54, an offline proxy for gates** (`.ladder/x54/REPORT.md`, pre-registered in `PLAN.md`). 9 FRA
+leaves with search-pilot gate results (8 decisive pairs, 2 ties; r82 / r86 / fra-distill / fra-hard
+recovered from git into `.ladder/x54/nets/`), 7 scored-pilot pairs. ⚠ The archive is winners only:
+every net that lost or tied a gate since x20 was deleted, so "the newer leaf wins" already orders 7 of 8.
+
+| proxy | search pairs (/8) | Spearman | scored pairs (/7) |
+|---|---|---|---|
+| holdout AUC | 6 | 0.65 | 7 |
+| late-third Brier (pre-registered) | 7 | 0.77 | 7 |
+| **late-third AUC (post hoc)** | **8** | **0.92** | 6 |
+| blunder set (98 x 20) | 4 | 0.22 | 6 |
+| newer-leaf baseline | 7 | 0.95 | 5 |
+
+Verdict: blunders and the leaf-pair items do not predict gates (their seed spread is wider than a gate
+pair); plain AUC predicts the scored gate, not the search gate; nothing passes the pre-registered rule
+for the search gate. **Late-game AUC is the one lead** (8/8 at every late cut, 95 % of game bootstraps)
+but it was chosen from ~12 metrics after the fact and gives direction, not size (r = 0.52 with the
+margin): at best a veto. `selfplay_train --score-holdout` now prints "AUC late", scores `a+b+..`
+ensembles, and `CRAB_HOLDOUT_DUMP=DIR` keeps raw predictions. **Prospective test, free:** before each
+future value-net gate, record candidate vs reference "AUC late" and pre-register "higher predicts
+pooled > 50"; keep losing nets (3 MB each) so the archive stops being winners only; re-score after ~6 pairs.

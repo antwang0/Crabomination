@@ -3688,32 +3688,68 @@ fn write_holdout(args: &Args, vocab: &Vocab, path: &std::path::Path) {
 }
 
 /// `--score-holdout PATH --nets a,b,..`: each net's AUC, log-loss, mean
-/// prediction (against the base rate) and early-ply (< 12) AUC on one frozen
-/// holdout — the paired comparison the per-seed first-come holdout could not
-/// give. Each net's architecture comes from its own file.
+/// prediction (against the base rate), early-ply (< 12) AUC and late AUC on
+/// one frozen holdout — the paired comparison the per-seed first-come
+/// holdout could not give. Each net's architecture comes from its own file.
+/// An entry `a+b+..` is an ensemble: the mean of its members' win
+/// probabilities, as `net_eval::Ensemble` reads a leaf.
+///
+/// "AUC late" is the AUC over the rows in the lowest third of `game_len`
+/// (turns left in the game). x54 (2026-12-21): on the archived FRA leaves it
+/// ordered 8 of 8 decisive search-pilot gates where the all-rows AUC got 6;
+/// found post hoc on 9 leaves, so a screen to test, not a gate.
 fn score_holdout(_args: &Args, vocab: &Vocab, path: &std::path::Path) {
     let bytes = std::fs::read(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
     let rows = crabomination_nn::read_shard(&bytes).unwrap_or_else(|| panic!("{}: not a shard", path.display()));
     let refs: Vec<&TrainRow> = rows.iter().collect();
     let base = rows.iter().map(|r| r.win).sum::<f32>() / rows.len().max(1) as f32;
-    println!("holdout {}: {} rows, base rate {base:.3}", path.display(), rows.len());
-    println!("{:<60} {:>7} {:>8} {:>7} {:>9}", "net", "AUC", "logloss", "mean p", "AUC p<12");
-    for net in &_args.nets {
-        let Some(cfg) = file_net_config(net, vocab.size()) else {
-            println!("{:<60} unreadable", net.display());
-            continue;
-        };
-        let mut t = Trainer::new(&cfg, 0.0).expect("trainer");
-        if let Err(e) = t.load(net) {
-            println!("{:<60} load failed: {e}", net.display());
-            continue;
+    let late_cut = {
+        let mut g: Vec<f32> = rows.iter().map(|r| r.game_len).collect();
+        g.sort_by(f32::total_cmp);
+        g.get(g.len() / 3).copied().unwrap_or(0.0)
+    };
+    println!("holdout {}: {} rows, base rate {base:.3}, late = game_len <= {late_cut:.3}", path.display(), rows.len());
+    println!("{:<60} {:>7} {:>8} {:>7} {:>9} {:>8}", "net", "AUC", "logloss", "mean p", "AUC p<12", "AUC late");
+    // x54: `CRAB_HOLDOUT_DUMP=DIR` keeps each net's raw predictions
+    // (`DIR/<file stem>.f32`, little-endian, row order; an ensemble's members
+    // each get their own file) and the rows' labels (`DIR/rows.tsv`), so
+    // other metrics need no rerun.
+    let dump = std::env::var_os("CRAB_HOLDOUT_DUMP").map(PathBuf::from);
+    if let Some(dir) = &dump {
+        std::fs::create_dir_all(dir).expect("dump dir");
+        let tsv: String = std::iter::once("traj\tply\twin\tgame_len\tlife_diff\n".to_string())
+            .chain(rows.iter().map(|r| format!("{}\t{}\t{}\t{}\t{}\n", r.traj, r.ply, r.win, r.game_len, r.life_diff)))
+            .collect();
+        std::fs::write(dir.join("rows.tsv"), tsv).expect("rows.tsv");
+    }
+    'nets: for entry in &_args.nets {
+        let mut sum = vec![0f64; rows.len()];
+        let members: Vec<PathBuf> = entry.to_string_lossy().split('+').map(PathBuf::from).collect();
+        for net in &members {
+            let Some(cfg) = file_net_config(net, vocab.size()) else {
+                println!("{:<60} unreadable", net.display());
+                continue 'nets;
+            };
+            let mut t = Trainer::new(&cfg, 0.0).expect("trainer");
+            if let Err(e) = t.load(net) {
+                println!("{:<60} load failed: {e}", net.display());
+                continue 'nets;
+            }
+            let p = t.predict_win_batch(&refs, 512).expect("forward");
+            if let Some(dir) = &dump {
+                let stem = net.file_stem().map_or("net".into(), |s| s.to_string_lossy().into_owned());
+                let bytes: Vec<u8> = p.iter().flat_map(|x| x.to_le_bytes()).collect();
+                std::fs::write(dir.join(format!("{stem}.f32")), bytes).expect("dump preds");
+            }
+            sum.iter_mut().zip(&p).for_each(|(s, &x)| *s += x as f64);
         }
-        let p = t.predict_win_batch(&refs, 512).expect("forward");
+        let p: Vec<f32> = sum.iter().map(|s| (s / members.len() as f64) as f32).collect();
         let a = auc(p.iter().zip(&rows).map(|(&p, r)| (p, r.win)));
         let ll = log_loss(p.iter().zip(&rows).map(|(&p, r)| (p, r.win)));
         let mean = p.iter().map(|&x| x as f64).sum::<f64>() / p.len().max(1) as f64;
         let early = auc(p.iter().zip(&rows).filter(|(_, r)| r.ply < 12).map(|(&p, r)| (p, r.win)));
-        println!("{:<60} {a:>7.4} {ll:>8.4} {mean:>7.3} {early:>9.4}", net.display().to_string());
+        let late = auc(p.iter().zip(&rows).filter(|(_, r)| r.game_len <= late_cut).map(|(&p, r)| (p, r.win)));
+        println!("{:<60} {a:>7.4} {ll:>8.4} {mean:>7.3} {early:>9.4} {late:>8.4}", entry.display().to_string());
     }
 }
 

@@ -15845,6 +15845,38 @@ short to say so.
 
 Entries `(-249)` and older were in `PERF_ARCHIVE.md`, verbatim (removed 2026-12-16; in git).
 
+### `(-381)` the whole-board strip answer is memoized on (`gather_key`, the set's `Arc`) — **FRA actor run -2.10 % Ir** (200 games; -2.69 / -1.19 % per hundred); fixed +0.005 / cube -0.001 / sealed +0.009 % (noise)
+
+**Found by the 2026-12-21 actor census** (ML_NOTES "x55"): callgrind of `selfplay_train --write-holdout
+PATH --dump-all-rows --holdout-games 100 --actors 1 --actor-rated-decks` under `CRAB_SEALED_SET=fra`
+(`profiling-fast`, recipe H's exact actor games: default pilot both seats, rated sealed builds, no learner).
+`permanents_with_abilities_removed_cold` was **13.9 %** of the run and `lost_all_abilities` 10.7 %: Flourishing
+Grapple (FRA, `LoseAllAbilities` until end of turn on one target) puts a real strip in the gathered set, so the
+presence gate says yes and the trigger dispatcher paid a whole-board `apply_layers` per event batch (84 k
+calls, 776 M Ir of `apply_layers` inside attack sims alone), nearly all repeats.
+
+**The change:** `stripped_by_memoized` keeps the thread's last whole-board answer on (`gather_key`, `Arc` of
+the effect set) — the key and the `Arc`-held guard `stripped_now` already used; `fx_pool::park` checks
+`Arc::get_mut`, so a held box is never recycled. `stripped_now` answers from that memo when it matches.
+`debug_assert_eq!` against a fresh `stripped_by` on every hit; suite 31,252 / 0 / 16 strict, golden traces
+identical.
+
+**Numbers.** Actor run (the shard is the instrument: **byte-identical** both ways): first 100 games
+15,887,238,869 -> 15,460,485,956 (-2.69 %); 200 games -2.10 % (games 100-199 alone -1.19 %). It is a
+property of how often a Grapple is live. `bot_ladder --a gang --b gang --games 6 --threads 1 --seed 1`
+(`profiling-fast --no-default-features`): fixed 1,198,403,489 -> 1,198,468,114 (+0.005 %), cube -0.001 %,
+sealed +0.009 %, and **FRA sealed** 11,255,151,594 -> 11,256,394,141 (+0.011 %, its six games rarely cast
+Grapple); outcomes identical in all four.
+
+**Tried and REVERTED, no build kept:** a shortcut answering "every strip is a resolved `Specific` effect and
+no permanent / command card / emblem can strip" from `continuous_effects` alone, skipping the gather: actor
+run 15,460,485,956 -> 15,492,659,785 (+0.21 % over the memo). The gathers it skipped were served by the cross
+memo anyway, and its own lane walk ran on every ask.
+
+📐 **What is left on that path is the gather itself:** `gathered_effects_and_gates_shared` is 21 % of the
+FRA actor run (368 k cross-memo misses at ~8.5 k Ir). The census's bigger number is the attack picker
+(47 %; PERF (V8) closed its greedy shortcut, so only an exact cheaper scored picker is left).
+
 ### `(-380)` REFUTED — `affected_from_requirement`'s `types` as an inline `SmallVec<[CardType; 16]>`: **fixed +0.055 / cube -0.034 / sealed +0.025 %**, reverted
 
 The shortlist's other row. Census at the `(-379)` tip: `affected_from_requirement`
