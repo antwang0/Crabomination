@@ -828,7 +828,7 @@ Claimed: pod seeds 32340-32349 and their findings.
 Claimed: pod seeds 32320-32329 and their findings; the hundred-seventy-first's open 32291 8 seats 1477 cost (each
 Soldier entering asks every Dovehawk's counter trigger).
 
-## LANDED 2026-12-21 (Commander run, `modern_decks` hundred-seventy-third, `01WRuXc2n3` routine) — a drain loop, a compounding Saga, permanent-spell copies, a populate, a "draw that many"
+## LANDED 2026-12-21 (Commander run, `modern_decks` hundred-seventy-third, `01WRuXc2n3` routine) — a drain loop, two Saga gates, permanent-spell copies, a populate, a "draw that many"
 
 Claimed: pod seeds 32310-32319 and their findings; also 32330-32334 (final-binary confirmation).
 
@@ -856,6 +856,10 @@ Claimed: pod seeds 32310-32319 and their findings; also 32330-32334 (final-binar
   Ocelot Pride does): Quasiduplicate's flashback on Ojer Taq beside Nesting Dovehawk and a Sakashima copy of it left
   only Ojer Taq tokens for the combat populates — 965 (4 seats 32330 game 1897).
   `pod::tests::a_doubler_copy_beside_a_recurring_populate_is_a_runaway`.
+- ✅ **Bot / pods, CR 707.10f — a Saga's cast copies each run its chapters** (`44bf0a0`, `token_blowup`): the chapter
+  mints were added once however many copies the cast got; City of Death under 64 The Sixth Doctor tokens (Quantum
+  Misalignment under six Adrix and Nev) was 65 Sagas, 62 → 1,025 (6 seats 32330 game 2435, now decided).
+  `pod::tests::a_saga_s_cast_copies_each_mint_its_chapters`.
 - ✅ **Bot, CR 704.5b / 107.3 — a "may … draw that many" reads its amount off the suspended trigger** (`21e3316`,
   `may_draw_would_deck`, Commander games): the draw counter never looked inside `WithX` and counted a computed amount
   as one card, so Mister Negative swapped 109 life for 13 and drew 96 off its library; the deck-out beside its
@@ -865,10 +869,10 @@ Claimed: pod seeds 32310-32319 and their findings; also 32330-32334 (final-binar
   an opponent's Evacuation bounced it under The Ooze); 32312 7 seats 758 and 8 seats 2014 (Hollowhenge Overlord —
   behind Ghostly Prison, and behind a symmetric Ensnaring Bridge at hand 0); every draw read was CR 104.4a (Descent
   into Avernus ×5, Themberchaud's ETB) or a CR 104.4b can't-lose stall.
-- 💡 **Open (final-binary sweep 32330, unread past the board line):** 6 seats 2435 (65 The Sixth Doctor tokens, seven
-  City of Death, six Adrix and Nev, 891 Treasures — the 171st's Saga-copier family again), 6 seats 2861 (641 Scute
+- 💡 **Open (final-binary sweep 32330, unread past the board line):** 6 seats 2861 (641 Scute
   Swarms under four Doubling Seasons, a Rampaging Baloths landfall at the cap), 8 seats 2435 (six The Night of the
-  Doctor, 68 Heroes' Podium, five Mondraks, two Ojer Taqs, 882 Soldiers).
+  Doctor, 68 Heroes' Podium, five Mondraks, two Ojer Taqs, 882 Soldiers — still caps after `44bf0a0`); 32333 8 seats
+  (one board cap, unread).
 - 💡 **Open:** debug sweep 32317 seed 3235348 (8 seats, turn-100 cap) — Extravagant Replication copied Paradox Haze
   each upkeep, and each Haze adds an upkeep (883 Hazes): the upkeep analogue of copying a doubler; the copy target
   pick should skip an extra-step grant under an upkeep copier. Niche (the seat had no creatures).
