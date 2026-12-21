@@ -852,11 +852,36 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 3γ. **Hundred-seventy-eighth (`01WRuXc5uc`): a sequential-entry primitive, an owner's end step, computed P/T for pod combat** — pools identical at every binary: **engine (CR 603.2 / 603.6a):** a "repeat this process" enters its permanents one pass at a time (`game/sequential_entry.rs::EntryPasses`; Primal Surge, Eureka / Hypergenesis, Thieves' Auction, Delina; Sin moved onto it) — the 176th's docs census had found only Sin; **cards:** The Eternal Wanderer's +1 returns at its owner's next end step (`Effect::ExileReturnAtOwnersNextEndStep`); **bot (CR 613.4):** pod combat heuristics read computed P/T (`server/heuristic_pt.rs`, 39 sites, `commander_game()` only) and the walker redirect too (two 108-power Thorins read as 3s went at a 4-loyalty Domri, 7s 32364 g1358 — now decided); **bot (CR 508.1b):** an unfinishable chosen defender no longer keeps every attacker off a seat the attack finishes; **pods (CR 510.1):** the attack gate prices a blocker's "that many" damage mint (Jumbo Cactuar into Hornet Nest, 6s 32373 g239). Pod golden re-blessed twice (winners unchanged). Read legal: 32356 7s 956 and 32370 8s 866 (Hollowhenge Overlord + Doubling Season, deck 4337 — its mandatory upkeep mint is exponential), fuzzed 32369 7s 321 (a dead seat's Stasis Snare returned Draconic Visitor beside Ganax, CR 800.4a / 104.4b). 💡 Open: **32376 7s g151** (a Halfling seat taps its creature army for mana precombat — Cryptolith Rite / Elven Chorus, 68 Food activations — and reaches each declaration with 3-6 untapped creatures for 25 turns; probed: not the computed-P/T change — see ENGINE_BACKLOG); the rest of the sequential class (Grist, Cultivator Colossus, Insatiable Frugivore, Calamity, Another Round — unwired, no listener seen); `.power()` reads outside `bot.rs` combat (eval / pod gates). Earlier: ENGINE_BACKLOG.
 
 5γ. **Gates (hundred-seventy-eighth, `01WRuXc5uc`):** full suite 31,269 / 0 / 16 strict at `40a0845` (579 s; precon long pole excluded; golden traces + pod digests green — the digests the computed-P/T commits moved were re-blessed in `a29de8b`, the pod table in `6031c82`); workspace clippy (`--exclude crabomination_client --all-targets`, 97 min cold) 0; release-fast typecheck clean; pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 and `--bench` 194,086 / 0 stalls byte-identical at A, B and D, `determinism ok`, throughput tip ≥ base interleaved x3 (noise); release pods 32370-32376, 32,600 games, **0 panics**, 14 undecided (11 draws, 3 board caps: 32370 8s 866 read legal, 32373 6s 239 fixed, 32376 7s 151 open). **Next seed: claim past 32389** (32377-32379 released; 32380-32389 the hundred-seventy-ninth's).
-## CLAIMED 2026-12-21 (Commander run, `modern_decks` hundred-eighty-sixth, `01WRuXc32g` routine) — a reloaded game state, pod sweeps
+## LANDED 2026-12-21 (Commander run, `modern_decks` hundred-eighty-sixth, `01WRuXc32g` routine) — a reloaded game state, the multiplayer variants under bots
 
-Claimed: `GameState` / `CardInstance` serde fidelity (remote-bot positions, debug exports, record checkpoints: tokens,
-copies and ~60 instance fields don't survive a reload); CR 800.4h / 800.4n / 800.4p conformance; pod seeds 32780-32789
-and their findings.
+Three lenses no earlier pass had: *does a serialized state play on the same*, *do bots survive the other multiplayer
+variants*, *does a human's view build on every board*. Seeds 32780-32789.
+
+- ✅ **Server / engine — a serialized `GameState` was unreadable in nearly every Commander game** (833 of the first
+  sweep's probes failed). Who reads one: a client-run remote bot (`bot_runner.rs` logged "unreadable state" and the
+  server played the seat), a debug export, a record checkpoint. Four causes, each a class:
+  - **Integer map keys in a `#[serde(flatten)]` group** write but don't read back (serde buffers the key as a string):
+    `commander_cast_count` broke the state at the first commander cast. Maps are `[[k, v], ...]` now (`IdMap`,
+    `serde_pairs`); an old snapshot's map still loads. ⚠ A new id-keyed `HashMap` in a CoW group needs
+    `with = "serde_pairs"`.
+  - **Cards travel by name**, so a token outside nine names ("Beast", "Goblin") failed the load, and "Spirit" came back
+    as SOS's. `def_wire.rs`: `base_def` / `live_def` carry a definition the name doesn't give back, as its differences
+    from the default (a vanilla token is ~200 bytes; frames cap at 16 MiB). The writer runs the restore and compares.
+  - **57 `CardInstance` fields were in no wire struct** (exert's untap skip, regeneration shields, `spree_modes`, attack
+    and damage tallies). `card_rest.rs` lists them once; `every_card_field_is_on_the_wire` fails on a field in neither.
+  - **129 `GameState` fields were `#[serde(skip)]` as "transient" but live at rest or across a suspended ask**
+    (`combat_damage_plan_step`: a state reloaded in the combat damage step dealt its damage twice; `leaves_bf_lki`).
+    Still skipped: caches, reentrancy guards, the RNG, `token_replacement_pick` (an address), `Vec<GameEvent>` queues.
+- 🔧 **Tools:** `CRAB_POD_RELOAD=n` + `scripts/reload_sweep.sh` (lockstep, JSON-path diff), `CRAB_POD_VIEW=n` (every
+  seat's `ClientView` built, read back, and checked for a name only hidden zones hold), `CRAB_POD_VARIANT=...`.
+- ✅ **CR 901.10 / 800.4p**, **CR 904.2** (the archenemy's opponents are one team), **CR 810.6** (the starting 2HG team's
+  first draw), **CR 807.3** (`shuffle_seating` left loaded decks owned by their old seat), **CR 102.3** (a teammate read as
+  an opponent: each-opponent statics, crimes, opponents' graveyards, Shared Fate, turn-scoped taxes, seven bot aims),
+  **CR 803.1a / 801.3** (a walker or battle past the attack-left seat demanded an attack nothing could make, and a battle
+  there could be attacked; attack-left pods, seed 32789).
+- 💡 Open: **CR 805 shared team turns** (TODO "Formats": a 2HG team takes two turns in a row); `layers.rs`'s
+  `ControlledByOpponent` card-match leaf reads a teammate as an opponent; the bot's `c.controller != seat` board reads
+  (hundreds) count a teammate's board as hostile — play quality only.
 
 ## CLAIMED 2026-12-21 (Commander run, `modern_decks` hundred-eighty-fifth, `01WRuXc` 20:15 routine) — pod sweeps
 
