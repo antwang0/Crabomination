@@ -23980,6 +23980,13 @@ is a `--bench` reading and none of it belongs in the Baseline.
   reproduces the 2-3 % cycle loss: a layout draw, with no inline or helper shape to fix. (The simulator's
   +0.2 % I1 was the wrong instrument: real L1i moved 50x more.)
 
+### 2026-12-21 (`modern_decks` hundred-eightieth) — a ~170-item stack, ~0.3 s a priority pass (Commander only)
+
+Release `bl_tip` at `5e00dad`'s parent, 1 thread: `--commander --pod-decks 432,3669,3248,5173,4458,5856 --first 203
+--games 1 --seed 32714 --seats 6` — **25 s, 3,988 actions**, decided. Displacer Kitten blinks Etali, Primal Conqueror
+off each free cast; ~170 spells and triggers stack at t30 and each pass by the six seats costs ~0.3 s (the top 15
+passes 0.29-0.37 s). Lever: what the passing seats' bot probes walk per stack item. 1 game in 15,300 at the fix.
+
 ### 2026-12-19 (`modern_decks` hundred-forty-eighth) — gated no-op triggers and a heavy `dflt` horizon, 735 s / >1 h (Commander only)
 
 Release `bl` at `36a6a88`'s parent, 3 threads. (1) `CRAB_POD_FUZZ=100 --pod-decks 3763,230,4108,6136,2019,2177,293
