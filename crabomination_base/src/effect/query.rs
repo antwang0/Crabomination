@@ -1252,6 +1252,7 @@ impl Effect {
             | Effect::DoublePlayerCounters { .. }
             | Effect::SpreadCounterKindToOthers { .. }
             | Effect::ReverseTurnOrder
+            | Effect::RedistributeLifeTotals
             | Effect::OpponentsCantCastFromNonHandUntilYourNextTurn
             | Effect::AddManaAmongColorsOf { .. }
             | Effect::ExileUntilCastOneTakeOne { .. }

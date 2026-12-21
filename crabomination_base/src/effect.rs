@@ -4865,6 +4865,10 @@ pub enum Effect {
     /// totals are read first, then each gains or loses to the other's, firing
     /// life events. No-op on one player.
     ExchangeLifeTotals { a: Selector, b: Selector },
+    /// "Redistribute any number of players' life totals" (Reverse the Sands): the
+    /// controller hands each chosen player one whole total back (rulings
+    /// 2004-12-01); each gains or loses the difference (CR 701.12c, 119.7-8).
+    RedistributeLifeTotals,
     /// "Can't gain life this turn" (Skullcrack): sets
     /// `Player.cannot_gain_life_this_turn`, cleared by `do_untap`. The sourceless
     /// one-shot counterpart of `StaticEffect::PlayerCannotGainLife`.
