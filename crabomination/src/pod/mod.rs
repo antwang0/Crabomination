@@ -15,6 +15,7 @@ mod no_win;
 pub mod power;
 mod power_table;
 mod reload;
+mod variant;
 
 use rand::rngs::StdRng;
 use rand::seq::SliceRandom;
@@ -39738,6 +39739,9 @@ pub(crate) fn play_pod_game_observed(
     // other in-game roll come off the state's own stream (see
     // `play_one_game_traced`, which this mirrors).
     g.rng.reseed(shuffle.random());
+    if let Some(v) = variant::from_env() {
+        v.apply(&mut g);
+    }
     g.start_mulligan_phase();
 
     let mut bots: Vec<Box<dyn Bot>> =

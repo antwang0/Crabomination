@@ -6074,7 +6074,7 @@ impl GameState {
             let scheme_locked = locks & cast_lock::SCHEME != 0
                 && pl.spells_cast_this_game_turn >= 1
                 && self.players.iter().enumerate().any(|(seat, owner)| {
-                    seat != caster
+                    !self.same_team(seat, caster)
                         && owner.command.iter().any(|c| {
                             c.definition.is_scheme()
                                 && self.live_statics(c).iter().any(|sa| {
@@ -6409,7 +6409,15 @@ impl GameState {
                     shared_life: Some(life),
                 })
                 .collect();
+            self.skip_first_draw = self.starting_side_skips_first_draw();
         }
+    }
+
+    /// CR 103.8a-c — the starting player of a duel, and the starting team of
+    /// a Two-Headed Giant game (CR 810.6: the shared-life format), skip the
+    /// draw step of their first turn; no other multiplayer game skips it.
+    fn starting_side_skips_first_draw(&self) -> bool {
+        self.players.len() <= 2 || self.teams.iter().any(|t| t.shared_life.is_some())
     }
 
     /// Number of players that have not been eliminated.
@@ -6839,6 +6847,21 @@ impl GameState {
         for c in self.battlefield.iter_mut() {
             c.controller = remap[c.controller];
             c.owner = remap[c.owner];
+        }
+        // And so does every card of a deck already loaded.
+        for (seat, p) in seated.iter_mut().enumerate() {
+            let reseat = |c: &mut CardInstance| {
+                c.owner = seat;
+                c.controller = seat;
+            };
+            p.library.iter_mut().for_each(reseat);
+            p.hand.iter_mut().for_each(reseat);
+            p.graveyard.iter_mut().for_each(reseat);
+            p.command.iter_mut().for_each(reseat);
+            p.sideboard.iter_mut().for_each(reseat);
+            p.scheme_deck.iter_mut().for_each(reseat);
+            p.planar_deck.iter_mut().for_each(reseat);
+            p.attraction_deck.iter_mut().for_each(reseat);
         }
         self.players = seated;
     }
@@ -7772,7 +7795,7 @@ impl GameState {
         self.active_player_idx = seat;
         self.starting_player = seat;
         self.priority.player_with_priority = seat;
-        self.skip_first_draw = self.players.len() <= 2;
+        self.skip_first_draw = self.starting_side_skips_first_draw();
     }
 
     /// CR 315.5a — "You are the starting player" (Power Play). Call before
@@ -7794,7 +7817,7 @@ impl GameState {
             self.active_player_idx = seat;
             self.starting_player = seat;
             self.priority.player_with_priority = seat;
-            self.skip_first_draw = self.players.len() <= 2;
+            self.skip_first_draw = self.starting_side_skips_first_draw();
         }
         self.active_player_idx
     }
@@ -10070,7 +10093,7 @@ impl GameState {
             // count comparison still reads `mine`, taken once before any
             // sacrifice, so the answer is unchanged.
             .filter(|c| {
-                c.controller != p
+                !self.same_team(c.controller, p)
                     && c.definition.static_abilities.iter().any(|sa| {
                         self.static_active_is(&sa.effect, c, |e| matches!(e, StaticEffect::OpponentLandsEnterThenSacrifice))
                     })
@@ -12586,7 +12609,7 @@ impl GameState {
                 if let StaticEffect::PlayerCannotGainLife { target } = &sa.effect {
                     match target {
                         PlayerStaticTarget::Controller => src.controller == seat,
-                        PlayerStaticTarget::EachOpponent => src.controller != seat,
+                        PlayerStaticTarget::EachOpponent => !self.same_team(src.controller, seat),
                         PlayerStaticTarget::EachPlayer => true,
                         PlayerStaticTarget::EnchantedPlayer => {
                             src.attached_to_player == Some(seat)
@@ -12648,7 +12671,7 @@ impl GameState {
                 if let StaticEffect::PlayerCannotLoseLife { target } = &sa.effect {
                     match target {
                         PlayerStaticTarget::Controller => src.controller == seat,
-                        PlayerStaticTarget::EachOpponent => src.controller != seat,
+                        PlayerStaticTarget::EachOpponent => !self.same_team(src.controller, seat),
                         PlayerStaticTarget::EachPlayer => true,
                         PlayerStaticTarget::EnchantedPlayer => {
                             src.attached_to_player == Some(seat)
@@ -13116,7 +13139,7 @@ impl GameState {
                 if let StaticEffect::CoinFlipAdvantage { target } = &sa.effect {
                     match target {
                         PlayerStaticTarget::Controller => src.controller == seat,
-                        PlayerStaticTarget::EachOpponent => src.controller != seat,
+                        PlayerStaticTarget::EachOpponent => !self.same_team(src.controller, seat),
                         PlayerStaticTarget::EachPlayer => true,
                         PlayerStaticTarget::EnchantedPlayer => {
                             src.attached_to_player == Some(seat)
@@ -13140,7 +13163,7 @@ impl GameState {
                 if let StaticEffect::LifeGainBecomesLoss { target } = &sa.effect {
                     match target {
                         PlayerStaticTarget::Controller => src.controller == seat,
-                        PlayerStaticTarget::EachOpponent => src.controller != seat,
+                        PlayerStaticTarget::EachOpponent => !self.same_team(src.controller, seat),
                         PlayerStaticTarget::EachPlayer => true,
                         PlayerStaticTarget::EnchantedPlayer => {
                             src.attached_to_player == Some(seat)
@@ -13179,7 +13202,7 @@ impl GameState {
                     if let StaticEffect::LifeGainBonus { target, amount } = &sa.effect {
                         let hits = match target {
                             PlayerStaticTarget::Controller => src.controller == seat,
-                            PlayerStaticTarget::EachOpponent => src.controller != seat,
+                            PlayerStaticTarget::EachOpponent => !self.same_team(src.controller, seat),
                             PlayerStaticTarget::EachPlayer => true,
                             PlayerStaticTarget::EnchantedPlayer => {
                                 src.attached_to_player == Some(seat)
@@ -13212,7 +13235,7 @@ impl GameState {
                     if let StaticEffect::LifeGainMultiplier { target, factor } = &sa.effect {
                         let hits = match target {
                             PlayerStaticTarget::Controller => src.controller == seat,
-                            PlayerStaticTarget::EachOpponent => src.controller != seat,
+                            PlayerStaticTarget::EachOpponent => !self.same_team(src.controller, seat),
                             PlayerStaticTarget::EachPlayer => true,
                             PlayerStaticTarget::EnchantedPlayer => {
                                 src.attached_to_player == Some(seat)
@@ -13241,7 +13264,7 @@ impl GameState {
                     StaticEffect::LifeLossMultiplier { target, factor } => {
                         let hits = match target {
                             PlayerStaticTarget::Controller => src.controller == seat,
-                            PlayerStaticTarget::EachOpponent => src.controller != seat,
+                            PlayerStaticTarget::EachOpponent => !self.same_team(src.controller, seat),
                             PlayerStaticTarget::EachPlayer => true,
                             PlayerStaticTarget::EnchantedPlayer => src.attached_to_player == Some(seat),
                         };
@@ -13277,7 +13300,7 @@ impl GameState {
                     if let StaticEffect::CapDrawsPerTurn { target, max } = &sa.effect {
                         let hits = match target {
                             PlayerStaticTarget::Controller => src.controller == seat,
-                            PlayerStaticTarget::EachOpponent => src.controller != seat,
+                            PlayerStaticTarget::EachOpponent => !self.same_team(src.controller, seat),
                             PlayerStaticTarget::EachPlayer => true,
                             PlayerStaticTarget::EnchantedPlayer => {
                                 src.attached_to_player == Some(seat)
@@ -23236,7 +23259,7 @@ impl GameState {
             // that has left the game is not one of them.
             let victim = self
                 .living_seats()
-                .find(|q| *q != p && !self.players[*q].library.is_empty());
+                .find(|q| !self.same_team(*q, p) && !self.players[*q].library.is_empty());
             let Some(victim) = victim else { return DrawOutcome::Skipped };
             if self.players[victim].library.is_empty() {
                 return DrawOutcome::Skipped;
@@ -25468,7 +25491,7 @@ impl GameState {
                 for &atk_id in &attackers {
                     let hit = if any_defender {
                         self.battlefield_find(atk_id)
-                            .is_some_and(|c| c.controller != dt.controller)
+                            .is_some_and(|c| !self.same_team(c.controller, dt.controller))
                     } else {
                         let defender = self
                             .attack_for(atk_id)
@@ -29347,7 +29370,7 @@ impl GameState {
                 pick = self
                     .battlefield
                     .iter()
-                    .filter(|c| !avoid.contains(&c.id) && c.controller != controller)
+                    .filter(|c| !avoid.contains(&c.id) && !self.same_team(c.controller, controller))
                     .chain(self.battlefield.iter().filter(|c| {
                         !hostile_optional && !avoid.contains(&c.id) && c.controller == controller
                     }))
