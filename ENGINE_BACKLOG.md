@@ -847,6 +847,11 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 
 5r. **Gates (hundred-sixtieth, `01WRuXc2zr`):** full suite 31,155 run / 1 failed → fixed (Reckless Detective joins `no_shipped_card_nests_two_answer_log_arms`'s reviewed list, Vision of Love's shape) / 15 skipped strict (392 s; precon long pole excluded); release-fast typecheck clean; clippy `-p crabomination_base -p crabomination --lib --tests` 0 (57 min cold) and `-p crabomination_tests --test classic_sets --test recent_b --test stx --test core_rules` 0 (73 min), the nine catalog parts `--lib` 0; `--bench` 606.5 dec/game identical, determinism ok, interleaved x3 base 359.3 / tip 356.6 games/s (noise); pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical at every fix; golden traces identical; release pods 32180-32184 (57,050 games incl. `--a dflt` and CONCEDE=20): 0 panics. **Next seed: claim past 32189** (32185-32189 released).
 
+### The Commander NEXT's lines 3γ and 5γ as `01WRuXc6Uz` (hundred-eighty-first) found them (moved verbatim, 2026-12-21)
+
+3γ. **Hundred-seventy-eighth (`01WRuXc5uc`): a sequential-entry primitive, an owner's end step, computed P/T for pod combat** — pools identical at every binary: **engine (CR 603.2 / 603.6a):** a "repeat this process" enters its permanents one pass at a time (`game/sequential_entry.rs::EntryPasses`; Primal Surge, Eureka / Hypergenesis, Thieves' Auction, Delina; Sin moved onto it) — the 176th's docs census had found only Sin; **cards:** The Eternal Wanderer's +1 returns at its owner's next end step (`Effect::ExileReturnAtOwnersNextEndStep`); **bot (CR 613.4):** pod combat heuristics read computed P/T (`server/heuristic_pt.rs`, 39 sites, `commander_game()` only) and the walker redirect too (two 108-power Thorins read as 3s went at a 4-loyalty Domri, 7s 32364 g1358 — now decided); **bot (CR 508.1b):** an unfinishable chosen defender no longer keeps every attacker off a seat the attack finishes; **pods (CR 510.1):** the attack gate prices a blocker's "that many" damage mint (Jumbo Cactuar into Hornet Nest, 6s 32373 g239). Pod golden re-blessed twice (winners unchanged). Read legal: 32356 7s 956 and 32370 8s 866 (Hollowhenge Overlord + Doubling Season, deck 4337 — its mandatory upkeep mint is exponential), fuzzed 32369 7s 321 (a dead seat's Stasis Snare returned Draconic Visitor beside Ganax, CR 800.4a / 104.4b). 💡 Open: **32376 7s g151** (a Halfling seat taps its creature army for mana precombat — Cryptolith Rite / Elven Chorus, 68 Food activations — and reaches each declaration with 3-6 untapped creatures for 25 turns; probed: not the computed-P/T change — see ENGINE_BACKLOG); the rest of the sequential class (Grist, Cultivator Colossus, Insatiable Frugivore, Calamity, Another Round — unwired, no listener seen); `.power()` reads outside `bot.rs` combat (eval / pod gates). Earlier: ENGINE_BACKLOG.
+
+5γ. **Gates (hundred-seventy-eighth, `01WRuXc5uc`):** full suite 31,269 / 0 / 16 strict at `40a0845` (579 s; precon long pole excluded; golden traces + pod digests green — the digests the computed-P/T commits moved were re-blessed in `a29de8b`, the pod table in `6031c82`); workspace clippy (`--exclude crabomination_client --all-targets`, 97 min cold) 0; release-fast typecheck clean; pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 and `--bench` 194,086 / 0 stalls byte-identical at A, B and D, `determinism ok`, throughput tip ≥ base interleaved x3 (noise); release pods 32370-32376, 32,600 games, **0 panics**, 14 undecided (11 draws, 3 board caps: 32370 8s 866 read legal, 32373 6s 239 fixed, 32376 7s 151 open). **Next seed: claim past 32389** (32377-32379 released; 32380-32389 the hundred-seventy-ninth's).
 ## CLAIMED 2026-12-21 (Commander run, `modern_decks` hundred-eighty-fourth, `01WRuXc43T` routine) — seated residuals, pod sweeps
 
 Claimed: the seated residual Wonder Man, Hollywood Hero (two `PowerUpOnceMore` sources); pod seeds 32750-32759 and
@@ -865,7 +870,7 @@ Frugivore, Claim Jumper, Calamity, Another Round); pod seeds 32740-32749 and the
 
 Claimed: pod seeds 32730-32739 and their findings; the bot lever on Descent into Avernus draws (TODO 3ε's 💡).
 
-## CLAIMED 2026-12-21 (Commander run, `modern_decks` hundred-eighty-first, `01WRuXc6Uz` routine) — the 32376 7s 151 open, pod sweeps
+## LANDED 2026-12-21 (Commander run, `modern_decks` hundred-eighty-first, `01WRuXc6Uz` routine) — the 32376 7s 151 read, a 27-minute pod game, two copy gates
 
 Claimed: the hundred-seventy-eighth's open 32376 7s 151 (a seat taps its creature army for mana precombat); pod
 seeds 32720-32729 and their findings.
@@ -879,6 +884,29 @@ seeds 32720-32729 and their findings.
   + Parallel Lives took p6 to ~270 Foods; t95 Of Herbs and Stewed Rabbit's chapter III ("a Halfling for each Food",
   doubled) went 502 -> 1,024 permanents and Rosie Cotton's per-token trigger put 1,046 on the stack — mandatory, and
   p6's library was already 0 (it would have lost its t97 draw).
+- ✅ **Bot gates — `pending_stack_tokens` stops at the board bound** (`f03f538`): 32721 6s g938 took **1,649 s**
+  (decided): Twinning Staff token copies kept copying Second Harvest until 424 copies waited, and each gate call
+  priced every copy against ~300 tokens (`ForEach` -> `token_replacement_estimate` -> a statics walk per token).
+  Every reader subtracts the sum from `BOARD_GATE` room, so capping it moves nothing (pools, `--bench`, golden
+  and pod digests identical): 4.0 s. ⚠ The sweep's 6-seat block ran 1,834 s against ~300 s expected — **grep the
+  `slow game` lines** (`CRAB_POD_SLOW`, default 20 s); a decided slow game is invisible to `undecided_by`.
+- ✅ **Bot / pods, CR 707.10 — the copy response counts the stacked mint** (`ec695eb`): `pick_copy_response`
+  read only `battlefield.len()` against `BOARD_GATE`; it adds `pending_stack_tokens` and one more copy of the top
+  spell. `stack_response_tests::copy_response_counts_the_stacked_mint` (fails at base).
+- ✅ **Bot gates, CR 702.69a — the cast gate prices the spell's own storm / gravestorm copies** (`affe962`):
+  Follow the Bodies at gravestorm ~72 under two Adrix and Nev, Academy Manufactor and Piper Wright made 244 each
+  of Clue / Food / Treasure / Map (audit 7s seed 3275828, board cap; now decided). `cast_copy_estimate` read other
+  permanents' cast triggers only. `eval::tests::cr_702_69a_the_cast_gate_prices_gravestorm_copies`.
+- **Debug-assertions every-deck audit sweep** (`scripts/pod_sweep.py` seed 32723, every target deck at 3, 5 and 7
+  seats — the 180th took 4 and 6 — 4,311 games): **0 panics / assertion failures**; 2 undecided (the board cap above,
+  one Descent into Avernus draw).
+- Sweeps (release): 32720 (2..8 x 500), 32721 (2..8 x 3,000), 32722 (`--a dflt` 2..8 x 150) on the base;
+  32724 (2..8 x 2,000), 32725 (`CRAB_POD_CONCEDE=20`, 3..8 x 600) on the fix — 43,150 games, **0 panics**, 14
+  undecided, **every one read: a CR 104.4a Descent into Avernus simultaneous loss** (32720 2s g183 / 6s g67 / g473;
+  32721 3s g195 / g1618, 5s g2066, 6s g2818, 8s g2428; 32722 3s g93 / 6s g94; 32724 3s g1048, 7s g79 / g889, 8s
+  g899); slow games past 20 s on the fix: 0. 💡 Descent is now the *only* residual undecided cause.
+  Still slow, unchanged by the cap: the 180th's 6s 32714 g203 (21.7 s; a ~170-item Etali stack, priority passes).
+  Released: 32726-32729.
 
 ## LANDED 2026-12-21 (Commander run, `modern_decks` hundred-eightieth, `01WRuXc4sd` routine) — a free-sacrifice payoff cap, an every-deck audit sweep
 

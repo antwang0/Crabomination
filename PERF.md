@@ -3183,6 +3183,21 @@ the A/B base. ⚠ **Every reading below this line was taken on 1.95.0** — no
 1.99.0 baseline has been taken yet, so the first perf row on the new pin
 re-takes its own base rather than diffing against one of them.
 
+### 2026-12-21 (Commander run, `modern_decks` hundred-eighty-first `01WRuXc6Uz`) — guardrail; a capped stack-mint sum, two copy gates
+
+`pending_stack_tokens` stops at `MAX_BATTLEFIELD + 1` (every reader compares it past `BOARD_GATE`, so no decision
+moves); `pick_copy_response` adds the stacked mint; `spell_token_estimate_cast` adds the spell's own storm copies.
+`release`, 4-core box, base `5e00dad` vs tip `affe962`:
+
+```
+pod 32721 6s g938  1,649.0 s -> 4.0 s, decided both ways (424 stacked Second Harvests priced per gate call)
+--bench            194,086 / 0 stalls — byte-identical, determinism ok; 2 interleaved pairs under a concurrent
+                   clippy: base 169.9 / 191.6, tip 180.8 / 162.8 games/s (noise)
+pools              --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 751,390 / 463,388 /
+                   1,065,888 — identical
+golden             seeded_games_match_their_digests + seeded_commander_pods_match_their_digests: identical
+```
+
 ### 2026-12-21 (Commander run, `modern_decks` hundred-eightieth `01WRuXc4sd`) — guardrail; a free-sacrifice payoff cap
 
 One headless-hint cap in `Effect::SacrificeAnyNumber`'s arm (`sacrifice_payoff_slots`: a definition walk only when the
