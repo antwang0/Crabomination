@@ -983,7 +983,8 @@ mod tests {
         g.commander_cast_count.insert(id, 2);
         g.ability_resolutions_this_turn.insert(id, 1);
         g.set_combat_damage_dealt(true);
-        let token = CardDefinition { name: "Frog Lizard", power: 3, toughness: 3, ..Default::default() };
+        let creature = vec![crate::card::CardType::Creature];
+        let token = CardDefinition { name: "Frog Lizard", card_types: creature, power: 3, toughness: 3, ..Default::default() };
         let token = g.add_card_to_battlefield(1, token);
         let json = serde_json::to_string(&g).expect("serialize");
         let back: GameState = serde_json::from_str(&json).expect("reads back");

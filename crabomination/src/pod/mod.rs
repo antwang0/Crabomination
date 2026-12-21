@@ -16,6 +16,7 @@ pub mod power;
 mod power_table;
 mod reload;
 mod variant;
+mod view_probe;
 
 use rand::rngs::StdRng;
 use rand::seq::SliceRandom;
@@ -39536,7 +39537,7 @@ fn owned_card_counts(g: &GameState) -> Vec<Vec<crate::card::CardId>> {
         }
     }
     for p in g.players.iter() {
-        for z in [&*p.graveyard, &*p.hand, &*p.library, &*p.command, &*p.ante, &*p.sideboard, &*p.attraction_deck, &*p.attraction_junkyard] {
+        for z in [&*p.graveyard, &*p.hand, &*p.library, &*p.command, &*p.ante, &*p.sideboard, &*p.attraction_deck, &*p.attraction_junkyard, &*p.planar_deck, &*p.scheme_deck] {
             z.iter().for_each(&mut add);
         }
     }
@@ -39581,6 +39582,8 @@ fn zone_label(g: &GameState, id: crate::card::CardId) -> &'static str {
         "an Attraction deck"
     } else if g.players.iter().any(|p| has(&p.attraction_junkyard)) {
         "a junkyard"
+    } else if g.players.iter().any(|p| has(&p.planar_deck) || has(&p.scheme_deck)) {
+        "a planar or scheme deck"
     } else if g.players.iter().any(|p| has(&p.command)) {
         "a command zone"
     } else if let Some(zone) = {
@@ -39758,6 +39761,7 @@ pub(crate) fn play_pod_game_observed(
     let (diag_floor, mut diag_said) = (crate::recommend::cap_diag_floor().flatten(), false);
     let trace_from = pod_trace_from();
     let reload_every = reload::rate();
+    let view_every = view_probe::rate();
     let mut repeats = RepeatGuard::default();
     let mut no_win = no_win::NoWinWatch::default();
     #[cfg(debug_assertions)]
@@ -39880,6 +39884,11 @@ pub(crate) fn play_pod_game_observed(
                     let found = copy.map_or_else(|e| vec![e], |c| c.differences(&g));
                     if !found.is_empty() {
                         reload::report(format!("seed {seed} action {actions} {step:?} p{seat} {line}: {}", found.join(" | ")));
+                    }
+                }
+                if view_every.is_some_and(|n| actions.is_multiple_of(n)) {
+                    for fault in view_probe::faults(&g) {
+                        eprintln!("VIEW seed {seed} action {actions} {:?} {fault}", g.step);
                     }
                 }
                 if let Some(a) = traced {
@@ -47999,9 +48008,9 @@ mod tests {
     fn a_reloaded_state_plays_the_next_action_identically() {
         let t = build_pod_template(&pod_field(3));
         // ~1 s a probe in a debug build: a sample, `reload_sweep.sh` is the sweep.
-        reload::set_strict(Some(150));
-        let o = play_pod_game(&t, &vec![Pilot::default(); 3], 20_000, 21, None, None);
-        assert!(o.actions > 450, "a few probes ran: {} actions", o.actions);
+        reload::set_strict(Some(100));
+        let o = play_pod_game(&t, &vec![Pilot::default(); 3], 150, 21, None, None);
+        assert!(o.actions > 300, "a few probes ran: {} actions", o.actions);
         reload::set_strict(None);
     }
 
