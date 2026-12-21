@@ -54,7 +54,8 @@ fn data_makes_faeries_on_the_second_draw() {
 
 /// Jean-Luc, Mon Capitaine (federation, CR 614.12): a Faerie enters with a
 /// +1/+1 counter per creature type among the non-Borg creatures you ALREADY
-/// control — Human, Officer, Bear; the Faerie's own type doesn't count.
+/// control — Human, Officer, Bear; the Faerie's own type doesn't count, nor
+/// does a Faerie entering in the same batch (the second of two sees no Faerie).
 #[test]
 fn jean_luc_grows_entering_faeries_by_federation() {
     use crabomination::card::{CardType, CreatureType, Subtypes, TokenDefinition, Value};
@@ -71,15 +72,17 @@ fn jean_luc_grows_entering_faeries_by_federation() {
     };
     let make = crabomination::effect::Effect::CreateToken {
         who: crabomination::effect::PlayerRef::You,
-        count: Value::ONE,
+        count: Value::Const(2),
         definition: std::sync::Arc::new(faerie),
     };
     let ev = g.resolve_effect(&make, &EffectContext::for_spell(0, None, 0, 0)).expect("mint");
     g.dispatch_triggers_for_events(&ev);
     drain_stack(&mut g);
     let fs = faeries(&g);
-    assert_eq!(fs.len(), 1);
-    assert_eq!(g.battlefield_find(fs[0]).unwrap().counter_count(CounterType::PlusOnePlusOne), 3);
+    assert_eq!(fs.len(), 2);
+    for f in fs {
+        assert_eq!(g.battlefield_find(f).unwrap().counter_count(CounterType::PlusOnePlusOne), 3);
+    }
 }
 
 /// Uhura, Xenolinguist: a non-Human creature entering (an opponent's too)

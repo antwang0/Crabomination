@@ -28,6 +28,18 @@ pub(crate) fn toughness(state: &GameState, c: &CardInstance) -> i32 {
     c.toughness()
 }
 
+/// CR 903.10a / 702.4b — commander damage an unblocked hit of `c` deals: a
+/// double striker deals its power twice. Reyav, Master Smith's granted double
+/// strike (8 + 8) was read as 8, so a 21st point went unblocked at 987 life
+/// (4 seats 32733 g2073, an all-lose draw under Abyssal Persecutor).
+pub(crate) fn commander_hit(state: &GameState, c: &CardInstance, power: i32) -> u32 {
+    let double = match state.computed_permanent_on(c) {
+        Some(cp) => crate::card::KeywordSlice::has_kw(cp.keywords(), &crate::card::Keyword::DoubleStrike),
+        None => c.has_keyword(&crate::card::Keyword::DoubleStrike),
+    };
+    (power.max(0) as u32).saturating_mul(if double { 2 } else { 1 })
+}
+
 #[cfg(test)]
 mod tests {
     use crate::game::multi_player_game;
