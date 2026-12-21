@@ -1560,8 +1560,8 @@ impl GameState {
         };
         // CR 702.6e — an attachment's `equipped_bonus` triggers (not in either
         // list above) on any board: The Reaver Cleaver's "that many Treasures"
-        // on a 216-power double striker went 47 -> 263 -> the cap in one
-        // combat (7 seats 32364 game 1358).
+        // on a 108-power double striker dealing 216 a step went 47 -> 263 ->
+        // the cap in one combat (7 seats 32364 game 1358).
         granted.extend(
             self.battlefield
                 .iter()
@@ -10528,7 +10528,7 @@ mod tests {
 
     /// CR 510.2 / 603.2 — an Equipment's granted "create that many" combat
     /// damage mint is priced on any board at the attacker's power, once per
-    /// damage step: The Reaver Cleaver on a 216-power double striker went 47
+    /// damage step: The Reaver Cleaver on a 108-power double striker went 47
     /// -> 263 -> the cap in one combat (7 seats 32364 game 1358). Bug fix.
     #[test]
     fn a_granted_damage_scaled_mint_is_priced_at_the_power() {
