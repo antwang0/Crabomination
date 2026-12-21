@@ -45,7 +45,9 @@ root.
 - **`scripts/pgo_build.sh` must stay opt-in.** PGO is 24-28 % faster under the
   same profile name, so it is easy to file as a baseline by mistake. Compare PGO
   only to PGO, and collect the profile under the profile that consumes it (a
-  mismatch is silently partially applied).
+  mismatch is silently partially applied). Same rule for
+  `scripts/layout_build.sh` (lld call-graph link order, PERF `(-382)`: -4..-6 %
+  cycles, outcomes identical; writes `<bin>-layout`), good for gates and actors.
 - ⚠ **`cargo check` and the suite run with `debug-assertions` on.**
   `debug_assert!` bodies are dead but still type-checked in release, so code
   can break every optimized profile while check and tests stay green. **Before

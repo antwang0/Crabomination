@@ -15845,6 +15845,50 @@ short to say so.
 
 Entries `(-249)` and older were in `PERF_ARCHIVE.md`, verbatim (removed 2026-12-16; in git).
 
+### `(-382)` opt-in link order: `scripts/layout_build.sh` relinks with lld's `--call-graph-ordering-file` — **release `bot_ladder` -4.2..-5.6 % cycles, +7.3 % games/s; release-fast trainer actors -5.5..-6.5 % cycles**; same instructions (±1 %), identical outcomes and shards
+
+**What (V6, the 2026-12-20 sweep's layout item, done without BOLT):** the 7900X3D's front end was the
+open question since (U) closed as layout. Ordering the hot functions closes most of it, and it is an
+ordinary lld flag, so no BOLT, no instrumented binary, no `perf`. Profiles: callgrind `--demangle=no`
+call edges (`fn=`/`cfn=`/`calls=`) of `--bench`, `--decks cube` and FRA `--decks sealed` (`--a gang --b
+gang --games 6 --threads 1 --seed 1`), each normalized by its own total so the three weigh the same,
+merged and cut to the edges carrying 99.9 % of the weight (release 4,372 of 68 k; release-fast 16,575 of
+215 k). Stored per build profile in `scripts/layout/callgraph.<profile>.txt` with crate hashes blanked;
+the script fills them in from the target binary's `nm`, also matching `.llvm.<n>` locals without the
+suffix, and warns when under 90 % of edges resolve (the shipped files resolve 99.9 % / 99.6-99.9 %).
+
+**Measured** at `7be4e235d`, `perf_stat.py --cpus 7` (one CCD1 core), ABBA, 4 rounds per binary unless
+noted; plain = the normal mold build of the same objects (md5 equal to the shipped binary):
+
+| binary / workload | cycles | iTLB misses | L1i misses | instructions | outcomes |
+|---|---|---|---|---|---|
+| release `bot_ladder` `--bench` | **-5.61 %** | -63.8 % | -16.0 % | -0.26 % | same |
+| release, cube | **-5.31 %** | -55.4 % | -16.6 % | -0.75 % | same |
+| release, FRA sealed | **-4.22 %** | -59.4 % | -14.4 % | -0.32 % | same |
+| release, SOS sealed seed 7 (never profiled) | **-4.81 %** | -55.4 % | -16.3 % | -0.90 % | same |
+| release, net-leaf search pilot cell (never profiled; lld-control base, full uncut release graph) | **-4.05 %** | -54.7 % | +8.4 % | 0.00 % | same |
+| release-fast `bot_ladder` `--bench` / cube / FRA / SOS s7 | -3.49 / -2.54 / -2.12 / -2.77 % | -28..-31 % | +4..+8 % | -0.3..-0.9 % | same |
+| release-fast `selfplay_train`, FRA actors 200 games, 6 rounds, twice | **-6.50 / -5.48 %** (plain sd 1.8 %) | -61..-75 % | +3..+4 % | -0.22 % | shard byte-identical |
+
+Wall clock, `bench_ab.py` 16 paired runs, 23 threads: release `bot_ladder` **+7.30 % games/s** (sd 5.3).
+Instructions drop a little because lld relaxes and lays out PLT/GOT differently from mold; an lld
+control with no ordering file is within +0.1 % cycles of mold (sd 0.3), so the win is the order, not
+the linker.
+
+**Rejected on the way:** `--symbol-ordering-file` with the 1,958 hottest functions sorted by Ir
+(`--bench` -2.11 %, cube -0.86 %, FRA -0.24 %: iTLB -27..-46 % but L1i +9..+15 %, since sorting by
+self cost scatters callers from callees). The full 69 k-edge call graph measured no better than the
+99.9 % cut (`--bench` -4.91 vs -5.25 %, cube -4.35 vs -4.36, FRA -3.50 vs -3.64). A `release` graph used
+on a `release-fast` binary resolves only ~41 % of its edges (release-fast leaves out of line what thin
+LTO inlines), hence one file per profile.
+
+**Why opt-in, like PGO:** mold (the default linker, 2.3x on debug links) has no ordering option, and an
+ordered binary's speed depends on the profiled workloads, so it may only be compared to another ordered
+binary, never to the baselines here. Outcomes are build-invariant, so gate cells and trainer actors
+can use it freely. **Refresh** the graphs with `scripts/layout_profile.py <profile> dumps...` when the
+script warns. **Untested:** stacking with PGO (`pgo_build.sh` then this relink; orders should compose,
+since PGO changes code, not order, but the PGO binary needs its own profiled graph).
+
 ### `(-381)` the whole-board strip answer is memoized on (`gather_key`, the set's `Arc`) — **FRA actor run -2.10 % Ir** (200 games; -2.69 / -1.19 % per hundred); fixed +0.005 / cube -0.001 / sealed +0.009 % (noise)
 
 **Found by the 2026-12-21 actor census** (ML_NOTES "x55"): callgrind of `selfplay_train --write-holdout
@@ -23967,9 +24011,9 @@ flat-profile reading holds); the stock is in how binaries are built, rollout wor
 - **(V5) Layout null for (U):** mold `--shuffle-sections=SEED`, 8-10 relinks of one set of objects (rerun the saved
   link line; `cargo rustc` recompiles the bin), 5 pinned runs each, unshuffled binary included. Once, not a
   standing mode. If the spread covers 2-3 %, (U) is layout and closes.
-- **(V6) BOLT is not blocked:** `llvm-bolt -instrument` needs no `perf`, and Arch packages `llvm-bolt`. Link the
-  input with lld. Only after (V2), and only if (V3) shows front-end stalls above ~3 % of cycles on the PGO binary.
-  Estimate 0-5 %.
+- **(V6) DONE 2026-12-21 without BOLT, as `(-382)`:** lld `--call-graph-ordering-file` from callgrind call
+  edges, opt-in `scripts/layout_build.sh` (release -4.2..-5.6 % cycles, +7.3 % games/s; trainer actors
+  -5.5..-6.5 %). BOLT would add basic-block reordering and hot/cold splitting on top; not tried.
 
 **Search and rollouts (ML_NOTES x45: rollouts are 96.7 % of the client pilot's instructions):**
 - **(V7) Adopt the settled successor in rollouts.** `rollout_holding` (`server/mcts.rs:1550`, `:1602`, `:1653`)
