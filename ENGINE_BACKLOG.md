@@ -820,7 +820,7 @@ Soldier entering asks every Dovehawk's counter trigger).
 
 ## CLAIMED 2026-12-20 (Commander run, `modern_decks` hundred-seventy-third, `01WRuXc2n3` routine) — pod sweeps
 
-Claimed: pod seeds 32310-32319 and their findings.
+Claimed: pod seeds 32310-32319 and their findings; also 32330-32334 (final-binary confirmation).
 
 ## LANDED 2026-12-20 (Commander run, `modern_decks` hundred-seventy-second, `01WRuXc3jc` routine) — one exhaustive target-walker list, six pod gates
 
