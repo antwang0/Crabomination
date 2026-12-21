@@ -863,9 +863,42 @@ Claimed: `GameState` / `CardInstance` serde fidelity (remote-bot positions, debu
 copies and ~60 instance fields don't survive a reload); CR 800.4h / 800.4n / 800.4p conformance; pod seeds 32780-32789
 and their findings.
 
-## CLAIMED 2026-12-21 (Commander run, `modern_decks` hundred-eighty-fifth, `01WRuXc` 20:15 routine) — pod sweeps
+## LANDED 2026-12-21 (Commander run, `modern_decks` hundred-eighty-fifth, `01WRuXc5jv` routine) — a scaled lethal face, a self-killing blink, a Thalisse echo, a Gratuitous Violence LKI
 
-Claimed: pod seeds 32770-32779 and their findings.
+Claimed: pod seeds 32770-32779 and their findings; then the 184th's open lifelink-into-Tainted-Remedy attack
+(8s 32755 g28, CR 104.4a).
+
+- ✅ **Bot / pods, CR 104.3b — a damage trigger takes a lethal face, its damage scaled** (`efbb0d4`,
+  `damage_pick::lethal_face`): Ill-Tempered Loner dealt 8 under Fiery Emancipation + Gratuitous Violence shot a
+  Wolf where the last opponent's 9-life face ended the game, and Coalhauler Swine's trigger then killed both
+  survivors (4s 32772 g1418, drawn — now won). `lethal_face` ran only under `burn_for_lethal` (off in every pod
+  pilot) and read the raw amount; pods now always ask it, through `scale_damage_to` (a source that left: its
+  controller's flat `damage_factor`). Pod golden table re-blessed (0xC0FFEE 104 -> 59 turns, winner unchanged,
+  bisected; aggregate turns/game 38.82 -> 38.81). `damage_pick::a_pod_lethal_face_counts_the_damage_tripler`.
+- ✅ **Engine, CR 608.2h — Gratuitous Violence doubles a creature source that left** (`dd698e2`): the Swine
+  killed by the combat damage it answers dealt 4 x 3, not 4 x 3 x 2. An off-board source reads
+  `offboard_source_is_creature` + the LKI controller. Only Gratuitous Violence prints the static; no frozen pool.
+  `recent214::gratuitous_violence_doubles_a_dead_creatures_trigger` (fails at base). 💡 The same on-board-only read
+  remains in `scale_damage_to_inner`'s Trance Kuja (`DoubleDamageFromControlledMatching`) and Valley Flamecaller
+  blocks — same fix if a seat ever needs it.
+- ✅ **Bot / pods, CR 104.4a — an optional blink skips a creature whose re-entry kills its controller** (`945dffd`,
+  `may_gate::trim_self_killing_blinks`, `x_self_harm::etb_harm_of`): Conjurer's Closet blinked Themberchaud under
+  Panharmonicon — 27 to every seat at 17 life, an eight-seat draw (8s 32774 g1299). `an_optional_blink_whose_etb_kills_its_controller_stays_empty`.
+- ✅ **Bot gates, CR 603.2 — a token mint is priced with its end-step "tokens created this turn" echo** (`89841df`,
+  `GameState::end_step_token_echo` in `effect_token_estimate`): Deploy to the Front's 264 Soldiers under Thalisse,
+  Reverent Medium came back as as many Spirits (8s 32774 g1625, board cap). Four Commander cards read
+  `TokensCreatedThisTurn`; none frozen. `a_token_mint_counts_thalisses_end_step_echo` (fails at base).
+- 🔎 **Read legal:** CR 104.4b mill loops with a self-shuffling creature card (Syr Konrad + The Mindskinner + Vigor,
+  fuzzed 6s 32773 g532; Zellix + Serra Avatar / Vigor, fuzzed 8s 32773 g748, 6s 32776 g753); fuzzed 8s 32773 g172
+  (Fractured Identity on Smaug, Wicked Worm: seven simultaneous "X Treasures, X = opponents' artifacts" ETBs, board
+  cap); 5s 32774 g1366 (Endless Ranks of the Dead under doublers, board cap). Open, unread: **6s 32774 g1333** — a
+  Karmic Guide re-entering under Preston, the Vanisher dies on each entry (killer not found) and the stack grows to
+  1,424 (draw). Slow, decided: **2s 32776 g1195, 122 s** — Scute Swarm at ~900 permanents, ~0.15 s a priority pass
+  (PERF's ~1,000-permanent pass candidate).
+- Every other undecided game: a CR 104.4a Descent into Avernus all-lose upkeep (closed as no-lever by the 182nd).
+- Sweeps (release): 32770 (2..8 x 1,000), 32771 (`CRAB_POD_CONCEDE=20`, 3..8 x 500), 32772 (2..8 x 3,000),
+  32773 (`CRAB_POD_FUZZ=100`, 3..8 x 1,000) on the base; 32774 (2..8 x 2,000) on `efbb0d4`'s binary; 32776
+  (2..8 x 2,000), 32777 (`CRAB_POD_CONCEDE=20`, 3..8 x 600) on the merged tip — **68,600 games, 0 panics**.
 
 ## CLAIMED 2026-12-21 (Commander run, `modern_decks` hundred-eighty-fourth's second half, `01WRuXc43T` routine) — an every-deck audit sweep
 
