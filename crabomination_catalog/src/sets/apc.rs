@@ -1588,10 +1588,10 @@ pub fn gerrard_capashen() -> CardDefinition {
         supertypes: vec![crate::card::Supertype::Legendary],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::Upkeep), EventScope::YourControl),
-            effect: Effect::GainLife {
-                who: Selector::You,
-                amount: Value::HandSizeOf(PlayerRef::Target(0)),
-            },
+            effect: Effect::Seq(vec![
+                crate::effect::shortcut::declare_target_opponent(),
+                Effect::GainLife { who: Selector::You, amount: Value::HandSizeOf(PlayerRef::Target(0)) },
+            ]),
         }],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(3), w()]),

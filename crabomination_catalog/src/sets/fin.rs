@@ -9141,6 +9141,7 @@ pub fn stiltzkin_moogle_merchant() -> CardDefinition {
             mana_cost: cost(&[generic(2)]),
             tap_cost: true,
             effect: Effect::Seq(vec![
+                crate::effect::shortcut::declare_target_opponent_slot(1),
                 Effect::GainControl {
                     what: Selector::TargetFiltered {
                         slot: 0,

@@ -2978,7 +2978,7 @@ pub fn dubious_delicacy() -> CardDefinition {
                 amount: Value::Const(3),
             }),
             sac_ability(Effect::LoseLife {
-                who: Selector::Player(PlayerRef::Target(0)),
+                who: target_filtered(SelectionRequirement::OpponentPlayer),
                 amount: Value::Const(3),
             }),
         ],

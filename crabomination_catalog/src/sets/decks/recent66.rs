@@ -315,6 +315,7 @@ pub fn quick_draw() -> CardDefinition {
                 toughness: Value::ONE,
                 duration: Duration::EndOfTurn,
             },
+            crate::effect::shortcut::declare_target_opponent_slot(1),
             Effect::GrantKeyword {
                 what: target_filtered(R::Creature.and(R::ControlledByYou)),
                 keyword: Keyword::FirstStrike,
