@@ -2938,6 +2938,7 @@ pub fn iroh_tea_master() -> CardDefinition {
                 effect: Effect::MayDo {
                     description: "Give a permanent you control to target opponent?".into(),
                     body: Box::new(Effect::Seq(vec![
+                        crate::effect::shortcut::declare_target_opponent_slot(1),
                         Effect::GainControl {
                             what: target_filtered(SelectionRequirement::Permanent.and(SelectionRequirement::ControlledByYou)),
                             to: Some(PlayerRef::Target(1)),

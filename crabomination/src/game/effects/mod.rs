@@ -8,6 +8,7 @@
 
 // Values over a selector's cards (Occult Epiphany, Sudden Salvation).
 mod distinct_mv_return;
+mod life_redistribute;
 mod fog_scope;
 mod name_revealed;
 mod waterbend_ward;
@@ -10451,6 +10452,11 @@ impl GameState {
                     }
                     self.check_state_based_actions_mid_resolution(events);
                 }
+                Ok(())
+            }
+
+            Effect::RedistributeLifeTotals => {
+                self.redistribute_life_totals(ctx.controller, events);
                 Ok(())
             }
 

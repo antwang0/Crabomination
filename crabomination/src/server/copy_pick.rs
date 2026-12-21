@@ -65,11 +65,28 @@ pub(super) fn decide_copy_source(
             .battlefield_find(id)
             .is_some_and(|c| super::loop_hazard::entry_starts_loop(state, seat, &c.copiable_definition(), w))
     };
+    // CR 701.36 — a clone *token* entering as a recurring populater is
+    // self-replicating: each populate copies the clone, which enters as
+    // another populater. A Sakashima token beside Nesting Dovehawk under four
+    // Ojer Taqs made 82 Dovehawks and a 4,096-deep stack (7 seats 32342 game
+    // 631). Commander seats only.
+    let token_clone = state.battlefield_find(source).is_some_and(|c| c.is_token)
+        && state.players.get(seat).is_some_and(|p| !p.commanders.is_empty());
+    let replicates = |id: CardId| {
+        token_clone
+            && state.battlefield_find(id).is_some_and(|c| {
+                c.copiable_definition().triggered_abilities.iter().any(|t| {
+                    matches!(t.event.kind, crate::card::EventKind::StepBegins(_))
+                        && t.effect.any_nested(&|e| matches!(e, crate::effect::Effect::Populate { .. }))
+                })
+            })
+    };
     let mut ranked: Vec<(CardId, (bool, bool, bool), i32)> = candidates
         .iter()
         .map(|&(id, _)| {
             let clash = !legend_safe && copies_held_legend(state, seat, source, id);
-            (id, (clash || runaway(id) || loops(id), locks_own(id), runaway(id)), permanent_value(state, id, w))
+            let avoid = clash || runaway(id) || loops(id) || replicates(id);
+            (id, (avoid, locks_own(id), runaway(id)), permanent_value(state, id, w))
         })
         .collect();
     // Stable: equal values keep the engine's offer order (highest power first).
@@ -187,6 +204,20 @@ mod tests {
         let angel = g.add_card_to_battlefield(2, catalog::serra_angel());
         assert_eq!(pick(&g, clone, 0), vec![angel]);
         assert_ne!(pick(&g, clone, 1), vec![visitor]);
+    }
+
+    /// CR 701.36 — a clone token declines a recurring populater: each
+    /// populate would copy the clone, which enters as another populater (82
+    /// Nesting Dovehawks, 7 seats 32342 game 631). A nontoken clone may.
+    #[test]
+    fn a_clone_token_declines_a_recurring_populater() {
+        let mut g = crate::game::multi_player_game(3);
+        g.seat_commanders(0, vec![catalog::grizzly_bears()]);
+        let hawk = g.add_card_to_battlefield(0, catalog::nesting_dovehawk());
+        let clone = g.add_card_to_battlefield(0, catalog::sakashima_of_a_thousand_faces());
+        assert_eq!(pick(&g, clone, 0), vec![hawk], "a card clone");
+        g.battlefield_find_mut(clone).unwrap().is_token = true;
+        assert_eq!(pick(&g, clone, 0), vec![], "a token clone");
     }
 
     /// CR 614.13 — Brudiclad's "each other token becomes a copy" skips a
@@ -391,5 +422,23 @@ mod blink_tests {
         assert!(legal.contains(&Target::Permanent(sunborn)), "{legal:?}");
         let safe = super::blink_safe_targets(&g, legal).expect("the Sunborn is dropped");
         assert!(!safe.contains(&Target::Permanent(sunborn)) && !safe.is_empty(), "{safe:?}");
+    }
+
+    /// CR 603.2d — Elesh Norn, Mother of Machines fires Preston, the Vanisher
+    /// twice for a blinked Exalted Sunborn: two doublings go 2 -> 6 -> 70 (7
+    /// seats 32325 game 187, The Mind Stone's blink). An opponent's Norn stops
+    /// the copy altogether.
+    #[test]
+    fn elesh_norn_doubles_an_entering_copiers_fires_on_a_blinked_doubler() {
+        let mut g = crate::game::multi_player_game(3);
+        g.add_card_to_battlefield(0, crate::catalog::preston_the_vanisher());
+        let sunborn = g.add_card_to_battlefield(0, crate::catalog::exalted_sunborn());
+        let token = g.add_card_to_battlefield(0, crate::catalog::exalted_sunborn());
+        g.battlefield_find_mut(token).unwrap().is_token = true;
+        assert!(!g.blink_copy_runs_away(0, sunborn), "one fire: 2 + 4");
+        let norn = g.add_card_to_battlefield(0, crate::catalog::elesh_norn_mother_of_machines());
+        assert!(g.blink_copy_runs_away(0, sunborn), "two fires: 2 + 4, then 6 + 64");
+        g.battlefield_find_mut(norn).unwrap().controller = 1;
+        assert_eq!(g.entering_copy_mint(0, g.battlefield_find(sunborn).unwrap()), 0, "an opponent's Norn: no fire");
     }
 }

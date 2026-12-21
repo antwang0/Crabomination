@@ -1697,11 +1697,14 @@ pub fn entomber_exarch() -> CardDefinition {
                 what: target_filtered(R::Creature.and(R::InYourGraveyard)),
                 to: ZoneDest::Hand(PlayerRef::You),
             },
-            Effect::DiscardChosen {
-                from: Selector::Player(PlayerRef::Target(0)),
-                count: Value::ONE,
-                filter: R::Noncreature,
-            },
+            Effect::Seq(vec![
+                crate::effect::shortcut::declare_target_opponent(),
+                Effect::DiscardChosen {
+                    from: Selector::Player(PlayerRef::Target(0)),
+                    count: Value::ONE,
+                    filter: R::Noncreature,
+                },
+            ]),
         ]))],
         ..creature(
             "Entomber Exarch",

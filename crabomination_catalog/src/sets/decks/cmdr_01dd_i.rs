@@ -33,6 +33,7 @@ pub fn bill_ferny_bree_swindler() -> CardDefinition {
             effect: Effect::ChooseMode(vec![
                 mint_treasures(1),
                 Effect::Seq(vec![
+                    crate::effect::shortcut::declare_target_opponent(),
                     Effect::GainControl {
                         what: Selector::TargetFiltered {
                             slot: 1,

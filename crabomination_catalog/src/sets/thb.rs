@@ -911,6 +911,7 @@ pub fn agonizing_remorse() -> CardDefinition {
         cost: cost(&[generic(1), b()]),
         card_types: vec![CardType::Sorcery],
         effect: Effect::Seq(vec![
+            crate::effect::shortcut::declare_target_opponent(),
             // "...exile a nonland card from it OR a card from their
             // graveyard." Modal: the caster picks which zone to hit.
             Effect::ChooseMode(vec![
@@ -4874,18 +4875,21 @@ pub fn elspeths_nightmare() -> CardDefinition {
             ),
             (
                 2,
-                Effect::DiscardChosen {
-                    from: Selector::Player(PlayerRef::Target(0)),
-                    count: Value::ONE,
-                    filter: SelectionRequirement::Noncreature.and(SelectionRequirement::Nonland),
-                },
+                Effect::Seq(vec![
+                    crate::effect::shortcut::declare_target_opponent(),
+                    Effect::DiscardChosen {
+                        from: Selector::Player(PlayerRef::Target(0)),
+                        count: Value::ONE,
+                        filter: SelectionRequirement::Noncreature.and(SelectionRequirement::Nonland),
+                    },
+                ]),
             ),
             (
                 3,
-                Effect::ExilePlayerGraveyard {
-                    who: PlayerRef::Target(0),
-                    filter: None,
-                },
+                Effect::Seq(vec![
+                    crate::effect::shortcut::declare_target_opponent(),
+                    Effect::ExilePlayerGraveyard { who: PlayerRef::Target(0), filter: None },
+                ]),
             ),
         ],
         ..Default::default()

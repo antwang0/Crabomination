@@ -820,7 +820,7 @@ fn foray_of_orcs_and_warg_rider() {
     let mut g = pod(2);
     let maw = ready(&mut g, 1, catalog::colossal_dreadmaw());
     let foray = g.add_card_to_hand(0, catalog::foray_of_orcs());
-    cast(&mut g, 0, foray, Some(Target::Permanent(maw))).expect("Foray");
+    cast(&mut g, 0, foray, None).expect("Foray");
     assert_eq!(g.battlefield_find(maw).unwrap().damage, 2);
     ready(&mut g, 0, catalog::warg_rider());
     g.step = TurnStep::BeginCombat;

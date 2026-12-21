@@ -404,7 +404,7 @@ pub fn reap() -> CardDefinition {
         card_types: vec![CardType::Instant],
         effect: Effect::OptionalTargets {
             min: 1,
-            body: Box::new(Effect::Seq((1..=4).map(take).collect())),
+            body: Box::new(Effect::Seq(std::iter::once(crate::effect::shortcut::declare_target_opponent()).chain((1..=4).map(take)).collect())),
         },
         ..Default::default()
     }

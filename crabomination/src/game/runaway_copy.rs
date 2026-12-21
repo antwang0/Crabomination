@@ -234,8 +234,22 @@ impl GameState {
         // CR 603.2d — an entering-keyed doubler (Panharmonicon) fires each
         // copier again; a source-keyed one (Delney) is per copier below.
         let mut etb_extra = 0u32;
-        for o in self.battlefield.iter().filter(|o| o.controller == seat) {
+        for o in self.battlefield.iter() {
             for sa in self.live_statics(o).iter() {
+                // Elesh Norn, Mother of Machines: one more fire of yours, none
+                // under an opponent's (The Mind Stone's blink of an Exalted
+                // Sunborn read one Preston fire, 2 -> 6 doublings, and was two:
+                // 1,025 permanents, 7 seats 32325 game 187).
+                if matches!(sa.effect, S::EtbTriggerSpotlight) {
+                    if o.controller != seat {
+                        return 0;
+                    }
+                    etb_extra += 1;
+                    continue;
+                }
+                if o.controller != seat {
+                    continue;
+                }
                 if let S::DoubleControllerEtbTriggers { entering } = &sa.effect
                     && (matches!(entering, crate::card::SelectionRequirement::Any)
                         || self.evaluate_requirement_on_card(entering, c, seat))
@@ -271,10 +285,28 @@ impl GameState {
         {
             return 0;
         }
-        match self.entering_copier_fires(seat, c) {
-            0 => 0,
-            n => i64::from(n).saturating_mul(i64::from(self.scaled_token_count(seat, 1, true))),
+        let n = self.entering_copier_fires(seat, c);
+        let w = i64::from(Self::token_multiplier_weight(c));
+        if n == 0 || w == 0 {
+            return i64::from(n).saturating_mul(i64::from(self.scaled_token_count(seat, 1, true)));
         }
+        // CR 614.13 — each copy of a doubler doubles the next fire's copies:
+        // The Mind Stone's blink of a nontoken Exalted Sunborn under Preston
+        // and Elesh Norn, Mother of Machines went 62 -> 1,025 permanents (7
+        // seats 32325 game 187).
+        let cap = crate::recommend::MAX_BATTLEFIELD as i64 + 1;
+        let ceiling = i64::from(crate::recommend::TOKEN_DOUBLER_CEILING);
+        let (mut doublings, mut extra, mut total) = (i64::from(self.token_doubling_equivalents(seat)), 0u32, 0i64);
+        for _ in 0..n {
+            let made = (i64::from(self.scaled_token_count(seat, 1, true)) << extra.min(16)).min(cap);
+            doublings = doublings.saturating_add(made.saturating_mul(w));
+            if doublings >= ceiling {
+                return cap;
+            }
+            extra = extra.saturating_add(u32::try_from(made.saturating_mul(w)).unwrap_or(u32::MAX));
+            total = total.saturating_add(made);
+        }
+        total
     }
 }
 
@@ -333,6 +365,28 @@ impl GameState {
         let doublers = self.battlefield.iter().filter(|o| o.controller == seat && self.doubles_triggers(o)).count() as u32;
         let made = self.scaled_token_count(seat, 1, self.computed_is_creature(c));
         doublers.saturating_add(made) >= crate::recommend::TOKEN_DOUBLER_CEILING
+    }
+
+    /// A token copy of extra-upkeep granter `c` (Paradox Haze) while `seat`
+    /// has an upkeep token copier (CR 500.9 / 603.2): each copy adds an upkeep,
+    /// so a fire the copier may spend on it again — 883 Hazes under
+    /// Extravagant Replication (debug sweep 32317 seed 3235348).
+    pub(super) fn upkeep_grant_copy_runs_away(&self, seat: usize, c: &CardInstance) -> bool {
+        use crate::card::EventKind;
+        use crate::game::TurnStep;
+        let grants = c
+            .definition
+            .triggered_abilities
+            .iter()
+            .any(|t| t.effect.any_nested(&|e| matches!(e, Effect::AdditionalUpkeepStep { .. })));
+        grants
+            && self.battlefield.iter().any(|o| {
+                o.controller == seat
+                    && o.definition.triggered_abilities.iter().any(|t| {
+                        matches!(t.event.kind, EventKind::StepBegins(TurnStep::Upkeep))
+                            && t.effect.any_nested(&|e| matches!(e, Effect::CreateTokenCopyOf { .. }))
+                    })
+            })
     }
 
     /// `c` makes its controller's triggers fire again (Panharmonicon,
@@ -531,5 +585,18 @@ mod tests {
         assert!(g.token_copy_is_runaway_doubler(0, veyran), "nine Veyrans and a tenth");
         let bear = g.add_card_to_battlefield(0, crate::catalog::grizzly_bears());
         assert!(!g.token_copy_is_runaway_doubler(0, bear));
+    }
+
+    /// CR 500.9 / 603.2 — a copy of Paradox Haze adds an upkeep, and so a
+    /// fire of Extravagant Replication that copies it again: it ranks last
+    /// (debug sweep 32317 seed 3235348, 883 Hazes at the turn cap).
+    #[test]
+    fn a_copy_of_an_extra_upkeep_granter_compounds_under_an_upkeep_copier() {
+        let mut g = crate::game::multi_player_game(2);
+        let haze = g.add_card_to_battlefield(0, crate::catalog::paradox_haze());
+        assert!(!g.token_copy_is_runaway_doubler(0, haze), "no copier");
+        g.add_card_to_battlefield(0, crate::catalog::extravagant_replication());
+        assert!(g.token_copy_is_runaway_doubler(0, haze));
+        assert!(!g.token_copy_is_runaway_doubler(1, haze), "the copier is seat 0's");
     }
 }

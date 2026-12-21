@@ -418,15 +418,23 @@ impl GameState {
             // Apparents under Delney + Panharmonicon, 924 Rabbits (8 seats
             // 32111 game 2793). Each entering creature card also feeds the
             // entering-copy triggers (Preston, the Vanisher).
-            Effect::Move { what, to: crate::effect::ZoneDest::Battlefield { .. } } => {
-                let entering: Vec<CardInstance> = self
-                    .resolve_selector(what, ctx)
+            Effect::Move { what, to: crate::effect::ZoneDest::Battlefield { controller, .. } } => {
+                let moved = self.resolve_selector(what, ctx);
+                let entering: Vec<CardInstance> = moved
                     .iter()
                     .filter_map(|e| e.as_card_id())
                     .filter(|&id| self.battlefield_find(id).is_none())
                     .filter_map(|id| self.find_card_anywhere(id).cloned())
                     .collect();
-                self.mass_entry_mint(&entering, ctx.controller)
+                // A permanent moved back onto the battlefield is a blink's
+                // return (an exile first in the same `Seq`): Airbender
+                // Ascension's end-step blink (7 seats 32325 game 187).
+                let to = self.resolve_player(controller, ctx).unwrap_or(ctx.controller);
+                moved
+                    .iter()
+                    .filter_map(|e| e.as_card_id().and_then(|id| self.battlefield_find(id)))
+                    .map(|c| self.reentry_mint(c, to))
+                    .fold(self.mass_entry_mint(&entering, ctx.controller), i64::saturating_add)
             }
             // The same for "return all ... from your graveyard": Ascend from
             // Avernus at X = 18 returned 28 Hare Apparents beside Delney, the
@@ -441,6 +449,23 @@ impl GameState {
                     .cloned()
                     .collect();
                 self.mass_entry_mint(&entering, ctx.controller)
+            }
+            // CR 603.6a / 111.7 — a flicker's return fires each returning
+            // card's own ETB mint (tokens don't come back): Eerie Interlude on
+            // 20 Hare Apparents under Panharmonicon + Delney at an 896-permanent
+            // board, ~1,200 Rabbits at the end step (7 seats 32323 game 1248).
+            Effect::ExileAndReturnToOwner { what }
+            | Effect::ExileAndReturnUnderYourControl { what }
+            | Effect::ExileReturnToOwnerNextEndStep { what, .. }
+            | Effect::ExileReturnNextEndStep { what, .. }
+            | Effect::ExileReturnAtYourNextUpkeep { what } => {
+                let under_you = matches!(e, Effect::ExileAndReturnUnderYourControl { .. });
+                let cap = crate::recommend::MAX_BATTLEFIELD as i64 + 1;
+                self.resolve_selector(what, ctx)
+                    .iter()
+                    .filter_map(|t| t.as_card_id().and_then(|id| self.battlefield_find(id)))
+                    .map(|c| self.reentry_mint(c, if under_you { ctx.controller } else { c.owner }))
+                    .fold(0i64, |n, m| n.saturating_add(m).min(cap))
             }
             // A token copy of a random permanent card from the graveyard: a
             // copied multiplier past the ceiling is board-bound (Sin, Spira's
@@ -880,10 +905,16 @@ impl GameState {
         let cap = crate::recommend::MAX_BATTLEFIELD as i64 + 1;
         let tokens = || self.battlefield.iter().filter(|t| t.controller == p && t.is_token);
         let w = tokens().map(|t| i64::from(GameState::token_multiplier_weight(t))).max().unwrap_or(0);
-        let mut plain = tokens().any(|t| GameState::token_multiplier_weight(t) == 0);
+        // A Treasure / Food / Clue shields only the chapters that fire on
+        // entry; it is spent before a later one: City of Death's own Treasures
+        // went for mana and IV could copy only an Adrix and Nev token (6 seats
+        // 32325 game 870).
+        let lasts = |acts: &[crate::effect::ActivatedAbility]| !acts.iter().any(|a| a.sac_cost);
+        let plain_now = tokens().any(|t| GameState::token_multiplier_weight(t) == 0);
+        let mut plain_later = tokens().any(|t| GameState::token_multiplier_weight(t) == 0 && lasts(&t.definition.activated_abilities));
         // CR 714.3b — chapters up to the entering lore count trigger together,
         // their targets chosen before any of them makes a token.
-        let entry_lore = if w > 0 && !plain && c.definition.saga_chapters.iter().any(|(_, e)| copies(e)) {
+        let entry_lore = if w > 0 && !plain_later && c.definition.saga_chapters.iter().any(|(_, e)| copies(e)) {
             let mut g = self.clone();
             let mut s = c.clone();
             s.controller = p;
@@ -899,9 +930,12 @@ impl GameState {
         let ctx = EffectContext::for_trigger(c.id, p, None, 0);
         let mut total = 0i64;
         for (chapter, e) in &c.definition.saga_chapters {
-            if *chapter > entry_lore {
-                plain |= made_plain;
-            }
+            let plain = if *chapter > entry_lore {
+                plain_later |= made_plain;
+                plain_later
+            } else {
+                plain_now
+            };
             let n = if copies(e) {
                 let made = (i64::from(self.scaled_token_count(p, 1, false)) << extra.min(16)).min(cap);
                 if w > 0 && !plain {
@@ -914,7 +948,10 @@ impl GameState {
                 made
             } else {
                 let n = self.effect_token_estimate(e, &ctx);
-                made_plain |= n > 0;
+                made_plain |= n > 0
+                    && e.any_nested(&|e| {
+                        matches!(e, crate::effect::Effect::CreateToken { definition, .. } if lasts(&definition.activated_abilities))
+                    });
                 n
             };
             total = total.saturating_add(n);
@@ -950,6 +987,16 @@ impl GameState {
             .iter()
             .filter(|c| minting(c))
             .fold(copies.min(cap), |n, c| n.saturating_add(g.entering_mint_estimate(c, seat, 0)).min(cap))
+    }
+
+    /// Tokens permanent `c` mints re-entering under `seat` (a blink's return,
+    /// CR 400.7): its own ETB mints plus the entering-copy triggers it feeds
+    /// (Preston, the Vanisher). A token doesn't come back (CR 111.7).
+    pub(crate) fn reentry_mint(&self, c: &CardInstance, seat: usize) -> i64 {
+        if c.is_token {
+            return 0;
+        }
+        self.entering_mint_estimate(c, seat, 0).saturating_add(self.entering_copy_mint(seat, c))
     }
 
     /// A permanent card's own "when this enters" mint, once per fire (CR
@@ -1025,6 +1072,11 @@ impl GameState {
                         | crate::effect::Effect::Populate { .. }
                         | crate::effect::Effect::Move { .. }
                         | crate::effect::Effect::ReturnAllMatchingFromGraveyardToBattlefield { .. }
+                        | crate::effect::Effect::ExileAndReturnToOwner { .. }
+                        | crate::effect::Effect::ExileAndReturnUnderYourControl { .. }
+                        | crate::effect::Effect::ExileReturnToOwnerNextEndStep { .. }
+                        | crate::effect::Effect::ExileReturnNextEndStep { .. }
+                        | crate::effect::Effect::ExileReturnAtYourNextUpkeep { .. }
                         | crate::effect::Effect::ForEach { .. }
                         | crate::effect::Effect::Investigate { .. }
                         | crate::effect::Effect::Seq(_)
@@ -10353,6 +10405,22 @@ mod tests {
         let ascend = g.add_card_to_hand(0, crate::catalog::ascend_from_avernus());
         assert_eq!(g.spell_token_estimate_cast(ascend, 0, &[], 2), 20);
         assert_eq!(g.spell_token_estimate_cast(ascend, 0, &[], 1), 0);
+    }
+
+    /// CR 603.6a — a flicker's return fires each card's ETB mint: Eerie
+    /// Interlude on Hare Apparents read 0 and capped a board (7 seats 32323
+    /// game 1248). Each of five returning Hares counts the four others.
+    #[test]
+    fn cr_603_6a_a_flicker_prices_its_returning_etb_mints() {
+        use crate::game::Target;
+        let mut g = crate::game::multi_player_game(4);
+        let hares: Vec<Target> = (0..5).map(|_| Target::Permanent(g.add_card_to_battlefield(0, crate::catalog::hare_apparent()))).collect();
+        let token = g.add_card_to_battlefield(0, crate::catalog::hare_apparent());
+        g.battlefield_find_mut(token).unwrap().is_token = true;
+        let eerie = g.add_card_to_hand(0, crate::catalog::eerie_interlude());
+        assert_eq!(g.spell_token_estimate_cast(eerie, 0, &hares, 0), 5 * 5);
+        assert_eq!(g.spell_token_estimate_cast(eerie, 0, &[Target::Permanent(token)], 0), 0, "a token doesn't return");
+        assert_eq!(g.spell_token_estimate_cast(eerie, 0, &[], 0), 0);
     }
 
     /// CR 707.10 — two Sixth Doctors copy a cast Adrix and Nev, three more

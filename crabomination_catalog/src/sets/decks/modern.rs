@@ -57316,6 +57316,7 @@ pub fn hide_seek() -> CardDefinition {
                 cost: cost(&[w(), b()]),
                 card_types: vec![CardType::Instant],
                 effect: Effect::Seq(vec![
+                    crate::effect::shortcut::declare_target_opponent(),
                     Effect::SearchPickedBy {
                         who: PlayerRef::Target(0),
                         picker: PlayerRef::You,

@@ -188,25 +188,34 @@ pub fn rush_of_dread() -> CardDefinition {
         effect: spree(vec![
             mode(
                 cost(&[generic(1)]),
-                Effect::SacrificeHalf {
-                    who: Selector::Player(PlayerRef::Target(0)),
-                    filter: R::Creature,
-                    rounded_up: true,
-                },
+                Effect::Seq(vec![
+                    crate::effect::shortcut::declare_target_opponent(),
+                    Effect::SacrificeHalf {
+                        who: Selector::Player(PlayerRef::Target(0)),
+                        filter: R::Creature,
+                        rounded_up: true,
+                    },
+                ]),
             ),
             mode(
                 cost(&[generic(2)]),
-                Effect::DiscardHalf {
-                    who: Selector::Player(PlayerRef::Target(0)),
-                    rounded_up: true,
-                },
+                Effect::Seq(vec![
+                    crate::effect::shortcut::declare_target_opponent(),
+                    Effect::DiscardHalf {
+                        who: Selector::Player(PlayerRef::Target(0)),
+                        rounded_up: true,
+                    },
+                ]),
             ),
             mode(
                 cost(&[generic(2)]),
-                Effect::LoseHalfLife {
-                    who: Selector::Player(PlayerRef::Target(0)),
-                    rounded_up: true,
-                },
+                Effect::Seq(vec![
+                    crate::effect::shortcut::declare_target_opponent(),
+                    Effect::LoseHalfLife {
+                        who: Selector::Player(PlayerRef::Target(0)),
+                        rounded_up: true,
+                    },
+                ]),
             ),
         ]),
         ..Default::default()

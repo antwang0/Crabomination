@@ -682,6 +682,7 @@ pub fn sting_bilbos_sword() -> CardDefinition {
         triggered_abilities: vec![etb(Effect::OptionalTargets {
             min: 1,
             body: Box::new(Effect::Seq(vec![
+                crate::effect::shortcut::declare_target_opponent(),
                 Effect::AddCounter {
                     what: Selector::This,
                     kind: CounterType::Hone,

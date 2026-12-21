@@ -1252,6 +1252,7 @@ impl Effect {
             | Effect::DoublePlayerCounters { .. }
             | Effect::SpreadCounterKindToOthers { .. }
             | Effect::ReverseTurnOrder
+            | Effect::RedistributeLifeTotals
             | Effect::OpponentsCantCastFromNonHandUntilYourNextTurn
             | Effect::AddManaAmongColorsOf { .. }
             | Effect::ExileUntilCastOneTakeOne { .. }
@@ -2790,13 +2791,12 @@ impl Effect {
             | Effect::DoubleUnspentMana
             | Effect::RevealImprintDeployCreature
             | Effect::TurnExiledWithSourceFaceUp
-            | Effect::ReversalOfFortune
             | Effect::EachPlayerSacrificesUnlessDiscards
             | Effect::ReturnVictimAndAttachSelf
             | Effect::ImprintFromGraveyard { .. }
             | Effect::SpellweaverCopy => false,
-            // Liar's Pendulum targets an opponent.
-            Effect::LiarsPendulum => true,
+            // Liar's Pendulum and Reversal of Fortune target an opponent.
+            Effect::LiarsPendulum | Effect::ReversalOfFortune => true,
             // Targets slot 0 (a creature) but reads it straight off ctx.
             Effect::PreventNextDamageByTargetMintMites => true,
             // `to` is a target too: "target opponent gains control of this
@@ -3836,9 +3836,10 @@ impl Effect {
             | Effect::NameCardTargetDiscardsMatching
             | Effect::NameCardExileMatchingAllZones => Some(&IMPLICIT_PLAYER_TARGET),
             // The same shape whose print says "target **opponent**" (Lonis,
-            // Fertile Imagination, Liar's Pendulum): the caster is not a
-            // legal choice.
+            // Fertile Imagination, Liar's Pendulum, Reversal of Fortune): the
+            // caster is not a legal choice.
             Effect::LiarsPendulum
+            | Effect::ReversalOfFortune
             | Effect::FertileImagination { .. }
             | Effect::OpponentRevealsPickToBattlefield { .. } => Some(&IMPLICIT_OPPONENT_TARGET),
             Effect::Search { who, .. } | Effect::RevealTopThenShuffle { who, .. } => {
@@ -6865,6 +6866,7 @@ impl Effect {
                     Some(&IMPLICIT_PLAYER_TARGET)
                 }
                 Effect::LiarsPendulum
+                | Effect::ReversalOfFortune
                 | Effect::FertileImagination { .. }
                 | Effect::OpponentRevealsPickToBattlefield { .. }
                     if slot == 0 =>

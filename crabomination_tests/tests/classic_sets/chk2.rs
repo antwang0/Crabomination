@@ -346,12 +346,17 @@ fn reverse_the_sands_swaps_life_totals() {
     assert_eq!((g.players[0].life, g.players[1].life), (27, 4));
 }
 
-/// Reverse the Sands at four seats: the caster trades with the opponent who
-/// has the most life, and with no richer opponent redistributes nothing.
+/// CR 701.12c / 119.7 — Reverse the Sands redistributes whole life totals
+/// (rulings 2004-12-01: one total each, never split): the caster takes the
+/// highest, the opponent with the most life the lowest. A seat that can't gain
+/// life is left out (it can't receive a higher total). It traded with one
+/// opponent only.
 #[test]
-fn reverse_the_sands_trades_with_the_richest_opponent() {
+fn reverse_the_sands_redistributes_every_total() {
     use crabomination::mana::Color::*;
-    for (mine, expect) in [(4, [30, 25, 4, 9]), (40, [40, 25, 30, 9])] {
+    for (mine, locked, expect) in
+        [(4, false, [30, 9, 4, 25]), (40, false, [40, 25, 9, 30]), (4, true, [30, 25, 4, 9])]
+    {
         let mut g = multi_player_game(4);
         g.active_player_idx = 0;
         g.step = crabomination::game::types::TurnStep::PreCombatMain;
@@ -359,6 +364,7 @@ fn reverse_the_sands_trades_with_the_richest_opponent() {
         for (p, l) in [mine, 25, 30, 9].into_iter().enumerate() {
             g.players[p].life = l;
         }
+        g.players[3].cannot_gain_life_this_turn = locked;
         let s = g.add_card_to_hand(0, catalog::reverse_the_sands());
         g.players[0].mana_pool.add(White, 2);
         g.players[0].mana_pool.add_colorless(6);

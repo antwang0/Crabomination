@@ -46,6 +46,21 @@ impl GameState {
     }
 }
 
+/// CR 115.1 / 601.2c — a hand-cast instant or sorcery whose body names no
+/// target: a target sent for it was stored, and a Wrath whose stray creature
+/// left in response fizzled (CR 608.2b). Read off the promised gift's body
+/// (CR 702.174), and never for a permanent spell (its cast target feeds an entry
+/// trigger: evoke, echo, detain), a mode chosen later, or a half-card probe.
+pub(crate) fn spell_has_no_target_slot(spell: &CardInstance) -> bool {
+    let d = &spell.definition;
+    let body = match d.gift.as_ref() {
+        Some(g) if spell.gift_promised => &g.gifted_effect,
+        _ => &d.effect,
+    };
+    let cast_modal = matches!(body, Effect::Spree { .. } | Effect::Tiered { .. } | Effect::Escalate { .. });
+    !spell.has_face_view() && !d.is_permanent() && !cast_modal && !has_mode_choice(body) && !body.requires_target()
+}
+
 /// Whether `effect` requires a slot-0 target (CR 601.2c, and CR 602.2b for
 /// an activated ability): declared, not optional, not a stack-object filter,
 /// and not behind a mode chosen later.

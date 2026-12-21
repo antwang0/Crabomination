@@ -931,6 +931,7 @@ pub fn jon_irenicus_shattered_one() -> CardDefinition {
                 effect: Effect::OptionalTargets {
                     min: 0,
                     body: Box::new(Effect::Seq(vec![
+                        crate::effect::shortcut::declare_target_opponent_slot(1),
                         Effect::GainControl { what: gift(), to: Some(PlayerRef::Target(1)), duration: Duration::Permanent },
                         Effect::AddCounter { what: Selector::Target(0), kind: CounterType::PlusOnePlusOne, amount: Value::Const(2) },
                         Effect::Tap { what: Selector::Target(0) },
