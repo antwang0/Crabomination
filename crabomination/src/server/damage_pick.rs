@@ -179,6 +179,37 @@ pub(super) fn lethal_face(state: &GameState, seat: usize, legal: &[Target]) -> O
         .cloned()
 }
 
+/// CR 104.4b — a damage trigger inside a runaway chain (two growth windows of
+/// the watch) takes the lowest-life opposing face it can hurt: the chain ends
+/// when the opponents do, where chipping creatures one point a time ran the
+/// watch to a draw (All Will Be One + Casey Jones + The Red Terror, 400
+/// resolutions with the life totals still, 8 seats 32753 game 1293).
+pub(super) fn runaway_face(state: &GameState, seat: usize, legal: &[Target]) -> Option<Target> {
+    if state.growth_chain_len() < 2 * crate::game::growth_loop::GROWTH_LOOP_WINDOW {
+        return None;
+    }
+    let pd = state.pending_decision.as_ref()?;
+    let ResumeContext::TriggerTargetPick { pending, .. } = &pd.resume else { return None };
+    if !deals_damage(&pending.effect) {
+        return None;
+    }
+    legal
+        .iter()
+        .filter_map(|t| match t {
+            Target::Player(p)
+                if *p != seat
+                    && !state.same_team(*p, seat)
+                    && !state.player_cant_lose_game(*p)
+                    && !player_unhurt(state, *p, seat) =>
+            {
+                Some((state.effective_life(*p), *p, t))
+            }
+            _ => None,
+        })
+        .min_by_key(|&(life, p, _)| (life, p))
+        .map(|(_, _, t)| t.clone())
+}
+
 /// The pending ask is a further optional slot of a multi-target ability
 /// whose slot is hostile (a trigger's "up to N", a loyalty ability's or a
 /// spell's "each of up to three targets") and names some of `seat`'s own side: the candidates
@@ -604,5 +635,41 @@ mod tests {
         }
         assert_eq!(g.players[0].life, 3, "never its own face");
         assert!(g.battlefield_find(legend).is_some(), "never its own legend");
+    }
+
+    /// CR 104.4b — All Will Be One's damage inside a runaway chain goes at the
+    /// lowest-life opponent's face, not a creature (8 seats 32753 game 1293);
+    /// outside one the ordinary pick stands.
+    #[test]
+    fn a_runaway_chain_damage_trigger_goes_face() {
+        let pick = |chain: u32| {
+            let mut g = crate::game::multi_player_game(3);
+            g.active_player_idx = 0;
+            g.step = TurnStep::PreCombatMain;
+            g.priority.player_with_priority = 0;
+            let cmdr = g.add_card_to_battlefield(0, crate::catalog::grizzly_bears());
+            g.players[0].commanders.push(cmdr);
+            g.add_card_to_battlefield(0, crate::catalog::all_will_be_one());
+            g.add_card_to_battlefield(1, crate::catalog::grizzly_bears());
+            g.add_card_to_battlefield(2, crate::catalog::grizzly_bears());
+            g.players[2].life = 12;
+            g.players[0].wants_ui = true;
+            let ctx = crate::game::effects::EffectContext::for_spell(0, None, 0, 0);
+            let add = crate::effect::Effect::AddCounter {
+                what: crate::effect::Selector::Target(0),
+                kind: crate::card::CounterType::PlusOnePlusOne,
+                amount: crate::card::Value::ONE,
+            };
+            let ctx = crate::game::effects::EffectContext { targets: vec![Target::Permanent(cmdr)], ..ctx };
+            let ev = g.resolve_effect(&add, &ctx).expect("counter");
+            g.dispatch_triggers_for_events(&ev);
+            let tag = (g.turn_number * 16 + g.step as u32) & 0x3F;
+            g.mandatory_loop_watch.1 = (chain << 6 | tag) << 16;
+            let pd = g.pending_decision.clone().expect("All Will Be One asks for a target");
+            let w = crate::server::bot::EvalWeights::default();
+            crate::server::bot::decide_pending_policy(&g, 0, &w, &pd.decision, false)
+        };
+        assert_eq!(pick(64), DecisionAnswer::Target(Target::Player(2)));
+        assert!(matches!(pick(0), DecisionAnswer::Target(Target::Permanent(_))), "{:?}", pick(0));
     }
 }

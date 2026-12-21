@@ -5826,6 +5826,8 @@ impl GameState {
                         max: left,
                     }),
                 };
+                // CR 603.2 — each repeat's entrants are later than the last's.
+                let mut passes = crate::game::sequential_entry::EntryPasses::default();
                 for i in 0..n {
                     if i > 0 {
                         // The repeat question is the controller's, seat-routed so a
@@ -5840,6 +5842,7 @@ impl GameState {
                         let answer = match take_opt_scratch!(self.stashed_resolution_answer) {
                             Some(a) => a,
                             None if self.seat_prompts(ctx.controller) => {
+                                passes.commit(self);
                                 self.suspend_signal = Some(Box::new((
                                     decision,
                                     PendingEffectState::MayDoSeatAnswerPending { player: ctx.controller },
@@ -5853,7 +5856,9 @@ impl GameState {
                             break;
                         }
                     }
+                    let from = events.len();
                     self.run_effect(body, ctx, events)?;
+                    passes.record(&events[from..]);
                     // A suspending body carries only its own effect, so splice the
                     // outstanding repetitions behind its continuation, as `SearchUpToN`
                     // does (Forbidden Ritual sacrificed one of eight otherwise).
@@ -5864,10 +5869,12 @@ impl GameState {
                         } else {
                             Effect::Seq(vec![tail, tail_after(left)])
                         };
+                        passes.commit(self);
                         self.suspend_signal = Some(Box::new((d, p, after)));
                         return Ok(());
                     }
                 }
+                passes.commit(self);
                 Ok(())
             }
 
@@ -7281,7 +7288,10 @@ impl GameState {
                 // since PERF `(-364)`, so each iteration is a refcount bump
                 // rather than the deep copy `boxed_clone` used to make.
                 let insect = grist_insect_token();
+                // CR 603.2 — each repeat's Insect enters after the last's.
+                let mut passes = crate::game::sequential_entry::EntryPasses::default();
                 for _ in 0..100 {
+                    let from = events.len();
                     self.run_effect(
                         &Effect::CreateToken {
                             who: crate::effect::PlayerRef::You,
@@ -7291,6 +7301,7 @@ impl GameState {
                         ctx,
                         events,
                     )?;
+                    passes.record(&events[from..]);
                     if self.players[p].library.is_empty() {
                         break;
                     }
@@ -7318,6 +7329,7 @@ impl GameState {
                         }
                     }
                 }
+                passes.commit(self);
                 Ok(())
             }
 
@@ -24708,6 +24720,11 @@ impl GameState {
                     // it, by hand when a dynamic P/T does. The mint takes
                     // `Into<Arc<_>>`, so the loop hands out refcount bumps.
                     let def = token_arc_with_pt(definition, dyn_pt);
+                    // CR 614.12 — the batch enters together: an "already
+                    // control" count skips its earlier tokens.
+                    if n > 1 {
+                        self.token_batch_floor = self.next_id;
+                    }
                     for _ in 0..n {
                         let id = self.mint_token_with_counters(
                             def.clone(),
@@ -24719,6 +24736,9 @@ impl GameState {
                         if base == 1 && one_seat && n > 1 {
                             twins.push(id);
                         }
+                    }
+                    if n > 1 {
+                        self.token_batch_floor = 0;
                     }
                 }
                 // CR 614.13 — "create a token … it gains haste": a doubled
@@ -38649,22 +38669,29 @@ impl GameState {
                 Ok(())
             }
 
-            Effect::RepeatWhile { body, again } => {
+            Effect::RepeatWhile { body, again, max } => {
                 // A loop, as `RepeatWhileMay`; a body that suspends (a prompting
                 // seat's "you may put it") parks the rest of the process after
                 // its own continuation. The bound only stops a runaway loop.
                 const REPEAT_BOUND: u32 = 1_000;
+                let n = (*max).min(REPEAT_BOUND);
                 // CR 603.2 — each repeat's entrants are later than the last's
                 // (Primal Surge's ruling: they trigger once it has resolved).
                 let mut passes = crate::game::sequential_entry::EntryPasses::default();
-                for _ in 0..REPEAT_BOUND {
+                for i in 0..n {
                     let from = events.len();
                     self.run_effect(body, ctx, events)?;
                     passes.record(&events[from..]);
-                    if splice_after_suspend(&mut self.suspend_signal, || Effect::If {
-                        cond: again.clone(),
-                        then: Box::new(effect.clone()),
-                        else_: Box::new(Effect::Noop),
+                    if splice_after_suspend(&mut self.suspend_signal, || {
+                        let left = n - i - 1;
+                        if left == 0 {
+                            return Effect::Noop;
+                        }
+                        Effect::If {
+                            cond: again.clone(),
+                            then: Box::new(Effect::RepeatWhile { body: body.clone(), again: again.clone(), max: left }),
+                            else_: Box::new(Effect::Noop),
+                        }
                     }) {
                         break;
                     }
