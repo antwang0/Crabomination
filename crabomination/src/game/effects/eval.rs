@@ -349,7 +349,10 @@ impl GameState {
                 if n == 0 {
                     return 0;
                 }
-                let under = |p: usize| self.token_replacement_estimate(p, self.scaled_token_count(p, n, creature), &definition.name);
+                let under = |p: usize| {
+                    let made = self.token_replacement_estimate(p, self.scaled_token_count(p, n, creature), &definition.name);
+                    made.saturating_add(made.saturating_mul(self.token_entry_fanout(p, definition)))
+                };
                 // Each recipient's doublers, not the caster's: Rapid
                 // Hybridization on one of ten Exalted Sunborns handed their
                 // controller 512 Frog Lizards (5 seats 32164 game 2712). An
@@ -1439,6 +1442,57 @@ impl GameState {
         mints.iter().max_by_key(|(m, id)| (*m, std::cmp::Reverse(*id))).map(|(_, id)| *id)
     }
 
+    /// CR 603.2 / 603.6a — tokens the board's "whenever another [Dragon] you
+    /// control enters" mints add per `definition` token entering under `p`,
+    /// each under its fires (Panharmonicon). One level deep, read only on a
+    /// crowded board: 190 Utvara Hellkite attack triggers made a Dragon and
+    /// five Ganax Treasures each, priced as one (fuzzed 5 seats 32363 game 192).
+    fn token_entry_fanout(&self, p: usize, definition: &crate::card::TokenDefinition) -> i64 {
+        use crate::card::{EventKind, EventScope};
+        thread_local!(static INSIDE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
+        if self.battlefield.len() < crate::recommend::BOARD_GATE / 16 || INSIDE.with(|f| f.get()) {
+            return 0;
+        }
+        let listens = |c: &CardInstance| {
+            c.definition.triggered_abilities.iter().any(|t| {
+                t.event.kind == EventKind::EntersBattlefield
+                    && matches!(t.event.scope, EventScope::YourControl | EventScope::AnotherOfYours | EventScope::AnyPlayer)
+            })
+        };
+        if !self.battlefield.iter().any(listens) {
+            return 0;
+        }
+        INSIDE.with(|f| f.set(true));
+        let probe = CardInstance::new_token(CardId(u32::MAX), crabomination_base::tokens::token_card_arc(definition), p);
+        let mut n = 0i64;
+        for src in self.battlefield.iter().filter(|c| listens(c)) {
+            for t in &src.definition.triggered_abilities {
+                let hears = t.event.kind == EventKind::EntersBattlefield
+                    && match t.event.scope {
+                        EventScope::YourControl | EventScope::AnotherOfYours => src.controller == p,
+                        EventScope::AnyPlayer => true,
+                        _ => false,
+                    }
+                    && match t.event.filter.as_ref() {
+                        Some(Predicate::EntityMatches { what: crate::effect::Selector::TriggerSource, filter }) => {
+                            self.evaluate_requirement_on_card(filter, &probe, src.controller)
+                        }
+                        _ => true,
+                    };
+                if !hears {
+                    continue;
+                }
+                let ctx = EffectContext::for_trigger(src.id, src.controller, None, 0);
+                let e = self.effect_token_estimate(&t.effect, &ctx);
+                if e > 0 {
+                    n = n.saturating_add(e.saturating_mul(self.entering_etb_fires(src.controller, &probe).max(1)));
+                }
+            }
+        }
+        INSIDE.with(|f| f.set(false));
+        n
+    }
+
     /// Triggers and other permanents' tokens one hit of `attacker` on a player
     /// fires from the board's "deals combat damage to a player" abilities,
     /// each once more per Felix Five-Boots static (`felix`) its controller
@@ -1540,13 +1594,14 @@ impl GameState {
         // only on a board already big enough for one combat to near the bound.
         let controller = c.controller;
         let mut other = 0i64;
-        for src in self.battlefield.iter().filter(|s| crowded && s.id != attacker) {
+        // The attacker's own "whenever a Dragon you control attacks" hears it
+        // too (Utvara Hellkite); only an "another" scope skips it.
+        for src in self.battlefield.iter().filter(|_| crowded) {
             for t in &src.definition.triggered_abilities {
                 let scoped = match t.event.scope {
                     crate::card::EventScope::AnyPlayer => true,
-                    crate::card::EventScope::YourControl | crate::card::EventScope::AnotherOfYours => {
-                        src.controller == controller
-                    }
+                    crate::card::EventScope::YourControl => src.controller == controller,
+                    crate::card::EventScope::AnotherOfYours => src.controller == controller && src.id != attacker,
                     _ => false,
                 };
                 if t.event.kind != crate::card::EventKind::Attacks || !scoped {
@@ -10371,6 +10426,28 @@ mod tests {
         }
         let (n, _, _) = g.attack_token_estimate(cadira);
         assert_eq!(n, 200, "a Rabbit per token, doubled");
+    }
+
+    /// CR 603.2 / 603.6a — a minted token's entry fan-out is priced: each
+    /// Utvara Hellkite Dragon also fires every Ganax's Treasure, 190 attack
+    /// triggers ~1,140 permanents (fuzzed 5 seats 32363 game 192). Bug fix.
+    #[test]
+    fn a_minted_tokens_entry_fan_out_is_priced() {
+        let mut g = crate::game::multi_player_game(4);
+        g.add_card_to_battlefield(0, crate::catalog::utvara_hellkite());
+        let dragon = g.add_card_to_battlefield(0, crate::catalog::utvara_hellkite());
+        let treasure = crabomination_base::tokens::token_card_arc(&crabomination_base::tokens::treasure_token());
+        let mut ev = Vec::new();
+        for _ in 0..60 {
+            g.mint_token_onto_battlefield(treasure.clone(), 0, false, &mut ev);
+        }
+        let (bare, _, _) = g.attack_token_estimate(dragon);
+        assert_eq!(bare, 2, "a Dragon from each Utvara");
+        for _ in 0..3 {
+            g.add_card_to_battlefield(0, crate::catalog::ganax_astral_hunter());
+        }
+        let (n, _, _) = g.attack_token_estimate(dragon);
+        assert_eq!(n, 2 * (1 + 3), "each Dragon also mints three Treasures");
     }
 
     /// "A token for each excess damage" is priced at the damage before it:
