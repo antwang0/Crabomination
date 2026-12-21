@@ -442,6 +442,24 @@ impl GameState {
                     .collect();
                 self.mass_entry_mint(&entering, ctx.controller)
             }
+            // CR 603.6a / 111.7 — a flicker's return fires each returning
+            // card's own ETB mint (tokens don't come back): Eerie Interlude on
+            // 20 Hare Apparents under Panharmonicon + Delney at an 896-permanent
+            // board, ~1,200 Rabbits at the end step (7 seats 32323 game 1248).
+            Effect::ExileAndReturnToOwner { what }
+            | Effect::ExileAndReturnUnderYourControl { what }
+            | Effect::ExileReturnToOwnerNextEndStep { what, .. }
+            | Effect::ExileReturnNextEndStep { what, .. }
+            | Effect::ExileReturnAtYourNextUpkeep { what } => {
+                let under_you = matches!(e, Effect::ExileAndReturnUnderYourControl { .. });
+                let cap = crate::recommend::MAX_BATTLEFIELD as i64 + 1;
+                self.resolve_selector(what, ctx)
+                    .iter()
+                    .filter_map(|t| t.as_card_id().and_then(|id| self.battlefield_find(id)))
+                    .filter(|c| !c.is_token)
+                    .map(|c| self.entering_mint_estimate(c, if under_you { ctx.controller } else { c.owner }, 0))
+                    .fold(0i64, |n, m| n.saturating_add(m).min(cap))
+            }
             // A token copy of a random permanent card from the graveyard: a
             // copied multiplier past the ceiling is board-bound (Sin, Spira's
             // Punishment drew Parallel Lives on attack, 943 Arcane Signets: 8
@@ -1025,6 +1043,11 @@ impl GameState {
                         | crate::effect::Effect::Populate { .. }
                         | crate::effect::Effect::Move { .. }
                         | crate::effect::Effect::ReturnAllMatchingFromGraveyardToBattlefield { .. }
+                        | crate::effect::Effect::ExileAndReturnToOwner { .. }
+                        | crate::effect::Effect::ExileAndReturnUnderYourControl { .. }
+                        | crate::effect::Effect::ExileReturnToOwnerNextEndStep { .. }
+                        | crate::effect::Effect::ExileReturnNextEndStep { .. }
+                        | crate::effect::Effect::ExileReturnAtYourNextUpkeep { .. }
                         | crate::effect::Effect::ForEach { .. }
                         | crate::effect::Effect::Investigate { .. }
                         | crate::effect::Effect::Seq(_)
@@ -10353,6 +10376,22 @@ mod tests {
         let ascend = g.add_card_to_hand(0, crate::catalog::ascend_from_avernus());
         assert_eq!(g.spell_token_estimate_cast(ascend, 0, &[], 2), 20);
         assert_eq!(g.spell_token_estimate_cast(ascend, 0, &[], 1), 0);
+    }
+
+    /// CR 603.6a — a flicker's return fires each card's ETB mint: Eerie
+    /// Interlude on Hare Apparents read 0 and capped a board (7 seats 32323
+    /// game 1248). Each of five returning Hares counts the four others.
+    #[test]
+    fn cr_603_6a_a_flicker_prices_its_returning_etb_mints() {
+        use crate::game::Target;
+        let mut g = crate::game::multi_player_game(4);
+        let hares: Vec<Target> = (0..5).map(|_| Target::Permanent(g.add_card_to_battlefield(0, crate::catalog::hare_apparent()))).collect();
+        let token = g.add_card_to_battlefield(0, crate::catalog::hare_apparent());
+        g.battlefield_find_mut(token).unwrap().is_token = true;
+        let eerie = g.add_card_to_hand(0, crate::catalog::eerie_interlude());
+        assert_eq!(g.spell_token_estimate_cast(eerie, 0, &hares, 0), 5 * 5);
+        assert_eq!(g.spell_token_estimate_cast(eerie, 0, &[Target::Permanent(token)], 0), 0, "a token doesn't return");
+        assert_eq!(g.spell_token_estimate_cast(eerie, 0, &[], 0), 0);
     }
 
     /// CR 707.10 — two Sixth Doctors copy a cast Adrix and Nev, three more
