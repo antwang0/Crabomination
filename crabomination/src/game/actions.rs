@@ -23446,12 +23446,10 @@ impl GameState {
                     matches!(e, crate::effect::StaticEffect::ExhaustReusableOnYourTurn)
                 });
             let used = perm.exhausted_abilities.iter().filter(|&&i| i == ability_index).count();
-            // Wonder Man: a power-up may be activated one more time.
-            let limit = if ability.power_up
-                && used == 1
-                && self.player_has_static(p, |e| matches!(e, crate::effect::StaticEffect::PowerUpOnceMore))
-            {
-                2
+            // Wonder Man: a power-up may be activated one more time per
+            // source (a nonlegendary copy of him adds another).
+            let limit = if ability.power_up && used >= 1 {
+                1 + self.power_up_extra_activations(p)
             } else {
                 1
             };

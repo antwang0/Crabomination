@@ -803,16 +803,28 @@ fn kun_lun_warrior_sacrifices_an_artifact_to_draw() {
 fn cr_702_193_wonder_man_allows_a_second_power_up() {
     let mut g = pod(2);
     let wm = ready(&mut g, 0, catalog::wonder_man_hollywood_hero());
-    let up = |g: &mut GameState| {
-        flood(g);
-        let r = g.perform_action(GameAction::ActivateAbility { card_id: wm, ability_index: 0, target: None, additional_targets: vec![], x_value: None, mode: None });
-        drain_stack(g);
-        r
-    };
-    up(&mut g).expect("first");
-    up(&mut g).expect("second, Wonder Man's");
-    assert!(up(&mut g).is_err(), "no third");
+    up_on(&mut g, wm).expect("first");
+    up_on(&mut g, wm).expect("second, Wonder Man's");
+    assert!(up_on(&mut g, wm).is_err(), "no third");
     assert_eq!(g.battlefield_find(wm).unwrap().counter_count(CounterType::PlusOnePlusOne), 4);
+    // Each Wonder Man adds its own extra activation: a nonlegendary copy (a
+    // Spark Double's) beside him makes it three, and no fourth.
+    let mut g = pod(2);
+    let wm = ready(&mut g, 0, catalog::wonder_man_hollywood_hero());
+    let mut copy = catalog::wonder_man_hollywood_hero();
+    copy.supertypes.clear();
+    ready(&mut g, 0, copy);
+    for _ in 0..3 {
+        up_on(&mut g, wm).expect("three with two sources");
+    }
+    assert!(up_on(&mut g, wm).is_err(), "no fourth");
+}
+
+fn up_on(g: &mut GameState, id: CardId) -> Result<(), GameError> {
+    flood(g);
+    let r = g.perform_action(GameAction::ActivateAbility { card_id: id, ability_index: 0, target: None, additional_targets: vec![], x_value: None, mode: None });
+    drain_stack(g);
+    r.map(|_| ())
 }
 
 /// Shaun & Rebecca fetch The Animus from the graveyard on entering, and

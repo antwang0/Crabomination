@@ -849,9 +849,12 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 
 ## CLAIMED 2026-12-21 (Commander run, `modern_decks` hundred-eighty-fourth, `01WRuXc43T` routine) — seated residuals, pod sweeps
 
-Claimed: the seated residuals Wonder Man, Hollywood Hero (two `PowerUpOnceMore` sources), Volcano Hellion (an
-uncapped damage choice), Mikey & Don, Party Planners (the cast's granting permission); pod seeds 32750-32759 and their
-findings.
+Claimed: the seated residual Wonder Man, Hollywood Hero (two `PowerUpOnceMore` sources); pod seeds 32750-32759 and
+their findings. Released unbuilt, read: **Volcano Hellion** (an uncapped choice needs a headless pick beside `max`, and
+`decision_menu` enumerates `0..=max` for the net pilot, so the cap must stay small — a `max: your life` plus a
+headless `best: toughness` is the shape) and **Mikey & Don** (the engine already takes the free grant over a paid one,
+`library_top_*_grant_for`, so the counter only misfires under Bolas's Citadel's life route — record the grant at cast
+time if it's ever taken).
 
 ## CLAIMED 2026-12-21 (Commander run, `modern_decks` hundred-eighty-third, `01WRuXc9n0` routine) — the sequential-entry residue, pod sweeps
 
