@@ -49183,13 +49183,12 @@ mod tests {
         // Re-bless history: `git log -L` on `GOLDEN`. ⚠ Three games is a
         // re-bless gate, not a measurement — size a move with a
         // `bot_ladder --commander` aggregate.
-        // Latest: 2026-12-21 — bot combat heuristics read computed P/T in a
-        // Commander game (`server/heuristic_pt.rs`, CR 613.4): 0xC0FFEE
-        // (Some(1), 69, 3046) -> (Some(1), 104, 5656), 43 (Some(0), 61, 3463)
-        // -> (Some(0), 64, 3583), 4242 (Some(1), 54, 2601) -> (Some(1), 60,
-        // 2845). Winners unchanged; aggregate turns/game unchanged (32372).
+        // Latest: 2026-12-21 — a pod damage trigger takes a lethal face, its
+        // damage scaled (`damage_pick::lethal_face`, CR 104.3b): 0xC0FFEE
+        // (Some(1), 104, 5656) -> (Some(1), 59, 2702). Winner unchanged;
+        // aggregate turns/game 38.82 -> 38.81 (4 seats, 32775 x 1,000).
         const GOLDEN: [(u64, Option<usize>, u32, usize); 3] = [
-            (0xC0FFEE, Some(1), 104, 5656),
+            (0xC0FFEE, Some(1), 59, 2702),
             (43, Some(0), 64, 3583),
             (4242, Some(1), 60, 2845),
         ];

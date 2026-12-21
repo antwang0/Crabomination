@@ -164,16 +164,32 @@ fn target_damage(e: &Effect, x: u32, event_amount: u32) -> Option<i32> {
 /// outright, if one is a legal target. Ajani's Anguish for X=6 aimed its
 /// trigger at Gideon the Oathless with the opponent at 6 (FRA burn census,
 /// 2026-10-24). Never a face its damage can't reach (a Comeuppance seat).
+/// Pods read the amount after CR 614.1 scaling: Ill-Tempered Loner's 8 under
+/// Fiery Emancipation and Gratuitous Violence shot a Wolf where the last
+/// opponent's 9-life face ended the game (4 seats 32772 game 1418, drawn).
 pub(super) fn lethal_face(state: &GameState, seat: usize, legal: &[Target]) -> Option<Target> {
     let pd = state.pending_decision.as_ref()?;
     let ResumeContext::TriggerTargetPick { pending, .. } = &pd.resume else { return None };
     let amount = target_damage(&pending.effect, pending.x_value, pending.event_amount)?;
+    // A source that left (the Loner died to the damage it answers) has no
+    // board identity to scale by; its controller's flat multipliers stand in.
+    let to_face = |p: usize| match u32::try_from(amount) {
+        Ok(n) if state.commander_game() => {
+            if state.battlefield_find(pending.source).is_some() {
+                let scaled = state.scale_damage_to(Some(pending.source), crate::game::effects::EntityRef::Player(p), n);
+                i32::try_from(scaled).unwrap_or(i32::MAX)
+            } else {
+                amount.saturating_mul(super::x_self_harm::damage_factor(state, pending.controller))
+            }
+        }
+        _ => amount,
+    };
     legal
         .iter()
         .find(|t| {
             matches!(t, Target::Player(p) if *p != seat
                 && !state.same_team(*p, seat)
-                && state.effective_life(*p) <= amount
+                && state.effective_life(*p) <= to_face(*p)
                 && !player_unhurt(state, *p, seat))
         })
         .cloned()
@@ -410,6 +426,46 @@ mod tests {
         let w = crate::server::bot::EvalWeights::default();
         let answer = crate::server::bot::decide_pending_policy(&g, 0, &w, &pd.decision, false);
         assert_eq!(answer, DecisionAnswer::Target(Target::Player(2)), "not the Comeuppance seat");
+    }
+
+    /// CR 614.1a / 104.3b — a pod's lethal-face pick reads the damage after
+    /// its controller's scaling: Ill-Tempered Loner dealt 3 (and killed) under
+    /// Fiery Emancipation deals 9, the last opponent's face at 9 (4 seats
+    /// 32772 game 1418: the 8 shot a Wolf and the game drew). Duels read it raw.
+    #[test]
+    fn a_pod_lethal_face_counts_the_damage_tripler() {
+        let pick = |commander: bool| {
+            let mut g = crate::game::multi_player_game(2);
+            g.step = TurnStep::PreCombatMain;
+            g.players[0].wants_ui = true;
+            if commander {
+                let cmdr = g.add_card_to_battlefield(0, crate::catalog::grizzly_bears());
+                g.players[0].commanders.push(cmdr);
+            }
+            g.add_card_to_battlefield(0, crate::catalog::fiery_emancipation());
+            let loner = g.add_card_to_battlefield(0, crate::catalog::ill_tempered_loner());
+            g.add_card_to_battlefield(1, crate::catalog::grizzly_bears());
+            g.players[1].life = 9;
+            let ctx = crate::game::effects::EffectContext::for_spell(1, None, 0, 0);
+            let ctx = crate::game::effects::EffectContext { targets: vec![Target::Permanent(loner)], ..ctx };
+            let burn = crate::effect::Effect::DealDamage {
+                to: crate::effect::Selector::Target(0),
+                amount: crate::card::Value::Const(3),
+            };
+            let ev = g.resolve_effect(&burn, &ctx).expect("burn");
+            g.dispatch_triggers_for_events(&ev);
+            for _ in 0..4 {
+                if g.pending_decision.is_some() {
+                    break;
+                }
+                let _ = g.perform_action(GameAction::PassPriority);
+            }
+            let pd = g.pending_decision.clone().expect("the Loner asks for a target");
+            let crate::decision::Decision::ChooseTarget { legal, .. } = &pd.decision else { panic!("{:?}", pd.decision) };
+            super::lethal_face(&g, 0, legal)
+        };
+        assert_eq!(pick(true), Some(Target::Player(1)), "3 tripled is 9");
+        assert_eq!(pick(false), None, "a duel reads the raw 3");
     }
 
     /// CR 615.1 — `burn_for_lethal`'s face pick skips an opponent in reach of

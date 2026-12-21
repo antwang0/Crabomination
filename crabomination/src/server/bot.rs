@@ -5342,6 +5342,20 @@ fn decide_pending_policy_inner(
         // fought losing fights (2026-11-22).
         // An optional blink of a creature whose ETB mints pass the board gate
         // stays empty (`may_gate.rs`: five Conjurer's Closets on Avenger).
+        // Pods: nor one whose re-entry ETB kills its controller (Themberchaud).
+        crate::decision::Decision::ChooseTarget { legal, optional: true, .. }
+            if super::may_gate::trim_self_killing_blinks(state, seat, legal).is_some() =>
+        {
+            let rest = super::may_gate::trim_self_killing_blinks(state, seat, legal).expect("guarded");
+            if rest.is_empty() {
+                return crate::decision::DecisionAnswer::DeclineTarget;
+            }
+            let mut d = decision.clone();
+            if let crate::decision::Decision::ChooseTarget { legal: l, .. } = &mut d {
+                *l = rest;
+            }
+            decide_pending_policy_inner(state, seat, w, &d, eval_modes)
+        }
         crate::decision::Decision::ChooseTarget { legal, optional: true, .. }
             if super::may_gate::trim_board_bound_blinks(state, legal).is_some() =>
         {
@@ -5408,9 +5422,11 @@ fn decide_pending_policy_inner(
         {
             crate::decision::DecisionAnswer::Target(super::damage_pick::runaway_face(state, seat, legal).expect("guarded"))
         }
-        // `burn_for_lethal`: a damage trigger that kills the opponent hits them.
+        // `burn_for_lethal` (always on in pods): a damage trigger that kills
+        // an opponent hits them.
         crate::decision::Decision::ChooseTarget { legal, .. }
-            if w.burn_for_lethal && super::damage_pick::lethal_face(state, seat, legal).is_some() =>
+            if (w.burn_for_lethal || state.commander_game())
+                && super::damage_pick::lethal_face(state, seat, legal).is_some() =>
         {
             crate::decision::DecisionAnswer::Target(super::damage_pick::lethal_face(state, seat, legal).expect("guarded"))
         }
