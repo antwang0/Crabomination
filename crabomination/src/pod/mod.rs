@@ -40977,6 +40977,19 @@ mod tests {
         assert_eq!((t.games, t.undecided()), (1, 0));
     }
 
+    /// CR 707.2 / 104.4b — Astral Dragon's ETB copied a Cursed Mirror into
+    /// tokens that each entered as another Astral Dragon aiming at the Mirror
+    /// again: 404 Dragons, a growth-loop draw at turn 14 (2 seats 32390 game
+    /// 1802). A clone token now declines a self-ETB token copier. A replay.
+    #[test]
+    fn a_mirror_token_does_not_enter_as_another_astral_dragon() {
+        let d = target_decks();
+        let field = [d[3333], d[6273]];
+        let pilot = Pilot::Scored(crate::server::bot::EvalWeights::baseline());
+        let t = run_pod_games(&field, 1802, 1, 32390, 4_000, pilot);
+        assert_eq!((t.games, t.undecided()), (1, 0));
+    }
+
     /// CR 601.2g — a `{1}, {T}` mana source must not pay its own {1}: the
     /// restricted-source search (Vedalken Engineer) restored a payment
     /// snapshot taken before the {T}, so Dimir Signet funded itself until the
