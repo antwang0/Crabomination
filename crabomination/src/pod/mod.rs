@@ -49104,14 +49104,15 @@ mod tests {
         // Re-bless history: `git log -L` on `GOLDEN`. ⚠ Three games is a
         // re-bless gate, not a measurement — size a move with a
         // `bot_ladder --commander` aggregate.
-        // Latest: 2026-12-21 — `536de8e` (bisected by revert): an unfinishable
-        // defender no longer keeps every attacker off a seat the attack
-        // finishes (`pod_attack.rs`, CR 508.1b): 4242 (Some(1), 60, 2874) ->
-        // (Some(1), 54, 2601).
+        // Latest: 2026-12-21 — bot combat heuristics read computed P/T in a
+        // Commander game (`server/heuristic_pt.rs`, CR 613.4): 0xC0FFEE
+        // (Some(1), 69, 3046) -> (Some(1), 104, 5656), 43 (Some(0), 61, 3463)
+        // -> (Some(0), 64, 3583), 4242 (Some(1), 54, 2601) -> (Some(1), 60,
+        // 2845). Winners unchanged; aggregate turns/game unchanged (32372).
         const GOLDEN: [(u64, Option<usize>, u32, usize); 3] = [
-            (0xC0FFEE, Some(1), 69, 3046),
-            (43, Some(0), 61, 3463),
-            (4242, Some(1), 54, 2601),
+            (0xC0FFEE, Some(1), 104, 5656),
+            (43, Some(0), 64, 3583),
+            (4242, Some(1), 60, 2845),
         ];
         let decks = rofellos_pod(4);
         let t = build_pod_template(&decks);
