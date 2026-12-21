@@ -40990,6 +40990,19 @@ mod tests {
         assert_eq!((t.games, t.undecided()), (1, 0));
     }
 
+    /// CR 603.6a — a Three Blind Mice chapter copied a Trostani token under
+    /// six Mondraks: 64 Trostanis each hearing the batch, 4,096 triggers (4
+    /// seats 32390 game 49). The copy now takes a target whose batch the
+    /// board's listeners can absorb (the Mouse). A replay.
+    #[test]
+    fn a_saga_copy_skips_a_listener_whose_batch_floods_the_stack() {
+        let d = target_decks();
+        let field = [d[4207], d[4810], d[1080], d[1832]];
+        let pilot = Pilot::Scored(crate::server::bot::EvalWeights::baseline());
+        let t = run_pod_games(&field, 49, 1, 32390, 4_000, pilot);
+        assert_eq!((t.games, t.undecided()), (1, 0));
+    }
+
     /// CR 601.2g — a `{1}, {T}` mana source must not pay its own {1}: the
     /// restricted-source search (Vedalken Engineer) restored a payment
     /// snapshot taken before the {T}, so Dimir Signet funded itself until the
