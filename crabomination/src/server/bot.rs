@@ -4837,6 +4837,7 @@ impl HeuristicBot {
                     } else {
                         attacks
                     };
+                    let attacks = super::commander_guard::hold_back_for_commanders(state, seat, attacks);
                     // The gate again on what the stages left: a trim the engine
                     // rejected (Soldiers aimed at a seat they can't attack) kept
                     // Myrel, and the re-aim then sent Myrel alone — 879 Soldiers
@@ -22913,7 +22914,7 @@ fn pick_blocks_inner(state: &GameState, seat: usize, clean_first: bool) -> Vec<(
     // life. (Measured at zero incidence in four 4,000-game pod A/Bs — the
     // precon fields almost never kill by commander damage — and kept as the
     // rules fix it is.) No commanders, no walk: the duel path pays nothing.
-    let commander_lethal: crate::game::types::SmallIdSet<CardId> = if state.commander_damage.is_empty() {
+    let commander_lethal: crate::game::types::SmallIdSet<CardId> = if !state.commander_game() {
         Default::default()
     } else {
         attacker_info
@@ -34089,6 +34090,21 @@ mod tests {
         g.commander_damage.insert((1, general), 8);
         let blocks = pick_blocks_for_test(&g, 1);
         assert!(!blocks.iter().any(|(b, _)| *b == chump), "8 + 12 is 20: take it at 30 life");
+    }
+
+    /// CR 903.10a — the first hit of a 21-power commander is the 21st point:
+    /// no damage recorded yet must not skip the read.
+    #[test]
+    fn cr_903_10a_bot_chumps_a_commander_that_kills_in_one_hit() {
+        use crate::game::types::{Attack, AttackTarget};
+        let mut g = crate::game::multi_player_game(3);
+        let general = g.add_card_to_battlefield(0, catalog::reyav_master_smith());
+        g.battlefield_find_mut(general).unwrap().add_counters(crate::card::CounterType::PlusOnePlusOne, 19);
+        g.players[0].commanders.push(general);
+        let chump = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+        g.players[1].life = 987;
+        g.attacking = vec![Attack { attacker: general, target: AttackTarget::Player(1) }];
+        assert!(pick_blocks_for_test(&g, 1).iter().any(|(b, _)| *b == chump));
     }
 
     /// Color-choice mana abilities (Ornithopter of Paradise's `{T}: Add one

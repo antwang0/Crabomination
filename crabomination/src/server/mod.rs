@@ -120,6 +120,7 @@ mod ability_probe;
 mod cycling;
 mod channel;
 mod grant_cast;
+mod commander_guard;
 mod command_zone;
 mod keyword_shield;
 mod lethal_pump;
