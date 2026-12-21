@@ -898,10 +898,16 @@ impl GameState {
         let cap = crate::recommend::MAX_BATTLEFIELD as i64 + 1;
         let tokens = || self.battlefield.iter().filter(|t| t.controller == p && t.is_token);
         let w = tokens().map(|t| i64::from(GameState::token_multiplier_weight(t))).max().unwrap_or(0);
-        let mut plain = tokens().any(|t| GameState::token_multiplier_weight(t) == 0);
+        // A Treasure / Food / Clue shields only the chapters that fire on
+        // entry; it is spent before a later one: City of Death's own Treasures
+        // went for mana and IV could copy only an Adrix and Nev token (6 seats
+        // 32325 game 870).
+        let lasts = |acts: &[crate::effect::ActivatedAbility]| !acts.iter().any(|a| a.sac_cost);
+        let plain_now = tokens().any(|t| GameState::token_multiplier_weight(t) == 0);
+        let mut plain_later = tokens().any(|t| GameState::token_multiplier_weight(t) == 0 && lasts(&t.definition.activated_abilities));
         // CR 714.3b — chapters up to the entering lore count trigger together,
         // their targets chosen before any of them makes a token.
-        let entry_lore = if w > 0 && !plain && c.definition.saga_chapters.iter().any(|(_, e)| copies(e)) {
+        let entry_lore = if w > 0 && !plain_later && c.definition.saga_chapters.iter().any(|(_, e)| copies(e)) {
             let mut g = self.clone();
             let mut s = c.clone();
             s.controller = p;
@@ -917,9 +923,12 @@ impl GameState {
         let ctx = EffectContext::for_trigger(c.id, p, None, 0);
         let mut total = 0i64;
         for (chapter, e) in &c.definition.saga_chapters {
-            if *chapter > entry_lore {
-                plain |= made_plain;
-            }
+            let plain = if *chapter > entry_lore {
+                plain_later |= made_plain;
+                plain_later
+            } else {
+                plain_now
+            };
             let n = if copies(e) {
                 let made = (i64::from(self.scaled_token_count(p, 1, false)) << extra.min(16)).min(cap);
                 if w > 0 && !plain {
@@ -932,7 +941,10 @@ impl GameState {
                 made
             } else {
                 let n = self.effect_token_estimate(e, &ctx);
-                made_plain |= n > 0;
+                made_plain |= n > 0
+                    && e.any_nested(&|e| {
+                        matches!(e, crate::effect::Effect::CreateToken { definition, .. } if lasts(&definition.activated_abilities))
+                    });
                 n
             };
             total = total.saturating_add(n);

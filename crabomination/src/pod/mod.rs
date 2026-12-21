@@ -48181,6 +48181,31 @@ mod tests {
         assert!(!token_blowup(&g, 0, &cast), "II can take the Food");
     }
 
+    /// CR 714.2 / 614.13 — City of Death's copy chapters fire on later turns,
+    /// and a Treasure is spent by then: cast beside an Adrix and Nev token
+    /// (The Sixth Doctor's copy), IV could copy only Adrix tokens (6 seats
+    /// 32325 game 870). A lasting token (a Spirit) shields it.
+    #[test]
+    fn a_saga_whose_only_later_shield_is_a_treasure_compounds() {
+        let mut g = crate::game::multi_player_game(6);
+        g.seat_commanders(0, vec![crate::catalog::grizzly_bears()]);
+        g.add_card_to_battlefield(0, crate::catalog::adrix_and_nev_twincasters());
+        let copy = g.add_card_to_battlefield(0, crate::catalog::adrix_and_nev_twincasters());
+        g.battlefield_find_mut(copy).unwrap().is_token = true;
+        g.add_token_to_battlefield(0, &crabomination_base::tokens::treasure_token());
+        let city = g.add_card_to_hand(0, crate::catalog::city_of_death());
+        let cast = crate::game::GameAction::CastSpell {
+            card_id: city,
+            target: None,
+            additional_targets: vec![],
+            mode: None,
+            x_value: None,
+        };
+        assert!(token_blowup(&g, 0, &cast), "the Treasure is gone by II");
+        g.add_token_to_battlefield(0, &crabomination_base::tokens::spirit_token());
+        assert!(!token_blowup(&g, 0, &cast), "II..VI can take the Spirit");
+    }
+
     /// CR 614.13 — an Aura that copies its host each upkeep cast on a token
     /// doubler is Helm of the Host's spiral (Followed Footsteps beside Mondrak,
     /// Glory Dominus, 4 seats 32241 game 2607). On a Bear it is free.
