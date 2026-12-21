@@ -822,7 +822,7 @@ Soldier entering asks every Dovehawk's counter trigger).
 
 Claimed: pod seeds 32310-32319 and their findings.
 
-## LANDED 2026-12-20 (Commander run, `modern_decks` hundred-seventy-second, `01WRuXc3jc` routine) — one exhaustive target-walker list, five pod gates
+## LANDED 2026-12-20 (Commander run, `modern_decks` hundred-seventy-second, `01WRuXc3jc` routine) — one exhaustive target-walker list, six pod gates
 
 Claimed: pod seeds 32300-32309 and their findings; the hundred-seventieth's open "an untargeted spell cast with a
 `target` is accepted"; the hundred-sixty-ninth's open 32271 8 seats 926.
@@ -858,7 +858,13 @@ Claimed: pod seeds 32300-32309 and their findings; the hundred-seventieth's open
   `GameState::doubler_awaits_return` in `token_blowup`): Semester's End and Eerie Interlude exiled Exalted Sunborn to the
   end step, then Preston, the Vanisher was cast from the command zone; the end step made 11 Sunborns, then 846 Skyclave
   Apparitions (32301 8 seats 2626 — now decided).
-- **Gates:** see TODO's Commander NEXT 5x.
+- ✅ **Bot / pods, CR 603.2 — a cast permanent whose step trigger mints a quarter of the gate a turn is held**
+  (`token_blowup`): Nesting Dovehawk's beginning-of-combat populate under nine Exalted Sunborns (copied by Orvar,
+  Mirage Mockery and Quantum Misalignment) made 512 copies of a populating token a turn into an Authority of the
+  Consuls seat at 556 life (32304 8 seats 63, board cap). `mint_trigger` priced only upkeep / own-ETB mints against
+  the board; a per-turn step mint at `BOARD_GATE / 4` (`token_copy_of_runaway_minter`'s bound) now holds the cast.
+  💡 The nine Sunborns themselves came from cast copies of a token doubler under Orvar — read, not fixed.
+- **Gates:** see TODO's Commander NEXT 5y.
 
 ## LANDED 2026-12-20 (Commander run, `modern_decks` hundred-seventy-first, `01WRuXc3cD` routine) — a masked loop probe, a Saga copier, a target accessor, a combat counter projection, a mass return
 
