@@ -472,3 +472,27 @@ fn cr_603_2_eureka_s_puts_enter_one_at_a_time() {
         assert_eq!(g.players[warden_seat].life - life, gain, "Warden at seat {warden_seat}");
     }
 }
+
+/// CR 603.2 / 603.6a — Calamity's "repeat this process once": the second
+/// token copy of a Soul Warden saddler enters after the first, so it doesn't
+/// hear it (the original Warden hears both, the first copy the second: 3).
+/// Bug fix: both copies entered in one pass and each heard the other (4).
+#[test]
+fn cr_603_2_calamity_s_second_copy_does_not_hear_the_first() {
+    use crabomination::game::types::{Attack, AttackTarget};
+    let mut g = two_player_game();
+    main_phase(&mut g, 0);
+    let calamity = g.add_card_to_battlefield(0, catalog::calamity_galloping_inferno());
+    let warden = g.add_card_to_battlefield(0, catalog::soul_warden());
+    g.clear_sickness(warden);
+    g.perform_action(GameAction::Saddle { mount: calamity, creatures: vec![warden] }).expect("saddle");
+    drain_stack(&mut g);
+    g.clear_sickness(calamity);
+    let life = g.players[0].life;
+    g.step = TurnStep::DeclareAttackers;
+    g.declare_attackers(vec![Attack { attacker: calamity, target: AttackTarget::Player(1) }]).expect("attack");
+    drain_stack(&mut g);
+    let copies = g.battlefield.iter().filter(|c| c.is_token && c.definition.name == "Soul Warden").count();
+    assert_eq!(copies, 2, "the process repeats once");
+    assert_eq!(g.players[0].life - life, 3);
+}

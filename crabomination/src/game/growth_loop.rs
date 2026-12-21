@@ -36,6 +36,15 @@ pub const GROWTH_LOOP_WINDOW: u32 = 32;
 pub(crate) const TROUGH_MAX: u32 = 0xFFF;
 
 impl GameState {
+    /// The growing trigger chain the watch is counting in this step, in
+    /// growing resolutions (0 idle): read by a bot that can end the chain by
+    /// its own choices (`server/damage_pick.rs::runaway_face`).
+    pub(crate) fn growth_chain_len(&self) -> u32 {
+        let tagged = self.mandatory_loop_watch.1 >> 16;
+        let tag = (self.turn_number.wrapping_mul(16).wrapping_add(self.step as u32)) & 0x3F;
+        if tagged & 0x3F == tag { tagged >> 6 } else { 0 }
+    }
+
     /// Called after each top-of-stack resolution with the watch's previous
     /// `(floor, tagged, trough)` and returns the next. `floor` is the last
     /// closed window's shallowest pre-resolution depth (the chain's start

@@ -334,7 +334,9 @@ mod tests {
 /// Round) drops a doubler whose blink runs away under an entering-copy
 /// trigger ([`GameState::blink_copy_runs_away`], CR 707.2): Another Round for
 /// X 2 blinked Exalted Sunborn three times under Preston, the Vanisher (8
-/// seats 32101 game 2742). `None` when nothing is dropped or `min` forbids it.
+/// seats 32101 game 2742). A resolving spell that repeats the pile is priced
+/// at all X + 1 blinks: no copy trigger resolves between its passes (X 7, 8
+/// seats 32742 game 2389). `None` when nothing is dropped or `min` forbids it.
 pub(super) fn trim_runaway_blink_pile(
     state: &GameState,
     seat: usize,
@@ -346,7 +348,13 @@ pub(super) fn trim_runaway_blink_pile(
     if !GameState::effect_blinks(&def.effect) && !def.triggered_abilities.iter().any(|t| GameState::effect_blinks(&t.effect)) {
         return None;
     }
-    let keep: Vec<_> = candidates.iter().filter(|(id, _)| !state.blink_copy_runs_away(seat, *id)).cloned().collect();
+    let blinks = state
+        .scratch
+        .resolving_spell_snapshot
+        .as_ref()
+        .filter(|r| r.card_id == source && def.effect.any_nested(&|e| matches!(e, crate::effect::Effect::Repeat { .. })))
+        .map_or(1, |r| r.x_value.saturating_add(1));
+    let keep: Vec<_> = candidates.iter().filter(|(id, _)| !state.blinks_copy_runs_away(seat, *id, blinks)).cloned().collect();
     (keep.len() >= min as usize && keep.len() < candidates.len()).then_some(keep)
 }
 
@@ -420,6 +428,35 @@ mod blink_tests {
         assert!(candidates.iter().any(|(id, _)| *id == sunborn), "{candidates:?}");
         let keep = super::trim_runaway_blink_pile(&g, 0, *source, candidates, *min).expect("the Sunborn is left out");
         assert!(keep.iter().all(|(id, _)| *id != sunborn) && !keep.is_empty(), "{keep:?}");
+    }
+
+    /// CR 707.2 — Another Round X 7 under Preston alone: one blink of an
+    /// Exalted Sunborn is two doublings, but its eight passes queue eight
+    /// Preston copies before any resolves (8 seats 32742 game 2389: 885 Rumor
+    /// Gatherers, a 4,096-item stack). X 0 keeps it.
+    #[test]
+    fn another_rounds_pick_prices_every_pass() {
+        for (x, dropped) in [(0u32, false), (7, true)] {
+            let mut g = crate::game::multi_player_game(2);
+            g.step = TurnStep::PreCombatMain;
+            g.add_card_to_battlefield(0, crate::catalog::preston_the_vanisher());
+            let sunborn = g.add_card_to_battlefield(0, crate::catalog::exalted_sunborn());
+            g.players[0].wants_ui = true;
+            let round = g.add_card_to_hand(0, crate::catalog::another_round());
+            g.players[0].mana_pool.add(crate::mana::Color::White, 3 + 2 * x);
+            g.perform_action(GameAction::CastSpell { card_id: round, target: None, additional_targets: vec![], mode: None, x_value: Some(x) })
+                .expect("Another Round");
+            for _ in 0..4 {
+                if g.pending_decision.is_some() {
+                    break;
+                }
+                let _ = g.perform_action(GameAction::PassPriority);
+            }
+            let pd = g.pending_decision.clone().expect("Another Round asks which creatures");
+            let crate::decision::Decision::ChooseCards { source, candidates, min, .. } = &pd.decision else { panic!("{:?}", pd.decision) };
+            let keep = super::trim_runaway_blink_pile(&g, 0, *source, candidates, *min);
+            assert_eq!(keep.is_some_and(|k| k.iter().all(|(id, _)| *id != sunborn)), dropped, "X {x}");
+        }
     }
 
     /// CR 707.2 — Felidar Guardian's blink skips an Exalted Sunborn that
