@@ -48104,6 +48104,31 @@ mod tests {
         assert!(token_blowup(&g, 0, &cast));
     }
 
+    /// CR 701.36 / 614.13 — a copy of Ojer Taq beside two Nesting Dovehawks
+    /// leaves only Ojer Taq tokens for the combat populates: each copies a
+    /// tripler (4 seats 32330 game 1897: 965 Ojer Taqs). A Spirit token gives
+    /// the populates a harmless pick.
+    #[test]
+    fn a_doubler_copy_beside_a_recurring_populate_is_a_runaway() {
+        let mut g = crate::game::multi_player_game(4);
+        g.seat_commanders(0, vec![crate::catalog::grizzly_bears()]);
+        let taq = g.add_card_to_battlefield(0, crate::catalog::ojer_taq_deepest_foundation());
+        for _ in 0..2 {
+            g.add_card_to_battlefield(0, crate::catalog::nesting_dovehawk());
+        }
+        let quasi = g.add_card_to_hand(0, crate::catalog::quasiduplicate());
+        let cast = crate::game::GameAction::CastSpell {
+            card_id: quasi,
+            target: Some(crate::game::Target::Permanent(taq)),
+            additional_targets: vec![],
+            mode: None,
+            x_value: None,
+        };
+        assert!(token_blowup(&g, 0, &cast), "the populates can take only an Ojer Taq");
+        g.add_token_to_battlefield(0, &crabomination_base::tokens::spirit_token());
+        assert!(!token_blowup(&g, 0, &cast), "the populates take the Spirit");
+    }
+
     /// CR 707.10f — a permanent spell's cast-trigger copies enter as tokens:
     /// Thought Vessel under The Sixth Doctor and 286 Twinning Staffs is 287
     /// permanents (5 seats 32316 game 649). With one Staff it is three.

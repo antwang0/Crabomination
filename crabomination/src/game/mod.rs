@@ -8119,7 +8119,28 @@ impl GameState {
         // its trigger: Irenicus's Vile Duplication on Ojer Taq under five
         // Ocelot Prides made 910 Ojer Taqs that end step (4 seats 32211 game 2535).
         let copiers = self.battlefield.iter().filter(|o| o.controller == seat && Self::copies_own_tokens(o)).count() as u32;
-        let made = made.saturating_add(made.saturating_mul(copiers));
+        // A recurring populate (CR 701.36) with no plain creature token to
+        // take copies the new doubler too: Quasiduplicate's flashback on Ojer
+        // Taq beside two Nesting Dovehawks left only Ojer Taq tokens for the
+        // combat populates, 965 of them (4 seats 32330 game 1897).
+        let populates = if creature
+            && !self.battlefield.iter().any(|o| {
+                o.controller == seat && o.is_token && Self::token_multiplier_weight(o) == 0 && self.computed_is_creature(o)
+            }) {
+            self.battlefield
+                .iter()
+                .filter(|o| o.controller == seat)
+                .flat_map(|o| o.definition.triggered_abilities.iter())
+                .filter(|t| {
+                    matches!(t.event.kind, crate::card::EventKind::StepBegins(_))
+                        && !t.event.once_per_turn
+                        && matches!(t.effect, crate::effect::Effect::Populate { .. })
+                })
+                .count() as u32
+        } else {
+            0
+        };
+        let made = made.saturating_add(made.saturating_mul(copiers.saturating_add(populates)));
         self.token_doubling_equivalents(seat).saturating_add(pending).saturating_add(made.saturating_mul(w))
             >= crate::recommend::TOKEN_DOUBLER_CEILING
     }
