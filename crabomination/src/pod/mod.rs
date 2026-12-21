@@ -39281,8 +39281,14 @@ fn token_blowup(g: &GameState, seat: usize, action: &crate::game::GameAction) ->
     };
     // CR 707.2 — a blink re-enters uncast, so an entering-copy trigger
     // (Preston, the Vanisher) copies a blinked doubler (6 seats 32101 game 815).
+    // An opponent's doubler returns to its owner, under the owner's copiers:
+    // The Eternal Wanderer's +1 on an Exalted Sunborn beside its owner's
+    // Preston made 987 Sunborns at the return (4 seats 32355 game 1363).
     let more = action.targets().1;
-    if GameState::effect_blinks(effect) && target.iter().chain(more).any(|t| matches!(t, crate::game::Target::Permanent(id) if g.blink_copy_runs_away(seat, *id)))
+    let blink_runs_away = |id: crate::card::CardId| {
+        g.blink_copy_runs_away(seat, id) || g.battlefield_find(id).is_some_and(|c| c.controller != seat && g.blink_copy_runs_away(c.controller, id))
+    };
+    if GameState::effect_blinks(effect) && target.iter().chain(more).any(|t| matches!(t, crate::game::Target::Permanent(id) if blink_runs_away(*id)))
     {
         return true;
     }
@@ -48348,6 +48354,28 @@ mod tests {
         g.add_card_to_battlefield(0, crate::catalog::delney_streetwise_lookout());
         assert!(token_blowup(&g, 0, &act(sunborn)), "two fires: eleven Sunborns");
         assert!(!token_blowup(&g, 0, &act(bear)), "a blinked Bear copies no doubler");
+    }
+
+    /// CR 707.2 / 603.7 — an opponent's flicker returns a doubler to its
+    /// owner, under the owner's entering copiers: The Eternal Wanderer's +1 on
+    /// an Exalted Sunborn beside Preston + Delney is the owner's runaway too
+    /// (4 seats 32355 game 1363: 987 Sunborns at the return).
+    #[test]
+    fn cr_707_2_an_opponent_s_flicker_of_a_doubler_is_priced_for_its_owner() {
+        let mut g = crate::game::multi_player_game(4);
+        g.add_card_to_battlefield(1, crate::catalog::preston_the_vanisher());
+        g.add_card_to_battlefield(1, crate::catalog::delney_streetwise_lookout());
+        let sunborn = g.add_card_to_battlefield(1, crate::catalog::exalted_sunborn());
+        let bear = g.add_card_to_battlefield(1, crate::catalog::grizzly_bears());
+        let wanderer = g.add_card_to_battlefield(0, crate::catalog::the_eternal_wanderer());
+        let act = |t: crate::card::CardId| crate::game::GameAction::ActivateLoyaltyAbility {
+            card_id: wanderer,
+            ability_index: 0,
+            target: Some(crate::game::Target::Permanent(t)),
+            x_value: None,
+        };
+        assert!(token_blowup(&g, 0, &act(sunborn)));
+        assert!(!token_blowup(&g, 0, &act(bear)));
     }
 
     /// CR 614.13 / 702.172 — a "choose two" cast is priced on its chosen
