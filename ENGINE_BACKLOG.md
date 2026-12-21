@@ -871,10 +871,42 @@ headless `best: toughness` is the shape) and **Mikey & Don** (the engine already
 `library_top_*_grant_for`, so the counter only misfires under Bolas's Citadel's life route — record the grant at cast
 time if it's ever taken).
 
-## CLAIMED 2026-12-21 (Commander run, `modern_decks` hundred-eighty-third, `01WRuXc9n0` routine) — the sequential-entry residue, pod sweeps
+### The Commander NEXT's lines 3δ and 5δ as `01WRuXc9n0` (hundred-eighty-third) found them (moved verbatim, 2026-12-21)
+
+3δ. **Hundred-eightieth (`01WRuXc4sd`): a free-sacrifice payoff cap, an every-deck audit sweep** — pools identical: **bot (CR 601.2c):** a headless free sacrifice run stops at its "up to that many target" payoff's legal targets (`GameState::sacrifice_payoff_slots`; Campsite Cuisine gave 58 Foods for six attackers into Nuka-Cola x Gandalf x Academy Manufactor, 1,011 permanents, 8s 32712 g2545 — now decided); read only when the reflexive body is all targets (Nyssa of Traken also draws, keeps her run). **bot (CR 506.2):** a capped defender (Crawlspace) takes the strongest attackers, not the first declared (`fit_attacker_caps`; 8s 32762 g2189 board cap, now decided). Debug-assertions sweeps of every deck at 3 / 4 / 6 / 8 seats (seeds 32713, 32719; 5,579 games): clean. 💡 Open: PERF candidate "a ~170-item stack" (Etali + Displacer Kitten, 0.3 s a pass at 6 seats). Earlier: ENGINE_BACKLOG.
+
+5δ. **Gates (hundred-eightieth, `01WRuXc4sd`):** full suite 31,274 / 0 / 16 strict (688 s; precon long pole excluded, then green alone at `846198c`, 2,414 s); engine + `recent_b` clippy 0; release-fast typecheck clean; `--bench` 194,086 identical; release pods 32710-32717 (53,650 games incl. `CRAB_POD_CONCEDE=20`, `CRAB_POD_FUZZ=100`, `--a dflt`): **0 panics**, 12 undecided (11 legal draws — Descent into Avernus, Divine Intervention, a Plague Drone lifelink — 1 board cap fixed); pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical at both binaries. Second half: pods 32760-32764 (39,300 games, 0 panics); full suite 31,280 / 0 / 16. **Next seed: claim past 32769** (32765-32769 released).
+
+## LANDED 2026-12-21 (Commander run, `modern_decks` hundred-eighty-third, `01WRuXc9n0` routine) — the sequential-entry residue, a repeating blink pile
 
 Claimed: the hundred-seventy-eighth's left sequential-entry resolvers (Grist's Insects, Cultivator Colossus, Insatiable
 Frugivore, Claim Jumper, Calamity, Another Round); pod seeds 32740-32749 and their findings.
+
+- ✅ **Engine, CR 603.2 — `RepeatWhile { max }`; `MayRepeat` and Grist's +1 record entry passes** (`328dd5c`):
+  "repeat this process once" is `max: 2` (Primal Surge `u32::MAX`; a suspend's continuation carries the remainder).
+  `MayRepeat` (Frugivore's Foods, the three vis2 users) and Grist's Insect loop tag each repeat as one
+  `EntryPasses` pass. Frugivore's first Food sits outside the `MayRepeat` (a Food hears nothing — left).
+- ✅ **Cards, CR 603.2 — Calamity, Claim Jumper, Cultivator Colossus as `RepeatWhile` passes** (`3039669`):
+  Calamity made both saddler copies in one pass, so the second heard the first (a Soul Warden saddler gained 4, now
+  3 — `cr_recent149::cr_603_2_calamity_s_second_copy_does_not_hear_the_first`, fails on the old encoding). Colossus's
+  chain (was unrolled 20 deep) is uncapped; Claim Jumper's second fetch rechecks the land count. **Another Round is
+  correct unwired:** every creature it returns was on the battlefield before the spell, so each hears every pass
+  (and "latest pass" tagging would wrongly hide a creature returned in pass 1 only from one returned in both).
+- ✅ **Bot / pods, CR 707.2 — a repeating blink pile prices every pass** (`e306b84`):
+  Another Round X 7 under Preston, the Vanisher blinked Exalted Sunborn on all eight passes — no copy trigger resolves
+  between passes, so `trim_runaway_blink_pile` priced one blink (1 -> 3 doublings) while eight Preston copies queued:
+  885 Rumor Gatherers and a 4,096-item stack (8s 32742 g2389). `GameState::blinks_copy_runs_away(seat, id, blinks)`;
+  a resolving spell whose effect holds a `Repeat` is priced at X + 1
+  (`copy_pick::blink_tests::another_rounds_pick_prices_every_pass`, fails at one blink).
+- **Closed as legal:** 32740 6s g406 (action cap: the last two seats each hold Darksteel Angel — "you can't lose" — one
+  at -10,198 life, and neither can answer an indestructible Angel); 32742 4s g2849 (board cap: the Farmer Cotton seat's
+  Of Herbs and Stewed Rabbit chapter III under Parallel Lives — the hundred-eighty-first's 32376 7s 151 shape, at 773
+  life against one 73-life seat). Draws seen: Descent into Avernus (the hundred-eighty-second's claim).
+- Sweeps (release, `--pod-random`, `--threads 2`): 32740 (2..8 x 1,000), 32741 (`CRAB_POD_CONCEDE=20` x 500), 32742
+  (2..8 x 3,000), 32743 (`CRAB_POD_FUZZ=100` x 1,000) at the first tip; 32744 (2..8 x 3,000), 32742 8s x 3,000 again,
+  32745 (CONCEDE=20 x 1,000), 32746 (2..8 x 2,000) at the blink-pile fix — 83,500 games, **0 panics**, 22 undecided
+  (19 draws, 1 action cap and 1 board cap read legal, 1 board cap fixed). 32746 4s g1551 took 246 s (decided; a
+  Scute Swarm stack, PERF candidates). 32747-32749 released.
 
 ## LANDED 2026-12-21 (Commander run, `modern_decks` hundred-eighty-second, `01WRuXc2qr` routine) — a self-ETB self-kill, a double-striking commander's 21st point
 
