@@ -983,7 +983,8 @@ one stale row found this run (Nael / Voda) is removed.
   (4..8 x 3,000), 32763 (`CRAB_POD_FUZZ=100`, 3..8 x 500) — 33,300 games, **0 panics**, 14 undecided (12 draws, 2
   board caps: one fixed, one fuzzed legal).
 - On the fix (`bl` at the cap commit): 32764 (3..8 x 1,000) — 0 panics, 2 Descent draws. Full suite 31,280 / 0 / 16
-  strict (729 s; golden traces + pod digests identical). Released: 32765-32769.
+  strict (729 s; golden traces + pod digests identical); clippy `-p crabomination --lib --tests -D warnings` 0 at
+  `29dc6f1` (87 min). Released: 32765-32769.
 
 ## LANDED 2026-12-21 (Commander run, `modern_decks` hundred-eightieth, `01WRuXc4sd` routine) — a free-sacrifice payoff cap, an every-deck audit sweep
 
