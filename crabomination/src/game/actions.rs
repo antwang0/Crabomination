@@ -2096,7 +2096,7 @@ pub(crate) fn extra_cost_for_spell_over<'a>(
     // entry's controller pay until that player's next turn.
     for t in &state.turn_scoped_spell_taxes {
         if t.discount_for.is_none()
-            && t.controller != caster
+            && !state.same_team(t.controller, caster)
             && state.evaluate_requirement_on_card(&t.filter, card, caster)
         {
             tax += t.amount;
@@ -13941,19 +13941,19 @@ impl GameState {
     /// opponent owns (graveyard / hand / library / exile).
     pub(crate) fn target_is_crime(&self, caster: usize, t: &Target) -> bool {
         match t {
-            Target::Player(p) => *p != caster && self.players.get(*p).is_some(),
+            Target::Player(p) => !self.same_team(*p, caster) && self.players.get(*p).is_some(),
             Target::Permanent(id) => {
                 if let Some(c) = self.battlefield_find(*id) {
-                    return c.controller != caster;
+                    return !self.same_team(c.controller, caster);
                 }
                 for si in &self.stack {
                     if let StackItem::Spell { card, caster: sc, .. } = si
                         && card.id == *id
                     {
-                        return *sc != caster;
+                        return !self.same_team(*sc, caster);
                     }
                 }
-                self.find_card_anywhere(*id).is_some_and(|c| c.owner != caster)
+                self.find_card_anywhere(*id).is_some_and(|c| !self.same_team(c.owner, caster))
             }
         }
     }
@@ -23863,7 +23863,7 @@ impl GameState {
                     .map(|s| (s, matches_in(s)))
                     .filter(|(_, m)| m.len() >= count)
                     .collect();
-                let auto_seat = payable.iter().find(|(s, _)| *s != p).or(payable.first()).map_or(p, |(s, _)| *s);
+                let auto_seat = payable.iter().find(|(s, _)| !self.same_team(*s, p)).or(payable.first()).map_or(p, |(s, _)| *s);
                 (payable.into_iter().flat_map(|(_, m)| m).collect(), auto_seat)
             } else {
                 (matches_in(p), p)

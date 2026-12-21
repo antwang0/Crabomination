@@ -4235,7 +4235,7 @@ impl GameState {
         use crate::effect::StaticEffect as SE;
         self.battlefield.iter().any(|c| {
             c.definition.static_abilities.iter().any(|sa| match sa.effect {
-                SE::OpponentsSkipExtraTurns => c.controller != seat,
+                SE::OpponentsSkipExtraTurns => !self.same_team(c.controller, seat),
                 SE::PlayersSkipExtraTurns => true,
                 _ => false,
             })
