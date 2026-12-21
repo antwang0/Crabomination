@@ -7896,9 +7896,11 @@ pub enum Effect {
     /// re-enters this effect, like `RepeatWhileClashWon`.
     RepeatWhileMay { body: Box<Effect>, again: Predicate, description: String },
     /// "[body]. If you do, repeat this process" (Primal Surge): `body` runs
-    /// again while `again` holds, with no ask of its own. A suspend inside
-    /// `body` carries the repeat in its continuation.
-    RepeatWhile { body: Box<Effect>, again: Predicate },
+    /// again while `again` holds, at most `max` times in all ("repeat this
+    /// process once": 2), with no ask of its own. A suspend inside `body`
+    /// carries the repeat in its continuation. CR 603.2: each run is one
+    /// entry pass (`game/sequential_entry.rs`).
+    RepeatWhile { body: Box<Effect>, again: Predicate, max: u32 },
     /// Eventide's Shadow: strip all counters from chosen permanents; draw and
     /// lose life per counter.
     RemoveCountersFromAmongDrawAndLoseLife,

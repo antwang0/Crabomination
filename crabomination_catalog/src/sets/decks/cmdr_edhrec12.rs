@@ -147,6 +147,7 @@ pub fn primal_surge() -> CardDefinition {
                 },
             ])),
             again: Predicate::EntityMatches { what: Selector::LastMoved, filter: R::OnBattlefield },
+            max: u32::MAX,
         },
     )
 }
