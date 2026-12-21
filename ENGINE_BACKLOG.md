@@ -871,8 +871,13 @@ Claimed: pod seeds 32710-32719 and their findings.
   (25 s; Etali, Primal Conqueror blinked by Displacer Kitten off each free cast — a ~170-item stack, ~0.3 s a
   priority pass; PERF candidate).
 - Sweeps (release): 32710 (2..8 x 1,000), 32711 (`CRAB_POD_CONCEDE=20`, 3..8 x 500), 32712 (4..8 x 3,000) on the
-  base; 32714 (2..8 x 1,500), 32715 (`CRAB_POD_CONCEDE=20`, 3..8 x 800) on the fix — 50,800 games, **0 panics**, 11
-  undecided (10 draws, 1 board cap fixed). Released: 32716-32719.
+  base; 32714 (2..8 x 1,500), 32715 (`CRAB_POD_CONCEDE=20`, 3..8 x 800), 32716 (`--a dflt`, 3 / 4 / 6 x 150),
+  32717 (`CRAB_POD_FUZZ=100`, 3..8 x 400) on the fix — 53,650 games, **0 panics**, 12 undecided (11 draws, 1 board
+  cap fixed). Fuzzed 6s 32717 g271 read legal: Blor's lifelinked trample killed p0 as Plague Drone turned p2's
+  60-life gain into a loss (CR 104.4a). Released: 32718-32719.
+- Gates: full suite 31,274 / 0 / 16 strict at `5e00dad` (688 s; precon long pole excluded; golden traces
+  identical); clippy `-p crabomination --lib --tests -D warnings` 0 (87 min cold); release-fast typecheck clean;
+  `--bench` 194,086 identical, determinism ok.
 - Tracker: INCOMPLETE_CARDS' Nael / Voda "keep none" row was stale (`up_to: true` since the fiftieth) — removed.
 
 ## CLAIMED 2026-12-21 (Commander run, `modern_decks` hundred-seventy-ninth, `01WRuXc5et` routine) — pod sweeps
