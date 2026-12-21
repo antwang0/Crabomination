@@ -18673,8 +18673,7 @@ fn pick_attacks_inner(
             return true;
         }
         let ok = |q: usize| {
-            state.players[q].is_alive()
-                && !state.same_team(seat, q)
+            state.player_open_to_attack(seat, q, state.attack_restriction())
                 && state.players[q].attacked_players_this_turn.contains(&seat)
         };
         if let AttackTarget::Player(q) = a.target

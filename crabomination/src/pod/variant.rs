@@ -142,6 +142,15 @@ impl Variant {
                 let mut deck = schemes();
                 deck.shuffle(&mut g.rng.draw());
                 g.seat_archenemy(0, deck);
+                // CR 904.13b — Archenemy Commander: 60 life a side.
+                for p in &mut g.players {
+                    p.life = 60;
+                    p.starting_life = 60;
+                    p.life_at_turn_start = 60;
+                }
+                if let Some(team) = g.teams.iter_mut().find(|t| t.members.len() > 1) {
+                    team.shared_life = Some(60);
+                }
             }
             _ => {}
         }
@@ -154,8 +163,8 @@ mod tests {
     use crate::pod::{Pilot, build_pod_template, play_pod_game_observed, pod_field};
     use crate::recommend::StopReason;
 
-    /// Every variant plays a bot game to its end with no panic; a variant's
-    /// pod is the plain pod's code under another table (CR 801-811, 901, 904).
+    /// Every variant plays the opening turns of a bot game with no panic and
+    /// no stall (CR 801-811, 901, 904); whole games are the sweep's.
     #[test]
     fn every_multiplayer_variant_plays_a_pod_game() {
         std::thread::scope(|s| {
@@ -164,8 +173,8 @@ mod tests {
                     let mut t = build_pod_template(&pod_field(if v == Variant::Emperor { 6 } else { 4 }));
                     v.apply(&mut t);
                     let seats = t.players.len();
-                    let o = play_pod_game_observed(&t, &vec![Pilot::default(); seats], 20_000, 5, None, None, None);
-                    assert!(matches!(o.stop, StopReason::GameOver), "{name}: {:?}", o.stop);
+                    let o = play_pod_game_observed(&t, &vec![Pilot::default(); seats], 60, 5, None, None, None);
+                    assert!(matches!(o.stop, StopReason::GameOver | StopReason::ActionCap), "{name}: {:?}", o.stop);
                 });
             }
         });

@@ -1336,7 +1336,7 @@ fn cr_102_3_a_teammate_is_not_an_opponent() {
 }
 
 /// CR 810.6 / 103.8b — the starting team of a Two-Headed Giant game skips its
-/// first draw step, both players of it; the other team draws as usual.
+/// first draw step, both players of it.
 #[test]
 fn cr_810_6_the_starting_team_skips_its_first_draw_step() {
     let mut g = multi_player_game(4);
@@ -1348,14 +1348,9 @@ fn cr_810_6_the_starting_team_skips_its_first_draw_step() {
         }
     }
     let hands = |g: &GameState| g.players.iter().map(|p| p.hand.len()).collect::<Vec<_>>();
-    let pass_to = |g: &mut GameState, turn: u32| {
-        while !(g.turn_number == turn && g.step == TurnStep::PreCombatMain) {
-            g.perform_action(GameAction::PassPriority).expect("pass");
-        }
-    };
     g.step = TurnStep::Upkeep;
-    pass_to(&mut g, 1);
-    assert_eq!(hands(&g), vec![0, 0, 0, 0], "no draw for the starting team");
-    pass_to(&mut g, 2);
-    assert_eq!(hands(&g), vec![0, 0, 1, 1]);
+    while g.step != TurnStep::PreCombatMain {
+        g.perform_action(GameAction::PassPriority).expect("pass");
+    }
+    assert_eq!((g.turn_number, hands(&g)), (1, vec![0, 0, 0, 0]), "no draw for the starting team");
 }

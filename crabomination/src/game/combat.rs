@@ -1313,7 +1313,7 @@ impl GameState {
                         || self.permanent_cant_be_attacked(b_id)
                         || self.sentinel_bound(atk.attacker)
                         || protector == Some(self.active_player_idx)
-                        || protector.is_none_or(|pr| !self.players[pr].is_alive())
+                        || protector.is_none_or(|pr| !self.protector_open_to(p, pr, seat_restriction))
                     {
                         return Err(GameError::InvalidPlaneswalkerAttackTarget(b_id));
                     }
@@ -1564,14 +1564,18 @@ impl GameState {
                 self.cast_bars_attacks(p)
                     || (self.attackable_players_for(p).is_empty()
                     && !self.battlefield.iter().any(|c| {
-                        let d = if self.computed_has_card_type(c, crate::card::CardType::Planeswalker) {
-                            Some(c.controller)
-                        } else if self.computed_has_card_type(c, crate::card::CardType::Battle) {
-                            c.protected_by
+                        // Only a walker or battle the declaration above would
+                        // take: one past the attack-left seat or out of range
+                        // demanded an attack nothing could make.
+                        if self.computed_has_card_type(c, crate::card::CardType::Planeswalker) {
+                            self.walker_open_to(p, c, seat_restriction)
+                                && !self.next_turn_attack_banned(p, c.controller)
                         } else {
-                            None
-                        };
-                        d.is_some_and(|d| d != p && !self.next_turn_attack_banned(p, d))
+                            self.computed_has_card_type(c, crate::card::CardType::Battle)
+                                && c.protected_by.is_some_and(|d| {
+                                    self.protector_open_to(p, d, seat_restriction) && !self.next_turn_attack_banned(p, d)
+                                })
+                        }
                     }))
             })
         };
@@ -4111,6 +4115,17 @@ impl GameState {
             && restriction.is_none_or(|only| only == Some(pw.controller))
             && self.player_in_range_of(p, pw.controller)
             && self.seat_attackable_from(p, pw.controller)
+    }
+
+    /// CR 801.3 / 803.1a / 809.3c — a battle `protector` protects is reachable
+    /// for `p`: the seat limits a player or their planeswalkers answer to.
+    /// Not a team test — you may attack a Siege you control.
+    fn protector_open_to(&self, p: usize, protector: usize, restriction: Option<Option<usize>>) -> bool {
+        protector != p
+            && self.players.get(protector).is_some_and(|pl| pl.is_alive())
+            && restriction.is_none_or(|only| only == Some(protector))
+            && self.player_in_range_of(p, protector)
+            && self.seat_attackable_from(p, protector)
     }
 
     /// CR 508.1 — Angelic Arbiter: `seat` cast a spell this turn and an

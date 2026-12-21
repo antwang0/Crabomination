@@ -6417,7 +6417,7 @@ impl GameState {
     /// a Two-Headed Giant game (CR 810.6: the shared-life format), skip the
     /// draw step of their first turn; no other multiplayer game skips it.
     fn starting_side_skips_first_draw(&self) -> bool {
-        self.players.len() <= 2 || self.teams.iter().any(|t| t.shared_life.is_some())
+        self.players.len() <= 2 || (!self.teams.is_empty() && self.teams.iter().all(|t| t.shared_life.is_some()))
     }
 
     /// Number of players that have not been eliminated.
@@ -7582,15 +7582,19 @@ impl GameState {
         }
     }
 
-    /// CR 904 — seat `seat` as the archenemy: 40 starting life (904.5), the
-    /// first turn (904.6), attack-multiple-players and shared team turns
-    /// (904.2), and `schemes` face down in their scheme deck (904.3).
+    /// CR 904 — seat `seat` as the archenemy against everyone else as one
+    /// team (904.2a-b): 40 starting life (904.5), the first turn (904.6) and
+    /// `schemes` face down in their scheme deck (904.3). 904.2's shared team
+    /// turns are not modelled (TODO "Formats").
     pub fn seat_archenemy(
         &mut self,
         seat: usize,
         schemes: Vec<crate::card::CardDefinition>,
     ) -> Vec<crate::card::CardId> {
         self.archenemy = Some(seat);
+        let rest: Vec<usize> = (0..self.players.len()).filter(|&s| s != seat).collect();
+        let sides = if seat == 0 { vec![vec![seat], rest] } else { vec![rest, vec![seat]] };
+        let _ = self.assign_teams(sides);
         self.players[seat].starting_life = 40;
         self.players[seat].life = 40;
         self.players[seat].life_at_turn_start = 40;
