@@ -22904,7 +22904,8 @@ fn pick_blocks_inner(state: &GameState, seat: usize, clean_first: bool) -> Vec<(
             .filter_map(|a| {
                 let cmd = state.commander_card_of(a.id)?;
                 let dealt = state.commander_damage.get(&(seat, cmd)).copied().unwrap_or(0);
-                (dealt.saturating_add(a.power.max(0) as u32) >= 21).then_some(a.id)
+                let hit = super::heuristic_pt::commander_hit(state, a.card, a.power);
+                (dealt.saturating_add(hit) >= 21).then_some(a.id)
             })
             .collect()
     };
@@ -34042,6 +34043,34 @@ mod tests {
         g.commander_damage.insert((1, general), 14);
         let blocks = pick_blocks_for_test(&g, 1);
         assert!(!blocks.iter().any(|(b, _)| *b == chump), "14 + 6 is 20: take it at 30 life");
+    }
+
+    /// CR 903.10a / 702.4b — a double-striking commander deals its power
+    /// twice: 6 power at 9 dealt is the 21st point (Reyav's granted double
+    /// strike went unblocked at 987 life, 4 seats 32733 g2073); at 8 it is 20.
+    #[test]
+    fn bot_chumps_a_double_striking_commander_about_to_deal_its_21st_point() {
+        use crate::card::{CardDefinition, CardType};
+        use crate::game::types::{Attack, AttackTarget};
+        let mut g = crate::game::multi_player_game(3);
+        let general = g.add_card_to_battlefield(0, CardDefinition {
+            name: "Voltron General",
+            card_types: vec![CardType::Creature],
+            power: 6,
+            toughness: 6,
+            keywords: vec![crate::card::Keyword::DoubleStrike],
+            ..Default::default()
+        });
+        g.players[0].commanders.push(general);
+        let chump = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+        g.players[1].life = 30;
+        g.attacking = vec![Attack { attacker: general, target: AttackTarget::Player(1) }];
+        g.commander_damage.insert((1, general), 9);
+        let blocks = pick_blocks_for_test(&g, 1);
+        assert!(blocks.iter().any(|(b, _)| *b == chump), "9 + 6 + 6 is the 21st point: chump it");
+        g.commander_damage.insert((1, general), 8);
+        let blocks = pick_blocks_for_test(&g, 1);
+        assert!(!blocks.iter().any(|(b, _)| *b == chump), "8 + 12 is 20: take it at 30 life");
     }
 
     /// Color-choice mana abilities (Ornithopter of Paradise's `{T}: Add one
