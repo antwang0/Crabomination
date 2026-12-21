@@ -22,11 +22,12 @@ the shipped file merged `--bench`, `--decks cube` and FRA `--decks sealed`
 it never saw still gained -4.05 % cycles.
 """
 import collections
+import os
 import re
 import sys
 from pathlib import Path
 
-KEEP = 0.999
+KEEP = float(os.environ.get("LAYOUT_KEEP", "0.999"))
 DIR = Path(__file__).resolve().parent / "layout"
 # A v0 crate root `Cs<base-62 hash>_<len>[_]<name>`; the hash never holds `_`.
 CRATE_HASH = re.compile(r"Cs[A-Za-z0-9]+_(?=\d+[A-Za-z_])")
@@ -67,7 +68,8 @@ def edges(path):
 def main():
     if len(sys.argv) < 3:
         sys.exit(__doc__)
-    out = DIR / f"callgraph.{sys.argv[1]}.txt"
+    # A name gives the committed per-profile file; a path (with `/`) writes there.
+    out = Path(sys.argv[1]) if "/" in sys.argv[1] else DIR / f"callgraph.{sys.argv[1]}.txt"
     merged = collections.Counter()
     for p in sys.argv[2:]:
         for k, v in edges(p).items():
@@ -79,7 +81,7 @@ def main():
             break
         acc += v
         lines.append(f"{CRATE_HASH.sub('Cs#_', a)} {CRATE_HASH.sub('Cs#_', b)} {max(1, int(v * 1e9))}\n")
-    DIR.mkdir(exist_ok=True)
+    out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text("".join(lines))
     print(f"{out}: {len(lines)} edges of {len(merged)}")
 

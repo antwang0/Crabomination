@@ -15845,6 +15845,45 @@ short to say so.
 
 Entries `(-249)` and older were in `PERF_ARCHIVE.md`, verbatim (removed 2026-12-16; in git).
 
+### `(-383)` PGO gate binaries (V2) — **release-fast `bot_ladder` -40..-44 % cycles on search-pilot and gang cells, with the (-382) order on top -41..-46 %; 2.08x games/s at 23 threads**; pre-registered outcome tables identical
+
+**What:** `.ladder/xNN` gates ran plain release-fast copies. Outcomes are build-invariant, so a gate can run
+a PGO binary if its tables come out identical. `pgo_build.sh` now lets `PGO_TRAIN` replace the built-in
+heuristic workload for any binary (it used to apply only to binaries without one, so `bot_ladder` could
+not be trained on search) and honours `CARGO_TARGET_DIR`. Built in its own target dir (`~/crab-pgo-target`,
+so the main cache is not rebuilt twice; 12 min cold end to end).
+Training: the client pilot (`mcts-net67-...-kx-it64`, champion nets) vs gang, FRA and SOS sealed, 4
+games each, `--pin-search`; gang cube 40 and fixed 100; **seed 101**, outside every gate seed.
+
+**Pre-registered** before any build: exactness = TOTAL tables identical plain vs PGO on (a) the pilot vs gang,
+FRA sealed, seed 5, `--games 2 --pin-search` and (b) gang vs gang, cube, seed 1, `--games 6`. Both
+**identical** (whole report, timings aside), and every speed cell below also matched.
+
+| `perf_stat.py --cpus 7`, ABBA, 3-4 rounds, at `afb8d51eb` | (a) pilot FRA s5 | (b) gang cube s1 | (c) pilot SOS s5 (not pre-registered) | `--bench` 1 thread |
+|---|---|---|---|---|
+| PGO vs plain | **-42.84 %** (instr -16.2 %) | **-39.75 %** (-17.6 %) | **-43.83 %** (-15.3 %) | -50.5 % |
+| PGO + (-382) order (graph profiled on the PGO binary) vs PGO, two runs | -1.95..-2.16 % | -2.95..-3.69 % | -1.17..-2.51 % | -1.3 % (1 reading) |
+| `scripts/pgo_gate_build.sh` output vs PGO | -3.11 % | -2.47 % | -1.02 % | |
+| PGO + order, committed release-fast graph (90 % of edges resolve) vs PGO | -2.00 % | -1.89 % | -1.00 % | |
+
+Wall clock, `bench_ab.py` 10 paired runs at 23 threads: plain vs PGO + order, `--bench` fixed pool, **+108 % games/s**
+(2.08x, sd 11 %). PGO binary 277 MB vs 320 MB plain (-13.5 %, the size check `pgo_build.sh` documents
+for a fully applied profile).
+
+**Trap found on the way (a void measurement, corrected here):** `layout_build.sh` first built with `-p
+crabomination` (`cargo rustc` needs `-p`). In this workspace `-p` resolves features for that package only,
+so its objects differ from `pgo_build.sh`'s `--bin` build and **most of the PGO profile silently fell
+away**: the "PGO" binary had plain cycles on `--bench` and was 313 MB. The size check caught it. The
+script now builds with the same `cargo build --bin` (it touches the bin's source and passes the
+ordering file through `.cargo/mold-cc`'s new `CRAB_LINK_ARGS`), which also made the plain-build order
+win larger (`(-382)`'s release-fast row).
+
+**How a gate uses it:** `scripts/pgo_gate_build.sh .ladder/xNN` (PILOT / CRAB_NET overridable) does all of
+it: PGO as above, callgrind of the PGO binary over `--bench`, cube and FRA sealed at seed 101, the graph
+(`LAYOUT_KEEP=0.995`), the order; ~17 min cold. Its output measured -3.11 / -2.47 / -1.02 % cycles over PGO
+alone (row above) and its (a) table was identical to plain. **Check one cell's table against
+a plain binary before trusting it.** Still opt-in; never a PERF baseline; compare PGO only to PGO.
+
 ### `(-382)` opt-in link order: `scripts/layout_build.sh` relinks with lld's `--call-graph-ordering-file` — **release `bot_ladder` -4.2..-5.6 % cycles, +7.3 % games/s; release-fast trainer actors -5.5..-6.5 % cycles**; same instructions (±1 %), identical outcomes and shards
 
 **What (V6, the 2026-12-20 sweep's layout item, done without BOLT):** the 7900X3D's front end was the
@@ -15867,7 +15906,8 @@ noted; plain = the normal mold build of the same objects (md5 equal to the shipp
 | release, FRA sealed | **-4.22 %** | -59.4 % | -14.4 % | -0.32 % | same |
 | release, SOS sealed seed 7 (never profiled) | **-4.81 %** | -55.4 % | -16.3 % | -0.90 % | same |
 | release, net-leaf search pilot cell (never profiled; lld-control base, full uncut release graph) | **-4.05 %** | -54.7 % | +8.4 % | 0.00 % | same |
-| release-fast `bot_ladder` `--bench` / cube / FRA / SOS s7 | -3.49 / -2.54 / -2.12 / -2.77 % | -28..-31 % | +4..+8 % | -0.3..-0.9 % | same |
+| release-fast `bot_ladder` `--bench` / cube / FRA / SOS s7, as the script builds it now (`--bin`, no `-p`) | **-6.80 / -3.87 / -4.82 / -6.37 %** | -32..-63 % | +2.5..+5 % | -0.3..-0.9 % | same |
+| (first version, built `-p crabomination`, superseded) | -3.49 / -2.54 / -2.12 / -2.77 % | -28..-31 % | +4..+8 % | -0.3..-0.9 % | same |
 | release-fast `selfplay_train`, FRA actors 200 games, 6 rounds, twice | **-6.50 / -5.48 %** (plain sd 1.8 %) | -61..-75 % | +3..+4 % | -0.22 % | shard byte-identical |
 
 Wall clock, `bench_ab.py` 16 paired runs, 23 threads: release `bot_ladder` **+7.30 % games/s** (sd 5.3).
@@ -23996,11 +24036,8 @@ flat-profile reading holds); the stock is in how binaries are built, rollout wor
   `examples/fra_hidden.rs` / `fra_value.rs`, `deck_policy_train`, `deck_value_train` run glibc malloc. Estimate
   1.2-1.6x wall on those runs, results unchanged. Add a suite test that fails when an engine-linked bin lacks it;
   check with `nm | grep -c ' mi_'`. Not a Baseline number.
-- **(V2) PGO for gate binaries.** The `.ladder/xNN/bot_ladder` copies are plain `release-fast` (~290 MB against
-  ~240 MB expected of a matched PGO build). Outcomes are build-invariant, so train a profile on a short paired
-  search-pilot cell (seed outside every gate seed; `PGO_TRAIN=... scripts/pgo_build.sh bot_ladder`). Estimate
-  1.1-1.3x on search cells, more on heuristic cells. Acceptance: one pre-registered cell's win/loss table identical
-  on both builds. Stays opt-in; compare PGO only to PGO.
+- **(V2) DONE 2026-12-21 as `(-383)`:** PGO gate binaries, tables identical, -40..-44 % cycles on search cells
+  (the estimate was 1.1-1.3x; it is 1.75x), 2.08x games/s with the `(-382)` order on top. `scripts/pgo_gate_build.sh`.
 - **(V3) Hardware counters exist.** "No `perf`" is the binary, not the kernel: `perf_event_paranoid` = 2 and
   `perf 7.3.9` is in Arch `extra` (or a ctypes `perf_event_open` script with no install). Cycles / IPC / L1i / iTLB
   / branch-miss is the instrument (U) is waiting on.

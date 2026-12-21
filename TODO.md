@@ -810,10 +810,13 @@ Context: since x45 a FRA leaf run is actor-bound, and recipe H's actors play `Ev
 stream does not depend on the student (teachers only weight rows, `--teacher-alpha 0`). The no-training half of this
 list (actor census, an exact cheaper attack picker, hot/cold ordering, PGO gate binaries, an offline gate proxy) is
 being worked in PERF / ML_NOTES.
+- **Gates on PGO + order binaries** (PERF `(-383)`, no training needed, adopt at the next gate): 2.08x games/s,
+  tables identical. Build with `scripts/pgo_gate_build.sh .ladder/xNN` at the gate's tip, check one cell against plain first.
 - **Use the link-ordered trainer** (PERF `(-382)`, cheapest of the list): `scripts/layout_build.sh selfplay_train
   release-fast` (with `LAYOUT_CARGO_ARGS="--features cuda"`) writes `selfplay_train-layout`, actors -5.5..-6.5 %
   cycles with byte-identical shards. Point `train_fra_leaf.sh` at it on the next run; it needs no gate (same games),
-  only the user's go-ahead for the run. Untested on top of `pgo_build.sh`.
+  only the user's go-ahead for the run. A PGO actor (`pgo_build.sh selfplay_train`, -23 % per the Baseline) plus
+  the order should stack as `(-383)` did for `bot_ladder` (build both without `-p`); measure the shard first.
 - **Actor thread layout.** V4: SMT adds only +14-23 %, CCD1 is 12 % faster; four drivers x 4 actors put 16 actor
   threads + teachers + learners on 12 cores. A/B 3 vs 4 actors per driver and per-CCD driver pinning, x42's 30k-game
   harness, AUC within 0.003. Nets unchanged in kind; cheapest of the list.

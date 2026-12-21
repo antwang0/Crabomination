@@ -11,18 +11,25 @@
 #   scripts/layout_build.sh selfplay_train release-fast
 #   LAYOUT_CARGO_ARGS="--features cuda" scripts/layout_build.sh selfplay_train release-fast
 #
-# Measured at 7be4e235d on the 7900X3D (`perf_stat.py --cpus 7`, ABBA):
-# cycles fixed -5.25 / cube -4.36 / FRA sealed -3.64 %, never-profiled SOS
-# sealed -4.69 %, a net-leaf search cell -4.05 %, `selfplay_train` FRA actors
-# -2.02 % (release-fast, file profiled on release); iTLB misses -55..-64 %;
-# paired `bench_ab.py` +6.1 % games/s at 23 threads.
+# Measured at 7be4e235d on the 7900X3D (`perf_stat.py --cpus 7`, ABBA), PERF
+# `(-382)`: release `bot_ladder` cycles -4.2..-5.6 % (incl. pools and a
+# net-leaf search cell it was never profiled on), +7.3 % games/s at 23
+# threads; release-fast `selfplay_train` actors -5.5..-6.5 %. On top of PGO
+# (`scripts/pgo_build.sh`), with a graph profiled on the PGO binary: see
+# PERF (V2) for the stacked numbers.
 #
 # Steps: a plain build (to read the binary's crate hashes), the call graph
-# with those hashes filled in, then `cargo rustc` relinking the bin crate with
-# lld and the file (`CRAB_LINKER=lld`; mold has no such option). The result is
-# copied to `target/<profile>/<bin>-layout`, and the plain binary is rebuilt
-# so `target/<profile>/<bin>` stays the unordered one (under `release` that
-# is a second thin-LTO bin rebuild, ~10 min).
+# with those hashes filled in, then the bin's source touched and the same
+# `cargo build --bin` rerun linking with lld and the file (`CRAB_LINKER=lld`
+# `CRAB_LINK_ARGS`, read by `.cargo/mold-cc`; mold has no such option). Same
+# command as `pgo_build.sh`, so the two stack: run this with that script's
+# `CARGO_TARGET_DIR` and `RUSTFLAGS="-Cprofile-use=..."` and
+# `CARGO_INCREMENTAL=0` (`-p` would scope features differently and drop most
+# of the profile, PERF (V2)), plus `LAYOUT_GRAPH`. The result is copied to
+# `<target>/<profile>/<bin>-layout`, and the plain binary is rebuilt so
+# `<target>/<profile>/<bin>` stays the unordered one (each relink recompiles
+# only the bin crate: seconds under release-fast, ~10 min under thin-LTO
+# release).
 #
 # Refresh the call graph with `scripts/layout_profile.py` when the engine's
 # hot set moves (it reports how many of its edges still resolve here; below
@@ -30,20 +37,21 @@
 set -euo pipefail
 BIN=${1:-bot_ladder}
 PROFILE=${2:-release}
-case "$BIN" in
-  selfplay_train | table_train | deck_policy_train | deck_value_train) PKG=crabomination_ml ;;
-  *) PKG=crabomination ;;
-esac
 # shellcheck disable=SC2206
 EXTRA=(${LAYOUT_CARGO_ARGS:-})
 R=$(cd "$(dirname "$0")/.." && pwd)
 cd "$R"
-OUTDIR=$R/target/$PROFILE
+# The bin's own source: touched to make cargo recompile and relink only it.
+SRCFILE=$(ls "$R"/*/src/bin/"$BIN".rs "$R"/*/src/bin/"$BIN"/main.rs 2>/dev/null | head -1 || true)
+[ -n "$SRCFILE" ] || { echo "layout: no source for bin $BIN" >&2; exit 1; }
+OUTDIR=${CARGO_TARGET_DIR:-$R/target}/$PROFILE
 GRAPH=$OUTDIR/$BIN.callgraph
-SRC=$R/scripts/layout/callgraph.$PROFILE.txt
+# LAYOUT_GRAPH overrides the committed file (a PGO build wants one profiled on
+# itself, which belongs next to its uncommitted .profdata, PERF (V2)).
+SRC=${LAYOUT_GRAPH:-$R/scripts/layout/callgraph.$PROFILE.txt}
 [ -f "$SRC" ] || { echo "layout: no $SRC — profile a $PROFILE binary with scripts/layout_profile.py first" >&2; exit 1; }
 
-cargo build --profile "$PROFILE" -p "$PKG" --bin "$BIN" "${EXTRA[@]}"
+cargo build --profile "$PROFILE" --bin "$BIN" "${EXTRA[@]}"
 
 python3 - "$SRC" "$OUTDIR/$BIN" "$GRAPH" <<'PY'
 import re, subprocess, sys
@@ -94,10 +102,12 @@ if kept < 0.9 * total:
     print("layout: under 90 % — the call graph is stale for this build; refresh it with scripts/layout_profile.py", file=sys.stderr)
 PY
 
-CRAB_LINKER=lld cargo rustc --profile "$PROFILE" -p "$PKG" --bin "$BIN" "${EXTRA[@]}" -- \
-  -C "link-arg=-Wl,--call-graph-ordering-file=$GRAPH"
+touch "$SRCFILE"
+CRAB_LINKER=lld CRAB_LINK_ARGS="-Wl,--call-graph-ordering-file=$GRAPH" \
+  cargo build --profile "$PROFILE" --bin "$BIN" "${EXTRA[@]}"
 cp "$OUTDIR/$BIN" "$OUTDIR/$BIN-layout"
 echo "layout: $OUTDIR/$BIN-layout" >&2
 
 # Put the plain binary back under its usual name.
-cargo build --profile "$PROFILE" -p "$PKG" --bin "$BIN" "${EXTRA[@]}"
+touch "$SRCFILE"
+cargo build --profile "$PROFILE" --bin "$BIN" "${EXTRA[@]}"
