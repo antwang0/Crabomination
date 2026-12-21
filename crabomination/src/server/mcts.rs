@@ -511,6 +511,13 @@ pub struct MctsConfig {
     /// Ladder suffix `-df`; on wherever the menu search plays
     /// ([`MctsConfig::with_combat_fix`]).
     pub menu_declare_fix: bool,
+    /// PERF "(V8)": inside a rollout, declarations made `N` or more turns
+    /// after the rollout's first turn use the greedy `pick_attacks_w`
+    /// instead of the scored attack search (53 % of rollout sim on the
+    /// 2026-12-20 SOS census; the greedy pick costs ~1 % of it and differs on
+    /// 20-25 % of declarations). Ladder suffix `-ca<N>`; `None` (off) by
+    /// default. A search-strength flag: gate before adopting.
+    pub rollout_cheap_attacks_from: Option<u32>,
     /// The heuristic's own declaration as the combat window's anchor: it is
     /// always one of the arms (replacing the policy's last pick when the
     /// policy ranks it out), it stays live through every halving round, and
@@ -707,6 +714,7 @@ impl Default for MctsConfig {
             rollout_temp: 1.0,
             menu_sample: false,
             menu_declare_fix: false,
+            rollout_cheap_attacks_from: None,
             menu_anchor: -1.0,
             menu_anchor_material: false,
             menu_cut: 0,
@@ -820,7 +828,8 @@ impl MctsConfig {
 /// [`MctsConfig::hold_carry`] in hundredths; `-fp` / `-ea` add
 /// [`RF_FACE_PUMP`](super::bot::RF_FACE_PUMP) /
 /// [`RF_EVADER_AIM`](super::bot::RF_EVADER_AIM) to the pilot's weights; `-lf` adds
-/// [`RF_LAND_FIX`](super::bot::RF_LAND_FIX).
+/// [`RF_LAND_FIX`](super::bot::RF_LAND_FIX); `-ca<N>` is
+/// [`MctsConfig::rollout_cheap_attacks_from`].
 pub fn menu_profile(name: &str) -> Option<MctsConfig> {
     let rest = name.strip_prefix("mcts-net67-menu-")?;
     let mut parts = rest.split('-');
@@ -845,6 +854,8 @@ pub fn menu_profile(name: &str) -> Option<MctsConfig> {
     let mut c_scale = MctsConfig::default().gumbel_c_scale;
     // 2026-12-08: `ng` drops the search's final guards (the A/B's control).
     let mut search_guards = true;
+    // 2026-12-20 PERF (V8): `ca<N>` cheap rollout attacks from depth N.
+    let mut cheap_attacks_from = None;
     for p in parts {
         if p == "crn" {
             crn = true;
@@ -933,6 +944,10 @@ pub fn menu_profile(name: &str) -> Option<MctsConfig> {
             && let Ok(n) = n.parse::<u32>()
         {
             c_scale = n as f64 / 100.0;
+        } else if let Some(n) = p.strip_prefix("ca")
+            && let Ok(n) = n.parse::<u32>()
+        {
+            cheap_attacks_from = Some(n);
         } else {
             horizon = p.strip_prefix('h')?.parse().ok()?;
         }
@@ -959,6 +974,7 @@ pub fn menu_profile(name: &str) -> Option<MctsConfig> {
         policy_rollouts: pol.is_some(),
         heuristic_rollouts,
         menu_declare_fix: declare_fix,
+        rollout_cheap_attacks_from: cheap_attacks_from,
         menu_anchor: anchor,
         menu_anchor_material: anchor_material,
         menu_cut: cut,
@@ -1261,6 +1277,26 @@ pub mod search_census {
 /// time of each. It prices "cheap attacks deep in rollouts" before anyone
 /// builds or gates it. A census, not a play mode: the extra picker may draw
 /// jitter, so a census run's games are not the plain run's games.
+/// PERF "(V8)": the turn from which this thread's current rollout declares
+/// attacks with the greedy picker ([`MctsConfig::rollout_cheap_attacks_from`]).
+/// `None` outside a rollout, so a real decision never reads it.
+pub mod rollout_cheap_attacks {
+    use std::cell::Cell;
+
+    thread_local! {
+        static FROM: Cell<Option<u32>> = const { Cell::new(None) };
+    }
+
+    pub(crate) fn enter(from_turn: Option<u32>) {
+        FROM.with(|f| f.set(from_turn));
+    }
+
+    /// Whether a declaration on `turn` takes the greedy pick.
+    pub(crate) fn now(turn: u32) -> bool {
+        FROM.with(|f| f.get()).is_some_and(|from| turn >= from)
+    }
+}
+
 pub mod rollout_attack_census {
     use std::cell::Cell;
     use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
@@ -1699,6 +1735,7 @@ impl MctsBot {
         };
         let mut stale = 0u32;
         rollout_attack_census::enter(Some(start_turn));
+        rollout_cheap_attacks::enter(self.cfg.rollout_cheap_attacks_from.map(|d| start_turn + d));
         while !g.is_game_over() && g.turn_number < stop_turn && fuel > 0 && (stale as usize) < STALE_ROUNDS {
             fuel -= 1;
             if net_rollouts && let Some(owner) = g.pending_decision.as_ref().map(|p| p.acting_player()) {
@@ -1779,6 +1816,7 @@ impl MctsBot {
             if acted { stale = 0 } else { stale += 1 }
         }
         rollout_attack_census::enter(None);
+        rollout_cheap_attacks::enter(None);
         timing::count(&timing::SIM_ACTIONS, actions);
         timing::rollout_end(if g.is_game_over() {
             0
@@ -3741,6 +3779,11 @@ mod tests {
         assert!((base.gumbel_c_scale - 0.1).abs() < 1e-9, "the default σ scale");
         let cs = menu_profile("mcts-net67-menu-mc-df-anm10-cs25").expect("the σ scale (x23)");
         assert!((cs.gumbel_c_scale - 0.25).abs() < 1e-9 && cs.menu_declare_fix && cs.menu_arms == 8);
+        // PERF (V8): cheap rollout attacks from depth N; off by default.
+        assert_eq!(cs.rollout_cheap_attacks_from, None);
+        let ca = menu_profile("mcts-net67-menu-mc-df-anm10-ca1").expect("cheap attacks (V8)");
+        assert_eq!(ca.rollout_cheap_attacks_from, Some(1));
+        assert!(ca.menu_declare_fix && ca.menu_arms == 8, "`ca` is not read as an arm count");
         // The builder the client and the lobby play is the profile gated.
         let gated = menu_profile("mcts-net67-menu-mc-df-anm10-wd2-nn-ks-hr").expect("the adopted bundle");
         let built = material.with_search_fixes();
