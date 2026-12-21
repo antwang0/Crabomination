@@ -39318,6 +39318,18 @@ fn token_blowup(g: &GameState, seat: usize, action: &crate::game::GameAction) ->
     // Foods under three doublers board-capped two turns later (3 seats 32273
     // game 1452).
     let saga = entering.map_or(0, |c| g.saga_copy_mint(seat, c));
+    // CR 707.10f — each copy of a permanent spell resolves into a token, mint
+    // or not: Thought Vessel cast beside The Sixth Doctor under 286 Twinning
+    // Staff tokens stacked 287 copies onto 886 permanents (5 seats 32316 game
+    // 649).
+    if let Some(c) = entering
+        && !matches!(action, GameAction::ActivateAbility { .. } | GameAction::ActivateLoyaltyAbility { .. })
+        && let copies = g.cast_copy_estimate(seat, c)
+        && copies > 0
+        && g.battlefield.len() as i64 + copies > crate::recommend::BOARD_GATE as i64
+    {
+        return true;
+    }
     if !mints(effect) && etb_mints().next().is_none() && cast_mints == 0 && landfall == 0 && saga == 0 {
         return false;
     }
@@ -48088,6 +48100,31 @@ mod tests {
         assert!(!token_blowup(&g, 0, &cast), "40 Halflings fit");
         for _ in 0..240 {
             g.add_token_to_battlefield(0, &crabomination_base::tokens::food_token());
+        }
+        assert!(token_blowup(&g, 0, &cast));
+    }
+
+    /// CR 707.10f — a permanent spell's cast-trigger copies enter as tokens:
+    /// Thought Vessel under The Sixth Doctor and 286 Twinning Staffs is 287
+    /// permanents (5 seats 32316 game 649). With one Staff it is three.
+    #[test]
+    fn a_permanent_spell_s_cast_copies_count_as_entering_tokens() {
+        let mut g = crate::game::multi_player_game(3);
+        g.seat_commanders(0, vec![crate::catalog::grizzly_bears()]);
+        g.add_card_to_battlefield(0, crate::catalog::the_sixth_doctor());
+        g.add_card_to_battlefield(0, crate::catalog::twinning_staff());
+        let vessel = g.add_card_to_hand(0, crate::catalog::thought_vessel());
+        let cast = crate::game::GameAction::CastSpell {
+            card_id: vessel,
+            target: None,
+            additional_targets: vec![],
+            mode: None,
+            x_value: None,
+        };
+        assert!(!token_blowup(&g, 0, &cast), "three Vessels fit");
+        for _ in 0..crate::recommend::BOARD_GATE {
+            let id = g.add_card_to_battlefield(0, crate::catalog::twinning_staff());
+            g.battlefield_find_mut(id).unwrap().is_token = true;
         }
         assert!(token_blowup(&g, 0, &cast));
     }
