@@ -25341,6 +25341,10 @@ impl GameState {
                 let Some(p) = self.resolve_player(who, ctx) else { return Ok(()); };
                 // Bounded: each pass exiles one card, so the initial graveyard
                 // size caps the land-repeat loop.
+                // CR 603.2 — each pass's tokens enter after the last pass's, so
+                // they don't hear those entries (a copied Tireless Provisioner
+                // heard 24 land copies before it: 8 seats 32351 game 2277).
+                let mut earlier: Vec<CardId> = Vec::new();
                 for _ in 0..self.players[p].graveyard.len() {
                     let candidates: Vec<(CardId, bool)> = self.players[p]
                         .graveyard
@@ -25361,6 +25365,7 @@ impl GameState {
                         &sub,
                         events,
                     )?;
+                    let from = events.len();
                     self.run_effect(
                         &Effect::CreateTokenCopyOf {
                             extra_keywords: vec![],
@@ -25381,9 +25386,22 @@ impl GameState {
                         &sub,
                         events,
                     )?;
+                    let made: Vec<CardId> = events[from..]
+                        .iter()
+                        .filter_map(|e| match e {
+                            GameEvent::PermanentEntered { card_id } => Some(*card_id),
+                            _ => None,
+                        })
+                        .collect();
+                    for &late in &made {
+                        for &e in &earlier {
+                            self.scratch.late_entrants.push((late, e));
+                        }
+                    }
                     if !is_land {
                         break;
                     }
+                    earlier.extend(made);
                 }
                 Ok(())
             }

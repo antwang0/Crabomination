@@ -2576,6 +2576,12 @@ fn serde_true() -> bool {
 /// +2.15 % on `fixed`, `(-143)`).
 #[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
 pub struct ResolutionScratch {
+    /// CR 603.2 / 603.6a — (listener, entrant) pairs from one resolution's
+    /// sequential entries (Sin's "repeat this process"): a permanent that
+    /// entered after `entrant` doesn't hear its entry. Written only by such a
+    /// loop; cleared by the dispatch that reads it.
+    #[serde(skip)]
+    pub(crate) late_entrants: Vec<(CardId, CardId)>,
     /// CR 603.10a — permanents one `Effect::Exile` of several objects has
     /// already exiled (snapshots): one simultaneous event, so a leaves listener
     /// among them sees the later ones leave. `None` outside such an exile;
@@ -26672,6 +26678,12 @@ impl GameState {
                     if dies_suppressed && matches!(ev, GameEvent::CreatureDied { .. }) {
                         continue;
                     }
+                    if !self.scratch.late_entrants.is_empty()
+                        && let GameEvent::LandPlayed { card_id: e, .. } | GameEvent::PermanentEntered { card_id: e } = ev
+                        && self.scratch.late_entrants.contains(&(card.id, *e))
+                    {
+                        continue;
+                    }
                     // CR 700.4 — a creature whose death-placement was
                     // redirected away from the graveyard (Rest in Peace, void
                     // counters, Kalitas exile; Pulmonic Sliver library-top)
@@ -27696,6 +27708,9 @@ impl GameState {
                 }
                 _ => {}
             }
+        }
+        if !self.scratch.late_entrants.is_empty() {
+            self.scratch.late_entrants.clear();
         }
         // May suspend on a networked controller's `OrderTriggers` pick (CR 603.3b);
         // the resume re-enters `push_ordered_trigger_candidates` with the order.
