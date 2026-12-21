@@ -24030,6 +24030,10 @@ Release `bl_tip` at `5e00dad`'s parent, 1 thread: `--commander --pod-decks 432,3
 --games 1 --seed 32714 --seats 6` — **25 s, 3,988 actions**, decided. Displacer Kitten blinks Etali, Primal Conqueror
 off each free cast; ~170 spells and triggers stack at t30 and each pass by the six seats costs ~0.3 s (the top 15
 passes 0.29-0.37 s). Lever: what the passing seats' bot probes walk per stack item. 1 game in 15,300 at the fix.
+Same run, `bl` at `c97603c`: `--pod-decks 6167,6209,3547,5351,6046,2552,6298 --first 2443 --games 1 --seed 32762
+--seats 7` — 33 s, 7,084 actions, decided; the top decisions are one seat's `DeclareAttackers` over ~340 able
+creatures (Urza's Constructs), 0.97-1.25 s each, mostly an empty declaration. Lever: the planner's per-attacker
+walk when the board is a few hundred identical tokens.
 
 ### 2026-12-19 (`modern_decks` hundred-forty-eighth) — gated no-op triggers and a heavy `dflt` horizon, 735 s / >1 h (Commander only)
 

@@ -928,6 +928,22 @@ Zur's Weirding 4) or need a primitive (Primal Surge 5 — the engine's board bou
 type-replacing entry; Winter's Chill 4 — a this-combat prevention). Every row checked is accurate as written; the
 one stale row found this run (Nael / Voda) is removed.
 
+- ✅ **Bot / pods, CR 506.2 — a capped defender takes the strongest attackers** (`fit_attacker_caps`): the cap kept
+  the first N declared, so a 1/1 Spirit took Crawlspace's second slot over anthem-pumped creatures for 113 turns
+  against a 677-life Baird / Authority of the Consuls / Norn's Annex seat (8s 32762 g2189, board cap — now decided,
+  t110). An over-cap defender's attacks reorder by computed power; nothing moves when no cap is exceeded.
+  `pod_attack::tests::cr_506_2_a_capped_defender_takes_the_strongest_attackers` (fails at base). Pools and
+  `--bench` identical.
+- Read legal: 5s 32762 g2392 (Acidic Soil, CR 104.4a); fuzzed 8s 32763 g419 (an Electroduplicate Themberchaud
+  token lost the legend rule and its ETB still dealt 21 to each player — LKI; the trace names the departed source
+  "?"); fuzzed 8s 32763 g74 (board cap: 32 Esix-copied Zellix under Doubling Season against a Propaganda seat).
+  Every other undecided: Descent into Avernus. Slow, decided: 7s 32762 g2443 (33 s; PERF candidate).
+- Sweeps (release, merged tip `c97603c`): 32760 (2..8 x 1,500), 32761 (`CRAB_POD_CONCEDE=20`, 3..8 x 800), 32762
+  (4..8 x 3,000), 32763 (`CRAB_POD_FUZZ=100`, 3..8 x 500) — 33,300 games, **0 panics**, 14 undecided (12 draws, 2
+  board caps: one fixed, one fuzzed legal).
+- On the fix (`bl` at the cap commit): 32764 (3..8 x 1,000) — 0 panics, 2 Descent draws. Full suite 31,280 / 0 / 16
+  strict (729 s; golden traces + pod digests identical). Released: 32765-32769.
+
 ## LANDED 2026-12-21 (Commander run, `modern_decks` hundred-eightieth, `01WRuXc4sd` routine) — a free-sacrifice payoff cap, an every-deck audit sweep
 
 Claimed: pod seeds 32710-32719 and their findings.
