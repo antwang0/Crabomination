@@ -3356,7 +3356,7 @@ fn time_wipe_saves_one_creature_then_wraths() {
     g.players[0].mana_pool.add(Color::Blue, 1);
     g.players[0].mana_pool.add_colorless(2);
     g.perform_action(GameAction::CastSpell {
-        card_id: id, target: Some(Target::Permanent(mine)),
+        card_id: id, target: None,
         additional_targets: vec![], mode: None, x_value: None,
     }).expect("Time Wipe castable");
     drain_stack(&mut g);

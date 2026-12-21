@@ -16,7 +16,7 @@ mod recent148 {
         g.players[0].mana_pool.add(crabomination::mana::Color::Blue, 1);
         g.players[0].mana_pool.add_colorless(2);
         g.perform_action(GameAction::CastSpell {
-            card_id: id, target: Some(Target::Permanent(enemy)),
+            card_id: id, target: None,
             additional_targets: vec![], mode: None, x_value: None,
         }).expect("cast");
         drain_stack(&mut g);

@@ -1846,7 +1846,7 @@ fn divergent_equation_returns_instant_from_graveyard() {
     g.players[0].mana_pool.add(Color::Blue, 1);
     g.players[0].mana_pool.add_colorless(2);
     g.perform_action(GameAction::CastSpell {
-        card_id: id, target: Some(Target::Permanent(bolt_id)), additional_targets: vec![], mode: None, x_value: Some(1),
+        card_id: id, target: None, additional_targets: vec![], mode: None, x_value: Some(1),
     })
     .expect("Divergent Equation castable for {X=1}{X=1}{U}");
     drain_stack(&mut g);
@@ -1986,7 +1986,7 @@ fn divergent_equation_exiles_itself_via_exile_on_resolve_flag() {
     g.players[0].mana_pool.add_colorless(2);
     let exile_before = g.exile.len();
     g.perform_action(GameAction::CastSpell {
-        card_id: id, target: Some(Target::Permanent(bolt_id)), additional_targets: vec![], mode: None, x_value: Some(1),
+        card_id: id, target: None, additional_targets: vec![], mode: None, x_value: Some(1),
     })
     .expect("Divergent Equation castable for {X=1}{X=1}{U}");
     drain_stack(&mut g);

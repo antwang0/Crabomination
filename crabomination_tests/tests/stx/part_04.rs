@@ -1223,7 +1223,7 @@ fn silverquill_inquisitors_mark_drops_opps_noncreature_nonland_card() {
     g.players[0].mana_pool.add_colorless(1);
     let life_before = g.players[0].life;
     g.perform_action(GameAction::CastSpell {
-        card_id: im, target: Some(Target::Player(1)),
+        card_id: im, target: None,
         additional_targets: vec![], mode: None, x_value: None,
     }).expect("Mark castable");
     drain_stack(&mut g);

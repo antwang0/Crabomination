@@ -237,3 +237,47 @@ fn memory_lapse_on_a_disturbed_spell_tops_its_front_face() {
     assert!(!top.transformed);
     assert_eq!(top.definition.name, "Beloved Beggar");
 }
+
+/// CR 115.1 / 601.2c — a target sent for an untargeted sorcery is refused at
+/// the cast (it was stored, and a Wrath whose stray creature left in response
+/// fizzled, CR 608.2b). An Aura's enchant slot still takes one.
+#[test]
+fn cr_601_2c_a_target_for_an_untargeted_spell_is_refused() {
+    let mut g = two_player_game();
+    g.active_player_idx = 0;
+    g.step = TurnStep::PreCombatMain;
+    g.priority.player_with_priority = 0;
+    let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let wrath = g.add_card_to_hand(0, catalog::wrath_of_god());
+    let pacifism = g.add_card_to_hand(0, catalog::pacifism());
+    g.players[0].mana_pool.add(Color::White, 6);
+    for t in [Target::Permanent(bear), Target::Player(1)] {
+        let r = g.perform_action(GameAction::CastSpell {
+            card_id: wrath, target: Some(t), additional_targets: vec![], mode: None, x_value: None,
+        });
+        assert!(matches!(r, Err(GameError::InvalidTarget)), "{r:?}");
+        assert!(g.players[0].hand.iter().any(|c| c.id == wrath));
+    }
+    cast(&mut g, 0, pacifism, Some(Target::Permanent(bear)));
+}
+
+/// CR 115.1 / 601.2c — Reversal of Fortune's "target opponent" is a target: it
+/// had no slot, so its caster was accepted and the bot cast it with none. The
+/// caster is refused; the auto-picker names the opponent.
+#[test]
+fn cr_115_1_reversal_of_fortune_targets_an_opponent() {
+    let mut g = two_player_game();
+    g.active_player_idx = 0;
+    g.step = TurnStep::PreCombatMain;
+    g.priority.player_with_priority = 0;
+    let spell = g.add_card_to_hand(0, catalog::reversal_of_fortune());
+    g.players[0].mana_pool.add(Color::Red, 2);
+    g.players[0].mana_pool.add_colorless(4);
+    let def = catalog::reversal_of_fortune();
+    assert_eq!(g.auto_target_for_effect(&def.effect, 0), Some(Target::Player(1)));
+    let r = g.perform_action(GameAction::CastSpell {
+        card_id: spell, target: Some(Target::Player(0)), additional_targets: vec![], mode: None, x_value: None,
+    });
+    assert!(r.is_err(), "{r:?}");
+    assert!(g.players[0].hand.iter().any(|c| c.id == spell));
+}
