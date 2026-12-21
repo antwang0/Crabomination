@@ -579,9 +579,24 @@ fn is_you(who: &Selector) -> bool {
 }
 
 /// A drain pair whose loop no death can end: a live opponent can't lose
-/// (Platinum Angel), so the first life gained or lost draws the game.
+/// (Platinum Angel) or gains back what `seat` gains (Wedding Ring), so the
+/// first life gained or lost draws the game.
 fn drain_loop_armed(state: &GameState, seat: usize) -> bool {
-    drain_pair(state, seat) && state.opponents_of(seat).into_iter().any(|o| state.player_cant_lose_game(o))
+    drain_pair(state, seat)
+        && state.opponents_of(seat).into_iter().any(|o| state.player_cant_lose_game(o) || mirrors_gains(state, o))
+}
+
+/// `o` controls a mandatory "whenever an opponent gains life, you gain that
+/// much" (Wedding Ring): Vito's drain on `o` is repaid each cycle — 2,199 life
+/// against 68 drew a 7-seat pod (32350 game 77). Its filter is not read.
+fn mirrors_gains(state: &GameState, o: usize) -> bool {
+    state.battlefield.iter().filter(|c| c.controller == o).flat_map(|c| c.definition.triggered_abilities.iter()).any(|t| {
+        t.event.kind == EventKind::LifeGained
+            && t.event.scope == EventScope::OpponentControl
+            && !t.event.once_per_turn
+            && !matches!(t.effect, Effect::MayDo { .. })
+            && t.effect.any_nested(&|e| matches!(e, Effect::GainLife { who, .. } if is_you(who)))
+    })
 }
 
 /// Whether casting `action`'s card arms a drain loop `state` didn't have:
@@ -733,6 +748,31 @@ mod tests {
         assert!(!action_starts_loop(&g, 0, &cast, &w), "every opponent can lose: the loop ends in a win");
         g.add_card_to_battlefield(2, crate::catalog::platinum_angel());
         assert!(action_starts_loop(&g, 0, &cast, &w), "seat 2 can't lose: the loop never ends");
+    }
+
+    /// CR 104.4b — an opponent whose Wedding Ring gains back each drain is as
+    /// unkillable as a Platinum Angel seat (32350 7 seats game 77).
+    #[test]
+    fn vito_beside_exquisite_blood_against_a_wedding_ring_is_a_loop() {
+        let mut g = crate::game::multi_player_game(3);
+        g.seat_commanders(0, vec![crate::catalog::grizzly_bears()]);
+        g.active_player_idx = 0;
+        g.step = TurnStep::PreCombatMain;
+        g.priority.player_with_priority = 0;
+        g.add_card_to_battlefield(0, crate::catalog::exquisite_blood());
+        let vito = g.add_card_to_hand(0, crate::catalog::vito_thorn_of_the_dusk_rose());
+        g.players[0].mana_pool.add(Color::Black, 3);
+        let cast = super::super::bot::BotStep::plain(GameAction::CastSpell {
+            card_id: vito,
+            target: None,
+            additional_targets: Vec::new(),
+            mode: None,
+            x_value: None,
+        });
+        let w = super::super::bot::EvalWeights::default();
+        assert!(!action_starts_loop(&g, 0, &cast, &w));
+        g.add_card_to_battlefield(1, crate::catalog::wedding_ring());
+        assert!(action_starts_loop(&g, 0, &cast, &w), "seat 1 gains back every drain");
     }
 
     /// CR 104.4b — Gremlin Tamer cast under an unlocked Secret Arcade enters
