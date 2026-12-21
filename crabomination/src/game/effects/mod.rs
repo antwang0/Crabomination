@@ -13298,6 +13298,8 @@ impl GameState {
                 }
                 let source = ctx.source.unwrap_or(CardId(0));
                 let mut seat = 0usize;
+                // CR 603.2 — each claimed card enters after the ones before it.
+                let mut passes = crate::game::sequential_entry::EntryPasses::default();
                 while !pool.is_empty() {
                     let picker = order[seat % order.len()];
                     seat += 1;
@@ -13322,6 +13324,7 @@ impl GameState {
                     }
                     .unwrap_or(candidates[0].0);
                     pool.retain(|id| *id != chosen);
+                    let from = events.len();
                     self.move_card_to(
                         chosen,
                         &ZoneDest::Battlefield {
@@ -13331,7 +13334,9 @@ impl GameState {
                         ctx,
                         events,
                     );
+                    passes.record(&events[from..]);
                 }
+                passes.commit(self);
                 Ok(())
             }
 
@@ -25344,7 +25349,7 @@ impl GameState {
                 // CR 603.2 — each pass's tokens enter after the last pass's, so
                 // they don't hear those entries (a copied Tireless Provisioner
                 // heard 24 land copies before it: 8 seats 32351 game 2277).
-                let mut earlier: Vec<CardId> = Vec::new();
+                let mut passes = crate::game::sequential_entry::EntryPasses::default();
                 for _ in 0..self.players[p].graveyard.len() {
                     let candidates: Vec<(CardId, bool)> = self.players[p]
                         .graveyard
@@ -25386,23 +25391,12 @@ impl GameState {
                         &sub,
                         events,
                     )?;
-                    let made: Vec<CardId> = events[from..]
-                        .iter()
-                        .filter_map(|e| match e {
-                            GameEvent::PermanentEntered { card_id } => Some(*card_id),
-                            _ => None,
-                        })
-                        .collect();
-                    for &late in &made {
-                        for &e in &earlier {
-                            self.scratch.late_entrants.push((late, e));
-                        }
-                    }
+                    passes.record(&events[from..]);
                     if !is_land {
                         break;
                     }
-                    earlier.extend(made);
                 }
+                passes.commit(self);
                 Ok(())
             }
 
@@ -26693,6 +26687,10 @@ impl GameState {
                 // Each put empties a hand slot, so the loop ends; the cap only
                 // bounds a card that returns itself to hand.
                 let mut budget = self.players.iter().map(|p| p.hand.len()).sum::<usize>() * order.len() + order.len();
+                // CR 603.2 — the repeating process (Eureka, Hypergenesis) puts
+                // its permanents one at a time; a single round (Kynaios and
+                // Tiro) is choices then one simultaneous put (CR 101.4).
+                let mut passes = crate::game::sequential_entry::EntryPasses::default();
                 loop {
                     if step >= order.len() {
                         if !*repeat || !put_round {
@@ -26747,6 +26745,7 @@ impl GameState {
                         continue;
                     };
                     let octx = EffectContext::for_ability(pick, p, None);
+                    let from = events.len();
                     self.move_card_to(
                         pick,
                         &crate::effect::ZoneDest::Battlefield {
@@ -26756,8 +26755,12 @@ impl GameState {
                         &octx,
                         events,
                     );
+                    if *repeat {
+                        passes.record(&events[from..]);
+                    }
                     put_round = true;
                 }
+                passes.commit(self);
                 Ok(())
             }
 
@@ -38596,16 +38599,21 @@ impl GameState {
                 // makes "roll again" near-certain, so always-yes never stopped.
                 const HEADLESS_REPEAT_CAP: u32 = 30;
                 let mut repeats = 0u32;
+                // CR 603.2 — each repeat's entrants are later than the last's.
+                let mut passes = crate::game::sequential_entry::EntryPasses::default();
                 loop {
+                    let from = events.len();
                     self.run_effect(body, ctx, events)?;
+                    passes.record(&events[from..]);
                     if self.suspend_signal.is_some() || self.game_over.is_some() || !self.evaluate_predicate(again, ctx) {
-                        return Ok(());
+                        break;
                     }
                     repeats += 1;
                     if repeats > HEADLESS_REPEAT_CAP && !self.seat_prompts(ctx.controller) {
-                        return Ok(());
+                        break;
                     }
                     if self.seat_prompts(ctx.controller) {
+                        passes.commit(self);
                         let ask = Effect::MayDo { description: description.clone(), body: Box::new(effect.clone()) };
                         return self.run_effect(&ask, ctx, events);
                     }
@@ -38615,9 +38623,11 @@ impl GameState {
                         kind: OptionalKind::MayBody,
                     };
                     if !matches!(self.decider.decide(&decision), crate::decision::DecisionAnswer::Bool(true)) {
-                        return Ok(());
+                        break;
                     }
                 }
+                passes.commit(self);
+                Ok(())
             }
 
             Effect::RepeatWhile { body, again } => {
@@ -38625,19 +38635,25 @@ impl GameState {
                 // seat's "you may put it") parks the rest of the process after
                 // its own continuation. The bound only stops a runaway loop.
                 const REPEAT_BOUND: u32 = 1_000;
+                // CR 603.2 — each repeat's entrants are later than the last's
+                // (Primal Surge's ruling: they trigger once it has resolved).
+                let mut passes = crate::game::sequential_entry::EntryPasses::default();
                 for _ in 0..REPEAT_BOUND {
+                    let from = events.len();
                     self.run_effect(body, ctx, events)?;
+                    passes.record(&events[from..]);
                     if splice_after_suspend(&mut self.suspend_signal, || Effect::If {
                         cond: again.clone(),
                         then: Box::new(effect.clone()),
                         else_: Box::new(Effect::Noop),
                     }) {
-                        return Ok(());
+                        break;
                     }
                     if self.game_over.is_some() || !self.evaluate_predicate(again, ctx) {
-                        return Ok(());
+                        break;
                     }
                 }
+                passes.commit(self);
                 Ok(())
             }
 

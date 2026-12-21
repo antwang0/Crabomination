@@ -202,6 +202,7 @@ mod sba_loss_cover;
 mod strive_slots;
 mod departed_listeners;
 mod entry_load;
+mod sequential_entry;
 mod attack_apnap;
 mod trigger_batch;
 mod vow;
@@ -2576,12 +2577,12 @@ fn serde_true() -> bool {
 /// +2.15 % on `fixed`, `(-143)`).
 #[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
 pub struct ResolutionScratch {
-    /// CR 603.2 / 603.6a — (listener, entrant) pairs from one resolution's
-    /// sequential entries (Sin's "repeat this process"): a permanent that
-    /// entered after `entrant` doesn't hear its entry. Written only by such a
-    /// loop; cleared by the dispatch that reads it.
+    /// CR 603.2 / 603.6a — (entrant, pass) of one resolution's sequential
+    /// process, sorted by id (`sequential_entry.rs`): a later pass's entrant
+    /// doesn't hear an earlier pass's entry. Written only by such a process;
+    /// cleared by the dispatch that reads it.
     #[serde(skip)]
-    pub(crate) late_entrants: Vec<(CardId, CardId)>,
+    pub(crate) entry_passes: Vec<(CardId, u32)>,
     /// CR 603.10a — permanents one `Effect::Exile` of several objects has
     /// already exiled (snapshots): one simultaneous event, so a leaves listener
     /// among them sees the later ones leave. `None` outside such an exile;
@@ -26678,9 +26679,9 @@ impl GameState {
                     if dies_suppressed && matches!(ev, GameEvent::CreatureDied { .. }) {
                         continue;
                     }
-                    if !self.scratch.late_entrants.is_empty()
+                    if !self.scratch.entry_passes.is_empty()
                         && let GameEvent::LandPlayed { card_id: e, .. } | GameEvent::PermanentEntered { card_id: e } = ev
-                        && self.scratch.late_entrants.contains(&(card.id, *e))
+                        && self.entered_after(card.id, *e)
                     {
                         continue;
                     }
@@ -27709,8 +27710,8 @@ impl GameState {
                 _ => {}
             }
         }
-        if !self.scratch.late_entrants.is_empty() {
-            self.scratch.late_entrants.clear();
+        if !self.scratch.entry_passes.is_empty() {
+            self.scratch.entry_passes.clear();
         }
         // May suspend on a networked controller's `OrderTriggers` pick (CR 603.3b);
         // the resume re-enters `push_ordered_trigger_candidates` with the order.
