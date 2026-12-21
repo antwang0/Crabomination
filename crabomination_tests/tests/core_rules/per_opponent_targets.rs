@@ -266,3 +266,56 @@ fn cr_115_3_any_number_of_target_players_are_distinct_players() {
     };
     assert!(g.perform_action(twice).is_err(), "one opponent named twice");
 }
+
+/// CR 115.1 / 601.2c — "target opponent" never takes its own controller. A
+/// bare `PlayerRef::Target(n)` slot is any player, so these took the caster
+/// (`scripts/audit_implicit_target_opponent.py --gate`, 17 cards to 0): a
+/// spell's slot 0 (Reap), a single-slot activation (Dubious Delicacy) and a
+/// multi-slot one whose opponent is slot 0 (Zedruu).
+#[test]
+fn cr_115_1_target_opponent_refuses_its_own_controller() {
+    use crabomination::game::types::{GameAction, Target};
+    use crabomination::mana::Color;
+    let mut g = multi_player_game(3);
+    g.active_player_idx = 0;
+    g.step = TurnStep::PreCombatMain;
+    g.priority.player_with_priority = 0;
+    let reap = g.add_card_to_hand(0, catalog::reap());
+    let food = g.add_card_to_battlefield(0, catalog::dubious_delicacy());
+    let zedruu = g.add_card_to_battlefield(0, catalog::zedruu_the_greathearted());
+    let gift = g.add_card_to_battlefield(0, catalog::mind_stone());
+    let me = Some(Target::Player(0));
+    let tries = [
+        GameAction::CastSpell { card_id: reap, target: me.clone(), additional_targets: vec![], mode: None, x_value: None },
+        GameAction::ActivateAbility {
+            card_id: food, ability_index: 1, target: me.clone(), additional_targets: vec![], x_value: None, mode: None,
+        },
+        GameAction::ActivateAbility {
+            card_id: zedruu,
+            ability_index: 0,
+            target: me,
+            additional_targets: vec![Target::Permanent(gift)],
+            x_value: None,
+            mode: None,
+        },
+    ];
+    for a in tries {
+        for c in [Color::Green, Color::Blue, Color::Red, Color::White] {
+            g.players[0].mana_pool.add(c, 2);
+        }
+        assert!(g.perform_action(a.clone()).is_err(), "{a:?}");
+        let a = match a {
+            GameAction::CastSpell { card_id, additional_targets, mode, x_value, .. } => {
+                GameAction::CastSpell { card_id, target: Some(Target::Player(1)), additional_targets, mode, x_value }
+            }
+            GameAction::ActivateAbility { card_id, ability_index, additional_targets, x_value, mode, .. } => {
+                GameAction::ActivateAbility { card_id, ability_index, target: Some(Target::Player(1)), additional_targets, x_value, mode }
+            }
+            a => a,
+        };
+        g.perform_action(a.clone()).unwrap_or_else(|e| panic!("{a:?}: {e:?}"));
+        drain_stack(&mut g);
+    }
+    assert_eq!(g.players[1].life, 17, "Dubious Delicacy drained seat 1");
+    assert_eq!(g.battlefield_find(gift).map(|c| c.controller), Some(1), "Zedruu gave seat 1 the Mind Stone");
+}

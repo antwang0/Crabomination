@@ -204,11 +204,14 @@ pub fn zedruu_the_greathearted() -> CardDefinition {
         }],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[u(), r(), w()]),
-            effect: Effect::GainControl {
-                what: Selector::TargetFiltered { slot: 1, filter: R::ControlledByYou },
-                to: Some(PlayerRef::Target(0)),
-                duration: Duration::Permanent,
-            },
+            effect: Effect::Seq(vec![
+                crate::effect::shortcut::declare_target_opponent(),
+                Effect::GainControl {
+                    what: Selector::TargetFiltered { slot: 1, filter: R::ControlledByYou },
+                    to: Some(PlayerRef::Target(0)),
+                    duration: Duration::Permanent,
+                },
+            ]),
             ..Default::default()
         }],
         ..Default::default()

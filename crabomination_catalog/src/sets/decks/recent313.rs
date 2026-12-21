@@ -125,10 +125,10 @@ pub fn second_sight() -> CardDefinition {
             cost(&[generic(2), u()]),
             false,
             Effect::ChooseMode(vec![
-                Effect::RearrangeTop {
-                    who: PlayerRef::Target(0),
-                    amount: Value::Const(5),
-                },
+                Effect::Seq(vec![
+                    crate::effect::shortcut::declare_target_opponent(),
+                    Effect::RearrangeTop { who: PlayerRef::Target(0), amount: Value::Const(5) },
+                ]),
                 Effect::RearrangeTop {
                     who: PlayerRef::You,
                     amount: Value::Const(5),

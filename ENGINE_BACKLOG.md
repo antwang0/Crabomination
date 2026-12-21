@@ -826,7 +826,8 @@ copying Paradox Haze (debug 32317 seed 3235348) and a seat already holding a dra
 
 ## CLAIMED 2026-12-21 (Commander run, `modern_decks` hundred-seventy-fifth, `01WRuXc665` routine) — pod sweeps
 
-Claimed: pod seeds 32340-32349 and their findings.
+Claimed: pod seeds 32340-32349 and their findings, incl. 32342 7 seats 631 (a populated Sakashima token entering as
+another Nesting Dovehawk beside Ojer Taq copies; stack cap).
 
 ## CLAIMED 2026-12-21 (Commander run, `modern_decks` hundred-seventy-fourth, `01WRuXc3MX` routine) — pod sweeps
 
