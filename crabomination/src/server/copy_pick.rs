@@ -392,4 +392,22 @@ mod blink_tests {
         let safe = super::blink_safe_targets(&g, legal).expect("the Sunborn is dropped");
         assert!(!safe.contains(&Target::Permanent(sunborn)) && !safe.is_empty(), "{safe:?}");
     }
+
+    /// CR 603.2d — Elesh Norn, Mother of Machines fires Preston, the Vanisher
+    /// twice for a blinked Exalted Sunborn: two doublings go 2 -> 6 -> 70 (7
+    /// seats 32325 game 187, The Mind Stone's blink). An opponent's Norn stops
+    /// the copy altogether.
+    #[test]
+    fn elesh_norn_doubles_an_entering_copiers_fires_on_a_blinked_doubler() {
+        let mut g = crate::game::multi_player_game(3);
+        g.add_card_to_battlefield(0, crate::catalog::preston_the_vanisher());
+        let sunborn = g.add_card_to_battlefield(0, crate::catalog::exalted_sunborn());
+        let token = g.add_card_to_battlefield(0, crate::catalog::exalted_sunborn());
+        g.battlefield_find_mut(token).unwrap().is_token = true;
+        assert!(!g.blink_copy_runs_away(0, sunborn), "one fire: 2 + 4");
+        let norn = g.add_card_to_battlefield(0, crate::catalog::elesh_norn_mother_of_machines());
+        assert!(g.blink_copy_runs_away(0, sunborn), "two fires: 2 + 4, then 6 + 64");
+        g.battlefield_find_mut(norn).unwrap().controller = 1;
+        assert_eq!(g.entering_copy_mint(0, g.battlefield_find(sunborn).unwrap()), 0, "an opponent's Norn: no fire");
+    }
 }

@@ -234,8 +234,22 @@ impl GameState {
         // CR 603.2d — an entering-keyed doubler (Panharmonicon) fires each
         // copier again; a source-keyed one (Delney) is per copier below.
         let mut etb_extra = 0u32;
-        for o in self.battlefield.iter().filter(|o| o.controller == seat) {
+        for o in self.battlefield.iter() {
             for sa in self.live_statics(o).iter() {
+                // Elesh Norn, Mother of Machines: one more fire of yours, none
+                // under an opponent's (The Mind Stone's blink of an Exalted
+                // Sunborn read one Preston fire, 2 -> 6 doublings, and was two:
+                // 1,025 permanents, 7 seats 32325 game 187).
+                if matches!(sa.effect, S::EtbTriggerSpotlight) {
+                    if o.controller != seat {
+                        return 0;
+                    }
+                    etb_extra += 1;
+                    continue;
+                }
+                if o.controller != seat {
+                    continue;
+                }
                 if let S::DoubleControllerEtbTriggers { entering } = &sa.effect
                     && (matches!(entering, crate::card::SelectionRequirement::Any)
                         || self.evaluate_requirement_on_card(entering, c, seat))
@@ -271,10 +285,28 @@ impl GameState {
         {
             return 0;
         }
-        match self.entering_copier_fires(seat, c) {
-            0 => 0,
-            n => i64::from(n).saturating_mul(i64::from(self.scaled_token_count(seat, 1, true))),
+        let n = self.entering_copier_fires(seat, c);
+        let w = i64::from(Self::token_multiplier_weight(c));
+        if n == 0 || w == 0 {
+            return i64::from(n).saturating_mul(i64::from(self.scaled_token_count(seat, 1, true)));
         }
+        // CR 614.13 — each copy of a doubler doubles the next fire's copies:
+        // The Mind Stone's blink of a nontoken Exalted Sunborn under Preston
+        // and Elesh Norn, Mother of Machines went 62 -> 1,025 permanents (7
+        // seats 32325 game 187).
+        let cap = crate::recommend::MAX_BATTLEFIELD as i64 + 1;
+        let ceiling = i64::from(crate::recommend::TOKEN_DOUBLER_CEILING);
+        let (mut doublings, mut extra, mut total) = (i64::from(self.token_doubling_equivalents(seat)), 0u32, 0i64);
+        for _ in 0..n {
+            let made = (i64::from(self.scaled_token_count(seat, 1, true)) << extra.min(16)).min(cap);
+            doublings = doublings.saturating_add(made.saturating_mul(w));
+            if doublings >= ceiling {
+                return cap;
+            }
+            extra = extra.saturating_add(u32::try_from(made.saturating_mul(w)).unwrap_or(u32::MAX));
+            total = total.saturating_add(made);
+        }
+        total
     }
 }
 

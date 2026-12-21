@@ -11223,7 +11223,14 @@ impl GameState {
         // CR 601.2c — every slot through the one spell target gate: shroud,
         // hexproof, CR 115.5 (the cast card is the source), and protection /
         // hexproof from the spell's own colour or type (`spell_target_gate.rs`).
-        if let Err(e) = self.spell_targets_legal(&card, p, target.as_ref(), &additional_targets) {
+        // A target sent for a body with no slot is refused (CR 115.1).
+        let stray = target.is_some() && super::required_target::spell_has_no_target_slot(&card);
+        let gate = if stray {
+            Err(GameError::InvalidTarget)
+        } else {
+            self.spell_targets_legal(&card, p, target.as_ref(), &additional_targets)
+        };
+        if let Err(e) = gate {
             cast_census::rollback(line!());
             self.players[p].hand.push(card);
             return Err(e);

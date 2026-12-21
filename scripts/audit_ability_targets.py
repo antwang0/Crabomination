@@ -65,7 +65,6 @@ REVIEWED = {
     ("Wildfire Howl", "spell"): "the target rides the gift half (`gift.gifted_effect`)",
     ("Explosion of Riches", "spell"): "'target opponent chosen at random': RandomOpponent",
     ("Fortune's Favor", "spell"): "C: the pile-splitting opponent",
-    ("Reversal of Fortune", "spell"): "C: target opponent reveals (custom effect)",
     ("Peek", "spell"): "'look at target player's hand' — the look is informational only",
     ("Settle the Wreckage", "spell"): "the attackers are all one player's (CR 506.2); the player isn't targeted",
     ("Darkpact", "spell"): "ante",
