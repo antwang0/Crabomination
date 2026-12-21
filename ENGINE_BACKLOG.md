@@ -917,10 +917,16 @@ seeds 32720-32729 and their findings.
   Hazoret, which deals it to each opponent again (the loop drained p2 first); a board cap, 7s g120, is deck 4337's
   Hollowhenge Overlord mint (read legal by the 178th). Released: 32727-32729.
 
-## CLAIMED 2026-12-21 (Commander run, `modern_decks` hundred-eightieth second half, `01WRuXc4sd` routine) — INCOMPLETE 🟡 table
+## READ 2026-12-21 (Commander run, `modern_decks` hundred-eightieth second half, `01WRuXc4sd` routine) — INCOMPLETE 🟡 table; pod seeds 32760-32769
 
-Claimed: INCOMPLETE_CARDS' open-approximation table (the `| 🟡 Card | gap | encoding |` rows after "Zur's
-Weirding"): stale rows and cheap fixes on seated, non-frozen cards.
+Claimed: INCOMPLETE_CARDS' open-approximation table (the rows from "Weftwalking" to "Done for the Day"): stale rows
+and cheap fixes on seated, non-frozen cards; then pod seeds 32760-32769 and their findings. **Read, no cheap fix:**
+joined every row against `pod/decks.rs` (seats) and the four frozen-pool files. The top rows by seats are UI-only
+asks whose headless answer is the bot's (Battletide Alchemist 9 — prevention for an opponent; Night Shift of the
+Living Dead 9, Xenosquirrels 8, Bamboozling Beeble 7, Vedalken Squirrel-Whacker 4, Monitor Monitor 3 — die asks;
+Zur's Weirding 4) or need a primitive (Primal Surge 5 — the engine's board bound; Supper for Spiders 5 — a
+type-replacing entry; Winter's Chill 4 — a this-combat prevention). Every row checked is accurate as written; the
+one stale row found this run (Nael / Voda) is removed.
 
 ## LANDED 2026-12-21 (Commander run, `modern_decks` hundred-eightieth, `01WRuXc4sd` routine) — a free-sacrifice payoff cap, an every-deck audit sweep
 
