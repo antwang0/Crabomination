@@ -4718,6 +4718,11 @@ fn cr_702_116a_myriad_asks_a_prompting_controller_per_opponent() {
             assert!(matches!(pd.decision, Decision::OptionalTrigger { .. }), "{:?}", pd.decision);
             assert!(!g.battlefield.iter().any(|c| c.is_token), "no copy before the last ask");
             asked += 1;
+            if asked == 1 {
+                use crabomination::server::bot::Bot;
+                let bot = crabomination::server::bot::HeuristicBot::new().next_action(&g, 0);
+                assert_eq!(bot, Some(GameAction::SubmitDecision(DecisionAnswer::Bool(true))), "a pod bot still makes the copy");
+            }
             // Yes for seat 2, no for seat 3.
             g.perform_action(GameAction::SubmitDecision(DecisionAnswer::Bool(asked == 1))).expect("answer");
             continue;
