@@ -806,7 +806,7 @@ base p50 0.171 s / p90 0.350 s; breakdown simulation 92.5 %, net forward
   self-play round.
 
 ### Owed gates from the 2026-12-20 idea sweep (PERF "Outcomes, 2026-12-20")
-- **V8 — cheap attacker pick inside rollouts.** Census (`CRAB_ROLLOUT_ATTACK_CENSUS`, SOS sealed 48 games): `pick_attacks_scored` is 53 % of rollout sim; the cheap `pick_attacks_w` costs ~1 % of it and differs on 19.5-25.4 % of declarations by depth. Needs a paired strength gate (pilot cell, `--stop-bar`) before any change.
+- **V8 — CLOSED 2026-12-21 (`.ladder/x53`):** `-ca1` pooled 48.15, `-ca2` 49.1 (FRA 48.5), both fail the pre-registered no-loss rule; the blunder set did not see it. Flag `-ca<N>` stays off. PERF (V8).
 - **V9 — one ensemble member per rollout.** Census (`CRAB_ENSEMBLE_CENSUS`, FRA 48 games): the alt pick differs on 2.97 % of decisions (134 / 4,510). Leaf is 5.8 % of search CPU (PERF), so the prize is ≤ ~4.2 %: gate V8 first.
 - Gate tooling now in `bot_ladder`: `--pin-search` (per-game SEARCH seed — V12 showed the remaining nondeterminism was the search RNG), `--stop-chunk N`, curtailment stop, `--ledger FILE` (per-pair JSON lines + binary/env header) and `scripts/ledger_replay.py` to replay a stopping rule offline.
 

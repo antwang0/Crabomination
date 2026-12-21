@@ -24023,6 +24023,15 @@ stream once and replaying it (extend `--dump-all-rows`): ~20 -> 8-10 min a net, 
   0: 440 k declarations, 161 s, cheap pick differs 19.5 %; 1: 729 k, 304 s, 22.9 %; 2: 682 k, 305 s,
   25.4 %. The greedy picker costs ~1 % of the scored one. Cheap picks at depth >= 1 would save ~39 % of
   search CPU, but the pick differs on a quarter of those declarations: a strength gate is owed, not run.
+  GATED 2026-12-20 (`.ladder/x53`, pre-registered: KEEP iff pooled >= 49.5, each format >= 49.0, blunders
+  >= P - 1.0). Flag `-ca<N>` (`MctsConfig::rollout_cheap_attacks_from`, off). Blunders (98 items, 10 reps):
+  P 89.9, `-ca1` 90.0, `-ca2` 89.9. **`-ca1` FAILS:** sealed 120 x 12 paired, `--pin-search --stop-bar 50`:
+  FRA (EV9) 46.7 / 47.7 (both CIs below 50), SOS (champion) 48.8 / 49.4; pooled 48.15. The greedy picker one
+  turn into a rollout costs real FRA strength. **`-ca2` FAILS too** (depth 2 only, ~21 % of rollout sim):
+  FRA 48.3 / 48.7 (48.5 < 49.0), SOS 50.2 / 49.2; pooled 49.1. **(V8) CLOSED:** the scored attack search earns
+  its CPU even two turns deep, and the cost lands on FRA (the trick- and combat-dense pool). The blunder set
+  missed both losses (90.0 / 89.9 vs 89.9). `-ca<N>` stays as an off flag; a cheaper scored picker, not the
+  greedy one, is the only V8-shaped lead left.
 - (V9) CENSUS (`CRAB_ENSEMBLE_CENSUS=1`), the same pilot on the four v9 FRA nets, FRA sealed,
   `--games 4 --seed 2002 --pin-search` (48 games): one member per rollout (rotated by rollout ordinal)
   changes the pick in **2.97 % of menu decisions (134 / 4,510)**, over 999,944 ensemble leaves. Small
