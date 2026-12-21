@@ -4323,7 +4323,7 @@ pub(super) fn kills_self(state: &GameState, seat: usize, a: &GameAction) -> bool
         .players
         .iter()
         .enumerate()
-        .filter(|(i, p)| *i != seat && !p.eliminated)
+        .filter(|(i, p)| !state.same_team(*i, seat) && !p.eliminated)
         .all(|(i, _)| to_each >= state.effective_life(i))
 }
 
@@ -4441,7 +4441,7 @@ pub(super) fn wins_on_empty_draw(state: &GameState, seat: usize) -> bool {
 fn decking_misplay(state: &GameState, seat: usize, a: &GameAction) -> bool {
     let Some(eff) = action_effect(state, seat, a) else { return false };
     let mine = state.players[seat].library.len();
-    let theirs = state.players.iter().enumerate().any(|(i, p)| i != seat && !p.eliminated && p.library.is_empty());
+    let theirs = state.players.iter().enumerate().any(|(i, p)| !state.same_team(i, seat) && !p.eliminated && p.library.is_empty());
     let draws = own_draws(eff) as usize;
     let mut decks_self = !refills_library(eff, true) && draws > mine && !wins_on_empty_draw(state, seat);
     // A self-mill that leaves the library empty loses at the next draw
@@ -5343,6 +5343,20 @@ fn decide_pending_policy_inner(
         // fought losing fights (2026-11-22).
         // An optional blink of a creature whose ETB mints pass the board gate
         // stays empty (`may_gate.rs`: five Conjurer's Closets on Avenger).
+        // Pods: nor one whose re-entry ETB kills its controller (Themberchaud).
+        crate::decision::Decision::ChooseTarget { legal, optional: true, .. }
+            if super::may_gate::trim_self_killing_blinks(state, seat, legal).is_some() =>
+        {
+            let rest = super::may_gate::trim_self_killing_blinks(state, seat, legal).expect("guarded");
+            if rest.is_empty() {
+                return crate::decision::DecisionAnswer::DeclineTarget;
+            }
+            let mut d = decision.clone();
+            if let crate::decision::Decision::ChooseTarget { legal: l, .. } = &mut d {
+                *l = rest;
+            }
+            decide_pending_policy_inner(state, seat, w, &d, eval_modes)
+        }
         crate::decision::Decision::ChooseTarget { legal, optional: true, .. }
             if super::may_gate::trim_board_bound_blinks(state, legal).is_some() =>
         {
@@ -5409,9 +5423,11 @@ fn decide_pending_policy_inner(
         {
             crate::decision::DecisionAnswer::Target(super::damage_pick::runaway_face(state, seat, legal).expect("guarded"))
         }
-        // `burn_for_lethal`: a damage trigger that kills the opponent hits them.
+        // `burn_for_lethal` (always on in pods): a damage trigger that kills
+        // an opponent hits them.
         crate::decision::Decision::ChooseTarget { legal, .. }
-            if w.burn_for_lethal && super::damage_pick::lethal_face(state, seat, legal).is_some() =>
+            if (w.burn_for_lethal || state.commander_game())
+                && super::damage_pick::lethal_face(state, seat, legal).is_some() =>
         {
             crate::decision::DecisionAnswer::Target(super::damage_pick::lethal_face(state, seat, legal).expect("guarded"))
         }
@@ -9554,7 +9570,7 @@ pub fn decide_choose_target(
         .collect();
     let opp_perms = || {
         legal.iter().filter_map(|t| match t {
-            Target::Permanent(id) if owner(*id).is_some_and(|o| o != seat) => Some(*id),
+            Target::Permanent(id) if owner(*id).is_some_and(|o| !state.same_team(o, seat)) => Some(*id),
             _ => None,
         })
     };
@@ -9573,7 +9589,7 @@ pub fn decide_choose_target(
     let redirect = |p: usize| state.damage_redirect_target(crate::game::effects::EntityRef::Player(p));
     let players = || {
         legal.iter().filter_map(|t| match t {
-            Target::Player(p) if *p != seat => Some(*p),
+            Target::Player(p) if !state.same_team(*p, seat) => Some(*p),
             _ => None,
         })
     };
@@ -12216,7 +12232,7 @@ fn cast_candidates_all<'a>(
             // `burn_creature_arms`: any-target damage gets the creature it
             // kills and the best creature as arms, the eval picking the side.
             let face_lethal = w.burn_for_lethal
-                && matches!(target, Some(Target::Player(p)) if p != seat
+                && matches!(target, Some(Target::Player(p)) if !state.same_team(p, seat)
                     && face_damage(mode_effect).is_some_and(|d| d >= state.effective_life(p)));
             let burn_arms: Vec<Target> = if w.burn_creature_arms && swap.is_none() && aimed_at_player && is_spell && !face_lethal {
                 let mut arms: Vec<Target> = Vec::with_capacity(2);
@@ -18675,8 +18691,7 @@ fn pick_attacks_inner(
             return true;
         }
         let ok = |q: usize| {
-            state.players[q].is_alive()
-                && !state.same_team(seat, q)
+            state.player_open_to_attack(seat, q, state.attack_restriction())
                 && state.players[q].attacked_players_this_turn.contains(&seat)
         };
         if let AttackTarget::Player(q) = a.target
@@ -28543,7 +28558,7 @@ fn score_candidate(state: &GameState, seat: usize, action: &GameAction, w: &Eval
         // equip, a small flat gain.
         Some(Target::Permanent(id)) => {
             match state.battlefield_find(id).map(|c| c.controller) {
-                Some(ctrl) if ctrl != seat => {
+                Some(ctrl) if !state.same_team(ctrl, seat) => {
                     let mut v = permanent_value(state, id, w);
                     // CR 702.21 — a ward tax is mana/life the cast sinks
                     // with no effect of its own; price it at the same
@@ -28588,7 +28603,7 @@ fn score_candidate(state: &GameState, seat: usize, action: &GameAction, w: &Eval
         }
         // Face damage / discard at an opponent beats a self-aimed cantrip.
         Some(Target::Player(p)) => {
-            let wanted = if slot0_wants_self { p == seat } else { p != seat };
+            let wanted = if slot0_wants_self { p == seat } else { !state.same_team(p, seat) };
             score += if wanted { 4 * w.unit } else { w.unit };
         }
         _ => {}

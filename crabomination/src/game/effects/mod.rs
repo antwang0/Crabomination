@@ -2272,7 +2272,7 @@ impl GameState {
             let avoid = [CardId(u32::MAX), first];
             match self.auto_target_for_effect_avoiding_set(&orig_card_def.effect, caster, &avoid) {
                 Some(Target::Permanent(other))
-                    if self.battlefield_find(other).is_some_and(|c| c.controller != caster) =>
+                    if self.battlefield_find(other).is_some_and(|c| !self.same_team(c.controller, caster)) =>
                 {
                     Some(Target::Permanent(other))
                 }
@@ -16592,7 +16592,7 @@ impl GameState {
                         self.players
                             .iter()
                             .enumerate()
-                            .any(|(i, pl)| i != controller && pl.graveyard.iter().any(|c| c.id == *id))
+                            .any(|(i, pl)| !self.same_team(i, controller) && pl.graveyard.iter().any(|c| c.id == *id))
                     })
                     .map(|(id, _)| *id)
                     .collect();

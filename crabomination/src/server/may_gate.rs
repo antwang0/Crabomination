@@ -115,6 +115,31 @@ pub(super) fn trim_board_bound_blinks(state: &GameState, legal: &[Target]) -> Op
     (kept.len() < legal.len()).then_some(kept)
 }
 
+/// CR 104.4a — an optional blink slot drops `seat`'s creature whose own ETB
+/// harm on re-entry (damage scaled by `seat`'s multipliers) is lethal to
+/// `seat`: Conjurer's Closet blinked Themberchaud under Panharmonicon for 27
+/// to every seat at 17 life, an eight-seat draw (8 seats 32774 game 1299).
+/// Pods only. `Some(rest)` when a candidate is dropped (`rest` may be empty).
+pub(super) fn trim_self_killing_blinks(state: &GameState, seat: usize, legal: &[Target]) -> Option<Vec<Target>> {
+    use crate::effect::Effect;
+    if !state.commander_game() {
+        return None;
+    }
+    let pd = state.pending_decision.as_ref()?;
+    let ResumeContext::TriggerTargetPick { pending, .. } = &pd.resume else { return None };
+    if !pending.effect.any_nested(&|e| matches!(e, Effect::ExileAndReturnUnderYourControl { .. } | Effect::ExileAndReturnToOwner { .. })) {
+        return None;
+    }
+    let lethal = |id| {
+        let Some(c) = state.battlefield_find(id).filter(|c| c.controller == seat) else { return false };
+        let (loss, damage) = super::x_self_harm::etb_harm_of(state, seat, c);
+        let total = loss.saturating_add(damage.saturating_mul(super::x_self_harm::damage_factor(state, seat)));
+        total > 0 && total >= state.effective_life(seat)
+    };
+    let kept: Vec<Target> = legal.iter().filter(|t| !matches!(t, Target::Permanent(id) if lethal(*id))).cloned().collect();
+    (kept.len() < legal.len()).then_some(kept)
+}
+
 #[cfg(test)]
 mod tests {
     use crate::decision::{Decision, DecisionAnswer};
@@ -401,5 +426,45 @@ mod tests {
         let take = Some(GameAction::SubmitDecision(DecisionAnswer::Target(crate::game::Target::Permanent(avenger))));
         assert_eq!(a, take, "ten Plants");
         assert_eq!(ask(870).0, Some(GameAction::SubmitDecision(DecisionAnswer::DeclineTarget)), "870 Plants");
+    }
+
+    /// CR 104.4a — a pod seat doesn't blink Themberchaud (X damage to each
+    /// player, X its Mountains) when the re-entry kills it: at 9 life with ten
+    /// Mountains the Closet stays empty, at 11 it blinks (8 seats 32774 game
+    /// 1299: under Panharmonicon, 27 to every seat at 17 life — a draw).
+    #[test]
+    fn an_optional_blink_whose_etb_kills_its_controller_stays_empty() {
+        let ask = |life: i32| {
+            let mut g = crate::game::multi_player_game(3);
+            let cmdr = g.add_card_to_hand(0, crate::catalog::grizzly_bears());
+            g.players[0].commanders.push(cmdr);
+            g.players[0].wants_ui = true;
+            g.players[0].life = life;
+            g.add_card_to_battlefield(0, crate::catalog::conjurers_closet());
+            let dragon = g.add_card_to_battlefield(0, crate::catalog::themberchaud());
+            for _ in 0..10 {
+                g.add_card_to_battlefield(0, crate::catalog::mountain());
+            }
+            g.active_player_idx = 0;
+            g.priority.player_with_priority = 0;
+            g.step = TurnStep::PostCombatMain;
+            for _ in 0..20 {
+                if let Some(pd) = g.pending_decision.as_ref()
+                    && matches!(&pd.decision, Decision::ChooseTarget { .. })
+                {
+                    return (HeuristicBot::new().next_action(&g, 0), dragon);
+                }
+                let a = match g.pending_decision.as_ref() {
+                    Some(pd) => HeuristicBot::new().next_action(&g, pd.acting_player()).expect("an answer"),
+                    None => GameAction::PassPriority,
+                };
+                g.perform_action(a).expect("legal");
+            }
+            panic!("never asked for the Closet's target");
+        };
+        assert_eq!(ask(9).0, Some(GameAction::SubmitDecision(DecisionAnswer::DeclineTarget)), "10 damage at 9 life");
+        let (a, dragon) = ask(11);
+        let take = Some(GameAction::SubmitDecision(DecisionAnswer::Target(crate::game::Target::Permanent(dragon))));
+        assert_eq!(a, take, "11 life survives the 10");
     }
 }

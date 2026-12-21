@@ -2077,14 +2077,12 @@ impl GameState {
         {
             return self.active_player_idx;
         }
+        // The face-up plane's owner before any other seat with a deck: a
+        // departed active player's heir (CR 311.5) turned theirs up.
         self.players
             .iter()
-            .position(|p| {
-                !p.planar_deck.is_empty()
-                    || p.command
-                        .iter()
-                        .any(|c| c.definition.is_plane() || c.definition.is_phenomenon())
-            })
+            .position(|p| p.command.iter().any(|c| c.definition.is_plane() || c.definition.is_phenomenon()))
+            .or_else(|| self.players.iter().position(|p| !p.planar_deck.is_empty()))
             .unwrap_or(self.active_player_idx)
     }
 
@@ -6764,8 +6762,21 @@ impl GameState {
         // CR 800.4a — *every* zone, which includes the command zone (a
         // departed Commander player's commander does not sit there for the
         // rest of the game) and the outside-the-game sideboard.
+        let owned_face_up_plane =
+            self.players[p].command.iter().any(|c| c.definition.is_plane() || c.definition.is_phenomenon());
         self.players[p].command.clear();
         self.players[p].sideboard.clear();
+        // The supplementary decks go too (guarded: a cold group). Left behind,
+        // the planar deck kept its dead owner as the planar controller.
+        if !self.players[p].planar_deck.is_empty() {
+            self.players[p].planar_deck.clear();
+        }
+        if !self.players[p].scheme_deck.is_empty() {
+            self.players[p].scheme_deck.clear();
+        }
+        if !self.players[p].attraction_deck.is_empty() {
+            self.players[p].attraction_deck.clear();
+        }
         // Emblems are objects in the command zone they own (CR 114.2).
         if !self.players[p].emblems.is_empty() {
             self.players[p].emblems.clear();
@@ -6894,6 +6905,16 @@ impl GameState {
             self.initiative = None;
             if let Some(q) = heir {
                 self.take_initiative(q, events);
+            }
+        }
+        // CR 901.10 — a face-up plane that left with its owner is replaced at
+        // once from the planar controller's deck. CR 311.5 / 800.4p — if the
+        // controller is who left, the next player still in the game is it.
+        if owned_face_up_plane && self.game_over.is_none() {
+            let n = self.players.len();
+            let heir = (0..n).map(|off| (self.active_player_idx + off) % n).find(|&q| q != p && !self.players[q].eliminated);
+            if let Some(q) = heir {
+                self.planeswalk(q);
             }
         }
     }

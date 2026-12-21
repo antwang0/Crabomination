@@ -117,13 +117,18 @@ def main() -> None:
     print(f"Existing cache entries: {len(existing)}")
 
     merged = {}
+    allowed = set()
     real = []
     for c in cards:
         if c.get("layout") in SKIP_LAYOUTS:
             continue
-        # A playtest card sharing a real card's name is a bare "Card".
-        if c.get("type_line") == "Card" and c["name"] in merged:
+        # A namesake no format allows (a playtest or challenge-deck card) never
+        # replaces the real card.
+        legal = any(v != "not_legal" for v in c.get("legalities", {}).values())
+        if c["name"] in merged and (not legal or c["name"] in allowed):
             continue
+        if legal:
+            allowed.add(c["name"])
         merged[c["name"]] = trim(c)
         real.append(c)
     # Multi-face cards (adventure / transform / MDFC / split / flip) are keyed

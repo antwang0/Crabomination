@@ -283,10 +283,12 @@ where one is missing: Alien Invasion (invasion counters), Live Long and Prosper
 from outside the game or the graveyard), Holo-Engineer (a token batch *becomes*
 Illusions, CR 614.1a), All Good Things... (exiled-with cards sharing a type),
 Voracious Brood, Infinite Diversity, Mirror Universe Intrusion. The other ~50 are
-commons below rank 20,000. Errata read: 49 implemented cards changed text, 47 in
-wording only; Sylvan Primordial and Werewolf Pack Leader re-encoded; Uvilda's
-counters are now "refine" (the engine still calls them `Hone`; an exiled card has
-no other reader).
+commons below rank 20,000. Errata read
+against every implemented name: wording only, bar Sylvan Primordial (one search
+for up to X), Werewolf Pack Leader, Dragon Engine and Traxos (now Dragons), and
+**Joven and Chandler**, which shipped as the 2023 playtest card's text and is a
+different legal card since MBC (2026-10-19). Uvilda's counters are now "refine"
+(the engine still calls them `Hone`; an exiled card has no other reader).
 
 ## The LAND-CYCLE class — one body a cycle, and the one that was a rules bug
 

@@ -159,7 +159,6 @@ pub(super) fn per_permanent_self_damage(state: &GameState, seat: usize, eff: &Ef
 /// a pod it was level in (4 seats 32730 g826); `kills_self` read only the
 /// spell's own effect. `X` costs are [`self_harm_x_cap`]'s.
 pub(super) fn etb_self_harm(state: &GameState, seat: usize, a: &crate::game::GameAction) -> (i32, i32) {
-    use crate::effect::{EventKind, EventScope, StaticEffect};
     let Some(c) = (match a {
         crate::game::GameAction::CastSpell { card_id, .. } | crate::game::GameAction::CastFromCommandZone { card_id, .. } => {
             state.find_card_anywhere(*card_id).filter(|c| c.owner == seat && c.definition.is_permanent())
@@ -168,6 +167,13 @@ pub(super) fn etb_self_harm(state: &GameState, seat: usize, a: &crate::game::Gam
     }) else {
         return (0, 0);
     };
+    etb_harm_of(state, seat, c)
+}
+
+/// [`etb_self_harm`]'s reading of card `c` entering under `seat`: the life
+/// `seat` loses and the damage it is dealt by `c`'s own ETB, doublers counted.
+pub(super) fn etb_harm_of(state: &GameState, seat: usize, c: &crate::card::CardInstance) -> (i32, i32) {
+    use crate::effect::{EventKind, EventScope, StaticEffect};
     let ctx = crate::game::effects::EffectContext::for_spell(seat, None, 0, 0);
     let eval = |v: &Value| match v {
         Value::XFromCost => 0,

@@ -1,7 +1,9 @@
-//! Tuple-keyed maps as `[[key, value], …]`, sorted by key. A JSON object key
-//! must be a string, so a derived `HashMap<(usize, CardId), _>` failed the
-//! whole `GameState` (the undo snapshot, the debug action guard) once a
-//! commander dealt combat damage. An empty `{}` from an older snapshot loads.
+//! Maps as `[[key, value], …]`, sorted by key. A JSON object key must be a
+//! string, so a derived `HashMap<(usize, CardId), _>` failed the whole
+//! `GameState` (the undo snapshot, the debug action guard) once a commander
+//! dealt combat damage; and inside a `#[serde(flatten)]` group an integer key
+//! writes but doesn't read back — every Commander state was unreadable once a
+//! commander had been cast. A map from an older snapshot loads.
 
 use serde::de::{MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serializer};
@@ -25,6 +27,17 @@ where
     K: Deserialize<'de> + Eq + Hash,
     V: Deserialize<'de>,
     H: BuildHasher + Default,
+    D: Deserializer<'de>,
+{
+    read(d)
+}
+
+/// Any collection of `(key, value)`, from pairs or from a map.
+pub(crate) fn read<'de, M, K, V, D>(d: D) -> Result<M, D::Error>
+where
+    M: FromIterator<(K, V)>,
+    K: Deserialize<'de>,
+    V: Deserialize<'de>,
     D: Deserializer<'de>,
 {
     struct Pairs<M, K, V>(PhantomData<(M, K, V)>);

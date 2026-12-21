@@ -117,25 +117,31 @@ fn ma_chao_is_unblockable_only_alone() {
     assert!(!has(&g, ma, Keyword::Unblockable));
 }
 
-/// CR 702.164 — Joven and Chandler's backup grants its artifact-breaking
-/// trigger; the backed-up creature's combat hit destroys that player's
-/// artifact.
+/// Joven and Chandler (MBC text): an artifact hitting the graveyard grows it by
+/// that artifact's mana value; {R}{R}{R}, {T} borrows an artifact untapped.
 #[test]
-fn joven_and_chandler_backs_up_an_artifact_breaker() {
+fn joven_and_chandler_grows_on_dead_artifacts_and_borrows_one() {
     let mut g = pod(3);
-    let bear = ready(&mut g, 0, catalog::grizzly_bears());
+    let joven = ready(&mut g, 0, catalog::joven_and_chandler());
+    let engine = ready(&mut g, 1, catalog::dragon_engine());
     let ring = ready(&mut g, 2, catalog::sol_ring());
-    let joven = g.add_card_to_hand(0, catalog::joven_and_chandler());
-    cast(&mut g, joven, None, None);
-    // Backup's target is auto-picked: whichever got the counters attacks.
-    assert_eq!(plus(&g, bear) + plus(&g, joven), 2);
-    let backed = if plus(&g, bear) == 2 { bear } else { joven };
-    declare(&mut g, vec![(backed, 2)]);
-    g.step = TurnStep::CombatDamage;
-    let ev = g.resolve_combat().expect("damage");
-    g.dispatch_triggers_for_events(&ev);
+    g.battlefield_find_mut(ring).unwrap().tapped = true;
+    flood(&mut g);
+    let shatter = g.add_card_to_hand(0, catalog::shatter());
+    cast(&mut g, shatter, Some(Target::Permanent(engine)), None);
+    assert_eq!(plus(&g, joven), 3, "Dragon Engine's mana value");
+    g.perform_action(GameAction::ActivateAbility {
+        card_id: joven,
+        ability_index: 0,
+        target: Some(Target::Permanent(ring)),
+        additional_targets: vec![],
+        x_value: None,
+        mode: None,
+    })
+    .expect("borrow the ring");
     drain_stack(&mut g);
-    assert!(g.battlefield_find(ring).is_none(), "seat 2's Sol Ring was destroyed");
+    let r = g.battlefield_find(ring).unwrap();
+    assert!(r.controller == 0 && !r.tapped);
 }
 
 /// Jiang Yanggu makes legendary Mowu, and untaps your tokens at your end step.

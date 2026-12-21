@@ -12556,7 +12556,7 @@ pub enum DelayedTriggerKind {
 ///   battlefield.
 /// * **Chancellors** — the card stays in hand and is revealed to register a
 ///   one-shot trigger for later.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub enum OpeningHandEffect {
     /// "If this is in your opening hand, you may begin the game with it on the
     /// battlefield", then `extra` (Gemstone Caverns' luck counter).
