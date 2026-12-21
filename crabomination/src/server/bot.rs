@@ -4300,7 +4300,10 @@ pub(super) fn kills_self(state: &GameState, seat: usize, a: &GameAction) -> bool
     let Some(eff) = action_effect(state, seat, a).or((etb_loss + etb_damage > 0).then_some(&Effect::Noop)) else {
         return false;
     };
-    let harm = fixed_self_harm(eff).saturating_add(etb_loss).saturating_add(etb_damage);
+    // Commander: an each-player burn sized by the payer's own board too.
+    let board_damage =
+        if state.commander_game() { super::x_self_harm::per_permanent_self_damage(state, seat, eff) } else { 0 };
+    let harm = fixed_self_harm(eff).saturating_add(etb_loss).saturating_add(etb_damage).saturating_add(board_damage);
     if state.players.len() > 2 {
         let loss = self_life_loss(eff).saturating_add(etb_loss);
         let copies = a

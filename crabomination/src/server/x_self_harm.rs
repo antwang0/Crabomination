@@ -129,6 +129,29 @@ pub(super) fn self_harm_x_cap(state: &GameState, seat: usize, def: &CardDefiniti
     Some(((state.effective_life(seat) - 1).max(0) as u32 / (1 + copies)) >> doublers)
 }
 
+/// CR 104.4a — damage `eff` deals `seat` through a per-permanent each-player
+/// burn (Acidic Soil: one for each land they control), read off `seat`'s board
+/// now. A seat at 7 life with 10 lands cast it into the last opponent and drew
+/// the game (7 seats 32753 game 346).
+pub(super) fn per_permanent_self_damage(state: &GameState, seat: usize, eff: &Effect) -> i32 {
+    let ctx = crate::game::effects::EffectContext::for_spell(seat, None, 0, 0);
+    let total = std::cell::Cell::new(0i32);
+    eff.any_nested(&|e| {
+        if let Effect::DealDamageToEachPlayerPerPermanent { filter, amount, flat } = e {
+            let n = state
+                .battlefield
+                .iter()
+                .filter(|c| c.controller == seat && state.evaluate_requirement_on_card(filter, c, seat))
+                .count() as i32;
+            let per = state.evaluate_value(amount, &ctx).clamp(0, 1 << 20);
+            let dmg = if *flat { if n > 0 { per } else { 0 } } else { per.saturating_mul(n) };
+            total.set(total.get().saturating_add(dmg));
+        }
+        false
+    });
+    total.get()
+}
+
 /// CR 104.4a — life `seat` loses and damage it is dealt by the self-ETB of the
 /// permanent spell `a` casts (hand or command zone), its amounts evaluated
 /// now: `(loss, damage)`. Themberchaud ("X damage to … each player, where X
@@ -262,6 +285,31 @@ mod tests {
         g.players[0].life = 11;
         assert!(!crate::server::bot::kills_self(&g, 0, &cast));
         assert!(!crate::server::bot::kills_self(&g, 0, &zone));
+    }
+
+    /// CR 104.4a — Acidic Soil deals each player one per land they control:
+    /// a Commander seat with 10 lands at 7 life doesn't cast it (7 seats 32753
+    /// game 346, drawn with the last opponent); at 11 it does.
+    #[test]
+    fn a_per_land_burn_that_kills_its_caster_is_held() {
+        let mut g = crate::game::multi_player_game(3);
+        let cmdr = g.add_card_to_battlefield(0, crate::catalog::grizzly_bears());
+        g.players[0].commanders.push(cmdr);
+        for _ in 0..10 {
+            g.add_card_to_battlefield(0, crate::catalog::mountain());
+        }
+        let soil = g.add_card_to_hand(0, crate::catalog::acidic_soil());
+        let cast = crate::game::GameAction::CastSpell {
+            card_id: soil,
+            target: None,
+            additional_targets: vec![],
+            mode: None,
+            x_value: None,
+        };
+        g.players[0].life = 7;
+        assert!(crate::server::bot::kills_self(&g, 0, &cast));
+        g.players[0].life = 11;
+        assert!(!crate::server::bot::kills_self(&g, 0, &cast));
     }
 
     /// CR 104.4a / 614.2 / 707.10 — a pod seat doesn't cast symmetric burn
