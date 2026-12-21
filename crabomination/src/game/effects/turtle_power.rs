@@ -15,10 +15,13 @@ impl GameState {
     /// source attacking a planeswalker or battle do nothing ("attacks a
     /// player"). No-op when the source isn't attacking. `optional` (myriad's
     /// "you may") declines a copy that runs away (CR 614.13) or would carry
-    /// the board past the gate.
+    /// the board past the gate; a prompting controller is asked for each
+    /// other copy, every ask before any mint (`effect` resumes the asks).
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn copies_attack_each_other_opponent(
         &mut self,
         ctx: &EffectContext,
+        effect: &crate::effect::Effect,
         non_legendary: bool,
         cleanup: AttackingTokenCleanup,
         player_only: bool,
@@ -57,15 +60,34 @@ impl GameState {
         let start = self.token_doubling_equivalents(ctrl);
         let w = self.battlefield_find(src).map_or(0, Self::token_multiplier_weight);
         let mut made = 0u32;
+        let mut cursor = 0;
+        let asks = optional && self.seat_prompts(ctrl);
+        let mut accepted = Vec::with_capacity(opps.len());
         for opp in opps {
             if optional
                 && (runaway
                     || start.saturating_add(made.saturating_add(n).saturating_mul(w)) >= crate::recommend::TOKEN_DOUBLER_CEILING
-                    || self.battlefield.len() + n as usize > crate::recommend::BOARD_GATE)
+                    || self.battlefield.len() + (made + n) as usize > crate::recommend::BOARD_GATE)
             {
                 continue;
             }
+            // CR 702.116a — "you may create a token that's a copy … attacking
+            // that player": the controller's choice per opponent.
+            if asks {
+                let prompt = format!("Myriad: create a copy attacking Player {}?", opp + 1);
+                match self.ask_seat_bool(&mut cursor, ctrl, prompt, src, effect, crate::decision::OptionalKind::MayBody) {
+                    None => return,
+                    Some(false) => continue,
+                    Some(true) => {}
+                }
+            }
             made = made.saturating_add(n);
+            accepted.push(opp);
+        }
+        if asks {
+            self.clear_answer_log();
+        }
+        for opp in accepted {
             for id in self.mint_tokens_exact(def.clone(), ctrl, n, true, events) {
                 if self.put_into_combat_attacking(id, AttackTarget::Player(opp)) && cleanup != AttackingTokenCleanup::None {
                     self.attacking_token_cleanup.push((id, cleanup));

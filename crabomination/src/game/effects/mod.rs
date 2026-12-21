@@ -25097,11 +25097,11 @@ impl GameState {
             }
             Effect::TokenCopyTappedAttacking { source } => self.token_copy_tapped_attacking(source, ctx, events),
             Effect::Myriad => {
-                self.copies_attack_each_other_opponent(ctx, false, AttackingTokenCleanup::ExileAtEndOfCombat, false, true, events);
+                self.copies_attack_each_other_opponent(ctx, effect, false, AttackingTokenCleanup::ExileAtEndOfCombat, false, true, events);
                 Ok(())
             }
             Effect::CopiesAttackEachOtherOpponent { non_legendary, cleanup } => {
-                self.copies_attack_each_other_opponent(ctx, *non_legendary, *cleanup, true, false, events);
+                self.copies_attack_each_other_opponent(ctx, effect, *non_legendary, *cleanup, true, false, events);
                 Ok(())
             }
 
