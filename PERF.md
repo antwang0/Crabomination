@@ -15945,6 +15945,10 @@ Wall clock, `bench_ab.py` 10 paired runs at 23 threads: plain vs PGO + order, `-
 (2.08x, sd 11 %). PGO binary 277 MB vs 320 MB plain (-13.5 %, the size check `pgo_build.sh` documents
 for a fully applied profile).
 
+**On a real gate the gain is about 1.5x, not 2.08x** (x57, 2026-12-21): two concurrent 11-thread FRA cells of 120 x 12
+took 7,764 / 8,585 s against x41's 12,539 / 11,932 s, same pilot and threads. The tips differ and x41 did not pin the
+search, so this is a rough reading. 2.08x is `--bench` on the fixed pool; plan gates on 1.5x.
+
 **Trap found on the way (a void measurement, corrected here):** `layout_build.sh` first built with `-p
 crabomination` (`cargo rustc` needs `-p`). In this workspace `-p` resolves features for that package only,
 so its objects differ from `pgo_build.sh`'s `--bin` build and **most of the PGO profile silently fell
@@ -24038,6 +24042,14 @@ is a `--bench` reading and none of it belongs in the Baseline.
   The same diff moves real L1i misses by +-12 % with the sign set by the profile, and neither profile
   reproduces the 2-3 % cycle loss: a layout draw, with no inline or helper shape to fix. (The simulator's
   +0.2 % I1 was the wrong instrument: real L1i moved 50x more.)
+
+### 2026-12-21 (`modern_decks` hundred-eighty-third) — a ~1,500-item Scute Swarm stack, ~77 ms an action (Commander only)
+
+Release `bot_tip2` at `e306b84`'s parent, `--threads 2` sweep: `--commander --pod-decks 2108,4419,579,1552 --first
+1551 --games 1 --seed 32746 --seats 4` — **246 s, 7,039 actions**, decided. Timed per trace line: t65 alone is 225 s
+over 2,920 actions (~77 ms each, the largest 0.44 s), a 900-permanent board with 500-1,528 stacked triggers (3,070
+Scute Swarm landfalls, Cultivator Colossus / Ancient Greenwarden land chains under Lotus Cobra). The same shape as
+the two entries below: per-pass cost on a huge board, not a loop. 1 game in 14,000 at 32746.
 
 ### 2026-12-21 (`modern_decks` hundred-eightieth) — a ~170-item stack, ~0.3 s a priority pass (Commander only)
 

@@ -11796,3 +11796,40 @@ margin): at best a veto. `selfplay_train --score-holdout` now prints "AUC late",
 ensembles, and `CRAB_HOLDOUT_DUMP=DIR` keeps raw predictions. **Prospective test, free:** before each
 future value-net gate, record candidate vs reference "AUC late" and pre-register "higher predicts
 pooled > 50"; keep losing nets (3 MB each) so the archive stops being winners only; re-score after ~6 pairs.
+
+## x57: a quarter of the original training budget passes the no-loss bar, barely; the trainer is learner-bound (2026-12-21)
+
+Pre-registered in `.ladder/x57/run.sh` before any training. Recipe H with `GAMES=62500` (125k is the adopted
+budget, 250k was EV9's), seeds 43 / 97 / 151 / 199, EVQ = the four averaged. Gate: the client pilot on EVQ vs on
+EV9 (the client leaf), FRA sealed 120 x 12 paired, `--pin-search`, on a `scripts/pgo_gate_build.sh` binary whose
+check cell was identical to plain.
+
+- **Gate: 49.2 [47.3, 51.1] (5701), 49.9 [48.0, 51.8] (5809), pooled 49.55 +- 1.34 -> passes** (bar: pooled >= 49.5,
+  no cell < 48.5) by 0.05. The interval is [48.2, 50.9], so a loss of up to ~1.8 points is not excluded, and x41's
+  125k arm (49.75) sat under 50 as well. Read it as "cheap enough for screening recipes", not as "no cost". The
+  client leaf stays EV9; whether 62.5k becomes the default budget is the user's call.
+- Holdout AUC per seed 0.8307-0.8323 (x41 at 125k: 0.8403-0.8429); ensemble 0.8352 vs EV9 0.8514.
+- **Proxy, recorded before the gate:** AUC late EVQ 0.9743 < EV9 0.9771 predicted pooled < 50; it came out 49.55, so
+  the direction held (prospective pair 1 of ~6). Weak evidence: the result is within noise of 50, and plain AUC
+  predicted the same direction. The nets are kept in `.ladder/x57/nets_Q_s*`.
+- ⚠ `run.sh` and `proxy.txt` call `.ladder/x54/nets/H*` "EVH (x41's 125k nets)". They are **EH4**, x31's hard-row
+  ensemble (`fra-hard-s*`, md5-checked against ed8bb9a41); x41's nets were deleted. Its row (AUC 0.8495, late
+  0.9757) says nothing about the 125k budget. Neither the gate nor the prediction used it.
+
+**Trainer speed.** Stage 0: the PGO + `(-382)` order cuda trainer, FRA actor-only, 200 games: -42.7 % cycles vs plain
+cuda `release-fast`, shards byte-identical. In the runs: 64.7 games/s each with **four** drivers at once = 259 g/s
+in all, against x41's 65.4 each with **two** = 131 g/s (older tip, plain build), so about 2x the aggregate; four
+nets took 16 min (x41: 64 min at twice the games). How much of the 2x is PGO and how much is running four was not
+separated.
+
+**The limit is now the learner, not the actors** (this reverses x45). Per driver the four actor threads waited
+~2,308 s on the steps-per-game pin out of 4 x 795 s, i.e. **73 % idle**; lock wait 5 s. The learner's time while
+actors played: optimizer step ~79 %, relabel ~20 %, sampling ~1 %, with the GPU at 100 %. Faster actors, thread
+layout and pinning have nothing left to give this recipe at four drivers.
+
+**About half the GPU work is the teachers.** `--bench-learner` on the r88 holdout, `st_pgo_layout`, alone / four at
+once: step 5.1 / 12.1 ms (batch 256), scoring 215k / 89-106k rows/s each. A 62.5k-game run scores 8.0M rows with four
+teachers and once with the student, and takes ~17k steps: ~83 s / 21 s / 52 s of a quarter GPU, so teachers ~53 %.
+Four runs sum to ~620 s against ~795 s observed, so the split is an estimate. The four runs each score their own
+stream; one stream shared by the four members would score it once (~1.67x on this phase, TODO). The post-game tail
+(~100 s, `--tail-reuse 3`) is **not** waste here: `best` came from it in 3 of x57's 4 runs and 2 of x41's.
