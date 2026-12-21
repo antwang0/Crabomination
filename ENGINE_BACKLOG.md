@@ -887,9 +887,10 @@ Claimed: pod seeds 32710-32719 and their findings.
   reflexive trigger's whole body is the X-capped `ApplyToTargets` (Campsite Cuisine, Swashbuckler Extraordinaire);
   Nyssa of Traken also draws that many and keeps her run. `cmdr_edhrec28::campsite_cuisine_sacrifices_one_food_per_attacker`
   (fails at base: 6 free of 6), `nyssa_of_traken_keeps_its_whole_free_run`. Pools identical.
-- **Every-deck debug-assertions audit sweep** (`scripts/pod_sweep.py`, seed 32713, every target deck at 4 and 6
-  seats, 2,657 games): 0 panics / assertion failures; 3 draws (Divine Intervention's printed draw, two Descent into
-  Avernus).
+- **Every-deck debug-assertions audit sweeps** (`scripts/pod_sweep.py`; seed 32713 at 4 and 6 seats, 2,657 games;
+  seed 32719 at 3 and 8 seats, 2,922 games): 0 panics / assertion failures; 5 draws, all legal (Divine
+  Intervention's printed draw, three Descent into Avernus, and 3s 3273538: Arcbond on an infect Blight Mamba under
+  Blasphemous Act gave both survivors 13 poison at once).
 - Read legal: every other undecided game is a CR 104.4a simultaneous loss to Descent into Avernus (3s 32710 g843,
   8s 32710 g25 / g464, 6s 32712 g1359 / g2785, 8s 32712 g620, 4s 32714 g1243). Slow, decided: 6s 32714 g203
   (25 s; Etali, Primal Conqueror blinked by Displacer Kitten off each free cast — a ~170-item stack, ~0.3 s a
@@ -898,7 +899,7 @@ Claimed: pod seeds 32710-32719 and their findings.
   base; 32714 (2..8 x 1,500), 32715 (`CRAB_POD_CONCEDE=20`, 3..8 x 800), 32716 (`--a dflt`, 3 / 4 / 6 x 150),
   32717 (`CRAB_POD_FUZZ=100`, 3..8 x 400) on the fix — 53,650 games, **0 panics**, 12 undecided (11 draws, 1 board
   cap fixed). Fuzzed 6s 32717 g271 read legal: Blor's lifelinked trample killed p0 as Plague Drone turned p2's
-  60-life gain into a loss (CR 104.4a). 32718 (3..8 x 1,000): 0 panics, 2 draws (Descent; Polyraptor, CR 104.4b). Released: 32719.
+  60-life gain into a loss (CR 104.4a). 32718 (3..8 x 1,000): 0 panics, 2 draws (Descent; Polyraptor, CR 104.4b). All claimed seeds used.
 - Gates: full suite 31,274 / 0 / 16 strict at `5e00dad` (688 s; precon long pole excluded; golden traces
   identical); clippy `-p crabomination --lib --tests -D warnings` 0 (87 min cold) and `-p crabomination_tests --test recent_b` 0 (49 min); release-fast typecheck clean;
   `--bench` 194,086 identical, determinism ok.
