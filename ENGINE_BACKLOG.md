@@ -789,6 +789,12 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 
 5y. **Gates (hundred-seventy-second, `01WRuXc3jc`):** full suite 31,235 / 0 / 16 strict at `81bb7ac` (742 s; precon long pole excluded; golden + seeded pod digests identical); pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 and `--bench` 194,086 / 606.5 / 0 stalls byte-identical at four binaries (base … merged tip), determinism ok; `pod::` lib tests 72 / 0 incl. the precon long pole (1,595 s); release pods 32300 (2..8 × 500), 32301 (× 3,000), 32302 (`CRAB_POD_CONCEDE=20` × 1,500), 32303 (`CRAB_POD_FUZZ=100` × 500), 32304 (final binary × 2,000), 32305 / 32306 (× 1,000), 32307 (merged tip with the sixth gate × 1,000) — 73,500 games, **0 panics**, 36 undecided (0.05 %): 32 CR 104.4a draws, 4 board caps (all 4 fixed above; 💡 the nine Sunborns behind 32304 8s 63 came from Orvar + Mirage Mockery / Quantum Misalignment copying a token doubler — read, not fixed). Workspace clippy (`--exclude crabomination_client --all-targets`, 84 min cold) 0 at `81bb7ac`, and `-p crabomination --lib --tests` 0 at the merged tip with the sixth gate (62 min); release-fast typecheck clean at both. **Next seed: claim past 32319** (32307-32309 released; 32310-32319 the hundred-seventy-third's).
 
+### The Commander NEXT's lines 3z and 5z as `01WRuXc6BU` (hundred-seventy-seventh) found them (moved verbatim, 2026-12-21)
+
+3z. **Hundred-seventy-third (`01WRuXc2n3`): a drain loop, a compounding Saga, permanent-spell copies, a populate, a "draw that many"** — pools and `--bench` identical: **(CR 104.4b)** a cast arming a drain pair (Vito / Sanguine Bond beside Exquisite Blood / Bloodthirsty Conqueror) against a can't-lose opponent is declined (`loop_hazard::arms_drain_loop`; two finds, 32315 and 32312 8s 1701); **(CR 714.3b)** a Saga copy chapter whose only targets are doubler tokens compounds (`saga_copy_mint`; Three Blind Mice under Doubling Season, 32316 3s 1343); **(CR 707.10f)** a permanent spell's cast-trigger copies are entering tokens (`token_blowup`; Thought Vessel × 287 under Twinning Staffs, 32316 5s 649); **(CR 707.10f)** a Saga's cast copies each run its chapters (65 City of Deaths under Sixth Doctor tokens, 32330 6s 2435); **(CR 701.36)** a recurring populate with no plain creature token copies a new doubler (`token_copy_is_runaway_doubler`; Quasiduplicate on Ojer Taq beside Nesting Dovehawks, 32330 4s 1897); **(CR 704.5b)** a "may … draw that many" reads its amount off the suspended trigger (Mister Negative, 32317). 💡 Open: 32330 6s 2861 (641 Scute Swarms under four Doubling Seasons), 32330 8s 2435 (Night of the Doctor, Heroes' Podium, Mondrak), 32317 8s Paradox Haze under Extravagant Replication, 32333 8s (one cap, unread); a seat already holding a drain pair when an opponent's Angel lands. Earlier: ENGINE_BACKLOG.
+
+5z. **Gates (hundred-seventy-third, `01WRuXc2n3`):** full suite 31,241 / 0 / 16 strict at the populate commit (549 s; precon long pole excluded; golden traces identical); workspace clippy (`--exclude crabomination_client --all-targets`) 0 (110 min cold, contended); release-fast build clean; `--bench` byte-identical, `determinism ok`; pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical at every binary. Pods 32310-32319 + 32330-32332, ~118,000 games (release × 3,000 per seat count, `CRAB_POD_CONCEDE=20`, `--a dflt` + `CRAB_POD_FUZZ=100`, two every-deck debug-assertions sweeps via `pod_sweep.py`): **0 panics, 0 assertion failures**; undecided ~0.05 %, all CR 104.4a draws (Descent into Avernus the top cause) bar the board caps in 3z. Final binaries 32332 / 32333 (2..8 × 1,000 each): 0 panics, 1 cap, 8 draws; golden traces re-run green after the last pod change. **Next seed: claim past 32334** (32334 released).
+
 ### The Commander NEXT's lines 3x and 5x as `01WRuXc665` (hundred-seventy-fifth) found them (moved verbatim, 2026-12-21)
 
 3x. **Hundred-seventy-first (`01WRuXc3cD`): a masked loop probe, a Saga copier, a target accessor, a combat counter projection, a mass return** — pools and `--bench` identical at both binaries, callgrind `fixed` −0.02 % / `cube` −0.03 %: **bot (CR 104.4b):** the loop probe's decline world declines the same source's later asks (`loop_hazard::declined_in_probe`; a second Descendants' Fury trigger's in-probe yes masked the first's loop — the 168th's 32264 7 seats 32 decides); **pods (CR 714.2):** a doubler cast's copies are priced against token-copying Saga chapters to come (City of Death IV-VI, the 167th's 32254 8 seats 522 decides); **class (CR 601.2c):** `GameAction::targets()` covers every cast / activation variant (`targets_repeat_minter` read two); **pods (CR 603.2):** the end-step mint gate resolves the seat's beginning-of-combat counter triggers first (The Earth Crystal before Loyal Guardian into Hornbeetle, the 169th's 32275 4 seats 450 — still caps on mandatory growth, read legal); **bot (CR 603.6a):** a "return all … from your graveyard" spell prices its entering mints together (Ascend from Avernus, 28 Hare Apparents beside Delney, 32293 5 seats 1007 decides). 💡 Open: myriad's per-opponent "you may" for a prompting seat; Descent into Avernus is every draw but four of ~45k games. Earlier: ENGINE_BACKLOG sixty-ninth..hundred-seventy-first.
@@ -837,10 +843,48 @@ Claimed: pod seeds 32370-32379 and their findings; the hundred-seventy-sixth's o
 "that player's next end step"; 32356 7s 956 (`spread_face_attacks` skipped a 53-life seat); the sequential-entry
 census beyond Sin.
 
-## CLAIMED 2026-12-21 (Commander run, `modern_decks` hundred-seventy-seventh, `01WRuXc6BU` routine) — pod sweeps
+## LANDED 2026-12-21 (Commander run, `modern_decks` hundred-seventy-seventh, `01WRuXc6BU` routine) — two prompting asks, three attack-gate gaps, a looping graveyard pick
 
 Claimed: pod seeds 32360-32369 and their findings; the hundred-seventy-fifth's open: a prompting seat is not asked
 the CR 701.12c redistribution (a permutation decision).
+
+- ✅ **Engine, CR 701.12c — a prompting caster assigns each redistributed total** (`ac875be`;
+  `effects/life_redistribute.rs`): one `ask_seat_option` per chosen player in turn order, remaining totals listed
+  headless pick first, the last player takes the one left; every ask before any change. Reverse the Sands' "engine
+  picks" doc was its residual (4 sole decks; residual-free 6,210 → 6,214). ⚠ Pod seats all set `wants_ui`, so a pod
+  bot now answers the ballot (`decide_option_by_outcome`, option 0 on a tie = the old pick).
+- ✅ **Engine, CR 702.116a — a prompting controller is asked each myriad copy** (`03dda54`;
+  `effects/turtle_power.rs`): one `ask_seat_bool` per other opponent the gate allows, mints after the last ask (the
+  gate counts accepted copies, not the minted board). Pod bots answer yes (test pins it).
+- ✅ **Bot / pods, CR 603.2 / 603.6a — a minted token's entry fan-out** (`98f10e3`; `eval.rs::token_entry_fanout`):
+  `effect_token_estimate`'s `CreateToken` adds, on a crowded board, other permanents' "whenever another [Dragon] you
+  control enters" mints per token (one level, under `entering_etb_fires`); `attack_token_estimate` counts the
+  attacker's own "whenever a Dragon you control attacks" (it skipped the attacker for every scope). Utvara Hellkite ×
+  Ganax: 190 attack triggers made a Dragon + five Treasures each (fuzzed 5s 32363 game 192, now decided).
+- ✅ **Bot / pods, CR 702.6e / 510.4 / 614.1a — an Equipment's "that many" combat-damage mint** (`0258500`): the attack
+  gate never read `equipped_bonus` triggers (they reach the host through `equip_granted_trigger_sources`, not
+  `granted_triggers`); now on any board, with "that many" = power after the doubling replacements, a double striker's
+  second step at its power grown by the first step's tokens (a clone probe: Adaptive Omnitool), player and planeswalker
+  triggers not both. 💡 **Open: 7s 32364 game 1358** still caps — The Reaver Cleaver on a 108-power double striker
+  dealt 216 a step (life and Treasures both doubled) from a source `combat_hit_amount` doesn't see (not Furnace of Rath
+  / The Sound of Drums / Desperate Gambit); the gate priced 108 + 432 against 216 + 1,512. Find the doubler first.
+- ✅ **Bot / pods, CR 104.4b — a trigger's off-board target pick skips a looping card** (`4db5f8f`;
+  `bot.rs::loop_free_trigger_picks`, `loop_hazard::pick_starts_loop`): the headless pick avoided it
+  (`trigger_target_loops`), but a prompting seat's `ChooseCards` modal went to the policy — Guardian Scalelord returned
+  Draconic Visitor beside Ganax and drew a 20-10 game (2s 32366 game 1267, now decided). ⚠ `trigger_target_loops`
+  pushes the trigger onto a clone that still holds the pending modal, so inside a bot ask its probe answers the modal
+  itself and every candidate reads as a loop — submit the pick (`pick_starts_loop`) instead. The off-board modal's
+  `PickValue` is always `Cost` (a reanimation returns the cheapest card): a frozen-pool fix (Gravedigger shapes).
+- Read, legal: 32361 4s 2553 (Hollowhenge Overlord + Progenitor Mimic copies + Shadow of the Second Sun's extra
+  upkeeps: exponential Wolves); 32363 7s 1065 (Zellix + Altar of the Brood + Worldspine Wurm shuffling back: a CR
+  104.4b mandatory loop); every other undecided a CR 104.4a draw (Descent into Avernus the top cause; Repercussion, Price of Progress). 💡 Open: fuzzed 7s
+  32369 game 321 — Ganax + Draconic Visitor assembled again (Ganax cast at t64 without the Visitor; the loop began at
+  t69 combat damage, unread).
+- Sweeps (release-fast): 32360 (2..8 × 300), 32361 (× 3,000), 32362 (`CRAB_POD_CONCEDE=20` × 1,500), 32363
+  (`CRAB_POD_FUZZ=100` × 1,500), 32364 (× 2,000), 32365 (`--a dflt` × 120), 32366 (× 2,000), 32367 (CONCEDE × 1,500),
+  final binary 32368 (× 1,000) and 32369 (FUZZ × 800) — 96,040 games, **0 panics**, 41 undecided (0.043 %: 38 draws,
+  3 board caps — one fixed, one legal, one open). Pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 /
+  1,065,888 and `--bench` 194,086 / 0 stalls identical at every binary; golden + pod digests identical.
 
 ## LANDED 2026-12-21 (Commander run, `modern_decks` hundred-seventy-sixth, `01WRuXc5qX` routine) — a sequential-entry dispatch, a storm stack gate, five pod gates
 

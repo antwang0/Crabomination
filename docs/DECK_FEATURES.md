@@ -34,6 +34,8 @@ name a gap, with the cards; a deck absent from the table carries none.
 Snapshot 2026-10-07 (Commander routine, 183/183; 179 at the 2026-10-06 routine; 169 at `01CyDrsA`; 162 at `01G3AuwS` — the scan now also counts open INCOMPLETE_CARDS rows; the scan also flags collapsed "may"s and resolution-picked targets). The per-deck narratives below predate the script — where
 they call a deck 🟡, the table wins.
 
+Commander run `modern_decks` hundred-seventy-seventh (`01WRuXc6BU`, 2026-12-21): **no new seats; residual-free decks 6,210 → 6,214 / 6,374** — Reverse the Sands asks a prompting caster each redistributed total (CR 701.12c; its "engine picks" doc was the residual, 4 sole decks); a prompting seat is asked each myriad copy (CR 702.116a). Pod fixes in ENGINE_BACKLOG.
+
 Commander run `modern_decks` hundred-sixty-second (`01WRuXc2JV`, 2026-12-20): **no new seats; residual-free decks 6,210 → 6,212 / 6,374** — Scheming Fence pays its borrowed abilities with any color; Suppression Ray's {E} stun rider; Strongbox Raider's stale doc (ENGINE_BACKLOG hundred-sixty-second).
 
 Commander run `modern_decks` hundred-sixtieth (`01WRuXc2zr`, 2026-12-19): **no new seats; residual-free decks 6,193 → 6,210 / 6,374** — Renegade Krasis, The Creation of Avacyn, Honest Work, Reckless Detective, and stale docs (Surging Sentinels, Frost Trickster, Aether Helix, Cogwork Archivist) (ENGINE_BACKLOG hundred-sixtieth).
