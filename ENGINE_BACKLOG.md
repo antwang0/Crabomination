@@ -1022,10 +1022,52 @@ another Nesting Dovehawk beside Ojer Taq copies; stack cap).
   `CRAB_POD_FUZZ` swing put ~400 Wolves into one 15-life seat beside a 5-life one, then Hollowhenge Overlord doubled
   the pack — `pod_attack::spread_face_attacks` splits in an unfuzzed pick).
 
-## CLAIMED 2026-12-21 (Commander run, `modern_decks` hundred-seventy-fourth, `01WRuXc3MX` routine) — pod sweeps
+## LANDED 2026-12-21 (Commander run, `modern_decks` hundred-seventy-fourth, `01WRuXc3MX` routine) — three blink / Saga pod gates
 
 Claimed: pod seeds 32320-32329 and their findings; the hundred-seventy-first's open 32291 8 seats 1477 cost (each
-Soldier entering asks every Dovehawk's counter trigger).
+Soldier entering asks every Dovehawk's counter trigger) — released unworked: N Dovehawks × M token entries is the
+rules' own N·M triggers on a pillowfort stall, not a defect.
+
+- ✅ **Bot / pods, CR 603.6a — a flicker prices its returning cards' ETB mints** (`1a2654e`; `effect_token_estimate`'s
+  exile-and-return arm, the five variants on the cast gate's allow-list): Eerie Interlude on 20 Hare Apparents under
+  Panharmonicon + Delney read 0 at an 896-permanent board; the end-step return minted ~1,200 Rabbits (7 seats 32323
+  game 1248, now decided). `eval::tests::cr_603_6a_a_flicker_prices_its_returning_etb_mints`.
+- ✅ **Bot / pods, CR 714.2 / 614.13 — a Treasure shields only the Saga chapters that fire on entry** (`49a10dc`,
+  `saga_copy_mint`): City of Death cast beside an Adrix and Nev token read its own chapter I Treasures as the plain
+  target for II..VI; the bot spent them, and IV could copy only Adrix (6 seats 32325 game 870: 68 Adrix). A
+  self-sacrificing token still shields the CR 714.3b entry chapters (the hundred-seventy-third's Three Blind Mice
+  Food case); a later chapter needs a lasting plain token. 870 itself still caps — its lasting shield, an Arcane
+  Signet token, died to an opponent's artifact wipe at t60 (read: an exogenous shield loss; a stricter "every later
+  chapter compounds" rule would override the 173rd's Food/Mouse shields).
+  `pod::tests::a_saga_whose_only_later_shield_is_a_treasure_compounds`.
+- ✅ **Bot / pods, CR 603.6a / 603.2d / 614.13 — a blink prices its return's mints and entering copies** (`58b0c48`):
+  `GameState::reentry_mint` (own ETB mints + entering-copy triggers) behind the flicker arm and a `Move` back onto
+  the battlefield of a permanent (Airbender Ascension's exile-then-return `Seq`); `entering_copy_mint` compounds for a
+  doubler (one model with `blink_copy_runs_away`); **`entering_copier_fires` counts Elesh Norn, Mother of Machines**
+  (one more fire, none under an opponent's — the Panharmonicon-only walk read one Preston fire); the pod gate prices
+  an optional blink-trigger target pick, so a pick with no safe alternative declines. The Mind Stone's end-step blink
+  of a nontoken Exalted Sunborn went 62 -> 1,025 permanents (7 seats 32325 game 187, now decided).
+  `pod::tests::cr_603_6a_a_blink_pick_that_feeds_an_entering_copier_under_doublers_is_gated`,
+  `copy_pick::blink_tests::elesh_norn_doubles_an_entering_copiers_fires_on_a_blinked_doubler`.
+- 🔎 **Read, legal:** Descent into Avernus all-lose draws (CR 104.4a; 32320 5s 126, 32322 2s 712 / 2s 2214 / 6s 131 /
+  6s 434, 32323 4s 1743 / 7s 1616 / 7s 2435 / 7s 1452, 32325 5s 2933 / 6s 1088 — still nearly every draw); CR 104.4b
+  mandatory loops: Polyraptor + Aether Flash (32322 3s 2910, 32325 7s 1108), Vigor shuffling back into a library
+  milled by Altar of the Brood under Zellix (32322 5s 542, 32323 3s 436), Exquisite Blood + Enduring Tenacity on a
+  Platinum Angel seat (32323 7s 70), Sanguine Bond + Exquisite Blood against a Wedding Ring seat (32325 7s 80),
+  Archon of Sun's Grace under an unlocked Secret Arcade (every Pegasus an enchantment; FUZZ 32324 8s 198); 32321 7s 67
+  (CONCEDE: Themberchaud's ETB at 8 life took both last seats); 32322 6s 2146 (decked seat, then three can't-lose
+  seats at once); 32322 6s 1354 (action cap: 13 Abyssal Persecutors per seat, no out); 32323 8s 685 (board cap:
+  Thalisse's mandatory end-step echo under Parallel Lives + Anointed Procession on a Ghostly Prison stall); 32323
+  8s 2783 (Divine Intervention's printed draw); 32325 5s 2411 (combat all-lose); 32322 7s 2893 (Acidic Soil at 5
+  and 3 life); FUZZ 32324 6s 963 (The Brothers' War III); FUZZ 32324 6s 179 (board cap: Hollowhenge Overlord's
+  mandatory upkeep Wolf per creature token, 972 Wolves). Final binary: Descent into Avernus (32327 2s 304 / 5s 242,
+  FUZZ 32328 5s 163 / 6s 116 / 7s 469); Worldspine Wurm shuffling back under Altar of the Brood + Zellix (32327 4s
+  1117, CR 104.4b); Polyraptor's loop (32327 8s 899); FUZZ 32328 4s 205 (board cap: Scute Swarm's mandatory landfall
+  under Ojer Taq + Parallel Lives beside Verdant Kraken, the 162nd's legal-growth shape).
+- **Pods:** release 32320 (2..8 × 300), 32321 (`CRAB_POD_CONCEDE=20` × 300), 32322 / 32323 (× 3,000), 32324
+  (`CRAB_POD_FUZZ=100` × 1,000), 32325 (× 3,000), 32326 (CONCEDE × 2,000), final binary 32327 (× 2,000) and 32328
+  (FUZZ × 800) — 107,800 games, 0 panics, 41 undecided (0.04 %), every one read. Seed 32329 released. **Gates:**
+  TODO's Commander NEXT line 5za.
 
 ## LANDED 2026-12-21 (Commander run, `modern_decks` hundred-seventy-third, `01WRuXc2n3` routine) — a drain loop, two Saga gates, permanent-spell copies, a populate, a "draw that many"
 
