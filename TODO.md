@@ -805,6 +805,27 @@ base p50 0.171 s / p90 0.350 s; breakdown simulation 92.5 %, net forward
 - **V9 — one ensemble member per rollout.** Census (`CRAB_ENSEMBLE_CENSUS`, FRA 48 games): the alt pick differs on 2.97 % of decisions (134 / 4,510). Leaf is 5.8 % of search CPU (PERF), so the prize is ≤ ~4.2 %: gate V8 first.
 - Gate tooling now in `bot_ladder`: `--pin-search` (per-game SEARCH seed — V12 showed the remaining nondeterminism was the search RNG), `--stop-chunk N`, curtailment stop, `--ledger FILE` (per-pair JSON lines + binary/env header) and `scripts/ledger_replay.py` to replay a stopping rule offline.
 
+### Training-speed ideas that need a training run (2026-12-21) — each waits for the user's go-ahead
+Context: since x45 a FRA leaf run is actor-bound, and recipe H's actors play `EvalWeights::default()`, so the game
+stream does not depend on the student (teachers only weight rows, `--teacher-alpha 0`). The no-training half of this
+list (actor census, an exact cheaper attack picker, hot/cold ordering, PGO gate binaries, an offline gate proxy) is
+being worked in PERF / ML_NOTES.
+- **Actor thread layout.** V4: SMT adds only +14-23 %, CCD1 is 12 % faster; four drivers x 4 actors put 16 actor
+  threads + teachers + learners on 12 cores. A/B 3 vs 4 actors per driver and per-CCD driver pinning, x42's 30k-game
+  harness, AUC within 0.003. Nets unchanged in kind; cheapest of the list.
+- **Snapshot / branch-off ensembles.** The four members from one run: snapshots across cosine restarts, or one trunk
+  to ~50 % then four seeds. 2-4x on the ensemble. Risk: member diversity is the ensemble's gain. Gate vs EV9 at x41's bar.
+- **Warm start as a cost cut.** x20's fine-tune from the champion scored +0.13 against a +1.0 *improvement* bar; as a
+  speed change it only has to not lose: FT at 1/4 and 1/2 budget vs a fresh full-budget net, no-loss bar.
+- **The budget curve below 125k games.** x41: half was free. One 62.5k arm finds the knee.
+- **One actor stream for all four members** (PERF sweep: ~20 -> 8-10 min a net), same diversity gate as above; and a
+  **full-size saved row corpus per encoder version** so recipe screens run learner-only (x20: small fixed shards
+  overfit and mislead, so full size only; a 1M-row shard was ~19 GB in memory — size the on-disk format first).
+- **Learner side** (only once actors speed up): pack each batch once for the five relabel nets (x42's leftover: one
+  CUDA device object per `Trainer`), then TF32 matmuls.
+- **Factorial gate cells (V13)** for screening several recipe changes in one cell (gate infrastructure; check on the
+  rf4 bits against their archived one-flag cells first).
+
 ### Gate early stopping: `bot_ladder --stop-bar P` (2026-12-01)
 Haybittle-Peto stopping for pass/fail gates. Chunks run round-robin across
 archetypes; at each complete round the paired estimate over the longest
