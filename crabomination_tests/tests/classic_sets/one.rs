@@ -3473,6 +3473,40 @@ fn eternal_wanderer_takes_one_attacker_a_combat() {
         .expect("one at the planeswalker");
 }
 
+/// The Eternal Wanderer +1: "return that card … at the beginning of **that
+/// player's** next end step" (the owner's, not the next end step of any turn):
+/// an opponent's creature skips the activator's end step and returns on its
+/// owner's; the activator's own creature returns this turn.
+#[test]
+fn eternal_wanderer_plus_one_returns_at_the_owner_s_end_step() {
+    use crabomination::game::types::TurnStep;
+    let mut g = two_player_game();
+    let pw = g.add_card_to_battlefield(0, catalog::the_eternal_wanderer());
+    let theirs = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let mine = g.add_card_to_battlefield(0, catalog::serra_angel());
+    g.active_player_idx = 0;
+    g.step = TurnStep::PreCombatMain;
+    g.priority.player_with_priority = 0;
+    for id in [theirs, mine] {
+        g.battlefield_find_mut(pw).unwrap().loyalty_uses_this_turn = 0;
+        g.perform_action(GameAction::ActivateLoyaltyAbility {
+            card_id: pw, ability_index: 0, target: Some(Target::Permanent(id)), x_value: None,
+        }).expect("+1");
+        drain_stack(&mut g);
+    }
+    let on = |g: &GameState, name: &str, p: usize| g.battlefield.iter().any(|c| c.definition.name == name && c.controller == p);
+    assert!(!on(&g, "Grizzly Bears", 1) && !on(&g, "Serra Angel", 0), "both exiled");
+    g.fire_step_triggers(TurnStep::End);
+    drain_stack(&mut g);
+    assert!(on(&g, "Serra Angel", 0), "the activator's card returns at its owner's end step this turn");
+    assert!(!on(&g, "Grizzly Bears", 1), "the opponent's card waits for its owner's end step");
+    g.turn_number += 1;
+    g.active_player_idx = 1;
+    g.fire_step_triggers(TurnStep::End);
+    drain_stack(&mut g);
+    assert!(on(&g, "Grizzly Bears", 1), "returned at its owner's end step");
+}
+
 /// Nahiri 0 mints a hasty copy of a graveyard Equipment, exiled at end step.
 #[test]
 fn nahiri_zero_copies_from_graveyard() {

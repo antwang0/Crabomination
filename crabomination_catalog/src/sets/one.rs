@@ -6764,8 +6764,8 @@ pub fn kaito_dancing_shadow() -> CardDefinition {
     }
 }
 
-/// The Eternal Wanderer — {4}{W}{W}, loyalty 5. +1: flicker until the next end
-/// step. 0: a double-strike Samurai. −4: each player keeps one creature.
+/// The Eternal Wanderer — {4}{W}{W}, loyalty 5. +1: flicker until its owner's
+/// next end step. 0: a double-strike Samurai. −4: each player keeps one creature.
 pub fn the_eternal_wanderer() -> CardDefinition {
     CardDefinition {
         name: "The Eternal Wanderer",
@@ -6780,7 +6780,7 @@ pub fn the_eternal_wanderer() -> CardDefinition {
         loyalty_abilities: vec![
             LoyaltyAbility {
                 loyalty_cost: 1,
-                effect: Effect::OptionalTargets { min: 0, body: Box::new(Effect::ExileReturnToOwnerNextEndStep { tapped: false,
+                effect: Effect::OptionalTargets { min: 0, body: Box::new(Effect::ExileReturnAtOwnersNextEndStep {
                     what: target_filtered(
                         SelectionRequirement::Artifact.or(SelectionRequirement::Creature),
                     ),
