@@ -3221,6 +3221,9 @@ source holds an X-capped reflexive payoff). `release`, 4-core Xeon, base `1a2cea
 pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 751,390 / 463,388 /
                  1,065,888 — identical
 pods             32710-32717 (53,650 games incl. CONCEDE=20, FUZZ=100, --a dflt): 0 panics, 12 undecided (11 draws)
+second commit    `fit_attacker_caps` reorders an over-cap defender's attacks by computed power (Commander, a cap
+                 exceeded only): --bench 194,086 and the four pools identical again; pods 32760-32764 (39,300
+                 games): 0 panics
 ```
 
 ### 2026-12-21 (Commander run, `modern_decks` hundred-seventy-ninth `01WRuXc5et`) — guardrail; two Commander-gated copy picks
