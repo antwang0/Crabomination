@@ -852,6 +852,16 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 Claimed: the hundred-seventy-eighth's open 32376 7s 151 (a seat taps its creature army for mana precombat); pod
 seeds 32720-32729 and their findings.
 
+- ✅ **Closed as legal: 32376 7s 151** (`124c016` adds the tool that read it: `CRAB_POD_TRACE` now prints the
+  declarer's creature census — able / tapped / sick — on every `DeclareAttackers` line). The 178th's reading was
+  wrong: p6 (Farmer Cotton) held **0-9 creatures** at each declaration t65-t91 (none tapped on 10 of its 14 turns;
+  7 of 9 tapped once, at t69),
+  because p3's Grave Pact + recursion (Bloodghast, Nine-Lives Familiar, Reassembling Skeleton, Ayara, High Market)
+  ate one per p3 death. The cap: t93 The Battle of Bywater / March of the Multitudes X 12 under Anointed Procession
+  + Parallel Lives took p6 to ~270 Foods; t95 Of Herbs and Stewed Rabbit's chapter III ("a Halfling for each Food",
+  doubled) went 502 -> 1,024 permanents and Rosie Cotton's per-token trigger put 1,046 on the stack — mandatory, and
+  p6's library was already 0 (it would have lost its t97 draw).
+
 ## CLAIMED 2026-12-21 (Commander run, `modern_decks` hundred-eightieth, `01WRuXc4sd` routine) — pod sweeps
 
 Claimed: pod seeds 32710-32719 and their findings.
