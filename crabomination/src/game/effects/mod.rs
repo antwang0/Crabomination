@@ -24708,6 +24708,11 @@ impl GameState {
                     // it, by hand when a dynamic P/T does. The mint takes
                     // `Into<Arc<_>>`, so the loop hands out refcount bumps.
                     let def = token_arc_with_pt(definition, dyn_pt);
+                    // CR 614.12 — the batch enters together: an "already
+                    // control" count skips its earlier tokens.
+                    if n > 1 {
+                        self.token_batch_floor = self.next_id;
+                    }
                     for _ in 0..n {
                         let id = self.mint_token_with_counters(
                             def.clone(),
@@ -24719,6 +24724,9 @@ impl GameState {
                         if base == 1 && one_seat && n > 1 {
                             twins.push(id);
                         }
+                    }
+                    if n > 1 {
+                        self.token_batch_floor = 0;
                     }
                 }
                 // CR 614.13 — "create a token … it gains haste": a doubled

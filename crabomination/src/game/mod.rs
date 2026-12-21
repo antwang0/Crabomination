@@ -3588,6 +3588,11 @@ pub struct GameState {
     /// (CR 514 cleanup discards, cost payments) have no causer.
     #[serde(default, alias = "resolution_causer")]
     pub resolution_causer: Option<usize>,
+    /// The first `CardId` of a multi-token mint while it runs, else 0: the
+    /// tokens at or past it entered together, so an "already control" count
+    /// leaves them out (CR 614.12; Giada, Jean-Luc).
+    #[serde(skip)]
+    pub(crate) token_batch_floor: u32,
     /// Nonland cards exiled by the innermost
     /// `Effect::ExileTopBatchesUntilLandLast`, read by
     /// `Value::NonlandCardsExiledThisEffect` (Rally the Horde).
@@ -4770,6 +4775,7 @@ impl Clone for GameState {
             countered_spell_mana_value: self.countered_spell_mana_value,
             chosen_number_this_resolution: self.chosen_number_this_resolution,
             resolution_causer: self.resolution_causer,
+            token_batch_floor: self.token_batch_floor,
             nonland_cards_exiled_this_effect: self.nonland_cards_exiled_this_effect,
             countered_spell_controller: self.countered_spell_controller,
             accepting_player: self.accepting_player,
@@ -4992,6 +4998,7 @@ impl GameState {
             countered_spell_mana_value: 0,
             chosen_number_this_resolution: 0,
             resolution_causer: None,
+            token_batch_floor: 0,
             nonland_cards_exiled_this_effect: 0,
             countered_spell_controller: None,
             accepting_player: None,
@@ -8717,6 +8724,13 @@ impl GameState {
         })
     }
 
+    /// CR 614.12 — `c` is a token of the multi-token mint now running, so it
+    /// isn't one a later token of that batch's controller "already controls".
+    #[inline]
+    pub(crate) fn entered_with_token_batch(&self, c: &CardInstance) -> bool {
+        self.token_batch_floor != 0 && c.is_token && c.id.0 >= self.token_batch_floor
+    }
+
     /// Extra activations each of `seat`'s power-up abilities gets: one per
     /// live `StaticEffect::PowerUpOnceMore` it controls (Wonder Man).
     pub(crate) fn power_up_extra_activations(&self, seat: usize) -> usize {
@@ -9038,7 +9052,7 @@ impl GameState {
                         let n = self
                             .battlefield
                             .iter()
-                            .filter(|c| c.controller == controller && c.id != entering)
+                            .filter(|c| c.controller == controller && c.id != entering && !self.entered_with_token_batch(c))
                             .filter(|c| {
                                 self.evaluate_requirement_static_on(
                                     per,

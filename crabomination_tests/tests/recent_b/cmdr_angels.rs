@@ -409,3 +409,32 @@ fn tome_of_legends_reads_your_commander_whoever_controls_it() {
     drain_stack(&mut g2);
     assert_eq!(g2.battlefield_find(tome2).unwrap().counter_count(CounterType::Page), base2, "not your commander");
 }
+
+/// CR 614.12 / Giada ruling (2022-04-29) — Angels entering at the same time
+/// don't count each other: two Angel tokens made together each get one
+/// counter (Giada), not one and two.
+#[test]
+fn giada_counts_angels_already_there_not_ones_entering_alongside() {
+    use crabomination::card::{CardType, CreatureType, Subtypes, TokenDefinition, Value};
+    use crabomination::effect::{Effect, PlayerRef};
+    let mut g = main_phase();
+    g.add_card_to_battlefield(0, catalog::giada_font_of_hope());
+    let angel = TokenDefinition {
+        name: "Angel".into(),
+        card_types: vec![CardType::Creature],
+        subtypes: Subtypes { creature_types: vec![CreatureType::Angel], ..Default::default() },
+        power: 4,
+        toughness: 4,
+        ..Default::default()
+    };
+    let make = Effect::CreateToken { who: PlayerRef::You, count: Value::Const(2), definition: std::sync::Arc::new(angel) };
+    let ctx = crabomination::game::effects::EffectContext::for_spell(0, None, 0, 0);
+    g.resolve_effect(&make, &ctx).unwrap();
+    let counts: Vec<u32> = g
+        .battlefield
+        .iter()
+        .filter(|c| c.is_token)
+        .map(|c| c.counter_count(CounterType::PlusOnePlusOne))
+        .collect();
+    assert_eq!(counts, vec![1, 1]);
+}
