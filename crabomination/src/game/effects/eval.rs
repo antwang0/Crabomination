@@ -487,7 +487,17 @@ impl GameState {
                 if runaway {
                     return crate::recommend::MAX_BATTLEFIELD as i64 + 1;
                 }
-                i64::from(self.scaled_token_count(seat, 1, true))
+                // A land card repeats the process (CR 111.1: each copy is a land
+                // entering): graveyard lands under three doublers and eight
+                // Tireless Provisioners minted 512 Foods a land in one attack (8
+                // seats 32351 game 2277). Every land counted: the safe side.
+                let lands = self.players[p].graveyard.iter().filter(|c| c.definition.is_land()).count() as i64;
+                let land_tokens = lands.saturating_mul(i64::from(self.scaled_token_count(seat, 1, false)));
+                let landfall = if land_tokens > 0 { self.landfall_token_estimate_any_board(seat) } else { 0 };
+                let last = self.players[p].graveyard.iter().any(|c| c.definition.is_permanent() && !c.definition.is_land());
+                let last = if last { i64::from(self.scaled_token_count(seat, 1, true)) } else { 0 };
+                last.saturating_add(land_tokens.saturating_mul(landfall.saturating_add(1)))
+                    .min(crate::recommend::MAX_BATTLEFIELD as i64 + 1)
             }
             // CR 701.36 — one creature token's copy under the doublers; a forced
             // pick (every creature token a runaway) is board-bound outright
@@ -10596,6 +10606,21 @@ mod tests {
         }
         g.add_card_to_graveyard(0, crate::catalog::parallel_lives());
         assert_eq!(g.attack_token_estimate(sin).0, crate::recommend::MAX_BATTLEFIELD as i64 + 1);
+    }
+
+    /// CR 111.1 — Sin repeats on a land card, and each land copy fires the
+    /// seat's landfall mints: under Doubling Season a Forest is two land
+    /// tokens, each two Tireless Provisioner tokens (8 seats 32351 game 2277:
+    /// 938 Foods in one attack).
+    #[test]
+    fn a_random_graveyard_land_copy_prices_its_landfall() {
+        let mut g = crate::game::multi_player_game(4);
+        let sin = g.add_card_to_battlefield(0, crate::catalog::sin_spiras_punishment());
+        g.add_card_to_battlefield(0, crate::catalog::tireless_provisioner());
+        g.add_card_to_graveyard(0, crate::catalog::forest());
+        assert_eq!(g.attack_token_estimate(sin).0, 2, "a Forest and its Food");
+        g.add_card_to_battlefield(0, crate::catalog::doubling_season());
+        assert_eq!(g.attack_token_estimate(sin).0, 6, "two Forests, two Foods each");
     }
 
     /// A free "sacrifice any number" run stops where the sacrifices' own
