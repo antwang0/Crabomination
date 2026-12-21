@@ -899,7 +899,17 @@ fuzzed 7s 32369 g321 (Ganax + Visitor).
   returned beside Ganax — a mandatory CR 104.4b loop); 32370 8s 866 (the same Wolf deck 4337 under a Propaganda
   seat: 988 Wolves, 514 Chief of the Wilds triggers).
 - Sweeps (release): 32370 (2..8 x 1,000), 32371 (`CRAB_POD_CONCEDE=20` x 500), 32372 (3..8 x 500 on each of
-  two binaries) — 16,500 games, **0 panics**, 10 undecided (9 draws, 1 board cap read legal).
+  two binaries) — 16,500 games, **0 panics**, 10 undecided (9 draws, 1 board cap read legal). Then 32373 (2..8 x
+  1,000, binary B), 32374 (`CRAB_POD_CONCEDE=20` x 500) and 32375 (`CRAB_POD_FUZZ=100` x 300) on C, 32376 (2..8 x
+  500) on the final binary D — 16,100 more, **0 panics**, 4 undecided (2 draws; 32373 6s 239 fixed above; 32376 7s
+  151 open below). Pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 and `--bench` 194,086 /
+  0 stalls identical at A, B (fixed) and D; golden + pod digests re-blessed as above. 32377-32379 released.
+- 💡 **Open: 32376 7s 151** — a Hobbit token seat (Farmer Cotton / Notary Hobbits / Parallel Lives, 100+ 1/1
+  Halflings, later 523) never swings its tokens into a five-creature Grave Pact + Bastion seat on ~100 life for 25
+  turns (Bilbo and Craterhoof only), then caps. Base and A decide it at t67; B-D reach the stall on a different
+  trajectory. The tokens' reads are the same printed or computed (1/1s into 3/3s), so this reads as a pre-existing
+  swarm-vs-few-blockers stall (no alpha strike below lethal), not a misread — unproven; a hero A/B needs a runtime
+  switch for `heuristic_pt`.
 
 ## LANDED 2026-12-21 (Commander run, `modern_decks` hundred-seventy-seventh, `01WRuXc6BU` routine) — two prompting asks, three attack-gate gaps, a looping graveyard pick
 
