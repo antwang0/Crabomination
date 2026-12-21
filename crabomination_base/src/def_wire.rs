@@ -98,7 +98,8 @@ pub mod keyed {
 
 /// Whether the registry gives `def` back by its name. One factory call a name.
 pub fn is_registered(def: &CardDefinition) -> bool {
-    static REGISTERED: Mutex<Option<HashMap<&'static str, Option<Arc<CardDefinition>>>>> = Mutex::new(None);
+    type ByName = HashMap<&'static str, Option<Arc<CardDefinition>>>;
+    static REGISTERED: Mutex<Option<ByName>> = Mutex::new(None);
     let known = REGISTERED
         .lock()
         .unwrap_or_else(|e| e.into_inner())
