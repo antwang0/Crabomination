@@ -138,6 +138,10 @@ pub(crate) fn printed_type_rejects(t: &crate::card::CardType, c: &CardInstance) 
     !c.definition.card_types.contains(t)
 }
 
+/// How deep `GameState::entering_mint_estimate` may nest through re-entry
+/// pricing (a blink's return re-prices the returning permanent's own mint).
+const ENTERING_MINT_MAX_NEST: u8 = 4;
+
 /// OTJ's five outlaw creature types.
 pub(crate) const OUTLAW_TYPES: [crate::card::CreatureType; 5] = {
     use crate::card::CreatureType::*;
@@ -785,7 +789,7 @@ impl GameState {
 
     /// Tokens `recipient` mints for its controller when dealt `amount` damage:
     /// Sekki's prevent-and-trade static and "whenever ~ is dealt damage" mints.
-    fn damage_mint_estimate(&self, recipient: &CardInstance, amount: i32) -> i64 {
+    pub(crate) fn damage_mint_estimate(&self, recipient: &CardInstance, amount: i32) -> i64 {
         if amount <= 0 {
             return 0;
         }
@@ -847,11 +851,17 @@ impl GameState {
         crate::game::token_scale_memo::cached_stack(self, || self.pending_stack_tokens_uncached())
     }
 
+    /// Stops at the board bound: every reader subtracts it from
+    /// `BOARD_GATE` room, and pricing 424 stacked Second Harvests against
+    /// ~300 tokens each took 27 minutes of one 6-seat pod (32721 game 938).
     fn pending_stack_tokens_uncached(&self) -> i64 {
-        self.stack
-            .iter()
-            .enumerate()
-            .map(|(i, si)| match si {
+        let cap = crate::recommend::MAX_BATTLEFIELD as i64 + 1;
+        let mut total = 0i64;
+        for (i, si) in self.stack.iter().enumerate() {
+            if total >= cap {
+                return cap;
+            }
+            total = total.saturating_add(match si {
                 StackItem::Trigger { source, controller, effect, trigger_source, .. } => {
                     let mut tctx = EffectContext::for_spell(*controller, None, 0, 0);
                     tctx.source = Some(*source);
@@ -865,8 +875,9 @@ impl GameState {
                         .saturating_add(self.stacked_permanent_count_mint(card, *caster, &self.stack[i + 1..]))
                         .saturating_add(self.effect_token_estimate(&card.definition.effect, &tctx))
                 }
-            })
-            .fold(0i64, i64::saturating_add)
+            });
+        }
+        total.min(cap)
     }
 
     /// Tokens `seat`'s "whenever you mill" triggers mint off one mill: the
@@ -1021,6 +1032,24 @@ impl GameState {
         if !card.definition.is_permanent() {
             return 0;
         }
+        // A blink among its own triggers re-prices its own entry (and two
+        // such permanents each other's): `mass_entry_mint` puts the entrant on
+        // the board, so the return finds it there. Bounded nesting — the
+        // unbounded walk overflowed a pod worker's stack (7 seats 32755 game
+        // 374). Deeper re-entries price 0.
+        thread_local!(static DEPTH: std::cell::Cell<u8> = const { std::cell::Cell::new(0) });
+        struct Nest(u8);
+        impl Drop for Nest {
+            fn drop(&mut self) {
+                DEPTH.set(self.0);
+            }
+        }
+        let depth = DEPTH.get();
+        if depth >= ENTERING_MINT_MAX_NEST {
+            return 0;
+        }
+        DEPTH.set(depth + 1);
+        let _nest = Nest(depth);
         let mut ctx = EffectContext::for_spell(caster, None, 0, x);
         ctx.source = Some(card.id);
         // CR 701.36 — a recurring populate (Growing Ranks' upkeep, Nesting
@@ -1110,7 +1139,9 @@ impl GameState {
             {
                 ctx.source = Some(id);
                 let each = self.effect_token_estimate(&card.definition.effect, &ctx);
-                if each == 0 { 0 } else { each.saturating_mul(1 + self.cast_copy_estimate(caster, card)) }
+                // CR 702.40a / 702.69a — the spell's own storm / gravestorm copies mint too.
+                let copies = self.cast_copy_estimate(caster, card).saturating_add(self.storm_copy_estimate(card, caster) as i64);
+                if each == 0 { 0 } else { each.saturating_mul(1 + copies) }
             }
             _ => 0,
         };
@@ -1262,6 +1293,39 @@ impl GameState {
             }
             _ => 0,
         }
+    }
+
+    /// "Sacrifice any number of [filter]. When you do, up to that many target
+    /// …" (Campsite Cuisine, Swashbuckler Extraordinaire): the payoff's legal
+    /// targets now, past which a sacrifice buys nothing from it (CR 601.2c).
+    /// `None` when `source`'s abilities hold no such X-capped payoff.
+    pub(crate) fn sacrifice_payoff_slots(&self, seat: usize, source: Option<CardId>, filter: &SelectionRequirement) -> Option<u32> {
+        use crate::effect::Effect;
+        let src = source.and_then(|s| self.battlefield_find(s))?;
+        let def = &src.definition;
+        let found = std::cell::RefCell::new(None);
+        // The targets must be the reflexive trigger's whole body: Nyssa of
+        // Traken's also draws that many, so every sacrifice still pays.
+        let payoff = |e: &Effect| {
+            if let Effect::ReflexiveTrigger { body } = e
+                && let Effect::CapTargetsAtX { body } = &**body
+                && let Effect::ApplyToTargets { filter, .. } = &**body
+            {
+                *found.borrow_mut() = Some(filter.clone());
+                return true;
+            }
+            false
+        };
+        let sacs = |e: &Effect| matches!(e, Effect::SacrificeAnyNumber { filter: f, .. } if f == filter);
+        let effects = def.triggered_abilities.iter().map(|t| &t.effect).chain(def.activated_abilities.iter().map(|a| &a.effect));
+        for e in effects {
+            if e.any_nested(&sacs) && e.any_nested(&payoff) {
+                let tf = found.borrow_mut().take()?;
+                let n = self.battlefield.iter().filter(|c| self.evaluate_requirement_static_on(&tf, c, seat, source)).count();
+                return Some(n as u32);
+            }
+        }
+        None
     }
 
     /// Tokens `seat`'s "whenever you sacrifice a [Food]" triggers would mint
@@ -2857,7 +2921,11 @@ impl GameState {
                     _ => None,
                 };
                 let mut seen: Vec<crate::card::CreatureType> = Vec::new();
-                for c in self.battlefield.iter().filter(|c| c.controller == ctx.controller && Some(c.id) != skip) {
+                // CR 614.12 — "already control": not a token entering in the
+                // same batch.
+                for c in self.battlefield.iter().filter(|c| {
+                    c.controller == ctx.controller && Some(c.id) != skip && !(skip.is_some() && self.entered_with_token_batch(c))
+                }) {
                     let Some(cp) = self.computed_permanent(c.id) else { continue };
                     if !cp.card_types().contains(&crate::card::CardType::Creature)
                         || (skip_borg && cp.subtypes().creature_types.contains(&crate::card::CreatureType::Borg))
@@ -10419,6 +10487,20 @@ mod tests {
         assert_eq!(g.spell_token_estimate_cast(rage, 0, &[], 4), 4 * 300 * 2);
     }
 
+    /// CR 702.69a — a gravestorm spell's copies mint too: Follow the Bodies
+    /// at gravestorm 72 under two Adrix and Nev and Academy Manufactor made
+    /// ~980 Clues, Foods, Treasures and Maps and board-capped a 7-seat audit
+    /// pod (seed 3275828) — the gate priced one Investigate.
+    #[test]
+    fn cr_702_69a_the_cast_gate_prices_gravestorm_copies() {
+        let mut g = crate::game::multi_player_game(3);
+        let bodies = g.add_card_to_hand(0, crate::catalog::follow_the_bodies());
+        let one = g.spell_token_estimate(bodies, 0);
+        assert!(one > 0);
+        g.permanents_to_graveyard_this_turn = 9;
+        assert_eq!(g.spell_token_estimate(bodies, 0), 10 * one, "the original and nine copies");
+    }
+
     /// CR 614.1a — Second Harvest over 250 Foods with Academy Manufactor and
     /// Chatterfang mints far more than 250: each Food copy is a Food mint
     /// (one of each), and Chatterfang adds that many Squirrels. Priced at 250,
@@ -10576,6 +10658,33 @@ mod tests {
         assert_eq!(g.sacrifice_token_estimate(0, ojer), 3, "another legendary creature's death is copied, tripled");
         g.add_card_to_battlefield(0, crate::catalog::drivnod_carnage_dominus());
         assert_eq!(g.sacrifice_token_estimate(0, ojer), crate::recommend::MAX_BATTLEFIELD as i64 + 1);
+    }
+
+    /// A minter whose own entry trigger blinks it re-prices its own entry:
+    /// the estimate nests a bounded depth instead of overflowing the stack
+    /// (7 seats 32755 game 374). Each nesting adds its one token.
+    #[test]
+    fn a_self_blinking_minter_prices_a_bounded_reentry() {
+        use crate::effect::{Effect, PlayerRef, Selector};
+        let mut g = crate::game::multi_player_game(4);
+        let mut def = crate::catalog::grizzly_bears();
+        def.triggered_abilities.push(crate::card::TriggeredAbility {
+            event: crate::effect::EventSpec::new(
+                crate::card::EventKind::EntersBattlefield,
+                crate::card::EventScope::SelfSource,
+            ),
+            effect: Effect::Seq(vec![
+                Effect::CreateToken {
+                    who: PlayerRef::You,
+                    count: Value::ONE,
+                    definition: std::sync::Arc::new(crabomination_base::tokens::treasure_token()),
+                },
+                Effect::ExileAndReturnToOwner { what: Selector::This },
+            ]),
+        });
+        let id = g.add_card_to_battlefield(0, def);
+        let card = g.battlefield_find(id).unwrap().clone();
+        assert_eq!(g.entering_mint_estimate(&card, 0, 0), i64::from(super::ENTERING_MINT_MAX_NEST));
     }
 
     /// CR 701.36 — a recurring populate whose only picks are runaway

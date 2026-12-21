@@ -3422,7 +3422,6 @@ Ardenn and Elrond were closed 2026-10-11 late (CR 701.3b host legality;
 | 🟡 Night Shift of the Living Dead | a UI seat isn't asked: it takes the headless shift (+1 when that reaches a later results arm or a die-trigger threshold) | the shift is offered inside `RollDie`'s resolver after the dice land; it can't park there and resume with the same faces |
 | ~~Animation Module~~ ✅ | fixed 2026-10-24: `AddCounterOfPresentKind` takes a player target (an opponent's poison, your experience / energy) | — |
 | ~~Cover of Winter~~ ✅ | fixed 2026-12-13 (`01WRuXc3xH`): X is a per-creature budget per combat damage step (`ResolutionScratch.combat_counter_shield_used`), spent greedily across that creature's recipients (2006-07-15 ruling) — `cover_of_winter_prevents_x_in_total_from_a_trampler` | — |
-| 🟡 Nael, Avizoa Aeronaut; Voda Sea Scavenger | "put up to one of them on top" / "you may put one … on top" always keeps one card on top (the seat picks which) | `LookTopKeepOneRestToGraveyard { rest_bottom_random }` has no keep-none answer |
 | 🟡 Chandra, Heart of Fire | −9's "any number" exiles every red instant and sorcery, and the library half is a move, not a search (no search triggers or taxes) | `Move` over `Selector::Both(graveyard, library)` |
 | 🟡 Chandra, the Firebrand | −6's "each of up to six targets" past the first is the loyalty auto-fill (the Jeska row) | `ActivateLoyaltyAbility` carries one target |
 | ~~Drought~~ ✅ | fixed 2026-10-25 (`01Y6ZRFx`): mana abilities pay too — the auto-tapper fires a costed mana source through `activate_ability_into`, which joins the Swamp sacrifice | — |
@@ -3497,7 +3496,6 @@ Ardenn and Elrond were closed 2026-10-11 late (CR 701.3b host legality;
 | 🟡 Lens of Clarity | the look-at-top half is `MayLookAtOwnLibraryTop`; looking at face-down creatures you don't control isn't surfaced to the seat's view | — |
 | 🟡 Jasmine Boreal of the Seven | an attacker that gained a keyword loses the evasion since 2026-12-05 (`names_creatures_with_abilities` at block legality); a granted non-keyword ability (an Equipment's "has '{T}: …'") still doesn't disqualify it, and a printed-ability attacker that lost all abilities isn't granted it | `GrantKeyword { CantBeBlockedBy }` filtered printed `HasNoAbilities` |
 | ~~Cantankerous Keepers~~ ✅ | fixed 2026-10-28: `Mill` then `Move` of every Elf among `LastMoved` — no pick | — |
-| 🟡 Wonder Man, Hollywood Hero | two Wonder Men still allow only one extra activation (it's legendary) | `StaticEffect::PowerUpOnceMore` |
 | 🟡 Glamerdye / Sleight of Mind | the color-word swap targets a permanent only; "target spell" isn't offered | `ReplaceColorWord` |
 | ~~Obsidian Battle-Axe~~ ✅ | fixed 2026-12-05: any player's Warrior triggers it (Thornbite Staff, Cloak and Dagger, Veteran's Armaments too); the bot declines arming another seat's (`equip_offer_arms_another_seat`) | — |
 | ~~Planar Atlas~~ ✅ | fixed 2026-10-28: an optional look that keeps up to one LAND on top (`LookPick { pick_filter: Land, keep_on_top }`), the rest bottomed at random | — |
@@ -3649,7 +3647,6 @@ approximated):
 
 | Card | Printed | Approximation |
 |---|---|---|
-| 🟡 Jean-Luc, Mon Capitaine | Faeries counted against the creatures you "already control" (CR 614.12) | the entrant itself is excluded (`DistinctCreatureTypesAmongYourOtherNonBorgCreatures`), but in a batch of Faeries entering together (Data's two) the later ones see the earlier ones' Faerie type — one counter more |
 
 ## EDHREC closers, eighth batch (2026-11-26, `01WRuXc3U3`)
 

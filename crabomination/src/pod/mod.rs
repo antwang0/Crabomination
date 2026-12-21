@@ -39475,7 +39475,23 @@ fn trace_line(g: &GameState, action: &crate::game::GameAction) -> String {
             g.find_card_anywhere(id).map_or_else(|| format!("{n}=?"), |c| format!("{n}={}", c.definition.name))
         })
         .collect();
-    let dbg = if names.is_empty() { dbg } else { format!("{dbg} [{}]", names.join(", ")) };
+    let mut dbg = if names.is_empty() { dbg } else { format!("{dbg} [{}]", names.join(", ")) };
+    // An attack declaration carries the declarer's creature census, so an
+    // attack stall reads without a probe: untapped able / tapped / sick.
+    if let crate::game::GameAction::DeclareAttackers(_) = action {
+        let seat = g.active_player_idx;
+        let (mut able, mut tapped, mut sick) = (0, 0, 0);
+        for c in g.battlefield.iter().filter(|c| c.controller == seat && g.computed_is_creature(c)) {
+            if c.tapped {
+                tapped += 1;
+            } else if c.summoning_sick && !c.has_keyword(&crate::card::Keyword::Haste) {
+                sick += 1;
+            } else {
+                able += 1;
+            }
+        }
+        dbg = format!("{dbg} <creatures able {able} tapped {tapped} sick {sick}>");
+    }
     // Name the stack's top object, so a trigger loop names its trigger.
     match g.stack.last() {
         Some(crate::game::StackItem::Trigger { source, .. }) => {
@@ -40974,6 +40990,32 @@ mod tests {
         let field = [d[160], d[161], d[162], d[163]];
         let pilot = Pilot::Scored(crate::server::bot::EvalWeights::baseline());
         let t = run_pod_games(&field, 11, 1, 34040, 4_000, pilot);
+        assert_eq!((t.games, t.undecided()), (1, 0));
+    }
+
+    /// CR 707.2 / 104.4b — Astral Dragon's ETB copied a Cursed Mirror into
+    /// tokens that each entered as another Astral Dragon aiming at the Mirror
+    /// again: 404 Dragons, a growth-loop draw at turn 14 (2 seats 32390 game
+    /// 1802). A clone token now declines a self-ETB token copier. A replay.
+    #[test]
+    fn a_mirror_token_does_not_enter_as_another_astral_dragon() {
+        let d = target_decks();
+        let field = [d[3333], d[6273]];
+        let pilot = Pilot::Scored(crate::server::bot::EvalWeights::baseline());
+        let t = run_pod_games(&field, 1802, 1, 32390, 4_000, pilot);
+        assert_eq!((t.games, t.undecided()), (1, 0));
+    }
+
+    /// CR 603.6a — a Three Blind Mice chapter copied a Trostani token under
+    /// six Mondraks: 64 Trostanis each hearing the batch, 4,096 triggers (4
+    /// seats 32390 game 49). The copy now takes a target whose batch the
+    /// board's listeners can absorb (the Mouse). A replay.
+    #[test]
+    fn a_saga_copy_skips_a_listener_whose_batch_floods_the_stack() {
+        let d = target_decks();
+        let field = [d[4207], d[4810], d[1080], d[1832]];
+        let pilot = Pilot::Scored(crate::server::bot::EvalWeights::baseline());
+        let t = run_pod_games(&field, 49, 1, 32390, 4_000, pilot);
         assert_eq!((t.games, t.undecided()), (1, 0));
     }
 
@@ -49104,14 +49146,15 @@ mod tests {
         // Re-bless history: `git log -L` on `GOLDEN`. ⚠ Three games is a
         // re-bless gate, not a measurement — size a move with a
         // `bot_ladder --commander` aggregate.
-        // Latest: 2026-12-21 — `536de8e` (bisected by revert): an unfinishable
-        // defender no longer keeps every attacker off a seat the attack
-        // finishes (`pod_attack.rs`, CR 508.1b): 4242 (Some(1), 60, 2874) ->
-        // (Some(1), 54, 2601).
+        // Latest: 2026-12-21 — bot combat heuristics read computed P/T in a
+        // Commander game (`server/heuristic_pt.rs`, CR 613.4): 0xC0FFEE
+        // (Some(1), 69, 3046) -> (Some(1), 104, 5656), 43 (Some(0), 61, 3463)
+        // -> (Some(0), 64, 3583), 4242 (Some(1), 54, 2601) -> (Some(1), 60,
+        // 2845). Winners unchanged; aggregate turns/game unchanged (32372).
         const GOLDEN: [(u64, Option<usize>, u32, usize); 3] = [
-            (0xC0FFEE, Some(1), 69, 3046),
-            (43, Some(0), 61, 3463),
-            (4242, Some(1), 54, 2601),
+            (0xC0FFEE, Some(1), 104, 5656),
+            (43, Some(0), 64, 3583),
+            (4242, Some(1), 60, 2845),
         ];
         let decks = rofellos_pod(4);
         let t = build_pod_template(&decks);

@@ -4294,10 +4294,18 @@ pub(super) fn action_effect<'s>(state: &'s GameState, seat: usize, a: &GameActio
 /// Emancipation with Pyromancer's Goggles dealt 24 to every seat at 20 life,
 /// an eight-seat draw (31965 game 175).
 pub(super) fn kills_self(state: &GameState, seat: usize, a: &GameAction) -> bool {
-    let Some(eff) = action_effect(state, seat, a) else { return false };
-    let harm = fixed_self_harm(eff);
+    // Commander: a permanent's own ETB harm too (`x_self_harm::etb_self_harm`).
+    let (etb_loss, etb_damage) =
+        if state.commander_game() { super::x_self_harm::etb_self_harm(state, seat, a) } else { (0, 0) };
+    let Some(eff) = action_effect(state, seat, a).or((etb_loss + etb_damage > 0).then_some(&Effect::Noop)) else {
+        return false;
+    };
+    // Commander: an each-player burn sized by the payer's own board too.
+    let board_damage =
+        if state.commander_game() { super::x_self_harm::per_permanent_self_damage(state, seat, eff) } else { 0 };
+    let harm = fixed_self_harm(eff).saturating_add(etb_loss).saturating_add(etb_damage).saturating_add(board_damage);
     if state.players.len() > 2 {
-        let loss = self_life_loss(eff);
+        let loss = self_life_loss(eff).saturating_add(etb_loss);
         let copies = a
             .cast_card_id()
             .and_then(|id| state.players[seat].hand.iter().find(|c| c.id == id))
@@ -5393,6 +5401,12 @@ fn decide_pending_policy_inner(
         crate::decision::Decision::OrderTriggers { .. } if super::trigger_order::order(state, seat).is_some() => {
             super::trigger_order::order(state, seat).expect("guarded")
         }
+        // Pods: a damage trigger in a runaway chain goes face (`damage_pick.rs`).
+        crate::decision::Decision::ChooseTarget { legal, .. }
+            if state.commander_game() && super::damage_pick::runaway_face(state, seat, legal).is_some() =>
+        {
+            crate::decision::DecisionAnswer::Target(super::damage_pick::runaway_face(state, seat, legal).expect("guarded"))
+        }
         // `burn_for_lethal`: a damage trigger that kills the opponent hits them.
         crate::decision::Decision::ChooseTarget { legal, .. }
             if w.burn_for_lethal && super::damage_pick::lethal_face(state, seat, legal).is_some() =>
@@ -5924,7 +5938,7 @@ fn attacker_damage_value_hinted(
         }
         base
     } else {
-        state.battlefield_find(id).map(|c| c.power()).unwrap_or(0)
+        state.battlefield_find(id).map(|c| super::heuristic_pt::power(state, c)).unwrap_or(0)
     }
 }
 
@@ -6953,8 +6967,17 @@ fn pick_copy_response(state: &GameState, seat: usize, w: &EvalWeights) -> Option
     let makes_tokens = def.effect.any_nested(&|e| {
         matches!(e, Effect::CreateToken { .. } | Effect::CreateTokenCopyOf { .. })
     });
+    // The mint already stacked counts, and the copy's own: Twinning Staff
+    // tokens copied Second Harvest over 424 waiting copies on a 170-permanent
+    // board (6 seats 32721 game 938).
+    let copy_overflows = || {
+        let mut ctx = crate::game::effects::EffectContext::for_spell(seat, None, 0, 0);
+        ctx.source = Some(spell_id);
+        state.battlefield.len() as i64 + state.pending_stack_tokens() + state.effect_token_estimate(&def.effect, &ctx)
+            >= crate::recommend::BOARD_GATE as i64
+    };
     if makes_tokens
-        && (state.battlefield.len() >= crate::recommend::BOARD_GATE
+        && (copy_overflows()
             || super::renewal_guard::board_is_saturated(state, seat)
             || super::renewal_guard::board_is_cluttered(state, seat))
     {
@@ -10122,7 +10145,7 @@ fn decide_choose_cards(
                 // Only enemy creatures; prefer untapped (tapping a tapped
                 // creature is wasted) and higher power.
                 (!state.same_team(c.controller, seat))
-                    .then_some((*id, c.power().saturating_add(if c.tapped { -100 } else { 0 })))
+                    .then_some((*id, super::heuristic_pt::power(state, c).saturating_add(if c.tapped { -100 } else { 0 })))
             })
             .collect();
         ranked.sort_by_key(|b| std::cmp::Reverse(b.1));
@@ -17103,7 +17126,7 @@ fn pick_attach_ability(state: &GameState, seat: usize) -> Option<GameAction> {
         .battlefield
         .iter()
         .filter(|c| c.controller == seat && c.definition.is_creature())
-        .max_by_key(|c| c.power())
+        .max_by_key(|c| super::heuristic_pt::power(state, c))
         .map(|c| c.id)?;
     for card in state.battlefield.iter().filter(|c| c.controller == seat) {
         for (idx, ab) in card.definition.activated_abilities.iter().enumerate() {
@@ -17663,6 +17686,10 @@ fn board_bound_attacks(state: &GameState, attacks: Vec<Attack>) -> Vec<Attack> {
         {
             continue;
         }
+        // A blocker that mints "that many" for the damage (Hornet Nest).
+        if board.saturating_add(super::pod_attack::blocker_damage_mint(state, a)) > gate {
+            continue;
+        }
         let (trig, toks) = hits.get(i).copied().unwrap_or((0, 0));
         if trig > 0 && stacked + trig > (crate::recommend::MAX_STACK_ITEMS / 2) as i64 {
             continue;
@@ -17780,7 +17807,7 @@ fn attack_is_safe_guarded(
     if c.has_keyword(&Keyword::Menace) && eligible.len() < 2 {
         return true;
     }
-    let deathtouch = c.has_keyword(&Keyword::Deathtouch) && c.power() >= 1;
+    let deathtouch = c.has_keyword(&Keyword::Deathtouch) && super::heuristic_pt::power(state, c) >= 1;
     if deathtouch {
         // CR 702.2: whatever blocks it dies — at worst an even trade.
         return true;
@@ -17795,8 +17822,8 @@ fn attack_is_safe_guarded(
     if racing {
         return true;
     }
-    let max_power = eligible.iter().map(|b| b.power()).max().unwrap_or(0);
-    c.power() > max_power
+    let max_power = eligible.iter().map(|b| super::heuristic_pt::power(state, b)).max().unwrap_or(0);
+    super::heuristic_pt::power(state, c) > max_power
 }
 
 /// Does anything `seat` controls trigger on attacking ("whenever this / a
@@ -17822,7 +17849,7 @@ fn seat_has_attack_trigger(state: &GameState, seat: usize) -> bool {
 /// which the power read already over-counts, and the layer walk stays off
 /// the common path.
 fn blocker_damage(state: &GameState, b: &crate::card::CardInstance) -> i32 {
-    let (p, t) = (b.power(), b.toughness());
+    let (p, t) = (super::heuristic_pt::power(state, b), super::heuristic_pt::toughness(state, b));
     if t > p
         && state
             .computed_permanent_on(b)
@@ -17841,14 +17868,14 @@ fn block_outcomes(
 ) -> (bool, bool) {
     use crate::card::Keyword;
     let strikes_first = c.has_keyword(&Keyword::FirstStrike) || c.has_keyword(&Keyword::DoubleStrike);
-    let deathtouch = c.has_keyword(&Keyword::Deathtouch) && c.power() >= 1;
+    let deathtouch = c.has_keyword(&Keyword::Deathtouch) && super::heuristic_pt::power(state, c) >= 1;
     let mut killer = false;
     let mut every_killer_dies = true;
     for b in blockers.iter().filter(|b| state.blocker_can_block_attacker(b.id, c.id)) {
         let b_strikes_first = b.has_keyword(&Keyword::FirstStrike) || b.has_keyword(&Keyword::DoubleStrike);
-        let c_kills_b = deathtouch || c.power() >= b.toughness();
+        let c_kills_b = deathtouch || super::heuristic_pt::power(state, c) >= super::heuristic_pt::toughness(state, b);
         let b_damage = blocker_damage(state, b);
-        let b_kills_c = (b.has_keyword(&Keyword::Deathtouch) && b_damage >= 1) || b_damage >= c.toughness();
+        let b_kills_c = (b.has_keyword(&Keyword::Deathtouch) && b_damage >= 1) || b_damage >= super::heuristic_pt::toughness(state, c);
         // First strike: `c` kills `b` before `b` deals damage, unless `b`
         // strikes first too.
         let b_kills_c = b_kills_c && !(strikes_first && c_kills_b && !b_strikes_first);
@@ -18189,7 +18216,7 @@ fn pick_attacks_inner(
                 && !c.has_keyword(&Keyword::Defender)
                 && !c.has_keyword(&Keyword::CantAttack)
         })
-        .fold(0i32, |a, c| a.saturating_add(c.power().max(0)));
+        .fold(0i32, |a, c| a.saturating_add(super::heuristic_pt::power(state, c).max(0)));
     let racing = total_raw_power > 0 && opp_clock > 0 && {
         let our_turns = turns_to_lethal(opp_life, total_raw_power);
         let their_turns = turns_to_lethal(state.effective_life(seat), opp_clock);
@@ -18324,7 +18351,7 @@ fn pick_attacks_inner(
             // with it dies (CR 702.2), so blocking is at
             // best an even trade for the opponent — swinging
             // is always at least fine.
-            if kw & combat_kw::DEATHTOUCH != 0 && c.power() >= 1 {
+            if kw & combat_kw::DEATHTOUCH != 0 && super::heuristic_pt::power(state, c) >= 1 {
                 return true;
             }
             // Menace (CR 702.111): needs two+ blockers. If
@@ -18350,10 +18377,10 @@ fn pick_attacks_inner(
                 let max_blocker_toughness: i32 = opp_blockers
                     .iter()
                     .filter(|b| b.combat_keywords() & combat_kw::FLYING == 0 || flying)
-                    .map(|b| b.toughness())
+                    .map(|b| super::heuristic_pt::toughness(state, b))
                     .max()
                     .unwrap_or(0);
-                if c.power() > max_blocker_toughness {
+                if super::heuristic_pt::power(state, c) > max_blocker_toughness {
                     return true;
                 }
             }
@@ -18377,7 +18404,7 @@ fn pick_attacks_inner(
             // Push (claude/modern_decks, batches 192-197).
             if c.counter_count(crate::card::CounterType::Finality) > 0
                 && !flying
-                && max_ground_blocker_power >= c.toughness()
+                && max_ground_blocker_power >= super::heuristic_pt::toughness(state, c)
             {
                 return false;
             }
@@ -18385,8 +18412,8 @@ fn pick_attacks_inner(
             // blocker power and we wouldn't kill them
             // (basic suicide filter).
             if !flying
-                && max_ground_blocker_power >= c.toughness()
-                && c.power() <= max_ground_blocker_power
+                && max_ground_blocker_power >= super::heuristic_pt::toughness(state, c)
+                && super::heuristic_pt::power(state, c) <= max_ground_blocker_power
             {
                 return false;
             }
@@ -19018,7 +19045,7 @@ pub(crate) fn attack_candidates_for_mcts(
     if greedy.len() > 1 {
         let mut order: Vec<usize> = (0..greedy.len()).collect();
         order.sort_by_cached_key(|&i| {
-            state.battlefield_find(greedy[i].attacker).map(|c| c.toughness()).unwrap_or(0)
+            state.battlefield_find(greedy[i].attacker).map(|c| super::heuristic_pt::toughness(state, c)).unwrap_or(0)
         });
         for &i in order.iter().take(w.attack_search as usize) {
             let mut alt = greedy.clone();
@@ -19056,10 +19083,10 @@ pub(crate) fn attack_candidates_for_mcts(
             .iter()
             .enumerate()
             .filter(|(_, a)| {
-                state.battlefield_find(a.attacker).map(|c| c.power()).unwrap_or(0) >= 2
+                state.battlefield_find(a.attacker).map(|c| super::heuristic_pt::power(state, c)).unwrap_or(0) >= 2
             })
             .min_by_key(|(_, a)| {
-                state.battlefield_find(a.attacker).map(|c| c.power()).unwrap_or(0)
+                state.battlefield_find(a.attacker).map(|c| super::heuristic_pt::power(state, c)).unwrap_or(0)
             })
             .map(|(i, _)| i)
     {
@@ -20825,7 +20852,7 @@ pub(crate) fn block_candidates_for_mcts(
     if greedy.len() > 1 {
         let mut order: Vec<usize> = (0..greedy.len()).collect();
         order.sort_by_cached_key(|&i| {
-            state.battlefield_find(greedy[i].0).map(|c| c.toughness()).unwrap_or(0)
+            state.battlefield_find(greedy[i].0).map(|c| super::heuristic_pt::toughness(state, c)).unwrap_or(0)
         });
         for &i in order.iter().take(w.block_search as usize) {
             let mut alt = greedy.clone();
@@ -20990,7 +21017,7 @@ fn enforce_block_requirements(
                     && state.block_requirement_able(b, atk.attacker)
                     && state.blocker_can_block_attacker(b.id, atk.attacker)
             })
-            .min_by_key(|b| b.power())
+            .min_by_key(|b| super::heuristic_pt::power(state, b))
             .map(|b| b.id);
         if let Some(b) = pick {
             pin(blocks, b, atk.attacker);
@@ -21027,7 +21054,7 @@ fn enforce_block_requirements(
             if idle.len() < need {
                 continue;
             }
-            idle.sort_by_key(|b| (b.power(), b.id));
+            idle.sort_by_key(|b| (super::heuristic_pt::power(state, b), b.id));
             for b in idle.into_iter().take(need) {
                 pin(blocks, b.id, atk.attacker);
             }
@@ -21060,7 +21087,7 @@ fn enforce_block_requirements(
             if on + idle.len() < n {
                 continue;
             }
-            idle.sort_by_key(|b| (b.power(), b.id));
+            idle.sort_by_key(|b| (super::heuristic_pt::power(state, b), b.id));
             for b in idle.into_iter().take(n - on) {
                 pin(blocks, b.id, atk.attacker);
             }
@@ -21365,12 +21392,12 @@ fn block_chain_candidate(
             }
         }
         for (j, (a, _)) in attackers.iter().enumerate() {
-            let a_tough = a.toughness().saturating_sub(a.damage.min(i32::MAX as u32) as i32);
+            let a_tough = super::heuristic_pt::toughness(state, a).saturating_sub(a.damage.min(i32::MAX as u32) as i32);
             let already: i32 = current
                 .iter()
                 .filter(|(_, aid)| *aid == a.id)
                 .filter_map(|(bid, _)| state.battlefield_find(*bid))
-                .fold(0i32, |a, b| a.saturating_add(b.power().max(0)));
+                .fold(0i32, |a, b| a.saturating_add(super::heuristic_pt::power(state, b).max(0)));
             if already >= a_tough {
                 continue;
             }
@@ -21381,7 +21408,7 @@ fn block_chain_candidate(
                     continue;
                 }
                 gang.push(blockers[i].0.id);
-                dmg = dmg.saturating_add(blockers[i].0.power().max(0));
+                dmg = dmg.saturating_add(super::heuristic_pt::power(state, blockers[i].0).max(0));
                 if blockers[i].1.keywords().has_kw(&Keyword::Deathtouch) || dmg >= a_tough {
                     break;
                 }
@@ -21815,7 +21842,7 @@ fn gang_block_candidates(
             Some(cp) => cp.keywords().has_kw(&Keyword::Flying),
             None => atk.has_keyword(&Keyword::Flying),
         };
-        let a_tough = atk.toughness().saturating_sub(atk.damage.min(i32::MAX as u32) as i32);
+        let a_tough = super::heuristic_pt::toughness(state, atk).saturating_sub(atk.damage.min(i32::MAX as u32) as i32);
         let mut gang: Vec<CardId> = Vec::new();
         let mut dmg = 0i32;
         for (b, bcp) in &idle {
@@ -21827,7 +21854,7 @@ fn gang_block_candidates(
                 continue;
             }
             gang.push(b.id);
-            dmg = dmg.saturating_add(b.power().max(0));
+            dmg = dmg.saturating_add(super::heuristic_pt::power(state, b).max(0));
             if bcp.keywords().has_kw(&Keyword::Deathtouch) || dmg >= a_tough {
                 break;
             }
@@ -22761,8 +22788,7 @@ fn pick_blocks_inner(state: &GameState, seat: usize, clean_first: bool) -> Vec<(
                 // overflowed it in a 25-seat debug pod.
                 power: attacker_damage_value_on(state, a)
                     .clamp(-crate::player::SCALE_CEILING, crate::player::SCALE_CEILING),
-                toughness: a
-                    .toughness()
+                toughness: super::heuristic_pt::toughness(state, a)
                     .clamp(-crate::player::SCALE_CEILING, crate::player::SCALE_CEILING),
                 flying: akw & combat_kw::FLYING != 0,
                 deathtouch: akw & combat_kw::DEATHTOUCH != 0,
@@ -22822,7 +22848,7 @@ fn pick_blocks_inner(state: &GameState, seat: usize, clean_first: bool) -> Vec<(
                         None => akw & combat_kw::INFECT != 0,
                     };
                     if infect {
-                        p = p.saturating_add(a.power().max(0) as u32);
+                        p = p.saturating_add(super::heuristic_pt::power(state, a).max(0) as u32);
                     }
                     p += match &cp {
                         Some(c) => crate::game::combat::toxic_poison_value(c.keywords()),
@@ -22858,7 +22884,7 @@ fn pick_blocks_inner(state: &GameState, seat: usize, clean_first: bool) -> Vec<(
                 && let Some(a) = state.battlefield.find_by_id(atk.attacker)
             {
                 let e = pw_attackers.entry_or_default(pw);
-                e.0 = e.0.saturating_add(a.power().max(0) as u32);
+                e.0 = e.0.saturating_add(super::heuristic_pt::power(state, a).max(0) as u32);
                 e.1.push(atk.attacker);
             }
         }
@@ -22896,7 +22922,8 @@ fn pick_blocks_inner(state: &GameState, seat: usize, clean_first: bool) -> Vec<(
             .filter_map(|a| {
                 let cmd = state.commander_card_of(a.id)?;
                 let dealt = state.commander_damage.get(&(seat, cmd)).copied().unwrap_or(0);
-                (dealt.saturating_add(a.power.max(0) as u32) >= 21).then_some(a.id)
+                let hit = super::heuristic_pt::commander_hit(state, a.card, a.power);
+                (dealt.saturating_add(hit) >= 21).then_some(a.id)
             })
             .collect()
     };
@@ -22933,9 +22960,8 @@ fn pick_blocks_inner(state: &GameState, seat: usize, clean_first: bool) -> Vec<(
                 card: c,
                 view: cp,
                 // Clamped like `AttackerFacts`' pair.
-                power: c.power().clamp(-crate::player::SCALE_CEILING, crate::player::SCALE_CEILING),
-                toughness: c
-                    .toughness()
+                power: super::heuristic_pt::power(state, c).clamp(-crate::player::SCALE_CEILING, crate::player::SCALE_CEILING),
+                toughness: super::heuristic_pt::toughness(state, c)
                     .clamp(-crate::player::SCALE_CEILING, crate::player::SCALE_CEILING),
                 flying: v.kw & combat_kw::FLYING != 0,
                 reach: v.kw & combat_kw::REACH != 0,
@@ -23156,8 +23182,8 @@ fn pick_blocks_inner(state: &GameState, seat: usize, clean_first: bool) -> Vec<(
             .map(|(c, cp)| {
                 (
                     c.id,
-                    c.power(),
-                    c.toughness(),
+                    super::heuristic_pt::power(state, c),
+                    super::heuristic_pt::toughness(state, c),
                     cp.keywords().has_kw(&Keyword::Flying),
                     cp.keywords().has_kw(&Keyword::Reach),
                     cp.keywords().has_kw(&Keyword::Deathtouch),
@@ -23241,7 +23267,7 @@ fn pick_blocks_inner(state: &GameState, seat: usize, clean_first: bool) -> Vec<(
                     && state.block_requirement_able(c, *a_id)
                     && state.blocker_can_block_attacker(c.id, *a_id)
             })
-            .min_by_key(|(c, _)| c.power())
+            .min_by_key(|(c, _)| super::heuristic_pt::power(state, c))
         {
             assignments.push((idle.id, *a_id));
         }
@@ -23281,7 +23307,7 @@ fn pick_blocks_inner(state: &GameState, seat: usize, clean_first: bool) -> Vec<(
                     !assignments.iter().any(|(bid, _)| *bid == c.id)
                         && state.blocker_can_block_attacker(c.id, *a_id)
                 })
-                .min_by_key(|(c, _)| c.power());
+                .min_by_key(|(c, _)| super::heuristic_pt::power(state, c));
             match extra {
                 Some((c, _)) => {
                     assignments.push((c.id, *a_id));
@@ -23350,7 +23376,7 @@ fn pick_blocks_inner(state: &GameState, seat: usize, clean_first: bool) -> Vec<(
         for b_id in multi {
             let Some(b) = state.battlefield_find(b_id) else { continue };
             let (b_tough, b_flying, b_reach) = (
-                b.toughness(),
+                super::heuristic_pt::toughness(state, b),
                 b.has_keyword(&Keyword::Flying),
                 b.has_keyword(&Keyword::Reach),
             );
@@ -23430,7 +23456,7 @@ fn enforce_block_caps(
             .filter(|(_, aid)| *aid == a_id)
             .max_by_key(|(bid, aid)| {
                 let pinned = forced.contains(&(*bid, *aid));
-                let power = state.battlefield_find(*bid).map(|c| c.power()).unwrap_or(0);
+                let power = state.battlefield_find(*bid).map(|c| super::heuristic_pt::power(state, c)).unwrap_or(0);
                 (pinned, power)
             })
             .map(|(bid, _)| *bid);
@@ -24672,7 +24698,7 @@ fn creature_only_x_damage_cap(state: &GameState, seat: usize, def: &CardDefiniti
         .battlefield
         .iter()
         .filter(|c| !state.same_team(c.controller, seat) && c.definition.is_creature())
-        .map(|c| c.toughness().max(0) as u32)
+        .map(|c| super::heuristic_pt::toughness(state, c).max(0) as u32)
         .max()
 }
 
@@ -34037,6 +34063,34 @@ mod tests {
         assert!(!blocks.iter().any(|(b, _)| *b == chump), "14 + 6 is 20: take it at 30 life");
     }
 
+    /// CR 903.10a / 702.4b — a double-striking commander deals its power
+    /// twice: 6 power at 9 dealt is the 21st point (Reyav's granted double
+    /// strike went unblocked at 987 life, 4 seats 32733 g2073); at 8 it is 20.
+    #[test]
+    fn bot_chumps_a_double_striking_commander_about_to_deal_its_21st_point() {
+        use crate::card::{CardDefinition, CardType};
+        use crate::game::types::{Attack, AttackTarget};
+        let mut g = crate::game::multi_player_game(3);
+        let general = g.add_card_to_battlefield(0, CardDefinition {
+            name: "Voltron General",
+            card_types: vec![CardType::Creature],
+            power: 6,
+            toughness: 6,
+            keywords: vec![crate::card::Keyword::DoubleStrike],
+            ..Default::default()
+        });
+        g.players[0].commanders.push(general);
+        let chump = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+        g.players[1].life = 30;
+        g.attacking = vec![Attack { attacker: general, target: AttackTarget::Player(1) }];
+        g.commander_damage.insert((1, general), 9);
+        let blocks = pick_blocks_for_test(&g, 1);
+        assert!(blocks.iter().any(|(b, _)| *b == chump), "9 + 6 + 6 is the 21st point: chump it");
+        g.commander_damage.insert((1, general), 8);
+        let blocks = pick_blocks_for_test(&g, 1);
+        assert!(!blocks.iter().any(|(b, _)| *b == chump), "8 + 12 is 20: take it at 30 life");
+    }
+
     /// Color-choice mana abilities (Ornithopter of Paradise's `{T}: Add one
     /// mana of any color`) require an interactive `ChooseColor` decision,
     /// which the bot's main loop doesn't supply at activation time. The bot
@@ -40914,6 +40968,30 @@ mod stack_response_tests {
         assert!(pick_copy_response(&g, 0, &EvalWeights::default()).is_none(), "a full board doesn't");
     }
 
+    /// The copy gate counts the mint already on the stack: 70 waiting copies of
+    /// Army of the Damned (13 Zombies each) over a small board are board-bound,
+    /// so the top one isn't copied again (Twinning Staff tokens re-copied Second
+    /// Harvest to 424 stacked copies, 6 seats 32721 game 938: 27 minutes).
+    #[test]
+    fn copy_response_counts_the_stacked_mint() {
+        use crate::mana::Color;
+        let mut g = crate::game::multi_player_game(3);
+        g.active_player_idx = 0;
+        g.step = TurnStep::PreCombatMain;
+        let staff = g.add_card_to_battlefield(0, catalog::twinning_staff());
+        g.clear_sickness(staff);
+        g.players[0].mana_pool.add(Color::Black, 20);
+        g.players[0].mana_pool.add_colorless(20);
+        g.priority.player_with_priority = 0;
+        let army = g.add_card_to_hand(0, catalog::army_of_the_damned());
+        g.perform_action(GameAction::CastSpell { card_id: army, target: None, additional_targets: vec![], mode: None, x_value: None })
+            .expect("Army of the Damned");
+        assert!(pick_copy_response(&g, 0, &EvalWeights::default()).is_some(), "one stacked copy is copied");
+        g.copy_stack_spell_unannounced(army, 70, None, &mut Vec::new());
+        assert!(g.battlefield.len() < 100);
+        assert!(pick_copy_response(&g, 0, &EvalWeights::default()).is_none(), "70 waiting copies aren't");
+    }
+
     /// The board-bound trim counts another permanent's "whenever a Warrior
     /// attacks" token and Isshin's doubling: Najeela under Isshin ran an
     /// 8-seat pod past the bound in one combat (sweep seed 990448).
@@ -40967,6 +41045,30 @@ mod stack_response_tests {
         let kept = board_bound_attacks(&g, attacks);
         assert!(start + 2 * kept.len() <= crate::recommend::BOARD_GATE, "{} kept from {start}", kept.len());
         assert!(kept.len() > 100, "the trim keeps what fits");
+    }
+
+    /// CR 510.1 / 603.2 — bug fix (6 seats 32373 game 239): a 900-power
+    /// attacker into an untapped Hornet Nest would mint 900 Insects past the
+    /// gate, so it stays home, as does a 1-power Jumbo Cactuar (its attack
+    /// trigger's +9,999 lands before blocks); a 2-power Bear still swings.
+    #[test]
+    fn a_hornet_nest_blocker_s_mint_is_priced() {
+        let mut g = crate::game::multi_player_game(3);
+        let nest = g.add_card_to_battlefield(1, catalog::hornet_nest());
+        g.players[1].commanders.push(nest);
+        let big = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+        g.battlefield_find_mut(big).unwrap().add_counters(crate::card::CounterType::PlusOnePlusOne, 898);
+        let small = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+        let cactuar = g.add_card_to_battlefield(0, catalog::jumbo_cactuar());
+        for id in [big, small, cactuar] {
+            g.clear_sickness(id);
+        }
+        g.active_player_idx = 0;
+        g.step = crate::game::types::TurnStep::DeclareAttackers;
+        g.priority.player_with_priority = 0;
+        let at = |id| Attack { attacker: id, target: AttackTarget::Player(1) };
+        let kept = board_bound_attacks(&g, vec![at(big), at(small), at(cactuar)]);
+        assert_eq!(kept.iter().map(|a| a.attacker).collect::<Vec<_>>(), vec![small]);
     }
 
     /// CR 614.13 — Myrel's "X Soldiers, X = the Soldiers you control" counts
@@ -43077,6 +43179,24 @@ fn token_copy_nonlegend_targets(
     let legend = |t: &crate::game::types::Target| {
         id_of(t).and_then(|id| state.battlefield_find(id)).is_some_and(|c| c.definition.supertypes.contains(&crate::card::Supertype::Legendary))
     };
+    // CR 603.6a — a copy batch whose entries the board's listeners (and each
+    // copy of a listening target) hear past the stack bound: a Three Blind
+    // Mice chapter copied a Trostani token under six Mondraks beside 68
+    // Trostanis, 4,096 triggers (4 seats 32390 game 49). Commander games only.
+    let seat = pending.controller;
+    let heavy = |t: &crate::game::types::Target| {
+        state.commander_game()
+            && id_of(t).and_then(|id| state.battlefield_find(id)).is_some_and(|c| {
+                let made = i64::from(state.scaled_token_count(seat, 1, state.computed_is_creature(c)));
+                let board: i64 =
+                    state.battlefield.iter().map(|o| GameState::entry_listeners_on(o, o.controller, seat)).sum();
+                let own = GameState::entry_listeners_on(c, seat, seat).saturating_mul(made);
+                made >= 2
+                    && state.stack.len() as i64 + made.saturating_mul(board.saturating_add(own))
+                        > (crate::recommend::MAX_STACK_ITEMS / 2) as i64
+            })
+    };
+    let runaway = |t: &crate::game::types::Target| runaway(t) || heavy(t);
     let safe: Vec<_> = legal.iter().filter(|t| !runaway(t)).cloned().collect();
     let base = if safe.is_empty() { legal.to_vec() } else { safe };
     let nonlegend: Vec<_> = base.iter().filter(|t| !legend(t)).cloned().collect();

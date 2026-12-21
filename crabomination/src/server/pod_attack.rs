@@ -90,6 +90,54 @@ pub(crate) fn spread_face_attacks(
     out.extend(free[next..].iter().map(|&id| at(id, first)));
 }
 
+/// CR 510.1 / 603.2 — the most a blocker the attacked seat could put in front
+/// of `a` mints for being dealt the attacker's power ("whenever this is dealt
+/// damage, create that many": Hornet Nest). A stolen 10,000-power Jumbo
+/// Cactuar swung into one, 960 Insects (6 seats 32373 game 239). Commander
+/// games only; 0 elsewhere.
+pub(crate) fn blocker_damage_mint(state: &GameState, a: &Attack) -> i64 {
+    if !state.commander_game() {
+        return 0;
+    }
+    let defender = match a.target {
+        AttackTarget::Player(p) => Some(p),
+        AttackTarget::Planeswalker(pw) => state.battlefield_find(pw).map(|c| c.controller),
+        _ => None,
+    };
+    let (Some(d), Some(atk)) = (defender, state.battlefield_find(a.attacker)) else { return 0 };
+    let power = super::heuristic_pt::power(state, atk).saturating_add(self_attack_pump(atk));
+    if power <= 0 {
+        return 0;
+    }
+    state
+        .battlefield
+        .iter()
+        .filter(|b| b.controller == d && !b.tapped && state.computed_is_creature(b))
+        .filter(|b| state.blocker_can_block_attacker(b.id, a.attacker))
+        .map(|b| state.damage_mint_estimate(b, power))
+        .max()
+        .unwrap_or(0)
+}
+
+/// The power an attacker's own "whenever this attacks, it gets +N/+0" adds
+/// before blocks (Jumbo Cactuar's +9,999 — 1 power at the declaration).
+fn self_attack_pump(c: &crate::card::CardInstance) -> i32 {
+    use crate::card::{EventKind, EventScope};
+    use crate::effect::{Effect, Selector, Value};
+    let total = std::cell::Cell::new(0i32);
+    for t in &c.definition.triggered_abilities {
+        if t.event.kind == EventKind::Attacks && t.event.scope == EventScope::SelfSource {
+            t.effect.any_nested(&|e| {
+                if let Effect::PumpPT { what: Selector::This, power: Value::Const(n), .. } = e {
+                    total.set(total.get().saturating_add(*n));
+                }
+                false
+            });
+        }
+    }
+    total.get()
+}
+
 /// CR 508.1a — `pick` if `seat` may attack it, else the most hostile seat it
 /// may attack. Mystic Barrier bars all but one opponent: aimed at a barred
 /// seat, every creature failed the declaration gate and a 947-creature board
@@ -374,6 +422,19 @@ fn fit_attacker_caps_with(state: &GameState, seat: usize, mut attacks: Vec<Attac
         }
         AttackTarget::Battle(_) => None,
     };
+    // The cap keeps the strongest: a 1/1 Spirit took Crawlspace's second slot
+    // over an army of anthem-pumped creatures, 113 turns into a 677-life seat
+    // (8 seats 32762 g2189). Only an over-cap defender's attacks reorder.
+    let over = |t: AttackTarget| cap_of(t).is_some_and(|cap| attacks.iter().filter(|a| a.target == t).count() > cap);
+    let slots: Vec<usize> = (0..attacks.len()).filter(|&i| over(attacks[i].target)).collect();
+    if !slots.is_empty() {
+        let power = |a: &Attack| state.battlefield_find(a.attacker).map_or(0, |c| super::heuristic_pt::power(state, c));
+        let mut capped: Vec<Attack> = slots.iter().map(|&i| attacks[i]).collect();
+        capped.sort_by_key(|a| std::cmp::Reverse(power(a)));
+        for (&i, a) in slots.iter().zip(capped) {
+            attacks[i] = a;
+        }
+    }
     let defenders = state.attackable_players_for(seat);
     let mut taken: Vec<(AttackTarget, usize)> = Vec::new();
     let room = |taken: &[(AttackTarget, usize)], t: AttackTarget| {
@@ -920,6 +981,27 @@ mod tests {
         let out = fit_attacker_caps(&g, 0, attacks);
         assert_eq!(out.iter().filter(|a| a.target == AttackTarget::Planeswalker(walker)).count(), 1);
         assert_eq!(aimed(&out), [0, 2, 2, 1], "{out:?}");
+        assert!(g.would_accept(crate::game::GameAction::DeclareAttackers(out)));
+    }
+
+    /// CR 506.2 — bug fix (8 seats 32762 g2189): Crawlspace's two slots go to
+    /// the strongest attackers, not the first declared; the rest re-aim.
+    #[test]
+    fn cr_506_2_a_capped_defender_takes_the_strongest_attackers() {
+        let (mut g, bears) = table([40; 4]);
+        g.seat_commanders(0, vec![crate::catalog::grizzly_bears()]);
+        let wurm = g.add_card_to_battlefield(0, crate::catalog::craw_wurm());
+        for &c in bears.iter().chain([&wurm]) {
+            g.clear_sickness(c);
+        }
+        g.add_card_to_battlefield(1, crate::catalog::crawlspace());
+        let attacks: Vec<Attack> = [bears[0], bears[1], bears[2], wurm]
+            .into_iter()
+            .map(|attacker| Attack { attacker, target: AttackTarget::Player(1) })
+            .collect();
+        let out = fit_attacker_caps(&g, 0, attacks);
+        assert!(out.contains(&Attack { attacker: wurm, target: AttackTarget::Player(1) }), "{out:?}");
+        assert_eq!(aimed(&out)[1], 2);
         assert!(g.would_accept(crate::game::GameAction::DeclareAttackers(out)));
     }
 

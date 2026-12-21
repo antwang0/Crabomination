@@ -3183,6 +3183,78 @@ the A/B base. ⚠ **Every reading below this line was taken on 1.95.0** — no
 1.99.0 baseline has been taken yet, so the first perf row on the new pin
 re-takes its own base rather than diffing against one of them.
 
+### 2026-12-21 (Commander run, `modern_decks` hundred-eighty-second `01WRuXc2qr`) — guardrail; two Commander-gated bot reads
+
+Bot only, behind `commander_game()` / a non-empty `commander_damage` / `is_commander`: `x_self_harm::etb_self_harm`
+in `kills_self`, `heuristic_pt::commander_hit` in the block / fog / lethal-pump commander reads. `release`, 4-core
+Xeon, base `b1fdfd0` vs `0d24b45` (the two later commits are unreachable in a duel by construction):
+
+```
+--bench          194,086 / 0 stalls — identical, determinism ok
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 751,390 / 463,388 /
+                 1,065,888 — identical
+pods             --pod-random 2..8, 90,000 games over 32730-32735 (CONCEDE / FUZZ legs included): 0 panics,
+                 0.036 % undecided
+### 2026-12-21 (Commander run, `modern_decks` hundred-eighty-first `01WRuXc6Uz`) — guardrail; a capped stack-mint sum, two copy gates
+
+`pending_stack_tokens` stops at `MAX_BATTLEFIELD + 1` (every reader compares it past `BOARD_GATE`, so no decision
+moves); `pick_copy_response` adds the stacked mint; `spell_token_estimate_cast` adds the spell's own storm copies.
+`release`, 4-core box, base `5e00dad` vs tip `affe962`:
+
+```
+pod 32721 6s g938  1,649.0 s -> 4.0 s, decided both ways (424 stacked Second Harvests priced per gate call)
+--bench            194,086 / 0 stalls — byte-identical, determinism ok; 2 interleaved pairs under a concurrent
+                   clippy: base 169.9 / 191.6, tip 180.8 / 162.8 games/s (noise)
+pools              --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 751,390 / 463,388 /
+                   1,065,888 — identical
+golden             seeded_games_match_their_digests + seeded_commander_pods_match_their_digests: identical
+```
+
+### 2026-12-21 (Commander run, `modern_decks` hundred-eightieth `01WRuXc4sd`) — guardrail; a free-sacrifice payoff cap
+
+One headless-hint cap in `Effect::SacrificeAnyNumber`'s arm (`sacrifice_payoff_slots`: a definition walk only when the
+source holds an X-capped reflexive payoff). `release`, 4-core Xeon, base `1a2cea7` vs tip `22ea95b`:
+
+```
+--bench          194,086 / 0 stalls — byte-identical, determinism ok; interleaved x2 (under a clippy build) base
+                 77.1k / 90.5k, tip 93.5k / 81.7k dec/s (noise)
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 751,390 / 463,388 /
+                 1,065,888 — identical
+pods             32710-32717 (53,650 games incl. CONCEDE=20, FUZZ=100, --a dflt): 0 panics, 12 undecided (11 draws)
+```
+
+### 2026-12-21 (Commander run, `modern_decks` hundred-seventy-ninth `01WRuXc5et`) — guardrail; two Commander-gated copy picks
+
+Bot only: `copy_pick.rs`'s `replicates` (read at an entering clone's off-stack ask, Commander seats) and
+`token_copy_nonlegend_targets`' entry-load filter (behind `commander_game()`). `release-fast`, 4-core Xeon, base
+`1a2cea7` vs tip `b990224`:
+
+```
+--bench          194,086 / 0 stalls — byte-identical, determinism ok; bench_ab.py 8 pairs: base median 175.72,
+                 tip 183.34 games/s, paired median +1.10 % (noise)
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 751,390 / 463,388 /
+                 1,065,888 — identical
+pods             --pod-random 2..8 x 2,000, turns/game 18.98 / 28.90 / 39.13 / 48.85 / 58.62 / 68.94 / 79.87 (base,
+                 32390) vs 18.76 / 28.52 / 38.55 / 48.62 / 58.51 / 69.07 / 79.53 (tip, 32392) — different seeds,
+                 within seed-to-seed spread
+```
+
+### 2026-12-21 (Commander run, `modern_decks` hundred-seventy-eighth `01WRuXc5uc`) — guardrail; sequential entry, computed P/T for pod combat
+
+Engine (`sequential_entry.rs`, a resolver-local tag list), one card, and pod-only bot reads
+(`server/heuristic_pt.rs`: `commander_game()` then `computed_permanent_on`; the duel pays the `commander_game()` scan
+only). `release`, 4-core Xeon, base `0258500` vs tip `6031c82`:
+
+```
+--bench          194,086 / 0 stalls — byte-identical, determinism ok; interleaved x3 base 109.0k / 136.0k / 142.6k,
+                 tip 146.5k / 165.6k / 147.7k dec/s (noise: no regression)
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 751,390 / 463,388 /
+                 1,065,888 — identical
+pods             A/B 32372 x 500, 3..8 seats, turns/game 28.48 / 39.30 / 49.25 / 58.99 / 69.32 / 79.77 (base) vs
+                 28.46 / 39.19 / 49.39 / 58.76 / 69.52 / 79.66 (tip); undecided 2 / 3,000 each. Pod wall clock ~4-6 %
+                 slower at the tip under concurrent load — a candidate, not a measurement
+```
+
 ### 2026-12-09 (Commander run, `modern_decks` fifty-eighth) — guardrail; who-vs-picker over hands and permanents
 
 Catalog only (8 card definitions re-encoded onto existing shapes; no engine change). `release`, 4-core Xeon, at 0927b1d1d:
@@ -23963,6 +24035,25 @@ is a `--bench` reading and none of it belongs in the Baseline.
   The same diff moves real L1i misses by +-12 % with the sign set by the profile, and neither profile
   reproduces the 2-3 % cycle loss: a layout draw, with no inline or helper shape to fix. (The simulator's
   +0.2 % I1 was the wrong instrument: real L1i moved 50x more.)
+
+### 2026-12-21 (`modern_decks` hundred-eighty-third) — a ~1,500-item Scute Swarm stack, ~77 ms an action (Commander only)
+
+Release `bot_tip2` at `e306b84`'s parent, `--threads 2` sweep: `--commander --pod-decks 2108,4419,579,1552 --first
+1551 --games 1 --seed 32746 --seats 4` — **246 s, 7,039 actions**, decided. Timed per trace line: t65 alone is 225 s
+over 2,920 actions (~77 ms each, the largest 0.44 s), a 900-permanent board with 500-1,528 stacked triggers (3,070
+Scute Swarm landfalls, Cultivator Colossus / Ancient Greenwarden land chains under Lotus Cobra). The same shape as
+the two entries below: per-pass cost on a huge board, not a loop. 1 game in 14,000 at 32746.
+
+### 2026-12-21 (`modern_decks` hundred-eightieth) — a ~170-item stack, ~0.3 s a priority pass (Commander only)
+
+Release `bl_tip` at `5e00dad`'s parent, 1 thread: `--commander --pod-decks 432,3669,3248,5173,4458,5856 --first 203
+--games 1 --seed 32714 --seats 6` — **25 s, 3,988 actions**, decided. Displacer Kitten blinks Etali, Primal Conqueror
+off each free cast; ~170 spells and triggers stack at t30 and each pass by the six seats costs ~0.3 s (the top 15
+passes 0.29-0.37 s). Lever: what the passing seats' bot probes walk per stack item. 1 game in 15,300 at the fix.
+Same run, `bl` at `c97603c`: `--pod-decks 6167,6209,3547,5351,6046,2552,6298 --first 2443 --games 1 --seed 32762
+--seats 7` — 33 s, 7,084 actions, decided; the top decisions are one seat's `DeclareAttackers` over ~340 able
+creatures (Urza's Constructs), 0.97-1.25 s each, mostly an empty declaration. Lever: the planner's per-attacker
+walk when the board is a few hundred identical tokens.
 
 ### 2026-12-19 (`modern_decks` hundred-forty-eighth) — gated no-op triggers and a heavy `dflt` horizon, 735 s / >1 h (Commander only)
 
