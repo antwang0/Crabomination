@@ -39350,7 +39350,10 @@ fn token_blowup(g: &GameState, seat: usize, action: &crate::game::GameAction) ->
             .sum::<i64>()
         + cast_mints
         + landfall
-        + saga;
+        // CR 707.10f — each copy of a Saga spell is a Saga token running its
+        // own chapters: City of Death cast under 64 The Sixth Doctor tokens and
+        // six Adrix and Nev was 65 Sagas (6 seats 32330 game 2435).
+        + saga.saturating_mul(1 + copies);
     // CR 707.2 — a token copy carries the copied permanent's own mints: Romana
     // II copied a Koma, Cosmos Serpent token under six Mondraks, and the 64
     // Komas made 4,096 Coils at the next upkeep (FUZZ=100 32022 7 seats game 818).
@@ -48100,6 +48103,33 @@ mod tests {
         assert!(!token_blowup(&g, 0, &cast), "40 Halflings fit");
         for _ in 0..240 {
             g.add_token_to_battlefield(0, &crabomination_base::tokens::food_token());
+        }
+        assert!(token_blowup(&g, 0, &cast));
+    }
+
+    /// CR 707.10f — a Saga's cast copies each run the chapters: City of Death
+    /// under 40 The Sixth Doctor tokens and two Adrix and Nev is 41 Sagas of
+    /// 24 tokens each (6 seats 32330 game 2435: 64 Doctors). One Doctor is two.
+    #[test]
+    fn a_saga_s_cast_copies_each_mint_its_chapters() {
+        let mut g = crate::game::multi_player_game(4);
+        g.seat_commanders(0, vec![crate::catalog::grizzly_bears()]);
+        for _ in 0..2 {
+            g.add_card_to_battlefield(0, crate::catalog::adrix_and_nev_twincasters());
+        }
+        g.add_card_to_battlefield(0, crate::catalog::the_sixth_doctor());
+        let city = g.add_card_to_hand(0, crate::catalog::city_of_death());
+        let cast = crate::game::GameAction::CastSpell {
+            card_id: city,
+            target: None,
+            additional_targets: vec![],
+            mode: None,
+            x_value: None,
+        };
+        assert!(!token_blowup(&g, 0, &cast), "two Sagas fit");
+        for _ in 0..39 {
+            let id = g.add_card_to_battlefield(0, crate::catalog::the_sixth_doctor());
+            g.battlefield_find_mut(id).unwrap().is_token = true;
         }
         assert!(token_blowup(&g, 0, &cast));
     }
