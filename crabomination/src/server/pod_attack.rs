@@ -121,7 +121,7 @@ pub(crate) fn blocker_damage_mint(state: &GameState, a: &Attack) -> i64 {
 
 /// The power an attacker's own "whenever this attacks, it gets +N/+0" adds
 /// before blocks (Jumbo Cactuar's +9,999 — 1 power at the declaration).
-fn self_attack_pump(c: &crate::card::CardInstance) -> i32 {
+pub(crate) fn self_attack_pump(c: &crate::card::CardInstance) -> i32 {
     use crate::card::{EventKind, EventScope};
     use crate::effect::{Effect, Selector, Value};
     let total = std::cell::Cell::new(0i32);
@@ -422,6 +422,19 @@ fn fit_attacker_caps_with(state: &GameState, seat: usize, mut attacks: Vec<Attac
         }
         AttackTarget::Battle(_) => None,
     };
+    // The cap keeps the strongest: a 1/1 Spirit took Crawlspace's second slot
+    // over an army of anthem-pumped creatures, 113 turns into a 677-life seat
+    // (8 seats 32762 g2189). Only an over-cap defender's attacks reorder.
+    let over = |t: AttackTarget| cap_of(t).is_some_and(|cap| attacks.iter().filter(|a| a.target == t).count() > cap);
+    let slots: Vec<usize> = (0..attacks.len()).filter(|&i| over(attacks[i].target)).collect();
+    if !slots.is_empty() {
+        let power = |a: &Attack| state.battlefield_find(a.attacker).map_or(0, |c| super::heuristic_pt::power(state, c));
+        let mut capped: Vec<Attack> = slots.iter().map(|&i| attacks[i]).collect();
+        capped.sort_by_key(|a| std::cmp::Reverse(power(a)));
+        for (&i, a) in slots.iter().zip(capped) {
+            attacks[i] = a;
+        }
+    }
     let defenders = state.attackable_players_for(seat);
     let mut taken: Vec<(AttackTarget, usize)> = Vec::new();
     let room = |taken: &[(AttackTarget, usize)], t: AttackTarget| {
@@ -968,6 +981,27 @@ mod tests {
         let out = fit_attacker_caps(&g, 0, attacks);
         assert_eq!(out.iter().filter(|a| a.target == AttackTarget::Planeswalker(walker)).count(), 1);
         assert_eq!(aimed(&out), [0, 2, 2, 1], "{out:?}");
+        assert!(g.would_accept(crate::game::GameAction::DeclareAttackers(out)));
+    }
+
+    /// CR 506.2 — bug fix (8 seats 32762 g2189): Crawlspace's two slots go to
+    /// the strongest attackers, not the first declared; the rest re-aim.
+    #[test]
+    fn cr_506_2_a_capped_defender_takes_the_strongest_attackers() {
+        let (mut g, bears) = table([40; 4]);
+        g.seat_commanders(0, vec![crate::catalog::grizzly_bears()]);
+        let wurm = g.add_card_to_battlefield(0, crate::catalog::craw_wurm());
+        for &c in bears.iter().chain([&wurm]) {
+            g.clear_sickness(c);
+        }
+        g.add_card_to_battlefield(1, crate::catalog::crawlspace());
+        let attacks: Vec<Attack> = [bears[0], bears[1], bears[2], wurm]
+            .into_iter()
+            .map(|attacker| Attack { attacker, target: AttackTarget::Player(1) })
+            .collect();
+        let out = fit_attacker_caps(&g, 0, attacks);
+        assert!(out.contains(&Attack { attacker: wurm, target: AttackTarget::Player(1) }), "{out:?}");
+        assert_eq!(aimed(&out)[1], 2);
         assert!(g.would_accept(crate::game::GameAction::DeclareAttackers(out)));
     }
 
