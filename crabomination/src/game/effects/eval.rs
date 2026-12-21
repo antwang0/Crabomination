@@ -418,15 +418,23 @@ impl GameState {
             // Apparents under Delney + Panharmonicon, 924 Rabbits (8 seats
             // 32111 game 2793). Each entering creature card also feeds the
             // entering-copy triggers (Preston, the Vanisher).
-            Effect::Move { what, to: crate::effect::ZoneDest::Battlefield { .. } } => {
-                let entering: Vec<CardInstance> = self
-                    .resolve_selector(what, ctx)
+            Effect::Move { what, to: crate::effect::ZoneDest::Battlefield { controller, .. } } => {
+                let moved = self.resolve_selector(what, ctx);
+                let entering: Vec<CardInstance> = moved
                     .iter()
                     .filter_map(|e| e.as_card_id())
                     .filter(|&id| self.battlefield_find(id).is_none())
                     .filter_map(|id| self.find_card_anywhere(id).cloned())
                     .collect();
-                self.mass_entry_mint(&entering, ctx.controller)
+                // A permanent moved back onto the battlefield is a blink's
+                // return (an exile first in the same `Seq`): Airbender
+                // Ascension's end-step blink (7 seats 32325 game 187).
+                let to = self.resolve_player(controller, ctx).unwrap_or(ctx.controller);
+                moved
+                    .iter()
+                    .filter_map(|e| e.as_card_id().and_then(|id| self.battlefield_find(id)))
+                    .map(|c| self.reentry_mint(c, to))
+                    .fold(self.mass_entry_mint(&entering, ctx.controller), i64::saturating_add)
             }
             // The same for "return all ... from your graveyard": Ascend from
             // Avernus at X = 18 returned 28 Hare Apparents beside Delney, the
@@ -456,8 +464,7 @@ impl GameState {
                 self.resolve_selector(what, ctx)
                     .iter()
                     .filter_map(|t| t.as_card_id().and_then(|id| self.battlefield_find(id)))
-                    .filter(|c| !c.is_token)
-                    .map(|c| self.entering_mint_estimate(c, if under_you { ctx.controller } else { c.owner }, 0))
+                    .map(|c| self.reentry_mint(c, if under_you { ctx.controller } else { c.owner }))
                     .fold(0i64, |n, m| n.saturating_add(m).min(cap))
             }
             // A token copy of a random permanent card from the graveyard: a
@@ -980,6 +987,16 @@ impl GameState {
             .iter()
             .filter(|c| minting(c))
             .fold(copies.min(cap), |n, c| n.saturating_add(g.entering_mint_estimate(c, seat, 0)).min(cap))
+    }
+
+    /// Tokens permanent `c` mints re-entering under `seat` (a blink's return,
+    /// CR 400.7): its own ETB mints plus the entering-copy triggers it feeds
+    /// (Preston, the Vanisher). A token doesn't come back (CR 111.7).
+    pub(crate) fn reentry_mint(&self, c: &CardInstance, seat: usize) -> i64 {
+        if c.is_token {
+            return 0;
+        }
+        self.entering_mint_estimate(c, seat, 0).saturating_add(self.entering_copy_mint(seat, c))
     }
 
     /// A permanent card's own "when this enters" mint, once per fire (CR
