@@ -121,7 +121,7 @@ pub(crate) fn blocker_damage_mint(state: &GameState, a: &Attack) -> i64 {
 
 /// The power an attacker's own "whenever this attacks, it gets +N/+0" adds
 /// before blocks (Jumbo Cactuar's +9,999 — 1 power at the declaration).
-fn self_attack_pump(c: &crate::card::CardInstance) -> i32 {
+pub(crate) fn self_attack_pump(c: &crate::card::CardInstance) -> i32 {
     use crate::card::{EventKind, EventScope};
     use crate::effect::{Effect, Selector, Value};
     let total = std::cell::Cell::new(0i32);

@@ -10,8 +10,9 @@ up — and therefore could not faithfully implement — any *new* card.
 This script downloads Scryfall's `oracle_cards` bulk export (one entry per
 unique card, no duplicate printings), trims each card down to the fields the
 routine and `verify_cards.py` actually read, and merges the result into
-`.scryfall_cache.json`. Existing, richer (full-object) entries are preserved;
-only missing cards are added. Re-run it whenever you want to refresh against a
+`.scryfall_cache.json`. The bulk's fields win over an existing entry's (that is
+how errata arrive — the run prints every card whose text changed); an entry's
+extra fields, and names the bulk lacks, are kept. Re-run it whenever you want to refresh against a
 newer Scryfall bulk.
 
 Usage:
@@ -19,7 +20,9 @@ Usage:
     python scripts/build_oracle_cache.py --bulk FILE.json # use a local bulk
 """
 import argparse
+import gzip
 import json
+import re
 import time
 import unicodedata
 import urllib.request
@@ -52,12 +55,22 @@ def download_bulk() -> list:
     print("Resolving oracle_cards bulk URI…", flush=True)
     index = json.loads(_get(BULK_INDEX))
     entry = next(x for x in index["data"] if x["type"] == "oracle_cards")
-    print(f"Downloading {entry['download_uri']} "
-          f"({entry['size'] / 1e6:.0f} MB)…", flush=True)
+    # Scryfall moved the bulk to gzipped JSONL (`jsonl_download_uri`) in 2026.
+    uri = entry.get("jsonl_download_uri") or entry["download_uri"]
+    print(f"Downloading {uri}…", flush=True)
     t = time.time()
-    data = _get(entry["download_uri"])
+    data = _get(uri)
     print(f"  …{len(data) / 1e6:.0f} MB in {time.time() - t:.0f}s", flush=True)
-    return json.loads(data)
+    return parse_bulk(data)
+
+
+def parse_bulk(data: bytes) -> list:
+    """A bulk export: gzipped or plain, a JSON array or one object per line."""
+    if data[:2] == b"\x1f\x8b":
+        data = gzip.decompress(data)
+    if data.lstrip()[:1] == b"[":
+        return json.loads(data)
+    return [json.loads(line) for line in data.splitlines() if line.strip()]
 
 
 def _canonical_name(name: str) -> str:
@@ -83,14 +96,19 @@ def trim(card: dict) -> dict:
     return out
 
 
+def _text(card: dict) -> tuple:
+    faces = card.get("card_faces") or [card]
+    return tuple((f.get("mana_cost"), f.get("type_line"), re.sub(r"\s*\([^)]*\)", "", f.get("oracle_text") or "").strip())
+                 for f in faces)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--bulk", metavar="FILE",
-                    help="use a local oracle-cards bulk JSON instead of downloading")
+                    help="use a local oracle-cards bulk (.json / .jsonl / .gz) instead of downloading")
     args = ap.parse_args()
 
-    cards = json.loads(Path(args.bulk).read_text(encoding="utf-8")) \
-        if args.bulk else download_bulk()
+    cards = parse_bulk(Path(args.bulk).read_bytes()) if args.bulk else download_bulk()
     print(f"Bulk objects: {len(cards)}")
 
     existing = {}
@@ -102,6 +120,9 @@ def main() -> None:
     real = []
     for c in cards:
         if c.get("layout") in SKIP_LAYOUTS:
+            continue
+        # A playtest card sharing a real card's name is a bare "Card".
+        if c.get("type_line") == "Card" and c["name"] in merged:
             continue
         merged[c["name"]] = trim(c)
         real.append(c)
@@ -116,15 +137,24 @@ def main() -> None:
             if fname and fname not in merged:
                 merged[fname] = trim(c)
 
+    # The bulk wins, so errata reach the cache; an existing entry stays only
+    # for a name the bulk doesn't carry, or carries as a text-less placeholder.
+    changed = []
     for name, value in existing.items():
         name = _canonical_name(name)
-        # Keep full, real entries we already curated; drop stale not-found
-        # sentinels that the oracle bulk now resolves.
-        if isinstance(value, dict):
+        fresh = merged.get(name)
+        if fresh is None or (isinstance(value, dict) and fresh.get("type_line") == "Card"):
             merged[name] = value
-        elif name not in merged:
-            merged[name] = value  # genuine miss not in the bulk
+        elif isinstance(value, dict):
+            if _text(value) != _text(fresh):
+                changed.append(name)
+            merged[name] = {**value, **fresh}
+    if changed:
+        print(f"Oracle text changed on {len(changed)}: {', '.join(sorted(changed))}")
 
+    # Existing entries keep their order, so a refresh diffs as what changed.
+    order = {_canonical_name(n): i for i, n in enumerate(existing)}
+    merged = dict(sorted(merged.items(), key=lambda kv: order.get(kv[0], len(order))))
     added = len(merged) - len(existing)
     CACHE.write_text(json.dumps(merged, ensure_ascii=False, indent=2),
                      encoding="utf-8")

@@ -11134,9 +11134,9 @@ pub fn werewolf_pack_leader() -> CardDefinition {
                     keyword: Keyword::Trample,
                     duration: Duration::EndOfTurn,
                 },
-                Effect::LoseCreatureType {
+                Effect::BecomeCreatureType {
                     what: Selector::This,
-                    creature_type: CreatureType::Human,
+                    creature_types: vec![CreatureType::Werewolf],
                     duration: Duration::EndOfTurn,
                 },
             ]),

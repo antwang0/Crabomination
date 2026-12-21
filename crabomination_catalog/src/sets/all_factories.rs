@@ -19509,6 +19509,18 @@ static DECKS: &[Factory] = &[
     super::decks::armus_skin_of_evil,
     super::decks::helas_arcanum,
     super::decks::dr_leonard_bones_mccoy,
+    // trek_singles9 (TRK / TRC, the 2026-12-21 oracle refresh)
+    super::decks::andoria,
+    super::decks::orion,
+    super::decks::romulus,
+    super::decks::collation_trimatrix,
+    super::decks::assembly_specialist,
+    super::decks::tenacious_drone,
+    super::decks::tribble_cluster,
+    super::decks::adversary_by_algorithm,
+    super::decks::transporter_malfunction,
+    super::decks::amok_time,
+    super::decks::year_of_hell,
     // trek_singles8 (Star Trek EDHREC closers, eighth batch)
     super::decks::commander_raffi_musiker,
     super::decks::culber_and_stamets_star_crossed,

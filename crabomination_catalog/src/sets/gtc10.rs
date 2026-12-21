@@ -102,14 +102,18 @@ pub fn incursion_specialist() -> CardDefinition {
 /// which is the printed clause; the ceiling below is only the static slot
 /// ceiling the cast/trigger walk enumerates (five, for a five-seat pod).
 fn primordial_etb(filter: R, effect: Effect) -> TriggeredAbility {
-    etb(Effect::ForEachOpponentTarget {
+    etb(each_opponent_target(filter, effect))
+}
+
+fn each_opponent_target(filter: R, effect: Effect) -> Effect {
+    Effect::ForEachOpponentTarget {
         body: Box::new(Effect::ApplyToTargets {
             max_targets: 15,
             min_targets: 0,
             filter,
             effect: Box::new(effect),
         }),
-    })
+    }
 }
 
 /// Molten Primordial — {5}{R}{R} 6/4 Avatar. Haste; ETB gain control of up to
@@ -214,26 +218,20 @@ pub fn sylvan_primordial() -> CardDefinition {
         power: 6,
         toughness: 8,
         keywords: vec![Keyword::Reach],
-        // "For each opponent, destroy target noncreature permanent that player
-        // controls. For each permanent destroyed this way, search your library
-        // for a Forest card and put that card onto the battlefield tapped."
-        // The search rides inside the per-target body, so it fires once per
-        // target — the printed "per permanent destroyed" differs only for a
-        // target that survives its own Destroy (indestructible, regenerated).
-        triggered_abilities: vec![primordial_etb(
-            R::Permanent.and(R::Not(std::sync::Arc::new(R::Creature))).and(R::ControlledByOpponent),
-            Effect::Seq(vec![
+        // Current Oracle: one search for up to X Forests, X = the permanents
+        // destroyed this way (an indestructible target counts for none).
+        triggered_abilities: vec![etb(Effect::Seq(vec![
+            each_opponent_target(
+                R::Permanent.and(R::Not(std::sync::Arc::new(R::Creature))).and(R::ControlledByOpponent),
                 Effect::Destroy { what: Selector::Target(0) },
-                Effect::Search {
-                    who: PlayerRef::You,
-                    filter: R::HasLandType(LandType::Forest),
-                    to: ZoneDest::Battlefield {
-                        controller: PlayerRef::You,
-                        tapped: true,
-                    },
-                },
-            ]),
-        )],
+            ),
+            Effect::SearchUpToN {
+                who: PlayerRef::You,
+                filter: R::HasLandType(LandType::Forest),
+                to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: true },
+                count: Value::PermanentsDestroyedThisResolution,
+            },
+        ]))],
         ..Default::default()
     }
 }
