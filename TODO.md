@@ -913,11 +913,6 @@ Open is the pure-data sweep (`scripts/find_data_tests.sh`; see Standing index
 justify it on build time — the suite's rebuild is dominated by relinking the
 integration binaries (PERF "Build time"); it is maintenance shape only.
 
-### Snapshot Round-Trip Test
-`GameSnapshot` and `GameState` serialisation exist. Add a property-based test
-that plays N random actions, serialises/deserialises the state, and asserts
-game continuity — catching any `Serialize`/`Deserialize` drift.
-
 ### Card Correctness CI
 `scripts/verify_cards.py` (with its Scryfall cache) verifies CMC, P/T, types,
 and keywords. Wire it as a CI step against `scripts/.scryfall_cache.json` (no

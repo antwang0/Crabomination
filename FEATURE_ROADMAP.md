@@ -81,6 +81,10 @@ listed here).
 | CR 400.7 a card leaving a graveyard is always reported | ✅ | `note_left_graveyard` / `note_exiled_from_graveyard` / `note_returned_to_hand_from_graveyard` at every graveyard exit (hop casts, delve and exile costs, shuffles, the commander's return). A card exiled from a library too: `EventKind::CardExiledFrom(exile_from::{BATTLEFIELD, GRAVEYARD, LIBRARY})`, `note_exiled_from_library` (Laelia) |
 | CR 508.4 / 802.2 a creature put onto the battlefield attacking may attack any opponent; CR 508.2 "at the beginning of your next declare attackers step" | ✅ *since 2026-10-19 (`01GwrDKP`)* | `game/enter_attacking.rs::join_combat_attacking_chosen` (attacked seats lead, then every opponent in turn order); `game/declare_attackers_delayed.rs`. Noctis (`recent_b::cmdr_01gw_a::noctis_warp_strikes_back_into_combat`) |
 | CR 506.4 / 506.4c an attacked planeswalker that changes control leaves combat | ✅ *since 2026-10-18 (`015XaGkQ`)* | `GameState::change_control` re-aims its attackers at a ghost id with the CR 508.5 defender recorded; `core_rules::multiplayer::cr_506_4_an_attacked_planeswalker_that_changes_control_leaves_combat` |
+| CR 901.10 / 311.5 / 800.4p a new plane turns up when the plane's owner leaves; the next live seat is the planar controller | ✅ *since 2026-12-21 (hundred-eighty-sixth)* | end of `stack.rs::objects_leave_with_player`; the departed seat's planar / scheme / Attraction decks go too. `cr_recent150::cr_901_10_*` |
+| CR 102.3 a teammate is not an opponent (team variants) | ✅ *since 2026-12-21 (hundred-eighty-sixth)* | `GameState::same_team`, never `seat != controller`, wherever the text says "opponent" (each-opponent player statics, crimes, opponents' graveyards, taxes). 🟡 `layers.rs::requirement_matches_card_typed`'s `ControlledByOpponent` leaf has no `GameState` (a `CardMatch` static with an opponent leaf still reads a teammate as one). `cr_recent150::cr_102_3_*` |
+| CR 810.6 / 103.8b the starting Two-Headed Giant team skips its first draw step | ✅ *since 2026-12-21 (hundred-eighty-sixth)* | `game/mod.rs::starting_side_skips_first_draw`; `cr_recent150::cr_810_6_*` |
+| Bots play the multiplayer variants (CR 801, 803, 804, 807-811, 901, 904) | ✅ *since 2026-12-21 (hundred-eighty-sixth)* | `CRAB_POD_VARIANT=2hg / emperor / grand / alternating / teams / range1 / left / right / deploy / planechase / archenemy` on any pod run (`pod/variant.rs`) |
 | CR 104.4b a drain loop against a seat that cannot lose is a draw | ✅ *since 2026-10-18 (`015XaGkQ`)* | `stack.rs::resolve_top_of_stack` counts it as growth for `growth_loop.rs`; `cr_recent113::cr_104_4b_a_life_drain_loop_against_a_seat_that_cannot_lose_is_a_draw` |
 | CR 704.3 / 104.3d — a "can't lose" source dying in the same SBA check still covers its seat (it wins once its last opponent leaves, CR 104.2a) | ✅ *since 2026-12-17 (hundred-thirty-sixth)* | `game/sba_loss_cover.rs::loss_cover_at_pass_start`, read by the loss checks at the end of `stack.rs::check_state_based_actions_pass` (deaths come first in the pass). `cr_recent150::cr_704_3_a_cant_lose_source_dying_in_the_same_check_still_protects` |
 | CR 732.2a a finite mandatory loop that only moves life is shortcut, not run to the action cap | ✅ *since 2026-10-25 (`claude/modern_decks`, this run)* | `game/drain_shortcut.rs`: past the exact watch's period a life-free digest arms; a repeating cycle is applied k times at once, one short of the first that could take a living seat to 0. `cr_recent113::cr_732_2a_*` |
@@ -873,7 +877,9 @@ P/T hole, the feature-occupancy precondition, the next-round candidates).
 ## Tier 16 — Infra, correctness & content tooling
 
 - ⏳ **Seeded / deterministic RNG** surfaced for reproducible games.
-- ⏳ **Snapshot round-trip property tests** + **action-sequence fuzzing**.
+- ✅ **Snapshot round-trip property test** — `pod/reload.rs` (`CRAB_POD_RELOAD`, `scripts/reload_sweep.sh`): a pod
+  action is applied to the live state and to its JSON reload, and the results compared by path. **Action-sequence
+  fuzzing** ships as `CRAB_POD_FUZZ` / `CRAB_POD_CONCEDE` / `CRAB_LADDER_FUZZ`.
 - 🟡 **Crash-recovery / autosave** — a match that panics writes a `GameState`
   plus the panic message to `CRAB_CRASH_DUMP_DIR`
   (`crabomination_server::crash_dump`, atomic write + newest-N retention).
