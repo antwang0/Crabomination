@@ -885,6 +885,10 @@ fuzzed 7s 32369 g321 (Ganax + Visitor).
 - ✅ **Bot / pods, CR 508.1b — an unfinishable chosen defender no longer keeps every attacker off a seat the
   attack finishes** (`536de8e`; moved pod golden 4242, re-blessed by the 175th in `5ac37a3`). ⚠ Its commit cites
   32356 7s 956 wrongly (corrected in `5a8acd2`): by the blocker margin neither seat there was finishable.
+- ✅ **Bot / pods, CR 510.1 / 603.2 — the attack gate prices a blocker's "that many" damage mint** (`88e3786`,
+  `pod_attack::blocker_damage_mint` in `board_bound_attacks`, Commander games only): a stolen 10,000-power Jumbo
+  Cactuar swung into an untapped Hornet Nest, 960 Insects to the board cap (6s 32373 g239).
+  `stack_response_tests::a_hornet_nest_blocker_s_mint_is_priced`.
 - **Closed as legal:** 32356 7s 956 (Hollowhenge Overlord under Doubling Season: ~1,000 Wolves; the spill was
   right by its margin — p0's three blockers against one 483-power attacker and 3-power Wolves); fuzzed 32369 7s
   321 (p2's Stasis Snare held the Visitor; p2 died, the Snare left with it, CR 800.4a / 610.3, and the Visitor
