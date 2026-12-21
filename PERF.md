@@ -24036,6 +24036,14 @@ is a `--bench` reading and none of it belongs in the Baseline.
   reproduces the 2-3 % cycle loss: a layout draw, with no inline or helper shape to fix. (The simulator's
   +0.2 % I1 was the wrong instrument: real L1i moved 50x more.)
 
+### 2026-12-21 (`modern_decks` hundred-eighty-third) — a ~1,500-item Scute Swarm stack, ~77 ms an action (Commander only)
+
+Release `bot_tip2` at `e306b84`'s parent, `--threads 2` sweep: `--commander --pod-decks 2108,4419,579,1552 --first
+1551 --games 1 --seed 32746 --seats 4` — **246 s, 7,039 actions**, decided. Timed per trace line: t65 alone is 225 s
+over 2,920 actions (~77 ms each, the largest 0.44 s), a 900-permanent board with 500-1,528 stacked triggers (3,070
+Scute Swarm landfalls, Cultivator Colossus / Ancient Greenwarden land chains under Lotus Cobra). The same shape as
+the two entries below: per-pass cost on a huge board, not a loop. 1 game in 14,000 at 32746.
+
 ### 2026-12-21 (`modern_decks` hundred-eightieth) — a ~170-item stack, ~0.3 s a priority pass (Commander only)
 
 Release `bl_tip` at `5e00dad`'s parent, 1 thread: `--commander --pod-decks 432,3669,3248,5173,4458,5856 --first 203
