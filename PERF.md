@@ -3221,6 +3221,9 @@ source holds an X-capped reflexive payoff). `release`, 4-core Xeon, base `1a2cea
 pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 751,390 / 463,388 /
                  1,065,888 — identical
 pods             32710-32717 (53,650 games incl. CONCEDE=20, FUZZ=100, --a dflt): 0 panics, 12 undecided (11 draws)
+second commit    `fit_attacker_caps` reorders an over-cap defender's attacks by computed power (Commander, a cap
+                 exceeded only): --bench 194,086 and the four pools identical again; pods 32760-32764 (39,300
+                 games): 0 panics
 ```
 
 ### 2026-12-21 (Commander run, `modern_decks` hundred-seventy-ninth `01WRuXc5et`) — guardrail; two Commander-gated copy picks
@@ -15941,6 +15944,10 @@ FRA sealed, seed 5, `--games 2 --pin-search` and (b) gang vs gang, cube, seed 1,
 Wall clock, `bench_ab.py` 10 paired runs at 23 threads: plain vs PGO + order, `--bench` fixed pool, **+108 % games/s**
 (2.08x, sd 11 %). PGO binary 277 MB vs 320 MB plain (-13.5 %, the size check `pgo_build.sh` documents
 for a fully applied profile).
+
+**On a real gate the gain is about 1.5x, not 2.08x** (x57, 2026-12-21): two concurrent 11-thread FRA cells of 120 x 12
+took 7,764 / 8,585 s against x41's 12,539 / 11,932 s, same pilot and threads. The tips differ and x41 did not pin the
+search, so this is a rough reading. 2.08x is `--bench` on the fixed pool; plan gates on 1.5x.
 
 **Trap found on the way (a void measurement, corrected here):** `layout_build.sh` first built with `-p
 crabomination` (`cargo rustc` needs `-p`). In this workspace `-p` resolves features for that package only,

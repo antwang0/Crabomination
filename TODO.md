@@ -774,30 +774,26 @@ base p50 0.171 s / p90 0.350 s; breakdown simulation 92.5 %, net forward
 - Gate tooling now in `bot_ladder`: `--pin-search` (per-game SEARCH seed — V12 showed the remaining nondeterminism was the search RNG), `--stop-chunk N`, curtailment stop, `--ledger FILE` (per-pair JSON lines + binary/env header) and `scripts/ledger_replay.py` to replay a stopping rule offline.
 
 ### Training-speed ideas that need a training run (2026-12-21) — each waits for the user's go-ahead
-Context: since x45 a FRA leaf run is actor-bound, and recipe H's actors play `EvalWeights::default()`, so the game
+**Since x57 a FRA leaf run is learner-bound** (PGO actors idle 73 % of the time at four drivers, GPU at 100 %; ML_NOTES
+x57), so the learner items lead and the actor items are parked. Recipe H's actors play `EvalWeights::default()`, so the game
 stream does not depend on the student (teachers only weight rows, `--teacher-alpha 0`). The no-training half of this
 list (actor census, an exact cheaper attack picker, hot/cold ordering, PGO gate binaries, an offline gate proxy) is
 being worked in PERF / ML_NOTES.
-- **Gates on PGO + order binaries** (PERF `(-383)`, no training needed, adopt at the next gate): 2.08x games/s,
-  tables identical. Build with `scripts/pgo_gate_build.sh .ladder/xNN` at the gate's tip, check one cell against plain first.
-- **Use the link-ordered trainer** (PERF `(-382)`, cheapest of the list): `scripts/layout_build.sh selfplay_train
-  release-fast` (with `LAYOUT_CARGO_ARGS="--features cuda"`) writes `selfplay_train-layout`, actors -5.5..-6.5 %
-  cycles with byte-identical shards. Point `train_fra_leaf.sh` at it on the next run; it needs no gate (same games),
-  only the user's go-ahead for the run. A PGO actor (`pgo_build.sh selfplay_train`, -23 % per the Baseline) plus
-  the order should stack as `(-383)` did for `bot_ladder` (build both without `-p`); measure the shard first.
-- **Actor thread layout.** V4: SMT adds only +14-23 %, CCD1 is 12 % faster; four drivers x 4 actors put 16 actor
-  threads + teachers + learners on 12 cores. A/B 3 vs 4 actors per driver and per-CCD driver pinning, x42's 30k-game
-  harness, AUC within 0.003. Nets unchanged in kind; cheapest of the list.
+- **One actor stream for all four members (next).** One process, one window, four students: the teachers score each
+  row once instead of four times. Teacher forwards are ~53 % of a run's GPU work at four drivers (ML_NOTES x57), so the
+  estimate is ~1.67x on the games phase, and a quarter of the games to simulate. Risk: the members share their rows, and
+  diversity is the ensemble's gain. Gate vs `.ladder/x57/nets_Q_s*` (same per-member budget, separate streams) at the
+  no-loss bar, then vs EV9 before adopting. TF32 matmuls are closed (x20 prelude: no gain).
+- DONE x57: gates on `scripts/pgo_gate_build.sh` binaries (~1.5x on a real gate); the PGO + order cuda trainer
+  (`.ladder/x57/build.sh`: `PGO_CARGO_ARGS` / `LAYOUT_CARGO_ARGS="--features cuda"`), shards byte-identical.
+- **Actor thread layout: parked** (actors are idle 73 % of the time). Fewer actors per driver may free cores at no cost.
 - **Snapshot / branch-off ensembles.** The four members from one run: snapshots across cosine restarts, or one trunk
   to ~50 % then four seeds. 2-4x on the ensemble. Risk: member diversity is the ensemble's gain. Gate vs EV9 at x41's bar.
 - **Warm start as a cost cut.** x20's fine-tune from the champion scored +0.13 against a +1.0 *improvement* bar; as a
   speed change it only has to not lose: FT at 1/4 and 1/2 budget vs a fresh full-budget net, no-loss bar.
-- **The budget curve below 125k games.** x41: half was free. One 62.5k arm finds the knee.
-- **One actor stream for all four members** (PERF sweep: ~20 -> 8-10 min a net), same diversity gate as above; and a
-  **full-size saved row corpus per encoder version** so recipe screens run learner-only (x20: small fixed shards
-  overfit and mislead, so full size only; a 1M-row shard was ~19 GB in memory — size the on-disk format first).
-- **Learner side** (only once actors speed up): pack each batch once for the five relabel nets (x42's leftover: one
-  CUDA device object per `Trainer`), then TF32 matmuls.
+- **The budget curve: 62.5k PASSED x57, barely** (pooled 49.55 +- 1.34, bar 49.5). Default stays 125k until the user picks.
+- **A full-size saved row corpus per encoder version**, so recipe screens run learner-only (x20: small fixed shards
+  overfit and mislead, so full size only; a 1M-row shard was ~19 GB in memory; size the on-disk format first).
 - **Factorial gate cells (V13)** for screening several recipe changes in one cell (gate infrastructure; check on the
   rf4 bits against their archived one-flag cells first).
 

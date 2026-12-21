@@ -37,6 +37,8 @@ set -euo pipefail
 BIN="${1:-bot_ladder}"
 PGO_PROFILE="${PGO_PROFILE:-release-fast}"
 PGO_DIR="${PGO_DIR:-/tmp/pgo-$BIN}"
+# Extra cargo args for both builds, e.g. PGO_CARGO_ARGS="--features cuda" for
+# the GPU trainer (word-split on purpose).
 
 PROFDATA="$(find "$(rustc --print sysroot)" -name llvm-profdata -type f | head -1)"
 if [ -z "$PROFDATA" ]; then
@@ -91,7 +93,7 @@ train() {
 rm -rf "$PGO_DIR"
 echo "== instrumenting $BIN ($PGO_PROFILE)"
 RUSTFLAGS="-Cprofile-generate=$PGO_DIR" CARGO_INCREMENTAL=0 \
-    cargo build --profile "$PGO_PROFILE" --bin "$BIN"
+    cargo build --profile "$PGO_PROFILE" --bin "$BIN" ${PGO_CARGO_ARGS:-}
 
 echo "== training"
 train
@@ -102,6 +104,6 @@ echo "== merging"
 
 echo "== rebuilding with the profile"
 RUSTFLAGS="-Cprofile-use=$PGO_DIR.profdata" CARGO_INCREMENTAL=0 \
-    cargo build --profile "$PGO_PROFILE" --bin "$BIN"
+    cargo build --profile "$PGO_PROFILE" --bin "$BIN" ${PGO_CARGO_ARGS:-}
 
 echo "== ${CARGO_TARGET_DIR:-target}/$PGO_PROFILE/$BIN is PGO-built; profile at $PGO_DIR.profdata"

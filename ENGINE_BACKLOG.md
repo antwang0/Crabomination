@@ -878,9 +878,9 @@ time if it's ever taken).
 
 ### The Commander NEXT's lines 3δ and 5δ as `01WRuXc9n0` (hundred-eighty-third) found them (moved verbatim, 2026-12-21)
 
-3δ. **Hundred-eightieth (`01WRuXc4sd`): a free-sacrifice payoff cap, an every-deck audit sweep** — pools identical: **bot (CR 601.2c):** a headless free sacrifice run stops at its "up to that many target" payoff's legal targets (`GameState::sacrifice_payoff_slots`; Campsite Cuisine gave 58 Foods for six attackers into Nuka-Cola x Gandalf x Academy Manufactor, 1,011 permanents, 8s 32712 g2545 — now decided); read only when the reflexive body is all targets (Nyssa of Traken also draws, keeps her run). **bot (CR 506.2):** a capped defender (Crawlspace) takes the strongest attackers, not the first declared (`fit_attacker_caps`; 8s 32762 g2189 board cap, now decided). Debug-assertions sweeps of every deck at 3 / 4 / 6 / 8 seats (seeds 32713, 32719; 5,579 games): clean. 💡 Open: PERF candidate "a ~170-item stack" (Etali + Displacer Kitten, 0.3 s a pass at 6 seats). Earlier: ENGINE_BACKLOG.
+3δ. **Hundred-eightieth (`01WRuXc4sd`): a free-sacrifice payoff cap, an every-deck audit sweep** — pools identical: **bot (CR 601.2c):** a headless free sacrifice run stops at its "up to that many target" payoff's legal targets (`GameState::sacrifice_payoff_slots`; Campsite Cuisine gave 58 Foods for six attackers into Nuka-Cola x Gandalf x Academy Manufactor, 1,011 permanents, 8s 32712 g2545 — now decided); read only when the reflexive body is all targets (Nyssa of Traken also draws, keeps her run). **bot (CR 506.2):** a capped defender (Crawlspace) takes the strongest attackers, not the first declared (`fit_attacker_caps`; 8s 32762 g2189 board cap, now decided). Debug-assertions sweeps of every deck at 3 / 4 / 6 / 8 seats (seeds 32713, 32719; 5,579 games): clean. INCOMPLETE's open 🟡 table read: accurate, UI-only or primitive-bound (no cheap fix). 💡 Open: two PERF candidates (a ~170-item stack, 0.3 s a pass; an attack planner over ~340 tokens, ~1.2 s a declaration). Earlier: ENGINE_BACKLOG.
 
-5δ. **Gates (hundred-eightieth, `01WRuXc4sd`):** full suite 31,274 / 0 / 16 strict (688 s; precon long pole excluded, then green alone at `846198c`, 2,414 s); engine + `recent_b` clippy 0; release-fast typecheck clean; `--bench` 194,086 identical; release pods 32710-32717 (53,650 games incl. `CRAB_POD_CONCEDE=20`, `CRAB_POD_FUZZ=100`, `--a dflt`): **0 panics**, 12 undecided (11 legal draws — Descent into Avernus, Divine Intervention, a Plague Drone lifelink — 1 board cap fixed); pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical at both binaries. Second half: pods 32760-32764 (39,300 games, 0 panics); full suite 31,280 / 0 / 16. **Next seed: claim past 32769** (32765-32769 released).
+5δ. **Gates (hundred-eightieth, `01WRuXc4sd`):** full suite 31,274 / 0 / 16 strict (688 s; precon long pole excluded, then green alone at `846198c`, 2,414 s); engine + `recent_b` clippy 0; release-fast typecheck clean; `--bench` 194,086 identical; release pods 32710-32717 (53,650 games incl. `CRAB_POD_CONCEDE=20`, `CRAB_POD_FUZZ=100`, `--a dflt`): **0 panics**, 12 undecided (11 legal draws — Descent into Avernus, Divine Intervention, a Plague Drone lifelink — 1 board cap fixed); pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical at both binaries. Second half: pods 32760-32764 (39,300 games, 0 panics); full suite 31,280 / 0 / 16; engine clippy 0 at `29dc6f1`. **Next seed: claim past 32769** (32765-32769 released).
 
 ## LANDED 2026-12-21 (Commander run, `modern_decks` hundred-eighty-third, `01WRuXc9n0` routine) — the sequential-entry residue, a repeating blink pile
 
@@ -995,6 +995,10 @@ seeds 32720-32729 and their findings.
   Hazoret, which deals it to each opponent again (the loop drained p2 first); a board cap, 7s g120, is deck 4337's
   Hollowhenge Overlord mint (read legal by the 178th). Released: 32727-32729.
 
+## CLAIMED 2026-12-21 (Commander run, `modern_decks` hundred-eightieth third part, `01WRuXc4sd` routine) — pod sweeps
+
+Claimed: pod seeds 32790-32799 and their findings.
+
 ## READ 2026-12-21 (Commander run, `modern_decks` hundred-eightieth second half, `01WRuXc4sd` routine) — INCOMPLETE 🟡 table; pod seeds 32760-32769
 
 Claimed: INCOMPLETE_CARDS' open-approximation table (the rows from "Weftwalking" to "Done for the Day"): stale rows
@@ -1020,7 +1024,8 @@ one stale row found this run (Nael / Voda) is removed.
   (4..8 x 3,000), 32763 (`CRAB_POD_FUZZ=100`, 3..8 x 500) — 33,300 games, **0 panics**, 14 undecided (12 draws, 2
   board caps: one fixed, one fuzzed legal).
 - On the fix (`bl` at the cap commit): 32764 (3..8 x 1,000) — 0 panics, 2 Descent draws. Full suite 31,280 / 0 / 16
-  strict (729 s; golden traces + pod digests identical). Released: 32765-32769.
+  strict (729 s; golden traces + pod digests identical); clippy `-p crabomination --lib --tests -D warnings` 0 at
+  `29dc6f1` (87 min). Released: 32765-32769.
 
 ## LANDED 2026-12-21 (Commander run, `modern_decks` hundred-eightieth, `01WRuXc4sd` routine) — a free-sacrifice payoff cap, an every-deck audit sweep
 

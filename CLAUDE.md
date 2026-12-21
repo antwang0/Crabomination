@@ -48,8 +48,9 @@ root.
   mismatch is silently partially applied). Same rule for
   `scripts/layout_build.sh` (lld call-graph link order, PERF `(-382)`: -4..-6 %
   cycles, outcomes identical; writes `<bin>-layout`), good for gates and actors.
-  Gate binaries: PGO trained on a search pilot + the order is 2.08x games/s
-  with identical tables (PERF `(-383)`, `scripts/pgo_gate_build.sh DIR`). ⚠
+  Gate binaries: PGO trained on a search pilot + the order is 2.08x games/s on
+  `--bench`, ~1.5x on a real gate, with identical tables (PERF `(-383)`,
+  `scripts/pgo_gate_build.sh DIR`). ⚠
   Never build either with `-p`: it rescopes features and drops the profile.
 - ⚠ **`cargo check` and the suite run with `debug-assertions` on.**
   `debug_assert!` bodies are dead but still type-checked in release, so code
