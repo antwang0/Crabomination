@@ -579,7 +579,10 @@ const POD_DIGESTS: &[PodDigest] = &[
     // unchanged.
     // 2026-12-20: 1716 -> 1749 actions, 238 -> 246 plays — rebound is CR
     // 702.88a's optional cast in Commander games (`rebound.rs`; moved by it alone).
-    (3, 0x903_0001, Some(0), 1749, 246, 50),
+    // 2026-12-21: 1749 -> 1801 actions, 246 -> 255 plays, 50 -> 52 turns — pod
+    // combat heuristics read computed P/T (CR 613.4, `heuristic_pt.rs` and the
+    // walker redirect; the two commits together, not bisected between them).
+    (3, 0x903_0001, Some(0), 1801, 255, 52),
     // 2026-11-23: 3392 -> 3911 actions, 363 -> 455 plays, 67 -> 77 turns, seat
     // 0 -> seat 2 — the same sacrifice-baseline change.
     // 2026-12-03: 3911 -> 3845 actions (plays, turns, winner unchanged) — a
@@ -594,7 +597,9 @@ const POD_DIGESTS: &[PodDigest] = &[
     // pod seat swings before its precombat casts when the swing is lethal
     // through every chump (`server/lethal_swing.rs`; moved by it alone).
     // 2026-12-20: 3954 -> 3958 actions, 465 -> 463 plays — the same rebound cast.
-    (4, 0x903_0002, Some(0), 3958, 463, 92),
+    // 2026-12-21: seat 0 at 3958 / 463 / 92 -> seat 1 at 3258 / 335 / 72 — the
+    // same computed-P/T reads.
+    (4, 0x903_0002, Some(1), 3258, 335, 72),
 ];
 
 #[test]
