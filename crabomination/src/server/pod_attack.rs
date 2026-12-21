@@ -90,6 +90,35 @@ pub(crate) fn spread_face_attacks(
     out.extend(free[next..].iter().map(|&id| at(id, first)));
 }
 
+/// CR 510.1 / 603.2 — the most a blocker the attacked seat could put in front
+/// of `a` mints for being dealt the attacker's power ("whenever this is dealt
+/// damage, create that many": Hornet Nest). A stolen 10,000-power Jumbo
+/// Cactuar swung into one, 960 Insects (6 seats 32373 game 239). Commander
+/// games only; 0 elsewhere.
+pub(crate) fn blocker_damage_mint(state: &GameState, a: &Attack) -> i64 {
+    if !state.commander_game() {
+        return 0;
+    }
+    let defender = match a.target {
+        AttackTarget::Player(p) => Some(p),
+        AttackTarget::Planeswalker(pw) => state.battlefield_find(pw).map(|c| c.controller),
+        _ => None,
+    };
+    let (Some(d), Some(atk)) = (defender, state.battlefield_find(a.attacker)) else { return 0 };
+    let power = super::heuristic_pt::power(state, atk);
+    if power <= 0 {
+        return 0;
+    }
+    state
+        .battlefield
+        .iter()
+        .filter(|b| b.controller == d && !b.tapped && state.computed_is_creature(b))
+        .filter(|b| state.blocker_can_block_attacker(b.id, a.attacker))
+        .map(|b| state.damage_mint_estimate(b, power))
+        .max()
+        .unwrap_or(0)
+}
+
 /// CR 508.1a — `pick` if `seat` may attack it, else the most hostile seat it
 /// may attack. Mystic Barrier bars all but one opponent: aimed at a barred
 /// seat, every creature failed the declaration gate and a 947-creature board

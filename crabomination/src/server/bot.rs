@@ -17663,6 +17663,10 @@ fn board_bound_attacks(state: &GameState, attacks: Vec<Attack>) -> Vec<Attack> {
         {
             continue;
         }
+        // A blocker that mints "that many" for the damage (Hornet Nest).
+        if board.saturating_add(super::pod_attack::blocker_damage_mint(state, a)) > gate {
+            continue;
+        }
         let (trig, toks) = hits.get(i).copied().unwrap_or((0, 0));
         if trig > 0 && stacked + trig > (crate::recommend::MAX_STACK_ITEMS / 2) as i64 {
             continue;
@@ -40965,6 +40969,28 @@ mod stack_response_tests {
         let kept = board_bound_attacks(&g, attacks);
         assert!(start + 2 * kept.len() <= crate::recommend::BOARD_GATE, "{} kept from {start}", kept.len());
         assert!(kept.len() > 100, "the trim keeps what fits");
+    }
+
+    /// CR 510.1 / 603.2 — bug fix (6 seats 32373 game 239): a 900-power
+    /// attacker into an untapped Hornet Nest would mint 900 Insects past the
+    /// gate, so it stays home; a 3-power one still swings.
+    #[test]
+    fn a_hornet_nest_blocker_s_mint_is_priced() {
+        let mut g = crate::game::multi_player_game(3);
+        let nest = g.add_card_to_battlefield(1, catalog::hornet_nest());
+        g.players[1].commanders.push(nest);
+        let big = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+        g.battlefield_find_mut(big).unwrap().add_counters(crate::card::CounterType::PlusOnePlusOne, 898);
+        let small = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+        for id in [big, small] {
+            g.clear_sickness(id);
+        }
+        g.active_player_idx = 0;
+        g.step = crate::game::types::TurnStep::DeclareAttackers;
+        g.priority.player_with_priority = 0;
+        let at = |id| Attack { attacker: id, target: AttackTarget::Player(1) };
+        let kept = board_bound_attacks(&g, vec![at(big), at(small)]);
+        assert_eq!(kept.iter().map(|a| a.attacker).collect::<Vec<_>>(), vec![small]);
     }
 
     /// CR 614.13 — Myrel's "X Soldiers, X = the Soldiers you control" counts

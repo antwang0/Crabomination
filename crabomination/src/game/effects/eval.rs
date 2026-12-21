@@ -785,7 +785,7 @@ impl GameState {
 
     /// Tokens `recipient` mints for its controller when dealt `amount` damage:
     /// Sekki's prevent-and-trade static and "whenever ~ is dealt damage" mints.
-    fn damage_mint_estimate(&self, recipient: &CardInstance, amount: i32) -> i64 {
+    pub(crate) fn damage_mint_estimate(&self, recipient: &CardInstance, amount: i32) -> i64 {
         if amount <= 0 {
             return 0;
         }
