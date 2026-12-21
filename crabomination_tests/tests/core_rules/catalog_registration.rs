@@ -317,6 +317,8 @@ const ALLOWED_MODELLING: &[(&str, &str)] = &[
     ("Federation Resupply", "flashback"),
     ("Pure Energy", "flashback"),
     ("Energize", "flashback"),
+    ("Adversary by Algorithm", "flashback"),
+    ("Transporter Malfunction", "flashback"),
     // "can't be blocked by creatures with greater power" is skulk's reminder
     // text, printed without the keyword (CR 702.118a).
     ("Locke, Treasure Hunter", "skulk"),
