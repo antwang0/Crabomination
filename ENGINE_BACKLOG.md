@@ -917,6 +917,11 @@ seeds 32720-32729 and their findings.
   Hazoret, which deals it to each opponent again (the loop drained p2 first); a board cap, 7s g120, is deck 4337's
   Hollowhenge Overlord mint (read legal by the 178th). Released: 32727-32729.
 
+## CLAIMED 2026-12-21 (Commander run, `modern_decks` hundred-eightieth second half, `01WRuXc4sd` routine) — INCOMPLETE 🟡 table
+
+Claimed: INCOMPLETE_CARDS' open-approximation table (the `| 🟡 Card | gap | encoding |` rows after "Zur's
+Weirding"): stale rows and cheap fixes on seated, non-frozen cards.
+
 ## LANDED 2026-12-21 (Commander run, `modern_decks` hundred-eightieth, `01WRuXc4sd` routine) — a free-sacrifice payoff cap, an every-deck audit sweep
 
 Claimed: pod seeds 32710-32719 and their findings.
