@@ -8108,7 +8108,9 @@ impl GameState {
         let Some(c) = self.battlefield.find_by_id(id) else { return false };
         let w = Self::token_multiplier_weight(c);
         if w == 0 {
-            return self.token_copier_copy_runs_away(seat, c) || self.trigger_doubler_copy_runs_away(seat, c);
+            return self.token_copier_copy_runs_away(seat, c)
+                || self.trigger_doubler_copy_runs_away(seat, c)
+                || self.upkeep_grant_copy_runs_away(seat, c);
         }
         let pending = self.pending_doubler_copy_doublings(seat);
         // A copy of a creature is a creature token: Ojer Taq triples it (Rite

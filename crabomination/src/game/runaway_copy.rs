@@ -367,6 +367,28 @@ impl GameState {
         doublers.saturating_add(made) >= crate::recommend::TOKEN_DOUBLER_CEILING
     }
 
+    /// A token copy of extra-upkeep granter `c` (Paradox Haze) while `seat`
+    /// has an upkeep token copier (CR 500.9 / 603.2): each copy adds an upkeep,
+    /// so a fire the copier may spend on it again — 883 Hazes under
+    /// Extravagant Replication (debug sweep 32317 seed 3235348).
+    pub(super) fn upkeep_grant_copy_runs_away(&self, seat: usize, c: &CardInstance) -> bool {
+        use crate::card::EventKind;
+        use crate::game::TurnStep;
+        let grants = c
+            .definition
+            .triggered_abilities
+            .iter()
+            .any(|t| t.effect.any_nested(&|e| matches!(e, Effect::AdditionalUpkeepStep { .. })));
+        grants
+            && self.battlefield.iter().any(|o| {
+                o.controller == seat
+                    && o.definition.triggered_abilities.iter().any(|t| {
+                        matches!(t.event.kind, EventKind::StepBegins(TurnStep::Upkeep))
+                            && t.effect.any_nested(&|e| matches!(e, Effect::CreateTokenCopyOf { .. }))
+                    })
+            })
+    }
+
     /// `c` makes its controller's triggers fire again (Panharmonicon,
     /// Gandalf the White, Delney, Veyran, Drivnod).
     fn doubles_triggers(&self, c: &CardInstance) -> bool {
@@ -563,5 +585,18 @@ mod tests {
         assert!(g.token_copy_is_runaway_doubler(0, veyran), "nine Veyrans and a tenth");
         let bear = g.add_card_to_battlefield(0, crate::catalog::grizzly_bears());
         assert!(!g.token_copy_is_runaway_doubler(0, bear));
+    }
+
+    /// CR 500.9 / 603.2 — a copy of Paradox Haze adds an upkeep, and so a
+    /// fire of Extravagant Replication that copies it again: it ranks last
+    /// (debug sweep 32317 seed 3235348, 883 Hazes at the turn cap).
+    #[test]
+    fn a_copy_of_an_extra_upkeep_granter_compounds_under_an_upkeep_copier() {
+        let mut g = crate::game::multi_player_game(2);
+        let haze = g.add_card_to_battlefield(0, crate::catalog::paradox_haze());
+        assert!(!g.token_copy_is_runaway_doubler(0, haze), "no copier");
+        g.add_card_to_battlefield(0, crate::catalog::extravagant_replication());
+        assert!(g.token_copy_is_runaway_doubler(0, haze));
+        assert!(!g.token_copy_is_runaway_doubler(1, haze), "the copier is seat 0's");
     }
 }
