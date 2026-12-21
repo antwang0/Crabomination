@@ -18536,12 +18536,20 @@ fn pick_attacks_inner(
         })
         .collect();
     walker_targets.sort_by_key(|(_, l)| *l);
-    let total_power: i32 = attackers
-        .iter()
-        .filter_map(|id| {
-            state.battlefield.iter().find(|c| c.id == *id).map(|c| c.power())
-        })
-        .fold(0i32, i32::saturating_add);
+    // CR 613.4 — in a Commander game an attacker's power is its computed
+    // power: the printed-plus-counters read saw 108-power equipped Thorins as
+    // 3s and spent them on a 4-loyalty Domri while the last opponent sat on
+    // 43 (7 seats 32364 game 1358). The duel keeps the old read (frozen pools).
+    let computed = state.commander_game();
+    let atk_power = |id: CardId| -> i32 {
+        let c = state.battlefield.find_by_id(id);
+        if computed {
+            c.and_then(|c| state.computed_permanent_on(c)).map(|cp| cp.power).or(c.map(|c| c.power())).unwrap_or(0)
+        } else {
+            c.map(|c| c.power()).unwrap_or(0)
+        }
+    };
+    let total_power: i32 = attackers.iter().map(|&id| atk_power(id)).fold(0i32, i32::saturating_add);
     // `lethal_over_walkers`: the face damage that survives the defender's
     // best blocks — the attackers' powers less the biggest one per untapped
     // creature that could block — already kills the player, so no walker.
@@ -18598,21 +18606,10 @@ fn pick_attacks_inner(
         // when possible. (Suicide-by-blocker is still
         // not modeled here.)
         let mut budget = loyalty as i32;
-        attackers.sort_by_cached_key(|id| {
-            state
-                .battlefield
-                .iter()
-                .find(|c| c.id == *id)
-                .map(|c| c.power())
-                .unwrap_or(0)
-        });
+        attackers.sort_by_cached_key(|&id| atk_power(id));
         let mut remaining: Vec<crate::card::CardId> = Vec::with_capacity(attackers.len());
         for id in attackers.drain(..) {
-            let pow = state
-                .battlefield
-                .find_by_id(id)
-                .map(|c| c.power())
-                .unwrap_or(0);
+            let pow = atk_power(id);
             if budget > 0 && pow > 0 {
                 attacks.push(Attack {
                     attacker: id,
