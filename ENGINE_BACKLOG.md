@@ -898,9 +898,9 @@ Extravagant Replication; a seat already holding a drain pair when an opponent's 
   `ResolutionScratch::late_entrants` holds (listener, entrant) pairs a sequential loop records; the battlefield
   pair loop skips a listed `LandPlayed` / `PermanentEntered` and the dispatch clears the list (guarded). Only
   Sin's resolver writes it. `fin::sin_s_last_copy_does_not_hear_the_lands_before_it` (fails without).
-  💡 Same class, unaudited: any other resolver that enters permanents in sequential passes ("repeat this
-  process", per-iteration mints inside one effect) — census `for _ in` loops around `CreateTokenCopyOf` / moves
-  to the battlefield in `effects/mod.rs`.
+  Census: "repeat this process" in catalog docs names three cards — Sin, a life-loss repeat (STX iconic) and
+  a clash repeat (Auntie) — so Sin is the only sequential-entry resolver found; per-iteration mints inside other
+  resolvers are left unaudited (most are simultaneous by their oracle).
 - ✅ **Engine / pods, CR 702.40a — a headless free cast counts its storm copies against the stack gate**
   (`81bb96d`, `GameState::free_cast_overflows_stack`; `CastWithoutPayingImmediate` and `auto_free_cast_ok`):
   Displacer Kitten re-blinking Etali, Primal Conqueror under Prismari's granted storm stacked 697 objects, a
