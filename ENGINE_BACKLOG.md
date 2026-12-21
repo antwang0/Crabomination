@@ -870,6 +870,11 @@ Frugivore, Claim Jumper, Calamity, Another Round); pod seeds 32740-32749 and the
 
 Claimed: pod seeds 32730-32739 and their findings; the bot lever on Descent into Avernus draws (TODO 3ε's 💡).
 
+## The Commander NEXT's lines 3γ and 5γ as the hundred-eightieth found them (moved verbatim, 2026-12-21)
+
+3γ. **Hundred-seventy-eighth (`01WRuXc5uc`): a sequential-entry primitive, an owner's end step, computed P/T for pod combat** — pools identical at every binary: **engine (CR 603.2 / 603.6a):** a "repeat this process" enters its permanents one pass at a time (`game/sequential_entry.rs::EntryPasses`; Primal Surge, Eureka / Hypergenesis, Thieves' Auction, Delina; Sin moved onto it) — the 176th's docs census had found only Sin; **cards:** The Eternal Wanderer's +1 returns at its owner's next end step (`Effect::ExileReturnAtOwnersNextEndStep`); **bot (CR 613.4):** pod combat heuristics read computed P/T (`server/heuristic_pt.rs`, 39 sites, `commander_game()` only) and the walker redirect too (two 108-power Thorins read as 3s went at a 4-loyalty Domri, 7s 32364 g1358 — now decided); **bot (CR 508.1b):** an unfinishable chosen defender no longer keeps every attacker off a seat the attack finishes; **pods (CR 510.1):** the attack gate prices a blocker's "that many" damage mint (Jumbo Cactuar into Hornet Nest, 6s 32373 g239). Pod golden re-blessed twice (winners unchanged). Read legal: 32356 7s 956 and 32370 8s 866 (Hollowhenge Overlord + Doubling Season, deck 4337 — its mandatory upkeep mint is exponential), fuzzed 32369 7s 321 (a dead seat's Stasis Snare returned Draconic Visitor beside Ganax, CR 800.4a / 104.4b). 💡 Open: **32376 7s g151** (a Halfling seat taps its creature army for mana precombat — Cryptolith Rite / Elven Chorus, 68 Food activations — and reaches each declaration with 3-6 untapped creatures for 25 turns; probed: not the computed-P/T change — see ENGINE_BACKLOG); the rest of the sequential class (Grist, Cultivator Colossus, Insatiable Frugivore, Calamity, Another Round — unwired, no listener seen); `.power()` reads outside `bot.rs` combat (eval / pod gates). Earlier: ENGINE_BACKLOG.
+5γ. **Gates (hundred-seventy-eighth, `01WRuXc5uc`):** full suite 31,269 / 0 / 16 strict at `40a0845` (579 s; precon long pole excluded; golden traces + pod digests green — the digests the computed-P/T commits moved were re-blessed in `a29de8b`, the pod table in `6031c82`); workspace clippy (`--exclude crabomination_client --all-targets`, 97 min cold) 0; release-fast typecheck clean; pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 and `--bench` 194,086 / 0 stalls byte-identical at A, B and D, `determinism ok`, throughput tip ≥ base interleaved x3 (noise); release pods 32370-32376, 32,600 games, **0 panics**, 14 undecided (11 draws, 3 board caps: 32370 8s 866 read legal, 32373 6s 239 fixed, 32376 7s 151 open). **Next seed: claim past 32389** (32377-32379 released; 32380-32389 the hundred-seventy-ninth's).
+
 ## LANDED 2026-12-21 (Commander run, `modern_decks` hundred-eighty-first, `01WRuXc6Uz` routine) — the 32376 7s 151 read, a 27-minute pod game, two copy gates
 
 Claimed: the hundred-seventy-eighth's open 32376 7s 151 (a seat taps its creature army for mana precombat); pod
@@ -906,7 +911,22 @@ seeds 32720-32729 and their findings.
   32721 3s g195 / g1618, 5s g2066, 6s g2818, 8s g2428; 32722 3s g93 / 6s g94; 32724 3s g1048, 7s g79 / g889, 8s
   g899); slow games past 20 s on the fix: 0. 💡 Descent is now the *only* residual undecided cause.
   Still slow, unchanged by the cap: the 180th's 6s 32714 g203 (21.7 s; a ~170-item Etali stack, priority passes).
-  Released: 32726-32729.
+  Then 32726 (`CRAB_POD_FUZZ=100`, 3..8 x 1,000, the fix binary): 6,000 games, **0 panics**, 6 undecided, all read
+  legal — two Descent draws (4s g869, 6s g6), CR 104.4b loops: Polyraptor (4s g853), Ganax (5s g494), and a new one,
+  3s g625: Pain for All on p1's indestructible Hazoret, Godseeker with p0's Pariah on it too — p0's damage goes to
+  Hazoret, which deals it to each opponent again (the loop drained p2 first); a board cap, 7s g120, is deck 4337's
+  Hollowhenge Overlord mint (read legal by the 178th). Released: 32727-32729.
+
+## READ 2026-12-21 (Commander run, `modern_decks` hundred-eightieth second half, `01WRuXc4sd` routine) — INCOMPLETE 🟡 table; pod seeds 32760-32769
+
+Claimed: INCOMPLETE_CARDS' open-approximation table (the rows from "Weftwalking" to "Done for the Day"): stale rows
+and cheap fixes on seated, non-frozen cards; then pod seeds 32760-32769 and their findings. **Read, no cheap fix:**
+joined every row against `pod/decks.rs` (seats) and the four frozen-pool files. The top rows by seats are UI-only
+asks whose headless answer is the bot's (Battletide Alchemist 9 — prevention for an opponent; Night Shift of the
+Living Dead 9, Xenosquirrels 8, Bamboozling Beeble 7, Vedalken Squirrel-Whacker 4, Monitor Monitor 3 — die asks;
+Zur's Weirding 4) or need a primitive (Primal Surge 5 — the engine's board bound; Supper for Spiders 5 — a
+type-replacing entry; Winter's Chill 4 — a this-combat prevention). Every row checked is accurate as written; the
+one stale row found this run (Nael / Voda) is removed.
 
 ## LANDED 2026-12-21 (Commander run, `modern_decks` hundred-eightieth, `01WRuXc4sd` routine) — a free-sacrifice payoff cap, an every-deck audit sweep
 
@@ -919,9 +939,10 @@ Claimed: pod seeds 32710-32719 and their findings.
   reflexive trigger's whole body is the X-capped `ApplyToTargets` (Campsite Cuisine, Swashbuckler Extraordinaire);
   Nyssa of Traken also draws that many and keeps her run. `cmdr_edhrec28::campsite_cuisine_sacrifices_one_food_per_attacker`
   (fails at base: 6 free of 6), `nyssa_of_traken_keeps_its_whole_free_run`. Pools identical.
-- **Every-deck debug-assertions audit sweep** (`scripts/pod_sweep.py`, seed 32713, every target deck at 4 and 6
-  seats, 2,657 games): 0 panics / assertion failures; 3 draws (Divine Intervention's printed draw, two Descent into
-  Avernus).
+- **Every-deck debug-assertions audit sweeps** (`scripts/pod_sweep.py`; seed 32713 at 4 and 6 seats, 2,657 games;
+  seed 32719 at 3 and 8 seats, 2,922 games): 0 panics / assertion failures; 5 draws, all legal (Divine
+  Intervention's printed draw, three Descent into Avernus, and 3s 3273538: Arcbond on an infect Blight Mamba under
+  Blasphemous Act gave both survivors 13 poison at once).
 - Read legal: every other undecided game is a CR 104.4a simultaneous loss to Descent into Avernus (3s 32710 g843,
   8s 32710 g25 / g464, 6s 32712 g1359 / g2785, 8s 32712 g620, 4s 32714 g1243). Slow, decided: 6s 32714 g203
   (25 s; Etali, Primal Conqueror blinked by Displacer Kitten off each free cast — a ~170-item stack, ~0.3 s a
@@ -930,9 +951,9 @@ Claimed: pod seeds 32710-32719 and their findings.
   base; 32714 (2..8 x 1,500), 32715 (`CRAB_POD_CONCEDE=20`, 3..8 x 800), 32716 (`--a dflt`, 3 / 4 / 6 x 150),
   32717 (`CRAB_POD_FUZZ=100`, 3..8 x 400) on the fix — 53,650 games, **0 panics**, 12 undecided (11 draws, 1 board
   cap fixed). Fuzzed 6s 32717 g271 read legal: Blor's lifelinked trample killed p0 as Plague Drone turned p2's
-  60-life gain into a loss (CR 104.4a). 32718 (3..8 x 1,000): 0 panics, 2 draws (Descent; Polyraptor, CR 104.4b). Released: 32719.
+  60-life gain into a loss (CR 104.4a). 32718 (3..8 x 1,000): 0 panics, 2 draws (Descent; Polyraptor, CR 104.4b). All claimed seeds used.
 - Gates: full suite 31,274 / 0 / 16 strict at `5e00dad` (688 s; precon long pole excluded; golden traces
-  identical); clippy `-p crabomination --lib --tests -D warnings` 0 (87 min cold) and `-p crabomination_tests --test recent_b` 0 (49 min); release-fast typecheck clean;
+  identical) and the precon long pole alone green at `846198c` (2,414 s); clippy `-p crabomination --lib --tests -D warnings` 0 (87 min cold) and `-p crabomination_tests --test recent_b` 0 (49 min); release-fast typecheck clean;
   `--bench` 194,086 identical, determinism ok.
 - Tracker: INCOMPLETE_CARDS' Nael / Voda "keep none" row was stale (`up_to: true` since the fiftieth) — removed.
 

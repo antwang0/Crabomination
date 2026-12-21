@@ -200,12 +200,19 @@ impl GameState {
     /// and Delney made 1 + 2 + 8 = 11 Sunborns, then 901 Inspiring Overseers
     /// (6 seats 32101 game 815).
     pub(crate) fn blink_copy_runs_away(&self, seat: usize, id: CardId) -> bool {
+        self.blinks_copy_runs_away(seat, id, 1)
+    }
+
+    /// [`Self::blink_copy_runs_away`] over `blinks` blinks of one resolution:
+    /// every entry's copy triggers wait for the resolution to end, so each
+    /// pass sees the same board (Another Round X 7 under Preston, 32742 8s g2389).
+    pub(crate) fn blinks_copy_runs_away(&self, seat: usize, id: CardId, blinks: u32) -> bool {
         let Some(c) = self.battlefield_find(id).filter(|c| !c.is_token && c.controller == seat) else { return false };
         let w = Self::token_multiplier_weight(c);
         if w == 0 {
             return false;
         }
-        let fires = self.entering_copier_fires(seat, c);
+        let fires = self.entering_copier_fires(seat, c).saturating_mul(blinks.max(1));
         let mut d = self.token_doubling_equivalents(seat);
         for _ in 0..fires {
             d = d.saturating_add(1u32.checked_shl(d).unwrap_or(u32::MAX).saturating_mul(w));

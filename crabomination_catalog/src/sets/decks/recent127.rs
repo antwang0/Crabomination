@@ -596,8 +596,12 @@ pub fn claim_jumper() -> CardDefinition {
         toughness: 3,
         keywords: vec![Keyword::Vigilance],
         // "Then if an opponent controls more lands than you, repeat this
-        // process once."
-        triggered_abilities: vec![etb(Effect::Seq(vec![fetch(), fetch()]))],
+        // process once." — two entry passes (CR 603.2).
+        triggered_abilities: vec![etb(Effect::RepeatWhile {
+            body: Box::new(fetch()),
+            again: Predicate::OpponentControlsMoreLandsThanYou,
+            max: 2,
+        })],
         ..Default::default()
     }
 }
