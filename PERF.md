@@ -3183,6 +3183,18 @@ the A/B base. ⚠ **Every reading below this line was taken on 1.95.0** — no
 1.99.0 baseline has been taken yet, so the first perf row on the new pin
 re-takes its own base rather than diffing against one of them.
 
+### 2026-12-21 (Commander run, `modern_decks` hundred-eighty-second `01WRuXc2qr`) — guardrail; two Commander-gated bot reads
+
+Bot only, behind `commander_game()` / a non-empty `commander_damage` / `is_commander`: `x_self_harm::etb_self_harm`
+in `kills_self`, `heuristic_pt::commander_hit` in the block / fog / lethal-pump commander reads. `release`, 4-core
+Xeon, base `b1fdfd0` vs `0d24b45` (the two later commits are unreachable in a duel by construction):
+
+```
+--bench          194,086 / 0 stalls — identical, determinism ok
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 751,390 / 463,388 /
+                 1,065,888 — identical
+pods             --pod-random 2..8, 90,000 games over 32730-32735 (CONCEDE / FUZZ legs included): 0 panics,
+                 0.036 % undecided
 ### 2026-12-21 (Commander run, `modern_decks` hundred-eighty-first `01WRuXc6Uz`) — guardrail; a capped stack-mint sum, two copy gates
 
 `pending_stack_tokens` stops at `MAX_BATTLEFIELD + 1` (every reader compares it past `BOARD_GATE`, so no decision
@@ -24030,6 +24042,10 @@ Release `bl_tip` at `5e00dad`'s parent, 1 thread: `--commander --pod-decks 432,3
 --games 1 --seed 32714 --seats 6` — **25 s, 3,988 actions**, decided. Displacer Kitten blinks Etali, Primal Conqueror
 off each free cast; ~170 spells and triggers stack at t30 and each pass by the six seats costs ~0.3 s (the top 15
 passes 0.29-0.37 s). Lever: what the passing seats' bot probes walk per stack item. 1 game in 15,300 at the fix.
+Same run, `bl` at `c97603c`: `--pod-decks 6167,6209,3547,5351,6046,2552,6298 --first 2443 --games 1 --seed 32762
+--seats 7` — 33 s, 7,084 actions, decided; the top decisions are one seat's `DeclareAttackers` over ~340 able
+creatures (Urza's Constructs), 0.97-1.25 s each, mostly an empty declaration. Lever: the planner's per-attacker
+walk when the board is a few hundred identical tokens.
 
 ### 2026-12-19 (`modern_decks` hundred-forty-eighth) — gated no-op triggers and a heavy `dflt` horizon, 735 s / >1 h (Commander only)
 

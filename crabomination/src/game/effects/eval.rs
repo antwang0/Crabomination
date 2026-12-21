@@ -138,6 +138,10 @@ pub(crate) fn printed_type_rejects(t: &crate::card::CardType, c: &CardInstance) 
     !c.definition.card_types.contains(t)
 }
 
+/// How deep `GameState::entering_mint_estimate` may nest through re-entry
+/// pricing (a blink's return re-prices the returning permanent's own mint).
+const ENTERING_MINT_MAX_NEST: u8 = 4;
+
 /// OTJ's five outlaw creature types.
 pub(crate) const OUTLAW_TYPES: [crate::card::CreatureType; 5] = {
     use crate::card::CreatureType::*;
@@ -1028,6 +1032,24 @@ impl GameState {
         if !card.definition.is_permanent() {
             return 0;
         }
+        // A blink among its own triggers re-prices its own entry (and two
+        // such permanents each other's): `mass_entry_mint` puts the entrant on
+        // the board, so the return finds it there. Bounded nesting — the
+        // unbounded walk overflowed a pod worker's stack (7 seats 32755 game
+        // 374). Deeper re-entries price 0.
+        thread_local!(static DEPTH: std::cell::Cell<u8> = const { std::cell::Cell::new(0) });
+        struct Nest(u8);
+        impl Drop for Nest {
+            fn drop(&mut self) {
+                DEPTH.set(self.0);
+            }
+        }
+        let depth = DEPTH.get();
+        if depth >= ENTERING_MINT_MAX_NEST {
+            return 0;
+        }
+        DEPTH.set(depth + 1);
+        let _nest = Nest(depth);
         let mut ctx = EffectContext::for_spell(caster, None, 0, x);
         ctx.source = Some(card.id);
         // CR 701.36 — a recurring populate (Growing Ranks' upkeep, Nesting
@@ -10636,6 +10658,33 @@ mod tests {
         assert_eq!(g.sacrifice_token_estimate(0, ojer), 3, "another legendary creature's death is copied, tripled");
         g.add_card_to_battlefield(0, crate::catalog::drivnod_carnage_dominus());
         assert_eq!(g.sacrifice_token_estimate(0, ojer), crate::recommend::MAX_BATTLEFIELD as i64 + 1);
+    }
+
+    /// A minter whose own entry trigger blinks it re-prices its own entry:
+    /// the estimate nests a bounded depth instead of overflowing the stack
+    /// (7 seats 32755 game 374). Each nesting adds its one token.
+    #[test]
+    fn a_self_blinking_minter_prices_a_bounded_reentry() {
+        use crate::effect::{Effect, PlayerRef, Selector};
+        let mut g = crate::game::multi_player_game(4);
+        let mut def = crate::catalog::grizzly_bears();
+        def.triggered_abilities.push(crate::card::TriggeredAbility {
+            event: crate::effect::EventSpec::new(
+                crate::card::EventKind::EntersBattlefield,
+                crate::card::EventScope::SelfSource,
+            ),
+            effect: Effect::Seq(vec![
+                Effect::CreateToken {
+                    who: PlayerRef::You,
+                    count: Value::ONE,
+                    definition: std::sync::Arc::new(crabomination_base::tokens::treasure_token()),
+                },
+                Effect::ExileAndReturnToOwner { what: Selector::This },
+            ]),
+        });
+        let id = g.add_card_to_battlefield(0, def);
+        let card = g.battlefield_find(id).unwrap().clone();
+        assert_eq!(g.entering_mint_estimate(&card, 0, 0), i64::from(super::ENTERING_MINT_MAX_NEST));
     }
 
     /// CR 701.36 — a recurring populate whose only picks are runaway
