@@ -855,7 +855,7 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 ## CLAIMED 2026-12-21 (Commander run, `modern_decks` hundred-eighty-seventh, `01WRuXc5WE` routine) — the hold-back's commander damage, pod sweeps
 
 Claimed: the pod hold-back's missing commander-damage model (CR 903.10a; the 182nd's 32733 4s g2073); pod seeds
-32790-32799 and their findings.
+32800-32809 and their findings.
 
 ## CLAIMED 2026-12-21 (Commander run, `modern_decks` hundred-eighty-sixth, `01WRuXc32g` routine) — a reloaded game state, pod sweeps
 
