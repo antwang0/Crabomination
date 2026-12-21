@@ -7425,6 +7425,10 @@ pub enum Effect {
         #[serde(default)]
         tapped: bool,
     },
+    /// `ExileReturnToOwnerNextEndStep`, returning at the beginning of the
+    /// owner's next end step rather than the next one of any turn (The
+    /// Eternal Wanderer: "that player's next end step").
+    ExileReturnAtOwnersNextEndStep { what: Selector },
     /// "You may exile this card. If you do, [body]": the source moves from
     /// wherever it is (a death trigger finds it in the graveyard) to exile, then
     /// `body` runs (Academy Rector).
