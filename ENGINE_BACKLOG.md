@@ -867,6 +867,11 @@ and their findings.
 
 Claimed: pod seeds 32770-32779 and their findings.
 
+## CLAIMED 2026-12-21 (Commander run, `modern_decks` hundred-eighty-fourth's second half, `01WRuXc43T` routine) — an every-deck audit sweep
+
+Claimed: pod seeds 32790-32799 (a debug-assertions `overflow` sweep of every target deck at 4 / 6 seats, then
+release sweeps) and their findings.
+
 ## LANDED 2026-12-21 (Commander run, `modern_decks` hundred-eighty-fourth, `01WRuXc43T` routine) — Wonder Man, a token batch's "already control", pod sweeps
 
 Claimed: the seated residual Wonder Man, Hollywood Hero (two `PowerUpOnceMore` sources); pod seeds 32750-32759 and
