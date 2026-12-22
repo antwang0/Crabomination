@@ -957,6 +957,25 @@ release sweeps) and their findings.
   `self_harm_x_cap` divides by it in a Commander game): an opponent's Dictate of the Twin Gods doubled an Exocrine for
   X 10 at 20 life, a two-seat draw (audit seed 3280080). `x_self_harm::tests::a_global_damage_doubler_*` (19 at
   base). Golden traces and the 85 seeded `pod::` tests identical.
+- ✅ **Bot / pods, CR 603.2d / 707.2 — a blinked trigger doubler under an entering copier runs away**
+  (`runaway_copy::trigger_doubler_blink_runs_away`, inside `blinks_copy_runs_away`; an optional blink whose every
+  target runs away declines, `copy_pick::blink_all_runaway`): Preston, the Vanisher copied each blinked Starfield
+  Vocalist once per Vocalist-doubled fire, 95 by turn 90 (7s 32792 g51, action cap — decided now, 15 s). The
+  concurrent `656d1f1` caps the flood a blink's copies then trigger; this stops the doublers compounding.
+  `copy_pick::blink_tests::a_blinked_trigger_doubler_*` (false at base).
+- Merged beside `01f61a6`: the same CR 311.4 invariant fix (Naar Isle's flame counter in the command zone, the
+  variant pod test's seed 5) — theirs kept. ⚠ **Seed collision:** the hundred-eightieth's third part also swept
+  32790-32794 after this claim was pushed; 32792 g51 was read by both.
+- Release sweeps on the tip: 32792 (2..8 x 1,500), 32793 (`CRAB_POD_FUZZ=100`, 3..8 x 500) — 13,500 games, 0
+  panics, 10 undecided: g51 fixed, Divine Intervention, Descent x4, and **💡 open: 8s 32792 g302 — a Zellix +
+  Altar of the Brood (+ Vigor) mill chain** that is finite (each Horror mills each opponent one; libraries bound
+  it) but passes the growth watch's 400 at 8 seats and is drawn (also fuzzed 6s 32756 g34). A resolution that
+  shrinks a library is progress toward the chain's end; the watch has no room for a library anchor (it is packed
+  into `mandatory_loop_watch`), and a Serra Avatar shuffle-back makes the same chain truly infinite (32757 g594).
+  Released: 32795-32799.
+- Gates at `301736e`: full suite 31,316 / 0 / 16 strict (501 s; precon long pole excluded; golden traces identical);
+  clippy `-p crabomination --lib --tests` 0; `--bench` 194,086 / 0 stalls byte-identical, `determinism ok`; pools
+  fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical.
 
 ## LANDED 2026-12-21 (Commander run, `modern_decks` hundred-eighty-fourth, `01WRuXc43T` routine) — Wonder Man, a token batch's "already control", pod sweeps
 
