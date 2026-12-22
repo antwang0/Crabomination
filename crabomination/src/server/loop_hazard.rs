@@ -9,7 +9,7 @@
 
 use crate::card::CardInstance;
 use crate::card::TokenDefinition;
-use crate::effect::{Effect, EventKind, EventScope, PlayerRef, Selector};
+use crate::effect::{Effect, EventKind, EventScope, PlayerRef, Selector, StaticEffect, ZoneDest};
 use crate::game::GameState;
 use crate::game::types::{GameAction, StackItem};
 
@@ -155,7 +155,32 @@ pub(super) fn watch(state: &GameState, seat: usize) -> bool {
                     || c.face_up_def.as_deref().is_some_and(makes_tokens_repeatably)
             })
             || exile_loop_piece_in_reach(state, seat)
-            || spell_copy_loop_in_reach(state, seat))
+            || spell_copy_loop_in_reach(state, seat)
+            || self_return_loop_in_reach(state, seat))
+}
+
+/// An entering "return a creature card from your graveyard to the
+/// battlefield" (Karmic Guide) in `seat`'s reach while a static shrinks
+/// creatures: dead on arrival (Elesh Norn, Grand Cenobite), it is its own
+/// legal target, and with no other creature card the loop is mandatory
+/// (6 seats 32774 game 1333).
+fn self_return_loop_in_reach(state: &GameState, seat: usize) -> bool {
+    let p = &state.players[seat];
+    let returns = |c: &CardInstance| {
+        c.definition.is_creature()
+            && c.definition.triggered_abilities.iter().any(|t| {
+                t.event.kind == EventKind::EntersBattlefield
+                    && t.event.scope == EventScope::SelfSource
+                    && t.effect.any_nested(&|e| {
+                        matches!(e, Effect::Move { what: Selector::TargetFiltered { filter, .. }, to: ZoneDest::Battlefield { .. } }
+                            if filter.mentions_offboard_zone())
+                    })
+            })
+    };
+    p.hand.iter().chain(p.graveyard.iter()).chain(p.command.iter()).any(returns)
+        && state.battlefield.iter().any(|c| {
+            state.live_statics(c).iter().any(|s| matches!(s.effect, StaticEffect::PumpPT { toughness, .. } if toughness < 0))
+        })
 }
 
 /// An entering "copy target instant or sorcery spell you control" beside a
@@ -203,6 +228,10 @@ const PROBE_BOARD_MAX: usize = crate::recommend::MAX_BATTLEFIELD / 4;
 
 /// Returns to one state (after a resolution) that read as a loop.
 const PROBE_REPEATS: usize = 2;
+/// Returns to one board under an ever deeper stack that read as a loop: each
+/// Karmic Guide re-entry under Preston, the Vanisher leaves a copy trigger
+/// waiting, so the whole state never repeats.
+const PROBE_DEEPENINGS: usize = 12;
 /// Passes per seat the resolution probe may spend.
 const PROBE_PASSES_PER_SEAT: usize = 72;
 /// Board growth that, with the stack never draining, reads as a loop.
@@ -317,15 +346,15 @@ fn resolve_probe_inner(g: &mut GameState, w: &super::bot::EvalWeights) -> Probe 
     // CR 104.4b — a mandatory loop that neither grows nor drains comes back
     // to the same state: Worldgorger Dragon under Animate Dead. Sampled after
     // each resolution; a finite chain changes a count every time.
-    let state_key = |g: &GameState| {
+    let board_key = |g: &GameState| {
         let mut h = std::hash::DefaultHasher::new();
-        std::hash::Hash::hash(&(g.battlefield.len(), g.stack.len(), g.exile.len(), minted(g)), &mut h);
+        std::hash::Hash::hash(&(g.battlefield.len(), g.exile.len(), minted(g)), &mut h);
         for p in g.players.iter() {
             std::hash::Hash::hash(&(p.life, p.hand.len(), p.graveyard.len(), p.library.len()), &mut h);
         }
         std::hash::Hasher::finish(&h)
     };
-    let mut seen: Vec<u64> = Vec::new();
+    let mut seen: Vec<(u64, usize)> = Vec::new();
     for _ in 0..PROBE_PASSES_PER_SEAT * g.players.len() {
         if g.is_game_over() {
             return if matches!(g.game_over, Some(None)) { Probe::Loop } else { Probe::Drained };
@@ -348,11 +377,15 @@ fn resolve_probe_inner(g: &mut GameState, w: &super::bot::EvalWeights) -> Probe 
             return Probe::Unknown;
         }
         if shape != (g.stack.len(), g.battlefield.len()) {
-            let key = state_key(g);
-            if seen.iter().filter(|&&k| k == key).count() >= PROBE_REPEATS {
+            let now = (board_key(g), g.stack.len());
+            if seen.iter().filter(|&&k| k == now).count() >= PROBE_REPEATS {
                 return Probe::Loop;
             }
-            seen.push(key);
+            let depths = || seen.iter().filter(|(k, _)| *k == now.0).map(|(_, d)| *d).chain([now.1]);
+            if depths().count() > PROBE_DEEPENINGS && depths().zip(depths().skip(1)).all(|(a, b)| a < b) {
+                return Probe::Loop;
+            }
+            seen.push(now);
         }
     }
     // Not "no shallower than it began": a loop under a Room spell and two
@@ -843,6 +876,52 @@ mod tests {
         };
         assert!(cast_loops(true));
         assert!(!cast_loops(false));
+    }
+
+    /// CR 104.4b — Karmic Guide against an opposing Elesh Norn, no other
+    /// creature card in its graveyard: dead on arrival, it must return itself
+    /// without end — cast or reanimated, and with Preston's copy triggers
+    /// deepening the stack (6 seats 32774 game 1333 drew at 1,424). Another
+    /// creature card breaks the chain.
+    #[test]
+    fn karmic_guide_under_an_opposing_elesh_norn_is_a_loop() {
+        let loops = |norn: bool, preston: bool, bear: bool, reanimated: bool| {
+            let mut g = crate::game::multi_player_game(4);
+            for seat in 0..4 {
+                g.seat_commanders(seat, vec![crate::catalog::serra_angel()]);
+                g.players[seat].wants_ui = true;
+            }
+            g.active_player_idx = 0;
+            g.step = TurnStep::PreCombatMain;
+            g.priority.player_with_priority = 0;
+            if norn {
+                g.add_card_to_battlefield(1, crate::catalog::elesh_norn_grand_cenobite());
+            }
+            if preston {
+                g.add_card_to_battlefield(0, crate::catalog::preston_the_vanisher());
+            }
+            if bear {
+                g.add_card_to_graveyard(0, crate::catalog::grizzly_bears());
+            }
+            let guide = crate::catalog::karmic_guide();
+            let (card_id, target) = if reanimated {
+                let guide = g.add_card_to_graveyard(0, guide);
+                (g.add_card_to_hand(0, crate::catalog::reanimate()), Some(crate::game::Target::Permanent(guide)))
+            } else {
+                (g.add_card_to_hand(0, guide), None)
+            };
+            for c in Color::ALL {
+                g.players[0].mana_pool.add(c, 5);
+            }
+            let cast = GameAction::CastSpell { card_id, target, additional_targets: Vec::new(), mode: None, x_value: None };
+            let step = crate::server::bot::BotStep::plain(cast);
+            action_starts_loop(&g, 0, &step, &crate::server::bot::EvalWeights::default())
+        };
+        assert!(loops(true, false, false, false));
+        assert!(loops(true, true, false, false));
+        assert!(loops(true, false, false, true));
+        assert!(!loops(false, true, false, false), "alive on arrival");
+        assert!(!loops(true, false, true, false), "a Bear to return instead");
     }
 
     /// CR 104.4b — Replication Technique demonstrated on Naru Meha: the copy's
