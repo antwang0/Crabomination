@@ -11235,15 +11235,27 @@ impl GameState {
         }
         // Neriv, Heart of the Storm — a creature you control that entered this
         // turn deals double damage (combat and noncombat alike).
-        if let Some(src) = source
-            && let Some(sc) = self.battlefield_find(src)
-            && self.computed_is_creature(sc)
-            && sc.entered_turn == Some(self.turn_number)
-        {
+        // A source that left is read as it last existed (CR 608.2h), here and
+        // in the filtered modifiers below.
+        let left = match source {
+            Some(s) if source_cp.is_none() => {
+                self.resolving_ability_card(s).zip(source_info.as_ref().map(|(ctrl, _)| *ctrl))
+            }
+            _ => None,
+        };
+        let fresh_creature_ctrl = match (source.and_then(|s| self.battlefield_find(s)), left) {
+            (Some(sc), _) => (sc.entered_turn == Some(self.turn_number) && self.computed_is_creature(sc))
+                .then_some(sc.controller),
+            (None, Some((sc, ctrl))) => {
+                (sc.entered_turn == Some(self.turn_number) && sc.definition.is_creature()).then_some(ctrl)
+            }
+            _ => None,
+        };
+        if let Some(ctrl) = fresh_creature_ctrl {
             d += self
                 .battlefield
                 .iter()
-                .filter(|c| c.controller == sc.controller)
+                .filter(|c| c.controller == ctrl)
                 .flat_map(|c| self.live_statics(c))
                 .filter(|sa| matches!(sa.effect, StaticEffect::DoubleDamageFromCreaturesEnteredThisTurn))
                 .count() as u32;
@@ -11280,19 +11292,29 @@ impl GameState {
         // Trance Kuja — the filtered sibling: only sources you control that
         // match the filter (Wizards) deal double damage.
         if let Some(src) = source
-            && let Some(sc) = self.battlefield_find(src)
+            && let Some(ctrl) = self.battlefield_find(src).map(|c| c.controller).or(left.map(|(_, ctrl)| ctrl))
         {
-            let ctrl = sc.controller;
             // The static's own permanent is the filter's source: Collective
             // Inferno's "of the chosen type" reads its chosen type.
             d += self
                 .battlefield
                 .iter()
                 .filter(|c| c.controller == ctrl)
-                .flat_map(|c| self.live_statics(c).iter().map(move |sa| (c.id, sa)))
-                .filter(|(host, sa)| match &sa.effect {
-                    StaticEffect::DoubleDamageFromControlledMatching { filter } => self
-                        .evaluate_requirement_static(filter, &Target::Permanent(src), ctrl, Some(*host)),
+                .flat_map(|c| self.live_statics(c).iter().map(move |sa| (c, sa)))
+                .filter(|(host, sa)| match (&sa.effect, left) {
+                    (
+                        StaticEffect::DoubleDamageFromControlledMatching {
+                            filter: SelectionRequirement::IsSourceChosenCreatureType,
+                        },
+                        Some((gone, _)),
+                    ) => host
+                        .chosen_creature_type
+                        .is_some_and(|ct| self.card_off_battlefield_has_creature_type(gone, ct)),
+                    (StaticEffect::DoubleDamageFromControlledMatching { filter }, Some((gone, _))) => {
+                        self.evaluate_requirement_on_card(filter, gone, ctrl)
+                    }
+                    (StaticEffect::DoubleDamageFromControlledMatching { filter }, None) => self
+                        .evaluate_requirement_static(filter, &Target::Permanent(src), ctrl, Some(host.id)),
                     _ => false,
                 })
                 .count() as u32;
@@ -11324,15 +11346,17 @@ impl GameState {
         }
         // Valley Flamecaller — a creature you control of a listed type deals +1
         // damage to any target (combat or noncombat alike).
-        if let Some(src) = source
-            && let Some(cp) = self.computed_permanent(src)
-        {
+        if let Some(ctrl) = source_cp.as_ref().map(|cp| cp.controller).or(left.map(|(_, ctrl)| ctrl)) {
             for c in &self.battlefield {
                 for sa in self.live_statics(c) {
                     if let StaticEffect::ControlledCreatureTypesDealExtraDamage { types, amount: bonus } =
                         &sa.effect
-                        && c.controller == cp.controller
-                        && types.iter().any(|t| cp.subtypes().creature_types.contains(t))
+                        && c.controller == ctrl
+                        && types.iter().any(|t| match (&source_cp, left) {
+                            (Some(cp), _) => cp.subtypes().creature_types.contains(t),
+                            (None, Some((gone, _))) => self.card_off_battlefield_has_creature_type(gone, *t),
+                            _ => false,
+                        })
                     {
                         amount = amount.saturating_add(*bonus);
                     }
