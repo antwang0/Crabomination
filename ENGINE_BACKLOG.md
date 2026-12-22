@@ -878,7 +878,8 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 ## IN PROGRESS 2026-12-22 (Commander run, `modern_decks` hundred-ninety-sixth, `01WRuXc6Pm` routine) — the 194th / 195th's OPEN rows
 
 Claimed: pod seeds 33040-33079. Rows: All Hallow's Eve / Ertai's Meddling / Uvilda triggers, a resolution-time cast's later
-slots / modes / X, simultaneous token entries, two death-replacers dying together. Card file `decks::cmdr_dec22_za` (names listed here before writing).
+slots / modes / X, simultaneous token entries, two death-replacers dying together. Card file `decks::cmdr_dec22_za`, claimed names:
+Eerie Interference; Terrifying Presence; Burn at the Stake; Risen Executioner; Rogues' Gallery; Faith's Shield; Collected Conjuring; Herald of Anafenza; Sigardian Paladin; Howltooth Hollow; Haunted Plate Mail; Helvault; Blazing Hope; Forfend; Chameleon Blur; Deep Wood; Assassin's Blade; Necromentia; Lost Legacy; Stench of Evil; Omen of Fire; Burning of Xinye; Heretic's Punishment; Brimstone Mage; Venerated Teacher; Polar Kraken; Monstrous War-Leech; Gaea's Liege; Thoughtleech; Wild Swing; Scarscale Ritual; Second Guess; Weatherseed Totem; Foriysian Totem; Murderer's Axe; Tamanoa; Dream Thief; Grisly Sigil; Dewdrop Spy; Draugr Thought-Thief; Reckoner Shakedown; Descent into Madness; Demonic Hordes; Display of Dominance; Creepy Puppeteer; Historian's Wisdom; Warden of the First Tree; Binding Geist; Gutter Skulker; Verdant Crescendo; Swift Warkite; Soul Seizer; Skin Invasion; Shield of the Realm; Illicit Auction.
 
 ## LANDED 2026-12-22 (Commander run, `modern_decks` hundred-ninety-fifth, `01WRuXc4Kx` routine) — permanents that enter or die together, 60 cards
 
