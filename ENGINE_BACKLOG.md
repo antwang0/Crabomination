@@ -877,7 +877,7 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 
 ## LANDED 2026-12-22 (Commander run, `modern_decks` hundred-ninety-fifth, `01WRuXc4Kx` routine) — in progress
 
-Claimed: pod seeds 33000-33039; card files `decks::cmdr_dec22_ya` .. `_yf`; rules tests that use two mechanics at once.
+Claimed: pod seeds 33000-33039; card files `decks::cmdr_dec22_ya` .. `_yf` (missing cards of EDHREC rank 25,599-27,500 only; better ranks are free); rules tests that use two mechanics at once.
 
 ## LANDED 2026-12-22 (Commander run, `modern_decks` hundred-ninety-fourth, `01WRuXc2pK` routine) — in progress
 
