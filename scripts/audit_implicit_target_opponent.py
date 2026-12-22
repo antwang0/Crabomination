@@ -10,6 +10,8 @@ exits 1 on any row outside `REVIEWED` (the hundred-seventy-fifth took it to 0;
 multi-slot bodies take `declare_target_opponent_slot(n)`).
 """
 import collections, re, sys
+
+import printed_name
 GATE = '--gate' in sys.argv
 sys.argv, POD = [a for a in sys.argv if a not in ('--pod', '--gate')], '--pod' in sys.argv
 # Read, not a gap: the slot is opponent-filtered inside a shared helper.
@@ -23,7 +25,7 @@ for p in root.rglob('*.rs'):
     s = p.read_text()
     for mm in fn_re.finditer(s):
         body = body_of(s, mm.start())
-        m = name_re.search(body)
+        m = printed_name.match(mm.group(1), body, name_re)
         if not m:
             continue
         nm = m.group(1)

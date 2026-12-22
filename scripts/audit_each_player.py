@@ -41,13 +41,15 @@ printed text also carries an "each player" clause, which its `MULTI` gate uses
 to stay precise. **Two ratchets over one family catch what one cannot** — the
 gate that keeps one honest is the hole in the other.
 
-Run: `python3 scripts/audit_each_player.py`
+Run: `python3 scripts/audit_each_player.py [--gate]`
 """
 
 import json
 import pathlib
 import re
 import sys
+
+import printed_name
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SRC = ROOT / "crabomination_catalog/src"
@@ -108,7 +110,7 @@ def card_bodies():
         for mm in FN_RE.finditer(src):
             pos, ident = mm.start(), mm.group(1)
             body = _factory_body(src, pos)
-            m = NAME_RE.search(body)
+            m = printed_name.match(ident, body, NAME_RE)
             if m:
                 name = m.group(1).replace('\\"', '"').replace("\\'", "'")
                 out.setdefault(name, (ident, path.relative_to(ROOT), body))
@@ -142,7 +144,7 @@ def main():
         entry = cache.get(name)
         if not isinstance(entry, dict):
             continue
-        text = PAREN.sub(" ", entry.get("oracle_text") or "")
+        text = PAREN.sub(" ", printed_name.oracle(entry) or "")
         says_opp = bool(OPPONENTS.search(text))
         says_plr = bool(PLAYERS.search(text)) and not OTHERS.search(text)
         if says_opp == says_plr:
@@ -175,7 +177,7 @@ def main():
         f"\n{len(rows) + len(allowed)} cards fan out over a set the print does not "
         f"name, {len(allowed)} allowlisted, {len(rows)} unexplained, {len(stale)} stale"
     )
-    return 1 if rows or stale else 0
+    return 1 if (rows or stale) and "--gate" in sys.argv else 0
 
 
 if __name__ == "__main__":

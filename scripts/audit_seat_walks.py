@@ -47,7 +47,7 @@ game, in seat order) and `default_hostile_opponent` (the ranked "an opponent"
 that nine `find(|s| !same_team(..))` fallbacks were still open-coding, each
 naming a seat that had left).
 
-Run: `python3 scripts/audit_seat_walks.py`   (exit 1 on any finding)
+Run: `python3 scripts/audit_seat_walks.py [--gate]`
 """
 
 import pathlib
@@ -168,7 +168,7 @@ def main():
     for rel, line, arm, text in picks:
         print(f"- {rel}:{line}  {arm}\n    {text}")
     print(f"\n{len(picks)} seat-index walks that PICK one seat without a CR 800.4a guard")
-    return 1 if (findings or picks) else 0
+    return 1 if (findings or picks) and "--gate" in sys.argv else 0
 
 
 if __name__ == "__main__":

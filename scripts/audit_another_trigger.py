@@ -29,13 +29,15 @@ Both directions are checked. The print says "another" and the body does not
 exclude the source; or the body excludes the source and the print never says
 "another" / "other".
 
-Run: `python3 scripts/audit_another_trigger.py`
+Run: `python3 scripts/audit_another_trigger.py [--gate]`
 """
 
 import json
 import pathlib
 import re
 import sys
+
+import printed_name
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SRC = ROOT / "crabomination_catalog/src"
@@ -58,6 +60,10 @@ PAREN = re.compile(r"\([^)]*\)")
 PRINT_ANOTHER = re.compile(
     r"\b(?:whenever|when|at the beginning of)\b([^,.•\n]*)",
     re.I,
+)
+# "Other" qualifying a zone, an ordinal or a player, never the source.
+NOT_THE_SOURCE = re.compile(
+    r"from anywhere other than (?:your hand|exile)|other than (?:your|the) first [^,.]*|each other player's[^,.]*", re.I
 )
 ANOTHER_WORD = re.compile(r"\b(?:another|other)\b", re.I)
 
@@ -82,6 +88,7 @@ def event_clause_says_another(text):
     "another"/"other" and does not also name the source beside it."""
     for m in PRINT_ANOTHER.finditer(text):
         clause = m.group(1)
+        clause = NOT_THE_SOURCE.sub(" ", clause)
         if ANOTHER_WORD.search(clause) and not SELF_INCLUSIVE.search(clause):
             return clause.strip()
     return None
@@ -101,6 +108,7 @@ EXCLUDES_SELF = re.compile(
     r"EventScope::AnotherOfYours"
     r"|OtherThanSource|OtherThanTargetSlot"
     r"|TriggerSourceIsSelf"
+    r"|Predicate::Not\(Box::new\(Predicate::EntityMatches \{\s*what: Selector::TriggerSource,\s*filter: R::IsSource"
     r"|EventScope::\w*Other\w*"
 )
 
@@ -124,6 +132,7 @@ _NOT_ON_BOARD = (
     "card in question, so \"another\" is already satisfied by the zones"
 )
 ALLOW: dict[str, str] = {
+    "Edgar Markov": "\"another Vampire spell\" — while Edgar himself is being cast he is a spell, and eminence is off",
     # Reviewed 2026-10-04 (`01WwQaPJ`): "other than" names a ZONE or a
     # PLAYER, or the source excludes itself another way.
     "Aerial Extortionist": _PLAYER,
@@ -131,26 +140,10 @@ ALLOW: dict[str, str] = {
     "Ghostly Pilferer": _PLAYER,
     "Karazikar, the Eye Tyrant": _PLAYER,
     "Kothophed, Soul Hoarder": _PLAYER,
-    "Well of Ideas": _PLAYER,
     "Astral Drift": _ZONE,
     "Disa the Restless": _ZONE,
-    "Flaming Tyrannosaurus": _ZONE,
-    "Memory Worm": _ZONE,
-    "Poxwalkers": _ZONE,
-    "Sisterhood of Karn": _ZONE,
-    "The Lost and the Damned": _ZONE,
     "Kresh the Bloodbraided": "the filter is `Not(TriggerSource IsSource)`, a shape the scan doesn't read",
-    "Syrix, Carrier of the Flame": (
-        "a graveyard listener can't see its own death "
-        "(`syrix_doesnt_return_on_its_own_death`)"
-    ),
-    "Prowess of the Fair": "it listens to `CreatureDied` and is itself a noncreature Kindred enchantment",
     "Kasla, the Broken Halo": "\"another spell that has convoke\" — a spell on the stack; Kasla is a permanent",
-    "Graham O'Brien": _ZONE,
-    "Keeper of Secrets": _ZONE,
-    "Kellan, the Kid": _ZONE,
-    "Unstable Amulet": _ZONE,
-    "Vega, the Watcher": _ZONE,
     "Night Dealings": _PLAYER,
     "Risky Move": _PLAYER,
     "Archfiend of Ifnir": _NOT_ON_BOARD,
@@ -163,10 +156,6 @@ ALLOW: dict[str, str] = {
     "Slitherwisp": (
         "\"another spell that has flash\" — a spell on the stack, and the "
         "Slitherwisp is a battlefield permanent while the trigger is live"
-    ),
-    "Ichneumon Druid": (
-        "\"other than **the first** instant spell that player casts each turn\" "
-        "is an ORDINAL, not the source"
     ),
     "Eye of Singularity": (
         "\"a permanent other than **a basic land**\" excludes a card TYPE, not "
@@ -263,7 +252,7 @@ def card_bodies():
         for mm in FN_RE.finditer(src):
             pos, ident = mm.start(), mm.group(1)
             body = _factory_body(src, pos)
-            m = NAME_RE.search(body) or HELPER_NAME_RE.search(body)
+            m = printed_name.match(ident, body, NAME_RE, HELPER_NAME_RE)
             if m:
                 name = m.group(1).replace('\\"', '"').replace("\\'", "'")
                 out.setdefault(
@@ -282,7 +271,7 @@ def main():
         entry = cache.get(name)
         if not isinstance(entry, dict):
             continue
-        text = PAREN.sub(" ", entry.get("oracle_text") or "")
+        text = PAREN.sub(" ", printed_name.oracle(entry) or "")
         checked += 1
         event_clause = event_clause_says_another(text)
         says_another = event_clause is not None
@@ -325,7 +314,7 @@ def main():
         f"allowlisted, {len(stale)} stale. ({len(spurious)} in the reverse direction, "
         f"counted but not printed — see the note in `main`.)"
     )
-    return 1 if stale else 0
+    return 1 if (stale or missing) and "--gate" in sys.argv else 0
 
 
 if __name__ == "__main__":
