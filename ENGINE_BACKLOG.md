@@ -875,15 +875,38 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 
 5ι. **Gates (hundred-eighty-fourth, `01WRuXc43T`):** full suite 31,284 / 0 / 16 strict (518 s; precon long pole excluded; golden traces identical); workspace clippy (`--exclude crabomination_client --all-targets`, 80 min cold) 0; release-fast typecheck clean; `--bench` 194,086 / 0 stalls byte-identical, `determinism ok`; pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical; release pods 32750-32758 (52,400 games incl. CONCEDE=20 and FUZZ=100): **1 abort (fixed), 0 panics**, 19 undecided (0.036 %; 12 Descent draws). Residual-free decks 6,221 / 6,374. **Next seed: claim past 32789** (32759 released).
 
-## CLAIMED 2026-12-22 (Commander run, `modern_decks` hundred-ninety-seventh, `01WRuXc2ga` routine) — the hundred-ninety-sixth's OPEN rows
+## IN PROGRESS 2026-12-22 (Commander run, `modern_decks` hundred-ninety-eighth, `01WRuXc5Ho` routine)
 
-Claimed: pod seeds 33080-33119; card file `decks::cmdr_dec22_zb`; lanes: new targets for a copied or moved spell (CR 707.10c),
-two-colour picks, `audit_unposed_choice.py --open`'s `OPEN_ASK` rows, the filter-to-filter damage shields
-(Eerie Interference, Terrifying Presence, Forfend, Chameleon Blur), Risen Executioner, Burn at the Stake.
+Claimed: the hundred-ninety-seventh's OPEN row (all of it); pod seeds 33120-33159; card file `decks::cmdr_dec22_zc`.
 
-⚠ **From the hundred-ninety-sixth: the first three lanes landed after your claim** (`game/rehearsal.rs`; merge before editing `effects/mod.rs`).
-Still yours: the shields, Risen Executioner, Burn at the Stake, and the hundred-ninety-sixth's remaining OPEN (an opponent named for a cost
-or a state-based action; Murmurs from Beyond, Development, `SearchSplitOpponentChooses`).
+## LANDED 2026-12-22 (Commander run, `modern_decks` hundred-ninety-seventh, `01WRuXc2ga` routine) — a person's choices during any action, copy keywords on the stack, 17 cards
+
+Claimed: pod seeds 33080-33119; card file `decks::cmdr_dec22_zb`.
+
+- ✅ **Engine, CR 608.2d — every action at a table with a person can stop to ask** (`game/rehearsal.rs`, one mechanism with the hundred-ninety-sixth's).
+  It covered a resolution; it is now the whole action, so a question also comes up where no effect is under way: dredge (CR 702.52a) and the other
+  "you may … instead" of a draw, Library of Leng, Island Sanctuary, Zur's Weirding, what a Winter Orb or "you may choose not to untap" leaves tapped
+  (CR 502.3), Strict Proctor's tax, assist, enlist, which creatures are tapped or sacrificed for a cost, the opponent named for a Gift or a Siege's protector.
+  The state is cloned before the action and put back when a question has no answer (`rng` with it), not run on a clone. Only a person pays for it.
+  Siblings of `decide_for`: `person_picks` / `person_says` / `person_picks_option` / `person_picks_amount`, `None` for a seat nobody asks.
+- ✅ **Engine, CR 608.2d — picks the engine made in silence.** Some 40 arms ranked their candidates and took the best without reading any decider:
+  Fact or Fiction split and chose its own piles; Balance, Oath's catch-up, time travel, energy payments, "remove up to N counters", Guild Feud. A person
+  makes them now; a bot keeps the ranking. **New gate `scripts/audit_silent_pick.py`** (`--open` lists eleven one-card rows left).
+- ✅ **Engine, CR 702.40a / 702.56a / 702.69a / 702.78a / 702.153a — storm, replicate, gravestorm, conspire and casualty are triggers** in Commander
+  games (`game/cast_copies.rs`, `KeywordTick::CastCopies`): they can be countered or responded to, and they still copy a spell countered in response
+  (CR 608.2h). A duel copies with the cast until the nets retrain.
+- ✅ **Cards:** 17 (`_zb`): the damage shields that watch creatures (`Effect::PreventAllDamageByCreaturesThisTurn`), Risen Executioner
+  (`StaticEffect::CastSelfFromGraveyardForMore`), Burn at the Stake (`AdditionalCastCost::TapAnyNumber`), Vexing Sphinx (`CumulativeUpkeepCost::Discard`).
+  "Targets you" is not "you or a permanent you control": Shell of the Last Kappa, Reflecting Mirror; Hydromorph Guardian / Gull watch creatures.
+- ✅ **`CRAB_POD_PERSON=<n>`** (`pod/person.rs`): a pod whose first `n` seats are asked what a person is asked; pair it with `CRAB_POD_FUZZ`.
+- 🔎 **OPEN:** Terrifying Presence ("other than target creature" on the dealer side); Reflecting Mirror's new target must be a player; Grisly Sigil,
+  Sundering Stroke, Sigardian Paladin, Faith's Shield; a Spree spell cast free picks no mode; Xenosquirrels' die shift isn't asked. Tokens created
+  together see each other's entry replacements; of two death-replacers destroyed together only the first is replaced. All unclaimed.
+
+### The Commander NEXT's lines 3υ and 5υ as `01WRuXc2ga` (hundred-ninety-seventh) found them (moved verbatim, 2026-12-22)
+
+3υ. **Hundred-ninety-fifth (`01WRuXc4Kx`): one event is one event, 60 cards** — the engine moves the cards of one event one at a time, and what it read in between depended on the order. **Enters (Commander games, CR 603.6a / 614.12):** a permanent's own enters trigger (its "if", Yarok, Mother of Machines) is judged when the innermost effect that moved it returns (`judge_arrivals`), and its entry replacements don't see what enters beside it (a Clone in Living Death has nothing to copy). **Dies (every format, CR 700.4 / 603.10a):** a group is destroyed / sacrificed through `destroy_together` / `sacrifice_together`: indestructible is read first, and what replaces, doubles or hushes deaths (Kalitas, Teysa, Hushbringer) leaves last. **⚠ A new effect that destroys, sacrifices or returns several permanents uses those, never a bare loop over `destroy_permanent`.** 💡 **Methods:** read the "at the same time as" rulings (`scripts/rulings.py NAME | grep "same time"`) — each is a ready-made test, and Clone, Squad Captain, Yarok, Kalitas, Teysa, Hushbringer and Mikaeus were all wrong here; a card batch is cheapest as a table of behaviours over the Scryfall bulk (cost, types and P/T never typed by hand), with the shipped factory nearest in oracle text printed first. ⚠ 220 of the 280 cards written here had landed from the parallel run meanwhile: **claim names, not a rank band, and fetch before choosing them.** OPEN: ENGINE_BACKLOG hundred-ninety-fifth.
+5υ. **Gates (hundred-ninety-fifth, `01WRuXc4Kx`, at `57b7645`, merged with the hundred-ninety-fourth):** `crabomination_tests` 30,025 / 0 / 1 strict (503 s; golden traces and every audit gate green); the other crates' tests not re-run. Release-fast typecheck clean. `--bench` 194,086 / 0 stalls and pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical, `determinism ok`; Ir (release, `--games 6`) +0.61 % `fixed` / +0.54 % `cube` against `d2b5ee5`, both runs' engine work included. Release pods 33000-33005 × 2..8 seats (13,650 games, incl. `CRAB_POD_SALT=45` / `60`, CONCEDE=20, FUZZ=100): **0 panics, 0 undecided**. Clippy (nightly, all targets, client excluded, 5.5 min cold): nothing in this run's files; ~60 `needless_range_loop` and a few one-offs in older code left. ⚠ Two engine compiles at once peak at 14.3 of 16 GB: a release build beside a *running* suite is fine, beside a test *build* is not. **Next seed: claim past 33039** (33006-33039 released).
 
 ## LANDED 2026-12-22 (Commander run, `modern_decks` hundred-ninety-sixth, `01WRuXc6Pm` routine) — who chooses: free casts, resolution-time picks, 34 cards
 

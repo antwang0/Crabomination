@@ -11,6 +11,7 @@
 pub mod decks;
 mod controlled;
 pub(crate) mod fuzz;
+mod person;
 mod no_win;
 pub mod power;
 mod power_table;
@@ -39761,6 +39762,7 @@ pub(crate) fn play_pod_game_observed(
     let trace_from = pod_trace_from();
     let reload_every = reload::rate();
     let view_every = view_probe::rate();
+    let people = person::seats();
     let mut repeats = RepeatGuard::default();
     let mut no_win = no_win::NoWinWatch::default();
     #[cfg(debug_assertions)]
@@ -39856,12 +39858,13 @@ pub(crate) fn play_pod_game_observed(
             let reloaded = reload_every
                 .filter(|n| actions.is_multiple_of(*n) && fallback.is_none())
                 .map(|_| (trace_line(&g, &action), g.step, reload::Reloaded::of(&g, &action)));
-            let ok = if let Some(settled) = settled {
+            // A person's action has questions its probe never met.
+            let ok = if let Some(settled) = settled.filter(|_| people == 0) {
                 g = *settled;
                 true
             } else {
-                let result = match (g.perform_action(action), fallback) {
-                    (Err(_), Some(own)) => g.perform_action(own),
+                let result = match (person::perform(&mut g, action, people), fallback) {
+                    (Err(_), Some(own)) => person::perform(&mut g, own, people),
                     (r, _) => r,
                 };
                 match result {

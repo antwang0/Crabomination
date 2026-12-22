@@ -3003,6 +3003,7 @@ impl Effect {
             | Effect::ReturnSelfAtNextUpkeepTapped
             | Effect::PreventAllCombatDamageByMatchingThisTurn { .. }
             | Effect::PreventAllDamageByMatchingThisTurn { .. }
+            | Effect::PreventAllDamageByCreaturesThisTurn { .. }
             | Effect::PreventCombatDamageToMatchingThisTurn { .. } => false,
             Effect::PayOrLoseGame { .. } => false,
             Effect::SacrificeAndRemember { who, .. } => player_has_target(who),

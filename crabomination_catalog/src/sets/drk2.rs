@@ -1232,7 +1232,8 @@ pub fn reflecting_mirror() -> CardDefinition {
                 what: target_filtered(
                     R::IsSpellOnStack
                         .and(R::SpellWithSingleTarget)
-                        .and(R::SpellTargetsControllerOrControlled),
+                        // "If that target is you."
+                        .and(R::SpellTargetsMatching(std::sync::Arc::new(R::Player.and(R::ControlledByYou)))),
                 ),
             },
             ..Default::default()

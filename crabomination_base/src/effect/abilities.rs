@@ -4613,6 +4613,9 @@ pub enum StaticEffect {
     /// from among creatures you control"): `CastSelfFromGraveyard` whose
     /// graveyard cast also pays `cost`.
     CastSelfFromGraveyardWithCost(crate::card::AdditionalCastCost),
+    /// "You may cast this card from your graveyard if you pay {1} more for each …"
+    /// (Risen Executioner): `extra` generic, counted as it is cast.
+    CastSelfFromGraveyardForMore { extra: Value },
     /// "If a card that has a cycling ability would be put into your graveyard
     /// from anywhere and it wasn't cycled, exile it instead" (Abandoned
     /// Sarcophagus). A death-redirect-lane static; the cycle path marks
@@ -5523,6 +5526,9 @@ pub enum KeywordTick {
     Epic(u32),
     /// CR 729.1 — the rad counters' trigger, sourceless.
     Radiation,
+    /// "When you cast this spell, copy it" (storm, replicate, conspire, casualty …)
+    /// `times`; `loyalty` is Ob Nixilis's casualty rewrite of the copy.
+    CastCopies { times: u32, loyalty: Option<u32> },
     /// An exiled card's own "at the beginning of your upkeep, remove a counter":
     /// All Hallow's Eve (scream), Ertai's Meddling (delay), Uvilda (hone).
     ExiledCounter(crate::card::CounterType),

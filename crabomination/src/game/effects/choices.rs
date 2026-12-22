@@ -104,7 +104,7 @@ impl GameState {
     pub(super) fn pose_color(&mut self, ctx: &EffectContext, legal: &[Color], want: Color, effect: &Effect) -> Option<Color> {
         let (seat, source) = (ctx.controller, ctx.source.unwrap_or(CardId(0)));
         if !self.poses_to_person(seat) || !self.seat_suspends(seat) {
-            return Some(self.chosen_color_or(ctx.source, legal, want));
+            return Some(self.chosen_color_or(seat, ctx.source, legal, want));
         }
         self.drop_stale_answer_log(0, |a| matches!(a, DecisionAnswer::Color(_)));
         if let Some(DecisionAnswer::Color(c)) = self.scratch.resolution_answer_log.first().cloned() {

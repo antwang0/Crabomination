@@ -117,6 +117,10 @@ impl GameState {
                 self.epic_copy(seat, *at as usize, events);
                 return Ok(());
             }
+            KeywordTick::CastCopies { times, loyalty } => {
+                self.put_cast_copies(*times, *loyalty, ctx, events);
+                return Ok(());
+            }
             _ => {}
         }
         let Some(id) = ctx.source else { return Ok(()) };
@@ -149,7 +153,7 @@ impl GameState {
             }
             KeywordTick::SiegeDefeated => self.cast_defeated_siege(id, seat, ctx, effect, events),
             KeywordTick::ExiledCounter(kind) => return self.exiled_counter_tick(id, *kind, ctx, events),
-            KeywordTick::Radiation | KeywordTick::Epic(_) => {}
+            KeywordTick::Radiation | KeywordTick::Epic(_) | KeywordTick::CastCopies { .. } => {}
         }
         Ok(())
     }
@@ -427,6 +431,9 @@ impl GameState {
                 n,
                 "Choose what to sacrifice",
             )),
+            CumulativeUpkeepCost::Discard(per) => {
+                Some((self.players[seat].hand.iter().map(|c| c.id).collect(), per * n, "Choose what to discard"))
+            }
             CumulativeUpkeepCost::GainControlOfLand => {
                 Some((theirs(&|g, c| g.is_land_now(c)), n, "Choose the lands to take"))
             }
@@ -511,6 +518,19 @@ impl GameState {
             CumulativeUpkeepCost::Draw(_) if self.players_cant_draw() => false,
             CumulativeUpkeepCost::Draw(per) => {
                 self.draw_n(seat, (per * n) as usize, events);
+                true
+            }
+            CumulativeUpkeepCost::Discard(per) => {
+                let total = (per * n) as usize;
+                let mut hand: Vec<(u32, CardId)> =
+                    self.players[seat].hand.iter().map(|c| (c.definition.cost.cmc(), c.id)).collect();
+                if hand.len() < total {
+                    return false;
+                }
+                hand.sort_by_key(|&(mv, cid)| (!picks.contains(&cid), mv, cid));
+                for (_, cid) in hand.into_iter().take(total) {
+                    self.discard_card_not_effect(seat, cid, events);
+                }
                 true
             }
             CumulativeUpkeepCost::ExileTop(per) => {

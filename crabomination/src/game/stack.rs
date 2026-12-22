@@ -594,6 +594,40 @@ impl GameState {
         self.advance_step(events)
     }
 
+    /// CR 502.3 — `seat`'s permanents a cap ("no more than one land") leaves
+    /// tapped, once the person untapping has said which it lets up.
+    fn untaps_kept_down(
+        &mut self,
+        seat: usize,
+        caps: &[(crate::fxhash::HashSet<CardId>, u32)],
+        prevented: &crate::fxhash::HashSet<CardId>,
+        down: &mut crate::fxhash::HashSet<CardId>,
+    ) {
+        for (set, max) in caps {
+            let candidates: Vec<(CardId, String)> = self
+                .battlefield
+                .iter()
+                .filter(|c| c.controller == seat && c.tapped && set.contains(&c.id))
+                .filter(|c| !prevented.contains(&c.id) && !down.contains(&c.id))
+                .map(|c| (c.id, c.definition.name.to_string()))
+                .collect();
+            if candidates.len() <= *max as usize || *max == 0 {
+                continue;
+            }
+            let decision = crate::decision::Decision::ChooseCards {
+                source: CardId(0),
+                prompt: format!("Untap which {max} of these this step?"),
+                candidates: candidates.clone(),
+                min: *max,
+                max: *max,
+                eligible: None,
+                value: crate::decision::PickValue::Gain,
+            };
+            let Some(crate::decision::DecisionAnswer::Cards(up)) = self.rehearsed_answer(seat, &decision) else { return };
+            down.extend(candidates.iter().map(|(id, _)| *id).filter(|id| !up.contains(id)));
+        }
+    }
+
     /// CR 614 — Fasting: "if you would begin your draw step, you may skip
     /// that step instead. If you do, you gain N life." Returns true when the
     /// active player takes the skip; the life rider is paid here.
@@ -614,23 +648,22 @@ impl GameState {
             })
             .collect();
         for (id, name, life, active) in offers {
-            // The step machinery can't suspend, so a bot reaches
-            // `AutoDecider`, whose blanket "no" never took the skip (and
+            // A bot reaches `AutoDecider`, whose blanket "no" never took the skip (and
             // Fasting destroys itself on the next draw anyway). Take it on an
             // empty library (drawing loses) and when the hand is already at 5+
             // of the 7-card limit; a thin hand wants the card over two life.
-            let yes = if matches!(self.decider.kind(), crate::decision::DeciderKind::Auto) {
+            let decision = crate::decision::Decision::OptionalTrigger {
+                source: id,
+                description: format!("Skip your draw step to gain {life} life ({name})?"),
+                kind: OptionalKind::Neutral,
+            };
+            let yes = if let Some(a) = self.rehearsed_answer(active, &decision) {
+                matches!(a, crate::decision::DecisionAnswer::Bool(true))
+            } else if matches!(self.decider.kind(), crate::decision::DeciderKind::Auto) {
                 self.players[active].library.is_empty()
                     || self.players[active].hand.len() >= 5
             } else {
-                matches!(
-                    self.decider.decide(&crate::decision::Decision::OptionalTrigger {
-                        source: id,
-                        description: format!("Skip your draw step to gain {life} life ({name})?"),
-                        kind: OptionalKind::Neutral,
-                    }),
-                    crate::decision::DecisionAnswer::Bool(true)
-                )
+                matches!(self.decider.decide(&decision), crate::decision::DecisionAnswer::Bool(true))
             };
             if yes {
                 self.adjust_life_emit(active, crate::game::life_amount(life), events);
@@ -2462,9 +2495,6 @@ impl GameState {
     }
 
     pub fn resolve_top_of_stack(&mut self) -> Result<Vec<GameEvent>, GameError> {
-        if self.pose_before_resolving() {
-            return Ok(vec![]);
-        }
         // A spell resolution consumed a cast, so only abilities can loop with
         // nothing spent: every triggered ability, plus activations whose cost
         // line is empty (`{0}:` with no tap/sac/cap — `ActivatedAbility::is_free`).
@@ -2476,11 +2506,7 @@ impl GameState {
             _ => false,
         };
         let (depth_before, board_before) = (self.stack.len(), self.battlefield.len());
-        let resolved = self.resolve_top_of_stack_inner();
-        if !self.rehearsed_answers.is_empty() {
-            self.rehearsed_answers.clear();
-        }
-        let mut events = resolved?;
+        let mut events = self.resolve_top_of_stack_inner()?;
         if self.triggers_held() && self.pending_decision.is_none() {
             self.flush_held_triggers();
         }
@@ -3973,6 +3999,12 @@ impl GameState {
             }
             other => other.clone(),
         };
+        // CR 702.50a — "you may choose new targets for the copy".
+        let target = if target.is_some() && self.poses_to_person(p) {
+            self.repoint_copy_target(&def, p, &target, crate::game::effects::CopyGuard::Spell(&copy))
+        } else {
+            target
+        };
         self.push_stack(StackItem::Spell {
             card: Box::new(copy),
             caster: p,
@@ -4636,6 +4668,16 @@ impl GameState {
             if live {
                 use crate::card::CardType;
                 for seat in &untappers {
+                    let kinds = [CardType::Artifact, CardType::Creature, CardType::Land];
+                    let decision = crate::decision::Decision::ChooseOption {
+                        source: CardId(0),
+                        prompt: "Untap only which type of permanent this step?".into(),
+                        options: kinds.iter().map(|t| format!("{t:?}")).collect(),
+                    };
+                    if let Some(crate::decision::DecisionAnswer::Amount(i)) = self.rehearsed_answer(*seat, &decision) {
+                        out.insert(*seat, kinds[(i as usize).min(2)].clone());
+                        continue;
+                    }
                     let count = |t: &CardType| {
                         self.battlefield
                             .iter()
@@ -4860,15 +4902,21 @@ impl GameState {
                 }
             }
             let mut set = crate::fxhash::HashSet::default();
-            for (id, _seat, name) in asking {
+            for (id, seat, name) in asking {
                 if let crate::decision::DecisionAnswer::Bool(true) =
-                    self.decider.decide(&crate::decision::Decision::OptionalTrigger {
+                    self.decide_for(seat, &crate::decision::Decision::OptionalTrigger {
                         source: id,
                         description: format!("Leave {name} tapped?"),
                         kind: OptionalKind::Neutral,
                     })
                 {
                     set.insert(id);
+                }
+            }
+            // CR 502.3 — under a Winter Orb a person says which ones untap.
+            if !untap_caps.is_empty() && self.poses_to_anyone() {
+                for &seat in &untappers {
+                    self.untaps_kept_down(seat, &untap_caps, &prevented, &mut set);
                 }
             }
             set

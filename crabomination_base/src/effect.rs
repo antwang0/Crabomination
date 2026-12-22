@@ -4773,7 +4773,7 @@ pub enum Effect {
     /// no-op if either is missing.
     ExchangeControl { a: Selector, b: Selector },
     /// Perplexing Chimera: exchange control of `what` and the triggering spell.
-    /// The "choose new targets" rider isn't modeled.
+    /// The card chains its own `ChooseNewTargetsForSpell`.
     ExchangeControlWithTriggeringSpell { what: Selector },
     /// Twist Allegiance — you and each player `who` resolves to swap control
     /// of every creature you each control for `duration`; the swapped
@@ -5009,8 +5009,8 @@ pub enum Effect {
     /// the trigger's controller casts. Engine-built only (Commander games).
     CastReboundSourceFree,
     /// CR 701.56 — `who` time travels, adding or removing a time counter on each
-    /// permanent / suspended card with one. Bot heuristic: remove from suspended
-    /// cards, add to permanents. Per-object UI choice is a follow-up.
+    /// permanent / suspended card with one. A person is asked each; the policy
+    /// removes from suspended cards and adds to permanents.
     TimeTravel { who: PlayerRef },
     /// Dust of Moments: remove (`add: false`) or add `amount` time counters on
     /// each permanent with one and each suspended card. Removing the last casts
@@ -5018,7 +5018,7 @@ pub enum Effect {
     TimeCountersOnEachPermanentAndSuspended { add: bool, amount: u32 },
     /// "Pay any amount of {E}; deal that much damage" (Galvanic Discharge). Bot
     /// heuristic: exact lethal to a creature (capped by energy), everything at a
-    /// walker or player. UI prompting is a follow-up.
+    /// walker or player.
     PayAnyEnergyDealDamage { to: Selector },
     /// "You may pay any amount of {E}, then `then`" (Aether Spike): the amount
     /// via `Decision::ChooseAmount`, stashed in
@@ -5059,8 +5059,7 @@ pub enum Effect {
     /// `game/madness.rs` in a Commander game, never printed.
     MadnessCast { cost: crate::mana::ManaCost, life: u32 },
     /// Balance: players sacrifice lands / creatures to the fewest, discard to the
-    /// smallest hand, keeping the priciest (then strongest). A `wants_ui` picker
-    /// is a follow-up.
+    /// smallest hand; the policy keeps the priciest (then strongest).
     Balance,
     /// Generalized Balance: per `filters` entry, each player sacrifices down to
     /// the fewest matches anyone controls (keeping highest mana value, then
@@ -7504,8 +7503,8 @@ pub enum Effect {
     /// at the beginning of their next upkeep" (Phytotitan). Fired from a
     /// dies-trigger; registers a `DelayedKind::YourNextUpkeep` return.
     ReturnSelfAtNextUpkeepTapped,
-    /// CR 702.55 Haunt: exile the source haunting a creature (auto: an
-    /// opponent's; choice is a UI follow-up) with a
+    /// CR 702.55 Haunt: exile the source haunting a creature (the policy: an
+    /// opponent's) with a
     /// `DelayedKind::WhenHauntedCreatureDies` trigger running `body`.
     HauntCreature { body: Box<Effect> },
     Tap     { what: Selector },
@@ -9376,8 +9375,7 @@ pub enum Effect {
     CopySpellForPlayer { what: Selector, who: PlayerRef },
     /// CR 706 — Onslaught Chain rider: `who` may copy this spell and retarget it,
     /// so the chain bounces around the table. `cost` is the toll paid first; a
-    /// declined or unpayable toll ends it. Asked through the installed decider;
-    /// a per-seat UI prompt is a follow-up (TODO.md decision-plumbing audit).
+    /// declined or unpayable toll ends it.
     MayCopyThisSpell { who: PlayerRef, cost: ChainCopyCost },
     /// CR 702.18 — Autumn Willow: `player` ignores the source's shroud this turn.
     WaiveShroudForPlayerThisTurn { player: PlayerRef },
@@ -11807,6 +11805,9 @@ pub enum Effect {
     /// would be dealt, so control changes and later arrivals count.
     /// Controller-relative atoms read from the resolving seat.
     PreventAllDamageByMatchingThisTurn { filter: crate::card::SelectionRequirement },
+    /// CR 615 — "prevent all damage that would be dealt to `to` this turn by
+    /// creatures" (Eerie Interference; Chameleon Blur's "to players").
+    PreventAllDamageByCreaturesThisTurn { to: Vec<Selector> },
     /// Mark that the source did something this turn, for
     /// `Predicate::SourceMarkedThisTurn` until cleanup (Thirsting Axe).
     MarkSourceThisTurn,

@@ -86,11 +86,11 @@ impl GameState {
 
     /// "Choose an opponent" made where no resolution can suspend — a cast's
     /// additional cost (Gift, CR 702.174a / 601.2b), a replacement as a
-    /// permanent enters (a Siege's protector, CR 310.12a; Tribute, CR
-    /// 702.104a), a state-based action (CR 704.5x-y) or a cast trigger's copy
-    /// (Demonstrate, CR 702.144a). A scripted or bot decider answers the
-    /// [`gift_ballot`](Self::gift_ballot); a headless or live-UI seat takes
-    /// its headless pick.
+    /// permanent enters (a Siege's protector, CR 310.12a), a state-based action
+    /// (CR 704.5x-y) or a cast trigger's copy (Demonstrate, CR 702.144a) — with
+    /// nobody asked: a scripted decider answers the
+    /// [`gift_ballot`](Self::gift_ballot), any other seat takes its headless
+    /// pick. [`name_opponent`](Self::name_opponent) asks a person.
     pub(crate) fn choose_opponent_at_once(&mut self, chooser: usize, source: CardId, prompt: &str) -> Option<usize> {
         let opps = self.gift_ballot(chooser);
         self.choose_seat_at_once(source, &opps, prompt)
@@ -108,6 +108,14 @@ impl GameState {
             }
         };
         seats.get(i).or(seats.first()).copied()
+    }
+
+    /// One of `seats`, picked by the person `p`; `None` when nobody is asked.
+    pub(crate) fn person_picks_seat(&mut self, p: usize, seats: &[usize]) -> Option<usize> {
+        match self.rehearsed_answer(p, &ballot_decision(CardId(0), seats, "Choose an opponent"))? {
+            DecisionAnswer::Amount(n) => seats.get(n as usize).copied(),
+            _ => None,
+        }
     }
 
     /// [`choose_opponent_at_once`](Self::choose_opponent_at_once), a person asked for theirs

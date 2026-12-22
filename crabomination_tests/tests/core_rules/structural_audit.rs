@@ -1758,10 +1758,10 @@ fn every_static_the_spell_cost_walks_read_is_admitted_by_the_cost_filter() {
     ] {
         read.extend(names(&body(&actions, head), "StaticEffect::"));
     }
-    // The walks' tails read the *cast* card's own `SelfCost*` statics, which
+    // The walks' tails read the *cast* card's own `SelfCost*` / `CastSelf*` statics, which
     // the source filter is not about.
     let mut missing: Vec<String> =
-        read.into_iter().filter(|n| !n.starts_with("SelfCost") && !filter.contains(n)).collect();
+        read.into_iter().filter(|n| !n.starts_with("SelfCost") && !n.starts_with("CastSelf") && !filter.contains(n)).collect();
     missing.sort();
     assert!(missing.is_empty(), "spell-cost statics the cost filter drops: {missing:?}");
 }

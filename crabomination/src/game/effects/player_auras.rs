@@ -93,6 +93,16 @@ impl GameState {
             Vec::new()
         };
         // CR 701.23 — the searcher finds the card; headless, the priciest.
+        let found: Vec<CardId> = self.players[me]
+            .library
+            .iter()
+            .take(self.library_search_window(me))
+            .filter(|c| self.off_battlefield_card_matches(filter, c, me) && !taken.contains(&c.definition.name))
+            .map(|c| c.id)
+            .collect();
+        let seeker = self.search_hijacker(me).unwrap_or(me);
+        let prompt = "Search for a card";
+        let asked = self.person_picks(seeker, ctx.source, prompt, &found, (0, 1), crate::decision::PickValue::Gain);
         let pick = self.players[me]
             .library
             .iter()
@@ -101,6 +111,7 @@ impl GameState {
             .filter(|c| !taken.contains(&c.definition.name))
             .max_by_key(|c| c.definition.cost.cmc())
             .map(|c| c.id);
+        let pick = asked.map_or(pick, |v| v.first().copied());
         if let Some(id) = pick
             && let Some(card) = Self::take_card(&mut self.players[me].library, id)
         {

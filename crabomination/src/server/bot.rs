@@ -11678,7 +11678,9 @@ fn graveyard_specialties(state: &GameState, seat: usize) -> u32 {
         if def.static_abilities.iter().any(|sa| {
             matches!(
                 sa.effect,
-                crate::effect::StaticEffect::CastSelfFromGraveyard | crate::effect::StaticEffect::CastSelfFromGraveyardWithCost(_)
+                crate::effect::StaticEffect::CastSelfFromGraveyard
+                    | crate::effect::StaticEffect::CastSelfFromGraveyardForMore { .. }
+                    | crate::effect::StaticEffect::CastSelfFromGraveyardWithCost(_)
             )
         }) {
             m |= spec::GY_GRANT;
@@ -24619,6 +24621,18 @@ pub fn max_affordable_x_for_def(
             .unwrap_or(0);
         return need.min(spare);
     }
+    // X counted in tapped creatures: whatever hasn't been tapped yet.
+    if let Some(filter) = def.additional_cast_cost.iter().find_map(|c| match c {
+        crate::card::AdditionalCastCost::TapAnyNumber { filter } => Some(filter),
+        _ => None,
+    }) {
+        let up = |c: &&crate::card::CardInstance| {
+            c.controller == seat
+                && !c.tapped
+                && state.evaluate_requirement_static(filter, &crate::game::Target::Permanent(c.id), seat, None)
+        };
+        return state.battlefield.iter().filter(up).count() as u32;
+    }
     // X counted in sacrificed permanents: the seat feeds it only its tokens,
     // and never more than the opponents have nonland permanents to answer.
     if let Some(filter) = sacrifice_any_number_filter(def) {
@@ -24771,6 +24785,7 @@ pub fn x_relevant(def: &CardDefinition) -> bool {
         return false;
     }
     def.cost.has_x() || effect_uses_x(&def.effect) || sacrifice_any_number_filter(def).is_some()
+        || def.additional_cast_cost.iter().any(|c| matches!(c, crate::card::AdditionalCastCost::TapAnyNumber { .. }))
 }
 
 /// "As an additional cost, sacrifice X / any number of [filter]" — the cast's

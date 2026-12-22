@@ -1890,7 +1890,8 @@ pub fn shell_of_the_last_kappa() -> CardDefinition {
                                 R::HasCardType(CardType::Instant)
                                     .or(R::HasCardType(CardType::Sorcery)),
                             )
-                            .and(R::SpellTargetsControllerOrControlled),
+                            // "That targets you", not a permanent of yours.
+                            .and(R::SpellTargetsMatching(std::sync::Arc::new(R::Player.and(R::ControlledByYou)))),
                     ),
                     zone: crate::effect::CounteredSpellZone::ExileWithSource,
                 },

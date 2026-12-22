@@ -179,8 +179,7 @@ impl GameState {
     /// Kira Nerys, Firebrand (`StaticEffect::YourCreaturesEnterAttacking`) —
     /// an entering creature of a seat that controls an attacking creature
     /// enters tapped and attacking (CR 508.4: never declared). Its controller
-    /// chooses the defender as it enters (no suspend: a scripted or bot seat is
-    /// asked); headless, the first attack of that seat's still in combat.
+    /// chooses the defender as it enters; headless, the first attack of that seat's still in combat.
     pub(crate) fn apply_enters_attacking_replacement(&mut self, id: CardId) {
         if self.attacking.is_empty() || self.attacking.iter().any(|a| a.attacker == id) {
             return;
@@ -208,8 +207,9 @@ impl GameState {
             return;
         }
         let Some(legal) = self.enters_attacking_options(seat, Some(first)) else { return };
-        let pick = if legal.len() > 1 && !matches!(self.decider.kind(), crate::decision::DeciderKind::Auto) {
-            let answer = self.decider.decide(&crate::decision::Decision::ChooseTarget {
+        let asks = self.poses_to_person(seat) || !matches!(self.decider.kind(), crate::decision::DeciderKind::Auto);
+        let pick = if legal.len() > 1 && asks {
+            let answer = self.decide_for(seat, &crate::decision::Decision::ChooseTarget {
                 optional: false,
                 extra_cast_slot: false,
                 source: id,

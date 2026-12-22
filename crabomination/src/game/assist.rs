@@ -1,7 +1,7 @@
 //! CR 702.132a — Assist: before the caster pays a spell's total cost, another
-//! player they choose may pay any amount of its generic mana. Made where no
-//! cast can suspend (like a gift, CR 702.174a): a scripted decider answers
-//! both asks, every other seat takes the headless policy below.
+//! player they choose may pay any amount of its generic mana. A person and a
+//! scripted decider answer both asks, every other seat takes the headless
+//! policy below.
 
 use super::GameState;
 use super::actions::PaymentSnapshot;
@@ -84,11 +84,14 @@ impl GameState {
         if seats.is_empty() {
             return None;
         }
-        let (seat, amount) = if matches!(self.decider.kind(), DeciderKind::Scripted { .. }) {
+        let rewarded = self.assist_rewards_assister(p);
+        let scripted = matches!(self.decider.kind(), DeciderKind::Scripted { .. });
+        // Its caster names the player; that player says how much.
+        let seat = if scripted || self.poses_to_person(p) {
             // Option 0 is "no one"; option i names seats[i - 1].
             let mut options = vec!["No one".to_string()];
             options.extend(seats.iter().map(|q| format!("Player {}", q + 1)));
-            let pick = match self.decider.decide(&Decision::ChooseOption {
+            let pick = match self.decide_for(p, &Decision::ChooseOption {
                 source: card.id,
                 prompt: format!("Choose a player to assist with {}", card.definition.name),
                 options,
@@ -96,23 +99,28 @@ impl GameState {
                 DecisionAnswer::Amount(i) => i as usize,
                 _ => 0,
             };
-            let seat = *seats.get(pick.checked_sub(1)?)?;
-            let amount = match self.decider.decide(&Decision::ChooseAmount {
-                source: card.id,
-                prompt: format!("Pay how much of {}'s generic mana?", card.definition.name),
-                max: generic,
-                kind: AmountKind::Mana,
-            }) {
-                DecisionAnswer::Amount(n) => n.min(generic),
-                _ => 0,
-            };
-            (seat, amount)
+            *seats.get(pick.checked_sub(1)?)?
         } else {
-            // Teammates first, then opponents in turn order.
-            let rewarded = self.assist_rewards_assister(p);
+            // Teammates first, then opponents in turn order; a person only as a teammate.
             let mut order = seats.clone();
             order.sort_by_key(|&q| !self.same_team(q, p));
-            order.into_iter().find_map(|q| Some((q, self.assist_offer(p, q, generic, rewarded))).filter(|x| x.1 > 0))?
+            order.into_iter().find(|&q| {
+                if self.poses_to_person(q) { self.same_team(q, p) } else { self.assist_offer(p, q, generic, rewarded) > 0 }
+            })?
+        };
+        let amount = if scripted || self.poses_to_person(seat) {
+            let max = (0..=generic).rev().find(|&n| scripted || self.could_pay_generic(seat, n)).unwrap_or(0);
+            match self.decide_for(seat, &Decision::ChooseAmount {
+                source: card.id,
+                prompt: format!("Pay how much of {}'s generic mana?", card.definition.name),
+                max,
+                kind: AmountKind::Mana,
+            }) {
+                DecisionAnswer::Amount(n) => n.min(max),
+                _ => 0,
+            }
+        } else {
+            self.assist_offer(p, seat, generic, rewarded)
         };
         if amount == 0 {
             return None;

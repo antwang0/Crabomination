@@ -3642,7 +3642,6 @@ The three TRC precons (seats 6094-6096, `decks::trek_federation` / `trek_klingon
 
 | Card | Printed | Approximation |
 |---|---|---|
-| 🟡 Kira Nerys, Firebrand | the entering creature attacks a defender its controller chooses (CR 508.4) | scripted / bot seats choose since 2026-12-12 (`enters_attacking_options`); a live UI seat takes the headless pick (the first attack of that seat still in combat) — the replacement can't suspend |
 | 🟡 Deep Space Scan / Enter the Infinite | no maximum hand size "until your next turn" | the limit is set back to seven at your next upkeep — differs only if another effect had changed it |
 
 ## Star Trek EDHREC closers, fourth to seventh batches (2026-11-01, `01WRuXc4Bu`)

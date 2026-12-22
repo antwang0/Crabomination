@@ -1910,6 +1910,14 @@ pub(crate) fn extra_cost_for_spell_over<'a>(
     }
     // "[Condition], this spell costs {N} more" (Hurkyl's Final Meditation).
     for sa in state.live_statics(card) {
+        // Risen Executioner — out of the graveyard only, before or during the cast.
+        if let StaticEffect::CastSelfFromGraveyardForMore { extra } = &sa.effect
+            && (state.casting_hop == Some((card.id, crate::game::HopFrom::Graveyard))
+                || state.players[caster].graveyard.iter().any(|c| c.id == card.id))
+        {
+            let ctx = crate::game::effects::EffectContext::for_ability(card.id, caster, None);
+            tax += state.evaluate_value(extra, &ctx).max(0) as u32;
+        }
         if let StaticEffect::SelfCostIncreasedIf { condition, amount } = &sa.effect {
             let ctx = crate::game::effects::EffectContext::for_ability(card.id, caster, None);
             if state.evaluate_predicate(condition, &ctx) {
@@ -3792,20 +3800,21 @@ pub(crate) fn apply_etb_trigger_tax(
     // CR 605.3a — the tax may be paid with mana abilities, so it auto-taps
     // (as `equip` / `pay_action_mana` do); paying from the floated pool only
     // lost every bot every taxed trigger.
-    let pay = if matches!(state.decider.kind(), crate::decision::DeciderKind::Auto) {
-        state.could_pay_generic(trigger_controller, total_tax)
+    let decision = Decision::OptionalTrigger {
+        source: trigger_source,
+        description: format!("Pay {{{}}} to keep this trigger?", total_tax),
+        kind: OptionalKind::PayMana {
+            cost: Some(crate::mana::cost(&[crate::mana::generic(total_tax)])),
+            purpose: PayFor::Payoff,
+        },
+    };
+    let can = state.could_pay_generic(trigger_controller, total_tax);
+    let pay = if let Some(a) = can.then(|| state.rehearsed_answer(trigger_controller, &decision)).flatten() {
+        matches!(a, DecisionAnswer::Bool(true))
+    } else if matches!(state.decider.kind(), crate::decision::DeciderKind::Auto) {
+        can
     } else {
-        matches!(
-            state.decider.decide(&Decision::OptionalTrigger {
-                source: trigger_source,
-                description: format!("Pay {{{}}} to keep this trigger?", total_tax),
-                kind: OptionalKind::PayMana {
-                    cost: Some(crate::mana::cost(&[crate::mana::generic(total_tax)])),
-                    purpose: PayFor::Payoff,
-                },
-            }),
-            DecisionAnswer::Bool(true)
-        )
+        matches!(state.decider.decide(&decision), DecisionAnswer::Bool(true))
     };
     if pay {
         let cost = ManaCost::new(vec![crate::mana::generic(total_tax)]);
@@ -4680,14 +4689,14 @@ impl crate::game::GameState {
         if let Some(c) = self.posed_mana_color(legal) {
             return c;
         }
-        if matches!(self.decider.kind(), crate::decision::DeciderKind::Auto) {
+        let ask = || crate::decision::Decision::ChooseColor { source: source.unwrap_or(CardId(0)), legal: legal.to_vec() };
+        // Inside `add_mana_asking` the open question is noted there.
+        let asks = legal.len() > 1 && self.scratch.mana_color_ask.is_none() && self.poses_to_person(p);
+        let asked = if asks { self.rehearsed_answer(p, &ask()) } else { None };
+        if asked.is_none() && matches!(self.decider.kind(), crate::decision::DeciderKind::Auto) {
             return self.best_color_for_hand_among(p, legal);
         }
-        let answer = self.decider.decide(&crate::decision::Decision::ChooseColor {
-            source: source.unwrap_or(CardId(0)),
-            legal: legal.to_vec(),
-        });
-        match answer {
+        match asked.unwrap_or_else(|| self.decider.decide(&ask())) {
             crate::decision::DecisionAnswer::Color(c) if legal.contains(&c) => c,
             _ => self.best_color_for_hand_among(p, legal),
         }
@@ -4785,7 +4794,7 @@ impl crate::game::GameState {
         legal: &[ManaColor],
     ) -> ManaColor {
         let want = self.wanted_color(p, source, legal);
-        self.chosen_color_or(source, legal, want)
+        self.chosen_color_or(p, source, legal, want)
     }
 
     /// The colour [`chosen_color_for_source`](Self::chosen_color_for_source)
@@ -4876,28 +4885,18 @@ impl crate::game::GameState {
     /// charm can move) call this directly.
     pub(crate) fn chosen_color_or(
         &mut self,
+        seat: usize,
         source: Option<CardId>,
         legal: &[ManaColor],
         want: ManaColor,
     ) -> ManaColor {
-        if matches!(self.decider.kind(), crate::decision::DeciderKind::Auto) {
+        let ask = || crate::decision::Decision::ChooseColor { source: source.unwrap_or(CardId(0)), legal: legal.to_vec() };
+        let asked = if legal.len() > 1 && self.poses_to_person(seat) { self.rehearsed_answer(seat, &ask()) } else { None };
+        if asked.is_none() && matches!(self.decider.kind(), crate::decision::DeciderKind::Auto) {
             return want;
         }
-        match self.decider.decide(&crate::decision::Decision::ChooseColor {
-            source: source.unwrap_or(CardId(0)),
-            legal: legal.to_vec(),
-        }) {
+        match asked.unwrap_or_else(|| self.decider.decide(&ask())) {
             crate::decision::DecisionAnswer::Color(c) if legal.contains(&c) => c,
-            _ => want,
-        }
-    }
-
-    /// [`chosen_color_or`](Self::chosen_color_or) by `seat`, a person asked (`game/rehearsal.rs`).
-    pub(crate) fn color_by(&mut self, seat: usize, source: Option<CardId>, legal: &[ManaColor], want: ManaColor) -> ManaColor {
-        let decision =
-            crate::decision::Decision::ChooseColor { source: source.unwrap_or(CardId(0)), legal: legal.to_vec() };
-        match self.decide_or_policy(seat, &decision) {
-            Some(crate::decision::DecisionAnswer::Color(c)) if legal.contains(&c) => c,
             _ => want,
         }
     }
@@ -4905,8 +4904,8 @@ impl crate::game::GameState {
     /// "The color or colors of your choice": a ballot of every nonempty set of
     /// colors, `best` alone first — what a headless seat (or one answering
     /// out of range) names.
-    pub(crate) fn chosen_color_set(&mut self, source: CardId, best: ManaColor) -> Vec<ManaColor> {
-        if matches!(self.decider.kind(), crate::decision::DeciderKind::Auto) {
+    pub(crate) fn chosen_color_set(&mut self, seat: usize, source: CardId, best: ManaColor) -> Vec<ManaColor> {
+        if !self.poses_to_person(seat) && matches!(self.decider.kind(), crate::decision::DeciderKind::Auto) {
             return vec![best];
         }
         let subset = |m: u8| -> Vec<ManaColor> {
@@ -4919,7 +4918,7 @@ impl crate::game::GameState {
             .iter()
             .map(|set| set.iter().map(|c| format!("{c:?}")).collect::<Vec<_>>().join(" and "))
             .collect();
-        match self.decider.decide(&crate::decision::Decision::ChooseOption {
+        match self.decide_for(seat, &crate::decision::Decision::ChooseOption {
             source,
             prompt: "Choose a color or colors".into(),
             options,
@@ -7268,7 +7267,12 @@ impl GameState {
         let card = self.players[p].graveyard.iter().find(|c| c.id == card_id)?;
         // "You may cast this card from your graveyard" — the card's own (Hogaak).
         if self.live_statics(card).iter().any(|sa| {
-            matches!(sa.effect, StaticEffect::CastSelfFromGraveyard | StaticEffect::CastSelfFromGraveyardWithCost(_))
+            matches!(
+                sa.effect,
+                StaticEffect::CastSelfFromGraveyard
+                    | StaticEffect::CastSelfFromGraveyardWithCost(_)
+                    | StaticEffect::CastSelfFromGraveyardForMore { .. }
+            )
         }) {
             return Some(None);
         }
@@ -7608,7 +7612,7 @@ impl GameState {
         let chosen = match candidates.len() {
             0 => return Vec::new(),
             1 => candidates[0].0,
-            _ => match self.decider.decide(&crate::decision::Decision::ChooseCards {
+            _ => match self.decide_for(p, &crate::decision::Decision::ChooseCards {
                 source,
                 prompt: "Sacrifice which land?".into(),
                 candidates: candidates.clone(),
@@ -7809,7 +7813,7 @@ impl GameState {
         match candidates.len() {
             0 => None,
             1 => Some(candidates[0].0),
-            _ => match self.decider.decide(&crate::decision::Decision::ChooseCards {
+            _ => match self.decide_for(p, &crate::decision::Decision::ChooseCards {
                 source,
                 prompt: "Sacrifice which permanent?".into(),
                 candidates: candidates.clone(),
@@ -8105,10 +8109,7 @@ impl GameState {
         // Cast the spell normally, then copy it on the stack (CR 702.153a).
         let mut cast_events = self.cast_spell(card_id, target, additional_targets, mode, x_value)?;
         events.append(&mut cast_events);
-        self.copy_stack_spell(card_id, 1, true, &mut events);
-        if rewrite {
-            self.rewrite_casualty_copy(card_id, sac_power);
-        }
+        self.cast_copies(p, card_id, 1, rewrite.then_some(sac_power), &mut events);
         Ok(events)
     }
 
@@ -8360,7 +8361,7 @@ impl GameState {
             }
             // CR 702.107a — copy the spell once per replicate payment; copies
             // may choose new targets.
-            self.copy_stack_spell(card_id, times as usize, true, &mut events);
+            self.cast_copies(p, card_id, times, None, &mut events);
         }
         Ok(events)
     }
@@ -8435,7 +8436,7 @@ impl GameState {
         } else {
             self.cast_from_zone_without_paying(card_id, target, additional_targets, mode, x_value)?
         };
-        self.copy_stack_spell(card_id, 1, true, &mut events);
+        self.cast_copies(p, card_id, 1, None, &mut events);
         Ok(events)
     }
 
@@ -11136,7 +11137,7 @@ impl GameState {
         // CR 702.174a — the promise names one opponent; the gift body reads it
         // back through `PlayerRef::ChosenPlayerOfSource`.
         if card.gift_promised {
-            card.chosen_player = self.choose_opponent_at_once(p, card_id, "Promise the gift to");
+            card.chosen_player = self.name_opponent(p, card_id, "Promise the gift to");
         }
         // CR 709.5 — a Room cast remembers which door was cast (reusing the
         // split-cast slot); resolution unlocks that door.
@@ -11665,6 +11666,12 @@ impl GameState {
             match c {
                 crate::card::AdditionalCastCost::SacrificeAnyNumber { filter } => {
                     *c = crate::card::AdditionalCastCost::SacrificePermanent {
+                        filter: filter.clone(),
+                        count: x_value.unwrap_or(0),
+                    };
+                }
+                crate::card::AdditionalCastCost::TapAnyNumber { filter } => {
+                    *c = crate::card::AdditionalCastCost::TapPermanents {
                         filter: filter.clone(),
                         count: x_value.unwrap_or(0),
                     };
@@ -12388,44 +12395,6 @@ impl GameState {
         })
     }
 
-    /// Is `sac_id` a legal answer to `card_id`'s "sacrifice a permanent"
-    /// additional cast cost? True iff the card is in `caster`'s hand, the
-    /// card has such a cost, and `caster` controls `sac_id` and it matches
-    /// the cost's filter. Used by the `CastSacrifice` resume to vet a
-    /// client's chosen sacrifice before re-running the cast.
-    pub(crate) fn cast_sacrifice_choice_is_legal(
-        &self,
-        caster: usize,
-        card_id: CardId,
-        sac_id: CardId,
-    ) -> bool {
-        // In hand, or back where a suspended hop cast took it from
-        // (`unhop_suspended`).
-        let Some(card) =
-            self.players[caster].hand.iter().find(|c| c.id == card_id).or_else(|| self.find_card_anywhere(card_id))
-        else {
-            return false;
-        };
-        let Some(sac) = self.battlefield_find(sac_id) else {
-            return false;
-        };
-        if sac.controller != caster || !self.sacrificeable_for_cost(sac) {
-            return false;
-        }
-        card.definition
-            .additional_cast_cost
-            .iter()
-            .chain(card.definition.kicker_action_cost.iter())
-            .any(|cost| {
-                let filter = match cost {
-                    crate::card::AdditionalCastCost::SacrificePermanent { filter, .. } => filter,
-                    crate::card::AdditionalCastCost::SacrificeOrPay { filter, .. } => filter,
-                    _ => return false,
-                };
-                self.evaluate_requirement_static(filter, &Target::Permanent(sac_id), caster, None)
-            })
-    }
-
     /// The cheapest set of at least one of `candidates` (battlefield ids)
     /// whose mana values sum to `need` or more: a single permanent that covers
     /// it alone (the lowest such), else the biggest first until covered.
@@ -12627,7 +12596,10 @@ impl GameState {
             // "Sacrifice one or more" — zero is a legal choice, so the cost
             // is always payable (the cast pipeline concretizes it into a
             // counted SacrificePermanent before payment).
-            A::SacrificeAnyNumber { .. } | A::SacrificeAll { .. } | A::SacrificeHalfRoundedUp { .. } => true,
+            A::SacrificeAnyNumber { .. }
+            | A::TapAnyNumber { .. }
+            | A::SacrificeAll { .. }
+            | A::SacrificeHalfRoundedUp { .. } => true,
             A::Discard { count, filter } => {
                 self.players[p]
                     .hand
@@ -12899,6 +12871,7 @@ impl GameState {
                 // Concretized before payment; a raw instance here (flashback
                 // path etc.) means count 0 — no-op.
                 A::SacrificeAnyNumber { .. }
+                | A::TapAnyNumber { .. }
                 | A::SacrificeAll { .. }
                 | A::SacrificeHalfRoundedUp { .. }
                 | A::DiscardXFromCost
@@ -13210,8 +13183,13 @@ impl GameState {
                         })
                         .collect();
                     cands.sort_by_key(|c| (c.definition.is_land(), c.definition.cost.cmc()));
-                    let ids: Vec<CardId> =
-                        cands.iter().take(*count as usize).map(|c| c.id).collect();
+                    let mut ids: Vec<CardId> = cands.iter().map(|c| c.id).collect();
+                    let n = *count as usize;
+                    let prompt = "Tap which permanents?";
+                    if let Some(picked) = self.person_picks(p, None, prompt, &ids, (n, n), crate::decision::PickValue::Cost) {
+                        ids = picked;
+                    }
+                    ids.truncate(n);
                     self.cost_tapped_for_cast = ids.first().copied();
                     for id in ids {
                         if let Some(c) = self.battlefield_find_mut(id) {
@@ -13543,7 +13521,7 @@ impl GameState {
                 }
                 A::OpponentGainsLife { amount } => {
                     // "An opponent" is the caster's pick (not a target).
-                    if let Some(opp) = self.choose_opponent_at_once(p, CardId(0), "Choose the opponent who gains life") {
+                    if let Some(opp) = self.name_opponent(p, CardId(0), "Choose the opponent who gains life") {
                         self.adjust_life_emit(opp, crate::game::life_amount(*amount), &mut events);
                     }
                 }
@@ -13878,7 +13856,11 @@ impl GameState {
         // with no mana spent and counterable like any spell; CR 702.40a —
         // "you may choose new targets for the copies" (the original is
         // offered first, so the default keeps it).
-        if let Some((def, n)) = storm_copies {
+        if let Some((_, n)) = &storm_copies
+            && self.commander_game()
+        {
+            self.cast_copies(p, card_id, *n, None, &mut Vec::new());
+        } else if let Some((def, n)) = storm_copies {
             // CR 707.10 — Twinning Staff: one more copy per such static the
             // copies' controller controls, as on every other copy path.
             let n = if n > 0 {
@@ -16943,7 +16925,7 @@ impl GameState {
                 let mut ballot: Vec<usize> =
                     (0..self.players.len()).filter(|&o| o != p && !self.same_team(o, p) && self.players[o].is_alive()).collect();
                 ballot.sort_by_key(|&o| self.players[o].life);
-                self.choose_seat_at_once(card_id, &ballot, "Choose the opponent who gains life")
+                self.name_seat(p, card_id, &ballot, "Choose the opponent who gains life")
             }
         {
             let applied = self.adjust_life_applied(opp, crate::game::life_amount(alt.opponent_gains_life));
@@ -25657,7 +25639,7 @@ impl GameState {
                         card_id,
                         ability_index,
                         target: target.clone(),
-                        additional_targets: Vec::new(),
+                        additional_targets: additional_targets.clone(),
                         x_value, mode: None,
                     }),
                 },

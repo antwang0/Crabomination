@@ -11,7 +11,7 @@ The other half is `game/rehearsal.rs`, for a question that comes up after an arm
 has changed something. ⚠ It must not come before a logged ask in the same arm:
 the parked arm re-runs from its top and the person is asked twice.
 
-A finding: an arm or fn under `game/effects/` with a `.decide(` and no asking
+A finding: an arm or fn under `game/` with a `.decide(` and no asking
 call in it. `--gate` exits 1 on an unlisted one or a stale entry.
 """
 import glob
@@ -20,40 +20,38 @@ import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-EFFECTS = os.path.join(ROOT, "crabomination", "src", "game", "effects")
-HEAD = re.compile(r"^(?: {12}(?:\| )?Effect::(\w+)|    (?:pub(?:\([a-z]+\))? )?fn (\w+))")
-# The colour pickers read the decider for their callers.
-DECIDE = re.compile(r"\bdecide\(|\bchosen_(?:mana_color|color_or|color_aimed|color_for_source|color_set)\(")
+GAME = os.path.join(ROOT, "crabomination", "src", "game")
+HEAD = re.compile(r"^(?: {12}(?:\| )?Effect::(\w+)|(?:    )?(?:pub(?:\([a-z]+\))? )?fn (\w+))")
+DECIDE = re.compile(r"\bdecide\(")
 ASKS = re.compile(
-    r"seat_prompts|seat_suspends|poses_|asks_immediate|suspend_signal = Some|ask_seat|ask_entering|as_enters_answer|pose_color|decide_for|decide_or_policy|takes_free_cast|name_seat|name_opponent|color_by|rehearsed_answer"
-    r"|each_opponent_picks_one|choose_up_to_cards"
+    r"seat_prompts|seat_suspends|poses_|asks_immediate|suspend_signal = Some|ask_seat|ask_entering|as_enters_answer|pose_color|decide_for|decide_inline|decide_or_policy|takes_free_cast|name_seat|name_opponent|chosen_color_or|rehearsed_answer|person_"
+    r"|each_opponent_picks_one|choose_up_to_cards|wants_ui|manual_mana|pending_decision = Some"
 )
 REHEARSED = re.compile(
-    r"\b(?:rehearsed_answer|decide_for|decide_or_policy|takes_free_cast|aim_free_cast|name_seat|name_opponent|color_by"
+    r"\b(?:rehearsed_answer|decide_for|decide_or_policy|takes_free_cast|aim_free_cast|name_seat|name_opponent|chosen_color_or|person_\w+"
     r"|repoint_copy_\w+|retarget_\w+|choose_commander_in_command_zone)\("
 )
 LOGGED = re.compile(r"\b(?:ask_seat_\w+|pose_bool|pose_color|pick_to_hand|ask_opponent|ask_cast_aim)\(")
 
 RANDOM = "not a choice: a die or coin the decider scripts for tests"
 OFF_STACK = "OPEN: an opponent named for a cost or a state-based action, or before an unlogged ask; `name_seat` is the asking form"
-MANA = "a person's colours come through `add_mana_asking`, which runs this"
 REVIEWED = {
     "roll_one_die": RANDOM,
     "paid_die_reroll": RANDOM,
     "choose_seat_at_once": OFF_STACK,
-    "add_mana_kept_this_turn_any_one_color": MANA,
-    "add_mana_kept_this_turn_any_colors": MANA,
-    "add_mana_kept_this_turn_of_colors": MANA,
-    "AddManaAmongColorsOf": MANA,
+    "ChooseUnchosenMode": "`unchosen_trigger_ask` parks a prompting seat's before this runs",
     "ChooseSector": "no Commander card (Space Beleren)",
 }
 
 
 def main():
     rows, twice = {}, []
-    for path in sorted(glob.glob(EFFECTS + "/**/*.rs", recursive=True)):
+    for path in sorted(glob.glob(GAME + "/**/*.rs", recursive=True)):
         with open(path, encoding="utf-8") as f:
             lines = f.read().split("\n")
+        # The file's unit tests script their deciders.
+        end_of_code = next((i for i, line in enumerate(lines) if line.startswith("#[cfg(test)]") and i + 1 < len(lines) and lines[i + 1].startswith("mod ")), len(lines))
+        lines = lines[:end_of_code]
         heads = [(i, m.group(1) or m.group(2)) for i, line in enumerate(lines) if (m := HEAD.match(line))]
         for (at, name), (end, _) in zip(heads, heads[1:] + [(len(lines), "")]):
             body = [line for line in lines[at:end] if not line.lstrip().startswith("//")]
@@ -61,7 +59,8 @@ def main():
             if hits and not ASKS.search("\n".join(body)):
                 rows[name] = f"{os.path.relpath(path, ROOT)}:{at + 1}"
             rehearsed = [i for i, line in enumerate(body) if REHEARSED.search(line)]
-            if rehearsed and any(LOGGED.search(line) for line in body[rehearsed[0] + 1 :]):
+            # `aim_free_cast` answers its logged asks inline.
+            if rehearsed and name != "aim_free_cast" and any(LOGGED.search(line) for line in body[rehearsed[0] + 1 :]):
                 twice.append(f"{os.path.relpath(path, ROOT)}:{at + 1}: {name} rehearses a question, then logs one")
     new = {n: w for n, w in rows.items() if n not in REVIEWED}
     stale = [n for n in REVIEWED if n not in rows]

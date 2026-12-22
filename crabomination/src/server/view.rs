@@ -3166,6 +3166,7 @@ pub fn ability_effect_label(effect: &Effect) -> &'static str {
         | Effect::RedirectAllDamageBetweenThisTurn { .. }
         | Effect::PreventAllCombatDamageByMatchingThisTurn { .. }
         | Effect::PreventAllDamageByMatchingThisTurn { .. }
+        | Effect::PreventAllDamageByCreaturesThisTurn { .. }
         | Effect::PreventCombatDamageToMatchingThisTurn { .. } => "Prevent all damage",
         Effect::AdvanceClassLevel => "Level up",
         Effect::PutFromHandOntoBattlefield { .. } => "Put a card onto the battlefield",
