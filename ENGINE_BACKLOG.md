@@ -881,9 +881,22 @@ Claimed: the 63 Commander-legal cards `set_gaps.py trk trc msh msc hob` still li
 2026-12-21 oracle refresh section, Alien Invasion / Live Long and Prosper / The Holodeck / Holo-Engineer and their
 primitives included), pod seeds 32820-32839 and their findings.
 
-## CLAIMED 2026-12-22 (Commander run, `modern_decks` hundred-eighty-seventh, `01WRuXc4Q6` routine) — CR 805 shared team turns
+### The Commander NEXT's lines 3κ and 5κ as the hundred-eighty-ninth found them (moved verbatim, 2026-12-22)
 
-Claimed: CR 805 in the engine and the bots (Two-Headed Giant, Archenemy), pod seeds 32800-32819 and their findings.
+3κ. **Hundred-eighty-sixth (`01WRuXc32g`): a serialized `GameState` is the same game; bots play the multiplayer variants** — pools, `--bench`, golden and pod digests identical: **server / engine:** nearly every Commander state was unreadable once a commander had been cast (integer map keys in a flattened CoW group) or an ordinary token was out (cards travel by name), and 57 instance + 129 state fields were dropped; client-run remote bots, debug exports and record checkpoints read one. ⚠ **A new `CardInstance` field goes in `card_rest.rs` (a ratchet fails otherwise); a new id-keyed `HashMap` in a CoW group needs `with = "serde_pairs"`; don't `#[serde(skip)]` a field live across a suspended ask.** **CR 102.3 / 901.10 / 810.6 / 904.2 / 807.3 / 803.1a** fixed; the lenses that found them: `CRAB_POD_RELOAD=n` (`scripts/reload_sweep.sh BIN SEED`), `CRAB_POD_VARIANT=2hg|emperor|grand|alternating|teams|range1|left|right|deploy|planechase|archenemy`, `CRAB_POD_VIEW=n` (client views: clean). 💡 Open, claimed 2026-12-22 by the next session: **CR 805 shared team turns** ("Formats" below — a 2HG team takes two turns in a row; `active_player_idx` alone at ~10 kinds of site). Descent into Avernus is still every undecided pod (5 of 5).
+
+5κ. **Gates (hundred-eighty-sixth, `01WRuXc32g`):** full suite 31,311 / 0 / 16 strict at the pushed tip `dc4a153` (994 s beside two builds; precon long pole excluded); golden traces + pod digests green; release-fast typecheck clean; pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 and `--bench` 194,086 / 0 stalls identical, `determinism ok`, `bench_ab.py` x12 same-profile +5.25 % median (sd 8.7, noise); release pods 32780-32789 (~13,000 games incl. `CRAB_POD_FUZZ=100` + `CRAB_POD_CONCEDE=10` and 1,375 variant games): **0 panics**, 6 undecided, all draws; reload probe 0 differences (833 before), view probe 0 seated faults; clippy 0 on `crabomination_base` and `-p crabomination --lib --bins` (tests not linted this run); debug-assertions variant pods clean. **Next seed: claim past 32789** (32770-32779 the 185th's).
+
+## LANDED 2026-12-22 (Commander run, `modern_decks` hundred-eighty-ninth, `01WRuXc4Q6` routine) — CR 805 shared team turns
+
+- ✅ **CR 805** (`game/shared_turn.rs`, `core_rules/cr_805.rs`, 19 tests): `active_player_idx` names one member of the
+  active team; ~130 engine and ~200 bot equality reads became `on_active_team`. CR 502.2a (day / night reads the whole
+  previous team), 506.5 (a teammate's attacker is company), 514.1, 611.2b, 805.4d, 805.8, 805.10b-d, 904.2.
+- ✅ **CR 810.9a** — `set_team_life` mirrors the pool onto every member's `Player::life`; half / third-of-your-life
+  losses are sized before the first is applied (`half_life_each`, `shared_life_losses`).
+- 🔎 2HG games fell from two turns a team to one: ~18 turns at 4 seats, ~27 at 6. Pods: 32800-32811 (~7,400 games: 2hg at 4 / 6 / 8 seats, archenemy at 4 / 5 / 6, plain 3..7, incl. `CRAB_POD_CONCEDE=20` and `CRAB_POD_FUZZ=100`; 47 more with debug assertions on): **0 panics**, 2 undecided (a Dire Fleet Ravager draw, the CR 810.9a bug, fixed; a legal Descent into Avernus draw). An 8-seat plain leg (32805) ran past its 110 s limit and is not counted. **Next seed: claim past 32839.**
+- 💡 Open: `layers.rs`'s card-match `ControlledByOpponent` (only a static `AllOpponents` can't express; none ships);
+  CR 805.8's control of a whole team. `CRAB_POD_TRACE`'s life column printed the starting total before 810.9a's fix.
 
 ## LANDED 2026-12-21 (Commander run, `modern_decks` hundred-eighty-sixth, `01WRuXc32g` routine) — a reloaded game state, the multiplayer variants under bots
 

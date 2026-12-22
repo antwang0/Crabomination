@@ -3183,6 +3183,18 @@ the A/B base. ⚠ **Every reading below this line was taken on 1.95.0** — no
 1.99.0 baseline has been taken yet, so the first perf row on the new pin
 re-takes its own base rather than diffing against one of them.
 
+### 2026-12-22 (Commander run, `modern_decks` hundred-eighty-ninth `01WRuXc4Q6`) — guardrail; CR 805 shared team turns
+
+Every "is it X's turn" read is `on_active_team` (one flag test ahead of the compare). `release`, 4-core Xeon, base
+`137fc73` vs the merged CR 805 tip:
+
+```
+Ir (callgrind)   --bench --games 4 --seed 30710: fixed 862.70 M -> 864.08 M (+0.16 %), cube 1,630.50 M -> 1,633.31 M (+0.17 %)
+wall             bench_ab.py x12: median -1.35 %, sd 2.8 points
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 751,390 / 463,388 / 1,065,888 —
+                 identical
+```
+
 ### 2026-12-21 (Commander run, `modern_decks` hundred-eighty-second `01WRuXc2qr`) — guardrail; two Commander-gated bot reads
 
 Bot only, behind `commander_game()` / a non-empty `commander_damage` / `is_commander`: `x_self_harm::etb_self_harm`
