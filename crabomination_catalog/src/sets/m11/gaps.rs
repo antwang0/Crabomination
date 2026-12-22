@@ -450,11 +450,15 @@ pub fn ancient_hellkite() -> CardDefinition {
 pub fn cyclops_gladiator() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![on_attack(Effect::MayDo {
-            description: "Fight target creature defending player controls".into(),
-            body: Box::new(Effect::Fight {
-                attacker: Selector::This,
-                defender: target_filtered(R::Creature.and(R::ControlledByDefendingPlayer)),
-            }),
+            description: "Trade damage with target creature defending player controls".into(),
+            // Not a fight: a Gladiator gone first still deals it (2010-08-15 ruling).
+            body: Box::new(Effect::Seq(vec![
+                Effect::DealDamageEqualToPower {
+                    source: Selector::This,
+                    target: target_filtered(R::Creature.and(R::ControlledByDefendingPlayer)),
+                },
+                Effect::DealDamageEqualToPower { source: Selector::Target(0), target: Selector::This },
+            ])),
         })],
         ..creature(
             "Cyclops Gladiator",

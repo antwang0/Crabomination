@@ -3266,8 +3266,9 @@ fn deepfathom_echo_explores_and_copies() {
     g.players[0].library.insert(0, crabomination::card::CardInstance::new(nid, catalog::grizzly_bears(), 0));
     g.active_player_idx = 0;
     g.priority.player_with_priority = 0;
-    // Accept the optional copy, targeting Serra Angel.
+    // Leave the explored card on top; accept the copy, targeting Serra Angel.
     g.decider = Box::new(ScriptedDecider::new([
+        DecisionAnswer::Bool(false),
         DecisionAnswer::Bool(true),
         DecisionAnswer::Target(Target::Permanent(serra)),
     ]));

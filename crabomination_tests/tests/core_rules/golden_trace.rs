@@ -602,7 +602,10 @@ const POD_DIGESTS: &[PodDigest] = &[
     // 2026-12-20: 3954 -> 3958 actions, 465 -> 463 plays — the same rebound cast.
     // 2026-12-21: seat 0 at 3958 / 463 / 92 -> seat 1 at 3258 / 335 / 72 — the
     // same computed-P/T reads.
-    (4, 0x903_0002, Some(1), 3258, 335, 72),
+    // 2026-12-22: 3258 -> 3346 actions, 335 -> 341 plays — a headless spell aims
+    // at the ranked opponent, not the lowest seat (`targeting.rs`); turns and
+    // winner unchanged.
+    (4, 0x903_0002, Some(1), 3346, 341, 72),
 ];
 
 #[test]
