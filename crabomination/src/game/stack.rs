@@ -2144,12 +2144,16 @@ impl GameState {
                 let Some(pos) = self.players[owner].command.iter().position(|c| c.id == id) else {
                     continue;
                 };
-                let card = self.players[owner].command.remove(pos);
+                let mut card = self.players[owner].command.remove(pos);
                 queue.extend(self.planar_trigger_pushes(
                     &card,
                     EventKind::PlaneswalkedAwayFrom,
                     seat,
                 ));
+                // CR 311.6 / 312.6 — turned face down, it is a new object:
+                // Naar Isle comes back round with no flame counters.
+                card.enter_as_new_object();
+                card.counters.clear();
                 self.players[owner].planar_deck.push(card);
                 break;
             }

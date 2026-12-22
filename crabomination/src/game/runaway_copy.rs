@@ -209,6 +209,12 @@ impl GameState {
     /// pass sees the same board (Another Round X 7 under Preston, 32742 8s g2389).
     pub(crate) fn blinks_copy_runs_away(&self, seat: usize, id: CardId, blinks: u32) -> bool {
         let Some(c) = self.battlefield_find(id).filter(|c| !c.is_token && c.controller == seat) else { return false };
+        // No entering copier, no fires: the common board leaves here.
+        if !self.battlefield.iter().any(|o| {
+            o.controller == seat && o.id != c.id && o.definition.triggered_abilities.iter().any(Self::copies_entering_creatures)
+        }) {
+            return false;
+        }
         let fires = self.entering_copier_fires(seat, c).saturating_mul(blinks.max(1));
         if fires > 0 && self.copy_entry_triggers(seat, c, fires) > (crate::recommend::MAX_STACK_ITEMS / 2) as u64 {
             return true;
