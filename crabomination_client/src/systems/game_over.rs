@@ -3,7 +3,8 @@
 //! 1. **Rematch** — restart the same match mode + format in-place,
 //!    re-using the running Bevy app (no menu transition). For Cube
 //!    that re-rolls the random decks; for Modern that re-shuffles the
-//!    fixed decklists.
+//!    fixed decklists. After a match on a server, **Play Again** instead,
+//!    which goes back to its lobby table.
 //! 2. **New Game** — return to the main menu so the user can pick a
 //!    different mode / format.
 //! 3. **Auto-rematch** (Spectate Bot vs Bot only) — a numeric input
@@ -22,7 +23,7 @@ use crabomination::server::{
     run_match_full, SnapshotSink, SnapshotSinkState,
 };
 
-use crate::card::{Card, DeckPile, ExilePile, GraveyardPile, OpponentHandCard};
+use crate::card::{Card, DeckPile, ExilePile, GraveyardPile, OpponentHandCard, PlayerTargetZone};
 use crate::game::GameLog;
 use crate::menu::{AppState, LatestSnapshot, MatchFormat, PendingNetMode};
 use crate::net_plugin::{CurrentView, MatchEnded, NetInbox, NetOutbox};
@@ -32,6 +33,10 @@ pub struct GameOverModalRoot;
 
 #[derive(Component)]
 pub struct RematchButton;
+
+/// "Play Again", back at the table of a match on a server.
+#[derive(Component)]
+pub struct PlayAgainButton;
 
 #[derive(Component)]
 pub struct NewGameButton;
@@ -92,11 +97,13 @@ pub fn sync_game_over_modal(
     view: Res<CurrentView>,
     ui_fonts: Res<UiFonts>,
     existing: Query<Entity, With<GameOverModalRoot>>,
+    mut play_again: Query<&mut Node, With<PlayAgainButton>>,
     auto: Res<AutoRematchState>,
     kind: Res<ActiveMatchKind>,
     stats: Res<crate::systems::match_stats::MatchStats>,
     swings: Res<crate::systems::win_swings::WinSwings>,
     link: Res<crate::net_plugin::ServerLink>,
+    resume: Res<crate::net_plugin::ResumeInfo>,
     mut commands: Commands,
 ) {
     let game_over = view.0.as_ref().and_then(|cv| cv.game_over);
@@ -107,6 +114,12 @@ pub fn sync_game_over_modal(
         return;
     };
     if !existing.is_empty() {
+        // The server says the match is over just after the view that shows it.
+        if resume.is_changed() && resume.again.is_some() {
+            for mut node in &mut play_again {
+                node.display = Display::Flex;
+            }
+        }
         return;
     }
     let Some(cv) = view.0.as_ref() else { return };
@@ -244,34 +257,38 @@ pub fn sync_game_over_modal(
                 }
 
                 // Action buttons row: Rematch + New Game. A match on a
-                // server can't be dealt again from here: the button left it
-                // for a match against bots on this computer.
+                // server can't be dealt again from here, but the table may
+                // be there to go back to.
                 p.spawn(Node {
                     flex_direction: FlexDirection::Row,
                     column_gap: Val::Px(14.0),
                     ..default()
                 })
                 .with_children(|row| {
-                    if !link.remote {
-                        row.spawn((
-                            Button,
-                            Node {
-                                padding: UiRect::axes(Val::Px(24.0), Val::Px(11.0)),
-                                border_radius: BorderRadius::all(RADIUS_BUTTON),
-                                ..default()
-                            },
-                            BackgroundColor(BUTTON_PRIMARY_BG),
-                            HoverTint::new(BUTTON_PRIMARY_BG),
-                            RematchButton,
-                        ))
-                        .with_children(|b| {
-                            b.spawn((
-                                Text::new("Rematch"),
-                                tf(18.0),
-                                TextColor(theme::TEXT_PRIMARY),
-                                Pickable::IGNORE,
-                            ));
-                        });
+                    let shown = !link.remote || resume.again.is_some();
+                    let mut again = row.spawn((
+                        Button,
+                        Node {
+                            padding: UiRect::axes(Val::Px(24.0), Val::Px(11.0)),
+                            border_radius: BorderRadius::all(RADIUS_BUTTON),
+                            display: if shown { Display::Flex } else { Display::None },
+                            ..default()
+                        },
+                        BackgroundColor(BUTTON_PRIMARY_BG),
+                        HoverTint::new(BUTTON_PRIMARY_BG),
+                    ));
+                    again.with_children(|b| {
+                        b.spawn((
+                            Text::new(if link.remote { "Play Again" } else { "Rematch" }),
+                            tf(18.0),
+                            TextColor(theme::TEXT_PRIMARY),
+                            Pickable::IGNORE,
+                        ));
+                    });
+                    if link.remote {
+                        again.insert(PlayAgainButton);
+                    } else {
+                        again.insert(RematchButton);
                     }
                     row.spawn((
                         Button,
@@ -544,6 +561,28 @@ pub fn handle_new_game_button(
     next_state.set(AppState::Menu);
 }
 
+/// "Play Again" button: back to the lobby table this match was started from,
+/// where the others' seats are held for them.
+pub fn handle_play_again_button(
+    button_q: Query<&Interaction, (Changed<Interaction>, With<PlayAgainButton>)>,
+    resume: Res<crate::net_plugin::ResumeInfo>,
+    fields: Res<crate::menu::MenuFields>,
+    mut lobby_server: ResMut<crate::menu::PendingLobbyServer>,
+    mut next_state: ResMut<NextState<AppState>>,
+) {
+    if !button_q.iter().any(|i| *i == Interaction::Pressed) {
+        return;
+    }
+    if let (Some(addr), Some(token)) = (&resume.server_addr, &resume.again) {
+        lobby_server.0 = Some(crate::menu::LobbyConnect {
+            addr: addr.clone(),
+            name: crate::menu::sanitize_name(&fields.player_name),
+            then: crate::menu::Arrival::PlayAgain(token.clone()),
+        });
+        next_state.set(AppState::Lobby);
+    }
+}
+
 /// "Rematch" button — restart the same mode + format in place. Same
 /// rebuild logic also fires when the auto-rematch counter is non-zero.
 #[allow(clippy::too_many_arguments)]
@@ -694,15 +733,18 @@ fn rematch_in_place(
 /// node tagged `InGameRoot` (covers the corner panels, the action
 /// button row, the quality panel, etc.) and every card: the `Card`s, the
 /// deck piles and hidden hands, which aren't tagged as such and used to lie
-/// on the table behind the menu. The graveyard and exile piles outlive a
-/// match (`init_shared_assets`) and are hidden until the next one fills them.
+/// on the table behind the menu. The exile pile outlives a match
+/// (`init_shared_assets`) and is hidden until the next one fills it.
 /// The game-over modal is included via its own marker.
 #[allow(clippy::type_complexity)]
 pub fn cleanup_in_game_entities(
     mut commands: Commands,
     in_game_roots: Query<Entity, With<crate::systems::game_ui::InGameRoot>>,
-    cards: Query<Entity, Or<(With<Card>, With<DeckPile>, With<OpponentHandCard>)>>,
-    mut piles: Query<&mut Visibility, Or<(With<GraveyardPile>, With<ExilePile>)>>,
+    cards: Query<
+        Entity,
+        Or<(With<Card>, With<DeckPile>, With<GraveyardPile>, With<OpponentHandCard>, With<PlayerTargetZone>)>,
+    >,
+    mut exile: Query<&mut Visibility, With<ExilePile>>,
     modals: Query<Entity, With<GameOverModalRoot>>,
     mut auto: ResMut<AutoRematchState>,
 ) {
@@ -712,7 +754,7 @@ pub fn cleanup_in_game_entities(
     for e in &cards {
         commands.entity(e).despawn();
     }
-    for mut pile in &mut piles {
+    for mut pile in &mut exile {
         *pile = Visibility::Hidden;
     }
     for e in &modals {
@@ -751,13 +793,12 @@ mod tests {
             world.spawn(Card).id(),
             world.spawn(DeckPile { owner: 0, index: 3 }).id(),
             world.spawn(OpponentHandCard { owner: 1, slot: 0 }).id(),
+            world.spawn(GraveyardPile { owner: 0 }).id(),
+            world.spawn(PlayerTargetZone(3)).id(),
         ];
-        let kept =
-            [world.spawn((GraveyardPile { owner: 0 }, Visibility::Visible)).id(), world.spawn((ExilePile, Visibility::Visible)).id()];
+        let exile = world.spawn((ExilePile, Visibility::Visible)).id();
         app.update();
         assert!(gone.iter().all(|e| app.world().get_entity(*e).is_err()));
-        for pile in kept {
-            assert_eq!(app.world().get::<Visibility>(pile), Some(&Visibility::Hidden));
-        }
+        assert_eq!(app.world().get::<Visibility>(exile), Some(&Visibility::Hidden));
     }
 }

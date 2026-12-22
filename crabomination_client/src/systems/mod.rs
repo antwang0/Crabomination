@@ -1,5 +1,6 @@
 pub mod animate;
 pub mod arrows;
+pub mod attention;
 pub mod camera_zoom;
 pub mod eliminated;
 pub mod table_cloth;

@@ -353,6 +353,8 @@ pub struct ServerLink {
     pub lost: bool,
     /// The rules of the lobby match being played (`ServerMsg::Table`).
     pub table: Option<TableSettings>,
+    /// The server lets us go back to the table when the match is over.
+    play_again: bool,
     /// Each seat's round trip (`ServerMsg::Links`).
     pub rtt_ms: Vec<Option<u32>>,
     /// The game log says cheats are on.
@@ -366,6 +368,13 @@ impl ServerLink {
         self.remote = true;
         self.lost = false;
         self.version = None;
+    }
+
+    /// Whether the server can take a player off a table, and has a timer and
+    /// a number of seats to set for one, and your own deck in Modern
+    /// (protocol 2).
+    pub(crate) fn has_table_rules(&self) -> bool {
+        self.version.is_some_and(|v| v.protocol >= 2)
     }
 
     /// Whether the debug console works here: always in a local match, in a
@@ -413,6 +422,9 @@ pub const RESUME_STORAGE_KEY: &str = "resume_last";
 #[derive(Resource, Default)]
 pub struct ResumeInfo {
     pub token: Option<String>,
+    /// The token of the match that just ended, if its table is still there
+    /// (`ClientMsg::PlayAgain`).
+    pub again: Option<String>,
     pub server_addr: Option<String>,
     /// Set while the seat is not ours: from the connection dropping (or
     /// "Rejoin Last Match") until the server sends the game again.
@@ -676,7 +688,8 @@ pub fn poll_net(
             ServerMsg::MatchOver { winner } => {
                 ended.0 = Some(winner);
                 // Game's over — don't try to reconnect when the socket closes.
-                resume.token = None;
+                // Its token still gets us back to the table.
+                resume.again = resume.token.take().filter(|_| link.play_again);
                 crate::storage::remove(RESUME_STORAGE_KEY);
             }
             // Reconnect: stash the token so a mid-match drop can re-claim the
@@ -725,7 +738,10 @@ pub fn poll_net(
             }
             // ── The connection itself ───────────────────────────────────────
             ServerMsg::Welcome { version, .. } => link.version = Some(version),
-            ServerMsg::Table { settings } => link.table = Some(settings),
+            ServerMsg::Table { settings, play_again } => {
+                link.table = Some(settings);
+                link.play_again = play_again;
+            }
             ServerMsg::Links { rtt_ms } => link.rtt_ms = rtt_ms,
             // The transport answers these.
             ServerMsg::Ping { .. } => {}
@@ -1624,7 +1640,7 @@ mod tests {
             send(&a, ClientMsg::CreateLobby {
                 name: "duel".into(),
                 format: LobbyFormat::Modern,
-                settings: TableSettings { allow_cheats: false, private: true },
+                settings: TableSettings { private: true, ..Default::default() },
             });
             let joined = |w: &World| w.resource::<LobbyState>().joined.clone();
             let code = until(&mut a, |w| joined(w).map(|(l, _)| l.code));

@@ -74,7 +74,7 @@ pub fn handle_game_input(
     keyboard: Res<ButtonInput<KeyCode>>,
     mouse: Res<ButtonInput<MouseButton>>,
     hovered_hand: Query<&GameCardId, (With<CardHovered>, With<HandCard>)>,
-    hovered_bf: Query<(&GameCardId, &CardOwner), (With<CardHovered>, With<BattlefieldCard>)>,
+    hovered_bf: Query<(&GameCardId, &CardController), (With<CardHovered>, With<BattlefieldCard>)>,
     hovered_stack: Query<&GameCardId, (With<CardHovered>, With<StackCard>, Without<HandCard>)>,
     hovered_target_zone: Query<&PlayerTargetZone, With<CardHovered>>,
     hovered_command_zone: Query<
@@ -256,9 +256,9 @@ pub fn handle_game_input(
                 return;
             }
             if activate
-                && let Some((game_id, owner)) = hovered_bf.iter().next()
+                && let Some((game_id, controller)) = hovered_bf.iter().next()
             {
-                if cv.may_declare_blocker(your_seat, owner.0) {
+                if cv.may_declare_blocker(your_seat, controller.0) {
                     let already_assigned = blocking.assignments.iter().any(|(b, _)| *b == game_id.0);
                     let is_creature = cv.battlefield.iter().any(|c| c.id == game_id.0 && c.is_creature());
                     if is_creature && !already_assigned {
@@ -334,20 +334,10 @@ pub fn handle_game_input(
                 let next_opp = default_attack_target_seat(cv);
 
                 let mut consumed = false;
-                if let Some((game_id, owner)) = hovered_bf.iter().next() {
+                if let Some((game_id, controller)) = hovered_bf.iter().next() {
                     let bf = cv.battlefield.iter().find(|c| c.id == game_id.0);
-                    if cv.may_declare_attacker(your_seat, owner.0) {
-                        let eligible = bf
-                            .map(|c| {
-                                c.is_creature()
-                                    && !c.tapped
-                                    && (!c.summoning_sick
-                                        || c.keywords.contains(&Keyword::Haste))
-                                    && (!c.keywords.contains(&Keyword::Defender)
-                                        || c.can_attack_despite_defender)
-                            })
-                            .unwrap_or(false);
-                        if eligible {
+                    if cv.may_declare_attacker(your_seat, controller.0) {
+                        if attack_all(cv).any(|id| id == game_id.0) {
                             if attacking.contains(game_id.0) {
                                 attacking.remove(game_id.0);
                             } else {
@@ -501,7 +491,7 @@ pub fn handle_game_input(
                     cancel_targeting(targeting, legal_targets);
                     return;
                 }
-                for (game_id, _owner) in &hovered_bf {
+                for (game_id, _) in &hovered_bf {
                     let target = Target::Permanent(game_id.0);
                     // Equip (CR 702.6) takes precedence: the pending session
                     // is moving an Equipment onto the clicked creature.
@@ -881,8 +871,8 @@ pub fn handle_game_input(
                         }
                     }
                 }
-            } else if let Some((game_id, owner)) = hovered_bf.iter().next() {
-                if owner.0 == your_seat {
+            } else if let Some((game_id, controller)) = hovered_bf.iter().next() {
+                if controller.0 == your_seat {
                     let card_id = game_id.0;
                     let has_menu_entry = cv.battlefield.iter().find(|c| c.id == card_id)
                         .is_some_and(has_ability_menu_entry);
@@ -1003,8 +993,8 @@ pub fn handle_game_input(
         // Keyboard-specific: M opens the ability menu for the selected
         // viewer-controlled battlefield card.
         if kb_menu
-            && let Some((game_id, owner)) = hovered_bf.iter().next()
-            && owner.0 == your_seat
+            && let Some((game_id, controller)) = hovered_bf.iter().next()
+            && controller.0 == your_seat
         {
             let card_id = game_id.0;
             let has_non_mana = cv.battlefield.iter().find(|c| c.id == card_id)
@@ -1026,8 +1016,8 @@ pub fn handle_game_input(
         // also end the turn (`equip_took_key` below).
         let mut equip_took_key = false;
         if binds.just_pressed(&keyboard, crate::keybinds::Action::Equip)
-            && let Some((game_id, owner)) = hovered_bf.iter().next()
-            && owner.0 == your_seat
+            && let Some((game_id, controller)) = hovered_bf.iter().next()
+            && controller.0 == your_seat
         {
             let card_id = game_id.0;
             let is_equippable = cv
@@ -1153,8 +1143,8 @@ pub fn handle_game_input(
         if activate
             && menu_state.card_id.is_none()
             && !targeting.active
-            && let Some((game_id, owner)) = hovered_bf.iter().next()
-            && owner.0 == your_seat
+            && let Some((game_id, controller)) = hovered_bf.iter().next()
+            && controller.0 == your_seat
             && let Some(perm) = mana_tap_pick(cv, game_id.0)
         {
             let mana_abilities: Vec<&crabomination::net::AbilityView> = perm
@@ -1260,23 +1250,8 @@ pub fn handle_game_input(
                     .map(|(attacker, target)| Attack { attacker: *attacker, target: *target })
                     .collect()
             } else {
-                let next_opp = default_attack_target_seat(cv);
-                use crabomination::card::Keyword;
-                cv.battlefield
-                    .iter()
-                    .filter(|c| {
-                        c.owner == your_seat
-                            && c.is_creature()
-                            && !c.tapped
-                            && (!c.summoning_sick || c.keywords.contains(&Keyword::Haste))
-                            && (!c.keywords.contains(&Keyword::Defender)
-                                || c.can_attack_despite_defender)
-                    })
-                    .map(|c| Attack {
-                        attacker: c.id,
-                        target: AttackTarget::Player(next_opp),
-                    })
-                    .collect()
+                let target = AttackTarget::Player(default_attack_target_seat(cv));
+                attack_all(cv).map(|attacker| Attack { attacker, target }).collect()
             };
             // CR 506.2 — Silent Arbiter caps the combat; an over-sized batch
             // is rejected outright, so keep the biggest attackers.
@@ -1395,6 +1370,30 @@ fn build_pending_cast(
     }
 }
 
+/// Who "Attack All" sends: everyone the server lets attack. Going by keywords
+/// here put a creature under a "can't attack" effect in the batch, and the
+/// engine turned the whole batch down. A [`combat_chooser`] declaring for the
+/// active player isn't sent that list, so there keywords have to do.
+///
+/// [`combat_chooser`]: crabomination::net::ClientView::combat_chooser
+pub(crate) fn attack_all(cv: &crabomination::net::ClientView) -> impl Iterator<Item = CardId> + '_ {
+    use crabomination::card::Keyword;
+    let own = cv.active_player == cv.your_seat;
+    cv.battlefield
+        .iter()
+        .filter(move |c| {
+            if own {
+                return cv.legal_attackers.contains(&c.id);
+            }
+            cv.may_declare_attacker(cv.your_seat, c.controller)
+                && c.is_creature()
+                && !c.tapped
+                && (!c.summoning_sick || c.keywords.contains(&Keyword::Haste))
+                && (!c.keywords.contains(&Keyword::Defender) || c.can_attack_despite_defender)
+        })
+        .map(|c| c.id)
+}
+
 /// The permanent a click on `clicked` taps for mana: `clicked` itself when
 /// it's untapped, else — for a land — an untapped land of the same name you
 /// control. Same-name lands are drawn as one fanned pile
@@ -1418,7 +1417,7 @@ pub(crate) fn mana_tap_pick(
         c.is_land()
             && !c.tapped
             && c.name == perm.name
-            && c.owner == perm.owner
+            && c.controller == perm.controller
             && c.controller == cv.your_seat
             && c.abilities.iter().any(|a| a.is_mana)
     })
@@ -1643,5 +1642,29 @@ mod mana_tap_pick_tests {
         g.battlefield_find_mut(b).unwrap().tapped = true;
         let cv = crabomination::server::view::project(&g, 0);
         assert!(mana_tap_pick(&cv, a).is_none(), "the opponent's Forest isn't yours to tap");
+    }
+}
+
+#[cfg(test)]
+mod attack_all_tests {
+    use super::*;
+
+    /// Attack All goes by the server's list: a creature that "can't attack"
+    /// had the whole batch refused, and a stolen one was left at home.
+    #[test]
+    fn it_sends_who_the_server_lets_attack() {
+        let mut g = crabomination::game::two_player_game();
+        for (seat, card) in [(0, crabomination::catalog::grizzly_bears()), (1, crabomination::catalog::serra_angel())] {
+            g.add_card_to_battlefield(seat, card);
+        }
+        let mut cv = crabomination::server::view::project(&g, 0);
+        cv.active_player = 0;
+        let stolen = cv.battlefield.iter_mut().find(|c| c.owner == 1).unwrap();
+        stolen.controller = 0;
+        let stolen = stolen.id;
+        cv.legal_attackers = vec![stolen];
+        assert_eq!(attack_all(&cv).collect::<Vec<_>>(), [stolen]);
+        cv.legal_attackers.clear();
+        assert_eq!(attack_all(&cv).count(), 0);
     }
 }

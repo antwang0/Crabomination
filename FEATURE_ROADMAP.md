@@ -780,7 +780,9 @@ Each a small targeted feature; sweep batch by batch.
   Games on the local network list themselves in the menu (`server::discovery`,
   UDP); an invite (`invite.rs`) carries the server's address and the lobby's
   code. The host's table settings (`TableSettings`): cheats (off by default),
-  invite only. Remaining ⏳: quick-match; hosting over the internet without
+  invite only, a Commander table's seats (2-4), a timer; and they can take
+  someone off the table. After a match its players can go back to the table
+  (`ClientMsg::PlayAgain`). Remaining ⏳: quick-match; hosting over the internet without
   forwarding a port (UPnP, or a relay).
 - ✅ **The wire** (`server::wire`) — a version handshake (peers from before it
   still play, on the plain stream), zstd against the last 256 KB of the stream
@@ -802,7 +804,8 @@ Each a small targeted feature; sweep batch by batch.
   persisted across launches.
 - 🟡 **Chat** — free in-match chat ships (`T`), and lobby-phase chat relays
   to lobby members (same `T` input + a lobby panel). Remaining ⏳: emotes, mute.
-- ✅ **Timers** — per-action rope (`CRAB_ACTION_TIMEOUT_SECS`) + per-game
+- ✅ **Timers** — per-action rope, the host's to set
+  (`TableSettings::move_seconds`, else `CRAB_ACTION_TIMEOUT_SECS`) + per-game
   chess clock (`CRAB_CHESS_CLOCK_SECS`: per-seat match budget, flag fall
   concedes; `ServerMsg::Clock` + a client m:ss chip).
 - ⏳ **Friends / invites / ratings / leaderboards**.

@@ -286,6 +286,7 @@ fn main() {
                 // that the corner panels overlap and the hand clips.
                 .set(WindowPlugin {
                     primary_window: Some(Window {
+                        title: systems::attention::TITLE.into(),
                         mode: match cfg_window_mode {
                             config::WindowModeCfg::Windowed => bevy::window::WindowMode::Windowed,
                             config::WindowModeCfg::Borderless =>
@@ -327,6 +328,7 @@ fn main() {
             SinglePlayerPlugin,
             MenuPlugin,
             ui_kit::UiKitPlugin,
+            systems::attention::AttentionPlugin,
             theme::UiFontsPlugin,
             ui_button::UiButtonPlugin,
             systems::scroll::ScrollPlugin,
@@ -633,7 +635,10 @@ fn main() {
         // Visual sync (after game logic)
         .add_systems(
             Update,
-            sync_game_visuals.after(GameLogicSet).run_if(in_state(AppState::InGame)),
+            (card::sync_seat_piles, sync_game_visuals)
+                .chain()
+                .after(GameLogicSet)
+                .run_if(in_state(AppState::InGame)),
         )
         // Keyboard selection marker — runs after sync so freshly-spawned
         // hand / bf entities exist; mirrors into `CardHovered` so the
@@ -1073,7 +1078,7 @@ fn main() {
                 systems::game_over::handle_auto_rematch_set,
                 systems::game_over::refresh_auto_rematch_text,
                 systems::game_over::handle_rematch_button,
-                systems::game_over::handle_new_game_button,
+                (systems::game_over::handle_new_game_button, systems::game_over::handle_play_again_button),
                 systems::game_over::handle_export_state_button,
                 systems::game_over::apply_auto_rematch_on_game_over,
             )
@@ -1240,22 +1245,14 @@ fn setup(
     gfx: Res<GraphicsConfig>,
     quality: Res<RenderQuality>,
 ) {
-    // Card meshes are spawned by `sync_game_visuals` from the first ClientView
-    // that arrives. Here we just initialize shared mesh/material assets and
-    // the always-present scaffolding: per-seat graveyard piles and one
-    // click-to-target zone per opponent. The demo state defines the seat
-    // count; for true multiplayer this will eventually come from the lobby.
-    let demo = crabomination::demo::build_demo_state();
-    let n_seats = demo.players.len();
-    let viewer_seat = 0;
+    // What a match puts on the table comes with its first ClientView
+    // (`card::sync_seat_piles`, `sync_game_visuals`).
     init_shared_assets(
         &mut commands,
         &mut meshes,
         &mut materials,
         &asset_server,
         quality.corner_segments(),
-        n_seats,
-        viewer_seat,
     );
     crate::systems::counter_coins::init_counter_coin_assets(&mut commands, &mut materials);
 

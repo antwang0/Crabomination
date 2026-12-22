@@ -770,7 +770,8 @@ fn describe_format(
 /// What playing `format` on a server means.
 fn online_note(format: MatchFormat) -> &'static str {
     match format {
-        MatchFormat::Commander => "For 4 players. Bots can fill the empty seats, and you can bring your own deck.",
+        MatchFormat::Commander => "For 2 to 4 players. Bots can fill the empty seats, and you can bring your own deck.",
+        MatchFormat::Modern => "For 2 players. You can bring your own deck, or be dealt one.",
         _ => "For 2 players, each dealt a deck.",
     }
 }

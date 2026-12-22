@@ -85,6 +85,8 @@ pub enum Arrival {
     OnlyGame,
     /// Make a lobby of this format.
     Create(MatchFormat),
+    /// Go back to the table of the match that gave out this token.
+    PlayAgain(String),
 }
 
 /// Set by the menu when the player picks "Draft"; read by the draft
@@ -876,7 +878,7 @@ pub struct ImportedDeck {
 
 /// Trim a display name and fall back to "Player" when it's blank, so the
 /// server never receives an empty name.
-fn sanitize_name(raw: &str) -> String {
+pub(crate) fn sanitize_name(raw: &str) -> String {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
         "Player".to_string()

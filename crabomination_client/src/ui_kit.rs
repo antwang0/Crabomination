@@ -233,6 +233,44 @@ fn draw_picks(mut q: Query<(&Pick, &mut HoverTint, &mut BackgroundColor, &mut Bo
     }
 }
 
+/// Something with a few settings, in a row: what it sets, and a [`Pick`] for
+/// each of them.
+pub(crate) fn choice<M: Bundle>(
+    parent: &mut ChildSpawnerCommands,
+    f: &UiFonts,
+    label: &str,
+    options: impl IntoIterator<Item = (String, bool, M)>,
+) {
+    parent
+        .spawn((
+            Node {
+                padding: UiRect::new(Val::Px(12.0), Val::Px(6.0), Val::Px(5.0), Val::Px(5.0)),
+                justify_content: JustifyContent::SpaceBetween,
+                border_radius: BorderRadius::all(RADIUS_BUTTON),
+                ..row(8.0)
+            },
+            BackgroundColor(theme::FIELD_BG),
+        ))
+        .with_children(|c| {
+            c.spawn((text(f, label, 14.0, theme::TEXT_PRIMARY), Node { flex_shrink: 0.0, ..default() }));
+            // More of them than fit go on a second line.
+            let options_node = Node {
+                flex_shrink: 1.0,
+                flex_wrap: FlexWrap::Wrap,
+                justify_content: JustifyContent::FlexEnd,
+                row_gap: Val::Px(4.0),
+                ..row(4.0)
+            };
+            c.spawn(options_node).with_children(|r| {
+                for (label, picked, marker) in options {
+                    let mut option = pick(r, f, &label, None, marker);
+                    option.insert(Pick(picked));
+                    with_node(option, |mut n| n.padding = UiRect::axes(Val::Px(8.0), Val::Px(4.0)));
+                }
+            });
+        });
+}
+
 // ── Switches ─────────────────────────────────────────────────────────────────
 
 /// Something that is on or off. Pressing it is the screen's to act on.

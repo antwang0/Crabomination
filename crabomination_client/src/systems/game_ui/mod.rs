@@ -78,7 +78,7 @@ use crabomination::net::StackItemView;
 use super::ui::RevealPopupState;
 use crate::card::{
     Animating, BattlefieldCard, CARD_THICKNESS, CardHoverLift, CardHovered,
-    CardMeshAssets, CardOwner, DECK_CARD_Y_STEP, DeckPile, DrawCardAnimation,
+    CardController, CardMeshAssets, CardOwner, DECK_CARD_Y_STEP, DeckPile, DrawCardAnimation,
     GameCardId, GraveyardPile, HandCard, HandSlideAnimation, OpponentHandCard,
     PlayCardAnimation, PlayerTargetZone, SendToGraveyardAnimation,
     StackCard, TapAnimation, TapState, back_face_rotation, bf_card_transform,

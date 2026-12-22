@@ -229,6 +229,18 @@ pub const RECONNECT_GRACE: Duration = Duration::from_secs(60);
 /// server go and some will have left for the menu.
 pub const RESTART_GRACE: Duration = Duration::from_secs(300);
 
+/// The rope of a player it ran out on twice in a row without a word from
+/// them: they have gone, and the table shouldn't wait the whole of it for
+/// every pass. Anything they do gets them the full length again.
+const AWAY_ROPE: Duration = Duration::from_secs(3);
+
+/// How long a player has for the next thing they must do, when the rope ran
+/// out on them `ran_out` times in a row. One who is `here` only: a dropped
+/// player has the reconnect grace instead.
+fn rope_length(limit: Duration, ran_out: u8, here: bool) -> Duration {
+    if ran_out >= 2 && here { limit.min(AWAY_ROPE) } else { limit }
+}
+
 /// Optional per-action timeout (the "rope"): when the seat expected to act
 /// is a human and `CRAB_ACTION_TIMEOUT_SECS` is set (> 0), the match actor
 /// waits at most this long for their action, then acts for them —
@@ -504,6 +516,9 @@ pub struct MatchOptions {
     /// spectator. `None` for a local game: there is no host to ask, so the
     /// debug console just works and nothing is announced.
     pub table: Option<TableSettings>,
+    /// The server keeps the table for its players when the match is over
+    /// (`ClientMsg::PlayAgain`), and they are told so.
+    pub play_again: bool,
     /// The actor stores the authoritative state here after every accepted
     /// action, for an in-process client's debug export.
     pub snapshot_sink: Option<SnapshotSink>,
@@ -516,7 +531,7 @@ pub struct MatchOptions {
     /// and every later broadcast.
     pub spectate_rx: Option<mpsc::Receiver<SeatChannel>>,
     pub reconnect_grace: Duration,
-    /// The rope (`CRAB_ACTION_TIMEOUT_SECS`).
+    /// The rope (`TableSettings::move_seconds`, or `CRAB_ACTION_TIMEOUT_SECS`).
     pub action_timeout: Option<Duration>,
     /// The chess clock (`CRAB_CHESS_CLOCK_SECS`).
     pub chess_clock: Option<Duration>,
@@ -531,6 +546,7 @@ impl Default for MatchOptions {
     fn default() -> Self {
         Self {
             table: None,
+            play_again: false,
             snapshot_sink: None,
             reattach_rx: None,
             spectate_rx: None,
@@ -595,6 +611,7 @@ pub fn run_match_with(
 ) -> MatchOutcome {
     let MatchOptions {
         table,
+        play_again,
         snapshot_sink,
         reattach_rx,
         spectate_rx,
@@ -669,7 +686,7 @@ pub fn run_match_with(
     for spec in spectators {
         let _ = spec.tx.send(ServerMsg::YourSeat(crate::net::SPECTATOR_SEAT));
         let _ = spec.tx.send(ServerMsg::MatchStarted);
-        send_table(table, &spec.tx);
+        send_table(table, false, &spec.tx);
         let _ = spec.tx.send(ServerMsg::View(Box::new(view::project_spectator(&state))));
         // Drain the spectator's incoming stream into a sentinel forwarder
         // that uses seat = usize::MAX; the actor checks for this and
@@ -699,7 +716,7 @@ pub fn run_match_with(
                 }
                 let _ = seat.tx.send(ServerMsg::YourSeat(i));
                 let _ = seat.tx.send(ServerMsg::MatchStarted);
-                send_table(table, &seat.tx);
+                send_table(table, play_again, &seat.tx);
                 let _ = seat.tx.send(ServerMsg::View(Box::new(view::project(&state, i))));
                 spawn_seat_forwarder(i, seat_epoch[i], seat.rx, merged_tx.clone());
                 seat_tx.push(Some(seat.tx));
@@ -811,6 +828,9 @@ pub fn run_match_with(
     // Rope: which human seat we're currently waiting on, and since when.
     // Reset whenever the expected actor changes or any action is accepted.
     let mut rope: Option<(usize, Instant)> = None;
+    // How often in a row it ran out on each seat, without a word from its
+    // player: the third time on, the table doesn't wait it out in full.
+    let mut ran_out: Vec<u8> = vec![0; n];
     // Chess clock: per-human-seat match-wide time budget (None = exempt /
     // disabled) and the seat currently on the clock with its slice start.
     let mut clock_left: Vec<Option<Duration>> =
@@ -986,6 +1006,7 @@ pub fn run_match_with(
             let rope_deadline = action_timeout.filter(|_| asked.is_none()).and_then(|t| {
                 let actor = expected_actor(&state, &GameAction::PassPriority);
                 if actor < n && bots[actor].is_none() {
+                    let t = rope_length(t, ran_out[actor], connected[actor]);
                     if rope.map(|(s, _)| s) != Some(actor) {
                         rope = Some((actor, Instant::now()));
                         // Tell the seat its clock started so the client can
@@ -1042,6 +1063,7 @@ pub fn run_match_with(
                         let accepted =
                             handle_action(&mut state, actor, action, None, &seat_tx, &spectator_tx).accepted();
                         rope = None;
+                        ran_out[actor] = ran_out[actor].saturating_add(1);
                         if accepted {
                             last_progress_at = Instant::now();
                             publish_snapshot(&state, &snapshot_sink);
@@ -1123,7 +1145,7 @@ pub fn run_match_with(
                     seat_epoch[seat] += 1;
                     let _ = ch.tx.send(ServerMsg::YourSeat(seat));
                     let _ = ch.tx.send(ServerMsg::MatchStarted);
-                    send_table(table, &ch.tx);
+                    send_table(table, play_again, &ch.tx);
                     let _ = ch.tx.send(ServerMsg::View(Box::new(view::project(&state, seat))));
                     // Its take-backs survive the drop, and it hears of one
                     // the table is deciding.
@@ -1161,7 +1183,7 @@ pub fn run_match_with(
                 // sentinel seat, opening handshake, and a hand-hiding view.
                 let _ = ch.tx.send(ServerMsg::YourSeat(crate::net::SPECTATOR_SEAT));
                 let _ = ch.tx.send(ServerMsg::MatchStarted);
-                send_table(table, &ch.tx);
+                send_table(table, false, &ch.tx);
                 let _ = ch.tx.send(ServerMsg::View(Box::new(view::project_spectator(&state))));
                 // Drain its inbound stream into the seat=usize::MAX sentinel so
                 // a spectator that submits doesn't block its own send queue;
@@ -1186,6 +1208,14 @@ pub fn run_match_with(
         // Spectator-tagged messages (seat == usize::MAX) are silently
         // ignored — spectators don't act, they only watch.
         if seat == usize::MAX { continue; }
+
+        // Someone is there; an auto-pass their client sends says nothing.
+        if !matches!(msg, ClientMsg::SubmitAuto(_) | ClientMsg::BotAnswer { .. })
+            && let Some(times) = ran_out.get_mut(seat)
+            && std::mem::take(times) >= 2
+        {
+            rope = None;
+        }
 
         match msg {
             ClientMsg::JoinMatch { .. } => {}
@@ -1374,6 +1404,8 @@ pub fn run_match_with(
             | ClientMsg::JoinLobby { .. }
             | ClientMsg::AddBotToLobby
             | ClientMsg::RemoveBotFromLobby
+            | ClientMsg::RemoveFromLobby { .. }
+            | ClientMsg::PlayAgain { .. }
             | ClientMsg::StartLobby
             | ClientMsg::Resume { .. }
             | ClientMsg::LeaveLobby
@@ -1765,10 +1797,11 @@ fn send_to_all(msg: ServerMsg, seat_tx: &[Option<mpsc::Sender<ServerMsg>>], spec
     }
 }
 
-/// Tell someone joining a networked table its rules.
-fn send_table(table: Option<TableSettings>, tx: &mpsc::Sender<ServerMsg>) {
+/// Tell someone joining a networked table its rules, and whether they can
+/// play again at it.
+fn send_table(table: Option<TableSettings>, play_again: bool, tx: &mpsc::Sender<ServerMsg>) {
     if let Some(settings) = table {
-        let _ = tx.send(ServerMsg::Table { settings });
+        let _ = tx.send(ServerMsg::Table { settings, play_again });
     }
 }
 
@@ -3866,6 +3899,16 @@ mod tests {
             "whitespace is trimmed");
         // A typo (non-numeric) warns and disables rather than panicking.
         assert_eq!(parse_action_timeout(Some("30s")), None, "garbage → disabled");
+    }
+
+    /// A table doesn't wait out the whole rope at every pass of someone who
+    /// has gone.
+    #[test]
+    fn the_rope_is_short_for_a_player_who_left_their_seat() {
+        let limit = Duration::from_secs(60);
+        assert_eq!([0, 1, 2, 9].map(|n| rope_length(limit, n, true)), [limit, limit, AWAY_ROPE, AWAY_ROPE]);
+        assert_eq!(rope_length(limit, 5, false), limit, "dropped, and may be reconnecting");
+        assert_eq!(rope_length(Duration::from_secs(1), 2, true), Duration::from_secs(1));
     }
 
     /// With an action timeout set, a stalled human seat is auto-passed:

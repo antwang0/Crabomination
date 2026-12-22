@@ -4,11 +4,11 @@
 
 use bevy::prelude::*;
 
-use crabomination::net::{BotKind, LobbyBotInfo, LobbyFormat, LobbyInfo, TableSettings};
+use crabomination::net::{BotKind, HeldSeat, LobbyBotInfo, LobbyFormat, LobbyInfo, TableSettings};
 
 use super::{Act, View, Visit};
 use crate::menu::{AppState, MatchFormat, MenuFields};
-use crate::net_plugin::{LobbyState, ResumeInfo};
+use crate::net_plugin::{LobbyState, ResumeInfo, ServerLink};
 use crate::online::Hosting;
 use crate::theme::{self, UiFonts};
 use crate::ui_kit::{self as ui, Look, TextField, body, button, column, note, panel, row, text, with_node};
@@ -61,6 +61,7 @@ pub(super) fn show_view(
     lobby: Res<LobbyState>,
     resume: Res<ResumeInfo>,
     hosting: Res<Hosting>,
+    link: Res<ServerLink>,
     mut visit: ResMut<Visit>,
     roots: Query<Entity, With<LobbyRoot>>,
     next: Res<NextState<AppState>>,
@@ -86,15 +87,30 @@ pub(super) fn show_view(
         }
         View::Table => {
             visit.chat.clear();
-            let commander = lobby.joined.as_ref().is_some_and(|(info, _)| info.format == LobbyFormat::Commander);
-            if commander {
+            let format = lobby.joined.as_ref().map(|(info, _)| info.format);
+            let own_decks = brings_decks(format, link.has_table_rules());
+            if let (Some(format), true) = (format, own_decks) {
                 visit.decks = crate::saved_decks::load_all();
-                visit.decks.retain(|d| d.commander_seat().is_some());
+                visit.decks.retain(|d| match format {
+                    LobbyFormat::Commander => d.commander_seat().is_some(),
+                    // A Commander deck is legal in Modern, but not what it is for.
+                    _ => d.commander_seat().is_none() && crate::deck_import::import_deck(&d.text, format.into()).is_ok(),
+                });
             }
-            frame(&mut commands, |p| table(p, f, commander));
+            frame(&mut commands, |p| table(p, f, own_decks));
         }
     }
     visit.view = Some(view);
+}
+
+/// Whether the players of a table can bring their own decks: the other formats
+/// deal them, and an older server takes them in Commander only.
+fn brings_decks(format: Option<LobbyFormat>, new_server: bool) -> bool {
+    match format {
+        Some(LobbyFormat::Commander) => true,
+        Some(LobbyFormat::Modern) => new_server,
+        _ => false,
+    }
 }
 
 fn games_on(server: &str, hosting: bool) -> String {
@@ -231,7 +247,7 @@ fn open_games(p: &mut ChildSpawnerCommands, f: &UiFonts, lobbies: &[LobbyInfo]) 
             &title(info, false),
             &about(info),
             |r| {
-                if info.players + info.bots < info.capacity {
+                if open_seats(info) > 0 {
                     button(r, f, "Join", Look::Primary, Act::Join(info.id));
                 } else {
                     r.spawn(note(f, "Full"));
@@ -301,7 +317,13 @@ fn raised_row() -> impl Bundle {
     )
 }
 
-/// A dot for each seat: gold for a player, blue for a bot, hollow while open.
+/// Seats that anyone can still take.
+pub(super) fn open_seats(info: &LobbyInfo) -> usize {
+    info.capacity.saturating_sub(info.players + info.bots + info.held_seats.len())
+}
+
+/// A dot for each seat: gold for a player, blue for a bot, grey for someone who
+/// may come back, hollow while open.
 fn pips(p: &mut ChildSpawnerCommands, info: &LobbyInfo) {
     p.spawn(Node { width: Val::Px(28.0), flex_wrap: FlexWrap::Wrap, row_gap: Val::Px(4.0), ..row(4.0) })
         .with_children(|r| {
@@ -309,6 +331,7 @@ fn pips(p: &mut ChildSpawnerCommands, info: &LobbyInfo) {
                 let (fill, edge) = match seat {
                     n if n < info.players => (theme::ACCENT_GOLD, theme::ACCENT_GOLD),
                     n if n < info.players + info.bots => (theme::ACCENT_BLUE, theme::ACCENT_BLUE),
+                    n if n < info.capacity - open_seats(info) => (theme::TEXT_MUTED, theme::TEXT_MUTED),
                     _ => (Color::NONE, theme::TEXT_MUTED),
                 };
                 r.spawn((
@@ -343,19 +366,47 @@ fn about(info: &LobbyInfo) -> String {
         n => format!(", {n} by bots"),
     };
     let cheats = if info.settings.allow_cheats { " · cheats on" } else { "" };
+    let timer = match info.settings.move_seconds {
+        0 => String::new(),
+        secs => format!(" · {} a move", timer_label(secs)),
+    };
     let format = MatchFormat::from(info.format).title();
-    format!("{format} · {} of {} seats taken{bots}{cheats}", info.players + info.bots, info.capacity)
+    format!("{format} · {} of {} seats taken{bots}{timer}{cheats}", info.players + info.bots, info.capacity)
 }
 
-/// The rules the host sets.
-fn rule_switches(p: &mut ChildSpawnerCommands, f: &UiFonts, rules: TableSettings) {
+/// What the host may set the timer to, in seconds.
+const TIMERS: [u16; 5] = [0, 30, 60, 120, 300];
+
+fn timer_label(secs: u16) -> String {
+    match secs {
+        0 => "Off".into(),
+        secs if secs % 60 == 0 => format!("{} min", secs / 60),
+        secs => format!("{secs} s"),
+    }
+}
+
+/// The rules the host sets. `seats`: how many the table has, where there is a
+/// choice. `timer`: the server has one to set.
+fn rule_switches(p: &mut ChildSpawnerCommands, f: &UiFonts, rules: TableSettings, seats: Option<u8>, timer: bool) {
+    if let Some(seats) = seats {
+        ui::choice(p, f, "Seats", (2..=4).map(|n| (n.to_string(), n == seats, Act::SetSeats(n))));
+    }
+    if timer {
+        // One the server set for all its tables may be none of these.
+        let own = Some(rules.move_seconds).filter(|s| !TIMERS.contains(s));
+        let options = TIMERS.into_iter().chain(own);
+        ui::choice(p, f, "Timer", options.map(|s| (timer_label(s).replace(" min", " m"), s == rules.move_seconds, Act::SetTimer(s))));
+        if rules.move_seconds > 0 {
+            p.spawn(note(f, "For each move. When it runs out, the server passes for that player."));
+        }
+    }
     ui::switch(p, f, "Invite only", "Not listed: others need the invite.", rules.private, Act::TogglePrivate);
     ui::switch(p, f, "Cheats", "The debug console, for everyone.", rules.allow_cheats, Act::ToggleCheats);
 }
 
 // ── A table ──────────────────────────────────────────────────────────────────
 
-fn table(p: &mut ChildSpawnerCommands, f: &UiFonts, commander: bool) {
+fn table(p: &mut ChildSpawnerCommands, f: &UiFonts, own_decks: bool) {
     p.spawn(Node { justify_content: JustifyContent::SpaceBetween, flex_shrink: 0.0, ..row(12.0) }).with_children(|h| {
         h.spawn(part(Part::Title, Node { flex_shrink: 1.0, ..row(10.0) }));
         button(h, f, "Leave", Look::Plain, Act::Leave);
@@ -396,7 +447,7 @@ fn table(p: &mut ChildSpawnerCommands, f: &UiFonts, commander: bool) {
             panel(side, f, "Rules", |p| {
                 p.spawn(part(Part::Rules, column(6.0)));
             });
-            if commander {
+            if own_decks {
                 panel(side, f, "Your deck", |p| {
                     p.spawn(part(Part::Deck, column(8.0)));
                 });
@@ -414,12 +465,14 @@ fn table(p: &mut ChildSpawnerCommands, f: &UiFonts, commander: bool) {
 pub(super) enum Seat<'a> {
     Player {
         name: &'a str,
-        /// The commander(s) of the deck they brought.
+        /// The deck they brought, by its commanders in Commander.
         deck: Option<&'a str>,
         host: bool,
         you: bool,
     },
     Bot(&'a LobbyBotInfo),
+    /// Kept for a player of the last game here.
+    Held(&'a HeldSeat),
     Open,
 }
 
@@ -428,9 +481,10 @@ pub(super) enum Seat<'a> {
 pub(super) fn seats(info: &LobbyInfo, me: usize) -> Vec<Seat<'_>> {
     let mut players = info.member_names.iter().enumerate();
     (0..info.capacity)
-        .map(|slot| match info.bot_seats.iter().find(|b| b.slot == slot) {
-            Some(bot) => Seat::Bot(bot),
-            None => players.next().map_or(Seat::Open, |(i, name)| Seat::Player {
+        .map(|slot| match (info.bot_seats.iter().find(|b| b.slot == slot), info.held_seats.iter().find(|h| h.slot == slot)) {
+            (Some(bot), _) => Seat::Bot(bot),
+            (_, Some(held)) => Seat::Held(held),
+            _ => players.next().map_or(Seat::Open, |(i, name)| Seat::Player {
                 name,
                 deck: info.member_decks.get(i).and_then(Option::as_deref),
                 host: i == 0,
@@ -445,20 +499,25 @@ pub(super) fn hosts(info: &LobbyInfo, me: usize) -> bool {
     seats(info, me).iter().any(|s| matches!(s, Seat::Player { host: true, you: true, .. }))
 }
 
-fn seat_rows(p: &mut ChildSpawnerCommands, f: &UiFonts, info: &LobbyInfo, me: usize) {
-    let host = hosts(info, me);
+/// `new_server`: it lets the host free any seat, not just the last bot's.
+fn seat_rows(p: &mut ChildSpawnerCommands, f: &UiFonts, info: &LobbyInfo, me: usize, new_server: bool) {
+    let hosting = hosts(info, me);
+    let own_decks = brings_decks(Some(info.format), new_server);
     let mut offered = false;
-    for seat in seats(info, me) {
+    for (slot, seat) in seats(info, me).into_iter().enumerate() {
         p.spawn(raised_row()).with_children(|r| match seat {
             Seat::Player { name, deck, host, you } => {
                 let initial = name.chars().next().map(|c| c.to_uppercase().to_string()).unwrap_or_default();
                 badge(r, f, &initial, theme::ACCENT_GOLD, theme::PANEL_BG);
                 r.spawn(Node { flex_grow: 1.0, flex_basis: Val::Px(0.0), ..column(2.0) }).with_children(|c| {
                     c.spawn(text(f, name, 15.0, theme::TEXT_PRIMARY));
-                    if info.format == LobbyFormat::Commander {
+                    if own_decks {
                         c.spawn(note(f, deck.unwrap_or("Dealt a deck")));
                     }
                 });
+                if hosting && !you && new_server {
+                    button(r, f, "Remove", Look::Quiet, Act::Remove(slot));
+                }
                 if host {
                     ui::tag(r, f, "Host", theme::CHIP_STATUS);
                 }
@@ -468,7 +527,20 @@ fn seat_rows(p: &mut ChildSpawnerCommands, f: &UiFonts, info: &LobbyInfo, me: us
             }
             Seat::Bot(bot) => {
                 badge(r, f, "Bot", theme::CHIP_WARD, theme::TEXT_PRIMARY);
-                bot_seat(r, f, info, bot, me, host);
+                bot_seat(r, f, info, bot, me, hosting);
+                if hosting && (new_server || info.bot_seats.iter().all(|b| b.slot <= slot)) {
+                    button(r, f, "Remove", Look::Quiet, Act::Remove(slot));
+                }
+            }
+            Seat::Held(held) => {
+                badge(r, f, "", Color::NONE, theme::TEXT_MUTED);
+                r.spawn(Node { flex_grow: 1.0, flex_basis: Val::Px(0.0), ..column(2.0) }).with_children(|c| {
+                    c.spawn(text(f, format!("{} isn't back yet", held.name), 15.0, theme::TEXT_MUTED));
+                    c.spawn(note(f, "Their seat is kept for a few minutes."));
+                });
+                if hosting {
+                    button(r, f, "Open Seat", Look::Plain, Act::Remove(slot));
+                }
             }
             Seat::Open => {
                 badge(r, f, "", Color::NONE, theme::TEXT_MUTED);
@@ -476,7 +548,7 @@ fn seat_rows(p: &mut ChildSpawnerCommands, f: &UiFonts, info: &LobbyInfo, me: us
                     text(f, "Open seat", 15.0, theme::TEXT_MUTED),
                     Node { flex_grow: 1.0, ..default() },
                 ));
-                if host && !offered && (info.server_bots || info.volunteer_bots) {
+                if hosting && !offered && (info.server_bots || info.volunteer_bots) {
                     button(r, f, "Add Bot", Look::Plain, Act::AddBot);
                     offered = true;
                 }
@@ -543,10 +615,6 @@ fn bot_seat(
     if may && bot.runner.is_some() && info.server_bots {
         button(r, f, "Run on Server", Look::Plain, Act::RunBot { slot: bot.slot, here: false });
     }
-    // The server takes away the last one added.
-    if host && info.bot_seats.iter().all(|b| b.slot <= bot.slot) {
-        button(r, f, "Remove", Look::Plain, Act::RemoveBot);
-    }
 }
 
 fn invite_box(p: &mut ChildSpawnerCommands, f: &UiFonts, code: &str, invite: &super::Invite, copied: bool) {
@@ -557,9 +625,15 @@ fn invite_box(p: &mut ChildSpawnerCommands, f: &UiFonts, code: &str, invite: &su
     button(p, f, if copied { "Copied" } else { "Copy Invite" }, Look::Primary, Act::CopyInvite);
 }
 
-fn rules(p: &mut ChildSpawnerCommands, f: &UiFonts, rules: TableSettings, host: bool) {
+fn rules(p: &mut ChildSpawnerCommands, f: &UiFonts, info: &LobbyInfo, host: bool, new_server: bool) {
+    let rules = info.settings;
     if host {
-        return rule_switches(p, f, rules);
+        let seats = (info.format == LobbyFormat::Commander && new_server).then_some(rules.seats);
+        return rule_switches(p, f, rules, seats, new_server);
+    }
+    if rules.move_seconds > 0 {
+        let time = timer_label(rules.move_seconds);
+        p.spawn(body(f, format!("You have {time} for each move. Then the server passes for you.")));
     }
     p.spawn(body(f, if rules.private { "Invite only." } else { "Anyone on this server can join." }));
     p.spawn(body(f, if rules.allow_cheats { "Cheats are on: everyone may use the debug console." } else { "No cheats." }));
@@ -567,7 +641,7 @@ fn rules(p: &mut ChildSpawnerCommands, f: &UiFonts, rules: TableSettings, host: 
 
 const DEAL_ME_ONE: &str = "Deal Me One";
 
-/// Any player at a Commander table can bring a list of their own.
+/// Any player at the table can bring a list of their own.
 fn deck_box(p: &mut ChildSpawnerCommands, f: &UiFonts, playing: Option<&str>, saved: &[&str], file: &str) {
     let line = match playing {
         Some(deck) => format!("You're playing {deck}."),
@@ -618,8 +692,9 @@ fn chat(p: &mut ChildSpawnerCommands, f: &UiFonts, said: &[(String, String)]) {
 pub(super) enum Start {
     /// Not ours to do.
     WaitFor(String),
-    /// Everyone is here, or bots take this many seats.
-    Ready { bots: usize },
+    /// Everyone is here, or bots take this many seats, `away` of them kept for
+    /// these players.
+    Ready { bots: usize, away: Vec<String> },
     /// This many seats are open, and the server has no bots for them.
     NeedPlayers(usize),
 }
@@ -631,7 +706,7 @@ pub(super) fn start(info: &LobbyInfo, me: usize) -> Start {
     } else if open > 0 && !(info.server_bots || info.volunteer_bots) {
         Start::NeedPlayers(open)
     } else {
-        Start::Ready { bots: open }
+        Start::Ready { bots: open, away: info.held_seats.iter().map(|h| h.name.clone()).collect() }
     }
 }
 
@@ -640,9 +715,18 @@ fn start_bar(p: &mut ChildSpawnerCommands, f: &UiFonts, start: &Start) {
         Start::WaitFor(host) => format!("Waiting for {host} to start the game."),
         Start::NeedPlayers(1) => "One more player has to join before you can start.".into(),
         Start::NeedPlayers(n) => format!("{n} more players have to join before you can start."),
-        Start::Ready { bots: 0 } => "Everyone is here.".into(),
-        Start::Ready { bots: 1 } => "Start now, and a bot takes the open seat.".into(),
-        Start::Ready { bots } => format!("Start now, and bots take the {bots} open seats."),
+        Start::Ready { bots: 0, .. } => "Everyone is here.".into(),
+        Start::Ready { bots, away } => {
+            let wait = match &away[..] {
+                [] => String::new(),
+                [one] => format!("{one} isn't back yet. "),
+                [rest @ .., last] => format!("{} and {last} aren't back yet. ", rest.join(", ")),
+            };
+            match bots {
+                1 => format!("{wait}Start now, and a bot takes the open seat."),
+                n => format!("{wait}Start now, and bots take the {n} open seats."),
+            }
+        }
     };
     p.spawn((body(f, line), Node { flex_shrink: 1.0, ..default() }));
     if matches!(start, Start::Ready { .. }) {
@@ -666,6 +750,7 @@ pub(super) fn fill_parts(
     mut commands: Commands,
     fonts: Res<UiFonts>,
     lobby: Res<LobbyState>,
+    link: Res<ServerLink>,
     visit: Res<Visit>,
     fields: Res<MenuFields>,
     parts: Query<(Entity, &Part)>,
@@ -684,6 +769,7 @@ pub(super) fn fill_parts(
         }
     };
     let table = lobby.joined.as_ref();
+    let new_server = link.has_table_rules();
     for (e, part) in &parts {
         match (part, table) {
             (Part::Trouble, _) => {
@@ -699,7 +785,12 @@ pub(super) fn fill_parts(
                 fill(e, format!("{:?}", lobby.spectatable), &mut |p| matches(p, f, &lobby.spectatable));
             }
             (Part::NewRules, _) => {
-                fill(e, format!("{:?}", visit.new_table), &mut |p| rule_switches(p, f, visit.new_table));
+                let rules = visit.new_table;
+                let commander = fields.format.online() == MatchFormat::Commander;
+                // Nobody has said anything yet: four.
+                let seats = (commander && new_server).then_some(if rules.seats == 0 { 4 } else { rules.seats });
+                let shows = format!("{rules:?} {seats:?} {new_server}");
+                fill(e, shows, &mut |p| rule_switches(p, f, rules, seats, new_server));
             }
             (Part::Chat, _) => fill(e, format!("{:?}", visit.chat), &mut |p| chat(p, f, &visit.chat)),
             (_, None) => {}
@@ -710,7 +801,7 @@ pub(super) fn fill_parts(
                 });
             }
             (Part::Seats, Some((info, me))) => {
-                fill(e, format!("{info:?} {me}"), &mut |p| seat_rows(p, f, info, *me));
+                fill(e, format!("{info:?} {me}"), &mut |p| seat_rows(p, f, info, *me, new_server));
             }
             (Part::Invite, Some((info, _))) => {
                 if let Some(invite) = &visit.invite {
@@ -720,7 +811,7 @@ pub(super) fn fill_parts(
             }
             (Part::Rules, Some((info, me))) => {
                 let host = hosts(info, *me);
-                fill(e, format!("{:?} {host}", info.settings), &mut |p| rules(p, f, info.settings, host));
+                fill(e, format!("{:?} {host}", info.settings), &mut |p| rules(p, f, info, host, new_server));
             }
             (Part::Deck, Some((info, me))) => {
                 let playing = seats(info, *me).into_iter().find_map(|s| match s {
@@ -768,6 +859,12 @@ mod tests {
             player("Bob", None, false, true),
             Seat::Open,
         ]);
+        // One of them has yet to come back from the last game.
+        info.held_seats = vec![HeldSeat { slot: 0, name: "Cleo".into() }];
+        assert_eq!(seats(&info, 2)[0], Seat::Held(&info.held_seats[0]));
+        assert_eq!(open_seats(&info), 0);
+        assert_eq!(start(&info, 2), Start::Ready { bots: 1, away: vec!["Cleo".into()] });
+        info.held_seats.clear();
         // An older server sends no decks at all.
         info.member_decks.clear();
         assert_eq!(seats(&info, 0)[0], player("Ann", None, true, true));
@@ -778,16 +875,16 @@ mod tests {
     fn only_the_host_starts_the_game() {
         let mut info = lobby(&["Ann", "Bob"], &[], 4);
         assert!(hosts(&info, 0) && !hosts(&info, 1));
-        assert_eq!(start(&info, 0), Start::Ready { bots: 2 });
+        assert_eq!(start(&info, 0), Start::Ready { bots: 2, away: vec![] });
         assert_eq!(start(&info, 1), Start::WaitFor("Ann".into()));
         info.server_bots = false;
         assert_eq!(start(&info, 0), Start::NeedPlayers(2));
         info.capacity = 2;
-        assert_eq!(start(&info, 0), Start::Ready { bots: 0 });
+        assert_eq!(start(&info, 0), Start::Ready { bots: 0, away: vec![] });
         // Seat 0 left and a bot has it: the first player still there hosts.
         let handed_on = lobby(&["Bob"], &[0], 4);
         assert!(hosts(&handed_on, 1));
-        assert_eq!(start(&handed_on, 1), Start::Ready { bots: 2 });
+        assert_eq!(start(&handed_on, 1), Start::Ready { bots: 2, away: vec![] });
     }
 
     #[test]
@@ -797,6 +894,10 @@ mod tests {
         assert_eq!(title(&info, false), "Ann's game");
         assert_eq!(title(&info, true), "Ann's Commander game");
         assert_eq!(about(&info), "Commander · 2 of 4 seats taken, 1 by a bot · cheats on");
+        info.settings.move_seconds = 90;
+        assert_eq!(about(&info), "Commander · 2 of 4 seats taken, 1 by a bot · 90 s a move · cheats on");
+        info.settings.move_seconds = 120;
+        assert!(about(&info).contains(" · 2 min a move"));
         assert_eq!(sentence("lobby is full"), "⚠ Lobby is full.");
         let labels = ["Ann", "Bot 1: Zellix (UR)", "Bottle", "Bot 2: Vraan (B)"].map(String::from);
         assert_eq!(versus(&labels), "Ann vs Bottle vs 2 bots");

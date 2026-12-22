@@ -238,16 +238,12 @@ clicks, choose-N modes, stuck pass-until, sticky audit target).
 
 **Wrong action / blocked action**
 - [ ] Alt-cost modal: Enter / Space also cast the hovered card / pass.
-- [ ] Attack All guesses attackers instead of `cv.legal_attackers` (one "can't attack" creature rejects the batch; stolen creatures left out).
 - [ ] Pods: a seat nobody attacked is stopped to declare blocks (`declares_blocks` is the duel rule).
 - [ ] Next Turn / End Turn presses dropped unless holding priority.
 - [ ] Rematch after a puzzle / draft match starts the wrong game.
 - [ ] Cast pickers aren't `InGameRoot`: they outlive the rope, game over and the match.
 
 **Board / panels show the wrong state**
-- [ ] (V) Rows, clicks and the abilities menu key on `owner`, not `controller` (stolen permanents).
-- [ ] (V) Pod seats 2+ have no graveyard pile or player target zone.
-- [ ] Animated Vehicles / lands keep their spawn row and never show tapped.
 - [ ] Transform / turn face up never re-skins; back-face MDFC art path wrong.
 - [ ] Exiled cards fly to the library / graveyard pile.
 - [ ] (V) Combat preview re-projects dealt damage (false LETHAL) — server `combat_preview`.

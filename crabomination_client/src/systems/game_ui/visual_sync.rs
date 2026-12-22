@@ -156,7 +156,7 @@ pub fn sync_game_visuals(
             &CardOwner,
             &BattlefieldCard,
             &Transform,
-            (Option<&TapState>, Option<&CardHoverLift>),
+            (Option<&TapState>, Option<&CardHoverLift>, &CardController),
         ),
         (Without<HandCard>, Without<Animating>),
     >,
@@ -380,7 +380,8 @@ pub fn sync_game_visuals(
         let in_flight = gy_in_flight.get(&gy.owner).copied().unwrap_or(0);
         let arrived = gy_size(gy.owner).saturating_sub(in_flight);
         if arrived > 0 {
-            let top_name: Option<String> = cv.players[gy.owner].graveyard.get(arrived - 1).map(|c| c.name.clone());
+            let top_name: Option<String> =
+                cv.players.get(gy.owner).and_then(|p| p.graveyard.get(arrived - 1)).map(|c| c.name.clone());
             // A new material only when the top card's art changes: this runs
             // on every view, and a fresh material per view re-specialized
             // and re-uploaded the pile and left the old one to the allocator.
@@ -412,21 +413,6 @@ pub fn sync_game_visuals(
         } else { None }
     }).collect();
     let hand_ids: HashSet<CardId> = viewer_hand.iter().map(|c| c.id()).collect();
-    let bf_ids_by_owner: std::collections::HashMap<usize, HashSet<CardId>> = (0..n_seats)
-        .map(|seat| {
-            (
-                seat,
-                cv.battlefield.iter().filter(|c| c.owner == seat).map(|c| c.id).collect(),
-            )
-        })
-        .collect();
-    // Server data drives the owner seat here — fall back to an empty set
-    // rather than panicking on a seat outside 0..n_seats.
-    static EMPTY_BF_IDS: std::sync::LazyLock<HashSet<CardId>> =
-        std::sync::LazyLock::new(HashSet::new);
-    let bf_ids_for = |seat: usize| -> &HashSet<CardId> {
-        bf_ids_by_owner.get(&seat).unwrap_or(&EMPTY_BF_IDS)
-    };
     let hand_total = hand_ids.len();
     let all_bf_ids: HashSet<CardId> = cv.battlefield.iter().map(|c| c.id).collect();
     let visual_bf_ids: HashSet<CardId> = all_bf_entities.iter().map(|gid| gid.0).collect();
@@ -508,15 +494,17 @@ pub fn sync_game_visuals(
 
     // ── Viewer hand → Battlefield / Stack / graveyard transitions ───────────
     for (entity, game_id, transform, stack_card, _lift, flipped_marker) in &hand_cards {
-        if bf_ids_for(viewer).contains(&game_id.0) {
-            let bf_card = cv.battlefield.iter().find(|c| c.id == game_id.0);
-            let is_land = bf_card.is_some_and(in_back_row);
+        if let Some(bf) = cv.battlefield.iter().find(|c| c.id == game_id.0) {
+            let is_land = in_back_row(bf);
+            // The viewer's, but for one that enters under someone else's
+            // control.
+            let seat = bf.controller;
             let target = if is_land {
-                back_row_card_transform(&cv.battlefield, viewer, viewer, n_seats, game_id.0)
-                    .unwrap_or_else(|| bf_card_transform(viewer, viewer, n_seats, 0, 1, true, false))
+                back_row_card_transform(&cv.battlefield, seat, viewer, n_seats, game_id.0)
+                    .unwrap_or_else(|| bf_card_transform(seat, viewer, n_seats, 0, 1, true, false))
             } else {
-                creature_card_transform(&cv.battlefield, viewer, viewer, n_seats, game_id.0, false)
-                    .unwrap_or_else(|| bf_card_transform(viewer, viewer, n_seats, 0, 1, false, false))
+                creature_card_transform(&cv.battlefield, seat, viewer, n_seats, game_id.0, false)
+                    .unwrap_or_else(|| bf_card_transform(seat, viewer, n_seats, 0, 1, false, false))
             };
             // Flipped MDFC played as its back face: the engine swapped
             // the card's definition to the back face, so the bf card's
@@ -540,9 +528,7 @@ pub fn sync_game_visuals(
             } else {
                 transform.rotation
             };
-            if flipped_marker.is_some()
-                && let Some(bf) = bf_card
-            {
+            if flipped_marker.is_some() {
                 let new_front = card_back_face_material(&bf.name, &mut materials, &asset_server);
                 commands.entity(entity).insert(crate::card::SwapFrontMaterial {
                     new_front,
@@ -550,14 +536,14 @@ pub fn sync_game_visuals(
                 });
                 commands.entity(entity).remove::<crate::card::FlippedFace>();
             }
-            let is_token = bf_card.is_some_and(|c| c.is_token);
             commands
                 .entity(entity)
                 .remove::<HandCard>()
                 .remove::<StackCard>()
                 .remove::<CardHovered>()
-                .insert(BattlefieldCard { is_land, is_token })
-                .insert(CardOwner(viewer))
+                .insert(BattlefieldCard { is_land, is_token: bf.is_token })
+                .insert(CardOwner(bf.owner))
+                .insert(CardController(seat))
                 .insert(TapState { tapped: false })
                 .insert(Animating)
                 .insert(PlayCardAnimation {
@@ -672,6 +658,7 @@ pub fn sync_game_visuals(
                 .remove::<BattlefieldCard>()
                 .remove::<TapState>()
                 .remove::<CardOwner>()
+                .remove::<CardController>()
                 .remove::<CardHovered>()
                 .insert(Animating)
                 .insert(crate::card::ReturnToHandAnimation {
@@ -718,6 +705,7 @@ pub fn sync_game_visuals(
                 .remove::<BattlefieldCard>()
                 .remove::<TapState>()
                 .remove::<CardOwner>()
+                .remove::<CardController>()
                 .remove::<CardHovered>()
                 .insert(Animating)
                 .insert(crate::card::ReturnToHandAnimation {
@@ -759,22 +747,22 @@ pub fn sync_game_visuals(
         if seat == viewer {
             continue;
         }
-        let to_spawn: Vec<(CardId, String, bool, bool, bool, String)> = cv
+        let to_spawn: Vec<(CardId, usize, String, bool, bool, bool, String)> = cv
             .battlefield
             .iter()
             .filter(|c| {
-                c.owner == seat
+                c.controller == seat
                     && !visual_bf_ids.contains(&c.id)
                     // Already on-screen as a stack-card entity (transition step above handles it).
                     && !visual_opp_stack_ids.contains(&c.id)
             })
             .map(|c| {
                 let face = battlefield_face_path(c, inflight.art.as_deref());
-                (c.id, c.name.clone(), in_back_row(c), c.tapped, c.is_token, face)
+                (c.id, c.owner, c.name.clone(), in_back_row(c), c.tapped, c.is_token, face)
             })
             .collect();
 
-        for (card_id, card_name, is_land, tapped, is_token, face) in to_spawn {
+        for (card_id, owner, card_name, is_land, tapped, is_token, face) in to_spawn {
             // Always animate to the *untapped* battlefield pose first. If the
             // engine state already has the card tapped (typical for a land
             // played-and-auto-tapped to pay a spell cost in the same tick),
@@ -830,7 +818,8 @@ pub fn sync_game_visuals(
                 // The previews show what the face shows.
                 crate::card::CardFrontTexture(face),
                 BattlefieldCard { is_land, is_token },
-                CardOwner(seat),
+                CardOwner(owner),
+                CardController(seat),
                 // Spawn untapped so the tap-state-sync pass below detects
                 // the engine vs visual mismatch and animates the tap.
                 TapState { tapped: false },
@@ -929,7 +918,7 @@ pub fn sync_game_visuals(
             }
             continue;
         };
-        let seat = bf_card.owner;
+        let seat = bf_card.controller;
         let is_land = in_back_row(bf_card);
         let target = if is_land {
             back_row_card_transform(&cv.battlefield, seat, viewer, n_seats, game_id.0)
@@ -941,7 +930,8 @@ pub fn sync_game_visuals(
         commands.entity(entity)
             .remove::<StackCard>()
             .insert(BattlefieldCard { is_land, is_token: bf_card.is_token })
-            .insert(CardOwner(seat))
+            .insert(CardOwner(bf_card.owner))
+            .insert(CardController(seat))
             .insert(TapState { tapped: bf_card.tapped })
             .insert(Animating)
             .insert(PlayCardAnimation {
@@ -1097,17 +1087,17 @@ pub fn sync_game_visuals(
     }
 
     // ── Spawn new viewer battlefield cards that don't have entities yet ──────
-    let viewer_to_spawn: Vec<(CardId, String, bool, bool, bool, String)> = cv
+    let viewer_to_spawn: Vec<(CardId, usize, String, bool, bool, bool, String)> = cv
         .battlefield
         .iter()
         .filter(|c| {
-            c.owner == viewer
+            c.controller == viewer
                 && !visual_bf_ids.contains(&c.id)
                 && !hand_cards.iter().any(|(_, gid, _, _, _, _)| gid.0 == c.id)
         })
         .map(|c| {
             let face = battlefield_face_path(c, inflight.art.as_deref());
-            (c.id, c.name.clone(), in_back_row(c), c.tapped, c.is_token, face)
+            (c.id, c.owner, c.name.clone(), in_back_row(c), c.tapped, c.is_token, face)
         })
         .collect();
 
@@ -1115,7 +1105,7 @@ pub fn sync_game_visuals(
     // tutors that drop directly onto the battlefield, reanimate, tokens) get
     // a `library → battlefield` arc animation starting from the top of the
     // viewer's deck pile, instead of teleporting in.
-    for (card_id, card_name, is_land, tapped, is_token, face) in viewer_to_spawn {
+    for (card_id, owner, card_name, is_land, tapped, is_token, face) in viewer_to_spawn {
         // Same untapped-spawn pattern as the opponent path above: land at
         // the untapped pose, let tap-state-sync animate the tap on the
         // next frame if the engine state has the card already tapped.
@@ -1141,7 +1131,8 @@ pub fn sync_game_visuals(
         commands.entity(entity).insert((
             crate::card::CardFrontTexture(face),
             BattlefieldCard { is_land, is_token },
-            CardOwner(viewer),
+            CardOwner(owner),
+            CardController(viewer),
             TapState { tapped: false },
             Animating,
             PlayCardAnimation {
@@ -1189,44 +1180,62 @@ pub fn sync_game_visuals(
     }
 
     // ── Rebalance battlefield positions + sync tapped state ──────────────────
-    for (entity, game_id, owner, bf, _transform, (tap_state, hover)) in &bf_cards {
-        if !all_bf_ids.contains(&game_id.0) { continue; }
-        let is_land = bf.is_land;
+    for (entity, game_id, _owner, bf, transform, (tap_state, hover, controller)) in &bf_cards {
+        let Some(card) = cv.battlefield.iter().find(|c| c.id == game_id.0) else { continue };
+        let (seat, is_land, game_tapped) = (card.controller, in_back_row(card), card.tapped);
 
-        let game_tapped = cv.battlefield.iter().find(|c| c.id == game_id.0).is_some_and(|c| c.tapped);
-        let visual_tapped = tap_state.is_some_and(|ts| ts.tapped);
-
-        let target = if is_land {
-            let Some(t) = back_row_card_transform(&cv.battlefield, owner.0, viewer, n_seats, game_id.0) else { continue };
-            let base_rot = t.rotation;
-            let tapped_rot = Quat::from_rotation_y(-std::f32::consts::FRAC_PI_2) * base_rot;
-            let rot = if game_tapped { tapped_rot } else { base_rot };
-            Transform { translation: t.translation, rotation: rot, scale: t.scale }
-        } else {
-            // Grouped placement — the same token-pile cascade the spawn
-            // path uses, so a rebalance never scatters a pile.
-            let Some(t) = creature_card_transform(&cv.battlefield, owner.0, viewer, n_seats, game_id.0, game_tapped) else { continue };
-            t
-        };
-
-        if game_tapped != visual_tapped {
-            // Row rotations depend only on the seat's edge and tap state,
-            // not the slot, so a 1-card probe transform supplies both.
-            let (untapped_rot, tapped_rot) = if is_land {
-                let base = back_row_card_transform(&cv.battlefield, owner.0, viewer, n_seats, game_id.0)
-                    .map(|t| t.rotation).unwrap_or(target.rotation);
-                (base, Quat::from_rotation_y(-std::f32::consts::FRAC_PI_2) * base)
+        // Where it lies untapped, and turned. Grouped placement — the same
+        // land and token piles the spawn path uses, so a rebalance never
+        // scatters one.
+        let resting = |tapped: bool| {
+            if is_land {
+                back_row_card_transform(&cv.battlefield, seat, viewer, n_seats, game_id.0).map(|mut t| {
+                    if tapped {
+                        t.rotation = Quat::from_rotation_y(-std::f32::consts::FRAC_PI_2) * t.rotation;
+                    }
+                    t
+                })
             } else {
-                (
-                    bf_card_transform(owner.0, viewer, n_seats, 0, 1, false, false).rotation,
-                    bf_card_transform(owner.0, viewer, n_seats, 0, 1, false, true).rotation,
-                )
-            };
-            let (start, end) = if game_tapped { (untapped_rot, tapped_rot) } else { (tapped_rot, untapped_rot) };
+                creature_card_transform(&cv.battlefield, seat, viewer, n_seats, game_id.0, tapped)
+            }
+        };
+        let Some(target) = resting(game_tapped) else { continue };
+
+        // Someone took it (or gave it back), or it became or stopped being a
+        // creature: it goes over to its new row, turned the way that seat's
+        // cards lie. It stayed on its owner's side, or in its old row.
+        if *controller != CardController(seat) || bf.is_land != is_land {
+            commands.entity(entity).remove::<CardHovered>().insert((
+                CardController(seat),
+                BattlefieldCard { is_land, is_token: bf.is_token },
+                TapState { tapped: game_tapped },
+                Animating,
+                PlayCardAnimation {
+                    progress: 0.0,
+                    speed: 1.5,
+                    start_translation: transform.translation,
+                    start_rotation: transform.rotation,
+                    target_translation: target.translation,
+                    target_rotation: target.rotation,
+                    start_scale: transform.scale.x,
+                    target_scale: 1.0,
+                },
+            ));
+            continue;
+        }
+
+        if game_tapped != tap_state.is_some_and(|ts| ts.tapped)
+            && let Some(from) = resting(!game_tapped)
+        {
             commands
                 .entity(entity)
                 .insert(Animating)
-                .insert(TapAnimation { progress: 0.0, speed: 4.0, start_rotation: start, target_rotation: end })
+                .insert(TapAnimation {
+                    progress: 0.0,
+                    speed: 4.0,
+                    start_rotation: from.rotation,
+                    target_rotation: target.rotation,
+                })
                 .insert(TapState { tapped: game_tapped });
         }
 

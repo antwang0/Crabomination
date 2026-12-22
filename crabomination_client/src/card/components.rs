@@ -186,9 +186,16 @@ pub struct OpponentHandCard {
 #[derive(Component, Clone, Copy)]
 pub struct GameCardId(pub CardId);
 
-/// Tracks which player owns this visual card entity.
+/// Tracks which player owns this visual card entity: whose graveyard or hand
+/// it goes to.
 #[derive(Component, Clone, Copy)]
 pub struct CardOwner(pub usize);
+
+/// Which player controls this battlefield card: whose row it lies in, and who
+/// may attack with it, block with it and use it. Its owner's until someone
+/// takes it (Threaten, Control Magic).
+#[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
+pub struct CardController(pub usize);
 
 /// Marks a card as on the battlefield, with row information.
 #[derive(Component)]

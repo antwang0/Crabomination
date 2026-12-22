@@ -141,6 +141,7 @@ pub fn ws_connect(addr: &str) -> Result<(NetOutbox, NetInbox, WsSocket), String>
             if matches!(&*msg, ServerMsg::Welcome { .. }) {
                 heard.set(Some(Instant::now()));
             }
+            crate::systems::attention::heard(&msg);
             let _ = in_tx.send(*msg);
             if last {
                 closed.set(true);

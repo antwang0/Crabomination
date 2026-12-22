@@ -1086,12 +1086,12 @@ pub fn in_back_row(c: &crabomination::net::PermanentView) -> bool {
 /// correctly), nontokens each get their own group. Seat-agnostic.
 pub fn back_row_group_info_from_view(
     battlefield: &[crabomination::net::PermanentView],
-    owner: usize,
+    controller: usize,
     card_id: CardId,
 ) -> Option<(usize, usize, usize)> {
     let backs: Vec<_> = battlefield
         .iter()
-        .filter(|c| c.owner == owner && in_back_row(c))
+        .filter(|c| c.controller == controller && in_back_row(c))
         .collect();
     backs.iter().find(|c| c.id == card_id)?;
 
@@ -1156,12 +1156,12 @@ pub fn back_row_group_info_from_view(
 /// row (see [`in_back_row`]).
 pub fn creature_group_info_from_view(
     battlefield: &[crabomination::net::PermanentView],
-    owner: usize,
+    controller: usize,
     card_id: CardId,
 ) -> Option<(usize, usize, usize)> {
     let mut groups: Vec<(PileKey<'_>, usize)> = Vec::new();
     let mut found: Option<(usize, usize)> = None;
-    for c in battlefield.iter().filter(|c| c.owner == owner && !in_back_row(c)) {
+    for c in battlefield.iter().filter(|c| c.controller == controller && !in_back_row(c)) {
         let k = PileKey::of(c);
         let gi = match groups.iter().position(|(gk, _)| *gk == k) {
             Some(i) => {
@@ -1198,10 +1198,10 @@ impl<'a> PileKey<'a> {
     }
 }
 
-/// How many groups `owner`'s creature row holds.
-fn creature_group_count(battlefield: &[crabomination::net::PermanentView], owner: usize) -> usize {
+/// How many groups `controller`'s creature row holds.
+fn creature_group_count(battlefield: &[crabomination::net::PermanentView], controller: usize) -> usize {
     let mut keys: Vec<PileKey<'_>> = Vec::new();
-    for c in battlefield.iter().filter(|c| c.owner == owner && !in_back_row(c)) {
+    for c in battlefield.iter().filter(|c| c.controller == controller && !in_back_row(c)) {
         let k = PileKey::of(c);
         if !keys.contains(&k) {
             keys.push(k);
@@ -1215,18 +1215,18 @@ fn creature_group_count(battlefield: &[crabomination::net::PermanentView], owner
 /// consistently), nontokens get their own slot exactly as before.
 pub fn creature_card_transform(
     battlefield: &[crabomination::net::PermanentView],
-    owner: usize,
+    controller: usize,
     viewer: usize,
     n_seats: usize,
     card_id: CardId,
     tapped: bool,
 ) -> Option<Transform> {
     let (group_slot, index, total_groups) =
-        creature_group_info_from_view(battlefield, owner, card_id)?;
+        creature_group_info_from_view(battlefield, controller, card_id)?;
     let base =
-        bf_card_transform(owner, viewer, n_seats, group_slot, total_groups, false, tapped);
+        bf_card_transform(controller, viewer, n_seats, group_slot, total_groups, false, tapped);
     // Only tokens share a front-row group.
-    let stagger = seat_rotation(owner, viewer, n_seats) * stack_stagger(index, true);
+    let stagger = seat_rotation(controller, viewer, n_seats) * stack_stagger(index, true);
     Some(Transform {
         translation: base.translation + stagger,
         rotation: base.rotation,
@@ -1319,19 +1319,19 @@ pub fn seat_region(seat: usize, viewer: usize, n_seats: usize) -> Rect {
 /// with stacking offsets for identical lands and token piles.
 pub fn back_row_card_transform(
     battlefield: &[crabomination::net::PermanentView],
-    owner: usize,
+    controller: usize,
     viewer: usize,
     n_seats: usize,
     card_id: CardId,
 ) -> Option<Transform> {
     let (group_slot, index, total_groups) =
-        back_row_group_info_from_view(battlefield, owner, card_id)?;
-    let base = bf_card_transform(owner, viewer, n_seats, group_slot, total_groups, true, false);
+        back_row_group_info_from_view(battlefield, controller, card_id)?;
+    let base = bf_card_transform(controller, viewer, n_seats, group_slot, total_groups, true, false);
     // Stagger pulls subsequent cards toward the back of the row (toward the
-    // owner's edge of the table) so each land's name strip stays visible; a
+    // controller's edge of the table) so each land's name strip stays visible; a
     // token pile (Treasures, Clues) fans a few steps and piles up.
     let token = battlefield.iter().any(|c| c.id == card_id && c.is_token && !c.is_land());
-    let stagger = seat_rotation(owner, viewer, n_seats) * stack_stagger(index, token);
+    let stagger = seat_rotation(controller, viewer, n_seats) * stack_stagger(index, token);
     Some(Transform {
         translation: base.translation + stagger,
         rotation: base.rotation,
@@ -1473,6 +1473,20 @@ mod tests {
             assert_eq!(places, (0..n).collect::<Vec<_>>());
             let _ = (seat_spot(watching, watching, n), player_hand_anchor(watching, watching, n), pod_frame(watching, watching, n));
         }
+    }
+
+    /// A stolen creature stayed in its owner's row, among the ones it was now
+    /// fighting.
+    #[test]
+    fn a_stolen_creature_joins_its_controllers_row() {
+        let mut board = vec![creature(1, 0), creature(2, 1), creature(3, 1)];
+        let row = |board: &[_], seat, id| creature_group_info_from_view(board, seat, CardId(id));
+        assert_eq!(row(&board, 1, 2), Some((0, 0, 2)));
+        board[1].controller = 0;
+        assert_eq!(board[1].owner, 1);
+        assert_eq!(row(&board, 0, 2), Some((1, 0, 2)));
+        assert_eq!(row(&board, 1, 2), None);
+        assert_eq!(row(&board, 1, 3), Some((0, 0, 1)));
     }
 
     /// Watching a duel, both boards were on the far edge, one on top of the

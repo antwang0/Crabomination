@@ -16,7 +16,7 @@ use crabomination::net::{ClientMsg, LobbyInfo, TableSettings};
 use crate::menu::{AppState, Arrival, LobbyConnect, MatchFormat, MenuFields, PendingLobbyServer};
 use crate::net_plugin::{leave_match, LobbyState, NetConnection, NetInbox, NetOutbox, ResumeInfo, ServerLink};
 use crate::online::Dial;
-use crate::saved_decks::SavedDeck;
+use crate::saved_decks::{SavedDeck, suggested_name};
 use crate::ui_button::Interaction;
 use crate::ui_kit::{FieldEntered, FieldFocus, TextField, TypingSet, not_typing};
 
@@ -67,7 +67,7 @@ struct Visit {
     invite: Option<Invite>,
     /// The invite last copied.
     copied: Option<String>,
-    /// Your saved decks that are legal for Commander.
+    /// Your saved decks that are legal in the table's format.
     decks: Vec<SavedDeck>,
     /// What was said at this table, as (who, what).
     chat: Vec<(String, String)>,
@@ -153,6 +153,10 @@ fn arrive(world: &mut World) {
                     outbox.submit_msg(new_game(format, TableSettings::default()));
                     Awaited::Seat
                 }
+                Arrival::PlayAgain(token) => {
+                    outbox.submit_msg(ClientMsg::PlayAgain { token });
+                    Awaited::Seat
+                }
             };
             Arriving::Asked(req.addr, awaited)
         }
@@ -195,7 +199,7 @@ fn settle(mut visit: ResMut<Visit>, lobby: Res<LobbyState>, outbox: Option<Res<N
 
 /// The one game there is to join, if there is just one.
 fn only_game(lobbies: &[LobbyInfo]) -> Option<u64> {
-    let mut open = lobbies.iter().filter(|l| l.players + l.bots < l.capacity);
+    let mut open = lobbies.iter().filter(|l| screen::open_seats(l) > 0);
     open.next().filter(|_| open.next().is_none()).map(|l| l.id)
 }
 
@@ -298,11 +302,16 @@ enum Act {
     /// Of the game about to be made, or the host's own.
     ToggleCheats,
     TogglePrivate,
+    /// How many seats a Commander table has.
+    SetSeats(u8),
+    /// How many seconds a player has for each move.
+    SetTimer(u16),
     CopyInvite,
     Leave,
     Start,
     AddBot,
-    RemoveBot,
+    /// Free this seat: of a player, a bot, or someone who isn't back yet.
+    Remove(usize),
     /// Another kind of bot in this seat, run where this one is.
     NextBot(usize),
     /// Move this seat's bot to this machine or the server.
@@ -322,6 +331,7 @@ fn act(
     mut lobby: ResMut<LobbyState>,
     fields: Res<MenuFields>,
     outbox: Option<Res<NetOutbox>>,
+    link: Res<ServerLink>,
     buttons: Query<(&Interaction, &Act), Changed<Interaction>>,
     mut entered: MessageReader<FieldEntered>,
     codes: Query<(Entity, &TextField), With<CodeField>>,
@@ -336,7 +346,8 @@ fn act(
         match result {
             Ok(decklist) if !decklist.trim().is_empty() => {
                 if let Some(o) = &outbox {
-                    o.submit_msg(ClientMsg::SetLobbyDeck { decklist });
+                    let name = suggested_name(&decklist, None);
+                    o.submit_msg(ClientMsg::SetLobbyDeck { decklist, name });
                 }
             }
             _ => lobby.last_error = Some("the clipboard has no text; copy a decklist first".into()),
@@ -366,8 +377,10 @@ fn act(
         },
         Act::Join(lobby_id) => ClientMsg::JoinLobby { lobby_id },
         Act::Watch(match_id) => ClientMsg::SpectateMatch { match_id },
-        Act::ToggleCheats | Act::TogglePrivate => {
+        Act::ToggleCheats | Act::TogglePrivate | Act::SetSeats(_) | Act::SetTimer(_) => {
             let settings = match act {
+                Act::SetSeats(seats) => TableSettings { seats, ..settings },
+                Act::SetTimer(move_seconds) => TableSettings { move_seconds, ..settings },
                 Act::ToggleCheats => TableSettings { allow_cheats: !settings.allow_cheats, ..settings },
                 _ => TableSettings { private: !settings.private, ..settings },
             };
@@ -393,7 +406,19 @@ fn act(
         }
         Act::Start => ClientMsg::StartLobby,
         Act::AddBot => ClientMsg::AddBotToLobby,
-        Act::RemoveBot => ClientMsg::RemoveBotFromLobby,
+        // An older server takes away the last bot, which is then the only one
+        // offered.
+        Act::Remove(_) if !link.has_table_rules() => ClientMsg::RemoveBotFromLobby,
+        Act::Remove(slot) => {
+            let Some((info, me)) = &lobby.joined else { return };
+            let name = match screen::seats(info, *me).get(slot) {
+                Some(screen::Seat::Player { name, .. }) => Some(name.to_string()),
+                Some(screen::Seat::Held(held)) => Some(held.name.clone()),
+                Some(screen::Seat::Bot(_)) => None,
+                Some(screen::Seat::Open) | None => return,
+            };
+            ClientMsg::RemoveFromLobby { slot, name }
+        }
         Act::NextBot(slot) | Act::RunBot { slot, .. } => {
             let Some((info, me)) = &lobby.joined else { return };
             let Some(bot) = info.bot_seats.iter().find(|b| b.slot == slot) else { return };
@@ -405,12 +430,15 @@ fn act(
         // The server checks the list and names any problem with it.
         Act::PlaySaved(i) => {
             let Some(deck) = visit.decks.get(i) else { return };
-            ClientMsg::SetLobbyDeck { decklist: deck.text.clone() }
+            ClientMsg::SetLobbyDeck { decklist: deck.text.clone(), name: deck.name.clone() }
         }
         Act::PlayFile => {
             let path = fields.deck_path.trim();
             match crate::deck_import::read_deck_file(path) {
-                Ok(decklist) => ClientMsg::SetLobbyDeck { decklist },
+                Ok(decklist) => {
+                    let name = suggested_name(&decklist, Some(path.as_ref()));
+                    ClientMsg::SetLobbyDeck { decklist, name }
+                }
                 Err(why) => {
                     lobby.last_error = Some(why);
                     return;
@@ -422,7 +450,7 @@ fn act(
             return;
         }
         // No list is a stock deck.
-        Act::PlayStock => ClientMsg::SetLobbyDeck { decklist: String::new() },
+        Act::PlayStock => ClientMsg::SetLobbyDeck { decklist: String::new(), name: String::new() },
     };
     outbox.submit_msg(msg);
 }
@@ -592,5 +620,39 @@ mod tests {
         until(&mut dan, |w| w.resource::<Visit>().arriving.is_none() && w.resource::<LobbyState>().listed);
         assert_eq!(view(&dan), View::Games);
         assert!(dan.world().resource::<LobbyState>().last_error.as_ref().is_some_and(|e| e.contains("code")));
+    }
+
+    /// The match is over: both go back to the table they had, whoever is first,
+    /// and each to their own seat.
+    #[test]
+    fn players_play_again_at_the_same_table() {
+        let host = LobbyHost::start(HostOptions { port: 0, name: "test".into(), save_dir: None, announce: false })
+            .unwrap();
+        let table = |app: &App| app.world().resource::<LobbyState>().joined.clone().expect("at a table");
+        let mut ann = visitor(&host, "Ann", Arrival::Create(MatchFormat::Modern));
+        until(&mut ann, |w| players(w) == 1);
+        let code = table(&ann).0.code;
+        let mut bob = visitor(&host, "Bob", Arrival::OnlyGame);
+        until(&mut bob, |w| players(w) == 2);
+        until(&mut ann, |w| players(w) == 2);
+        press(&mut ann, Act::Start);
+        for app in [&mut ann, &mut bob] {
+            until(app, |w| w.resource::<LobbyState>().match_started && w.resource::<ResumeInfo>().token.is_some());
+            assert_eq!(app.world().resource::<ResumeInfo>().again, None, "it isn't over");
+        }
+        ann.world().resource::<NetOutbox>().submit(crabomination::game::GameAction::Concede);
+        let [anns, bobs] = [ann, bob].map(|mut app| {
+            until(&mut app, |w| w.resource::<ResumeInfo>().again.is_some());
+            app.world().resource::<ResumeInfo>().again.clone().unwrap()
+        });
+
+        let mut bob = visitor(&host, "Bob", Arrival::PlayAgain(bobs));
+        until(&mut bob, |w| players(w) == 1);
+        let (info, me) = table(&bob);
+        assert_eq!((info.code, me, info.held_seats[0].name.as_str()), (code, 1, "Ann"));
+        let mut ann = visitor(&host, "Ann", Arrival::PlayAgain(anns));
+        until(&mut ann, |w| players(w) == 2);
+        let (info, me) = table(&ann);
+        assert_eq!((me, info.member_names, info.held_seats), (0, vec!["Ann".to_string(), "Bob".into()], vec![]));
     }
 }

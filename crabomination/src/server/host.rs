@@ -197,7 +197,7 @@ mod tests {
         alice.tx.send(ClientMsg::CreateLobby {
             name: "ours".into(),
             format: LobbyFormat::Modern,
-            settings: TableSettings { private: true, allow_cheats: false },
+            settings: TableSettings { private: true, ..Default::default() },
         }).unwrap();
         let code = wait_for(&alice.rx, |m| match m {
             ServerMsg::LobbyJoined { lobby, .. } => Some(lobby.code),

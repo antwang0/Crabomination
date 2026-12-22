@@ -35,7 +35,11 @@ pub const SPECTATOR_SEAT: usize = usize::MAX;
 /// Bump it for a change an older peer must be told about. A new message sent
 /// to an older peer is dropped by the transport ([`ServerMsg::since`]), and a
 /// new field with a serde default needs no bump.
-pub const PROTOCOL: u32 = 1;
+///
+/// 2: [`ClientMsg::RemoveFromLobby`] and [`ClientMsg::PlayAgain`], your own
+/// deck in a Modern lobby, and the seats and the timer of [`TableSettings`].
+/// Older peers play on without them.
+pub const PROTOCOL: u32 = 2;
 
 /// The oldest protocol this build can still play with. Raise it to
 /// [`PROTOCOL`] when a change makes older peers misread the game.
@@ -119,6 +123,12 @@ pub enum ClientMsg {
     /// Lobby: remove the most recently added bot seat from the lobby you're
     /// in. Host-only; no-op if there are no bot seats.
     RemoveBotFromLobby,
+    /// Lobby: free seat `slot`: take the player, the bot or the hold
+    /// ([`LobbyInfo::held_seats`]) in it off the table. Host-only, and not
+    /// their own seat. `name` is the player the host means, since seats move
+    /// up when someone leaves; `None` for a bot. A removed player is told by
+    /// a `LobbyError` and is back among the open lobbies.
+    RemoveFromLobby { slot: usize, name: Option<String> },
     /// Lobby: host requests to start now, filling every empty seat with a bot.
     /// Host-only.
     StartLobby,
@@ -136,6 +146,12 @@ pub enum ClientMsg {
     /// server routes this connection back into that match (replaying the
     /// current view) if the token is valid and the match still alive.
     Resume { token: String },
+    /// Lobby: back to the table of a match that is over, with the resume
+    /// token that match gave out ([`ServerMsg::Table`] says whether the
+    /// server keeps it). The first player back sets it again as it was —
+    /// code, rules, seats, decks, bots — with the other players' seats held
+    /// for them ([`LobbyInfo::held_seats`]). Answered like `JoinLobby`.
+    PlayAgain { token: String },
     /// A game action (including decision answers wrapped in `GameAction::SubmitDecision`).
     /// A human seat's deliberate action: the server keeps an undo point
     /// before it (`server::undo`).
@@ -168,13 +184,18 @@ pub enum ClientMsg {
     /// Refused unless the table allows cheats: a local game does, a lobby
     /// match only when its host turned [`TableSettings::allow_cheats`] on.
     Debug(DebugAction),
-    /// Lobby, Commander only: play this decklist (any export shape
-    /// [`crate::decklist::parse_decklist`] reads, with a commander section)
-    /// in your seat instead of a stock pod deck. The server validates it as
-    /// a Commander deck and answers with a `LobbyError` naming the problems,
-    /// or an updated `LobbyJoined` whose `member_decks` shows it. An empty
-    /// list goes back to a stock deck.
-    SetLobbyDeck { decklist: String },
+    /// Lobby, Commander and Modern: play this decklist (any export shape
+    /// [`crate::decklist::parse_decklist`] reads, in Commander with a
+    /// commander section) in your seat instead of a stock deck. The server
+    /// checks it against the format's rules and answers with a `LobbyError`
+    /// naming the problems, or an updated `LobbyJoined` whose `member_decks`
+    /// shows it. An empty list goes back to a stock deck. `name`: what the
+    /// player calls it, which a Modern lobby shows them.
+    SetLobbyDeck {
+        decklist: String,
+        #[serde(default)]
+        name: String,
+    },
     /// Lobby: which bot plays bot seat `slot`, and where it runs:
     /// `run_here` puts it on the sender's machine (the server then asks this
     /// client for the seat's moves, [`ServerMsg::BotTurn`]); otherwise the
@@ -272,6 +293,16 @@ pub struct TableSettings {
     /// Left out of the lobby list: joined by code only.
     #[serde(default)]
     pub private: bool,
+    /// Seats at a Commander table, 2 to 4; the other formats have no choice.
+    /// `0` leaves it as it is, 4 in a new lobby. The server reports the
+    /// number, or `0` where there is none to choose.
+    #[serde(default)]
+    pub seats: u8,
+    /// How many seconds a player has for each thing they must do; after them
+    /// the server passes or answers for them ([`ServerMsg::Rope`]). `0`: as
+    /// long as they like, unless the server sets a limit for all its tables.
+    #[serde(default)]
+    pub move_seconds: u16,
 }
 
 /// A lobby as advertised to clients: enough to render a browser row and to
@@ -297,11 +328,16 @@ pub struct LobbyInfo {
     pub bots: usize,
     /// Seats required to start the match.
     pub capacity: usize,
-    /// Per human member (parallel to `member_names`): the commander(s) of the
-    /// deck they submitted with [`ClientMsg::SetLobbyDeck`], or `None` for a
-    /// stock deck.
+    /// Per human member (parallel to `member_names`): the deck they submitted
+    /// with [`ClientMsg::SetLobbyDeck`], or `None` for a stock deck. By its
+    /// commander(s), or in Modern by its name, which only its player is told.
     #[serde(default)]
     pub member_decks: Vec<Option<String>>,
+    /// Seats kept for players of this table's last match who aren't back yet
+    /// ([`ClientMsg::PlayAgain`]), in seat order. Not among `players`; a
+    /// start gives them to bots.
+    #[serde(default)]
+    pub held_seats: Vec<HeldSeat>,
     /// Every bot seat, in seat order: its kind and who runs it.
     #[serde(default)]
     pub bot_seats: Vec<LobbyBotInfo>,
@@ -318,6 +354,15 @@ pub struct LobbyInfo {
     /// server that has none.
     #[serde(default)]
     pub code: String,
+}
+
+/// A seat of a lobby kept for a player who may come back
+/// ([`LobbyInfo::held_seats`]).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HeldSeat {
+    /// The seat, as in `LobbyJoined::your_slot`.
+    pub slot: usize,
+    pub name: String,
 }
 
 /// A running match as advertised to spectators: enough to render a "watch a
@@ -375,7 +420,13 @@ pub enum ServerMsg {
     /// seconds while a figure changes.
     Links { rtt_ms: Vec<Option<u32>> },
     /// The rules this match is played under, as a seat or spectator joins it.
-    Table { settings: TableSettings },
+    /// `play_again`: the server keeps the table when the match is over, and
+    /// this player can go back to it with [`ClientMsg::PlayAgain`].
+    Table {
+        settings: TableSettings,
+        #[serde(default)]
+        play_again: bool,
+    },
     /// The server couldn't read the client's last message, which this
     /// server's build doesn't know.
     NotUnderstood,
@@ -436,7 +487,7 @@ pub enum ServerMsg {
     /// client stores it and, if its connection drops mid-match, opens a fresh
     /// connection and sends `ClientMsg::Resume { token }` to re-claim the seat.
     ResumeToken { token: String },
-    /// The per-action rope (`CRAB_ACTION_TIMEOUT_SECS`) armed for *your*
+    /// The per-action rope ([`TableSettings::move_seconds`]) armed for *your*
     /// seat: act within `seconds` or the server auto-acts for you. Sent
     /// once per arming; every accepted action re-arms (and re-sends).
     Rope { seconds: u32 },
@@ -974,17 +1025,17 @@ impl ClientView {
         }
     }
 
-    /// May `seat` put `owner`'s creature into this turn's attack declaration?
+    /// May `seat` put `controller`'s creature into this turn's attack declaration?
     /// Attackers always come from the **active player**, which with a
     /// `combat_chooser` (Master Warcraft) isn't the declarer's own board.
-    pub fn may_declare_attacker(&self, seat: usize, owner: usize) -> bool {
-        self.declares_attacks(seat) && owner == self.active_player
+    pub fn may_declare_attacker(&self, seat: usize, controller: usize) -> bool {
+        self.declares_attacks(seat) && controller == self.active_player
     }
 
-    /// May `seat` put `owner`'s creature into this turn's block declaration?
+    /// May `seat` put `controller`'s creature into this turn's block declaration?
     /// Blockers come from the defending players (everyone but the active one).
-    pub fn may_declare_blocker(&self, seat: usize, owner: usize) -> bool {
-        self.declares_blocks(seat) && owner != self.active_player
+    pub fn may_declare_blocker(&self, seat: usize, controller: usize) -> bool {
+        self.declares_blocks(seat) && controller != self.active_player
     }
 }
 

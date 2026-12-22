@@ -275,9 +275,9 @@ unless they start with `crabomination/`.
   Blockers with no attack) never disarms: every later priority window,
   the viewer's own turns included, auto-passes (`phase_bar.rs:97`,
   `auto_advance.rs:74`).
-- Attack All decides attackers itself, not from `cv.legal_attackers`: one
-  "can't attack" creature gets the whole batch rejected; a stolen hasty
-  creature is never included (`buttons.rs:106`, `input.rs:1262`).
+- ✅ Attack All sends `cv.legal_attackers` (`input.rs::attack_all`, 2026-12-22).
+  It decided by itself: one "can't attack" creature got the whole batch
+  rejected; a stolen hasty creature was never included.
 - Pods: a seat nobody attacked is stopped to declare blocks
   (`ClientView::declares_blocks` is the duel rule; engine's
   `may_declare_blocks` was fixed).
@@ -293,14 +293,15 @@ unless they start with `crabomination/`.
   aren't `InGameRoot` and outlive the rope, game over, even the match.
 
 **B. The board or a panel shows the wrong state**
-- **(V)** Battlefield rows are laid out by `owner`, not `controller`
-  (`card/layout.rs:1078,1148,1188`): a stolen creature stays on its owner's
-  side; clicks to attack / block and the abilities menu also key on owner.
-- **(V)** Graveyard piles and player target zones are spawned once at startup
-  for the 2-seat demo state (`main.rs:1205`): pod seats 2+ have none, and the
-  keyboard cursor can't select those players.
-- A crewed Vehicle / animated land keeps its spawn-time row and never shows
-  tapped (`visual_sync.rs:1186`).
+- ✅ Battlefield rows, clicks and the abilities menu go by `controller`
+  (`CardController`, 2026-12-22): a stolen creature flies over to its new row
+  and back. It stayed on its owner's side and couldn't attack or block.
+- ✅ Every seat has a graveyard pile and a target zone, made with the match
+  (`card::sync_seat_piles`, 2026-12-22). They were made once, for a duel seen
+  from seat 0: a pod's third and fourth player had none, and the guest in an
+  online duel saw the piles upside down.
+- ✅ A crewed Vehicle / animated land moves to the creature row, and shows
+  tapped there (2026-12-22, with the stolen creatures).
 - A permanent that transforms or turns face up keeps its old art; a back-face
   MDFC loads `<back>.jpg`, which the prefetch saves as `<back>_back.jpg`.
 - Cards going to exile fly to the library or graveyard pile.
@@ -370,6 +371,36 @@ unless they start with `crabomination/`.
   17/15" after a Lore Seeker.
 - In-game render-quality changes aren't saved.
 
+## Playing together, and again (2026-12-22) — shipped, with residuals
+
+The server's half is `server/lobby.rs` (protocol 2); an older server's lobby
+leaves the new controls out (`ServerLink::has_table_rules`).
+
+- ✅ **Play Again** on the end screen of a server's match goes back to its
+  table: same invite, rules, seats, decks and bots. The first one back sets it
+  up again; the others' seats are held for 3 minutes, in which nobody else can
+  take them, and starting gives them to bots. The server keeps a table for 10
+  minutes after its match.
+- ✅ **Two, three or four seats** at a Commander table. A Commander duel's
+  Standard bot is the heuristic, as in a local one.
+- ✅ **Your own deck in Modern**, checked by the format's rules. The others
+  only see that you brought one, not its name.
+- ✅ **A timer for each move** (off, 30 s to 5 min), which was the server
+  owner's to set (`CRAB_ACTION_TIMEOUT_SECS`, still the default for every
+  table there). After it runs out twice in a row on someone, they get 3 s at
+  a time until they do something.
+- ✅ **The host can take someone off the table**, and any bot, not only the
+  last one added.
+- ✅ **The game calls you back** (`systems::attention`) when it has waited on
+  you for a second, or someone sits down at your table, while you are in
+  another window: the taskbar entry flashes and the title says why. A browser
+  tab changes its title.
+- ⏳ A player taken off a table can come back under a new connection. A match
+  picked up after a server restart has no Play Again (`TableRecord` doesn't
+  keep the lobby's name, code and decks). A Modern sideboard isn't used. The
+  flashing was checked as an X11 hint only, and the browser's title only
+  type-checked.
+
 ## Watching a match (2026-12-22) — shipped, with residuals
 
 `systems::watching`; a lobby's Watch and the menu's Watch Bots Play. Checked
@@ -393,7 +424,7 @@ client. No card art and no real GPU here.
   when the watcher leaves.
 - ✅ **The end is the players'**: "Bot 1 wins.", in gold, and no game in your
   History. A server's match offers Back to Menu and no Rematch, which used to
-  start a game against bots here.
+  start a game against bots here. (Its players have Play Again since.)
 - ✅ Leaving a match clears its decks, hidden hands and piles off the table;
   they lay behind the menu, and in the next match.
 - ⏳ A hosted match's bots still play at full speed for who watches it (the

@@ -102,15 +102,7 @@ pub fn update_attack_all_visibility(
         show(false);
         return;
     }
-    use crabomination::card::Keyword;
-    let has_attackers = cv.battlefield.iter().any(|c| {
-        cv.may_declare_attacker(your_seat, c.owner)
-            && c.is_creature()
-            && !c.tapped
-            && (!c.summoning_sick || c.keywords.contains(&Keyword::Haste))
-            && (!c.keywords.contains(&Keyword::Defender) || c.can_attack_despite_defender)
-    });
-    show(has_attackers);
+    show(super::input::attack_all(cv).next().is_some());
 }
 
 /// Swap the attack-button label depending on whether the viewer has

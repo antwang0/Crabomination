@@ -1000,7 +1000,7 @@ mod tests {
         write_frame(&mut near, &ClientMsg::ListLobbies).unwrap();
         assert!(matches!(recv_within(&seat.rx, Duration::from_secs(2)), Some(ClientMsg::ListLobbies)));
         std::thread::sleep(Duration::from_millis(500));
-        seat.tx.send(ServerMsg::Table { settings: Default::default() }).unwrap();
+        seat.tx.send(ServerMsg::Table { settings: Default::default(), play_again: false }).unwrap();
         seat.tx.send(ServerMsg::Links { rtt_ms: vec![None] }).unwrap();
         seat.tx.send(ServerMsg::YourSeat(1)).unwrap();
         let got: ServerMsg = read_frame(&mut near).expect("still connected, still plain");

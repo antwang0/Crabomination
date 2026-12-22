@@ -154,7 +154,7 @@ fn card_key(text: &str) -> Vec<(bool, &'static str)> {
 /// What to call a list: the name an Arena export's `About` header gives it,
 /// else its commanders, else the file it came from (unless that is the
 /// menu's default `deck.txt`), else its most-played spell.
-fn suggested_name(text: &str, file: Option<&Path>) -> String {
+pub(crate) fn suggested_name(text: &str, file: Option<&Path>) -> String {
     let mut lines = text.lines().map(str::trim);
     if lines.by_ref().any(|l| l.eq_ignore_ascii_case("about"))
         && let Some(name) = lines.take_while(|l| !l.is_empty()).find_map(|l| l.strip_prefix("Name "))
