@@ -860,7 +860,8 @@ impl GameState {
             Vec::new()
         } else {
             let max = pool.len() as u32;
-            self.ask_seat_cards(
+            // Suspended: the source stays until the answer is in.
+            let Some(picks) = self.ask_seat_cards(
                 p,
                 format!("Sacrifice creatures with total power {need} or greater?"),
                 src,
@@ -869,8 +870,10 @@ impl GameState {
                 max,
                 PickValue::Cost,
                 effect,
-            )
-            .unwrap_or_default()
+            ) else {
+                return Ok(());
+            };
+            picks
         };
         let paid: i32 =
             picks.iter().filter_map(|id| self.computed_permanent(*id)).map(|c| c.power).fold(0, i32::saturating_add);
@@ -900,16 +903,16 @@ impl GameState {
         }
         let src = ctx.source.unwrap_or(CardId(0));
         let mut cursor = 0;
-        let stack_it = self
-            .ask_seat_bool(
-                &mut cursor,
-                victim,
-                "Put a card from your hand on top of your library instead of discarding?".into(),
-                src,
-                effect,
-                OptionalKind::FreeUpside,
-            )
-            .unwrap_or(false);
+        let Some(stack_it) = self.ask_seat_bool(
+            &mut cursor,
+            victim,
+            "Put a card from your hand on top of your library instead of discarding?".into(),
+            src,
+            effect,
+            OptionalKind::FreeUpside,
+        ) else {
+            return Ok(());
+        };
         self.clear_answer_log();
         if stack_it {
             self.run_effect(
@@ -6214,19 +6217,20 @@ impl GameState {
                 // that answer then entered `fewest`, so a seat that had been
                 // out for ten turns could decide who paid half their life.
                 for seat in self.resolve_players(&PlayerRef::EachPlayer, ctx) {
-                    let hidden = self
-                        .ask_seat_amount(
-                            &mut cursor,
-                            seat,
-                            "How many items do you hide?".to_string(),
-                            source,
-                            5,
-                            AmountKind::Upside,
-                            effect,
-                        )
-                        .unwrap_or(1)
-                        .max(1);
-                    counts.push((seat, hidden));
+                    // `None` is a suspended ask, not "no answer": read as 1, the
+                    // bleed ran and the ask was posed again, forever.
+                    let Some(hidden) = self.ask_seat_amount(
+                        &mut cursor,
+                        seat,
+                        "How many items do you hide?".to_string(),
+                        source,
+                        5,
+                        AmountKind::Upside,
+                        effect,
+                    ) else {
+                        return Ok(());
+                    };
+                    counts.push((seat, hidden.max(1)));
                 }
                 self.clear_answer_log();
                 let fewest = counts.iter().map(|(_, n)| *n).min().unwrap_or(1);
@@ -14704,20 +14708,19 @@ impl GameState {
                         })
                         .collect();
                     let fallback = candidates[0].0;
-                    let picked = self
-                        .ask_seat_cards(
-                            seat,
-                            "Choose a creature to block with".into(),
-                            source.unwrap_or(CardId(0)),
-                            candidates,
-                            1,
-                            1,
-                            PickValue::Cost,
-                            effect,
-                        )
-                        .and_then(|v| v.first().copied())
-                        .unwrap_or(fallback);
-                    picks = vec![picked];
+                    let Some(picked) = self.ask_seat_cards(
+                        seat,
+                        "Choose a creature to block with".into(),
+                        source.unwrap_or(CardId(0)),
+                        candidates,
+                        1,
+                        1,
+                        PickValue::Cost,
+                        effect,
+                    ) else {
+                        return Ok(());
+                    };
+                    picks = vec![picked.first().copied().unwrap_or(fallback)];
                 }
                 for cid in picks {
                     if self.battlefield_find(cid).is_some_and(|c| self.computed_is_creature(c))
