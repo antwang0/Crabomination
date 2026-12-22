@@ -652,7 +652,7 @@ fn trek9_year_of_hell_hits_every_player() {
     let hands: Vec<usize> = g.players.iter().map(|p| p.hand.len()).collect();
     let year = g.add_card_to_hand(0, catalog::year_of_hell());
     cast(&mut g, year);
-    for seat in 0..3 {
-        assert_eq!((g.players[seat].hand.len(), g.players[seat].life), (hands[seat] + 1, 18), "seat {seat}");
+    for (seat, before) in hands.iter().enumerate().take(3) {
+        assert_eq!((g.players[seat].hand.len(), g.players[seat].life), (before + 1, 18), "seat {seat}");
     }
 }
