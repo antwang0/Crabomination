@@ -1578,3 +1578,18 @@ pub use cmdr_dec22_q::*;
 #[path = "../../../src/sets/decks/cmdr_dec22_r.rs"]
 mod cmdr_dec22_r;
 pub use cmdr_dec22_r::*;
+#[path = "../../../src/sets/decks/cmdr_dec22_u.rs"]
+mod cmdr_dec22_u;
+pub use cmdr_dec22_u::*;
+#[path = "../../../src/sets/decks/cmdr_dec22_v.rs"]
+mod cmdr_dec22_v;
+pub use cmdr_dec22_v::*;
+#[path = "../../../src/sets/decks/cmdr_dec22_w.rs"]
+mod cmdr_dec22_w;
+pub use cmdr_dec22_w::*;
+#[path = "../../../src/sets/decks/cmdr_dec22_x.rs"]
+mod cmdr_dec22_x;
+pub use cmdr_dec22_x::*;
+#[path = "../../../src/sets/decks/cmdr_dec22_y.rs"]
+mod cmdr_dec22_y;
+pub use cmdr_dec22_y::*;

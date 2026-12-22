@@ -320,3 +320,26 @@ fn lithophage_eats_a_mountain_or_itself() {
     drain_stack(&mut g);
     assert!(g.battlefield_find(phage).is_none(), "no Mountain left to feed it");
 }
+
+/// CR 601.2c — Midnight Ritual exiles its X targets: `Selector::AllTargets` sees
+/// the battlefield only, so the cards stayed in the graveyard and the Zombies came free.
+#[test]
+fn midnight_ritual_exiles_what_it_targets() {
+    let mut g = two_player_game();
+    let bears: Vec<_> = (0..3).map(|_| g.add_card_to_graveyard(0, catalog::grizzly_bears())).collect();
+    let id = g.add_card_to_hand(0, catalog::midnight_ritual());
+    for c in crabomination::mana::Color::ALL {
+        g.players[0].mana_pool.add(c, 4);
+    }
+    g.perform_action(GameAction::CastSpell {
+        card_id: id,
+        target: Some(Target::Permanent(bears[0])),
+        additional_targets: vec![Target::Permanent(bears[1])],
+        mode: None,
+        x_value: Some(2),
+    })
+    .expect("cast");
+    drain_stack(&mut g);
+    assert_eq!(g.exile.len(), 2);
+    assert_eq!(g.battlefield.iter().filter(|c| c.is_token).count(), 2);
+}

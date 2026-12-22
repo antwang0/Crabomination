@@ -996,6 +996,7 @@ const FREE_ACTIVATION_ALLOWED: &[(&str, &str)] = &[
     ("Frenetic Sliver", "printed `{0}:` flip granted to all Slivers — a win exiles the Sliver, a loss sacrifices it, so each activation removes its source"),
     ("Hopping Automaton", "printed `{0}: This creature gets -1/-1 and gains flying …`"),
     ("Hyalopterous Lemure", "printed `{0}: This creature gets -1/-0 and gains flying until end of turn.`"),
+    ("Jodah's Avenger", "printed `{0}: Until end of turn, this creature gets -1/-1 and …`"),
     ("Knowledge Vault", "printed `{0}: Sacrifice this artifact. If you do, …` — the sacrifice is its first step"),
     ("Lancers en-Kor", "printed `{0}:` damage-shift (the en-Kor cycle)"),
     ("Mist Dragon", "printed `{0}: gains flying` / `{0}: loses flying`"),

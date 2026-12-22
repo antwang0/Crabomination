@@ -1310,6 +1310,7 @@ pub fn exploration_broodship() -> CardDefinition {
             statics: vec![StaticEffect::GraveyardCastBySacrificingOncePerTurn {
                 filter: R::Permanent,
                 sacrifice: R::Land,
+                exile_after: false,
             }],
             ..Default::default()
         }],
