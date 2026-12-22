@@ -3641,7 +3641,9 @@ impl GameState {
                 // than `resolve_spell`) is exiled instead.
                 if (!card.is_token
                     && card.definition.is_creature()
-                    && (self.nontoken_creature_etb_exile_active() || self.uncast_creature_entry_exiled()))
+                    && (self.nontoken_creature_etb_exile_active()
+                        || self.uncast_creature_entry_exiled()
+                        || self.players.iter().any(|p| p.exiles_uncast_nontokens_this_turn)))
                     || Self::exiled_if_enters_uncast_or_free(&card)
                 {
                     // CR 713.8 — a melded permanent that never reaches the

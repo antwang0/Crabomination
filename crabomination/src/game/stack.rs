@@ -5378,6 +5378,7 @@ impl GameState {
             pl.triple_your_source_damage_to_opponents_this_turn = false;
             pl.double_your_source_damage_to_opponents_this_turn = false;
             pl.exiles_uncast_creatures_this_turn = false;
+            pl.exiles_uncast_nontokens_this_turn = false;
             // Turf Wound's land-play lock is turn-scoped.
             pl.cant_play_lands_this_turn = false;
             if !pl.cant_cast_matching_this_turn.is_empty() {
@@ -10381,6 +10382,26 @@ impl GameState {
         let Some(owner) = (0..self.players.len()).find(|&p| self.players[p].graveyard.iter().any(|c| c.id == id)) else {
             return;
         };
+        // CR 603.6a — the return is an entry like any other: its own enters
+        // trigger (Kitchen Finks), its replacements (Geralf's Messenger enters
+        // tapped) and "enters from a graveyard" all apply. ⚠ A two-player game
+        // keeps the bare push below until the next net retrain (TODO's
+        // frozen-pool pile; Kitchen Finks and Murderous Redcap are cube cards).
+        if self.commander_game() {
+            let dest = crate::effect::ZoneDest::Battlefield {
+                controller: crate::effect::PlayerRef::Seat(owner),
+                tapped: false,
+            };
+            let ctx = crate::game::effects::EffectContext::for_ability(id, owner, None);
+            self.move_card_to(id, &dest, &ctx, events);
+            if self.battlefield_find(id).is_some() {
+                let n = self.place_counters(id, kind, 1);
+                if n > 0 {
+                    events.push(GameEvent::CounterAdded { card_id: id, counter_type: kind, count: n, placer: None });
+                }
+            }
+            return;
+        }
         if let Some(mut returned) = Self::take_card(&mut self.players[owner].graveyard, id) {
             self.players[owner].cards_left_graveyard_this_turn =
                 self.players[owner].cards_left_graveyard_this_turn.saturating_add(1);

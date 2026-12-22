@@ -1925,12 +1925,13 @@ pub fn orcish_settlers() -> CardDefinition {
     }
 }
 
-/// Spinning Darkness — {4}{B}{B}. Free if your graveyard is black enough.
+/// Spinning Darkness — {4}{B}{B}, or exile the top three black cards of your graveyard.
 pub fn spinning_darkness() -> CardDefinition {
     CardDefinition {
         alternative_cost: Some(crate::card::AlternativeCost {
-            exile_filter: Some(R::HasColor(Color::Black).and(R::InYourGraveyard)),
             exile_from_graveyard_count: 3,
+            exile_from_graveyard_filter: Some(R::HasColor(Color::Black)),
+            exile_from_graveyard_top: true,
             ..Default::default()
         }),
         ..instant(

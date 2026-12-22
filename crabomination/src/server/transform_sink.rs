@@ -164,6 +164,9 @@ fn crafted_pt(state: &GameState, back: &crate::card::CardDefinition, picks: &[(c
             let p = defs().map(|d| d.power).fold(0i32, i32::saturating_add);
             (p, p)
         }
+        Some(DynamicPt::ExiledWithSourceTotalPowerFixedToughness { base_t }) => {
+            (defs().map(|d| d.power).fold(0i32, i32::saturating_add), base_t)
+        }
         _ => (back.power, back.toughness),
     }
 }

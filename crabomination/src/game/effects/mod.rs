@@ -11065,6 +11065,9 @@ impl GameState {
                                 Err(_) => false,
                             }
                         }
+                        CumulativeUpkeepCost::ManaAndLife(mc, per) => {
+                            self.pay_cumulative_mana_and_life(p, mc, *per, n, events)
+                        }
                         CumulativeUpkeepCost::Life(per) => {
                             let total = per * n;
                             if self.players[p].life > total as i32 {
@@ -24058,6 +24061,11 @@ impl GameState {
 
             Effect::DoubleYourSourcesDamageToOpponentPlayersThisTurn => {
                 self.players[ctx.controller].double_your_source_damage_to_opponents_this_turn = true;
+                Ok(())
+            }
+
+            Effect::ExileUncastNontokenCreaturesThisTurn => {
+                self.players[ctx.controller].exiles_uncast_nontokens_this_turn = true;
                 Ok(())
             }
 
@@ -38616,9 +38624,11 @@ impl GameState {
                     c.set_definition(std::sync::Arc::new(back));
                     c.transformed = true;
                 }
+                // CR 110.2a — under the ability's controller, not its owner: a
+                // stolen Vengeful Strangler comes back for the thief.
                 self.move_card_to(
                     src,
-                    &ZoneDest::Battlefield { controller: PlayerRef::Seat(owner), tapped: false },
+                    &ZoneDest::Battlefield { controller: PlayerRef::Seat(ctx.controller), tapped: false },
                     ctx,
                     events,
                 );

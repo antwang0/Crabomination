@@ -649,6 +649,10 @@ pub enum Value {
     /// "The number of artifacts that were put into graveyards from the
     /// battlefield this turn" (Anzrag's Rampage).
     ArtifactsToGraveyardFromBattlefieldThisTurn,
+    /// Permanents put into graveyards from the battlefield this turn, tokens
+    /// included (CR 700.4) — "if a permanent was put into a graveyard from the
+    /// battlefield this turn" (Ashen Reaper).
+    PermanentsPutIntoGraveyardThisTurn,
     /// "The number of different color pairs among permanents you control that
     /// are exactly two colors" (Niv-Mizzet, Guildpact).
     DistinctTwoColorPairsControlled(PlayerRef),
@@ -8531,6 +8535,9 @@ pub enum Effect {
     /// CR 614.1a / 111.7 — Hallowed Moonlight: this turn, uncast creatures are
     /// exiled instead of entering; tokens are never made.
     ExileUncastCreaturesThisTurn,
+    /// Its nontoken half (Mistcaller): "if a nontoken creature would enter and
+    /// it wasn't cast, exile it instead"; tokens are made as usual.
+    ExileUncastNontokenCreaturesThisTurn,
     /// Goblin Welder: if both targets are still legal, artifact `a`'s
     /// controller simultaneously sacrifices it and returns artifact card `b`
     /// from their graveyard to the battlefield.
@@ -13048,6 +13055,7 @@ pub fn static_affects_spell_cost(effect: &StaticEffect) -> bool {
         SE::AdditionalCost { .. }
         | SE::AdditionalCostAfterFirstSpell { .. }
         | SE::NamedSpellTax { .. }
+        | SE::OpponentsNamedSpellTax { .. }
         | SE::EnchantedPlayerNamedSpellTax { .. }
         | SE::OpponentActivityCostsMoreOnYourTurn { .. }
         | SE::OpponentSpellsCostMore { .. }

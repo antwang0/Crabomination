@@ -3149,6 +3149,9 @@ impl Keyword {
 pub enum CumulativeUpkeepCost {
     Mana(crate::mana::ManaCost),
     Life(u32),
+    /// "Cumulative upkeep—Pay {B} and 1 life" (Infernal Darkness): both, or
+    /// neither, per age counter.
+    ManaAndLife(crate::mana::ManaCost, u32),
     Sacrifice(std::sync::Arc<SelectionRequirement>),
     /// "Cumulative upkeep—Flip a coin." Always payable; each flip fires the
     /// controller's win/lose-a-flip triggers (Karplusan Minotaur).
@@ -3192,6 +3195,7 @@ impl CumulativeUpkeepCost {
         match self {
             CumulativeUpkeepCost::Mana(c) => c.summary(),
             CumulativeUpkeepCost::Life(n) => format!("Pay {n} life"),
+            CumulativeUpkeepCost::ManaAndLife(c, n) => format!("{} and {n} life", c.summary()),
             CumulativeUpkeepCost::Sacrifice(_) => "Sacrifice".into(),
             CumulativeUpkeepCost::FlipCoin => "Flip a coin".into(),
             CumulativeUpkeepCost::PutCounterOnSelf(k) => format!("Put a {k:?} counter on this"),
@@ -7940,6 +7944,8 @@ pub enum DynamicPt {
     /// Power = toughness = the total power of the cards exiled with this
     /// permanent (Wretched Bonemass — "the exiled cards used to craft it").
     ExiledWithSourceTotalPower,
+    /// Its power-only sibling with a printed toughness (Mastercraft Raptor's */4).
+    ExiledWithSourceTotalPowerFixedToughness { base_t: i32 },
     /// Power = toughness = the mana value of the card exiled with this
     /// permanent; 0 with none (Living Lore).
     ExiledWithSourceManaValue,
@@ -8024,6 +8030,14 @@ pub struct AlternativeCost {
     /// (Soaring Stoneglider).
     #[serde(default)]
     pub exile_from_graveyard_count: u32,
+    /// What those cards must be — "exile a creature card from your graveyard"
+    /// (Stalwart Valkyrie); `None` takes any.
+    #[serde(default)]
+    pub exile_from_graveyard_filter: Option<SelectionRequirement>,
+    /// "…exile the **top** N [filter] cards of your graveyard" (Spinning
+    /// Darkness): the most recent matches, not the player's pick.
+    #[serde(default)]
+    pub exile_from_graveyard_top: bool,
     /// Optional additional cost: return N matching permanents the caster
     /// controls to their owner's hand (Gush, Daze). The auto-picker returns the
     /// lowest-impact ones (untapped basics first); rejected with
