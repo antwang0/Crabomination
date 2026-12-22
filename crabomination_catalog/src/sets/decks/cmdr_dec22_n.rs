@@ -10,7 +10,9 @@ use crate::card::{
     SelectionRequirement as R, Selector, SoulbondBonus, StaticAbility, Subtypes, Supertype, TokenDefinition,
     TriggeredAbility, Zone,
 };
-use crate::effect::shortcut::{blocks, boast, etb, exploit, magecraft_self_untap, on_attack, target_filtered};
+use crate::effect::shortcut::{
+    blocks, boast, control_enchanted, etb, exploit, magecraft_self_untap, on_attack, target_filtered,
+};
 use crate::effect::{
     Duration, Effect, LibraryPosition, LookPick, ManaPayload, PlayerRef, Predicate, StaticEffect, Value, ZoneDest,
 };
@@ -775,13 +777,11 @@ pub fn junkyard_genius() -> CardDefinition {
 /// Volition Reins — {3}{U}{U}{U} Aura on a permanent. ETB: untap it if tapped. You control it.
 pub fn volition_reins() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![
-            etb(Effect::GainControlWhileSourceRemains { what: enchanted() }),
-            etb(Effect::Untap {
-                what: enchanted(),
-                up_to: None,
-            }),
-        ],
+        static_abilities: vec![control_enchanted()],
+        triggered_abilities: vec![etb(Effect::Untap {
+            what: enchanted(),
+            up_to: None,
+        })],
         ..aura(
             "Volition Reins",
             cost(&[generic(3), u(), u(), u()]),
