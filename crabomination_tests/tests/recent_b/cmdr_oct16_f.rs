@@ -299,8 +299,8 @@ fn boomerang_pings_each_opponent_on_attack() {
     let boom = ready(&mut g, 0, catalog::boomerang_blade_flinger());
     attack(&mut g, &[(boom, 2)]);
     assert_eq!(g.players[0].life, 21);
-    for seat in 1..4 {
-        assert_eq!(g.players[seat].life, 19, "seat {seat}");
+    for (seat, player) in g.players.iter().enumerate().take(4).skip(1) {
+        assert_eq!(player.life, 19, "seat {seat}");
     }
 }
 
@@ -626,9 +626,9 @@ fn timetwister_resets_every_hand_to_seven() {
     let tw = g.add_card_to_hand(0, catalog::timetwister());
     g.players[0].mana_pool.add(Color::Blue, 3);
     cast(&mut g, tw, None).expect("Timetwister");
-    for seat in 0..3 {
-        assert_eq!(g.players[seat].hand.len(), 7, "seat {seat}");
-        assert!(g.players[seat].graveyard.iter().all(|c| c.definition.name == "Timetwister"), "seat {seat}");
+    for (seat, player) in g.players.iter().enumerate().take(3) {
+        assert_eq!(player.hand.len(), 7, "seat {seat}");
+        assert!(player.graveyard.iter().all(|c| c.definition.name == "Timetwister"), "seat {seat}");
     }
 }
 
@@ -667,8 +667,8 @@ fn elvish_doomsayer_taxes_each_opponents_hand() {
     g.players[0].mana_pool.add(Color::Red, 1);
     cast(&mut g, bolt, Some(Target::Permanent(elf))).expect("Bolt");
     assert_eq!(g.players[0].hand.len(), 1);
-    for seat in 1..4 {
-        assert_eq!(g.players[seat].hand.len(), 0, "seat {seat}");
+    for (seat, player) in g.players.iter().enumerate().take(4).skip(1) {
+        assert_eq!(player.hand.len(), 0, "seat {seat}");
     }
 }
 
@@ -810,8 +810,8 @@ fn vrock_drains_after_a_permanent_left() {
         g.step = TurnStep::End;
         g.fire_step_triggers(TurnStep::End);
         drain_stack(&mut g);
-        for seat in 1..3 {
-            assert_eq!(g.players[seat].life, if left { 17 } else { 20 }, "left {left}");
+        for player in g.players.iter().take(3).skip(1) {
+            assert_eq!(player.life, if left { 17 } else { 20 }, "left {left}");
         }
     }
 }

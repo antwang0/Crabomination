@@ -337,8 +337,8 @@ fn obliterate_wipes_everything_permanent() {
 #[test]
 fn twilights_call_reanimates_for_everyone() {
     let mut g = main_phase();
-    for seat in 0..2 {
-        g.players[seat].graveyard.push(crabomination::card::CardInstance::new(
+    for (seat, player) in g.players.iter_mut().enumerate().take(2) {
+        player.graveyard.push(crabomination::card::CardInstance::new(
             crabomination::card::CardId(8000 + seat as u32),
             catalog::noble_panther(),
             seat,

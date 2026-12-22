@@ -153,12 +153,13 @@ fn sweeps_hit_every_flier_and_player() {
 fn cold_snap_counts_the_active_players_snow_lands() {
     let mut g = pod(3);
     ready(&mut g, 0, catalog::cold_snap());
-    [
+    for d in [
         catalog::snow_covered_island(),
         catalog::snow_covered_island(),
         catalog::island(),
-    ]
-    .map(|d| ready(&mut g, 2, d));
+    ] {
+        ready(&mut g, 2, d);
+    }
     upkeep(&mut g, 2);
     assert_eq!([0, 1, 2].map(|s| life(&g, s)), [20, 20, 18]);
 }

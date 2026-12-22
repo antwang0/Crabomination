@@ -166,9 +166,9 @@ fn cr_733_2a_a_ricochet_reverberate_cycle_stops() {
 fn cr_707_10c_an_opponents_copier_cycle_keeps_the_illegal_target() {
     use crabomination::game::types::Target;
     let mut g = main_phase();
-    for p in 0..2 {
-        g.players[p].mana_pool.add(crabomination::mana::Color::Red, 30);
-        g.players[p].mana_pool.add_colorless(30);
+    for player in g.players.iter_mut().take(2) {
+        player.mana_pool.add(crabomination::mana::Color::Red, 30);
+        player.mana_pool.add_colorless(30);
     }
     let cast = |g: &mut GameState, p: usize, card, target| {
         let id = g.add_card_to_hand(p, card);

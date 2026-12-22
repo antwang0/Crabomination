@@ -201,7 +201,11 @@ fn legal(g: &GameState, def: CardDefinition, target: CardId) -> bool {
 
 #[test]
 fn statics_switch_on() {
-    let own = |def: fn() -> CardDefinition| move |g: &mut GameState| drop(ready(g, 0, def()));
+    let own = |def: fn() -> CardDefinition| {
+        move |g: &mut GameState| {
+            ready(g, 0, def());
+        }
+    };
     let bury = |defs: Vec<CardDefinition>| {
         move |g: &mut GameState| {
             for d in &defs {
@@ -217,7 +221,8 @@ fn statics_switch_on() {
             .add_counters(CounterType::MinusOneMinusOne, 1);
     };
     type On = Box<dyn Fn(&mut GameState)>;
-    let table: Vec<(CardDefinition, On, (i32, i32), (i32, i32), Vec<Keyword>)> = vec![
+    type Row = (CardDefinition, On, (i32, i32), (i32, i32), Vec<Keyword>);
+    let table: Vec<Row> = vec![
         (
             catalog::sidewinder_naga(),
             Box::new(bury(vec![catalog::desert()])),
@@ -483,7 +488,9 @@ fn enters_abilities() {
     let mut g = pod(3);
     ready(&mut g, 1, catalog::black_knight());
     ready(&mut g, 1, catalog::hill_giant());
-    [catalog::hill_giant(), catalog::black_knight()].map(|d| ready(&mut g, 2, d));
+    for d in [catalog::hill_giant(), catalog::black_knight()] {
+        ready(&mut g, 2, d);
+    }
     enters(&mut g, catalog::kithkin_zealot());
     assert_eq!(life(&g, 0), 22, "one opponent's black and red permanents");
 

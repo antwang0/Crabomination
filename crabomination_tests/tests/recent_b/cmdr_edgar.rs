@@ -605,8 +605,8 @@ fn creeping_bloodsucker_drains_the_table() {
     g.fire_step_triggers(TurnStep::Upkeep);
     drain_stack(&mut g);
     assert_eq!(g.players[0].life, 23);
-    for p in 1..4 {
-        assert_eq!(g.players[p].life, 19);
+    for player in g.players.iter().take(4).skip(1) {
+        assert_eq!(player.life, 19);
     }
 }
 

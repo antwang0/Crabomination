@@ -322,8 +322,8 @@ fn mass_graveyard_exile_fires_left_graveyard_bookkeeping() {
     let events = g
         .resolve_effect(&Effect::ExilePlayerGraveyard { who: PlayerRef::EachPlayer, filter: None }, &ctx)
         .unwrap();
-    for p in 0..2 {
-        assert_eq!(g.players[p].cards_left_graveyard_this_turn, 1, "P{p} tally");
+    for (p, player) in g.players.iter().enumerate().take(2) {
+        assert_eq!(player.cards_left_graveyard_this_turn, 1, "P{p} tally");
     }
     assert_eq!(
         events.iter().filter(|e| matches!(e, GameEvent::CardLeftGraveyard { .. })).count(),

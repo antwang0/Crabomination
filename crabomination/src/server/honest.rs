@@ -452,8 +452,7 @@ mod tests {
         let mut g = dealt(Mode::Pod(4), 3);
         let b = build_belief(&g, 0, pool, &logits(&g, pool, |_| 0.0)).expect("a belief");
         deal(&mut g, 0, 11, pool, &b);
-        for p in 1..g.players.len() {
-            let pl = &g.players[p];
+        for (p, pl) in g.players.iter().enumerate().skip(1) {
             let mut seen: std::collections::HashSet<&str> = pl.command.iter().map(|c| c.definition.name).collect();
             for c in pl.hand.iter().chain(pl.library.iter()) {
                 let i = pool.of(c.definition.name).expect("dealt from the pool") as usize;

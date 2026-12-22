@@ -454,8 +454,8 @@ fn cmdr_umbris_yaroks_fenlurker_hits_each_opponent() {
         g.add_card_to_hand(seat, catalog::island());
     }
     enter(&mut g, catalog::yaroks_fenlurker());
-    for seat in 1..4 {
-        assert!(g.players[seat].hand.is_empty(), "seat {seat} exiled its card");
+    for (seat, player) in g.players.iter().enumerate().take(4).skip(1) {
+        assert!(player.hand.is_empty(), "seat {seat} exiled its card");
     }
 }
 

@@ -1473,8 +1473,8 @@ mod tests {
             g.active_player_idx = 0;
             g.step = TurnStep::PreCombatMain;
             g.priority.player_with_priority = 0;
-            for p in 0..3 {
-                g.players[p].life = 200;
+            for player in g.players.iter_mut().take(3) {
+                player.life = 200;
             }
             let def = if poly { crate::catalog::polyraptor() } else { crate::catalog::grizzly_bears() };
             g.add_card_to_battlefield(0, def);

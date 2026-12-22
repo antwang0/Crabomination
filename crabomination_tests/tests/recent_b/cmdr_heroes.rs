@@ -255,13 +255,13 @@ fn krang_doubles_draw_triggers() {
 #[test]
 fn shredder_sends_copies_at_every_other_opponent() {
     let mut g = pod(4);
-    for p in 1..4 {
-        g.players[p].life = 21;
+    for player in g.players.iter_mut().take(4).skip(1) {
+        player.life = 21;
     }
     let shredder = g.add_card_to_battlefield(0, catalog::shredder_shadow_master());
     connect(&mut g, &[(shredder, 1)]);
-    for p in 1..4 {
-        assert_eq!(g.players[p].life, 21 - 5 - 8, "seat {p}: 5 combat damage, then half of 16 rounded up");
+    for (p, player) in g.players.iter().enumerate().take(4).skip(1) {
+        assert_eq!(player.life, 21 - 5 - 8, "seat {p}: 5 combat damage, then half of 16 rounded up");
     }
     assert_eq!(named(&g, "Shredder, Shadow Master"), 3, "the copies are still in combat");
     let _ = g.advance_step(Vec::new());

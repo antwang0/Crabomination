@@ -975,8 +975,8 @@ fn play_recorded_game_mcts_inner(
         g.players[seat].rating_fixes = w.rating_fixes;
     }
     let mut rng = StdRng::seed_from_u64(seed);
-    for seat in 0..2 {
-        g.players[seat].library.shuffle(&mut rng);
+    for player in g.players.iter_mut().take(2) {
+        player.library.shuffle(&mut rng);
     }
     // In-game rolls (mulligan reshuffles, random discards) key off the same
     // seed, derived rather than drawn so the explore draw keeps its position.

@@ -1261,8 +1261,8 @@ fn cr_506_4_a_god_that_loses_devotion_leaves_combat_while_an_ask_is_pending() {
     g.priority.player_with_priority = 0;
     g.perform_action(GameAction::DeclareAttackers(vec![Attack { attacker: klothys, target: AttackTarget::Player(2) }]))
         .expect("Klothys attacks at devotion 7");
-    for seat in 0..3 {
-        g.players[seat].wants_ui = true;
+    for player in g.players.iter_mut().take(3) {
+        player.wants_ui = true;
     }
     g.destroy_permanent(butcher, false, &mut Vec::new());
     g.priority.player_with_priority = 2;

@@ -29,10 +29,9 @@ pub(crate) fn graveyard_recast_of(c: &crabomination::net::GraveyardCardView) -> 
         (format!("Escape {{{}}} +{n} exile", esc.cmc()), GraveyardRecast::Escape(*n))
     } else if c.retrace {
         ("Retrace".to_string(), GraveyardRecast::Retrace)
-    } else if let Some(a) = c.abilities.iter().find(|a| !a.is_mana) {
-        (format!("{}: {}", a.cost_label, a.effect_label), GraveyardRecast::Ability(a.index))
     } else {
-        return None;
+        let a = c.abilities.iter().find(|a| !a.is_mana)?;
+        (format!("{}: {}", a.cost_label, a.effect_label), GraveyardRecast::Ability(a.index))
     })
 }
 

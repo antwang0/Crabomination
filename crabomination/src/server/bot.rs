@@ -28936,8 +28936,8 @@ mod tests {
 
         let mut permuted = base.clone();
         let mut rng = rand::rngs::StdRng::seed_from_u64(99);
-        for p in 0..2 {
-            permuted.players[p].library.shuffle(&mut rng);
+        for player in permuted.players.iter_mut().take(2) {
+            player.library.shuffle(&mut rng);
         }
         let second = decide(permuted);
 
@@ -31490,8 +31490,8 @@ mod tests {
         let mut pod = crate::game::multi_player_game(8);
         assert_eq!(attack_chain_sim_budget(&pod, 0, &w), 1024 / 7);
         assert_eq!(attack_chain_sim_budget(&pod, 0, &EvalWeights::pod_horizon_off()), 1024);
-        for seat in 3..8 {
-            pod.players[seat].eliminated = true;
+        for player in pod.players.iter_mut().take(8).skip(3) {
+            player.eliminated = true;
         }
         assert_eq!(attack_chain_sim_budget(&pod, 0, &w), 1024 / 2);
         let mut big = two_player_game();

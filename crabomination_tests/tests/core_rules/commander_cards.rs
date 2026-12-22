@@ -1937,8 +1937,8 @@ fn bot_picks_at_most_one_target_per_opponent() {
 fn a_prompting_bot_seat_fills_per_opponent_slots() {
     use crabomination::server::bot::{Bot, HeuristicBot};
     let mut g = game_with_format(Format::Commander, 4);
-    for s in 0..4 {
-        g.players[s].wants_ui = true;
+    for player in g.players.iter_mut().take(4) {
+        player.wants_ui = true;
     }
     g.active_player_idx = 0;
     g.step = TurnStep::PreCombatMain;

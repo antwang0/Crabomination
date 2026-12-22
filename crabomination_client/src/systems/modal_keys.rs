@@ -125,21 +125,6 @@ pub fn modal_keyboard_nav(
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn focus_steps_and_wraps() {
-        let list: Vec<Entity> = (1..=3).map(Entity::from_raw_u32).map(Option::unwrap).collect();
-        assert_eq!(step(&list, None, 1), Some(list[0]), "the first press lands on the first button");
-        assert_eq!(step(&list, Some(list[0]), 1), Some(list[1]));
-        assert_eq!(step(&list, Some(list[2]), 1), Some(list[0]), "wraps forward");
-        assert_eq!(step(&list, Some(list[0]), -1), Some(list[2]), "wraps back");
-        assert_eq!(step(&[], None, 1), None);
-    }
-}
-
 /// Hold [`PeekBoard`](crate::keybinds::Action::PeekBoard) (J) to see the
 /// table under a decision prompt: every [`DecisionModal`] hides while the
 /// key is down and comes back on release. A scry, search or order modal
@@ -163,5 +148,20 @@ pub fn peek_under_decision_modals(
     let want = if held { Visibility::Hidden } else { Visibility::Inherited };
     for mut visibility in &mut modals {
         visibility.set_if_neq(want);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn focus_steps_and_wraps() {
+        let list: Vec<Entity> = (1..=3).map(Entity::from_raw_u32).map(Option::unwrap).collect();
+        assert_eq!(step(&list, None, 1), Some(list[0]), "the first press lands on the first button");
+        assert_eq!(step(&list, Some(list[0]), 1), Some(list[1]));
+        assert_eq!(step(&list, Some(list[2]), 1), Some(list[0]), "wraps forward");
+        assert_eq!(step(&list, Some(list[0]), -1), Some(list[2]), "wraps back");
+        assert_eq!(step(&[], None, 1), None);
     }
 }

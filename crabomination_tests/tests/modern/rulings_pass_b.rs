@@ -649,8 +649,8 @@ fn al_bhed_salvagers_hears_an_artifact_die() {
 fn rampant_frogantua_counts_every_loser() {
     let mut g = pod(6);
     let frog = g.add_card_to_battlefield(0, catalog::rampant_frogantua());
-    for p in 1..5 {
-        g.players[p].life = 0;
+    for player in g.players.iter_mut().take(5).skip(1) {
+        player.life = 0;
     }
     let _ = g.check_state_based_actions();
     assert_eq!(g.computed_permanent(frog).unwrap().power, 3 + 40);

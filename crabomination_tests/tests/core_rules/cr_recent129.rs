@@ -256,8 +256,8 @@ fn sealed_fate_the_caster_picks_the_exile() {
 fn prompting_opponents(n: usize) -> GameState {
     let (mut g, _) = pod(n);
     g.decider = Box::new(AutoDecider);
-    for seat in 1..n {
-        g.players[seat].wants_ui = true;
+    for player in g.players.iter_mut().take(n).skip(1) {
+        player.wants_ui = true;
     }
     g
 }
