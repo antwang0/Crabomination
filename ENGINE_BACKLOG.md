@@ -869,6 +869,10 @@ Claimed: the pod hold-back's missing commander-damage model (CR 903.10a; the 182
 
 5η. **Gates (hundred-eighty-second, `01WRuXc2qr`):** full suite 31,275 / 0 / 16 strict at `0d24b45` (925 s; precon long pole excluded; golden traces + pod digests green, re-run green at `a573898`; final 31,283 / 0 / 16 at the merged tip `382313d`, 559 s); workspace clippy (`--exclude crabomination_client --all-targets`, 116 min cold) 0; pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 and `--bench` 194,086 / 0 stalls identical, determinism ok; release pods 32730-32735 (90,000 games, 2..8 seats, incl. `CRAB_POD_CONCEDE=20`, `CRAB_POD_FUZZ=100`): **0 panics**, 32 undecided (0.036 %: 31 CR 104.4a/b draws — Descent into Avernus 18 of them — and 1 board cap, read legal; Themberchaud's fixed). **Next seed: claim past 32759** (32736-32739 released; 32740-32749 the 183rd's, 32750-32759 the 184th's).
 
+## CLAIMED 2026-12-22 (Commander run, `modern_decks` hundred-eighty-seventh, `01WRuXc4Q6` routine) — CR 805 shared team turns
+
+Claimed: CR 805 in the engine and the bots (Two-Headed Giant, Archenemy), pod seeds 32800-32819 and their findings.
+
 ## LANDED 2026-12-21 (Commander run, `modern_decks` hundred-eighty-sixth, `01WRuXc32g` routine) — a reloaded game state, the multiplayer variants under bots
 
 Three lenses no earlier pass had: *does a serialized state play on the same*, *do bots survive the other multiplayer
@@ -1122,9 +1126,26 @@ seeds 32720-32729 and their findings.
   Hazoret, which deals it to each opponent again (the loop drained p2 first); a board cap, 7s g120, is deck 4337's
   Hollowhenge Overlord mint (read legal by the 178th). Released: 32727-32729.
 
-## CLAIMED 2026-12-21 (Commander run, `modern_decks` hundred-eightieth third part, `01WRuXc4sd` routine) — pod sweeps
+## LANDED 2026-12-21 (Commander run, `modern_decks` hundred-eightieth third part, `01WRuXc4sd` routine) — a blink's copy-trigger flood
 
 Claimed: pod seeds 32790-32799 and their findings.
+
+- ✅ **Bot / pods, CR 603.2d — a blink whose entering copies flood the stack runs away**
+  (`GameState::copy_entry_triggers`, read by `blinks_copy_runs_away` ahead of its doubler test): under Preston, the
+  Vanisher beside 95 Starfield Vocalist copies, a blinked Knight of the White Orchid made 96 Knight copies whose ETB
+  searches fired 96 times each — ~9,000 asks, 70,015 actions in p3's turn 90 (7s 32792 g51, action cap — now
+  decided, t106). The gate priced only token-doubler copies (`token_multiplier_weight`); it now also declines a
+  blink whose copies' entry triggers (their own ETBs plus the seat's creature-entry listeners, under the entry's
+  doublers) pass `MAX_STACK_ITEMS / 2`. `copy_pick::blink_tests::a_blink_whose_copies_flood_the_stack_runs_away`
+  (fails at base). Pools and `--bench` identical.
+- Read legal: 7s 32792 g98 (Divine Intervention), 8s 32792 g302 (Vigor + Altar of the Brood + Zellix, a CR
+  104.4b mandatory loop); every other undecided is Descent into Avernus.
+- Sweeps (release, tip `075c63f`): 32790 (2..8 x 1,500), 32791 (`CRAB_POD_FUZZ=100`, 3..8 x 600), 32792 (4..8 x
+  3,000), 32793 (`CRAB_POD_CONCEDE=20`, 3..8 x 800) — 36,900 games, **0 panics**, 12 undecided (11 draws, 1 action cap
+  fixed).
+- On the fix: 32794 (3..8 x 1,000) — 0 panics, 2 draws (7s g653: both survivors decked in one SBA check, CR
+  704.5b; 7s g619: Altar of the Brood + Zellix, CR 104.4b). Full suite 31,286 / 0 / 16 strict (638 s). Released:
+  32795-32799.
 
 ## READ 2026-12-21 (Commander run, `modern_decks` hundred-eightieth second half, `01WRuXc4sd` routine) — INCOMPLETE 🟡 table; pod seeds 32760-32769
 

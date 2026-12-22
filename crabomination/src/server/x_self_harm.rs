@@ -92,20 +92,23 @@ pub(super) fn copy_sources(state: &GameState, seat: usize, def: &CardDefinition)
     n.min(16) as u32
 }
 
-/// The factor `seat`'s own sources' damage is multiplied by (Fiery
-/// Emancipation, City on Fire; CR 614.2), capped.
+/// The factor `seat`'s own sources' damage to `seat` is multiplied by (CR
+/// 614.2), capped: its own Fiery Emancipation / City on Fire, any seat's
+/// Furnace of Rath / Dictate of the Twin Gods, and its own "damage to you is
+/// doubled" (Goldnight Castigator).
 pub(super) fn damage_factor(state: &GameState, seat: usize) -> i32 {
-    state
+    use crate::effect::StaticEffect as S;
+    let own = state
         .battlefield
         .iter()
         .filter(|c| c.controller == seat)
         .flat_map(|c| state.live_statics(c).iter())
-        .filter_map(|sa| match sa.effect {
-            crate::effect::StaticEffect::MultiplyDamageFromYourSources { factor } => Some(factor as i32),
-            _ => None,
-        })
-        .fold(1i32, |a, f| a.saturating_mul(f.max(1)))
-        .min(1 << 16)
+        .fold(1i32, |a, sa| match sa.effect {
+            S::MultiplyDamageFromYourSources { factor } => a.saturating_mul((factor as i32).max(1)),
+            S::DoubleDamageToYou => a.saturating_mul(2),
+            _ => a,
+        });
+    own.saturating_mul(1 << state.damage_doublers().min(16)).min(1 << 16)
 }
 
 /// The most X `seat` may declare for `def` without killing itself — halved
@@ -126,7 +129,11 @@ pub(super) fn self_harm_x_cap(state: &GameState, seat: usize, def: &CardDefiniti
         .count()
         .min(16) as u32;
     let copies = if def.is_permanent() { 0 } else { copy_sources(state, seat, def) };
-    Some(((state.effective_life(seat) - 1).max(0) as u32 / (1 + copies)) >> doublers)
+    // Pods: the damage multipliers too (an opponent's Dictate of the Twin Gods
+    // turned an Exocrine for 10 at 20 life into 20 to each player, a two-seat
+    // draw: audit seed 3280080).
+    let factor = if state.commander_game() { damage_factor(state, seat).max(1) as u32 } else { 1 };
+    Some(((state.effective_life(seat) - 1).max(0) as u32 / (1 + copies) / factor) >> doublers)
 }
 
 /// CR 104.4a — damage `eff` deals `seat` through a per-permanent each-player
@@ -291,6 +298,21 @@ mod tests {
         g.players[0].life = 11;
         assert!(!crate::server::bot::kills_self(&g, 0, &cast));
         assert!(!crate::server::bot::kills_self(&g, 0, &zone));
+    }
+
+    /// CR 614.2 / 104.4a — an opponent's Dictate of the Twin Gods doubles a
+    /// pod seat's own Exocrine: at 20 life X stops at 9, not 19 (audit seed
+    /// 3280080, a two-seat draw at X 10).
+    #[test]
+    fn a_global_damage_doubler_halves_the_self_harm_x_cap() {
+        let mut g = crate::game::multi_player_game(2);
+        let cmdr = g.add_card_to_battlefield(0, crate::catalog::grizzly_bears());
+        g.players[0].commanders.push(cmdr);
+        g.players[0].life = 20;
+        let exocrine = crate::catalog::exocrine();
+        assert_eq!(self_harm_x_cap(&g, 0, &exocrine), Some(19));
+        g.add_card_to_battlefield(1, crate::catalog::dictate_of_the_twin_gods());
+        assert_eq!(self_harm_x_cap(&g, 0, &exocrine), Some(9));
     }
 
     /// CR 104.4a — Acidic Soil deals each player one per land they control:
