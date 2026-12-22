@@ -875,6 +875,12 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 
 5ι. **Gates (hundred-eighty-fourth, `01WRuXc43T`):** full suite 31,284 / 0 / 16 strict (518 s; precon long pole excluded; golden traces identical); workspace clippy (`--exclude crabomination_client --all-targets`, 80 min cold) 0; release-fast typecheck clean; `--bench` 194,086 / 0 stalls byte-identical, `determinism ok`; pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical; release pods 32750-32758 (52,400 games incl. CONCEDE=20 and FUZZ=100): **1 abort (fixed), 0 panics**, 19 undecided (0.036 %; 12 Descent draws). Residual-free decks 6,221 / 6,374. **Next seed: claim past 32789** (32759 released).
 
+## CLAIMED 2026-12-22 (Commander run, `modern_decks` hundred-eighty-eighth, `01WRuXc5bu` routine) — the last TRK / TRC / MSH / MSC / HOB cards
+
+Claimed: the 63 Commander-legal cards `set_gaps.py trk trc msh msc hob` still lists (docs/CARD_BACKLOG.md's
+2026-12-21 oracle refresh section, Alien Invasion / Live Long and Prosper / The Holodeck / Holo-Engineer and their
+primitives included), pod seeds 32820-32839 and their findings.
+
 ## CLAIMED 2026-12-22 (Commander run, `modern_decks` hundred-eighty-seventh, `01WRuXc4Q6` routine) — CR 805 shared team turns
 
 Claimed: CR 805 in the engine and the bots (Two-Headed Giant, Archenemy), pod seeds 32800-32819 and their findings.
