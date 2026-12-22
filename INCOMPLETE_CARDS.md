@@ -3443,7 +3443,6 @@ Ardenn and Elrond were closed 2026-10-11 late (CR 701.3b host legality;
 | 🟡 Verdant Mastery, Fervent Mastery | their picks are still separate searches (two taxes under Leonin Arbiter) | left out of `OneSearch` (`01M3bbRx`): STX cards in the two-player pool |
 | ~~Lochmere Serpent~~ ✅ | fixed 2026-10-25: exactly five targets, all in one opponent's graveyard (`SameGraveyardAsTargetSlot(0)`, the 2019-10-04 ruling) — `lochmere_serpent_needs_five_targets_in_a_single_opponents_graveyard` | — |
 | 🟡 Lagrella, the Magpie | the two +1/+1 counters go on as the card returns, not by a separate trigger | fixed 2026-10-30 otherwise: any creature (yours too) may be exiled, and one returning under your control gets the counters (`ExileReturnZone::BattlefieldCountersIfYours`) |
-| 🟡 Battletide Alchemist | the "you may prevent" is always taken for its controller's side and never for an opponent | `ReduceDamageToYourTeamByCount` has no per-event prompt |
 | ~~King T'Challa // Black Panther, Hope Enduring~~ ✅ | fixed 2026-10-24: a modal DFC whose front also transforms (CR 712.11b) — the back face carries its {4}{W}{U} and is cast from hand | — |
 | ~~Bane, Lord of Darkness~~ ✅ | fixed 2026-10-27: `AnyPlayerMayAccept` asks the target opponent; declined, `MoveChosen` with `ToughnessAtMostXFromCost` (X = the dead creature's LKI toughness; `MoveChosen` now resolves X in its filter) | — |
 | ~~Queen Kayla bin-Kroog~~ ✅ | fixed 2026-10-30: `Effect::ChoosePerManaValue` asks every mana value first, then one `Move` returns the picks together (Gruesome Menagerie shares it) | — |
@@ -3459,8 +3458,6 @@ Ardenn and Elrond were closed 2026-10-11 late (CR 701.3b host legality;
 | ~~Yasharn, Implacable Earth~~ ✅ | fixed 2026-10-24: emerge, offering, casualty and bargain sacrifices ask `sacrificeable_for_cost` like the additional-cost and alternative-cost paths | — |
 | ~~Rootweaver Druid~~ ✅ | fixed 2026-11-28: the searcher names the land that enters under the Druid controller's control (it enters there — their landfall), then up to two more for themselves — `rootweaver_druid_gives_its_land_as_it_enters` | — |
 | 🟡 Baba Lysaga, Night Witch | a headless seat never sacrifices Baba herself (a choosing seat is offered her since 2026-11-29) and sacrifices a full three-type batch or nothing | `distinct_type_sac_batch` is the auto-line |
-| 🟡 Sheltering Ancient | every counter of an upkeep goes on the opponents' smallest creature (the engine's pick) | `CumulativeUpkeepCost::PutCounterOnOpponentCreature` auto-pays |
-| 🟡 Tolarian Contempt | the owner's top-or-bottom choice is the engine's | `LibraryPosition::OwnerChoice` auto-picks |
 | ~~Irencrag Feat~~ ✅ | stale row (checked 2026-10-24): `Effect::CapSpellsThisTurn` sets `spell_cap_this_turn` as the spell resolves; `irencrag_feat_allows_one_more_spell` | — |
 | ~~Ochre Jelly~~ ✅ | fixed 2026-10-24: the count is a `WithX` snapshot at death, and `DelayUntilWithCapture` now carries it to the end-step copy | — |
 | ~~Hooded Blightfang~~ ✅ | fixed 2026-10-24: `DealsDamage` (combat or not) gated on a planeswalker in slot 0; the noncombat funnel now fires it for planeswalker / battle hits | — |
@@ -3488,7 +3485,6 @@ Ardenn and Elrond were closed 2026-10-11 late (CR 701.3b host legality;
 | ~~Doctor Jane Foster~~ ✅ | fixed 2026-10-27: with life gained this turn the card moves graveyard → battlefield in one move (`If` picks the destination) | — |
 | 🟡 Sensation Gorger | the top card is checked before you choose to look; a non-sharing top card is never offered | `If` over `SharesCreatureTypeWithSource`, then `MayDo` |
 | ~~Lightmine Field~~ ✅ | fixed 2026-11-28: a "whenever you attack" `OverTriggerBatch` binds the declared attackers; the count is read as it resolves (2010-06-15 rulings) — `lightmine_field_hits_the_declared_attackers_for_those_still_attacking` | — |
-| 🟡 Volcano Hellion | "an amount of damage of your choice" is offered up to the target creature's toughness, not without limit | `PlayerChoosesNumber { max: ToughnessOf(Target(0)) }` |
 | ~~Zareth San, the Trickster~~ ✅ | fixed 2026-11-28: a prompting seat picks the returned Rogue (`AbilityCostChoice::BounceOther`) — `a_bounce_another_cost_asks_a_prompting_seat_which_permanent` | — |
 | ~~Baron Helmut Zemo~~ ✅ | fixed 2026-10-28: a manual seat names the boast's exiled set, and the controller picks which copies (up to three) to cast | — |
 | 🟡 Shah of Naar Isle | "up to three" is three yes/no draws | `EachPlayerDoes` + `MayDo` |
@@ -3537,7 +3533,7 @@ Ardenn and Elrond were closed 2026-10-11 late (CR 701.3b host legality;
 | 🟡 Graceful Takedown | every enchanted creature you control deals its damage untargeted (the printed "any number of target enchanted creatures" is all of them); the other creature is targeted | an any-number target slot |
 | ~~Turtle Tracks~~ ✅ | fixed 2026-12-03: any number of target players each search (`ApplyToTargets` over players); the bot names only friendly seats | — |
 | 🟡 Sacellum Godspeaker | always reveals every power-5+ creature card in hand | a reveal-count choice |
-| 🟡 Vedalken Squirrel-Whacker | the d6 exchange is never asked: every seat (a human's too) takes the headless rule — a 1 or 2 traded for a base stat of 5+ — inside `roll_one_die` | a seat-routed ask outside an effect |
+| 🟡 Vedalken Squirrel-Whacker | "you may exchange **one** result": when several d6s are rolled at once a person is asked about each | `roll_one_die` does not know its batch |
 | ~~Braided Net~~ ✅ | stale 2026-10-28: `Keyword::CantActivateAbilities` locks mana abilities too (`mana_abilities_lock`, CR 605.1a) | — |
 | 🟡 Kor Dirge | Kor Dirge's "source of your choice" is the headless first hostile source (`choose_damage_prevention_source`) | a ranked source pick |
 | 🟡 Start // Finish | Finish sacrifices its creature on resolution, not as an additional cost (`SplitHalf` carries no additional cost) | an additional-cost field on `SplitHalf` |
@@ -3692,7 +3688,6 @@ approximated):
 
 | Card | Printed | Approximation |
 |---|---|---|
-| 🟡 Blood of the Martyr | "for each creature, the next time damage would be dealt to it this turn, you may have that damage dealt to you instead" | once per creature since 2026-12-01 (`TurnRegistries::martyr_redirects_spent`); the "may" is never asked: taken for its controller's creatures, declined for the rest, and a creature entering after it resolved is covered too |
 
 ## Stack-target census residue (2026-12-15, `modern_decks` hundred-eighteenth)
 
