@@ -875,6 +875,12 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 
 5ι. **Gates (hundred-eighty-fourth, `01WRuXc43T`):** full suite 31,284 / 0 / 16 strict (518 s; precon long pole excluded; golden traces identical); workspace clippy (`--exclude crabomination_client --all-targets`, 80 min cold) 0; release-fast typecheck clean; `--bench` 194,086 / 0 stalls byte-identical, `determinism ok`; pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical; release pods 32750-32758 (52,400 games incl. CONCEDE=20 and FUZZ=100): **1 abort (fixed), 0 panics**, 19 undecided (0.036 %; 12 Descent draws). Residual-free decks 6,221 / 6,374. **Next seed: claim past 32789** (32759 released).
 
+## CLAIMED 2026-12-22 (Commander run, `modern_decks` hundred-ninety-seventh, `01WRuXc2ga` routine) — the hundred-ninety-sixth's OPEN rows
+
+Claimed: pod seeds 33080-33119; card file `decks::cmdr_dec22_zb`; lanes: new targets for a copied or moved spell (CR 707.10c),
+two-colour picks, `audit_unposed_choice.py --open`'s `OPEN_ASK` rows, the filter-to-filter damage shields
+(Eerie Interference, Terrifying Presence, Forfend, Chameleon Blur), Risen Executioner, Burn at the Stake.
+
 ## LANDED 2026-12-22 (Commander run, `modern_decks` hundred-ninety-sixth, `01WRuXc6Pm` routine) — who chooses: free casts, resolution-time picks, 34 cards
 
 Claimed: pod seeds 33040-33079; card file `decks::cmdr_dec22_za`.
