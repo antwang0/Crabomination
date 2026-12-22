@@ -875,6 +875,10 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 
 5ι. **Gates (hundred-eighty-fourth, `01WRuXc43T`):** full suite 31,284 / 0 / 16 strict (518 s; precon long pole excluded; golden traces identical); workspace clippy (`--exclude crabomination_client --all-targets`, 80 min cold) 0; release-fast typecheck clean; `--bench` 194,086 / 0 stalls byte-identical, `determinism ok`; pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical; release pods 32750-32758 (52,400 games incl. CONCEDE=20 and FUZZ=100): **1 abort (fixed), 0 panics**, 19 undecided (0.036 %; 12 Descent draws). Residual-free decks 6,221 / 6,374. **Next seed: claim past 32789** (32759 released).
 
+## LANDED 2026-12-22 (Commander run, `modern_decks` hundred-ninetieth, `01WRuXc4mT` routine) — an arrival's enters trigger waits for the sweep
+
+Claimed: pod seeds 32840-32859; the CR 603.3 / 704.3 arrival-trigger lead below.
+
 ## LANDED 2026-12-22 (Commander run, `modern_decks` hundred-eighty-eighth, `01WRuXc5bu` routine) — the last TRK / TRC / MSH / MSC / HOB cards, an unenforced ability ward, a dead arrival's cast
 
 Claimed: pod seeds 32820-32839.
