@@ -932,7 +932,7 @@ fn spells_that_pump_or_make() {
     // Take Down: a flier hard, or every flier a little.
     let mut g = pod(2);
     let angel = ready(&mut g, 1, catalog::serra_angel());
-    let bat = ready(&mut g, 1, catalog::storm_crow());
+    let bat = ready(&mut g, 1, catalog::suntail_hawk());
     for (mode, target) in [(1, None), (0, Some(perm(angel)))] {
         let id = hand(&mut g, 0, catalog::take_down());
         flood(&mut g, 0);

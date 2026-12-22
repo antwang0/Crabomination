@@ -35,8 +35,6 @@ REVIEWED = {
     "Exhilarating Elocution": "+1/+1 to all, then -1/-1 to the countered target: 'other' net",
     "Frontline Medic": "'other creatures attack' is battalion's condition, not the grant",
     "Legion Loyalist": "'other creatures attack' is battalion's condition, not the grant",
-    "Glory of Warfare": "'turns other than yours' is the turn condition",
-    "Oak Street Innkeeper": "'turns other than yours' is the turn condition (`WhileNotYourTurn`)",
     "Pest Rescuer": "'if you don't control a Pest' is the intervening-if",
     "Remove Enchantments": "your own enchantments; the opposing-attacker Aura clause is unmodeled",
     "Vampire Nocturnus": "'this creature and other Vampires' — `IsSource` joins the filter",

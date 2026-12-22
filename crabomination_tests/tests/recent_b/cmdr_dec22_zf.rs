@@ -474,6 +474,7 @@ fn auras() {
     assert_eq!(pt(&g, angel), (1, 4));
     attach(&mut g, catalog::krovikan_fetish(), angel);
     assert_eq!((pt(&g, angel), cards(&g, 0)), ((2, 5), 1));
+    g.turn_number += 1;
     upkeep(&mut g, 1);
     assert_eq!(cards(&g, 0), 2);
 }
