@@ -2977,7 +2977,6 @@ impl Effect {
             | Effect::WhenTargetDealsCombatDamageToPlayerThisTurn { .. } => true,
             // Registers a turn-scoped delayed trigger; no cast-time target.
             Effect::CreaturesYouControlEnteringThisTurn { .. } => false,
-            Effect::EachPlayerReanimateCreatureMaxMv { .. } => false,
             Effect::CreaturesYouControlDyingThisTurn { .. } => false,
             // The watched creature is a target a sibling declares (Touch of Moonglove's pump).
             Effect::WheneverCreatureDamagedByDiesThisTurn { .. } => false,
@@ -7328,7 +7327,9 @@ impl Effect {
     /// Listed, not defaulted: an arm whose `who` is the asked seat belongs
     /// here; one that asks `ctx.controller` about another seat's stuff
     /// (`Fateseal`, `MoveChosen`, …) must not — pinning `who` would rewrite the
-    /// victim. Nor a loop over `resolve_players`: one pinned seat would drop
+    /// victim. Nor one that asks two seats (`RevealFromHandExileChosen`: the
+    /// second ask would pin the first's victim to the second asker). Nor a loop
+    /// over `resolve_players`: one pinned seat would drop
     /// the others. `scripts/audit_seat_from_selector.py` reports asking arms
     /// still outside the list.
     pub fn with_asked_seat(&self, seat: usize) -> Effect {
@@ -7349,8 +7350,19 @@ impl Effect {
             | Effect::MayExileFromGraveyardElse { who, .. }
             | Effect::TradeSecrets { who, .. }
             | Effect::ExileUntilDuplicateName { who, .. }
+            | Effect::DiscardUnlessKind { who, .. }
+            | Effect::DiscardUnlessPutCardOnTop { who, .. }
+            | Effect::ReturnDistinctManaValuesFromGraveyard { who, .. }
+            | Effect::PlayerMayCastFromHandFree { who, .. }
+            | Effect::RevealTopTakeOnePerCastType { who, .. }
+            | Effect::PlayerChoosesToDestroy { who, .. }
+            | Effect::ExileFromHandWithTimeCountersThenTick { who }
+            | Effect::MayExileFromHandSuspended { who, .. }
+            | Effect::ChooseOneAmong { chooser: who, .. }
+            | Effect::ChooseSomeAmong { chooser: who, .. }
             | Effect::Populate { who }
             | Effect::SacrificeAndRemember { who, .. } => *who = PlayerRef::Seat(seat),
+            Effect::MustBlockSource { chooser: Some(who), .. } => *who = PlayerRef::Seat(seat),
             _ => {}
         }
         out

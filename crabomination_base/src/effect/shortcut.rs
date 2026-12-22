@@ -422,6 +422,14 @@ pub fn sacrifice_unless_return(filter: SelectionRequirement) -> Effect {
     }
 }
 
+/// "You control enchanted [permanent]." (CR 613.1b)
+pub fn control_enchanted() -> crate::card::StaticAbility {
+    crate::card::StaticAbility {
+        description: "You control enchanted permanent.",
+        effect: crate::effect::StaticEffect::ControlEnchanted,
+    }
+}
+
 /// CR 603.4 — an intervening "if": a trigger whose body is `If { cond, … }`
 /// also checks `cond` as the event happens (no trigger when false), not only
 /// on resolution. Composes with an existing filter.

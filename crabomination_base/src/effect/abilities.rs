@@ -3438,6 +3438,10 @@ pub enum StaticEffect {
         filter: SelectionRequirement,
         ability: Box<StaticAbility>,
     },
+    /// "You control enchanted [permanent]" (Control Magic; CR 613.1b): the
+    /// Aura's controller controls its host while it is attached, synced at
+    /// each state-based-action check (`game/enchanted_control.rs`).
+    ControlEnchanted,
     /// CR 118.9 — "You may pay {X} rather than pay the mana cost for [filter]
     /// spells you cast, where X is that spell's mana value" (Kentaro, the
     /// Smiling Cat). Read by `effective_alternative_cost`.

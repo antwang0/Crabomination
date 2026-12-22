@@ -7233,7 +7233,13 @@ impl GameState {
                 c.gather_scan_bits() & crate::card::gather_spec::HAS_STATICS != 0
                     && self.live_statics(c)
                         .iter()
-                        .any(|sa| matches!(sa.effect, crate::effect::StaticEffect::GrantStaticAbility { .. }))
+                        .any(|sa| {
+                            matches!(
+                                sa.effect,
+                                crate::effect::StaticEffect::GrantStaticAbility { .. }
+                                    | crate::effect::StaticEffect::ControlEnchanted
+                            )
+                        })
             })
         {
             flags |= 1 << SBA_STATIC_GRANT;
@@ -7575,6 +7581,11 @@ impl GameState {
         // before anything below reads a definition's statics.
         if (scan.static_grant || self.static_grants_live) && self.sync_granted_statics() {
             scan = self.sba_board_scan();
+        }
+
+        // CR 613.1b — "You control enchanted creature" (Control Magic).
+        if scan.static_grant || self.temporary_control.iter().any(|tc| tc.by_static) {
+            self.sync_enchanted_control();
         }
 
         // CR 613 layer 1 — Volrath's Shapeshifter. Moved *under* the scan and

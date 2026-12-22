@@ -8121,6 +8121,10 @@ pub struct AlternativeCost {
     /// lowest life total.
     #[serde(default)]
     pub opponent_gains_life: u32,
+    /// "…you may have each other player gain N life" (Reverent Silence,
+    /// Skyshroud Cutter): paid to every other player still in the game.
+    #[serde(default)]
+    pub each_other_player_gains_life: u32,
     /// Optional additional cost: discard N cards matching each filter ("you
     /// may discard a Plains card rather than pay this spell's mana cost" —
     /// Abolish; Foil's "an Island card and another card" is two entries).
@@ -8439,7 +8443,7 @@ impl CardDefinition {
                 | StaticEffect::LegendRuleDoesntApplyToYourPermanents
                 | StaticEffect::LegendRuleDoesntApplyToYourMatching(_) => m |= b::LEGEND_RULE_OFF,
                 StaticEffect::LethalDamageByPower { .. } => m |= b::LETHAL_BY_POWER,
-                StaticEffect::GrantStaticAbility { .. } => {
+                StaticEffect::GrantStaticAbility { .. } | StaticEffect::ControlEnchanted => {
                     STATIC_GRANT_SEEN.store(true, std::sync::atomic::Ordering::Relaxed)
                 }
                 _ => {}

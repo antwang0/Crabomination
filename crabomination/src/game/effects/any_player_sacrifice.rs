@@ -56,20 +56,22 @@ impl GameState {
             };
             if pays {
                 self.clear_answer_log();
-                self.run_effect(
-                    &Effect::Sacrifice {
-                        who: Selector::Player(PlayerRef::Seat(seat)),
-                        count: Value::ONE,
-                        filter: filter.clone(),
-                    },
-                    ctx,
-                    events,
-                )?;
+                // One `Seq`: the sacrificing player's own pick can suspend.
                 return self.run_effect(
-                    &Effect::Move {
-                        what: Selector::This,
-                        to: ZoneDest::Library { who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This)), pos: LibraryPosition::Top },
-                    },
+                    &Effect::Seq(vec![
+                        Effect::Sacrifice {
+                            who: Selector::Player(PlayerRef::Seat(seat)),
+                            count: Value::ONE,
+                            filter: filter.clone(),
+                        },
+                        Effect::Move {
+                            what: Selector::This,
+                            to: ZoneDest::Library {
+                                who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This)),
+                                pos: LibraryPosition::Top,
+                            },
+                        },
+                    ]),
                     ctx,
                     events,
                 );

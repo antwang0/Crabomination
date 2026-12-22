@@ -127,6 +127,8 @@ mod attack_lure;
 mod attack_requirements;
 
 mod adventure_grant;
+mod cast_target_fit;
+mod enchanted_control;
 mod damage_dealers;
 mod goad;
 mod ascend;
@@ -4499,6 +4501,10 @@ pub(crate) struct TempControl {
     /// The SBA sweep reverts it once the source untaps or leaves.
     #[serde(default)]
     pub(crate) while_source_tapped: bool,
+    /// Control Magic: the entry stands for `source`'s static ability and is
+    /// kept in step with it (`game/enchanted_control.rs`).
+    #[serde(default)]
+    pub(crate) by_static: bool,
     /// Eriette, the Beguiler: the steal holds only while `source` (the Aura)
     /// stays attached to `card`. Swept alongside `while_source_tapped`.
     #[serde(default)]
@@ -4536,6 +4542,7 @@ impl TempControl {
             duration: crate::effect::Duration::Permanent,
             source: None,
             while_source_tapped: false,
+            by_static: false,
             while_source_attached: false,
             while_you_control_source: false,
             while_counter: None,
@@ -21688,6 +21695,9 @@ impl GameState {
         if let Some(e) = rejected {
             return Err(e);
         }
+        if self.zone_cast_target_misfit(&action) {
+            return Err(GameError::SelectionRequirementViolated);
+        }
         let attack_mark = matches!(
             action,
             GameAction::DeclareAttackers(_)
@@ -36252,6 +36262,7 @@ fn static_effect_to_effects(
             | StaticEffect::GrantAssistToSpells { .. }
             | StaticEffect::EquippedMustBeBlockedByIfAble { .. }
             | StaticEffect::GrantStaticAbility { .. }
+            | StaticEffect::ControlEnchanted
             | StaticEffect::CreatureSpellsGainOffspring { .. }
             | StaticEffect::GrantImproviseToSpells { .. }
             | StaticEffect::DoubleDamageToOpponents

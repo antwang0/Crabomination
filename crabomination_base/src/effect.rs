@@ -10817,12 +10817,6 @@ pub enum Effect {
         body: Box<Effect>,
     },
 
-    /// Crypt Champion: each player reanimates their priciest creature with mana
-    /// value ≤ `max_mv`, APNAP. UI players don't choose (approximation).
-    EachPlayerReanimateCreatureMaxMv {
-        max_mv: u32,
-    },
-
     /// CR 603.4 — "whenever target creature deals damage this turn, you gain that
     /// much life" (Paladin of Prahv); slot `slot`, amount via
     /// `TriggerEventAmount`; expires at cleanup.
