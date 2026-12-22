@@ -11,6 +11,20 @@ use crate::game::effects::EntityRef;
 use crate::game::types::PendingTriggerPush;
 
 impl GameState {
+    /// CR 400.7 — a card returning within one resolution (Cloudshift, Ghostly
+    /// Flicker) is a new object under its old `CardId`, so whatever was
+    /// attached to the one that left is attached to nothing: the Aura goes to
+    /// the graveyard (CR 704.5m), the Equipment stays (CR 704.5n). Called as
+    /// the card re-enters. No Grafted trigger — its host is gone.
+    pub(crate) fn shed_stale_attachments(&mut self, entering: CardId) {
+        while let Some(i) = self.battlefield.iter().position(|c| c.attached_to == Some(entering)) {
+            let id = self.battlefield[i].id;
+            if let Some(c) = self.battlefield.find_by_id_mut(id) {
+                c.attached_to = None;
+            }
+        }
+    }
+
     /// Queue the Grafted trigger if `def` carries it: sacrifice `host`, which
     /// its controller does only while they still control it (ruling), or —
     /// Captain's Hook's `destroy_host_when_unattached` — destroy it. A host
