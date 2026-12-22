@@ -922,6 +922,10 @@ script — catches degenerate card interactions and unbalanced pools without
 manual play.
 
 ### Replay / Game Log Export
+**A corpus to analyse: `corpora/fra-sealed-2026-12-22/`** (its README says how): 200 FRA sealed pools and decks, 600 games
+between them by the client's bot, as text logs and replayable records. Records are tied to the engine that wrote them, so
+check them first on a new checkout: `bot_ladder --replay DIR`. `bot_ladder --corpus DIR` makes another.
+
 A replay file format (sequence of `(action, resulting_state_hash)`) would
 enable post-game review and deterministic bug reproduction. Partly there:
 `CRAB_REPLAY_DIR` (`server/replay.rs`) logs the event stream per match (v2

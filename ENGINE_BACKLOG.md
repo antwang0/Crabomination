@@ -928,7 +928,13 @@ Claimed: pod seeds 33080-33119; card file `decks::cmdr_dec22_zb`.
 - ✅ **Cards:** 17 (`_zb`): the damage shields that watch creatures (`Effect::PreventAllDamageByCreaturesThisTurn`), Risen Executioner
   (`StaticEffect::CastSelfFromGraveyardForMore`), Burn at the Stake (`AdditionalCastCost::TapAnyNumber`), Vexing Sphinx (`CumulativeUpkeepCost::Discard`).
   "Targets you" is not "you or a permanent you control": Shell of the Last Kappa, Reflecting Mirror; Hydromorph Guardian / Gull watch creatures.
-- ✅ **`CRAB_POD_PERSON=<n>`** (`pod/person.rs`): a pod whose first `n` seats are asked what a person is asked; pair it with `CRAB_POD_FUZZ`.
+- ✅ **`CRAB_POD_PERSON=<n>`** (`pod/person.rs`): a pod whose first `n` seats are asked what a person is asked; pair it with `CRAB_POD_FUZZ`, and read
+  `CRAB_POD_TRACE=0`'s `REJECT` lines: a refused answer is a bug in the prompt or in the harness. No bot reaches any of this. It found:
+  - **CR 601.2 / 602.2 — a cost's second question forgot the first answer** (`game/replay.rs`): floating mana and a sacrifice were asked in turns forever.
+    The answers now ride with the question. A cast that pays more around its inner cast (replicate, squad, multikicker, casualty, conspire, bargain,
+    splice, spree, …) was charged for the extras when it stopped to ask, then came back plain; it is undone and replayed whole.
+  - **CR 702.33c** — the lands tapped for a multikicker used up the answer about floating mana.
+  - A cost refused permanents its own prompt listed: Viscera Seer itself (CR 602.2b), anything for "exile a creature you control" (Fear of Abduction).
 - 🔎 **OPEN:** Terrifying Presence ("other than target creature" on the dealer side); Reflecting Mirror's new target must be a player; Grisly Sigil,
   Sundering Stroke, Sigardian Paladin, Faith's Shield; a Spree spell cast free picks no mode; Xenosquirrels' die shift isn't asked. Tokens created
   together see each other's entry replacements; of two death-replacers destroyed together only the first is replaced. All unclaimed.
