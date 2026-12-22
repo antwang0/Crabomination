@@ -2127,6 +2127,12 @@ pub enum Predicate {
     /// The controller has cast no spell this game, read before the cast counts —
     /// "this is the first spell you've cast" (Once Upon a Time).
     FirstSpellYouCastThisGame,
+    /// The resolving spell is the first its controller cast this game (First
+    /// Contact). A copy wasn't cast; a recast card is a new object (CR 400.7).
+    ThisSpellWasYourFirstThisGame,
+    /// Every card in exile linked to the source (`exiled_with`) shares a card
+    /// type with the rest; true of none or one (All Good Things...).
+    CardsExiledWithSourceShareCardType,
     /// A creature left the battlefield under `who`'s control this turn (Tale
     /// of Momo's cost reduction). Backed by
     /// `Player.creature_left_battlefield_this_turn`.
@@ -2407,6 +2413,9 @@ pub enum Predicate {
     /// The just-cast spell was kicked (its stack instance's flag), for cast
     /// triggers (Scourge of the Skyclaves).
     CastSpellWasKicked,
+    /// The cast spell's teamwork cost — an optional tap-total-power cost
+    /// (`kicker_action_cost`) — was paid (Virtual Assistant).
+    CastSpellUsedTeamwork,
     /// `CastSpellWasKicked` for one of a "kicker {A} and/or {B}" spell's
     /// kickers, by index (Wastescape Battlemage's two cast triggers).
     CastSpellWasKickedWith(u8),

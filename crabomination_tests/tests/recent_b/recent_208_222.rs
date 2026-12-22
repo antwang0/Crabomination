@@ -1227,6 +1227,45 @@ mod recent214 {
         assert!(g.battlefield_find(swine).is_none(), "the Swine died");
         assert_eq!((g.players[0].life, g.players[1].life), (12, 12), "4 doubled to each player");
     }
+
+    /// CR 608.2h — the filtered twins read a source that left the same way:
+    /// Trance Kuja doubles a dead Wizard's trigger, Collective Inferno one of
+    /// the chosen type, and Valley Flamecaller adds 1 to a dead Lizard's.
+    /// Bug fix: all three read the battlefield only.
+    #[test]
+    fn filtered_damage_modifiers_read_a_dead_source() {
+        use crabomination::card::CreatureType;
+        use crabomination::effect::{Effect, Selector};
+        use crabomination::game::effects::EffectContext;
+        type Set = fn(&mut GameState);
+        let hosts: [(Set, i32); 3] = [
+            (|g| {
+                let kuja = *catalog::kuja_genome_sorcerer().back_face.expect("Trance Kuja");
+                g.add_card_to_battlefield(0, kuja);
+            }, 8),
+            (|g| {
+                let inferno = g.add_card_to_battlefield(0, catalog::collective_inferno());
+                g.battlefield_find_mut(inferno).unwrap().chosen_creature_type = Some(CreatureType::Wizard);
+            }, 8),
+            (|g| {
+                g.add_card_to_battlefield(0, catalog::valley_flamecaller());
+            }, 5),
+        ];
+        for (host, each) in hosts {
+            let mut g = two_player_game();
+            host(&mut g);
+            let mut def = catalog::coalhauler_swine();
+            def.subtypes.creature_types = vec![CreatureType::Wizard, CreatureType::Lizard];
+            let swine = g.add_card_to_battlefield(0, def);
+            let ctx = EffectContext { targets: vec![Target::Permanent(swine)], ..EffectContext::for_spell(1, None, 0, 0) };
+            let burn = Effect::DealDamage { to: Selector::Target(0), amount: crabomination::card::Value::Const(4) };
+            let ev = g.resolve_effect(&burn, &ctx).expect("burn");
+            g.dispatch_triggers_for_events(&ev);
+            drain_stack(&mut g);
+            assert!(g.battlefield_find(swine).is_none(), "the Swine died");
+            assert_eq!(20 - g.players[1].life, each);
+        }
+    }
 }
 
 mod recent215 {

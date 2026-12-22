@@ -813,6 +813,28 @@ impl GameState {
         n
     }
 
+    /// Permanent `cid` was put onto the battlefield by being cast, from any
+    /// zone. One already gone reads its last-known object (CR 603.10a / 608.2h):
+    /// a Karmic Guide cast into an opposing Elesh Norn was still cast.
+    fn permanent_was_cast(&self, cid: CardId) -> bool {
+        let object = self
+            .battlefield
+            .find_by_id(cid)
+            .or_else(|| self.died_card_snapshots.get(&cid))
+            .or_else(|| self.leaves_bf_lki.get(&cid));
+        object.is_some_and(|c| {
+            !c.is_token
+                && (c.cast_from_hand
+                    || c.cast_from_exile
+                    || c.cast_from_library
+                    || c.cast_from_graveyard
+                    || c.cast_from_command
+                    || c.cast_via_flashback
+                    || c.cast_from_suspend
+                    || c.cast_from_escape)
+        })
+    }
+
     /// `n` tokens named `name` minted for `seat`, after the mint replacements
     /// the multipliers don't cover: Academy Manufactor makes a Clue / Food /
     /// Treasure mint one of each (CR 614.1a), each Chatterfang adds that
@@ -5158,29 +5180,10 @@ impl GameState {
                 .map(|c| c.cast_from_escape)
                 .unwrap_or(false),
             Predicate::TriggerSourceWasCast => match ctx.trigger_source {
-                Some(EntityRef::Permanent(cid)) | Some(EntityRef::Card(cid)) => self.battlefield.find_by_id(cid),
-                _ => None,
-            }
-            .is_some_and(|c| {
-                !c.is_token
-                    && (c.cast_from_hand
-                        || c.cast_from_exile
-                        || c.cast_via_flashback
-                        || c.cast_from_suspend
-                        || c.cast_from_escape)
-            }),
-            Predicate::SourceWasCast => ctx
-                .source
-                .and_then(|cid| self.battlefield.find_by_id(cid))
-                .map(|c| {
-                    !c.is_token
-                        && (c.cast_from_hand
-                            || c.cast_from_exile
-                            || c.cast_via_flashback
-                            || c.cast_from_suspend
-                            || c.cast_from_escape)
-                })
-                .unwrap_or(false),
+                Some(EntityRef::Permanent(cid)) | Some(EntityRef::Card(cid)) => self.permanent_was_cast(cid),
+                _ => false,
+            },
+            Predicate::SourceWasCast => ctx.source.is_some_and(|cid| self.permanent_was_cast(cid)),
             Predicate::SourceCastFromOwnersHand => ctx
                 .source
                 .and_then(|cid| self.battlefield.find_by_id(cid))
@@ -5661,6 +5664,21 @@ impl GameState {
                 };
                 self.stack.iter().any(|si| match si {
                     StackItem::Spell { card, .. } if card.id == cid => card.kicked,
+                    _ => false,
+                })
+            }
+            Predicate::CastSpellUsedTeamwork => {
+                let Some(EntityRef::Card(cid)) = ctx.trigger_source else {
+                    return false;
+                };
+                self.stack.iter().any(|si| match si {
+                    StackItem::Spell { card, .. } if card.id == cid => {
+                        card.kicked
+                            && matches!(
+                                card.definition.kicker_action_cost,
+                                Some(crate::card::AdditionalCastCost::TapTotalPower { .. })
+                            )
+                    }
                     _ => false,
                 })
             }
@@ -6392,6 +6410,16 @@ impl GameState {
                 self.battlefield.iter().any(|c| c.controller == p && card_is_outlaw(c))
             }
             Predicate::FirstSpellYouCastThisGame => !self.players[ctx.controller].cast_a_spell_this_game,
+            Predicate::ThisSpellWasYourFirstThisGame => {
+                ctx.source.is_some() && self.players[ctx.controller].first_spell_this_game == ctx.source
+            }
+            Predicate::CardsExiledWithSourceShareCardType => {
+                let mut linked = self.exile.iter().filter(|c| c.exiled_with.is_some() && c.exiled_with == ctx.source);
+                let Some(first) = linked.next() else { return true };
+                let mut shared = first.definition.card_types.clone();
+                linked.for_each(|c| shared.retain(|t| c.definition.card_types.contains(t)));
+                !shared.is_empty()
+            }
             Predicate::NoPermanentLeftBattlefieldThisTurn => {
                 !self.players.iter().any(|pl| pl.permanent_left_battlefield_this_turn)
             }

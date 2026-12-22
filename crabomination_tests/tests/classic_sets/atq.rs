@@ -603,29 +603,27 @@ fn gate_to_phyrexia_eats_a_creature_for_an_artifact() {
 #[test]
 fn artifact_ward_hides_the_creature_from_machines() {
     let mut g = main_phase();
-    let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
-    let ward = g.add_card_to_hand(1, catalog::artifact_ward());
-    g.active_player_idx = 1;
-    cast(&mut g, 1, ward, Some(Target::Permanent(bear)));
-    g.active_player_idx = 0;
+    let bird = g.add_card_to_battlefield(1, catalog::birds_of_paradise());
     let catapult = g.add_card_to_battlefield(0, catalog::grapeshot_catapult());
     g.clear_sickness(catapult);
-    if let Some(c) = g.battlefield_find_mut(bear) {
-        c.granted_keywords_eot.push(Keyword::Flying);
-    }
-    mana(&mut g, 0);
-    assert!(
-        g.perform_action(GameAction::ActivateAbility {
+    let shoot = |g: &GameState| {
+        let mut g = g.clone();
+        g.active_player_idx = 0;
+        g.priority.player_with_priority = 0;
+        g.would_accept(GameAction::ActivateAbility {
             card_id: catapult,
             ability_index: 0,
-            target: Some(Target::Permanent(bear)),
+            target: Some(Target::Permanent(bird)),
             additional_targets: vec![],
             x_value: None,
             mode: None,
         })
-        .is_err(),
-        "artifact abilities can't target it"
-    );
+    };
+    assert!(shoot(&g), "a legal target without the Ward");
+    let ward = g.add_card_to_hand(1, catalog::artifact_ward());
+    g.active_player_idx = 1;
+    cast(&mut g, 1, ward, Some(Target::Permanent(bird)));
+    assert!(!shoot(&g), "artifact abilities can't target it");
 }
 
 #[test]

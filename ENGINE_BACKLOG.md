@@ -875,17 +875,39 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 
 5ι. **Gates (hundred-eighty-fourth, `01WRuXc43T`):** full suite 31,284 / 0 / 16 strict (518 s; precon long pole excluded; golden traces identical); workspace clippy (`--exclude crabomination_client --all-targets`, 80 min cold) 0; release-fast typecheck clean; `--bench` 194,086 / 0 stalls byte-identical, `determinism ok`; pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical; release pods 32750-32758 (52,400 games incl. CONCEDE=20 and FUZZ=100): **1 abort (fixed), 0 panics**, 19 undecided (0.036 %; 12 Descent draws). Residual-free decks 6,221 / 6,374. **Next seed: claim past 32789** (32759 released).
 
-## CLAIMED 2026-12-22 (Commander run, `modern_decks` hundred-eighty-eighth, `01WRuXc5bu` routine) — the last TRK / TRC / MSH / MSC / HOB cards
+## LANDED 2026-12-22 (Commander run, `modern_decks` hundred-ninetieth, `01WRuXc4mT` routine) — an arrival's enters trigger waits for the sweep
 
-Claimed: the 63 Commander-legal cards `set_gaps.py trk trc msh msc hob` still lists (docs/CARD_BACKLOG.md's
-2026-12-21 oracle refresh section, Alien Invasion / Live Long and Prosper / The Holodeck / Holo-Engineer and their
-primitives included), pod seeds 32820-32839 and their findings.
+Claimed: pod seeds 32840-32859; the CR 603.3 / 704.3 arrival-trigger lead below.
 
-### The Commander NEXT's lines 3κ and 5κ as the hundred-eighty-ninth found them (moved verbatim, 2026-12-22)
+## LANDED 2026-12-22 (Commander run, `modern_decks` hundred-eighty-eighth, `01WRuXc5bu` routine) — the last TRK / TRC / MSH / MSC / HOB cards, an unenforced ability ward, a dead arrival's cast
 
-3κ. **Hundred-eighty-sixth (`01WRuXc32g`): a serialized `GameState` is the same game; bots play the multiplayer variants** — pools, `--bench`, golden and pod digests identical: **server / engine:** nearly every Commander state was unreadable once a commander had been cast (integer map keys in a flattened CoW group) or an ordinary token was out (cards travel by name), and 57 instance + 129 state fields were dropped; client-run remote bots, debug exports and record checkpoints read one. ⚠ **A new `CardInstance` field goes in `card_rest.rs` (a ratchet fails otherwise); a new id-keyed `HashMap` in a CoW group needs `with = "serde_pairs"`; don't `#[serde(skip)]` a field live across a suspended ask.** **CR 102.3 / 901.10 / 810.6 / 904.2 / 807.3 / 803.1a** fixed; the lenses that found them: `CRAB_POD_RELOAD=n` (`scripts/reload_sweep.sh BIN SEED`), `CRAB_POD_VARIANT=2hg|emperor|grand|alternating|teams|range1|left|right|deploy|planechase|archenemy`, `CRAB_POD_VIEW=n` (client views: clean). 💡 Open, claimed 2026-12-22 by the next session: **CR 805 shared team turns** ("Formats" below — a 2HG team takes two turns in a row; `active_player_idx` alone at ~10 kinds of site). Descent into Avernus is still every undecided pod (5 of 5).
+Claimed: pod seeds 32820-32839.
 
-5κ. **Gates (hundred-eighty-sixth, `01WRuXc32g`):** full suite 31,311 / 0 / 16 strict at the pushed tip `dc4a153` (994 s beside two builds; precon long pole excluded); golden traces + pod digests green; release-fast typecheck clean; pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 and `--bench` 194,086 / 0 stalls identical, `determinism ok`, `bench_ab.py` x12 same-profile +5.25 % median (sd 8.7, noise); release pods 32780-32789 (~13,000 games incl. `CRAB_POD_FUZZ=100` + `CRAB_POD_CONCEDE=10` and 1,375 variant games): **0 panics**, 6 undecided, all draws; reload probe 0 differences (833 before), view probe 0 seated faults; clippy 0 on `crabomination_base` and `-p crabomination --lib --bins` (tests not linted this run); debug-assertions variant pods clean. **Next seed: claim past 32789** (32770-32779 the 185th's).
+- ✅ **Cards:** `decks::trek_singles10` (44) and `marvel_singles` (19) empty `set_gaps.py trk trc msh msc hob` of
+  Commander-legal cards; `cmdr_dec22` (44) and `cmdr_dec22_b` (63) take EDHREC ranks 8,700-18,000. ~3,420 legal cards
+  remain, none a commander outside the sticker cards. Primitives: `StaticEffect::TokensBecome` (CR 614.1a / 616.1f,
+  Holo-Engineer), `Predicate::{ThisSpellWasYourFirstThisGame, CardsExiledWithSourceShareCardType, CastSpellUsedTeamwork}`,
+  `GraveyardPlayRider::None`, `CounterType::Invasion`. ⚠ A missing-name scan must fold accents ("Jökulhaups" ships).
+- ✅ **Engine, CR 115.4 / 602.2b — "can't be the target of abilities from [filter] sources" was never read on an
+  activation.** `check_target_legality` had no source on that path, so Artifact Ward stopped nothing; its test passed
+  without a legal control case. The ward now lives in `ability_target_has_protection`, which every ability path and the
+  CR 608.2b re-check ask. Single-read keyword census otherwise clean.
+- ✅ **Engine, CR 608.2h — "if it wasn't cast" / "if you cast it" read the battlefield only**, so a creature that died on
+  arrival read as uncast and Preston, the Vanisher copied it. `permanent_was_cast` reads the last-known object, and
+  casts from a graveyard, a library or the command zone (`CardInstance::cast_from_command`, CR 903.8) count.
+- 🔎 **OPEN, CR 603.3 / 704.3 — a put-onto-the-battlefield creature's own enters trigger picks its target before
+  state-based actions run** (`movement.rs` calls `fire_self_etb_triggers` mid-resolution; a cast creature's waits). A
+  reanimated Karmic Guide that dies on arrival should be able to return itself. Every entry path is in reach.
+- 🔎 **READ, OPEN: 6s 32774 g1333** (the 185th's unread draw): the killer is an opponent's Elesh Norn. Karmic Guide dies
+  on arrival, a Preston token's copy of its trigger returns it, and the copy triggers stack to 1,424. Its opening
+  (Preston copying a *cast* Guide) is fixed above. A `loop_hazard` probe of a cast reanimate-on-entry creature was
+  tried and reverted: its test never saw the loop, so find the shape there first.
+
+### The Commander NEXT's lines 3λ and 5λ as `01WRuXc5bu` (hundred-eighty-eighth) found them (moved verbatim, 2026-12-22)
+
+3λ. **Hundred-eighty-fifth (`01WRuXc5jv`): a scaled lethal face, a self-killing blink, a Thalisse echo, Tainted Remedy lifelink** — pools and `--bench` identical, every bot change `commander_game()`-gated: **bot (CR 104.3b):** a pod damage trigger always takes a lethal face, its amount through `scale_damage_to` (`damage_pick::lethal_face`; Ill-Tempered Loner's 8 under Fiery Emancipation shot a Wolf instead of the last opponent, 4s 32772 g1418 — now won; pod table re-blessed, winner unchanged); **engine (CR 608.2h):** Gratuitous Violence doubles a creature source that left (Coalhauler Swine killed by the damage it answers); **bot (CR 104.4a):** an optional blink skips a creature whose re-entry ETB kills its controller (`may_gate::trim_self_killing_blinks`; Conjurer's Closet on Themberchaud under Panharmonicon, 8s 32774 g1299) and lifelinkers stay home under an opponent's Tainted Remedy when their drain reaches the seat's life (`pod_attack::drop_self_draining_lifelinkers`; the 184th's 8s 32755 g28 — now decided); **gates (CR 603.2):** a token mint is priced with an end-step "tokens you created this turn" echo (`end_step_token_echo`; Deploy to the Front under Thalisse, 8s 32774 g1625). 💡 Open: 6s 32774 g1333 (Karmic Guide dies on each re-entry under Preston, the Vanisher — killer unread — and the stack grows to 1,424, a draw); Trance Kuja / Valley Flamecaller still read their source on the battlefield only (same CR 608.2h shape). Earlier: ENGINE_BACKLOG.
+
+5λ. **Gates (hundred-eighty-fifth, `01WRuXc5jv`):** full suite 31,316 / 0 / 16 strict at `23f9384` (662 s; precon long pole excluded; golden traces + pod digests green; pod table re-blessed in `efbb0d4`, winner unchanged); clippy `-p crabomination --lib --tests --bins -D warnings` 0 (71 min cold); release-fast typecheck clean; `--bench` 194,086 / 0 stalls byte-identical, `determinism ok`; pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical; release pods 32770-32779 (81,500 games incl. CONCEDE=20 and FUZZ=100): **0 panics**, 44 undecided (0.054 %; 25 Descent draws); debug-assertions every-deck audit 32778 (3 / 5 / 7 seats, 4,311 games) 0 panics / asserts. **Next seed: claim past 32809** (32770-32779 used; 32780-32809 the 186th's / 187th's / 184th's).
 
 ## LANDED 2026-12-22 (Commander run, `modern_decks` hundred-eighty-ninth, `01WRuXc4Q6` routine) — CR 805 shared team turns
 

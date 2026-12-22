@@ -496,3 +496,140 @@ fn cr_603_2_calamity_s_second_copy_does_not_hear_the_first() {
     assert_eq!(copies, 2, "the process repeats once");
     assert_eq!(g.players[0].life - life, 3);
 }
+
+/// A pod whose seat 0 has the turn, every seat a commander at home.
+fn arrival_pod() -> GameState {
+    let mut g = multi_player_game(3);
+    g.active_player_idx = 0;
+    g.priority.player_with_priority = 0;
+    g.step = TurnStep::PreCombatMain;
+    for seat in 0..3 {
+        g.seat_commanders(seat, vec![catalog::serra_angel()]);
+    }
+    g
+}
+
+fn cast_free(g: &mut GameState, card: CardId, target: Option<Target>) {
+    for c in crabomination::mana::Color::ALL {
+        g.players[0].mana_pool.add(c, 5);
+    }
+    g.perform_action(GameAction::CastSpell { card_id: card, target, additional_targets: vec![], mode: None, x_value: None })
+        .expect("cast");
+    drain_stack(g);
+}
+
+/// CR 603.3d / 704.3 — a permanent put onto the battlefield aims its enters
+/// trigger only when the resolution is over: Living Death's first arrival (the
+/// active player's Chupacabra) can destroy an opponent's, which entered later.
+#[test]
+fn cr_603_3d_an_arrival_can_target_a_later_one_of_the_same_resolution() {
+    let mut g = arrival_pod();
+    let chupacabra = g.add_card_to_graveyard(0, catalog::ravenous_chupacabra());
+    let bear = g.add_card_to_graveyard(1, catalog::grizzly_bears());
+    let ld = g.add_card_to_hand(0, catalog::living_death());
+    cast_free(&mut g, ld, None);
+    assert!(g.battlefield_find(chupacabra).is_some());
+    assert!(g.battlefield_find(bear).is_none(), "the Chupacabra saw it");
+    assert!(g.players[1].graveyard.iter().any(|c| c.id == bear));
+}
+
+/// CR 603.3d / 704.3 — state-based actions come first: a Karmic Guide that
+/// dies as it arrives (an opposing Elesh Norn) is in the graveyard when its
+/// trigger is aimed, cast or reanimated, so it can name itself.
+#[test]
+fn cr_704_3_a_guide_dead_on_arrival_is_its_own_target() {
+    for reanimated in [false, true] {
+        let mut g = arrival_pod();
+        g.add_card_to_battlefield(1, catalog::elesh_norn_grand_cenobite());
+        let (guide, card, target) = if reanimated {
+            let guide = g.add_card_to_graveyard(0, catalog::karmic_guide());
+            (guide, g.add_card_to_hand(0, catalog::reanimate()), Some(Target::Permanent(guide)))
+        } else {
+            let guide = g.add_card_to_hand(0, catalog::karmic_guide());
+            (guide, guide, None)
+        };
+        for c in crabomination::mana::Color::ALL {
+            g.players[0].mana_pool.add(c, 5);
+        }
+        g.perform_action(GameAction::CastSpell { card_id: card, target, additional_targets: vec![], mode: None, x_value: None })
+            .expect("cast");
+        while !g.stack.iter().any(|s| matches!(s, StackItem::Trigger { .. })) {
+            g.perform_action(GameAction::PassPriority).expect("pass");
+        }
+        let aimed = g.stack.iter().any(|s| {
+            matches!(s, StackItem::Trigger { source, target: Some(Target::Permanent(t)), .. } if *source == guide && *t == guide)
+        });
+        assert!(aimed, "reanimated: {reanimated}");
+    }
+}
+
+/// CR 603.3b — the arrivals' triggers go on in APNAP order whatever order the
+/// resolution returned them in: the active player's lands on the bottom.
+#[test]
+fn cr_603_3b_arrival_triggers_stack_in_apnap_order() {
+    let mut g = arrival_pod();
+    let visionaries: Vec<CardId> =
+        (0..3).map(|s| g.add_card_to_graveyard(s, catalog::elvish_visionary())).collect();
+    let ld = g.add_card_to_hand(1, catalog::living_death());
+    main_phase(&mut g, 1);
+    for c in crabomination::mana::Color::ALL {
+        g.players[1].mana_pool.add(c, 5);
+    }
+    g.perform_action(GameAction::CastSpell { card_id: ld, target: None, additional_targets: vec![], mode: None, x_value: None })
+        .expect("cast");
+    while !g.stack.iter().any(|s| matches!(s, StackItem::Trigger { .. })) {
+        g.perform_action(GameAction::PassPriority).expect("pass");
+    }
+    let order: Vec<CardId> = g
+        .stack
+        .iter()
+        .filter_map(|s| match s {
+            StackItem::Trigger { source, .. } => Some(*source),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(order, [visionaries[1], visionaries[2], visionaries[0]]);
+}
+
+/// CR 603.2d / 701.6 — Strict Proctor counters each ability whose controller
+/// doesn't pay {2}: Panharmonicon's additional trigger is an ability of its
+/// own, so {2} saves one Elvish Visionary draw and {4} both. Bug fix: one
+/// payment covered every fire.
+#[test]
+fn cr_603_2d_strict_proctor_taxes_each_fire() {
+    for (floated, draws) in [(0, 0), (2, 1), (4, 2)] {
+        let mut g = two_player_game();
+        main_phase(&mut g, 0);
+        g.add_card_to_battlefield(1, catalog::strict_proctor());
+        g.add_card_to_battlefield(0, catalog::panharmonicon());
+        for _ in 0..3 {
+            g.add_card_to_library(0, catalog::island());
+        }
+        let elf = g.add_card_to_hand(0, catalog::elvish_visionary());
+        g.players[0].mana_pool.add(crabomination::mana::Color::Green, 1);
+        g.players[0].mana_pool.add_colorless(1 + floated);
+        g.perform_action(GameAction::CastSpell { card_id: elf, target: None, additional_targets: vec![], mode: None, x_value: None })
+            .expect("cast");
+        drain_stack(&mut g);
+        assert_eq!(g.players[0].hand.len(), draws, "{floated} floated");
+    }
+}
+
+/// CR 603.2 — a land entering is a permanent entering: Strict Proctor counters
+/// an unpaid landfall trigger. Bug fix: land drops were never taxed.
+#[test]
+fn cr_603_2_strict_proctor_taxes_landfall() {
+    for (proctor, gained) in [(false, 1), (true, 0)] {
+        let mut g = two_player_game();
+        main_phase(&mut g, 0);
+        if proctor {
+            g.add_card_to_battlefield(1, catalog::strict_proctor());
+        }
+        g.add_card_to_battlefield(0, catalog::jaddi_offshoot());
+        let land = g.add_card_to_hand(0, catalog::island());
+        let life = g.players[0].life;
+        g.perform_action(GameAction::PlayLand(land)).expect("land");
+        drain_stack(&mut g);
+        assert_eq!(g.players[0].life - life, gained);
+    }
+}

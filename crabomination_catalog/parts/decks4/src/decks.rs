@@ -1464,6 +1464,21 @@ pub use trek_singles8::*;
 #[path = "../../../src/sets/decks/trek_singles9.rs"]
 mod trek_singles9;
 pub use trek_singles9::*;
+#[path = "../../../src/sets/decks/trek_singles10.rs"]
+mod trek_singles10;
+pub use trek_singles10::*;
+#[path = "../../../src/sets/decks/marvel_singles.rs"]
+mod marvel_singles;
+pub use marvel_singles::*;
+#[path = "../../../src/sets/decks/cmdr_dec22.rs"]
+mod cmdr_dec22;
+pub use cmdr_dec22::*;
+#[path = "../../../src/sets/decks/cmdr_dec22_b.rs"]
+mod cmdr_dec22_b;
+pub use cmdr_dec22_b::*;
+#[path = "../../../src/sets/decks/cmdr_dec22_c.rs"]
+mod cmdr_dec22_c;
+pub use cmdr_dec22_c::*;
 #[path = "../../../src/sets/decks/cmdr_nov26.rs"]
 mod cmdr_nov26;
 pub use cmdr_nov26::*;
