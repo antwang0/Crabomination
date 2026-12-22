@@ -875,6 +875,12 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 
 5ι. **Gates (hundred-eighty-fourth, `01WRuXc43T`):** full suite 31,284 / 0 / 16 strict (518 s; precon long pole excluded; golden traces identical); workspace clippy (`--exclude crabomination_client --all-targets`, 80 min cold) 0; release-fast typecheck clean; `--bench` 194,086 / 0 stalls byte-identical, `determinism ok`; pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical; release pods 32750-32758 (52,400 games incl. CONCEDE=20 and FUZZ=100): **1 abort (fixed), 0 panics**, 19 undecided (0.036 %; 12 Descent draws). Residual-free decks 6,221 / 6,374. **Next seed: claim past 32789** (32759 released).
 
+## IN PROGRESS 2026-12-22 (Commander run, `modern_decks` hundred-ninety-sixth, `01WRuXc6Pm` routine) — the 194th / 195th's OPEN rows
+
+Claimed: pod seeds 33040-33079. Rows: All Hallow's Eve / Ertai's Meddling / Uvilda triggers, a resolution-time cast's later
+slots / modes / X, simultaneous token entries, two death-replacers dying together. Card file `decks::cmdr_dec22_za`, claimed names:
+Eerie Interference; Terrifying Presence; Burn at the Stake; Risen Executioner; Rogues' Gallery; Faith's Shield; Collected Conjuring; Herald of Anafenza; Sigardian Paladin; Howltooth Hollow; Haunted Plate Mail; Helvault; Blazing Hope; Forfend; Chameleon Blur; Deep Wood; Assassin's Blade; Necromentia; Lost Legacy; Stench of Evil; Omen of Fire; Burning of Xinye; Heretic's Punishment; Brimstone Mage; Venerated Teacher; Polar Kraken; Monstrous War-Leech; Gaea's Liege; Thoughtleech; Wild Swing; Scarscale Ritual; Second Guess; Weatherseed Totem; Foriysian Totem; Murderer's Axe; Tamanoa; Dream Thief; Grisly Sigil; Dewdrop Spy; Draugr Thought-Thief; Reckoner Shakedown; Descent into Madness; Demonic Hordes; Display of Dominance; Creepy Puppeteer; Historian's Wisdom; Warden of the First Tree; Binding Geist; Gutter Skulker; Verdant Crescendo; Swift Warkite; Soul Seizer; Skin Invasion; Shield of the Realm; Illicit Auction.
+
 ## LANDED 2026-12-22 (Commander run, `modern_decks` hundred-ninety-fifth, `01WRuXc4Kx` routine) — permanents that enter or die together, 60 cards
 
 Claimed: pod seeds 33000-33039; card file `decks::cmdr_dec22_ya`.
