@@ -3387,6 +3387,13 @@ impl GameState {
             let plain = ZoneDest::Battlefield { controller: PlayerRef::Seat(default_player), tapped: false };
             return self.place_card_in_dest(card, default_player, &plain, events);
         }
+        if matches!(dest, ZoneDest::Battlefield { .. })
+            && let Some(aside) = self.set_aside_co_arrivals()
+        {
+            self.place_card_in_dest(card, default_player, dest, events);
+            self.restore_co_arrivals(aside);
+            return;
+        }
         // Phase H — consult the replacement registry. It sees only the
         // destination kind; origin is passed as `Zone::Battlefield` (fine
         // for the Commander replacement, `from: None`). A redirect goes to

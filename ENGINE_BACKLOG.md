@@ -875,13 +875,44 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 
 5ι. **Gates (hundred-eighty-fourth, `01WRuXc43T`):** full suite 31,284 / 0 / 16 strict (518 s; precon long pole excluded; golden traces identical); workspace clippy (`--exclude crabomination_client --all-targets`, 80 min cold) 0; release-fast typecheck clean; `--bench` 194,086 / 0 stalls byte-identical, `determinism ok`; pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical; release pods 32750-32758 (52,400 games incl. CONCEDE=20 and FUZZ=100): **1 abort (fixed), 0 panics**, 19 undecided (0.036 %; 12 Descent draws). Residual-free decks 6,221 / 6,374. **Next seed: claim past 32789** (32759 released).
 
-## LANDED 2026-12-22 (Commander run, `modern_decks` hundred-ninety-fifth, `01WRuXc4Kx` routine) — in progress
+## LANDED 2026-12-22 (Commander run, `modern_decks` hundred-ninety-fifth, `01WRuXc4Kx` routine) — permanents that enter or die together, 60 cards
 
-Claimed: pod seeds 33000-33039; card files `decks::cmdr_dec22_ya` .. `_yf` (missing cards of EDHREC rank 25,599-27,500 only; better ranks are free); rules tests that use two mechanics at once.
+Claimed: pod seeds 33000-33039; card file `decks::cmdr_dec22_ya`.
+
+The engine moves the cards of one event one at a time; what is read in between must not depend on the order.
+
+- ✅ **CR 603.6a / 603.4 / 603.2d — an arrival's own enters trigger is judged once its event is complete** (Commander games;
+  `game/arrival_triggers.rs::judge_arrivals`). Two Ghitu Journeymages returned by a Living Death each saw no other Wizard or
+  only the second did; a Yarok or Mother of Machines entering alongside counted or not by board order. The event is the
+  innermost effect that moved the cards; `ForEach { Move }` / `ApplyToTargets { Move }` are one (`open_entry_group`).
+  Closes the hundred-ninetieth's OPEN row.
+- ✅ **CR 614.12 / 614.13a — entry replacements don't see simultaneous arrivals** (Commander games;
+  `set_aside_co_arrivals`, around `place_card_in_dest`): a Clone in Living Death copied an earlier arrival, a devourer ate
+  one, a Squad Captain counted it, an Imposing Sovereign tapped it.
+- ✅ **CR 700.4 / 702.12b — destroying a group is one event** (`effects/shed_counters.rs::ready_simultaneous_destroy` /
+  `destroy_together`, ten arms): indestructible is read before anything leaves (Timber Protector under a Wrath).
+- ✅ **CR 614 / 603.10a — what governs a death counts for those it dies with**: it leaves last (`death_governors_last`;
+  destroy, state-based sweep, Living Death, edicts) — a replacement (Kalitas), a doubler or suppressor (Teysa Karlov,
+  Hushbringer), a granter of undying, persist or a trigger (Mikaeus), an attachment (Skullclamp, Kaya's Ghostform) — and
+  dispatch reads a dead doubler or suppressor off its snapshot (`simultaneous_deaths.rs::repeat_for_dead_doublers`,
+  `last_step_hushed`). Rulings: Kalitas 2016-01-22, Mikaeus 2018-12-07, Teysa 2019-01-25, Hushbringer 2019-10-04. A wiped
+  Teysa — a commander — doubled nothing. `death_trigger_extra_fires` also read a stripped doubler's printed list (CR 113.10b).
+- Tests: `core_rules::cr_recent149` (`cr_603_4_simultaneous_*`, `cr_603_2d_a_doubler_or_norn_*`, `cr_614_12_*`,
+  `cr_702_12b_*`, `cr_614_kalitas_*`, `cr_603_10a_a_doubler_or_hushbringer_*`, `cr_603_10a_a_granted_dies_ability_*`,
+  `cr_603_10a_listeners_swept_*`). The seven up to `a_doubler_or_hushbringer` were run on the old engine and fail
+  there; `a_granted_dies_ability` failed until undying's granters were ordered last; `listeners_swept` was never seen red.
+- ✅ **Cards — "Sacrifice a creature:" may take the source** (`sac_other_may_be_source`): Tymaret, Toxrill (a Slug), Rune-Brand
+  Juggler, Phyrexian Ghoul and Atogatog refused to pay with themselves. New gate: `scripts/audit_sac_source.py`.
+- ✅ **Cards:** 60, EDHREC ranks 25,600-27,900 (`_ya`), generated from the bulk: cost, type line and P/T are Scryfall's, only
+  the behaviour is written by hand. ⚠ **280 were written; the hundred-ninety-fourth landed 220 of them first**, past the
+  claimed band. The waste bought one thing: its cards passed this run's independent tests (594 of 595; the miss was a test
+  poking a field). A claim only works if it is fetched before a batch is chosen, not only before the push.
+- 🔎 **OPEN:** tokens minted together (`CreateToken` with a count) still see each other's entry replacements; two death-replacers destroyed
+  together: only the first is replaced by the other.
 
 ⚠ From the hundred-ninety-fourth: its `_u` .. `_x` (now pushed) already hold most missing cards of ranks 9,800-27,690 and `_y` / `_z` the plain ones to 32,676. Re-run the missing list after this fetch; the next free file band is `_za`.
 
-## LANDED 2026-12-22 (Commander run, `modern_decks` hundred-ninety-fourth, `01WRuXc2pK` routine) — keyword triggers that skipped the stack, 919 cards
+## LANDED 2026-12-22 (Commander run, `modern_decks` hundred-ninety-fourth, `01WRuXc2pK` routine) — keyword triggers that skipped the stack, 896 cards
 
 Claimed: pod seeds 32960-32999; card files `decks::cmdr_dec22_u` .. `_z`.
 
@@ -905,7 +936,7 @@ Claimed: pod seeds 32960-32999; card files `decks::cmdr_dec22_u` .. `_z`.
   reaches (graveyard and stack targets too); "any number, in any order" is their order (`cast_any_order_asking`). An arm with work left
   after the cast queues it: `cast_picked_free` for a card already picked, `settle_after_park` / `Effect::SettleUncast` for "the rest"
   (`game/effects/immediate_cast.rs`; tests `core_rules/free_cast_asks.rs`).
-- ✅ **Cards:** 919 (`_y` / `_z`'s 522 are generated from oracle templates and read against their text, tests table-driven).
+- ✅ **Cards:** 896 (`_y` / `_z`'s 499 are generated from oracle templates and read against their text, tests table-driven).
   `GraveyardCastBySacrificingOncePerTurn { exile_after }`; `CounterType::Flame`.
 - ✅ **Card, CR 601.2c — Midnight Ritual** exiled nothing: `Selector::AllTargets` resolves battlefield objects only, and its targets are in a
   graveyard. The other twelve users aim at permanents.
@@ -1074,7 +1105,7 @@ Claimed: pod seeds 32840-32859.
   the Aura itself.
 - ✅ **Bot, CR 104.4b** — `loop_hazard::self_return_loop_in_reach`; a probe returning to one board under an ever deeper
   stack (`PROBE_DEEPENINGS`) is a loop. **CR 104.4a** — `x_self_harm::copied_etb_harm`.
-- 🔎 **OPEN, CR 603.4** — a self-ETB's intervening "if you control another …" (Ghitu Journeymage) is evaluated in
+- ✅ **CR 603.4, closed by the hundred-ninety-fifth** — a self-ETB's intervening "if you control another …" (Ghitu Journeymage) is evaluated in
   `fire_self_etb_triggers` as each card arrives, so of several simultaneous arrivals the first misses the later ones.
   Evaluating at the resolution's end would instead count what the same resolution did *afterwards*; it needs the
   multi-entry effects to say which entries are one event.

@@ -633,3 +633,274 @@ fn cr_603_2_strict_proctor_taxes_landfall() {
         assert_eq!(g.players[0].life - life, gained);
     }
 }
+
+/// CR 603.6a / 603.4 — cards returned together enter as one event, so each
+/// one's "if you control another Wizard" sees the others: both Journeymages
+/// deal their 2. Bug fix: the condition was read as each arrived.
+#[test]
+fn cr_603_4_simultaneous_arrivals_satisfy_each_others_if() {
+    for mass in [catalog::living_death(), catalog::rise_of_the_dark_realms()] {
+        for mages in [1, 2] {
+            let mut g = arrival_pod();
+            for _ in 0..mages {
+                g.add_card_to_graveyard(0, catalog::ghitu_journeymage());
+            }
+            let life = g.players[1].life;
+            let spell = g.add_card_to_hand(0, mass.clone());
+            cast_free(&mut g, spell, None);
+            let dealt = if mages == 2 { 4 } else { 0 };
+            assert_eq!(life - g.players[1].life, dealt, "{} with {mages}", mass.name);
+        }
+    }
+}
+
+/// CR 603.2d / 603.6a — a trigger doubler or suppressor that enters with a
+/// permanent applies to it, whichever card the engine moves first.
+#[test]
+fn cr_603_2d_a_doubler_or_norn_entering_alongside_counts() {
+    for (seat, beside, draws) in
+        [(0, catalog::yarok_the_desecrated(), 2), (1, catalog::elesh_norn_mother_of_machines(), 0)]
+    {
+        for beside_first in [false, true] {
+            let mut g = arrival_pod();
+            for _ in 0..4 {
+                g.add_card_to_library(0, catalog::island());
+            }
+            if beside_first {
+                g.add_card_to_graveyard(seat, beside.clone());
+            }
+            g.add_card_to_graveyard(0, catalog::elvish_visionary());
+            if !beside_first {
+                g.add_card_to_graveyard(seat, beside.clone());
+            }
+            let ld = g.add_card_to_hand(0, catalog::living_death());
+            cast_free(&mut g, ld, None);
+            assert_eq!(g.players[0].hand.len(), draws, "{} first: {beside_first}", beside.name);
+        }
+    }
+}
+
+/// CR 614.12 / 614.13a — entry replacements don't see what enters at the same
+/// time: a Clone returned with a bear has nothing to copy, a devourer can't eat
+/// it, a Squad Captain doesn't count it. Whichever card the engine moves first.
+#[test]
+fn cr_614_12_entry_replacements_ignore_simultaneous_arrivals() {
+    for bear_first in [false, true] {
+        for (def, survives) in
+            [(catalog::clone_card(), false), (catalog::skullmulcher(), true), (catalog::squad_captain(), true)]
+        {
+            let name = def.name;
+            let mut g = arrival_pod();
+            let mut cards = vec![def, catalog::grizzly_bears()];
+            if bear_first {
+                cards.reverse();
+            }
+            let mut ids: Vec<CardId> = cards.into_iter().map(|c| g.add_card_to_graveyard(0, c)).collect();
+            if bear_first {
+                ids.reverse();
+            }
+            g.decider = Box::new(ScriptedDecider::new(vec![DecisionAnswer::Bool(true); 4]));
+            let ld = g.add_card_to_hand(0, catalog::living_death());
+            cast_free(&mut g, ld, None);
+            assert!(g.battlefield_find(ids[1]).is_some(), "{name}: the bear is back");
+            let body = g.battlefield_find(ids[0]);
+            assert_eq!(body.is_some(), survives, "{name} {bear_first}");
+            if let Some(c) = body {
+                assert_eq!(c.counter_count(CounterType::PlusOnePlusOne), 0, "{name} {bear_first}");
+            }
+        }
+    }
+}
+
+/// CR 614.12 — only an effect that already exists taps an entrant: an Imposing
+/// Sovereign returned alongside does not, one already out does.
+#[test]
+fn cr_614_12_a_sovereign_returned_alongside_taps_nothing() {
+    for already_out in [false, true] {
+        let mut g = arrival_pod();
+        if already_out {
+            g.add_card_to_battlefield(1, catalog::imposing_sovereign());
+        } else {
+            g.add_card_to_graveyard(0, catalog::imposing_sovereign());
+        }
+        let (caster, bear_seat) = (0, if already_out { 0 } else { 1 });
+        let bear = g.add_card_to_graveyard(bear_seat, catalog::grizzly_bears());
+        let spell = if already_out { catalog::rise_of_the_dark_realms() } else { catalog::living_death() };
+        let spell = g.add_card_to_hand(caster, spell);
+        cast_free(&mut g, spell, None);
+        assert_eq!(g.battlefield_find(bear).expect("back").tapped, already_out);
+    }
+}
+
+/// CR 700.4 / 702.12b — one Wrath destroys everything at once, so a Treefolk
+/// the Timber Protector makes indestructible survives though the Protector
+/// dies, whichever the engine takes first.
+#[test]
+fn cr_702_12b_a_wrath_reads_indestructible_before_the_granter_dies() {
+    for protector_first in [false, true] {
+        let mut g = arrival_pod();
+        let out = |g: &mut GameState, first: bool| {
+            g.add_card_to_battlefield(1, if first { catalog::timber_protector() } else { catalog::dauntless_dourbark() })
+        };
+        let a = out(&mut g, protector_first);
+        let b = out(&mut g, !protector_first);
+        let (protector, dourbark) = if protector_first { (a, b) } else { (b, a) };
+        let wrath = g.add_card_to_hand(0, catalog::wrath_of_god());
+        cast_free(&mut g, wrath, None);
+        assert!(g.battlefield_find(protector).is_none());
+        assert!(g.battlefield_find(dourbark).is_some(), "protector first: {protector_first}");
+    }
+}
+
+/// "If Kalitas dies at the same time as creatures your opponents control, those
+/// creature cards will be exiled and you'll get that many Zombies" (ruling
+/// 2016-01-22) — in a Wrath, a Living Death,
+/// one state-based sweep and an "each player sacrifices" alike.
+#[test]
+fn cr_614_kalitas_replaces_the_deaths_he_shares() {
+    for how in ["wrath", "living death", "damage", "edict"] {
+        for kalitas_first in [false, true] {
+            let mut g = arrival_pod();
+            let (mut kalitas, mut bear) = (None, None);
+            for turn in [kalitas_first, !kalitas_first] {
+                if turn {
+                    kalitas = Some(g.add_card_to_battlefield(0, catalog::kalitas_traitor_of_ghet()));
+                } else {
+                    bear = Some(g.add_card_to_battlefield(1, catalog::grizzly_bears()));
+                }
+            }
+            let (kalitas, bear) = (kalitas.unwrap(), bear.unwrap());
+            if how == "damage" {
+                for id in [kalitas, bear] {
+                    g.battlefield_find_mut(id).unwrap().damage = 10;
+                }
+                g.check_state_based_actions();
+                drain_stack(&mut g);
+            } else {
+                let spell = match how {
+                    "wrath" => catalog::wrath_of_god(),
+                    "edict" => catalog::innocent_blood(),
+                    _ => catalog::living_death(),
+                };
+                let spell = g.add_card_to_hand(0, spell);
+                cast_free(&mut g, spell, None);
+            }
+            assert!(g.battlefield_find(kalitas).is_none(), "{how}");
+            assert!(g.exile.iter().any(|c| c.id == bear), "{how}, Kalitas first: {kalitas_first}");
+            let zombies = g.battlefield.iter().filter(|c| c.is_token && c.controller == 0).count();
+            assert_eq!(zombies, 1, "{how}, Kalitas first: {kalitas_first}");
+        }
+    }
+}
+
+/// CR 603.10a — "a creature dying at the same time as Teysa … that ability
+/// triggers an additional time" (ruling 2019-01-25): the dying creature's own
+/// trigger, a survivor's and a fellow victim's; two dead doublers add two. A
+/// Hushbringer dying with them hushes all three (ruling 2019-10-04).
+#[test]
+fn cr_603_10a_a_doubler_or_hushbringer_dying_too_still_counts() {
+    // (what dies besides the bear, life the watcher's controller gains a death)
+    for (governors, fires) in [
+        (vec![], 1),
+        (vec![catalog::teysa_karlov()], 2),
+        (vec![catalog::teysa_karlov(), catalog::drivnod_carnage_dominus()], 3),
+        (vec![catalog::hushbringer()], 0),
+    ] {
+        for governors_first in [false, true] {
+            let mut g = arrival_pod();
+            for _ in 0..12 {
+                g.add_card_to_library(0, catalog::island());
+            }
+            // Bastion of Remembrance: "whenever a creature you control dies,
+            // each opponent loses 1 life and you gain 1 life."
+            g.add_card_to_battlefield(0, catalog::bastion_of_remembrance());
+            let add = |g: &mut GameState| {
+                for d in &governors {
+                    g.add_card_to_battlefield(0, d.clone());
+                }
+            };
+            if governors_first {
+                add(&mut g);
+            }
+            g.add_card_to_battlefield(0, catalog::doomed_dissenter());
+            if !governors_first {
+                add(&mut g);
+            }
+            let (life, deaths) = (g.players[0].life, 1 + governors.len());
+            let wrath = g.add_card_to_hand(0, catalog::wrath_of_god());
+            cast_free(&mut g, wrath, None);
+            let zombies = g.battlefield.iter().filter(|c| c.is_token).count();
+            assert_eq!(zombies, fires, "its own trigger; first: {governors_first}");
+            assert_eq!(g.players[0].life - life, (deaths * fires) as i32, "the survivor's; first: {governors_first}");
+        }
+    }
+}
+
+/// A pod with `defs` out for seat 0 in the given order (reversed on request),
+/// then Akroma's Vengeance: artifacts, creatures and enchantments go at once.
+fn vengeance_over(defs: &[crabomination::card::CardDefinition], reversed: bool) -> (GameState, Vec<CardId>) {
+    let mut g = arrival_pod();
+    for _ in 0..8 {
+        g.add_card_to_library(0, catalog::island());
+    }
+    let mut ids = vec![CardId(0); defs.len()];
+    let mut order: Vec<usize> = (0..defs.len()).collect();
+    if reversed {
+        order.reverse();
+    }
+    for i in order {
+        ids[i] = g.add_card_to_battlefield(0, defs[i].clone());
+    }
+    (g, ids)
+}
+
+fn sweep(g: &mut GameState) {
+    let spell = g.add_card_to_hand(0, catalog::akromas_vengeance());
+    cast_free(g, spell, None);
+}
+
+/// CR 603.10a — a granted dies ability works though its granter dies too.
+/// "If a non-Human creature you control without a +1/+1 counter dies at the
+/// same time as Mikaeus, [the] undying ability granted by Mikaeus triggers"
+/// (ruling 2018-12-07); an attached Skullclamp destroyed with its host draws.
+#[test]
+fn cr_603_10a_a_granted_dies_ability_outlives_its_granter() {
+    for reversed in [false, true] {
+        let (mut g, ids) = vengeance_over(&[catalog::mikaeus_the_unhallowed(), catalog::grizzly_bears()], reversed);
+        sweep(&mut g);
+        assert!(g.battlefield_find(ids[0]).is_none(), "Mikaeus reversed: {reversed}");
+        let bear = g.battlefield_find(ids[1]).unwrap_or_else(|| panic!("undying, reversed: {reversed}"));
+        assert_eq!(bear.counter_count(CounterType::PlusOnePlusOne), 1);
+
+        let (mut g, ids) = vengeance_over(&[catalog::skullclamp(), catalog::hill_giant()], reversed);
+        g.battlefield_find_mut(ids[0]).unwrap().attached_to = Some(ids[1]);
+        let hand = g.players[0].hand.len();
+        sweep(&mut g);
+        assert_eq!(g.players[0].hand.len(), hand + 2, "Skullclamp, reversed: {reversed}");
+
+        let (mut g, ids) = vengeance_over(&[catalog::kayas_ghostform(), catalog::hill_giant()], reversed);
+        g.battlefield_find_mut(ids[0]).unwrap().attached_to = Some(ids[1]);
+        sweep(&mut g);
+        assert!(g.battlefield_find(ids[1]).is_some(), "Kaya's Ghostform, reversed: {reversed}");
+    }
+}
+
+/// CR 603.10a — a listener swept with what it watches hears it die, creature or
+/// not (Moldervine Reclamation 2019-07-12, Luminous Broodmoth 2020-04-17,
+/// Slimefoot 2021-03-19).
+#[test]
+fn cr_603_10a_listeners_swept_with_their_subjects_hear_them() {
+    for reversed in [false, true] {
+        let (mut g, _) = vengeance_over(
+            &[catalog::moldervine_reclamation(), catalog::grizzly_bears(), catalog::hill_giant()],
+            reversed,
+        );
+        let (life, hand) = (g.players[0].life, g.players[0].hand.len());
+        sweep(&mut g);
+        assert_eq!((g.players[0].life - life, g.players[0].hand.len() - hand), (2, 2), "reversed: {reversed}");
+
+        let (mut g, ids) = vengeance_over(&[catalog::luminous_broodmoth(), catalog::grizzly_bears()], reversed);
+        sweep(&mut g);
+        assert!(g.battlefield_find(ids[1]).is_some() && g.battlefield_find(ids[0]).is_none(), "reversed: {reversed}");
+    }
+}

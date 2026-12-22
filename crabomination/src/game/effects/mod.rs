@@ -1364,9 +1364,7 @@ impl GameState {
                 doomed.push(id);
             }
         }
-        for id in doomed {
-            self.destroy_permanent(id, no_regen, events);
-        }
+        self.destroy_together(doomed, no_regen, events);
         Ok(())
     }
 
@@ -4545,7 +4543,10 @@ impl GameState {
             self.close_noncombat_damage_batch(mark);
             return r;
         }
-        self.run_effect_body(effect, ctx, events)
+        let opened = self.open_entry_group(effect);
+        let r = self.run_effect_body(effect, ctx, events);
+        self.judge_arrivals(opened);
+        r
     }
 
     fn run_effect_body(
@@ -5197,9 +5198,7 @@ impl GameState {
                     .filter(|c| !c.definition.is_land() && !spared.contains(&c.id))
                     .map(|c| c.id)
                     .collect();
-                for id in doomed {
-                    self.destroy_permanent(id, false, events);
-                }
+                self.destroy_together(doomed, false, events);
                 Ok(())
             }
 
@@ -5734,9 +5733,7 @@ impl GameState {
                         doomed.push(blk);
                     }
                 }
-                for id in doomed {
-                    self.destroy_permanent(id, false, events);
-                }
+                self.destroy_together(doomed, false, events);
                 Ok(())
             }
 
@@ -13052,6 +13049,11 @@ impl GameState {
                     doomed.extend(mine.iter().map(|(_, id, _)| *id).filter(|id| !kept.contains(id)));
                 }
                 self.clear_answer_log();
+                if *destroy {
+                    self.ready_simultaneous_destroy(&mut doomed, |&c| Some(c));
+                } else {
+                    self.death_governors_last(&mut doomed, |&c| Some(c));
+                }
                 for cid in doomed {
                     let who = self.battlefield_find(cid).map(|c| c.controller);
                     if *destroy {
@@ -15722,12 +15724,13 @@ impl GameState {
                 // Seeds of Innocence — each destroyed permanent pays its own
                 // controller its mana value in life. Mana values are read
                 // before anything leaves the battlefield.
-                let victims: Vec<(crate::card::CardId, usize, i32)> = self
+                let mut victims: Vec<(crate::card::CardId, usize, i32)> = self
                     .battlefield
                     .iter()
                     .filter(|c| self.evaluate_requirement_on_card(filter, c, ctx.controller))
                     .map(|c| (c.id, c.controller, c.definition.cost.cmc() as i32))
                     .collect();
+                self.ready_simultaneous_destroy(&mut victims, |v| Some(v.0));
                 for (cid, controller, mv) in victims {
                     if self.destroy_permanent(cid, true, events) && mv > 0 {
                         self.adjust_life_emit(controller, mv, events);
@@ -15743,11 +15746,7 @@ impl GameState {
                 // identical to plain `Destroy`.
                 let no_regen = matches!(effect, Effect::DestroyNoRegen { .. });
                 let mut entities = self.resolve_selector(what, ctx);
-                // Simultaneous destruction: Dr. McCoy's replacement is read
-                // while every victim, McCoy included, is still here.
-                if entities.len() > 1 {
-                    entities.retain(|e| !e.as_permanent_id().is_some_and(|cid| self.shed_before_simultaneous_destroy(cid)));
-                }
+                self.ready_simultaneous_destroy(&mut entities, |e| e.as_permanent_id());
                 for ent in entities {
                     if let Some(cid) = ent.as_permanent_id() {
                         let victim = self
@@ -15782,12 +15781,13 @@ impl GameState {
                 // Terastodon — destroy the chosen permanents, then each one
                 // that actually reached a graveyard pays its controller a
                 // token (indestructible / replaced victims pay nothing).
-                let victims: Vec<(crate::card::CardId, usize)> = self
+                let mut victims: Vec<(crate::card::CardId, usize)> = self
                     .resolve_selector(what, ctx)
                     .into_iter()
                     .filter_map(|e| e.as_permanent_id())
                     .filter_map(|cid| self.battlefield_find(cid).map(|c| (cid, c.controller)))
                     .collect();
+                self.ready_simultaneous_destroy(&mut victims, |v| Some(v.0));
                 for (cid, _) in &victims {
                     self.destroy_permanent(*cid, *no_regen, events);
                 }
@@ -17057,9 +17057,7 @@ impl GameState {
                     }
                 }
                 self.clear_answer_log();
-                for id in doomed {
-                    self.destroy_permanent(id, false, events);
-                }
+                self.destroy_together(doomed, false, events);
                 Ok(())
             }
 
@@ -21706,9 +21704,7 @@ impl GameState {
                         doomed.push(cid);
                     }
                 }
-                for cid in doomed {
-                    self.destroy_permanent(cid, false, events);
-                }
+                self.destroy_together(doomed, false, events);
                 Ok(())
             }
 
@@ -26617,12 +26613,13 @@ impl GameState {
                     }
                 }
                 // 2. Each player sacrifices all creatures they control.
-                let sac: Vec<(CardId, usize)> = self
+                let mut sac: Vec<(CardId, usize)> = self
                     .battlefield
                     .iter()
                     .filter(|c| self.computed_is_creature(c))
                     .map(|c| (c.id, c.controller))
                     .collect();
+                self.death_governors_last(&mut sac, |&(id, _)| Some(id));
                 for (id, who) in sac {
                     if self.battlefield_find(id).is_some() {
                         self.sacrifice_by(ctx, id, who, events);
@@ -26670,12 +26667,13 @@ impl GameState {
                 }
                 // 2. Each player sacrifices all OTHER creatures (source survives).
                 let src = ctx.source;
-                let sac: Vec<(CardId, usize)> = self
+                let mut sac: Vec<(CardId, usize)> = self
                     .battlefield
                     .iter()
                     .filter(|c| self.computed_is_creature(c) && Some(c.id) != src)
                     .map(|c| (c.id, c.controller))
                     .collect();
+                self.death_governors_last(&mut sac, |&(id, _)| Some(id));
                 for (id, who) in sac {
                     if self.battlefield_find(id).is_some() {
                         self.sacrifice_by(ctx, id, who, events);
@@ -26815,6 +26813,8 @@ impl GameState {
                         _ => None,
                     })
                     .collect();
+                // Chosen seat by seat, sacrificed together (CR 101.4).
+                let mut doomed: Vec<(CardId, usize)> = Vec::new();
                 for (i, p) in seats.iter().copied().enumerate() {
                     // Sigarda / Tamiyo — "spells and abilities your opponents
                     // control can't cause you to sacrifice." Skip a player the
@@ -26853,6 +26853,7 @@ impl GameState {
                             count: crate::effect::Value::Const(n as i32),
                             filter: filter.clone(),
                         });
+                        self.sacrifice_together(doomed, ctx, events);
                         self.suspend_signal = Some(Box::new((
                             decision,
                             PendingEffectState::SacrificePending { player: p },
@@ -26861,10 +26862,9 @@ impl GameState {
                         return Ok(());
                     }
                     let ids = self.auto_pick_sacrifices(&candidates, n, source_id, false, false);
-                    for id in ids {
-                        self.sacrifice_by(ctx, id, p, events);
-                    }
+                    doomed.extend(ids.into_iter().map(|id| (id, p)));
                 }
+                self.sacrifice_together(doomed, ctx, events);
                 Ok(())
             }
 
@@ -43139,9 +43139,7 @@ impl GameState {
                     .filter(|c| names.contains(&c.definition.name))
                     .map(|c| c.id)
                     .collect();
-                for id in ids {
-                    self.destroy_permanent(id, false, events);
-                }
+                self.destroy_together(ids, false, events);
                 Ok(())
             }
 

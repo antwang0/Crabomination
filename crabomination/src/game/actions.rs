@@ -6174,6 +6174,16 @@ impl GameState {
         {
             self.players[controller].speed = 1;
         }
+        if self.holds_arrival_triggers() {
+            self.scratch.unjudged_arrivals.push((card_id, controller));
+        } else {
+            self.judge_self_etb_triggers(card_id, controller);
+        }
+    }
+
+    /// CR 603.6a — which of a permanent's own enters triggers fire, how often,
+    /// read off the board its entry left.
+    pub(super) fn judge_self_etb_triggers(&mut self, card_id: CardId, controller: usize) {
         use crate::effect::{EventKind, EventScope};
         #[allow(clippy::type_complexity)]
         // CR 113.10b / 603.6d — an entrant stripped as it enters (Blood Sun or

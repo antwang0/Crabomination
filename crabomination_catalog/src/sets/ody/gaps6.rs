@@ -367,6 +367,7 @@ pub fn atogatog() -> CardDefinition {
     CardDefinition {
         supertypes: vec![Supertype::Legendary],
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Creature.and(R::HasCreatureType(CreatureType::Atog)), 1)),
             effect: Effect::PumpPT {
                 what: Selector::This,

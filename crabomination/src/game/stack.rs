@@ -8435,6 +8435,7 @@ impl GameState {
             };
             dead.retain(|&id| lethal_toughness(self, id) || !self.shed_counters_instead_of_destroyed(id));
         }
+        self.death_governors_last(&mut dead, |&id| Some(id));
         for id in dead {
             // CR 701.15 — regeneration shields replace destruction by
             // *damage* (lethal damage / deathtouch), but never destruction

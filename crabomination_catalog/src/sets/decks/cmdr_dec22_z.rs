@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use crate::card::{ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EnchantmentSubtype, EquipBonus, EventKind, EventScope, EventSpec, Keyword, LandType, SelectionRequirement as R, Selector, StaticAbility, Subtypes, TokenDefinition, TriggeredAbility, WardCost};
-use crate::effect::shortcut::{target_filtered, target_any, drain_target_opponent, etb, on_attack, on_dies, exalted, unearth, renown, fabricate};
+use crate::effect::shortcut::{target_filtered, target_any, drain_target_opponent, etb, on_attack, on_dies, unearth, renown, fabricate};
 use crate::effect::{Duration, Effect, PlayerRef, Predicate, StaticEffect, Value, ZoneDest};
 use crate::game::types::TurnStep;
 use crate::mana::{Color, ManaCost, b, cost, g, generic, hybrid, r, u, w};
@@ -167,121 +167,6 @@ fn counters(what: Selector, n: i32) -> Effect {
 
 fn may(description: &str, body: Effect) -> Effect {
     Effect::MayDo { description: description.into(), body: Box::new(body) }
-}
-
-/// Rhox Oracle — {4}{G} 4/2. When this creature enters, draw a card.
-pub fn rhox_oracle() -> CardDefinition {
-    CardDefinition { triggered_abilities: vec![etb(draw(1))], ..creature("Rhox Oracle", cost(&[generic(4), g()]), vec![CreatureType::Rhino, CreatureType::Monk], 4, 2) }
-}
-
-/// Aerial Engineer — {2}{W}{U} 2/4. As long as you control an artifact, this creature gets +2/+0 and has flying.
-pub fn aerial_engineer() -> CardDefinition {
-    CardDefinition { static_abilities: vec![static_ab("As long as you control an artifact, this creature gets +2/+0 and has flying.", StaticEffect::PumpSelfIf { condition: controls(R::Artifact), power: 2, toughness: 0, keywords: vec![Keyword::Flying] })], ..creature("Aerial Engineer", cost(&[generic(2), w(), u()]), vec![CreatureType::Human, CreatureType::Artificer], 2, 4) }
-}
-
-/// Sky-Eel School — {3}{U}{U} 3/3. Flying When this creature enters, draw a card, then discard a card.
-pub fn sky_eel_school() -> CardDefinition {
-    CardDefinition { keywords: vec![Keyword::Flying], triggered_abilities: vec![etb(Effect::Seq(vec![draw(1), Effect::Discard { who: Selector::You, amount: Value::ONE, random: false }]))], ..creature("Sky-Eel School", cost(&[generic(3), u(), u()]), vec![CreatureType::Fish], 3, 3) }
-}
-
-/// Exultant Cultist — {2}{U} 2/2. When this creature dies, draw a card.
-pub fn exultant_cultist() -> CardDefinition {
-    CardDefinition { triggered_abilities: vec![on_dies(draw(1))], ..creature("Exultant Cultist", cost(&[generic(2), u()]), vec![CreatureType::Human, CreatureType::Wizard], 2, 2) }
-}
-
-/// Goblin Commando — {4}{R} 2/2. When this creature enters, it deals 2 damage to target creature.
-pub fn goblin_commando() -> CardDefinition {
-    CardDefinition { triggered_abilities: vec![etb(deal(target_filtered(R::Creature), Value::Const(2)))], ..creature("Goblin Commando", cost(&[generic(4), r()]), vec![CreatureType::Goblin], 2, 2) }
-}
-
-/// Sledding Otter-Penguin — {2}{W} 2/3. {3}: Put a +1/+1 counter on this creature.
-pub fn sledding_otter_penguin() -> CardDefinition {
-    CardDefinition { activated_abilities: vec![act(cost(&[generic(3)]), counters(Selector::This, 1))], ..creature("Sledding Otter-Penguin", cost(&[generic(2), w()]), vec![CreatureType::Otter, CreatureType::Bird], 2, 3) }
-}
-
-/// Bant Battlemage — {2}{W} 2/2. {G}, {T}: Target creature gains trample until end of turn. {U}, {T}: Target creature gains flying until end of turn.
-pub fn bant_battlemage() -> CardDefinition {
-    CardDefinition { activated_abilities: vec![ActivatedAbility { tap_cost: true, ..act(cost(&[g()]), grant_eot(target_filtered(R::Creature), Keyword::Trample)) }, ActivatedAbility { tap_cost: true, ..act(cost(&[u()]), grant_eot(target_filtered(R::Creature), Keyword::Flying)) }], ..creature("Bant Battlemage", cost(&[generic(2), w()]), vec![CreatureType::Human, CreatureType::Wizard], 2, 2) }
-}
-
-/// Spell Snip — {2}{U}. Counter target spell unless its controller pays {1}. Cycling {2}
-pub fn spell_snip() -> CardDefinition {
-    CardDefinition { keywords: vec![Keyword::Cycling(cost(&[generic(2)]))], ..card("Spell Snip", cost(&[generic(2), u()]), CardType::Instant, Effect::CounterUnlessPaid { what: target_filtered(R::IsSpellOnStack), mana_cost: cost(&[generic(1)]), exile: false, extra_generic: None, if_paid: None }) }
-}
-
-/// Deadshot Minotaur — {3}{R}{G} 3/4. When this creature enters, it deals 3 damage to target creature with flying. Cycling {R/G}
-pub fn deadshot_minotaur() -> CardDefinition {
-    CardDefinition { keywords: vec![Keyword::Cycling(cost(&[hybrid(Color::Red, Color::Green)]))], triggered_abilities: vec![etb(deal(target_filtered(R::Creature.and(R::HasKeyword(Keyword::Flying))), Value::Const(3)))], ..creature("Deadshot Minotaur", cost(&[generic(3), r(), g()]), vec![CreatureType::Minotaur], 3, 4) }
-}
-
-/// Rabid Bloodsucker — {4}{B} 3/2. Flying When this creature enters, each player loses 2 life.
-pub fn rabid_bloodsucker() -> CardDefinition {
-    CardDefinition { keywords: vec![Keyword::Flying], triggered_abilities: vec![etb(Effect::LoseLife { who: Selector::Player(PlayerRef::EachPlayer), amount: Value::Const(2) })], ..creature("Rabid Bloodsucker", cost(&[generic(4), b()]), vec![CreatureType::Vampire], 3, 2) }
-}
-
-/// Goblin Raider — {1}{R} 2/2. This creature can't block.
-pub fn goblin_raider() -> CardDefinition {
-    CardDefinition { keywords: vec![Keyword::CantBlock], ..creature("Goblin Raider", cost(&[generic(1), r()]), vec![CreatureType::Goblin, CreatureType::Warrior], 2, 2) }
-}
-
-/// Custodian of the Trove — {3} 2/5. Defender This creature enters tapped.
-pub fn custodian_of_the_trove() -> CardDefinition {
-    CardDefinition { card_types: vec![CardType::Artifact, CardType::Creature], keywords: vec![Keyword::Defender], static_abilities: vec![crate::sets::enters_tapped()], ..creature("Custodian of the Trove", cost(&[generic(3)]), vec![CreatureType::Golem], 2, 5) }
-}
-
-/// Venser's Sliver — {5} 3/3. Vanilla.
-pub fn vensers_sliver() -> CardDefinition {
-    CardDefinition { card_types: vec![CardType::Artifact, CardType::Creature], ..creature("Venser's Sliver", cost(&[generic(5)]), vec![CreatureType::Sliver], 3, 3) }
-}
-
-/// Elgaud Inquisitor — {3}{W} 2/2. Lifelink When this creature dies, create a 1/1 white Spirit creature token with flying.
-pub fn elgaud_inquisitor() -> CardDefinition {
-    CardDefinition { keywords: vec![Keyword::Lifelink], triggered_abilities: vec![on_dies(mint(Value::Const(1), TokenDefinition { keywords: vec![Keyword::Flying], ..token("Spirit", 1, 1, vec![Color::White], vec![CreatureType::Spirit]) }))], ..creature("Elgaud Inquisitor", cost(&[generic(3), w()]), vec![CreatureType::Human, CreatureType::Cleric], 2, 2) }
-}
-
-/// Guardian Lions — {4}{W} 1/6. Vigilance
-pub fn guardian_lions() -> CardDefinition {
-    CardDefinition { keywords: vec![Keyword::Vigilance], ..creature("Guardian Lions", cost(&[generic(4), w()]), vec![CreatureType::Cat], 1, 6) }
-}
-
-/// Guardian of Pilgrims — {1}{W} 2/2. When this creature enters, target creature gets +1/+1 until end of turn.
-pub fn guardian_of_pilgrims() -> CardDefinition {
-    CardDefinition { triggered_abilities: vec![etb(pump(target_filtered(R::Creature), 1, 1))], ..creature("Guardian of Pilgrims", cost(&[generic(1), w()]), vec![CreatureType::Spirit, CreatureType::Cleric], 2, 2) }
-}
-
-/// Sigiled Behemoth — {4}{G}{W} 5/4. Exalted
-pub fn sigiled_behemoth() -> CardDefinition {
-    CardDefinition { triggered_abilities: vec![exalted()], ..creature("Sigiled Behemoth", cost(&[generic(4), g(), w()]), vec![CreatureType::Beast], 5, 4) }
-}
-
-/// Drudge Reavers — {3}{B} 2/1. Flash {B}: Regenerate this creature.
-pub fn drudge_reavers() -> CardDefinition {
-    CardDefinition { keywords: vec![Keyword::Flash], activated_abilities: vec![act(cost(&[b()]), Effect::Regenerate { what: Selector::This })], ..creature("Drudge Reavers", cost(&[generic(3), b()]), vec![CreatureType::Skeleton], 2, 1) }
-}
-
-/// Bloodborn Scoundrels — {5}{B} 4/4. Assist When this creature enters, target opponent loses 2 life and you gain 2 life.
-pub fn bloodborn_scoundrels() -> CardDefinition {
-    CardDefinition { keywords: vec![Keyword::Assist], triggered_abilities: vec![etb(drain_target_opponent(2))], ..creature("Bloodborn Scoundrels", cost(&[generic(5), b()]), vec![CreatureType::Vampire, CreatureType::Rogue], 4, 4) }
-}
-
-/// Old Ghastbark — {3}{G/W}{G/W} 3/6. Vanilla.
-pub fn old_ghastbark() -> CardDefinition {
-    creature("Old Ghastbark", cost(&[generic(3), hybrid(Color::Green, Color::White), hybrid(Color::Green, Color::White)]), vec![CreatureType::Treefolk, CreatureType::Warrior], 3, 6)
-}
-
-/// Rotting Fensnake — {3}{B} 5/1. Vanilla.
-pub fn rotting_fensnake() -> CardDefinition {
-    creature("Rotting Fensnake", cost(&[generic(3), b()]), vec![CreatureType::Zombie, CreatureType::Snake], 5, 1)
-}
-
-/// Bogstomper — {4}{B}{B} 6/5. Vanilla.
-pub fn bogstomper() -> CardDefinition {
-    creature("Bogstomper", cost(&[generic(4), b(), b()]), vec![CreatureType::Beast], 6, 5)
-}
-
-/// Furtive Analyst — {2}{U} 1/4. Vigilance {2}, {T}: Draw a card, then discard a card.
-pub fn furtive_analyst() -> CardDefinition {
-    CardDefinition { keywords: vec![Keyword::Vigilance], activated_abilities: vec![ActivatedAbility { tap_cost: true, ..act(cost(&[generic(2)]), Effect::Seq(vec![draw(1), Effect::Discard { who: Selector::You, amount: Value::ONE, random: false }])) }], ..creature("Furtive Analyst", cost(&[generic(2), u()]), vec![CreatureType::Human, CreatureType::Wizard], 1, 4) }
 }
 
 /// Ravenous Bloodseeker — {1}{R} 1/3. Discard a card: This creature gets +2/-2 until end of turn.

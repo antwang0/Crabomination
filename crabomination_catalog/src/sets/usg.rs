@@ -576,6 +576,7 @@ pub fn order_of_yawgmoth() -> CardDefinition {
 pub fn phyrexian_ghoul() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Creature, 1)),
             effect: Effect::PumpPT {
                 what: Selector::This,
