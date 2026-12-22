@@ -935,6 +935,12 @@ variants*, *does a human's view build on every board*. Seeds 32780-32789.
 
 5θ. **Gates (hundred-eighty-third, `01WRuXc9n0`):** full suite 31,281 / 0 / 16 strict at `e306b84` (516 s; precon long pole excluded; golden traces + pod digests green); release-fast typecheck clean; workspace clippy (`--exclude crabomination_client --all-targets`, 96 min cold) 0; pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 and `--bench` 194,086 identical at base and both tips, `determinism ok`, interleaved x3 base 306.2 / tip 311.8 games/s (noise); release pods 32740-32746 (83,500 games incl. `CRAB_POD_CONCEDE=20` and `CRAB_POD_FUZZ=100`): **0 panics**, 22 undecided (19 draws, 1 legal action cap, 2 board caps: 1 fixed, 1 legal); one 246 s 4-seat game (PERF candidates). **Next seed: claim past 32789** (32747-32749 released).
 
+### The Commander NEXT's lines 3ι and 5ι as `01WRuXc43T` (hundred-eighty-fourth) found them (moved verbatim, 2026-12-22)
+
+3ι. **Hundred-eighty-fourth (`01WRuXc43T`): a token batch's "already control", a runaway chain's face, a stack overflow** — pools and `--bench` identical, every bot change `commander_game()`-gated: **engine (CR 614.12):** a multi-token mint's tokens don't count each other (`GameState::token_batch_floor`; Giada, Font of Hope's second Angel got two counters, Jean-Luc's federation — an oracle census of "already control"); **cards (CR 702.193):** Wonder Man counts per `PowerUpOnceMore` source; **bot (CR 104.4b):** past two growth windows a damage trigger goes face (`damage_pick::runaway_face`; All Will Be One + Casey Jones + The Red Terror drew at 400 with every life total still, 8s 32753 g1293 — now won); **bot (CR 104.4a):** Acidic Soil's per-land self-damage counts toward `kills_self`; **pods:** `entering_mint_estimate` nests ≤ 4 (a self-blink re-pricing its own entry overflowed a release worker's stack — the sweep's only abort, 7s 32755 g374). 💡 Open: lifelinkers swung into an opponent's Tainted Remedy at 4 life (8s 32755 g28, CR 104.4a); a mass reanimation still counts earlier returns for Giada (the floor marks only fresh token ids); the face route still counts its growth, ceiling ~330 opposing life. **Second half:** every-deck debug-assertions sweeps 32790 / 32791 (4,060 games, 0 assertions); the same Tainted Remedy lifelink trim as the 185th's (mine removed as the duplicate, its test moved onto `pod_attack::drop_self_draining_lifelinkers`); the self-harm X cap reads global damage doublers (Dictate of the Twin Gods doubled an Exocrine into a draw); a blinked Starfield Vocalist under Preston runs away (`trigger_doubler_blink_runs_away`, 95 Vocalists, 7s 32792 g51). 💡 Open: a finite Zellix + Altar of the Brood mill chain passes the growth watch's 400 at 8 seats (32792 g302) — a library-shrink anchor needs room in the packed watch. Earlier: ENGINE_BACKLOG.
+
+5ι. **Gates (hundred-eighty-fourth, `01WRuXc43T`):** full suite 31,284 / 0 / 16 strict (518 s; precon long pole excluded; golden traces identical); workspace clippy (`--exclude crabomination_client --all-targets`, 80 min cold) 0; release-fast typecheck clean; `--bench` 194,086 / 0 stalls byte-identical, `determinism ok`; pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical; release pods 32750-32758 (52,400 games incl. CONCEDE=20 and FUZZ=100): **1 abort (fixed), 0 panics**, 19 undecided (0.036 %; 12 Descent draws). Second half at `301736e`: suite 31,316 / 0 / 16, engine clippy 0, `--bench` and pools identical, audit sweeps 32790-32791 0 assertions. Residual-free decks 6,221 / 6,374. **Next seed: claim past 32819** (32759, 32795-32799 released; 32790-32794 swept twice — see ENGINE_BACKLOG).
+
 ## LANDED 2026-12-21 (Commander run, `modern_decks` hundred-eighty-fifth, `01WRuXc5jv` routine) — a scaled lethal face, a self-killing blink, a Thalisse echo, a Gratuitous Violence LKI
 
 Claimed: pod seeds 32770-32779 and their findings; then the 184th's open lifelink-into-Tainted-Remedy attack
@@ -967,10 +973,30 @@ Claimed: pod seeds 32770-32779 and their findings; then the 184th's open lifelin
   Karmic Guide re-entering under Preston, the Vanisher dies on each entry (killer not found) and the stack grows to
   1,424 (draw). Slow, decided: **2s 32776 g1195, 122 s** — Scute Swarm at ~900 permanents, ~0.15 s a priority pass
   (PERF's ~1,000-permanent pass candidate).
+- ✅ **Bot / pods, CR 104.4a — lifelinkers stay home when Tainted Remedy turns their drain lethal** (`df99179`,
+  `pod_attack::drop_self_draining_lifelinkers`): a 4-life seat swung 13 lifelink power beside its lethal infect into
+  an opponent's Tainted Remedy and drew the table (the 184th's 8s 32755 g28 — now decided). Biggest first, double
+  strike and `damage_factor` counted. `a_lifelinker_that_drains_its_controller_under_tainted_remedy_stays_home`.
+- 💡 **Open, read not fixed:** 7s 32779 g1078 (board cap) — Dack's Duplicate copied Bosco, Just a Bear ("a Food for
+  each legendary creature you control") over a board of Sakashima legend copies: 155 -> 1,025 in one ETB; the copy
+  pick / cast gate missed the count. 8s 32770 g761 — Molten Disaster X 7 at 18 life; the caster declined Wandering
+  Archaic's "pay {2} or I copy it" and three resolutions killed the table (a pay-to-deny ask has no self-harm read).
+  8s 32770 g129 — Marina Vendrell's Grimoire + Enduring Tenacity grew a 904-item stack (life 971 / -800, a growth
+  draw). 8s 32772 g1951 — Archon of Sun's Grace growth draw; 7s 32772 g1188 (Hapatra) and 8s 32772 g1923 (stack
+  955) board caps. Legal: 6s 32779 g190 (two seats that can't lose trade attacks to the action cap, life -1,202).
 - Every other undecided game: a CR 104.4a Descent into Avernus all-lose upkeep (closed as no-lever by the 182nd).
+- **Debug-assertions every-deck audit sweep** (`scripts/pod_sweep.py` seed 32778, every target deck at 3 / 5 / 7
+  seats, 4,311 games): **0 panics / assertion failures**; 1 Descent draw; 1 block past 1,200 s (5s 3281260 — the
+  148th's Homunculus Horde stack, 270 s and decided on release).
 - Sweeps (release): 32770 (2..8 x 1,000), 32771 (`CRAB_POD_CONCEDE=20`, 3..8 x 500), 32772 (2..8 x 3,000),
   32773 (`CRAB_POD_FUZZ=100`, 3..8 x 1,000) on the base; 32774 (2..8 x 2,000) on `efbb0d4`'s binary; 32776
-  (2..8 x 2,000), 32777 (`CRAB_POD_CONCEDE=20`, 3..8 x 600) on the merged tip — **68,600 games, 0 panics**.
+  (2..8 x 2,000), 32777 (`CRAB_POD_CONCEDE=20`, 3..8 x 600) on the merged tip; 32779 (2..8 x 1,500) and 32779
+  (`CRAB_POD_CONCEDE=20 CRAB_POD_FUZZ=100`, 3..8 x 400) on `df99179` — **81,500 games, 0 panics**, 44 undecided
+  (0.054 %: 36 draws — 25 of them Descent —, 7 board caps, 1 action cap). All claimed seeds used.
+- Gates: full suite 31,316 / 0 / 16 strict at `23f9384` (662 s; precon long pole excluded; golden traces + pod
+  digests green, pod table re-blessed in `efbb0d4`); `--bench` 194,086 / 0 stalls byte-identical, determinism ok;
+  pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical; clippy `-p crabomination
+  --lib --tests --bins -D warnings` 0 (71 min cold); release-fast typecheck clean.
 
 ## LANDED 2026-12-22 (Commander run, `modern_decks` hundred-eighty-fourth's second half, `01WRuXc43T` routine) — an every-deck audit sweep, a lifelink trim, global damage doublers
 
@@ -980,14 +1006,34 @@ release sweeps) and their findings.
 - **Every-deck debug-assertions audit sweeps** (`scripts/pod_sweep.py`, `overflow` + `-C debug-assertions=yes` at
   `449ba05`): 32790 at 4 / 6 seats, 2,657 games, **0 bad**; 32791 at 2 / 3 / 5 / 7 / 8 seats, 1 bad (the Exocrine
   draw below), 0 assertion failures, 0 panics.
-- ✅ **Bot / pods, CR 702.15b / 104.4a — lifelinkers stay home when their hit would kill under a gain-becomes-loss**
-  (`server/lifelink_loss.rs::drop_lethal_lifelink`, after the declaration's other trims): the 4-life seat's 13
-  lifelink power into Tainted Remedy (8s 32755 g28) — now won by that seat. `lifelink_loss::tests::*`.
+- ↩️ **Bot / pods, CR 702.15b / 104.4a — lifelinkers stay home when their hit would kill under a gain-becomes-loss**
+  (8s 32755 g28): built here as `lifelink_loss.rs` (`782c0b2`) while the hundred-eighty-fifth built the same trim as
+  `pod_attack::drop_self_draining_lifelinkers` (damage multipliers counted, an engine-accept guard). Two walkers for one
+  rule is the class to avoid: mine is removed, its test moved onto theirs (`pod_attack::tests::a_lifelink_hit_*`).
 - ✅ **Bot / pods, CR 614.2 / 104.4a — the self-harm X cap and veto read global damage doublers**
   (`x_self_harm::damage_factor` + every `DoubleDamageDealt`, the seat's own `DoubleDamageToYou`;
   `self_harm_x_cap` divides by it in a Commander game): an opponent's Dictate of the Twin Gods doubled an Exocrine for
   X 10 at 20 life, a two-seat draw (audit seed 3280080). `x_self_harm::tests::a_global_damage_doubler_*` (19 at
   base). Golden traces and the 85 seeded `pod::` tests identical.
+- ✅ **Bot / pods, CR 603.2d / 707.2 — a blinked trigger doubler under an entering copier runs away**
+  (`runaway_copy::trigger_doubler_blink_runs_away`, inside `blinks_copy_runs_away`; an optional blink whose every
+  target runs away declines, `copy_pick::blink_all_runaway`): Preston, the Vanisher copied each blinked Starfield
+  Vocalist once per Vocalist-doubled fire, 95 by turn 90 (7s 32792 g51, action cap — decided now, 15 s). The
+  concurrent `656d1f1` caps the flood a blink's copies then trigger; this stops the doublers compounding.
+  `copy_pick::blink_tests::a_blinked_trigger_doubler_*` (false at base).
+- Merged beside `01f61a6`: the same CR 311.4 invariant fix (Naar Isle's flame counter in the command zone, the
+  variant pod test's seed 5) — theirs kept. ⚠ **Seed collision:** the hundred-eightieth's third part also swept
+  32790-32794 after this claim was pushed; 32792 g51 was read by both.
+- Release sweeps on the tip: 32792 (2..8 x 1,500), 32793 (`CRAB_POD_FUZZ=100`, 3..8 x 500) — 13,500 games, 0
+  panics, 10 undecided: g51 fixed, Divine Intervention, Descent x4, and **💡 open: 8s 32792 g302 — a Zellix +
+  Altar of the Brood (+ Vigor) mill chain** that is finite (each Horror mills each opponent one; libraries bound
+  it) but passes the growth watch's 400 at 8 seats and is drawn (also fuzzed 6s 32756 g34). A resolution that
+  shrinks a library is progress toward the chain's end; the watch has no room for a library anchor (it is packed
+  into `mandatory_loop_watch`), and a Serra Avatar shuffle-back makes the same chain truly infinite (32757 g594).
+  Released: 32795-32799.
+- Gates at `301736e`: full suite 31,316 / 0 / 16 strict (501 s; precon long pole excluded; golden traces identical);
+  clippy `-p crabomination --lib --tests` 0; `--bench` 194,086 / 0 stalls byte-identical, `determinism ok`; pools
+  fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical.
 
 ## LANDED 2026-12-21 (Commander run, `modern_decks` hundred-eighty-fourth, `01WRuXc43T` routine) — Wonder Man, a token batch's "already control", pod sweeps
 

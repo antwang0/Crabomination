@@ -24071,7 +24071,9 @@ Release `bl_tip` at `0316d43`, 1 thread: `--commander --seats 2 --pod-decks 1002
 32776` — **117 s, 7,581 actions**, decided. t13: Scute Swarm copies itself off each landfall (Elemental Bond, Kodama of
 the East Tree, Selvala, The Great Henge triggers) to ~905 permanents; the slowest 15 lines are single passes / mode
 picks at 0.14-0.37 s with 6-131 items stacked. Same lever as the 148th's "(1)" and the 180th's: what one pass's bot
-probes walk per stack item on a ~1,000-permanent board. 1 game in 14,000 (2..8 seats x 2,000).
+probes walk per stack item on a ~1,000-permanent board. 1 game in 14,000 (2..8 seats x 2,000). Same session, the
+148th's Homunculus Horde shape again: `--pod-decks 1805,5417,3537,5064,783 --games 1 --seed 3281260 --seats 5` —
+**270 s, 13,943 actions** on release (past the audit sweep's 1,200 s timeout), 261 s of it in t48 at ~896 permanents.
 
 ### 2026-12-21 (`modern_decks` hundred-eightieth) — a ~170-item stack, ~0.3 s a priority pass (Commander only)
 

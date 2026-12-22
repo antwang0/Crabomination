@@ -1146,4 +1146,32 @@ mod tests {
         g.active_player_idx = 1;
         assert_eq!(x_held_for_attack_tax(&g, 0, 3), 0, "not our combat");
     }
+
+    /// CR 702.15b / 104.4a — at 4 life under the defender's Tainted Remedy a
+    /// pod seat keeps its lifelinker home; at 40 it swings.
+    #[test]
+    fn a_lifelink_hit_that_would_kill_its_controller_stays_home_beside_its_commander() {
+        let mut g = crate::game::multi_player_game(3);
+        let cmdr = g.add_card_to_battlefield(0, crate::catalog::grizzly_bears());
+        g.players[0].commanders.push(cmdr);
+        g.add_card_to_battlefield(1, crate::catalog::tainted_remedy());
+        let mut def = crate::catalog::grizzly_bears();
+        def.keywords.push(crate::card::Keyword::Lifelink);
+        def.power = 5;
+        let lifelinker = g.add_card_to_battlefield(0, def);
+        g.clear_sickness(cmdr);
+        g.clear_sickness(lifelinker);
+        g.active_player_idx = 0;
+        g.step = TurnStep::DeclareAttackers;
+        g.priority.player_with_priority = 0;
+        let attacks = vec![
+            Attack { attacker: lifelinker, target: AttackTarget::Player(1) },
+            Attack { attacker: cmdr, target: AttackTarget::Player(1) },
+        ];
+        g.players[0].life = 4;
+        let kept = super::drop_self_draining_lifelinkers(&g, 0, attacks.clone());
+        assert_eq!(kept.iter().map(|a| a.attacker).collect::<Vec<_>>(), vec![cmdr]);
+        g.players[0].life = 40;
+        assert_eq!(super::drop_self_draining_lifelinkers(&g, 0, attacks).len(), 2);
+    }
 }

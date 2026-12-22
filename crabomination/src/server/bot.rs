@@ -4141,7 +4141,6 @@ impl HeuristicBot {
         // to 1,744 (6 seats 32040 game 716).
         let attacks = super::land_return_gate::trim_attacks_spending_returning_lands(state, seat, attacks);
         let attacks = super::end_step_mint::trim_attacks_outgrowing(state, seat, attacks);
-        let attacks = super::lifelink_loss::drop_lethal_lifelink(state, seat, attacks);
         board_bound_attacks(state, attacks)
     }
 
