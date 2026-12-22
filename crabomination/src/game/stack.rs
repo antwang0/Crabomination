@@ -1709,8 +1709,8 @@ impl GameState {
         // `retain` costs even on an empty list (PERF `(-218)`).
         // CR 805.4d — on a shared turn a trigger naming "that player" fires for
         // each active player, `actor` binding which.
-        let mut triggers_with_filter: Vec<(CardId, Effect, usize, Option<crate::card::Predicate>, Option<usize>)> =
-            Vec::with_capacity(candidates.len());
+        type StepFire = (CardId, Effect, usize, Option<crate::card::Predicate>, Option<usize>);
+        let mut triggers_with_filter: Vec<StepFire> = Vec::with_capacity(candidates.len());
         for (src, effect, ctrl, filter) in candidates {
             if shared_turn {
                 for actor in self.step_trigger_fires(&effect, filter.as_ref()) {
