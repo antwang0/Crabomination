@@ -942,10 +942,30 @@ Claimed: pod seeds 32770-32779 and their findings; then the 184th's open lifelin
   Karmic Guide re-entering under Preston, the Vanisher dies on each entry (killer not found) and the stack grows to
   1,424 (draw). Slow, decided: **2s 32776 g1195, 122 s** — Scute Swarm at ~900 permanents, ~0.15 s a priority pass
   (PERF's ~1,000-permanent pass candidate).
+- ✅ **Bot / pods, CR 104.4a — lifelinkers stay home when Tainted Remedy turns their drain lethal** (`df99179`,
+  `pod_attack::drop_self_draining_lifelinkers`): a 4-life seat swung 13 lifelink power beside its lethal infect into
+  an opponent's Tainted Remedy and drew the table (the 184th's 8s 32755 g28 — now decided). Biggest first, double
+  strike and `damage_factor` counted. `a_lifelinker_that_drains_its_controller_under_tainted_remedy_stays_home`.
+- 💡 **Open, read not fixed:** 7s 32779 g1078 (board cap) — Dack's Duplicate copied Bosco, Just a Bear ("a Food for
+  each legendary creature you control") over a board of Sakashima legend copies: 155 -> 1,025 in one ETB; the copy
+  pick / cast gate missed the count. 8s 32770 g761 — Molten Disaster X 7 at 18 life; the caster declined Wandering
+  Archaic's "pay {2} or I copy it" and three resolutions killed the table (a pay-to-deny ask has no self-harm read).
+  8s 32770 g129 — Marina Vendrell's Grimoire + Enduring Tenacity grew a 904-item stack (life 971 / -800, a growth
+  draw). 8s 32772 g1951 — Archon of Sun's Grace growth draw; 7s 32772 g1188 (Hapatra) and 8s 32772 g1923 (stack
+  955) board caps. Legal: 6s 32779 g190 (two seats that can't lose trade attacks to the action cap, life -1,202).
 - Every other undecided game: a CR 104.4a Descent into Avernus all-lose upkeep (closed as no-lever by the 182nd).
+- **Debug-assertions every-deck audit sweep** (`scripts/pod_sweep.py` seed 32778, every target deck at 3 / 5 / 7
+  seats, 4,311 games): **0 panics / assertion failures**; 1 Descent draw; 1 block past 1,200 s (5s 3281260 — the
+  148th's Homunculus Horde stack, 270 s and decided on release).
 - Sweeps (release): 32770 (2..8 x 1,000), 32771 (`CRAB_POD_CONCEDE=20`, 3..8 x 500), 32772 (2..8 x 3,000),
   32773 (`CRAB_POD_FUZZ=100`, 3..8 x 1,000) on the base; 32774 (2..8 x 2,000) on `efbb0d4`'s binary; 32776
-  (2..8 x 2,000), 32777 (`CRAB_POD_CONCEDE=20`, 3..8 x 600) on the merged tip — **68,600 games, 0 panics**.
+  (2..8 x 2,000), 32777 (`CRAB_POD_CONCEDE=20`, 3..8 x 600) on the merged tip; 32779 (2..8 x 1,500) and 32779
+  (`CRAB_POD_CONCEDE=20 CRAB_POD_FUZZ=100`, 3..8 x 400) on `df99179` — **81,500 games, 0 panics**, 44 undecided
+  (0.054 %: 36 draws — 25 of them Descent —, 7 board caps, 1 action cap). All claimed seeds used.
+- Gates: full suite 31,316 / 0 / 16 strict at `23f9384` (662 s; precon long pole excluded; golden traces + pod
+  digests green, pod table re-blessed in `efbb0d4`); `--bench` 194,086 / 0 stalls byte-identical, determinism ok;
+  pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical; clippy `-p crabomination
+  --lib --tests --bins -D warnings` 0 (71 min cold); release-fast typecheck clean.
 
 ## LANDED 2026-12-22 (Commander run, `modern_decks` hundred-eighty-fourth's second half, `01WRuXc43T` routine) — an every-deck audit sweep, a lifelink trim, global damage doublers
 
