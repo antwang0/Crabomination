@@ -72,7 +72,8 @@ From the menu, pick a format and press **Play vs Bot**, **Draft**,
   are off unless the host turns them on, and everyone at the table sees when
   they are. **Invite Only** keeps a lobby off the list.
 - A dropped connection is retried for five minutes. The server holds the seat
-  for one minute, or for five after a restart of the server itself.
+  for one minute, or for five after a restart of the server itself. If the
+  hosting client goes down, **Rejoin Last Match** hosts the match again.
 - **Over the internet** the host must forward TCP port 7777 (and 7778 for
   browsers) to their machine, and start the client with their public address
   in `CRAB_PUBLIC_ADDR`, such as `CRAB_PUBLIC_ADDR=203.0.113.7`, so the invite

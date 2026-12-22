@@ -17,8 +17,21 @@ cargo clippy -p crabomination_client --all-targets
 a stale index. A full debug build of the client is ~2.5 GB of `target/` and
 can exhaust the session's disk allowance — `cargo clean -p
 crabomination_client` afterwards.) So client code and its unit tests compile
-and test here; what still can't happen headlessly is *running* the GUI (no
-GPU, no display — see the `verifier-client` skill). Without those libs the
+and test here. Since 2026-12-22 it runs here too, software-rendered: slow, but
+enough for screenshots and for clicking through a match:
+
+```sh
+apt-get install -y mesa-vulkan-drivers libxkbcommon-x11-0 xdotool
+Xvfb :21 -screen 0 1600x900x24 &
+# config.toml: render_quality = "low" (llvmpipe has no 2x MSAA, and the
+# default Medium quits on it)
+DISPLAY=:21 VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json \
+    target/debug/crabomination_client --window 1600x900 --host-lobby
+```
+
+`xdotool` needs `windowfocus` before keys (no window manager), and `import
+-window root` takes the picture; `--screenshot` ignores the mouse. Two clients
+want an `XDG_CONFIG_HOME` / `XDG_DATA_HOME` each. Without those libs the
 crate silently rots: it had been broken since `CounterType::Fungus` landed,
 because two exhaustive counter-label matches were never updated. (It
 happened again with `CounterType::Task`, fixed 2026-12-13: a new counter
