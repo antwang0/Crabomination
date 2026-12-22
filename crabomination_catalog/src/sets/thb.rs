@@ -6849,12 +6849,19 @@ pub fn one_with_the_stars() -> CardDefinition {
 }
 
 /// Heliod's Punishment — {1}{W} Aura. Enters with four task counters.
-/// Enchanted creature can't attack or block and loses all abilities. At the
-/// beginning of your upkeep, remove a task counter; then if none remain,
-/// destroy it.
+/// Enchanted creature can't attack or block, loses all abilities and has "{T}:
+/// Remove a task counter from Heliod's Punishment. Then if it has no task
+/// counters on it, destroy Heliod's Punishment."
 pub fn heliods_punishment() -> CardDefinition {
     use crate::card::EquipBonus;
-    let tasks = Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Task };
+    // The granting Aura, named from the creature the ability is on.
+    let aura = || {
+        Selector::EachPermanent(
+            SelectionRequirement::AttachedToThisSource
+                .and(SelectionRequirement::HasName("Heliod's Punishment".into())),
+        )
+    };
+    let tasks = Value::CountersOn { what: std::sync::Arc::new(aura()), kind: CounterType::Task };
     CardDefinition {
         name: "Heliod's Punishment",
         cost: cost(&[generic(1), w()]),
@@ -6868,20 +6875,21 @@ pub fn heliods_punishment() -> CardDefinition {
             to: target_filtered(SelectionRequirement::Creature),
         },
         enters_with_counters: Some((CounterType::Task, Value::Const(4))),
-        triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::StepBegins(crate::game::TurnStep::Upkeep), EventScope::YourControl),
-            effect: Effect::Seq(vec![
-                Effect::RemoveCounter { what: Selector::This, kind: CounterType::Task, amount: Value::ONE },
-                Effect::If {
-                    cond: Predicate::ValueAtMost(tasks, Value::Const(0)),
-                    then: Box::new(Effect::Destroy { what: Selector::This }),
-                    else_: Box::new(Effect::Noop),
-                },
-            ]),
-        }],
         equipped_bonus: Some(EquipBonus {
             remove_abilities: true,
             keywords: vec![Keyword::CantAttack, Keyword::CantBlock],
+            activated_abilities: vec![ActivatedAbility {
+                tap_cost: true,
+                effect: Effect::Seq(vec![
+                    Effect::RemoveCounter { what: aura(), kind: CounterType::Task, amount: Value::ONE },
+                    Effect::If {
+                        cond: Predicate::ValueAtMost(tasks, Value::Const(0)),
+                        then: Box::new(Effect::Destroy { what: aura() }),
+                        else_: Box::new(Effect::Noop),
+                    },
+                ]),
+                ..Default::default()
+            }],
             ..Default::default()
         }),
         ..Default::default()

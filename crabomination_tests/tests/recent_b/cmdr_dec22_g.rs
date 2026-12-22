@@ -1338,3 +1338,306 @@ fn a_persist_or_undying_return_enters_like_any_other() {
         }
     }
 }
+
+/// CR 115.1 — "target opponent" refuses its own controller (the bodies named
+/// the player as a bare `Target(0)`, which is any player).
+#[test]
+fn cr_115_1_a_gift_to_target_opponent_is_not_for_yourself() {
+    for index in 0..3 {
+        let mut g = pod(3);
+        let p = ready(&mut g, 0, catalog::phelddagrif());
+        assert!(!activate(&mut g, p, index, &[Target::Player(0)]), "ability {index}");
+        assert!(activate(&mut g, p, index, &[Target::Player(2)]), "ability {index}: an opponent");
+    }
+    for (me, ok) in [(0, false), (2, true)] {
+        let mut g = pod(3);
+        let haunt = g.add_card_to_hand(0, catalog::haunt_the_network());
+        flood(&mut g, 0);
+        let cast = g.perform_action(GameAction::CastSpell {
+            card_id: haunt,
+            target: Some(Target::Player(me)),
+            additional_targets: vec![],
+            mode: None,
+            x_value: None,
+        });
+        assert_eq!(cast.is_ok(), ok, "seat {me}");
+    }
+    let mut g = pod(3);
+    enters(&mut g, catalog::ox_drover());
+    let ox = g.battlefield.iter().find(|c| c.definition.name == "Ox").expect("an Ox");
+    assert_ne!(ox.controller, 0);
+}
+
+/// Vohar, Vodalian Desecrator — "you may cast target instant or sorcery card
+/// from your graveyard": no "without paying its mana cost", so it is paid for.
+#[test]
+fn vohar_recasts_for_the_mana_cost() {
+    let mut g = pod(2);
+    let vohar = ready(&mut g, 0, catalog::vohar_vodalian_desecrator());
+    let bolt = g.add_card_to_graveyard(0, catalog::lightning_bolt());
+    assert!(activate(&mut g, vohar, 1, &[Target::Permanent(bolt)]));
+    drain_stack(&mut g);
+    let life = g.players[1].life;
+    let recast = || GameAction::CastFromZoneWithoutPaying {
+        card_id: bolt,
+        target: Some(Target::Player(1)),
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    };
+    g.players[0].mana_pool = Default::default();
+    assert!(g.perform_action(recast()).is_err(), "not free");
+    g.players[0].mana_pool.add(Color::Red, 1);
+    g.perform_action(recast()).expect("paid");
+    drain_stack(&mut g);
+    assert_eq!(g.players[1].life, life - 3);
+    assert!(g.exile.iter().any(|c| c.id == bolt), "exiled instead");
+}
+
+/// CR 603.12 — "when you do" is its own trigger: the payoff waits on the
+/// stack, targeted after the cost is paid.
+#[test]
+fn cr_603_12_when_you_do_payoffs_use_the_stack() {
+    let mut g = pod(2);
+    let artist = ready(&mut g, 0, catalog::fireblade_artist());
+    ready(&mut g, 0, catalog::grizzly_bears());
+    let life = g.players[1].life;
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true)]));
+    let effect = catalog::fireblade_artist().triggered_abilities[0].effect.clone();
+    g.resolve_effect(&effect, &EffectContext::for_ability(artist, 0, None)).unwrap();
+    assert_eq!((g.stack.len(), g.players[1].life), (1, life), "a response window");
+    drain_stack(&mut g);
+    assert_eq!(g.players[1].life, life - 2);
+
+    let mut g = pod(3);
+    let motherlode = ready(&mut g, 0, catalog::the_motherlode_excavator());
+    let theirs = ready(&mut g, 2, catalog::command_tower());
+    let elsewhere = ready(&mut g, 1, catalog::command_tower());
+    let bear = ready(&mut g, 2, catalog::grizzly_bears());
+    g.players[0].energy = 4;
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true)]));
+    g.step = TurnStep::DeclareAttackers;
+    g.perform_action(GameAction::DeclareAttackers(vec![Attack {
+        attacker: motherlode,
+        target: AttackTarget::Player(2),
+    }]))
+    .expect("attack");
+    drain_stack(&mut g);
+    assert_eq!(g.players[0].energy, 0);
+    assert!(g.battlefield_find(theirs).is_none(), "the defending player's land");
+    assert!(g.battlefield_find(elsewhere).is_some());
+    assert!(g.computed_permanent(bear).unwrap().keywords().contains(&Keyword::CantBlock));
+}
+
+/// CR 115.4 — "target player or planeswalker" takes a planeswalker, and
+/// "that planeswalker's controller" pays the rest.
+#[test]
+fn cr_115_4_player_or_planeswalker_takes_a_walker() {
+    let loyalty = |g: &GameState, id| g.battlefield_find(id).map(|c| c.counter_count(CounterType::Loyalty));
+    let mut g = pod(3);
+    let walker = ready(&mut g, 2, catalog::nissa_genesis_mage());
+    for _ in 0..3 {
+        g.add_card_to_hand(2, catalog::island());
+    }
+    let before = loyalty(&g, walker).unwrap();
+    cast(&mut g, catalog::blightning(), &[Target::Permanent(walker)]);
+    assert_eq!(loyalty(&g, walker), Some(before - 3));
+    assert_eq!((g.players[1].hand.len(), g.players[2].hand.len()), (0, 1), "the walker's controller discards");
+
+    let hunter = ready(&mut g, 0, catalog::witch_hunter());
+    assert!(activate(&mut g, hunter, 0, &[Target::Permanent(walker)]));
+    drain_stack(&mut g);
+    assert_eq!(loyalty(&g, walker), Some(before - 4));
+
+    let mut g = pod(2);
+    let walker = ready(&mut g, 1, catalog::nissa_genesis_mage());
+    let bear = ready(&mut g, 1, catalog::grizzly_bears());
+    let before = loyalty(&g, walker).unwrap();
+    cast(&mut g, catalog::lunge(), &[Target::Permanent(bear), Target::Permanent(walker)]);
+    assert!(g.battlefield_find(bear).is_none());
+    assert_eq!(loyalty(&g, walker), Some(before - 2));
+}
+
+/// Reverent Silence / Skyshroud Cutter — "have **each other player** gain N
+/// life" pays every other player, not one opponent (Invigorate's wording).
+#[test]
+fn an_each_other_player_gift_cost_pays_the_whole_table() {
+    for (def, n) in [(catalog::reverent_silence(), 6), (catalog::skyshroud_cutter(), 5)] {
+        let mut g = pod(4);
+        ready(&mut g, 0, catalog::forest());
+        let life: Vec<i32> = g.players.iter().map(|p| p.life).collect();
+        let id = g.add_card_to_hand(0, def);
+        g.perform_action(GameAction::CastSpellAlternative {
+            card_id: id,
+            target: None,
+            additional_targets: vec![],
+            mode: None,
+            x_value: None,
+            pitch_card: None,
+        })
+        .expect("alt cast");
+        let gained: Vec<i32> = g.players.iter().zip(&life).map(|(p, l)| p.life - l).collect();
+        assert_eq!(gained, vec![0, n, n, n]);
+    }
+}
+
+/// CR 608.2 — a prompting caster names Fumble's new host before anything
+/// moves: the resumed effect used to find its target gone and leave the stolen
+/// attachments unattached.
+#[test]
+fn fumble_attaches_to_the_host_a_prompting_caster_names() {
+    let mut g = pod(2);
+    let theirs = ready(&mut g, 1, catalog::grizzly_bears());
+    let small = ready(&mut g, 0, catalog::llanowar_elves());
+    ready(&mut g, 0, catalog::serra_angel());
+    let split = ready(&mut g, 1, catalog::bonesplitter());
+    g.battlefield_find_mut(split).unwrap().attached_to = Some(theirs);
+    g.players[0].wants_ui = true;
+    let fumble = g.add_card_to_hand(0, catalog::fumble());
+    flood(&mut g, 0);
+    g.perform_action(GameAction::CastSpell {
+        card_id: fumble,
+        target: Some(Target::Permanent(theirs)),
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    })
+    .expect("fumble");
+    while g.pending_decision.is_none() && !g.stack.is_empty() {
+        g.perform_action(GameAction::PassPriority).expect("pass");
+    }
+    assert!(g.battlefield_find(theirs).is_some(), "nothing moves before the pick");
+    g.submit_decision(DecisionAnswer::Cards(vec![small])).expect("host");
+    drain_stack(&mut g);
+    assert!(g.players[1].hand.iter().any(|c| c.id == theirs));
+    let gear = g.battlefield_find(split).unwrap();
+    assert_eq!((gear.controller, gear.attached_to), (0, Some(small)));
+}
+
+/// Enslaved Horror — each **other** player may reanimate; its controller
+/// doesn't, and each player picks their own card.
+#[test]
+fn enslaved_horror_leaves_its_controller_out() {
+    let mut g = pod(3);
+    let mine = g.add_card_to_graveyard(0, catalog::serra_angel());
+    let theirs = g.add_card_to_graveyard(1, catalog::serra_angel());
+    g.add_card_to_graveyard(1, catalog::llanowar_elves());
+    enters(&mut g, catalog::enslaved_horror());
+    assert!(in_graveyard(&g, 0, mine));
+    assert_eq!(g.battlefield_find(theirs).map(|c| c.controller), Some(1), "their best");
+    assert_eq!(g.players[1].graveyard.len(), 1, "one card, not every creature");
+}
+
+/// Never // Return — "exile target card from a graveyard": a permanent on the
+/// battlefield is no target.
+#[test]
+fn return_exiles_graveyard_cards_only() {
+    let mut g = pod(2);
+    let bear = ready(&mut g, 1, catalog::grizzly_bears());
+    let dead = g.add_card_to_graveyard(1, catalog::grizzly_bears());
+    let id = g.add_card_to_graveyard(0, catalog::never_return());
+    flood(&mut g, 0);
+    let aftermath = |target| GameAction::CastAftermath {
+        card_id: id,
+        target: Some(Target::Permanent(target)),
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    };
+    assert!(g.perform_action(aftermath(bear)).is_err());
+    g.perform_action(aftermath(dead)).expect("a graveyard card");
+    drain_stack(&mut g);
+    assert!(g.exile.iter().any(|c| c.id == dead));
+}
+
+/// Invasion of Tarkir — "reveal any number of Dragon cards … X plus 2 damage",
+/// X the cards revealed; the damage is a reflexive trigger (CR 603.12).
+#[test]
+fn invasion_of_tarkir_counts_the_dragons_shown() {
+    for dragons in [0, 2] {
+        let mut g = pod(2);
+        for _ in 0..dragons {
+            g.add_card_to_hand(0, catalog::shivan_dragon());
+        }
+        g.add_card_to_hand(0, catalog::island());
+        let life = g.players[1].life;
+        enters(&mut g, catalog::invasion_of_tarkir());
+        assert_eq!(g.players[1].life, life - 2 - dragons);
+    }
+}
+
+/// CR 602.2b / 608.2h — "Sacrifice this Aura:" is a cost: the Aura is gone
+/// before the ability resolves, and "enchanted creature" is still its host.
+#[test]
+fn cr_602_2b_an_aura_sacrificed_as_a_cost_remembers_its_host() {
+    for def in [catalog::phantom_wings(), catalog::briar_shield()] {
+        let name = def.name;
+        let mut g = pod(2);
+        let bear = ready(&mut g, 1, catalog::grizzly_bears());
+        let aura = ready(&mut g, 0, def);
+        g.battlefield_find_mut(aura).unwrap().attached_to = Some(bear);
+        g.perform_action(GameAction::ActivateAbility {
+            card_id: aura,
+            ability_index: 0,
+            target: None,
+            additional_targets: vec![],
+            x_value: None,
+            mode: None,
+        })
+        .expect(name);
+        assert!(in_graveyard(&g, 0, aura), "{name} is sacrificed to pay");
+        assert_eq!(pt(&g, bear), (2, 2), "{name} is still on the stack");
+        drain_stack(&mut g);
+        if name == "Phantom Wings" {
+            assert!(g.players[1].hand.iter().any(|c| c.id == bear));
+        } else {
+            assert_eq!(pt(&g, bear), (5, 5));
+        }
+    }
+}
+
+/// Mist Dancer — encore {5}{U}{U} (CR 702.141a): one copy per opponent.
+#[test]
+fn mist_dancer_encores() {
+    let mut g = pod(3);
+    let id = g.add_card_to_graveyard(0, catalog::mist_dancer());
+    assert!(activate(&mut g, id, 0, &[]));
+    assert!(g.exile.iter().any(|c| c.id == id));
+    let tokens = g.battlefield.iter().filter(|c| c.definition.name == "Mist Dancer").count();
+    assert_eq!(tokens, 2);
+}
+
+/// CR 603.4 — an intervening "if" is checked as the event happens: false then,
+/// and no trigger exists for a later change of heart to make true.
+#[test]
+fn cr_603_4_a_false_intervening_if_makes_no_trigger() {
+    for def in [
+        catalog::bat_whisperer(),
+        catalog::famished_foragers(),
+        catalog::rictus_robber(),
+        catalog::resistance_squad(),
+        catalog::sunspire_gatekeepers(),
+        catalog::turret_ogre(),
+        catalog::waylaying_pirates(),
+        catalog::lagonna_band_elder(),
+        catalog::storm_fleet_arsonist(),
+        catalog::council_of_echoes(),
+    ] {
+        let name = def.name;
+        let mut g = pod(2);
+        let id = g.add_card_to_hand(0, def);
+        flood(&mut g, 0);
+        g.perform_action(GameAction::CastSpell {
+            card_id: id,
+            target: None,
+            additional_targets: vec![],
+            mode: None,
+            x_value: None,
+        })
+        .expect(name);
+        while g.battlefield_find(id).is_none() {
+            g.perform_action(GameAction::PassPriority).expect(name);
+        }
+        assert!(g.stack.is_empty(), "{name} triggered on a false condition");
+    }
+}

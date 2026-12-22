@@ -3708,31 +3708,23 @@ fn heliods_punishment_neutralizes() {
     assert!(!cp.keywords().contains(&crabomination::card::Keyword::Flying), "lost flying");
     assert!(cp.keywords().contains(&crabomination::card::Keyword::CantAttack), "can't attack");
     assert!(cp.keywords().contains(&crabomination::card::Keyword::CantBlock), "can't block");
-    // Four task counters; one comes off each of its controller's upkeeps, and
-    // the fourth upkeep destroys it.
-    assert_eq!(g.battlefield_find(aura).unwrap().counter_count(crabomination::card::CounterType::Task), 4);
-    for seat in 0..2 {
-        for _ in 0..20 {
-            g.add_card_to_library(seat, catalog::plains());
-        }
-    }
-    let mut upkeeps = 0;
-    for _ in 0..400 {
-        let evs = g.advance_step(Vec::new()).unwrap();
-        g.dispatch_triggers_for_events(&evs);
+    // Its controller taps it to work off the four tasks; the last destroys
+    // the Aura.
+    let tasks = |g: &GameState| {
+        g.battlefield_find(aura).map(|c| c.counter_count(crabomination::card::CounterType::Task))
+    };
+    g.clear_sickness(angel);
+    for left in (0..4).rev() {
+        assert_eq!(tasks(&g), Some(left + 1));
+        g.battlefield_find_mut(angel).unwrap().tapped = false;
+        g.priority.player_with_priority = 1;
+        g.perform_action(GameAction::ActivateAbility {
+            card_id: angel, ability_index: 0, target: None, additional_targets: vec![], x_value: None, mode: None,
+        })
+        .unwrap_or_else(|e| panic!("work off a task, {left} left: {e:?}"));
         drain_stack(&mut g);
-        if g.active_player_idx == 0 && g.step == TurnStep::Upkeep {
-            upkeeps += 1;
-            if upkeeps == 3 {
-                assert_eq!(g.battlefield_find(aura).unwrap().counter_count(crabomination::card::CounterType::Task), 1);
-            }
-            if upkeeps == 4 {
-                break;
-            }
-        }
     }
-    assert_eq!(upkeeps, 4);
-    assert!(g.battlefield_find(aura).is_none(), "destroyed at the fourth upkeep");
+    assert_eq!(tasks(&g), None, "destroyed with the last task");
     assert!(g.computed_permanent(angel).unwrap().keywords().contains(&crabomination::card::Keyword::Flying));
 }
 

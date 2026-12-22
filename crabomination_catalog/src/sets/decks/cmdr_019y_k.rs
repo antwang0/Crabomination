@@ -395,9 +395,7 @@ pub fn stasis_field() -> CardDefinition {
 pub fn lay_claim() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Cycling(cost(&[generic(2)]))],
-        triggered_abilities: vec![etb(Effect::GainControlWhileSourceRemains {
-            what: Selector::attached_to(Selector::This),
-        })],
+        static_abilities: vec![crate::effect::shortcut::control_enchanted()],
         ..aura("Lay Claim", cost(&[generic(5), u(), u()]), R::Permanent)
     }
 }
@@ -407,9 +405,7 @@ pub fn lay_claim() -> CardDefinition {
 /// target untapped before resolution fizzles it (the ruling says it resolves).
 pub fn enthralling_hold() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![etb(Effect::GainControlWhileSourceRemains {
-            what: Selector::attached_to(Selector::This),
-        })],
+        static_abilities: vec![crate::effect::shortcut::control_enchanted()],
         ..aura("Enthralling Hold", cost(&[generic(3), u(), u()]), R::Creature.and(R::TappedAsCastTarget))
     }
 }

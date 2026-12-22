@@ -147,9 +147,7 @@ pub fn control_magic() -> CardDefinition {
         card_types: vec![CardType::Enchantment],
         subtypes: Subtypes { enchantment_subtypes: vec![EnchantmentSubtype::Aura], ..Default::default() },
         effect: Effect::Attach { what: Selector::This, to: target_filtered(R::Creature) },
-        triggered_abilities: vec![etb(Effect::GainControlWhileSourceRemains {
-            what: Selector::attached_to(Selector::This),
-        })],
+        static_abilities: vec![crate::effect::shortcut::control_enchanted()],
         ..Default::default()
     }
 }

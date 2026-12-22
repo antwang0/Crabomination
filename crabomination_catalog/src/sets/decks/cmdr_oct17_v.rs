@@ -329,9 +329,7 @@ pub fn take_possession() -> CardDefinition {
             what: Selector::This,
             to: target_filtered(R::Permanent),
         },
-        triggered_abilities: vec![etb(Effect::GainControlWhileSourceRemains {
-            what: Selector::attached_to(Selector::This),
-        })],
+        static_abilities: vec![crate::effect::shortcut::control_enchanted()],
         ..Default::default()
     }
 }

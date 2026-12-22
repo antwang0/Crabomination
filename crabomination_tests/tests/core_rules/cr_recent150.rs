@@ -1484,3 +1484,90 @@ fn cr_608_2d_an_effect_waits_for_a_prompting_seat() {
     assert_eq!(g.battlefield_find(second).unwrap().must_block, Some(boars));
     assert_eq!(g.battlefield_find(first).unwrap().must_block, None);
 }
+
+fn enchant(g: &mut GameState, aura: CardId, host: CardId) {
+    g.battlefield_find_mut(aura).unwrap().attached_to = Some(host);
+    g.check_state_based_actions();
+}
+
+fn controller(g: &GameState, id: CardId) -> usize {
+    g.battlefield_find(id).expect("on the battlefield").controller
+}
+
+/// CR 613.1b / 113.3d — "You control enchanted creature" is a static ability:
+/// it never uses the stack, follows the Aura to a new host and a new
+/// controller, and ends as the Aura leaves.
+#[test]
+fn cr_613_1b_control_magic_is_a_static_ability() {
+    let mut g = multi_player_game(3);
+    let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let angel = g.add_card_to_battlefield(2, catalog::serra_angel());
+    main_phase(&mut g, 0);
+    let aura = g.add_card_to_hand(0, catalog::control_magic());
+    g.players[0].mana_pool.add(crabomination::mana::Color::Blue, 4);
+    g.perform_action(GameAction::CastSpell {
+        card_id: aura,
+        target: Some(Target::Permanent(bear)),
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    })
+    .expect("Control Magic");
+    while g.battlefield_find(aura).is_none() {
+        g.perform_action(GameAction::PassPriority).expect("pass");
+    }
+    assert!(g.stack.is_empty(), "no trigger to respond to");
+    assert_eq!(controller(&g, bear), 0);
+    // Moved to another creature: the first goes home.
+    enchant(&mut g, aura, angel);
+    assert_eq!((controller(&g, bear), controller(&g, angel)), (1, 0));
+    // Under a new controller, it's their creature.
+    g.battlefield_find_mut(aura).unwrap().controller = 1;
+    g.check_state_based_actions();
+    assert_eq!(controller(&g, angel), 1);
+    g.remove_to_graveyard_with_triggers(aura);
+    assert_eq!(controller(&g, angel), 2);
+}
+
+/// CR 613.7 — two Control Magics on one creature: the newer attachment wins,
+/// and the older one has it back when the newer leaves.
+#[test]
+fn cr_613_7_the_newer_control_aura_wins() {
+    let mut g = multi_player_game(3);
+    let bear = g.add_card_to_battlefield(2, catalog::grizzly_bears());
+    let old = g.add_card_to_battlefield(0, catalog::control_magic());
+    enchant(&mut g, old, bear);
+    let new = g.add_card_to_battlefield(1, catalog::mind_control());
+    enchant(&mut g, new, bear);
+    assert_eq!(controller(&g, bear), 1);
+    g.remove_to_graveyard_with_triggers(new);
+    assert_eq!(controller(&g, bear), 0);
+    g.remove_to_graveyard_with_triggers(old);
+    assert_eq!(controller(&g, bear), 2);
+}
+
+/// CR 601.2c — a cast from outside the hand checks its target against the
+/// spell's own words too: Return names a graveyard card, a foretold or
+/// flashed-back spell its printed target.
+#[test]
+fn cr_601_2c_a_zone_cast_refuses_a_target_its_spell_cant_have() {
+    let mut g = two_player_game();
+    let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let rock = g.add_card_to_battlefield(1, catalog::sol_ring());
+    main_phase(&mut g, 0);
+    let flash = |card_id, target| GameAction::CastFlashback {
+        card_id,
+        target: Some(target),
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    };
+    // Ancient Grudge: destroy target artifact.
+    let grudge = g.add_card_to_graveyard(0, catalog::ancient_grudge());
+    for c in crabomination::mana::Color::ALL {
+        g.players[0].mana_pool.add(c, 6);
+    }
+    assert!(g.perform_action(flash(grudge, Target::Permanent(bear))).is_err(), "a creature is no artifact");
+    assert!(g.players[0].graveyard.iter().any(|c| c.id == grudge), "nothing was paid or moved");
+    g.perform_action(flash(grudge, Target::Permanent(rock))).expect("an artifact");
+}

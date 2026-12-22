@@ -74,8 +74,8 @@ pub fn kitnap() -> CardDefinition {
             label: "a card",
             gifted_effect: Effect::Noop,
         })),
+        static_abilities: vec![crate::effect::shortcut::control_enchanted()],
         triggered_abilities: vec![etb(Effect::Seq(vec![
-            Effect::GainControlWhileSourceRemains { what: enchanted() },
             Effect::Tap { what: enchanted() },
             Effect::If {
                 cond: Predicate::SourceGiftPromised,

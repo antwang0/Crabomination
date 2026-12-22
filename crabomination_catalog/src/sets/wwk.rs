@@ -787,7 +787,7 @@ pub fn deathforge_shaman() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Multikicker(cost(&[r()]))],
         triggered_abilities: vec![etb(Effect::DealDamage {
-            to: Selector::Player(PlayerRef::Target(0)),
+            to: target_filtered(R::Player.or(R::Planeswalker)),
             amount: Value::Times(std::sync::Arc::new(Value::Const(2)), std::sync::Arc::new(Value::TimesKicked)),
         })],
         ..creature(

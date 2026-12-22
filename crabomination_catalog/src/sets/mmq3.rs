@@ -618,11 +618,27 @@ pub fn soothsaying() -> CardDefinition {
     }
 }
 
-/// Enslaved Horror — {3}{B} 4/4 that reanimates for everyone else.
+/// Enslaved Horror — {3}{B} 4/4; each other player may return a creature card
+/// from their graveyard to the battlefield.
 pub fn enslaved_horror() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![etb(Effect::EachPlayerReanimateCreatureMaxMv {
-            max_mv: u32::MAX,
+        triggered_abilities: vec![etb(Effect::EachPlayerDoes {
+            who: PlayerRef::EachPlayerExceptControllerOf(std::sync::Arc::new(Selector::This)),
+            body: Box::new(Effect::ChooseSomeAmong {
+                what: Selector::CardsInZone {
+                    who: PlayerRef::You,
+                    zone: crate::card::Zone::Graveyard,
+                    filter: R::Creature,
+                },
+                chooser: PlayerRef::You,
+                count: Value::ONE,
+                up_to: true,
+                chosen: Box::new(Effect::Move {
+                    what: crate::effect::shortcut::chosen_one(),
+                    to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
+                }),
+                other: Box::new(Effect::Noop),
+            }),
         })],
         ..creature("Enslaved Horror", cost(&[generic(3), b()]), vec![CreatureType::Horror], 4, 4)
     }

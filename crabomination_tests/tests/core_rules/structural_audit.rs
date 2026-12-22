@@ -997,7 +997,7 @@ fn a_card_with_no_mana_cost_cannot_be_cast_from_hand() {
 #[test]
 fn every_listed_arm_pins_the_seat_its_ask_was_routed_to() {
     use crabomination::card::{SelectionRequirement as R, WardCost};
-    use crabomination::effect::{Effect, PlayerRef, Value, ZoneDest};
+    use crabomination::effect::{Effect, PlayerRef, Selector, Value, ZoneDest};
     use crabomination::mana::ManaCost;
 
     let any = PlayerRef::EachOpponent;
@@ -1021,12 +1021,28 @@ fn every_listed_arm_pins_the_seat_its_ask_was_routed_to() {
         ("ExileUntilDuplicateName", Effect::ExileUntilDuplicateName { who: any.clone() }),
         ("Populate", Effect::Populate { who: any.clone() }),
         ("SacrificeAndRemember", Effect::SacrificeAndRemember { who: any.clone(), filter: R::Any }),
+        ("DiscardUnlessKind", Effect::DiscardUnlessKind { who: any.clone(), count: Value::ONE, instead: R::Any }),
+        ("DiscardUnlessPutCardOnTop", Effect::DiscardUnlessPutCardOnTop { who: any.clone(), then: body() }),
+        ("ReturnDistinctManaValuesFromGraveyard", Effect::ReturnDistinctManaValuesFromGraveyard { who: any.clone(), max: None }),
+        ("PlayerMayCastFromHandFree", Effect::PlayerMayCastFromHandFree { who: any.clone(), if_cast: body(), else_: body() }),
+        ("RevealTopTakeOnePerCastType", Effect::RevealTopTakeOnePerCastType { who: any.clone(), count: Value::ONE }),
+        ("PlayerChoosesToDestroy", Effect::PlayerChoosesToDestroy { who: any.clone(), filter: R::Any, no_regen: false }),
+        ("ExileFromHandWithTimeCountersThenTick", Effect::ExileFromHandWithTimeCountersThenTick { who: any.clone() }),
+        ("MayExileFromHandSuspended", Effect::MayExileFromHandSuspended { who: any.clone(), filter: R::Any }),
+        ("ChooseOneAmong", Effect::ChooseOneAmong { what: Selector::This, chooser: any.clone(), chosen: body(), other: body() }),
+        (
+            "ChooseSomeAmong",
+            Effect::ChooseSomeAmong {
+                what: Selector::This, chooser: any.clone(), count: Value::ONE, up_to: false, chosen: body(), other: body(),
+            },
+        ),
+        ("MustBlockSource", Effect::MustBlockSource { what: Selector::This, chooser: Some(any.clone()) }),
     ];
 
     for (name, eff) in &table {
         let pinned = serde_json::to_string(&eff.with_asked_seat(3)).expect("serialize");
         assert!(
-            pinned.contains(r#""who":{"Seat":3}"#),
+            pinned.contains(r#""who":{"Seat":3}"#) || pinned.contains(r#""chooser":{"Seat":3}"#),
             "{name} is listed by `with_asked_seat` and did not pin its seat: {pinned}",
         );
     }

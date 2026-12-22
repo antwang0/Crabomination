@@ -237,24 +237,15 @@ pub fn briar_shield() -> CardDefinition {
             toughness: 1,
             ..Default::default()
         }),
-        // Pump the host first, then sacrifice the Aura — capturing the enchanted
-        // creature while the Aura is still attached (sac-as-cost would clear the
-        // `AttachedTo` link before the pump resolves).
+        // CR 608.2h — "enchanted creature" is the host as the Aura last existed.
         activated_abilities: vec![ActivatedAbility {
-            // The Aura sacrifices itself, so the ability can only ever resolve
-            // once — but the *activation* was unlimited, and a bot will stack
-            // 50,000 copies given the chance. One a turn is what the printed
-            // one-shot can actually do.
-            max_activations_per_turn: Some(1),
-            effect: Effect::Seq(vec![
-                Effect::PumpPT {
-                    what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
-                    power: Value::Const(3),
-                    toughness: Value::Const(3),
-                    duration: Duration::EndOfTurn,
-                },
-                Effect::SacrificeSource,
-            ]),
+            sac_cost: true,
+            effect: Effect::PumpPT {
+                what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
+                power: Value::Const(3),
+                toughness: Value::Const(3),
+                duration: Duration::EndOfTurn,
+            },
             ..Default::default()
         }],
         ..Default::default()

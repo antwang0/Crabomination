@@ -295,10 +295,10 @@ pub fn passenger_ferry() -> CardDefinition {
         triggered_abilities: vec![on_attack(Effect::MayPay {
             description: "Pay {U} to make another attacker unblockable?".into(),
             mana_cost: cost(&[u()]),
-            body: Box::new(grant(
+            body: Box::new(Effect::ReflexiveTrigger { body: Box::new(grant(
                 target_filtered(R::Creature.and(R::IsAttacking).and(R::OtherThanSource)),
                 Keyword::Unblockable,
-            )),
+            )) }),
             else_: None,
         })],
         ..vehicle("Passenger Ferry", cost(&[generic(3)]), 4, 3, 2)

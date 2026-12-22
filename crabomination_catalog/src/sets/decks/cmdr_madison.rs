@@ -762,7 +762,7 @@ pub fn the_motherlode_excavator() -> CardDefinition {
                 "Pay {E}{E}{E}{E} to destroy a nonbasic land?",
                 pay_energy(
                     4,
-                    Effect::Seq(vec![
+                    Effect::ReflexiveTrigger { body: Box::new(Effect::Seq(vec![
                         Effect::Destroy { what: target_filtered(nonbasic().and(R::ControlledByDefendingPlayer)) },
                         Effect::GrantKeyword {
                             what: Selector::EachPermanent(
@@ -773,7 +773,7 @@ pub fn the_motherlode_excavator() -> CardDefinition {
                             keyword: Keyword::CantBlock,
                             duration: Duration::EndOfTurn,
                         },
-                    ]),
+                    ])) },
                 ),
             )),
         ],

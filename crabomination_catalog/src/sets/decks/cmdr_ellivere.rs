@@ -333,6 +333,7 @@ pub fn mantle_of_the_ancients() -> CardDefinition {
 pub fn ox_drover() -> CardDefinition {
     let gift = || {
         Effect::Seq(vec![
+            crate::effect::shortcut::declare_target_opponent(),
             Effect::CreateToken {
                 who: PlayerRef::Target(0),
                 count: Value::ONE,

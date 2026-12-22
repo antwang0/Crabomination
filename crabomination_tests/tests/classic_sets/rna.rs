@@ -1543,13 +1543,14 @@ fn persistent_petitioners_advisor_mill() {
 #[test]
 fn fireblade_artist_sac_burn() {
     let mut g = two_player_game();
-    let _artist = g.add_card_to_battlefield(0, catalog::fireblade_artist());
+    let artist = g.add_card_to_battlefield(0, catalog::fireblade_artist());
     g.add_card_to_battlefield(0, catalog::grizzly_bears()); // sac fodder
     let life = g.players[1].life;
     g.decider = Box::new(crabomination::decision::ScriptedDecider::new([crabomination::decision::DecisionAnswer::Bool(true)]));
-    let ctx = crabomination::game::effects::EffectContext::for_spell(0, Some(Target::Player(1)), 0, 0);
+    let ctx = crabomination::game::effects::EffectContext::for_ability(artist, 0, None);
     let effect = catalog::fireblade_artist().triggered_abilities[0].effect.clone();
     g.resolve_effect(&effect, &ctx).unwrap();
+    drain_stack(&mut g); // CR 603.12 — "when you do" is its own trigger
     assert_eq!(g.players[1].life, life - 2, "opponent took 2 from the sacrifice");
 }
 

@@ -218,11 +218,7 @@ pub fn persuasion() -> CardDefinition {
             ..Default::default()
         },
         effect: Effect::Attach { what: Selector::This, to: target_filtered(R::Creature) },
-        triggered_abilities: vec![crate::effect::shortcut::etb(
-            Effect::GainControlWhileSourceRemains {
-                what: Selector::attached_to(Selector::This),
-            },
-        )],
+        static_abilities: vec![crate::effect::shortcut::control_enchanted()],
         ..enchantment("Persuasion", cost(&[generic(3), u(), u()]))
     }
 }

@@ -341,6 +341,7 @@ fn filigree_racer_grants_jump_start() {
     let mut ctx = EffectContext::for_spell(0, Some(Target::Permanent(bolt)), 0, 0);
     ctx.source = Some(racer);
     g.resolve_effect(&pay, &ctx).expect("pay {E}{E}");
+    drain_stack(&mut g); // CR 603.12 — "when you do" is its own trigger
     assert_eq!(g.players[0].energy, 0);
     flood(&mut g, 0);
     g.priority.player_with_priority = 0;
@@ -361,6 +362,7 @@ fn filigree_racer_grants_jump_start() {
     g.players[0].energy = 2;
     let ctx = EffectContext { targets: vec![Target::Permanent(again)], ..ctx };
     g.resolve_effect(&pay, &ctx).expect("pay again");
+    drain_stack(&mut g);
     assert!(g.players[0].graveyard.iter().any(|c| c.id == again && c.has_jump_start()));
     let _ = g.do_cleanup(&mut Vec::new());
     assert!(g.find_card_anywhere(again).is_some_and(|c| !c.has_jump_start()));

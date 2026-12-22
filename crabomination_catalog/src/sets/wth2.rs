@@ -1046,10 +1046,10 @@ fn enchanted() -> Selector {
 /// back on the battlefield when it dies.
 pub fn abduction() -> CardDefinition {
     CardDefinition {
+        static_abilities: vec![crate::effect::shortcut::control_enchanted()],
         triggered_abilities: vec![
             etb(Effect::Seq(vec![
                 Effect::Untap { what: enchanted(), up_to: None },
-                Effect::GainControlWhileSourceRemains { what: enchanted() },
             ])),
             TriggeredAbility {
                 event: EventSpec::new(EventKind::CreatureDied, EventScope::EnchantedBySource),

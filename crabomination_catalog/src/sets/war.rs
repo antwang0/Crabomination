@@ -1453,7 +1453,7 @@ pub fn tibalts_rager() -> CardDefinition {
 pub fn turret_ogre() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Reach],
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::SelectorCountAtLeast {
                 sel: Selector::EachPermanent(
                     R::Creature
@@ -1465,7 +1465,7 @@ pub fn turret_ogre() -> CardDefinition {
             },
             then: Box::new(deal(2, Selector::Player(PlayerRef::EachOpponent))),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..vanilla(
             "Turret Ogre",
             cost(&[generic(3), r()]),

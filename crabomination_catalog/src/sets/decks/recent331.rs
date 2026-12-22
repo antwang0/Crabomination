@@ -267,6 +267,7 @@ pub fn phelddagrif() -> CardDefinition {
             ability(
                 cost(&[g()]),
                 Effect::Seq(vec![
+                    crate::effect::shortcut::declare_target_opponent(),
                     self_keyword(Keyword::Trample),
                     Effect::CreateToken {
                         who: PlayerRef::Target(0),
@@ -278,6 +279,7 @@ pub fn phelddagrif() -> CardDefinition {
             ability(
                 cost(&[w()]),
                 Effect::Seq(vec![
+                    crate::effect::shortcut::declare_target_opponent(),
                     self_keyword(Keyword::Flying),
                     Effect::GainLife {
                         who: Selector::Player(PlayerRef::Target(0)),
@@ -288,6 +290,7 @@ pub fn phelddagrif() -> CardDefinition {
             ability(
                 cost(&[u()]),
                 Effect::Seq(vec![
+                    crate::effect::shortcut::declare_target_opponent(),
                     Effect::Move {
                         what: Selector::This,
                         to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),

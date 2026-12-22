@@ -84,28 +84,20 @@ pub fn reprieve() -> CardDefinition {
 
 /// Return to the Ranks — {X}{W}{W} Sorcery, Convoke. "Return X target
 /// creature cards with mana value 2 or less from your graveyard to the
-/// battlefield." The X picks are player-chosen via `Effect::MoveChosen`
-/// (`Decision::ChooseCards`; auto decider maximizes).
+/// battlefield."
 pub fn return_to_the_ranks() -> CardDefinition {
-    use crate::effect::ZoneRef;
     CardDefinition {
         name: "Return to the Ranks",
         cost: cost(&[x(), w(), w()]),
         card_types: vec![CardType::Sorcery],
         keywords: vec![Keyword::Convoke],
-        effect: Effect::MoveChosen {
-            from: Selector::EachMatching {
-                zone: ZoneRef::Graveyard(PlayerRef::You),
-                filter: SelectionRequirement::Creature
-                    .and(SelectionRequirement::ManaValueAtMost(2)),
-            },
-            filter: None,
-            count: Value::XFromCost,
-            up_to: false,
-            to: ZoneDest::Battlefield {
-                controller: PlayerRef::You,
-                tapped: false,
-            },
+        effect: Effect::TargetsExactlyX {
+            body: Box::new(Effect::ApplyToTargets {
+                max_targets: 20,
+                min_targets: 0,
+                filter: SelectionRequirement::Creature.and(SelectionRequirement::ManaValueAtMost(2)).and(SelectionRequirement::InYourGraveyard),
+                effect: Box::new(Effect::Move { what: Selector::Target(0), to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false } }),
+            }),
         },
         ..Default::default()
     }

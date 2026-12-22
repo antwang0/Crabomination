@@ -236,16 +236,12 @@ pub fn exorcist() -> CardDefinition {
 pub fn goblins_of_the_flarg() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Landwalk(LandType::Mountain)],
-        triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::EntersBattlefield, EventScope::AnotherOfYours),
-            effect: Effect::If {
-                cond: crate::card::Predicate::SelectorExists(Selector::EachPermanent(
-                    R::HasCreatureType(CreatureType::Dwarf).and(R::ControlledByYou),
-                )),
-                then: Box::new(Effect::SacrificeSource),
-                else_: Box::new(Effect::Noop),
-            },
-        }],
+        state_trigger: Some(crate::card::StateTriggeredAbility {
+            condition: crate::card::Predicate::SelectorExists(Selector::EachPermanent(
+                R::HasCreatureType(CreatureType::Dwarf).and(R::ControlledByYou),
+            )),
+            effect: Effect::SacrificeSource,
+        }),
         ..creature(
             "Goblins of the Flarg",
             cost(&[r()]),
@@ -456,7 +452,7 @@ pub fn witch_hunter() -> CardDefinition {
             ActivatedAbility {
                 tap_cost: true,
                 effect: Effect::DealDamage {
-                    to: Selector::Player(PlayerRef::Target(0)),
+                    to: target_filtered(R::Player.or(R::Planeswalker)),
                     amount: Value::ONE,
                 },
                 ..Default::default()

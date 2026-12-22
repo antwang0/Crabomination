@@ -1046,14 +1046,9 @@ pub fn razor_boomerang() -> crate::card::CardDefinition {
 pub fn vapor_snare() -> crate::card::CardDefinition {
     crate::card::CardDefinition {
         effect: Effect::Attach { what: Selector::This, to: target_filtered(R::Creature) },
+        static_abilities: vec![crate::effect::shortcut::control_enchanted()],
         triggered_abilities: vec![
-            TriggeredAbility {
-            event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
-            effect: Effect::GainControlWhileSourceRemains {
-                what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
-            },
-        },
-            TriggeredAbility {
+                        TriggeredAbility {
             event: EventSpec::new(
                 EventKind::StepBegins(crate::game::types::TurnStep::Upkeep),
                 EventScope::YourControl,

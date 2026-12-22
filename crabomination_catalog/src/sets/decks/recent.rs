@@ -1303,7 +1303,7 @@ pub fn famished_foragers() -> CardDefinition {
         },
         power: 4,
         toughness: 3,
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::PlayerLostLifeThisTurn {
                 who: PlayerRef::EachOpponent,
             },
@@ -1312,7 +1312,7 @@ pub fn famished_foragers() -> CardDefinition {
                 pool: ManaPayload::OfColor(crate::mana::Color::Red, Value::Const(3)),
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2), r()]),
             discard_cost: Some((SelectionRequirement::Any, 1)),
@@ -1366,7 +1366,7 @@ pub fn bloodtithe_collector() -> CardDefinition {
         power: 3,
         toughness: 4,
         keywords: vec![Keyword::Flying],
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::PlayerLostLifeThisTurn {
                 who: PlayerRef::EachOpponent,
             },
@@ -1376,7 +1376,7 @@ pub fn bloodtithe_collector() -> CardDefinition {
                 random: false,
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..Default::default()
     }
 }
@@ -6648,7 +6648,7 @@ pub fn wardens_of_the_cycle() -> CardDefinition {
         },
         power: 3,
         toughness: 4,
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(TriggeredAbility {
             event: EventSpec::new(
                 EventKind::StepBegins(crate::game::TurnStep::End),
                 EventScope::ActivePlayer,
@@ -6675,7 +6675,7 @@ pub fn wardens_of_the_cycle() -> CardDefinition {
                 ])),
                 else_: Box::new(Effect::Noop),
             },
-        }],
+        })],
         ..Default::default()
     }
 }

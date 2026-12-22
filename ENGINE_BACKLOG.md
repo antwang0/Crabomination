@@ -875,9 +875,43 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 
 5ι. **Gates (hundred-eighty-fourth, `01WRuXc43T`):** full suite 31,284 / 0 / 16 strict (518 s; precon long pole excluded; golden traces identical); workspace clippy (`--exclude crabomination_client --all-targets`, 80 min cold) 0; release-fast typecheck clean; `--bench` 194,086 / 0 stalls byte-identical, `determinism ok`; pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical; release pods 32750-32758 (52,400 games incl. CONCEDE=20 and FUZZ=100): **1 abort (fixed), 0 panics**, 19 undecided (0.036 %; 12 Descent draws). Residual-free decks 6,221 / 6,374. **Next seed: claim past 32789** (32759 released).
 
-## CLAIMED 2026-12-22 (Commander run, `modern_decks` hundred-ninety-second, `01WRuXc5W7` routine) — salted pods, deeper
+## LANDED 2026-12-22 (Commander run, `modern_decks` hundred-ninety-second, `01WRuXc5W7` routine) — the audits' blind spots, twelve cast paths with no target filter, Control Magic as a static
 
-Claimed: pod seeds 32880-32919 (`CRAB_POD_SALT` with debug assertions, FUZZ and CONCEDE); what those games turn up.
+Claimed: pod seeds 32880-32919.
+
+- ✅ **Tool — the source audits judged cards by the wrong name.** Nine `audit_*.py` readers took the first `name: "…"` in a
+  factory: a token's, a back face's, or (for a card built through `..legend("Name", …)`) nothing at all, so three of them
+  never saw most Commander cards; ten more read `oracle_text` only, which 2,700 multi-face cards don't have. Shared
+  reader: `scripts/printed_name.py` (`match`, `oracle`). ⚠ A new source audit uses it. Also: `audit_stash_in_loop` read 6
+  engine files and `audit_loop_splice` 8 of ~250 (both read the tree now), and eleven ratchets had no `--gate`, so
+  `audit_gates.py` never ran them and they had rotted; they are gated now.
+- ✅ **Engine, CR 601.2c — `game/cast_target_fit.rs`.** Flashback, foretold, plotted, retrace, escape, harmonize, a split
+  card's right half, aftermath, the command zone and may-play casts checked shroud / hexproof / protection but never the
+  spell's own target filter. One gate in `perform_action_inner`, before anything is paid.
+- ✅ **Engine, CR 613.1b — `StaticEffect::ControlEnchanted` (`game/enchanted_control.rs`).** 31 Auras' "You control
+  enchanted creature" was an enters trigger: respondable, deaf to the Aura moving or changing hands. Synced with the
+  control stack at each SBA check (`TempControl::by_static`), in attachment-timestamp order. Brooding Saurian's
+  "gains control of what they own" now layers over the stack instead of erasing it. Bot: Grafted Identity's +1/+1 no
+  longer reads as a boon for the bot's own creature.
+- ✅ **Engine, CR 613.7** — an ability granted by the Aura that strips its host survives (`granted_by_its_stripper`;
+  Heliod's Punishment, whose task counters come off by "{T}" now, not on upkeep). **CR 608.2d** — Fumble asked after its
+  bounce, so a prompting caster's re-run found no target and left the stolen gear unattached; Shivan Wumpus went to the
+  library before the sacrifice was answered. Eleven single-seat asks joined `Effect::with_asked_seat`; ⚠ an arm that asks two seats must not (gated in `audit_seat_from_selector.py`).
+- ✅ **Cards (each found by a widened audit):** a printed "target opponent" that let you aim at yourself (Phelddagrif ×3, Ox
+  Drover, Haunt the Network, Waking the Trolls); Vohar recast for free; "when you do" payoffs resolved inline (Fireblade
+  Artist, The Motherlode, Filigree Racer, Passenger Ferry, Ajani, Nacatl Avenger; CR 603.12); "player or planeswalker"
+  that refused a walker (Blightning, Lunge, Witch Hunter, Energy Bolt, Deathforge Shaman, Naar Isle); Reverent Silence /
+  Skyshroud Cutter paid one opponent of "each other player"; Enslaved Horror reanimated for its controller; Never //
+  Return exiled permanents; Invasion of Tarkir's Dragons; Mist Dancer's encore; Phantom Wings / Briar Shield's sacrifice
+  is a cost; Watery Grasp tapped its host; Walking Dream summed the table; "target" cards picked on resolution (Extus,
+  Toph, Dawn of the Dead, Restless / Nostalgic Dreams, Rats' Feast, Return to the Ranks; CR 601.2c); state triggers that
+  waited for a step (City in a Bottle, Jihad — which also read every opponent —, Goblins of the Flarg; CR 603.8); 30
+  board-state intervening ifs (CR 603.4).
+- 🔎 **OPEN:** frozen pools — Frilled Deathspitter (planeswalker target), Goblin Chainwhirler (each planeswalker), Concealing
+  Curtains ("you may … if you do", draws regardless), Divergent Equation (X targets), Faerie Miscreant (CR 603.4). Not
+  frozen: Bargaining Table reads the first opponent's hand (the choice is yours), Open the Omenpaths' creature-only mana,
+  Explore the Vastlands' "one land and/or one instant or sorcery", Back for Seconds (untargeted), the ~75 fire-time rows
+  of `audit_intervening_if.py` (kicked / cast / mana spent).
 
 ## CLAIMED 2026-12-22 (Commander run, `modern_decks` hundred-ninety-first, `01WRuXc3nV` routine) — the best-ranked cards still missing
 

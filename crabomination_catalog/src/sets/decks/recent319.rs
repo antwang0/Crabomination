@@ -756,9 +756,7 @@ pub fn nim_devourer() -> CardDefinition {
 /// Domineer — an Aura that steals the artifact creature it enchants.
 pub fn domineer() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![etb(Effect::GainControlWhileSourceRemains {
-            what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
-        })],
+        static_abilities: vec![crate::effect::shortcut::control_enchanted()],
         ..aura(
             "Domineer",
             cost(&[generic(1), u(), u()]),

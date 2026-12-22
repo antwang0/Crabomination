@@ -158,7 +158,7 @@ pub fn rubblebelt_braggart() -> CardDefinition {
         },
         power: 5,
         toughness: 5,
-        triggered_abilities: vec![on_attack(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(on_attack(Effect::If {
             cond: Predicate::Not(Box::new(Predicate::SourceIsSuspected)),
             then: Box::new(Effect::MayDo {
                 description: "Suspect this creature?".into(),
@@ -167,7 +167,7 @@ pub fn rubblebelt_braggart() -> CardDefinition {
                 }),
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..Default::default()
     }
 }
