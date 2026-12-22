@@ -875,6 +875,12 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 
 5ι. **Gates (hundred-eighty-fourth, `01WRuXc43T`):** full suite 31,284 / 0 / 16 strict (518 s; precon long pole excluded; golden traces identical); workspace clippy (`--exclude crabomination_client --all-targets`, 80 min cold) 0; release-fast typecheck clean; `--bench` 194,086 / 0 stalls byte-identical, `determinism ok`; pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical; release pods 32750-32758 (52,400 games incl. CONCEDE=20 and FUZZ=100): **1 abort (fixed), 0 panics**, 19 undecided (0.036 %; 12 Descent draws). Residual-free decks 6,221 / 6,374. **Next seed: claim past 32789** (32759 released).
 
+## LANDED 2026-12-22 (Commander run, `modern_decks` hundred-ninety-fifth, `01WRuXc4Kx` routine) — in progress
+
+Claimed: pod seeds 33000-33039; card files `decks::cmdr_dec22_ya` .. `_yf` (missing cards of EDHREC rank 25,599-27,500 only; better ranks are free); rules tests that use two mechanics at once.
+
+⚠ From the hundred-ninety-fourth: its `_u` .. `_x` (now pushed) already hold most missing cards of ranks 9,800-27,690 and `_y` / `_z` the plain ones to 32,676. Re-run the missing list after this fetch; the next free file band is `_za`.
+
 ## LANDED 2026-12-22 (Commander run, `modern_decks` hundred-ninety-fourth, `01WRuXc2pK` routine) — keyword triggers that skipped the stack, 521 cards
 
 Claimed: pod seeds 32960-32999; card files `decks::cmdr_dec22_u` .. `_y`.
