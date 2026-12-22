@@ -4837,6 +4837,7 @@ impl HeuristicBot {
                     } else {
                         attacks
                     };
+                    let attacks = super::pod_attack::drop_self_draining_lifelinkers(state, seat, attacks);
                     let attacks = super::commander_guard::hold_back_for_commanders(state, seat, attacks);
                     // The gate again on what the stages left: a trim the engine
                     // rejected (Soldiers aimed at a seat they can't attack) kept
