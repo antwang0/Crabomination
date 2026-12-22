@@ -12,6 +12,9 @@
 # 50.45) at ~1.6x the speed. ⚠ Keep the games up: 62,500 shared games at
 # 0.274 FAILED (x58, 48.75). ⚠ Read `loss_win` in stats.jsonl before a gate:
 # above ~0.02 the net trained on raw results (x59).
+# ⚠ For sets compared with each other. Against the client's leaf (250,000 games
+# a net) a set trained this way missed the no-loss bar (x60, 49.35 vs 49.5):
+# give nets meant for the client more games.
 #
 # One seed is the 2026-12-13 recipe (x41): 125,000 games at 0.274 steps a game.
 #

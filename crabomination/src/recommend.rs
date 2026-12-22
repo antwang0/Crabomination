@@ -28,6 +28,7 @@ use crate::draft::{COPY_CAP, colors_of_picks};
 use crate::game::GameState;
 use crate::mana::{Color, ColorSet};
 use crate::player::Player;
+use crate::server::game_record::{self, GameRecord};
 use crate::server::{Bot, EvalWeights, MctsBot, MctsConfig, HeuristicBot};
 
 /// Everything tunable about a sealed build: candidate enumeration and the
@@ -1772,10 +1773,7 @@ pub fn simulate_match_pairs_cross(
                         static DUMPED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
                         let n = DUMPED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                         let path = dir.join(format!("{seed_base:016x}_{k}_{}_{n}.txt", u8::from(a_seat0)));
-                        let mut text: String = zone_lines(template).into_iter().map(|l| l.replace("# p", "# start p") + "\n").collect();
-                        text += &t.text();
-                        text.extend(end.into_iter().map(|l| l.replace("# p", "# end p") + "\n"));
-                        if let Err(e) = std::fs::write(&path, text) {
+                        if let Err(e) = std::fs::write(&path, dump_text(template, t, end)) {
                             eprintln!("CRAB_DUMP_TRACES: {}: {e}", path.display());
                         }
                         o
@@ -2238,6 +2236,55 @@ pub fn trace_game(
     GameTrace { lines, winner: o.winner, turns: o.turns }
 }
 
+/// One game [`record_game`] played.
+pub struct RecordedGame {
+    pub winner: Option<usize>,
+    pub turns: u32,
+    /// Accepted actions.
+    pub actions: usize,
+    pub stop: StopReason,
+    /// The `CRAB_DUMP_TRACES` text: both libraries, every action and board,
+    /// the zones at the end. Readable without this engine build.
+    pub trace: String,
+}
+
+/// Play one seeded game between two different decks and keep it twice: a
+/// replayable record (`server::game_record`) in `record`, and its trace.
+/// `bot_ladder --corpus` is the caller. The game is the one the server would
+/// play: a gate's game on the same seed can differ, since the simulator
+/// adopts a bot's dry run, which never fills an "up to N targets" cast's
+/// extra slots.
+pub fn record_game(
+    decks: [&[CardFactory]; 2],
+    pilots: [Pilot; 2],
+    seed: u64,
+    max_actions: usize,
+    record: &std::path::Path,
+) -> RecordedGame {
+    let template = build_match_template(decks[0], decks[1]);
+    let mut rng = StdRng::seed_from_u64(seed);
+    let (mut lines, mut end) = (Vec::new(), Vec::new());
+    let o = play_one_game_traced(
+        &template,
+        pilots,
+        max_actions,
+        Some(&mut rng),
+        Some(seed),
+        GameHooks { trace: Some(&mut lines), end_zones: Some(&mut end), record: Some(record), ..Default::default() },
+    );
+    let trace = dump_text(&template, GameTrace { lines, winner: o.winner, turns: o.turns }, end);
+    RecordedGame { winner: o.winner, turns: o.turns, actions: o.actions, stop: o.stop, trace }
+}
+
+/// A dumped game's file: the zones it started from, its trace, the zones it
+/// ended in.
+fn dump_text(template: &GameState, trace: GameTrace, end: Vec<String>) -> String {
+    let mut text: String = zone_lines(template).into_iter().map(|l| l.replace("# p", "# start p") + "\n").collect();
+    text += &trace.text();
+    text.extend(end.into_iter().map(|l| l.replace("# p", "# end p") + "\n"));
+    text
+}
+
 /// Board state after an action, compact enough to sit at the end of every
 /// trace line and complete enough that a rules change moves it.
 fn trace_state(g: &GameState) -> String {
@@ -2280,6 +2327,8 @@ pub(crate) struct GameHooks<'a> {
     /// Every seat's zones when the game ends, as `id=name` lists
     /// (`CRAB_DUMP_TRACES`' footer).
     pub end_zones: Option<&'a mut Vec<String>>,
+    /// Write the game as a replayable `server::game_record` to this file.
+    pub record: Option<&'a std::path::Path>,
 }
 
 fn play_one_game_traced(
@@ -2290,7 +2339,7 @@ fn play_one_game_traced(
     jitter_seed: Option<u64>,
     hooks: GameHooks<'_>,
 ) -> GameOutcome {
-    let GameHooks { mut trace, mut cross, end_zones, audit_seat } = hooks;
+    let GameHooks { mut trace, mut cross, end_zones, audit_seat, record } = hooks;
     let mut final_zones: Option<Vec<String>> = None;
     let mut last_snap: Option<(u32, crate::game::types::TurnStep)> = None;
     // `CRAB_MAX_ACTIONS=<n>` lowers the action cap for a diagnostic run
@@ -2370,6 +2419,8 @@ fn play_one_game_traced(
     if aivat {
         score_draws(&mut luck);
     }
+    // The record starts from the dealt hands: everything after is an action.
+    let recording = record.map(|path| GameRecord::begin_at(path, &g, &[]));
     let mut bots: Vec<Box<dyn Bot>> = pilots.into_iter().map(Pilot::build).collect();
     // `CRAB_GY_AUDIT`, read once per process (a per-game `getenv` walks the
     // whole environment block; `no_bare_env_lookup_on_a_simulator_path`).
@@ -2436,7 +2487,10 @@ fn play_one_game_traced(
             if audit_gy && let Some(lines) = trace.as_mut() {
                 graveyard_audit::record(&g, s, &action, lines, branches.as_mut());
             }
-            let settled = if aivat { None } else { settled };
+            // A recorded game plays every action, as the server does: a dry
+            // run also declines the extra slots of an "up to N targets" cast
+            // (`GameState::probe_on`), which the record would not show.
+            let settled = if aivat || recording.is_some() { None } else { settled };
             // Formatted before `perform_action` consumes the action.
             let pending = trace.as_ref().map(|_| format!("p{s} {action:?}"));
             // Footer zones before this move: a game-ending move clears the
@@ -2451,6 +2505,8 @@ fn play_one_game_traced(
                 last_snap = Some((g.turn_number, g.step));
                 t.push(board_snapshot(&g));
             }
+            let before_record = recording.as_ref().and_then(|_| game_record::before_action(&g, &action));
+            let mut outcome = game_record::Outcome::Accepted;
             // A `settled` state is the finalist's dry run — what
             // `perform_action(action)` would produce (`GameState::accept_on`).
             // This driver owns `g`, so adopt it rather than replay the action;
@@ -2474,6 +2530,7 @@ fn play_one_game_traced(
                 if aivat {
                     score_draws(&mut luck);
                 }
+                outcome = game_record::Outcome::of(&res);
                 match res {
                     Ok(events) => {
                         if let Some((b, label)) = before
@@ -2504,6 +2561,9 @@ fn play_one_game_traced(
                     }
                 }
             };
+            if recording.is_some() {
+                game_record::after_action(&g, s, before_record, outcome);
+            }
             if ok {
                 // `find_card_anywhere` is only order-independent while an id
                 // lives in one zone. Checked in debug traced games only: the
@@ -2516,7 +2576,7 @@ fn play_one_game_traced(
                     panic!("card {dup:?} is in two zones after action {}", actions + 1);
                 }
                 if let (Some(t), Some(p)) = (trace.as_mut(), pending) {
-                    let p = if trace_names() { named_ids(&g, &p) } else { p };
+                    let p = if trace_names() || recording.is_some() { named_ids(&g, &p) } else { p };
                     t.push(format!("{:>5}. {p}  ~~  {}", t.len() + 1, trace_state(&g)));
                 }
                 any = true;
@@ -3174,6 +3234,44 @@ pub(crate) fn cap_diagnosis(g: &GameState, actions: usize) -> String {
 mod tests {
     use super::*;
     use crate::catalog;
+
+    /// A corpus game's record replays to the end it reached. The deck is
+    /// full of a one-or-two-target sorcery: adopting the bot's dry
+    /// run of one declined its second slot with no line in the record, and
+    /// 2 of 9 games stopped replaying there (2026-12-22).
+    #[test]
+    fn a_recorded_simulator_game_replays_to_its_end() {
+        use crate::decision::DecisionAnswer;
+        use crate::server::game_record::{Line, load, replay};
+        let dir = std::env::temp_dir().join(format!("crab-corpus-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("g.jsonl");
+        let mut deck: Vec<CardFactory> = vec![catalog::forest; 9];
+        deck.extend([catalog::plains as CardFactory; 8]);
+        deck.extend([catalog::grizzly_bears as CardFactory; 13]);
+        deck.extend([catalog::predictive_preparations as CardFactory; 10]);
+        std::thread::Builder::new()
+            .stack_size(32 * 1024 * 1024)
+            .spawn(move || {
+                let g = record_game([&deck, &deck], [Pilot::default(), Pilot::default()], 11, 4_000, &file);
+                assert!(g.trace.starts_with("# start p0") && g.trace.contains("\n= winner ") && g.trace.contains("# end p1"));
+                let rec = load(&file).unwrap();
+                let accepted = |l: &&Line| matches!(l, Line::Action { outcome: game_record::Outcome::Accepted, .. });
+                assert_eq!(rec.lines.iter().filter(accepted).count(), g.actions);
+                let slot = |l: &Line| {
+                    use crate::game::GameAction::SubmitDecision;
+                    matches!(l, Line::Action { action: SubmitDecision(DecisionAnswer::Target(_) | DecisionAnswer::DeclineTarget), .. })
+                };
+                assert!(rec.lines.iter().any(slot), "an extra target slot was put to the bot");
+                let end = replay(&rec, rec.lines.len(), |_, _, _| {}).unwrap();
+                assert!(end.is_game_over(), "a whole game");
+                assert_eq!((end.game_over.flatten(), end.turn_number), (g.winner, g.turns));
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     /// A trigger stack past `MAX_STACK_ITEMS` is a `BoardCap`, whatever its
     /// play count (Dina + Exquisite Blood against a seat that can't lose

@@ -11943,4 +11943,19 @@ x59 rerun on the fixed trainer, pre-registered in `.ladder/x59/run_b.sh`: seeds 
 - **ADOPTED 2026-12-22 (the user's call)** as the way to train a set of FRA nets: `scripts/train_fra_leaf.sh OUT
   43,97,151,199` runs exactly this, and refuses a trainer from before the x59 fix. One seed keeps x41's recipe. This also
   settles x57's open budget question: 62.5k is not the default.
-- The client leaf stays EV9. EVQ itself was 49.55 against it; `.ladder/x60/run.sh` gates SH2 against EV9 directly.
+- The client leaf stays EV9. EVQ itself was 49.55 against it; `.ladder/x60/run.sh` gated SH2 against EV9 directly: it missed the bar (x60 below).
+
+## x60: the shared-stream nets MISS the no-loss bar against the client leaf (2026-12-22)
+
+No training. SH2 (x59b's four nets, one 125k stream) against EV9 (`nets/fra-v9-s*`, the client leaf: 250k games a member,
+separate streams), pre-registered in `.ladder/x60/run.sh`. FRA sealed 120 x 12 paired, seeds 6301 / 6421, client pilot,
+x58's gate binary.
+
+- **Gate: 50.5 [48.5, 52.5] (6301), 48.2 [46.3, 50.1] (6421), pooled 49.35 +- 1.37 -> FAILS both clauses** (bar: pooled >=
+  49.5, no cell < 48.5). 193 A-sweeps to 212 B-sweeps over 1,435 pairs; 6 games undecided at the action cap, all in 6301.
+- **What it does and does not say.** The interval is [48.0, 50.7]: a real loss is not shown, but one up to ~2 points is not
+  excluded. The chain EVQ vs EV9 (49.55) and SH2 vs EVQ (50.45) predicted ~50.0, and 49.35 is within noise of that.
+- **By the rule:** the recipe stays the standard for **experiments** (sets compared with each other). A set meant for the
+  client needs a bigger budget. EV9 stays the client leaf; no swap is proposed. No extra seeds.
+- **Late-AUC proxy, prospective pair 3 of ~6: right.** SH2 0.9743 < EV9 0.9771 called pooled < 50 before the gate. Plain
+  AUC (0.8364 < 0.8514) called it too. 3 of 3 for both, every one within noise of 50, so it is still weak evidence.
