@@ -134,7 +134,7 @@ impl GameState {
                     format!("Cast {name} without paying its mana cost?")
                 };
                 let Some(b) =
-                    self.ask_seat_bool(&mut cursor, ctx.controller, prompt, source_for_ask, rerun, OptionalKind::CastFree)
+                    self.ask_seat_bool(&mut cursor, ctx.controller, prompt, card_id, rerun, OptionalKind::CastFree)
                 else {
                     return Ok(());
                 };
@@ -430,9 +430,13 @@ fn pinned_to(cast: &Effect, card: CardId) -> Effect {
 }
 
 impl GameState {
-    /// Whether an immediate cast by `seat` is theirs to accept and aim.
-    fn asks_immediate_cast(&self, seat: usize) -> bool {
-        self.seat_prompts(seat) && !self.scratch.immediate_cast_unasked
+    /// Whether an immediate cast by `seat` is theirs to accept and aim. A
+    /// duel's bots prompt too, but were trained on the engine's pick, so there
+    /// only a player tapping their own mana is asked.
+    pub(super) fn asks_immediate_cast(&self, seat: usize) -> bool {
+        self.seat_prompts(seat)
+            && !self.scratch.immediate_cast_unasked
+            && (self.commander_game() || self.players[seat].manual_mana)
     }
 
     /// Run `cast` without asking its caster: for an arm whose own remainder a

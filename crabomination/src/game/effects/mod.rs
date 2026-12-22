@@ -46306,7 +46306,7 @@ impl GameState {
                         self.players[p].library.push(card);
                     }
                 }
-                if self.seat_prompts(p) {
+                if self.asks_immediate_cast(p) {
                     let mut steps: Vec<Effect> = cast
                         .iter()
                         .map(|&card| Effect::CastFreeNaming { card, player: p, zone: Zone::Library, exile_after: false })
@@ -47052,7 +47052,7 @@ impl GameState {
                     .as_ref()
                     .map(|v| self.evaluate_value(v, ctx).max(0) as u32)
                     .unwrap_or(u32::MAX);
-                if self.seat_prompts(ctx.controller) {
+                if self.asks_immediate_cast(ctx.controller) {
                     let f = filter.as_ref().map(|f| f.resolve_x(ctx.x_value));
                     remaining.retain(|id| {
                         self.find_card_zone(*id) == Some(*source_zone)
@@ -47240,7 +47240,7 @@ impl GameState {
                 else {
                     return Ok(());
                 };
-                if self.seat_prompts(p) {
+                if self.asks_immediate_cast(p) {
                     return self.cast_picked_free(card_id, crate::card::Zone::Hand, false, ctx, events);
                 }
                 let card_def = self
@@ -47374,7 +47374,7 @@ impl GameState {
                 let mut copy = crate::card::CardInstance::new(new_id, def.clone(), ctx.controller);
                 copy.is_token = true;
                 self.exile.push(copy);
-                if self.seat_prompts(ctx.controller) {
+                if self.asks_immediate_cast(ctx.controller) {
                     self.cast_picked_free(new_id, Zone::Exile, false, ctx, events)?;
                     if !self.settle_after_park(vec![new_id], ctx.controller, Zone::Exile, crate::effect::UncastDest::Cease) {
                         self.exile.retain(|c| c.id != new_id);

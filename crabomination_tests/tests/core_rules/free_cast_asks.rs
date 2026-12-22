@@ -12,6 +12,7 @@ use crabomination::game::*;
 /// Three seats, seat 0 at a UI and about to act.
 fn table() -> GameState {
     let mut g = multi_player_game(3);
+    g.seat_commanders(0, vec![catalog::sigarda_host_of_herons()]);
     g.active_player_idx = 0;
     g.step = TurnStep::PreCombatMain;
     g.priority.player_with_priority = 0;
@@ -102,6 +103,21 @@ fn a_headless_seat_takes_every_offer() {
     };
     resolve(&mut g, offers);
     assert_eq!(lives(&g).iter().sum::<i32>(), 60 - 9);
+}
+
+/// A duel's bot seat prompts too, and keeps the engine's pick its nets were
+/// trained on; a player tapping their own mana is asked there as well.
+#[test]
+fn a_duels_bot_seat_is_not_asked() {
+    for human in [false, true] {
+        let mut g = two_player_game();
+        g.step = TurnStep::PreCombatMain;
+        g.players[0].wants_ui = true;
+        g.players[0].manual_mana = human;
+        let bolt = g.add_card_to_graveyard(0, catalog::lightning_bolt());
+        resolve(&mut g, cast_free(Selector::ExactObjects(vec![bolt]), Zone::Graveyard));
+        assert_eq!(g.pending_decision.is_some(), human);
+    }
 }
 
 /// CR 601.2c — "cast any number of them in any order": the caster picks the
