@@ -2493,9 +2493,8 @@ impl GameState {
         };
         let (depth_before, board_before) = (self.stack.len(), self.battlefield.len());
         let mut events = self.resolve_top_of_stack_inner()?;
-        if !self.scratch.prompt_trigger_backlog.is_empty() && self.pending_decision.is_none() {
-            let queue = std::mem::take(&mut self.scratch.prompt_trigger_backlog);
-            self.drain_trigger_queue(queue);
+        if self.triggers_held() && self.pending_decision.is_none() {
+            self.flush_held_triggers();
         }
         // The growing-loop watch rides in the high halves of the exact watch's
         // two counters and its trough in `.2`'s bits 4..16 above `since`
@@ -3561,14 +3560,10 @@ impl GameState {
                                 continue;
                             }
                         }
-                        // Strict Proctor's CR 614 tax — pay {amount} or
-                        // sacrifice the source. Applied once per fire.
-                        if !crate::game::actions::apply_etb_trigger_tax(
-                            self, card_id, caster,
-                        ) {
-                            // Source sacrificed; remaining ETB triggers moot.
-                            break;
-                        }
+                        // Strict Proctor — pay {2} per fire or it's countered.
+                        let etb_multiplier = crate::game::actions::untaxed_entry_fires(
+                            self, card_id, caster, etb_multiplier,
+                        );
                         // CR 700.2b — modal ETB trigger mode pick at
                         // push-time (Biblioplex Tomekeeper's "choose up
                         // to one — prepare / unprepare").
@@ -3622,7 +3617,14 @@ impl GameState {
                         }
                     }
                     if !etb_queue.is_empty() {
-                        self.drain_trigger_queue(etb_queue);
+                        // CR 603.3 / 704.3 — after this resolution's sweep.
+                        if self.commander_game()
+                            && !etb_queue.iter().any(|t| Self::is_probing_telepathy(&t.effect))
+                        {
+                            self.scratch.arrival_triggers.append(&mut etb_queue);
+                        } else {
+                            self.drain_trigger_queue(etb_queue);
+                        }
                     }
 
                     // CR 715.2b — a Saga enters with its first lore counter;
@@ -3863,6 +3865,9 @@ impl GameState {
 
         // CR 725 — Effect::EndTheTurn fired during this resolution: exile
         // the rest of the stack, clear combat, and jump to cleanup.
+        if self.end_requested.is_some() {
+            self.drop_held_arrivals();
+        }
         match self.end_requested.take() {
             Some(crate::game::EndRequest::Turn) => return self.do_end_the_turn(events),
             Some(crate::game::EndRequest::Combat) => return self.do_end_the_combat_phase(events),
@@ -7492,12 +7497,8 @@ impl GameState {
         // A prompting seat's held death trigger from a resolution that did
         // not end in `resolve_top_of_stack` (a mana ability, a cost) is asked
         // before anyone gets priority (CR 117.5).
-        if !self.scratch.prompt_trigger_backlog.is_empty()
-            && self.pending_decision.is_none()
-            && self.resolution_depth == 0
-        {
-            let queue = std::mem::take(&mut self.scratch.prompt_trigger_backlog);
-            self.drain_trigger_queue(queue);
+        if self.triggers_held() && self.pending_decision.is_none() && self.resolution_depth == 0 {
+            self.flush_held_triggers();
         }
         if self.scratch.held_trigger_order.is_some() {
             self.pose_held_trigger_order();

@@ -241,6 +241,7 @@ mod exile_return;
 mod answer_log;
 pub(crate) mod spell_copy;
 mod trigger_time;
+mod arrival_triggers;
 mod trigger_slots;
 mod probing_telepathy;
 mod cast_watch;
@@ -2629,6 +2630,11 @@ pub struct ResolutionScratch {
     /// the targets (`resolve_top_of_stack` drains it). Empty in bot play.
     #[serde(default)]
     pub(crate) prompt_trigger_backlog: Vec<crate::game::types::PendingTriggerPush>,
+    /// CR 603.3 — enters triggers of permanents that entered mid-resolution in
+    /// a Commander game, put on the stack after the resolution's state-based
+    /// sweep (`arrival_triggers.rs`).
+    #[serde(default)]
+    pub(crate) arrival_triggers: Vec<crate::game::types::PendingTriggerPush>,
     /// CR 603.3b — a prompting attacker's held order ask over its declaration
     /// triggers: (seat, stack base). `declare_trigger_order.rs`; never set in bot play.
     #[serde(default)]
@@ -28185,11 +28191,9 @@ impl GameState {
                 // pays no clone at all (PERF `(-361)`).
                 let mut fired = 0usize;
                 for effect in std::iter::repeat_n(effect, mult) {
-                    // Strict Proctor's CR 614 tax applies once per fire; a
-                    // declined / unpayable tax sacrifices the source and
-                    // halts the remaining fires.
+                    // Strict Proctor — each fire is paid for or countered.
                     if !crate::game::actions::apply_etb_trigger_tax(self, source, controller) {
-                        break;
+                        continue;
                     }
                     fired += 1;
                     queue.push(PendingTriggerPush {
@@ -28300,6 +28304,12 @@ impl GameState {
                     + damage_extra
                     + self.source_trigger_extra_fires(source);
                 let fires = if land_suppressed { 0 } else { fires };
+                // Strict Proctor — a land entering is a permanent entering.
+                let fires = if triggered_by_land_entry {
+                    crate::game::actions::untaxed_entry_fires(self, source, controller, fires)
+                } else {
+                    fires
+                };
                 for effect in std::iter::repeat_n(effect, fires) {
                     queue.push(PendingTriggerPush {
                         actor,
