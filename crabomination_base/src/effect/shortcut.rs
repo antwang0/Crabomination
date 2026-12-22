@@ -663,6 +663,19 @@ pub fn exalted() -> TriggeredAbility {
     }
 }
 
+/// CR 509.3d — "whenever this creature becomes blocked by a [filter] creature,
+/// [body]": one fire per such blocker, `TriggerSource` that blocker.
+/// `EventKind::BecomesBlocked` is the 509.3c wording and fires once a combat.
+pub fn blocked_by_each(filter: SelectionRequirement, body: Effect) -> TriggeredAbility {
+    TriggeredAbility {
+        event: EventSpec::new(EventKind::Blocks, EventScope::AnyPlayer).with_filter(Predicate::All(vec![
+            Predicate::TriggerBlocksSource,
+            Predicate::EntityMatches { what: Selector::TriggerSource, filter },
+        ])),
+        effect: body,
+    }
+}
+
 /// CR 509.1 — "Whenever this creature blocks a creature, `body`." A
 /// `Blocks / SelfSource` trigger; `body` typically operates on
 /// `Selector::BlockedAttacker` (the creature this is blocking) — Wall of

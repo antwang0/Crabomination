@@ -1893,6 +1893,8 @@ pub enum Predicate {
     /// Potential, CR 701.22 / 701.25). Backed by the per-turn scry and
     /// surveil batch tallies.
     ScriedOrSurveiledThisTurn { who: PlayerRef },
+    /// "As long as you've surveilled this turn" (Darkblade Agent, CR 701.25).
+    SurveiledThisTurn { who: PlayerRef },
     /// "If you've played a land … this turn from anywhere other than your
     /// hand" (Spider-Man 2099) — `Player.played_land_not_from_hand_this_turn`.
     PlayedLandNotFromHandThisTurn { who: PlayerRef },

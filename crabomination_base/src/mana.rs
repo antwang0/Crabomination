@@ -731,6 +731,8 @@ pub enum SpendRestriction {
     LandAbilitiesOnly,
     /// "Spend this mana only to cast a creature spell." (Ancient Ziggurat.)
     CreatureOnly,
+    /// "Spend this mana only to cast creature or enchantment spells." (Open the Omenpaths.)
+    CreatureOrEnchantment,
     /// A rider that marks the spell it funds — "whenever you cast [a spell]
     /// using mana produced by [this]" (Barracks of the Thousand). Freely
     /// spendable; read by `Predicate::CastWithMarkedMana` with the same mark
@@ -1041,6 +1043,7 @@ impl SpendRestriction {
             }
             SpendRestriction::LandAbilitiesOnly => "only abilities of lands",
             SpendRestriction::CreatureOnly | SpendRestriction::CreatureOnlyFromCreature => "only creature spells",
+            SpendRestriction::CreatureOrEnchantment => "only creature or enchantment spells",
             SpendRestriction::CreatureSpellsOrAbilities => "only creatures and their abilities",
             SpendRestriction::CreatureAbilitiesOnly => "only abilities of creatures",
             SpendRestriction::NoNonartifactSpells => "not on nonartifact spells",
@@ -1212,6 +1215,7 @@ impl SpendRestriction {
             SpendRestriction::CreatureSpellsOrAbilities => {
                 kind.creature || kind.creature_ability
             }
+            SpendRestriction::CreatureOrEnchantment => kind.creature || kind.enchantment,
             SpendRestriction::CreatureAbilitiesOnly => kind.creature_ability,
             SpendRestriction::AbilitiesOnly => kind.activating_ability,
             SpendRestriction::SpellsOnly => !kind.activating_ability,
