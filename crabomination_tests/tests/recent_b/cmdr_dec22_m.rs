@@ -1,4 +1,4 @@
-//! `decks::cmdr_dec22_k` — Commander commons and uncommons.
+//! `decks::cmdr_dec22_m` — Commander commons and uncommons.
 
 use crabomination::card::{CardDefinition, CardId, CounterType, Keyword};
 use crabomination::catalog;

@@ -1,6 +1,6 @@
 //! EDHREC-ranked Commander cards no list had yet (ranks 22,000-23,100):
 //! commons that need no new mechanic. Tests in
-//! `tests/recent_b/cmdr_dec22_l.rs`.
+//! `tests/recent_b/cmdr_dec22_n.rs`.
 
 use std::sync::Arc;
 

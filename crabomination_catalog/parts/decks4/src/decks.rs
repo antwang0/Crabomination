@@ -1557,9 +1557,9 @@ pub use cmdr_dec22_i::*;
 #[path = "../../../src/sets/decks/cmdr_dec22_j.rs"]
 mod cmdr_dec22_j;
 pub use cmdr_dec22_j::*;
-#[path = "../../../src/sets/decks/cmdr_dec22_k.rs"]
-mod cmdr_dec22_k;
-pub use cmdr_dec22_k::*;
-#[path = "../../../src/sets/decks/cmdr_dec22_l.rs"]
-mod cmdr_dec22_l;
-pub use cmdr_dec22_l::*;
+#[path = "../../../src/sets/decks/cmdr_dec22_m.rs"]
+mod cmdr_dec22_m;
+pub use cmdr_dec22_m::*;
+#[path = "../../../src/sets/decks/cmdr_dec22_n.rs"]
+mod cmdr_dec22_n;
+pub use cmdr_dec22_n::*;

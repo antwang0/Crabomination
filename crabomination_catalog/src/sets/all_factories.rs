@@ -20604,7 +20604,7 @@ static DECKS: &[Factory] = &[
     super::decks::anointed_peacekeeper,
     super::decks::cemetery_desecrator,
     super::decks::urzas_sylex,
-    // cmdr_dec22_k (Commander commons and uncommons)
+    // cmdr_dec22_m (Commander commons and uncommons)
     super::decks::reinforcements,
     super::decks::labyrinth_adversary,
     super::decks::scourge_of_kher_ridges,
@@ -20656,7 +20656,7 @@ static DECKS: &[Factory] = &[
     super::decks::smoldering_werewolf,
     super::decks::shrill_howler,
     super::decks::undercity_upheaval,
-    // cmdr_dec22_l (Commander commons and uncommons)
+    // cmdr_dec22_n (Commander commons and uncommons)
     super::decks::elgaud_shieldmate,
     super::decks::pathbreaker_wurm,
     super::decks::chained_brute,
