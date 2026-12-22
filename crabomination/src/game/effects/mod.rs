@@ -4514,6 +4514,22 @@ impl GameState {
             .filter(|c| !c.definition.is_land())
             .max_by_key(|c| hits(c))
             .map(|c| (c.id, c.definition.name));
+        // A stated quality may be failed to find (CR 701.23b).
+        let nonlands: Vec<CardId> = self.players[p]
+            .library
+            .iter()
+            .take(self.library_search_window(p))
+            .filter(|c| !c.definition.is_land())
+            .map(|c| c.id)
+            .collect();
+        let seeker = hijacked_by.unwrap_or(p);
+        let prompt = "Search for a nonland card to reveal";
+        let picked = match self.person_picks(seeker, ctx.source, prompt, &nonlands, (0, 1), PickValue::Gain) {
+            Some(v) => v.first().and_then(|id| {
+                self.players[p].library.iter().find(|c| c.id == *id).map(|c| (c.id, c.definition.name))
+            }),
+            None => picked,
+        };
         if let (Some(h), Some((id, _))) = (hijacked_by, picked)
             && let Some(card) = Self::take_card(&mut self.players[p].library, id)
         {
@@ -7068,6 +7084,25 @@ impl GameState {
                 let mut picks: Vec<(CardId, u32)> = best_by_name.into_values().collect();
                 picks.sort_by_key(|b| std::cmp::Reverse(b.1));
                 picks.truncate(3);
+                let creatures: Vec<CardId> = self.players[p]
+                    .library
+                    .iter()
+                    .take(self.library_search_window(p))
+                    .filter(|c| self.computed_is_creature(c))
+                    .map(|c| c.id)
+                    .collect();
+                let prompt = "Search for three creature cards";
+                if let Some(named) = self.person_picks(p, ctx.source, prompt, &creatures, (0, 3), PickValue::Gain) {
+                    let mut names: Vec<&str> = Vec::new();
+                    picks.clear();
+                    for id in named {
+                        let Some(c) = self.players[p].library.iter().find(|c| c.id == id) else { continue };
+                        if !names.contains(&c.definition.name) {
+                            names.push(c.definition.name);
+                            picks.push((id, 0));
+                        }
+                    }
+                }
                 // Only "three cards with different names" hands a card to you.
                 if picks.len() == 3
                     && let Some(&(chosen, _)) = picks.choose(&mut self.rng.draw())
@@ -7964,7 +7999,16 @@ impl GameState {
                     }
                     naturals.push(natural);
                 }
+                // "You choose one of those rolls to ignore", seen all of them.
+                let ignore = beeble.and_then(|chooser| {
+                    self.person_picks_option(chooser, ctx.source, "Ignore which roll?", naturals.len(), || {
+                        naturals.iter().map(|n| n.to_string()).collect()
+                    })
+                });
                 match beeble {
+                    _ if ignore.is_some() => {
+                        naturals.remove(ignore.unwrap_or(0));
+                    }
                     // An opponent's chooser ignores the best face.
                     Some(chooser) if !self.same_team(chooser, ctx.controller) => {
                         if let Some(top) = naturals.iter().enumerate().max_by_key(|(_, v)| **v).map(|(i, _)| i) {
@@ -13205,6 +13249,7 @@ impl GameState {
                         self.sacrifice_by(ctx, cid, who, events);
                     }
                 }
+                self.close_death_group();
                 Ok(())
             }
 
@@ -15894,6 +15939,7 @@ impl GameState {
                         self.adjust_life_emit(controller, mv, events);
                     }
                 }
+                self.close_death_group();
                 Ok(())
             }
 
@@ -15931,6 +15977,7 @@ impl GameState {
                         }
                     }
                 }
+                self.close_death_group();
                 self.check_state_based_actions_mid_resolution(events);
                 Ok(())
             }
@@ -15949,6 +15996,7 @@ impl GameState {
                 for (cid, _) in &victims {
                     self.destroy_permanent(*cid, *no_regen, events);
                 }
+                self.close_death_group();
                 self.check_state_based_actions_mid_resolution(events);
                 for (cid, seat) in victims {
                     if self.players[seat].graveyard.iter().any(|c| c.id == cid)
@@ -21056,11 +21104,8 @@ impl GameState {
                 // covered creature names its colour outright, else
                 // `densest_color_among_opponents` (counts hands too). First-legal
                 // chose White and blanked nothing.
-                let ids: Vec<_> = self
-                    .resolve_selector(what, ctx)
-                    .into_iter()
-                    .filter_map(|e| e.as_permanent_id())
-                    .collect();
+                let covered = self.resolve_selector(what, ctx);
+                let ids: Vec<_> = covered.iter().filter_map(|e| e.as_permanent_id()).collect();
                 let or_colorless = matches!(effect, Effect::GrantProtectionFromChosenColorOrColorless { .. });
                 // A colorless threat on top (Walking Ballista, an Eldrazi's
                 // trigger) names colorless where colorless is offered.
@@ -21069,6 +21114,12 @@ impl GameState {
                 } else {
                     let want = self.hostile_color(ctx.controller, &ids);
                     let Some(color) = self.pose_color(ctx, &Color::ALL, want, effect) else { return Ok(()) };
+                    // "You and each permanent you control" (Faith's Shield).
+                    for e in &covered {
+                        if let EntityRef::Player(p) = e {
+                            self.players[*p].protection_colors_eot.insert(color);
+                        }
+                    }
                     Keyword::Protection(color)
                 };
                 for cid in ids {
@@ -26931,6 +26982,7 @@ impl GameState {
                         self.sacrifice_by(ctx, id, who, events);
                     }
                 }
+                self.close_death_group();
                 // 3. Each exiled card returns to the battlefield under its
                 //    owner's control.
                 for (owner, id) in exiled {
@@ -26985,6 +27037,7 @@ impl GameState {
                         self.sacrifice_by(ctx, id, who, events);
                     }
                 }
+                self.close_death_group();
                 // 3. Return the pre-sac graveyard creatures under their owners'
                 //    control (still present — the just-sacrificed ones are new).
                 for (owner, id) in eligible {
@@ -40753,11 +40806,13 @@ impl GameState {
                 Ok(())
             }
 
-            Effect::ChangeSpellTarget { what } | Effect::ChangeSpellCreatureTarget { what } => {
+            Effect::ChangeSpellTarget { what } | Effect::ChangeSpellTargetAmong { what, .. } => {
                 // CR 115.7 — repoint a single-target spell. `additional_targets`
                 // non-empty means "several targets", which this can't touch.
-                let only = matches!(effect, Effect::ChangeSpellCreatureTarget { .. })
-                    .then_some(crate::card::SelectionRequirement::Creature);
+                let only = match effect {
+                    Effect::ChangeSpellTargetAmong { among, .. } => Some(among),
+                    _ => None,
+                };
                 let Some(spell_id) = self
                     .resolve_selector(what, ctx)
                     .into_iter()
@@ -40795,9 +40850,8 @@ impl GameState {
                 let Some((idx, eff, name, current, caster, src)) = found else { return Ok(()) };
                 let owner = Retargeted { controller: caster, source: src };
                 // Meddle — "and that target is a creature".
-                if only.is_some()
-                    && !matches!(&current, Some(Target::Permanent(id))
-                        if self.battlefield_find(*id).is_some_and(|c| self.computed_is_creature(c)))
+                if let (Some(among), Some(now)) = (only, &current)
+                    && !self.evaluate_requirement_static(among, now, ctx.controller, Some(src))
                 {
                     return Ok(());
                 }
@@ -40806,7 +40860,7 @@ impl GameState {
                 // excludes the original) rather than the copy repointer
                 // (which offers the original first and so never moved it).
                 let chosen =
-                    self.retarget_slot_matching(&eff, name, ctx.controller, owner, 0, &current, &[], only.as_ref(), false);
+                    self.retarget_slot_matching(&eff, name, ctx.controller, owner, 0, &current, &[], only, false);
                 let before = self.stack_targets_at(idx);
                 if chosen != current
                     && let Some(StackItem::Spell { target, .. } | StackItem::Trigger { target, .. }) =
@@ -42000,6 +42054,13 @@ impl GameState {
                 // CR 615.1 fog with a per-dealer exception (Inspire Awe).
                 self.prevent_combat_damage_this_turn = true;
                 self.prevent_combat_damage_except = Some(except.clone());
+                Ok(())
+            }
+
+            Effect::PreventCombatDamageExceptByTarget { target } => {
+                let spared = self.resolve_selector(target, ctx).into_iter().find_map(|e| e.as_permanent_id());
+                self.prevent_combat_damage_this_turn = true;
+                self.prevent_combat_damage_except = spared.map(SelectionRequirement::IsObject);
                 Ok(())
             }
 

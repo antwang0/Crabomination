@@ -4555,7 +4555,20 @@ impl crate::game::GameState {
     /// is already off the battlefield.
     #[inline]
     pub(crate) fn board_redirects_deaths(&self) -> bool {
-        self.battlefield.has_death_redirect(card_redirects_deaths)
+        self.battlefield.has_death_redirect(card_redirects_deaths) || !self.scratch.co_dying_replacers.is_empty()
+    }
+
+    /// What may replace `dying`'s move to a graveyard: the board, and the
+    /// replacers that died in the same event before it. Empty when none of
+    /// either does ([`Self::board_redirects_deaths`]).
+    pub(crate) fn death_replacers(&self, dying: CardId) -> impl Iterator<Item = &crate::card::CardInstance> {
+        let board = if self.board_redirects_deaths() { usize::MAX } else { 0 };
+        self.battlefield.iter().take(board).chain(
+            self.scratch
+                .co_dying_replacers
+                .iter()
+                .filter(move |c| c.id != dying && self.battlefield_find(c.id).is_none()),
+        )
     }
 
     /// Does any battlefield permanent's definition carry a static the
@@ -7104,8 +7117,20 @@ impl GameState {
             }
             let card = self.players[p].library.remove(0);
             self.players[p].hand.push(card);
-            let aim = CastAim { mode, picks: Vec::new(), target, more: additional_targets.clone() };
-            let r = self.cast_card_aimed(p, card_id, crate::card::Zone::Hand, aim, x_value, false);
+            // CR 601.2b — a mode set this action can't name is chosen here.
+            let modal = self.commander_game()
+                && self
+                    .find_card_anywhere(card_id)
+                    .is_some_and(|c| crate::game::spree_targets::is_cast_modal(&c.definition.effect));
+            let aim = if modal {
+                self.aim_free_cast(p, card_id)
+            } else {
+                Some(CastAim { mode, picks: Vec::new(), target, more: additional_targets.clone() })
+            };
+            let r = match aim {
+                Some(aim) => self.cast_card_aimed(p, card_id, crate::card::Zone::Hand, aim, x_value, false),
+                None => Err(GameError::TargetRequired),
+            };
             // `Ok` with the card still in hand: a lock or the target gate forbade it.
             let r = match r {
                 Ok(_) if self.players[p].hand.iter().any(|c| c.id == card_id) => Err(GameError::TargetRequired),
@@ -15620,10 +15645,37 @@ impl GameState {
         if self.cast_target_unreachable(card_id, p, target.as_ref(), &additional_targets) {
             return Ok(Vec::new());
         }
+        // CR 118.8d / 702.172a — the modes of a Spree spell are paid for even here.
+        let owed = self
+            .find_card_anywhere(card_id)
+            .map(|c| crate::game::effects::cast_aim::mode_costs(&c.definition.effect, &picks))
+            .unwrap_or_default();
+        let before = (!owed.symbols.is_empty()).then(|| self.snapshot_payment_state(p));
+        let mut events = Vec::new();
+        if before.is_some() {
+            match self.try_pay_with_auto_tap_mode(p, &owed, false) {
+                Ok(receipt) => {
+                    self.pay_life_cost(p, receipt.side_effects.life_lost);
+                    events = receipt.auto_events;
+                }
+                Err(_) => return Ok(Vec::new()),
+            }
+        }
         self.stamp_cast_modes(card_id, &picks);
-        self.cast_card_from_zone_spending(
-            p, card_id, source_zone, target, additional_targets, mode, x_value, exile_after, 0,
-        )
+        let cast = self.cast_card_from_zone_spending(
+            p, card_id, source_zone, target, additional_targets, mode, x_value, exile_after, owed.cmc(),
+        );
+        match (cast, before) {
+            (Ok(mut cast), _) => {
+                events.append(&mut cast);
+                Ok(events)
+            }
+            (Err(e), Some(before)) => {
+                self.restore_payment_state(p, before);
+                Err(e)
+            }
+            (Err(e), None) => Err(e),
+        }
     }
 
     /// The mode set a cast-time modal spell resolves with (an empty one clears

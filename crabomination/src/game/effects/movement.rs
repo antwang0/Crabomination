@@ -2422,6 +2422,7 @@ impl GameState {
                         // planeswalker's `LastDamagerOf` (Vraska the Unseen)
                         // resolves off noncombat damage too.
                         c.dealt_damage_this_turn = true;
+                        c.dealt_noncombat_damage_this_turn |= !combat;
                         c.damage_dealt_to_this_turn += amount;
                         if let Some(src) = source {
                             c.damaged_by_this_turn.push(src);
@@ -2512,6 +2513,7 @@ impl GameState {
                     if let Some(c) = self.battlefield_find_mut(cid) {
                     if is_creature {
                         c.dealt_damage_this_turn = true;
+                        c.dealt_noncombat_damage_this_turn |= !combat;
                         c.damage_dealt_to_this_turn += amount;
                         if let Some(src) = source {
                             c.damaged_by_this_turn.push(src);

@@ -4,6 +4,7 @@
 
 use super::{EffectContext, EntityRef};
 use crate::card::{CardId, CounterType, Keyword, SelectionRequirement};
+use crate::decision::PickValue;
 use crate::effect::{Effect, PlayerRef, Selector, Value};
 use crate::game::GameState;
 use crate::game::types::{GameEvent, Target};
@@ -201,6 +202,14 @@ impl GameState {
             .map(|(k, _)| k)
             .filter(|k| !k.is_harmful() && !present.contains(k))
             .max_by_key(CounterKind::preference);
+        let all = self.counter_kinds_among(ctx.controller, &SelectionRequirement::Any);
+        let asked = self.person_picks_option(ctx.controller, ctx.source, "Choose a counter", all.len(), || {
+            all.iter().map(|(k, _)| k.label()).collect()
+        });
+        let pick = match asked {
+            Some(i) => Some(all[i].0.clone()).filter(|k| !present.contains(k)),
+            None => pick,
+        };
         if let Some(kind) = pick {
             self.put_counter_kind(id, &kind, 1, ctx, events);
         }
@@ -218,6 +227,9 @@ impl GameState {
             .collect();
         if shield_first {
             let best = mine.iter().copied().max_by_key(|id| self.computed_permanent(*id).map_or(0, |cp| cp.power));
+            let asked =
+                self.person_picks(p, ctx.source, "Put a shield counter on which creature?", &mine, (1, 1), PickValue::Gain);
+            let best = asked.map_or(best, |v| v.first().copied());
             if let Some(best) = best {
                 self.put_counter_kind(best, &CounterKind::Plain(CounterType::Shield), 1, ctx, events);
             }
@@ -227,7 +239,13 @@ impl GameState {
             .into_iter()
             .filter(|(k, _)| !k.is_harmful())
             .max_by_key(|(k, _)| k.preference());
-        let Some((kind, holder)) = pick else { return };
+        // "Each other": a person's kind is one on a creature they name with it.
+        let on: Vec<(CounterKind, CardId)> =
+            mine.iter().flat_map(|&id| self.counter_kinds_on(id).into_iter().map(move |k| (k, id))).collect();
+        let name = |id: CardId| self.battlefield_find(id).map_or("", |c| c.definition.name);
+        let texts: Vec<String> = on.iter().map(|(k, id)| format!("{} on {}", k.label(), name(*id))).collect();
+        let asked = self.person_picks_option(p, ctx.source, "Choose a kind of counter", on.len(), || texts);
+        let Some((kind, holder)) = asked.map(|i| on[i].clone()).or(pick) else { return };
         for id in mine.into_iter().filter(|id| *id != holder) {
             if self.battlefield_find(id).is_some() {
                 self.put_counter_kind(id, &kind, 1, ctx, events);

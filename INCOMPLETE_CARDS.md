@@ -674,7 +674,7 @@ Nathan Drake (own exiled card castable only when no opponent's is); Nick Fury (D
 Dreamweaver ("started the turn untapped")~~ (fixed, fifty-first: `R::StartedTurnUntapped`); ~~Quicksmith Rebel (grant tracks the
 artifact's controller, not "as long as you control this creature")~~ (fixed sixty-sixth: gated on the Rebel, + Quicksmith Spy); Pulsemage/Forcemage/Nullmage Advocate (three
 targets from one opponent's graveyard); ~~Phyrexian Purge (3 life per target is a cast-time cost)~~ (fixed sixty-sixth: `AdditionalCastCost::PayLifePerTarget`); ~~Pattern Matcher
-(`SameNameAsACreatureYouControl` doesn't exclude the source)~~ (fixed sixty-sixth: the search concretizes the filter without its source); Rebound (player-only redirect); Old-Growth Troll (auto
+(`SameNameAsACreatureYouControl` doesn't exclude the source)~~ (fixed sixty-sixth: the search concretizes the filter without its source); Old-Growth Troll (auto
 Forest pick, returns under owner); Preacher (opponent's choice); ~~Porphyry Nodes (tie choice)~~ (fixed seventy-first: `R::HasLeastPowerAmong` + `choose_one_then`; the sacrifice is a state trigger); ~~Provoke the Trolls (+5/+0
 even when the damage is prevented)~~ (fixed sixty-fifth: `DamageDealtThisResolution`); ~~Rohirrim Chargers (attaches to any host, no-host to hand)~~ (fixed ninety-sixth: `onto` + the exert subject); ~~Rites of Initiation
 (discard at random)~~ (fixed seventieth: `PlayerChoosesNumber` + random `Discard`). Frozen: Parallax Tide (returns tapped; oracle says untapped).
@@ -872,7 +872,7 @@ OPEN (filed, not built): Pavel Chekov (~~empty-library replacement refused~~ fix
 Abundance's hook), Reincarnation (pick in any graveyard; owner vs controller), ~~Oildeep Gearhulk~~ (fixed sixtieth: a may pick, the draw gated on it), ~~Pit Fight~~ (fixed fifty-fifth: `OtherThanTargetSlot(0)`), Reroute's "single
 target", ~~Pack Attack (planeswalker attacks count its controller)~~ (fixed sixty-fourth: players only, also Melee / Custodi Soulcaller / Iron Mastiff …), Orim's Prayer / Oath of Kaya (per-batch shapes),
 Ordeal cycle (sacrificed-another-way payoff), Orca / Serra's Hymn (divided target caps 4 / 4; ~~Scapegoat 6~~ 20, sixty-sixth), Start // Finish
-(sacrifice at resolution, not a cost), Stolen Uniform (unattach timing), Spectral Shift (spells), Signal the Clans (auto
+(sacrifice at resolution, not a cost), Stolen Uniform (unattach timing), Spectral Shift (spells), Signal the Clans (fixed 2026-12-22; was auto
 pick), ~~Rocket Launcher (needs a "controlled since your most recent turn" predicate)~~ (fixed seventieth: `R::ControlledSinceYourTurnBegan`), Priest of the Blessed Graf
 (`PlayersWithGreaterTally` counts players — same as opponents without teams). Cube-frozen: Peer Through Depths
 (`optional`), Rabid Bite (`DealDamageFrom`), Nessian Wilds Ravager (monstrosity instead of tribute), Remand (bounces an
@@ -3408,7 +3408,6 @@ library-exile event.
 | The Raven's Warning | III "you may put a card you own from outside the game on top of your library" does nothing | no wish-to-library-top effect (`WishToLibrary` shuffles in); a Commander game has no sideboard, so the gap only shows in sideboarded play |
 | ~~Dawnhand Dissident~~ ✅ | fixed 2026-11-28: a prompting caster names the creature each of the three counters comes off (`ResumeContext::ActionCounterPick`) — `dawnhand_dissident_asks_a_prompting_seat_which_counters_to_remove` | — |
 | ~~Sacred Boon~~ ✅ | fixed 2026-12-17: the payout is bound to the creature's entry stamp (`TargetIsCapturedObject`), and a soak merges only into a payout with the same stamp — `cr_400_7_sacred_boon_payout_skips_a_blinked_creature` | — |
-| 🟡 Zur's Weirding | each other player decides whether to pay | the pay-2-life question is asked inside the draw replacement, which has no stack item to suspend on, so a prompting seat gets the headless answer |
 
 ### EDHREC average-deck seats (`decks::cmdr_edhrec3`, 2026-10-11 Commander run) — open residuals
 
@@ -3506,7 +3505,6 @@ Ardenn and Elrond were closed 2026-10-11 late (CR 701.3b host legality;
 | ~~Planar Atlas~~ ✅ | fixed 2026-10-28: an optional look that keeps up to one LAND on top (`LookPick { pick_filter: Land, keep_on_top }`), the rest bottomed at random | — |
 | ~~Tetsuo, Imperial Champion~~ ✅ | fixed 2026-10-30: N is the greatest mana value among attached *Equipment* (`MatchingAmong` over `AttachedToMe`), so an Aura no longer counts | — |
 | 🟡 Nick Fury, Agent of S.H.I.E.L.D. | "if it's a double-faced card, you may transform it" is never offered: the card enters front face up | `LookTopPutMatchingOntoBattlefield { max: 1 }` |
-| 🟡 Falco Spara, Pactweaver | the counter a library-top cast removes is auto-picked (-1/-1 first, then the weakest creature), not chosen | `AdditionalCastCost::RemoveCountersFromCreatures` |
 | ~~Boiling Rock Rioter~~ ✅ | fixed seventieth: the seat picks the exiled Ally (`choose_one_then`) | — |
 | 🟡 Nathan Drake, Treasure Hunter | "spend mana as though any color" covers only the spell his attack casts (and that one only when you do not own it), not other unowned spells or abilities of permanents you control but do not own; the cast takes the first eligible exiled card, an unowned one first | `CastImmediateAnyManaType` / `CastWithoutPayingImmediate` |
 | 🟡 Soundwave, Sonic Spy | the instant or sorcery card is chosen as the trigger resolves (`MoveChosen` from the damaged player's graveyard), not targeted as it triggers | `MoveChosen` + `CastWithoutPayingImmediate { copy }` + `CastImmediatelyThisResolution` |
@@ -3525,8 +3523,6 @@ Ardenn and Elrond were closed 2026-10-11 late (CR 701.3b host legality;
 | ~~Slight Malfunction~~ ✅ | fixed 2026-10-24: the die arm is a reflexive trigger over `CapTargetsAt { LastDieRoll, ApplyToTargets }` — targeted, up to the result | — |
 | ~~Critical Hit~~ ✅ | fixed 2026-10-24: triggers on `RolledNaturalMax` gated on a natural face of 20 (`LastRollFaceCount(20)`), so a modified 20 doesn't return it | — |
 | 🟡 Resolute Veggiesaur | when one roll of several dice spans your third die, every die of that roll reads the turn's count after the roll, so it can trigger more than once | `Value::DiceRolledThisTurn` |
-| 🟡 Xenosquirrels | the counter-for-a-shift choice is the headless pick for every seat (it only ever raises a die into a better arm or onto a named threshold; never lowers) | `StaticEffect::RemoveCounterToShiftDie` |
-| 🟡 Bamboozling Beeble | the ignored die is chosen by rule, not asked: an opponent's best face, a friendly roll's worst | `Effect::NextRollExtraDieThisTurn` |
 | 🟡 Selective Snare | "the creature type of your choice" is read off the targets: each must share a creature type with the first, not one type common to all | `SharesCreatureTypeWithTargetSlot(0)` |
 | 🟡 Illusory Gains | "you control enchanted creature" is an ETB/re-attach trigger holding the steal while attached (Control Magic's shape), not a layer-2 static | `GainControlWhileSourceAttached` |
 | ~~Enduring Angel~~ ✅ | fixed 2026-10-27: the funnel's `Transformed` event waits in `pending_cost_events` and dispatches with the action (Neglected Heirloom follows it) | — |

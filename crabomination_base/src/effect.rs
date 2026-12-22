@@ -2587,6 +2587,9 @@ pub enum Predicate {
     /// You put a counter on a creature this turn (CR 122.6 — Lasting
     /// Tarfire's intervening "if you put a counter on a creature this turn").
     CounterPutOnCreatureThisTurn,
+    /// "As long as you've put one or more +1/+1 counters on a creature this
+    /// turn" (Sigardian Paladin) — any creature, gone since or not.
+    PlusOneCounterPutOnCreatureThisTurn,
     /// The trigger's subject became tapped for the first time this turn
     /// (`CardInstance.tapped_this_turn` without `tapped_again_this_turn`) —
     /// Captain America, Living Legend.
@@ -9233,9 +9236,10 @@ pub enum Effect {
     /// controller repoints it (current target offered first). Spells with zero or
     /// several targets are left alone. Shunt.
     ChangeSpellTarget { what: Selector },
-    /// Meddle — `ChangeSpellTarget` when the single target is a creature,
-    /// and only to another creature.
-    ChangeSpellCreatureTarget { what: Selector },
+    /// `ChangeSpellTarget` when the single target matches `among`, and only to
+    /// another that does: "the new target must be a creature" (Meddle), "… a
+    /// player" (Rebound, Reflecting Mirror).
+    ChangeSpellTargetAmong { what: Selector, among: SelectionRequirement },
     /// Test of Talents: counter the spell, exile every same-named card from its
     /// controller's graveyard, hand and library; they shuffle and draw one per
     /// card exiled from hand.
@@ -11688,6 +11692,9 @@ pub enum Effect {
     /// CR 615.1 — fog except combat damage by `except` creatures (Inspire Awe):
     /// the global flag plus a per-dealer exception.
     PreventCombatDamageExceptDealtBy { except: SelectionRequirement },
+    /// The same fog sparing one creature: "… by creatures other than target
+    /// creature" (Terrifying Presence).
+    PreventCombatDamageExceptByTarget { target: Selector },
 
     /// CR 615 — prevent combat damage to `who` this turn
     /// (`GameState.combat_damage_prevented_to_players_this_turn`). Druid's

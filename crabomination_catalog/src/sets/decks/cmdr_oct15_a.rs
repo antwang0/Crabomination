@@ -732,7 +732,10 @@ pub fn meddle() -> CardDefinition {
         name: "Meddle",
         cost: cost(&[generic(1), u()]),
         card_types: vec![CardType::Instant],
-        effect: Effect::ChangeSpellCreatureTarget { what: target_filtered(R::IsSpellOnStack) },
+        effect: Effect::ChangeSpellTargetAmong {
+            what: target_filtered(R::IsSpellOnStack),
+            among: R::Creature,
+        },
         ..Default::default()
     }
 }

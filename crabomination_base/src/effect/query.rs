@@ -2619,7 +2619,7 @@ impl Effect {
             | Effect::Provoke { what }
             | Effect::MustBlockSource { what, .. }
             | Effect::ChangeSpellTarget { what }
-            | Effect::ChangeSpellCreatureTarget { what }
+            | Effect::ChangeSpellTargetAmong { what, .. }
             | Effect::CounterSpell { what }
             | Effect::CounterSpellIfNameExiledWithSource { what }
             | Effect::CounterSpellExileSameNamed { what }
@@ -3158,6 +3158,7 @@ impl Effect {
             Effect::PreventAllCombatDamageInvolving { target } => sel_has_target(target),
             Effect::PreventCombatDamageToTargetThisTurn { target } => sel_has_target(target),
             Effect::PreventCombatDamageByTargetThisTurn { target }
+            | Effect::PreventCombatDamageExceptByTarget { target }
             | Effect::PreventAllDamageByTargetThisTurn { target } => sel_has_target(target),
             Effect::CantBlockSourceThisTurn { target } => sel_has_target(target),
             Effect::PreventNextDamage { target, amount }
@@ -3404,7 +3405,8 @@ impl Effect {
             }
             // Guard Dogs prevents the damage a target *creature* would deal —
             // the target is the source, so it is the pump family's filter.
-            Effect::PreventCombatDamageByTargetThisTurn { target } => {
+            Effect::PreventCombatDamageByTargetThisTurn { target }
+            | Effect::PreventCombatDamageExceptByTarget { target } => {
                 sel_filter(target).or_else(|| implicit_creature_if_bare_target(target))
             }
             Effect::RedirectDamageToThisThisTurn { to } => sel_filter(to),
@@ -6109,6 +6111,7 @@ impl Effect {
                 | Effect::PreventAllCombatDamageInvolving { target }
                 | Effect::PreventCombatDamageToTargetThisTurn { target }
                 | Effect::PreventCombatDamageByTargetThisTurn { target }
+                | Effect::PreventCombatDamageExceptByTarget { target }
             | Effect::PreventAllDamageByTargetThisTurn { target } => sel_find(target, slot),
                 Effect::PreventOpposingDamageThisTurnReflecting { target, reflect_to } => {
                     sel_find(target, slot).or_else(|| reflect_to.as_ref().and_then(|t| sel_find(t, slot)))
@@ -6312,7 +6315,7 @@ impl Effect {
             | Effect::CloakPileWithTop { what, .. }
             | Effect::PutFaceDownAsCyberman { what, .. }
                 | Effect::ChangeSpellTarget { what }
-                | Effect::ChangeSpellCreatureTarget { what }
+                | Effect::ChangeSpellTargetAmong { what, .. }
                 | Effect::CounterSpell { what }
                 | Effect::CopySpellForEachOtherLegalTarget { what }
                 | Effect::CasterCopiesSpellForEachOtherMatchingTarget { what, .. }

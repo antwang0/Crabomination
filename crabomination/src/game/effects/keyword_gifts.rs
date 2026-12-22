@@ -4,6 +4,7 @@
 //! of Slippery Bogbonder and Nesting Grounds.
 
 use crate::card::{CardId, CardInstance, CounterType, Keyword};
+use crate::decision::PickValue;
 use crate::effect::{Effect, PlayerRef, Selector, Value, ZoneDest};
 use crate::game::effects::EffectContext;
 use crate::game::types::{GameEvent, Target};
@@ -55,7 +56,11 @@ impl GameState {
                     (!has, c.power())
                 })
                 .map(|c| c.id);
-            let Some(id) = pick else { continue };
+            let mine: Vec<CardId> =
+                self.battlefield.iter().filter(|c| c.controller == p && self.computed_is_creature(c)).map(|c| c.id).collect();
+            let prompt = format!("Put a {} counter on which creature?", format!("{kw:?}").to_lowercase());
+            let asked = self.person_picks(p, ctx.source, prompt, &mine, (1, 1), PickValue::Gain);
+            let Some(id) = asked.map_or(pick, |v| v.first().copied()) else { continue };
             self.run_on(
                 id,
                 Effect::AddKeywordCounter { what: Selector::Target(0), keyword: kw.clone(), amount: Value::ONE },
@@ -146,7 +151,14 @@ impl GameState {
                 .filter(|c| revealed.contains(&c.id) && !chosen.contains(&c.id) && card_has(c, kw))
                 .max_by_key(|c| c.definition.cost.cmc())
                 .map(|c| c.id);
-            if let Some(id) = pick {
+            // A person may name a card already chosen for another keyword.
+            let having: Vec<CardId> =
+                self.players[p].library.iter().take(n).filter(|c| card_has(c, kw)).map(|c| c.id).collect();
+            let prompt = format!("Choose a card with {}", format!("{kw:?}").to_lowercase());
+            let asked = self.person_picks(p, ctx.source, prompt, &having, (1, 1), PickValue::Gain);
+            if let Some(id) = asked.map_or(pick, |v| v.first().copied())
+                && !chosen.contains(&id)
+            {
                 chosen.push(id);
             }
         }
@@ -160,6 +172,14 @@ impl GameState {
                     .any(|c| c.id == *id && c.definition.is_permanent() && !c.definition.is_land())
             })
             .max_by_key(|id| self.players[p].library.iter().find(|c| c.id == *id).map(|c| c.definition.cost.cmc()));
+        let permanents: Vec<CardId> = chosen
+            .iter()
+            .copied()
+            .filter(|id| self.players[p].library.iter().any(|c| c.id == *id && c.definition.is_permanent()))
+            .collect();
+        let asked =
+            self.person_picks(p, ctx.source, "Put which card onto the battlefield?", &permanents, (1, 1), PickValue::Gain);
+        let onto = asked.map_or(onto, |v| v.first().copied());
         for id in revealed {
             let dest = if Some(id) == onto {
                 ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false }

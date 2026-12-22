@@ -8761,6 +8761,7 @@ impl GameState {
             self.return_persist_undying(id, owner, (has_persist, has_undying, minus_count, plus_count));
             let _ = controller_idx; // used via closure above
         }
+        self.close_death_group();
 
         // Every flag is an over-approximation and the sweep so far can only
         // have *removed* permanents (a persist / undying return is a trigger),
@@ -9411,18 +9412,17 @@ impl GameState {
         // CR 614 — Lorcan's "if a Warlock you control would die, exile it
         // instead": read while the permanent is still on the battlefield, so
         // the Warlock type Lorcan's own effect gave it is on its type line.
-        let exile_instead = self.board_redirects_deaths()
-            && self.battlefield.iter().any(|src| {
-                self.live_statics(src).iter().any(|sa| {
-                    matches!(&sa.effect, crate::effect::StaticEffect::DiesToExileInstead { filter }
-                        if self.evaluate_requirement_static(
-                            filter,
-                            &crate::game::Target::Permanent(id),
-                            src.controller,
-                            Some(src.id),
-                        ))
-                })
-            });
+        let exile_instead = self.death_replacers(id).any(|src| {
+            self.live_statics(src).iter().any(|sa| {
+                matches!(&sa.effect, crate::effect::StaticEffect::DiesToExileInstead { filter }
+                    if self.evaluate_requirement_static(
+                        filter,
+                        &crate::game::Target::Permanent(id),
+                        src.controller,
+                        Some(src.id),
+                    ))
+            })
+        });
         // A creature leaving, read before it goes (CR 608.2h last-known
         // information): an animated land counts (Tale of Momo), and so does
         // a Liquimetal Coating'd artifact.
@@ -9458,11 +9458,10 @@ impl GameState {
             // carries such a static; the dying card's own statics are read
             // regardless, since it is already off the battlefield (PERF `(-203)`).
             let redirects = self.board_redirects_deaths();
-            let board_walk = if redirects { usize::MAX } else { 0 };
             let valentin_redirect: Option<(CardId, usize, Option<Effect>)> = if redirects
                 && was_creature
             {
-                self.battlefield.iter().find_map(|src| {
+                self.death_replacers(id).find_map(|src| {
                     self.live_statics(src).iter().find_map(|sa| {
                         if let crate::effect::StaticEffect::ExileDyingOpponentCreatures { when_you_do, tokens_too } =
                             &sa.effect
@@ -9484,7 +9483,7 @@ impl GameState {
                 && valentin_redirect.is_none()
                 && was_creature
             {
-                self.battlefield.iter().find_map(|src| {
+                self.death_replacers(id).find_map(|src| {
                     (src.controller != card.controller
                         && !self.same_team(src.controller, card.controller)
                         && self.live_statics(src).iter().any(|sa| {
@@ -9506,7 +9505,7 @@ impl GameState {
                 let opposed = |src: &crate::card::CardInstance| {
                     src.controller != card.controller && !self.same_team(src.controller, card.controller)
                 };
-                self.battlefield.iter().find_map(|src| {
+                self.death_replacers(id).find_map(|src| {
                     self.live_statics(src).iter().find_map(|sa| match sa.effect {
                         crate::effect::StaticEffect::ExileDyingNontokenCreaturesWithCounter { counter }
                             if !card.is_token =>
@@ -9546,9 +9545,7 @@ impl GameState {
             // read off its snapshot alongside the battlefield grants.
             let self_statics = std::iter::once((&card.definition, card.controller)).filter(|_| own_statics_live);
             let library_top_redirect = self
-                .battlefield
-                .iter()
-                .take(board_walk)
+                .death_replacers(id)
                 .filter(|src| self.statics_live(src))
                 .map(|src| (&src.definition, src.controller))
                 .chain(self_statics)
@@ -9562,9 +9559,7 @@ impl GameState {
             // CR 614 — "…would die, return it to its owner's hand instead"
             // (Necromancer's Magemark). Same site as the library-top redirect.
             let hand_redirect = self
-                .battlefield
-                .iter()
-                .take(board_walk)
+                .death_replacers(id)
                 .filter_map(|src| {
                     self.live_statics(src).iter().find_map(|sa| match &sa.effect {
                         crate::effect::StaticEffect::DiesToOwnersHandInstead { filter } => {

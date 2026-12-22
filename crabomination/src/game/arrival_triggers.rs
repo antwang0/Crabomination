@@ -12,7 +12,7 @@
 
 use super::GameState;
 use super::types::PendingTriggerPush;
-use crate::card::{CardId, CardInstance};
+use crate::card::{CardDefinition, CardId, CardInstance};
 use crate::effect::Effect;
 
 /// The open event's earlier arrivals with their board positions
@@ -91,6 +91,21 @@ impl GameState {
         cards.reverse();
         let group_was_open = std::mem::replace(&mut self.scratch.entry_group_open, true);
         Some(CoArrivals { cards, group_was_open })
+    }
+
+    /// Whether a token of `def` could read what entered with it: a batch of
+    /// plain tokens (a hundred Treasures) is minted without the lifting. The
+    /// tokens of one batch are alike, so its last arrival speaks for the rest.
+    pub(crate) fn mint_reads_co_arrivals(&self, def: &CardDefinition, with_counters: bool) -> bool {
+        let Some(&(last, _)) = self.scratch.unjudged_arrivals.last() else { return false };
+        with_counters
+            || def.enters_as_copy.is_some()
+            || def.enters_with_counters.is_some()
+            || def.enters_as_choice.is_some()
+            || def.as_enters_effect.is_some()
+            || def.keywords.iter().any(|k| matches!(k, crate::card::Keyword::Devour(_)))
+            || !def.static_abilities.is_empty()
+            || self.battlefield_find(last).is_some_and(|c| !c.definition.static_abilities.is_empty())
     }
 
     pub(crate) fn restore_co_arrivals(&mut self, aside: CoArrivals) {
