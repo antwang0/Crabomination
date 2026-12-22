@@ -241,6 +241,7 @@ mod exile_return;
 mod answer_log;
 pub(crate) mod spell_copy;
 mod trigger_time;
+mod arrival_triggers;
 mod trigger_slots;
 mod probing_telepathy;
 mod cast_watch;
@@ -2629,6 +2630,11 @@ pub struct ResolutionScratch {
     /// the targets (`resolve_top_of_stack` drains it). Empty in bot play.
     #[serde(default)]
     pub(crate) prompt_trigger_backlog: Vec<crate::game::types::PendingTriggerPush>,
+    /// CR 603.3 — enters triggers of permanents that entered mid-resolution in
+    /// a Commander game, put on the stack after the resolution's state-based
+    /// sweep (`arrival_triggers.rs`).
+    #[serde(default)]
+    pub(crate) arrival_triggers: Vec<crate::game::types::PendingTriggerPush>,
     /// CR 603.3b — a prompting attacker's held order ask over its declaration
     /// triggers: (seat, stack base). `declare_trigger_order.rs`; never set in bot play.
     #[serde(default)]
@@ -11229,15 +11235,27 @@ impl GameState {
         }
         // Neriv, Heart of the Storm — a creature you control that entered this
         // turn deals double damage (combat and noncombat alike).
-        if let Some(src) = source
-            && let Some(sc) = self.battlefield_find(src)
-            && self.computed_is_creature(sc)
-            && sc.entered_turn == Some(self.turn_number)
-        {
+        // A source that left is read as it last existed (CR 608.2h), here and
+        // in the filtered modifiers below.
+        let left = match source {
+            Some(s) if source_cp.is_none() => {
+                self.resolving_ability_card(s).zip(source_info.as_ref().map(|(ctrl, _)| *ctrl))
+            }
+            _ => None,
+        };
+        let fresh_creature_ctrl = match (source.and_then(|s| self.battlefield_find(s)), left) {
+            (Some(sc), _) => (sc.entered_turn == Some(self.turn_number) && self.computed_is_creature(sc))
+                .then_some(sc.controller),
+            (None, Some((sc, ctrl))) => {
+                (sc.entered_turn == Some(self.turn_number) && sc.definition.is_creature()).then_some(ctrl)
+            }
+            _ => None,
+        };
+        if let Some(ctrl) = fresh_creature_ctrl {
             d += self
                 .battlefield
                 .iter()
-                .filter(|c| c.controller == sc.controller)
+                .filter(|c| c.controller == ctrl)
                 .flat_map(|c| self.live_statics(c))
                 .filter(|sa| matches!(sa.effect, StaticEffect::DoubleDamageFromCreaturesEnteredThisTurn))
                 .count() as u32;
@@ -11274,19 +11292,29 @@ impl GameState {
         // Trance Kuja — the filtered sibling: only sources you control that
         // match the filter (Wizards) deal double damage.
         if let Some(src) = source
-            && let Some(sc) = self.battlefield_find(src)
+            && let Some(ctrl) = self.battlefield_find(src).map(|c| c.controller).or(left.map(|(_, ctrl)| ctrl))
         {
-            let ctrl = sc.controller;
             // The static's own permanent is the filter's source: Collective
             // Inferno's "of the chosen type" reads its chosen type.
             d += self
                 .battlefield
                 .iter()
                 .filter(|c| c.controller == ctrl)
-                .flat_map(|c| self.live_statics(c).iter().map(move |sa| (c.id, sa)))
-                .filter(|(host, sa)| match &sa.effect {
-                    StaticEffect::DoubleDamageFromControlledMatching { filter } => self
-                        .evaluate_requirement_static(filter, &Target::Permanent(src), ctrl, Some(*host)),
+                .flat_map(|c| self.live_statics(c).iter().map(move |sa| (c, sa)))
+                .filter(|(host, sa)| match (&sa.effect, left) {
+                    (
+                        StaticEffect::DoubleDamageFromControlledMatching {
+                            filter: SelectionRequirement::IsSourceChosenCreatureType,
+                        },
+                        Some((gone, _)),
+                    ) => host
+                        .chosen_creature_type
+                        .is_some_and(|ct| self.card_off_battlefield_has_creature_type(gone, ct)),
+                    (StaticEffect::DoubleDamageFromControlledMatching { filter }, Some((gone, _))) => {
+                        self.evaluate_requirement_on_card(filter, gone, ctrl)
+                    }
+                    (StaticEffect::DoubleDamageFromControlledMatching { filter }, None) => self
+                        .evaluate_requirement_static(filter, &Target::Permanent(src), ctrl, Some(host.id)),
                     _ => false,
                 })
                 .count() as u32;
@@ -11318,15 +11346,17 @@ impl GameState {
         }
         // Valley Flamecaller — a creature you control of a listed type deals +1
         // damage to any target (combat or noncombat alike).
-        if let Some(src) = source
-            && let Some(cp) = self.computed_permanent(src)
-        {
+        if let Some(ctrl) = source_cp.as_ref().map(|cp| cp.controller).or(left.map(|(_, ctrl)| ctrl)) {
             for c in &self.battlefield {
                 for sa in self.live_statics(c) {
                     if let StaticEffect::ControlledCreatureTypesDealExtraDamage { types, amount: bonus } =
                         &sa.effect
-                        && c.controller == cp.controller
-                        && types.iter().any(|t| cp.subtypes().creature_types.contains(t))
+                        && c.controller == ctrl
+                        && types.iter().any(|t| match (&source_cp, left) {
+                            (Some(cp), _) => cp.subtypes().creature_types.contains(t),
+                            (None, Some((gone, _))) => self.card_off_battlefield_has_creature_type(gone, *t),
+                            _ => false,
+                        })
                     {
                         amount = amount.saturating_add(*bonus);
                     }
@@ -15619,7 +15649,8 @@ impl GameState {
                             &cond.host_filter,
                             host,
                             card.controller,
-                            None,
+                            // "Another Aura" is one other than this attachment.
+                            Some(card.id),
                             &gates,
                         )
                     });
@@ -28185,11 +28216,9 @@ impl GameState {
                 // pays no clone at all (PERF `(-361)`).
                 let mut fired = 0usize;
                 for effect in std::iter::repeat_n(effect, mult) {
-                    // Strict Proctor's CR 614 tax applies once per fire; a
-                    // declined / unpayable tax sacrifices the source and
-                    // halts the remaining fires.
+                    // Strict Proctor — each fire is paid for or countered.
                     if !crate::game::actions::apply_etb_trigger_tax(self, source, controller) {
-                        break;
+                        continue;
                     }
                     fired += 1;
                     queue.push(PendingTriggerPush {
@@ -28300,6 +28329,12 @@ impl GameState {
                     + damage_extra
                     + self.source_trigger_extra_fires(source);
                 let fires = if land_suppressed { 0 } else { fires };
+                // Strict Proctor — a land entering is a permanent entering.
+                let fires = if triggered_by_land_entry {
+                    crate::game::actions::untaxed_entry_fires(self, source, controller, fires)
+                } else {
+                    fires
+                };
                 for effect in std::iter::repeat_n(effect, fires) {
                     queue.push(PendingTriggerPush {
                         actor,

@@ -172,9 +172,52 @@ pub(super) fn etb_self_harm(state: &GameState, seat: usize, a: &crate::game::Gam
         }
         _ => None,
     }) else {
-        return (0, 0);
+        return copied_etb_harm(state, seat, a);
     };
     etb_harm_of(state, seat, c)
+}
+
+/// The same harm for the token copies `a` makes of its targets: each enters
+/// and sets off the copied ETB under `seat`. Twinflame on the seat's own
+/// Themberchaud at 15 life with a doubler out dealt 20 to every player (7
+/// seats 32844 game 430, a draw).
+fn copied_etb_harm(state: &GameState, seat: usize, a: &crate::game::GameAction) -> (i32, i32) {
+    use crate::game::{GameAction, Target};
+    let (effect, target, additional) = match a {
+        GameAction::CastSpell { card_id, target, additional_targets, .. } => {
+            (state.find_card_anywhere(*card_id).map(|c| &c.definition.effect), target, additional_targets)
+        }
+        GameAction::ActivateAbility { card_id, ability_index, target, additional_targets, .. } => (
+            state
+                .battlefield_find(*card_id)
+                .and_then(|c| c.definition.activated_abilities.get(*ability_index))
+                .map(|ab| &ab.effect),
+            target,
+            additional_targets,
+        ),
+        _ => return (0, 0),
+    };
+    let copies = effect.is_some_and(|e| {
+        e.any_nested(&|e| {
+            matches!(e, Effect::CreateTokenCopyOf {
+                who: PlayerRef::You,
+                source: Selector::Target(_) | Selector::TargetFiltered { .. },
+                ..
+            })
+        })
+    });
+    if !copies {
+        return (0, 0);
+    }
+    target
+        .iter()
+        .chain(additional)
+        .filter_map(|t| match t {
+            Target::Permanent(id) => state.battlefield_find(*id),
+            Target::Player(_) => None,
+        })
+        .map(|c| etb_harm_of(state, seat, c))
+        .fold((0, 0), |(l, d), (loss, damage)| (l.saturating_add(loss), d.saturating_add(damage)))
 }
 
 /// [`etb_self_harm`]'s reading of card `c` entering under `seat`: the life
@@ -298,6 +341,35 @@ mod tests {
         g.players[0].life = 11;
         assert!(!crate::server::bot::kills_self(&g, 0, &cast));
         assert!(!crate::server::bot::kills_self(&g, 0, &zone));
+    }
+
+    /// CR 104.4a / 707.2 — Twinflame's copy of Themberchaud sets off its ETB
+    /// again, and Panharmonicon doubles it: 20 to every player at 10 Mountains
+    /// (7 seats 32844 game 430, drawn by the seat casting it at 15 life). A
+    /// vanilla target is harmless.
+    #[test]
+    fn copying_a_self_harming_etb_that_kills_its_caster_is_held() {
+        let mut g = crate::game::multi_player_game(3);
+        let cmdr = g.add_card_to_battlefield(0, crate::catalog::grizzly_bears());
+        g.players[0].commanders.push(cmdr);
+        for _ in 0..10 {
+            g.add_card_to_battlefield(0, crate::catalog::mountain());
+        }
+        let dragon = g.add_card_to_battlefield(0, crate::catalog::themberchaud());
+        g.add_card_to_battlefield(0, crate::catalog::panharmonicon());
+        let twinflame = g.add_card_to_hand(0, crate::catalog::twinflame());
+        let copy = |id| crate::game::GameAction::CastSpell {
+            card_id: twinflame,
+            target: Some(crate::game::Target::Permanent(id)),
+            additional_targets: vec![],
+            mode: None,
+            x_value: None,
+        };
+        g.players[0].life = 15;
+        assert!(crate::server::bot::kills_self(&g, 0, &copy(dragon)));
+        assert!(!crate::server::bot::kills_self(&g, 0, &copy(cmdr)));
+        g.players[0].life = 21;
+        assert!(!crate::server::bot::kills_self(&g, 0, &copy(dragon)));
     }
 
     /// CR 614.2 / 104.4a — an opponent's Dictate of the Twin Gods doubles a

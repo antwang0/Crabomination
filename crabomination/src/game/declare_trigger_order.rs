@@ -28,7 +28,7 @@ impl GameState {
             return;
         }
         let held = self.own_trigger_slots_from(player, base).len() >= 2
-            || !self.scratch.prompt_trigger_backlog.is_empty()
+            || self.triggers_held()
             || self.pending_decision.is_some();
         if held {
             self.scratch.held_trigger_order = Some((player, base));
@@ -43,7 +43,7 @@ impl GameState {
     pub(crate) fn pose_held_trigger_order(&mut self) {
         let Some((player, base)) = self.scratch.held_trigger_order else { return };
         if self.pending_decision.is_some()
-            || !self.scratch.prompt_trigger_backlog.is_empty()
+            || self.triggers_held()
             || self.resolution_depth != 0
         {
             return;

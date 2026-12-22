@@ -3723,6 +3723,18 @@ pub(crate) fn creature_dies_triggers_suppressed(state: &crate::game::GameState) 
         .any(|c| c.dispatch_scan_bits() & crate::card::dispatch_bits::DIES_SUPPRESS != 0)
 }
 
+/// How many of an entry-caused trigger's `n` fires survive Strict Proctor
+/// ([`apply_etb_trigger_tax`]): each is its own ability with its own payment,
+/// and one countered leaves the others alone.
+pub(crate) fn untaxed_entry_fires(
+    state: &mut crate::game::GameState,
+    source: crate::card::CardId,
+    controller: usize,
+    n: usize,
+) -> usize {
+    (0..n).filter(|_| apply_etb_trigger_tax(state, source, controller)).count()
+}
+
 /// Strict Proctor ETB-trigger tax (CR 614) — "Whenever a permanent entering
 /// causes a triggered ability to trigger, counter that ability unless its
 /// controller pays {amount}", for each `StaticEffect::EtbTriggerTax` in play.
@@ -6197,11 +6209,29 @@ impl GameState {
                     continue;
                 }
             }
-            // Strict Proctor's CR 614 replacement: pay {2} or sacrifice
-            // the source. Applied once per fire of the trigger.
-            if !apply_etb_trigger_tax(self, card_id, controller) {
-                // Source was sacrificed; remaining fires are moot.
-                return;
+            // Strict Proctor — pay {2} per fire or it's countered.
+            let multiplier = untaxed_entry_fires(self, card_id, controller, multiplier);
+            // CR 603.3 / 704.3 — an arrival mid-resolution waits for the sweep
+            // (`arrival_triggers.rs`).
+            if self.holds_arrival_triggers()
+                && entering_trigger_copiers(self, controller, card_id).is_empty()
+            {
+                let held = crate::game::types::PendingTriggerPush {
+                    source: card_id,
+                    controller,
+                    effect,
+                    subject: None,
+                    event_amount: 0,
+                    mode: None,
+                    intervening_if: None,
+                    actor: None,
+                    from_mana_ability: false,
+                    x_value: cast_x,
+                    converged_value: 0,
+                    mana_spent: 0,
+                };
+                self.scratch.arrival_triggers.extend(std::iter::repeat_n(held, multiplier));
+                continue;
             }
             // CR 700.2b — modal ETB trigger mode pick at push-time, ahead of
             // the targets, which are the chosen mode's (CR 700.2a).

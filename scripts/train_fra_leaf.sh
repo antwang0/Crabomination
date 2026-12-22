@@ -9,7 +9,8 @@
 # A seed list trains one net per seed in one process, into <out-dir>/s<seed>/:
 # the members share the games (the first seed's) and the teachers' scoring,
 # GAMES is each member's budget, and the unused deck net is skipped. ⚠ Not the
-# adopted recipe: x58 gates it against four separate runs.
+# adopted recipe: 2x faster, but it FAILED x58's gate against four separate
+# runs at 62,500 games (pooled 48.75, bar 49.5).
 #
 # ST       the trainer: a release-fast `selfplay_train` built with
 #          `--features cuda` (CUDARC_CUDA_VERSION=13000 on this box).
