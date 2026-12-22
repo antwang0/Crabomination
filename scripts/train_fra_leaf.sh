@@ -18,6 +18,7 @@
 #          the round-88 F nets, ENS4); hard-row weighting reads their spread.
 # HOLDOUT  the holdout shard (x36-x41: .ladder/r88/fra_holdout.shard).
 # GAMES    the game budget, default 125000 (x57 measures 62500).
+# STEPS_PER_GAME, ACTORS   default 0.274 and 4, the adopted recipe (x59 varies them).
 #
 # 125,000 games (was 250,000): the cosine horizon is auto (0.274 steps a
 # game), so the anneal compresses with the budget. Four runs at once beat two
@@ -31,7 +32,7 @@ mkdir -p "$out"
 shared=()
 case $seed in *,*) shared=(--member-seeds "$seed" --no-deck-net); seed=${seed%%,*} ;; esac
 CRAB_SEALED_SET=fra exec "$ST" --attn --lambda 0.7 --seed "$seed" --games "${GAMES:-125000}" --steps 200000 \
-  --actors 4 --window 500000 --lr 1e-4 --lr-cosine auto --relabel-mode new --stop-after-stale 12 \
+  --actors "${ACTORS:-4}" --window 500000 --lr 1e-4 --lr-cosine auto --relabel-mode new --stop-after-stale 12 \
   --sample-labelled --reset-unseen --holdout-file "$HOLDOUT" \
-  --steps-per-game 0.274 --actor-rated-decks --emb-init-std 0.05 --teacher "$TEACHERS" --teacher-alpha 0 --hard-beta 2 \
+  --steps-per-game "${STEPS_PER_GAME:-0.274}" --actor-rated-decks --emb-init-std 0.05 --teacher "$TEACHERS" --teacher-alpha 0 --hard-beta 2 \
   "${shared[@]}" --out "$out"

@@ -11892,3 +11892,30 @@ forward is the next learner lever.
 Members sharing every row disagree almost as much as members with rows of their own: the spread comes from the init
 and the batch draws, not the data. Prediction by the pre-registered rule (late AUC lower): pooled < 50. **It held
 (48.75), prospective pair 2 of ~6**; plain AUC called both pairs the same way, so they do not yet separate the two.
+
+## x59: the shared stream on 125k games, VOID: the actors outran the teachers and most steps trained on raw results (2026-12-22)
+
+x58's pre-registered next arm: four members, one stream, 125k games at 0.137 steps a game (same learner steps, twice the
+distinct games), eight actors. **The nets in `.ladder/x59/nets_S2` are not the recipe and say nothing about it.** The gate
+was stopped before either cell had printed a result, so its seeds (6101 / 6203) are still fresh.
+
+- **Symptom:** `loss_win` 0.18 from step ~2,000 to ~17,000 (0.0035-0.0070 through x58) and relabel time 0 %. 0.18 is
+  the squared error against raw game results; the recipe fits λ-returns.
+- **Cause:** the teacher thread (x44) had no back-pressure, and its mark moves once a pass, over everything pushed since
+  the last. Half the steps a game plus eight actors pushed rows faster than four teachers score them; one pass outlasted
+  the 500k-row window, so it labelled only rows already evicted, and the next started a whole window behind. The labelled
+  samplers then fell back to raw results without a word. Another job took GPU time from 05:43, but the loss was already
+  0.057 at step 2,000, before it started.
+- **Missed by the pre-run timing:** 5,000 games barely turn the window over once, and only games/s was read. The
+  264 games/s it showed for eight actors was the teachers falling behind, not a rate the GPU can hold.
+- **Not affected:** every other surviving run, from its `stats.jsonl` (EV9, x41, x42, x44, x45, x57, x58): `loss_win` max
+  0.0081. x57's and x58's verdicts stand.
+- **Fix:** actors wait while the teachers are more than an eighth of the window behind (`SampleWindow::teacher_behind`), and
+  a learner that has had labels waits for more instead of drawing raw results. `learner done` reports the steps taken before
+  the first labels, `stats.jsonl` has `actor_teach_wait_s`, and the closing `actors:` line has both waits.
+  Test: `actors_that_wait_for_a_slow_teacher_keep_the_window_labelled` (the unheld arm reproduces the fault).
+- **Checked on the trainer**, 14,000 games, eight actors, the GPU shared with another job, `loss_win` at steps 500 / 1,000 /
+  1,500 / ~1,880: before 0.0042 / 0.1003 / 0.1870 / 0.1959, after **0.0045 / 0.0037 / 0.0040 / 0.0041**, 0 raw steps. 72.7 ->
+  62.8 games/s, the price of scoring every row. Quiet-GPU speed of this arm is unmeasured; the estimate stays ~650 s.
+- ⚠ **Read `loss_win` before gating a teacher run**: above ~0.02 after the first checkpoint means raw labels.
+  `.ladder/x59/run_b.sh` (the corrected run, not started) stops before its gate on that sign.
