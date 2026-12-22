@@ -2,22 +2,82 @@
 //! not regeneration. "If another creature you control with a +1/+1 counter
 //! on it would be destroyed, instead remove all +1/+1 counters from it and
 //! all damage already dealt to it is healed." The creature stays untapped
-//! and in combat.
+//! and in combat. And the pass that lets a group die as one event.
 
 use crate::card::{CardId, CounterType};
 use crate::effect::StaticEffect;
-use crate::game::{GameState, KeywordSlice};
+use crate::game::effects::EffectContext;
+use crate::game::{GameEvent, GameState, KeywordSlice};
 
 impl GameState {
-    /// The simultaneous-destruction pass (Wrath of God, lethal damage in one
-    /// SBA check): replace every victim's destruction before any victim —
-    /// McCoy among them — leaves. An indestructible victim isn't destroyed,
-    /// so nothing is replaced.
-    pub(crate) fn shed_before_simultaneous_destroy(&mut self, cid: CardId) -> bool {
-        let indestructible = self
-            .computed_permanent(cid)
-            .is_some_and(|cp| cp.keywords().has_kw(&crate::card::Keyword::Indestructible));
-        !indestructible && self.shed_counters_instead_of_destroyed(cid)
+    /// CR 700.4 / 614 — ready `victims` to be destroyed as one event: what is
+    /// indestructible as it happens survives even if the source of that dies
+    /// with it (Timber Protector under a Wrath), McCoy's replacement is read
+    /// while he is here, and a permanent that replaces deaths leaves last
+    /// ([`Self::death_governors_last`]).
+    pub(crate) fn ready_simultaneous_destroy<T>(
+        &mut self,
+        victims: &mut Vec<T>,
+        id: impl Fn(&T) -> Option<CardId> + Copy,
+    ) {
+        if victims.len() < 2 {
+            return;
+        }
+        victims.retain(|v| {
+            id(v).is_none_or(|cid| {
+                let indestructible = self
+                    .computed_permanent(cid)
+                    .is_some_and(|cp| cp.keywords().has_kw(&crate::card::Keyword::Indestructible));
+                !indestructible && !self.shed_counters_instead_of_destroyed(cid)
+            })
+        });
+        self.death_governors_last(victims, id);
+    }
+
+    /// Destroy `victims` as one event ([`Self::ready_simultaneous_destroy`]).
+    pub(crate) fn destroy_together(&mut self, mut victims: Vec<CardId>, no_regen: bool, events: &mut Vec<GameEvent>) {
+        self.ready_simultaneous_destroy(&mut victims, |&c| Some(c));
+        for id in victims {
+            self.destroy_permanent(id, no_regen, events);
+        }
+    }
+
+    /// Each `(permanent, seat)` is sacrificed as one event
+    /// ([`Self::death_governors_last`]).
+    pub(crate) fn sacrifice_together(
+        &mut self,
+        mut doomed: Vec<(CardId, usize)>,
+        ctx: &EffectContext,
+        events: &mut Vec<GameEvent>,
+    ) {
+        self.death_governors_last(&mut doomed, |&(id, _)| Some(id));
+        for (id, seat) in doomed {
+            self.sacrifice_by(ctx, id, seat, events);
+        }
+    }
+
+    /// The engine moves the dead of one event one by one, so what governs the
+    /// others' deaths goes last (CR 603.10a): a permanent that replaces deaths
+    /// ("If Kalitas dies at the same time as creatures your opponents control,
+    /// those creature cards will be exiled", ruling 2016-01-22), doubles or
+    /// hushes a dying creature's own trigger (Teysa Karlov, Hushbringer), grants
+    /// it one (Mikaeus' undying), or is attached to it (Skullclamp).
+    pub(crate) fn death_governors_last<T>(&self, dying: &mut [T], id: impl Fn(&T) -> Option<CardId>) {
+        use crate::card::{Keyword, dispatch_bits as db};
+        if dying.len() < 2 {
+            return;
+        }
+        let returns = |kw: &Keyword| matches!(kw, Keyword::Undying | Keyword::Persist);
+        let governs = |c: &crate::card::CardInstance| {
+            c.attached_to.is_some()
+                || crate::game::actions::card_redirects_deaths(c)
+                || c.dispatch_scan_bits() & (db::DIES_SUPPRESS | db::GRANT_TRIGGER) != 0
+                || self.live_statics(c).iter().any(|sa| {
+                    matches!(sa.effect, StaticEffect::DoubleControllerDeathTriggers)
+                        || crate::effect::static_effect_grants_keyword(&sa.effect, &returns)
+                })
+        };
+        dying.sort_by_key(|d| id(d).and_then(|cid| self.battlefield_find(cid)).is_some_and(governs));
     }
 
     /// Apply the replacement to `cid` if a source of its controller's offers

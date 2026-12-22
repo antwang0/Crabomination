@@ -2637,6 +2637,14 @@ pub struct ResolutionScratch {
     /// sweep (`arrival_triggers.rs`).
     #[serde(default)]
     pub(crate) arrival_triggers: Vec<crate::game::types::PendingTriggerPush>,
+    /// CR 603.6a — permanents that entered in the event still being carried
+    /// out, with their controllers; their own enters triggers are judged once
+    /// it is complete (`arrival_triggers.rs`). Commander games only.
+    #[serde(default)]
+    pub(crate) unjudged_arrivals: Vec<(CardId, usize)>,
+    /// An effect moving its permanents one at a time as one event is running.
+    #[serde(default)]
+    pub(crate) entry_group_open: bool,
     /// CR 603.3b — a prompting attacker's held order ask over its declaration
     /// triggers: (seat, stack base). `declare_trigger_order.rs`; never set in bot play.
     #[serde(default)]
@@ -18789,6 +18797,7 @@ impl GameState {
     /// CR 608.2h — stash `id`'s last-known information if it is one of the
     /// resolving item's targets and is about to leave the battlefield.
     pub(crate) fn note_target_lki(&mut self, id: CardId) {
+        self.judge_before_leaving(id);
         self.note_stacked_source_lki(id);
         if !self.scratch.resolution_targets.contains(&id)
             || self.scratch.target_lki_this_resolution.iter().any(|c| c.id == id)
@@ -26488,6 +26497,7 @@ impl GameState {
         // permanent (that was O(cards x sources) with an allocation per pair).
         let scan = self.dispatch_board_scan();
         let dies_suppressed = scan.dies_suppressed;
+        let hushed = self.last_step_hushed(events);
         // CR 603.10a — creatures that died together see each other die.
         let mut once_spent: Vec<(CardId, usize)> = Vec::new();
         candidates.extend(self.simultaneous_death_observer_candidates(events, dies_suppressed, &mut once_spent));
@@ -26869,7 +26879,9 @@ impl GameState {
                     {
                         continue;
                     }
-                    if dies_suppressed && matches!(ev, GameEvent::CreatureDied { .. }) {
+                    if let GameEvent::CreatureDied { card_id } = ev
+                        && (dies_suppressed || self.death_was_hushed(events, hushed, *card_id))
+                    {
                         continue;
                     }
                     if !self.scratch.entry_passes.is_empty()
@@ -27873,6 +27885,7 @@ impl GameState {
         // triggers: after the stable APNAP regroup (so the prowess pumps rejoin
         // their controller's run), ask that player's decider for each
         // same-controller run of 2+. AutoDecider/bot games are untouched.
+        self.repeat_for_dead_doublers(events, &mut candidates);
         candidates.sort_by_key(|c| apnap_rank(c.controller));
         // Three per-event lookups, one walk: LifeGained (flag flip + Vizkopa's
         // delayed watchers) and CardPutIntoGraveyard (Duskmantle's). The two
@@ -28054,8 +28067,7 @@ impl GameState {
         self.battlefield
             .iter()
             .map(|c| {
-                c.definition
-                    .static_abilities
+                self.live_statics(c)
                     .iter()
                     .filter(|sa| match sa.effect {
                         SE::DoubleControllerDeathTriggers => c.controller == controller,

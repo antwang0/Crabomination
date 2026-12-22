@@ -12,11 +12,101 @@
 
 use super::GameState;
 use super::types::{GameEvent, TriggerCandidate};
-use crate::card::CardId;
+use crate::card::{CardId, CardInstance};
 use crate::effect::{EventKind, EventScope};
 use crate::game::effects::{EffectContext, events};
 
+/// The resolution step (CR 608.2c) of `events` in which `id` died.
+fn death_step(events: &[GameEvent], id: CardId) -> Option<usize> {
+    let mut step = 0usize;
+    for ev in events {
+        match ev {
+            GameEvent::DeathStepEnded => step += 1,
+            GameEvent::CreatureDied { card_id } if *card_id == id => return Some(step),
+            _ => {}
+        }
+    }
+    None
+}
+
 impl GameState {
+    /// The last-known information of the creatures that died in `events` and
+    /// are gone, with their death steps. A static of theirs still governed what
+    /// died with them or before them.
+    fn gone_with_step<'a>(&'a self, events: &'a [GameEvent]) -> impl Iterator<Item = (usize, &'a CardInstance)> + 'a {
+        let mut step = 0usize;
+        events.iter().filter_map(move |ev| match ev {
+            GameEvent::DeathStepEnded => {
+                step += 1;
+                None
+            }
+            GameEvent::CreatureDied { card_id } if self.battlefield_find(*card_id).is_none() => {
+                self.died_card_snapshots.get(card_id).map(|c| (step, c))
+            }
+            _ => None,
+        })
+    }
+
+    /// "A creature dying at the same time as Hushbringer won't cause abilities
+    /// to trigger" (ruling 2019-10-04): the last death step a suppressor that
+    /// died in this batch was still there for.
+    pub(crate) fn last_step_hushed(&self, events: &[GameEvent]) -> Option<usize> {
+        if self.died_card_snapshots.is_empty() {
+            return None;
+        }
+        self.gone_with_step(events)
+            .filter(|(_, c)| c.dispatch_scan_bits() & crate::card::dispatch_bits::DIES_SUPPRESS != 0)
+            .map(|(step, _)| step)
+            .max()
+    }
+
+    /// Was `victim`'s death hushed by a suppressor that died with or after it?
+    pub(crate) fn death_was_hushed(&self, events: &[GameEvent], hushed: Option<usize>, victim: CardId) -> bool {
+        hushed.is_some_and(|last| death_step(events, victim).is_some_and(|step| step <= last))
+    }
+
+    /// CR 603.2d / 603.10a — "a creature dying at the same time as Teysa causes
+    /// [your trigger] to trigger an additional time" (ruling 2019-01-25). The
+    /// queue counts the doublers on the battlefield; one more fire here for
+    /// each that died with the creature or after it.
+    pub(crate) fn repeat_for_dead_doublers(&self, events: &[GameEvent], candidates: &mut Vec<TriggerCandidate>) {
+        use crate::effect::StaticEffect;
+        if !candidates.iter().any(|c| c.triggered_by_death) {
+            return;
+        }
+        let doublers: Vec<(usize, usize)> = self
+            .gone_with_step(events)
+            .flat_map(|(step, c)| {
+                self.live_statics(c)
+                    .iter()
+                    .filter(|sa| matches!(sa.effect, StaticEffect::DoubleControllerDeathTriggers))
+                    .map(move |_| (step, c.controller))
+            })
+            .collect();
+        if doublers.is_empty() {
+            return;
+        }
+        let mut repeated = Vec::with_capacity(candidates.len());
+        for c in candidates.drain(..) {
+            let died = match c.subject {
+                Some(crate::game::effects::EntityRef::Permanent(id) | crate::game::effects::EntityRef::Card(id))
+                    if c.triggered_by_death =>
+                {
+                    death_step(events, id)
+                }
+                _ => None,
+            };
+            let extra = died.map_or(0, |step| {
+                doublers.iter().filter(|&&(last, seat)| seat == c.controller && step <= last).count()
+            });
+            // An extra fire is one ability, not a base the live doublers multiply.
+            let again = TriggerCandidate { triggered_by_death: false, triggered_by_leave: None, ..c.clone() };
+            repeated.push(c);
+            repeated.extend(std::iter::repeat_n(again, extra));
+        }
+        *candidates = repeated;
+    }
+
     /// One candidate per (dying observer, other permanent that died in the
     /// same batch) its printed death trigger matches. Empty unless two or
     /// more permanents died in `events`.
@@ -46,17 +136,8 @@ impl GameState {
         }
         // CR 608.2c — the resolution step each creature died in; a death in a
         // later step than the observer's happened after it left.
-        let step_of = |id: CardId| -> Option<usize> {
-            let mut step = 0usize;
-            for ev in events {
-                match ev {
-                    GameEvent::DeathStepEnded => step += 1,
-                    GameEvent::CreatureDied { card_id } if *card_id == id => return Some(step),
-                    _ => {}
-                }
-            }
-            None
-        };
+        let step_of = |id: CardId| death_step(events, id);
+        let hushed = self.last_step_hushed(events);
         let stepped = events.iter().any(|e| matches!(e, GameEvent::DeathStepEnded));
         for &observer in &died {
             // Only a creature that is gone: one still on the battlefield
@@ -102,7 +183,7 @@ impl GameState {
                         continue;
                     };
                     // Its own death is the self-death funnel's.
-                    if *card_id == observer || !died.contains(card_id) {
+                    if *card_id == observer || !died.contains(card_id) || self.death_was_hushed(events, hushed, *card_id) {
                         continue;
                     }
                     if let (Some(o), Some(d)) = (observer_step, step_of(*card_id))
