@@ -309,11 +309,11 @@ pub fn filigree_racer() -> CardDefinition {
             description: "Pay {E}{E} to let an instant or sorcery be cast again this turn?".into(),
             body: Box::new(Effect::PayEnergy {
                 amount: 2,
-                then: Box::new(Effect::GrantJumpStartThisTurn {
+                then: Box::new(Effect::ReflexiveTrigger { body: Box::new(Effect::GrantJumpStartThisTurn {
                     what: target_filtered(
                         R::HasCardType(CardType::Instant).or(R::HasCardType(CardType::Sorcery)).and(R::InYourGraveyard),
                     ),
-                }),
+                }) }),
             }),
         }),
     ];

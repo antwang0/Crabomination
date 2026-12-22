@@ -1323,7 +1323,7 @@ pub fn kavaron_skywarden() -> CardDefinition {
         power: 4,
         toughness: 5,
         keywords: vec![Keyword::Reach],
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(TriggeredAbility {
             event: EventSpec::new(
                 EventKind::StepBegins(crate::game::TurnStep::End),
                 EventScope::ActivePlayer,
@@ -1339,7 +1339,7 @@ pub fn kavaron_skywarden() -> CardDefinition {
                 }),
                 else_: Box::new(Effect::Noop),
             },
-        }],
+        })],
         ..Default::default()
     }
 }
@@ -1673,7 +1673,7 @@ pub fn interceptor_mechan() -> CardDefinition {
                 ),
                 to: ZoneDest::Hand(PlayerRef::You),
             }),
-            TriggeredAbility {
+            crate::effect::shortcut::intervening_if(TriggeredAbility {
                 event: EventSpec::new(
                     EventKind::StepBegins(crate::game::TurnStep::End),
                     EventScope::ActivePlayer,
@@ -1689,7 +1689,7 @@ pub fn interceptor_mechan() -> CardDefinition {
                     }),
                     else_: Box::new(Effect::Noop),
                 },
-            },
+            }),
         ],
         ..Default::default()
     }
@@ -7083,11 +7083,8 @@ pub fn tractor_beam() -> CardDefinition {
             Effect::Tap {
                 what: Selector::attached_to(Selector::This),
             },
-            Effect::GainControlWhileSourceRemains {
-                what: Selector::attached_to(Selector::This),
-            },
         ]))],
-        static_abilities: vec![StaticAbility {
+        static_abilities: vec![crate::effect::shortcut::control_enchanted(), StaticAbility {
             description: "Enchanted permanent doesn't untap during its controller's untap step.",
             effect: StaticEffect::PreventUntap {
                 applies_to: Selector::attached_to(Selector::This),

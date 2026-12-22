@@ -3641,7 +3641,9 @@ impl GameState {
                 // than `resolve_spell`) is exiled instead.
                 if (!card.is_token
                     && card.definition.is_creature()
-                    && (self.nontoken_creature_etb_exile_active() || self.uncast_creature_entry_exiled()))
+                    && (self.nontoken_creature_etb_exile_active()
+                        || self.uncast_creature_entry_exiled()
+                        || self.players.iter().any(|p| p.exiles_uncast_nontokens_this_turn)))
                     || Self::exiled_if_enters_uncast_or_free(&card)
                 {
                     // CR 713.8 — a melded permanent that never reaches the
@@ -3746,6 +3748,7 @@ impl GameState {
                 if card.definition.is_class() {
                     card.class_level = 1;
                 }
+                self.shed_stale_attachments(cid);
                 self.battlefield.push(card);
                 // CR 707.2 / 614.1c — "enters as a copy" is a replacement on
                 // EVERY entry too: a reanimated or blinked Clone, a defeated

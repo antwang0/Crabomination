@@ -18,9 +18,11 @@ import re
 import sys
 import unicodedata
 
+import printed_name
+
 ROOT = __file__.rsplit("/scripts/", 1)[0]
 CACHE = json.load(open(f"{ROOT}/scripts/.scryfall_cache.json"))
-NAMED = re.compile(r'(?:name:\s*|\b(?:legend|creature|spell|permanent|sorcery|instant|land)\(\s*)"([^"]+)"')
+NAMED = re.compile(r'"([^"\n]+)"')
 # "target player" followed, within the clause, by an act of theirs.
 PRINTED = re.compile(
     r"target (?:player|opponent)[^.;]{0,60}?\b(exiles|discards|sacrifices|mills|reveals|puts)\b", re.I
@@ -34,6 +36,8 @@ PLAYER_TARGET = re.compile(
 
 # Reviewed and left as an object target, with the reason.
 REVIEWED = {
+    # `planeswalkers_enchantment` (pls2.rs) targets the opponent for all three.
+    "Planeswalker's Favor": "helper", "Planeswalker's Mirth": "helper", "Planeswalker's Scorn": "helper",
     "Lonis, Cryptozoologist": "OpponentRevealsPickToBattlefield: IMPLICIT_OPPONENT_TARGET",
     "Jace, the Perfected Mind": "target_player() helper",
     "Vindictive Lich": "target_opponent() helper per mode",
@@ -69,7 +73,7 @@ def main():
     for name, card in CACHE.items():
         if not isinstance(card, dict):
             continue
-        hit = PRINTED.search(card.get("oracle_text") or "")
+        hit = PRINTED.search(printed_name.oracle(card) or "")
         front = name.split(" // ")[0]
         if not hit or front in REVIEWED or front not in bodies:
             continue

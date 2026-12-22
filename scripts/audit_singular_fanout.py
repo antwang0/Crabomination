@@ -27,6 +27,11 @@ How it reads the pair:
 2. **The fan-out sites.** Every `Effect::Name { … who: PlayerRef::<fan-out>`
    in the catalog, for a `Name` from (1).
 
+3. **The query half.** `Value::Name` / `Predicate::Name` arms in
+   `game/effects/eval.rs`, the same way (Bargaining Table read the first
+   opponent's hand). An arm that special-cases a fan-out ref before the
+   singular read (`matches!(who, .. EachPlayer)`) is exempt.
+
 ⚠ Two limits, both shared with every name-keyed script here. An arm that
 resolves `who` singularly *behind a guard* that can only hold one seat is
 still reported (there is no such arm today). And a catalog site that reaches
@@ -42,6 +47,7 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 EFFECTS = ROOT / "crabomination/src/game/effects/mod.rs"
+EVAL = ROOT / "crabomination/src/game/effects/eval.rs"
 CATALOG = ROOT / "crabomination_catalog/src"
 
 # `PlayerRef::is_fan_out`'s list, kept in sync by the test that reads it.
@@ -181,6 +187,34 @@ def fan_out_sites(arms, selector_names=frozenset()):
     return hits
 
 
+def singular_queries():
+    """{"Value::X" / "Predicate::X"} whose arm resolves its seat singularly."""
+    out = set()
+    src = EVAL.read_text()
+    heads = list(re.finditer(r"^            (Value|Predicate)::(\w+)\b[^\n]*", src, re.M))
+    for i, m in enumerate(heads):
+        stop = heads[i + 1].start() if i + 1 < len(heads) else len(src)
+        body = src[m.start() : stop]
+        if "self.resolve_player(" in re.sub(r"\s+", "", body) and not re.search(r"matches!\(who,", body):
+            out.add(f"{m.group(1)}::{m.group(2)}")
+    return out
+
+
+def fan_out_queries(names):
+    """[(query, ref, file, line)] for catalog literals giving one a fan-out."""
+    refs = "|".join(FAN_OUT)
+    site = re.compile(
+        rf"\b((?:Value|Predicate)::\w+)\s*(?:\(|\{{\s*who:)\s*(?:crate::effect::)?PlayerRef::({refs})\b"
+    )
+    hits = []
+    for path in sorted(CATALOG.rglob("*.rs")):
+        src = path.read_text()
+        for m in site.finditer(src):
+            if m.group(1) in names:
+                hits.append((m.group(1), m.group(2), path.relative_to(ROOT), src[: m.start()].count("\n") + 1))
+    return hits
+
+
 FN_HEAD = re.compile(r"^(?:pub )?fn (\w+)\(")
 
 
@@ -205,10 +239,12 @@ def main():
     gate = "--gate" in sys.argv[1:]
     names = singular_arms()
     sel_names = singular_selector_arms()
-    hits = fan_out_sites(names, sel_names)
+    queries = singular_queries()
+    hits = fan_out_sites(names, sel_names) + fan_out_queries(queries)
     print(
         f"{len(names)} effect arms resolve a PlayerRef field singularly, "
-        f"{len(sel_names)} more consume a `who: Selector` first-only."
+        f"{len(sel_names)} more consume a `who: Selector` first-only; "
+        f"{len(queries)} value/predicate arms do."
     )
     unexpected, seen = [], set()
     for effect, ref, path, line in sorted(hits, key=lambda h: (h[0], str(h[2]), h[3])):

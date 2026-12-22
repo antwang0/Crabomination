@@ -80,13 +80,18 @@ ASKS = (
 )
 
 
+BODY_OF = {"run_discard_unless_put_on_top": "DiscardUnlessPutCardOnTop"}
+
+
 def pinned_variants() -> set:
     """The arm list of `Effect::with_asked_seat`, read off the source."""
     text = QUERY.read_text()
     m = re.search(r"pub fn with_asked_seat\(&self, seat: usize\) -> Effect \{(.*?)\n    \}", text, re.S)
     if not m:
         sys.exit("with_asked_seat not found — the audit reads its arm list")
-    return set(re.findall(r"Effect::([A-Za-z0-9_]+) \{ who", m.group(1)))
+    pinned = set(re.findall(r"Effect::([A-Za-z0-9_]+) \{ (?:who|chooser)\b", m.group(1)))
+    # An arm whose body is a method is scoped by the method's name.
+    return pinned | {fn for fn, arm in BODY_OF.items() if arm in pinned}
 
 
 def indent(line: str) -> int:
@@ -187,7 +192,21 @@ def main() -> int:
         f"{len(buckets['open'])} open / {len(buckets['loop'])} loop / "
         f"{len(buckets['controller'])} controller-asked / {len(buckets['pinned'])} pinned"
     )
-    return 1 if buckets["open"] else 0
+    # A pinned arm may ask only the seat it resolved: a second ask to another
+    # seat would pin `who` to that one on its resume.
+    mixed = []
+    engine = "\n".join(p.read_text() for p in sorted(SRC.parent.rglob("*.rs")))
+    for name in sorted(pinned_list - set(BODY_OF)):
+        arm = re.search(r"\n            Effect::" + name + r" (?:\{[^}]*\}|\{[^=]*?\}) => \{?(.*?)(?=\n            Effect::)", engine, re.S)
+        body = arm.group(1) if arm else ""
+        for fn in re.findall(r"self\s*\.(\w+)\(", body)[:1] if "ask_seat" not in body and "choose_up_to" not in body else []:
+            m = re.search(r"\n    (?:pub(?:\(\w+\))? )?fn " + fn + r"\b(.*?)\n    \}\n", engine, re.S)
+            body = m.group(1) if m else body
+        seats = set(re.findall(r"(?:ask_seat_\w+|choose_up_to_cards)\(\s*(?:&mut cursor,\s*)?([\w.]+)", body))
+        if "ctx.controller" in seats and len(seats) > 1:
+            mixed.append(name)
+    print(f"{len(mixed)} pinned arm(s) that also ask `ctx.controller`: {' '.join(mixed)}")
+    return 1 if (buckets["open"] or mixed) and "--gate" in sys.argv else 0
 
 
 if __name__ == "__main__":

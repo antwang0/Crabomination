@@ -148,7 +148,7 @@ pub fn grafted_identity() -> CardDefinition {
         subtypes: Subtypes { enchantment_subtypes: vec![EnchantmentSubtype::Aura], ..Default::default() },
         additional_cast_cost: vec![AdditionalCastCost::SacrificePermanent { filter: R::Creature.and(R::ControlledByYou), count: 1 }],
         effect: Effect::Attach { what: Selector::This, to: target_filtered(R::Creature) },
-        triggered_abilities: vec![etb(Effect::GainControlWhileSourceRemains { what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)) })],
+        static_abilities: vec![crate::effect::shortcut::control_enchanted()],
         equipped_bonus: Some(EquipBonus { power: 1, toughness: 1, ..Default::default() }),
         ..Default::default()
     }

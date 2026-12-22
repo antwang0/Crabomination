@@ -4,6 +4,8 @@
 //! they resolve, and an illegal target by then does nothing (CR 608.2b).
 //! The hundred-twenty-sixth: CR 117.3c — the caster / activator, not the
 //! active player, receives priority next (Commander games).
+//! The hundred-ninety-first: an effect that asks a prompting seat does nothing
+//! until the answer is in (`scripts/audit_swallowed_suspend.py`).
 //! The hundred-sixty-seventh: CR 603.3b — a prompting attacker orders its
 //! declaration's attack triggers.
 
@@ -1366,4 +1368,290 @@ fn cr_311_6_a_plane_turned_face_down_loses_its_counters() {
     g.planeswalk(0);
     assert_eq!(g.planeswalk(0), Some(isle), "round the two-card deck");
     assert_eq!(g.find_card_anywhere(isle).map(|c| c.counter_count(CounterType::Fire)), Some(0));
+}
+
+/// Take `action` as seat 0 with mana to spare, then pass until seat `asked`
+/// (who prompts) is asked something.
+fn act_until_asked(g: &mut GameState, action: GameAction, asked: usize) {
+    g.players[asked].wants_ui = true;
+    main_phase(g, 0);
+    for c in crabomination::mana::Color::ALL {
+        g.players[0].mana_pool.add(c, 6);
+    }
+    g.perform_action(action).expect("action");
+    while g.pending_decision.is_none() && !g.stack.is_empty() {
+        g.perform_action(GameAction::PassPriority).expect("pass");
+    }
+    assert!(g.pending_decision.is_some(), "nobody was asked");
+}
+
+fn cast_plain(card_id: CardId) -> GameAction {
+    GameAction::CastSpell { card_id, target: None, additional_targets: vec![], mode: None, x_value: None }
+}
+
+fn activate_first(card_id: CardId, target: Option<Target>) -> GameAction {
+    GameAction::ActivateAbility {
+        card_id,
+        ability_index: 0,
+        target,
+        additional_targets: vec![],
+        x_value: None,
+        mode: None,
+    }
+}
+
+fn answer(g: &mut GameState, a: crabomination::decision::DecisionAnswer) {
+    g.perform_action(GameAction::SubmitDecision(a)).expect("answer");
+}
+
+/// CR 608.2d — a choice made as an effect resolves comes before what depends on
+/// it. Five effects read the pause for a prompting seat as an answer and went on:
+/// each ran on a default, then again on the real pick (or, Goblin Game, forever).
+#[test]
+fn cr_608_2d_an_effect_waits_for_a_prompting_seat() {
+    use crabomination::decision::DecisionAnswer as A;
+    // Goblin Game: nothing is lost until both players have hidden.
+    let mut g = two_player_game();
+    g.players[1].wants_ui = true;
+    let game = g.add_card_to_hand(0, catalog::goblin_game());
+    act_until_asked(&mut g, cast_plain(game), 0);
+    answer(&mut g, A::Amount(3));
+    assert_eq!((g.players[0].life, g.players[1].life), (20, 20));
+    answer(&mut g, A::Amount(1));
+    assert!(g.pending_decision.is_none());
+    assert_eq!((g.players[0].life, g.players[1].life), (17, 9), "-3; -1, then half of 19 rounded up");
+
+    // Phyrexian Dreadnought stays through the question, and an answer pays it.
+    let mut g = two_player_game();
+    let dread = g.add_card_to_hand(0, catalog::phyrexian_dreadnought());
+    let wurms = [0, 1].map(|_| g.add_card_to_battlefield(0, catalog::craw_wurm()));
+    act_until_asked(&mut g, cast_plain(dread), 0);
+    assert!(g.battlefield_find(dread).is_some(), "sacrificed before the answer");
+    answer(&mut g, A::Cards(wurms.to_vec()));
+    assert!(g.battlefield_find(dread).is_some());
+    assert!(wurms.iter().all(|w| g.battlefield_find(*w).is_none()));
+
+    // Alaundo exiles the card that was picked, and only it.
+    let mut g = two_player_game();
+    let seer = g.add_card_to_battlefield(0, catalog::alaundo_the_seer());
+    g.add_card_to_library(0, catalog::island()); // it draws first
+    let bear = g.add_card_to_hand(0, catalog::grizzly_bears());
+    let wurm = g.add_card_to_hand(0, catalog::craw_wurm());
+    g.clear_sickness(seer);
+    act_until_asked(&mut g, activate_first(seer, None), 0);
+    assert!(g.exile.is_empty(), "exiled before the pick");
+    answer(&mut g, A::Cards(vec![bear]));
+    assert_eq!(g.exile.iter().map(|c| c.id).collect::<Vec<_>>(), [bear]);
+    assert!(g.players[0].hand.iter().any(|c| c.id == wurm));
+
+    // Tainted Specter: the card goes back on top instead of being discarded.
+    let mut g = two_player_game();
+    let specter = g.add_card_to_battlefield(0, catalog::tainted_specter());
+    g.add_card_to_library(1, catalog::island());
+    for _ in 0..2 {
+        g.add_card_to_hand(1, catalog::grizzly_bears());
+    }
+    g.clear_sickness(specter);
+    act_until_asked(&mut g, activate_first(specter, Some(Target::Player(1))), 1);
+    assert_eq!(g.players[1].hand.len(), 2, "discarded before the answer");
+    let size = g.players[1].library.len();
+    answer(&mut g, A::Bool(true));
+    if g.pending_decision.is_some() {
+        let top = g.players[1].hand[0].id;
+        answer(&mut g, A::Cards(vec![top]));
+    }
+    assert_eq!((g.players[1].hand.len(), g.players[1].library.len()), (1, size + 1));
+    assert!(g.players[1].graveyard.is_empty());
+
+    // Crashing Boars conscripts one blocker.
+    let mut g = two_player_game();
+    let boars = g.add_card_to_battlefield(0, catalog::crashing_boars());
+    g.clear_sickness(boars);
+    let first = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let second = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    g.players[1].wants_ui = true;
+    main_phase(&mut g, 0);
+    g.step = TurnStep::DeclareAttackers;
+    g.perform_action(GameAction::DeclareAttackers(vec![crabomination::game::types::Attack {
+        attacker: boars,
+        target: crabomination::game::types::AttackTarget::Player(1),
+    }]))
+    .expect("attack");
+    while g.pending_decision.is_none() && !g.stack.is_empty() {
+        g.perform_action(GameAction::PassPriority).expect("pass");
+    }
+    answer(&mut g, A::Cards(vec![second]));
+    assert_eq!(g.battlefield_find(second).unwrap().must_block, Some(boars));
+    assert_eq!(g.battlefield_find(first).unwrap().must_block, None);
+}
+
+fn enchant(g: &mut GameState, aura: CardId, host: CardId) {
+    g.battlefield_find_mut(aura).unwrap().attached_to = Some(host);
+    g.check_state_based_actions();
+}
+
+fn controller(g: &GameState, id: CardId) -> usize {
+    g.battlefield_find(id).expect("on the battlefield").controller
+}
+
+/// CR 613.1b / 113.3d — "You control enchanted creature" is a static ability:
+/// it never uses the stack, follows the Aura to a new host and a new
+/// controller, and ends as the Aura leaves.
+#[test]
+fn cr_613_1b_control_magic_is_a_static_ability() {
+    let mut g = multi_player_game(3);
+    let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let angel = g.add_card_to_battlefield(2, catalog::serra_angel());
+    main_phase(&mut g, 0);
+    let aura = g.add_card_to_hand(0, catalog::control_magic());
+    g.players[0].mana_pool.add(crabomination::mana::Color::Blue, 4);
+    g.perform_action(GameAction::CastSpell {
+        card_id: aura,
+        target: Some(Target::Permanent(bear)),
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    })
+    .expect("Control Magic");
+    while g.battlefield_find(aura).is_none() {
+        g.perform_action(GameAction::PassPriority).expect("pass");
+    }
+    assert!(g.stack.is_empty(), "no trigger to respond to");
+    assert_eq!(controller(&g, bear), 0);
+    // Moved to another creature: the first goes home.
+    enchant(&mut g, aura, angel);
+    assert_eq!((controller(&g, bear), controller(&g, angel)), (1, 0));
+    // Under a new controller, it's their creature.
+    g.battlefield_find_mut(aura).unwrap().controller = 1;
+    g.check_state_based_actions();
+    assert_eq!(controller(&g, angel), 1);
+    g.remove_to_graveyard_with_triggers(aura);
+    assert_eq!(controller(&g, angel), 2);
+}
+
+/// CR 613.7 — two Control Magics on one creature: the newer attachment wins,
+/// and the older one has it back when the newer leaves.
+#[test]
+fn cr_613_7_the_newer_control_aura_wins() {
+    let mut g = multi_player_game(3);
+    let bear = g.add_card_to_battlefield(2, catalog::grizzly_bears());
+    let old = g.add_card_to_battlefield(0, catalog::control_magic());
+    enchant(&mut g, old, bear);
+    let new = g.add_card_to_battlefield(1, catalog::mind_control());
+    enchant(&mut g, new, bear);
+    assert_eq!(controller(&g, bear), 1);
+    g.remove_to_graveyard_with_triggers(new);
+    assert_eq!(controller(&g, bear), 0);
+    g.remove_to_graveyard_with_triggers(old);
+    assert_eq!(controller(&g, bear), 2);
+}
+
+/// CR 601.2c — a cast from outside the hand checks its target against the
+/// spell's own words too: Return names a graveyard card, a foretold or
+/// flashed-back spell its printed target.
+#[test]
+fn cr_601_2c_a_zone_cast_refuses_a_target_its_spell_cant_have() {
+    let mut g = two_player_game();
+    let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let rock = g.add_card_to_battlefield(1, catalog::sol_ring());
+    main_phase(&mut g, 0);
+    let flash = |card_id, target| GameAction::CastFlashback {
+        card_id,
+        target: Some(target),
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    };
+    // Ancient Grudge: destroy target artifact.
+    let grudge = g.add_card_to_graveyard(0, catalog::ancient_grudge());
+    for c in crabomination::mana::Color::ALL {
+        g.players[0].mana_pool.add(c, 6);
+    }
+    assert!(g.perform_action(flash(grudge, Target::Permanent(bear))).is_err(), "a creature is no artifact");
+    assert!(g.players[0].graveyard.iter().any(|c| c.id == grudge), "nothing was paid or moved");
+    g.perform_action(flash(grudge, Target::Permanent(rock))).expect("an artifact");
+}
+
+/// CR 603.10a / 704.5m: an Aura's "whenever enchanted creature is dealt damage"
+/// triggers on the damage that kills its host. The Aura follows the host to the
+/// graveyard, and the dispatcher looked for it only on the battlefield.
+#[test]
+fn cr_603_10a_an_auras_lent_damage_trigger_survives_lethal_damage() {
+    type Read = fn(&GameState) -> i32;
+    let life: Read = |g| 20 - g.players[1].life;
+    let squirrels: Read = |g| g.battlefield.iter().filter(|c| c.is_token && c.controller == 1).count() as i32;
+    for (aura, read) in [
+        (catalog::spiteful_shadows as fn() -> _, life),
+        (catalog::binding_agony, life),
+        (catalog::druids_call, squirrels),
+    ] {
+        let mut g = two_player_game();
+        let giant = g.add_card_to_battlefield(1, catalog::hill_giant());
+        let aura = g.add_card_to_battlefield(0, aura());
+        let name = g.battlefield_find(aura).unwrap().definition.name;
+        g.battlefield_find_mut(aura).unwrap().attached_to = Some(giant);
+        let bolt = g.add_card_to_hand(0, catalog::lightning_bolt());
+        g.players[0].mana_pool.add(crabomination::mana::Color::Red, 1);
+        g.step = TurnStep::PreCombatMain;
+        g.priority.player_with_priority = 0;
+        g.perform_action(GameAction::CastSpell {
+            card_id: bolt,
+            target: Some(Target::Permanent(giant)),
+            additional_targets: vec![],
+            mode: None,
+            x_value: None,
+        })
+        .expect("bolt");
+        drain_stack(&mut g);
+        assert!(g.battlefield_find(giant).is_none(), "{name}: the giant dies");
+        assert_eq!(read(&g), 3, "{name}");
+    }
+}
+
+/// CR 400.7 / 704.5m-n: a creature blinked within one resolution comes back a
+/// new object, so its Auras are put into the graveyard and its Equipment stays
+/// behind unattached. It kept its `CardId`, and both stayed on.
+#[test]
+fn cr_400_7_a_blinked_creature_sheds_its_attachments() {
+    let mut g = two_player_game();
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let pacifism = g.add_card_to_battlefield(1, catalog::pacifism());
+    let sword = g.add_card_to_battlefield(0, catalog::bonesplitter());
+    enchant(&mut g, pacifism, bear);
+    enchant(&mut g, sword, bear);
+    let shift = g.add_card_to_hand(0, catalog::cloudshift());
+    g.players[0].mana_pool.add(crabomination::mana::Color::White, 1);
+    g.step = TurnStep::PreCombatMain;
+    g.priority.player_with_priority = 0;
+    g.perform_action(GameAction::CastSpell {
+        card_id: shift,
+        target: Some(Target::Permanent(bear)),
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    })
+    .expect("cloudshift");
+    drain_stack(&mut g);
+    assert_eq!(controller(&g, bear), 0);
+    assert!(g.players[1].graveyard.iter().any(|c| c.id == pacifism), "CR 704.5m");
+    assert_eq!(g.battlefield_find(sword).expect("CR 704.5n").attached_to, None);
+}
+
+/// CR 400.7 / 613.1b: blinked out from under Control Magic, a creature goes
+/// back to its owner for good.
+#[test]
+fn cr_400_7_a_blink_ends_control_magic() {
+    let mut g = two_player_game();
+    let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let magic = g.add_card_to_battlefield(0, catalog::control_magic());
+    enchant(&mut g, magic, bear);
+    assert_eq!(controller(&g, bear), 0);
+    let ctx = crabomination::game::effects::EffectContext::for_ability(magic, 0, None);
+    let blink = crabomination::effect::Effect::ExileAndReturnToOwner {
+        what: crabomination::card::Selector::attached_to(crabomination::card::Selector::This),
+    };
+    g.resolve_effect(&blink, &ctx).expect("blink");
+    g.check_state_based_actions();
+    assert_eq!(controller(&g, bear), 1);
+    assert!(g.battlefield_find(magic).is_none(), "CR 704.5m");
 }

@@ -324,11 +324,13 @@ pub fn kumena_tyrant_of_orazca() -> CardDefinition {
     }
 }
 
-/// Mist Dancer — flying; other Merfolk you control get +1/+0 and flying.
+/// Mist Dancer — flying; other Merfolk you control get +1/+0 and flying;
+/// encore {5}{U}{U}.
 pub fn mist_dancer() -> CardDefinition {
     let others = || Selector::EachPermanent(R::Creature.and(is_merfolk()).and(R::ControlledByYou).and(R::OtherThanSource));
     CardDefinition {
         keywords: vec![Keyword::Flying],
+        activated_abilities: vec![crate::effect::shortcut::encore(cost(&[generic(5), u(), u()]))],
         static_abilities: vec![
             StaticAbility {
                 description: "Other Merfolk you control get +1/+0.",

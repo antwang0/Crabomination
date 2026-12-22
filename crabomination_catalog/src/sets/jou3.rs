@@ -147,9 +147,7 @@ pub fn crystalline_nautilus() -> CardDefinition {
 pub fn hypnotic_siren() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flying],
-        triggered_abilities: vec![etb(Effect::GainControlWhileSourceRemains {
-            what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
-        })],
+        static_abilities: vec![crate::effect::shortcut::control_enchanted()],
         ..bestow_creature(
             "Hypnotic Siren",
             cost(&[u()]),

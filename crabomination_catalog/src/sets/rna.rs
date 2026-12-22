@@ -3550,10 +3550,10 @@ pub fn fireblade_artist() -> CardDefinition {
                 description: "You may sacrifice a creature; if you do, deal 2 damage to target opponent or planeswalker.".into(),
                 filter: R::Creature,
                 count: Value::Const(1),
-                then: Box::new(Effect::DealDamage {
+                then: Box::new(Effect::ReflexiveTrigger { body: Box::new(Effect::DealDamage {
                     to: target_filtered(R::OpponentPlayer.or(R::Planeswalker)),
                     amount: Value::Const(2),
-                }),
+                }) }),
                 else_: None,
             },
         }],

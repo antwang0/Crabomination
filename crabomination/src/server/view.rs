@@ -1381,6 +1381,9 @@ fn format_alt_cost_label(a: &crate::card::AlternativeCost) -> String {
     if a.opponent_gains_life > 0 {
         parts.push(format!("Opponent gains {} life", a.opponent_gains_life));
     }
+    if a.each_other_player_gains_life > 0 {
+        parts.push(format!("Each other player gains {} life", a.each_other_player_gains_life));
+    }
     parts.join(" + ")
 }
 

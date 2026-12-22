@@ -525,11 +525,22 @@ fn quiet_speculation_stocks_flashback() {
 #[test]
 fn rats_feast_eats_x_cards() {
     let mut g = main_phase();
-    for _ in 0..4 {
-        g.add_card_to_graveyard(1, catalog::forest());
-    }
+    let dead: Vec<Target> =
+        (0..4).map(|_| Target::Permanent(g.add_card_to_graveyard(1, catalog::forest()))).collect();
+    let mine = g.add_card_to_graveyard(0, catalog::forest());
     let spell = g.add_card_to_hand(0, catalog::rats_feast());
-    cast_x(&mut g, 0, spell, Some(Target::Player(1)), Some(3));
+    mana(&mut g, 0);
+    let cast = |additional_targets| GameAction::CastSpell {
+        card_id: spell,
+        target: Some(dead[0].clone()),
+        additional_targets,
+        mode: None,
+        x_value: Some(3),
+    };
+    let two_yards = vec![dead[1].clone(), Target::Permanent(mine)];
+    assert!(g.perform_action(cast(two_yards)).is_err(), "a single graveyard");
+    g.perform_action(cast(dead[1..3].to_vec())).expect("cast");
+    drain_stack(&mut g);
     assert_eq!(g.players[1].graveyard.len(), 1);
 }
 

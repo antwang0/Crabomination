@@ -15,6 +15,7 @@ mod no_win;
 pub mod power;
 mod power_table;
 mod reload;
+mod salt;
 mod variant;
 mod view_probe;
 
@@ -40868,6 +40869,20 @@ pub fn run_pod_games_censused(
         return tally;
     }
     let pilots = vec![pilot; n];
+    let game_seed = |i: u32| seed_base.wrapping_add(u64::from(i).wrapping_mul(0x9E37_79B9_7F4A_7C15));
+    if let Some(cards) = salt::rate() {
+        // Every game draws its own salt, so nothing is shared between games.
+        for i in first..first.saturating_add(count) {
+            let rot = (i as usize) % n;
+            let seated: Vec<PodDeck> = (0..n)
+                .map(|seat| salt::salted(&decks[(seat + n - rot) % n], cards, game_seed(i), seat))
+                .collect();
+            let template = build_pod_template(&seated);
+            let o = play_one_pod_game_censused(&template, &pilots, max_actions, game_seed(i), census.as_deref_mut());
+            tally.record(i, &PodOutcome { winner: o.winner.map(|s| (s + n - rot) % n), ..o });
+        }
+        return tally;
+    }
     // One template per rotation, not per game: a `GameState` clone is a
     // reference bump per zone where rebuilding 100 card definitions a seat
     // is not.
@@ -40879,12 +40894,11 @@ pub fn run_pod_games_censused(
         .collect();
     for i in first..first.saturating_add(count) {
         let rot = (i as usize) % n;
-        let seed = seed_base.wrapping_add(u64::from(i).wrapping_mul(0x9E37_79B9_7F4A_7C15));
         let o = play_one_pod_game_censused(
             &templates[rot],
             &pilots,
             max_actions,
-            seed,
+            game_seed(i),
             census.as_deref_mut(),
         );
         // Seat `s` in rotation `rot` holds deck `(s + n - rot) % n`.

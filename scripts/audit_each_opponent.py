@@ -10,6 +10,8 @@ value or effect, or a token whose name collides with another card's oracle).
 """
 import json, re, pathlib, sys
 
+import printed_name
+
 root = pathlib.Path('crabomination_catalog/src')
 fn_re = re.compile(r'^pub fn (\w+)\(\) -> CardDefinition', re.M)
 name_re = re.compile(r'name:\s*"((?:[^"\\]|\\.)*)"')
@@ -47,7 +49,7 @@ for p in root.rglob('*.rs'):
     for mm in fn_re.finditer(s):
         pos, ident = mm.start(), mm.group(1)
         body = _factory_body(s, pos)
-        m = name_re.search(body)
+        m = printed_name.match(ident, body, name_re)
         if m:
             nm = m.group(1).replace('\\"', '"').replace("\\'", "'")
             bodies.setdefault(nm, (ident, str(p), body))
@@ -83,7 +85,57 @@ FANOUT = re.compile(
     r'|TemptingOffer|OpponentPlayer|OpponentsSorceryTimingOnly|PlayersMayAccept'
     r'|JoinForces|VoteTally|Monarch|Goad')
 # Read, not gaps: the per-opponent reach lives inside a dedicated variant.
+# Read 2026-12-22: the whole-table reach is the named effect's / static's own
+# (`EachPlayerMayPutPermanentFromHand { others_only }`, `PlayerControlsMostOf`,
+# `OpponentsMaxHandSizeReduced`, the YouAttack curses' one attacking player, …).
+_DEDICATED = 'dedicated variant'
 REVIEWED = {
+    'Aku Djinn': _DEDICATED,
+    'Akuta, Born of Ash': _DEDICATED,
+    'Angelic Arbiter': _DEDICATED,
+    "Animus of Night's Reach": _DEDICATED,
+    'Anya, Merciless Angel': _DEDICATED,
+    'Astral Confrontation': _DEDICATED,
+    'Benthic Anomaly': _DEDICATED,
+    'Charmed Griffin': _DEDICATED,
+    'Curse of Bounty': _DEDICATED,
+    'Curse of Disturbance': _DEDICATED,
+    'Curse of Vitality': _DEDICATED,
+    'Deal Broker': _DEDICATED,
+    'Death of a Thousand Stings': _DEDICATED,
+    'Descendant of Kiyomaro': _DEDICATED,
+    'Exile into Darkness': _DEDICATED,
+    'Faerie Slumber Party': _DEDICATED,
+    'Ghazbán Ogre': _DEDICATED,
+    'Gnat Miser': _DEDICATED,
+    'Gnoll War Band': _DEDICATED,
+    'Greener Pastures': _DEDICATED,
+    'Grudge Keeper': _DEDICATED,
+    'Highcliff Felidar': _DEDICATED,
+    'Hunted Wumpus': _DEDICATED,
+    'I Bask in Your Silent Awe': _DEDICATED,
+    'Jin-Gitaxias, Core Augur': _DEDICATED,
+    'Keen-Eared Sentry': _DEDICATED,
+    'Kitsune Bonesetter': _DEDICATED,
+    'Locust Miser': _DEDICATED,
+    'Mirri, Weatherlight Duelist': _DEDICATED,
+    'O-Kagachi Made Manifest': _DEDICATED,
+    'Okina Nightwatch': _DEDICATED,
+    'Peer Pressure': _DEDICATED,
+    "Prisoner's Dilemma": _DEDICATED,
+    'Rivalry': _DEDICATED,
+    'Rose, Cutthroat Raider': _DEDICATED,
+    'Secretkeeper': _DEDICATED,
+    'Seeker of Slaanesh': _DEDICATED,
+    'Sokenzan Renegade': _DEDICATED,
+    'Sudden Salvation': _DEDICATED,
+    'Summon: Valefor': _DEDICATED,
+    'Tempting Wurm': _DEDICATED,
+    'The Fallen': _DEDICATED,
+    'The Mindskinner': _DEDICATED,
+    'Thoughtbound Primoc': _DEDICATED,
+    'Ultimate Magic: Meteor': _DEDICATED,
+    'Unstable Glyphbridge': _DEDICATED,
     'Absolute Virtue': 'StaticEffect::ControllerProtectionFromMatching { ControlledByOpponent }',
     'Alhammarret, High Arbiter': 'Effect::NameCardAmongOpponentsHands',
     'Avatar': "token-name collision (Ajani Goldmane's Avatar is not the cached 'Avatar' oracle)",
@@ -106,7 +158,7 @@ for nm, (ident, path, body) in bodies.items():
     e = sc.get(nm)
     if not isinstance(e, dict):
         continue
-    text = PAREN.sub('', e.get('oracle_text') or '')
+    text = PAREN.sub('', printed_name.oracle(e) or '')
     clauses = [l for l in re.split(r'[.\n]', text) if CLAUSE.search(l)]
     clauses = [c for c in clauses if not TIMING.search(c)]
     if not clauses:

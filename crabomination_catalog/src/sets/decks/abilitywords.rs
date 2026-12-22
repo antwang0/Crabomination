@@ -244,7 +244,7 @@ pub fn sabertooth_outrider() -> CardDefinition {
         power: 4,
         toughness: 2,
         keywords: vec![Keyword::Trample],
-        triggered_abilities: vec![on_attack(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(on_attack(Effect::If {
             cond: Predicate::FormidableActive {
                 who: PlayerRef::You,
             },
@@ -254,7 +254,7 @@ pub fn sabertooth_outrider() -> CardDefinition {
                 duration: Duration::EndOfTurn,
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..Default::default()
     }
 }

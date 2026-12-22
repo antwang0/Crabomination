@@ -3840,6 +3840,8 @@ fn cr_903_4_computed_color_identity_matches_scryfall() {
 const KNOWN_IDENTITY_GAPS: &[(&str, &str)] = &[
     // Approximated text drops a printed colored symbol.
     ("Balduvian Fallen", "the \"+1/+0 for each {R} spent\" cumulative-upkeep payoff is dropped"),
+    // A meld result is never a deck's card; Scryfall gives it its halves' {B}.
+    ("Chittering Host", "colorless meld result, no color of its own"),
     // A printed face the catalog has not implemented at all.
     // No primitive for "pay {W}{U}{B}{R}{G} rather than the mana cost".
 ];

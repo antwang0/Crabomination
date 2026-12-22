@@ -781,6 +781,7 @@ pub fn haunt_the_network() -> CardDefinition {
         cost: cost(&[generic(3), u(), b()]),
         card_types: vec![CardType::Sorcery],
         effect: Effect::Seq(vec![
+            crate::effect::shortcut::declare_target_opponent(),
             Effect::CreateToken {
                 who: PlayerRef::You,
                 count: Value::Const(2),

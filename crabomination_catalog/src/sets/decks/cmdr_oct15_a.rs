@@ -164,10 +164,7 @@ pub fn in_bolass_clutches() -> CardDefinition {
         card_types: vec![CardType::Enchantment],
         subtypes: Subtypes { enchantment_subtypes: vec![EnchantmentSubtype::Aura], ..Default::default() },
         effect: Effect::Attach { what: Selector::This, to: target_filtered(R::Permanent) },
-        triggered_abilities: vec![etb(Effect::GainControlWhileSourceRemains {
-            what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
-        })],
-        static_abilities: vec![StaticAbility {
+        static_abilities: vec![crate::effect::shortcut::control_enchanted(), StaticAbility {
             description: "Enchanted permanent is legendary.",
             effect: StaticEffect::AttachedHasSupertype(Supertype::Legendary),
         }],
@@ -1517,9 +1514,7 @@ pub fn mind_control() -> CardDefinition {
         card_types: vec![CardType::Enchantment],
         subtypes: Subtypes { enchantment_subtypes: vec![EnchantmentSubtype::Aura], ..Default::default() },
         effect: Effect::Attach { what: Selector::This, to: target_filtered(R::Creature) },
-        triggered_abilities: vec![etb(Effect::GainControlWhileSourceRemains {
-            what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
-        })],
+        static_abilities: vec![crate::effect::shortcut::control_enchanted()],
         ..Default::default()
     }
 }

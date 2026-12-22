@@ -2008,7 +2008,8 @@ fn return_to_the_ranks_reanimates_x_cheap_creatures() {
     g.players[0].mana_pool.add(Color::White, 2);
     g.players[0].mana_pool.add_colorless(2);
     g.perform_action(GameAction::CastSpell {
-        card_id: id, target: None, additional_targets: vec![], mode: None, x_value: Some(2),
+        card_id: id, target: Some(Target::Permanent(b1)), additional_targets: vec![Target::Permanent(b2)],
+        mode: None, x_value: Some(2),
     }).expect("castable at X=2");
     drain_stack(&mut g);
     assert!(g.battlefield.iter().any(|c| c.id == b1), "bear 1 reanimated");

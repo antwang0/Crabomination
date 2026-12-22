@@ -1488,6 +1488,12 @@ pub use cmdr_dec22_e::*;
 #[path = "../../../src/sets/decks/cmdr_dec22_f.rs"]
 mod cmdr_dec22_f;
 pub use cmdr_dec22_f::*;
+#[path = "../../../src/sets/decks/cmdr_dec22_k.rs"]
+mod cmdr_dec22_k;
+pub use cmdr_dec22_k::*;
+#[path = "../../../src/sets/decks/cmdr_dec22_l.rs"]
+mod cmdr_dec22_l;
+pub use cmdr_dec22_l::*;
 #[path = "../../../src/sets/decks/cmdr_nov26.rs"]
 mod cmdr_nov26;
 pub use cmdr_nov26::*;
@@ -1545,3 +1551,21 @@ pub use cmdr_01wr4b_a::*;
 #[path = "../../../src/sets/decks/cmdr_dune.rs"]
 mod cmdr_dune;
 pub use cmdr_dune::*;
+#[path = "../../../src/sets/decks/cmdr_dec22_g.rs"]
+mod cmdr_dec22_g;
+pub use cmdr_dec22_g::*;
+#[path = "../../../src/sets/decks/cmdr_dec22_h.rs"]
+mod cmdr_dec22_h;
+pub use cmdr_dec22_h::*;
+#[path = "../../../src/sets/decks/cmdr_dec22_i.rs"]
+mod cmdr_dec22_i;
+pub use cmdr_dec22_i::*;
+#[path = "../../../src/sets/decks/cmdr_dec22_j.rs"]
+mod cmdr_dec22_j;
+pub use cmdr_dec22_j::*;
+#[path = "../../../src/sets/decks/cmdr_dec22_m.rs"]
+mod cmdr_dec22_m;
+pub use cmdr_dec22_m::*;
+#[path = "../../../src/sets/decks/cmdr_dec22_n.rs"]
+mod cmdr_dec22_n;
+pub use cmdr_dec22_n::*;

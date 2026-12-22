@@ -448,7 +448,7 @@ pub fn rictus_robber() -> CardDefinition {
         power: 4,
         toughness: 3,
         plot_cost: Some(cost(&[generic(2), b()])),
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::CreaturesDiedThisTurnTotalAtLeast {
                 at_least: Value::Const(1),
             },
@@ -458,7 +458,7 @@ pub fn rictus_robber() -> CardDefinition {
                 definition: std::sync::Arc::new(zombie_rogue_token(false)),
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..Default::default()
     }
 }

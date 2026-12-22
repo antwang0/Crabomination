@@ -982,10 +982,7 @@ pub fn corrupted_conscience() -> CardDefinition {
             what: Selector::This,
             to: target_filtered(R::Creature),
         },
-        triggered_abilities: vec![crate::effect::shortcut::etb(
-            Effect::GainControlWhileSourceRemains { what: enchanted() },
-        )],
-        static_abilities: vec![StaticAbility {
+        static_abilities: vec![crate::effect::shortcut::control_enchanted(), StaticAbility {
             description: "Enchanted creature has infect.",
             effect: StaticEffect::GrantKeyword {
                 applies_to: enchanted(),

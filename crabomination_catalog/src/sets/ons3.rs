@@ -58,10 +58,6 @@ fn aura(name: &'static str, c: ManaCost, enchant: R) -> CardDefinition {
     }
 }
 
-fn attached() -> Selector {
-    Selector::AttachedTo(std::sync::Arc::new(Selector::This))
-}
-
 /// "At the beginning of your upkeep, [effect]."
 fn on_upkeep(effect: Effect) -> TriggeredAbility {
     TriggeredAbility {
@@ -154,7 +150,7 @@ pub fn shieldmage_elder() -> CardDefinition {
 /// Annex — an Aura that hands you the enchanted land.
 pub fn annex() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![etb(Effect::GainControlWhileSourceRemains { what: attached() })],
+        static_abilities: vec![crate::effect::shortcut::control_enchanted()],
         ..aura("Annex", cost(&[generic(2), u(), u()]), R::Land)
     }
 }

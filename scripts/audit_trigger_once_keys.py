@@ -43,9 +43,6 @@ CATALOG = os.path.join(ROOT, "crabomination_catalog", "src")
 # (EventKind, EventScope) pairs pushed by a hand-written walk that does NOT
 # read the once key, with the site that owns each. Read by hand 2026-09-19.
 LATENT = {
-    ("Attacks", "YouAttack-family"): "combat.rs — the `YouAttack` walk; it already runs once per declaration, so only `once_per_turn` would mean anything",
-    ("YouAttack", "*"): "combat.rs — as above",
-    ("ControllerDealtCombatDamage", "SelfSource"): "combat.rs — the per-damaging-source walk; a printed 'one or more creatures deal combat damage to you' would want the batch key",
     ("DoorUnlocked", "*"): "actions.rs — the Room door walk reads the door's own ability list",
     ("BecomesPlotted", "*"): "actions.rs — `push_plot_triggers`",
     ("Mutated", "SelfSource"): "stack.rs — the merged-pile walk over the host's unioned definition",
@@ -102,7 +99,7 @@ def main():
         f"# {len(hits)} keyed pairs landing on a latent push site, "
         f"over {len(pairs)} keyed (kind, scope) pairs in the catalog"
     )
-    return 1 if ("--check" in sys.argv and hits) else 0
+    return 1 if ({"--check", "--gate"} & set(sys.argv) and hits) else 0
 
 
 if __name__ == "__main__":

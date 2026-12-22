@@ -44,7 +44,9 @@ def sites():
 
 # 117: `server/aura_host.rs::is_redirect_aura` reads a Pariah card being cast
 # from hand (a card-shape predicate; no permanent, nothing to strip).
-FLOOR = 117
+# 119: `game/enchanted_control.rs` (CR 613.6 — Control Magic applied in layer 2
+# before layer 6 strips it) and `bot.rs::is_beneficial_aura` (a card shape).
+FLOOR = 119
 
 
 def main():

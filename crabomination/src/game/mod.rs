@@ -127,6 +127,8 @@ mod attack_lure;
 mod attack_requirements;
 
 mod adventure_grant;
+mod cast_target_fit;
+mod enchanted_control;
 mod damage_dealers;
 mod goad;
 mod ascend;
@@ -4499,6 +4501,10 @@ pub(crate) struct TempControl {
     /// The SBA sweep reverts it once the source untaps or leaves.
     #[serde(default)]
     pub(crate) while_source_tapped: bool,
+    /// Control Magic: the entry stands for `source`'s static ability and is
+    /// kept in step with it (`game/enchanted_control.rs`).
+    #[serde(default)]
+    pub(crate) by_static: bool,
     /// Eriette, the Beguiler: the steal holds only while `source` (the Aura)
     /// stays attached to `card`. Swept alongside `while_source_tapped`.
     #[serde(default)]
@@ -4536,6 +4542,7 @@ impl TempControl {
             duration: crate::effect::Duration::Permanent,
             source: None,
             while_source_tapped: false,
+            by_static: false,
             while_source_attached: false,
             while_you_control_source: false,
             while_counter: None,
@@ -9536,6 +9543,7 @@ impl GameState {
                     cost,
                     CumulativeUpkeepCost::Mana(_)
                         | CumulativeUpkeepCost::Life(_)
+                        | CumulativeUpkeepCost::ManaAndLife(..)
                         | CumulativeUpkeepCost::GraveyardCardsToBottom(_)
                 )
             {
@@ -9576,6 +9584,9 @@ impl GameState {
                         }
                         Err(_) => false,
                     }
+                }
+                CumulativeUpkeepCost::ManaAndLife(mc, per) => {
+                    self.pay_cumulative_mana_and_life(active, mc, *per, n, &mut events)
                 }
                 CumulativeUpkeepCost::Life(per) => {
                     let total = per * n;
@@ -10251,6 +10262,32 @@ impl GameState {
             events.append(&mut self.remove_suspend_time_counter(id));
         }
         events
+    }
+
+    /// CR 702.24a / 118.3 — `n` times "pay `mana` and `life` life", all of it
+    /// or none: the life must be there (and leave the player alive) first.
+    pub(crate) fn pay_cumulative_mana_and_life(
+        &mut self,
+        player: usize,
+        mana: &crate::mana::ManaCost,
+        life: u32,
+        n: u32,
+        events: &mut Vec<GameEvent>,
+    ) -> bool {
+        let total = life * n;
+        if self.players[player].life <= total as i32 {
+            return false;
+        }
+        let symbols = (0..n).flat_map(|_| mana.symbols.iter().cloned()).collect();
+        let Ok(receipt) = self.try_pay_with_auto_tap(player, &crate::mana::ManaCost::new(symbols)) else {
+            return false;
+        };
+        events.extend(receipt.auto_events);
+        let applied = self.adjust_life_applied(player, -crate::game::life_amount(total));
+        if applied < 0 {
+            events.push(GameEvent::LifeLost { player, amount: (-applied) as u32 });
+        }
+        true
     }
 
     /// Hallowed Moonlight's turn — true while any player's
@@ -10946,6 +10983,12 @@ impl GameState {
                         StaticEffect::ColorSpellsAndPlaneswalkersYouControlDealExtraDamage { color, amount: bonus }
                             if spell_colors.contains(color)
                                 && source_info.as_ref().is_some_and(|(caster, _)| *caster == c.controller) =>
+                        {
+                            amount = amount.saturating_add(*bonus);
+                        }
+                        // Pyromancer's Swath — its colour-blind twin.
+                        StaticEffect::YourInstantSorceryDamageBonus { amount: bonus }
+                            if source_info.as_ref().is_some_and(|(caster, _)| *caster == c.controller) =>
                         {
                             amount = amount.saturating_add(*bonus);
                         }
@@ -11665,11 +11708,13 @@ impl GameState {
             return true;
         }
         self.battlefield.iter().any(|c| {
-            self.live_statics(c).iter().any(|sa| match &sa.effect {
-                StaticEffect::SkipStep { step: s, all_players } if *s == step => {
-                    *all_players || c.controller == player
-                }
-                _ => false,
+            // Peeled: Gibbering Descent skips only while hellbent.
+            self.live_statics(c).iter().any(|sa| {
+                matches!(
+                    self.active_static_where(&sa.effect, c, |e| matches!(e, StaticEffect::SkipStep { .. })),
+                    Some(StaticEffect::SkipStep { step: s, all_players })
+                        if *s == step && (*all_players || c.controller == player)
+                )
             })
         })
     }
@@ -21650,6 +21695,9 @@ impl GameState {
         if let Some(e) = rejected {
             return Err(e);
         }
+        if self.zone_cast_target_misfit(&action) {
+            return Err(GameError::SelectionRequirementViolated);
+        }
         let attack_mark = matches!(
             action,
             GameAction::DeclareAttackers(_)
@@ -27202,9 +27250,13 @@ impl GameState {
             // CR 603.2 / 702.6e — an Equipment's "whenever equipped creature
             // is dealt damage" (Blazing Sunsteel) triggered on the damage
             // that killed its host; the Equipment is unattached by dispatch,
-            // so read the attachments recorded at the death.
+            // so read the attachments recorded at the death. An Aura followed
+            // its host (CR 704.5m) and is read from its own snapshot
+            // (CR 603.10a: Druid's Call, Binding Agony).
             for (eq_id, _) in self.auras_at_death.get(&snap.id).into_iter().flatten() {
-                let Some(eq) = self.battlefield_find(*eq_id) else { continue };
+                let Some(eq) = self.battlefield_find(*eq_id).or_else(|| self.died_card_snapshots.get(eq_id)) else {
+                    continue;
+                };
                 let Some(bonus) = &eq.definition.equipped_bonus else { continue };
                 let (src, ctrl) = bonus.trigger_binding((eq.id, eq.controller), (snap.id, snap.controller));
                 for ta in &bonus.triggered_abilities {
@@ -34888,6 +34940,7 @@ fn static_effect_reduces_toughness(effect: &crate::effect::StaticEffect) -> bool
         | SE::SetBasePtForFilterFromValue { .. }
         | SE::SelfBasePtFromValue { .. }
         | SE::SetBaseToughnessForMatching { .. }
+        | SE::SetBasePowerForMatching { .. }
         | SE::MatchingLandsAreCreatures { .. }
         | SE::PumpPTByValue { .. }
         | SE::PumpSelfByExiledWithStats => true,
@@ -35149,6 +35202,7 @@ fn static_effect_scales_damage(effect: &crate::effect::StaticEffect) -> bool {
         | SE::ColorSpellsAndPlaneswalkersYouControlDealExtraDamage { .. }
         | SE::ReduceSpellDamageBy { .. }
         | SE::SpellDamageToOpponentsBonus { .. }
+        | SE::YourInstantSorceryDamageBonus { .. }
         | SE::AddDamageToOpponents { .. }
         | SE::NoncreatureSourceDamageBonus { .. }
         | SE::AddDamageToOpponentsPerCounter { .. }
@@ -35445,7 +35499,13 @@ fn static_effect_to_effects(
                     });
                 }
             }
-            StaticEffect::SetBaseToughnessForMatching { applies_to, toughness } => {
+            eff @ (StaticEffect::SetBaseToughnessForMatching { applies_to, toughness: n }
+            | StaticEffect::SetBasePowerForMatching { applies_to, power: n }) => {
+                let modification = if matches!(eff, StaticEffect::SetBasePowerForMatching { .. }) {
+                    Modification::SetPower(*n)
+                } else {
+                    Modification::SetToughness(*n)
+                };
                 if let Some(affected) = selector_to_affected(applies_to, card) {
                     out.push(ContinuousEffect {
                         timestamp,
@@ -35454,7 +35514,7 @@ fn static_effect_to_effects(
                         layer: Layer::L7PowerTough,
                         sublayer: Some(PtSublayer::SetValue),
                         duration: EffectDuration::WhileSourceOnBattlefield,
-                        modification: Modification::SetToughness(*toughness),
+                        modification,
                     });
                 }
             }
@@ -36050,6 +36110,7 @@ fn static_effect_to_effects(
             | StaticEffect::LandsUntargetableByOpponents
             | StaticEffect::OpponentsCantSearchLibraries
             | StaticEffect::OpponentsCantSearchAnyLibrary
+            | StaticEffect::PlayersCantSearchLibraries
             // Opposition Agent — read by the search resolvers.
             | StaticEffect::ControlOpponentsSearches
             // FlagbearersMustBeTargeted — consulted at cast/activation time
@@ -36156,6 +36217,7 @@ fn static_effect_to_effects(
             | StaticEffect::PreventAllSpellDamage
             | StaticEffect::PreventDamageToYouAndYoursFromNamed
             | StaticEffect::SpellDamageToOpponentsBonus { .. }
+            | StaticEffect::YourInstantSorceryDamageBonus { .. }
             | StaticEffect::AddDamageFromColorSpells { .. }
             | StaticEffect::ColorSpellsAndPlaneswalkersYouControlDealExtraDamage { .. }
             // Read where the matching action happens: the hand-reveal
@@ -36204,6 +36266,7 @@ fn static_effect_to_effects(
             | StaticEffect::GrantAssistToSpells { .. }
             | StaticEffect::EquippedMustBeBlockedByIfAble { .. }
             | StaticEffect::GrantStaticAbility { .. }
+            | StaticEffect::ControlEnchanted
             | StaticEffect::CreatureSpellsGainOffspring { .. }
             | StaticEffect::GrantImproviseToSpells { .. }
             | StaticEffect::DoubleDamageToOpponents
@@ -36786,6 +36849,7 @@ fn static_effect_to_effects(
             | StaticEffect::OpponentsMaxHandSizeSevenMinusDelirium
             | StaticEffect::ControllerMaxHandSizeIncreased(_)
             | StaticEffect::NamedSpellTax { .. }
+            | StaticEffect::OpponentsNamedSpellTax { .. }
             | StaticEffect::EnchantedPlayerNamedSpellTax { .. }
             // MayPlayLandsFromGraveyard — consulted by the land-play paths
             // via `player_may_play_lands_from_graveyard`; no layer effect.
@@ -37099,6 +37163,7 @@ fn static_effect_to_effects(
             | StaticEffect::SelfCostReducedIfControlEach { .. }
             // SelfCostReducedIf (Gigastorm Titan) — read off the spell.
             | StaticEffect::SelfCostReducedIf { .. }
+            | StaticEffect::SelfCostIncreasedIf { .. }
             | StaticEffect::SelfColoredCostReducedIf { .. }
             | StaticEffect::SelfColoredCostReducedPer { .. }
             | StaticEffect::WinInsteadOfDrawFromEmpty

@@ -1536,13 +1536,7 @@ pub fn walking_dream() -> CardDefinition {
                           opponent controls two or more creatures.",
             effect: StaticEffect::PreventUntapGlobal {
                 applies_to: Selector::This,
-                condition: Some(Predicate::SelectorCountAtLeast {
-                    sel: Selector::ControlledBy {
-                        who: PlayerRef::EachOpponent,
-                        filter: R::Creature,
-                    },
-                    n: Value::Const(2),
-                }),
+                condition: Some(Predicate::AnOpponentControlsAtLeast { filter: R::Creature, n: 2 }),
             },
         }],
         ..creature("Walking Dream", cost(&[generic(3), u()]), vec![CreatureType::Illusion], 3, 3)

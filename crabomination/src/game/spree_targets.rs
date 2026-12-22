@@ -18,7 +18,7 @@ pub(crate) fn cast_mode(effect: &Effect, i: u8) -> Option<&Effect> {
     }
 }
 
-fn is_cast_modal(effect: &Effect) -> bool {
+pub(crate) fn is_cast_modal(effect: &Effect) -> bool {
     matches!(
         effect,
         Effect::Spree { .. } | Effect::Tiered { .. } | Effect::ChooseModesCast { .. } | Effect::ChooseModesByPoints { .. }

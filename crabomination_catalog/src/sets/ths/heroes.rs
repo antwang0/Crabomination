@@ -773,7 +773,7 @@ pub fn glare_of_heresy() -> CardDefinition {
 /// control an enchantment.
 pub fn lagonna_band_elder() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::ValueAtLeast(
                 Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
                     R::Enchantment.and(R::ControlledByYou),
@@ -785,7 +785,7 @@ pub fn lagonna_band_elder() -> CardDefinition {
                 amount: Value::Const(3),
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..creature(
             "Lagonna-Band Elder",
             cost(&[generic(2), w()]),

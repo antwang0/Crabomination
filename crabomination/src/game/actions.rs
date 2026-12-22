@@ -1907,6 +1907,15 @@ pub(crate) fn extra_cost_for_spell_over<'a>(
     {
         tax += n;
     }
+    // "[Condition], this spell costs {N} more" (Hurkyl's Final Meditation).
+    for sa in state.live_statics(card) {
+        if let StaticEffect::SelfCostIncreasedIf { condition, amount } = &sa.effect {
+            let ctx = crate::game::effects::EffectContext::for_ability(card.id, caster, None);
+            if state.evaluate_predicate(condition, &ctx) {
+                tax += amount;
+            }
+        }
+    }
     // "Reveal a [filter] card from your hand or pay {N}" (Silvergill Adept):
     // no matching hand card → the pay half joins the cost. Same shape for
     // "sacrifice a [filter] or pay {N}" (Bayou Groff) against the battlefield.
@@ -2008,6 +2017,12 @@ pub(crate) fn extra_cost_for_spell_over<'a>(
                 }
                 StaticEffect::NamedSpellTax { amount }
                     if src.named_card.as_deref().is_some_and(|n| card.definition.has_name(n)) =>
+                {
+                    tax += amount;
+                }
+                StaticEffect::OpponentsNamedSpellTax { amount }
+                    if !state.same_team(src.controller, caster)
+                        && src.named_card.as_deref().is_some_and(|n| card.definition.has_name(n)) =>
                 {
                     tax += amount;
                 }
@@ -9565,7 +9580,7 @@ impl GameState {
         if must_be_sorcery_speed && !self.can_cast_sorcery_speed(p) {
             return Err(GameError::SorcerySpeedOnly);
         }
-        if self.half_targets_violate(&adv.effect, target.as_ref(), &additional_targets, mode, p, card_id) {
+        if self.half_targets_violate(&adv.effect, target.as_ref(), &additional_targets, mode, x_value, p, card_id) {
             return Err(GameError::SelectionRequirementViolated);
         }
         // CR 601.2b — the Adventure half's own additional cost, checked before
@@ -9678,7 +9693,7 @@ impl GameState {
         if must_be_sorcery_speed && !self.can_cast_sorcery_speed(p) {
             return Err(GameError::SorcerySpeedOnly);
         }
-        if self.half_targets_violate(&omen.effect, target.as_ref(), &additional_targets, mode, p, card_id) {
+        if self.half_targets_violate(&omen.effect, target.as_ref(), &additional_targets, mode, x_value, p, card_id) {
             return Err(GameError::SelectionRequirementViolated);
         }
         let mut cost = if omen.cost.has_x() {
@@ -14390,7 +14405,7 @@ impl GameState {
         // being cast (an Aura back face names its enchant target, CR 303.4a).
         let probe = super::cast_cost::disturb_probe(&card);
         self.face_cast_lock(p, &probe)?;
-        if self.half_targets_violate(&probe.definition.effect, target.as_ref(), &additional_targets, None, p, card_id) {
+        if self.half_targets_violate(&probe.definition.effect, target.as_ref(), &additional_targets, None, None, p, card_id) {
             return Err(GameError::SelectionRequirementViolated);
         }
         self.spell_targets_legal(&probe, p, target.as_ref(), &additional_targets)?;
@@ -16295,12 +16310,18 @@ impl GameState {
         // as with `exile_other_filter`, so a failed payment rolls back cleanly.
         let exile_gy_picks: Vec<CardId> = if alt.exile_from_graveyard_count > 0 {
             let n = alt.exile_from_graveyard_count as usize;
+            let filter = alt.exile_from_graveyard_filter.as_ref();
             let mut picks: Vec<(CardId, i32)> = self.players[p]
                 .graveyard
                 .iter()
+                .filter(|c| filter.is_none_or(|f| self.evaluate_requirement_on_card(f, c, p)))
                 .map(|c| (c.id, c.definition.cost.cmc() as i32))
                 .collect();
-            picks.sort_by_key(|(_, cmc)| *cmc);
+            if alt.exile_from_graveyard_top {
+                picks.reverse(); // the top is the last card put there
+            } else {
+                picks.sort_by_key(|(_, cmc)| *cmc);
+            }
             if picks.len() < n {
                 return Err(GameError::SelectionRequirementViolated);
             }
@@ -16879,6 +16900,15 @@ impl GameState {
             }
         }
 
+        if alt.each_other_player_gains_life > 0 {
+            for o in self.living_seats().filter(|&o| o != p).collect::<Vec<_>>() {
+                let applied = self.adjust_life_applied(o, crate::game::life_amount(alt.each_other_player_gains_life));
+                if applied > 0 {
+                    auto_events.push(GameEvent::LifeGained { player: o, amount: applied as u32 });
+                }
+            }
+        }
+
         // Sacrifice additional cost: sacrifice the picked permanents now
         // that mana/life are paid (CR 701.16). Fires dies/sacrifice triggers.
         for sac_cid in &sacrifice_picks {
@@ -17033,15 +17063,18 @@ impl GameState {
         })
     }
 
-    /// CR 601.2c — whether an Adventure / Omen half's chosen targets break its
-    /// own per-slot filters, cross-slot atoms included (Burglar's Plot's
-    /// "share a card type"); the full cast path checks the main effect.
+    /// CR 601.2c — whether chosen targets break `effect`'s own per-slot
+    /// filters, cross-slot atoms included (Burglar's Plot's "share a card
+    /// type"): an Adventure / Omen half, or a cast outside the hand pipeline
+    /// (`cast_target_fit.rs`); the full cast path checks the main effect.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn half_targets_violate(
         &mut self,
         effect: &crate::effect::Effect,
         target: Option<&Target>,
         additional_targets: &[Target],
         mode: Option<usize>,
+        x_value: Option<u32>,
         p: usize,
         card_id: CardId,
     ) -> bool {
@@ -17057,7 +17090,8 @@ impl GameState {
             if crate::game::target_hole::is_hole(tgt) {
                 return false;
             }
-            let filter = effect.target_filter_for_slot_in_mode_kicked(*slot, mode, false);
+            let filter = effect.target_filter_for_slot_in_mode_kicked(*slot, mode, false).map(|f| f.resolve_x(x_value.unwrap_or(0)));
+            let filter = filter.as_ref();
             self.target_out_of_zone(effect, filter, tgt)
                 || filter.is_some_and(|f| {
                     !self.evaluate_requirement_static(f, tgt, p, Some(card_id))
@@ -17066,6 +17100,18 @@ impl GameState {
         });
         self.target_slots_scratch.clear();
         bad
+    }
+
+    /// "It loses all abilities and has '[ability]'": `ability` comes from an
+    /// attachment that is itself what strips `host`.
+    pub(crate) fn granted_by_its_stripper(&self, host: CardId, ability: &crate::effect::ActivatedAbility) -> bool {
+        self.battlefield.iter().any(|c| {
+            c.attached_to == Some(host)
+                && c.definition
+                    .equipped_bonus
+                    .as_ref()
+                    .is_some_and(|b| b.remove_abilities && b.activated_abilities.contains(ability))
+        })
     }
 
     /// CR 109.2 — a slot that doesn't say "card" names a permanent: graveyard
@@ -17933,7 +17979,8 @@ impl GameState {
     /// Dream Render (`OpponentsCantSearchLibraries`) or Stranglehold — so
     /// `player` can't search their own library (CR 701.19). `any_library`:
     /// the search is of another player's library, which only Stranglehold
-    /// (`OpponentsCantSearchAnyLibrary`) forbids.
+    /// (`OpponentsCantSearchAnyLibrary`) forbids. Mindlock Orb
+    /// (`PlayersCantSearchLibraries`) binds every player and every library.
     pub(crate) fn player_search_locked_by_opponent(&self, player: usize) -> bool {
         self.search_lock_against(player, false)
     }
@@ -17942,10 +17989,11 @@ impl GameState {
         use crate::effect::StaticEffect;
         self.battlefield.iter().any(|c| {
             self.live_statics(c).iter().any(|sa| match sa.effect {
-                StaticEffect::OpponentsCantSearchAnyLibrary => true,
-                StaticEffect::OpponentsCantSearchLibraries => !any_library,
+                StaticEffect::PlayersCantSearchLibraries => true,
+                StaticEffect::OpponentsCantSearchAnyLibrary => !self.same_team(c.controller, player),
+                StaticEffect::OpponentsCantSearchLibraries => !any_library && !self.same_team(c.controller, player),
                 _ => false,
-            }) && !self.same_team(c.controller, player)
+            })
         })
     }
 
@@ -20549,6 +20597,9 @@ impl GameState {
     ) -> Vec<GameEvent> {
         let mut events = Vec::new();
         crate::game::pay_census::record_tap(0, 1);
+        if !creature_only && let Some(color) = self.land_mana_replacement(player) {
+            self.auto_tap_replaced_lands(player, cost, color, only, &mut events);
+        }
         // Off, the two selection loops below fall back to "cheapest
         // activation, then battlefield order" — the historical behaviour,
         // kept as the ladder control.
@@ -20951,6 +21002,61 @@ impl GameState {
             self.auto_tap_x_sized_sources(player, cost, &xs, &mut events);
         }
         events
+    }
+
+    /// CR 106.12b / 614 — with every land's mana replaced by `color`, tap lands
+    /// for that color's pips and the generic first: the source picks below read
+    /// printed colors, so {B} off an Island under Contamination went unpaid.
+    fn auto_tap_replaced_lands(
+        &mut self,
+        player: usize,
+        cost: &crate::mana::ManaCost,
+        color: ManaColor,
+        only: Option<&crate::fxhash::HashSet<CardId>>,
+        events: &mut Vec<GameEvent>,
+    ) {
+        let (need, generic) = mana_deficit(&self.players[player].mana_pool, cost);
+        let want = need[color_index(color)] + generic;
+        let lands: Vec<(CardId, usize)> = self
+            .battlefield
+            .iter()
+            .filter(|c| {
+                c.controller == player
+                    && !c.tapped
+                    && c.definition.is_land()
+                    && only.is_none_or(|o| o.contains(&c.id))
+            })
+            .filter_map(|c| {
+                let free = |a: &crate::effect::ActivatedAbility| {
+                    a.tap_cost
+                        && a.mana_cost.symbols.is_empty()
+                        && a.life_cost == 0
+                        && !a.sac_cost
+                        && a.sac_other_filter.is_none()
+                        && a.remove_counter_cost.is_none()
+                        && is_mana_ability(&a.effect)
+                };
+                c.definition.activated_abilities.iter().position(free).map(|i| (c.id, i))
+            })
+            .take(want as usize)
+            .collect();
+        for (id, i) in lands {
+            let _ = self.activate_mana_source_into(id, i, None, events);
+        }
+    }
+
+    /// The color every land `player` taps for mana makes instead of its own
+    /// (Contamination, Infernal Darkness; Deep Water for the turn).
+    fn land_mana_replacement(&self, player: usize) -> Option<ManaColor> {
+        self.players[player].lands_produce_color_this_turn.or_else(|| {
+            if !self.board_has_mana_static() {
+                return None;
+            }
+            self.battlefield.iter().flat_map(|c| self.live_statics(c)).find_map(|sa| match sa.effect {
+                crate::effect::StaticEffect::LandsProduceColorInstead(color) => Some(color),
+                _ => None,
+            })
+        })
     }
 
     /// CR 107.3 / 605.3 — the shortfall pass over X-sized mana sources
@@ -22994,8 +23100,10 @@ impl GameState {
                 {
                     g.once_per_turn = true;
                 }
-                // Stripped permanents keep granted mana abilities only.
-                if stripped && !is_mana_ability(&g.effect) {
+                // Stripped permanents keep granted mana abilities, and what the
+                // stripping Aura itself grants (CR 613.7: "loses all abilities
+                // and has …" — Heliod's Punishment).
+                if stripped && !is_mana_ability(&g.effect) && !self.granted_by_its_stripper(card_id, &g) {
                     return Err(GameError::AbilityIndexOutOfBounds);
                 }
                 HeldAbility::Owned(g)

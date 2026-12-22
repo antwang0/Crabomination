@@ -3157,13 +3157,13 @@ pub fn waking_the_trolls() -> CardDefinition {
             ),
             (
                 3,
-                make(
+                Effect::Seq(vec![crate::effect::shortcut::declare_target_opponent(), make(
                     Value::NonNeg(std::sync::Arc::new(Value::Diff(
                         std::sync::Arc::new(Value::count(Selector::EachPermanent(yours(R::Land)))),
                         std::sync::Arc::new(Value::count(Selector::ControlledBy { who: PlayerRef::Target(0), filter: R::Land })),
                     ))),
                     troll,
-                ),
+                )]),
             ),
         ],
         ..permanent("Waking the Trolls", cost(&[generic(4), r(), g()]), CardType::Enchantment)

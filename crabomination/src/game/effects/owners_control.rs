@@ -11,8 +11,8 @@ impl GameState {
     }
 
     /// `Effect::OwnersGainControlOf`: every stolen permanent matching `filter`
-    /// goes home, and a temporary steal's record goes with it so its end
-    /// can't hand the permanent back to the thief. `perspective` is the seat
+    /// goes home, layered over the steals below it (CR 613.7), so one ending
+    /// can't hand the permanent back and a Control Magic stays outranked. `perspective` is the seat
     /// "you" names in `filter` (Herald of Leshrac's "each land they own that
     /// you control"); `None` reads it from each owner's.
     pub(super) fn owners_gain_control_of(&mut self, filter: &SelectionRequirement, perspective: Option<usize>) {
@@ -23,8 +23,7 @@ impl GameState {
             .map(|c| (c.id, c.owner))
             .collect();
         for (id, owner) in stolen {
-            self.temporary_control.retain(|t| t.card != id);
-            self.change_control(id, owner);
+            self.layer_control(id, owner, None);
         }
     }
 }

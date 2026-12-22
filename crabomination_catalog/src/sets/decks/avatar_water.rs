@@ -701,9 +701,8 @@ pub fn the_unagi_of_kyoshi_island() -> CardDefinition {
 }
 
 /// Watery Grasp — {U} Aura. Enchant creature. Enchanted creature doesn't untap
-/// during its controller's untap step (modeled by tapping it each upkeep, as
-/// Narcolepsy does). Waterbend {5}: enchanted creature's owner shuffles it into
-/// their library.
+/// during its controller's untap step. Waterbend {5}: enchanted creature's owner
+/// shuffles it into their library.
 pub fn watery_grasp() -> CardDefinition {
     CardDefinition {
         name: "Watery Grasp",
@@ -717,13 +716,10 @@ pub fn watery_grasp() -> CardDefinition {
             what: Selector::This,
             to: target_filtered(SelectionRequirement::Creature),
         },
-        triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(
-                EventKind::StepBegins(TurnStep::Upkeep),
-                EventScope::AnyPlayer,
-            ),
-            effect: Effect::Tap {
-                what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
+        static_abilities: vec![crate::effect::StaticAbility {
+            description: "Enchanted creature doesn't untap during its controller's untap step.",
+            effect: crate::effect::StaticEffect::PreventUntap {
+                applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
             },
         }],
         activated_abilities: vec![ActivatedAbility {

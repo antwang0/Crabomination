@@ -1962,12 +1962,10 @@ pub fn bubbling_beebles() -> CardDefinition {
 /// Treachery — {3}{U}{U}. Steal a creature and untap five lands doing it.
 pub fn treachery() -> CardDefinition {
     CardDefinition {
+        static_abilities: vec![crate::effect::shortcut::control_enchanted()],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
             effect: Effect::Seq(vec![
-                Effect::GainControlWhileSourceRemains {
-                    what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
-                },
                 Effect::Untap {
                     what: Selector::ControlledBy { who: PlayerRef::You, filter: R::Land },
                     up_to: Some(Value::Const(5)),

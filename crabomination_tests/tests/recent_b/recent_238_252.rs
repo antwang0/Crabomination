@@ -2888,8 +2888,7 @@ mod recent250 {
         let victim = g.add_card_to_battlefield(1, catalog::serra_angel()); // 4/4 flyer
         let aura = g.add_card_to_battlefield(0, catalog::coerced_to_kill());
         g.battlefield_find_mut(aura).unwrap().attached_to = Some(victim);
-        g.fire_self_etb_triggers(aura, 0);
-        drain_stack(&mut g);
+        g.check_state_based_actions(); // CR 613.1b — a static ability
         assert_eq!(g.battlefield_find(victim).unwrap().controller, 0, "stole control");
         let cp = g.computed_permanent(victim).unwrap();
         assert_eq!((cp.power, cp.toughness), (1, 1), "base P/T 1/1");

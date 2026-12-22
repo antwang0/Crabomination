@@ -334,9 +334,9 @@ pub fn elvish_farmer() -> CardDefinition {
 /// -1/-1 counter at the beginning of your upkeep.
 pub fn biting_tether() -> CardDefinition {
     CardDefinition {
+        static_abilities: vec![crate::effect::shortcut::control_enchanted()],
         triggered_abilities: vec![
-            etb(Effect::GainControlWhileSourceRemains { what: enchanted() }),
-            at_your_upkeep(Effect::AddCounter { what: enchanted(), kind: CounterType::MinusOneMinusOne, amount: Value::ONE }),
+                        at_your_upkeep(Effect::AddCounter { what: enchanted(), kind: CounterType::MinusOneMinusOne, amount: Value::ONE }),
         ],
         ..aura("Biting Tether", cost(&[generic(4), u()]), R::Creature)
     }

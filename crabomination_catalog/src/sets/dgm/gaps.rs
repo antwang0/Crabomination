@@ -288,7 +288,7 @@ pub fn smelt_ward_gatekeepers() -> CardDefinition {
         subtypes: creatures(vec![CreatureType::Human, CreatureType::Warrior]),
         power: 2,
         toughness: 4,
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: super::creatures::two_gates(),
             then: Box::new(Effect::Seq(vec![
                 Effect::GainControl {
@@ -307,7 +307,7 @@ pub fn smelt_ward_gatekeepers() -> CardDefinition {
                 },
             ])),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..Default::default()
     }
 }

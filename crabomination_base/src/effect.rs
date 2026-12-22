@@ -649,6 +649,10 @@ pub enum Value {
     /// "The number of artifacts that were put into graveyards from the
     /// battlefield this turn" (Anzrag's Rampage).
     ArtifactsToGraveyardFromBattlefieldThisTurn,
+    /// Permanents put into graveyards from the battlefield this turn, tokens
+    /// included (CR 700.4) — "if a permanent was put into a graveyard from the
+    /// battlefield this turn" (Ashen Reaper).
+    PermanentsPutIntoGraveyardThisTurn,
     /// "The number of different color pairs among permanents you control that
     /// are exactly two colors" (Niv-Mizzet, Guildpact).
     DistinctTwoColorPairsControlled(PlayerRef),
@@ -992,6 +996,9 @@ pub enum Value {
     /// cards in their graveyard" (Jace's Phantasm). `GraveyardSizeOf` reads only
     /// a fan-out's first seat.
     GreatestGraveyardSizeAmong(PlayerRef),
+    /// The smallest hand among `who`'s players — "the number of cards in an
+    /// opponent's hand" as a cost, where the payer picks (Bargaining Table).
+    SmallestHandSizeAmong(PlayerRef),
     /// Number of cards in `who`'s graveyard matching `filter`. Powers
     /// "equal to the number of Arcane cards in your graveyard" (Ire of
     /// Kaminari) and similar graveyard-count payoffs.
@@ -8531,6 +8538,9 @@ pub enum Effect {
     /// CR 614.1a / 111.7 — Hallowed Moonlight: this turn, uncast creatures are
     /// exiled instead of entering; tokens are never made.
     ExileUncastCreaturesThisTurn,
+    /// Its nontoken half (Mistcaller): "if a nontoken creature would enter and
+    /// it wasn't cast, exile it instead"; tokens are made as usual.
+    ExileUncastNontokenCreaturesThisTurn,
     /// Goblin Welder: if both targets are still legal, artifact `a`'s
     /// controller simultaneously sacrifices it and returns artifact card `b`
     /// from their graveyard to the battlefield.
@@ -10810,12 +10820,6 @@ pub enum Effect {
         body: Box<Effect>,
     },
 
-    /// Crypt Champion: each player reanimates their priciest creature with mana
-    /// value ≤ `max_mv`, APNAP. UI players don't choose (approximation).
-    EachPlayerReanimateCreatureMaxMv {
-        max_mv: u32,
-    },
-
     /// CR 603.4 — "whenever target creature deals damage this turn, you gain that
     /// much life" (Paladin of Prahv); slot `slot`, amount via
     /// `TriggerEventAmount`; expires at cleanup.
@@ -13048,6 +13052,7 @@ pub fn static_affects_spell_cost(effect: &StaticEffect) -> bool {
         SE::AdditionalCost { .. }
         | SE::AdditionalCostAfterFirstSpell { .. }
         | SE::NamedSpellTax { .. }
+        | SE::OpponentsNamedSpellTax { .. }
         | SE::EnchantedPlayerNamedSpellTax { .. }
         | SE::OpponentActivityCostsMoreOnYourTurn { .. }
         | SE::OpponentSpellsCostMore { .. }

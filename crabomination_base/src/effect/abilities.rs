@@ -257,6 +257,9 @@ pub enum StaticEffect {
     /// `Modification::SetToughness` for `selector_to_affected(applies_to)`; base
     /// power is untouched and +1/+1 counters / 7c pumps stack on top per CR 613.
     SetBaseToughnessForMatching { applies_to: Selector, toughness: i32 },
+    /// CR 613.4b — "[permanents] have base power N", toughness untouched
+    /// (Withercrown).
+    SetBasePowerForMatching { applies_to: Selector, power: i32 },
     /// Grant a keyword to everything the selector picks.
     GrantKeyword { applies_to: Selector, keyword: Keyword },
     /// CR 611.2 — "[filter] permanents have `keyword` as long as their
@@ -1044,6 +1047,9 @@ pub enum StaticEffect {
     /// — your opponents control 3+ creatures). The predicate is evaluated at
     /// cost time with the caster as controller. Generic-only, clamped.
     SelfCostReducedIf { condition: Predicate, amount: u32 },
+    /// "[Condition], this spell costs {N} more to cast" (Hurkyl's Final
+    /// Meditation off your turn), read off the spell being cast.
+    SelfCostIncreasedIf { condition: Predicate, amount: u32 },
     /// The COLORED sibling of `SelfCostReducedIf` — "This spell costs
     /// {U}{U}{U} less to cast if an opponent has drawn four or more cards
     /// this turn" (Even the Score). Folded into
@@ -1210,6 +1216,8 @@ pub enum StaticEffect {
     /// not only their own (Bribery, Praetor's Grasp). Also binds what
     /// [`Self::OpponentsCantSearchLibraries`] binds.
     OpponentsCantSearchAnyLibrary,
+    /// "Players can't search libraries" (Mindlock Orb) — its controller too.
+    PlayersCantSearchLibraries,
     /// Opposition Agent — "You control your opponents while they're searching
     /// their libraries… they exile each card they find. You may play those
     /// cards for as long as they remain exiled, and you may spend mana as
@@ -2058,6 +2066,10 @@ pub enum StaticEffect {
     /// controls, it deals that much damage plus `amount` instead" (Rem
     /// Karolus) — any spell's, not only yours.
     SpellDamageToOpponentsBonus { amount: u32 },
+    /// CR 614.5 — "If an instant or sorcery source you control would deal damage
+    /// to a permanent or player, it deals that much damage plus `amount`
+    /// instead" (Pyromancer's Swath).
+    YourInstantSorceryDamageBonus { amount: u32 },
     /// "If a [colour] source would deal damage to you, prevent `amount` of
     /// that damage" (the Odyssey Sphere cycle). The colour-scoped sibling of
     /// `ReduceDamageToYouBy`.
@@ -3426,6 +3438,10 @@ pub enum StaticEffect {
         filter: SelectionRequirement,
         ability: Box<StaticAbility>,
     },
+    /// "You control enchanted [permanent]" (Control Magic; CR 613.1b): the
+    /// Aura's controller controls its host while it is attached, synced at
+    /// each state-based-action check (`game/enchanted_control.rs`).
+    ControlEnchanted,
     /// CR 118.9 — "You may pay {X} rather than pay the mana cost for [filter]
     /// spells you cast, where X is that spell's mana value" (Kentaro, the
     /// Smiling Cat). Read by `effective_alternative_cost`.
@@ -3966,6 +3982,9 @@ pub enum StaticEffect {
     /// source's `named_card` (stamped at ETB via `Effect::NameCard`).
     /// Disruptor Flute. Folded into `extra_cost_for_spell`.
     NamedSpellTax { amount: u32 },
+    /// "Spells your opponents cast with the chosen name cost {N} more"
+    /// (Anointed Peacekeeper): `NamedSpellTax` its controller's side skips.
+    OpponentsNamedSpellTax { amount: u32 },
     /// "Spells with the chosen name enchanted player casts cost {N} more"
     /// (Curse of Silence): `NamedSpellTax` paid only by the player the
     /// source Aura enchants.

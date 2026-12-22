@@ -1046,10 +1046,10 @@ fn enchanted() -> Selector {
 /// back on the battlefield when it dies.
 pub fn abduction() -> CardDefinition {
     CardDefinition {
+        static_abilities: vec![crate::effect::shortcut::control_enchanted()],
         triggered_abilities: vec![
             etb(Effect::Seq(vec![
                 Effect::Untap { what: enchanted(), up_to: None },
-                Effect::GainControlWhileSourceRemains { what: enchanted() },
             ])),
             TriggeredAbility {
                 event: EventSpec::new(EventKind::CreatureDied, EventScope::EnchantedBySource),
@@ -1925,12 +1925,13 @@ pub fn orcish_settlers() -> CardDefinition {
     }
 }
 
-/// Spinning Darkness — {4}{B}{B}. Free if your graveyard is black enough.
+/// Spinning Darkness — {4}{B}{B}, or exile the top three black cards of your graveyard.
 pub fn spinning_darkness() -> CardDefinition {
     CardDefinition {
         alternative_cost: Some(crate::card::AlternativeCost {
-            exile_filter: Some(R::HasColor(Color::Black).and(R::InYourGraveyard)),
             exile_from_graveyard_count: 3,
+            exile_from_graveyard_filter: Some(R::HasColor(Color::Black)),
+            exile_from_graveyard_top: true,
             ..Default::default()
         }),
         ..instant(

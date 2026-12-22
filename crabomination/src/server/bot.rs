@@ -11721,14 +11721,14 @@ fn may_play_specialty(state: &GameState, seat: usize) -> u32 {
 }
 
 /// True for an alternative cost the bot can pay with mana alone — no pitch,
-/// no sacrifice, no graveyard exile, no life (Dash CR 702.110, Blitz 702.152,
-/// Spectacle 702.111). Offering (CR 702.48) sacrifices one of the bot's own
+/// no sacrifice, no life (Dash CR 702.110, Blitz 702.152, Spectacle 702.111).
+/// Named graveyard cards (Stalwart Valkyrie) are free fuel the engine picks. Offering (CR 702.48) sacrifices one of the bot's own
 /// creatures for a tempo cut it rarely wants, so it casts normally instead.
 /// One predicate for both the hand and the command-zone candidate blocks.
 fn mana_only_alt_cost(a: &crate::card::AlternativeCost) -> bool {
     a.exile_filter.is_none()
         && a.sacrifice_permanents.is_none()
-        && a.exile_from_graveyard_count == 0
+        && (a.exile_from_graveyard_count == 0 || a.exile_from_graveyard_filter.is_some())
         && a.life_cost == 0
         && !a.evoke_sacrifice
         && a.offering.is_none()
@@ -25462,6 +25462,10 @@ fn is_beneficial_aura(def: &CardDefinition) -> bool {
         return false;
     }
     if def.effect.primary_target_filter().is_some_and(|f| f.mentions_controlled_by_opponent()) {
+        return false;
+    }
+    // A steal's bonus is for the thief (Grafted Identity).
+    if def.static_abilities.iter().any(|s| matches!(s.effect, crate::effect::StaticEffect::ControlEnchanted)) {
         return false;
     }
     if animates_host(def) {
