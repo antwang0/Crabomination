@@ -1248,7 +1248,8 @@ fn update_reconnect_banner(
                 .spawn((
                     Node {
                         position_type: PositionType::Absolute,
-                        top: Val::Px(48.0),
+                        // Below the player bars.
+                        top: Val::Px(120.0),
                         left: Val::Px(0.0),
                         width: Val::Percent(100.0),
                         justify_content: JustifyContent::Center,

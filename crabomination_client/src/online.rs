@@ -104,13 +104,18 @@ impl Dial {
 
 /// `addr` with the default port if it names none.
 fn with_port(addr: &str) -> String {
+    on_port(addr, DEFAULT_PORT)
+}
+
+/// `addr` with `port` if it names none.
+fn on_port(addr: &str, port: u16) -> String {
     let addr = addr.trim();
     if addr.parse::<std::net::Ipv6Addr>().is_ok() {
-        return format!("[{addr}]:{DEFAULT_PORT}");
+        return format!("[{addr}]:{port}");
     }
     // Past the brackets of `[::1]:7777`, a colon is the port's.
     let has_port = addr.rsplit(']').next().is_some_and(|rest| rest.contains(':'));
-    if addr.is_empty() || has_port { addr.to_string() } else { format!("{addr}:{DEFAULT_PORT}") }
+    if addr.is_empty() || has_port { addr.to_string() } else { format!("{addr}:{port}") }
 }
 
 /// Connect, giving each address the name resolves to three seconds.
@@ -150,7 +155,7 @@ impl Hosting {
         let options = HostOptions {
             port,
             name: format!("{player}'s game"),
-            save_dir: dirs::data_dir().map(|d| d.join("crabomination").join("hosted_matches")),
+            save_dir: hosted_matches(),
             announce: true,
         };
         let host = LobbyHost::start(options).map_err(|e| match e.kind() {
@@ -162,6 +167,18 @@ impl Hosting {
         let addr = host.local_addr().to_string();
         self.0 = Some((host, port));
         Ok(addr)
+    }
+
+    /// Before rejoining a match at `addr`: if this client was its server and
+    /// went down with it, host again, which picks the match up where it was.
+    pub(crate) fn host_again(&mut self, addr: &str, player: &str) {
+        let Ok(at) = addr.parse::<std::net::SocketAddr>() else { return };
+        if !self.is_on() && at.ip().is_loopback() && hosted_matches().is_some_and(|d| holds_a_match(&d)) {
+            // An error is a server already on that port: the one to rejoin.
+            if let Err(e) = self.start(at.port(), player) {
+                eprintln!("host: {e}");
+            }
+        }
     }
 
     pub(crate) fn stop(&mut self) {
@@ -184,12 +201,25 @@ impl Hosting {
     }
 }
 
+/// Where a hosted server keeps its running matches.
+#[cfg(not(target_arch = "wasm32"))]
+fn hosted_matches() -> Option<std::path::PathBuf> {
+    Some(dirs::data_dir()?.join("crabomination").join("hosted_matches"))
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn holds_a_match(dir: &std::path::Path) -> bool {
+    std::fs::read_dir(dir)
+        .is_ok_and(|files| files.flatten().any(|f| f.path().extension().is_some_and(|e| e == "jsonl")))
+}
+
 /// A browser can't listen for connections.
 #[cfg(target_arch = "wasm32")]
 impl Hosting {
     pub(crate) fn start(&mut self, _port: u16, _player: &str) -> Result<String, String> {
         Err("Hosting isn't available in the browser version.".into())
     }
+    pub(crate) fn host_again(&mut self, _addr: &str, _player: &str) {}
     pub(crate) fn stop(&mut self) {}
     pub(crate) fn summary(&self) -> Option<String> {
         None
@@ -288,29 +318,29 @@ pub(crate) fn dial_addr(invited: &str) -> String {
 }
 
 /// The invite to lobby `code` on the server this client reached at
-/// `server_addr`, and whether it only works on this network.
+/// `server_addr`, and whether it is only sure to work on this network.
 pub(crate) fn invite_to(server_addr: &str, code: &str, hosting: &Hosting) -> (String, bool) {
     let addr = with_port(server_addr);
     #[cfg(target_arch = "wasm32")]
-    let (addr, _) = (invite::server_addr(&addr), hosting);
+    let (addr, here, _) = (invite::server_addr(&addr), false, hosting);
     #[cfg(not(target_arch = "wasm32"))]
-    let addr = {
+    let (addr, here) = {
         // A host whose router forwards the port says so with this.
         let public = std::env::var("CRAB_PUBLIC_ADDR").ok().filter(|a| hosting.is_on() && !a.trim().is_empty());
         match (public, addr.parse::<std::net::SocketAddr>()) {
-            (Some(public), _) => with_port(&public),
+            (Some(public), at) => (on_port(&public, at.map_or(DEFAULT_PORT, |sa| sa.port())), false),
             // "This computer" means another one to whoever gets the invite.
             (None, Ok(sa)) if sa.ip().is_loopback() => match discovery::local_ip() {
-                Some(ip) => std::net::SocketAddr::new(ip, sa.port()).to_string(),
-                None => addr,
+                Some(ip) => (std::net::SocketAddr::new(ip, sa.port()).to_string(), true),
+                None => (addr, true),
             },
-            _ => addr,
+            _ => (addr, false),
         }
     };
-    let local = addr.parse::<std::net::SocketAddrV4>().is_ok_and(|a| {
+    let private = addr.parse::<std::net::SocketAddrV4>().is_ok_and(|a| {
         a.ip().is_private() || a.ip().is_loopback() || a.ip().is_link_local()
     });
-    (invite::invite(&addr, code), local)
+    (invite::invite(&addr, code), here || private)
 }
 
 #[cfg(test)]
@@ -344,7 +374,10 @@ mod tests {
         let Some(invite::JoinTarget::Invite { addr, code }) = invite::parse(&text) else { panic!("{text}") };
         assert_eq!((addr.as_str(), code.as_str()), ("203.0.113.7:7777", "K7QF2"));
 
-        let (text, _) = invite_to("127.0.0.1:7777", "K7QF2", &off);
+        // Whatever address this machine has, it may not be one the internet
+        // can reach.
+        let (text, local) = invite_to("127.0.0.1:7777", "K7QF2", &off);
+        assert!(local);
         let Some(invite::JoinTarget::Invite { addr, .. }) = invite::parse(&text) else { panic!("{text}") };
         assert_eq!(addr.starts_with("127."), discovery::local_ip().is_none(), "{addr}");
         assert!(addr.ends_with(":7777"));

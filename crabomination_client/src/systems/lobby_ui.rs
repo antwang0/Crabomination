@@ -913,7 +913,7 @@ fn update_invite(
     if invite_q.iter().any(|t| t.0 != text) {
         eprintln!("lobby: invite others with {text}");
     }
-    let reach = if local { "Works on your network only." } else { "Works from anywhere." };
+    let reach = if local { "For players on your network." } else { "For anyone who can reach this server." };
     for mut t in &mut invite_q {
         if t.0 != text {
             t.0 = text.clone();

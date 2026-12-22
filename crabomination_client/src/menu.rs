@@ -1072,7 +1072,10 @@ const MENU_W: f32 = 760.0;
 /// Its padding, each side.
 const MENU_PAD: f32 = 24.0;
 
-fn spawn_menu(mut commands: Commands, ui_fonts: Res<UiFonts>) {
+fn spawn_menu(mut commands: Commands, ui_fonts: Res<UiFonts>, mut fields: ResMut<MenuFields>) {
+    // The fields and the format row draw what they hold when it changes. These
+    // are new ones, and coming back to the menu left them blank.
+    fields.set_changed();
     let tf = |size: f32| ui_fonts.tf(size);
     // Everything driven by an in-process match thread (vs Bot, Draft,
     // Spectate, Audit) or the local filesystem (decklists, debug state) is
@@ -2050,6 +2053,8 @@ pub fn start_net_session_from_menu(world: &mut World) {
         // No session to spawn — arm the reconnect loop with the persisted
         // token and let `maybe_reconnect` claim the seat.
         NetMode::Rejoin { addr, token } => {
+            let player = sanitize_name(&world.resource::<MenuFields>().player_name);
+            world.resource_mut::<Hosting>().host_again(&addr, &player);
             let mut resume = world.resource_mut::<crate::net_plugin::ResumeInfo>();
             resume.server_addr = Some(addr);
             resume.token = Some(token);
