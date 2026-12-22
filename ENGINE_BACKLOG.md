@@ -895,7 +895,7 @@ variants*, *does a human's view build on every board*. Seeds 32780-32789.
     Still skipped: caches, reentrancy guards, the RNG, `token_replacement_pick` (an address), `Vec<GameEvent>` queues.
 - 🔧 **Tools:** `CRAB_POD_RELOAD=n` + `scripts/reload_sweep.sh` (lockstep, JSON-path diff), `CRAB_POD_VIEW=n` (every
   seat's `ClientView` built, read back, and checked for a name only hidden zones hold), `CRAB_POD_VARIANT=...`.
-- ✅ **CR 901.10 / 800.4p**, **CR 904.2** (the archenemy's opponents are one team), **CR 810.6** (the starting 2HG team's
+- ✅ **CR 311.6** (a planeswalked-away plane kept its counters: Naar Isle came back round burning), **CR 901.10 / 800.4p**, **CR 904.2** (the archenemy's opponents are one team), **CR 810.6** (the starting 2HG team's
   first draw), **CR 807.3** (`shuffle_seating` left loaded decks owned by their old seat), **CR 102.3** (a teammate read as
   an opponent: each-opponent statics, crimes, opponents' graveyards, Shared Fate, turn-scoped taxes, seven bot aims),
   **CR 803.1a / 801.3** (a walker or battle past the attack-left seat demanded an attack nothing could make, and a battle
