@@ -3602,8 +3602,8 @@ fn suncleanser_scrubs_and_locks() {
 fn suncleanser_strips_an_opponents_counters() {
     use crabomination::decision::{DecisionAnswer, ScriptedDecider};
     let mut g = pod(3);
-    for p in 0..3 {
-        g.players[p].poison_counters = 3;
+    for player in g.players.iter_mut().take(3) {
+        player.poison_counters = 3;
     }
     let cleanser = g.add_card_to_hand(0, catalog::suncleanser());
     flood(&mut g, 0);
@@ -3624,8 +3624,8 @@ fn suncleanser_locks_the_opponents_counters_while_it_remains() {
     use crabomination::decision::{DecisionAnswer, ScriptedDecider};
     use crabomination::effect::{Effect, Value};
     let mut g = pod(3);
-    for p in 1..3 {
-        g.players[p].poison_counters = 3;
+    for player in g.players.iter_mut().take(3).skip(1) {
+        player.poison_counters = 3;
     }
     let cleanser = g.add_card_to_hand(0, catalog::suncleanser());
     flood(&mut g, 0);

@@ -313,8 +313,8 @@ mod tests {
     fn an_overkill_board_stops_minting_tokens() {
         let mut g = multi_player_game(3);
         let me = 0;
-        for p in 1..3 {
-            g.players[p].life = 20;
+        for player in g.players.iter_mut().take(3).skip(1) {
+            player.life = 20;
         }
         for _ in 0..59 {
             g.add_card_to_battlefield(me, catalog::grizzly_bears());

@@ -3594,16 +3594,16 @@ mod tests {
     fn build_cube_state_gives_each_seat_a_lessons_sideboard() {
         use crate::card::SpellSubtype;
         let state = build_cube_state();
-        for p in 0..2 {
+        for (p, player) in state.players.iter().enumerate().take(2) {
             assert_eq!(
-                state.players[p].sideboard.len(),
+                player.sideboard.len(),
                 lessons_sideboard().len(),
                 "seat {p} carries the full Lessons sideboard",
             );
             // Every sideboard card must be a Lesson, or a Learn ability
             // (which filters on `SpellSubtype::Lesson`) couldn't fetch it.
             assert!(
-                state.players[p].sideboard.iter().all(|c| c
+                player.sideboard.iter().all(|c| c
                     .definition
                     .subtypes
                     .spell_subtypes

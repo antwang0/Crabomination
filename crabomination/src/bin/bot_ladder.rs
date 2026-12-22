@@ -324,7 +324,8 @@ fn run_corpus(args: &Args, dir: &std::path::Path, threads: usize) -> Result<bool
     let schedule = corpus_schedule(pools, rounds, args.seed);
     let pilots = [args.a, if args.b_given { args.b } else { args.a }];
     let next = AtomicUsize::new(0);
-    let rows: Mutex<Vec<Option<(String, Option<String>)>>> = Mutex::new(vec![None; schedule.len()]);
+    type Row = Option<(String, Option<String>)>;
+    let rows: Mutex<Vec<Row>> = Mutex::new(vec![None; schedule.len()]);
     let started = std::time::Instant::now();
     std::thread::scope(|s| {
         for _ in 0..threads.min(schedule.len()) {

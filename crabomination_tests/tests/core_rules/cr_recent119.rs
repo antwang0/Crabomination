@@ -47,8 +47,8 @@ fn cr_608_2_each_seat_answers_before_any_top_card_moves() {
     assert!(g.battlefield_find(forests[0]).is_some(), "seat 0 put its Forest onto the battlefield");
     assert!(g.players[1].hand.iter().any(|c| c.id == forests[1]), "seat 1 declined: Forest to hand");
     assert!(g.battlefield_find(forests[2]).is_some(), "seat 2 put its Forest onto the battlefield");
-    for s in 0..3 {
-        assert_eq!(g.players[s].library.len(), 1, "each Island stays on top of seat {s}'s library");
+    for (s, player) in g.players.iter().enumerate().take(3) {
+        assert_eq!(player.library.len(), 1, "each Island stays on top of seat {s}'s library");
     }
 }
 

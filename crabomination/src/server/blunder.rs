@@ -325,9 +325,9 @@ pub fn real_positions(games: u64, seed0: u64) -> Vec<GameState> {
         let (a, b) = (sealed_pool(seed * 2 + 1), sealed_pool(seed * 2 + 2));
         let mut g = sealed_game_template(&heuristic_sealed_build(&a, seed), &heuristic_sealed_build(&b, seed ^ 0x9E37));
         let mut rng = rand::rngs::StdRng::seed_from_u64(seed);
-        for p in 0..2 {
-            g.players[p].library.shuffle(&mut rng);
-            g.players[p].hostile_player_targets = true;
+        for player in g.players.iter_mut().take(2) {
+            player.library.shuffle(&mut rng);
+            player.hostile_player_targets = true;
         }
         let from_turn = rng.random_range(4..=8u32);
         g.rng.reseed(seed ^ 0x5EED_600D);
@@ -600,8 +600,8 @@ pub fn hold_or_spend_truth(pos: &Position, cards: CounterCards, n: u64, honest: 
         for k in 0..n {
             let mut g = pos.state.clone();
             let mut rng = rand::rngs::StdRng::seed_from_u64(k * 7919 + 17);
-            for p in 0..2 {
-                g.players[p].library.shuffle(&mut rng);
+            for player in g.players.iter_mut().take(2) {
+                player.library.shuffle(&mut rng);
             }
             g.rng.reseed(k ^ 0xC0FF_EE00);
             if honest {
@@ -2387,8 +2387,8 @@ fn three_colour_gold_and_the_one_drop() -> Position {
 fn four_colour_fetch(pip: crate::mana::ManaSymbol) -> Position {
     let mut g = base();
     // As in the splash shell: otherwise the engine picks the fetch's land.
-    for seat in 0..2 {
-        g.players[seat].wants_ui = true;
+    for player in g.players.iter_mut().take(2) {
+        player.wants_ui = true;
     }
     for f in [catalog::plains, catalog::island, catalog::swamp] {
         ready(&mut g, 0, f());
@@ -3878,9 +3878,9 @@ mod tests {
             let t = sealed_game_template(&heuristic_sealed_build(&a, seed), &heuristic_sealed_build(&b, seed + 7));
             let mut g = t.clone();
             let mut rng = rand::rngs::StdRng::seed_from_u64(seed);
-            for p in 0..2 {
-                g.players[p].library.shuffle(&mut rng);
-                g.players[p].hostile_player_targets = true;
+            for player in g.players.iter_mut().take(2) {
+                player.library.shuffle(&mut rng);
+                player.hostile_player_targets = true;
             }
             g.rng.reseed(seed ^ 0x5EED);
             g.start_mulligan_phase();

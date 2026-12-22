@@ -3145,8 +3145,8 @@ fn life_lost_this_way_gains_the_table_total() {
         let eff = card().triggered_abilities[0].effect.clone();
         let ctx = crabomination::game::effects::EffectContext::for_trigger(src, 0, None, 0);
         g.resolve_effect(&eff, &ctx).expect("resolves");
-        for p in 1..4 {
-            assert_eq!(g.players[p].life, life - 1, "{name}: seat {p} lost 1");
+        for (p, player) in g.players.iter().enumerate().take(4).skip(1) {
+            assert_eq!(player.life, life - 1, "{name}: seat {p} lost 1");
         }
         assert_eq!(g.players[0].life, life + 3, "{name}: gained the three lost");
     }
