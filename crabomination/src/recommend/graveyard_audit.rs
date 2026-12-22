@@ -15,7 +15,7 @@ pub(super) fn record(
     if let Some(b) = branches
         .as_deref_mut()
         .filter(|b| b.land_mode && b.seat == seat)
-        && g.active_player_idx == seat
+        && g.on_active_team(seat)
         && g.stack.is_empty()
         && g.pending_decision.is_none()
         && g.player_with_priority() == seat
@@ -64,7 +64,7 @@ pub(super) fn record(
     {
         b.observe(g, action, lines.len(), true, Vec::new(), Vec::new());
     }
-    if g.active_player_idx != seat
+    if !g.on_active_team(seat)
         || !matches!(g.step, TurnStep::PreCombatMain | TurnStep::PostCombatMain)
         || !g.stack.is_empty()
         || g.pending_decision.is_some()
@@ -446,7 +446,7 @@ pub(super) fn menu(
         }
         return None;
     }
-    if g.active_player_idx != seat
+    if !g.on_active_team(seat)
         || !matches!(g.step, TurnStep::PreCombatMain | TurnStep::PostCombatMain)
         || !g.stack.is_empty()
         || g.pending_decision.is_some()

@@ -157,7 +157,7 @@ fn advance_to(g: &mut GameState, step: TurnStep) {
 
 fn give_turn_to(g: &mut GameState, seat: usize) {
     let mut fuel = 200;
-    while g.active_player_idx != seat && fuel > 0 && !g.is_game_over() {
+    while !g.on_active_team(seat) && fuel > 0 && !g.is_game_over() {
         fuel -= 1;
         if g.perform_action(GameAction::PassPriority).is_err() {
             break;

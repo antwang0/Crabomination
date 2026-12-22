@@ -54,7 +54,7 @@ impl GameState {
     pub(crate) fn stamped_damage_replacement(&self, seat: usize) -> Option<(CardId, crate::card::CounterType)> {
         self.battlefield.iter().find_map(|c| {
             let stamped = c.chosen_number?;
-            let live = self.turn_number == stamped || (self.turn_number > stamped && self.active_player_idx != seat);
+            let live = self.turn_number == stamped || (self.turn_number > stamped && !self.on_active_team(seat));
             if c.controller != seat || !live {
                 return None;
             }

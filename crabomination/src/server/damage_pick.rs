@@ -97,7 +97,7 @@ pub(super) fn trim_unhurt(state: &GameState, seat: usize, legal: &[Target]) -> O
         .is_some_and(|c| c.keywords().contains(&crate::card::Keyword::Deathtouch));
     let drop = |t: &Target| match t {
         Target::Permanent(id) => {
-            state.battlefield_find(*id).is_some_and(|c| c.controller != seat)
+            state.battlefield_find(*id).is_some_and(|c| !state.same_team(c.controller, seat))
                 && (unhurt(state, *id) || amount.is_some_and(|n| outgrows(state, *id, n, deathtouch)))
         }
         // CR 104.4b — Brash Taunter aimed at a Comeuppance-shielded opponent
@@ -109,8 +109,8 @@ pub(super) fn trim_unhurt(state: &GameState, seat: usize, legal: &[Target]) -> O
     // permanent ends the chain, our own Pariah-shielded face feeds it
     // (Black Panther behind an opponent's Shalai, seed 923534).
     let hostile_left = kept.iter().any(|t| match t {
-        Target::Player(p) => *p != seat,
-        Target::Permanent(id) => state.battlefield_find(*id).is_some_and(|c| c.controller != seat),
+        Target::Player(p) => !state.same_team(*p, seat),
+        Target::Permanent(id) => state.battlefield_find(*id).is_some_and(|c| !state.same_team(c.controller, seat)),
     });
     (kept.len() < legal.len() && hostile_left).then_some(kept)
 }

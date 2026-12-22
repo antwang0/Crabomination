@@ -44,7 +44,7 @@ pub(crate) fn outgrows_board(state: &GameState, seat: usize, action: &GameAction
             | GameAction::DeclareAttackers(_)
             | GameAction::DeclareBlockers(_)
             | GameAction::PlayLand(_)
-    ) || state.active_player_idx != seat
+    ) || !state.on_active_team(seat)
         || state.players.get(seat).is_none_or(|p| p.commanders.is_empty())
         || state.step == TurnStep::End
         || state.step == TurnStep::Cleanup
@@ -87,7 +87,7 @@ pub(crate) fn outgrows_board(state: &GameState, seat: usize, action: &GameAction
 /// is still ahead this turn: Loyal Guardian's lieutenant counter on each
 /// creature lands before the end step does.
 fn precombat_counter_triggers(state: &GameState, seat: usize) -> Vec<(crate::card::CardId, Effect)> {
-    if state.active_player_idx != seat
+    if !state.on_active_team(seat)
         || !matches!(state.step, TurnStep::Untap | TurnStep::Upkeep | TurnStep::Draw | TurnStep::PreCombatMain)
     {
         return Vec::new();

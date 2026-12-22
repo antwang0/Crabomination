@@ -559,6 +559,12 @@ impl GameState {
         self.combat_chooser.unwrap_or(self.active_player_idx)
     }
 
+    /// May `seat` submit the attack: the declarer, or under shared team turns
+    /// either member of the active team (CR 805.10b).
+    pub fn may_declare_attack(&self, seat: usize) -> bool {
+        self.combat_chooser.map_or_else(|| self.on_active_team(seat), |chooser| chooser == seat)
+    }
+
     /// The single seat that must submit the block declaration, if any:
     /// Master Warcraft's one-shot `combat_chooser`, else the active player
     /// while an `AttackingPlayerChoosesBlocks` static is out (Invasion Plans).
@@ -593,7 +599,7 @@ impl GameState {
             // players being attacked (or their teammates). With nothing
             // attacking there is nothing to declare either way.
             None => {
-                seat != self.active_player_idx
+                !self.on_active_team(seat)
                     && (self.attacking.is_empty()
                         || self.attacking.iter().any(|a| {
                             self.defender_for(a.target)
@@ -1235,7 +1241,16 @@ impl GameState {
         bands: Vec<Vec<CardId>>,
         exert: Option<Vec<CardId>>,
     ) -> Result<Vec<GameEvent>, GameError> {
-        let exert = exert.as_deref();
+        // CR 805.10b — one combined attack for the active team.
+        if self.shared_team_turns && self.turn_is_shared() {
+            self.may_declare_attacks_now(attacks.first().map(|a| a.attacker))?;
+            return self.declare_team_attack(attacks, bands, exert);
+        }
+        self.declare_attackers_as_active(attacks, bands, exert.as_deref())
+    }
+
+    /// The gates on *when* and by whom an attack is declared.
+    fn may_declare_attacks_now(&mut self, first: Option<CardId>) -> Result<(), GameError> {
         if self.step != TurnStep::DeclareAttackers {
             return Err(GameError::WrongStep { actual: self.step });
         }
@@ -1247,12 +1262,30 @@ impl GameState {
         // Master Warcraft — an outside chooser declares in the active
         // player's place; the attackers are still the active player's
         // creatures, so only the *submitter* changes.
-        if self.priority.player_with_priority != self.attack_declarer() {
+        // Under shared team turns either member may submit the team's attack.
+        let submitter = self.priority.player_with_priority;
+        if !self.may_declare_attack(submitter) {
             return Err(GameError::NotYourPriority);
         }
         // Peace Talks — CR 508.1a, nobody attacks for its two turns.
-        if self.truce_active() && !attacks.is_empty() {
-            return Err(attack_reject(line!(), GameError::CannotAttack(attacks[0].attacker)));
+        if let Some(first) = first
+            && self.truce_active()
+        {
+            return Err(attack_reject(line!(), GameError::CannotAttack(first)));
+        }
+        Ok(())
+    }
+
+    /// The declaration for `active_player_idx`'s creatures: the whole attack,
+    /// or one member's share of a team's ([`Self::declare_team_attack`]).
+    pub(crate) fn declare_attackers_as_active(
+        &mut self,
+        attacks: Vec<Attack>,
+        bands: Vec<Vec<CardId>>,
+        exert: Option<&[CardId]>,
+    ) -> Result<Vec<GameEvent>, GameError> {
+        if self.scratch.team_attack_share.is_none() {
+            self.may_declare_attacks_now(attacks.first().map(|a| a.attacker))?;
         }
         let p = self.active_player_idx;
         // CR 603.3b — the declaration's triggers land above this.
@@ -1508,6 +1541,7 @@ impl GameState {
         // CR 508.1c — "can't attack alone" (Militia Rallier). A lone attacker
         // carrying CantAttackAlone makes the batch illegal.
         if attacks.len() == 1
+            && self.scratch.team_attack_share.is_none()
             && computed.iter().find(|c| c.id == attacks[0].attacker).is_some_and(|c| {
                 c.keywords().has_kw(&Keyword::CantAttackAlone)
                     || c.keywords().has_kw(&Keyword::CantAttackOrBlockAlone)
@@ -2504,7 +2538,7 @@ impl GameState {
         // rides the target slot, the attacked player the trigger source.
         if any_attackers {
             let mut defended: Vec<usize> = Vec::new();
-            for a in self.attacking.iter() {
+            for a in self.attacking.iter().filter(|a| self.in_attack_share(a, p)) {
                 if let AttackTarget::Player(d) = a.target
                     && !defended.contains(&d)
                 {
@@ -2615,7 +2649,7 @@ impl GameState {
                 .collect();
             if !mine.is_empty() {
                 let mut queue = Vec::new();
-                for a_def in self.attacking.iter().filter_map(|a| match a.target {
+                for a_def in self.attacking.iter().filter(|a| self.in_attack_share(a, p)).filter_map(|a| match a.target {
                     AttackTarget::Player(d) => Some(d),
                     _ => None,
                 }).collect::<std::collections::BTreeSet<_>>() {
@@ -2994,7 +3028,7 @@ impl GameState {
             Some(_) => None,
             None => {
                 let q = self.priority.player_with_priority;
-                (q != self.active_player_idx && self.may_declare_blocks(q))
+                (!self.on_active_team(q) && self.may_declare_blocks(q))
                     .then(|| (0..self.players.len()).filter(|&t| self.same_team(t, q)).collect())
             }
         };
@@ -4081,7 +4115,7 @@ impl GameState {
     /// one entry (or none) by the attack-left / attack-right option; under a
     /// limited range of influence, only opponents inside `seat`'s range.
     pub fn attackable_players_for(&self, seat: usize) -> Vec<usize> {
-        if self.active_player_idx != seat || self.cast_bars_attacks(seat) {
+        if !self.on_active_team(seat) || self.cast_bars_attacks(seat) {
             return Vec::new();
         }
         let restriction = self.attack_left_right_defender();
@@ -4447,8 +4481,8 @@ impl GameState {
             clear_cold!(self.combat_assigns_unblocked);
             self.combat_damage_plan_step = Some(self.step);
         }
-        let active = self.active_player_idx;
         for atk in attacker_infos.iter().filter(|a| a.should_deal) {
+            let active = self.attacking_player_of(atk.id);
             let blocker_ids = self.blockers_of(atk.id);
             // Outmaneuver: nothing to order or divide over.
             if atk.must_assign_as_unblocked && !blocker_ids.is_empty() {
@@ -4638,7 +4672,7 @@ impl GameState {
                     .iter()
                     .any(|c| c.id == *aid && c.keywords().has_kw(&Keyword::Banding))
             }) || self.quality_band_assigner(&blocked, computed).is_some();
-            let assigner = if banded { self.active_player_idx } else { bcp.controller };
+            let assigner = if banded { blocked.first().map_or(self.active_player_idx, |&a| self.attacking_player_of(a)) } else { bcp.controller };
             let assigner_ui = self.seat_prompts(assigner);
             let deathtouch = bcp.keywords().has_kw(&Keyword::Deathtouch);
             let total_power = combat_damage_value(bcp).max(0) as u32;
@@ -5088,7 +5122,7 @@ impl GameState {
                     // Mindskinner) or Thunderstaff's shave leaves less.
                     let dealt = self.deal_combat_damage_to_target(atk, amount, events);
                     if atk.has_lifelink && dealt > 0 {
-                        let a = self.active_player_idx;
+                        let a = self.attacking_player_of(atk.id);
                         self.adjust_life_emit(a, crate::game::life_amount(dealt), events);
                     }
                 }
@@ -5300,7 +5334,7 @@ impl GameState {
                 }
 
                 if atk.has_lifelink && lifelink_dealt > 0 {
-                    let a = self.active_player_idx;
+                    let a = self.attacking_player_of(atk.id);
                     self.adjust_life_emit(a, lifelink_dealt, events);
                 }
 
@@ -5598,7 +5632,7 @@ impl GameState {
         if !self.cant_attack_pw_type_this_turn.is_empty()
             && let Some(pw) = self.battlefield_find(id)
             && self.cant_attack_pw_type_this_turn.iter().any(|(a, ctrl, t)| {
-                *a == self.active_player_idx
+                self.on_active_team(*a)
                     && *ctrl == pw.controller
                     && pw.definition.subtypes.planeswalker_subtypes.contains(t)
             })

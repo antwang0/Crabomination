@@ -17,7 +17,7 @@ const MIN_DISCOUNT: i32 = 2;
 
 pub(super) fn pick_spell_discount(state: &GameState, seat: usize) -> Option<GameAction> {
     if state.players[seat].commanders.is_empty()
-        || state.active_player_idx != seat
+        || !state.on_active_team(seat)
         || state.step != TurnStep::PreCombatMain
         || !state.stack.is_empty()
     {

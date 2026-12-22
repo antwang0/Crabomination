@@ -75,7 +75,7 @@ fn danger(state: &GameState, seat: usize) -> Option<Vec<CardId>> {
 /// creature, when [`danger`] says the unblocked damage warrants it.
 pub(super) fn pick_fog(state: &GameState, seat: usize) -> Option<GameAction> {
     let p = &state.players[seat];
-    if p.commanders.is_empty() || state.active_player_idx == seat {
+    if p.commanders.is_empty() || state.on_active_team(seat) {
         return None;
     }
     let has_fog = p.hand.iter().any(|c| fog_mode(&c.definition).is_some())

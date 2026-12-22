@@ -93,7 +93,7 @@ pub(super) fn affordable(g: &G, s: usize, id: CardId, w: &EvalWeights) -> bool {
         .any(|c| c.id == id && bot::can_afford_in_state(g, s, c, w))
 }
 fn own_main(g: &G, s: usize) -> bool {
-    g.active_player_idx == s && g.step.is_main_phase() && g.stack.is_empty()
+    g.on_active_team(s) && g.step.is_main_phase() && g.stack.is_empty()
 }
 // A pass alone would often spend the same mana in second main. Keep the
 // selected card affordable across subsequent ordinary main-phase casts.
@@ -195,7 +195,7 @@ fn choices(g: &G, s: usize, w: &EvalWeights, a: &A) -> Option<Window> {
         && (g.step != TurnStep::DeclareBlockers || g.blockers_declared())
     {
         3
-    } else if g.step == TurnStep::End && g.active_player_idx != s {
+    } else if g.step == TurnStep::End && !g.on_active_team(s) {
         4
     } else if playing.is_some() && main {
         0
@@ -277,7 +277,7 @@ fn features(g: &G, s: usize, win: &Window, c: &CardInstance, arm: &Choice) -> Fe
     x[5] = flag(spell(&arm.action) == Some(c.id));
     x[6] = flag(arm.hold);
     x[7] = flag(matches!(arm.action, A::PassPriority));
-    x[8] = flag(g.active_player_idx == s);
+    x[8] = flag(g.on_active_team(s));
     x[9] = flag(g.step == TurnStep::PreCombatMain);
     x[10] = g.turn_number.min(20) as f64 / 20.;
     x[11] = c.definition.cost.cmc() as f64 / 6.;

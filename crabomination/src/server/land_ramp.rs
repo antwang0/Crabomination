@@ -51,9 +51,9 @@ fn costs_a_threat(state: &GameState, card: &CardInstance, ab: &ActivatedAbility)
 
 pub(super) fn pick_land_ramp(state: &GameState, seat: usize) -> Option<GameAction> {
     let window = match state.step {
-        TurnStep::PostCombatMain => state.active_player_idx == seat,
+        TurnStep::PostCombatMain => state.on_active_team(seat),
         TurnStep::End => {
-            state.active_player_idx != seat && state.next_alive_seat(state.active_player_idx) == seat
+            state.takes_the_next_turn(seat)
         }
         _ => false,
     };
@@ -72,8 +72,8 @@ pub(super) fn pick_land_ramp(state: &GameState, seat: usize) -> Option<GameActio
 /// cracked one: blunder set v8's four-colour fetch items (2026-12-09).
 pub(super) fn pick_land_fix(state: &GameState, seat: usize, w: &super::bot::EvalWeights) -> Option<GameAction> {
     let window = match state.step {
-        TurnStep::PostCombatMain => state.active_player_idx == seat,
-        TurnStep::End => state.active_player_idx != seat,
+        TurnStep::PostCombatMain => state.on_active_team(seat),
+        TurnStep::End => !state.on_active_team(seat),
         _ => false,
     };
     if w.rating_fixes & super::bot::RF_LAND_FIX == 0 || state.players.len() != 2 || !state.stack.is_empty() || !window {
@@ -120,7 +120,7 @@ pub(super) fn pick_land_ramp_early(state: &GameState, seat: usize) -> Option<Gam
     if state.players.len() <= 2
         || !state.stack.is_empty()
         || state.step != TurnStep::PreCombatMain
-        || state.active_player_idx != seat
+        || !state.on_active_team(seat)
     {
         return None;
     }

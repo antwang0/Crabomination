@@ -2088,7 +2088,7 @@ impl MctsBot {
         if self.cfg.weights.mcts_cast_ties
             && matches!(candidates.get(best), Some(GameAction::PassPriority))
             && state.step == TurnStep::PostCombatMain
-            && state.active_player_idx == seat
+            && state.on_active_team(seat)
             && state.stack.is_empty()
         {
             let mean = |i: usize| total[i] / visits[i].max(1) as f64;
@@ -2427,7 +2427,7 @@ impl MctsBot {
             let window = match super::decision_menu::menu_class(state, seat)? {
                 MenuClass::Prompt => MENU_PROMPT,
                 MenuClass::Declare if self.menu_declared != Some(here) => MENU_COMBAT,
-                _ if state.active_player_idx == seat
+                _ if state.on_active_team(seat)
                     && state.stack.is_empty()
                     && matches!(state.step, TurnStep::PreCombatMain | TurnStep::PostCombatMain) =>
                 {
@@ -2493,7 +2493,7 @@ impl MctsBot {
             Kind::Attack | Kind::Block => MENU_COMBAT,
             Kind::Prompt(_) => MENU_PROMPT,
             Kind::Priority
-                if state.active_player_idx == seat
+                if state.on_active_team(seat)
                     && state.stack.is_empty()
                     && matches!(state.step, TurnStep::PreCombatMain | TurnStep::PostCombatMain) =>
             {
@@ -2533,7 +2533,7 @@ impl MctsBot {
         let instant_anchor = self.cfg.menu_instant_anchor && window == MENU_INSTANT;
         let anchor_key: Option<String> = (self.cfg.menu_anchor >= 0.0 && (open || instant_anchor))
             .then(|| match HeuristicBot::with_weights(anchor_weights).next_action(state, seat) {
-                None if m.kind == Kind::Block && state.active_player_idx != seat => {
+                None if m.kind == Kind::Block && !state.on_active_team(seat) => {
                     Some(super::bot::heuristic_block_declaration(state, seat, &anchor_weights))
                 }
                 a => a,
@@ -3086,7 +3086,7 @@ impl MctsBot {
         {
             return None;
         }
-        let is_active = state.active_player_idx == seat;
+        let is_active = state.on_active_team(seat);
         let w = self.cfg.weights;
 
         if state.step == TurnStep::DeclareAttackers
@@ -3204,7 +3204,7 @@ impl MctsBot {
         // the heuristic bot's, unchanged.
         let searchable = state.pending_decision.is_none()
             && state.player_with_priority() == seat
-            && state.active_player_idx == seat
+            && state.on_active_team(seat)
             && state.stack.is_empty()
             && matches!(state.step, TurnStep::PreCombatMain | TurnStep::PostCombatMain)
             && !state.is_game_over();

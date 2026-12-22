@@ -31,7 +31,6 @@ impl GameState {
                 None => return Ok(()),
             },
         };
-        let active = self.active_player_idx;
         let ace = |c: &crate::card::CardInstance| {
             [CardType::Artifact, CardType::Creature, CardType::Enchantment]
                 .into_iter()
@@ -64,9 +63,8 @@ impl GameState {
                     !self.same_team(c.controller, s.controller) && self.computed_is_creature(s)
                 }),
                 StaticEffect::OpponentsCantActDuringYourTurn => {
-                    c.controller == active
-                        && p != active
-                        && !self.same_team(p, active)
+                    self.on_active_team(c.controller)
+                        && !self.on_active_team(p)
                         && perm.is_some_and(ace)
                 }
                 _ => false,
@@ -99,7 +97,6 @@ impl GameState {
     /// for `activate_ability` and the keyword actions (equip, crew, loyalty,
     /// cycling, ninjutsu, ...).
     pub(crate) fn nonmana_activation_tax(&self, p: usize, source: CardId) -> u32 {
-        let active = self.active_player_idx;
         let name = std::cell::OnceCell::new();
         let named = |n: &str| {
             name.get_or_init(|| match self.battlefield.find_by_id(source) {
@@ -112,7 +109,7 @@ impl GameState {
             .iter()
             .filter(|c| !c.definition.static_abilities.is_empty())
             .flat_map(|c| {
-                let opp_your_turn = c.controller == active && !self.same_team(c.controller, p);
+                let opp_your_turn = self.on_active_team(c.controller) && !self.same_team(c.controller, p);
                 let attached_here = c.attached_to == Some(source);
                 self.live_statics(c).iter().map(move |sa| match &sa.effect {
                     StaticEffect::ActivationTax { amount } => *amount,

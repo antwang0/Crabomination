@@ -36,7 +36,7 @@ pub(crate) fn input(g: &GameState, seat: usize, base: f32, belief: bool) -> Inpu
     let mut x = [0.; WIDTH];
     x[0] = base;
     x[1] = g.turn_number.min(24) as f32 / 24.;
-    x[2] = (g.active_player_idx == seat) as u8 as f32;
+    x[2] = (g.on_active_team(seat)) as u8 as f32;
     x[3] = g.step.is_combat_phase() as u8 as f32;
     if let Some(StackItem::Spell { caster, card, .. }) = g.stack.last() {
         x[4] = if *caster == seat { 1. } else { -1. };

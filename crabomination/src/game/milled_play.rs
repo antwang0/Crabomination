@@ -16,7 +16,7 @@ use crate::game::types::{GameError, GameEvent, Target};
 impl GameState {
     /// Does `p` control a permanent with static `want` (and is it `p`'s turn)?
     fn milled_static(&self, p: usize, want: fn(&StaticEffect) -> bool) -> bool {
-        self.active_player_idx == p
+        self.on_active_team(p)
             && self.battlefield.iter().any(|c| {
                 c.controller == p && self.live_statics(c).iter().any(|sa| want(&sa.effect))
             })

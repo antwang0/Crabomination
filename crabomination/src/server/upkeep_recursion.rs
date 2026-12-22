@@ -25,7 +25,7 @@ fn names_upkeep(p: &Predicate) -> bool {
 
 pub(super) fn pick_upkeep_graveyard_ability(state: &GameState, seat: usize) -> Option<GameAction> {
     if state.players.len() <= 2
-        || state.active_player_idx != seat
+        || !state.on_active_team(seat)
         || state.step != TurnStep::Upkeep
         || !state.stack.is_empty()
     {

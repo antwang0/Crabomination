@@ -227,7 +227,7 @@ impl GameState {
             return None;
         }
         let source = avoid.first().copied();
-        let precombat = self.active_player_idx == controller
+        let precombat = self.on_active_team(controller)
             && matches!(
                 self.step,
                 TurnStep::Untap | TurnStep::Upkeep | TurnStep::Draw | TurnStep::PreCombatMain | TurnStep::BeginCombat
