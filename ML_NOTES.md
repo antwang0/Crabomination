@@ -11830,6 +11830,65 @@ layout and pinning have nothing left to give this recipe at four drivers.
 **About half the GPU work is the teachers.** `--bench-learner` on the r88 holdout, `st_pgo_layout`, alone / four at
 once: step 5.1 / 12.1 ms (batch 256), scoring 215k / 89-106k rows/s each. A 62.5k-game run scores 8.0M rows with four
 teachers and once with the student, and takes ~17k steps: ~83 s / 21 s / 52 s of a quarter GPU, so teachers ~53 %.
+(⚠ x58: those step times are low. `--bench-learner` timed a second packing of each batch apart from the step, and the
+GPU's queue drained into it; back to back, four processes take ~15.2 ms a step, not 12.1.)
 Four runs sum to ~620 s against ~795 s observed, so the split is an estimate. The four runs each score their own
 stream; one stream shared by the four members would score it once (~1.67x on this phase, TODO). The post-game tail
 (~100 s, `--tail-reuse 3`) is **not** waste here: `best` came from it in 3 of x57's 4 runs and 2 of x41's.
+
+## x58: four nets on one shared actor stream: 2x faster, FAILS the no-loss bar (2026-12-22)
+
+`selfplay_train --member-seeds 43,97,151,199` (`scripts/train_fra_leaf.sh OUT 43,97,151,199`): one process, one window,
+a learner thread per member. Games are simulated once and the teachers score each row once; every member keeps its own
+init, batch draws, bootstrap labels, checkpoints and `best`. Pre-registered in `.ladder/x58/run.sh`.
+
+**Gate: FAILS.** The client pilot on SHQ vs on EVQ (x57's four nets, same per-member budget, a stream each), FRA sealed
+120 x 12 paired, `--pin-search`: 48.7 [46.9, 50.5] (5903), 48.8 [47.0, 50.7] (6011), **pooled 48.75 +- 1.30** (bar:
+pooled >= 49.5, no cell < 48.5). 164 A-sweeps to 200 B-sweeps over 1,435 pairs, z = -1.89 from 50.
+- The interval is [47.4, 50.0], so this is "not shown free", with a loss of ~1 point the best estimate, not a proven one.
+  It is also one training per arm, and the interval does not cover the luck of which games the one stream dealt.
+- EVQ itself was 49.55 against EV9, so SHQ is **not** a candidate for the client leaf and no EV9 gate was run.
+- Adopted: nothing. Ensembles keep a process and a stream per seed; `--member-seeds` stays as an opt-in, because the
+  next arm and the batched learner step both build on it. Nets kept in `.ladder/x58/nets_S/`.
+- Reading: the four members see 62.5k distinct games between them instead of 250k. The spread column does not show it
+  (below), so member disagreement on a holdout does not certify a shared stream.
+- Next arm, as pre-registered (needs the user's go-ahead): the same shared run on **125k games at half the steps a
+  game**, so the same learner steps on twice the distinct games. Estimate ~650 s for four nets (another ~83 s of
+  teacher scoring and ~80 s of bootstrap labels), still ~1.5x under x57's 964-970 s.
+
+**Cost.** Four nets at 62.5k games each in **490 s**, against 964-970 s as four processes (x57): ~2.0x, and 2.15x on
+the games phase (370 vs ~795 s to step 16,000). x57 estimated 1.67x from the teachers alone; the unused deck net
+(~10 % of learner time, now `--no-deck-net`) and the event change below are the rest. Conditions differ in x57's
+favour (idle box, PGO trainer; x58 ran a plain build beside another project's load). Same-hour A/B on 2,500 games:
+39.8 s as four processes, 19.9 s shared. Actors still wait on the pin (197 of 4 x 397 s), so 6 or 8 threads gain
+nothing. RAM is one window instead of four; VRAM 6.2 GB.
+
+**Exactness.** On a fixed shard with no actors: one net is byte-identical to the previous tip's (22 tensors, deck net
+too), and a member trained in a group of three is byte-identical to the same net trained alone. The data is the only
+difference from x57: one set of 62.5k games seen by all four, not four sets.
+
+**Threads against processes** (`--bench-learner`, four nets at once, ms a step each; one alone 4.15):
+
+| | quiet box | loaded box (5 interleaved rounds) |
+|---|---|---|
+| four processes | 15.2 | 16.1 |
+| four threads | 14.4 | 18.5 |
+| four threads, cudarc events off (adopted) | **13.1** | 16.7 |
+| four threads or processes, a CUDA context each | 15.2 | - |
+
+cudarc makes two CUDA events per allocation for stream ordering that candle's per-thread streams never use, under the
+context's lock. Off by default now, `CRAB_CUDA_EVENTS=1` restores them. Losses are identical in every arm. Four at
+once is only ~1.27x one after another, so the step is still mostly serial: stacking the four members into one batched
+forward is the next learner lever.
+
+**Holdout, recorded before the gate** (`--score-holdout`, new `spread` column = the members' mean disagreement):
+
+| | AUC | AUC late | spread | gain over mean member |
+|---|---|---|---|---|
+| SHQ (shared) | 0.8337 | 0.9730 | 0.0278 | +0.0028 |
+| EVQ (x57, separate) | 0.8352 | 0.9743 | 0.0283 | +0.0036 |
+| EV9 (client leaf) | 0.8514 | 0.9771 | 0.0282 | - |
+
+Members sharing every row disagree almost as much as members with rows of their own: the spread comes from the init
+and the batch draws, not the data. Prediction by the pre-registered rule (late AUC lower): pooled < 50. **It held
+(48.75), prospective pair 2 of ~6**; plain AUC called both pairs the same way, so they do not yet separate the two.

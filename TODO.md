@@ -779,11 +779,15 @@ x57), so the learner items lead and the actor items are parked. Recipe H's actor
 stream does not depend on the student (teachers only weight rows, `--teacher-alpha 0`). The no-training half of this
 list (actor census, an exact cheaper attack picker, hot/cold ordering, PGO gate binaries, an offline gate proxy) is
 being worked in PERF / ML_NOTES.
-- **One actor stream for all four members (next).** One process, one window, four students: the teachers score each
-  row once instead of four times. Teacher forwards are ~53 % of a run's GPU work at four drivers (ML_NOTES x57), so the
-  estimate is ~1.67x on the games phase, and a quarter of the games to simulate. Risk: the members share their rows, and
-  diversity is the ensemble's gain. Gate vs `.ladder/x57/nets_Q_s*` (same per-member budget, separate streams) at the
-  no-loss bar, then vs EV9 before adopting. TF32 matmuls are closed (x20 prelude: no gain).
+- **One actor stream for all four members: BUILT, FAILED x58** (`--member-seeds`; four nets in 490 s, was ~965 s; pooled
+  48.75 +- 1.30 vs `.ladder/x57/nets_Q_s*`, bar 49.5). Not adopted; the flag stays opt-in.
+- **Shared stream on 125k games at half the steps a game (next).** x58's pre-registered next arm: the same learner steps
+  on twice the distinct games. Estimate ~650 s for four nets, still ~1.5x. Gate vs `.ladder/x57/nets_Q_s*` at the same
+  no-loss bar, then vs EV9 before any client swap.
+- **Stack the four members into one batched forward / backward.** Four learners at once are only ~1.27x one after
+  another (13.1 vs 4 x 4.15 ms a step), so the GPU step is still mostly serial. Needs `--member-seeds` (members on one
+  window). An exactness check on a fixed shard replaces a gate only if the losses match; batched kernels may round
+  differently. The build itself needs no training run. TF32 matmuls are closed (x20 prelude: no gain).
 - DONE x57: gates on `scripts/pgo_gate_build.sh` binaries (~1.5x on a real gate); the PGO + order cuda trainer
   (`.ladder/x57/build.sh`: `PGO_CARGO_ARGS` / `LAYOUT_CARGO_ARGS="--features cuda"`), shards byte-identical.
 - **Actor thread layout: parked** (actors are idle 73 % of the time). Fewer actors per driver may free cores at no cost.
