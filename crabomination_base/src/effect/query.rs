@@ -276,6 +276,7 @@ fn value_parts(v: &Value) -> ValueParts<'_> {
     match v {
         V::GreatestManaValueInExile
         | V::ArtifactsToGraveyardFromBattlefieldThisTurn
+        | V::PermanentsPutIntoGraveyardThisTurn
         | V::Const(_)
         | V::PartyCount
         | V::LowestLifeTotal
@@ -1545,6 +1546,7 @@ impl Effect {
             | Effect::TripleYourSourcesDamageToOpponentsThisTurn
             | Effect::DoubleYourSourcesDamageToOpponentPlayersThisTurn
             | Effect::ExileUncastCreaturesThisTurn
+            | Effect::ExileUncastNontokenCreaturesThisTurn
             | Effect::ReturnSelfTransformedAttached
             | Effect::ReturnSelfAttachedToTarget
             | Effect::ReturnSelfAttachedToTrigger
@@ -2060,7 +2062,6 @@ impl Effect {
             Effect::EnchantedPlayerPaysPerArtifactOrNoAttacks => false,
             Effect::ReturnSomeExiledWithSourceRestToBottom { .. } => false,
             Effect::DestroyWithinTotalManaValue { .. } => false,
-            Effect::ReturnSelfTransformedAttachedTo { host } => sel_has_target(host),
             Effect::ReturnToBattlefieldAttachedToPlayer { what, host } => {
                 sel_has_target(what) || player_has_target(host)
             }
@@ -2432,6 +2433,7 @@ impl Effect {
             | Effect::Ungoad { what }
             | Effect::GoadWhile { what, .. }
             | Effect::ReturnSelfAttachedTo { host: what }
+            | Effect::ReturnSelfTransformedAttachedTo { host: what }
             | Effect::GrantCantAttackYou { what, .. } => sel_has_target(what),
             Effect::Suspect { what } | Effect::ClearSuspected { what } => sel_has_target(what),
             Effect::ReplaceCreatureTypeText { what, .. } => sel_has_target(what),
@@ -4006,6 +4008,7 @@ impl Effect {
             | Effect::Ungoad { what }
             | Effect::GoadWhile { what, .. }
             | Effect::ReturnSelfAttachedTo { host: what }
+            | Effect::ReturnSelfTransformedAttachedTo { host: what }
             | Effect::GrantCantAttackYou { what, .. }
             | Effect::Transform { what }
             | Effect::Flip { what }
@@ -6599,6 +6602,7 @@ impl Effect {
                 | Effect::Ungoad { what }
                 | Effect::GoadWhile { what, .. }
             | Effect::ReturnSelfAttachedTo { host: what }
+            | Effect::ReturnSelfTransformedAttachedTo { host: what }
                 | Effect::Detain { what }
                 | Effect::Provoke { what }
                 | Effect::MustBlockSource { what, .. }

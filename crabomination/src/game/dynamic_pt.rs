@@ -600,13 +600,17 @@ impl GameState {
             crate::card::DynamicPt::CardsDrawnThisTurnPower { base_t } => {
                 (self.players[card.controller].cards_drawn_this_turn as i32, base_t)
             }
-            crate::card::DynamicPt::ExiledWithSourceTotalPower => {
+            crate::card::DynamicPt::ExiledWithSourceTotalPower
+            | crate::card::DynamicPt::ExiledWithSourceTotalPowerFixedToughness { .. } => {
                 let pw: i32 = self
                     .exile
                     .iter()
                     .filter(|c| c.exiled_with == Some(card.id))
                     .fold(0i32, |acc, c| acc.saturating_add(c.definition.power));
-                (pw, pw)
+                match formula {
+                    crate::card::DynamicPt::ExiledWithSourceTotalPowerFixedToughness { base_t } => (pw, base_t),
+                    _ => (pw, pw),
+                }
             }
             crate::card::DynamicPt::ExiledWithSourceColorCount => {
                 let n = self.colors_exiled_with(card.id).len() as i32;

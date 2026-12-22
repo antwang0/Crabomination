@@ -2187,6 +2187,10 @@ impl GameState {
                 }
                 pairs.len() as i32
             }
+            // `Move`-to-graveyard writes only the id set; every other death writes both.
+            Value::PermanentsPutIntoGraveyardThisTurn => (self.permanents_to_graveyard_this_turn as usize)
+                .max(self.deaths.graveyard_from_battlefield_this_turn.len())
+                as i32,
             Value::ArtifactsToGraveyardFromBattlefieldThisTurn => self
                 .players
                 .iter()

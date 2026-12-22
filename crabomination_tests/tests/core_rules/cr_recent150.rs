@@ -4,6 +4,8 @@
 //! they resolve, and an illegal target by then does nothing (CR 608.2b).
 //! The hundred-twenty-sixth: CR 117.3c — the caster / activator, not the
 //! active player, receives priority next (Commander games).
+//! The hundred-ninety-first: an effect that asks a prompting seat does nothing
+//! until the answer is in (`scripts/audit_swallowed_suspend.py`).
 //! The hundred-sixty-seventh: CR 603.3b — a prompting attacker orders its
 //! declaration's attack triggers.
 
@@ -1366,4 +1368,119 @@ fn cr_311_6_a_plane_turned_face_down_loses_its_counters() {
     g.planeswalk(0);
     assert_eq!(g.planeswalk(0), Some(isle), "round the two-card deck");
     assert_eq!(g.find_card_anywhere(isle).map(|c| c.counter_count(CounterType::Fire)), Some(0));
+}
+
+/// Take `action` as seat 0 with mana to spare, then pass until seat `asked`
+/// (who prompts) is asked something.
+fn act_until_asked(g: &mut GameState, action: GameAction, asked: usize) {
+    g.players[asked].wants_ui = true;
+    main_phase(g, 0);
+    for c in crabomination::mana::Color::ALL {
+        g.players[0].mana_pool.add(c, 6);
+    }
+    g.perform_action(action).expect("action");
+    while g.pending_decision.is_none() && !g.stack.is_empty() {
+        g.perform_action(GameAction::PassPriority).expect("pass");
+    }
+    assert!(g.pending_decision.is_some(), "nobody was asked");
+}
+
+fn cast_plain(card_id: CardId) -> GameAction {
+    GameAction::CastSpell { card_id, target: None, additional_targets: vec![], mode: None, x_value: None }
+}
+
+fn activate_first(card_id: CardId, target: Option<Target>) -> GameAction {
+    GameAction::ActivateAbility {
+        card_id,
+        ability_index: 0,
+        target,
+        additional_targets: vec![],
+        x_value: None,
+        mode: None,
+    }
+}
+
+fn answer(g: &mut GameState, a: crabomination::decision::DecisionAnswer) {
+    g.perform_action(GameAction::SubmitDecision(a)).expect("answer");
+}
+
+/// CR 608.2d — a choice made as an effect resolves comes before what depends on
+/// it. Five effects read the pause for a prompting seat as an answer and went on:
+/// each ran on a default, then again on the real pick (or, Goblin Game, forever).
+#[test]
+fn cr_608_2d_an_effect_waits_for_a_prompting_seat() {
+    use crabomination::decision::DecisionAnswer as A;
+    // Goblin Game: nothing is lost until both players have hidden.
+    let mut g = two_player_game();
+    g.players[1].wants_ui = true;
+    let game = g.add_card_to_hand(0, catalog::goblin_game());
+    act_until_asked(&mut g, cast_plain(game), 0);
+    answer(&mut g, A::Amount(3));
+    assert_eq!((g.players[0].life, g.players[1].life), (20, 20));
+    answer(&mut g, A::Amount(1));
+    assert!(g.pending_decision.is_none());
+    assert_eq!((g.players[0].life, g.players[1].life), (17, 9), "-3; -1, then half of 19 rounded up");
+
+    // Phyrexian Dreadnought stays through the question, and an answer pays it.
+    let mut g = two_player_game();
+    let dread = g.add_card_to_hand(0, catalog::phyrexian_dreadnought());
+    let wurms = [0, 1].map(|_| g.add_card_to_battlefield(0, catalog::craw_wurm()));
+    act_until_asked(&mut g, cast_plain(dread), 0);
+    assert!(g.battlefield_find(dread).is_some(), "sacrificed before the answer");
+    answer(&mut g, A::Cards(wurms.to_vec()));
+    assert!(g.battlefield_find(dread).is_some());
+    assert!(wurms.iter().all(|w| g.battlefield_find(*w).is_none()));
+
+    // Alaundo exiles the card that was picked, and only it.
+    let mut g = two_player_game();
+    let seer = g.add_card_to_battlefield(0, catalog::alaundo_the_seer());
+    g.add_card_to_library(0, catalog::island()); // it draws first
+    let bear = g.add_card_to_hand(0, catalog::grizzly_bears());
+    let wurm = g.add_card_to_hand(0, catalog::craw_wurm());
+    g.clear_sickness(seer);
+    act_until_asked(&mut g, activate_first(seer, None), 0);
+    assert!(g.exile.is_empty(), "exiled before the pick");
+    answer(&mut g, A::Cards(vec![bear]));
+    assert_eq!(g.exile.iter().map(|c| c.id).collect::<Vec<_>>(), [bear]);
+    assert!(g.players[0].hand.iter().any(|c| c.id == wurm));
+
+    // Tainted Specter: the card goes back on top instead of being discarded.
+    let mut g = two_player_game();
+    let specter = g.add_card_to_battlefield(0, catalog::tainted_specter());
+    g.add_card_to_library(1, catalog::island());
+    for _ in 0..2 {
+        g.add_card_to_hand(1, catalog::grizzly_bears());
+    }
+    g.clear_sickness(specter);
+    act_until_asked(&mut g, activate_first(specter, Some(Target::Player(1))), 1);
+    assert_eq!(g.players[1].hand.len(), 2, "discarded before the answer");
+    let size = g.players[1].library.len();
+    answer(&mut g, A::Bool(true));
+    if g.pending_decision.is_some() {
+        let top = g.players[1].hand[0].id;
+        answer(&mut g, A::Cards(vec![top]));
+    }
+    assert_eq!((g.players[1].hand.len(), g.players[1].library.len()), (1, size + 1));
+    assert!(g.players[1].graveyard.is_empty());
+
+    // Crashing Boars conscripts one blocker.
+    let mut g = two_player_game();
+    let boars = g.add_card_to_battlefield(0, catalog::crashing_boars());
+    g.clear_sickness(boars);
+    let first = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let second = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    g.players[1].wants_ui = true;
+    main_phase(&mut g, 0);
+    g.step = TurnStep::DeclareAttackers;
+    g.perform_action(GameAction::DeclareAttackers(vec![crabomination::game::types::Attack {
+        attacker: boars,
+        target: crabomination::game::types::AttackTarget::Player(1),
+    }]))
+    .expect("attack");
+    while g.pending_decision.is_none() && !g.stack.is_empty() {
+        g.perform_action(GameAction::PassPriority).expect("pass");
+    }
+    answer(&mut g, A::Cards(vec![second]));
+    assert_eq!(g.battlefield_find(second).unwrap().must_block, Some(boars));
+    assert_eq!(g.battlefield_find(first).unwrap().must_block, None);
 }
