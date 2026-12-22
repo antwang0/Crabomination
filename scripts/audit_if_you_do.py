@@ -33,7 +33,7 @@ gate = '--gate' in sys.argv
 # Read, gated one level down (an engine arm, an entry/additional cost, a fizzling target, X = 0).
 READ = {
     'Blue Mage\'s Cane', 'Breath of Fury', 'Feather, the Redeemed', 'Flickerform', 'Kindle the Carnage',
-    'Lake of the Dead', 'Lilah, Undefeated Slickshot', 'Lotus Vale', 'Nyla, Shirshu Sleuth', 'Scorched Ruins',
+    'Kjeldoran Outpost', 'Lake of the Dead', 'Lilah, Undefeated Slickshot', 'Lotus Vale', 'Nyla, Shirshu Sleuth', 'Scorched Ruins',
     'Search the City', 'Soldevi Excavations', 'Tawnos\'s Coffin', 'Thief of Existence', 'Transmute Artifact',
     'Triumph of Saint Katherine',
     # --may: the opening step is checked in the resolver or the payoff is zero on a failed cost.
