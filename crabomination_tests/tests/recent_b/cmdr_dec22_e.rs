@@ -564,3 +564,282 @@ fn wildfire_elemental_fans_the_flames() {
         assert_eq!(pt(&g, fire), (power, 3));
     }
 }
+
+// ── decks::cmdr_dec22_k ───────────────────────────────────────
+
+/// Outwit needs a spell with a player target; a creature burn isn't one.
+#[test]
+fn outwit_answers_spells_aimed_at_players() {
+    for (at_player, ok) in [(true, true), (false, false)] {
+        let mut g = pod(2);
+        let bear = ready(&mut g, 0, catalog::grizzly_bears());
+        let bolt = g.add_card_to_hand(1, catalog::lightning_bolt());
+        flood(&mut g, 1);
+        g.priority.player_with_priority = 1;
+        g.perform_action(GameAction::CastSpell {
+            card_id: bolt,
+            target: Some(if at_player { Target::Player(0) } else { Target::Permanent(bear) }),
+            additional_targets: vec![],
+            mode: None,
+            x_value: None,
+        })
+        .expect("bolt");
+        let outwit = g.add_card_to_hand(0, catalog::outwit());
+        flood(&mut g, 0);
+        g.priority.player_with_priority = 0;
+        let act = GameAction::CastSpell {
+            card_id: outwit,
+            target: Some(Target::Permanent(bolt)),
+            additional_targets: vec![],
+            mode: None,
+            x_value: None,
+        };
+        assert_eq!(g.would_accept(act), ok);
+    }
+}
+
+/// Caged Zombie waits for any creature to die, and drains the whole table.
+#[test]
+fn caged_zombie_needs_a_death() {
+    let mut g = pod(3);
+    let zombie = ready(&mut g, 0, catalog::caged_zombie());
+    let life = g.players[1].life;
+    assert!(!activate(&mut g, zombie, None));
+    let bear = ready(&mut g, 0, catalog::grizzly_bears());
+    destroy(&mut g, bear);
+    assert!(activate(&mut g, zombie, None));
+    assert!((1..3).all(|s| g.players[s].life == life - 2));
+}
+
+/// Certain Death bills the creature's controller before it dies.
+#[test]
+fn certain_death_drains_the_controller() {
+    let mut g = pod(3);
+    let beast = ready(&mut g, 2, catalog::hollowhenge_beast());
+    let life = g.players[0].life;
+    cast(&mut g, catalog::certain_death(), &[Target::Permanent(beast)]);
+    assert!(g.battlefield_find(beast).is_none());
+    let lives: Vec<i32> = g.players.iter().map(|p| p.life).collect();
+    assert_eq!(lives, [life + 2, life, life - 2]);
+}
+
+/// Inner Struggle turns the creature's own power on it; Blood Feud's two
+/// targets hit each other.
+#[test]
+fn creatures_fight_themselves_or_each_other() {
+    let mut g = pod(3);
+    let beast = ready(&mut g, 1, catalog::scaled_wurm());
+    cast(&mut g, catalog::inner_struggle(), &[Target::Permanent(beast)]);
+    assert!(g.battlefield_find(beast).is_none(), "7 damage to 6 toughness");
+    let (a, b) = (ready(&mut g, 1, catalog::ancient_carp()), ready(&mut g, 2, catalog::ancient_carp()));
+    cast(&mut g, catalog::blood_feud(), &[Target::Permanent(a), Target::Permanent(b)]);
+    assert_eq!((g.battlefield_find(a).unwrap().damage, g.battlefield_find(b).unwrap().damage), (2, 2));
+}
+
+/// Goblin Locksmith keeps walls home, not other blockers.
+#[test]
+fn goblin_locksmith_locks_the_walls() {
+    let mut g = pod(2);
+    let gob = ready(&mut g, 0, catalog::goblin_locksmith());
+    let wall = ready(&mut g, 1, catalog::tundra_wall());
+    let bear = ready(&mut g, 1, catalog::grizzly_bears());
+    attack(&mut g, gob, 1);
+    g.step = TurnStep::DeclareBlockers;
+    g.priority.player_with_priority = 1;
+    assert!(!g.would_accept(GameAction::DeclareBlockers(vec![(wall, gob)])));
+    assert!(g.would_accept(GameAction::DeclareBlockers(vec![(bear, gob)])));
+}
+
+/// Militant Inquisitor counts your Equipment, attached or not.
+#[test]
+fn militant_inquisitor_counts_equipment() {
+    let mut g = pod(2);
+    let cleric = ready(&mut g, 0, catalog::militant_inquisitor());
+    ready(&mut g, 0, catalog::jackhammer());
+    ready(&mut g, 0, catalog::greatsword());
+    ready(&mut g, 1, catalog::greatsword());
+    assert_eq!(pt(&g, cleric), (4, 3));
+}
+
+/// Crew Captain loses indestructible when its first turn ends.
+#[test]
+fn crew_captain_is_safe_for_a_turn() {
+    let mut g = pod(2);
+    let captain = cast(&mut g, catalog::crew_captain(), &[]);
+    assert!(has(&g, captain, Keyword::Indestructible));
+    let turn = g.turn_number;
+    while g.turn_number == turn {
+        g.perform_action(GameAction::PassPriority).expect("pass");
+    }
+    assert!(!has(&g, captain, Keyword::Indestructible));
+}
+
+/// Clip Wings: each opponent loses a flyer of its own; grounded boards don't.
+#[test]
+fn clip_wings_plucks_one_flyer_each() {
+    let mut g = pod(3);
+    let mine = ready(&mut g, 0, catalog::armored_pegasus());
+    for def in [catalog::armored_pegasus(), catalog::goblin_glider(), catalog::ancient_carp()] {
+        ready(&mut g, 1, def);
+    }
+    let grounded = ready(&mut g, 2, catalog::ancient_carp());
+    cast(&mut g, catalog::clip_wings(), &[]);
+    assert_eq!(g.battlefield.iter().filter(|c| c.controller == 1).count(), 2);
+    assert!(g.battlefield_find(mine).is_some() && g.battlefield_find(grounded).is_some());
+}
+
+/// Join Forces takes zero, one or two creatures.
+#[test]
+fn join_forces_untaps_and_pumps_up_to_two() {
+    for n in 0..3 {
+        let mut g = pod(2);
+        let bears: Vec<CardId> = (0..2).map(|_| ready(&mut g, 0, catalog::silvercoat_lion())).collect();
+        for &b in &bears {
+            g.battlefield_find_mut(b).unwrap().tapped = true;
+        }
+        let targets: Vec<Target> = bears.iter().take(n).map(|&b| Target::Permanent(b)).collect();
+        cast(&mut g, catalog::join_forces(), &targets);
+        let grown = bears.iter().filter(|&&b| pt(&g, b) == (4, 4) && !g.battlefield_find(b).unwrap().tapped).count();
+        assert_eq!(grown, n);
+    }
+}
+
+// ── decks::cmdr_dec22_l ───────────────────────────────────────
+
+/// Pendelhaven Elder pumps your 1/1s — itself included — and nothing a
+/// counter or an anthem has grown.
+#[test]
+fn pendelhaven_elder_blesses_the_small() {
+    let mut g = pod(2);
+    let elder = ready(&mut g, 0, catalog::pendelhaven_elder());
+    let grown = ready(&mut g, 0, catalog::jungle_delver());
+    g.battlefield_find_mut(grown).unwrap().add_counters(CounterType::PlusOnePlusOne, 1);
+    let theirs = ready(&mut g, 1, catalog::jungle_delver());
+    assert!(activate(&mut g, elder, None));
+    assert_eq!([elder, grown, theirs].map(|c| pt(&g, c)), [(2, 3), (2, 2), (1, 1)]);
+}
+
+/// Phantasmal Abomination goes when anything targets it, a friendly ability
+/// too.
+#[test]
+fn phantasmal_abomination_pops_when_targeted() {
+    let mut g = pod(2);
+    let illusion = ready(&mut g, 0, catalog::phantasmal_abomination());
+    let mage = ready(&mut g, 0, catalog::crimson_mage());
+    assert!(activate(&mut g, mage, Some(Target::Permanent(illusion))));
+    assert!(g.battlefield_find(illusion).is_none());
+}
+
+/// Yew Spirit reads its power as each activation resolves: 3, 6, 12.
+#[test]
+fn yew_spirit_doubles_itself() {
+    let mut g = pod(2);
+    let yew = ready(&mut g, 0, catalog::yew_spirit());
+    assert!(activate(&mut g, yew, None));
+    assert_eq!(pt(&g, yew), (6, 6));
+    assert!(activate(&mut g, yew, None));
+    assert_eq!(pt(&g, yew), (12, 12));
+}
+
+/// Hand of Justice taps three *other* white creatures.
+#[test]
+fn hand_of_justice_needs_three_witnesses() {
+    for (witnesses, ok) in [(2, false), (3, true)] {
+        let mut g = pod(2);
+        let hand = ready(&mut g, 0, catalog::hand_of_justice());
+        for _ in 0..witnesses {
+            ready(&mut g, 0, catalog::silvercoat_lion());
+        }
+        ready(&mut g, 0, catalog::grizzly_bears());
+        let foe = ready(&mut g, 1, catalog::scaled_wurm());
+        assert_eq!(activate(&mut g, hand, Some(Target::Permanent(foe))), ok);
+        assert_eq!(g.battlefield_find(foe).is_none(), ok);
+    }
+}
+
+/// Simian Brawler wants a land card, not any card.
+#[test]
+fn simian_brawler_discards_lands() {
+    for (def, power) in [(catalog::island(), 4), (catalog::grizzly_bears(), 3)] {
+        let mut g = pod(2);
+        let ape = ready(&mut g, 0, catalog::simian_brawler());
+        g.add_card_to_hand(0, def);
+        activate(&mut g, ape, None);
+        assert_eq!(pt(&g, ape).0, power);
+    }
+}
+
+/// Mardu Warshrieker's raid mana, and none without an attack.
+#[test]
+fn mardu_warshrieker_raids_for_mana() {
+    for raided in [false, true] {
+        let mut g = pod(2);
+        let bear = ready(&mut g, 0, catalog::grizzly_bears());
+        if raided {
+            attack(&mut g, bear, 1);
+            g.step = TurnStep::PostCombatMain;
+        }
+        let before = g.players[0].mana_pool.total();
+        assert_eq!(before, 0);
+        let id = g.add_card_to_hand(0, catalog::mardu_warshrieker());
+        g.players[0].mana_pool.add(Color::Red, 4);
+        g.priority.player_with_priority = 0;
+        g.perform_action(GameAction::CastSpell {
+            card_id: id,
+            target: None,
+            additional_targets: vec![],
+            mode: None,
+            x_value: None,
+        })
+        .expect("cast");
+        drain_stack(&mut g);
+        assert_eq!(g.players[0].mana_pool.total(), if raided { 3 } else { 0 });
+    }
+}
+
+/// Conquer takes the land, and gives it back when it leaves.
+#[test]
+fn conquer_holds_a_land() {
+    let mut g = pod(2);
+    let land = ready(&mut g, 1, catalog::forest());
+    let aura = cast(&mut g, catalog::conquer(), &[Target::Permanent(land)]);
+    assert_eq!(g.computed_permanent(land).unwrap().controller, 0);
+    destroy(&mut g, aura);
+    assert_eq!(g.computed_permanent(land).unwrap().controller, 1);
+}
+
+/// Thermokarst reads the land's snow before destroying it.
+#[test]
+fn thermokarst_thaws_snow() {
+    for (def, gained) in [(catalog::forest(), 0), (catalog::snow_covered_forest(), 1)] {
+        let mut g = pod(2);
+        let land = ready(&mut g, 1, def);
+        let life = g.players[0].life;
+        cast(&mut g, catalog::thermokarst(), &[Target::Permanent(land)]);
+        assert!(g.battlefield_find(land).is_none());
+        assert_eq!(g.players[0].life - life, gained);
+    }
+}
+
+/// Star-Crowned Stag's target belongs to the player it attacks.
+#[test]
+fn star_crowned_stag_taps_the_defender() {
+    let mut g = pod(3);
+    let stag = ready(&mut g, 0, catalog::star_crowned_stag());
+    let bystander = ready(&mut g, 1, catalog::scaled_wurm());
+    let defender = ready(&mut g, 2, catalog::silvercoat_lion());
+    attack(&mut g, stag, 2);
+    assert!(g.battlefield_find(defender).unwrap().tapped);
+    assert!(!g.battlefield_find(bystander).unwrap().tapped);
+}
+
+/// The Hive's token is an Insect artifact creature named Wasp.
+#[test]
+fn the_hive_makes_wasps() {
+    let mut g = pod(2);
+    let hive = ready(&mut g, 0, catalog::the_hive());
+    assert!(activate(&mut g, hive, None));
+    let wasp = g.battlefield.iter().find(|c| c.is_token).expect("a token");
+    assert_eq!(wasp.definition.name, "Wasp");
+    assert!(wasp.definition.is_artifact() && has(&g, wasp.id, Keyword::Flying));
+}
