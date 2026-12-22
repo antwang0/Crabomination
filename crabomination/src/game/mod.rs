@@ -171,6 +171,7 @@ mod mana_burn;
 mod exile_triggers;
 mod declare_attackers_delayed;
 mod cast_copies;
+mod replay;
 mod casualty_copy;
 mod prevent_attacking;
 mod loss_exile;
@@ -3012,6 +3013,9 @@ pub struct ResolutionScratch {
     /// read so far, and the first palette with none.
     #[serde(skip)]
     pub(crate) mana_color_ask: Option<(usize, Option<Vec<crate::mana::Color>>)>,
+    /// The answers behind an action's next cost question (`replay.rs`).
+    #[serde(default)]
+    pub(crate) replay: Option<Box<replay::Replay>>,
     /// The action under way at a person's table (`rehearsal.rs`).
     #[serde(skip)]
     pub(crate) rehearsal: Option<Box<rehearsal::Rehearsal>>,
@@ -29752,6 +29756,9 @@ impl GameState {
             .pending_decision
             .take()
             .ok_or(GameError::NoDecisionPending)?;
+        if self.scratch.replay.is_some() {
+            self.resume_replay(&pd, matches!(answer, DecisionAnswer::CancelAction));
+        }
         // Backing out of a suspended cast / activation. Only the replay
         // suspends can be abandoned: they return `Ok` without the action
         // having happened, so dropping the decision restores the pre-action
@@ -29767,6 +29774,10 @@ impl GameState {
             }
             return Ok(vec![]);
         }
+        let decision = pd.decision;
+        let posed = |id: CardId| {
+            matches!(&decision, Decision::ChooseTarget { legal, .. } if legal.contains(&Target::Permanent(id)))
+        };
         let mut events = match pd.resume {
             ResumeContext::Spell {
                 card,
@@ -30163,7 +30174,7 @@ impl GameState {
                 return Ok(evs);
             }
             ResumeContext::CastAdditionalCost {
-                caster,
+                caster: _,
                 card_id,
                 target,
                 additional_targets,
@@ -30177,7 +30188,7 @@ impl GameState {
                 // was paid, so the replay is clean; it may suspend again for another cost.
                 match &answer {
                     DecisionAnswer::Target(Target::Permanent(id))
-                        if self.cast_sacrifice_choice_is_legal(caster, card_id, *id) =>
+                        if posed(*id) =>
                     {
                         self.scratch.pending_cast_sacrifices = Some(vec![*id]);
                     }
@@ -30214,15 +30225,7 @@ impl GameState {
                 } else {
                     GameAction::CastSpell { card_id, target, additional_targets, mode, x_value }
                 };
-                let result = self.perform_action(action);
-                // A failed replay restores the checkpoint, stash included —
-                // it must not leak into the next cast.
-                if self.scratch.pending_cast_sacrifices.is_some() {
-                    self.scratch.pending_cast_sacrifices = None;
-                }
-                if self.scratch.pending_cast_discards.is_some() {
-                    self.scratch.pending_cast_discards = None;
-                }
+                let result = self.replay_action(action);
                 // The forage pick and the counter plan outlive a replay that
                 // asked its next question (a hop cast's inner cost ask), and
                 // nothing else.
@@ -30249,7 +30252,7 @@ impl GameState {
                 // settle its token-flag/unprepare bookkeeping afterwards
                 // (no-op for anything that isn't a registered prepare copy).
                 let cast_card = action.cast_card_id();
-                let result = self.perform_action(*action);
+                let result = self.replay_action(*action);
                 return match cast_card {
                     Some(id) => self.settle_prepare_after_cast(id, result),
                     None => result,
@@ -30290,7 +30293,7 @@ impl GameState {
                 // Prepare-spell copies suspend/resume through plain CastSpell
                 // replays — settle their bookkeeping wherever the cast lands.
                 let cast_card = action.cast_card_id();
-                let result = self.perform_action(action);
+                let result = self.replay_action(action);
                 return match cast_card {
                     Some(id) => self.settle_prepare_after_cast(id, result),
                     None => result,
@@ -30310,7 +30313,7 @@ impl GameState {
                     _ => return Err(GameError::DecisionAnswerMismatch),
                 }
                 let cast_card = action.cast_card_id();
-                let result = self.perform_action(action);
+                let result = self.replay_action(action);
                 return match cast_card {
                     Some(id) => self.settle_prepare_after_cast(id, result),
                     None => result,
@@ -30357,7 +30360,7 @@ impl GameState {
                     _ => return Err(GameError::DecisionAnswerMismatch),
                 }
                 let cast_card = action.cast_card_id();
-                let result = self.perform_action(action);
+                let result = self.replay_action(action);
                 return match cast_card {
                     Some(id) => self.settle_prepare_after_cast(id, result),
                     None => result,
@@ -30370,7 +30373,7 @@ impl GameState {
                     return Err(GameError::DecisionAnswerMismatch);
                 };
                 self.scratch.pending_cast_counter_plan.get_or_insert_with(|| (0, Vec::new())).1.push(id);
-                let r = self.perform_action(*action);
+                let r = self.replay_action(*action);
                 // The plan outlives a replay that asked its next question, and nothing else.
                 if self.pending_decision.is_none() && self.scratch.pending_cast_counter_plan.is_some() {
                     self.scratch.pending_cast_counter_plan = None;
@@ -30398,9 +30401,8 @@ impl GameState {
                         let DecisionAnswer::Target(Target::Permanent(id)) = answer else {
                             return Err(GameError::DecisionAnswerMismatch);
                         };
-                        if id == card_id
-                            || self.battlefield_find(id).is_none_or(|c| c.controller != activator)
-                        {
+                        // The source itself may be on the list (Viscera Seer).
+                        if !posed(id) {
                             return Err(GameError::DecisionAnswerMismatch);
                         }
                         if matches!(kind, K::SacOther) {
@@ -30516,8 +30518,7 @@ impl GameState {
     /// An `ActivateAbilityChoice` resume: the cost pick is stashed and the
     /// activation replays through `perform_action` (a direct `activate_ability`
     /// dropped its events, so sacrifice death triggers and the SBA sweep never
-    /// ran). A failed replay restores the checkpoint, stash included, so the
-    /// picks are cleared here rather than leaking into the next activation.
+    /// ran).
     fn replay_activation(
         &mut self,
         card_id: CardId,
@@ -30526,37 +30527,14 @@ impl GameState {
         additional_targets: Vec<Target>,
         x_value: Option<u32>,
     ) -> Result<Vec<GameEvent>, GameError> {
-        let r = self.perform_action(GameAction::ActivateAbility {
+        self.replay_action(GameAction::ActivateAbility {
             card_id,
             ability_index,
             target,
             additional_targets,
             x_value,
             mode: None,
-        });
-        self.pending_ability_sac_other = None;
-        self.pending_ability_tap_other = None;
-        if self.scratch.pending_ability_exile_other.is_some() {
-            self.scratch.pending_ability_exile_other = None;
-        }
-        if self.scratch.pending_ability_sac_any.is_some() {
-            self.scratch.pending_ability_sac_any = None;
-        }
-        if self.scratch.pending_ability_exiled_with.is_some() {
-            self.scratch.pending_ability_exiled_with = None;
-        }
-        if self.scratch.pending_ability_discard.is_some() {
-            self.scratch.pending_ability_discard = None;
-        }
-        if self.scratch.pending_ability_exile_permanent.is_some() {
-            self.scratch.pending_ability_exile_permanent = None;
-        }
-        if self.scratch.pending_ability_unattach.is_some() {
-            self.scratch.pending_ability_unattach = None;
-        }
-        clear_opt_scratch!(self.pending_ability_blight);
-        clear_opt_scratch!(self.pending_ability_bounce_other);
-        r
+        })
     }
 
     pub(crate) fn advance_mulligan(&mut self, mut next_player: Option<usize>) {

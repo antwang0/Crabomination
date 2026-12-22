@@ -12395,44 +12395,6 @@ impl GameState {
         })
     }
 
-    /// Is `sac_id` a legal answer to `card_id`'s "sacrifice a permanent"
-    /// additional cast cost? True iff the card is in `caster`'s hand, the
-    /// card has such a cost, and `caster` controls `sac_id` and it matches
-    /// the cost's filter. Used by the `CastSacrifice` resume to vet a
-    /// client's chosen sacrifice before re-running the cast.
-    pub(crate) fn cast_sacrifice_choice_is_legal(
-        &self,
-        caster: usize,
-        card_id: CardId,
-        sac_id: CardId,
-    ) -> bool {
-        // In hand, or back where a suspended hop cast took it from
-        // (`unhop_suspended`).
-        let Some(card) =
-            self.players[caster].hand.iter().find(|c| c.id == card_id).or_else(|| self.find_card_anywhere(card_id))
-        else {
-            return false;
-        };
-        let Some(sac) = self.battlefield_find(sac_id) else {
-            return false;
-        };
-        if sac.controller != caster || !self.sacrificeable_for_cost(sac) {
-            return false;
-        }
-        card.definition
-            .additional_cast_cost
-            .iter()
-            .chain(card.definition.kicker_action_cost.iter())
-            .any(|cost| {
-                let filter = match cost {
-                    crate::card::AdditionalCastCost::SacrificePermanent { filter, .. } => filter,
-                    crate::card::AdditionalCastCost::SacrificeOrPay { filter, .. } => filter,
-                    _ => return false,
-                };
-                self.evaluate_requirement_static(filter, &Target::Permanent(sac_id), caster, None)
-            })
-    }
-
     /// The cheapest set of at least one of `candidates` (battlefield ids)
     /// whose mana values sum to `need` or more: a single permanent that covers
     /// it alone (the lowest such), else the biggest first until covered.
@@ -25677,7 +25639,7 @@ impl GameState {
                         card_id,
                         ability_index,
                         target: target.clone(),
-                        additional_targets: Vec::new(),
+                        additional_targets: additional_targets.clone(),
                         x_value, mode: None,
                     }),
                 },
