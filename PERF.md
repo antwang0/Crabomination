@@ -3183,6 +3183,18 @@ the A/B base. ⚠ **Every reading below this line was taken on 1.95.0** — no
 1.99.0 baseline has been taken yet, so the first perf row on the new pin
 re-takes its own base rather than diffing against one of them.
 
+### 2026-12-22 (Commander run, `modern_decks` hundred-eighty-ninth `01WRuXc4Q6`) — guardrail; CR 805 shared team turns
+
+Every "is it X's turn" read is `on_active_team` (one flag test ahead of the compare). `release`, 4-core Xeon, base
+`137fc73` vs the merged CR 805 tip:
+
+```
+Ir (callgrind)   --bench --games 4 --seed 30710: fixed 862.70 M -> 864.08 M (+0.16 %), cube 1,630.50 M -> 1,633.31 M (+0.17 %)
+wall             bench_ab.py x12: median -1.35 %, sd 2.8 points
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 751,390 / 463,388 / 1,065,888 —
+                 identical
+```
+
 ### 2026-12-21 (Commander run, `modern_decks` hundred-eighty-second `01WRuXc2qr`) — guardrail; two Commander-gated bot reads
 
 Bot only, behind `commander_game()` / a non-empty `commander_damage` / `is_commander`: `x_self_harm::etb_self_harm`
@@ -24059,7 +24071,9 @@ Release `bl_tip` at `0316d43`, 1 thread: `--commander --seats 2 --pod-decks 1002
 32776` — **117 s, 7,581 actions**, decided. t13: Scute Swarm copies itself off each landfall (Elemental Bond, Kodama of
 the East Tree, Selvala, The Great Henge triggers) to ~905 permanents; the slowest 15 lines are single passes / mode
 picks at 0.14-0.37 s with 6-131 items stacked. Same lever as the 148th's "(1)" and the 180th's: what one pass's bot
-probes walk per stack item on a ~1,000-permanent board. 1 game in 14,000 (2..8 seats x 2,000).
+probes walk per stack item on a ~1,000-permanent board. 1 game in 14,000 (2..8 seats x 2,000). Same session, the
+148th's Homunculus Horde shape again: `--pod-decks 1805,5417,3537,5064,783 --games 1 --seed 3281260 --seats 5` —
+**270 s, 13,943 actions** on release (past the audit sweep's 1,200 s timeout), 261 s of it in t48 at ~896 permanents.
 
 ### 2026-12-21 (`modern_decks` hundred-eightieth) — a ~170-item stack, ~0.3 s a priority pass (Commander only)
 
