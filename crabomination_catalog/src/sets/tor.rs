@@ -1020,7 +1020,7 @@ pub fn hell_bent_raider() -> CardDefinition {
     }
 }
 
-/// The Hydromorph pair — {U}, sacrifice: counter a spell aimed at your side.
+/// The Hydromorph pair — {U}, sacrifice: counter a spell aimed at a creature of yours.
 fn hydromorph(
     name: &'static str,
     c: ManaCost,
@@ -1036,7 +1036,7 @@ fn hydromorph(
             sac_cost: true,
             effect: Effect::CounterSpell {
                 what: target_filtered(
-                    R::IsSpellOnStack.and(R::SpellTargetsControllerOrControlled),
+                    R::IsSpellOnStack.and(R::SpellTargetsMatching(std::sync::Arc::new(R::Creature.and(R::ControlledByYou)))),
                 ),
             },
             ..Default::default()
