@@ -481,8 +481,8 @@ pub fn burn_away() -> CardDefinition {
         "Burn Away",
         cost(&[generic(4), r()]),
         CardType::Instant,
+        // The watch first: the damage may already have killed it.
         Effect::Seq(vec![
-            deal(target_filtered(R::Creature), Value::Const(6)),
             Effect::WhenTargetDiesThisTurn {
                 body: Box::new(Effect::ExilePlayerGraveyard {
                     // The watch binds the dead creature's controller to slot 0.
@@ -492,6 +492,7 @@ pub fn burn_away() -> CardDefinition {
                 slot: 0,
                 filter: None,
             },
+            deal(target_filtered(R::Creature), Value::Const(6)),
         ]),
     )
 }

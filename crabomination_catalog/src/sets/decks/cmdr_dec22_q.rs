@@ -473,19 +473,22 @@ pub fn parhelion_patrol() -> CardDefinition {
 /// Crypt Lurker — {3}{B} 3/4. ETB: you may sacrifice a creature or discard a creature card to draw.
 pub fn crypt_lurker() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![etb(Effect::MayDiscardMatching {
-            description: "Discard a creature card to draw a card?".into(),
-            count: Value::ONE,
-            filter: R::Creature,
-            then: Box::new(draw(1)),
-            else_: Some(Box::new(Effect::MaySacrifice {
+        triggered_abilities: vec![etb(Effect::ChooseMode(vec![
+            Effect::MaySacrifice {
                 description: "Sacrifice a creature to draw a card?".into(),
                 filter: R::Creature,
                 count: Value::ONE,
                 then: Box::new(draw(1)),
                 else_: None,
-            })),
-        })],
+            },
+            Effect::MayDiscardMatching {
+                description: "Discard a creature card to draw a card?".into(),
+                count: Value::ONE,
+                filter: R::Creature,
+                then: Box::new(draw(1)),
+                else_: None,
+            },
+        ]))],
         ..creature("Crypt Lurker", cost(&[generic(3), b()]), vec![CreatureType::Horror], 3, 4)
     }
 }

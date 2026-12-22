@@ -55,7 +55,7 @@ REVIEWED = {
     ("Fell Stinger", "triggered"): "'target player' bound to you inside exploit (doc comment)",
     # Spells (instants / sorceries; `dump_cards --ability-targets` "spell0").
     **{(n, "spell"): G for n in (
-        "Afterlife from the Loam", "Aphetto Dredging", "Back for Seconds", "Command the Dreadhorde",
+        "Afterlife from the Loam", "Aphetto Dredging", "Command the Dreadhorde",
         "Divergent Equation", "Fight On!", "Footbottom Feast", "Frantic Salvage", "Hazel's Nocturne",
         "Shred Memory", "Dead Revels",
         "Macabre Waltz", "Piper's Melody", "Proclamation of Rebirth", "Rydia's Return",

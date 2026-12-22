@@ -205,16 +205,16 @@ fn nezumi_freewheeler_compleats_and_takes_a_card() {
 fn crypt_lurker_takes_either_payment() {
     let mut g = pod(2);
     let fodder = hand(&mut g, 0, catalog::grizzly_bears());
-    script(&mut g, vec![DecisionAnswer::Bool(true)]);
+    script(&mut g, vec![DecisionAnswer::Mode(1), DecisionAnswer::Bool(true)]);
     enters(&mut g, catalog::crypt_lurker());
     assert!(in_graveyard(&g, 0, fodder));
     assert_eq!(g.players[0].hand.len(), 1);
     let mut g = pod(2);
     let fodder = ready(&mut g, 0, catalog::ornithopter());
     hand(&mut g, 0, catalog::island());
-    script(&mut g, vec![DecisionAnswer::Bool(true)]);
+    script(&mut g, vec![DecisionAnswer::Mode(0), DecisionAnswer::Bool(true)]);
     enters(&mut g, catalog::crypt_lurker());
-    assert!(in_graveyard(&g, 0, fodder), "a noncreature card can't be the discard");
+    assert!(in_graveyard(&g, 0, fodder));
     assert_eq!(g.players[0].hand.len(), 2);
 }
 
