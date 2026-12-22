@@ -528,6 +528,7 @@ fn value_parts(v: &Value) -> ValueParts<'_> {
         | V::TurnsBegunBy(w0)
         | V::GraveyardSizeOf(w0)
         | V::GreatestGraveyardSizeAmong(w0)
+        | V::SmallestHandSizeAmong(w0)
         | V::CardsInGraveyardMatching { who: w0, .. }
         | V::CardsInHandMatching { who: w0, .. }
         | V::LibrarySizeOf(w0)

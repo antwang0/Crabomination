@@ -996,6 +996,9 @@ pub enum Value {
     /// cards in their graveyard" (Jace's Phantasm). `GraveyardSizeOf` reads only
     /// a fan-out's first seat.
     GreatestGraveyardSizeAmong(PlayerRef),
+    /// The smallest hand among `who`'s players — "the number of cards in an
+    /// opponent's hand" as a cost, where the payer picks (Bargaining Table).
+    SmallestHandSizeAmong(PlayerRef),
     /// Number of cards in `who`'s graveyard matching `filter`. Powers
     /// "equal to the number of Arcane cards in your graveyard" (Ire of
     /// Kaminari) and similar graveyard-count payoffs.
