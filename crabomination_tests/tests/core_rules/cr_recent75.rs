@@ -597,8 +597,8 @@ fn cr_104_4_a_drained_saturated_life_is_still_no_progress() {
     g.active_player_idx = 0;
     g.step = TurnStep::PreCombatMain;
     // Neither seat can be killed, and neither can be decked.
-    for seat in 0..2 {
-        g.players[seat].life = i32::MAX;
+    for player in g.players.iter_mut().take(2) {
+        player.life = i32::MAX;
     }
     let mut def = catalog::grizzly_bears();
     def.static_abilities = vec![StaticAbility {

@@ -1251,8 +1251,8 @@ fn cr_800_4a_a_departed_voters_ask_does_not_take_the_paused_spell_with_it() {
     use crabomination::game::types::{GameAction, TurnStep};
     use crabomination::server::bot::{Bot, HeuristicBot};
     let mut g = multi_player_game(3);
-    for s in 0..3 {
-        g.players[s].wants_ui = true;
+    for player in g.players.iter_mut().take(3) {
+        player.wants_ui = true;
     }
     g.active_player_idx = 0;
     g.step = TurnStep::PreCombatMain;
@@ -3479,8 +3479,8 @@ fn cr_207_2c_join_forces_sums_every_seat_and_draws_that_many() {
     // Every pledge actually left a pool: seat 0 spent one on the spell and
     // pledged its last two; the others pledged two of three.
     assert_eq!(g.players[0].mana_pool.total(), 0);
-    for seat in 1..3 {
-        assert_eq!(g.players[seat].mana_pool.total(), 1, "two of the three were paid");
+    for player in g.players.iter().take(3).skip(1) {
+        assert_eq!(player.mana_pool.total(), 1, "two of the three were paid");
     }
 }
 
@@ -6098,8 +6098,8 @@ fn cr_101_4_strongarm_tactics_reaches_every_seat_and_reads_what_they_pitched() {
         TriggerPush::new(src, 0, Effect::EachPlayerDiscardsElseLosesLife { life: 4 }).build(),
     );
     resolve_answering(&mut g);
-    for seat in 0..4 {
-        assert_eq!(g.players[seat].hand.len(), 1, "seat {seat} discarded");
+    for (seat, player) in g.players.iter().enumerate().take(4) {
+        assert_eq!(player.hand.len(), 1, "seat {seat} discarded");
     }
     assert_eq!(g.players[0].life, 20, "pitched a creature");
     assert_eq!(g.players[1].life, 20, "pitched a creature");
@@ -9070,8 +9070,8 @@ fn cr_800_4a_replay_skips_a_departed_seats_answer() {
     use crabomination::decision::{Decision, DecisionAnswer};
     use crabomination::effect::{Effect, PlayerRef, Selector, Value};
     let mut g = multi_player_game(4);
-    for p in 0..4 {
-        g.players[p].wants_ui = true;
+    for player in g.players.iter_mut().take(4) {
+        player.wants_ui = true;
     }
     let src = g.add_card_to_battlefield(0, catalog::grizzly_bears());
     let offer = Effect::PlayersMayAccept {
@@ -9990,8 +9990,8 @@ fn cr_800_4a_a_departed_askers_answer_is_nobody_elses() {
 fn cr_800_4a_a_shell_game_whose_candidates_left_spends_its_picks() {
     use crabomination::game::types::{GameAction, Target, TurnStep};
     let mut g = multi_player_game(3);
-    for s in 0..3 {
-        g.players[s].wants_ui = true;
+    for player in g.players.iter_mut().take(3) {
+        player.wants_ui = true;
     }
     let bear = g.add_card_to_battlefield(2, catalog::grizzly_bears());
     g.active_player_idx = 0;
@@ -10034,8 +10034,8 @@ fn cr_608_2d_the_sacrificing_player_chooses_how_many() {
     use crabomination::effect::Effect;
     use crabomination::game::types::{GameAction, TurnStep};
     let mut g = multi_player_game(3);
-    for s in 0..3 {
-        g.players[s].wants_ui = true;
+    for player in g.players.iter_mut().take(3) {
+        player.wants_ui = true;
     }
     g.add_card_to_battlefield(1, catalog::grizzly_bears());
     g.active_player_idx = 0;

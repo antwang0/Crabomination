@@ -103,8 +103,8 @@ fn cr_718_2_and_717_5_only_lit_attractions_are_visited() {
     let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
     for i in 0..40u32 {
         let id = CardId(9000 + i);
-        for p in 0..2 {
-            g.players[p].library.push(CardInstance::new(id, catalog::forest(), p));
+        for (p, player) in g.players.iter_mut().enumerate().take(2) {
+            player.library.push(CardInstance::new(id, catalog::forest(), p));
         }
     }
     g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::DieRoll(3)]));

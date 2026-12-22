@@ -674,9 +674,9 @@ fn death_cloud_hits_life_hand_creatures_and_lands() {
     })
     .expect("cast for X=1");
     drain_stack(&mut g);
-    for p in 0..2 {
-        assert_eq!(g.players[p].life, 19, "player {p} lost 1");
-        assert_eq!(g.players[p].hand.len(), 0, "player {p} discarded");
+    for (p, pl) in g.players.iter().enumerate().take(2) {
+        assert_eq!(pl.life, 19, "player {p} lost 1");
+        assert_eq!(pl.hand.len(), 0, "player {p} discarded");
     }
     assert_eq!(g.battlefield.iter().filter(|c| c.definition.is_creature()).count(), 0);
     assert_eq!(g.battlefield.iter().filter(|c| c.definition.is_land()).count(), 0);

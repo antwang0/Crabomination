@@ -2392,10 +2392,10 @@ fn play_one_game_traced(
         };
     }
     let mut seeded = shuffle_rng;
-    for seat in 0..2 {
+    for player in g.players.iter_mut().take(2) {
         match &mut seeded {
-            Some(r) => g.players[seat].library.shuffle(*r),
-            None => g.players[seat].library.shuffle(&mut rand::rng()),
+            Some(r) => player.library.shuffle(*r),
+            None => player.library.shuffle(&mut rand::rng()),
         }
     }
     // A seeded deal implies a seeded game: the state's own rng (mulligans,

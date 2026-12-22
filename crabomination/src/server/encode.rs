@@ -2044,8 +2044,8 @@ pub(super) mod tests {
         assert_eq!(no_cast.group(G_HAND_SELF)[0].feats[25], 0.0, "castable-now zeroed");
         assert_eq!(no_cast.group(G_HAND_SELF)[0].feats[26], 0.0, "castable-next zeroed");
         assert_eq!(no_cast.group(G_HAND_SELF)[0].feats[20 + 4], 0.0, "pips zeroed");
-        for i in 24..36 {
-            assert_eq!(no_cast.global[i], 0.0, "available-mana global {i} zeroed");
+        for (i, feat) in no_cast.global.iter().enumerate().take(36).skip(24) {
+            assert_eq!(*feat, 0.0, "available-mana global {i} zeroed");
         }
         // Everything outside the two blocks is untouched.
         assert_eq!(no_cast.global[..24], full.global[..24]);

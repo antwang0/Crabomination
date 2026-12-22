@@ -43,8 +43,8 @@ fn base() -> GameState {
     // The engine-read half of the default pilot (`hostile_player_targets`,
     // adopted r67): the play loop pushes it onto each seat, and a puzzle
     // isn't played through that loop.
-    for seat in 0..2 {
-        g.players[seat].hostile_player_targets = true;
+    for player in g.players.iter_mut().take(2) {
+        player.hostile_player_targets = true;
     }
     g
 }

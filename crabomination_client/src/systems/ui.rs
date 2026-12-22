@@ -1554,6 +1554,63 @@ pub fn reveal_popup(
     }
 }
 
+// ── Low-life vignette ─────────────────────────────────────────────────────────
+
+/// Marker for the screen-edge danger frame shown when the viewer's life
+/// is critically low.
+#[derive(Component)]
+pub struct LowLifeVignette;
+
+/// Life total at or below which the danger frame shows. Flat threshold —
+/// "one burn spell from dead" reads the same in every format.
+const LOW_LIFE_THRESHOLD: i32 = 5;
+
+/// Pulse a red frame around the screen edge while the viewer's life is
+/// critically low — a peripheral-vision "you are dying" signal that
+/// doesn't depend on reading the life total.
+pub fn low_life_vignette(
+    mut commands: Commands,
+    view: Res<CurrentView>,
+    time: Res<Time>,
+    mut existing: Query<(Entity, &mut BorderColor), With<LowLifeVignette>>,
+) {
+    let low = view
+        .0
+        .as_ref()
+        .filter(|cv| cv.game_over.is_none())
+        .and_then(|cv| cv.players.iter().find(|p| p.seat == cv.your_seat))
+        .is_some_and(|p| p.life <= LOW_LIFE_THRESHOLD);
+
+    match (low, existing.iter_mut().next()) {
+        (true, Some((_, mut border))) => {
+            let pulse = 0.25 + 0.20 * (time.elapsed_secs() * std::f32::consts::TAU / 1.6).sin().abs();
+            *border = BorderColor::all(Color::srgba(0.85, 0.10, 0.10, pulse));
+        }
+        (true, None) => {
+            commands.spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: Val::Px(0.0),
+                    top: Val::Px(0.0),
+                    width: Val::Percent(100.0),
+                    height: Val::Percent(100.0),
+                    border: UiRect::all(Val::Px(7.0)),
+                    ..default()
+                },
+                BorderColor::all(Color::srgba(0.85, 0.10, 0.10, 0.3)),
+                LowLifeVignette,
+                Pickable::IGNORE,
+                crate::systems::game_ui::InGameRoot,
+                GlobalZIndex(theme::layer::SCREEN_TINT),
+            ));
+        }
+        (false, Some((e, _))) => {
+            commands.entity(e).despawn();
+        }
+        (false, None) => {}
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{
@@ -1670,62 +1727,5 @@ mod tests {
         let at = bevy::math::Rect::from_center_size(Vec2::new(200.0, 500.0), Vec2::ZERO);
         let (x, _) = preview_beside(at, WIN, PW, PH, M);
         assert_eq!(x, 200.0 + M);
-    }
-}
-
-// ── Low-life vignette ─────────────────────────────────────────────────────────
-
-/// Marker for the screen-edge danger frame shown when the viewer's life
-/// is critically low.
-#[derive(Component)]
-pub struct LowLifeVignette;
-
-/// Life total at or below which the danger frame shows. Flat threshold —
-/// "one burn spell from dead" reads the same in every format.
-const LOW_LIFE_THRESHOLD: i32 = 5;
-
-/// Pulse a red frame around the screen edge while the viewer's life is
-/// critically low — a peripheral-vision "you are dying" signal that
-/// doesn't depend on reading the life total.
-pub fn low_life_vignette(
-    mut commands: Commands,
-    view: Res<CurrentView>,
-    time: Res<Time>,
-    mut existing: Query<(Entity, &mut BorderColor), With<LowLifeVignette>>,
-) {
-    let low = view
-        .0
-        .as_ref()
-        .filter(|cv| cv.game_over.is_none())
-        .and_then(|cv| cv.players.iter().find(|p| p.seat == cv.your_seat))
-        .is_some_and(|p| p.life <= LOW_LIFE_THRESHOLD);
-
-    match (low, existing.iter_mut().next()) {
-        (true, Some((_, mut border))) => {
-            let pulse = 0.25 + 0.20 * (time.elapsed_secs() * std::f32::consts::TAU / 1.6).sin().abs();
-            *border = BorderColor::all(Color::srgba(0.85, 0.10, 0.10, pulse));
-        }
-        (true, None) => {
-            commands.spawn((
-                Node {
-                    position_type: PositionType::Absolute,
-                    left: Val::Px(0.0),
-                    top: Val::Px(0.0),
-                    width: Val::Percent(100.0),
-                    height: Val::Percent(100.0),
-                    border: UiRect::all(Val::Px(7.0)),
-                    ..default()
-                },
-                BorderColor::all(Color::srgba(0.85, 0.10, 0.10, 0.3)),
-                LowLifeVignette,
-                Pickable::IGNORE,
-                crate::systems::game_ui::InGameRoot,
-                GlobalZIndex(theme::layer::SCREEN_TINT),
-            ));
-        }
-        (false, Some((e, _))) => {
-            commands.entity(e).despawn();
-        }
-        (false, None) => {}
     }
 }

@@ -617,6 +617,13 @@ pub struct MctsConfig {
     /// `heuristic_rollouts`, which no adopted pilot sets (2026-11-23 audit).
     /// Ladder suffix `-rp`.
     pub rollout_prompts: bool,
+    /// Rollouts answer the prompt for a cast's further target slot as the
+    /// seat itself would at the table ([`extra_slot_answer`]). `AutoDecider`
+    /// takes the first legal target, so an arm that names one creature for
+    /// "one or two target creatures" was priced with the second counter on
+    /// whatever creature came first in play, the opponent's included (with
+    /// one creature of our own, always). Ladder suffix `-xs`.
+    pub rollout_extra_slots: bool,
     /// The hold arm refuses every cast type in its rollouts (kicked,
     /// flashback, prepared, convoke, ... — `GameAction::is_cast`), not only
     /// `CastSpell`, and opens beside any castable arm. Ladder suffix `-hc`.
@@ -730,6 +737,7 @@ impl Default for MctsConfig {
             menu_no_noise: false,
             menu_state_keys: false,
             rollout_prompts: false,
+            rollout_extra_slots: false,
             hold_all_casts: false,
             menu_survivor_pick: false,
             rollout_reseed: false,
@@ -829,7 +837,8 @@ impl MctsConfig {
 /// [`RF_FACE_PUMP`](super::bot::RF_FACE_PUMP) /
 /// [`RF_EVADER_AIM`](super::bot::RF_EVADER_AIM) to the pilot's weights; `-lf` adds
 /// [`RF_LAND_FIX`](super::bot::RF_LAND_FIX); `-ca<N>` is
-/// [`MctsConfig::rollout_cheap_attacks_from`].
+/// [`MctsConfig::rollout_cheap_attacks_from`]; `-xs` is
+/// [`MctsConfig::rollout_extra_slots`].
 pub fn menu_profile(name: &str) -> Option<MctsConfig> {
     let rest = name.strip_prefix("mcts-net67-menu-")?;
     let mut parts = rest.split('-');
@@ -845,7 +854,7 @@ pub fn menu_profile(name: &str) -> Option<MctsConfig> {
     let (mut wins_only, mut hold_margin, mut hold_carry) = (false, 0.0f64, 0.0f64);
     let (mut heuristic_rollouts, mut hold_arm) = (false, false);
     let (mut rollout_prompts, mut hold_all_casts, mut survivor_pick, mut reseed) = (false, false, false, false);
-    let (mut side_keys, mut instant_anchor) = (false, false);
+    let (mut side_keys, mut instant_anchor, mut extra_slots) = (false, false, false);
     // 2026-12-01 speed knobs: `smNN` stop margin (hundredths), `mtN` menu
     // threads.
     let (mut stop_margin, mut menu_threads) = (0.0f64, 0usize);
@@ -875,6 +884,8 @@ pub fn menu_profile(name: &str) -> Option<MctsConfig> {
             hold_carry = n as f64 / 100.0;
         } else if p == "rp" {
             rollout_prompts = true;
+        } else if p == "xs" {
+            extra_slots = true;
         } else if p == "hc" {
             hold_all_casts = true;
         } else if p == "sv" {
@@ -988,6 +999,7 @@ pub fn menu_profile(name: &str) -> Option<MctsConfig> {
         menu_state_keys: state_keys,
         menu_hold_arm: hold_arm,
         rollout_prompts,
+        rollout_extra_slots: extra_slots,
         hold_all_casts,
         menu_survivor_pick: survivor_pick,
         rollout_reseed: reseed,
@@ -999,6 +1011,26 @@ pub fn menu_profile(name: &str) -> Option<MctsConfig> {
         search_guards,
         ..MctsConfig::default()
     })
+}
+
+/// The answer to a pending "choose another target" of a cast or loyalty
+/// activation, `None` when `g` asks something else: the caster's own policy
+/// as at the real table (each kind of pick, and declining, judged by its
+/// outcome), on material weights so a prompt inside a rollout never reaches
+/// the net. The policy without the outcome read aims the slot at the
+/// opponent's best creature, whatever the spell does
+/// ([`MctsConfig::rollout_extra_slots`]).
+fn extra_slot_answer(g: &GameState, w: &EvalWeights) -> Option<crate::decision::DecisionAnswer> {
+    use crate::game::types::ResumeContext;
+    let pending = g.pending_decision.as_ref()?;
+    if !matches!(
+        pending.resume,
+        ResumeContext::CastExtraTargetPick { .. } | ResumeContext::LoyaltyExtraTargetPick { .. }
+    ) {
+        return None;
+    }
+    let w = EvalWeights { net_slot: 0, target_eval: true, ..*w };
+    Some(super::bot::decide_pending_policy(g, pending.acting_player(), &w, &pending.decision, true))
 }
 
 /// `seat` still owes this step's attack or block declaration (the
@@ -1753,7 +1785,11 @@ impl MctsBot {
             if g.pending_decision.is_some() {
                 let answer = {
                     let pending = g.pending_decision.as_ref().unwrap();
-                    if self.cfg.heuristic_rollouts {
+                    if self.cfg.rollout_extra_slots
+                        && let Some(answer) = extra_slot_answer(&g, &self.cfg.weights)
+                    {
+                        answer
+                    } else if self.cfg.heuristic_rollouts {
                         // Answer decisions the way the bot's future self
                         // would, as every heuristic sim loop does; under
                         // AutoDecider the rollout scored no-op scries,
@@ -3818,8 +3854,71 @@ mod tests {
         let reviewed = MctsConfig { weights: reviewed.weights.evidence(), ..reviewed };
         let client = built.with_hold_arm().with_audit_fixes().with_review_fixes().with_evidence_redeal();
         assert_eq!(format!("{reviewed:?}"), format!("{client:?}"), "the builder is the profiles gated");
+        // 2026-12-23: the extra-slot answer, opt-in and nothing else.
+        let xs = menu_profile("mcts-net67-menu-mc-df-anm10-wd2-nn-ks-hr-ho-hc-sv-rs-kx-xs").expect("parses");
+        assert!(xs.rollout_extra_slots && !audited.rollout_extra_slots);
+        assert_eq!(format!("{:?}", MctsConfig { rollout_extra_slots: false, ..xs }), format!("{audited:?}"));
         assert!(menu_profile("mcts-net67-menu-mc-bogus").is_none());
         assert!(menu_profile("mcts-net67-256").is_none());
+    }
+
+    /// A rollout answers a cast's leftover target slot as the caster would
+    /// (`rollout_extra_slots`). `AutoDecider` put the second counter of
+    /// Predictive Preparations ("one or two target creatures") on the
+    /// opponent's creature when the caster had one, so the search priced
+    /// that cast as helping both sides; at the table the bot declines.
+    /// Twisted Fates' player slot went to seat 0 whoever cast it.
+    #[test]
+    fn a_rollout_fills_an_extra_target_slot_for_the_caster() {
+        use crate::decision::DecisionAnswer;
+        use crate::game::Target;
+        use crate::mana::Color;
+        let w = menu_profile("mcts-net67-menu-mc-xs").expect("parses").weights;
+        let board = |seat: usize, own: usize| {
+            let mut g = crate::game::GameState::new(vec![crate::player::Player::new(0, "A"), crate::player::Player::new(1, "B")]);
+            for p in &mut g.players {
+                p.wants_ui = true;
+            }
+            g.active_player_idx = seat;
+            g.priority.player_with_priority = seat;
+            g.step = TurnStep::PreCombatMain;
+            // Theirs first in play: the first legal target of any slot.
+            let theirs = g.add_card_to_battlefield(1 - seat, crate::catalog::hill_giant());
+            let mine: Vec<_> = (0..own).map(|_| g.add_card_to_battlefield(seat, crate::catalog::grizzly_bears())).collect();
+            for c in [Color::White, Color::White, Color::Black] {
+                g.players[seat].mana_pool.add(c, 1);
+            }
+            g.players[seat].mana_pool.add_colorless(2);
+            (g, theirs, mine)
+        };
+        let cast = |g: &mut GameState, seat: usize, card, target| {
+            let card_id = g.add_card_to_hand(seat, card);
+            g.perform_action(GameAction::CastSpell {
+                card_id,
+                target: Some(Target::Permanent(target)),
+                additional_targets: vec![],
+                mode: None,
+                x_value: None,
+            })
+            .expect("the cast asks for its second target");
+        };
+        for seat in 0..2 {
+            // One creature of our own: the slot stays empty.
+            let (mut g, theirs, mine) = board(seat, 1);
+            assert!(extra_slot_answer(&g, &w).is_none(), "nothing asked yet");
+            cast(&mut g, seat, crate::catalog::predictive_preparations(), mine[0]);
+            let ask = g.pending_decision.as_ref().expect("asked").decision.clone();
+            assert_eq!(AutoDecider.decide(&ask), DecisionAnswer::Target(Target::Permanent(theirs)), "the fault");
+            assert_eq!(extra_slot_answer(&g, &w), Some(DecisionAnswer::DeclineTarget), "seat {seat}");
+            // Two: the second counter goes on the other one.
+            let (mut g, _, mine) = board(seat, 2);
+            cast(&mut g, seat, crate::catalog::predictive_preparations(), mine[0]);
+            assert_eq!(extra_slot_answer(&g, &w), Some(DecisionAnswer::Target(Target::Permanent(mine[1]))), "seat {seat}");
+            // A player slot: our own side gets the counters.
+            let (mut g, theirs, _) = board(seat, 2);
+            cast(&mut g, seat, crate::catalog::twisted_fates(), theirs);
+            assert_eq!(extra_slot_answer(&g, &w), Some(DecisionAnswer::Target(Target::Player(seat))), "seat {seat}");
+        }
     }
 
     /// Diagnostic for the blunder set's "save the answer" items (ML_NOTES

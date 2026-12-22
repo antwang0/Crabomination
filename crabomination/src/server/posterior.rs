@@ -953,8 +953,7 @@ fn castable_at(def: &CardDefinition, open: u32) -> bool {
 
 /// Add `g`'s true hands to `cal`.
 pub fn calibrate_position(g: &GameState, cal: &mut Calibration) {
-    for p in 0..g.players.len() {
-        let pl = &g.players[p];
+    for pl in &g.players {
         let hidden: Vec<&CardInstance> = pl.hand.iter().chain(pl.library.iter()).collect();
         if hidden.is_empty() {
             continue;

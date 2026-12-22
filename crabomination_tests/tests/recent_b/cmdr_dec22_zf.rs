@@ -100,10 +100,6 @@ fn activate(g: &mut GameState, id: CardId, index: usize, targets: &[Target]) -> 
     ok
 }
 
-fn in_graveyard(g: &GameState, seat: usize, id: CardId) -> bool {
-    g.players[seat].graveyard.iter().any(|c| c.id == id)
-}
-
 fn enters(g: &mut GameState, def: CardDefinition) -> CardId {
     cast(g, def, &[])
 }
@@ -370,7 +366,8 @@ fn waterwhirl_and_shields() {
 #[test]
 fn statics_switch_on() {
     type On = fn(&mut GameState);
-    let table: Vec<(CardDefinition, On, (i32, i32), (i32, i32), Option<Keyword>)> = vec![
+    type Row = (CardDefinition, On, (i32, i32), (i32, i32), Option<Keyword>);
+    let table: Vec<Row> = vec![
         (
             catalog::hound_of_the_farbogs(),
             |g| delirium(g, 0),
@@ -380,35 +377,51 @@ fn statics_switch_on() {
         ),
         (
             catalog::guardian_of_the_great_conduit(),
-            |g| drop(ready(g, 0, catalog::nissa_who_shakes_the_world())),
+            |g| {
+                ready(g, 0, catalog::nissa_who_shakes_the_world());
+            },
             (2, 4),
             (4, 4),
             Some(Keyword::Vigilance),
         ),
         (
             catalog::harbor_bandit(),
-            |g| drop(ready(g, 0, catalog::island())),
+            |g| {
+                ready(g, 0, catalog::island());
+            },
             (2, 2),
             (3, 3),
             None,
         ),
         (
             catalog::ghalmas_warden(),
-            |g| (0..3).for_each(|_| drop(ready(g, 0, catalog::sol_ring()))),
+            |g| {
+                (0..3).for_each(|_| {
+                    ready(g, 0, catalog::sol_ring());
+                })
+            },
             (2, 4),
             (4, 6),
             None,
         ),
         (
             catalog::timberpack_wolf(),
-            |g| (0..2).for_each(|_| drop(ready(g, 0, catalog::timberpack_wolf()))),
+            |g| {
+                (0..2).for_each(|_| {
+                    ready(g, 0, catalog::timberpack_wolf());
+                })
+            },
             (2, 2),
             (4, 4),
             None,
         ),
         (
             catalog::grim_strider(),
-            |g| (0..2).for_each(|_| drop(hand(g, 0, catalog::shock()))),
+            |g| {
+                (0..2).for_each(|_| {
+                    hand(g, 0, catalog::shock());
+                })
+            },
             (6, 6),
             (4, 4),
             None,

@@ -10,22 +10,24 @@ those decks. For analysis on any machine: decks and text logs need nothing but t
 | `traces.tar.xz` | `traces/gNNNN.txt`, a readable log of every game (81 MB unpacked) |
 | `records.tar.xz` | `records/gNNNN.jsonl`, a replayable record of every game (194 MB unpacked) |
 
-Unpack outside the tracked tree (`python3 -m tarfile -e FILE DIR` works where `xz` is missing):
+**Looking for play mistakes? `ANALYSIS.md` is the brief.** `scripts/corpus.py` unpacks and reads the games (`--help`).
 
-    mkdir -p target/corpus
-    for f in traces records; do tar -xJf corpora/fra-sealed-2026-12-22/$f.tar.xz -C target/corpus; done
+To unpack by hand, outside the tracked tree (`python3 -m tarfile -e FILE DIR` works where `xz` is missing):
+
+    D=target/corpus/fra-sealed-2026-12-22; mkdir -p $D
+    for f in traces records; do tar -xJf corpora/fra-sealed-2026-12-22/$f.tar.xz -C $D; done
 
 ## Replays: check them first
 
 **A record is tied to the engine that wrote it (commit `3d80084e4`).** A later card or rules fix can change what a recorded
 action does, and that record then stops at the first action that no longer fits. So on a new checkout, first run:
 
-    cargo run --bin bot_ladder -- --replay target/corpus/records
+    cargo run --bin bot_ladder -- --replay target/corpus/fra-sealed-2026-12-22/records
 
 It names every record that no longer replays and exits 1 if there are any. The rest are good. To have all of them, check out
 the commit above. The text logs, decks and results never go stale.
 
-    R=target/corpus/records/g0000.jsonl
+    R=target/corpus/fra-sealed-2026-12-22/records/g0000.jsonl
     cargo run --bin bot_ladder -- --replay $R                       # list every action
     cargo run --bin bot_ladder -- --replay $R --at 58               # the position before line 58
     cargo run --bin bot_ladder -- --replay $R --at 58 --dump s.json # ... as a full game state

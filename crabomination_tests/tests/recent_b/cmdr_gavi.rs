@@ -308,8 +308,8 @@ fn brallin_pings_each_opponent_per_discard() {
     let c = g.add_card_to_hand(0, catalog::plains());
     let life = g.players[1].life;
     discard(&mut g, 0, c);
-    for p in 1..4 {
-        assert_eq!(g.players[p].life, life - 1);
+    for player in g.players.iter().take(4).skip(1) {
+        assert_eq!(player.life, life - 1);
     }
     assert_eq!(pt(&g, brallin), (4, 4));
 }

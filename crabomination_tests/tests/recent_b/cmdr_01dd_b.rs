@@ -438,8 +438,8 @@ fn magus_of_the_jar_draws_everyone_seven() {
     g.add_card_to_hand(1, catalog::island());
     activate(&mut g, magus, 0, None).expect("activate");
     assert!(g.battlefield_find(magus).is_none(), "sacrificed");
-    for seat in 0..3 {
-        assert_eq!(g.players[seat].hand.len(), 7);
+    for player in g.players.iter().take(3) {
+        assert_eq!(player.hand.len(), 7);
     }
 }
 
