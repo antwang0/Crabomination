@@ -1596,3 +1596,6 @@ pub use cmdr_dec22_y::*;
 #[path = "../../../src/sets/decks/cmdr_dec22_ya.rs"]
 mod cmdr_dec22_ya;
 pub use cmdr_dec22_ya::*;
+#[path = "../../../src/sets/decks/cmdr_dec22_za.rs"]
+mod cmdr_dec22_za;
+pub use cmdr_dec22_za::*;

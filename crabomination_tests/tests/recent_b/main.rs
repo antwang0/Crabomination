@@ -420,6 +420,7 @@ mod cmdr_dec22_w;
 mod cmdr_dec22_x;
 mod cmdr_dec22_y;
 mod cmdr_dec22_ya;
+mod cmdr_dec22_za;
 mod cmdr_nov26;
 mod cmdr_dune;
 mod cmdr_nov27_c;
