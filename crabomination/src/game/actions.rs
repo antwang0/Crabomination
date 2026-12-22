@@ -4677,6 +4677,9 @@ impl crate::game::GameState {
         legal: &[ManaColor],
         source: Option<CardId>,
     ) -> ManaColor {
+        if let Some(c) = self.posed_mana_color(legal) {
+            return c;
+        }
         if matches!(self.decider.kind(), crate::decision::DeciderKind::Auto) {
             return self.best_color_for_hand_among(p, legal);
         }
@@ -4781,28 +4784,17 @@ impl crate::game::GameState {
         source: Option<CardId>,
         legal: &[ManaColor],
     ) -> ManaColor {
+        let want = self.wanted_color(p, source, legal);
+        self.chosen_color_or(source, legal, want)
+    }
+
+    /// The colour [`chosen_color_for_source`](Self::chosen_color_for_source)
+    /// answers for a seat nobody plays.
+    pub(crate) fn wanted_color(&self, p: usize, source: Option<CardId>, legal: &[ManaColor]) -> ManaColor {
         let hostile = source
             .and_then(|s| self.find_card_anywhere(s))
             .is_some_and(|c| c.definition.chosen_color_aimed_at_opponents());
-        self.chosen_color_aimed(p, source, legal, hostile)
-    }
-
-    /// [`chosen_color_for_source`](Self::chosen_color_for_source) with the
-    /// aim given explicitly, for the sites where the effect itself says which
-    /// side the colour is read off (a discard tax is always theirs).
-    pub(crate) fn chosen_color_aimed(
-        &mut self,
-        p: usize,
-        source: Option<CardId>,
-        legal: &[ManaColor],
-        hostile: bool,
-    ) -> ManaColor {
-        let want = if hostile {
-            self.densest_color_among_opponents_of(p, legal)
-        } else {
-            self.densest_color_of_among(p, legal)
-        };
-        self.chosen_color_or(source, legal, want)
+        if hostile { self.densest_color_among_opponents_of(p, legal) } else { self.densest_color_of_among(p, legal) }
     }
 
     /// The colour of the newest opposing spell or ability on the stack that

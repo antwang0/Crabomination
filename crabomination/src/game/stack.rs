@@ -1920,7 +1920,7 @@ impl GameState {
             prompt: "Read ahead — choose a starting chapter".into(),
             kind: AmountKind::Upside,
         };
-        let chosen = match self.decider.decide(&decision) {
+        let chosen = match self.entering_choice(controller, &decision) {
             crate::decision::DecisionAnswer::Amount(n) => n.clamp(1, final_ch),
             _ => 1,
         };
@@ -2462,6 +2462,9 @@ impl GameState {
     }
 
     pub fn resolve_top_of_stack(&mut self) -> Result<Vec<GameEvent>, GameError> {
+        if self.pose_entry_ask() {
+            return Ok(vec![]);
+        }
         // A spell resolution consumed a cast, so only abilities can loop with
         // nothing spent: every triggered ability, plus activations whose cost
         // line is empty (`{0}:` with no tap/sac/cap — `ActivatedAbility::is_free`).
@@ -2473,7 +2476,11 @@ impl GameState {
             _ => false,
         };
         let (depth_before, board_before) = (self.stack.len(), self.battlefield.len());
-        let mut events = self.resolve_top_of_stack_inner()?;
+        let resolved = self.resolve_top_of_stack_inner();
+        if !self.entry_answers.is_empty() {
+            self.entry_answers.clear();
+        }
+        let mut events = resolved?;
         if self.triggers_held() && self.pending_decision.is_none() {
             self.flush_held_triggers();
         }
@@ -2673,7 +2680,7 @@ impl GameState {
         h
     }
 
-    fn resolve_top_of_stack_inner(&mut self) -> Result<Vec<GameEvent>, GameError> {
+    pub(crate) fn resolve_top_of_stack_inner(&mut self) -> Result<Vec<GameEvent>, GameError> {
         let Some(item) = self.stack.pop() else {
             return Ok(vec![]);
         };

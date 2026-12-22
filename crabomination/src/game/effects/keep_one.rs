@@ -169,6 +169,7 @@ impl GameState {
         what: &Selector,
         duration: crate::effect::Duration,
         ctx: &EffectContext,
+        effect: &Effect,
     ) -> Result<(), GameError> {
         use crate::game::layers::{AffectedPermanents, ContinuousEffect, Layer, Modification};
         let source = ctx.source.unwrap_or(CardId(0));
@@ -189,7 +190,9 @@ impl GameState {
             })
             .collect();
         let options: &[crate::mana::Color] = if lacked.is_empty() { &crate::mana::Color::ALL } else { &lacked };
-        let land_type = super::basic_land_type_for(self.chosen_mana_color(ctx.controller, options, Some(source)));
+        let want = self.best_color_for_hand_among(ctx.controller, options);
+        let Some(color) = self.pose_color(ctx, options, want, effect) else { return Ok(()) };
+        let land_type = super::basic_land_type_for(color);
         let duration_kind = self.effect_duration_for(duration, ctx.controller);
         for cid in lands {
             let ts = self.next_timestamp();

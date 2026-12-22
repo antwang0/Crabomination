@@ -1504,6 +1504,7 @@ impl PendingDecision {
                 run.first().map(|c| c.controller).unwrap_or(0)
             }
             ResumeContext::LandEntry { player, .. } => *player,
+            ResumeContext::SpellEntry { player } => *player,
             ResumeContext::StackTriggerOrder { player, .. } => *player,
             ResumeContext::CleanupDiscard { player } => *player,
             ResumeContext::CommanderReturn { owner, .. } => *owner,
@@ -1545,6 +1546,7 @@ impl PendingEffectState {
             PendingEffectState::CardsAnswerPending { player } => Some(*player),
             PendingEffectState::SeatCardsAnswerPending { player } => Some(*player),
             PendingEffectState::SeatTargetAnswerPending { player } => Some(*player),
+            PendingEffectState::SeatColorAnswerPending { player } => Some(*player),
             PendingEffectState::MayCastExiledPending { player, .. } => Some(*player),
             PendingEffectState::StashNamePending { player } => Some(*player),
             _ => None,
@@ -1904,6 +1906,9 @@ pub enum ResumeContext {
         in_progress: PendingEffectState,
         remaining: Effect,
     },
+    /// CR 614.12a — a person's permanent spell, still on top of the stack, asks an
+    /// as-enters question before it resolves (`game/entry_asks.rs`).
+    SpellEntry { player: usize },
     /// CR 602.5 — a `wants_ui` activator picks for one of an activated
     /// ability's cost choices; `kind` names which transient field gets the
     /// pick. The activation suspended before any cost was paid and
@@ -2589,6 +2594,9 @@ pub enum PendingEffectState {
     /// one per seat (`ask_seat_target_logged` — the council ballots, Cuombajj
     /// Witches' opponent aiming the damage).
     SeatTargetAnswerPending { player: usize },
+    /// A `ChooseColor` answer, appended to the resolution log for the re-run
+    /// (`game/effects/choices.rs`).
+    SeatColorAnswerPending { player: usize },
     /// "Cast the exiled card without paying?" after a dig already mutated
     /// state (Cascade, Discover, Ripple). No re-run: yes casts `card`, no
     /// applies `decline`.

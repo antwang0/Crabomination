@@ -203,6 +203,7 @@ mod simultaneous_deaths;
 mod sba_loss_cover;
 mod strive_slots;
 mod departed_listeners;
+mod entry_asks;
 mod entry_load;
 mod sequential_entry;
 mod attack_apnap;
@@ -1828,6 +1829,17 @@ pub struct ColdState {
     /// waiting in exile. Cold: only that effect and its last tick write it.
     #[serde(default)]
     pub(crate) delayed_spells: Vec<StackItem>,
+    /// A person's as-enters answers for the permanent spell on top of the stack
+    /// (`game/entry_asks.rs`). Cold, as are the two below: only a person's
+    /// permanent spell that asks writes them.
+    #[serde(default)]
+    pub(crate) entry_answers: Vec<DecisionAnswer>,
+    /// This state is the copy that finds the next question…
+    #[serde(skip)]
+    pub(crate) entry_probe: bool,
+    /// …which it leaves here.
+    #[serde(skip)]
+    pub(crate) entry_question: Option<Decision>,
     /// CR 608.2h — the last-known object of a token a delayed trigger
     /// captured after it left the battlefield (Esoteric Duplicator's
     /// "a token that's a copy of that artifact" at the next end step): a
@@ -3005,6 +3017,10 @@ pub struct ResolutionScratch {
     /// so it never serializes.
     #[serde(default)]
     pub(crate) stashed_resolution_answer: Option<DecisionAnswer>,
+    /// A person's mana colours being gathered (`add_mana_asking`): the answers
+    /// read so far, and the first palette with none.
+    #[serde(skip)]
+    pub(crate) mana_color_ask: Option<(usize, Option<Vec<crate::mana::Color>>)>,
     /// Set while the first non-wrapper arm a resumed continuation runs (the
     /// asker the stash was answered for) is on the stack; it spends any stash
     /// it left (`GameState::run_effect`), so a later asker can't read it.
@@ -29775,6 +29791,10 @@ impl GameState {
                 )?;
                 evs
             }
+            ResumeContext::SpellEntry { .. } => {
+                self.entry_answers.push(answer);
+                self.resolve_top_of_stack()?
+            }
             ResumeContext::LandEntry { player, card_id, in_progress, remaining } => {
                 // CR 614.12a — the land's as-enters choice is in. Apply it,
                 // run whatever the replacement still had queued behind the
@@ -31790,6 +31810,13 @@ impl GameState {
                     }
                     _ => return Err(GameError::DecisionAnswerMismatch),
                 }
+                Ok(Vec::new())
+            }
+            PendingEffectState::SeatColorAnswerPending { player } => {
+                if !matches!(answer, DecisionAnswer::Color(_)) {
+                    return Err(GameError::DecisionAnswerMismatch);
+                }
+                self.log_answer(answer.clone(), Some(player));
                 Ok(Vec::new())
             }
             PendingEffectState::DivisionAnswerPending => {

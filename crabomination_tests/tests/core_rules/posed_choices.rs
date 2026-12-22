@@ -1,12 +1,13 @@
 //! CR 608.2d — a choice made as an effect resolves is the named player's: a
 //! prompting seat makes it, not the engine's default (`game/effects/choices.rs`).
 
-use crabomination::card::{CardDefinition, CardId, CardType, CounterType, SelectionRequirement as R};
+use crabomination::card::{CardDefinition, CardId, CardType, CounterType, CreatureType, Keyword, SelectionRequirement as R};
 use crabomination::catalog;
 use crabomination::decision::{Decision, DecisionAnswer};
-use crabomination::effect::{CounteredSpellZone, Effect, PlayerRef, Selector, Value};
+use crabomination::effect::{CounteredSpellZone, Effect, ManaPayload, PlayerRef, Selector, Value};
 use crabomination::game::types::{GameAction, Target, TurnStep};
 use crabomination::game::*;
+use crabomination::mana::Color;
 
 /// Three seats, all at a UI; seat 0 is about to act.
 fn table() -> GameState {
@@ -227,4 +228,142 @@ fn a_named_card_is_the_casters_to_name() {
     answer(&mut g, DecisionAnswer::NamedCard("Grizzly Bears".into()));
     drain_stack(&mut g);
     assert_eq!(g.exile.iter().map(|c| c.id).collect::<Vec<_>>(), vec![bear]);
+}
+
+/// [`table`] with seat 0 a person, tapping their own mana.
+fn person() -> GameState {
+    let mut g = table();
+    g.players[0].manual_mana = true;
+    g
+}
+
+fn activate(g: &mut GameState, card_id: CardId, ability_index: usize, target: Option<Target>) {
+    let additional_targets = vec![];
+    let action = GameAction::ActivateAbility { card_id, ability_index, target, additional_targets, x_value: None, mode: None };
+    g.perform_action(action).expect("activate");
+    while !g.stack.is_empty() && g.pending_decision.is_none() {
+        g.perform_action(GameAction::PassPriority).unwrap();
+    }
+}
+
+fn palette(g: &GameState) -> Vec<Color> {
+    match g.pending_decision.as_ref().map(|p| &p.decision) {
+        Some(Decision::ChooseColor { legal, .. }) => legal.clone(),
+        d => panic!("a colour: {d:?}"),
+    }
+}
+
+/// "Protection from the color of your choice" is a person's choice; a bot keeps
+/// the engine's, which reads the removal on the stack.
+#[test]
+fn the_color_of_your_choice_is_asked() {
+    for human in [true, false] {
+        let mut g = person();
+        g.players[0].manual_mana = human;
+        let mother = g.add_card_to_battlefield(0, catalog::mother_of_runes());
+        g.clear_sickness(mother);
+        let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+        activate(&mut g, mother, 0, Some(Target::Permanent(bear)));
+        assert_eq!(g.pending_decision.is_some(), human);
+        if human {
+            assert_eq!(palette(&g).len(), 5);
+            answer(&mut g, DecisionAnswer::Color(Color::Blue));
+            assert!(g.computed_permanent(bear).unwrap().keywords().contains(&Keyword::Protection(Color::Blue)));
+        }
+    }
+}
+
+/// CR 106.7 — a person picks which of the colours an opponent's lands could
+/// produce their Exotic Orchard makes; the tap makes one mana, not one an ask.
+#[test]
+fn cr_106_7_an_orchards_color_is_the_tappers() {
+    let mut g = person();
+    let orchard = g.add_card_to_battlefield(0, catalog::exotic_orchard());
+    g.add_card_to_battlefield(1, catalog::island());
+    g.add_card_to_battlefield(2, catalog::mountain());
+    activate(&mut g, orchard, 0, None);
+    assert_eq!(palette(&g), vec![Color::Blue, Color::Red]);
+    answer(&mut g, DecisionAnswer::Color(Color::Red));
+    let pool = &g.players[0].mana_pool;
+    assert_eq!((pool.total(), pool.amount(Color::Red)), (1, 1));
+    assert!(g.battlefield_find(orchard).unwrap().tapped && g.pending_decision.is_none());
+}
+
+/// "Add two mana in any combination of colors": a colour a pip.
+#[test]
+fn each_pip_of_any_colors_is_asked() {
+    let mut g = person();
+    let pool = ManaPayload::AnyColors(Value::Const(2));
+    let gain = Effect::GainLife { who: Selector::You, amount: Value::ONE };
+    resolve(&mut g, Effect::seq(vec![Effect::AddMana { who: PlayerRef::You, pool }, gain]));
+    for c in [Color::Green, Color::White] {
+        palette(&g);
+        assert_eq!(g.players[0].mana_pool.total(), 0, "nothing until both are named");
+        answer(&mut g, DecisionAnswer::Color(c));
+    }
+    let pool = &g.players[0].mana_pool;
+    assert_eq!((pool.total(), pool.amount(Color::Green), pool.amount(Color::White)), (2, 1, 1));
+    assert_eq!(g.players[0].life, 21);
+}
+
+/// CR 609.7a — the source a prevention shield watches is the player's to choose.
+#[test]
+fn cr_609_7a_the_damage_source_is_chosen() {
+    let mut g = person();
+    let reds = [catalog::hill_giant(), catalog::goblin_guide()].map(|d| g.add_card_to_battlefield(1, d));
+    let filter = R::HasColor(Color::Red);
+    resolve(&mut g, Effect::PreventAllDamageFromChosenSourceThisTurn { filter, gain_life_from_colors: vec![] });
+    answer(&mut g, pick(reds[1]));
+    assert_eq!(g.damage_prevented_sources_debug().iter().map(|s| s.source).collect::<Vec<_>>(), vec![reds[1]]);
+}
+
+/// CR 614.12a — "as this enters, choose a color".
+#[test]
+fn cr_614_12a_a_color_chosen_as_it_enters() {
+    let mut g = person();
+    let mut banner = catalog::heraldic_banner();
+    banner.cost = Default::default();
+    let id = g.add_card_to_hand(0, banner);
+    let cast = GameAction::CastSpell { card_id: id, target: None, additional_targets: vec![], mode: None, x_value: None };
+    g.perform_action(cast).expect("banner");
+    while !g.stack.is_empty() && g.pending_decision.is_none() {
+        g.perform_action(GameAction::PassPriority).unwrap();
+    }
+    palette(&g);
+    answer(&mut g, DecisionAnswer::Color(Color::Black));
+    assert_eq!(g.battlefield_find(id).unwrap().chosen_color, Some(Color::Black));
+}
+
+/// A read-ahead Saga's starting chapter (CR 702.155a) is asked before it enters,
+/// a creature type too; a spell with nothing to ask resolves at once.
+#[test]
+fn cr_614_12a_as_enters_questions_come_before_the_entry() {
+    let cast_free = |g: &mut GameState, mut def: CardDefinition| {
+        def.cost = Default::default();
+        let id = g.add_card_to_hand(0, def);
+        let cast = GameAction::CastSpell { card_id: id, target: None, additional_targets: vec![], mode: None, x_value: None };
+        g.perform_action(cast).expect("cast");
+        while !g.stack.is_empty() && g.pending_decision.is_none() {
+            g.perform_action(GameAction::PassPriority).unwrap();
+        }
+        id
+    };
+    let mut g = person();
+    let mimic = cast_free(&mut g, catalog::metallic_mimic());
+    assert!(matches!(g.pending_decision.as_ref().map(|p| &p.decision), Some(Decision::ChooseCreatureType { .. })));
+    assert!(g.battlefield_find(mimic).is_none(), "still a spell");
+    answer(&mut g, DecisionAnswer::CreatureType(CreatureType::Elf));
+    assert_eq!(g.battlefield_find(mimic).unwrap().chosen_creature_type, Some(CreatureType::Elf));
+
+    let mut saga = catalog::the_elder_dragon_war();
+    saga.read_ahead = true;
+    let saga = cast_free(&mut g, saga);
+    assert!(matches!(g.pending_decision.as_ref().map(|p| &p.decision), Some(Decision::ChooseAmount { max: 3, .. })));
+    answer(&mut g, DecisionAnswer::Amount(2));
+    assert_eq!(g.battlefield_find(saga).unwrap().counter_count(CounterType::Lore), 2);
+    g.pending_decision = None;
+
+    let mut g = person();
+    let bear = cast_free(&mut g, catalog::grizzly_bears());
+    assert!(g.battlefield_find(bear).is_some() && g.pending_decision.is_none());
 }

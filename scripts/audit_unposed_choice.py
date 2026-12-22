@@ -4,8 +4,7 @@
 CR 608.2d — a choice an effect calls for is the named player's. An arm that
 reads `self.decider` directly gets the engine's default for every seat of a live
 game: a person at a UI, and a pod's bot, never see the question (the 2026-12-22
-census found 47 such arms, manifest dread and "mill, then take one" among
-them). `game/effects/choices.rs` (`poses_choices`) and the `ask_seat_*` family
+census found some 60 such arms, manifest dread and Mother of Runes among them). `game/effects/choices.rs` (`poses_choices`) and the `ask_seat_*` family
 are the fix.
 
 A finding: an arm or fn under `game/effects/` with a `.decide(` and no asking
@@ -19,37 +18,42 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EFFECTS = os.path.join(ROOT, "crabomination", "src", "game", "effects")
 HEAD = re.compile(r"^(?: {12}(?:\| )?Effect::(\w+)|    (?:pub(?:\([a-z]+\))? )?fn (\w+))")
-DECIDE = re.compile(r"\bdecide\(")
+# The colour pickers read the decider for their callers.
+DECIDE = re.compile(r"\bdecide\(|\bchosen_(?:mana_color|color_or|color_aimed|color_for_source|color_set)\(")
 ASKS = re.compile(
-    r"seat_prompts|seat_suspends|poses_|asks_immediate|suspend_signal = Some|ask_seat|ask_entering|as_enters_answer"
+    r"seat_prompts|seat_suspends|poses_|asks_immediate|suspend_signal = Some|ask_seat|ask_entering|as_enters_answer|pose_color|entering_choice|entry_answer"
     r"|each_opponent_picks_one|choose_up_to_cards"
 )
 
 RANDOM = "not a choice: a die or coin the decider scripts for tests"
 OFF_STACK = "OPEN: as a permanent enters, or off the stack; nowhere to park — `ask_entering` would let a policy answer"
-CALLER = "a helper: its prompting callers ask first and pass the answer, or skip it"
 OPEN_ASK = "OPEN: asked after the arm has already changed something, so it needs a continuation"
+RETARGET = "OPEN: new targets for a copy or a moved spell, asked mid-loop with the stack item in hand"
+TWO_COLORS = "OPEN: two colour picks in one arm; `pose_color` is an arm's only ask"
+MANA = "a person's colours come through `add_mana_asking`, which runs this"
 REVIEWED = {
     "roll_one_die": RANDOM,
     "paid_die_reroll": RANDOM,
-    "apply_enters_mode_choice": OFF_STACK,
-    "EnterExilingGraveyardCreaturesForCounters": OFF_STACK,
-    "PayAnyAmountOfLifeCapped": OFF_STACK,
-    "AsEntersSacrificeForTotalPt": OFF_STACK,
-    "choose_a_card_type": CALLER,
-    "choose_damage_prevention_source": CALLER,
-    "repoint_copy_slot": CALLER,
-    "retarget_slot_matching": CALLER,
+    "choose_seat_at_once": OFF_STACK,
+    "add_mana_kept_this_turn_any_one_color": MANA,
+    "add_mana_kept_this_turn_any_colors": MANA,
+    "add_mana_kept_this_turn_of_colors": MANA,
+    "AddManaAmongColorsOf": MANA,
     "place_card_in_dest": "`Effect::Move` asks a prompting owner before the move",
-    "cast_exiled_free": CALLER,
+    "repoint_copy_slot": RETARGET,
+    "retarget_slot_matching": RETARGET,
+    "choose_commander_in_command_zone": "OPEN: which of two partners a cast or fetch takes; its callers would each have to park",
+    "ReplaceColorWord": TWO_COLORS,
+    "ReplaceBasicLandType": TWO_COLORS,
+    "ChooseTwoColorsForSource": TWO_COLORS,
+    "LandsBecomeChosenBasicType": TWO_COLORS,
+    "resolve_exile_top_mint_per_chosen_color": "OPEN: a colour pick, not yet through `pose_color`",
+    "cast_exiled_free": OPEN_ASK,
     "exile_until_cast_one_take_one": OPEN_ASK,
     "each_other_player_may_copy": OPEN_ASK,
     "resolve_exchange_control_choosing": OPEN_ASK,
-    "resolve_exile_top_mint_per_chosen_color": "OPEN: a colour pick; there is no logged colour ask",
     "guess_mana_value_then_cast": OPEN_ASK,
     "offer_die_shift": OPEN_ASK,
-    "choose_seat_at_once": CALLER,
-    "choose_commander_in_command_zone": CALLER,
     "FlipCoinsUntilLoseOrStop": OPEN_ASK,
     "ExileUntilNonlandMayPayEnergyToCast": OPEN_ASK,
     "ThievesAuction": OPEN_ASK,
@@ -58,7 +62,6 @@ REVIEWED = {
     "ReturnSelfDeployBlocker": OPEN_ASK,
     "GuessTopCardKind": "OPEN: the kind is drawn at random first; a re-run would draw again",
     "EachPlayerChoosesCreatureTypeThen": "OPEN: there is no logged creature-type ask",
-    "SpellBecomesChosenColor": "OPEN: a colour pick; there is no logged colour ask",
     "RevealLibraryNamedCountPunish": "OPEN: a number pick over a hidden library (Mindblaze)",
     "WishToLibrary": "OPEN: a sideboard pick",
     "ChooseSector": "no Commander card (Space Beleren)",
