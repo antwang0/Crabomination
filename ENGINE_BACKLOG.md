@@ -902,6 +902,9 @@ Claimed: pod seeds 32880-32919.
   Heliod's Punishment, whose task counters come off by "{T}" now, not on upkeep). **CR 608.2d** — Fumble asked after its
   bounce, so a prompting caster's re-run found no target and left the stolen gear unattached; Shivan Wumpus went to the
   library before the sacrifice was answered. Eleven single-seat asks joined `Effect::with_asked_seat`; ⚠ an arm that asks two seats must not (gated in `audit_seat_from_selector.py`).
+- ✅ **Engine, CR 400.7 / 704.5m-n** — a creature blinked within one resolution (Cloudshift, Ghostly Flicker) kept its Pacifism,
+  Control Magic and Equipment: it re-enters under its old `CardId`. `shed_stale_attachments` (`game/unattach.rs`) runs as a
+  card enters through `move_card_to`.
 - ✅ **Cards (each found by a widened audit):** a printed "target opponent" that let you aim at yourself (Phelddagrif ×3, Ox
   Drover, Haunt the Network, Waking the Trolls); Vohar recast for free; "when you do" payoffs resolved inline (Fireblade
   Artist, The Motherlode, Filigree Racer, Passenger Ferry, Ajani, Nacatl Avenger; CR 603.12); "player or planeswalker"
