@@ -544,11 +544,11 @@ pub fn zacama_primal_calamity() -> CardDefinition {
     CardDefinition {
         supertypes: vec![Supertype::Legendary],
         keywords: vec![Keyword::Reach, Keyword::Vigilance, Keyword::Trample],
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::SourceWasCast,
             then: Box::new(Effect::Untap { what: Selector::EachPermanent(yours(R::Land)), up_to: None }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         activated_abilities: vec![
             ActivatedAbility {
                 mana_cost: cost(&[generic(2), r()]),

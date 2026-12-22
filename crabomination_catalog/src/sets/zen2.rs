@@ -603,11 +603,11 @@ pub fn goblin_ruinblaster() -> CardDefinition {
 pub fn heartstabber_mosquito() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flying, Keyword::Kicker(cost(&[generic(2), b()]))],
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::SpellWasKicked,
             then: Box::new(Effect::Destroy { what: target_filtered(R::Creature) }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..creature("Heartstabber Mosquito", cost(&[generic(3), b()]), vec![CreatureType::Insect], 2, 2)
     }
 }
@@ -617,13 +617,13 @@ pub fn heartstabber_mosquito() -> CardDefinition {
 pub fn mold_shambler() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Kicker(cost(&[generic(1), g()]))],
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::SpellWasKicked,
             then: Box::new(Effect::Destroy {
                 what: target_filtered(R::Permanent.and(R::Noncreature)),
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..creature(
             "Mold Shambler",
             cost(&[generic(3), g()]),
@@ -639,13 +639,13 @@ pub fn mold_shambler() -> CardDefinition {
 pub fn oran_rief_recluse() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Reach, Keyword::Kicker(cost(&[generic(2), g()]))],
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::SpellWasKicked,
             then: Box::new(Effect::Destroy {
                 what: target_filtered(R::Creature.and(R::HasKeyword(Keyword::Flying))),
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..creature("Oran-Rief Recluse", cost(&[generic(2), g()]), vec![CreatureType::Spider], 1, 3)
     }
 }
@@ -655,7 +655,7 @@ pub fn oran_rief_recluse() -> CardDefinition {
 pub fn kor_aeronaut() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flying, Keyword::Kicker(cost(&[generic(1), w()]))],
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::SpellWasKicked,
             then: Box::new(Effect::GrantKeyword {
                 what: target_filtered(R::Creature),
@@ -663,7 +663,7 @@ pub fn kor_aeronaut() -> CardDefinition {
                 duration: Duration::EndOfTurn,
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..creature(
             "Kor Aeronaut",
             cost(&[w(), w()]),

@@ -29,14 +29,14 @@ pub fn geological_appraiser() -> CardDefinition {
         },
         power: 3,
         toughness: 2,
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::SourceWasCast,
             then: Box::new(Effect::Discover {
                 n: Value::Const(3),
                 filter: None,
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..Default::default()
     }
 }
@@ -6622,11 +6622,11 @@ pub fn bringer_of_the_last_gift() -> CardDefinition {
         power: 6,
         toughness: 6,
         keywords: vec![Keyword::Flying],
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::SourceWasCast,
             then: Box::new(Effect::SacrificeOthersThenReanimate),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..Default::default()
     }
 }

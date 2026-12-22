@@ -345,7 +345,7 @@ pub fn tide_shaper() -> CardDefinition {
         power: 1,
         toughness: 1,
         keywords: vec![Keyword::Kicker(cost(&[generic(1)]))],
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::SpellWasKicked,
             then: Box::new(Effect::BecomeBasicLand {
                 what: target_filtered(R::Land),
@@ -354,7 +354,7 @@ pub fn tide_shaper() -> CardDefinition {
                 duration: Duration::WhileSourceOnBattlefield,
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         static_abilities: vec![StaticAbility {
             description: "This creature gets +1/+1 as long as an opponent controls an Island.",
             effect: StaticEffect::PumpSelfIf {

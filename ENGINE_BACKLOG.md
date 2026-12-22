@@ -875,10 +875,36 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 
 5ι. **Gates (hundred-eighty-fourth, `01WRuXc43T`):** full suite 31,284 / 0 / 16 strict (518 s; precon long pole excluded; golden traces identical); workspace clippy (`--exclude crabomination_client --all-targets`, 80 min cold) 0; release-fast typecheck clean; `--bench` 194,086 / 0 stalls byte-identical, `determinism ok`; pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical; release pods 32750-32758 (52,400 games incl. CONCEDE=20 and FUZZ=100): **1 abort (fixed), 0 panics**, 19 undecided (0.036 %; 12 Descent draws). Residual-free decks 6,221 / 6,374. **Next seed: claim past 32789** (32759 released).
 
-## CLAIMED 2026-12-22 (Commander run, `modern_decks` hundred-ninety-third, `01WRuXc4og` routine)
+## LANDED 2026-12-22 (Commander run, `modern_decks` hundred-ninety-third, `01WRuXc4og` routine) — 232 cards, a per-blocker trigger class
 
-Claimed: pod seeds 32920-32959; card files `decks::cmdr_dec22_p` .. `_t`; the 192nd's OPEN non-frozen rows (Open the
-Omenpaths, Explore the Vastlands, Back for Seconds, `audit_intervening_if.py`'s fire-time rows); the 191st's "Skipped" list.
+Claimed: pod seeds 32920-32959; card files `decks::cmdr_dec22_p` .. `_t` (`_s`, `_t` unused).
+
+- ✅ **CR 509.3d — "whenever this becomes blocked by a creature" fired once a combat.** `BecomesBlocked` is deduped per attacker
+  (509.3c), which an effect over `BlockingCreatures` hides and a scalar doesn't: Infiltration Lens, Rabid Wolverines, Pygmy
+  Troll, Cave Tiger, Viashino Weaponsmith, Retaliation, Tel-Jilad Wolf, Giant Shark. `shortcut::blocked_by_each`;
+  `cr_509_3d_becomes_blocked_by_a_creature_fires_per_blocker`. Census of all 60 cards with the wording: the rest act on the set.
+- ✅ **CR 101.2 — a name lock on an "until this leaves" exile.** `spell_name_locked` read `exiled_with` only; Ixalan's Binding links
+  by `exiled_by`.
+- ✅ **Two-player assumption:** Cruel Grimnarch's "for each opponent who can't" asked the table's largest hand. Census of every
+  `If` whose condition and body both say `EachOpponent`: the other two are right.
+- ✅ **Rows closed:** Back for Seconds targets (CR 601.2c); Open the Omenpaths' mana pays for enchantments
+  (`SpendRestriction::CreatureOrEnchantment`); Explore the Vastlands takes one land and one instant or sorcery.
+- ✅ **CR 603.4 — 51 "when this enters, if it was kicked / if you cast it" triggers** fired and only then found the "if" false: an
+  unkicked Torch Slinger asked for a target and gave Strict Proctor a trigger to tax. Wrapped in `shortcut::intervening_if`;
+  `cr_603_4_an_unmet_if_puts_no_enters_trigger_on_the_stack`.
+- ✅ **Cards:** 232. `Predicate::SurveiledThisTurn`.
+- 🔎 **OPEN:** Open the Omenpaths' second color may repeat the first. Skipped, each with its blocker: Vexing Sphinx (cumulative
+  upkeep—discard), Sigardian Paladin ("put a +1/+1 counter on *a* creature this turn", any controller's), Herald of Anafenza (no
+  `ActivationTrait::Outlast`), Swooping Pteranodon (a delayed trigger that targets a land), Terrifying Presence (a by-object
+  fog), Dream Thief ("another blue spell"), Skin Invasion (an Aura returning as a transformed creature), Makeshift Mannequin.
+  `audit_intervening_if.py`'s 25 rows left: 7 frozen (Citanul Woodreaders, Goblin Bushwhacker, Gatekeeper of Malakir, Kor
+  Sanctifiers, Tourach, Robber of the Rich, Faerie Miscreant), eight dies triggers that read last-known counters or power in
+  the body, and "whenever a player casts" ones (Boromir, Vexing Bauble, Tokka & Rahzar, Adrenaline Jockey, Sage of the Skies).
+
+### The Commander NEXT's lines 3π and 5π as `01WRuXc4og` (hundred-ninety-third) found them (moved verbatim, 2026-12-22)
+
+3π. **Hundred-ninety-first (`01WRuXc3nV`): 354 cards, a persist return that never "entered", unseated cards in pods** — **cards:** the best-ranked gaps (`cmdr_dec22_g` / `_h` / `_i` / `_j` / `_m` / `_n`, EDHREC ranks 9,668-23,100); ~2,440 legal cards remain plus the hard ones listed in ENGINE_BACKLOG. **Engine (CR 603.6a, 702.79a / 702.93a):** a persist / undying return pushed the card straight onto the battlefield, so its own enters trigger and enters replacements never applied (Kitchen Finks, Geralf's Messenger); Commander games now use `move_card_to`, two-player ones wait for the net retrain (line 9). **Engine (CR 608.2d):** five effects ran on past a suspended ask (Goblin Game looped forever; Phyrexian Dreadnought, Alaundo); `audit_swallowed_suspend.py` gates it. **Tool: `CRAB_POD_SALT=45`** deals the ~10,400 factories no deck seats into the pods — run it beside every plain sweep, and once on the assertions build. Also: a gated `SkipStep` was read bare; `ReturnSelfTransformedAttachedTo` auto-picked a player and ignored a thief; the auto-payer never knew Contamination's lands make {B}; Spinning Darkness's free cast was impossible. 💡 **Method: write the test that uses two mechanics at once** (a Demon that watches "enters from a graveyard" *with* undying found the persist hole; 98 single-mechanic tests did not). ⚠ Standing from the last runs: "is it X's turn" is `on_active_team(x)`, never `active_player_idx == x`; re-run `build_oracle_cache.py` each time a set lands; an `.is_err()` test needs a legal control case; a missing-name scan must fold accents and check every face name.
+5π. **Gates (hundred-ninety-first, `01WRuXc3nV`, at the merged tip `42db7cc`, the hundred-ninetieth's work included):** full suite 31,685 / 0 / 16 strict (1,014 s; precon long pole excluded; golden traces, pod digests and every audit gate green), 31,703 / 0 / 16 again merged with the hundred-ninety-second (601 s); release-fast typecheck clean; pools (before that second merge) fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 and `--bench` 194,086 / 0 stalls identical, `determinism ok`; Ir against the run's base `cab8916` (release, `--games 6`) +0.02 % `fixed` / +0.03 % `cube`, wall clock noise (sd 11-13 %); clippy on nightly over the whole workspace, client and test crates included, shows no new lint in this run's code (left: ~60 `needless_range_loop` and a few one-offs in older code); stable clippy was stopped inside the engine crate (45 min), base and catalog clean; release pods 32873-32879 at the tip (5,850 games, 2..8 seats, half with `CRAB_POD_SALT=45`, incl. `CRAB_POD_FUZZ=100` and `CRAB_POD_CONCEDE=20`): **0 panics**, 1 undecided (6s 32874 g354, a legal Descent into Avernus draw); 17,200 salted games before the merge (32860-32866): 0 panics, 22 undecided, 20 of them Goblin Game (fixed); debug-assertions salted pods (32867-32872): 3 hits, all Bargaining Table (fixed), not re-run since — the hundred-ninety-second has that sweep. **Next seed: claim past 32919.**
 
 ## LANDED 2026-12-22 (Commander run, `modern_decks` hundred-ninety-second, `01WRuXc5W7` routine) — the audits' blind spots, twelve cast paths with no target filter, Control Magic as a static
 
@@ -917,8 +943,7 @@ Claimed: pod seeds 32880-32919.
   board-state intervening ifs (CR 603.4).
 - 🔎 **OPEN:** frozen pools — Frilled Deathspitter (planeswalker target), Goblin Chainwhirler (each planeswalker), Concealing
   Curtains ("you may … if you do", draws regardless), Divergent Equation (X targets), Faerie Miscreant (CR 603.4). Not
-  frozen: Open the Omenpaths' creature-only mana,
-  Explore the Vastlands' "one land and/or one instant or sorcery", Back for Seconds (untargeted), the ~75 fire-time rows
+  frozen: ~~Open the Omenpaths' creature-only mana, Explore the Vastlands, Back for Seconds~~ (hundred-ninety-third), the ~75 fire-time rows
   of `audit_intervening_if.py` (kicked / cast / mana spent).
 
 ### The Commander NEXT's lines 3ο and 5ο as `01WRuXc5W7` (hundred-ninety-second) found them (moved verbatim, 2026-12-22)

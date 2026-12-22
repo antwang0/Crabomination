@@ -2379,9 +2379,7 @@ pub fn wandering_archaic() -> CardDefinition {
         // the revealed cards into their hand and the rest on the bottom of
         // their library in a random order. Each player gains 3 life."
         // Per-player `ForEach` + `LookPickToHand` (take up to 2, filtered to
-        // land/instant/sorcery, rest to bottom random). Approximation: the
-        // "one land AND/OR one instant/sorcery" category split is collapsed
-        // to "up to two matching cards" — a player could take two lands.
+        // land/instant/sorcery, one of each category, rest to bottom random).
         back_face: Some(Box::new(CardDefinition {
             name: "Explore the Vastlands",
             cost: cost(&[generic(3)]),
@@ -2398,6 +2396,11 @@ pub fn wandering_archaic() -> CardDefinition {
                                 .or(SelectionRequirement::HasCardType(CardType::Sorcery)),
                         ),
                         take: Some(Value::Const(2)),
+                        one_each: vec![
+                            SelectionRequirement::HasCardType(CardType::Land),
+                            SelectionRequirement::HasCardType(CardType::Instant)
+                                .or(SelectionRequirement::HasCardType(CardType::Sorcery)),
+                        ],
                         optional: true,
                         rest_bottom_random: true,
     ..Default::default()

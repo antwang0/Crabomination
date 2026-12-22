@@ -225,7 +225,7 @@ pub fn arcades_the_strategist() -> CardDefinition {
 pub fn tiamat() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flying],
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::SourceWasCast,
             then: Box::new(Effect::SearchUpToN {
                 who: PlayerRef::You,
@@ -236,7 +236,7 @@ pub fn tiamat() -> CardDefinition {
                 count: Value::Const(5),
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..legend(
             "Tiamat",
             cost(&[generic(2), w(), u(), b(), r(), g()]),

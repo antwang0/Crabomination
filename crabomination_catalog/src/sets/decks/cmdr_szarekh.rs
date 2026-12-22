@@ -661,7 +661,7 @@ pub fn sceptre_of_eternal_glory() -> CardDefinition {
 pub fn shard_of_the_nightbringer() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flying],
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::SourceWasCast,
             then: Box::new(Effect::DrainLifeLost {
                 from: target_filtered(R::OpponentPlayer),
@@ -669,7 +669,7 @@ pub fn shard_of_the_nightbringer() -> CardDefinition {
                 amount: Value::HalfLifeRoundedUp(PlayerRef::Target(0)),
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..CardDefinition {
             name: "Shard of the Nightbringer",
             cost: cost(&[generic(5), b(), b(), b()]),

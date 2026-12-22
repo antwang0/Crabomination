@@ -437,7 +437,7 @@ pub fn skyclave_relic() -> CardDefinition {
         cost: cost(&[generic(3)]),
         card_types: vec![CardType::Artifact],
         keywords: vec![Keyword::Kicker(cost(&[generic(3)])), Keyword::Indestructible],
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::SpellWasKicked,
             then: Box::new(Effect::CreateTokenCopyOf {
                 who: PlayerRef::You,
@@ -456,7 +456,7 @@ pub fn skyclave_relic() -> CardDefinition {
                 remove_keywords: vec![],
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         activated_abilities: vec![any_color_rock()],
         ..Default::default()
     }

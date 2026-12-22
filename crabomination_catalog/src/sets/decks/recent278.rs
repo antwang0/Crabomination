@@ -25,7 +25,7 @@ pub fn bog_badger() -> CardDefinition {
         power: 3,
         toughness: 3,
         keywords: vec![Keyword::Kicker(cost(&[b()]))],
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::SpellWasKicked,
             then: Box::new(Effect::GrantKeyword {
                 what: Selector::EachPermanent(R::Creature.and(R::ControlledByYou)),
@@ -33,7 +33,7 @@ pub fn bog_badger() -> CardDefinition {
                 duration: Duration::EndOfTurn,
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..Default::default()
     }
 }

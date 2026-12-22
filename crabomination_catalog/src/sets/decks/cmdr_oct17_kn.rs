@@ -462,7 +462,7 @@ pub fn leonardo_leader_in_blue() -> CardDefinition {
             marks_kicked: true,
             ..crate::effect::shortcut::sneak(cost(&[generic(3), w(), w()]))
         }),
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::SpellWasKicked,
             then: Box::new(Effect::PumpPT {
                 what: Selector::EachPermanent(R::Creature.and(R::ControlledByYou)),
@@ -471,7 +471,7 @@ pub fn leonardo_leader_in_blue() -> CardDefinition {
                 duration: Duration::EndOfTurn,
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1), w()]),
             effect: grant(Selector::This, Keyword::FirstStrike),

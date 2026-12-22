@@ -2013,7 +2013,7 @@ pub fn yathan_roadwatcher() -> CardDefinition {
         },
         power: 3,
         toughness: 3,
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::SourceWasCast,
             then: Box::new(Effect::Seq(vec![
                 Effect::Mill {
@@ -2033,7 +2033,7 @@ pub fn yathan_roadwatcher() -> CardDefinition {
                 },
             ])),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..Default::default()
     }
 }

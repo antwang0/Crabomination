@@ -386,14 +386,14 @@ pub fn tajuru_archer() -> CardDefinition {
 pub fn torch_slinger() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Kicker(cost(&[generic(1), r()]))],
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::SpellWasKicked,
             then: Box::new(Effect::DealDamage {
                 to: target_filtered(R::Creature),
                 amount: Value::Const(2),
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..creature(
             "Torch Slinger",
             cost(&[generic(2), r()]),
@@ -409,7 +409,7 @@ pub fn torch_slinger() -> CardDefinition {
 pub fn tempest_owl() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flying, Keyword::Kicker(cost(&[generic(4), u()]))],
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::SpellWasKicked,
             then: Box::new(Effect::ApplyToTargets {
                 max_targets: 3,
@@ -418,7 +418,7 @@ pub fn tempest_owl() -> CardDefinition {
                 effect: Box::new(Effect::Tap { what: Selector::Target(0) }),
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..creature("Tempest Owl", cost(&[generic(1), u()]), vec![CreatureType::Bird], 1, 2)
     }
 }
@@ -519,7 +519,7 @@ pub fn gigantiform() -> CardDefinition {
             keywords: vec![Keyword::Trample],
             ..Default::default()
         }),
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::SpellWasKicked,
             then: Box::new(Effect::MayDo {
                 description: "Search your library for a card named Gigantiform".into(),
@@ -537,7 +537,7 @@ pub fn gigantiform() -> CardDefinition {
                 ])),
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..Default::default()
     }
 }

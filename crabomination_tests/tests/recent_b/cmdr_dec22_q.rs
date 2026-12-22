@@ -558,3 +558,42 @@ fn u_s_s_voyager_beams_down_two_lands() {
     let lands: Vec<_> = g.battlefield.iter().filter(|c| c.definition.name == "Island").collect();
     assert!(lands.len() == 2 && lands.iter().all(|c| c.tapped));
 }
+
+/// CR 603.4 — "when this enters, if it was kicked / if you cast it, …" is checked as the event happens: an unkicked
+/// or uncast permanent puts no trigger on the stack at all.
+#[test]
+fn cr_603_4_an_unmet_if_puts_no_enters_trigger_on_the_stack() {
+    let stacked = |def: CardDefinition, kick: bool| {
+        let name = def.name;
+        let mut g = pod(2);
+        ready(&mut g, 1, catalog::ornithopter());
+        let card_id = hand(&mut g, 0, def);
+        flood(&mut g, 0);
+        let (target, additional_targets, mode, x_value) = (None, vec![], None, None);
+        g.perform_action(if kick {
+            GameAction::CastSpellKicked { card_id, target, additional_targets, mode, x_value }
+        } else {
+            GameAction::CastSpell { card_id, target, additional_targets, mode, x_value }
+        })
+        .expect(name);
+        while !on_board(&g, card_id) {
+            g.perform_action(GameAction::PassPriority).expect(name);
+        }
+        g.stack.len()
+    };
+    for def in [
+        catalog::torch_slinger(),
+        catalog::heartstabber_mosquito(),
+        catalog::josu_vess_lich_knight(),
+        catalog::phyrexian_warhorse(),
+        catalog::caligo_skin_witch(),
+    ] {
+        assert_eq!([false, true].map(|k| stacked(def.clone(), k)), [0, 1], "{}", def.name);
+    }
+    for def in [catalog::zacama_primal_calamity(), catalog::yathan_roadwatcher(), catalog::coal_stoker()] {
+        assert_eq!(stacked(def.clone(), false), 1, "{} was cast", def.name);
+        let mut g = pod(2);
+        g.move_card_to_battlefield_for_test(0, def.clone());
+        assert!(g.stack.is_empty(), "{} wasn't cast", def.name);
+    }
+}

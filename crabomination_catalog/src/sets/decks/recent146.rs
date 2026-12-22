@@ -4,7 +4,6 @@
 //! adventure (the new `StaticEffect::EntersTappedUnless`). Tests in
 //! `crabomination/src/tests/recent146.rs`.
 
-use crate::card::Zone;
 use crate::card::{
     ActivatedAbility, Adventure, ArtifactSubtype, CardDefinition, CardType, CreatureType,
     EnchantmentSubtype, Keyword, Predicate, SelectionRequirement as R, Selector, StaticAbility,

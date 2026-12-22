@@ -291,7 +291,7 @@ pub fn right_of_vengeance() -> CardDefinition {
 pub fn blood_sport_champion() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Deathtouch, Keyword::Kicker(cost(&[generic(2)]))],
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::SpellWasKicked,
             then: Box::new(Effect::GrantKeyword {
                 what: Selector::EachPermanent(R::Creature.and(R::ControlledByYou).and(R::OtherThanSource)),
@@ -299,7 +299,7 @@ pub fn blood_sport_champion() -> CardDefinition {
                 duration: Duration::EndOfTurn,
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..creature(
             "Blood-Sport Champion",
             cost(&[generic(1), b()]),

@@ -419,7 +419,7 @@ pub fn thalia_and_the_gitrog_monster() -> CardDefinition {
 /// battlefield.
 pub fn rocco_cabaretti_caterer() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![crate::effect::shortcut::etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(crate::effect::shortcut::etb(Effect::If {
             cond: Predicate::SourceWasCast,
             then: Box::new(Effect::MayDo {
                 description: "Search for a creature card with mana value X or less?".into(),
@@ -430,7 +430,7 @@ pub fn rocco_cabaretti_caterer() -> CardDefinition {
                 }),
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..legend(
             "Rocco, Cabaretti Caterer",
             cost(&[crate::mana::x(), r(), g(), w()]),
@@ -453,14 +453,14 @@ pub fn anti_venom_horrifying_healer() -> CardDefinition {
                 how: crate::effect::DamageToCounters::PreventAndPut,
             },
         }],
-        triggered_abilities: vec![crate::effect::shortcut::etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(crate::effect::shortcut::etb(Effect::If {
             cond: Predicate::SourceWasCast,
             then: Box::new(Effect::Move {
                 what: target_filtered(R::Creature.and(R::InGraveyard).and(R::OwnedByYou)),
                 to: crate::effect::ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..legend(
             "Anti-Venom, Horrifying Healer",
             cost(&[w(), w(), w(), w(), w()]),

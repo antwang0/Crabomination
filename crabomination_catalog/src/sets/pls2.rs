@@ -1098,7 +1098,7 @@ pub fn pollen_remedy() -> CardDefinition {
 pub fn waterspout_elemental() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flying, Keyword::Kicker(cost(&[u()]))],
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::SpellWasKicked,
             then: Box::new(Effect::Seq(vec![
                 Effect::Move {
@@ -1108,7 +1108,7 @@ pub fn waterspout_elemental() -> CardDefinition {
                 Effect::SkipTurns { who: PlayerRef::You, count: Value::ONE },
             ])),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..creature(
             "Waterspout Elemental",
             cost(&[generic(3), u(), u()]),

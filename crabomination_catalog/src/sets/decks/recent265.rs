@@ -259,7 +259,7 @@ pub fn yavimaya_iconoclast() -> CardDefinition {
         power: 3,
         toughness: 2,
         keywords: vec![Keyword::Trample, Keyword::Kicker(cost(&[r()]))],
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::SpellWasKicked,
             then: Box::new(Effect::Seq(vec![
                 Effect::PumpPT {
@@ -275,7 +275,7 @@ pub fn yavimaya_iconoclast() -> CardDefinition {
                 },
             ])),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..Default::default()
     }
 }
@@ -294,7 +294,7 @@ pub fn vineshaper_prodigy() -> CardDefinition {
         power: 2,
         toughness: 2,
         keywords: vec![Keyword::Kicker(cost(&[generic(1), u()]))],
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::SpellWasKicked,
             then: Box::new(Effect::LookPickToHand(Box::new(LookPick {
                 who: PlayerRef::You,
@@ -302,7 +302,7 @@ pub fn vineshaper_prodigy() -> CardDefinition {
     ..Default::default()
 }))),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..Default::default()
     }
 }

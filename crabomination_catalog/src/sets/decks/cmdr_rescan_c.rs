@@ -1256,7 +1256,7 @@ pub fn spiders_man_heroic_horde() -> CardDefinition {
             marks_kicked: true,
             ..Default::default()
         }),
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::SpellWasKicked,
             then: Box::new(Effect::Seq(vec![
                 Effect::GainLife { who: Selector::You, amount: Value::Const(3) },
@@ -1267,7 +1267,7 @@ pub fn spiders_man_heroic_horde() -> CardDefinition {
                 },
             ])),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..legend(
             "Spiders-Man, Heroic Horde",
             cost(&[generic(1), g()]),

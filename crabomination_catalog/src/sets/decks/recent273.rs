@@ -65,7 +65,7 @@ pub fn battlewing_mystic() -> CardDefinition {
         power: 2,
         toughness: 1,
         keywords: vec![Keyword::Flying, Keyword::Kicker(cost(&[r()]))],
-        triggered_abilities: vec![crate::effect::shortcut::etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(crate::effect::shortcut::etb(Effect::If {
             cond: Predicate::SpellWasKicked,
             then: Box::new(Effect::Seq(vec![
                 Effect::Discard {
@@ -79,7 +79,7 @@ pub fn battlewing_mystic() -> CardDefinition {
                 },
             ])),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..Default::default()
     }
 }

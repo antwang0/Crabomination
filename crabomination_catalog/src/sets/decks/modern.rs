@@ -59200,14 +59200,14 @@ pub fn latchkey_faerie() -> CardDefinition {
             cost(&[generic(2), u()]),
             vec![CreatureType::Faerie, CreatureType::Rogue],
         )),
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::SpellWasKicked,
             then: Box::new(Effect::Draw {
                 who: Selector::You,
                 amount: Value::Const(1),
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..Default::default()
     }
 }

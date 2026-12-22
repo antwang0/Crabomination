@@ -1216,11 +1216,11 @@ pub fn scrapwork_cohort() -> CardDefinition {
 pub fn sergeant_at_arms() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Kicker(cost(&[generic(2), w()]))],
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::SpellWasKicked,
             then: Box::new(Effect::CreateToken { who: PlayerRef::You, count: Value::Const(2), definition: soldier_token(false) }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..white_creature("Sergeant-at-Arms", cost(&[generic(2), w()]), vec![CreatureType::Human, CreatureType::Soldier], 2, 3)
     }
 }

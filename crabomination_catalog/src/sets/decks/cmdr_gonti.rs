@@ -408,7 +408,7 @@ pub fn thieving_amalgam() -> CardDefinition {
 pub fn thieving_skydiver() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flying, Keyword::Kicker(cost(&[x()]))],
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::All(vec![
                 Predicate::SpellWasKicked,
                 Predicate::ValueAtLeast(Value::XFromCost, Value::ONE),
@@ -429,7 +429,7 @@ pub fn thieving_skydiver() -> CardDefinition {
                 },
             ])),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..creature(
             "Thieving Skydiver",
             cost(&[generic(1), u()]),

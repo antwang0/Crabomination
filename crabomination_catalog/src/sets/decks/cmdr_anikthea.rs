@@ -327,11 +327,11 @@ pub fn boon_of_the_spirit_realm() -> CardDefinition {
 pub fn cacophony_unleashed() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![
-            etb(Effect::If {
+            crate::effect::shortcut::intervening_if(etb(Effect::If {
                 cond: Predicate::SourceWasCast,
                 then: Box::new(Effect::Destroy { what: Selector::EachPermanent(R::Creature.and(R::Not(std::sync::Arc::new(R::Enchantment))),) }),
                 else_: Box::new(Effect::Noop),
-            }),
+            })),
             constellation(Effect::Seq(vec![
                 Effect::BecomeCreature {
                     what: Selector::This,

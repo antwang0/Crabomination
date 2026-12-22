@@ -6814,7 +6814,7 @@ pub fn nullpriest_of_oblivion() -> CardDefinition {
             Keyword::Menace,
             Keyword::Kicker(cost(&[generic(3), b()])),
         ],
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::SpellWasKicked,
             then: Box::new(Effect::Move {
                 what: Selector::TargetFiltered {
@@ -6828,7 +6828,7 @@ pub fn nullpriest_of_oblivion() -> CardDefinition {
                 },
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..Default::default()
     }
 }
@@ -11111,7 +11111,7 @@ pub fn phyrexian_missionary() -> CardDefinition {
         power: 2,
         toughness: 3,
         keywords: vec![Keyword::Lifelink, Keyword::Kicker(cost(&[generic(1), b()]))],
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::SpellWasKicked,
             then: Box::new(Effect::Move {
                 what: target_filtered(
@@ -11120,7 +11120,7 @@ pub fn phyrexian_missionary() -> CardDefinition {
                 to: ZoneDest::Hand(PlayerRef::You),
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..Default::default()
     }
 }

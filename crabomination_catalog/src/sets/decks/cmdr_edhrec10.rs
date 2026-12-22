@@ -2942,14 +2942,14 @@ pub fn sunderflock() -> CardDefinition {
             1,
         )),
         keywords: vec![Keyword::Flying],
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::SourceWasCast,
             then: Box::new(Effect::Move {
                 what: Selector::EachPermanent(R::Creature.and(R::Not(std::sync::Arc::new(elemental())))),
                 to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..creature("Sunderflock", cost(&[generic(7), u(), u()]), vec![CreatureType::Elemental], 5, 5)
     }
 }

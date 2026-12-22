@@ -80,7 +80,7 @@ pub fn ran_and_shaw() -> CardDefinition {
         // "When Ran and Shaw enter, if you cast them and there are three or
         // more Dragon and/or Lesson cards in your graveyard, create a token
         // that's a copy of Ran and Shaw, except it's not legendary."
-        triggered_abilities: vec![crate::effect::shortcut::etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(crate::effect::shortcut::etb(Effect::If {
             cond: Predicate::All(vec![
                 Predicate::SourceWasCast,
                 Predicate::ValueAtLeast(
@@ -108,7 +108,7 @@ pub fn ran_and_shaw() -> CardDefinition {
                 remove_keywords: vec![],
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         // "{3}{R}: Dragons you control get +2/+0 until end of turn."
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(3), r()]),

@@ -245,7 +245,7 @@ pub fn skitterbeam_battalion() -> CardDefinition {
         power: 4,
         toughness: 4,
         keywords: vec![Keyword::Trample, Keyword::Haste],
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::SourceWasCast,
             then: Box::new(Effect::CreateTokenCopyOf {
                 extra_keywords: vec![],
@@ -264,7 +264,7 @@ pub fn skitterbeam_battalion() -> CardDefinition {
                 remove_keywords: vec![],
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         prototype: proto(cost(&[generic(3), r(), r()]), 2, 2),
         ..Default::default()
     }
@@ -565,7 +565,7 @@ pub fn phyrexian_warhorse() -> CardDefinition {
         power: 3,
         toughness: 3,
         keywords: vec![Keyword::Kicker(cost(&[w()]))],
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
             effect: Effect::If {
                 cond: Predicate::SpellWasKicked,
@@ -584,7 +584,7 @@ pub fn phyrexian_warhorse() -> CardDefinition {
                 }),
                 else_: Box::new(Effect::Noop),
             },
-        }],
+        })],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1)]),
             sac_other_filter: Some((

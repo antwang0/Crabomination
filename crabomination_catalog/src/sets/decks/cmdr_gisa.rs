@@ -130,7 +130,7 @@ pub fn josu_vess_lich_knight() -> CardDefinition {
             ..Default::default()
         },
         keywords: vec![Keyword::Menace, Keyword::Kicker(cost(&[generic(5), b()]))],
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::SpellWasKicked,
             then: Box::new(Effect::CreateToken {
                 who: PlayerRef::You,
@@ -138,7 +138,7 @@ pub fn josu_vess_lich_knight() -> CardDefinition {
                 definition: knight,
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..zombie_creature("Josu Vess, Lich Knight", cost(&[generic(2), b(), b()]), 4, 5)
     }
 }

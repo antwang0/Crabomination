@@ -862,7 +862,7 @@ pub fn retriever_phoenix() -> CardDefinition {
         power: 2,
         toughness: 2,
         keywords: vec![Keyword::Flying, Keyword::Haste],
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
             // "When this creature enters, if you cast it, learn." The
             // SourceWasCast gate matters here: returning via the
@@ -875,7 +875,7 @@ pub fn retriever_phoenix() -> CardDefinition {
                 }),
                 else_: Box::new(Effect::Noop),
             },
-        }],
+        })],
         static_abilities: vec![StaticAbility {
             description: "While in your graveyard, you may return this instead of learning.",
             effect: StaticEffect::MayReturnFromGraveyardInsteadOfLearn,

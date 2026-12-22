@@ -70,7 +70,7 @@ pub fn balduvian_atrocity() -> CardDefinition {
         power: 2,
         toughness: 3,
         keywords: vec![Keyword::Menace, Keyword::Kicker(cost(&[r()]))],
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::SpellWasKicked,
             then: Box::new(Effect::Seq(vec![
                 Effect::Move {
@@ -95,7 +95,7 @@ pub fn balduvian_atrocity() -> CardDefinition {
                 },
             ])),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..Default::default()
     }
 }

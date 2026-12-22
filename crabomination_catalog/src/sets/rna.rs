@@ -3916,7 +3916,7 @@ pub fn rafter_demon() -> CardDefinition {
             marks_kicked: true,
             ..spectacle(cost(&[generic(3), b(), r()]))
         }),
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::SpellWasKicked,
             then: Box::new(Effect::Discard {
                 who: Selector::Player(PlayerRef::EachOpponent),
@@ -3924,7 +3924,7 @@ pub fn rafter_demon() -> CardDefinition {
                 random: false,
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..body(
             "Rafter Demon",
             cost(&[generic(2), b(), r()]),

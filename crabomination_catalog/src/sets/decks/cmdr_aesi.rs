@@ -158,14 +158,14 @@ pub fn slinn_voda_the_rising_deep() -> CardDefinition {
     CardDefinition {
         supertypes: vec![Supertype::Legendary],
         keywords: vec![Keyword::Kicker(cost(&[generic(1), u()]))],
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::SpellWasKicked,
             then: Box::new(Effect::Move {
                 what: Selector::EachPermanent(R::Creature.and(spared.negate())),
                 to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..creature(
             "Slinn Voda, the Rising Deep",
             cost(&[generic(6), u(), u()]),

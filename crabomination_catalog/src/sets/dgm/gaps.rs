@@ -332,7 +332,7 @@ pub fn scion_of_vitu_ghazi() -> CardDefinition {
         subtypes: creatures(vec![CreatureType::Elemental]),
         power: 4,
         toughness: 4,
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::SourceCastFromOwnersHand,
             then: Box::new(Effect::Seq(vec![
                 Effect::CreateToken {
@@ -345,7 +345,7 @@ pub fn scion_of_vitu_ghazi() -> CardDefinition {
                 },
             ])),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..Default::default()
     }
 }

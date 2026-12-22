@@ -165,7 +165,7 @@ pub fn benalish_sleeper() -> CardDefinition {
         power: 3,
         toughness: 1,
         keywords: vec![Keyword::Kicker(cost(&[b()]))],
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::SpellWasKicked,
             then: Box::new(Effect::Sacrifice {
                 who: Selector::Player(PlayerRef::EachPlayer),
@@ -173,7 +173,7 @@ pub fn benalish_sleeper() -> CardDefinition {
                 filter: R::Creature,
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..Default::default()
     }
 }

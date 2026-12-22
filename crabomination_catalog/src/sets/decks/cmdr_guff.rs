@@ -307,7 +307,7 @@ pub fn guff_rewrites_history() -> CardDefinition {
 pub fn jace_mirror_mage() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Kicker(cost(&[generic(2)]))],
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::SpellWasKicked,
             then: Box::new(Effect::Seq(vec![
                 Effect::CreateTokenCopyOf {
@@ -329,7 +329,7 @@ pub fn jace_mirror_mage() -> CardDefinition {
                 Effect::SetLoyalty { what: Selector::LastCreatedToken, value: Value::ONE },
             ])),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..walker(
             "Jace, Mirror Mage",
             cost(&[generic(1), u(), u()]),

@@ -2612,7 +2612,7 @@ pub fn reckless_bushwhacker() -> CardDefinition {
         power: 2,
         toughness: 1,
         keywords: vec![Keyword::Haste],
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
             effect: Effect::If {
                 cond: Predicate::SpellWasKicked,
@@ -2631,7 +2631,7 @@ pub fn reckless_bushwhacker() -> CardDefinition {
                 ])),
                 else_: Box::new(Effect::Noop),
             },
-        }],
+        })],
         alternative_cost: Some(surge(cost(&[generic(1), r()]), true)),
         ..Default::default()
     }
@@ -2676,7 +2676,7 @@ pub fn tyrant_of_valakut() -> CardDefinition {
         power: 5,
         toughness: 4,
         keywords: vec![Keyword::Flying],
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
             effect: Effect::If {
                 cond: Predicate::SpellWasKicked,
@@ -2686,7 +2686,7 @@ pub fn tyrant_of_valakut() -> CardDefinition {
                 }),
                 else_: Box::new(Effect::Noop),
             },
-        }],
+        })],
         alternative_cost: Some(surge(cost(&[generic(3), r(), r()]), true)),
         ..Default::default()
     }

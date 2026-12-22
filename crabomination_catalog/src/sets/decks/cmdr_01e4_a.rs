@@ -9638,11 +9638,11 @@ pub fn guildmages_forum() -> CardDefinition {
 /// your hand, add {R}{R}{R}.
 pub fn coal_stoker() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::SourceCastFromOwnersHand,
             then: Box::new(Effect::AddMana { who: PlayerRef::You, pool: ManaPayload::OfColor(Color::Red, Value::Const(3)) }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..creature("Coal Stoker", cost(&[generic(3), r()]), vec![CreatureType::Elemental], 3, 3)
     }
 }
