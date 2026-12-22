@@ -15649,7 +15649,8 @@ impl GameState {
                             &cond.host_filter,
                             host,
                             card.controller,
-                            None,
+                            // "Another Aura" is one other than this attachment.
+                            Some(card.id),
                             &gates,
                         )
                     });
