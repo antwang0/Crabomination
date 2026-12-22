@@ -74,8 +74,7 @@ impl GameState {
             || t.turned_face_up_this_turn.contains(&id)
             || t.fought_this_turn.contains(&id)
             || t.combat_damage_becomes_draws.contains(&id)
-            || t.double_next_damage_from.contains(&id)
-            || t.martyr_redirects_spent.contains(&id);
+            || t.double_next_damage_from.contains(&id);
         if !stale {
             return;
         }
@@ -89,6 +88,5 @@ impl GameState {
         t.fought_this_turn.remove(&id);
         t.combat_damage_becomes_draws.retain(|c| *c != id);
         t.double_next_damage_from.retain(|c| *c != id);
-        t.martyr_redirects_spent.retain(|c| *c != id);
     }
 }

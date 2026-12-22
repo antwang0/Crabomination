@@ -620,6 +620,7 @@ pub fn volcano_hellion() -> CardDefinition {
             body: Box::new(Effect::PlayerChoosesNumber {
                 who: Selector::You,
                 prompt: "Volcano Hellion: how much damage to you and the creature?".into(),
+                uncapped: true,
                 max: Value::ToughnessOf(std::sync::Arc::new(Selector::Target(0))),
                 then: Box::new(Effect::Seq(vec![
                     Effect::DealDamage { to: target_filtered(R::Creature), amount: Value::ChosenNumber },

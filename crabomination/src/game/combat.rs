@@ -5088,7 +5088,7 @@ impl GameState {
 
             if let Some(seat) = self.take_combat_damage_diversion(atk.id) {
                 let raw = if prevent_combat_damage { 0 } else { atk.power.max(0) as u32 };
-                let scaled = self.scale_combat_damage(Some(atk.id), AttackTarget::Player(seat), raw);
+                let scaled = self.scale_combat_damage_asking(Some(atk.id), AttackTarget::Player(seat), raw);
                 self.deal_redirected_combat_damage_to_player(seat, scaled, atk.id, events);
                 continue;
             }
@@ -5108,9 +5108,10 @@ impl GameState {
                 // CR 615 — per-target prevention shields on the defending
                 // player/planeswalker also reduce unblocked combat damage.
                 // Lifelink scales off the post-prevention amount (702.15a).
+                let scaled = self.scale_combat_damage_asking(Some(atk.id), atk.target, raw);
                 let amount = self.prevent_combat_to_target(
                     atk.target,
-                    self.scale_combat_damage(Some(atk.id), atk.target, raw),
+                    scaled,
                     Some(atk.id),
                     events,
                 );
@@ -5320,9 +5321,10 @@ impl GameState {
                     // Trample-over damage to the defending player/PW is also
                     // subject to prevention shields; lifelink follows the
                     // post-prevention amount.
+                    let scaled = self.scale_combat_damage_asking(Some(atk.id), atk.target, trample_leftover);
                     let amount = self.prevent_combat_to_target(
                         atk.target,
-                        self.scale_combat_damage(Some(atk.id), atk.target, trample_leftover),
+                        scaled,
                         Some(atk.id),
                         events,
                     );
@@ -5748,10 +5750,7 @@ impl GameState {
                 .next_damage_redirect
                 .iter()
                 .any(|r| r.hit == recipient && r.source.is_none_or(|s| s == source))
-                || self.battlefield_find(recipient).is_some_and(|c| {
-                    self.players.get(c.controller).is_some_and(|p| p.is_alive() && p.creature_damage_to_you_this_turn)
-                        && !self.turn.martyr_redirects_spent.contains(&recipient)
-                }))
+                || !self.martyrs_over(recipient).is_empty())
     }
 
     /// The combat half of `deal_damage_to_from`'s creature trigger fan-out,
@@ -6150,6 +6149,21 @@ impl GameState {
     /// Target-aware scaling for a combat-damage event aimed at a player or
     /// planeswalker attack target (CR 614.2 / 614.5). `source` is the
     /// attacking creature (Torbran's source-scoped bonus).
+    /// [`Self::scale_combat_damage`], a person's Battletide Alchemist asked.
+    fn scale_combat_damage_asking(
+        &mut self,
+        source: Option<crate::card::CardId>,
+        target: AttackTarget,
+        amount: u32,
+    ) -> u32 {
+        if let AttackTarget::Player(p) = target {
+            self.pose_team_shields(p, amount);
+        }
+        let scaled = self.scale_combat_damage(source, target, amount);
+        self.clear_team_shields();
+        scaled
+    }
+
     fn scale_combat_damage(
         &self,
         source: Option<crate::card::CardId>,

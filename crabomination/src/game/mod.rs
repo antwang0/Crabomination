@@ -1717,10 +1717,6 @@ pub struct TurnRegistries {
     /// cleared at cleanup.
     #[serde(default)]
     pub next_damage_redirect: Vec<DamageRedirect>,
-    /// Blood of the Martyr — creatures whose "next time damage would be dealt
-    /// to it this turn" redirect is spent (CR 614.9). Cleared at cleanup.
-    #[serde(default)]
-    pub(crate) martyr_redirects_spent: Vec<CardId>,
     /// Taii Wakeen — per-seat bonus added to noncombat damage a source that
     /// seat controls deals this turn. Cleared at cleanup.
     #[serde(default)]
@@ -2663,6 +2659,11 @@ pub struct ResolutionScratch {
     /// Written only when a group holds two (`death_governors_last`).
     #[serde(default)]
     pub(crate) co_dying_replacers: Vec<CardInstance>,
+    /// Battletide Alchemist — whether a person's "you may prevent X of that
+    /// damage" covers the damage event being dealt, per permanent. Held only
+    /// while that event is scaled (`scale_damage_asking`).
+    #[serde(default)]
+    pub(crate) team_shields_asked: Vec<(CardId, bool)>,
     /// CR 603.3b — a prompting attacker's held order ask over its declaration
     /// triggers: (seat, stack base). `declare_trigger_order.rs`; never set in bot play.
     #[serde(default)]
@@ -10528,8 +10529,7 @@ impl GameState {
                         }
                         // Battletide Alchemist — X = the controller's matching permanents.
                         StaticEffect::ReduceDamageToYourTeamByCount { filter }
-                            if self.same_team(c.controller, p)
-                                && matches!(ent, EntityRef::Player(_)) =>
+                            if matches!(ent, EntityRef::Player(_)) && self.team_shield_covers(c, p) =>
                         {
                             let x = self
                                 .battlefield

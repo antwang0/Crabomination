@@ -49,6 +49,7 @@ pub fn choice_of_damnations() -> CardDefinition {
         Effect::PlayerChoosesNumber {
             who: Selector::TargetFiltered { slot: 0, filter: R::OpponentPlayer },
             prompt: "Choose a number".into(),
+            uncapped: false,
             max: Value::PermanentCountControlledBy(PlayerRef::Target(0)),
             then: Box::new(Effect::MayDoElse {
                 description: "Have that player lose that much life?".into(),

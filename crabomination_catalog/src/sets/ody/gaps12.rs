@@ -70,6 +70,7 @@ pub fn liquid_fire() -> CardDefinition {
         effect: Effect::PlayerChoosesNumber {
             who: Selector::You,
             prompt: "Liquid Fire: how much damage to the creature?".to_string(),
+            uncapped: false,
             max: Value::Const(5),
             then: Box::new(Effect::Seq(vec![
                 Effect::DealDamage {

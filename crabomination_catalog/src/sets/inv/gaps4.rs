@@ -758,6 +758,7 @@ pub fn void() -> CardDefinition {
         Effect::PlayerChoosesNumber {
             who: Selector::You,
             prompt: "Choose a mana value".into(),
+            uncapped: false,
             max: Value::Const(15),
             then: Box::new(Effect::Seq(vec![
                 Effect::DestroyEachMatchingWithManaValue {

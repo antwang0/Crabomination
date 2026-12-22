@@ -36,6 +36,62 @@ impl GameState {
         self.seat_prompts(seat) && self.players[seat].manual_mana
     }
 
+    /// Ask each person with a Battletide Alchemist whether it prevents some of
+    /// the `amount` about to be dealt to `seat` (CR 615); [`Self::team_shield_covers`]
+    /// reads the answers until [`Self::clear_team_shields`].
+    pub(crate) fn pose_team_shields(&mut self, seat: usize, amount: u32) {
+        use crate::effect::StaticEffect;
+        if amount == 0 || !self.players.iter().any(|p| p.manual_mana) {
+            return;
+        }
+        let shields: Vec<(CardId, usize)> = self
+            .battlefield
+            .iter()
+            .filter(|c| self.poses_to_person(c.controller))
+            .filter(|c| {
+                let shields = |s: &crate::effect::StaticAbility| {
+                    matches!(s.effect, StaticEffect::ReduceDamageToYourTeamByCount { .. })
+                };
+                self.live_statics(c).iter().any(shields)
+            })
+            .map(|c| (c.id, c.controller))
+            .collect();
+        for (id, controller) in shields {
+            let prompt = format!("Prevent some of the {amount} damage to {}?", self.players[seat].name);
+            if let Some(yes) = self.person_says(controller, Some(id), prompt, OptionalKind::Neutral) {
+                self.scratch.team_shields_asked.push((id, yes));
+            }
+        }
+    }
+
+    pub(crate) fn clear_team_shields(&mut self) {
+        if !self.scratch.team_shields_asked.is_empty() {
+            self.scratch.team_shields_asked.clear();
+        }
+    }
+
+    /// Does `shield`'s "you may prevent" cover the damage being dealt to
+    /// `seat`? Nobody asked: its own team's.
+    pub(crate) fn team_shield_covers(&self, shield: &crate::card::CardInstance, seat: usize) -> bool {
+        let asked = self.scratch.team_shields_asked.iter().find(|(id, _)| *id == shield.id);
+        asked.map_or_else(|| self.same_team(shield.controller, seat), |&(_, yes)| yes)
+    }
+
+    /// [`Self::scale_damage_to`], a person's Battletide Alchemist asked.
+    pub(crate) fn scale_damage_asking(
+        &mut self,
+        source: Option<CardId>,
+        ent: crate::game::effects::EntityRef,
+        amount: u32,
+    ) -> u32 {
+        if let crate::game::effects::EntityRef::Player(p) = ent {
+            self.pose_team_shields(p, amount);
+        }
+        let scaled = self.scale_damage_to(source, ent, amount);
+        self.clear_team_shields();
+        scaled
+    }
+
     /// An arm's one yes/no, before anything it changes. `None` is a suspend.
     pub(super) fn pose_bool(
         &mut self,

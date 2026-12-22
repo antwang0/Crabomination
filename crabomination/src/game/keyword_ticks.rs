@@ -438,7 +438,7 @@ impl GameState {
                 Some((theirs(&|g, c| g.is_land_now(c)), n, "Choose the lands to take"))
             }
             CumulativeUpkeepCost::PutCounterOnOpponentCreature(_) => {
-                Some((theirs(&|g, c| g.computed_is_creature(c)), 1, "Choose the creature to put the counters on"))
+                Some((theirs(&|g, c| g.computed_is_creature(c)), 1, "Choose the creature to put the first counter on"))
             }
             _ => None,
         }
@@ -612,28 +612,34 @@ impl GameState {
                 }
             }
             CumulativeUpkeepCost::PutCounterOnOpponentCreature(kind) => {
-                // The payer's pick: every counter on the opponents'
-                // smallest creature (lowest id breaks ties).
-                let pick = picks.first().copied().or_else(|| {
-                    self.battlefield
-                        .iter()
-                        .filter(|c| c.controller != seat && !self.same_team(seat, c.controller))
-                        .filter(|c| self.computed_is_creature(c))
-                        .min_by_key(|c| (self.effective_power_on(c), c.id))
-                        .map(|c| c.id)
-                });
-                match pick {
-                    Some(cid) => {
-                        let put = self.place_counters(cid, *kind, n);
-                        events.push(GameEvent::CounterAdded {
-                            card_id: cid,
-                            counter_type: *kind,
-                            count: put, placer: Some(seat),
-                        });
-                        true
+                // "Put a +1/+1 counter on a creature an opponent controls", once
+                // for each age counter: a person picks each time, anyone else puts
+                // all on one (the opponents' smallest, lowest id on a tie).
+                let mut theirs: Vec<(i32, CardId)> = self
+                    .battlefield
+                    .iter()
+                    .filter(|c| c.controller != seat && !self.same_team(seat, c.controller))
+                    .filter(|c| self.computed_is_creature(c))
+                    .map(|c| (self.effective_power_on(c), c.id))
+                    .collect();
+                theirs.sort_unstable();
+                let theirs: Vec<CardId> = theirs.into_iter().map(|(_, id)| id).collect();
+                let Some(first) = picks.first().or(theirs.first()).copied() else { return false };
+                let mut puts = vec![(first, 1)];
+                for _ in 1..n {
+                    let prompt = "Choose the creature to put the next counter on";
+                    let next = self.person_picks(seat, Some(id), prompt, &theirs, (1, 1), crate::decision::PickValue::Cost);
+                    let next = next.and_then(|v| v.first().copied()).unwrap_or(first);
+                    match puts.iter_mut().find(|(c, _)| *c == next) {
+                        Some((_, count)) => *count += 1,
+                        None => puts.push((next, 1)),
                     }
-                    None => false,
                 }
+                for (card_id, count) in puts {
+                    let count = self.place_counters(card_id, *kind, count);
+                    events.push(GameEvent::CounterAdded { card_id, counter_type: *kind, count, placer: Some(seat) });
+                }
+                true
             }
             CumulativeUpkeepCost::GraveyardCardsToBottom(per) => {
                 self.pay_graveyard_cards_to_bottom(seat, *per as usize, n as usize, events)

@@ -112,10 +112,12 @@ fn cr_614_9_creature_damage_redirect_applies_once() {
     g.deal_damage_to_from(EntityRef::Permanent(bear), 2, None, &mut vec![]);
     assert_eq!(g.battlefield_find(bear).expect("bear").damage, 0);
     assert_eq!(g.players[0].life, 18);
-    // "The next time damage would be dealt to it this turn": once per creature.
+    // "Until end of turn, if damage would be dealt to any creature": the next
+    // event too, until the headless martyr would die of it.
     g.deal_damage_to_from(EntityRef::Permanent(bear), 1, None, &mut vec![]);
-    assert_eq!(g.battlefield_find(bear).expect("bear").damage, 1, "the second hit stays");
-    assert_eq!(g.players[0].life, 18);
+    assert_eq!((g.battlefield_find(bear).expect("bear").damage, g.players[0].life), (0, 17));
+    g.deal_damage_to_from(EntityRef::Permanent(bear), 17, None, &mut vec![]);
+    assert_eq!((g.battlefield_find(bear).expect("bear").damage, g.players[0].life), (17, 17));
 }
 
 /// CR 615.1 — a "prevent half, rounded down" shield only soaks its share;

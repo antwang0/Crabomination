@@ -17766,7 +17766,7 @@ impl GameState {
                 r
             }
 
-            Effect::PlayerChoosesNumber { who, prompt, max, then } => {
+            Effect::PlayerChoosesNumber { who, prompt, max, then, uncapped } => {
                 let Some(seat) = self
                     .resolve_selector(who, ctx)
                     .into_iter()
@@ -17777,7 +17777,10 @@ impl GameState {
                 else {
                     return Ok(());
                 };
-                let cap = self.evaluate_value(max, ctx).max(0) as u32;
+                let mut cap = self.evaluate_value(max, ctx).max(0) as u32;
+                if *uncapped && self.poses_to_person(seat) {
+                    cap = cap.max(9_999);
+                }
                 let src = ctx.source.unwrap_or(CardId(0));
                 let Some(n) =
                     self.ask_seat_amount(&mut 0, seat, prompt.clone(), src, cap, AmountKind::Upside, effect)

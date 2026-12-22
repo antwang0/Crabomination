@@ -4538,6 +4538,10 @@ pub enum Effect {
         prompt: String,
         max: Value,
         then: Box<Effect>,
+        /// The print sets no bound ("an amount of your choice"): `max` is only
+        /// the most a headless seat considers.
+        #[serde(default)]
+        uncapped: bool,
     },
     /// Pain's Reward life bidding: the controller opens, others may top it in
     /// turn order until a full pass; the high bidder loses the bid and `then`
