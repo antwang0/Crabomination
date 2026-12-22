@@ -869,6 +869,10 @@ Claimed: the pod hold-back's missing commander-damage model (CR 903.10a; the 182
 
 5η. **Gates (hundred-eighty-second, `01WRuXc2qr`):** full suite 31,275 / 0 / 16 strict at `0d24b45` (925 s; precon long pole excluded; golden traces + pod digests green, re-run green at `a573898`; final 31,283 / 0 / 16 at the merged tip `382313d`, 559 s); workspace clippy (`--exclude crabomination_client --all-targets`, 116 min cold) 0; pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 and `--bench` 194,086 / 0 stalls identical, determinism ok; release pods 32730-32735 (90,000 games, 2..8 seats, incl. `CRAB_POD_CONCEDE=20`, `CRAB_POD_FUZZ=100`): **0 panics**, 32 undecided (0.036 %: 31 CR 104.4a/b draws — Descent into Avernus 18 of them — and 1 board cap, read legal; Themberchaud's fixed). **Next seed: claim past 32759** (32736-32739 released; 32740-32749 the 183rd's, 32750-32759 the 184th's).
 
+## CLAIMED 2026-12-22 (Commander run, `modern_decks` hundred-eighty-seventh, `01WRuXc4Q6` routine) — CR 805 shared team turns
+
+Claimed: CR 805 in the engine and the bots (Two-Headed Giant, Archenemy), pod seeds 32800-32819 and their findings.
+
 ## LANDED 2026-12-21 (Commander run, `modern_decks` hundred-eighty-sixth, `01WRuXc32g` routine) — a reloaded game state, the multiplayer variants under bots
 
 Three lenses no earlier pass had: *does a serialized state play on the same*, *do bots survive the other multiplayer
