@@ -18,14 +18,19 @@ fn flag(g: &mut GameState, people: usize, on: bool) {
 }
 
 /// Run `action` with the first `people` seats asked everything. A person taps
-/// their own lands and a bot doesn't, so a refused one is retried as a bot's; the
-/// flag is off between actions, where the bots probe theirs.
+/// their own lands and a bot doesn't, so a refused one is retried as a bot's, from
+/// the state before it (a refused answer spends its question); the flag is off
+/// between actions, where the bots probe theirs.
 pub(super) fn perform(g: &mut GameState, action: GameAction, people: usize) -> Result<Vec<GameEvent>, GameError> {
     if people == 0 {
         return g.perform_action(action);
     }
+    let before = g.clone();
     flag(g, people, true);
     let asked = g.perform_action(action.clone());
     flag(g, people, false);
-    asked.or_else(|_| g.perform_action(action))
+    asked.or_else(|_| {
+        *g = before;
+        g.perform_action(action)
+    })
 }
