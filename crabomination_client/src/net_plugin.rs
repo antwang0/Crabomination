@@ -1621,8 +1621,12 @@ mod tests {
         use crabomination::net::LobbyFormat;
         use crabomination::server::host::{HostOptions, LobbyHost};
 
+        fn host_in(save_dir: Option<std::path::PathBuf>) -> LobbyHost {
+            LobbyHost::start(HostOptions { port: 0, name: "test".into(), save_dir, announce: false }).unwrap()
+        }
+
         fn host() -> LobbyHost {
-            LobbyHost::start(HostOptions { port: 0, name: "test".into(), save_dir: None, announce: false }).unwrap()
+            host_in(None)
         }
 
         /// Run the frames of `world` until `done` says so.
@@ -1750,6 +1754,20 @@ mod tests {
             until(&mut b, |_| Some(()));
             b.run_system_once(teardown_net_session).unwrap();
             assert!(crate::storage::load(RESUME_STORAGE_KEY).is_none());
+        }
+
+        /// "Rejoin Last Match" hosts again only for a match this client's own
+        /// server left behind.
+        #[test]
+        fn a_hosted_match_is_there_to_pick_up() {
+            let dir = std::env::temp_dir().join(format!("crab-hosted-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            assert!(!crate::online::holds_a_match(&dir));
+            let host = host_in(Some(dir.clone()));
+            let [mut a, _b] = duel(&host);
+            // Written once the seats are set up, just after the first views.
+            until(&mut a, |_| crate::online::holds_a_match(&dir).then_some(()));
+            let _ = std::fs::remove_dir_all(&dir);
         }
 
         /// Without a seat to come back to, a match on a server ends with the

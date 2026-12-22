@@ -36,6 +36,9 @@ Measured 2026-10-05 on 24 cores. `--debug` is `dev` at opt-level 1, not plain
 50,000 wasm locals, which wasm-bindgen and every browser refuse
 (`[profile.wasm-dev]` in the workspace `Cargo.toml` has the detail).
 
+`wasm-bindgen` ran out of memory on the `--debug` bundle in a 15 GB container
+(2026-12-22, a 380 MB wasm after its debug sections); give it more, or swap.
+
 `cargo check --target wasm32-unknown-unknown -p crabomination_client` is
 the quick gate for wasm-only code (`#[cfg(target_arch = "wasm32")]`
 branches never compile in a native check).

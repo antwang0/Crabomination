@@ -207,8 +207,9 @@ fn hosted_matches() -> Option<std::path::PathBuf> {
     Some(dirs::data_dir()?.join("crabomination").join("hosted_matches"))
 }
 
+/// Whether a server that kept its matches in `dir` left one unfinished.
 #[cfg(not(target_arch = "wasm32"))]
-fn holds_a_match(dir: &std::path::Path) -> bool {
+pub(crate) fn holds_a_match(dir: &std::path::Path) -> bool {
     std::fs::read_dir(dir)
         .is_ok_and(|files| files.flatten().any(|f| f.path().extension().is_some_and(|e| e == "jsonl")))
 }
