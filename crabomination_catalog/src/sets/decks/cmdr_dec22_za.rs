@@ -7,10 +7,10 @@ use crate::card::{
     ActivatedAbility, AdditionalCastCost, ArtifactSubtype, CardDefinition, CardType, ConditionalEquipBonus,
     CounterType, CreatureType, CumulativeUpkeepCost, EnchantmentSubtype, EquipBonus, EventKind, EventScope, EventSpec,
     Keyword, LandType, LevelBand, SelectionRequirement as R, Selector, StaticAbility, Subtypes, Supertype,
-    TriggeredAbility, Zone,
+    TokenDefinition, TriggeredAbility, Zone,
 };
 use crate::effect::shortcut::{
-    choose_one_then, chosen_one, control_enchanted, etb, target_any, target_filtered,
+    choose_one_then, chosen_one, control_enchanted, etb, on_target_opponent, target_any, target_filtered,
 };
 use crate::effect::{
     Duration, Effect, PlayerRef, Predicate, StaticEffect, Value, ZoneDest, ZoneRef,
@@ -848,4 +848,81 @@ pub fn skin_invasion() -> CardDefinition {
             EquipBonus { keywords: vec![Keyword::MustAttack], ..Default::default() },
         )
     }
+}
+
+/// "Choose a [`filter`] card name. Search [`who`]'s graveyard, hand, and library for up to `count` cards with that
+/// name and exile them. That player shuffles, then [`theirs`]" — X the cards exiled from their hand this way.
+fn extract(who: PlayerRef, count: u32, filter: R, theirs: Effect) -> Effect {
+    Effect::NameCardThenExileFromZones { who, count, filter, per_hand_card: Box::new(theirs) }
+}
+
+fn draw_x() -> Effect {
+    Effect::Draw { who: Selector::You, amount: Value::XFromCost }
+}
+
+/// Necromentia — {1}{B}{B} sorcery. Name a card other than a basic land; exile every one from target opponent's
+/// graveyard, hand and library. They create a 2/2 black Zombie for each exiled from their hand.
+pub fn necromentia() -> CardDefinition {
+    let zombie = TokenDefinition {
+        name: "Zombie".into(),
+        power: 2,
+        toughness: 2,
+        card_types: vec![CardType::Creature],
+        colors: vec![Color::Black],
+        subtypes: Subtypes { creature_types: vec![CreatureType::Zombie], ..Default::default() },
+        ..Default::default()
+    };
+    let raise = Effect::CreateToken { who: PlayerRef::You, count: Value::XFromCost, definition: Arc::new(zombie) };
+    card(
+        "Necromentia",
+        cost(&[generic(1), b(), b()]),
+        CardType::Sorcery,
+        on_target_opponent(extract(PlayerRef::Target(0), u32::MAX, R::IsBasicLand.negate(), raise)),
+    )
+}
+
+/// Lost Legacy — {1}{B}{B} sorcery. Name a nonartifact, nonland card; exile every one from target player's graveyard,
+/// hand and library. They draw a card for each exiled from their hand.
+pub fn lost_legacy() -> CardDefinition {
+    let who = PlayerRef::ControllerOf(Arc::new(target_filtered(R::Player)));
+    card(
+        "Lost Legacy",
+        cost(&[generic(1), b(), b()]),
+        CardType::Sorcery,
+        extract(who, u32::MAX, R::Nonland.and(R::Artifact.negate()), draw_x()),
+    )
+}
+
+/// The Stone Brain — {2} legendary artifact. {2}, {T}, exile it: name a card; exile up to four from target opponent's
+/// graveyard, hand and library. They draw a card for each exiled from their hand. Sorcery speed.
+pub fn the_stone_brain() -> CardDefinition {
+    CardDefinition {
+        supertypes: vec![Supertype::Legendary],
+        activated_abilities: vec![ActivatedAbility {
+            exile_self_cost: true,
+            sorcery_speed: true,
+            ..tapping(
+                cost(&[generic(2)]),
+                on_target_opponent(extract(PlayerRef::Target(0), 4, R::Any, draw_x())),
+            )
+        }],
+        ..card("The Stone Brain", cost(&[generic(2)]), CardType::Artifact, Effect::Noop)
+    }
+}
+
+/// Illicit Auction — {3}{R}{R} sorcery. The players bid life, from your 0, for control of target creature.
+pub fn illicit_auction() -> CardDefinition {
+    card(
+        "Illicit Auction",
+        cost(&[generic(3), r(), r()]),
+        CardType::Sorcery,
+        Effect::LifeBidding {
+            then: Box::new(Effect::GainControl {
+                what: target_filtered(R::Creature),
+                to: None,
+                duration: Duration::Permanent,
+            }),
+            opens_at_zero: true,
+        },
+    )
 }

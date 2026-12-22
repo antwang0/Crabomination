@@ -501,3 +501,38 @@ fn skin_invasion_sheds_when_its_host_dies() {
     let shed = g.battlefield_find(skin).expect("back transformed");
     assert_eq!((shed.controller, pt(&g, skin)), (0, (3, 4)));
 }
+
+/// Every copy goes, wherever it is; what it leaves its owner is per card exiled
+/// from hand, and the name can't be of a kind the card rules out.
+#[test]
+fn the_extractors_name_a_card_and_pay_for_the_hand() {
+    for (def, drawn, zombies) in [(catalog::necromentia(), 0, 2), (catalog::lost_legacy(), 2, 0)] {
+        let mut g = pod(3);
+        let mut bears: Vec<CardId> = (0..2).map(|_| g.add_card_to_hand(2, catalog::grizzly_bears())).collect();
+        bears.push(g.add_card_to_library(2, catalog::grizzly_bears()));
+        bears.push(g.add_card_to_graveyard(2, catalog::grizzly_bears()));
+        script(&mut g, [DecisionAnswer::NamedCard("Grizzly Bears".into())]);
+        cast(&mut g, def, &[Target::Player(2)]);
+        assert!(bears.iter().all(|&c| zone(&g, c) == Some(Zone::Exile)));
+        let tokens = g.battlefield.iter().filter(|c| c.is_token && c.controller == 2).count();
+        assert_eq!((g.players[2].hand.len(), tokens), (drawn, zombies));
+    }
+    let mut g = pod(2);
+    let brain = ready(&mut g, 0, catalog::the_stone_brain());
+    let five: Vec<CardId> = (0..5).map(|_| g.add_card_to_graveyard(1, catalog::grizzly_bears())).collect();
+    script(&mut g, [DecisionAnswer::NamedCard("Grizzly Bears".into())]);
+    activate(&mut g, brain, 0, Some(Target::Player(1))).expect("name one");
+    assert_eq!(five.iter().filter(|&&c| zone(&g, c) == Some(Zone::Exile)).count(), 4);
+    assert_eq!(zone(&g, brain), Some(Zone::Exile));
+}
+
+#[test]
+fn illicit_auction_goes_to_the_highest_bidder() {
+    let mut g = pod(3);
+    let bear = ready(&mut g, 1, catalog::grizzly_bears());
+    // Seat 0 opens at 0 unasked; seat 1 bids 2, seat 2 bids 3, the rest pass.
+    script(&mut g, [2, 3, 0, 0].map(DecisionAnswer::Amount));
+    cast(&mut g, catalog::illicit_auction(), &[at(bear)]);
+    assert_eq!(g.computed_permanent(bear).unwrap().controller, 2);
+    assert_eq!([0, 1, 2].map(|s| g.players[s].life), [20, 20, 17]);
+}

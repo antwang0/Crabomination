@@ -22226,6 +22226,10 @@ static DECKS: &[Factory] = &[
     super::decks::swift_warkite,
     super::decks::soul_seizer,
     super::decks::skin_invasion,
+    super::decks::necromentia,
+    super::decks::lost_legacy,
+    super::decks::the_stone_brain,
+    super::decks::illicit_auction,
 ];
 static DGM: &[Factory] = &[
     super::dgm::azorius_cluestone,
