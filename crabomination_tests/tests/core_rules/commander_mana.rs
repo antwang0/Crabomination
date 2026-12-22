@@ -687,7 +687,7 @@ fn cr_106_6_every_rider_allows_every_payment() {
                 | CreatureOfType(_) | CreatureSpellOfType(_) | CreatureOfTypeOrItsAbility(_)
                 | CreatureOfAnyTypes(_) | InstantSorceryOrTypes(_)
                 | LandAbilitiesOnly | CreatureOnly | CreatureOnlyFromCreature | MarksCast(_)
-                | CreatureSpellsOrAbilities | CreatureAbilitiesOnly | NoNonartifactSpells | AbilitiesOnly
+                | CreatureOrEnchantment | CreatureSpellsOrAbilities | CreatureAbilitiesOnly | NoNonartifactSpells | AbilitiesOnly
                 | LessonSpellsOnly | LessonOrShrineSpellsOnly | CommanderSpellsOnly | DevoidSpellsOnly | ForetellOnly | ForetellActionOrInstantSorcery | InstantSorceryUncounterable
                 | EquipmentOnly | ColorlessSpellsOrAbilities | ColorlessSpellsOnly | HighMvOrX | SpellManaValueAtLeast4 | DragonOrOmenSpell
                 | EnchantmentSpell | NotGeneric | MulticoloredSpell | ColoredSpellWithoutX
@@ -742,6 +742,7 @@ fn cr_106_6_every_rider_allows_every_payment() {
             CreatureOnlyFromCreature,
             MarksCast(0),
             CreatureSpellsOrAbilities,
+            CreatureOrEnchantment,
             CreatureAbilitiesOnly,
             NoNonartifactSpells,
             AbilitiesOnly,
