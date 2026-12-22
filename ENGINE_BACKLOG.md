@@ -881,9 +881,9 @@ Claimed: pod seeds 33000-33039; card files `decks::cmdr_dec22_ya` .. `_yf` (miss
 
 ⚠ From the hundred-ninety-fourth: its `_u` .. `_x` (now pushed) already hold most missing cards of ranks 9,800-27,690 and `_y` / `_z` the plain ones to 32,676. Re-run the missing list after this fetch; the next free file band is `_za`.
 
-## LANDED 2026-12-22 (Commander run, `modern_decks` hundred-ninety-fourth, `01WRuXc2pK` routine) — keyword triggers that skipped the stack, 521 cards
+## LANDED 2026-12-22 (Commander run, `modern_decks` hundred-ninety-fourth, `01WRuXc2pK` routine) — keyword triggers that skipped the stack, 919 cards
 
-Claimed: pod seeds 32960-32999; card files `decks::cmdr_dec22_u` .. `_y`.
+Claimed: pod seeds 32960-32999; card files `decks::cmdr_dec22_u` .. `_z`.
 
 - ✅ **Engine, CR 503.1 / 702.24a / 702.30a / 702.32a / 702.63a / 702.176a / 720.3a / 702.50a / 729.1 — ten "at the beginning of …" keyword
   halves were turn-based actions.** The upkeep step has none: cumulative upkeep, echo, fading and vanishing ticked before anyone
@@ -905,7 +905,7 @@ Claimed: pod seeds 32960-32999; card files `decks::cmdr_dec22_u` .. `_y`.
   reaches (graveyard and stack targets too); "any number, in any order" is their order (`cast_any_order_asking`). An arm with work left
   after the cast queues it: `cast_picked_free` for a card already picked, `settle_after_park` / `Effect::SettleUncast` for "the rest"
   (`game/effects/immediate_cast.rs`; tests `core_rules/free_cast_asks.rs`).
-- ✅ **Cards:** 521 (`_y`'s 124 are generated from oracle templates, tests table-driven).
+- ✅ **Cards:** 919 (`_y` / `_z`'s 522 are generated from oracle templates and read against their text, tests table-driven).
   `GraveyardCastBySacrificingOncePerTurn { exile_after }`; `CounterType::Flame`.
 - ✅ **Card, CR 601.2c — Midnight Ritual** exiled nothing: `Selector::AllTargets` resolves battlefield objects only, and its targets are in a
   graveyard. The other twelve users aim at permanents.
