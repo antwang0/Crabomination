@@ -7219,7 +7219,7 @@ impl GameState {
             let t = team_idx.unwrap();
             let current = self.teams[t].shared_life.unwrap();
             let next = current.saturating_add(delta);
-            self.teams[t].shared_life = Some(next);
+            self.set_team_life(t, next);
             next
         } else {
             let p = &mut self.players[seat];
@@ -7275,13 +7275,21 @@ impl GameState {
     /// `players[seat].life` directly. Does not bump
     /// `life_gained_this_turn` (set-to-N isn't a "gain").
     pub fn set_life(&mut self, seat: usize, new_total: i32) {
-        if let Some(t) = self.teams.iter_mut().find(|t| t.members.contains(&seat))
-            && t.shared_life.is_some()
-        {
-            t.shared_life = Some(new_total);
+        if let Some(t) = self.teams.iter().position(|t| t.shared_life.is_some() && t.members.contains(&seat)) {
+            self.set_team_life(t, new_total);
             return;
         }
         self.players[seat].life = new_total;
+    }
+
+    /// CR 810.9 / 810.9a — write a team's shared total, and each member's
+    /// `life` with it: whatever reads a member's life total reads the team's.
+    fn set_team_life(&mut self, team: usize, total: i32) {
+        self.teams[team].shared_life = Some(total);
+        for i in 0..self.teams[team].members.len() {
+            let seat = self.teams[team].members[i];
+            self.players[seat].life = total;
+        }
     }
 
     // ── Commander identity & damage (Phase J / M) ──────────────────────────
@@ -13395,6 +13403,11 @@ impl GameState {
                 members,
             })
             .collect();
+        for t in 0..self.teams.len() {
+            if let Some(life) = self.teams[t].shared_life {
+                self.set_team_life(t, life);
+            }
+        }
         Ok(())
     }
 

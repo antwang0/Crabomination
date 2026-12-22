@@ -142,6 +142,40 @@ impl GameState {
         self.battlefield.find_by_id(attacker).map(|c| c.controller).filter(|&c| self.on_active_team(c)).unwrap_or(self.active_player_idx)
     }
 
+    /// Half of each seat's life total, all read before any is lost; zeros
+    /// dropped.
+    pub(crate) fn half_life_each(&self, seats: Vec<usize>, rounded_up: bool) -> Vec<(usize, u32)> {
+        seats
+            .into_iter()
+            .map(|p| {
+                let life = self.players[p].life.max(0);
+                (p, (if rounded_up { (life + 1) / 2 } else { life / 2 }) as u32)
+            })
+            .filter(|&(_, n)| n > 0)
+            .collect()
+    }
+
+    /// CR 810.9 — "each player loses [a share of their life]" where teammates
+    /// share a total: every seat's loss, sized before the first one moves it.
+    /// `None` in any other game, or for any other body.
+    pub(crate) fn shared_life_losses(
+        &self,
+        seats: &[usize],
+        body: &Effect,
+        ctx: &super::effects::EffectContext,
+    ) -> Option<Vec<(usize, Effect)>> {
+        let Effect::LoseLife { who: crate::effect::Selector::You, amount } = body else { return None };
+        if self.teams.iter().all(|t| t.shared_life.is_none()) {
+            return None;
+        }
+        let sized = seats.iter().map(|&p| {
+            let sub = super::effects::EffectContext { controller: p, ..ctx.clone() };
+            let n = self.evaluate_value(amount, &sub);
+            (p, Effect::LoseLife { who: crate::effect::Selector::You, amount: crate::effect::Value::Const(n) })
+        });
+        Some(sized.collect())
+    }
+
     /// `attack` belongs to `p`'s share of the declaration being made: all of
     /// it outside a team's combined attack.
     pub(crate) fn in_attack_share(&self, attack: &Attack, p: usize) -> bool {

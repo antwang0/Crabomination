@@ -51,7 +51,7 @@ impl GameState {
             return;
         }
         if self.drain_watch.is_none() {
-            // A shared team life total (CR 810.9) is not on `Player::life`.
+            // `shortcut_drain` writes seats, not a shared total (CR 810.9).
             if long_chain && self.teams.iter().all(|t| t.shared_life.is_none()) {
                 let lives: Vec<i32> = self.players.iter().map(|p| p.life).collect();
                 let watch = DrainWatch {

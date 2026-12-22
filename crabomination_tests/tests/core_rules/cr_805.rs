@@ -310,3 +310,31 @@ fn cr_805_10b_the_bot_attacks_with_the_whole_team() {
     assert_eq!(who, [mine, theirs]);
     g.perform_action(GameAction::DeclareAttackers(a)).unwrap();
 }
+
+/// CR 810.9a — a member's life total is the team's, wherever it is read: life
+/// lost by one shows on both, and a cost is judged by the pool.
+#[test]
+fn cr_810_9a_a_members_life_total_is_the_teams() {
+    let mut g = giants();
+    g.adjust_life(0, -7);
+    assert_eq!([g.players[0].life, g.players[1].life, g.players[2].life], [23, 23, 30]);
+    g.set_life(1, 2);
+    assert_eq!([g.players[0].life, g.players[1].life], [2, 2]);
+}
+
+/// CR 810.9 — "each player loses a third of their life, rounded up" sizes
+/// every loss off the team's total, then both members' come out of it (a 2HG
+/// pod read the untouched per-seat life and both teams died at 40).
+#[test]
+fn cr_810_9_dire_fleet_ravager_takes_a_third_from_each_member() {
+    let mut g = giants();
+    g.set_life(0, 24);
+    g.set_life(2, 10);
+    for _ in 0..5 {
+        g.add_card_to_battlefield(0, catalog::swamp());
+    }
+    let orc = g.add_card_to_hand(0, catalog::dire_fleet_ravager());
+    g.perform_action(GameAction::CastSpell { card_id: orc, target: None, additional_targets: vec![], mode: None, x_value: None }).unwrap();
+    pass_until(&mut g, |g| g.stack.is_empty() && g.battlefield_find(orc).is_some());
+    assert_eq!([g.effective_life(0), g.effective_life(2)], [8, 2]);
+}

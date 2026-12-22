@@ -937,11 +937,9 @@ game playable in a browser without installation.
 ### Commander + Two-Headed Giant — what the phased rollout left open
 
 Phases A–N shipped (FEATURE_ROADMAP's "Commander status" is the map). Open:
-- **CR 805 shared team turns (2HG; Archenemy never sets the flag).** Not cosmetic: rotation is per seat, so a team takes
-  two turns in a row (805.4), and both teammates draw in each of them (805.4b). Untap, step triggers (805.4d), the
-  combined attack (805.10b), cleanup and "until your next turn" all read `active_player_idx` alone. To do in one piece:
-  rotate by team, then walk `active_team_members()` at each of those sites. Unreachable today — no lobby or simulator
-  pool offers it; `CRAB_POD_VARIANT=2hg` only proves it doesn't crash.
+- **CR 805 residue** (the option itself shipped, `game/shared_turn.rs`): an effect controlling a player controls their
+  team (805.8); the client reads `active_player == your_seat` (focus, input, auto-advance, phase), so a human teammate
+  would see the shared turn as an opponent's. No lobby offers 2HG; `CRAB_POD_VARIANT=2hg|archenemy` plays it.
 
 ### Draft / Sealed / Brawl
 Draft (`crabomination/src/draft.rs`), the sealed pool (`--decks sealed`) and Brawl (gated beside Commander by

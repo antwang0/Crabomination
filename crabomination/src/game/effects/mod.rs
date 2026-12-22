@@ -6414,6 +6414,12 @@ impl GameState {
 
             Effect::EachPlayerDoes { who, body } => {
                 let seats = self.apnap_sort(self.resolve_players(who, ctx));
+                if let Some(losses) = self.shared_life_losses(&seats, body, ctx) {
+                    for (p, loss) in losses {
+                        self.run_effect(&loss, &EffectContext { controller: p, ..ctx.clone() }, events)?;
+                    }
+                    return Ok(());
+                }
                 for (i, p) in seats.iter().copied().enumerate() {
                     let sub = EffectContext { controller: p, ..ctx.clone() };
                     self.run_effect(body, &sub, events)?;
@@ -10200,10 +10206,8 @@ impl GameState {
                     .into_iter()
                     .filter_map(|e| if let EntityRef::Player(p) = e { Some(p) } else { None })
                     .collect();
-                for p in seats {
-                    let life = self.players[p].life.max(0);
-                    let amt = if *rounded_up { (life + 1) / 2 } else { life / 2 } as u32;
-                    if amt == 0 { continue; }
+                // Sized together: a teammate's loss moves a shared total (CR 810.9).
+                for (p, amt) in self.half_life_each(seats, *rounded_up) {
                     let applied = self.adjust_life_applied(p, -crate::game::life_amount(amt));
                     if applied < 0 {
                         events.push(GameEvent::LifeLost { player: p, amount: (-applied) as u32 });
@@ -10220,10 +10224,7 @@ impl GameState {
                     .into_iter()
                     .filter_map(|e| if let EntityRef::Player(p) = e { Some(p) } else { None })
                     .collect();
-                for p in seats {
-                    let life = self.players[p].life.max(0);
-                    let amt = if *rounded_up { (life + 1) / 2 } else { life / 2 } as u32;
-                    if amt == 0 { continue; }
+                for (p, amt) in self.half_life_each(seats, *rounded_up) {
                     self.deal_damage_to_from(EntityRef::Player(p), amt, ctx.source, events);
                 }
                 self.check_state_based_actions_mid_resolution(events);
