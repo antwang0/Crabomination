@@ -875,6 +875,10 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 
 5ι. **Gates (hundred-eighty-fourth, `01WRuXc43T`):** full suite 31,284 / 0 / 16 strict (518 s; precon long pole excluded; golden traces identical); workspace clippy (`--exclude crabomination_client --all-targets`, 80 min cold) 0; release-fast typecheck clean; `--bench` 194,086 / 0 stalls byte-identical, `determinism ok`; pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical; release pods 32750-32758 (52,400 games incl. CONCEDE=20 and FUZZ=100): **1 abort (fixed), 0 panics**, 19 undecided (0.036 %; 12 Descent draws). Residual-free decks 6,221 / 6,374. **Next seed: claim past 32789** (32759 released).
 
+## CLAIMED 2026-12-22 (Commander run, `modern_decks` hundred-ninety-second, `01WRuXc5W7` routine) — salted pods, deeper
+
+Claimed: pod seeds 32880-32919 (`CRAB_POD_SALT` with debug assertions, FUZZ and CONCEDE); what those games turn up.
+
 ## LANDED 2026-12-22 (Commander run, `modern_decks` hundred-ninety-first, `01WRuXc3nV` routine) — 354 cards, a persist return that never "entered"
 
 Claimed: pod seeds 32860-32879.
@@ -938,7 +942,32 @@ Claimed: pod seeds 32860-32879.
 
 ## LANDED 2026-12-22 (Commander run, `modern_decks` hundred-ninetieth, `01WRuXc4mT` routine) — an arrival's enters trigger waits for the sweep
 
-Claimed: pod seeds 32840-32859; the CR 603.3 / 704.3 arrival-trigger lead below.
+Claimed: pod seeds 32840-32859.
+
+- ✅ **Engine, CR 603.3 / 704.3** — `game/arrival_triggers.rs` holds a mid-resolution arrival's own enters triggers (the
+  cast path's too) for the sweep in `check_state_based_actions_into` / `resolve_top_of_stack`; mode, targets and APNAP
+  order are settled there. CR 725.1a drops them when the turn or combat ends. A Probing Telepathy copier keeps the
+  direct push. Duels keep the at-entry push (nets, golden traces).
+- ✅ **Engine, Strict Proctor** — one {2} covered every fire of a doubled trigger, a declined tax dropped the permanent's
+  remaining triggers, and landfall was never taxed (`untaxed_entry_fires`).
+- ✅ **Engine, CR 608.2h** — `scale_damage_to_inner`'s filtered modifiers (`DoubleDamageFromControlledMatching`,
+  `DoubleDamageFromCreaturesEnteredThisTurn`, `ControlledCreatureTypesDealExtraDamage`) read a left source's LKI.
+- ✅ **Engine** — `ConditionalEquipBonus::host_filter` was evaluated with no source, so `EnchantedByAnotherAura` counted
+  the Aura itself.
+- ✅ **Bot, CR 104.4b** — `loop_hazard::self_return_loop_in_reach`; a probe returning to one board under an ever deeper
+  stack (`PROBE_DEEPENINGS`) is a loop. **CR 104.4a** — `x_self_harm::copied_etb_harm`.
+- 🔎 **OPEN, CR 603.4** — a self-ETB's intervening "if you control another …" (Ghitu Journeymage) is evaluated in
+  `fire_self_etb_triggers` as each card arrives, so of several simultaneous arrivals the first misses the later ones.
+  Evaluating at the resolution's end would instead count what the same resolution did *afterwards*; it needs the
+  multi-entry effects to say which entries are one event.
+- 🔎 **READ:** 24,500 pod games, 5 undecided: two Descent into Avernus kills, one board cap (Myrel under Firebender
+  Ascension copies), the Twinflame draw above (fixed), one Ganax + Draconic Visitor loop under `CRAB_POD_FUZZ`.
+
+### The Commander NEXT's lines 3μ and 5μ as `01WRuXc4mT` (hundred-ninetieth) found them (moved verbatim, 2026-12-22)
+
+3μ. **Hundred-eighty-seventh (`01WRuXc5WE`): a commander-damage hold-back, a stale oracle cache** — pools and `--bench` identical: **bot (CR 903.10a):** `commander_guard::hold_back_for_commanders` keeps the smallest able blocker home when an opposing commander's next hit (attack-granted double strike counted; two for menace) is the 21st point, unless the attack kills its controller; the chump-block set reads a first hit too (it skipped while no commander damage was recorded). **Tool:** `build_oracle_cache.py` had kept stale entries over the bulk and read a URL field Scryfall dropped — errata never arrived; now the bulk wins, a legal card beats a namesake playtest, and the run prints what changed. ⚠ **Re-run it each time a set lands**: the refresh found **Joven and Chandler shipped as a 2023 playtest card's text** (a seated commander; re-encoded), Sylvan Primordial, Werewolf Pack Leader, Dragon Engine, Traxos, and 73 legal cards in no missing list (all since implemented; docs/CARD_BACKLOG.md's first section).
+
+5μ. **Gates (hundred-eighty-seventh, `01WRuXc5WE`):** pre-merge: every test green over two runs (31,291 of 31,293, then `core_rules` + `recent_b` whole, 13,593 / 0, after test-only fixes); pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 and `--bench` 194,086 / 0 stalls identical, `determinism ok`, wall clock not A/B'd; release pods 32800-32803 (15,720 games incl. CONCEDE=20 and FUZZ=100): **0 panics**, 17 undecided (13 draws by Descent / Divine Intervention, 1 Zellix loop, 3 board caps), all read. Merged tip `137fc73`: full suite 31,317 / 0 / 16 strict (650 s; precon long pole excluded), pools and `--bench` identical again, pods 32804 (2..8 x 300) 0 panics / 0 undecided; workspace typecheck clean; at `718c839` release-fast typecheck clean and workspace clippy `--lib --bins` 0 (64 min on this box); `--test core_rules --test recent_b` 0; **the other test targets not linted** (`--all-targets` overran a 2 h background limit twice — stage it: `--lib --bins` first, then one `--test` at a time). **Next seed: claim past 32819.**
 
 ## LANDED 2026-12-22 (Commander run, `modern_decks` hundred-eighty-eighth, `01WRuXc5bu` routine) — the last TRK / TRC / MSH / MSC / HOB cards, an unenforced ability ward, a dead arrival's cast
 
@@ -956,10 +985,10 @@ Claimed: pod seeds 32820-32839.
 - ✅ **Engine, CR 608.2h — "if it wasn't cast" / "if you cast it" read the battlefield only**, so a creature that died on
   arrival read as uncast and Preston, the Vanisher copied it. `permanent_was_cast` reads the last-known object, and
   casts from a graveyard, a library or the command zone (`CardInstance::cast_from_command`, CR 903.8) count.
-- 🔎 **OPEN, CR 603.3 / 704.3 — a put-onto-the-battlefield creature's own enters trigger picks its target before
+- ✅ *(hundred-ninetieth)* **CR 603.3 / 704.3 — a put-onto-the-battlefield creature's own enters trigger picked its target before
   state-based actions run** (`movement.rs` calls `fire_self_etb_triggers` mid-resolution; a cast creature's waits). A
   reanimated Karmic Guide that dies on arrival should be able to return itself. Every entry path is in reach.
-- 🔎 **READ, OPEN: 6s 32774 g1333** (the 185th's unread draw): the killer is an opponent's Elesh Norn. Karmic Guide dies
+- ✅ *(hundred-ninetieth: a loop gate)* **6s 32774 g1333** (the 185th's unread draw): the killer is an opponent's Elesh Norn. Karmic Guide dies
   on arrival, a Preston token's copy of its trigger returns it, and the copy triggers stack to 1,424. Its opening
   (Preston copying a *cast* Guide) is fixed above. A `loop_hazard` probe of a cast reanimate-on-entry creature was
   tried and reverted: its test never saw the loop, so find the shape there first.
