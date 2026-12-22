@@ -6,7 +6,7 @@
 use super::{EffectContext, EntityRef};
 use crate::card::{CardId, Zone};
 use crate::decision::OptionalKind;
-use crate::effect::Selector;
+use crate::effect::{Effect, PlayerRef, Selector, UncastDest};
 use crate::game::GameState;
 use crate::game::types::{GameError, GameEvent};
 use crate::mana::ManaCost;
@@ -26,6 +26,7 @@ impl GameState {
         cost_override: Option<&ManaCost>,
         pay_life: bool,
         ctx: &EffectContext,
+        effect: &Effect,
         events: &mut Vec<GameEvent>,
     ) -> Result<(), GameError> {
         // Resolve `what` to a single card in `source_zone`, ask
@@ -99,7 +100,9 @@ impl GameState {
             if life < mv as i32 {
                 return Ok(());
             }
-            if matches!(self.decider.kind(), crate::decision::DeciderKind::Auto) && life - (mv as i32) < 5 && mv > 0 {
+            if matches!(self.decider.kind(), crate::decision::DeciderKind::Auto)
+                && !self.asks_immediate_cast(ctx.controller)
+                && life - (mv as i32) < 5 && mv > 0 {
                 return Ok(());
             }
             mv
@@ -108,11 +111,36 @@ impl GameState {
         };
         // Free cast = pure upside, so every non-scripted seat
         // accepts (the blanket "no" killed every ForEach→
-        // CastWithoutPayingImmediate card). No suspension here: this
-        // arm often runs inside a ForEach over LastMoved, and a
-        // stash-and-rerun suspend would re-queue only the inner cast,
-        // dropping the loop's remaining offers.
-        let yes = match self.decider.kind() {
+        // CastWithoutPayingImmediate card). A prompting seat is asked, and
+        // names the target; the parked re-run names the card and the caster,
+        // which the resumed context wouldn't.
+        let asking = self.asks_immediate_cast(ctx.controller).then(|| Effect::EachPlayerDoes {
+            who: PlayerRef::Seat(ctx.controller),
+            body: Box::new(pinned_to(effect, card_id)),
+        });
+        let mut cursor = 0;
+        let yes = match (&asking, self.decider.kind()) {
+            (Some(rerun), _) => {
+                let name = self.find_card_anywhere(card_id).map_or("it", |c| c.definition.name);
+                let prompt = if pay_life {
+                    format!("Cast {name} by paying {life_cost} life?")
+                } else if let Some(cost) = cost_override {
+                    format!("Cast {name} by paying {}?", cost.summary())
+                } else if *pay_own_cost {
+                    format!("Cast {name} for its cost?")
+                } else if *reduce_generic > 0 {
+                    format!("Cast {name} for {{{reduce_generic}}} less?")
+                } else {
+                    format!("Cast {name} without paying its mana cost?")
+                };
+                let Some(b) =
+                    self.ask_seat_bool(&mut cursor, ctx.controller, prompt, source_for_ask, rerun, OptionalKind::CastFree)
+                else {
+                    return Ok(());
+                };
+                b
+            }
+            (None, kind) => match kind {
             crate::decision::DeciderKind::Auto => true,
             _ => matches!(
                 self.decider.decide(&Decision::OptionalTrigger {
@@ -130,8 +158,12 @@ impl GameState {
                 }),
                 DecisionAnswer::Bool(true)
             ),
+            },
         };
         if !yes {
+            if asking.is_some() {
+                self.clear_answer_log();
+            }
             return Ok(());
         }
         // Auto-pick a target for the freshly-cast spell. Targets
@@ -145,11 +177,19 @@ impl GameState {
         // guesses one for a mass effect too, and a stale `target` on the
         // stack item made Devastation Tide a "spell with a single target"
         // for Radiant Performer (an 8-seat pod copied it 431 times).
-        let auto_target = if card_def.effect.requires_target() {
-            self.auto_target_for_effect_avoiding(&card_def.effect, ctx.controller, Some(card_id))
-        } else {
+        let auto_target = if !card_def.effect.requires_target() {
             None
+        } else if let Some(rerun) = &asking
+            && let Some(spell) = self.find_card_anywhere(card_id).cloned()
+        {
+            let Some(t) = self.ask_free_cast_target(&mut cursor, &spell, ctx.controller, rerun) else { return Ok(()) };
+            t
+        } else {
+            self.auto_target_for_effect_avoiding(&card_def.effect, ctx.controller, Some(card_id))
         };
+        if asking.is_some() {
+            self.clear_answer_log();
+        }
         // CR 601.2c — a target the spell can't reach is a cast that can't
         // happen: decline before the copy is minted or the cost paid.
         if self.cast_target_unreachable(card_id, ctx.controller, auto_target.as_ref(), &[]) {
@@ -365,9 +405,217 @@ impl GameState {
             pay_own_cost: true,
         };
         let out = self.run_effect(&cast, ctx, events);
+        if self.settle_after_park(vec![copy], ctx.controller, Zone::Exile, UncastDest::Cease) {
+            return out;
+        }
         if self.exile.iter().any(|c| c.id == copy) {
             self.exile.retain(|c| c.id != copy);
         }
         out
+    }
+}
+
+/// `cast` (an immediate-cast arm) over `card` alone.
+fn pinned_to(cast: &Effect, card: CardId) -> Effect {
+    let mut pinned = cast.clone();
+    if let Effect::CastWithoutPayingImmediate { what, .. }
+    | Effect::CastImmediateAnyManaType { what, .. }
+    | Effect::CastImmediateForLife { what, .. }
+    | Effect::CastCopyForCost { what, .. }
+    | Effect::CastImmediatePayingExtra { what, .. } = &mut pinned
+    {
+        *what = Selector::ExactObjects(vec![card]);
+    }
+    pinned
+}
+
+impl GameState {
+    /// Whether an immediate cast by `seat` is theirs to accept and aim.
+    fn asks_immediate_cast(&self, seat: usize) -> bool {
+        self.seat_prompts(seat) && !self.scratch.immediate_cast_unasked
+    }
+
+    /// Run `cast` without asking its caster: for an arm whose own remainder a
+    /// parked cast would strand.
+    pub(crate) fn run_cast_unasked(
+        &mut self,
+        cast: &Effect,
+        ctx: &EffectContext,
+        events: &mut Vec<GameEvent>,
+    ) -> Result<(), GameError> {
+        if !self.asks_immediate_cast(ctx.controller) {
+            return self.run_effect(cast, ctx, events);
+        }
+        self.scratch.immediate_cast_unasked = true;
+        let out = self.run_effect(cast, ctx, events);
+        self.scratch.immediate_cast_unasked = false;
+        out
+    }
+
+    /// Cast `card`, which `ctx.controller` just picked, from `zone` for free.
+    /// A prompting seat names its target; nobody is asked "cast it?" again.
+    pub(crate) fn cast_picked_free(
+        &mut self,
+        card: CardId,
+        zone: Zone,
+        exile_after: bool,
+        ctx: &EffectContext,
+        events: &mut Vec<GameEvent>,
+    ) -> Result<(), GameError> {
+        if self.asks_immediate_cast(ctx.controller) {
+            let naming = Effect::CastFreeNaming { card, player: ctx.controller, zone, exile_after };
+            return self.run_effect(&naming, ctx, events);
+        }
+        self.run_effect(
+            &Effect::CastWithoutPayingImmediate {
+                what: Selector::Target(0),
+                source_zone: zone,
+                exile_after,
+                copy: false,
+                reduce_generic: 0,
+                pay_own_cost: false,
+            },
+            &EffectContext { targets: vec![crate::game::types::Target::Permanent(card)], ..ctx.clone() },
+            events,
+        )
+    }
+
+    /// `Effect::CastFreeNaming`. A card no longer in `zone`, or one that can't
+    /// be cast (CR 608.2: do as much as possible), is left where it is.
+    pub(super) fn cast_free_naming(
+        &mut self,
+        card: CardId,
+        player: usize,
+        zone: Zone,
+        exile_after: bool,
+        effect: &Effect,
+        events: &mut Vec<GameEvent>,
+    ) -> Result<(), GameError> {
+        if self.find_card_zone(card) != Some(zone) {
+            self.clear_answer_log();
+            return Ok(());
+        }
+        let Some(spell) = self.find_card_anywhere(card).cloned() else { return Ok(()) };
+        let blocked = zone != Zone::Hand && self.cast_from_zone_blocked(player, &spell.definition, zone);
+        if blocked
+            || spell.definition.is_land()
+            || self.resolution_cast_locked(player, &spell)
+            || self.free_cast_overflows_stack(card, player)
+        {
+            self.clear_answer_log();
+            return Ok(());
+        }
+        let mut cursor = 0;
+        let Some(target) = self.ask_free_cast_target(&mut cursor, &spell, player, effect) else { return Ok(()) };
+        self.clear_answer_log();
+        if self.cast_target_unreachable(card, player, target.as_ref(), &[]) {
+            return Ok(());
+        }
+        events.extend(self.cast_card_for_free(player, card, zone, target, vec![], None, None, exile_after)?);
+        if self.find_card_zone(card) != Some(zone) {
+            self.scratch.cast_immediately_this_resolution = true;
+        }
+        Ok(())
+    }
+
+    /// Queue `Effect::SettleUncast` behind a parked cast; false when nothing
+    /// is parked, and the caller settles now.
+    pub(crate) fn settle_after_park(&mut self, cards: Vec<CardId>, player: usize, zone: Zone, to: UncastDest) -> bool {
+        super::splice_after_suspend(&mut self.suspend_signal, || Effect::SettleUncast { cards, player, zone, to })
+    }
+
+    /// `Effect::SettleUncast`.
+    pub(super) fn settle_uncast(
+        &mut self,
+        cards: &[CardId],
+        player: usize,
+        zone: Zone,
+        to: UncastDest,
+        ctx: &EffectContext,
+        events: &mut Vec<GameEvent>,
+    ) -> Result<(), GameError> {
+        use crate::effect::{LibraryPosition, ZoneDest};
+        // CR 401.4 — several go to the bottom in a random order.
+        if (zone, to) == (Zone::Library, UncastDest::Bottom) {
+            self.bottom_in_random_order(player, cards);
+            return Ok(());
+        }
+        for &id in cards {
+            if self.find_card_zone(id) != Some(zone) {
+                continue;
+            }
+            let owner = PlayerRef::Seat(self.find_card_anywhere(id).map_or(player, |c| c.owner));
+            match to {
+                UncastDest::Bottom => {
+                    self.move_card_to(id, &ZoneDest::Library { who: owner, pos: LibraryPosition::Bottom }, ctx, events);
+                }
+                UncastDest::Hand => self.move_card_to(id, &ZoneDest::Hand(owner), ctx, events),
+                UncastDest::Exile => self.move_card_to(id, &ZoneDest::Exile, ctx, events),
+                UncastDest::Cease => self.exile.retain(|c| c.id != id),
+                UncastDest::StayAndDraw => {
+                    let draw = Effect::Draw { who: Selector::Player(PlayerRef::Seat(player)), amount: crate::effect::Value::ONE };
+                    self.run_effect(&draw, ctx, events)?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// "Cast any number of [`offers`] free, in any order", a prompting seat's
+    /// half of `Effect::CastAnyOrderWithoutPaying`: they pick one, name its
+    /// target, and are offered the rest within `budget` spells and `mv_budget`
+    /// total mana value.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn cast_any_order_asking(
+        &mut self,
+        offers: Vec<CardId>,
+        zone: Zone,
+        budget: usize,
+        mv_budget: u32,
+        exile_after: bool,
+        ctx: &EffectContext,
+        effect: &Effect,
+        events: &mut Vec<GameEvent>,
+    ) -> Result<(), GameError> {
+        let me = ctx.controller;
+        // CR 601.2c — a spell with no target to name can't be cast.
+        let castable: Vec<(CardId, u32, String)> = offers
+            .iter()
+            .filter(|id| !self.cast_target_unreachable(**id, me, None, &[]))
+            .filter_map(|id| self.find_card_anywhere(*id))
+            .filter(|c| !c.definition.is_land() && c.definition.cost.cmc() <= mv_budget)
+            .map(|c| (c.id, c.definition.cost.cmc(), c.definition.name.to_string()))
+            .collect();
+        if castable.is_empty() || budget == 0 {
+            return Ok(());
+        }
+        let Some(picked) = self.choose_up_to_cards(
+            me,
+            "Cast which spell next without paying its mana cost?".into(),
+            ctx.source.unwrap_or(CardId(0)),
+            castable.iter().map(|(id, _, name)| (*id, name.clone())).collect(),
+            1,
+            crate::decision::PickValue::Gain,
+            effect,
+            vec![castable[0].0],
+        ) else {
+            return Ok(());
+        };
+        let Some(&(card, mv, _)) = picked.first().and_then(|p| castable.iter().find(|(id, ..)| id == p)) else {
+            return Ok(());
+        };
+        let rest = Effect::CastAnyOrderWithoutPaying {
+            what: Selector::ExactObjects(castable.iter().map(|(id, ..)| *id).filter(|id| *id != card).collect()),
+            source_zone: zone,
+            filter: None,
+            cap: (budget != usize::MAX).then(|| crate::effect::Value::Const(budget as i32 - 1)),
+            total_mana_value: (mv_budget != u32::MAX).then(|| crate::effect::Value::Const((mv_budget - mv) as i32)),
+            exile_after,
+        };
+        self.run_effect(
+            &Effect::seq(vec![Effect::CastFreeNaming { card, player: me, zone, exile_after }, rest]),
+            ctx,
+            events,
+        )
     }
 }

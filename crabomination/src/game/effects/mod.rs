@@ -6945,6 +6945,9 @@ impl GameState {
                     ctx,
                     events,
                 )?;
+                if self.settle_after_park(vec![copy_id], ctx.controller, crate::card::Zone::Exile, crate::effect::UncastDest::Cease) {
+                    return Ok(());
+                }
                 if self.exile.iter().any(|c| c.id == copy_id) {
                     self.exile.retain(|c| c.id != copy_id);
                 }
@@ -10949,16 +10952,18 @@ impl GameState {
             }
 
             Effect::CumulativeUpkeepPayOrSacrifice { cost } => {
-                // CR 702.24 — interactive cumulative upkeep (wants_ui seats;
-                // the synchronous path lives in `process_cumulative_upkeep`).
-                // The age counter is already on the permanent; total = cost ×
-                // age counters.
+                // CR 702.24a — a prompting controller's cumulative upkeep
+                // (headless seats: `keyword_ticks.rs`). The age counter is
+                // already on the permanent; total = cost × age counters.
                 use crate::card::{CounterType, CumulativeUpkeepCost};
                 let p = ctx.controller;
                 let Some(id) = ctx.source else { return Ok(()) };
                 let Some(card) = self.battlefield_find(id) else { return Ok(()) };
-                let n = card.counter_count(CounterType::Age).max(1);
+                let n = card.counter_count(CounterType::Age);
                 let name = card.definition.name;
+                if n == 0 {
+                    return Ok(()); // no counters could go on (Solemnity): nothing is owed
+                }
                 let label = format!(
                     "Pay cumulative upkeep ({} × {n}) for {name}? (sacrifice it otherwise)",
                     cost.summary(),
@@ -11041,6 +11046,31 @@ impl GameState {
                         }
                     }
                 }
+                let mut picks: Vec<CardId> = Vec::new();
+                if let (true, Some((cands, want, prompt))) = (pay, self.cumulative_upkeep_picks(id, p, cost, n))
+                    && cands.len() > want as usize
+                {
+                    let named = cands
+                        .iter()
+                        .map(|&c| (c, self.battlefield_find(c).map(|c| c.definition.name.to_string()).unwrap_or_default()))
+                        .collect();
+                    let auto = cands[..want as usize].to_vec();
+                    let Some(ids) = self.ask_seat_cards_logged(
+                        &mut cursor,
+                        p,
+                        format!("{name}: {prompt}"),
+                        id,
+                        named,
+                        want,
+                        want,
+                        PickValue::Cost,
+                        effect,
+                        auto,
+                    ) else {
+                        return Ok(());
+                    };
+                    picks = ids;
+                }
                 self.clear_answer_log();
                 let paid = pay
                     && match cost {
@@ -11056,40 +11086,18 @@ impl GameState {
                             }
                             paid
                         }
-                        CumulativeUpkeepCost::Mana(mc) => {
-                            let mut symbols = Vec::new();
-                            for _ in 0..n {
-                                symbols.extend(mc.symbols.iter().cloned());
-                            }
-                            match self.try_pay_with_auto_tap(p, &crate::mana::ManaCost::new(symbols)) {
-                                Ok(receipt) => {
-                                    events.extend(receipt.auto_events);
-                                    true
-                                }
-                                Err(_) => false,
-                            }
-                        }
-                        CumulativeUpkeepCost::ManaAndLife(mc, per) => {
-                            self.pay_cumulative_mana_and_life(p, mc, *per, n, events)
-                        }
-                        CumulativeUpkeepCost::Life(per) => {
-                            let total = per * n;
-                            if self.players[p].life > total as i32 {
-                                let applied = self.adjust_life_applied(p, -crate::game::life_amount(total));
-                                if applied < 0 {
-                                    events.push(GameEvent::LifeLost { player: p, amount: (-applied) as u32 });
-                                }
-                                true
-                            } else {
-                                false
-                            }
-                        }
-                        // Coin-flip / sacrifice kinds never route here.
-                        _ => false,
+                        _ => self.pay_cumulative_upkeep(id, p, cost, n, &picks, events),
                     };
                 if !paid {
-                    self.sacrifice_by(ctx, id, p, events);
+                    self.cumulative_upkeep_unpaid(id, p, events, true);
                 }
+                Ok(())
+            }
+
+            Effect::KeywordTick(tick) => self.resolve_keyword_tick(tick, ctx, effect, events),
+
+            Effect::MadnessCast { cost, life } => {
+                self.resolve_madness_cast(cost, *life, ctx, effect, events);
                 Ok(())
             }
 
@@ -17761,18 +17769,7 @@ impl GameState {
                     return Ok(());
                 };
                 let Some(pick) = picked.first().copied() else { return Ok(()) };
-                self.run_effect(
-                    &Effect::CastWithoutPayingImmediate {
-                        what: Selector::Target(0),
-                        source_zone: crate::card::Zone::Exile,
-                        exile_after: false,
-                        copy: false,
-                        reduce_generic: 0,
-                                pay_own_cost: false,
-                    },
-                    &EffectContext { targets: vec![Target::Permanent(pick)], ..ctx.clone() },
-                    events,
-                )
+                self.cast_picked_free(pick, crate::card::Zone::Exile, false, ctx, events)
             }
 
             Effect::ReturnAnyNumberToHand { filter } => {
@@ -22826,18 +22823,7 @@ impl GameState {
                 };
                 self.clear_answer_log();
                 let Some(pick) = picked.first().copied() else { return Ok(()) };
-                self.run_effect(
-                    &Effect::CastWithoutPayingImmediate {
-                        reduce_generic: 0,
-                                pay_own_cost: false,
-                        what: Selector::Target(0),
-                        source_zone: crate::card::Zone::Hand,
-                        exile_after: false,
-                        copy: false,
-                    },
-                    &EffectContext { targets: vec![Target::Permanent(pick)], ..ctx.clone() },
-                    events,
-                )
+                self.cast_picked_free(pick, crate::card::Zone::Hand, false, ctx, events)
             }
 
             Effect::ChangeTargetOfAbility { what } => {
@@ -23374,18 +23360,16 @@ impl GameState {
                     pick = None;
                 }
                 if let Some(cid) = pick {
-                    self.run_effect(
-                        &Effect::CastWithoutPayingImmediate {
-                            reduce_generic: 0,
-                                pay_own_cost: false,
-                            what: Selector::Target(0),
-                            source_zone: zone,
-                            exile_after: false,
-                            copy: false,
-                        },
-                        &EffectContext { targets: vec![Target::Permanent(cid)], ..ctx.clone() },
-                        events,
-                    )?;
+                    self.cast_picked_free(cid, zone, false, ctx, events)?;
+                    if splice_after_suspend(&mut self.suspend_signal, || {
+                        if zone == crate::card::Zone::Library {
+                            Effect::ShuffleLibrary { who: PlayerRef::Seat(p) }
+                        } else {
+                            Effect::Noop
+                        }
+                    }) {
+                        return Ok(());
+                    }
                 }
                 if zone == crate::card::Zone::Library {
                     self.shuffle_library(p, events);
@@ -30813,6 +30797,9 @@ impl GameState {
                     &EffectContext { targets: vec![Target::Permanent(copy_id)], ..ctx.clone() },
                     events,
                 )?;
+                if self.settle_after_park(vec![copy_id], ctx.controller, crate::card::Zone::Exile, crate::effect::UncastDest::Cease) {
+                    return Ok(());
+                }
                 self.exile.retain(|c| c.id != copy_id);
                 Ok(())
             }
@@ -31439,6 +31426,9 @@ impl GameState {
                     ctx,
                     events,
                 )?;
+                if self.settle_after_park(vec![copy_id], ctx.controller, crate::card::Zone::Exile, crate::effect::UncastDest::Cease) {
+                    return Ok(());
+                }
                 self.exile.retain(|c| c.id != copy_id || c.definition.is_land());
                 Ok(())
             }
@@ -32147,6 +32137,9 @@ impl GameState {
                         &EffectContext { targets: vec![Target::Permanent(pick)], ..ctx.clone() },
                         events,
                     )?;
+                }
+                if self.settle_after_park(exiled.clone(), p, crate::card::Zone::Exile, crate::effect::UncastDest::Hand) {
+                    return Ok(());
                 }
                 for id in exiled {
                     if self.exile.iter().any(|c| c.id == id)
@@ -33915,9 +33908,32 @@ impl GameState {
             }
 
             Effect::RingTempts { who } => {
-                if let Some(p) = self.resolve_player(who, ctx) {
-                    self.ring_tempts(p, events);
+                let Some(p) = self.resolve_player(who, ctx) else { return Ok(()) };
+                let creatures = self.ring_bearer_candidates(p);
+                let mut bearer = creatures.first().copied();
+                // CR 701.54a — the tempted player chooses.
+                if self.seat_prompts(p) && creatures.len() > 1 {
+                    let named = creatures
+                        .iter()
+                        .map(|&c| (c, self.battlefield_find(c).map(|c| c.definition.name.to_string()).unwrap_or_default()))
+                        .collect();
+                    let source = ctx.source.unwrap_or(CardId(0));
+                    // The single-slot channel: a council ballot can wrap this (Galadriel).
+                    let Some(pick) = self.choose_up_to_cards(
+                        p,
+                        "The Ring tempts you: choose your Ring-bearer".into(),
+                        source,
+                        named,
+                        1,
+                        PickValue::Gain,
+                        effect,
+                        vec![creatures[0]],
+                    ) else {
+                        return Ok(());
+                    };
+                    bearer = pick.first().copied().or(bearer);
                 }
+                self.ring_tempts_naming(p, bearer, events);
                 Ok(())
             }
 
@@ -37102,6 +37118,14 @@ impl GameState {
 
             Effect::CastExiledFreeAsking { card, player, to_hand } => {
                 self.cast_exiled_free_asking(*card, *player, *to_hand, effect, events)
+            }
+
+            Effect::CastFreeNaming { card, player, zone, exile_after } => {
+                self.cast_free_naming(*card, *player, *zone, *exile_after, effect, events)
+            }
+
+            Effect::SettleUncast { cards, player, zone, to } => {
+                self.settle_uncast(cards, *player, *zone, *to, ctx, events)
             }
 
             Effect::WithRandomPlayer { body } => {
@@ -46282,6 +46306,19 @@ impl GameState {
                         self.players[p].library.push(card);
                     }
                 }
+                if self.seat_prompts(p) {
+                    let mut steps: Vec<Effect> = cast
+                        .iter()
+                        .map(|&card| Effect::CastFreeNaming { card, player: p, zone: Zone::Library, exile_after: false })
+                        .collect();
+                    steps.push(Effect::SettleUncast {
+                        cards: cast,
+                        player: p,
+                        zone: Zone::Library,
+                        to: crate::effect::UncastDest::Bottom,
+                    });
+                    return self.run_effect(&Effect::seq(steps), ctx, events);
+                }
                 for &cid in &cast {
                     if !self.players[p].library.iter().any(|c| c.id == cid) {
                         continue;
@@ -46442,7 +46479,8 @@ impl GameState {
                 use crate::card::CardType;
                 use crate::effect::ZoneDest;
                 let granted_turn = self.turn_number;
-                for p in self.resolve_players(who, ctx) {
+                let seats = self.resolve_players(who, ctx);
+                for (i, p) in seats.iter().copied().enumerate() {
                     let mut hit: Option<crate::card::CardId> = None;
                     while !self.players[p].library.is_empty() {
                         let top = &self.players[p].library[0];
@@ -46519,7 +46557,27 @@ impl GameState {
                         ]) };
                         let c = EffectContext { controller: grantee, targets: vec![Target::Permanent(cid)], ..ctx.clone() };
                         self.run_effect(&then_hand, &c, events)?;
-                        if self.suspend_signal.is_some() {
+                        // Parked: the rest names this card and its caster, and
+                        // the seats not yet reached follow.
+                        self.pin_parked_targets(&c.targets);
+                        rewrap_parked(&mut self.suspend_signal, |carried| Effect::EachPlayerDoes {
+                            who: PlayerRef::Seat(grantee),
+                            body: Box::new(carried),
+                        });
+                        if splice_after_suspend(&mut self.suspend_signal, || {
+                            Effect::seq(
+                                seats[i + 1..]
+                                    .iter()
+                                    .map(|q| {
+                                        let mut next = effect.clone();
+                                        if let Effect::ExileTopUntilNonlandMayPlay { who, .. } = &mut next {
+                                            *who = PlayerRef::Seat(*q);
+                                        }
+                                        next
+                                    })
+                                    .collect(),
+                            )
+                        }) {
                             return Ok(());
                         }
                         continue;
@@ -46932,7 +46990,7 @@ impl GameState {
                 copy,
                 reduce_generic,
             } => self.cast_immediate(
-                what, source_zone, exile_after, pay_own_cost, copy, reduce_generic, None, false, ctx, events,
+                what, source_zone, exile_after, pay_own_cost, copy, reduce_generic, None, false, ctx, effect, events,
             ),
 
             Effect::CastImmediateAnyManaType { what, source_zone, exile_after } => {
@@ -46944,15 +47002,15 @@ impl GameState {
                     .and_then(|id| self.find_card_anywhere(id))
                     .map_or(0, |c| c.definition.cost.cmc());
                 let any_type = crate::mana::ManaCost::new(vec![crate::mana::generic(mv)]);
-                self.cast_immediate(what, source_zone, exile_after, &true, &false, &0, Some(&any_type), false, ctx, events)
+                self.cast_immediate(what, source_zone, exile_after, &true, &false, &0, Some(&any_type), false, ctx, effect, events)
             }
 
             Effect::CastImmediateForLife { what, source_zone } => {
-                self.cast_immediate(what, source_zone, &false, &false, &false, &0, None, true, ctx, events)
+                self.cast_immediate(what, source_zone, &false, &false, &false, &0, None, true, ctx, effect, events)
             }
 
             Effect::CastCopyForCost { what, source_zone, cost } => {
-                self.cast_immediate(what, source_zone, &false, &false, &true, &0, Some(cost), false, ctx, events)
+                self.cast_immediate(what, source_zone, &false, &false, &true, &0, Some(cost), false, ctx, effect, events)
             }
 
             Effect::CastImmediatePayingExtra { what, source_zone, extra, exile_after } => {
@@ -46964,7 +47022,7 @@ impl GameState {
                     .map(|c| c.definition.cost.clone());
                 let Some(mut total) = own else { return Ok(()) };
                 total.symbols.extend(extra.symbols.iter().cloned());
-                self.cast_immediate(what, source_zone, exile_after, &true, &false, &0, Some(&total), false, ctx, events)
+                self.cast_immediate(what, source_zone, exile_after, &true, &false, &0, Some(&total), false, ctx, effect, events)
             }
 
             Effect::CastAnyOrderWithoutPaying { what, source_zone, filter, cap, total_mana_value, exile_after } => {
@@ -46994,6 +47052,18 @@ impl GameState {
                     .as_ref()
                     .map(|v| self.evaluate_value(v, ctx).max(0) as u32)
                     .unwrap_or(u32::MAX);
+                if self.seat_prompts(ctx.controller) {
+                    let f = filter.as_ref().map(|f| f.resolve_x(ctx.x_value));
+                    remaining.retain(|id| {
+                        self.find_card_zone(*id) == Some(*source_zone)
+                            && f.as_ref().is_none_or(|f| {
+                                self.evaluate_requirement_static(f, &Target::Permanent(*id), ctx.controller, ctx.source)
+                            })
+                    });
+                    return self.cast_any_order_asking(
+                        remaining, *source_zone, budget, mv_budget, *exile_after, ctx, effect, events,
+                    );
+                }
                 loop {
                     if budget == 0 {
                         break;
@@ -47170,6 +47240,9 @@ impl GameState {
                 else {
                     return Ok(());
                 };
+                if self.seat_prompts(p) {
+                    return self.cast_picked_free(card_id, crate::card::Zone::Hand, false, ctx, events);
+                }
                 let card_def = self
                     .find_card_anywhere(card_id)
                     .map(|c| c.definition.arc());
@@ -47301,6 +47374,13 @@ impl GameState {
                 let mut copy = crate::card::CardInstance::new(new_id, def.clone(), ctx.controller);
                 copy.is_token = true;
                 self.exile.push(copy);
+                if self.seat_prompts(ctx.controller) {
+                    self.cast_picked_free(new_id, Zone::Exile, false, ctx, events)?;
+                    if !self.settle_after_park(vec![new_id], ctx.controller, Zone::Exile, crate::effect::UncastDest::Cease) {
+                        self.exile.retain(|c| c.id != new_id);
+                    }
+                    return Ok(());
+                }
                 // Auto-target for the copy.
                 let auto_target = self.auto_target_for_effect_avoiding(
                     &def.effect,

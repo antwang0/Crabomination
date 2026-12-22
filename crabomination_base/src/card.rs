@@ -1231,6 +1231,8 @@ pub enum CounterType {
     Task,
     /// Alien Invasion's invasion counters.
     Invasion,
+    /// Embodiment of Flame's flame counters.
+    Flame,
 }
 
 /// Every zone a card can occupy.

@@ -239,6 +239,8 @@ mod library_arrivals;
 mod crew_loyalty;
 mod activation_locks;
 mod keyword_stack;
+mod keyword_ticks;
+mod madness;
 mod exile_return;
 mod answer_log;
 pub(crate) mod spell_copy;
@@ -2759,6 +2761,10 @@ pub struct ResolutionScratch {
     /// this resolution — "If you do" (Soundwave, Sonic Spy's convert).
     #[serde(default)]
     pub(crate) cast_immediately_this_resolution: bool,
+    /// Set while an arm that can't be parked runs an immediate cast: the
+    /// caster isn't asked (`run_cast_unasked`).
+    #[serde(default)]
+    pub(crate) immediate_cast_unasked: bool,
     /// Transient: set when a `wants_ui` caster answers an optional extra-target
     /// prompt with `DecisionAnswer::DeclineTarget`. The cast replay
     /// (`ResumeContext::CastExtraTargetPick`) re-enters `perform_action`, and the
@@ -5140,28 +5146,37 @@ impl GameState {
         );
     }
 
-    /// CR 701.54 — the Ring tempts `player`. Bumps their temptation level
-    /// (capped at 4) and lets them designate a creature they control as
-    /// Ring-bearer. Choice is auto-resolved to their best creature (highest
-    /// power, then toughness) — per-player UI selection is a follow-up
-    /// (TODO.md). If they control no creature the bearer is unchanged.
+    /// The creatures `player` may name as their Ring-bearer (CR 701.54a), best
+    /// (power, then toughness) first — a headless seat's pick.
+    pub(crate) fn ring_bearer_candidates(&self, player: usize) -> Vec<CardId> {
+        let mut out: Vec<(i32, i32, CardId)> = self
+            .compute_battlefield()
+            .iter()
+            .filter(|c| c.controller == player && c.card_types().contains(&crate::card::CardType::Creature))
+            .map(|c| (c.power, c.toughness, c.id))
+            .collect();
+        out.sort_by_key(|&(p, t, _)| std::cmp::Reverse((p, t)));
+        // A tie goes to the later arrival, as it always has.
+        if let Some(best) = out.first().map(|b| (b.0, b.1)) {
+            let tied = out.iter().take_while(|b| (b.0, b.1) == best).count();
+            out[..tied].reverse();
+        }
+        out.into_iter().map(|b| b.2).collect()
+    }
+
+    /// [`Self::ring_tempts_naming`] with the headless pick.
     pub fn ring_tempts(&mut self, player: usize, events: &mut Vec<GameEvent>) {
+        let bearer = self.ring_bearer_candidates(player).first().copied();
+        self.ring_tempts_naming(player, bearer, events);
+    }
+
+    /// CR 701.54 — the Ring tempts `player`: their temptation level goes up
+    /// (capped at 4) and `bearer` becomes their Ring-bearer; with no creature to
+    /// name, the bearer is unchanged.
+    pub(crate) fn ring_tempts_naming(&mut self, player: usize, bearer: Option<CardId>, events: &mut Vec<GameEvent>) {
         self.players[player].ring_temptations =
             (self.players[player].ring_temptations + 1).min(4);
-        let computed = self.compute_battlefield();
-        let pick = self
-            .battlefield
-            .iter()
-            .filter(|c| c.controller == player && self.computed_is_creature(c))
-            .filter_map(|c| {
-                computed
-                    .iter()
-                    .find(|cp| cp.id == c.id)
-                    .map(|cp| (c.id, cp.power, cp.toughness))
-            })
-            .max_by_key(|(_, p, t)| (*p, *t))
-            .map(|(id, ..)| id);
-        if let Some(id) = pick {
+        if let Some(id) = bearer {
             self.players[player].ring_bearer = Some(id);
         }
         events.push(GameEvent::RingTempted {
@@ -5368,13 +5383,25 @@ impl GameState {
         if !take {
             return;
         }
-        let back = std::sync::Arc::new(*back);
-        if let Some(c) = self.exile.iter_mut().find(|c| c.id == id) {
-            c.front_face = Some(c.definition.arc());
-            c.set_definition(back.clone());
-            c.transformed = true;
-        }
         let (target, more) = self.auto_targets_for_effect_all_slots_sourced(&back.effect, controller, None, Some(id));
+        self.cast_transformed_from_exile(id, controller, target, more, events);
+    }
+
+    /// Cast the exiled `id` transformed for free; one that can't be cast stays in
+    /// exile, front face up.
+    pub(crate) fn cast_transformed_from_exile(
+        &mut self,
+        id: CardId,
+        controller: usize,
+        target: Option<Target>,
+        more: Vec<Target>,
+        events: &mut Vec<GameEvent>,
+    ) {
+        let Some(c) = self.exile.iter_mut().find(|c| c.id == id) else { return };
+        let Some(back) = c.definition.back_face.clone() else { return };
+        c.front_face = Some(c.definition.arc());
+        c.set_definition(std::sync::Arc::new(*back));
+        c.transformed = true;
         match self.cast_card_for_free(controller, id, crate::card::Zone::Exile, target, more, None, None, false) {
             // Still exiled: a lock or the target gate forbade the cast.
             Ok(mut ev) if self.find_card_zone(id) != Some(crate::card::Zone::Exile) => events.append(&mut ev),
@@ -9386,408 +9413,6 @@ impl GameState {
         });
     }
 
-    /// CR 702.183 — at the beginning of the active player's end step, remove
-    /// one time counter from each Impending permanent they control. Unlike
-    /// Vanishing there's no sacrifice: when the last counter comes off the
-    /// permanent simply stops being a non-creature (the layer effect reads
-    /// the live counter count) and turns into a creature.
-    pub fn process_impending(&mut self) -> Vec<crate::game::GameEvent> {
-        use crate::card::{CounterType, Keyword};
-        let active = self.active_player_idx;
-        let mut events = Vec::new();
-        let affected: Vec<CardId> = self
-            .battlefield
-            .iter()
-            .filter(|c| {
-                c.controller == active
-                    && c.counter_count(CounterType::Time) > 0
-                    && c.definition
-                        .keywords
-                        .iter()
-                        .any(|k| matches!(k, Keyword::Impending(_)))
-            })
-            .map(|c| c.id)
-            .collect();
-        for id in affected {
-            if let Some(c) = self.battlefield_find_mut(id) {
-                c.remove_counters(CounterType::Time, 1);
-            }
-            events.push(crate::game::GameEvent::CounterRemoved {
-                card_id: id,
-                counter_type: CounterType::Time,
-                count: 1,
-            });
-        }
-        events
-    }
-
-    /// CR 702.32 / 702.63 — at the beginning of the active player's upkeep,
-    /// each Fading / Vanishing permanent they control removes a counter (a
-    /// fading one with none left is sacrificed; vanishing's sacrifice is the
-    /// last-counter trigger in `vanishing.rs`). Processed at upkeep before
-    /// priority.
-    pub fn process_fading_vanishing(&mut self) -> Vec<crate::game::GameEvent> {
-        use crate::card::{CounterType, Keyword};
-        let active = self.active_player_idx;
-        let mut events = Vec::new();
-        // Snapshot the affected (id, fading?) pairs first to avoid borrow churn.
-        let affected: Vec<(CardId, bool)> = self
-            .battlefield
-            .iter()
-            .filter(|c| c.controller == active)
-            .filter_map(|c| {
-                c.definition.keywords.iter().find_map(|k| match k {
-                    Keyword::Fading(_) => Some((c.id, true)),
-                    Keyword::Vanishing(_) => Some((c.id, false)),
-                    _ => None,
-                })
-            })
-            .collect();
-        for (id, is_fading) in affected {
-            let kind = if is_fading { CounterType::Fade } else { CounterType::Time };
-            let had = self.battlefield_find(id).map(|c| c.counter_count(kind)).unwrap_or(0);
-            let sacrifice = if is_fading {
-                // Fading: remove one; if none to remove, sacrifice.
-                if had == 0 {
-                    true
-                } else {
-                    if let Some(c) = self.battlefield_find_mut(id) {
-                        c.remove_counters(kind, 1);
-                    }
-                    events.push(crate::game::GameEvent::CounterRemoved {
-                        card_id: id,
-                        counter_type: kind,
-                        count: 1,
-                    });
-                    false
-                }
-            } else {
-                // CR 702.63a — Vanishing: remove one if there is one. The
-                // sacrifice is its own trigger on the last removal, whatever
-                // removed it (`vanishing_sacrifice_candidates`).
-                if had > 0 {
-                    if let Some(c) = self.battlefield_find_mut(id) {
-                        c.remove_counters(kind, 1);
-                    }
-                    events.push(crate::game::GameEvent::CounterRemoved {
-                        card_id: id,
-                        counter_type: kind,
-                        count: 1,
-                    });
-                }
-                false
-            };
-            if sacrifice {
-                // CR 700.4 — the shared sacrifice helper emits the full
-                // event set (CreatureDied included) + die snapshot.
-                self.sacrifice_one(id, active, &mut events);
-            }
-        }
-        events
-    }
-
-    /// CR 702.24 — Cumulative upkeep. As a turn-based action at the active
-    /// player's upkeep, each permanent they control with
-    /// `Keyword::CumulativeUpkeep(cost)` gets one age counter; its controller
-    /// then pays `cost` once per age counter on it (mana from the pool, life,
-    /// or sacrificing matching permanents), or sacrifices the permanent.
-    /// (Following `PayManaOrElse`, mana is auto-paid from the pool when
-    /// affordable — an interactive pay prompt is a follow-up.)
-    pub fn process_cumulative_upkeep(&mut self) -> Vec<crate::game::GameEvent> {
-        use crate::card::{CounterType, CumulativeUpkeepCost, Keyword};
-        let active = self.active_player_idx;
-        let mut events = Vec::new();
-        // Computed keywords so a granted cumulative upkeep (Mana Chains' Aura)
-        // ticks too. Gated, since almost no board carries it — and the gate runs
-        // *outside* the scope, as in `do_untap`: inside one,
-        // `board_keyword_matching` reads `frozen_effects()`, which pays the very
-        // gather the gate exists to avoid. Outside, it answers off the
-        // printed/instance legs and `keyword_grant_in_scope`.
-        let upkeep_keyword_possible =
-            self.board_keyword_matching(|k| matches!(k, Keyword::CumulativeUpkeep(_)));
-        let affected: Vec<(CardId, CumulativeUpkeepCost)> = if !upkeep_keyword_possible {
-            Vec::new()
-        } else {
-            self.with_frozen_layers(|g| {
-                g.compute_battlefield()
-                    .iter()
-                    .filter(|c| c.controller == active)
-                    // CR 702.24b — multiple instances each trigger separately,
-                    // and each counts every age counter on the permanent.
-                    .flat_map(|c| {
-                        c.keywords().iter().filter_map(move |k| match k {
-                            Keyword::CumulativeUpkeep(cost) => Some((c.id, cost.clone())),
-                            _ => None,
-                        })
-                    })
-                    .collect()
-            })
-        };
-        for (id, cost) in affected {
-            // CR 702.24a / 614.16 — the age counter is a placement: doubled
-            // under Doubling Season, never put on under Solemnity (CR 122.1).
-            let put = self.place_counters(id, CounterType::Age, 1);
-            if put > 0 {
-                events.push(crate::game::GameEvent::CounterAdded {
-                    card_id: id,
-                    counter_type: CounterType::Age,
-                    count: put, placer: self.resolution_causer,
-                });
-            }
-            let n = self.battlefield_find(id).map(|c| c.counter_count(CounterType::Age)).unwrap_or(1);
-            // A wants_ui controller gets a real pay-or-sacrifice trigger for
-            // mana/life/graveyard cumulative upkeeps (coin-flip and sacrifice kinds have
-            // no meaningful decline and stay synchronous).
-            if self.seat_prompts(active)
-                && matches!(
-                    cost,
-                    CumulativeUpkeepCost::Mana(_)
-                        | CumulativeUpkeepCost::Life(_)
-                        | CumulativeUpkeepCost::ManaAndLife(..)
-                        | CumulativeUpkeepCost::GraveyardCardsToBottom(_)
-                )
-            {
-                self.push_pending_trigger(
-                    PendingTriggerPush {
-                        from_mana_ability: false,
-                        x_value: 0,
-                        converged_value: 0,
-                        mana_spent: 0,
-                        actor: None,
-                        source: id,
-                        controller: active,
-                        effect: Effect::CumulativeUpkeepPayOrSacrifice { cost: cost.clone() },
-                        subject: None,
-                        event_amount: 0,
-                        mode: None,
-                        intervening_if: None,
-                    },
-                    None,
-                );
-                continue;
-            }
-            let paid = match &cost {
-                CumulativeUpkeepCost::Mana(mc) => {
-                    // Total = cost × age counters (repeat the pip list N times).
-                    let mut symbols = Vec::new();
-                    for _ in 0..n {
-                        symbols.extend(mc.symbols.iter().cloned());
-                    }
-                    // Auto-tap: an upkeep step starts with an empty pool, so a
-                    // pool-only payment would sacrifice everything.
-                    match self
-                        .try_pay_with_auto_tap(active, &crate::mana::ManaCost::new(symbols))
-                    {
-                        Ok(receipt) => {
-                            events.extend(receipt.auto_events);
-                            true
-                        }
-                        Err(_) => false,
-                    }
-                }
-                CumulativeUpkeepCost::ManaAndLife(mc, per) => {
-                    self.pay_cumulative_mana_and_life(active, mc, *per, n, &mut events)
-                }
-                CumulativeUpkeepCost::Life(per) => {
-                    let total = per * n;
-                    // Auto-pay life only while it leaves the player alive.
-                    if self.players[active].life > total as i32 {
-                        let applied = self.adjust_life_applied(active, -crate::game::life_amount(total));
-                        if applied < 0 {
-                            events.push(crate::game::GameEvent::LifeLost { player: active, amount: (-applied) as u32 });
-                        }
-                        true
-                    } else {
-                        false
-                    }
-                }
-                CumulativeUpkeepCost::FlipCoin => {
-                    // Always payable — one flip per age counter; each fires
-                    // the controller's win/lose-a-flip triggers (CR 705.1).
-                    // Events are returned for the caller's single dispatch.
-                    for _ in 0..n {
-                        if self.flip_one_coin(active) {
-                            events.push(crate::game::GameEvent::CoinFlipWon { player: active });
-                        } else {
-                            events.push(crate::game::GameEvent::CoinFlipLost { player: active });
-                        }
-                    }
-                    true
-                }
-                CumulativeUpkeepCost::PutCounterOnSelf(kind) => {
-                    // Always payable — the permanent pays with its own body.
-                    let put = self.place_counters(id, *kind, n);
-                    events.push(crate::game::GameEvent::CounterAdded {
-                        card_id: id,
-                        counter_type: *kind,
-                        count: put, placer: self.resolution_causer,
-                    });
-                    true
-                }
-                // CR 121.3 — a player who can't draw can't choose to pay it.
-                CumulativeUpkeepCost::Draw(_) if self.players_cant_draw() => false,
-                CumulativeUpkeepCost::Draw(per) => {
-                    self.draw_n(active, (per * n) as usize, &mut events);
-                    true
-                }
-                CumulativeUpkeepCost::ExileTop(per) => {
-                    let total = (per * n) as usize;
-                    if self.players[active].library.len() < total {
-                        false
-                    } else {
-                        let ctx = crate::game::effects::EffectContext::for_ability(id, active, None);
-                        let exile = crate::effect::Effect::ExileTopOfLibrary {
-                            who: crate::effect::Selector::You,
-                            amount: crate::effect::Value::Const(total as i32),
-                            link_to_source: false,
-                            face_down: false,
-                        };
-                        let _ = self.run_effect(&exile, &ctx, &mut events);
-                        true
-                    }
-                }
-                CumulativeUpkeepCost::AddMana(color) => {
-                    self.players[active].mana_pool.add(*color, n);
-                    for _ in 0..n {
-                        events.push(crate::game::GameEvent::ManaAdded { player: active, color: *color, source: Some(id) });
-                    }
-                    true
-                }
-                CumulativeUpkeepCost::OpponentCreatesSurvivor => {
-                    // The payer's ballot, headless pick the living opponent with the fewest
-                    // creatures (lowest seat breaks ties) takes the tokens.
-                    let mut ballot: Vec<usize> =
-                        (0..self.players.len()).filter(|&s| self.players[s].is_alive() && !self.same_team(active, s)).collect();
-                    ballot.sort_by_key(|&s| {
-                        self.battlefield.iter().filter(|c| c.controller == s && self.computed_is_creature(c)).count()
-                    });
-                    let pick = self.choose_seat_at_once(id, &ballot, "Choose the opponent who creates the Survivors");
-                    match pick {
-                        Some(opp) => {
-                            let survivor = crate::card::TokenDefinition {
-                                name: "Survivor".into(),
-                                power: 1,
-                                toughness: 1,
-                                card_types: vec![crate::card::CardType::Creature],
-                                colors: vec![crate::mana::Color::Red],
-                                subtypes: crate::card::Subtypes {
-                                    creature_types: vec![crate::card::CreatureType::Survivor],
-                                    ..Default::default()
-                                },
-                                ..Default::default()
-                            };
-                            let make = crate::effect::Effect::CreateToken {
-                                who: crate::effect::PlayerRef::You,
-                                count: crate::effect::Value::Const(n as i32),
-                                definition: std::sync::Arc::new(survivor),
-                            };
-                            let ctx = crate::game::effects::EffectContext::for_ability(id, opp, None);
-                            let _ = self.run_effect(&make, &ctx, &mut events);
-                            true
-                        }
-                        None => false,
-                    }
-                }
-                CumulativeUpkeepCost::OpponentGainsLife(per) => {
-                    // The payer's ballot, headless pick the living opponent with the most life
-                    // (lowest seat breaks ties) gains it all.
-                    let mut ballot: Vec<usize> =
-                        (0..self.players.len()).filter(|&s| self.players[s].is_alive() && !self.same_team(active, s)).collect();
-                    ballot.sort_by_key(|&s| std::cmp::Reverse(self.players[s].life));
-                    let pick = self.choose_seat_at_once(id, &ballot, "Choose the opponent who gains the life");
-                    match pick {
-                        Some(opp) => {
-                            let gain = crate::effect::Effect::GainLife {
-                                who: crate::effect::Selector::You,
-                                amount: crate::effect::Value::Const((per * n) as i32),
-                            };
-                            let ctx = crate::game::effects::EffectContext::for_ability(id, opp, None);
-                            let _ = self.run_effect(&gain, &ctx, &mut events);
-                            true
-                        }
-                        None => false,
-                    }
-                }
-                CumulativeUpkeepCost::PutCounterOnOpponentCreature(kind) => {
-                    // The payer's pick: every counter on the opponents'
-                    // smallest creature (lowest id breaks ties).
-                    let pick = self
-                        .battlefield
-                        .iter()
-                        .filter(|c| c.controller != active && !self.same_team(active, c.controller))
-                        .filter(|c| self.computed_is_creature(c))
-                        .min_by_key(|c| (self.effective_power_on(c), c.id))
-                        .map(|c| c.id);
-                    match pick {
-                        Some(cid) => {
-                            let put = self.place_counters(cid, *kind, n);
-                            events.push(crate::game::GameEvent::CounterAdded {
-                                card_id: cid,
-                                counter_type: *kind,
-                                count: put, placer: Some(active),
-                            });
-                            true
-                        }
-                        None => false,
-                    }
-                }
-                CumulativeUpkeepCost::GraveyardCardsToBottom(per) => {
-                    self.pay_graveyard_cards_to_bottom(active, *per as usize, n as usize, &mut events)
-                }
-                CumulativeUpkeepCost::GainControlOfLand => {
-                    // The payer's pick: untapped lands first, from the
-                    // opponent with the most lands (lowest id breaks ties).
-                    let land_count = |s: usize| self.lands_controlled_by(s);
-                    let mut cands: Vec<(std::cmp::Reverse<usize>, bool, CardId)> = self
-                        .battlefield
-                        .iter()
-                        .filter(|c| c.controller != active && !self.same_team(active, c.controller))
-                        .filter(|c| self.is_land_now(c))
-                        .map(|c| (std::cmp::Reverse(land_count(c.controller)), c.tapped, c.id))
-                        .collect();
-                    if cands.len() >= n as usize {
-                        cands.sort();
-                        for (_, _, cid) in cands.into_iter().take(n as usize) {
-                            self.layer_control(cid, active, None);
-                        }
-                        true
-                    } else {
-                        false
-                    }
-                }
-                CumulativeUpkeepCost::Sacrifice(filter) => {
-                    // Need N matching permanents (other than the source) to pay.
-                    let cands = self.sacrifice_candidates(active, filter, Some(id));
-                    let cands: Vec<CardId> = cands.into_iter().filter(|&c| c != id).collect();
-                    if cands.len() >= n as usize {
-                        let pick = self.auto_pick_sacrifices(&cands, n as usize, Some(id), false, false);
-                        for sid in pick {
-                            self.sacrifice_one(sid, active, &mut events);
-                        }
-                        true
-                    } else {
-                        false
-                    }
-                }
-            };
-            if !paid {
-                // CR 702.24 — the unpaid event fires before the sacrifice, so a
-                // "when a player doesn't pay this permanent's cumulative
-                // upkeep" trigger still reads its age counters.
-                let unpaid = crate::game::GameEvent::CumulativeUpkeepUnpaid {
-                    card_id: id,
-                    player: active,
-                };
-                // Dispatch before the sacrifice so the trigger's source is
-                // still on the battlefield to be found.
-                self.dispatch_triggers_for_events(std::slice::from_ref(&unpaid));
-                events.push(unpaid);
-                self.sacrifice_one(id, active, &mut events);
-            }
-        }
-        events
-    }
-
     /// CR 702.62a — "At the beginning of your upkeep, if this card is
     /// suspended, remove a time counter from it": one trigger on the stack per
     /// suspended card the active player owns in exile. The last counter's
@@ -9910,91 +9535,6 @@ impl GameState {
             self.priority.player_with_priority = saved_priority;
             if let Ok(mut evs) = cast {
                 events.append(&mut evs);
-            }
-        }
-        events
-    }
-
-    /// CR 702.30 — Echo. At the beginning of the controller's upkeep, each
-    /// permanent they control with an unpaid echo (it came under their
-    /// control since their last upkeep) is sacrificed unless its echo cost
-    /// is paid: mana echoes auto-pay from the pool when affordable
-    /// (matching `process_cumulative_upkeep`), `EchoDiscard` discards a
-    /// card picked by the controller's decider. A `wants_ui` controller
-    /// instead gets a real echo trigger on the stack whose resolution asks
-    /// pay-or-sacrifice (`Effect::EchoPayOrSacrifice`).
-    pub fn process_echo(&mut self) -> Vec<crate::game::GameEvent> {
-        use crate::card::Keyword;
-        let active = self.active_player_idx;
-        let mut events = Vec::new();
-        let affected: Vec<(CardId, Option<crate::mana::ManaCost>)> = self
-            .battlefield
-            .iter()
-            .filter(|c| c.controller == active && !c.echo_paid)
-            .filter_map(|c| {
-                c.definition.keywords.iter().find_map(|k| match k {
-                    Keyword::Echo(cost) => Some((c.id, Some(cost.clone()))),
-                    Keyword::EchoLifeTotal => Some((
-                        c.id,
-                        Some(crate::mana::cost(&[crate::mana::generic(self.effective_life(active).max(0) as u32)])),
-                    )),
-                    Keyword::EchoDiscard => Some((c.id, None)),
-                    _ => None,
-                })
-            })
-            .collect();
-        for (id, cost) in affected {
-            if self.seat_prompts(active) {
-                self.push_pending_trigger(
-                    PendingTriggerPush {
-                        from_mana_ability: false,
-                        x_value: 0,
-                        converged_value: 0,
-                        mana_spent: 0,
-                        actor: None,
-                        source: id,
-                        controller: active,
-                        effect: Effect::EchoPayOrSacrifice { mana_cost: cost },
-                        subject: None,
-                        event_amount: 0,
-                        mode: None,
-                        intervening_if: None,
-                    },
-                    None,
-                );
-                continue;
-            }
-            let paid = match &cost {
-                // Auto-tap lands like a real payment — at upkeep the pool is
-                // empty, so pool-only payment would always sacrifice.
-                Some(mc) => match self.try_pay_with_auto_tap(active, mc) {
-                    Ok(receipt) => {
-                        events.extend(receipt.auto_events);
-                        true
-                    }
-                    Err(_) => false,
-                },
-                None => {
-                    // Echo—Discard a card: auto-discard the lowest-MV hand
-                    // card if the hand isn't empty.
-                    let pick = self.players[active]
-                        .hand
-                        .iter()
-                        .min_by_key(|c| c.definition.cost.cmc())
-                        .map(|c| c.id);
-                    match pick {
-                        Some(cid) => self.discard_card_not_effect(active, cid, &mut events),
-                        None => false,
-                    }
-                }
-            };
-            if paid {
-                if let Some(c) = self.battlefield_find_mut(id) {
-                    c.echo_paid = true;
-                }
-                events.push(crate::game::GameEvent::EchoPaid { card_id: id, controller: active });
-            } else {
-                self.sacrifice_one(id, active, &mut events);
             }
         }
         events
@@ -22348,8 +21888,7 @@ impl GameState {
             .card_types
             .contains(&crate::card::CardType::Creature);
         let was_nonland = !card.definition.card_types.contains(&crate::card::CardType::Land);
-        let madness = card.definition.madness_cost().cloned().or_else(|| self.granted_madness(p, &card));
-        let madness_life = if card.definition.madness_cost().is_some() { card.definition.madness_life_cost } else { 0 };
+        let madness = self.madness_offer(p, &card);
 
         // The discard happens regardless of the destination zone (CR
         // 701.8b), so emit the event + bump the discard-matters counters
@@ -22436,9 +21975,10 @@ impl GameState {
                 // Leyline hate redirects the discard to exile.
                 self.route_to_graveyard(card, events);
             }
-            Some(cost) => {
-                // CR 702.35a — exile instead of graveyard, then offer the
-                // cast for the madness cost.
+            // CR 702.35a — exiled instead; `madness_candidates` puts the cast
+            // offer on the stack.
+            Some(_) if self.commander_game() => self.exile.push(card),
+            Some((cost, madness_life)) => {
                 self.exile.push(card);
                 if !self.offer_madness_cast(p, card_id, &cost, madness_life, events) {
                     // CR 702.35b — declined / unaffordable: the card goes
@@ -22526,7 +22066,7 @@ impl GameState {
 
     /// A madness cost `p`'s permanents grant `card` (Falkenrath Gorger: its
     /// mana cost, for the matching cards `p` owns).
-    fn granted_madness(&self, p: usize, card: &CardInstance) -> Option<crate::mana::ManaCost> {
+    pub(crate) fn granted_madness(&self, p: usize, card: &CardInstance) -> Option<crate::mana::ManaCost> {
         if card.owner != p {
             return None;
         }
@@ -22544,7 +22084,7 @@ impl GameState {
     /// spell was cast (it is now on the stack, sourced from exile). Mirrors
     /// the `Effect::MayPay` decision/payment shape; an `AutoDecider` seat
     /// casts whenever it can pay (the policy below).
-    fn offer_madness_cast(
+    pub(crate) fn offer_madness_cast(
         &mut self,
         p: usize,
         card_id: crate::card::CardId,
@@ -22558,21 +22098,16 @@ impl GameState {
             return false;
         }
         // AutoDecider's blanket "no" made Madness dead for server-hosted seats
-        // (this ask never suspends — it's inside the synchronous discard path), so
-        // auto seats cast whenever the cost is payable (madness is a discount);
-        // scripted deciders keep control. Real interactive choice needs a
-        // resumable discard flow — TODO.md.
+        // (this ask never suspends), so auto seats cast whenever the cost is
+        // payable (madness is a discount); scripted deciders keep control. A
+        // prompting seat is asked by `Effect::MadnessCast` (`madness.rs`).
         //
         // CR 601.2g / 605.3a — the madness cast is a cast, so the cost auto-taps
         // (as `equip` and `pay_action_mana` do); paid from the pool only, no bot
         // could ever cast for madness. Safe inside a cast's own discard cost: its
         // mana is paid before additional costs (`cast_spell`,
         // `cast_spell_alternative_from`, `activate_ability_inner`).
-        // CR 107.3 — a madness {X} cost (From Under the Floorboards): X is the
-        // largest value the payer can afford.
-        let x_value = cost.has_x().then(|| {
-            (1..=20u32).take_while(|&x| self.could_pay_cost(p, &cost.with_x_value(x))).last().unwrap_or(0)
-        });
+        let x_value = self.madness_x(p, cost);
         let cost = &x_value.map_or_else(|| cost.clone(), |x| cost.with_x_value(x));
         let take = match self.decider.kind() {
             crate::decision::DeciderKind::Auto => {
@@ -22592,24 +22127,6 @@ impl GameState {
         if !take {
             return false;
         }
-        // Pre-flight: try paying. On failure (unaffordable), decline.
-        // Snapshot first — a failed cast must refund the madness payment,
-        // the lands it tapped included (CR 601.2h atomicity).
-        let snapshot = self.snapshot_payment_state(p);
-        let forced_only = self.players[p].manual_mana;
-        let mut tap_events = match self.try_pay_with_auto_tap_mode(p, cost, forced_only) {
-            Ok(receipt) => {
-                self.pay_life_cost(p, receipt.side_effects.life_lost);
-                receipt.auto_events
-            }
-            Err(_) => return false,
-        };
-        if life > 0 && !self.replace_life_payment(p, life, events) {
-            let applied = self.adjust_life_applied(p, -crate::game::life_amount(life));
-            if applied < 0 {
-                events.push(GameEvent::LifeLost { player: p, amount: (-applied) as u32 });
-            }
-        }
         // A targeted madness spell (Dark Withering) takes the auto-picker's
         // target, as the other effect-driven casts do; with `None` its cast
         // was refused and the card sat in exile.
@@ -22619,35 +22136,7 @@ impl GameState {
             .find(|c| c.id == card_id)
             .map(|c| c.definition.effect.clone())
             .and_then(|e| self.auto_target_for_effect_avoiding(&e, p, Some(card_id)));
-        match self.cast_card_for_free(
-            p,
-            card_id,
-            crate::card::Zone::Exile,
-            target,
-            vec![],
-            None,
-            x_value,
-            false,
-        ) {
-            // Still exiled: a lock or the target gate forbade the cast.
-            Ok(mut ev) if self.find_card_zone(card_id) != Some(crate::card::Zone::Exile) => {
-                events.append(&mut tap_events);
-                events.append(&mut ev);
-                if let Some(crate::game::types::StackItem::Spell { card, .. }) = self
-                    .stack
-                    .iter_mut()
-                    .rev()
-                    .find(|s| matches!(s, crate::game::types::StackItem::Spell { card, .. } if card.id == card_id))
-                {
-                    card.cast_via_madness = true;
-                }
-                true
-            }
-            _ => {
-                self.restore_payment_state(p, snapshot);
-                false
-            }
-        }
+        self.cast_for_madness(p, card_id, cost, life, x_value, target, events)
     }
 
     /// CR 702.29a — Activate Cycling on `card_id` from the priority holder's
@@ -26480,6 +25969,7 @@ impl GameState {
         // the permanent's own triggers on the same removal (Regenerations
         // Restored exiles itself for an extra turn before it is sacrificed).
         let mut candidates: Vec<TriggerCandidate> = self.vanishing_sacrifice_candidates(events);
+        candidates.extend(self.madness_candidates(events));
         // One battlefield pass for the four board-level facts below: Hushbringer
         // (CR 614) suppression of "whenever a creature dies" while a
         // `SuppressCreatureEtbTriggers { also_dies }` static is out (self-death +

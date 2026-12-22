@@ -1072,10 +1072,8 @@ impl GameState {
                     self.scratch.phased_since_sweep = true;
                 }
                 self.for_each_active_member(|g| {
-                    // CR 702.32 / 702.63 — Fading / Vanishing tick down as a
-                    // turn-based action at upkeep, before step triggers.
-                    let mut fv = g.process_fading_vanishing();
-                    events.append(&mut fv);
+                    // CR 702.32a / 702.63a — fading and vanishing tick down.
+                    g.upkeep_countdowns(&mut events);
                     // CR 702.62a — each suspended card's "remove a time counter"
                     // trigger goes on the stack; the last removal triggers the cast.
                     let mut susp = g.process_suspend();
@@ -1092,26 +1090,18 @@ impl GameState {
                     // All Hallow's Eve — exile fuses tick at the owner's upkeep.
                     let mut fuse = g.process_exile_countdowns();
                     events.append(&mut fuse);
-                    // CR 702.24 — cumulative upkeep: age counter + pay-or-sacrifice.
-                    let mut cu = g.process_cumulative_upkeep();
-                    events.append(&mut cu);
-                    // CR 702.30 — echo: pay-or-sacrifice on the first upkeep.
-                    let mut echo = g.process_echo();
-                    events.append(&mut echo);
+                    // CR 702.24a / 702.30a — cumulative upkeep and echo.
+                    g.upkeep_keywords(&mut events);
                     // CR 702.50a — Epic spells copy at the controller's upkeep.
-                    let mut epic = g.process_epic();
-                    events.append(&mut epic);
+                    g.epic_begins(&mut events);
                 });
                 self.fire_step_triggers(TurnStep::Upkeep);
                 self.give_priority_to_active();
             }
             TurnStep::PreCombatMain => {
                 self.for_each_active_member(|g| {
-                    // CR 122.1i — rad-counter mill is a turn-based action that
-                    // happens as the precombat main phase begins, before
-                    // players receive priority (and thus before step triggers).
-                    let mut rad = g.do_rad_counters();
-                    events.append(&mut rad);
+                    // CR 122.1i / 729.1 — rad counters.
+                    g.radiation_begins(&mut events);
                     // CR 715.2b — as the active player's precombat main phase
                     // begins, put a lore counter on each Saga they control,
                     // firing that chapter's ability.
@@ -1199,14 +1189,8 @@ impl GameState {
                             .build(),
                         );
                     }
-                    // CR 702.176 — Impending time counters tick at the beginning of
-                    // the controller's end step; the permanent becomes a creature
-                    // when the last is gone.
-                    let mut imp = g.process_impending();
-                    events.append(&mut imp);
-                    // MKM — solve any Cases whose condition is now met (before end-step
-                    // triggers so a Case File Auditor sees "whenever you solve a Case").
-                    g.process_case_solves(&mut events);
+                    // CR 702.176a / 720.3a — impending and "to solve".
+                    g.end_step_keywords(&mut events);
                 });
                 self.fire_step_triggers(TurnStep::End);
                 self.give_priority_to_active();
@@ -1393,44 +1377,48 @@ impl GameState {
         Ok(events)
     }
 
-    /// MKM — at the beginning of the active player's end step, each of their
-    /// unsolved Cases whose "To solve" condition holds becomes solved. Emits a
-    /// `GameEvent::CaseSolved` per newly-solved Case and dispatches "whenever
-    /// you solve a Case" triggers (Case File Auditor).
-    pub fn process_case_solves(&mut self, events: &mut Vec<GameEvent>) {
+    /// The active player's unsolved Cases whose "To solve" condition holds.
+    pub(crate) fn cases_ready_to_solve(&self) -> Vec<CardId> {
         let active = self.active_player_idx;
-        let candidates: Vec<CardId> = self
-            .battlefield
+        self.battlefield
             .iter()
             // CR 720.3a / 113.10b — "To solve" is a triggered ability; a Case
             // that lost all abilities has none.
-            .filter(|c| {
-                c.controller == active && !c.case_solved && c.definition.case.is_some() && !self.lost_all_abilities(c.id)
-            })
+            .filter(|c| c.controller == active && self.case_condition_met(c.id, active))
             .map(|c| c.id)
-            .collect();
-        let mut solved_events = Vec::new();
-        for id in candidates {
-            let Some(pred) = self
-                .battlefield
-                .find_by_id(id)
-                .and_then(|c| c.definition.case.as_ref().map(|d| d.to_solve.clone()))
-            else {
-                continue;
-            };
-            let ctx = crate::game::effects::EffectContext::for_trigger(id, active, None, 0);
-            if !self.evaluate_predicate(&pred, &ctx) {
-                continue;
-            }
-            if let Some(card) = self.battlefield.find_by_id_mut(id)
-                && card.solve_case()
-            {
-                solved_events.push(GameEvent::CaseSolved { case: id, controller: active });
-            }
+            .collect()
+    }
+
+    fn case_condition_met(&self, id: CardId, controller: usize) -> bool {
+        let Some(c) = self.battlefield_find(id).filter(|c| !c.case_solved) else { return false };
+        let Some(case) = c.definition.case.as_ref() else { return false };
+        let ctx = crate::game::effects::EffectContext::for_trigger(id, controller, None, 0);
+        !self.lost_all_abilities(id) && self.evaluate_predicate(&case.to_solve, &ctx)
+    }
+
+    /// CR 720.3a — "if this Case is not solved and [condition], it becomes
+    /// solved": the condition is checked again here (CR 603.4).
+    pub(crate) fn solve_case_now(&mut self, id: CardId, controller: usize, events: &mut Vec<GameEvent>) {
+        if self.case_condition_met(id, controller)
+            && let Some(card) = self.battlefield.find_by_id_mut(id)
+            && card.solve_case()
+        {
+            events.push(GameEvent::CaseSolved { case: id, controller });
         }
-        if !solved_events.is_empty() {
-            self.dispatch_triggers_for_events(&solved_events);
-            events.extend(solved_events);
+    }
+
+    /// MKM — at the beginning of the active player's end step, each of their
+    /// unsolved Cases whose "To solve" condition holds becomes solved, in place,
+    /// and "whenever you solve a Case" triggers fire (Case File Auditor).
+    pub fn process_case_solves(&mut self, events: &mut Vec<GameEvent>) {
+        let active = self.active_player_idx;
+        let mut solved = Vec::new();
+        for id in self.cases_ready_to_solve() {
+            self.solve_case_now(id, active, &mut solved);
+        }
+        if !solved.is_empty() {
+            self.dispatch_triggers_for_events(&solved);
+            events.extend(solved);
         }
     }
 
@@ -3963,35 +3951,40 @@ impl GameState {
         if self.players[p].epic_spells.is_empty() {
             return events;
         }
-        let epics = self.players[p].epic_spells.clone();
-        for e in epics {
-            let Some(def) = crate::catalog::lookup_by_name(&e.name) else { continue };
-            let new_id = self.next_id();
-            let mut copy = crate::card::CardInstance::new(new_id, def.clone(), p);
-            // CR 707.10a — a copy of a spell ceases to exist off the stack.
-            copy.is_token = true;
-            let target = match &e.target {
-                Some(t @ Target::Permanent(tid)) => {
-                    let still_legal =
-                        self.battlefield_find(*tid).is_some() && self.spell_target_legal(&copy, p, t).is_ok();
-                    if still_legal { e.target.clone() } else { self.auto_target_for_spell(&copy, p) }
-                }
-                other => other.clone(),
-            };
-            self.push_stack(StackItem::Spell {
-                card: Box::new(copy),
-                caster: p,
-                target,
-                additional_targets: e.additional_targets.clone(),
-                mode: e.mode,
-                x_value: e.x_value,
-                converged_value: 0,
-                mana_spent: 0,
-                uncounterable: false, // a copy is a spell; it can be countered (CR 707.10)
-            });
-            events.push(GameEvent::SpellsCopied { copy: new_id, count: 1, controller: p });
+        for at in 0..self.players[p].epic_spells.len() {
+            self.epic_copy(p, at, &mut events);
         }
         events
+    }
+
+    /// One epic copy (CR 702.50a) of `p`'s `at`-th epic spell.
+    pub(crate) fn epic_copy(&mut self, p: usize, at: usize, events: &mut Vec<GameEvent>) {
+        let Some(e) = self.players[p].epic_spells.get(at).cloned() else { return };
+        let Some(def) = crate::catalog::lookup_by_name(&e.name) else { return };
+        let new_id = self.next_id();
+        let mut copy = crate::card::CardInstance::new(new_id, def.clone(), p);
+        // CR 707.10a — a copy of a spell ceases to exist off the stack.
+        copy.is_token = true;
+        let target = match &e.target {
+            Some(t @ Target::Permanent(tid)) => {
+                let still_legal =
+                    self.battlefield_find(*tid).is_some() && self.spell_target_legal(&copy, p, t).is_ok();
+                if still_legal { e.target.clone() } else { self.auto_target_for_spell(&copy, p) }
+            }
+            other => other.clone(),
+        };
+        self.push_stack(StackItem::Spell {
+            card: Box::new(copy),
+            caster: p,
+            target,
+            additional_targets: e.additional_targets.clone(),
+            mode: e.mode,
+            x_value: e.x_value,
+            converged_value: 0,
+            mana_spent: 0,
+            uncounterable: false, // a copy is a spell; it can be countered (CR 707.10)
+        });
+        events.push(GameEvent::SpellsCopied { copy: new_id, count: 1, controller: p });
     }
 
     /// CR 701.52a — roll a d6; every Attraction `p` controls with that number
@@ -4046,8 +4039,13 @@ impl GameState {
     /// counters they mill that many cards; for each *nonland* card milled
     /// this way they lose 1 life and remove one rad counter.
     pub(crate) fn do_rad_counters(&mut self) -> Vec<GameEvent> {
+        self.radiate(self.active_player_idx)
+    }
+
+    /// CR 729.1 — `p` mills one card per rad counter, losing 1 life and a rad
+    /// counter for each nonland one.
+    pub(crate) fn radiate(&mut self, p: usize) -> Vec<GameEvent> {
         use crate::card::CardType;
-        let p = self.active_player_idx;
         let mut events = Vec::new();
         let n = self.players[p].rad_counters;
         if n == 0 {
@@ -8754,7 +8752,11 @@ impl GameState {
         };
         let any_defeated = !defeated_battles.is_empty();
         for id in defeated_battles {
-            self.defeat_battle(id, events);
+            if self.commander_game() {
+                self.siege_defeated(id, events);
+            } else {
+                self.defeat_battle(id, events);
+            }
         }
         // A defeated battle's back face re-enters the battlefield.
         let scan = if any_defeated { self.sba_board_scan() } else { scan };

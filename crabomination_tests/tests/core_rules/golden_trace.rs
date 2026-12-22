@@ -582,7 +582,10 @@ const POD_DIGESTS: &[PodDigest] = &[
     // 2026-12-21: 1749 -> 1801 actions, 246 -> 255 plays, 50 -> 52 turns — pod
     // combat heuristics read computed P/T (CR 613.4, `heuristic_pt.rs` and the
     // walker redirect; the two commits together, not bisected between them).
-    (3, 0x903_0001, Some(0), 1801, 255, 52),
+    // 2026-12-22: 1801 -> 1803 actions, 255 -> 257 plays — a Commander game's
+    // keyword triggers use the stack (CR 503.1, `keyword_ticks.rs`); turns and
+    // winner unchanged.
+    (3, 0x903_0001, Some(0), 1803, 257, 52),
     // 2026-11-23: 3392 -> 3911 actions, 363 -> 455 plays, 67 -> 77 turns, seat
     // 0 -> seat 2 — the same sacrifice-baseline change.
     // 2026-12-03: 3911 -> 3845 actions (plays, turns, winner unchanged) — a

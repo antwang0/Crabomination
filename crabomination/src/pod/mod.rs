@@ -49198,13 +49198,13 @@ mod tests {
         // Re-bless history: `git log -L` on `GOLDEN`. ⚠ Three games is a
         // re-bless gate, not a measurement — size a move with a
         // `bot_ladder --commander` aggregate.
-        // Latest: 2026-12-21 — a pod damage trigger takes a lethal face, its
-        // damage scaled (`damage_pick::lethal_face`, CR 104.3b): 0xC0FFEE
-        // (Some(1), 104, 5656) -> (Some(1), 59, 2702). Winner unchanged;
-        // aggregate turns/game 38.82 -> 38.81 (4 seats, 32775 x 1,000).
+        // Latest: 2026-12-22 — a Commander game's upkeep keywords are triggers
+        // (CR 503.1, `keyword_ticks.rs`): one more round of priority passes,
+        // 0xC0FFEE 2702 -> 2704 and 43 3583 -> 3585 actions; winners and turns
+        // unchanged.
         const GOLDEN: [(u64, Option<usize>, u32, usize); 3] = [
-            (0xC0FFEE, Some(1), 59, 2702),
-            (43, Some(0), 64, 3583),
+            (0xC0FFEE, Some(1), 59, 2704),
+            (43, Some(0), 64, 3585),
             (4242, Some(1), 60, 2845),
         ];
         let decks = rofellos_pod(4);

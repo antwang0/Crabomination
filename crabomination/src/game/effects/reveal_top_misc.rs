@@ -40,6 +40,9 @@ impl GameState {
                 events,
             );
         }
+        if self.settle_after_park(vec![id], p, crate::card::Zone::Library, crate::effect::UncastDest::Hand) {
+            return Ok(());
+        }
         if self.players[p].library.iter().any(|c| c.id == id) {
             self.move_card_to(id, &ZoneDest::Hand(PlayerRef::You), ctx, events);
         }

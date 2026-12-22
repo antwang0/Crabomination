@@ -1276,6 +1276,8 @@ impl Effect {
             | Effect::SourceEntersTapped
             | Effect::AbandonThisScheme | Effect::GameIsADraw | Effect::GrantAdventureFromGraveyard
             | Effect::CastExiledFreeAsking { .. }
+            | Effect::CastFreeNaming { .. }
+            | Effect::SettleUncast { .. }
             | Effect::MarkDoneThisTurn
             | Effect::RemoveTimeCounterFromSuspendedSource
             | Effect::CastSuspendedSourceFree
@@ -3238,7 +3240,7 @@ impl Effect {
             | Effect::ExileLastCreatedTokensAtNextCleanup
             | Effect::SacrificeLastCreatedTokensAtNextEndStep => false,
             Effect::EchoPayOrSacrifice { .. } => false,
-            Effect::CumulativeUpkeepPayOrSacrifice { .. } => false,
+            Effect::CumulativeUpkeepPayOrSacrifice { .. } | Effect::KeywordTick(_) | Effect::MadnessCast { .. } => false,
             Effect::Balance | Effect::BalanceMatching { .. } => false,
             Effect::GenesisWave => false,
             Effect::ShuffleHandsDrawSame { who } => player_has_target(who),
@@ -7362,6 +7364,7 @@ impl Effect {
             | Effect::ChooseOneAmong { chooser: who, .. }
             | Effect::ChooseSomeAmong { chooser: who, .. }
             | Effect::Populate { who }
+            | Effect::RingTempts { who }
             | Effect::SacrificeAndRemember { who, .. } => *who = PlayerRef::Seat(seat),
             Effect::MustBlockSource { chooser: Some(who), .. } => *who = PlayerRef::Seat(seat),
             _ => {}

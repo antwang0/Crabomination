@@ -50,18 +50,7 @@ impl GameState {
             p
         };
         if let Some(pick) = picked.first().copied() {
-            return self.run_effect(
-                &Effect::CastWithoutPayingImmediate {
-                    what: Selector::Target(0),
-                    source_zone: crate::card::Zone::Hand,
-                    exile_after: false,
-                    copy: false,
-                    reduce_generic: 0,
-                    pay_own_cost: false,
-                },
-                &EffectContext { targets: vec![Target::Permanent(pick)], ..ctx.clone() },
-                events,
-            );
+            return self.cast_picked_free(pick, crate::card::Zone::Hand, false, ctx, events);
         }
         self.run_effect(else_, ctx, events)
     }
@@ -108,20 +97,18 @@ impl GameState {
             p
         };
         let Some(pick) = picked.first().copied() else { return self.run_effect(else_, ctx, events) };
-        self.run_effect(
-            &Effect::CastWithoutPayingImmediate {
-                what: Selector::Target(0),
-                source_zone: crate::card::Zone::Hand,
-                exile_after: false,
-                copy: false,
-                reduce_generic: 0,
-                pay_own_cost: false,
+        let cast_ctx = EffectContext { controller: seat, targets: vec![Target::Permanent(pick)], ..ctx.clone() };
+        self.cast_picked_free(pick, crate::card::Zone::Hand, false, &cast_ctx, events)?;
+        // A UI caster's target pick parks the cast; the rider waits for it.
+        let rider = || Effect::If {
+            cond: crate::effect::Predicate::EntityMatches {
+                what: Selector::ExactObjects(vec![pick]),
+                filter: crate::card::SelectionRequirement::IsSpellOnStack,
             },
-            &EffectContext { controller: seat, targets: vec![Target::Permanent(pick)], ..ctx.clone() },
-            events,
-        )?;
-        // A UI caster's target pick parked the cast; the copy rider is lost.
-        if self.suspend_signal.is_some() {
+            then: Box::new(Effect::BindTargetObjects { ids: vec![pick], body: Box::new(if_cast.clone()) }),
+            else_: Box::new(else_.clone()),
+        };
+        if super::splice_after_suspend(&mut self.suspend_signal, rider) {
             return Ok(());
         }
         let cast = self.stack.iter().any(|si| matches!(si, StackItem::Spell { card, .. } if card.id == pick));
@@ -218,41 +205,8 @@ impl GameState {
             self.clear_answer_log();
             return Ok(());
         };
-        let def = spell.definition.arc();
-        let auto = self.auto_target_for_spell(&spell, player);
-        let target = if def.effect.requires_target() {
-            let filter = def.effect.target_filter_for_slot_in_mode(0, None).cloned();
-            let mut legal: Vec<Target> = match &filter {
-                Some(f) => self.with_frozen_layers(|s| {
-                    s.battlefield
-                        .iter()
-                        .map(|c| Target::Permanent(c.id))
-                        .chain((0..s.players.len()).map(Target::Player))
-                        .filter(|t| {
-                            s.evaluate_requirement_static(f, t, player, Some(card))
-                                && s.spell_target_legal(&spell, player, t).is_ok()
-                        })
-                        .collect()
-                }),
-                None => Vec::new(),
-            };
-            if let Some(a) = auto.clone() {
-                legal.retain(|t| *t != a);
-                legal.insert(0, a);
-            }
-            if legal.is_empty() {
-                auto
-            } else {
-                let mut cursor = 1;
-                let name = def.name.to_string();
-                match self.ask_seat_target_logged(&mut cursor, player, format!("Choose a target for {name}"), card, legal, effect) {
-                    Some(t) => Some(t),
-                    None => return Ok(()),
-                }
-            }
-        } else {
-            None
-        };
+        let mut cursor = 1;
+        let Some(target) = self.ask_free_cast_target(&mut cursor, &spell, player, effect) else { return Ok(()) };
         self.clear_answer_log();
         let cast = self.cast_card_for_free(player, card, crate::card::Zone::Exile, target, vec![], None, None, false)?;
         events.extend(cast);
@@ -262,6 +216,38 @@ impl GameState {
             self.decline_exiled_cast(card, if to_hand { ToHand } else { ToBottom });
         }
         Ok(())
+    }
+
+    /// CR 601.2c — slot 0's target for `spell`, cast by `player` as an effect
+    /// resolves: their pick, the engine's leading the ballot. Outer `None` is a
+    /// suspend.
+    pub(crate) fn ask_free_cast_target(
+        &mut self,
+        cursor: &mut usize,
+        spell: &crate::card::CardInstance,
+        player: usize,
+        effect: &Effect,
+    ) -> Option<Option<Target>> {
+        let def = spell.definition.arc();
+        let auto = self.auto_target_for_spell(spell, player);
+        let target = if def.effect.requires_target() {
+            let mut legal = self.enumerate_legal_targets_with_source(&def.effect, player, Some(spell.id));
+            legal.retain(|t| *t != Target::Permanent(spell.id) && self.spell_target_legal(spell, player, t).is_ok());
+            if let Some(a) = auto.clone() {
+                legal.retain(|t| *t != a);
+                legal.insert(0, a);
+            }
+            if legal.is_empty() {
+                auto
+            } else {
+                let name = def.name.to_string();
+                let prompt = format!("Choose a target for {name}");
+                Some(self.ask_seat_target_logged(cursor, player, prompt, spell.id, legal, effect)?)
+            }
+        } else {
+            None
+        };
+        Some(target)
     }
 
     /// Offer the controller one of `candidates` (a headless seat takes the
@@ -292,18 +278,7 @@ impl GameState {
             return Ok(());
         };
         let Some(pick) = picked.first().copied() else { return Ok(()) };
-        self.run_effect(
-            &Effect::CastWithoutPayingImmediate {
-                what: Selector::Target(0),
-                source_zone: zone,
-                exile_after,
-                copy: false,
-                reduce_generic: 0,
-                pay_own_cost: false,
-            },
-            &EffectContext { targets: vec![Target::Permanent(pick)], ..ctx.clone() },
-            events,
-        )
+        self.cast_picked_free(pick, zone, exile_after, ctx, events)
     }
 
     /// `Effect::CastUpToFreeFromHandAndGraveyard` (Invoke Calamity): one pick
@@ -383,20 +358,20 @@ impl GameState {
         ) else {
             return Ok(());
         };
-        for id in fit(&picked) {
-            let Some(zone) = pool.iter().find(|p| p.0 == id).map(|p| p.2) else { continue };
-            self.run_effect(
-                &Effect::CastWithoutPayingImmediate {
-                    what: Selector::Target(0),
-                    source_zone: zone,
-                    exile_after: !kaya,
-                    copy: false,
-                    reduce_generic: 0,
-                    pay_own_cost: false,
-                },
-                &EffectContext { targets: vec![Target::Permanent(id)], ..ctx.clone() },
-                events,
-            )?;
+        let casts: Vec<(CardId, crate::card::Zone)> =
+            fit(&picked).into_iter().filter_map(|id| pool.iter().find(|p| p.0 == id).map(|p| (id, p.2))).collect();
+        for (i, &(card, zone)) in casts.iter().enumerate() {
+            self.cast_picked_free(card, zone, !kaya, ctx, events)?;
+            if super::splice_after_suspend(&mut self.suspend_signal, || {
+                Effect::seq(
+                    casts[i + 1..]
+                        .iter()
+                        .map(|&(card, zone)| Effect::CastFreeNaming { card, player: me, zone, exile_after: !kaya })
+                        .collect(),
+                )
+            }) {
+                return Ok(());
+            }
         }
         Ok(())
     }

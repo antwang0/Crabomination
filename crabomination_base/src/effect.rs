@@ -5038,10 +5038,17 @@ pub enum Effect {
     /// unless you pay"); `None` = discard echo. Mana echo auto-taps like
     /// `process_echo`.
     EchoPayOrSacrifice { mana_cost: Option<crate::mana::ManaCost> },
-    /// CR 702.24 — the `wants_ui` sibling for cumulative upkeep: "sacrifice
-    /// this unless you pay `cost` × its age counters". Mana/Life kinds only;
-    /// the age counter was already added by `process_cumulative_upkeep`.
+    /// CR 702.24a — cumulative upkeep's "you may pay `cost` for each age counter
+    /// on it. If you don't, sacrifice it" for a `wants_ui` controller; the age
+    /// counter is already on.
     CumulativeUpkeepPayOrSacrifice { cost: crate::card::CumulativeUpkeepCost },
+    /// A keyword's "at the beginning of …" trigger resolving on its source.
+    /// Pushed by `game/keyword_ticks.rs` in a Commander game, never printed.
+    KeywordTick(KeywordTick),
+    /// CR 702.35a — madness's trigger: its owner may cast the exiled source for
+    /// `cost` and `life`, or puts it into their graveyard. Pushed by
+    /// `game/madness.rs` in a Commander game, never printed.
+    MadnessCast { cost: crate::mana::ManaCost, life: u32 },
     /// Balance: players sacrifice lands / creatures to the fewest, discard to the
     /// smallest hand, keeping the priciest (then strongest). A `wants_ui` picker
     /// is a follow-up.
@@ -9911,6 +9918,13 @@ pub enum Effect {
     /// target forbade it) goes to its owner's hand if `to_hand` (discover),
     /// else the library bottom (cascade). Engine-built only.
     CastExiledFreeAsking { card: crate::card::CardId, player: usize, to_hand: bool },
+    /// Continuation of a free cast a prompting seat already said yes to:
+    /// `player` names `card`'s target (CR 601.2c) and casts it from `zone`.
+    /// Engine-built only.
+    CastFreeNaming { card: crate::card::CardId, player: usize, zone: crate::card::Zone, exile_after: bool },
+    /// "The rest": each of `cards` still in `zone` goes `to`, once the free
+    /// casts offered from among them are over. Engine-built only.
+    SettleUncast { cards: Vec<crate::card::CardId>, player: usize, zone: crate::card::Zone, to: UncastDest },
     /// Hildibrand Manderville: may cast the dead source from your own graveyard
     /// as an Adventure until the end of your next turn.
     GrantAdventureFromGraveyard,

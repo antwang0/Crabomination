@@ -340,18 +340,7 @@ impl GameState {
         if !self.pay_mana_cost_with_picks(me, &cost, None, events) {
             return Ok(());
         }
-        self.run_effect(
-            &Effect::CastWithoutPayingImmediate {
-                what: Selector::Target(0),
-                source_zone: crate::card::Zone::Hand,
-                exile_after: false,
-                copy: false,
-                reduce_generic: 0,
-                pay_own_cost: false,
-            },
-            &EffectContext { targets: vec![crate::game::types::Target::Permanent(pick)], ..ctx.clone() },
-            events,
-        )
+        self.cast_picked_free(pick, crate::card::Zone::Hand, false, ctx, events)
     }
 
     /// `Effect::AcquireAbilitiesOfExiledWithSource` — the activated and
