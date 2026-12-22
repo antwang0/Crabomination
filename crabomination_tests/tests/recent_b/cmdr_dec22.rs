@@ -821,3 +821,198 @@ fn kor_blademaster_arms_equipped_warriors() {
     g.battlefield_find_mut(hood).unwrap().attached_to = Some(warrior);
     assert!(ds(&g));
 }
+
+// ── decks::cmdr_dec22_d ───────────────────────────────────────
+
+fn attack(g: &mut GameState, attacker: CardId, seat: usize) {
+    use crabomination::game::types::{Attack, AttackTarget};
+    g.step = TurnStep::DeclareAttackers;
+    g.priority.player_with_priority = 0;
+    g.perform_action(GameAction::DeclareAttackers(vec![Attack { attacker, target: AttackTarget::Player(seat) }]))
+        .expect("attack");
+    drain_stack(g);
+}
+
+fn has(g: &GameState, id: CardId, k: Keyword) -> bool {
+    g.computed_permanent(id).unwrap().keywords().contains(&k)
+}
+
+/// "Each opponent" riders reach the whole table, once each; the gains don't
+/// scale with it.
+#[test]
+fn small_drains_hit_every_opponent_once() {
+    for (def, dies, gained) in [
+        (catalog::infectious_horror(), false, 0),
+        (catalog::blistergrub(), true, 0),
+        (catalog::nocturnal_feeder(), true, 2),
+    ] {
+        let mut g = pod(4);
+        let id = ready(&mut g, 0, def);
+        let life = g.players[0].life;
+        if dies {
+            destroy(&mut g, id, 0);
+        } else {
+            attack(&mut g, id, 1);
+        }
+        assert!((1..4).all(|s| g.players[s].life == life - 2));
+        assert_eq!(g.players[0].life, life + gained);
+    }
+}
+
+/// Swathcutter Giant sweeps the defending player's creatures only.
+#[test]
+fn swathcutter_giant_burns_the_defenders_side() {
+    let mut g = pod(3);
+    let giant = ready(&mut g, 0, catalog::swathcutter_giant());
+    let hit = ready(&mut g, 2, catalog::zephyr_sprite());
+    let spared = ready(&mut g, 1, catalog::zephyr_sprite());
+    attack(&mut g, giant, 2);
+    assert!(g.battlefield_find(hit).is_none());
+    assert!(g.battlefield_find(spared).is_some());
+}
+
+/// Falconer Adept's Bird is tapped and attacking the same player.
+#[test]
+fn falconer_adepts_bird_joins_the_attack() {
+    let mut g = pod(3);
+    let adept = ready(&mut g, 0, catalog::falconer_adept());
+    attack(&mut g, adept, 2);
+    let bird = g.battlefield.iter().find(|c| c.is_token).expect("a Bird");
+    assert!(bird.tapped && bird.definition.keywords.contains(&Keyword::Flying));
+    assert!(g.attacking.iter().any(|a| a.attacker == bird.id));
+}
+
+/// Blood Burglar's lifelink is there on its controller's turn only.
+#[test]
+fn blood_burglar_drinks_on_your_turn() {
+    let mut g = pod(2);
+    let vamp = ready(&mut g, 0, catalog::blood_burglar());
+    assert!(has(&g, vamp, Keyword::Lifelink));
+    g.active_player_idx = 1;
+    assert!(!has(&g, vamp, Keyword::Lifelink));
+}
+
+/// Mistmeadow Council costs {1} less beside a Kithkin.
+#[test]
+fn mistmeadow_council_is_cheaper_among_kithkin() {
+    for (kithkin, ok) in [(false, false), (true, true)] {
+        let mut g = pod(2);
+        if kithkin {
+            ready(&mut g, 0, catalog::timid_shieldbearer());
+        }
+        let id = g.add_card_to_hand(0, catalog::mistmeadow_council());
+        g.players[0].mana_pool.add(Color::Green, 4);
+        let cast = GameAction::CastSpell { card_id: id, target: None, additional_targets: vec![], mode: None, x_value: None };
+        assert_eq!(g.would_accept(cast), ok);
+    }
+}
+
+/// Ghitu Journeymage needs another Wizard — it doesn't count itself, and an
+/// opponent's doesn't count.
+#[test]
+fn ghitu_journeymage_wants_a_second_wizard() {
+    for (seat, burned) in [(None, 0), (Some(1), 0), (Some(0), 2)] {
+        let mut g = pod(3);
+        if let Some(s) = seat {
+            ready(&mut g, s, catalog::blinding_mage());
+        }
+        let life = g.players[2].life;
+        cast(&mut g, catalog::ghitu_journeymage(), None);
+        assert_eq!(life - g.players[2].life, burned);
+    }
+}
+
+/// Snubhorn Sentry gets +3/+0 with ten permanents, and keeps it after (CR
+/// 702.131c).
+#[test]
+fn snubhorn_sentry_ascends() {
+    let mut g = pod(2);
+    let sentry = cast(&mut g, catalog::snubhorn_sentry(), None);
+    assert_eq!(g.computed_permanent(sentry).unwrap().power, 0);
+    let lands: Vec<CardId> = (0..8).map(|_| ready(&mut g, 0, catalog::island())).collect();
+    cast(&mut g, catalog::zephyr_sprite(), None);
+    assert_eq!(g.computed_permanent(sentry).unwrap().power, 3);
+    destroy(&mut g, lands[0], 0);
+    assert_eq!(g.computed_permanent(sentry).unwrap().power, 3);
+}
+
+/// Consume the Meek beats a regeneration shield and spares mana value 4.
+#[test]
+fn consume_the_meek_ignores_regeneration() {
+    let mut g = pod(2);
+    let wall = ready(&mut g, 0, catalog::wall_of_bone());
+    assert!(activate(&mut g, wall, 0, None));
+    let big = ready(&mut g, 1, catalog::living_wall());
+    cast(&mut g, catalog::consume_the_meek(), None);
+    assert!(g.battlefield_find(wall).is_none());
+    assert!(g.battlefield_find(big).is_some());
+}
+
+/// Hideous End finds the controller of the creature it destroys.
+#[test]
+fn hideous_end_bills_the_controller() {
+    let mut g = pod(3);
+    let bear = ready(&mut g, 2, catalog::grizzly_bears());
+    let life = g.players[2].life;
+    cast(&mut g, catalog::hideous_end(), Some(Target::Permanent(bear)));
+    assert!(g.battlefield_find(bear).is_none());
+    assert_eq!(g.players[2].life, life - 2);
+    assert_eq!(g.players[1].life, life);
+}
+
+/// Deal Gone Bad takes a creature and a player.
+#[test]
+fn deal_gone_bad_takes_two_targets() {
+    let mut g = pod(3);
+    let bear = ready(&mut g, 1, catalog::grizzly_bears());
+    let id = g.add_card_to_hand(0, catalog::deal_gone_bad());
+    flood(&mut g, 0);
+    g.perform_action(GameAction::CastSpell {
+        card_id: id,
+        target: Some(Target::Permanent(bear)),
+        additional_targets: vec![Target::Player(2)],
+        mode: None,
+        x_value: None,
+    })
+    .expect("cast");
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(bear).is_none());
+    assert_eq!(g.players[2].graveyard.len(), 3);
+}
+
+/// Implement of Examination draws twice off its own sacrifice.
+#[test]
+fn implement_of_examination_pays_twice() {
+    let mut g = pod(2);
+    let imp = ready(&mut g, 0, catalog::implement_of_examination());
+    assert!(activate(&mut g, imp, 0, None));
+    assert_eq!(g.players[0].hand.len(), 2);
+}
+
+/// Oath of the Ancient Wood hears itself and your other enchantments, not an
+/// opponent's.
+#[test]
+fn oath_of_the_ancient_wood_hears_your_enchantments() {
+    let mut g = pod(2);
+    let bear = ready(&mut g, 0, catalog::grizzly_bears());
+    let n = |g: &GameState| g.battlefield_find(bear).unwrap().counter_count(CounterType::PlusOnePlusOne);
+    g.decider = Box::new(ScriptedDecider::new(vec![DecisionAnswer::Bool(true); 3]));
+    cast(&mut g, catalog::oath_of_the_ancient_wood(), None);
+    assert_eq!(n(&g), 1);
+    cast(&mut g, catalog::oakenform(), Some(Target::Permanent(bear)));
+    assert_eq!(n(&g), 2);
+}
+
+/// Goblin Glory Chaser has menace only once renowned.
+#[test]
+fn goblin_glory_chaser_turns_menacing() {
+    let mut g = pod(2);
+    let gob = ready(&mut g, 0, catalog::goblin_glory_chaser());
+    assert!(!has(&g, gob, Keyword::Menace));
+    attack(&mut g, gob, 1);
+    while g.battlefield_find(gob).unwrap().counter_count(CounterType::PlusOnePlusOne) == 0 {
+        g.perform_action(GameAction::PassPriority).expect("pass");
+        assert!(g.step != TurnStep::End, "renown never triggered");
+    }
+    assert!(has(&g, gob, Keyword::Menace));
+}

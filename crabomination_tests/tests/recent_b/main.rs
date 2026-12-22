@@ -406,6 +406,7 @@ mod trek_singles7;
 mod trek_singles8;
 mod oracle_refresh;
 mod cmdr_dec22;
+mod cmdr_dec22_e;
 mod cmdr_nov26;
 mod cmdr_dune;
 mod cmdr_nov27_c;
