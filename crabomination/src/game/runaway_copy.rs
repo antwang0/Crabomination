@@ -221,7 +221,7 @@ impl GameState {
         }
         let w = Self::token_multiplier_weight(c);
         if w == 0 {
-            return false;
+            return self.trigger_doubler_blink_runs_away(seat, c, fires);
         }
         let mut d = self.token_doubling_equivalents(seat);
         for _ in 0..fires {
@@ -253,6 +253,21 @@ impl GameState {
             .count();
         let fires = self.entering_etb_fires(seat, c).max(1) as u64;
         u64::from(copies).saturating_mul((own + heard) as u64).saturating_mul(fires)
+    }
+
+    /// CR 603.2d / 707.2 — a blink of entry-trigger doubler `c` (Starfield
+    /// Vocalist) whose entering copier fires `fires` times: every copy is another doubler,
+    /// and each doubler fires the copier again, so the copies compound blink
+    /// over blink (95 Vocalists under Preston and Displacer Kitten, 7 seats
+    /// 32792 game 51). Runs away once the doublers reach
+    /// [`crate::recommend::TOKEN_DOUBLER_CEILING`], as a token copy's does.
+    fn trigger_doubler_blink_runs_away(&self, seat: usize, c: &CardInstance, fires: u32) -> bool {
+        if fires == 0 || !self.doubles_triggers(c) {
+            return false;
+        }
+        let doublers = self.battlefield.iter().filter(|o| o.controller == seat && self.doubles_triggers(o)).count() as u32;
+        let made = self.scaled_token_count(seat, fires, self.computed_is_creature(c));
+        doublers.saturating_add(made) >= crate::recommend::TOKEN_DOUBLER_CEILING
     }
 
     /// True when a nontoken doubler `seat` owns waits in exile for a delayed

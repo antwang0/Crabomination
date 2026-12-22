@@ -375,6 +375,16 @@ pub(super) fn blink_safe_targets(state: &GameState, legal: &[crate::game::Target
     (!safe.is_empty() && safe.len() < legal.len()).then_some(safe)
 }
 
+/// The pending blink trigger's every legal target runs away
+/// ([`GameState::blink_copy_runs_away`]): an optional one declines.
+pub(super) fn blink_all_runaway(state: &GameState, legal: &[crate::game::Target]) -> bool {
+    let Some(pd) = state.pending_decision.as_ref() else { return false };
+    let crate::game::types::ResumeContext::TriggerTargetPick { pending, .. } = &pd.resume else { return false };
+    GameState::effect_blinks(&pending.effect)
+        && !legal.is_empty()
+        && legal.iter().all(|t| matches!(t, crate::game::Target::Permanent(id) if state.blink_copy_runs_away(pending.controller, *id)))
+}
+
 /// A trigger's removal pick without a permanent whose leave mints run past
 /// the board gate ([`GameState::removal_mint_runs_away`]); `None` when nothing
 /// is dropped or nothing else is legal.
@@ -400,6 +410,22 @@ pub(super) fn counter_safe_targets(state: &GameState, legal: &[crate::game::Targ
 #[cfg(test)]
 mod blink_tests {
     use crate::game::types::{GameAction, Target, TurnStep};
+
+    /// CR 603.2d / 707.2 — a blink of a Starfield Vocalist under Preston, the
+    /// Vanisher is copied once per Vocalist-doubled Preston fire: with nine
+    /// out it runs the doublers past the ceiling (95 Vocalists, 7 seats 32792
+    /// game 51); alone it doesn't.
+    #[test]
+    fn a_blinked_trigger_doubler_under_an_entering_copier_runs_away() {
+        let mut g = crate::game::multi_player_game(3);
+        g.add_card_to_battlefield(0, crate::catalog::preston_the_vanisher());
+        let first = g.add_card_to_battlefield(0, crate::catalog::starfield_vocalist());
+        assert!(!g.blink_copy_runs_away(0, first));
+        for _ in 0..8 {
+            g.add_card_to_battlefield(0, crate::catalog::starfield_vocalist());
+        }
+        assert!(g.blink_copy_runs_away(0, first));
+    }
 
     /// CR 707.2 — Another Round's "exile any number of creatures you
     /// control" leaves out an Exalted Sunborn that Preston + Delney would copy
