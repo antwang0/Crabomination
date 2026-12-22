@@ -1168,8 +1168,8 @@ Claimed: pod seeds 32790-32799 and their findings.
   3,000), 32793 (`CRAB_POD_CONCEDE=20`, 3..8 x 800) — 36,900 games, **0 panics**, 12 undecided (11 draws, 1 action cap
   fixed).
 - On the fix: 32794 (3..8 x 1,000) — 0 panics, 2 draws (7s g653: both survivors decked in one SBA check, CR
-  704.5b; 7s g619: Altar of the Brood + Zellix, CR 104.4b). Full suite 31,286 / 0 / 16 strict (638 s). Released:
-  32795-32799.
+  704.5b; 7s g619: Altar of the Brood + Zellix, CR 104.4b). Full suite 31,286 / 0 / 16 strict (638 s); clippy
+  `-p crabomination --lib --tests -D warnings` 0 with the early-return follow-up (85 min). Released: 32795-32799.
 
 ## READ 2026-12-21 (Commander run, `modern_decks` hundred-eightieth second half, `01WRuXc4sd` routine) — INCOMPLETE 🟡 table; pod seeds 32760-32769
 

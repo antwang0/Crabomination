@@ -279,7 +279,7 @@ fn reservation(
     weights: &[f64],
 ) -> Option<(usize, crate::card::CardId, bool)> {
     use super::super::instant::affordable;
-    if g.active_player_idx != s
+    if !g.on_active_team(s)
         || !g.step.is_main_phase()
         || !g.stack.is_empty()
         || g.pending_decision.is_some()

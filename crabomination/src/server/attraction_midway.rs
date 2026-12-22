@@ -14,7 +14,7 @@ use crate::game::types::{GameAction, Target};
 /// The best accepted midway activation for `seat`, in its own main phase with
 /// an empty stack.
 pub(super) fn pick_exile_onto_attraction(state: &GameState, seat: usize) -> Option<GameAction> {
-    if state.players[seat].commanders.is_empty() || !state.stack.is_empty() || state.active_player_idx != seat {
+    if state.players[seat].commanders.is_empty() || !state.stack.is_empty() || !state.on_active_team(seat) {
         return None;
     }
     let open = state.battlefield.iter().any(|c| {

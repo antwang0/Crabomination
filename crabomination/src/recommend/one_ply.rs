@@ -64,7 +64,7 @@ fn group(k: usize, g: &GameState, s: usize, a: &GameAction, b: &GameAction) -> u
     }) {
         return 5;
     }
-    if g.active_player_idx == s && g.step.is_main_phase() {
+    if g.on_active_team(s) && g.step.is_main_phase() {
         6
     } else {
         7
@@ -113,7 +113,7 @@ impl Horizon {
         g.turn_number == turn
             || (matches!(self, Self::NextMain(_))
                 && g.turn_number == turn.saturating_add(1)
-                && g.active_player_idx != seat
+                && !g.on_active_team(seat)
                 && g.step <= TurnStep::PreCombatMain)
     }
 }

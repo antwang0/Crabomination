@@ -465,7 +465,7 @@ fn planar_view(state: &GameState, seat: usize) -> Option<crate::net::PlanarView>
     Some(crate::net::PlanarView {
         deck_size,
         roll_cost,
-        can_roll: state.active_player_idx == seat
+        can_roll: state.on_active_team(seat)
             && state.player_with_priority() == seat
             && state.stack.is_empty()
             && matches!(
@@ -669,7 +669,7 @@ fn project_player(
         };
         let opponent_act_lock = |pred: &dyn Fn(&StaticEffect) -> bool| {
             state.battlefield.iter().any(|c| {
-                c.controller == state.active_player_idx
+                state.on_active_team(c.controller)
                     && !state.same_team(player_seat, state.active_player_idx)
                     && c.definition.static_abilities.iter().any(|sa| pred(&sa.effect))
             })
@@ -682,7 +682,7 @@ fn project_player(
             nonartifact_reached: player.nonartifact_spells_cast_this_game_turn >= 1
                 && any_static(&|e| matches!(e, StaticEffect::OneNonartifactSpellPerTurn)),
             creature_pw_locked: !state.creature_pw_cast_locks.is_empty(),
-            off_turn_locked: player_seat != state.active_player_idx
+            off_turn_locked: !state.on_active_team(player_seat)
                 && (any_static(&|e| {
                     matches!(
                         e,
@@ -696,7 +696,7 @@ fn project_player(
                             | StaticEffect::OpponentsCantActDuringYourTurn
                     )
                 })),
-            off_turn_abilities_locked: player_seat != state.active_player_idx
+            off_turn_abilities_locked: !state.on_active_team(player_seat)
                 && (any_static(&|e| matches!(e, StaticEffect::PlayersActOnlyOnTheirOwnTurn))
                     || opponent_act_lock(&|e| {
                         matches!(e, StaticEffect::OpponentsCantActDuringYourTurn)
@@ -1199,8 +1199,8 @@ fn known_card_in(card: &CardInstance, state: Option<&crate::game::GameState>) ->
                 && return_ok
                 && sac_ok
                 && tap_ok
-                && !(a.not_your_turn_only && st.active_player_idx == card.owner)
-                && !(a.your_turn_only && st.active_player_idx != card.owner)
+                && !(a.not_your_turn_only && st.on_active_team(card.owner))
+                && !(a.your_turn_only && !st.on_active_team(card.owner))
         }),
         back_face_name: card
             .definition

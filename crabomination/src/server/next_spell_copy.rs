@@ -13,7 +13,7 @@ use crate::game::types::{DelayedKind, GameAction};
 /// The first accepted watcher activation `seat` can follow with a spell this
 /// turn, in its own main phase with an empty stack.
 pub(super) fn pick_arm_next_spell_copy(state: &GameState, seat: usize) -> Option<GameAction> {
-    if state.players[seat].commanders.is_empty() || !state.stack.is_empty() || state.active_player_idx != seat {
+    if state.players[seat].commanders.is_empty() || !state.stack.is_empty() || !state.on_active_team(seat) {
         return None;
     }
     let mana = super::bot::mana_upper_bound(state, seat);
