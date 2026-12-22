@@ -150,7 +150,7 @@ fn phantasmal_form_adds_to_colors_and_types() {
     cast(&mut g, catalog::phantasmal_form(), &[perm(wurm)]);
     let c = g.computed_permanent(wurm).unwrap();
     assert_eq!((c.power, c.toughness), (3, 3));
-    assert!(c.colors.contains(&Color::Blue) && c.colors.contains(&Color::Green));
+    assert!(c.colors.contains(Color::Blue) && c.colors.contains(Color::Green));
     assert_eq!(c.subtypes().creature_types.len(), 2);
 }
 

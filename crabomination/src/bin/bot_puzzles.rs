@@ -963,7 +963,7 @@ fn run_crn_census(games: usize) {
             .iter()
             .filter_map(|p| {
                 let (i, c) = p.pairs.iter().fold((0.0, 0.0), |(a, b), &(i, c)| (a + i, b + c));
-                (c > 0.0).then(|| i / c)
+                (c > 0.0).then_some(i / c)
             })
             .collect();
         ratios.sort_by(|x, y| x.partial_cmp(y).unwrap_or(std::cmp::Ordering::Equal));

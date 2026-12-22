@@ -151,7 +151,6 @@ enum Fodder {
     Discard,
     Artifact,
     Creature,
-    Land,
 }
 
 fn feed(g: &mut GameState, fodder: Fodder) {
@@ -160,7 +159,6 @@ fn feed(g: &mut GameState, fodder: Fodder) {
         Fodder::Discard => drop(hand(g, 0, catalog::island())),
         Fodder::Artifact => drop(ready(g, 0, catalog::sol_ring())),
         Fodder::Creature => drop(ready(g, 0, catalog::grizzly_bears())),
-        Fodder::Land => drop(ready(g, 0, catalog::island())),
     }
 }
 
@@ -573,10 +571,12 @@ fn creatures_enter_with_their_printed_body_and_keywords() {
 }
 
 /// (card, ability, aimed at a 6/4, cost, power, toughness, keywords)
+type PumpRow = (Def, usize, bool, Fodder, i32, i32, &'static [Keyword]);
+
 #[test]
 fn abilities_pump_the_source_or_a_target() {
     use Keyword::*;
-    let table: &[(Def, usize, bool, Fodder, i32, i32, &[Keyword])] = &[
+    let table: &[PumpRow] = &[
         (catalog::sledding_otter_penguin, 0, false, Fodder::None, 3, 4, &[]),
         (catalog::bant_battlemage, 0, true, Fodder::None, 6, 4, &[Trample]),
         (catalog::bant_battlemage, 1, true, Fodder::None, 6, 4, &[Flying]),

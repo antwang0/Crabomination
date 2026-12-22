@@ -297,7 +297,7 @@ fn pilot_for(set: SealedSet) -> crabomination::recommend::Pilot {
 
 fn share(t: &crabomination::recommend::PairedTally) -> Option<f64> {
     let n = t.wins_a + t.wins_b;
-    (n > 0).then(|| 100.0 * t.wins_a as f64 / n as f64)
+    (n > 0).then_some(100.0 * t.wins_a as f64 / n as f64)
 }
 
 fn deck_key(d: &[CardFactory]) -> Vec<usize> {

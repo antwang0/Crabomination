@@ -5337,7 +5337,7 @@ mod tests {
         let view = project(&state, 0);
         let perm = view.battlefield.iter().find(|p| p.id == id).unwrap();
         assert_eq!(perm.mana_cost_display, "{1}{G}");
-        assert!(perm.creature_types.contains(&"Bear".to_string()));
+        assert!(perm.creature_types.iter().any(|t| t == "Bear"));
     }
 
     #[test]

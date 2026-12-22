@@ -1213,7 +1213,6 @@ fn tasigur_delve_pays_generic_from_graveyard() {
 }
 
 /// Stonecoil Serpent: 0/0 artifact creature with trample and reach.
-/// Stonecoil Serpent: definition shape check.
 // ── modern_decks-17: agent-implemented cards ────────────────────────────────
 
 #[test]

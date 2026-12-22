@@ -352,7 +352,7 @@ fn preemptive_strike_counters_only_creature_spells() {
         g.priority.player_with_priority = 1;
         assert_eq!(g.perform_action(act(strike, Some(perm(spell)))).is_ok(), countered);
         drain_stack(&mut g);
-        assert_eq!(on_board(&g, spell), false);
+        assert!(!on_board(&g, spell));
         assert!(in_graveyard(&g, 0, spell));
     }
 }

@@ -875,11 +875,52 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 
 5ι. **Gates (hundred-eighty-fourth, `01WRuXc43T`):** full suite 31,284 / 0 / 16 strict (518 s; precon long pole excluded; golden traces identical); workspace clippy (`--exclude crabomination_client --all-targets`, 80 min cold) 0; release-fast typecheck clean; `--bench` 194,086 / 0 stalls byte-identical, `determinism ok`; pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical; release pods 32750-32758 (52,400 games incl. CONCEDE=20 and FUZZ=100): **1 abort (fixed), 0 panics**, 19 undecided (0.036 %; 12 Descent draws). Residual-free decks 6,221 / 6,374. **Next seed: claim past 32789** (32759 released).
 
-## IN PROGRESS 2026-12-22 (Commander run, `modern_decks` hundred-ninety-sixth, `01WRuXc6Pm` routine) — the 194th / 195th's OPEN rows
+## LANDED 2026-12-22 (Commander run, `modern_decks` hundred-ninety-sixth, `01WRuXc6Pm` routine) — who chooses: free casts, resolution-time picks, 34 cards
 
-Claimed: pod seeds 33040-33079. Rows: All Hallow's Eve / Ertai's Meddling / Uvilda triggers, a resolution-time cast's later
-slots / modes / X, simultaneous token entries, two death-replacers dying together. Card file `decks::cmdr_dec22_za`, claimed names:
-Eerie Interference; Terrifying Presence; Burn at the Stake; Risen Executioner; Rogues' Gallery; Faith's Shield; Collected Conjuring; Herald of Anafenza; Sigardian Paladin; Howltooth Hollow; Haunted Plate Mail; Helvault; Blazing Hope; Forfend; Chameleon Blur; Deep Wood; Assassin's Blade; Necromentia; Lost Legacy; Stench of Evil; Omen of Fire; Burning of Xinye; Heretic's Punishment; Brimstone Mage; Venerated Teacher; Polar Kraken; Monstrous War-Leech; Gaea's Liege; Thoughtleech; Wild Swing; Scarscale Ritual; Second Guess; Weatherseed Totem; Foriysian Totem; Murderer's Axe; Tamanoa; Dream Thief; Grisly Sigil; Dewdrop Spy; Draugr Thought-Thief; Reckoner Shakedown; Descent into Madness; Demonic Hordes; Display of Dominance; Creepy Puppeteer; Historian's Wisdom; Warden of the First Tree; Binding Geist; Gutter Skulker; Verdant Crescendo; Swift Warkite; Soul Seizer; Skin Invasion; Shield of the Realm; Illicit Auction.
+Claimed: pod seeds 33040-33079; card file `decks::cmdr_dec22_za`.
+
+- ✅ **Engine, CR 601.2b-c — a spell cast by an effect names every mode and every target** (`game/effects/cast_aim.rs`). Each "cast it
+  without paying" (cascade, discover, madness, hideaway, a Siege's back face, ~110 cards) passed slot 0's target and no mode, for a headless
+  seat and a pod's bot too: a cascaded Rabid Bite had no second target, a Cryptic Command ran its first mode alone (a counter with nothing
+  to counter). `auto_cast_aim` fills the modes that have a target, better ones first, then each slot; `ask_cast_aim` puts them to a prompting
+  seat. A cast that pays for {X} (`pay_own_cost`) chooses X (CR 107.3a). A modal spell with no mode it can take isn't cast.
+  `cast_card_for_free` completes a slot-0-only call in a Commander game; `cast_card_aimed` takes a whole aim. The pools and a duel's
+  bots keep the old cast until the nets retrain. Closes the hundred-ninety-fourth's OPEN row bar Knowledge Pool, Amped Raptor and chaos wheels.
+- ✅ **Engine, CR 503.1a / 603.4 — All Hallow's Eve, Ertai's Meddling and Uvilda tick as triggers from exile**, in every format
+  (`game/exiled_ticks.rs`, `KeywordTick::ExiledCounter`; no frozen pool holds them). The Meddling keeps the stack item: the last counter puts the
+  original spell back, uncast, with its targets, modes and X, and "can't be countered" doesn't stop the exile. Uvilda's cast is offered once, as
+  the last counter leaves.
+- ✅ **Engine, CR 608.2d — a resolution-time choice is put to the player who makes it** (`game/effects/choices.rs`). Some 45 arms read
+  `self.decider` first, so a person got the engine's default and a pod's bot never applied its policy. `poses_choices` (a person or a pod's
+  bot): manifest dread (28 cards), "mill, then take one / up to N" (47), cipher (36), endure (10), a countered spell's owner, "each opponent
+  exiles …" (each picks their own, all before any moves: CR 101.4), a named card, Head Games, Deliver Unto Evil, Moonlight Bargain, Mohiam.
+  `poses_to_person` (the engine's default beats a bot's generic answer): the Chain cycle's copies, "tap up to N", a damage source (CR 609.7a: the
+  Circles), and **every colour** (`pose_color`): "protection from the color of your choice" (Mother of Runes) never asked.
+- ✅ **Engine, CR 106.7 / 605 — the colour of the mana is the tapper's.** Only Command Tower's and "any one color" payloads asked; Exotic Orchard,
+  Fellwar Stone, Reflecting Pool and "any combination of colors" took the hand's best. `add_mana_asking` runs the effect on the answers so far and, at
+  a pip with none, undoes it and asks. Auto-tap answers through its own decider and never gets there.
+- ✅ **Engine, CR 614.12a — a cast permanent's as-enters questions are asked before it enters** (`game/entry_asks.rs`): a named type (Metallic
+  Mimic), a colour, a Siege's mode, read ahead, a devour. Nothing can park in the battlefield hop, so the resolution runs on a copy, the first
+  unanswered question is posed with the spell on the stack (`ResumeContext::SpellEntry`), and the real one follows on the answers. Persons only;
+  a land drop already parked. ⚠ An entry off the stack (a blink, a reanimation) still takes the policy's answer.
+  **New gate `scripts/audit_unposed_choice.py`** (`--open` lists what is left; it reads `.decide(` and the `chosen_*color*` helpers — a helper
+  that hides a decider read behind another name is its blind spot, which is how the colours were missed the first time).
+- ✅ **Bot, Commander: "tap up to N" picks the strongest opposing creatures** — `AutoDecider`'s empty answer tapped nothing.
+- ✅ **Cards:** 34, EDHREC ranks 9,800-26,900 (`_za`). `NameCardThenExileFromZones { filter, per_hand_card }`, `LifeBidding { opens_at_zero }`.
+  💡 **`scripts/nearest_factory.py NAME …`** prints, for each oracle line, the shipped card that reads most like it and its factory; the batch
+  compiled first time and its four test failures were all in the tests.
+- 🔎 **OPEN:** `audit_unposed_choice.py --open`'s rows: a continuation after a side effect (Thieves' Auction, Knowledge Pool, Amped Raptor, Etali's
+  `cast_exiled_free`), new targets for a copied or moved spell (`repoint_copy_slot`, `retarget_slot_matching`: a person is never asked), which of
+  two partners a Command Beacon takes, two-colour text changes, "each player chooses a creature type". A Spree spell cast free
+  picks no mode (its costs are additional, CR 702.172a). Tokens created together still see each other's entry replacements; of two
+  death-replacers destroyed together only the first is replaced. Claimed and not written: Eerie Interference, Terrifying Presence, Forfend,
+  Chameleon Blur (a filter-to-filter damage shield), Risen Executioner (a graveyard-cast surcharge), Burn at the Stake (tap any number as
+  a cost), and the rest of the claim's names — all free again.
+
+### The Commander NEXT's lines 3τ and 5τ as `01WRuXc6Pm` (hundred-ninety-sixth) found them (moved verbatim, 2026-12-22)
+
+3τ. **Hundred-ninety-fourth (`01WRuXc2pK`): keyword triggers that skipped the stack, prompted free casts, 896 cards** — **engine (Commander games; a duel keeps the in-place sweeps until the nets retrain):** cumulative upkeep, echo, fading, vanishing, impending, Cases' "to solve", rad counters and epic are triggers now (CR 503.1: the upkeep has no turn-based actions; `Effect::KeywordTick`, `game/keyword_ticks.rs`), so is madness (CR 702.35a, `game/madness.rs`) and a Siege's defeat, whose back face is really cast (CR 310.12b). A prompting player may decline and picks what a cumulative upkeep costs them, names a madness spell's target and their Ring-bearer (CR 701.54a). **Every "you may cast it free" asks a prompting seat to accept and aim it (CR 601.2c): a card already picked goes through `cast_picked_free`, and an arm with work after the cast queues it with `settle_after_park` / `splice_after_suspend`.** ⚠ **A new "at the beginning of …" keyword goes through `push_keyword_tick`, never a `process_*` sweep.** ⚠ `Selector::AllTargets` sees the battlefield only: a graveyard-target body reads `Target(0)` (Midnight Ritual made Zombies for free) or `Both(Target(0), Target(1))`. **Cards:** `cmdr_dec22_u` .. `_z`, EDHREC ranks 9,800-32,676; ~1,250 legal cards remain. 💡 **Method: grep the engine's own "turn-based action" / "synchronous" / "follow-up" comments and read the CR rule each names**; a 30-card oracle sample of seated cards found nothing. **OPEN:** ENGINE_BACKLOG hundred-ninety-fourth (a resolution-time cast's later slots, modes and X).
+5τ. **Gates (hundred-ninety-fourth, `01WRuXc2pK`):** full suite 31,919 / 0 / 16 strict on the merged tip `16513b8` (626 s; precon long pole excluded; two-player golden traces identical, pod table and digest +2 actions). Release-fast typecheck clean. `--bench` 194,086 and pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical, 0 stalls, `determinism ok`. Release pods 32962-32969 × 2..8 seats (over half `CRAB_POD_SALT=45`, plus CONCEDE=20 and FUZZ=100): 32,600 games, **0 panics**, 8 undecided (0.025 %; seven CR 104.4a simultaneous losses, one Divine Intervention). Clippy: see below. **Next seed: claim past 33039** (32970-32999 released).
 
 ## LANDED 2026-12-22 (Commander run, `modern_decks` hundred-ninety-fifth, `01WRuXc4Kx` routine) — permanents that enter or die together, 60 cards
 

@@ -5282,11 +5282,6 @@ Residuals in what shipped:
   `IsTurnOf(You)`, which reads the *activating* seat, so the "only during
   their turn" clause is right but a third player in multiplayer can also buy
   the pass. Same shape as Volrath's Curse (below). ⏳
-- **Ertai's Meddling returns a free cast, not a copy.** The printed line puts
-  the exiled card back "as a copy of the original spell", keeping its targets
-  and modes; `process_delayed_spells` re-casts it from exile with an
-  auto-picked target instead. Wants the delayed trigger to carry the original
-  cast's target/mode/X stamp. ⏳
 
 ## Final Fantasy (`sets::fin`) — COMPLETE
 
