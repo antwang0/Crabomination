@@ -375,6 +375,40 @@ leaves the new controls out (`ServerLink::has_table_rules`).
   flashing was checked as an X11 hint only, and the browser's title only
   type-checked.
 
+## The deck builder (2026-12-22) — shipped, with residuals
+
+`deck_builder`: every card on the left, the deck on the right. From the menu's
+Build a Deck, a row's Edit under Your Decks, or the report on a list that
+wouldn't import. Checked live under Xvfb at 1024x640, 1280x720 and 1600x900:
+searching, clicking, commanders and partners, mending a list, saving, leaving,
+playing. Not checked: a real GPU, a browser (type-checked only), or real card
+art, which this container can't download.
+
+- ✅ **Finding cards.** `cards.rs` reads the catalog once, on threads (2.4 s in
+  a debug build): search over names, types and rules text, best match first;
+  filters by colour, type and mana value. It leaves out what doesn't go in a
+  deck (planes, back faces) and the 3,735 made-up Strixhaven fillers. Typing
+  searches from anywhere, Enter takes the first card, and a wheel notch turns
+  the page.
+- ✅ **The deck** (`deck.rs`): a click adds, a right-click takes out, Undo goes
+  back 200 steps. Curve, colours, average mana value, suggested basics, sample
+  hands. "Legal only" (on by default) hides banned cards and those outside the
+  commander's colours, and stops at the copy limit. What is wrong with a deck
+  is told apart from what it hasn't got yet.
+- ✅ **Commander** starts with choosing one, and offers a partner to those that
+  can have one.
+- ✅ **Saved decks can be changed** (`saved_decks::save_as`): saved over,
+  renamed, never over another deck. A browser keeps them too, for its lobby's
+  deck list; a draft's Save goes to the same place.
+- ✅ `oracle.tsv` was a third short of the catalog: 22,144 names, now 29,513.
+  The hover text shows for those cards everywhere.
+- ⏳ **Modern is a ban list.** `Format::Modern` doesn't know what sets a card is
+  in, so the builder offers Black Lotus.
+- ⏳ Sideboards are kept and checked, but no match uses them (best of three).
+- ⏳ No query syntax, no sets or rarities, no printing choice, no drag and drop.
+
+`--deck-builder [PATH]` opens it from the command line, on the list at PATH.
+
 ## Watching a match (2026-12-22) — shipped, with residuals
 
 `systems::watching`; a lobby's Watch and the menu's Watch Bots Play. Checked

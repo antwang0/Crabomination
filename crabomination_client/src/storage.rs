@@ -75,6 +75,18 @@ mod imp {
             let _ = s.remove_item(&namespaced(key));
         }
     }
+
+    /// The keys that start with `prefix`.
+    pub fn keys(prefix: &str) -> Vec<String> {
+        let Some(s) = local_storage() else { return Vec::new() };
+        (0..s.length().unwrap_or(0))
+            .filter_map(|i| s.key(i).ok().flatten())
+            .filter_map(|key| Some(key.strip_prefix(&namespaced(""))?.to_string()))
+            .filter(|key| key.starts_with(prefix))
+            .collect()
+    }
 }
 
+#[cfg(target_arch = "wasm32")]
+pub use imp::keys;
 pub use imp::{load, remove, save};

@@ -835,7 +835,9 @@ Each a small targeted feature; sweep batch by batch.
 
 ## Tier 12 — Deckbuilding & collection
 
-- ⏳ **In-app deck builder** (search, curve view, legality, sample-hand).
+- ✅ **In-app deck builder** (`crabomination_client/src/deck_builder/`): search,
+  filters, curve, legality, suggested lands, sample hands, commanders and
+  partners. Residuals in `docs/CLIENT_BACKLOG.md`.
 - 🟡 **Import / export** — import ships (`decklist::parse_decklist`, Arena/MTGO
   text; the menu's decklist "From File" / "From Clipboard" load and validate, and a
   Commander lobby takes a pasted list — the web build's only way in). Names
@@ -846,11 +848,14 @@ Each a small targeted feature; sweep batch by batch.
   picker (`deck_picker.rs`) chooses your stock deck and each bot's from the
   183 stock lists, with search and each deck's power tier (its measured win
   share under bot play, `pod::power`); a bot left on Random is dealt near
-  your deck's power. Remaining ⏳: export, .dec/.cod, a warning
+  your deck's power. Export is the deck builder's Copy. Remaining ⏳:
+  .dec/.cod, a warning
   for cards whose implementation is partial (no runtime list —
   INCOMPLETE_CARDS is prose).
-- ⏳ **Deck stats** (curve, pips, type breakdown).
-- ⏳ **Collection tracking**; ⏳ **Scryfall-like card search** over the catalog.
+- ✅ **Deck stats** (curve, pips, type breakdown), in the deck builder.
+- ⏳ **Collection tracking**; 🟡 **Scryfall-like card search** over the catalog:
+  the deck builder searches names, types and rules text by plain words, and
+  filters by colour, type and mana value. ⏳ Query syntax (`o:`, `pow>3`).
 
 ## Tier 13 — AI
 

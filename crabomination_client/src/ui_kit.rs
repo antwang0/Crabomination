@@ -523,7 +523,8 @@ fn draw_fields(
             let (shown, tint) = match (focused, field.text.is_empty()) {
                 (false, true) => (field.hint.to_string(), theme::TEXT_PLACEHOLDER),
                 (false, false) => (field.text.clone(), theme::TEXT_PRIMARY),
-                (true, _) => (format!("{}|", field.text), theme::TEXT_PRIMARY),
+                (true, true) => (format!("|{}", field.hint), theme::TEXT_PLACEHOLDER),
+                (true, false) => (format!("{}|", field.text), theme::TEXT_PRIMARY),
             };
             set_text(&mut text, shown);
             color.0 = tint;
@@ -532,7 +533,7 @@ fn draw_fields(
         }
         // Keep the end in view while typing past the edge.
         let room = outer.size.x - outer.padding.min_inset.x - outer.padding.max_inset.x;
-        let over = if focused { ((inner.size.x - room) * outer.inverse_scale_factor).max(0.0) } else { 0.0 };
+        let over = if focused && !field.text.is_empty() { ((inner.size.x - room) * outer.inverse_scale_factor).max(0.0) } else { 0.0 };
         let left = Val::Px(-over.round());
         if node.left != left {
             node.left = left;

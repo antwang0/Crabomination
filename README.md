@@ -90,6 +90,10 @@ anyone who can read them can cheat. The other options are at the top of
 
 ## Playing your own deck
 
+**Build a Deck** in the menu has every card in the game to search, with the
+deck's mana curve, whether it is legal, and sample hands. It saves to **Your
+Decks**, where any deck can be played or changed again.
+
 Decklists are Arena/MTGO text: `4 Lightning Bolt`, `4x Name`, a bare name
 for one copy, `Deck` / `Sideboard` / `SB:` sections and `#` comments. Unknown
 card names are reported, not silently dropped. Load one with **Paste a

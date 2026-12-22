@@ -1,0 +1,809 @@
+//! The deck builder: every card there is on the left, to search and narrow
+//! down, and the deck on the right, with its curve and whether its format
+//! would have it.
+//!
+//! A click on a card puts one in and a right-click takes one out; in
+//! Commander the first is the deck's commander, whose colours the cards are
+//! then held to. The deck is a plain decklist, kept with the ones the menu
+//! imports ([`crate::saved_decks`]), so everything that plays those plays
+//! what is built here, and any of them opens here.
+//!
+//! What can be done is an [`Act`]: buttons carry one, keys stand for one, and
+//! [`act`] does it to the [`Bench`]. `screen` draws the bench.
+
+mod cards;
+mod deck;
+mod screen;
+
+use bevy::clipboard::{Clipboard, ClipboardRead};
+use bevy::input::keyboard::{Key, KeyboardInput};
+use bevy::prelude::*;
+use crabomination::mana::{Color as Mana, ColorSet};
+
+use crate::deck_import::import_deck;
+use crate::menu::{AppState, MatchFormat, MenuFields, MenuStatus, NetMode, PendingNetMode};
+use crate::saved_decks::SavedDeck;
+use crate::ui_button::Interaction;
+use crate::ui_kit::{FieldEntered, FieldFocus, TextField, TypingSet, count};
+use cards::{Card, Cards, Filter, Kind, Order};
+use deck::{Deck, Part, Ruling};
+
+pub(crate) struct DeckBuilderPlugin;
+
+impl Plugin for DeckBuilderPlugin {
+    fn build(&self, app: &mut App) {
+        use crate::systems::ui::{hover_card_preview, peek_popup};
+        app.init_resource::<ToBuild>()
+            .init_resource::<Bench>()
+            .add_message::<Do>()
+            .add_systems(OnEnter(AppState::DeckBuilder), (enter, screen::spawn))
+            .add_systems(OnExit(AppState::DeckBuilder), screen::despawn)
+            .add_systems(Update, start_new_deck.run_if(in_state(AppState::Menu)))
+            .add_systems(
+                Update,
+                (
+                    keys.before(TypingSet),
+                    (
+                        (typed, load, press, act, paste, search, judge).chain(),
+                        (
+                            screen::fill_fields,
+                            screen::draw_cards,
+                            screen::draw_badges,
+                            screen::draw_choices,
+                            screen::draw_texts,
+                            screen::draw_list,
+                            screen::draw_stats,
+                            screen::draw_verdict,
+                            screen::draw_over,
+                        ),
+                    )
+                        .chain()
+                        .after(TypingSet),
+                    (hover_card_preview, peek_popup),
+                )
+                    .run_if(in_state(AppState::DeckBuilder)),
+            );
+    }
+}
+
+/// What the builder opens on: set this and go to [`AppState::DeckBuilder`].
+#[derive(Resource, Default, Clone, Debug)]
+pub(crate) enum ToBuild {
+    #[default]
+    New,
+    Saved(SavedDeck),
+    /// A list that isn't saved, such as one that wouldn't import.
+    List { name: Option<String>, text: String },
+}
+
+/// "Build a Deck" in the menu.
+#[derive(Component)]
+pub(crate) struct NewDeck;
+
+fn start_new_deck(
+    pressed: Query<&Interaction, (Changed<Interaction>, With<NewDeck>)>,
+    mut to_build: ResMut<ToBuild>,
+    mut next: ResMut<NextState<AppState>>,
+) {
+    if pressed.iter().any(|i| *i == Interaction::Pressed) {
+        *to_build = ToBuild::New;
+        next.set(AppState::DeckBuilder);
+    }
+}
+
+/// The deck being built, and what is on the screen beside it.
+#[derive(Resource, Default)]
+struct Bench {
+    /// Still to be opened, while the cards are being read.
+    opening: Option<ToBuild>,
+    name: String,
+    deck: Deck,
+    past: Vec<Deck>,
+    future: Vec<Deck>,
+    /// The name it is saved under.
+    saved: Option<String>,
+    /// The name and cards as last saved or opened.
+    clean: (String, Deck),
+    /// Show the sideboard, and put cards in it, rather than the deck.
+    side: bool,
+    seek: Seek,
+    filter: Filter,
+    /// A card has been taken since the search was typed: the next letter
+    /// starts another.
+    taken: bool,
+    /// Leave out what the deck can't have.
+    legal: bool,
+    /// What was last looked for, and what there is of it.
+    asked: Option<Asked>,
+    found: Vec<&'static Card>,
+    page: usize,
+    /// How many there is room for.
+    per_page: usize,
+    ruling: Ruling,
+    judged: Option<(Deck, MatchFormat)>,
+    /// How the last thing done went.
+    said: String,
+    over: Option<Over>,
+}
+
+/// What a click on a card is for.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+enum Seek {
+    #[default]
+    Cards,
+    Commander,
+    Partner,
+}
+
+/// Over the rest of the screen.
+#[derive(Clone, PartialEq, Debug)]
+enum Over {
+    /// The first so many cards of a shuffled deck.
+    Hand { library: Vec<&'static str>, drawn: usize },
+    /// Leaving, with something unsaved.
+    Leaving,
+}
+
+const HAND: usize = 7;
+
+#[derive(PartialEq)]
+struct Asked {
+    filter: Filter,
+    seek: Seek,
+    legal: bool,
+    format: MatchFormat,
+    /// Whose partner, if it is one that is looked for.
+    leader: Option<&'static str>,
+    identity: Option<ColorSet>,
+}
+
+/// How far back Undo goes.
+const PAST: usize = 200;
+
+impl Bench {
+    fn part(&self) -> Part {
+        if self.side { Part::Side } else { Part::Main }
+    }
+
+    /// Change the deck, so that it can be undone.
+    fn change(&mut self, change: impl FnOnce(&mut Deck)) {
+        let before = self.deck.clone();
+        change(&mut self.deck);
+        if self.deck != before {
+            self.past.push(before);
+            if self.past.len() > PAST {
+                self.past.remove(0);
+            }
+            self.future.clear();
+        }
+    }
+
+    /// One more of a card, if the deck may have it.
+    fn add(&mut self, part: Part, card: &Card, format: MatchFormat) {
+        let copies = self.deck.copies_in_all(card.name);
+        if self.legal && !card.may_have(copies + 1, format) {
+            let already = if copies == 1 { "has one".into() } else { format!("already has {copies}") };
+            self.said = format!("The deck {already} {}, and can't have more.", card.name);
+            return;
+        }
+        self.change(|deck| deck.add(part, card.name));
+    }
+
+    /// There is something to lose.
+    fn unsaved(&self) -> bool {
+        let (name, deck) = &self.clean;
+        !self.deck.is_as(deck) || !self.deck.is_empty() && self.name.trim() != name
+    }
+
+    fn save(&mut self) -> Result<(), String> {
+        if self.deck.is_empty() {
+            return Err("There is nothing to save yet.".into());
+        }
+        let name = crate::saved_decks::save_as(&self.name, &self.deck.list(), self.saved.as_deref())?;
+        self.said = format!("Saved as \"{name}\".");
+        self.clean = (name.clone(), self.deck.clone());
+        self.saved = Some(name.clone());
+        self.name = name;
+        Ok(())
+    }
+
+    fn pages(&self) -> usize {
+        self.found.len().div_ceil(self.per_page.max(1)).max(1)
+    }
+
+    fn draw_hand(&mut self) {
+        self.over = Some(Over::Hand { library: self.deck.shuffled(), drawn: HAND });
+    }
+}
+
+/// Something to do. Buttons carry one.
+#[derive(Component, Clone, Copy, PartialEq, Debug)]
+enum Act {
+    /// Put one in the part of the deck that shows, or make it the commander
+    /// if that is what is looked for.
+    Add(&'static str),
+    /// Take one out again.
+    TakeBack(&'static str),
+    More(Part, &'static str),
+    Less(Part, &'static str),
+    /// One of them, from the deck to the sideboard or back.
+    Swap(Part, &'static str),
+    /// Read this unknown line as that card, or strike it.
+    Mend(usize, &'static str),
+    Strike(usize),
+    Seek(Seek),
+    ShowSide(bool),
+    Color(Mana),
+    Colorless,
+    Kind(Kind),
+    Value(usize),
+    Order(Order),
+    Legal,
+    ClearFilter,
+    Turn(i32),
+    SuggestLands,
+    Undo,
+    Redo,
+    Copy,
+    Paste,
+    Hand,
+    DrawCard,
+    Save,
+    Play,
+    Leave,
+    SaveAndLeave,
+    LeaveAnyway,
+    CloseOver,
+}
+
+#[derive(Message)]
+struct Do(Act);
+
+/// The two fields on the screen.
+#[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
+enum Field {
+    Name,
+    Search,
+}
+
+fn enter(mut bench: ResMut<Bench>, mut to_build: ResMut<ToBuild>) {
+    #[cfg(not(target_arch = "wasm32"))]
+    cards::start();
+    *bench = Bench { opening: Some(std::mem::take(&mut to_build)), legal: true, ..default() };
+}
+
+/// Open the deck once there are cards to open it with.
+fn load(mut bench: ResMut<Bench>, mut fields: ResMut<MenuFields>, mut waited: Local<u32>) {
+    if bench.opening.is_none() {
+        *waited = 0;
+        return;
+    }
+    *waited += 1;
+    // In a browser the read holds everything up: not before the screen has
+    // been drawn, saying so.
+    if cfg!(target_arch = "wasm32") && *waited > 3 {
+        cards::read_now();
+    }
+    if cards::ready().is_none() {
+        return;
+    }
+    let (name, saved, list) = match bench.opening.take() {
+        Some(ToBuild::Saved(deck)) => (deck.name.clone(), Some(deck.name), deck.text),
+        Some(ToBuild::List { name, text }) => (name.unwrap_or_default(), None, text),
+        Some(ToBuild::New) | None => Default::default(),
+    };
+    let deck = Deck::read(&list);
+    // What isn't saved is there to lose from the start.
+    bench.clean = if saved.is_some() { (name.clone(), deck.clone()) } else { Default::default() };
+    fields.format = format_for(&deck, fields.format);
+    if fields.format == MatchFormat::Commander && deck.is_empty() {
+        bench.seek = Seek::Commander;
+    }
+    (bench.name, bench.saved, bench.deck) = (name, saved, deck);
+}
+
+/// The format to build `deck` for: the menu's, unless it plainly is another's.
+fn format_for(deck: &Deck, menu: MatchFormat) -> MatchFormat {
+    let menu = if cfg!(target_arch = "wasm32") { menu.online() } else { menu };
+    if !deck.pile(Part::Commander).is_empty() {
+        MatchFormat::Commander
+    } else if menu == MatchFormat::Commander && deck.ruling(MatchFormat::Modern).is_ready() {
+        MatchFormat::Modern
+    } else {
+        menu
+    }
+}
+
+fn typed(fields: Query<(&TextField, &Field), Changed<TextField>>, mut bench: ResMut<Bench>) {
+    for (field, which) in &fields {
+        match which {
+            Field::Name if bench.name != field.text => bench.name = field.text.clone(),
+            Field::Search if bench.filter.text != field.text => bench.filter.text = field.text.clone(),
+            _ => {}
+        }
+    }
+}
+
+/// A click does what the button says. A right-click on a card is the way back
+/// from a click on it.
+fn press(mouse: Res<ButtonInput<MouseButton>>, buttons: Query<(Ref<Interaction>, &Act)>, mut todo: MessageWriter<Do>) {
+    let right = mouse.just_pressed(MouseButton::Right);
+    for (interaction, act) in &buttons {
+        if *interaction == Interaction::Pressed && interaction.is_changed() {
+            todo.write(Do(*act));
+        } else if right && *interaction != Interaction::None {
+            match *act {
+                Act::Add(name) => _ = todo.write(Do(Act::TakeBack(name))),
+                Act::More(part, name) => _ = todo.write(Do(Act::Less(part, name))),
+                _ => {}
+            }
+        }
+    }
+}
+
+/// Typing goes to the search wherever the pointer is. Before the fields read
+/// the keyboard, so that the first letter goes there too.
+fn keys(
+    mut events: MessageReader<KeyboardInput>,
+    held: Res<ButtonInput<KeyCode>>,
+    mut fields: Query<(Entity, &Field, &mut TextField)>,
+    mut focus: ResMut<FieldFocus>,
+    mut bench: ResMut<Bench>,
+    mut todo: MessageWriter<Do>,
+) {
+    let Some((search, _, mut text)) = fields.iter_mut().find(|(_, f, _)| **f == Field::Search) else { return };
+    let ctrl = held.any_pressed([KeyCode::ControlLeft, KeyCode::ControlRight, KeyCode::SuperLeft, KeyCode::SuperRight]);
+    let shift = held.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
+    for key in events.read().filter(|k| k.state.is_pressed()) {
+        let typing = focus.0.is_some();
+        let act = match &key.logical_key {
+            // The field's own way out comes first.
+            Key::Escape if typing => continue,
+            Key::Escape if bench.over.is_some() => Act::CloseOver,
+            Key::Escape if bench.seek != Seek::Cards => Act::Seek(Seek::Cards),
+            Key::Escape => Act::Leave,
+            _ if bench.over.is_some() || bench.opening.is_some() => continue,
+            Key::PageDown => Act::Turn(1),
+            Key::PageUp => Act::Turn(-1),
+            Key::ArrowRight if !typing => Act::Turn(1),
+            Key::ArrowLeft if !typing => Act::Turn(-1),
+            Key::Character(c) if ctrl => match c.to_lowercase().as_str() {
+                "z" if shift => Act::Redo,
+                "z" => Act::Undo,
+                "y" => Act::Redo,
+                "s" => Act::Save,
+                "v" if !typing => Act::Paste,
+                _ => continue,
+            },
+            Key::Character(_) => {
+                let at = *focus.0.get_or_insert(search);
+                if at == search && bench.taken {
+                    text.text.clear();
+                    bench.taken = false;
+                }
+                continue;
+            }
+            Key::Backspace | Key::Space if bench.taken => {
+                bench.taken = false;
+                continue;
+            }
+            _ => continue,
+        };
+        todo.write(Do(act));
+    }
+}
+
+/// Into the game with the deck.
+#[derive(bevy::ecs::system::SystemParam)]
+struct Leaving<'w, 's> {
+    commands: Commands<'w, 's>,
+    next: ResMut<'w, NextState<AppState>>,
+    pending: ResMut<'w, PendingNetMode>,
+    menu: ResMut<'w, MenuStatus>,
+}
+
+#[derive(Component)]
+struct Pasted(ClipboardRead);
+
+fn act(
+    mut todo: MessageReader<Do>,
+    mut entered: MessageReader<FieldEntered>,
+    fields: Query<&Field>,
+    mut focus: ResMut<FieldFocus>,
+    mut bench: ResMut<Bench>,
+    menu: Res<MenuFields>,
+    mut clipboard: ResMut<Clipboard>,
+    mut leaving: Leaving,
+) {
+    let mut acts: Vec<Act> = todo.read().map(|Do(act)| *act).collect();
+    // Enter takes the first card found, and stays for another.
+    for FieldEntered(field) in entered.read() {
+        if fields.get(*field) == Ok(&Field::Search) {
+            focus.0 = Some(*field);
+            acts.extend(bench.found.first().filter(|_| !bench.filter.text.is_empty()).map(|c| Act::Add(c.name)));
+        }
+    }
+    if acts.is_empty() {
+        return;
+    }
+    let Some(cards) = cards::ready().filter(|_| bench.opening.is_none()) else {
+        if acts.contains(&Act::Leave) {
+            leaving.next.set(AppState::Menu);
+        }
+        return;
+    };
+    for act in acts {
+        bench.said.clear();
+        do_one(act, &mut bench, cards, &menu, &mut clipboard, &mut leaving);
+    }
+}
+
+fn do_one(
+    act: Act,
+    bench: &mut Bench,
+    cards: &Cards,
+    menu: &MenuFields,
+    clipboard: &mut Clipboard,
+    leaving: &mut Leaving,
+) {
+    match act {
+        Act::Add(name) => {
+            let Some(card) = cards.get(name) else { return };
+            if bench.seek != Seek::Cards {
+                bench.change(|deck| deck.lead_with(card, cards));
+                bench.seek = Seek::Cards;
+                // It was a commander's name that was searched for.
+                bench.filter.text.clear();
+            } else {
+                let part = bench.part();
+                bench.add(part, card, menu.format);
+                bench.taken = !bench.filter.text.is_empty();
+            }
+        }
+        Act::TakeBack(name) => {
+            let parts = [bench.part(), Part::Main, Part::Side, Part::Commander];
+            bench.change(|deck| _ = parts.into_iter().any(|part| deck.remove(part, name)));
+        }
+        Act::More(part, name) => {
+            if let Some(card) = cards.get(name) {
+                bench.add(part, card, menu.format);
+            }
+        }
+        Act::Less(part, name) => bench.change(|deck| _ = deck.remove(part, name)),
+        Act::Swap(from, name) => {
+            let to = if from == Part::Side { Part::Main } else { Part::Side };
+            bench.change(|deck| {
+                if deck.remove(from, name) {
+                    deck.add(to, name);
+                }
+            });
+        }
+        Act::Mend(i, name) => bench.change(|deck| {
+            if i < deck.unknown.len() {
+                for _ in 0..deck.unknown.remove(i).count {
+                    deck.add(Part::Main, name);
+                }
+            }
+        }),
+        Act::Strike(i) => bench.change(|deck| {
+            if i < deck.unknown.len() {
+                deck.unknown.remove(i);
+            }
+        }),
+        Act::Seek(seek) => {
+            bench.seek = seek;
+            if seek != Seek::Cards {
+                bench.filter = Filter { order: bench.filter.order, ..default() };
+            }
+        }
+        Act::ShowSide(side) => bench.side = side,
+        Act::Color(c) => {
+            let colors = &mut bench.filter.colors;
+            if colors.contains(c) { colors.remove(c) } else { colors.insert(c) }
+        }
+        Act::Colorless => bench.filter.colorless ^= true,
+        Act::Kind(kind) => bench.filter.kinds ^= kind.bit(),
+        Act::Value(v) => bench.filter.values ^= 1 << v,
+        Act::Order(order) => bench.filter.order = order,
+        Act::Legal => bench.legal ^= true,
+        Act::ClearFilter => bench.filter = Filter { order: bench.filter.order, ..default() },
+        Act::Turn(by) => {
+            let last = bench.pages() - 1;
+            bench.page = bench.page.saturating_add_signed(by as isize).min(last);
+        }
+        Act::SuggestLands => bench.change(|deck| deck.suggest_lands(cards, menu.format)),
+        Act::Undo => {
+            if let Some(before) = bench.past.pop() {
+                let now = std::mem::replace(&mut bench.deck, before);
+                bench.future.push(now);
+            }
+        }
+        Act::Redo => {
+            if let Some(after) = bench.future.pop() {
+                let now = std::mem::replace(&mut bench.deck, after);
+                bench.past.push(now);
+            }
+        }
+        Act::Copy => {
+            bench.said = if bench.deck.is_empty() {
+                "There is nothing to copy yet.".into()
+            } else if clipboard.set_text(bench.deck.list()).is_ok() {
+                "Copied, for anything that takes a decklist.".into()
+            } else {
+                "Can't copy it.".into()
+            };
+        }
+        Act::Paste => _ = leaving.commands.spawn(Pasted(clipboard.fetch_text())),
+        Act::Hand if bench.deck.pile(Part::Main).is_empty() => {
+            bench.said = "There is nothing to draw yet.".into();
+        }
+        Act::Hand => bench.draw_hand(),
+        Act::DrawCard => {
+            if let Some(Over::Hand { library, drawn }) = &mut bench.over {
+                *drawn = (*drawn + 1).min(library.len());
+            }
+        }
+        Act::Save => {
+            if let Err(why) = bench.save() {
+                bench.said = why;
+            }
+        }
+        Act::Play => match import_deck(&bench.deck.list(), menu.format) {
+            Err(why) => bench.said = format!("It can't be played yet: {}.", why.summary.trim_end_matches('.')),
+            // It would be gone after the game otherwise.
+            Ok(deck) => match if bench.unsaved() { bench.save() } else { Ok(()) } {
+                Err(why) => bench.said = why,
+                Ok(()) => {
+                    leaving.menu.0.clear();
+                    leaving.commands.insert_resource(deck);
+                    leaving.pending.0 = Some((NetMode::LocalBot, menu.format));
+                    leaving.next.set(AppState::InGame);
+                }
+            },
+        },
+        Act::Leave if bench.unsaved() => bench.over = Some(Over::Leaving),
+        Act::SaveAndLeave => match bench.save() {
+            Ok(()) => leaving.next.set(AppState::Menu),
+            Err(why) => (bench.said, bench.over) = (why, None),
+        },
+        Act::Leave | Act::LeaveAnyway => leaving.next.set(AppState::Menu),
+        Act::CloseOver => bench.over = None,
+    }
+}
+
+/// A pasted list takes the place of the deck. A browser hands it over some
+/// frames later.
+fn paste(
+    mut commands: Commands,
+    mut pasting: Query<(Entity, &mut Pasted)>,
+    mut bench: ResMut<Bench>,
+    mut fields: ResMut<MenuFields>,
+) {
+    for (entity, mut read) in &mut pasting {
+        let Some(read) = read.0.poll_result() else { continue };
+        commands.entity(entity).despawn();
+        let deck = Deck::read(&read.unwrap_or_default());
+        if deck.is_empty() {
+            bench.said = "The clipboard has no decklist.".into();
+            continue;
+        }
+        let had = !bench.deck.is_empty();
+        fields.format = format_for(&deck, fields.format);
+        bench.said = format!("Pasted {}.", count(deck.size(), "card"));
+        if had {
+            bench.said.push_str(" Undo brings back what was here.");
+        }
+        bench.seek = Seek::Cards;
+        bench.change(|old| *old = deck);
+    }
+}
+
+/// Find the cards asked for, when that changes.
+fn search(mut bench: ResMut<Bench>, fields: Res<MenuFields>) {
+    if !bench.is_changed() && !fields.is_changed() {
+        return;
+    }
+    let Some(cards) = cards::ready().filter(|_| bench.opening.is_none()) else { return };
+    let format = fields.format;
+    let pod = format == MatchFormat::Commander;
+    if bench.seek != Seek::Cards && !pod {
+        bench.seek = Seek::Cards;
+    } else if pod
+        && bench.asked.as_ref().is_some_and(|last| last.format != format)
+        && bench.deck.pile(Part::Commander).is_empty()
+    {
+        bench.seek = Seek::Commander;
+    }
+    let leaders = bench.deck.pile(Part::Commander);
+    let asked = Asked {
+        filter: bench.filter.clone(),
+        seek: bench.seek,
+        legal: bench.legal,
+        format,
+        leader: leaders.first().map(|(name, _)| *name).filter(|_| bench.seek == Seek::Partner),
+        identity: bench.deck.identity(cards).filter(|_| pod && bench.legal && bench.seek == Seek::Cards),
+    };
+    if bench.asked.as_ref() == Some(&asked) {
+        return;
+    }
+    let banned = if asked.legal { crate::deck_import::rules(format).banned_cards() } else { &[] };
+    let leader = asked.leader.and_then(|name| cards.get(name));
+    let mut found = cards.find(&asked.filter, |card| {
+        let fits = match asked.seek {
+            Seek::Cards => asked.identity.is_none_or(|identity| card.identity.is_subset_of(identity)),
+            Seek::Commander => card.leads,
+            Seek::Partner => leader.is_some_and(|leader| cards::may_partner(leader, card)),
+        };
+        fits && !banned.contains(&card.name)
+    });
+    if asked.seek != Seek::Cards {
+        // Of a list that doesn't say who leads it, it is likely one of those.
+        found.sort_by_key(|card| bench.deck.copies_in_all(card.name) == 0);
+    }
+    // Another commander can change what there is without a new question.
+    let same = bench.asked.as_ref().is_some_and(|last| last.filter == asked.filter && last.seek == asked.seek);
+    bench.page = if same { bench.page } else { 0 };
+    bench.found = found;
+    bench.page = bench.page.min(bench.pages() - 1);
+    bench.asked = Some(asked);
+}
+
+/// Hold the deck to its format's rules, when either changes.
+fn judge(mut bench: ResMut<Bench>, fields: Res<MenuFields>) {
+    if !bench.is_changed() && !fields.is_changed() || bench.opening.is_some() {
+        return;
+    }
+    let format = fields.format;
+    if bench.judged.as_ref().is_some_and(|(deck, was)| *deck == bench.deck && *was == format) {
+        return;
+    }
+    bench.ruling = bench.deck.ruling(format);
+    bench.judged = Some((bench.deck.clone(), format));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::saved_decks::{self, TestShelf};
+
+    /// The builder without its screen, but for the two fields.
+    struct Builder {
+        app: App,
+        search: Entity,
+    }
+
+    impl Builder {
+        fn open(format: MatchFormat, deck: ToBuild) -> Builder {
+            cards::read_now();
+            let mut app = App::new();
+            app.add_plugins(bevy::state::app::StatesPlugin)
+                .insert_state(AppState::DeckBuilder)
+                .init_resource::<MenuFields>()
+                .insert_resource(deck)
+                .init_resource::<Bench>()
+                .init_resource::<FieldFocus>()
+                .init_resource::<MenuStatus>()
+                .init_resource::<PendingNetMode>()
+                .init_resource::<Clipboard>()
+                .add_message::<Do>()
+                .add_message::<FieldEntered>()
+                .add_systems(Startup, enter)
+                .add_systems(Update, (typed, load, act, paste, search, judge, screen::fill_fields).chain());
+            app.world_mut().resource_mut::<MenuFields>().format = format;
+            let field = || TextField { text: String::new(), hint: "", max: 60, accepts: |_| true };
+            app.world_mut().spawn((field(), Field::Name));
+            let search = app.world_mut().spawn((field(), Field::Search)).id();
+            app.update();
+            Builder { app, search }
+        }
+
+        fn act(&mut self, act: Act) {
+            self.app.world_mut().write_message(Do(act));
+            self.app.update();
+        }
+
+        fn search(&mut self, text: &str) {
+            self.app.world_mut().get_mut::<TextField>(self.search).unwrap().text = text.into();
+            self.app.update();
+        }
+
+        fn enter(&mut self) {
+            self.app.world_mut().write_message(FieldEntered(self.search));
+            self.app.update();
+            self.app.update();
+        }
+
+        fn bench(&self) -> &Bench {
+            self.app.world().resource()
+        }
+
+        fn goes_to(&self, state: AppState) -> bool {
+            matches!(self.app.world().resource::<NextState<AppState>>(), NextState::Pending(to) if *to == state)
+        }
+
+        fn copies(&self, name: &str) -> u32 {
+            self.bench().deck.copies(Part::Main, name)
+        }
+    }
+
+    /// A Commander deck starts with its commander, whose colours and rules
+    /// the rest is held to; what isn't saved isn't lost by leaving.
+    #[test]
+    fn a_commander_deck_from_nothing_to_saved() {
+        let _shelf = TestShelf::take();
+        let mut b = Builder::open(MatchFormat::Commander, ToBuild::New);
+        assert_eq!(b.bench().seek, Seek::Commander);
+        assert!(b.bench().found.iter().all(|c| c.leads));
+        b.search("krenko mob");
+        b.enter();
+        assert_eq!(b.bench().deck.pile(Part::Commander), &[("Krenko, Mob Boss", 1)]);
+        assert_eq!((b.bench().seek, b.bench().filter.text.as_str()), (Seek::Cards, ""));
+        assert!(b.app.world().get::<TextField>(b.search).unwrap().text.is_empty());
+
+        b.search("counterspell");
+        assert!(b.bench().found.iter().all(|c| c.name != "Counterspell"), "not in red");
+        b.search("lightning bolt");
+        b.enter();
+        b.enter();
+        assert_eq!(b.copies("Lightning Bolt"), 1);
+        assert!(b.bench().said.contains("can't have more"), "{}", b.bench().said);
+        b.act(Act::Legal);
+        b.enter();
+        assert_eq!(b.copies("Lightning Bolt"), 2, "unless told to");
+        assert_eq!(b.bench().ruling.wrong.len(), 1);
+        b.act(Act::Undo);
+        assert_eq!((b.copies("Lightning Bolt"), b.bench().ruling.wrong.len()), (1, 0));
+        b.act(Act::Redo);
+        assert_eq!(b.copies("Lightning Bolt"), 2);
+        b.act(Act::TakeBack("Lightning Bolt"));
+
+        // It isn't a deck to play yet, and says so.
+        b.act(Act::Play);
+        assert!(b.bench().said.starts_with("It can't be played yet") && !b.goes_to(AppState::InGame));
+
+        b.act(Act::Leave);
+        assert_eq!(b.bench().over, Some(Over::Leaving));
+        assert!(!b.goes_to(AppState::Menu));
+        b.act(Act::SaveAndLeave);
+        assert!(b.goes_to(AppState::Menu));
+        let saved = saved_decks::find("Krenko, Mob Boss").unwrap();
+        assert_eq!(saved.text, "Commander\n1 Krenko, Mob Boss\n\nDeck\n1 Lightning Bolt\n");
+    }
+
+    /// A saved deck opens as it was, is saved over under its new name, and is
+    /// played as it now is.
+    #[test]
+    fn a_saved_deck_is_changed_and_played() {
+        let _shelf = TestShelf::take();
+        saved_decks::save_as("Burn", "Deck\n36 Mountain\n4 Shock\n", None).unwrap();
+        let deck = ToBuild::Saved(saved_decks::find("Burn").unwrap());
+        let mut b = Builder::open(MatchFormat::Sealed, deck);
+        assert_eq!((b.bench().name.as_str(), b.bench().deck.size()), ("Burn", 40));
+        assert!(!b.bench().unsaved() && b.bench().ruling.is_ready());
+        b.act(Act::Swap(Part::Main, "Shock"));
+        b.act(Act::More(Part::Main, "Mountain"));
+        assert!(b.bench().unsaved());
+        b.app.world_mut().resource_mut::<Bench>().name = "Slow Burn".into();
+        b.act(Act::Play);
+        assert!(b.goes_to(AppState::InGame));
+        assert_eq!(b.app.world().resource::<crate::menu::ImportedDeck>().main.len(), 40);
+        let decks = saved_decks::load_all();
+        assert_eq!(decks.len(), 1, "renamed, not copied");
+        assert_eq!(decks[0].text, "Deck\n37 Mountain\n3 Shock\n\nSideboard\n1 Shock\n");
+        assert_eq!(decks[0].name, "Slow Burn");
+    }
+
+    /// Picking Commander asks for a commander, those already in the list
+    /// first.
+    #[test]
+    fn a_list_without_its_commander_is_asked_for_one() {
+        let list = ToBuild::List { name: None, text: "30 Mountain\n1 Krenko, Mob Boss\n".into() };
+        let mut b = Builder::open(MatchFormat::Modern, list);
+        assert_eq!(b.bench().seek, Seek::Cards);
+        b.app.world_mut().resource_mut::<MenuFields>().format = MatchFormat::Commander;
+        b.app.update();
+        assert_eq!((b.bench().seek, b.bench().found[0].name), (Seek::Commander, "Krenko, Mob Boss"));
+        b.act(Act::Add("Krenko, Mob Boss"));
+        assert_eq!((b.copies("Krenko, Mob Boss"), b.bench().deck.size()), (0, 31));
+    }
+}

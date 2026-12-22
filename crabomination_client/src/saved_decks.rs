@@ -8,9 +8,11 @@
 //! "Your Decks" in the menu lists them — a click plays one in the selected
 //! format — and the Commander deck picker deals a saved Commander list to
 //! any seat, bots included. A list dropped into the folder by hand shows up
-//! the same way. The same cards imported twice are saved once.
+//! the same way. The same cards imported twice are saved once. The deck
+//! builder ([`crate::deck_builder`]) makes and changes them. A browser has no
+//! folder, and keeps them in its storage.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Arc;
 
 use bevy::input::keyboard::{Key, KeyboardInput};
@@ -18,10 +20,11 @@ use bevy::prelude::*;
 use crate::ui_button::{Button, Interaction};
 use crabomination::cube::CardFactory;
 
+use crate::deck_builder::ToBuild;
 use crate::deck_import::{ImportReport, import_deck};
 use crate::menu::{AppState, MenuFields, MenuRoot, MenuStatus, NetMode, PendingNetMode};
 use crate::theme::{
-    self, BUTTON_DANGER_BG, BUTTON_INFO_BG, BUTTON_NEUTRAL_BG, FIELD_BG, HoverTint, RADIUS_BUTTON, RADIUS_PANEL, UiFonts,
+    self, BUTTON_DANGER_BG, BUTTON_INFO_BG, BUTTON_NEUTRAL_BG, BUTTON_PRIMARY_BG, FIELD_BG, HoverTint, RADIUS_BUTTON, RADIUS_PANEL, UiFonts,
 };
 
 /// One saved decklist.
@@ -29,7 +32,6 @@ use crate::theme::{
 pub(crate) struct SavedDeck {
     /// The file's stem, which is how the menu names it.
     pub(crate) name: String,
-    pub(crate) path: PathBuf,
     pub(crate) text: String,
 }
 
@@ -63,21 +65,140 @@ impl SavedDeck {
     }
 }
 
-/// Where the decks live: `<config>/crabomination/decks`.
+/// Where the decks are kept: `<config>/crabomination/decks`.
 #[cfg(not(target_arch = "wasm32"))]
-fn decks_dir() -> Option<PathBuf> {
-    Some(dirs::config_dir()?.join("crabomination").join("decks"))
+struct Shelf(std::path::PathBuf);
+
+#[cfg(not(target_arch = "wasm32"))]
+impl Shelf {
+    #[cfg(not(test))]
+    fn open() -> Option<Shelf> {
+        Some(Shelf(dirs::config_dir()?.join("crabomination").join("decks")))
+    }
+
+    /// The real one is the player's.
+    #[cfg(test)]
+    fn open() -> Option<Shelf> {
+        Some(Shelf(std::env::temp_dir().join(format!("crab-decks-{}", std::process::id()))))
+    }
+
+    fn file(&self, name: &str) -> std::path::PathBuf {
+        self.0.join(format!("{name}.txt"))
+    }
+
+    /// Every deck, in no order.
+    fn read(&self) -> Vec<SavedDeck> {
+        let Ok(entries) = std::fs::read_dir(&self.0) else { return Vec::new() };
+        entries
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.extension().is_some_and(|x| x == "txt"))
+            .filter_map(|path| {
+                let name = path.file_stem()?.to_str()?.to_string();
+                let text = std::fs::read_to_string(&path).ok()?;
+                Some(SavedDeck { name, text })
+            })
+            .collect()
+    }
+
+    /// Written whole and then renamed, so a crash mid-write can't leave half
+    /// a list.
+    fn write(&self, name: &str, text: &str) -> std::io::Result<()> {
+        std::fs::create_dir_all(&self.0)?;
+        let part = self.0.join(format!("{name}.txt.part"));
+        std::fs::write(&part, text)?;
+        std::fs::rename(&part, self.file(name))
+    }
+
+    fn rename(&self, from: &str, to: &str) -> std::io::Result<()> {
+        std::fs::rename(self.file(from), self.file(to))
+    }
+
+    fn remove(&self, name: &str) -> std::io::Result<()> {
+        std::fs::remove_file(self.file(name))
+    }
+
+    /// For the panel to say.
+    fn place(&self) -> String {
+        self.0.display().to_string()
+    }
 }
 
-/// The browser build has no deck folder (and no decklist import).
+/// An empty shelf, to this test until it drops it.
+#[cfg(test)]
+pub(crate) struct TestShelf(#[allow(dead_code)] std::sync::MutexGuard<'static, ()>);
+
+#[cfg(test)]
+impl TestShelf {
+    pub(crate) fn take() -> TestShelf {
+        static TAKEN: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        TestShelf(TAKEN.lock().unwrap_or_else(|e| e.into_inner()))
+    }
+}
+
+#[cfg(test)]
+impl Drop for TestShelf {
+    fn drop(&mut self) {
+        let _ = Shelf::open().map(|shelf| std::fs::remove_dir_all(shelf.0));
+    }
+}
+
+/// The browser's storage, an entry a deck.
 #[cfg(target_arch = "wasm32")]
-fn decks_dir() -> Option<PathBuf> {
-    None
+struct Shelf;
+
+#[cfg(target_arch = "wasm32")]
+impl Shelf {
+    const PREFIX: &str = "decks/";
+
+    fn open() -> Option<Shelf> {
+        Some(Shelf)
+    }
+
+    fn read(&self) -> Vec<SavedDeck> {
+        crate::storage::keys(Self::PREFIX)
+            .into_iter()
+            .filter_map(|key| {
+                let text = crate::storage::load(&key)?;
+                Some(SavedDeck { name: key[Self::PREFIX.len()..].to_string(), text })
+            })
+            .collect()
+    }
+
+    fn write(&self, name: &str, text: &str) -> std::io::Result<()> {
+        if crate::storage::save(&format!("{}{name}", Self::PREFIX), text) {
+            Ok(())
+        } else {
+            Err(std::io::Error::other("the browser won't keep it"))
+        }
+    }
+
+    fn rename(&self, from: &str, to: &str) -> std::io::Result<()> {
+        let from = format!("{}{from}", Self::PREFIX);
+        self.write(to, &crate::storage::load(&from).unwrap_or_default())?;
+        crate::storage::remove(&from);
+        Ok(())
+    }
+
+    fn remove(&self, name: &str) -> std::io::Result<()> {
+        crate::storage::remove(&format!("{}{name}", Self::PREFIX));
+        Ok(())
+    }
+
+    fn place(&self) -> String {
+        "Kept in this browser".into()
+    }
+}
+
+fn shelf() -> std::io::Result<Shelf> {
+    Shelf::open().ok_or_else(|| std::io::Error::other("no config directory"))
 }
 
 /// Every saved deck, by name in any case.
 pub(crate) fn load_all() -> Vec<SavedDeck> {
-    decks_dir().map(|d| load_in(&d)).unwrap_or_default()
+    let mut decks = Shelf::open().map(|s| s.read()).unwrap_or_default();
+    decks.sort_by_key(|d| d.name.to_lowercase());
+    decks
 }
 
 /// The saved deck called `name`.
@@ -89,52 +210,65 @@ pub(crate) fn find(name: &str) -> Option<SavedDeck> {
 /// `file` is the path it was read from, when it came from one. Returns the
 /// name it is saved under.
 pub(crate) fn save(text: &str, file: Option<&Path>) -> std::io::Result<String> {
-    let Some(dir) = decks_dir() else {
-        return Err(std::io::Error::other("no config directory"));
-    };
-    save_in(&dir, text, file)
+    save_new(&suggested_name(text, file), text)
 }
 
-/// Delete a saved deck's file.
-pub(crate) fn delete(deck: &SavedDeck) -> std::io::Result<()> {
-    std::fs::remove_file(&deck.path)
-}
-
-fn load_in(dir: &Path) -> Vec<SavedDeck> {
-    let Ok(entries) = std::fs::read_dir(dir) else { return Vec::new() };
-    let mut decks: Vec<SavedDeck> = entries
-        .flatten()
-        .map(|e| e.path())
-        .filter(|p| p.extension().is_some_and(|x| x == "txt"))
-        .filter_map(|path| {
-            let name = path.file_stem()?.to_str()?.to_string();
-            let text = std::fs::read_to_string(&path).ok()?;
-            Some(SavedDeck { name, path, text })
-        })
-        .collect();
-    decks.sort_by_key(|d| d.name.to_lowercase());
-    decks
-}
-
-fn save_in(dir: &Path, text: &str, file: Option<&Path>) -> std::io::Result<String> {
+/// Keep `text` as `name`, or that and a number if there is one already,
+/// unless the same cards are saved. Returns the name it is saved under.
+pub(crate) fn save_new(name: &str, text: &str) -> std::io::Result<String> {
     let key = card_key(text);
-    let existing = load_in(dir);
+    let existing = load_all();
     if let Some(same) = existing.iter().find(|d| card_key(&d.text) == key) {
         return Ok(same.name.clone());
     }
-    let base = file_safe(&suggested_name(text, file));
-    let name = std::iter::once(base.clone())
-        .chain((2..).map(|n| format!("{base} ({n})")))
-        .find(|n| !existing.iter().any(|d| d.name.eq_ignore_ascii_case(n)))
-        .expect("an unused name");
-    std::fs::create_dir_all(dir)?;
-    // Written whole and then renamed, so a crash mid-write can't leave a
-    // half list for the menu to offer.
-    let path = dir.join(format!("{name}.txt"));
-    let part = dir.join(format!("{name}.txt.part"));
-    std::fs::write(&part, text)?;
-    std::fs::rename(&part, &path)?;
+    let name = unused(&file_safe(name), &existing);
+    shelf()?.write(&name, text)?;
     Ok(name)
+}
+
+/// `base`, or "`base` (2)" and so on until no deck has it.
+fn unused(base: &str, existing: &[SavedDeck]) -> String {
+    std::iter::once(base.to_string())
+        .chain((2..).map(|n| format!("{base} ({n})")))
+        .find(|n| !taken(n, existing))
+        .expect("an unused name")
+}
+
+/// Some file systems tell "Burn" from "burn", and some don't.
+fn taken(name: &str, existing: &[SavedDeck]) -> bool {
+    existing.iter().any(|d| d.name.to_lowercase() == name.to_lowercase())
+}
+
+/// Save a deck being edited: `was` is the name it has, if it was saved
+/// before, and is saved over. With no `name` it gets one. Another deck's name
+/// is refused. Returns the name it is saved under, or why it isn't.
+pub(crate) fn save_as(name: &str, text: &str, was: Option<&str>) -> Result<String, String> {
+    let mut others = load_all();
+    others.retain(|d| Some(d.name.as_str()) != was);
+    let name = if name.trim().is_empty() {
+        unused(&file_safe(&suggested_name(text, None)), &others)
+    } else {
+        file_safe(name)
+    };
+    if taken(&name, &others) {
+        return Err(format!("You have another deck called \"{name}\"."));
+    }
+    let save = || {
+        let shelf = shelf()?;
+        // Renamed first: on a disk that can't tell "burn" from "Burn",
+        // removing the old one afterwards would remove the new one.
+        if let Some(was) = was.filter(|was| *was != name && find(was).is_some()) {
+            shelf.rename(was, &name)?;
+        }
+        shelf.write(&name, text)
+    };
+    save().map_err(|e| format!("Can't save it: {e}."))?;
+    Ok(name)
+}
+
+/// Delete a saved deck.
+pub(crate) fn delete(deck: &SavedDeck) -> std::io::Result<()> {
+    shelf()?.remove(&deck.name)
 }
 
 /// The cards a list names, commanders marked, in a fixed order — two lists
@@ -224,6 +358,13 @@ pub(crate) struct SavedDecksRoot;
 #[derive(Component)]
 pub(crate) struct PlayDeckRow(usize);
 
+/// Opens the deck in the deck builder.
+#[derive(Component)]
+pub(crate) struct EditDeckButton(usize);
+
+#[derive(Component)]
+pub(crate) struct NewDeckButton;
+
 #[derive(Component)]
 pub(crate) struct DeleteDeckButton(usize);
 
@@ -305,9 +446,11 @@ fn spawn_panel(commands: &mut Commands, tf: &impl Fn(f32) -> TextFont, panel: &S
             .with_children(|p| {
                 p.spawn((Text::new("Your decks"), tf(22.0), TextColor(theme::ACCENT_GOLD)));
                 let note = if panel.decks.is_empty() {
-                    "None yet. A decklist you paste or open from a file is kept here.".to_string()
-                } else {
+                    "None yet. Build one, and it is kept here, like the decklists you paste or open.".to_string()
+                } else if PLAYS {
                     format!("Click a deck to play it as {format}.")
+                } else {
+                    "Click a deck to change it. You can play them online, in Modern and Commander.".to_string()
                 };
                 p.spawn((Text::new(note), tf(13.0), TextColor(theme::TEXT_BODY)));
                 p.spawn((
@@ -334,28 +477,44 @@ fn spawn_panel(commands: &mut Commands, tf: &impl Fn(f32) -> TextFont, panel: &S
                     ..default()
                 })
                 .with_children(|row| {
-                    let folder = decks_dir().map(|d| d.display().to_string()).unwrap_or_default();
-                    row.spawn((Text::new(format!("{folder} · Esc closes")), tf(11.0), TextColor(theme::TEXT_MUTED)));
+                    let place = Shelf::open().map(|s| s.place()).unwrap_or_default();
                     row.spawn((
-                        Button,
-                        Node {
-                            padding: UiRect::axes(Val::Px(18.0), Val::Px(8.0)),
-                            border_radius: BorderRadius::all(RADIUS_BUTTON),
-                            flex_shrink: 0.0,
-                            ..default()
-                        },
-                        BackgroundColor(BUTTON_INFO_BG),
-                        HoverTint::new(BUTTON_INFO_BG),
-                        CloseDecksButton,
-                        children![(Text::new("Close"), tf(15.0), TextColor(theme::TEXT_PRIMARY), Pickable::IGNORE)],
+                        Text::new(format!("{place} · Esc closes")),
+                        tf(11.0),
+                        TextColor(theme::TEXT_MUTED),
+                        Node { flex_grow: 1.0, flex_shrink: 1.0, ..default() },
                     ));
+                    panel_button(row, tf, "New Deck", BUTTON_PRIMARY_BG, NewDeckButton);
+                    panel_button(row, tf, "Close", BUTTON_INFO_BG, CloseDecksButton);
                 });
             });
         });
 }
 
-/// A deck's row: its name and summary to click and play, and a Delete that
-/// asks once.
+fn panel_button(
+    row: &mut ChildSpawnerCommands,
+    tf: &impl Fn(f32) -> TextFont,
+    label: &str,
+    bg: Color,
+    marker: impl Component,
+) {
+    row.spawn((
+        Button,
+        Node {
+            padding: UiRect::axes(Val::Px(18.0), Val::Px(8.0)),
+            border_radius: BorderRadius::all(RADIUS_BUTTON),
+            flex_shrink: 0.0,
+            ..default()
+        },
+        BackgroundColor(bg),
+        HoverTint::new(bg),
+        marker,
+        children![(Text::new(label), tf(15.0), TextColor(theme::TEXT_PRIMARY), Pickable::IGNORE)],
+    ));
+}
+
+/// A deck's row: its name and summary to click and play, an Edit, and a
+/// Delete that asks once.
 fn deck_row(l: &mut ChildSpawnerCommands, tf: &impl Fn(f32) -> TextFont, i: usize, deck: &SavedDeck, confirming: bool) {
     l.spawn(Node { flex_direction: FlexDirection::Row, column_gap: Val::Px(6.0), flex_shrink: 0.0, ..default() })
         .with_children(|row| {
@@ -379,28 +538,45 @@ fn deck_row(l: &mut ChildSpawnerCommands, tf: &impl Fn(f32) -> TextFont, i: usiz
                 b.spawn((Text::new(deck.name.clone()), tf(13.0), TextColor(theme::TEXT_PRIMARY), Pickable::IGNORE));
                 b.spawn((Text::new(deck.summary()), tf(11.0), TextColor(theme::TEXT_MUTED), Pickable::IGNORE));
             });
+            let mut side = |label: &str, bg: Color, marker: EditOrDelete| {
+                let mut button = row.spawn((
+                    Button,
+                    Node {
+                        padding: UiRect::axes(Val::Px(10.0), Val::Px(4.0)),
+                        border_radius: BorderRadius::all(RADIUS_BUTTON),
+                        justify_content: JustifyContent::Center,
+                        align_items: AlignItems::Center,
+                        width: Val::Px(68.0),
+                        flex_shrink: 0.0,
+                        ..default()
+                    },
+                    BackgroundColor(bg),
+                    HoverTint::new(bg),
+                    children![(Text::new(label), tf(12.0), TextColor(theme::TEXT_PRIMARY), Pickable::IGNORE)],
+                ));
+                match marker {
+                    EditOrDelete::Edit => button.insert(EditDeckButton(i)),
+                    EditOrDelete::Delete => button.insert(DeleteDeckButton(i)),
+                };
+            };
+            side("Edit", BUTTON_NEUTRAL_BG, EditOrDelete::Edit);
             let (label, bg) = if confirming { ("Delete?", BUTTON_DANGER_BG) } else { ("Delete", BUTTON_NEUTRAL_BG) };
-            row.spawn((
-                Button,
-                Node {
-                    padding: UiRect::axes(Val::Px(10.0), Val::Px(4.0)),
-                    border_radius: BorderRadius::all(RADIUS_BUTTON),
-                    justify_content: JustifyContent::Center,
-                    align_items: AlignItems::Center,
-                    width: Val::Px(76.0),
-                    ..default()
-                },
-                BackgroundColor(bg),
-                HoverTint::new(bg),
-                DeleteDeckButton(i),
-                children![(Text::new(label), tf(12.0), TextColor(theme::TEXT_PRIMARY), Pickable::IGNORE)],
-            ));
+            side(label, bg, EditOrDelete::Delete);
         });
 }
 
+enum EditOrDelete {
+    Edit,
+    Delete,
+}
+
+/// There are games to play here. A browser has only those on a server.
+const PLAYS: bool = cfg!(not(target_arch = "wasm32"));
+
 /// A row plays its deck in the menu's format — or, when the deck can't play
-/// there, closes the overlay on the import report saying why. Delete asks
-/// once and then removes the file; Close or Esc closes.
+/// there, closes the overlay on the import report saying why. Edit and New
+/// Deck go to the deck builder. Delete asks once and then removes the file;
+/// Close or Esc closes.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn handle_saved_decks(
     mut commands: Commands,
@@ -409,9 +585,12 @@ pub(crate) fn handle_saved_decks(
     mut pending: ResMut<PendingNetMode>,
     mut status: ResMut<MenuStatus>,
     mut report: ResMut<ImportReport>,
+    mut build: ResMut<ToBuild>,
     fields: Res<MenuFields>,
     mut keys: MessageReader<KeyboardInput>,
     play_q: Query<(&Interaction, &PlayDeckRow), Changed<Interaction>>,
+    edit_q: Query<(&Interaction, &EditDeckButton), Changed<Interaction>>,
+    new_q: Query<&Interaction, (Changed<Interaction>, With<NewDeckButton>)>,
     delete_q: Query<(&Interaction, &DeleteDeckButton), Changed<Interaction>>,
     close_q: Query<&Interaction, (Changed<Interaction>, With<CloseDecksButton>)>,
 ) {
@@ -440,14 +619,19 @@ pub(crate) fn handle_saved_decks(
         panel.decks = load_all();
         panel.confirm_delete = None;
     }
-    let Some(deck) = play_q
-        .iter()
-        .find(|(i, _)| **i == Interaction::Pressed)
-        .and_then(|(_, row)| panel.decks.get(row.0))
-        .cloned()
-    else {
+    if new_q.iter().any(|i| *i == Interaction::Pressed) {
+        *build = ToBuild::New;
+        next_state.set(AppState::DeckBuilder);
         return;
-    };
+    }
+    let edit = edit_q.iter().find(|(i, _)| **i == Interaction::Pressed).map(|(_, row)| row.0);
+    let play = play_q.iter().find(|(i, _)| **i == Interaction::Pressed).map(|(_, row)| row.0);
+    let Some(deck) = edit.or(play).and_then(|i| panel.decks.get(i)).cloned() else { return };
+    if edit.is_some() || !PLAYS {
+        *build = ToBuild::Saved(deck);
+        next_state.set(AppState::DeckBuilder);
+        return;
+    }
     match import_deck(&deck.text, fields.format) {
         Ok(imported) => {
             status.0.clear();
@@ -457,7 +641,7 @@ pub(crate) fn handle_saved_decks(
         }
         Err(problems) => {
             status.0 = format!("\"{}\": {}", deck.name, problems.summary);
-            report.0 = (!problems.lines.is_empty()).then_some(problems);
+            report.show(problems, ToBuild::Saved(deck));
             panel.open = false;
         }
     }
@@ -470,10 +654,8 @@ pub(crate) type DeckName = Arc<str>;
 mod tests {
     use super::*;
 
-    fn scratch_dir(tag: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("crab-saved-decks-{tag}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        dir
+    fn names() -> Vec<String> {
+        load_all().into_iter().map(|d| d.name).collect()
     }
 
     const BURN: &str = "20 Mountain\n4 Lightning Bolt\n4 Lava Spike\n4 Rift Bolt\n4 Chain Lightning\n";
@@ -482,22 +664,42 @@ mod tests {
     /// it is, and a different list under a taken name gets a numbered one.
     #[test]
     fn an_imported_list_is_saved_once_under_a_name_that_fits() {
-        let dir = scratch_dir("save");
-        assert_eq!(save_in(&dir, BURN, None).unwrap(), "Lightning Bolt deck");
+        let _shelf = TestShelf::take();
+        assert_eq!(save(BURN, None).unwrap(), "Lightning Bolt deck");
         // Same cards, written another way: no second copy.
         let reordered = "4 Chain Lightning\n4x Rift Bolt\n4 Lava Spike\n4 Lightning Bolt\n20 Mountain\n";
-        assert_eq!(save_in(&dir, reordered, None).unwrap(), "Lightning Bolt deck");
-        assert_eq!(load_in(&dir).len(), 1);
+        assert_eq!(save(reordered, None).unwrap(), "Lightning Bolt deck");
+        assert_eq!(names().len(), 1);
         // A different list whose best name is taken.
         let more = format!("{BURN}4 Lightning Bolt\n");
-        assert_eq!(save_in(&dir, &more, None).unwrap(), "Lightning Bolt deck (2)");
+        assert_eq!(save(&more, None).unwrap(), "Lightning Bolt deck (2)");
         // A file's own name; the menu's default deck.txt says nothing.
         let mono = "40 Forest\n";
-        assert_eq!(save_in(&dir, mono, Some(Path::new("/tmp/Green Stompy.txt"))).unwrap(), "Green Stompy");
-        let names: Vec<String> = load_in(&dir).into_iter().map(|d| d.name).collect();
-        assert_eq!(names, ["Green Stompy", "Lightning Bolt deck", "Lightning Bolt deck (2)"]);
-        assert_eq!(load_in(&dir)[1].text, BURN, "saved as it was imported");
-        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(save(mono, Some(Path::new("/tmp/Green Stompy.txt"))).unwrap(), "Green Stompy");
+        assert_eq!(names(), ["Green Stompy", "Lightning Bolt deck", "Lightning Bolt deck (2)"]);
+        assert_eq!(load_all()[1].text, BURN, "saved as it was imported");
+    }
+
+    /// Saving an edited deck saves over it, under its new name if it has one,
+    /// and never over another deck.
+    #[test]
+    fn an_edited_deck_is_saved_over_itself_and_no_other() {
+        let _shelf = TestShelf::take();
+        assert_eq!(save_as("Burn", BURN, None).unwrap(), "Burn");
+        assert_eq!(save_as("Burn", "1 Shock\n", Some("Burn")).unwrap(), "Burn");
+        assert_eq!(find("Burn").unwrap().text, "1 Shock\n");
+        assert_eq!(save_as("burn", "2 Shock\n", Some("Burn")).unwrap(), "burn");
+        assert_eq!(save_as("Red/Deck", "3 Shock\n", Some("burn")).unwrap(), "Red_Deck");
+        assert_eq!((names(), find("Red_Deck").unwrap().text), (vec!["Red_Deck".to_string()], "3 Shock\n".into()));
+
+        let why = save_as("red_deck", BURN, None).unwrap_err();
+        assert_eq!(why, "You have another deck called \"red_deck\".");
+        assert_eq!(find("Red_Deck").unwrap().text, "3 Shock\n");
+        // Without a name it gets one.
+        assert_eq!(save_as(" ", BURN, None).unwrap(), "Lightning Bolt deck");
+        // Deleted behind the builder's back, it is saved anew.
+        delete(&find("Red_Deck").unwrap()).unwrap();
+        assert_eq!(save_as("Red", BURN, Some("Red_Deck")).unwrap(), "Red");
     }
 
     #[test]
@@ -524,14 +726,14 @@ mod tests {
         for f in stock.main {
             text.push_str(&format!("1 {}\n", f().name));
         }
-        let mut deck = SavedDeck { name: "Krark".into(), path: PathBuf::new(), text };
+        let mut deck = SavedDeck { name: "Krark".into(), text };
         let (commanders, main) = deck.commander_seat().expect("a legal list");
         assert_eq!(commanders.len(), 2);
         assert_eq!(commanders.len() + main.len(), 100);
         assert_eq!(deck.summary(), "Krark, the Thumbless + Rograkh, Son of Rohgahh · 100 cards");
         deck.name = "Krark, the Thumbless + Rograkh, Son of Rohgahh".into();
         assert_eq!(deck.summary(), "100 cards", "not the name twice");
-        let burn = SavedDeck { name: "Burn".into(), path: PathBuf::new(), text: BURN.into() };
+        let burn = SavedDeck { name: "Burn".into(), text: BURN.into() };
         assert!(burn.commander_seat().is_none());
         assert_eq!(burn.summary(), "36 cards");
     }

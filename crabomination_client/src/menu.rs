@@ -51,6 +51,9 @@ pub enum AppState {
     /// `DraftedDecks` resource is consumed by `start_net_session` so
     /// the post-draft match plays out via the normal InGame path.
     Drafting,
+    /// Building a deck from every card there is (`crate::deck_builder`).
+    /// `ToBuild` says which.
+    DeckBuilder,
     /// Connected to a lobby server: browse, create (choosing a gamemode), or
     /// join a lobby. Owned by `crate::systems::lobby_ui`. Transitions to
     /// `InGame` once the server sends `MatchStarted` (the net session is

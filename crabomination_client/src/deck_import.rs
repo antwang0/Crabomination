@@ -6,7 +6,8 @@
 //! all catalog cards and legal for the menu's format ([`import_deck`]). When
 //! it isn't, the status line says so in brief and the import report lists
 //! every problem — each unknown card with the names it probably meant — with
-//! a button that copies the list. The status line used to name four unknown
+//! a button that copies the list, and one that opens the deck in the deck
+//! builder to put it right. The status line used to name four unknown
 //! cards and stop, so a list with forty had to be fixed four at a time.
 //! A list that imports is kept for next time ([`crate::saved_decks`]).
 
@@ -14,6 +15,7 @@ use bevy::input::keyboard::{Key, KeyboardInput};
 use bevy::prelude::*;
 use crate::ui_button::{Button, Interaction};
 
+use crate::deck_builder::ToBuild;
 use crate::menu::{
     AppState, ImportedDeck, MatchFormat, MenuFields, MenuRoot, MenuStatus, NetMode, PendingNetMode,
 };
@@ -68,16 +70,21 @@ pub(crate) fn import_deck(text: &str, format: MatchFormat) -> Result<ImportedDec
             Err(errs) => Err(ImportProblems::listed(illegal(format), &errs)),
         };
     }
-    let rules = match format {
-        MatchFormat::Modern => crabomination::format::Format::Modern,
-        MatchFormat::Commander => crabomination::format::Format::Commander,
-        // Cube / SoS pools and sealed lists play limited-style 40-card rules.
-        MatchFormat::Cube | MatchFormat::Sos | MatchFormat::Sealed => crabomination::format::Format::Draft,
-    };
     let main: Vec<_> = parsed.main.iter().map(|f| f()).collect();
-    match crabomination::format::validate_deck(&main, rules) {
+    match crabomination::format::validate_deck(&main, rules(format)) {
         Ok(()) => Ok(ImportedDeck { main: parsed.main, commanders: Vec::new() }),
         Err(errs) => Err(ImportProblems::listed(illegal(format), &errs)),
+    }
+}
+
+/// The deck-building rules `format` goes by.
+pub(crate) fn rules(format: MatchFormat) -> crabomination::format::Format {
+    use crabomination::format::Format;
+    match format {
+        MatchFormat::Modern => Format::Modern,
+        MatchFormat::Commander => Format::Commander,
+        // Cube / SoS pools and sealed lists play limited-style 40-card rules.
+        MatchFormat::Cube | MatchFormat::Sos | MatchFormat::Sealed => Format::Draft,
     }
 }
 
@@ -94,9 +101,17 @@ pub(crate) struct ImportDeckButton;
 #[derive(Component)]
 pub(crate) struct PasteDeckButton;
 
-/// The import report on screen, if any.
+/// The import report on screen, if any, and the deck it is about.
 #[derive(Resource, Default)]
-pub(crate) struct ImportReport(pub(crate) Option<ImportProblems>);
+pub(crate) struct ImportReport(Option<(ImportProblems, ToBuild)>);
+
+impl ImportReport {
+    /// Show what is wrong with `deck`, if there is more to it than the status
+    /// line says.
+    pub(crate) fn show(&mut self, problems: ImportProblems, deck: ToBuild) {
+        self.0 = (!problems.lines.is_empty()).then_some((problems, deck));
+    }
+}
 
 #[derive(Component)]
 pub(crate) struct ImportReportRoot;
@@ -109,6 +124,10 @@ pub(crate) struct CopyReportText;
 
 #[derive(Component)]
 pub(crate) struct CloseReportButton;
+
+/// Opens the deck in the deck builder.
+#[derive(Component)]
+pub(crate) struct FixDeckButton;
 
 /// The decklist in the file at `path`, or why there isn't one.
 pub(crate) fn read_deck_file(path: &str) -> Result<String, String> {
@@ -179,7 +198,8 @@ pub(crate) fn handle_import_buttons(
         }
         Err(problems) => {
             status.0 = problems.summary.clone();
-            report.0 = (!problems.lines.is_empty()).then_some(problems);
+            let name = file.as_deref().map(|f| crate::saved_decks::suggested_name(&text, Some(f)));
+            report.show(problems, ToBuild::List { name, text });
         }
     }
 }
@@ -197,7 +217,7 @@ pub(crate) fn sync_import_report(
     for e in &roots {
         commands.entity(e).despawn();
     }
-    if let Some(problems) = report.0.as_ref() {
+    if let Some((problems, _)) = report.0.as_ref() {
         spawn_report(&mut commands, &|size| ui_fonts.tf(size), problems);
     }
 }
@@ -270,14 +290,15 @@ fn spawn_report(commands: &mut Commands, tf: &impl Fn(f32) -> TextFont, problems
                 })
                 .with_children(|row| {
                     row.spawn((
-                        Text::new("Fix the list and import it again · Esc closes"),
+                        Text::new("Esc closes"),
                         tf(11.0),
                         TextColor(theme::TEXT_MUTED),
                     ));
                     row.spawn(Node { flex_direction: FlexDirection::Row, column_gap: Val::Px(8.0), ..default() })
                         .with_children(|buttons| {
                             report_button(buttons, tf, "Copy list", BUTTON_NEUTRAL_BG, CopyReportButton, Some(CopyReportText));
-                            report_button(buttons, tf, "Close", BUTTON_INFO_BG, CloseReportButton, None::<CopyReportText>);
+                            report_button(buttons, tf, "Close", BUTTON_NEUTRAL_BG, CloseReportButton, None::<CopyReportText>);
+                            report_button(buttons, tf, "Fix It in the Deck Builder", BUTTON_INFO_BG, FixDeckButton, None::<CopyReportText>);
                         });
                 });
             });
@@ -313,17 +334,26 @@ fn report_button<M: Component, T: Component>(
 }
 
 /// Copy puts the list on the clipboard (heading first, one problem a line);
-/// Close or Esc dismisses the report.
+/// Close or Esc dismisses the report, and the other goes to the deck builder.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn handle_import_report(
     mut report: ResMut<ImportReport>,
+    mut build: ResMut<ToBuild>,
+    mut next_state: ResMut<NextState<AppState>>,
     mut clipboard: ResMut<bevy::clipboard::Clipboard>,
     mut keys: MessageReader<KeyboardInput>,
     copy_q: Query<&Interaction, (Changed<Interaction>, With<CopyReportButton>)>,
     close_q: Query<&Interaction, (Changed<Interaction>, With<CloseReportButton>)>,
+    fix_q: Query<&Interaction, (Changed<Interaction>, With<FixDeckButton>)>,
     mut copy_text: Query<&mut Text, With<CopyReportText>>,
 ) {
     let esc = keys.read().any(|k| k.state.is_pressed() && k.logical_key == Key::Escape);
-    let Some(problems) = report.0.as_ref() else { return };
+    let Some((problems, deck)) = report.0.as_ref() else { return };
+    if fix_q.iter().any(|i| *i == Interaction::Pressed) {
+        *build = deck.clone();
+        next_state.set(AppState::DeckBuilder);
+        return;
+    }
     if copy_q.iter().any(|i| *i == Interaction::Pressed) {
         let body = std::iter::once(problems.heading.as_str())
             .chain(problems.lines.iter().map(String::as_str))

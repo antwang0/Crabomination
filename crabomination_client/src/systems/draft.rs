@@ -1763,8 +1763,8 @@ fn handle_basic_buttons(
     }
 }
 
-/// Write the staged deck to `<config_dir>/crabomination/decks/` (native) or
-/// localStorage (wasm) and surface the result on the deckbuilding screen.
+/// Keep the staged deck with the player's others (`crate::saved_decks`) and
+/// say so on the deckbuilding screen.
 fn handle_save_deck(
     mut session: Option<ResMut<DraftSession>>,
     buttons: Query<&Interaction, (Changed<Interaction>, With<SaveDeckButton>)>,
@@ -1773,46 +1773,12 @@ fn handle_save_deck(
     if !matches!(session.phase, DraftPhase::Deckbuilding) {
         return;
     }
-    for interaction in &buttons {
-        if *interaction != Interaction::Pressed {
-            continue;
-        }
-        let text = session.decklist_text();
-        let stamp = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_secs())
-            .unwrap_or(0);
-        let format = format!("{:?}", session.format).to_lowercase();
-        session.save_status = Some(save_decklist(&format, stamp, &text));
-        return;
-    }
-}
-
-/// Native: a real .txt file the menu's deck-path field can point at.
-#[cfg(not(target_arch = "wasm32"))]
-fn save_decklist(format: &str, stamp: u64, text: &str) -> String {
-    let dir = dirs::config_dir()
-        .unwrap_or_else(|| std::path::PathBuf::from("."))
-        .join("crabomination")
-        .join("decks");
-    if let Err(e) = std::fs::create_dir_all(&dir) {
-        return format!("Save failed: {e}");
-    }
-    let path = dir.join(format!("draft-{format}-{stamp}.txt"));
-    match std::fs::write(&path, text) {
-        Ok(()) => format!("Saved to {}", path.display()),
-        Err(e) => format!("Save failed: {e}"),
-    }
-}
-
-/// Browser: localStorage via the shared key-value backend.
-#[cfg(target_arch = "wasm32")]
-fn save_decklist(format: &str, stamp: u64, text: &str) -> String {
-    let key = format!("decks/draft-{format}-{stamp}");
-    if crate::storage::save(&key, text) {
-        format!("Saved to browser storage ({key})")
-    } else {
-        "Save failed: browser storage unavailable".to_string()
+    if buttons.iter().any(|i| *i == Interaction::Pressed) {
+        let name = format!("{} Draft", session.format.label());
+        session.save_status = Some(match crate::saved_decks::save_new(&name, &session.decklist_text()) {
+            Ok(name) => format!("Saved as \"{name}\", with your decks."),
+            Err(e) => format!("Can't save it: {e}."),
+        });
     }
 }
 

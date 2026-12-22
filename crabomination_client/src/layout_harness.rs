@@ -72,6 +72,9 @@ pub struct HarnessArgs {
     pub deck_picker: bool,
     /// `--saved-decks`: stay on the menu with "Your Decks" open.
     pub saved_decks: bool,
+    /// `--deck-builder [PATH]`: go straight to the deck builder, on the
+    /// decklist at PATH if there is one, in the `--menu-format` if given.
+    pub deck_builder: Option<Option<std::path::PathBuf>>,
     /// `--import-report PATH`: import the decklist at PATH from the menu, as
     /// "Open File" would, so a screenshot shows the problems it finds.
     pub import_report: Option<std::path::PathBuf>,
@@ -189,6 +192,10 @@ impl HarnessArgs {
             hold_seat: value("--hold-seat").and_then(|v| v.parse().ok()),
             deck_picker: args.iter().any(|a| a == "--deck-picker"),
             saved_decks: args.iter().any(|a| a == "--saved-decks"),
+            deck_builder: args
+                .iter()
+                .any(|a| a == "--deck-builder")
+                .then(|| value("--deck-builder").filter(|v| !v.starts_with("--")).map(Into::into)),
             import_report: value("--import-report").map(std::path::PathBuf::from),
             menu: args.iter().any(|a| a == "--menu"),
             keymap: args.iter().any(|a| a == "--keymap"),
@@ -230,6 +237,7 @@ impl HarnessArgs {
     fn menu_shot(&self) -> bool {
         self.deck_picker
             || self.saved_decks
+            || self.deck_builder.is_some()
             || self.import_report.is_some()
             || self.menu
             || self.online
@@ -469,6 +477,21 @@ pub fn open_deck_picker_for_screenshot(
     }
 }
 
+/// `--deck-builder [PATH]`: open the deck builder, once.
+pub fn open_deck_builder_for_screenshot(
+    args: Res<HarnessArgs>,
+    mut build: ResMut<crate::deck_builder::ToBuild>,
+    mut next_state: ResMut<NextState<crate::menu::AppState>>,
+    mut done: Local<bool>,
+) {
+    let Some(list) = args.deck_builder.as_ref().filter(|_| !*done) else { return };
+    *done = true;
+    if let Some(text) = list.as_ref().and_then(|path| std::fs::read_to_string(path).ok()) {
+        *build = crate::deck_builder::ToBuild::List { name: None, text };
+    }
+    next_state.set(crate::menu::AppState::DeckBuilder);
+}
+
 /// `--import-report PATH`: import that list from the menu, once.
 pub fn import_for_screenshot(
     args: Res<HarnessArgs>,
@@ -482,7 +505,7 @@ pub fn import_for_screenshot(
     let text = std::fs::read_to_string(path).unwrap_or_default();
     if let Err(problems) = crate::deck_import::import_deck(&text, fields.format) {
         status.0 = problems.summary.clone();
-        report.0 = Some(problems);
+        report.show(problems, crate::deck_builder::ToBuild::List { name: None, text });
     }
 }
 

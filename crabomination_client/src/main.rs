@@ -26,6 +26,7 @@ mod bot_runner;
 mod card;
 mod config;
 mod debug_export;
+mod deck_builder;
 mod deck_import;
 mod deck_picker;
 mod game;
@@ -333,6 +334,7 @@ fn main() {
             ui_button::UiButtonPlugin,
             systems::scroll::ScrollPlugin,
             systems::draft::DraftPlugin,
+            deck_builder::DeckBuilderPlugin,
             systems::lobby_ui::LobbyUiPlugin,
             systems::game_ui::TableAwarenessPlugin,
         ))
@@ -411,7 +413,9 @@ fn main() {
                 layout_harness::go_online_for_screenshot
                     .after(layout_harness::open_deck_picker_for_screenshot)
                     .run_if(in_state(AppState::Menu)),
-                layout_harness::import_for_screenshot.run_if(in_state(AppState::Menu)),
+                (layout_harness::import_for_screenshot, layout_harness::open_deck_builder_for_screenshot)
+                    .after(layout_harness::open_deck_picker_for_screenshot)
+                    .run_if(in_state(AppState::Menu)),
                 layout_harness::capture_screenshot,
                 layout_harness::spawn_mana_gallery.run_if(in_state(AppState::InGame)),
                 layout_harness::hover_card_for_screenshot.run_if(in_state(AppState::InGame)),

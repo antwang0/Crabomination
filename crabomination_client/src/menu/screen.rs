@@ -47,12 +47,13 @@ impl Plugin for MenuPlugin {
                     crate::saved_decks::close_saved_decks,
                 ),
             )
-            // The lobby's "new game" has the same choice of formats.
+            // The lobby's "new game" and the deck builder have the same choice
+            // of formats.
             .add_systems(
                 Update,
                 (pick_format, mark_format, describe_format)
                     .chain()
-                    .run_if(|s: Res<State<AppState>>| matches!(s.get(), AppState::Menu | AppState::Lobby)),
+                    .run_if(|s: Res<State<AppState>>| matches!(s.get(), AppState::Menu | AppState::Lobby | AppState::DeckBuilder)),
             )
             .add_systems(
                 Update,
@@ -145,6 +146,13 @@ enum MenuAction {
 pub(crate) struct FormatPick {
     format: MatchFormat,
     online: bool,
+}
+
+impl FormatPick {
+    /// Picks what a deck is built for.
+    pub(crate) fn to_build_for(format: MatchFormat) -> Self {
+        FormatPick { format, online: false }
+    }
 }
 
 /// A text about the picked format.
@@ -290,6 +298,9 @@ fn header(p: &mut ChildSpawnerCommands, f: &UiFonts) {
         h.spawn(row(2.0)).with_children(|r| {
             if NATIVE {
                 button(r, f, "Puzzles", Look::Quiet, crate::systems::puzzles::OpenPuzzlesButton);
+            } else {
+                // The Play page has them, and a browser doesn't have that.
+                button(r, f, "Decks", Look::Quiet, crate::saved_decks::SavedDecksButton);
             }
             button(r, f, "History", Look::Quiet, crate::systems::match_history::OpenHistoryButton);
             button(r, f, "Settings", Look::Quiet, crate::systems::settings_menu::OpenSettingsButton);
@@ -366,12 +377,14 @@ fn pod_options(d: &mut ChildSpawnerCommands, f: &UiFonts) {
     });
 }
 
-/// Play a decklist of your own (`deck_import`): off the clipboard, from the
-/// ones kept (`saved_decks`), or a file.
+/// Play a decklist of your own (`deck_import`): from the ones kept
+/// (`saved_decks`), one built here (`deck_builder`), off the clipboard, or a
+/// file.
 fn own_deck(d: &mut ChildSpawnerCommands, f: &UiFonts, fields: &MenuFields) {
     d.spawn(text(f, "Or play a deck of your own", 14.0, theme::ACCENT_GOLD));
     d.spawn(row(8.0)).with_children(|r| {
         button(r, f, "Your Decks", Look::Plain, crate::saved_decks::SavedDecksButton);
+        button(r, f, "Build a Deck", Look::Plain, crate::deck_builder::NewDeck);
         button(r, f, "Paste a Decklist", Look::Plain, crate::deck_import::PasteDeckButton);
     });
     d.spawn(row(8.0)).with_children(|r| {
