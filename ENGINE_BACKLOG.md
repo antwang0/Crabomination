@@ -888,7 +888,7 @@ Claimed: pod seeds 32880-32919.
 - ✅ **Engine, CR 601.2c — `game/cast_target_fit.rs`.** Flashback, foretold, plotted, retrace, escape, harmonize, a split
   card's right half, aftermath, the command zone and may-play casts checked shroud / hexproof / protection but never the
   spell's own target filter. One gate in `perform_action_inner`, before anything is paid.
-- ✅ **Engine, CR 613.1b — `StaticEffect::ControlEnchanted` (`game/enchanted_control.rs`).** 31 Auras' "You control
+- ✅ **Engine, CR 613.1b — `StaticEffect::ControlEnchanted` (`game/enchanted_control.rs`).** 33 Auras' "You control
   enchanted creature" was an enters trigger: respondable, deaf to the Aura moving or changing hands. Synced with the
   control stack at each SBA check (`TempControl::by_static`), in attachment-timestamp order. Brooding Saurian's
   "gains control of what they own" now layers over the stack instead of erasing it. Bot: Grafted Identity's +1/+1 no
@@ -909,9 +909,14 @@ Claimed: pod seeds 32880-32919.
   board-state intervening ifs (CR 603.4).
 - 🔎 **OPEN:** frozen pools — Frilled Deathspitter (planeswalker target), Goblin Chainwhirler (each planeswalker), Concealing
   Curtains ("you may … if you do", draws regardless), Divergent Equation (X targets), Faerie Miscreant (CR 603.4). Not
-  frozen: Bargaining Table reads the first opponent's hand (the choice is yours), Open the Omenpaths' creature-only mana,
+  frozen: Open the Omenpaths' creature-only mana,
   Explore the Vastlands' "one land and/or one instant or sorcery", Back for Seconds (untargeted), the ~75 fire-time rows
   of `audit_intervening_if.py` (kicked / cast / mana spent).
+
+### The Commander NEXT's lines 3ο and 5ο as `01WRuXc5W7` (hundred-ninety-second) found them (moved verbatim, 2026-12-22)
+
+3ο. **Hundred-ninetieth (`01WRuXc4mT`): an arrival's enters trigger waits for the sweep, 671 cards** — pools and `--bench` identical: **engine (CR 603.3 / 704.3):** a permanent entering mid-resolution of a Commander game holds its own enters triggers (`game/arrival_triggers.rs`) until the resolution's state-based sweep, then stacks them in APNAP order: Living Death's first arrival aims at its last, and a Karmic Guide dead on arrival can return itself. **Any new path that pushes a self-ETB goes through `fire_self_etb_triggers`.** **Engine:** Strict Proctor taxes each fire of a doubled trigger, one declined tax spares the permanent's other triggers, landfall is taxed; Trance Kuja, Collective Inferno, Neriv and Valley Flamecaller read a source that left (CR 608.2h); an attachment's `conditional` rider knows its own source. **Bot (CR 104.4a / 104.4b):** no Karmic Guide into an opposing Elesh Norn with nothing else to return (the 185th's 6s 32774 g1333), no Twinflame on a creature whose copied ETB kills its controller. **Cards (671):** `cmdr_dec22_c`..`_f`, `_k`, `_l`, EDHREC ranks 9,000-29,000. 💡 A card file is cheapest generated: cross-check cost / types / P/T / keywords against the Scryfall bulk before compiling (it caught one misremembered keyword in 671). ⚠ Claim a card band as well as a seed range: this run claimed only seeds and collided on file names with the hundred-ninety-first. 💡 Open: a self-ETB's intervening "if you control another …" is read as each card arrives, so Living Death's first arrival misses its later siblings (CR 603.4; ENGINE_BACKLOG).
+5ο. **Gates (hundred-ninetieth, `01WRuXc4mT`):** @@GATES@@
 
 ## LANDED 2026-12-22 (Commander run, `modern_decks` hundred-ninety-first, `01WRuXc3nV` routine) — 354 cards, a persist return that never "entered"
 
