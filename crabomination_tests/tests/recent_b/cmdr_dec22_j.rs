@@ -51,13 +51,6 @@ fn cast(g: &mut GameState, def: CardDefinition, targets: &[Target]) -> CardId {
     id
 }
 
-fn destroy(g: &mut GameState, id: CardId) {
-    let ctx = EffectContext::for_ability(id, 0, None);
-    let ev = g.resolve_effect(&Effect::Destroy { what: Selector::This }, &ctx).unwrap();
-    g.dispatch_triggers_for_events(&ev);
-    drain_stack(g);
-}
-
 fn at(g: &mut GameState, step: TurnStep) {
     g.step = step;
     g.fire_step_triggers(step);

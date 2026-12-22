@@ -7,7 +7,7 @@ use std::sync::Arc;
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, CumulativeUpkeepCost, EnchantmentSubtype,
     EnterMode, EquipBonus, EventKind, EventScope, EventSpec, Keyword, LandType, MayPlayDuration,
-    SelectionRequirement as R, Selector, StaticAbility, Subtypes, Supertype, TokenDefinition, TriggeredAbility,
+    SelectionRequirement as R, Selector, StaticAbility, Subtypes, Supertype, TriggeredAbility,
     WardCost,
 };
 use crate::effect::shortcut::{etb, on_dies, target_filtered};
@@ -46,49 +46,12 @@ fn permanent(name: &'static str, mana: ManaCost, kind: CardType) -> CardDefiniti
     card(name, mana, kind, Effect::Noop)
 }
 
-fn token(name: &str, p: i32, t: i32, colors: Vec<Color>, types: Vec<CreatureType>) -> TokenDefinition {
-    TokenDefinition {
-        name: name.into(),
-        power: p,
-        toughness: t,
-        card_types: vec![CardType::Creature],
-        colors,
-        subtypes: Subtypes {
-            creature_types: types,
-            ..Default::default()
-        },
-        ..Default::default()
-    }
-}
-
-fn mint(count: Value, definition: TokenDefinition) -> Effect {
-    Effect::CreateToken {
-        who: PlayerRef::You,
-        count,
-        definition: Arc::new(definition),
-    }
-}
-
 fn yours(f: R) -> R {
     f.and(R::ControlledByYou)
 }
 
 fn each(f: R) -> Selector {
     Selector::EachPermanent(f)
-}
-
-fn draw(n: i32) -> Effect {
-    Effect::Draw {
-        who: Selector::You,
-        amount: Value::Const(n),
-    }
-}
-
-fn gain(n: i32) -> Effect {
-    Effect::GainLife {
-        who: Selector::You,
-        amount: Value::Const(n),
-    }
 }
 
 fn pump(what: Selector, power: i32, toughness: i32) -> Effect {
@@ -105,14 +68,6 @@ fn grant_eot(what: Selector, keyword: Keyword) -> Effect {
         what,
         keyword,
         duration: Duration::EndOfTurn,
-    }
-}
-
-fn counters(what: Selector, n: i32) -> Effect {
-    Effect::AddCounter {
-        what,
-        kind: CounterType::PlusOnePlusOne,
-        amount: Value::Const(n),
     }
 }
 
@@ -137,16 +92,6 @@ fn up_to(max: u8, filter: R, effect: Effect) -> Effect {
         min_targets: 0,
         filter,
         effect: Box::new(effect),
-    }
-}
-
-fn onto_battlefield(what: Selector) -> Effect {
-    Effect::Move {
-        what,
-        to: ZoneDest::Battlefield {
-            controller: PlayerRef::You,
-            tapped: false,
-        },
     }
 }
 
