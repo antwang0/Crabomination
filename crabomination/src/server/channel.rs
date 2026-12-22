@@ -164,7 +164,7 @@ pub(super) fn pick_hand_destroy(state: &GameState, seat: usize) -> Option<GameAc
             let victim = state
                 .battlefield
                 .iter()
-                .filter(|p| p.controller != seat && state.computed_is_creature(p))
+                .filter(|p| !state.same_team(p.controller, seat) && state.computed_is_creature(p))
                 .filter(|p| state.evaluate_requirement_static(filter, &Target::Permanent(p.id), seat, Some(c.id)))
                 .filter_map(|p| {
                     let cp = state.computed_permanent(p.id)?;
@@ -209,7 +209,7 @@ fn pick_combat_hand_damage(state: &GameState, seat: usize) -> Option<GameAction>
             let victim = state
                 .battlefield
                 .iter()
-                .filter(|p| p.controller != seat && state.computed_is_creature(p))
+                .filter(|p| !state.same_team(p.controller, seat) && state.computed_is_creature(p))
                 .filter(|p| state.evaluate_requirement_static(filter, &Target::Permanent(p.id), seat, Some(c.id)))
                 .filter_map(|p| {
                     let cp = state.computed_permanent(p.id)?;

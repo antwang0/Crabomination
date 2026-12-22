@@ -5987,7 +5987,7 @@ fn pick_stack_response(state: &GameState, seat: usize, w: &EvalWeights) -> Optio
         let StackItem::Spell { card, caster, target, uncounterable, .. } = si else {
             return None;
         };
-        if *caster == seat || *uncounterable || state.spell_uncounterable_now(*caster, card) {
+        if state.same_team(*caster, seat) || *uncounterable || state.spell_uncounterable_now(*caster, card) {
             return None;
         }
         // Score the spell like a candidate play of the caster's: mana
@@ -6336,7 +6336,7 @@ fn pick_ability_counter_response(
     // Topmost opponent ability on the stack — counter the most recent one,
     // named by its own id (CR 115.1; an unstamped fixture by its source).
     let source = state.stack.iter().rev().find_map(|si| match si {
-        StackItem::Trigger { source, controller, ability_id, .. } if *controller != seat => {
+        StackItem::Trigger { source, controller, ability_id, .. } if !state.same_team(*controller, seat) => {
             Some(if *ability_id != 0 { crate::card::CardId(*ability_id) } else { *source })
         }
         _ => None,
@@ -6407,13 +6407,13 @@ fn pick_buff_response(state: &GameState, seat: usize, w: &EvalWeights) -> Option
         let StackItem::Spell { card, caster, target, .. } = si else {
             return None;
         };
-        if *caster == seat {
+        if state.same_team(*caster, seat) {
             return None;
         }
         let Some(Target::Permanent(id)) = target else {
             return None;
         };
-        let theirs = state.battlefield_find(*id).is_some_and(|c| c.controller != seat);
+        let theirs = state.battlefield_find(*id).is_some_and(|c| !state.same_team(c.controller, seat));
         if !theirs {
             return None;
         }
@@ -6669,7 +6669,7 @@ fn pick_break_table_burn(state: &GameState, seat: usize, w: &EvalWeights) -> Opt
         .filter(|c| (life <= 2 || !c.counters.is_empty()) && !c.definition.triggered_abilities.is_empty())
         .filter(|c| {
             let x = next_upkeep_table_damage(c);
-            (x > 0 && x as i32 >= life) || (c.controller != seat && draws_at_next_upkeep(c))
+            (x > 0 && x as i32 >= life) || (!state.same_team(c.controller, seat) && draws_at_next_upkeep(c))
         })
         .map(|c| c.id)
         .collect();
@@ -8118,7 +8118,7 @@ fn pick_end_step_untap(state: &GameState, seat: usize) -> Option<GameAction> {
     if state.step != TurnStep::End || !state.on_active_team(seat) || !state.stack.is_empty() {
         return None;
     }
-    if !state.battlefield.iter().any(|c| c.controller != seat && state.computed_is_creature(c)) {
+    if !state.battlefield.iter().any(|c| !state.same_team(c.controller, seat) && state.computed_is_creature(c)) {
         return None;
     }
     let budget = mana_upper_bound(state, seat);
@@ -10548,7 +10548,7 @@ fn may_discard_overpays(state: &GameState, seat: usize, source: CardId, descript
         Effect::Reflexive { body } if payoff => {
             let Effect::DealDamage { amount: Value::Const(d), .. } = &**body else { return false };
             let d = *d;
-            let kills = state.battlefield.iter().filter(|c| c.controller != seat).any(|c| {
+            let kills = state.battlefield.iter().filter(|c| !state.same_team(c.controller, seat)).any(|c| {
                 if state.computed_is_creature(c) {
                     state.computed_permanent(c.id).is_some_and(|cp| cp.toughness - c.damage as i32 <= d)
                 } else {
@@ -19388,7 +19388,7 @@ const CHAIN_BUDGET_BOARD: u64 = 64;
 /// (seed 2941252, 1.7 s a sim on the audit build).
 fn attack_chain_sim_budget(state: &GameState, seat: usize, w: &EvalWeights) -> u64 {
     let turns = if w.pod_horizon && state.battlefield.len() <= POD_HORIZON_MAX_BOARD {
-        state.players.iter().enumerate().filter(|&(i, p)| i != seat && p.is_alive()).count().max(1) as u64
+        state.players.iter().enumerate().filter(|&(i, p)| !state.same_team(i, seat) && p.is_alive()).count().max(1) as u64
     } else {
         1
     };
@@ -20543,7 +20543,7 @@ fn simulate_attack_leaf(
     // next seat's. Zero extra turns in a duel, and none on a board past
     // `POD_HORIZON_MAX_BOARD` (see there).
     let extra_turns = if w.pod_horizon && g.battlefield.len() <= POD_HORIZON_MAX_BOARD {
-        let opponents = g.players.iter().enumerate().filter(|&(i, p)| i != seat && p.is_alive()).count();
+        let opponents = g.players.iter().enumerate().filter(|&(i, p)| !g.same_team(i, seat) && p.is_alive()).count();
         opponents.saturating_sub(1) as u32
     } else {
         0
@@ -28226,7 +28226,7 @@ fn pick_stack_response_scored(state: &GameState, seat: usize, w: &EvalWeights) -
     use crate::game::types::StackItem;
     let spell_id = state.stack.iter().rev().find_map(|si| match si {
         StackItem::Spell { card, caster, uncounterable, .. }
-            if *caster != seat && !*uncounterable && !state.spell_uncounterable_now(*caster, card) =>
+            if !state.same_team(*caster, seat) && !*uncounterable && !state.spell_uncounterable_now(*caster, card) =>
         {
             Some(card.id)
         }

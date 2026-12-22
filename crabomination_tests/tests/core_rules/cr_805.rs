@@ -338,3 +338,28 @@ fn cr_810_9_dire_fleet_ravager_takes_a_third_from_each_member() {
     pass_until(&mut g, |g| g.stack.is_empty() && g.battlefield_find(orc).is_some());
     assert_eq!([g.effective_life(0), g.effective_life(2)], [8, 2]);
 }
+
+/// CR 102.3 — a teammate isn't an opponent: the bot counters an opposing
+/// seven-drop and lets its teammate's resolve.
+#[test]
+fn cr_102_3_the_bot_never_counters_its_teammate() {
+    use crabomination::server::bot::{Bot, HeuristicBot};
+    for (caster, counters) in [(1, false), (2, true)] {
+        let mut g = giants();
+        g.active_player_idx = caster;
+        g.priority.player_with_priority = caster;
+        for _ in 0..7 {
+            g.add_card_to_battlefield(caster, catalog::forest());
+        }
+        let wurm = g.add_card_to_hand(caster, catalog::enormous_baloth());
+        for _ in 0..2 {
+            g.add_card_to_battlefield(0, catalog::island());
+        }
+        let no = g.add_card_to_hand(0, catalog::counterspell());
+        g.perform_action(GameAction::CastSpell { card_id: wurm, target: None, additional_targets: vec![], mode: None, x_value: None }).unwrap();
+        g.priority.player_with_priority = 0;
+        let action = HeuristicBot::new().next_action(&g, 0);
+        let countered = matches!(action, Some(GameAction::CastSpell { card_id, .. }) if card_id == no);
+        assert_eq!(countered, counters, "caster {caster}: {action:?}");
+    }
+}
