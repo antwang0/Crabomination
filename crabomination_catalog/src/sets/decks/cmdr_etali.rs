@@ -1419,17 +1419,14 @@ pub fn gwenna_eyes_of_gaea() -> CardDefinition {
 /// creature or enchantment spells. • Creatures you control get +1/+0 until
 /// end of turn.
 ///
-/// Approximation: the mana is restricted to creature spells only
-/// (`SpendRestriction::CreatureOnly` — there is no creature-or-enchantment
-/// restriction), so it can't pay for an enchantment spell; and the two
-/// pairs are two independent "two of any one color" picks, so the second
-/// color isn't forced to differ from the first.
+/// Approximation: the two pairs are two independent "two of any one color"
+/// picks, so the second color isn't forced to differ from the first.
 pub fn open_the_omenpaths() -> CardDefinition {
     let pair = || Effect::AddMana {
         who: PlayerRef::You,
         pool: ManaPayload::Restricted(
             Box::new(ManaPayload::AnyOneColor(Value::Const(2))),
-            SpendRestriction::CreatureOnly,
+            SpendRestriction::CreatureOrEnchantment,
         ),
     };
     CardDefinition {

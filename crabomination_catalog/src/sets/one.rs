@@ -5139,15 +5139,21 @@ pub fn cruel_grimnarch() -> CardDefinition {
         power: 5,
         toughness: 5,
         keywords: vec![Keyword::Deathtouch],
-        triggered_abilities: vec![etb(Effect::If {
-            cond: Predicate::ValueAtLeast(Value::HandSizeOf(PlayerRef::EachOpponent), Value::ONE),
-            then: Box::new(Effect::Discard {
+        // Counted before the discards: an opponent who can't is one with an empty hand then.
+        triggered_abilities: vec![etb(Effect::Seq(vec![
+            Effect::GainLife {
+                who: Selector::You,
+                amount: Value::Times(
+                    std::sync::Arc::new(Value::OpponentsWithHandSizeAtMost(0)),
+                    std::sync::Arc::new(Value::Const(4)),
+                ),
+            },
+            Effect::Discard {
                 who: Selector::Player(PlayerRef::EachOpponent),
                 amount: Value::ONE,
                 random: false,
-            }),
-            else_: Box::new(gain_life(4)),
-        })],
+            },
+        ]))],
         ..Default::default()
     }
 }

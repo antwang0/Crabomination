@@ -8099,9 +8099,11 @@ pub fn infiltration_lens() -> CardDefinition {
         cost(&[generic(1)]),
         cost(&[generic(1)]),
         EquipBonus {
-            // One `BecomesBlocked` per blocking creature (CR 509.3c).
+            // CR 509.3d — one fire per blocking creature. The source is the Equipment, so the blocker is judged by its host.
             triggered_abilities: vec![TriggeredAbility {
-                event: EventSpec::new(EventKind::BecomesBlocked, EventScope::SelfSource),
+                event: EventSpec::new(EventKind::Blocks, EventScope::AnyPlayer).with_filter(
+                        Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::BlockingHostOfSource },
+                    ),
                 effect: Effect::MayDo {
                     description: "Draw two cards?".into(),
                     body: Box::new(Effect::Draw { who: Selector::You, amount: Value::Const(2) }),

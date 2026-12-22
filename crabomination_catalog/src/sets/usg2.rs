@@ -569,15 +569,15 @@ pub fn dromosaur() -> CardDefinition {
 /// Cave Tiger — {2}{G} 2/2 that grows when something stops it.
 pub fn cave_tiger() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::BecomesBlocked, EventScope::SelfSource),
-            effect: Effect::PumpPT {
+        triggered_abilities: vec![crate::effect::shortcut::blocked_by_each(
+            R::Any,
+            Effect::PumpPT {
                 what: Selector::This,
-                power: Value::ONE,
-                toughness: Value::ONE,
+                power: Value::Const(1),
+                toughness: Value::Const(1),
                 duration: Duration::EndOfTurn,
             },
-        }],
+        )],
         ..creature("Cave Tiger", cost(&[generic(2), g()]), vec![CreatureType::Cat], 2, 2)
     }
 }
@@ -585,15 +585,15 @@ pub fn cave_tiger() -> CardDefinition {
 /// Viashino Weaponsmith — {3}{R} 2/2 that swells when blocked.
 pub fn viashino_weaponsmith() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::BecomesBlocked, EventScope::SelfSource),
-            effect: Effect::PumpPT {
+        triggered_abilities: vec![crate::effect::shortcut::blocked_by_each(
+            R::Any,
+            Effect::PumpPT {
                 what: Selector::This,
                 power: Value::Const(2),
                 toughness: Value::Const(2),
                 duration: Duration::EndOfTurn,
             },
-        }],
+        )],
         ..creature("Viashino Weaponsmith", cost(&[generic(3), r()]), vec![CreatureType::Lizard], 2, 2)
     }
 }
@@ -2793,15 +2793,12 @@ pub fn retaliation() -> CardDefinition {
             description: "Creatures you control have \"Whenever this creature becomes blocked by a creature, it gets +1/+1 until end of turn.\"",
             effect: StaticEffect::GrantTriggeredAbility {
                 filter: R::Creature.and(R::ControlledByYou),
-                ability: Box::new(TriggeredAbility {
-                    event: EventSpec::new(EventKind::BecomesBlocked, EventScope::SelfSource),
-                    effect: Effect::PumpPT {
-                        what: Selector::This,
-                        power: Value::ONE,
-                        toughness: Value::ONE,
-                        duration: Duration::EndOfTurn,
-                    },
-                }),
+                ability: Box::new(crate::effect::shortcut::blocked_by_each(R::Any, Effect::PumpPT {
+                what: Selector::This,
+                power: Value::Const(1),
+                toughness: Value::Const(1),
+                duration: Duration::EndOfTurn,
+            })),
             },
         }],
         ..enchantment("Retaliation", cost(&[generic(2), g()]))

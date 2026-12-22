@@ -549,15 +549,15 @@ pub fn plated_rootwalla() -> CardDefinition {
 /// "Whenever this creature becomes blocked by a creature, it gets +1/+1 until
 /// end of turn."
 fn grows_when_blocked() -> TriggeredAbility {
-    TriggeredAbility {
-        event: EventSpec::new(EventKind::BecomesBlocked, EventScope::SelfSource),
-        effect: Effect::PumpPT {
+    crate::effect::shortcut::blocked_by_each(
+        R::Any,
+        Effect::PumpPT {
             what: Selector::This,
             power: Value::ONE,
             toughness: Value::ONE,
             duration: Duration::EndOfTurn,
         },
-    }
+    )
 }
 
 /// Rabid Wolverines — {3}{G}{G} 4/4 that grows when blocked.

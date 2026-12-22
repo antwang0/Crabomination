@@ -444,20 +444,15 @@ pub fn tel_jilad_outrider() -> CardDefinition {
 /// creature.
 pub fn tel_jilad_wolf() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::BecomesBlocked, EventScope::SelfSource).with_filter(
-                Predicate::EntityMatches {
-                    what: Selector::BlockingCreatures,
-                    filter: R::Artifact.and(R::Creature),
-                },
-            ),
-            effect: Effect::PumpPT {
+        triggered_abilities: vec![crate::effect::shortcut::blocked_by_each(
+            R::Artifact,
+            Effect::PumpPT {
                 what: Selector::This,
                 power: Value::Const(3),
                 toughness: Value::Const(3),
                 duration: Duration::EndOfTurn,
             },
-        }],
+        )],
         ..creature(
             "Tel-Jilad Wolf",
             cost(&[generic(2), g()]),

@@ -174,43 +174,42 @@ pub fn archon_of_the_wild_rose() -> CardDefinition {
     }
 }
 
-/// Back for Seconds — {2}{B} Sorcery with Bargain. Return up to two creature
+/// Back for Seconds — {2}{B} Sorcery with Bargain. Return up to two target creature
 /// cards from your graveyard to your hand; if bargained, one of them with mana
 /// value 4 or less may hit the battlefield instead.
 pub fn back_for_seconds() -> CardDefinition {
-    let gy_creatures = |filter: R| Selector::CardsInZone { who: PlayerRef::You, zone: Zone::Graveyard, filter };
-    // "Up to two … of your choice" — a pick (`MoveChosen`), not the first two.
-    let to_hand = |n: i32| Effect::MoveChosen {
-        from: gy_creatures(R::Creature),
-        filter: None,
-        count: Value::Const(n),
-        up_to: true,
-        to: ZoneDest::Hand(PlayerRef::You),
+    let card = || R::Creature.from_your_graveyard();
+    let targets = || {
+        Selector::Both(
+            std::sync::Arc::new(Selector::TargetFiltered { slot: 0, filter: card() }),
+            std::sync::Arc::new(Selector::TargetFiltered { slot: 1, filter: card().and(R::OtherThanTargetSlot(0)) }),
+        )
+    };
+    let still_buried = |filter: R| Selector::MatchingAmong {
+        inner: std::sync::Arc::new(targets()),
+        filter: filter.and(R::InGraveyard),
     };
     CardDefinition {
         name: "Back for Seconds",
         cost: cost(&[generic(2), b()]),
         card_types: vec![CardType::Sorcery],
         keywords: vec![Keyword::Bargain],
-        // Bargained, one of the two may enter instead (MV 4 or less); the
-        // graveyard picks are made as it resolves, not targeted at cast.
-        effect: Effect::If {
-            cond: Predicate::SpellWasBargained,
-            then: Box::new(Effect::MayDoElse {
-                description: "Put a creature card with mana value 4 or less onto the battlefield.".into(),
-                body: Box::new(Effect::Seq(vec![
-                    Effect::MoveChosen {
-                        from: gy_creatures(R::Creature.and(R::ManaValueAtMost(4))),
+        effect: Effect::OptionalTargets {
+            min: 0,
+            body: Box::new(Effect::Seq(vec![
+                Effect::If {
+                    cond: Predicate::SpellWasBargained,
+                    then: Box::new(Effect::MoveChosen {
+                        from: still_buried(R::ManaValueAtMost(4)),
                         filter: None,
                         count: Value::ONE,
-                        up_to: false,
+                        up_to: true,
                         to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
-                    },
-                    to_hand(1),
-                ])),
-                else_: Box::new(to_hand(2)),
-            }),
-            else_: Box::new(to_hand(2)),
+                    }),
+                    else_: Box::new(Effect::Noop),
+                },
+                Effect::Move { what: still_buried(R::Creature), to: ZoneDest::Hand(PlayerRef::You) },
+            ])),
         },
         ..Default::default()
     }

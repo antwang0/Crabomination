@@ -2396,34 +2396,43 @@ mod recent146 {
         assert_eq!((plain_c.power, plain_c.toughness), (2, 2), "unenchanted creature unchanged");
     }
 
-    /// Back for Seconds returns two creatures to hand when not bargained.
+    /// Back for Seconds returns its two targets to hand; bargained, one of mana
+    /// value 4 or less may enter instead.
     #[test]
-    fn back_for_seconds_unbargained_returns_two() {
-        let mut g = two_player_game();
-        g.step = TurnStep::PreCombatMain;
-        g.priority.player_with_priority = 0;
-        for _ in 0..2 {
-            g.add_card_to_graveyard(0, catalog::grizzly_bears());
+    fn back_for_seconds_returns_two_targets_or_deploys_one() {
+        use crabomination::game::types::Target;
+        for bargained in [false, true] {
+            let mut g = two_player_game();
+            g.step = TurnStep::PreCombatMain;
+            g.priority.player_with_priority = 0;
+            let bear = g.add_card_to_graveyard(0, catalog::grizzly_bears());
+            let angel = g.add_card_to_graveyard(0, catalog::serra_angel());
+            let relic = g.add_card_to_battlefield(0, catalog::ornithopter());
+            let card_id = g.add_card_to_hand(0, catalog::back_for_seconds());
+            g.players[0].mana_pool.add(Color::Black, 1);
+            g.players[0].mana_pool.add_colorless(2);
+            let (target, additional_targets) = (Some(Target::Permanent(bear)), vec![Target::Permanent(angel)]);
+            let (mode, x_value) = (None, None);
+            if bargained {
+                g.decider = Box::new(crabomination::decision::ScriptedDecider::new([
+                    crabomination::decision::DecisionAnswer::Cards(vec![bear]),
+                ]));
+            }
+            g.perform_action(if bargained {
+                GameAction::CastSpellBargain { card_id, target, additional_targets, mode, x_value, sacrifice: Some(relic) }
+            } else {
+                GameAction::CastSpell { card_id, target, additional_targets, mode, x_value }
+            })
+            .expect("cast Back for Seconds");
+            drain_stack(&mut g);
+            let held = |id| g.players[0].hand.iter().any(|c| c.id == id);
+            assert!(held(angel));
+            assert_eq!((held(bear), g.battlefield_find(bear).is_some()), (!bargained, bargained));
         }
-        let spell = g.add_card_to_hand(0, catalog::back_for_seconds());
-        g.players[0].mana_pool.add(Color::Black, 1);
-        g.players[0].mana_pool.add_colorless(2);
-        g.perform_action(GameAction::CastSpell {
-            card_id: spell,
-            target: None,
-            additional_targets: vec![],
-            mode: None,
-            x_value: None,
-        })
-        .expect("cast Back for Seconds");
-        drain_stack(&mut g);
-        let creatures_in_hand =
-            g.players[0].hand.iter().filter(|c| c.definition.name == "Grizzly Bears").count();
-        assert_eq!(creatures_in_hand, 2, "both creatures returned to hand");
     }
 
-    /// "Up to two" is a pick, not the graveyard's first two: the Angel under
-    /// two Bears comes back (the take-as-choice class).
+    /// "Up to two target" is a pick, not the graveyard's first two: the Angel
+    /// under two Bears comes back (the take-as-choice class; CR 601.2c).
     #[test]
     fn back_for_seconds_picks_which_creatures_return() {
         let mut g = two_player_game();
@@ -2436,11 +2445,8 @@ mod recent146 {
         let spell = g.add_card_to_hand(0, catalog::back_for_seconds());
         g.players[0].mana_pool.add(Color::Black, 1);
         g.players[0].mana_pool.add_colorless(2);
-        g.decider = Box::new(crabomination::decision::ScriptedDecider::new([
-            crabomination::decision::DecisionAnswer::Cards(vec![angel]),
-        ]));
         g.perform_action(GameAction::CastSpell {
-            card_id: spell, target: None, additional_targets: vec![], mode: None, x_value: None,
+            card_id: spell, target: Some(crabomination::game::types::Target::Permanent(angel)), additional_targets: vec![], mode: None, x_value: None,
         })
         .expect("cast Back for Seconds");
         drain_stack(&mut g);

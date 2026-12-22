@@ -1372,6 +1372,18 @@ fn open_the_omenpaths_mana_mode_and_pump_mode() {
     g.players[0].mana_pool.add_colorless(2);
     c_cast_mode(&mut g, first, Some(0));
     assert_eq!(g.players[0].mana_pool.restricted_total(), 4, "two + two restricted mana");
+    let mut probe = g.clone();
+    let bolt = probe.add_card_to_hand(0, catalog::lightning_bolt());
+    let cast = |card_id, target| GameAction::CastSpell {
+        card_id,
+        target,
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    };
+    assert!(probe.perform_action(cast(bolt, Some(Target::Player(1)))).is_err(), "no instants");
+    let bond = probe.add_card_to_hand(0, catalog::ghostly_prison());
+    probe.perform_action(cast(bond, None)).expect("an enchantment spell");
 
     let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
     let theirs = g.add_card_to_battlefield(1, catalog::grizzly_bears());

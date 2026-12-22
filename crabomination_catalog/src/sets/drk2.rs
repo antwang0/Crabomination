@@ -187,13 +187,9 @@ pub fn giant_shark() -> CardDefinition {
                     },
                 ]),
             },
-            TriggeredAbility {
-                event: EventSpec::new(EventKind::BecomesBlocked, EventScope::SelfSource)
-                    .with_filter(Predicate::EntityMatches {
-                        what: Selector::BlockingCreatures,
-                        filter: R::DealtDamageThisTurn,
-                    }),
-                effect: Effect::Seq(vec![
+            crate::effect::shortcut::blocked_by_each(
+                R::DealtDamageThisTurn,
+                Effect::Seq(vec![
                     Effect::PumpPT {
                         what: Selector::This,
                         power: Value::Const(2),
@@ -206,7 +202,7 @@ pub fn giant_shark() -> CardDefinition {
                         duration: Duration::EndOfTurn,
                     },
                 ]),
-            },
+            ),
         ],
         state_trigger: Some(crate::effect::StateTriggeredAbility {
             condition: Predicate::Not(Box::new(Predicate::SelectorExists(Selector::ControlledBy {
