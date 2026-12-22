@@ -20,11 +20,9 @@ impl GameState {
         ctx: &EffectContext,
         events: &mut Vec<GameEvent>,
     ) -> bool {
-        use crate::decision::{Decision, DecisionAnswer, OptionalKind};
+        use crate::decision::{Decision, DecisionAnswer, OptionalKind, PickValue};
         let p = ctx.controller;
-        if self.resolve_players(who, ctx).is_empty() {
-            return false;
-        }
+        let Some(guesser) = self.resolve_players(who, ctx).first().copied() else { return false };
         // Auto-pick the hand card whose mana value the guesser is least
         // likely to call (the extreme farthest from the line).
         let Some((chosen, mv)) =
@@ -32,23 +30,45 @@ impl GameState {
         else {
             return false;
         };
+        let source = ctx.source.unwrap_or(CardId(0));
+        let choice = Decision::ChooseCards {
+            source,
+            prompt: "Choose a card in your hand".to_string(),
+            candidates: self.players[p].hand.iter().map(|c| (c.id, c.definition.name.to_string())).collect(),
+            min: 1,
+            max: 1,
+            eligible: None,
+            value: PickValue::Gain,
+        };
+        let (chosen, mv) = match self.rehearsed_answer(p, &choice) {
+            Some(DecisionAnswer::Cards(ids)) => self
+                .players[p]
+                .hand
+                .iter()
+                .find(|c| ids.first() == Some(&c.id))
+                .map_or((chosen, mv), |c| (c.id, c.definition.cost.cmc())),
+            _ => (chosen, mv),
+        };
         let decision = Decision::OptionalTrigger {
-            source: ctx.source.unwrap_or(CardId(0)),
+            source,
             description: format!("Is the chosen card's mana value greater than {threshold}?"),
             kind: OptionalKind::Neutral,
         };
-        let guess = matches!(self.decider.decide(&decision), DecisionAnswer::Bool(true));
+        let guess = matches!(self.decide_for(guesser, &decision), DecisionAnswer::Bool(true));
         if guess == (mv > threshold) {
             return false;
         }
-        let auto_target = self
-            .players[p]
-            .hand
-            .iter()
-            .find(|c| c.id == chosen)
-            .map(|c| c.definition.effect.clone())
-            .and_then(|e| self.auto_target_for_effect_avoiding(&e, p, Some(chosen)));
-        match self.cast_card_for_free(p, chosen, crate::card::Zone::Hand, auto_target, vec![], None, None, false) {
+        let Some(card) = self.find_card_anywhere(chosen).filter(|c| !c.definition.is_land()) else { return false };
+        let offer = Decision::OptionalTrigger {
+            source,
+            description: format!("Cast {} without paying its mana cost?", card.definition.name),
+            kind: OptionalKind::CastFree,
+        };
+        if self.rehearsed_answer(p, &offer).is_some_and(|a| !matches!(a, DecisionAnswer::Bool(true))) {
+            return false;
+        }
+        let Some(aim) = self.aim_free_cast(p, chosen) else { return false };
+        match self.cast_card_aimed(p, chosen, crate::card::Zone::Hand, aim, None, false) {
             // Still in hand: a lock or the target gate forbade the cast.
             Ok(evs) => {
                 events.extend(evs);

@@ -203,7 +203,7 @@ mod simultaneous_deaths;
 mod sba_loss_cover;
 mod strive_slots;
 mod departed_listeners;
-mod entry_asks;
+mod rehearsal;
 mod entry_load;
 mod sequential_entry;
 mod attack_apnap;
@@ -1829,17 +1829,20 @@ pub struct ColdState {
     /// waiting in exile. Cold: only that effect and its last tick write it.
     #[serde(default)]
     pub(crate) delayed_spells: Vec<StackItem>,
-    /// A person's as-enters answers for the permanent spell on top of the stack
-    /// (`game/entry_asks.rs`). Cold, as are the two below: only a person's
-    /// permanent spell that asks writes them.
+    /// A person's answers for the resolution about to run or go on
+    /// (`game/rehearsal.rs`). Cold, as are the three below: only a person's
+    /// questions write them.
     #[serde(default)]
-    pub(crate) entry_answers: Vec<DecisionAnswer>,
+    pub(crate) rehearsed_answers: Vec<DecisionAnswer>,
     /// This state is the copy that finds the next question…
     #[serde(skip)]
-    pub(crate) entry_probe: bool,
+    pub(crate) rehearsing: bool,
     /// …which it leaves here.
     #[serde(skip)]
-    pub(crate) entry_question: Option<Decision>,
+    pub(crate) rehearsed_question: Option<(usize, Decision)>,
+    /// `ask_seat_*` answer at once instead of parking (`aim_free_cast`).
+    #[serde(skip)]
+    pub(crate) asks_inline: bool,
     /// CR 608.2h — the last-known object of a token a delayed trigger
     /// captured after it left the battlefield (Esoteric Duplicator's
     /// "a token that's a copy of that artifact" at the next end step): a
@@ -29598,7 +29601,7 @@ impl GameState {
     /// Fails if no decision is pending, or the answer shape doesn't match the
     /// decision kind.
     pub fn submit_decision(&mut self, answer: DecisionAnswer) -> Result<Vec<GameEvent>, GameError> {
-        let out = self.submit_decision_inner(answer);
+        let out = self.submit_rehearsed(answer);
         // Census, not a net: the one-shot resume channels below are each
         // documented as living only across a synchronous resume → cast /
         // activate call, and nothing clears any of them. `CRAB_ANSWER_LOG` names
@@ -29791,8 +29794,8 @@ impl GameState {
                 )?;
                 evs
             }
-            ResumeContext::SpellEntry { .. } => {
-                self.entry_answers.push(answer);
+            ResumeContext::Rehearsed { .. } => {
+                self.rehearsed_answers.push(answer);
                 self.resolve_top_of_stack()?
             }
             ResumeContext::LandEntry { player, card_id, in_progress, remaining } => {

@@ -1463,6 +1463,7 @@ impl PendingDecision {
             ResumeContext::TriggerTargetPick { pending, .. } | ResumeContext::TriggerModePick { pending, .. } => {
                 pending.source
             }
+            ResumeContext::Rehearsed { .. } => return self.rehearsed_source_name(state),
             _ => return None,
         };
         let card = state.find_card_anywhere(source)?;
@@ -1504,7 +1505,7 @@ impl PendingDecision {
                 run.first().map(|c| c.controller).unwrap_or(0)
             }
             ResumeContext::LandEntry { player, .. } => *player,
-            ResumeContext::SpellEntry { player } => *player,
+            ResumeContext::Rehearsed { player, .. } => *player,
             ResumeContext::StackTriggerOrder { player, .. } => *player,
             ResumeContext::CleanupDiscard { player } => *player,
             ResumeContext::CommanderReturn { owner, .. } => *owner,
@@ -1906,9 +1907,10 @@ pub enum ResumeContext {
         in_progress: PendingEffectState,
         remaining: Effect,
     },
-    /// CR 614.12a — a person's permanent spell, still on top of the stack, asks an
-    /// as-enters question before it resolves (`game/entry_asks.rs`).
-    SpellEntry { player: usize },
+    /// A person's question found by running the resolution on a copy first
+    /// (`game/rehearsal.rs`): of the item still on top of the stack, or, with
+    /// `paused`, of the rest of a resolution whose last question has its answer.
+    Rehearsed { player: usize, paused: Option<Box<(PendingDecision, crate::decision::DecisionAnswer)>> },
     /// CR 602.5 — a `wants_ui` activator picks for one of an activated
     /// ability's cost choices; `kind` names which transient field gets the
     /// pick. The activation suspended before any cost was paid and

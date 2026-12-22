@@ -236,8 +236,7 @@ impl GameState {
     /// pick takes +1 when that lands a die in a later results-table arm, or,
     /// with no table, on a result threshold one of its die triggers names; it
     /// never pays below 6 life. A deciding seat gets the ballot, headless
-    /// answer first; a UI seat takes the headless pick (the roll can't park
-    /// mid-resolution — INCOMPLETE_CARDS).
+    /// answer first.
     pub(super) fn offer_die_shift(&mut self, seat: usize, rolls: &mut [u8], results: &[(u8, u8, Effect)]) {
         use crate::card::Predicate;
         use crate::decision::{Decision, DecisionAnswer};
@@ -289,19 +288,14 @@ impl GameState {
                 format!("Pay 1 life: die {} {} -> {}", k + 1, rolls[k], to)
             }
         };
-        let pick = match self.decider.kind() {
-            crate::decision::DeciderKind::Auto => choices[0],
-            _ => {
-                let decision = Decision::ChooseOption {
-                    source: CardId(0),
-                    prompt: "Night Shift of the Living Dead".to_string(),
-                    options: choices.iter().map(label).collect(),
-                };
-                match self.decider.decide(&decision) {
-                    DecisionAnswer::Amount(i) => choices.get(i as usize).copied().unwrap_or(choices[0]),
-                    _ => choices[0],
-                }
-            }
+        let decision = Decision::ChooseOption {
+            source: CardId(0),
+            prompt: "Night Shift of the Living Dead".to_string(),
+            options: choices.iter().map(label).collect(),
+        };
+        let pick = match self.decide_or_policy(seat, &decision) {
+            Some(DecisionAnswer::Amount(i)) => choices.get(i as usize).copied().unwrap_or(choices[0]),
+            _ => choices[0],
         };
         let Some((k, up)) = pick else { return };
         rolls[k] = if up { rolls[k].saturating_add(1) } else { rolls[k].saturating_sub(1) };

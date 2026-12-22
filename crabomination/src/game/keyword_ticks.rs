@@ -544,7 +544,7 @@ impl GameState {
                 ballot.sort_by_key(|&s| {
                     self.battlefield.iter().filter(|c| c.controller == s && self.computed_is_creature(c)).count()
                 });
-                let pick = self.choose_seat_at_once(id, &ballot, "Choose the opponent who creates the Survivors");
+                let pick = self.name_seat(seat, id, &ballot, "Choose the opponent who creates the Survivors");
                 match pick {
                     Some(opp) => {
                         let survivor = crate::card::TokenDefinition {
@@ -577,7 +577,7 @@ impl GameState {
                 let mut ballot: Vec<usize> =
                     (0..self.players.len()).filter(|&s| self.players[s].is_alive() && !self.same_team(seat, s)).collect();
                 ballot.sort_by_key(|&s| std::cmp::Reverse(self.players[s].life));
-                let pick = self.choose_seat_at_once(id, &ballot, "Choose the opponent who gains the life");
+                let pick = self.name_seat(seat, id, &ballot, "Choose the opponent who gains the life");
                 match pick {
                     Some(opp) => {
                         let gain = crate::effect::Effect::GainLife {

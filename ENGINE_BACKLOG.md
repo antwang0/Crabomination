@@ -899,19 +899,22 @@ Claimed: pod seeds 33040-33079; card file `decks::cmdr_dec22_za`.
 - ✅ **Engine, CR 106.7 / 605 — the colour of the mana is the tapper's.** Only Command Tower's and "any one color" payloads asked; Exotic Orchard,
   Fellwar Stone, Reflecting Pool and "any combination of colors" took the hand's best. `add_mana_asking` runs the effect on the answers so far and, at
   a pip with none, undoes it and asks. Auto-tap answers through its own decider and never gets there.
-- ✅ **Engine, CR 614.12a — a cast permanent's as-enters questions are asked before it enters** (`game/entry_asks.rs`): a named type (Metallic
-  Mimic), a colour, a Siege's mode, read ahead, a devour. Nothing can park in the battlefield hop, so the resolution runs on a copy, the first
-  unanswered question is posed with the spell on the stack (`ResumeContext::SpellEntry`), and the real one follows on the answers. Persons only;
-  a land drop already parked. ⚠ An entry off the stack (a blink, a reanimation) still takes the policy's answer.
-  **New gate `scripts/audit_unposed_choice.py`** (`--open` lists what is left; it reads `.decide(` and the `chosen_*color*` helpers — a helper
-  that hides a decider read behind another name is its blind spot, which is how the colours were missed the first time).
+- ✅ **Engine, CR 608.2d / 614.12a — a question that can't park is found on a copy first** (`game/rehearsal.rs`): with a person at the table, each
+  resolution (and each resumption of one) runs on a clone; the first question the clone can't answer is posed while nothing has happened
+  (`ResumeContext::Rehearsed`), and the real one follows on the answers — `rng` travels with the clone, so both see the same cards and dice.
+  Covers a cast or reanimated permanent's as-enters choices, new targets for a copied or moved spell (Twincast, storm), the free casts from
+  cards just exiled (Etali, Amped Raptor, Knowledge Pool, Invasion of Alara: taken or left, moded and aimed), Thieves' Auction, which partner,
+  a Siege's protector, two-colour text changes, a type per player. `decide_for(seat, …)` / `decide_or_policy` / `aim_free_cast` / `name_seat` /
+  `color_by` are the calls. Bots never clone here. ⚠ Not before a logged ask in the same arm: the parked arm re-runs and asks twice.
+  **New gate `scripts/audit_unposed_choice.py`** (that order too; `--open` lists what is left: 33 arms before the rehearsal, 8 after, of which
+  one is a real gap). It reads `.decide(` and the `chosen_*color*` helpers — a helper that hides a decider read behind another name is its
+  blind spot, which is how the colours were missed the first time.
 - ✅ **Bot, Commander: "tap up to N" picks the strongest opposing creatures** — `AutoDecider`'s empty answer tapped nothing.
 - ✅ **Cards:** 34, EDHREC ranks 9,800-26,900 (`_za`). `NameCardThenExileFromZones { filter, per_hand_card }`, `LifeBidding { opens_at_zero }`.
   💡 **`scripts/nearest_factory.py NAME …`** prints, for each oracle line, the shipped card that reads most like it and its factory; the batch
   compiled first time and its four test failures were all in the tests.
-- 🔎 **OPEN:** `audit_unposed_choice.py --open`'s rows: a continuation after a side effect (Thieves' Auction, Knowledge Pool, Amped Raptor, Etali's
-  `cast_exiled_free`), new targets for a copied or moved spell (`repoint_copy_slot`, `retarget_slot_matching`: a person is never asked), which of
-  two partners a Command Beacon takes, two-colour text changes, "each player chooses a creature type". A Spree spell cast free
+- 🔎 **OPEN:** an opponent named for a cost or a state-based action (Gift, a battle's new protector), or before an unlogged ask (Murmurs
+  from Beyond, Development, `SearchSplitOpponentChooses`): `choose_opponent_at_once` takes the engine's. A Spree spell cast free
   picks no mode (its costs are additional, CR 702.172a). Tokens created together still see each other's entry replacements; of two
   death-replacers destroyed together only the first is replaced. Claimed and not written: Eerie Interference, Terrifying Presence, Forfend,
   Chameleon Blur (a filter-to-filter damage shield), Risen Executioner (a graveyard-cast surcharge), Burn at the Stake (tap any number as

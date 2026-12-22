@@ -5,6 +5,7 @@
 use rand::RngExt;
 
 use super::EffectContext;
+use super::cast_aim::CastAim;
 use crate::card::{CardId, SelectionRequirement, Zone};
 use crate::decision::{Decision, DecisionAnswer, OptionalKind};
 use crate::effect::{Effect, PlayerRef, Selector, Value, ZoneDest};
@@ -134,25 +135,14 @@ impl GameState {
             if card.definition.is_land() {
                 continue;
             }
-            let (owner, mv, name, def) =
-                (card.owner, card.definition.cost.cmc(), card.definition.name, card.definition.arc());
-            let take = match self.decider.kind() {
-                crate::decision::DeciderKind::Auto => self.auto_free_cast_ok(me, cid),
-                _ => matches!(
-                    self.decider.decide(&Decision::OptionalTrigger {
-                        source: ctx.source.unwrap_or(CardId(0)),
-                        description: format!("Cast {name} without paying its mana cost?"),
-                        kind: OptionalKind::CastFree,
-                    }),
-                    DecisionAnswer::Bool(true)
-                ),
-            };
-            if !take {
+            let (owner, mv) = (card.owner, card.definition.cost.cmc());
+            let prompt = format!("Cast {} without paying its mana cost?", card.definition.name);
+            if !self.takes_free_cast(me, cid, ctx.source.unwrap_or(CardId(0)), prompt) {
                 continue;
             }
-            let target = self.auto_target_for_effect_avoiding(&def.effect, me, Some(cid));
             // `Ok` with the card still exiled: a lock or the target gate forbade it.
-            if let Ok(mut ev) = self.cast_card_for_free(me, cid, Zone::Exile, target, vec![], None, None, false)
+            if let Some(aim) = self.aim_free_cast(me, cid)
+                && let Ok(mut ev) = self.cast_card_aimed(me, cid, Zone::Exile, aim, None, false)
                 && self.find_card_zone(cid) != Some(Zone::Exile)
             {
                 events.append(&mut ev);
@@ -191,27 +181,21 @@ impl GameState {
         }
         let mv = |g: &Self, id: CardId| g.exile.iter().find(|c| c.id == id).map_or(0, |c| c.definition.cost.cmc());
         hits.sort_by_key(|&id| std::cmp::Reverse(mv(self, id)));
-        let auto = matches!(self.decider.kind(), crate::decision::DeciderKind::Auto);
         let mut cast = None;
         for &h in &hits {
             let Some(def) = self.exile.iter().find(|c| c.id == h).map(|c| c.definition.arc()) else { continue };
-            let take = if auto {
-                self.auto_free_cast_ok(p, h)
-            } else {
-                matches!(
-                    self.decider.decide(&Decision::OptionalTrigger {
-                        source: ctx.source.unwrap_or(CardId(0)),
-                        description: format!("Cast {} without paying its mana cost?", def.name),
-                        kind: OptionalKind::CastFree,
-                    }),
-                    DecisionAnswer::Bool(true)
-                )
-            };
-            if !take {
+            let prompt = format!("Cast {} without paying its mana cost?", def.name);
+            if !self.takes_free_cast(p, h, ctx.source.unwrap_or(CardId(0)), prompt) {
                 continue;
             }
-            let (target, more) = self.auto_targets_for_effect_all_slots_sourced(&def.effect, p, None, Some(h));
-            if let Ok(mut ev) = self.cast_card_for_free(p, h, Zone::Exile, target, more, None, None, false)
+            let aim = if self.poses_choices(p) {
+                self.aim_free_cast(p, h)
+            } else {
+                let (target, more) = self.auto_targets_for_effect_all_slots_sourced(&def.effect, p, None, Some(h));
+                Some(CastAim { target, more, ..Default::default() })
+            };
+            if let Some(aim) = aim
+                && let Ok(mut ev) = self.cast_card_aimed(p, h, Zone::Exile, aim, None, false)
                 && self.find_card_zone(h) != Some(Zone::Exile)
             {
                 events.append(&mut ev);
@@ -223,19 +207,17 @@ impl GameState {
         let keep = match left.as_slice() {
             [] => None,
             [only] => Some(*only),
-            [first, second, ..] if !auto => {
+            [first, second, ..] => {
                 let name = self.exile.iter().find(|c| c.id == *first).map_or("", |c| c.definition.name);
-                let first_ok = matches!(
-                    self.decider.decide(&Decision::OptionalTrigger {
-                        source: ctx.source.unwrap_or(CardId(0)),
-                        description: format!("Put {name} into your hand (otherwise the other card)?"),
-                        kind: OptionalKind::MayBody,
-                    }),
-                    DecisionAnswer::Bool(true)
-                );
+                let decision = Decision::OptionalTrigger {
+                    source: ctx.source.unwrap_or(CardId(0)),
+                    description: format!("Put {name} into your hand (otherwise the other card)?"),
+                    kind: OptionalKind::MayBody,
+                };
+                let first_ok =
+                    self.decide_or_policy(p, &decision).is_none_or(|a| matches!(a, DecisionAnswer::Bool(true)));
                 Some(if first_ok { *first } else { *second })
             }
-            [first, ..] => Some(*first),
         };
         if let Some(k) = keep {
             self.move_card_to(k, &ZoneDest::Hand(PlayerRef::You), ctx, events);

@@ -1153,7 +1153,7 @@ impl GameState {
             }
         };
         let decision = Decision::OptionalTrigger { source, description, kind };
-        if self.seat_prompts(seat) {
+        if self.seat_prompts(seat) && !self.asks_inline {
             self.suspend_signal = Some(Box::new((
                 decision,
                 PendingEffectState::SeatBoolAnswerPending { player: seat },
@@ -1161,7 +1161,7 @@ impl GameState {
             )));
             return None;
         }
-        let b = matches!(self.decider.decide(&decision), DecisionAnswer::Bool(true));
+        let b = matches!(self.decide_inline(seat, &decision), DecisionAnswer::Bool(true));
         // Log synchronous answers too, so a later suspend's re-run replays
         // them instead of re-asking the decider.
         self.log_answer(DecisionAnswer::Bool(b), Some(named));
@@ -1256,7 +1256,7 @@ impl GameState {
             source_name: String::new(),
             description,
         };
-        if self.seat_suspends(seat) {
+        if self.seat_suspends(seat) && !self.asks_inline {
             self.suspend_signal = Some(Box::new((
                 decision,
                 PendingEffectState::SeatTargetAnswerPending { player: seat },
@@ -1264,7 +1264,7 @@ impl GameState {
             )));
             return None;
         }
-        let picked = match self.decider.decide(&decision) {
+        let picked = match self.decide_inline(seat, &decision) {
             DecisionAnswer::Target(t) => Some(sane(&t)),
             DecisionAnswer::DeclineTarget if optional => None,
             _ => Some(fallback),
@@ -1531,7 +1531,7 @@ impl GameState {
         // CR 800.4g — a ballot a departed seat owed is cast by another player.
         let seat = self.route_ask_choice(seat, source);
         let decision = Decision::ChooseOption { source, prompt, options };
-        if self.seat_suspends(seat) {
+        if self.seat_suspends(seat) && !self.asks_inline {
             self.suspend_signal = Some(Box::new((
                 decision,
                 PendingEffectState::SeatAmountAnswerPending { player: seat, max: last as u32 },
@@ -1539,7 +1539,7 @@ impl GameState {
             )));
             return None;
         }
-        let n = match self.decider.decide(&decision) {
+        let n = match self.decide_inline(seat, &decision) {
             DecisionAnswer::Amount(n) => (n as usize).min(last),
             _ => 0,
         };
@@ -2596,14 +2596,15 @@ impl GameState {
             Some(crate::game::types::Target::Permanent(c)) => *c,
             _ => crate::card::CardId(0),
         };
-        let answer = self.decider.decide(&Decision::ChooseTarget {
+        let decision = Decision::ChooseTarget {
             optional: false,
             extra_cast_slot: false,
             source,
             legal: legal.clone(),
             source_name: name.to_string(),
             description: "choose new targets for the copy".to_string(),
-        });
+        };
+        let answer = self.decide_for(caster, &decision);
         match answer {
             DecisionAnswer::Target(t) if legal.contains(&t) => Some(t),
             _ => original.clone(),
@@ -2703,7 +2704,7 @@ impl GameState {
         if original.is_some() && legal.first().is_some_and(|t| self.closes_copy_cycle(t, |c| c.id == source)) {
             return original.clone();
         }
-        let answer = self.decider.decide(&Decision::ChooseTarget {
+        let decision = Decision::ChooseTarget {
             optional: false,
             extra_cast_slot: false,
             source: match original {
@@ -2713,7 +2714,8 @@ impl GameState {
             legal: legal.clone(),
             source_name: name.to_string(),
             description: if keep { "choose new targets" } else { "change the target" }.to_string(),
-        });
+        };
+        let answer = self.decide_for(chooser, &decision);
         match answer {
             DecisionAnswer::Target(t) if legal.contains(&t) => Some(t),
             _ => legal.first().cloned(),
@@ -3206,7 +3208,7 @@ impl GameState {
             num_modes: modes.len(),
             mode_texts: modes.iter().map(|m| m.label.to_string()).collect(),
         };
-        let answer = self.entering_choice(seat, &decision);
+        let answer = self.decide_for(seat, &decision);
         let idx = match answer {
             DecisionAnswer::Mode(i) => i.min(modes.len() - 1),
             _ => 0,
@@ -3495,7 +3497,7 @@ impl GameState {
             // enter) has no seat to reach, and the headless decider names
             // Demon whatever the board: answer it with the bot's heuristic.
             let policy_seat = as_enters_seat.filter(|&p| self.seat_prompts(p));
-            let posed = policy_seat.and_then(|p| self.entry_answer(p, &decision));
+            let posed = policy_seat.and_then(|p| self.rehearsed_answer(p, &decision));
             let answer = match &decision {
                 _ if let Some(answer) = posed => answer,
                 // The engine's own reading of the board, not a policy's first colour.
@@ -7794,14 +7796,12 @@ impl GameState {
                     if self.flip_one_coin(me) {
                         events.push(GameEvent::CoinFlipWon { player: me });
                         wins += 1;
-                        let again = matches!(
-                            self.decider.decide(&Decision::OptionalTrigger {
-                                source: src,
-                                description: "Flip again?".into(),
-                                kind: OptionalKind::Neutral,
-                            }),
-                            DecisionAnswer::Bool(true)
-                        );
+                        let decision = Decision::OptionalTrigger {
+                            source: src,
+                            description: "Flip again?".into(),
+                            kind: OptionalKind::Neutral,
+                        };
+                        let again = matches!(self.decide_for(me, &decision), DecisionAnswer::Bool(true));
                         if !again {
                             break;
                         }
@@ -11406,7 +11406,6 @@ impl GameState {
 
             Effect::ExileUntilNonlandMayPayEnergyToCast => {
                 use crate::card::Zone;
-                use crate::decision::{Decision, DecisionAnswer};
                 use crate::effect::ZoneDest;
                 let p = ctx.controller;
                 // Exile until a nonland card; exiled lands stay exiled.
@@ -11439,37 +11438,13 @@ impl GameState {
                 // "no" used to inflict. Scripted deciders keep control; the
                 // energy payment keeps this out of the generic may-cast
                 // suspension (interactive choice tracked in TODO.md).
-                let take = match self.decider.kind() {
-                    crate::decision::DeciderKind::Auto => self.auto_free_cast_ok(p, top_id),
-                    _ => matches!(
-                        self.decider.decide(&Decision::OptionalTrigger {
-                            source: src,
-                            description: format!(
-                                "Pay {{E}}×{energy} to cast the exiled card without paying its mana cost?"
-                            ),
-                            kind: OptionalKind::CastFree,
-                        }),
-                        DecisionAnswer::Bool(true)
-                    ),
-                };
-                if !take {
+                let prompt =
+                    format!("Pay {{E}}×{energy} to cast the exiled card without paying its mana cost?");
+                if !self.takes_free_cast(p, top_id, src, prompt) {
                     return Ok(());
                 }
-                let card_def = self.find_card_anywhere(top_id).map(|c| c.definition.arc());
-                if let Some(card_def) = card_def {
-                    let auto_target =
-                        self.auto_target_for_effect_avoiding(&card_def.effect, p, Some(top_id));
-                    let cast_events = self.cast_card_for_free(
-                        p,
-                        top_id,
-                        Zone::Exile,
-                        auto_target,
-                        vec![],
-                        None,
-                        None,
-                        false,
-                    )?;
-                    events.extend(cast_events);
+                if let Some(aim) = self.aim_free_cast(p, top_id) {
+                    events.extend(self.cast_card_aimed(p, top_id, Zone::Exile, aim, None, false)?);
                     // A cast a lock or an unreachable target forbade costs no energy.
                     if !self.exile.iter().any(|c| c.id == top_id) {
                         self.spend_energy(p, energy);
@@ -13409,12 +13384,16 @@ impl GameState {
                     if candidates.is_empty() {
                         break;
                     }
-                    let chosen = match self.decider.decide(&Decision::ChooseCards {
+                    let decision = Decision::ChooseCards {
                         source,
                         prompt: "Thieves' Auction: claim a card".into(),
                         candidates: candidates.clone(),
                         min: 1,
-                        max: 1, eligible: None, value: PickValue::Gain }) {
+                        max: 1,
+                        eligible: None,
+                        value: PickValue::Gain,
+                    };
+                    let chosen = match self.decide_for(picker, &decision) {
                         DecisionAnswer::Cards(v) => {
                             v.into_iter().find(|id| candidates.iter().any(|(c, _)| c == id))
                         }
@@ -20652,7 +20631,7 @@ impl GameState {
                     let present = self.printed_color_words(cid);
                     let legal = if present.is_empty() { all.clone() } else { present };
                     let head = legal[0];
-                    let from = self.chosen_color_or(Some(cid), &legal, head);
+                    let from = self.color_by(ctx.controller, Some(cid), &legal, head);
                     // Rewriting a foe's protection is only useful when the new
                     // word names a color the rewriter *doesn't* attack with.
                     let friendly = self
@@ -20664,7 +20643,7 @@ impl GameState {
                     } else {
                         self.sparsest_color_of(ctx.controller)
                     };
-                    let to = self.chosen_color_or(Some(cid), &Color::ALL, want);
+                    let to = self.color_by(ctx.controller, Some(cid), &Color::ALL, want);
                     let ts = self.next_timestamp();
                     self.add_continuous_effect(ContinuousEffect {
                         timestamp: ts,
@@ -20712,7 +20691,8 @@ impl GameState {
                         .unwrap_or_default();
                     let legal = if present.is_empty() { all.clone() } else { present };
                     let head = legal[0];
-                    let from = basic_land_type_for(self.chosen_color_or(
+                    let from = basic_land_type_for(self.color_by(
+                        ctx.controller,
                         Some(cid),
                         &legal,
                         head,
@@ -20729,7 +20709,7 @@ impl GameState {
                         self.sparsest_color_of(ctx.controller)
                     };
                     let to =
-                        basic_land_type_for(self.chosen_color_or(Some(cid), &Color::ALL, want));
+                        basic_land_type_for(self.color_by(ctx.controller, Some(cid), &Color::ALL, want));
                     let ts = self.next_timestamp();
                     self.add_continuous_effect(ContinuousEffect {
                         timestamp: ts,
@@ -20927,11 +20907,8 @@ impl GameState {
                 for _ in 0..2 {
                     let legal: Vec<Color> =
                         Color::ALL.iter().copied().filter(|c| !picked.contains(c)).collect();
-                    picked.push(self.chosen_color_for_source(
-                        ctx.controller,
-                        Some(source),
-                        &legal,
-                    ));
+                    let want = self.wanted_color(ctx.controller, Some(source), &legal);
+                    picked.push(self.color_by(ctx.controller, Some(source), &legal, want));
                 }
                 if let Some(c) = self.battlefield_find_mut(source) {
                     c.chosen_colors = picked;
@@ -22642,12 +22619,13 @@ impl GameState {
                             .and_then(|c| c.named_card.clone())
                     })
                     .unwrap_or_default();
-                let guess = match self.decider.decide(&Decision::ChooseAmount {
+                let decision = Decision::ChooseAmount {
                     source: ctx.source.unwrap_or(CardId(0)),
                     prompt: "Choose a number greater than 0".to_string(),
                     max: 60,
                     kind: AmountKind::Upside,
-                }) {
+                };
+                let guess = match self.decide_for(ctx.controller, &decision) {
                     DecisionAnswer::Amount(n) if n > 0 => n as usize,
                     _ => 1,
                 };
@@ -23125,7 +23103,21 @@ impl GameState {
                 // best blocker in hand (highest toughness, then power).
                 // `AutoDecider`'s empty answer left Aetherplasm bouncing itself
                 // for nothing, which is the whole card.
-                let pick = if matches!(self.decider.kind(), crate::decision::DeciderKind::Auto) {
+                let decision = Decision::ChooseCards {
+                    source: src,
+                    prompt: "Put a creature onto the battlefield blocking?".to_string(),
+                    candidates: candidates.clone(),
+                    min: 0,
+                    max: 1,
+                    eligible: None,
+                    value: PickValue::Gain,
+                };
+                let pick = if let Some(answer) = self.decide_or_policy(ctx.controller, &decision) {
+                    match answer {
+                        DecisionAnswer::Cards(ids) => ids.into_iter().next(),
+                        _ => None,
+                    }
+                } else {
                     let mut ranked: Vec<(CardId, i32, i32)> = candidates
                         .iter()
                         .filter_map(|(id, _)| {
@@ -23135,16 +23127,6 @@ impl GameState {
                         .collect();
                     ranked.sort_by(|a, b| b.1.cmp(&a.1).then(b.2.cmp(&a.2)));
                     ranked.first().map(|(id, ..)| *id)
-                } else {
-                    match self.decider.decide(&Decision::ChooseCards {
-                        source: src,
-                        prompt: "Put a creature onto the battlefield blocking?".to_string(),
-                        candidates: candidates.clone(),
-                        min: 0,
-                        max: 1, eligible: None, value: PickValue::Gain }) {
-                        DecisionAnswer::Cards(ids) => ids.into_iter().next(),
-                        _ => None,
-                    }
                 };
                 let Some(cid) = pick.filter(|id| candidates.iter().any(|(c, _)| c == id)) else {
                     return Ok(());
@@ -24109,7 +24091,7 @@ impl GameState {
                         .max_by_key(|c| c.definition.cost.cmc())
                         .map(|c| c.id)
                         .unwrap_or(candidates[0].0);
-                    let picked = match self.decider.decide(&Decision::ChooseCards {
+                    let decision = Decision::ChooseCards {
                         source: src,
                         prompt: if victims_turn {
                             "Exile a card to keep".to_string()
@@ -24123,7 +24105,9 @@ impl GameState {
                         // The victim keeps the exiled card; the controller
                         // picking it is binning the rest of that hand.
                         value: if victims_turn { PickValue::Gain } else { PickValue::Cost },
-                    }) {
+                    };
+                    let picker = if victims_turn { p } else { ctx.controller };
+                    let picked = match self.decide_for(picker, &decision) {
                         DecisionAnswer::Cards(ids) => ids
                             .into_iter()
                             .find(|id| candidates.iter().any(|(c, _)| c == id))
@@ -28534,13 +28518,20 @@ impl GameState {
                 if candidates.is_empty() || n == 0 {
                     return Ok(());
                 }
-                let picked = match self.decider.decide(&Decision::ChooseCards {
+                let decision = Decision::ChooseCards {
                     source: ctx.source.unwrap_or(CardId(0)),
                     prompt: "Shuffle which cards into your library?".into(),
                     candidates: candidates.clone(),
                     min: 0,
-                    max: n.min(candidates.len()) as u32, eligible: None, value: PickValue::Gain }) {
-                    DecisionAnswer::Cards(ids) if !ids.is_empty() => ids,
+                    max: n.min(candidates.len()) as u32,
+                    eligible: None,
+                    value: PickValue::Gain,
+                };
+                let asked = self.rehearsed_answer(p, &decision);
+                let named = asked.is_some();
+                let picked = match asked.unwrap_or_else(|| self.decider.decide(&decision)) {
+                    // A person may take none.
+                    DecisionAnswer::Cards(ids) if named || !ids.is_empty() => ids,
                     _ => {
                         let mut by_cost: Vec<CardId> = self.players[p]
                             .sideboard
@@ -30833,20 +30824,28 @@ impl GameState {
                 self.note_pile_or_guess();
                 use crate::decision::{Decision, DecisionAnswer};
                 let land = rand::RngExt::random::<bool>(&mut self.rng.draw());
+                let me = ctx.controller;
+                let source = ctx.source.unwrap_or(CardId(0));
+                // "Choose land or nonland": a person names it, else the coin above does.
+                let options = vec!["Land".to_string(), "Nonland".to_string()];
+                let ballot = Decision::ChooseOption { source, prompt: "Choose land or nonland".into(), options };
+                let land = match self.rehearsed_answer(me, &ballot) {
+                    Some(answer) => !matches!(answer, DecisionAnswer::Amount(1)),
+                    None => land,
+                };
+                let guesser = self.opponents_of(me).first().copied().unwrap_or(me);
                 let kind = if land { "land" } else { "nonland" };
                 let Some(top_is_land) =
                     self.players[ctx.controller].library.first().map(|c| c.definition.is_land())
                 else {
                     return self.run_effect(right, ctx, events);
                 };
-                let guess_yes = matches!(
-                    self.decider.decide(&Decision::OptionalTrigger {
-                        source: ctx.source.unwrap_or(CardId(0)),
-                        description: format!("Is the top card of their library a {kind} card?"),
-                        kind: OptionalKind::Neutral,
-                    }),
-                    DecisionAnswer::Bool(true)
-                );
+                let decision = Decision::OptionalTrigger {
+                    source: ctx.source.unwrap_or(CardId(0)),
+                    description: format!("Is the top card of their library a {kind} card?"),
+                    kind: OptionalKind::Neutral,
+                };
+                let guess_yes = matches!(self.decide_for(guesser, &decision), DecisionAnswer::Bool(true));
                 let guessed_right = guess_yes == (top_is_land == land);
                 if guessed_right {
                     self.run_effect(right, ctx, events)
@@ -33786,13 +33785,15 @@ impl GameState {
                 // a UI opponent is prompted for real.
                 matches.sort_by_key(|(_, _, mv)| *mv);
                 let named = chooser.as_ref().and_then(|who| self.resolve_player(who, ctx)).filter(|&c| c != p);
+                let mut cursor = 0usize;
                 let chooser = match named {
                     Some(c) => c,
-                    None => self
-                        .choose_opponent_at_once(p, ctx.source.unwrap_or(CardId(0)), "Choose the opponent who picks")
-                        .unwrap_or(p),
+                    None => {
+                        let (src, prompt) = (ctx.source.unwrap_or(CardId(0)), "Choose the opponent who picks");
+                        let Some(opp) = self.ask_opponent(&mut cursor, p, src, prompt, effect) else { return Ok(()) };
+                        opp.unwrap_or(p)
+                    }
                 };
-                let mut cursor = 0usize;
                 let candidates: Vec<(CardId, String)> =
                     matches.iter().map(|(id, n, _)| (*id, n.clone())).collect();
                 let Some(picked) = self.ask_seat_cards_logged(
@@ -33906,10 +33907,10 @@ impl GameState {
                 let chosen = if eligible.is_empty() {
                     None
                 } else {
-                    let chooser = self
-                        .choose_opponent_at_once(p, ctx.source.unwrap_or(CardId(0)), "Choose the opponent who picks")
-                        .unwrap_or(p);
                     let mut cursor = 0usize;
+                    let (src, prompt) = (ctx.source.unwrap_or(CardId(0)), "Choose the opponent who picks");
+                    let Some(opp) = self.ask_opponent(&mut cursor, p, src, prompt, effect) else { return Ok(()) };
+                    let chooser = opp.unwrap_or(p);
                     let candidates: Vec<(CardId, String)> =
                         eligible.iter().map(|(id, n, _)| (*id, n.clone())).collect();
                     let Some(picked) = self.ask_seat_cards_logged(
@@ -37253,19 +37254,16 @@ impl GameState {
                     let suggestions = self.creature_type_suggestions(p);
                     // The headless default names Demon for everyone; a seat
                     // with no one to ask names its own most common type.
-                    let pick = if matches!(self.decider.kind(), crate::decision::DeciderKind::Auto)
-                    {
-                        suggestions.first().copied()
-                    } else {
-                        let decision = Decision::ChooseCreatureType {
-                            excluded: Vec::new(),
-                            source: ctx.source.unwrap_or(CardId(0)),
-                            suggestions,
-                        };
-                        match self.decider.decide(&decision) {
-                            DecisionAnswer::CreatureType(ct) => Some(ct),
-                            _ => None,
-                        }
+                    let first = suggestions.first().copied();
+                    let decision = Decision::ChooseCreatureType {
+                        excluded: Vec::new(),
+                        source: ctx.source.unwrap_or(CardId(0)),
+                        suggestions,
+                    };
+                    let pick = match self.decide_or_policy(p, &decision) {
+                        None => first,
+                        Some(DecisionAnswer::CreatureType(ct)) => Some(ct),
+                        Some(_) => None,
                     };
                     if let Some(ct) = pick {
                         chosen.push((p, ct));
@@ -39447,19 +39445,12 @@ impl GameState {
                         description: format!("Knowledge Pool: cast {name} without paying its mana cost?"),
                         kind: OptionalKind::CastFree,
                     };
-                    let cast = match self.decider.kind() {
-                        crate::decision::DeciderKind::Auto => true,
-                        _ => matches!(self.decider.decide(&decision), DecisionAnswer::Bool(true)),
-                    };
+                    let cast = self
+                        .decide_or_policy(caster, &decision)
+                        .is_none_or(|a| matches!(a, DecisionAnswer::Bool(true)));
                     if cast {
-                        let def = self.find_card_anywhere(cid).map(|c| c.definition.arc());
-                        let Some(def) = def else { continue };
-                        let auto_target =
-                            self.auto_target_for_effect_avoiding(&def.effect, caster, Some(cid));
-                        let cast_events = self.cast_card_for_free(
-                            caster, cid, Zone::Exile, auto_target, vec![], None, None, false,
-                        )?;
-                        events.extend(cast_events);
+                        let Some(aim) = self.aim_free_cast(caster, cid) else { continue };
+                        events.extend(self.cast_card_aimed(caster, cid, Zone::Exile, aim, None, false)?);
                         // A cast a lock or an unreachable target forbade leaves
                         // the card exiled: the next one is offered.
                         if !self.exile.iter().any(|c| c.id == cid) {
@@ -40359,7 +40350,8 @@ impl GameState {
                             best = (n, c);
                         }
                     }
-                    basic_land_type_for(self.chosen_color_or(
+                    basic_land_type_for(self.color_by(
+                        ctx.controller,
                         Some(source),
                         &Color::ALL,
                         best.1,
@@ -40377,11 +40369,9 @@ impl GameState {
                 // The type they become: the mana this seat wants. Turning an
                 // opponent's land into a type they don't run shuts it off just
                 // as well, so one rule serves Terraformer and Vision Charm.
-                let land_type = basic_land_type_for(self.chosen_mana_color(
-                    ctx.controller,
-                    &Color::ALL,
-                    Some(source),
-                ));
+                let want = self.best_color_for_hand_among(ctx.controller, &Color::ALL);
+                let land_type =
+                    basic_land_type_for(self.color_by(ctx.controller, Some(source), &Color::ALL, want));
                 let duration_kind = self.effect_duration_for(*duration, ctx.controller);
                 for cid in lands {
                     let affected = AffectedPermanents::just(cid);
@@ -40784,7 +40774,7 @@ impl GameState {
                 self.copy_stack_spell(spell_id, 1, true, events);
                 // CR 702.144a — "choose an opponent. That player copies the
                 // spell": the caster names the seat.
-                if let Some(opp) = self.choose_opponent_at_once(ctx.controller, spell_id, "Choose an opponent to copy it") {
+                if let Some(opp) = self.name_opponent(ctx.controller, spell_id, "Choose an opponent to copy it") {
                     self.copy_stack_spell_controlled(spell_id, 1, true, Some(opp), None, events);
                 }
                 Ok(())
@@ -41487,7 +41477,7 @@ impl GameState {
                             "+0/+2 counter".into(),
                         ],
                     };
-                    let pick = match self.entering_choice(p, &decision) {
+                    let pick = match self.decide_for(p, &decision) {
                         DecisionAnswer::Mode(i) if i < KINDS.len() => i,
                         _ => 1,
                     };
@@ -41516,7 +41506,7 @@ impl GameState {
                     kind: AmountKind::Life,
                     max: cap,
                 };
-                let n = match self.entering_choice(ctx.controller, &decision) {
+                let n = match self.decide_for(ctx.controller, &decision) {
                     DecisionAnswer::Amount(n) if n > 0 => n.min(cap),
                     _ => cap,
                 };
@@ -41560,7 +41550,7 @@ impl GameState {
                     eligible: None,
                     value: PickValue::Cost,
                 };
-                let picks = if let Some(answer) = self.entry_answer(ctx.controller, &decision) {
+                let picks = if let Some(answer) = self.rehearsed_answer(ctx.controller, &decision) {
                     match answer {
                         DecisionAnswer::Cards(ids) => {
                             ids.into_iter().filter(|id| cands.iter().any(|(c, _)| c == id)).collect()
@@ -47541,11 +47531,16 @@ impl GameState {
                 let Some(source) = ctx.source else { return Ok(()) };
                 // CR 702.104a — "choose an opponent. That player may …": the
                 // controller names the seat.
-                let Some(opp) = self.choose_opponent_at_once(ctx.controller, source, "Choose an opponent for tribute")
+                let mut cursor = 0;
+                let Some(opp) =
+                    self.ask_opponent(&mut cursor, ctx.controller, source, "Choose an opponent for tribute", effect)
                 else {
+                    return Ok(());
+                };
+                let Some(opp) = opp else {
+                    self.clear_answer_log();
                     return self.run_effect(otherwise, ctx, events);
                 };
-                let mut cursor = 0;
                 let Some(yes) = self.ask_seat_bool(
                     &mut cursor,
                     opp,
@@ -50316,12 +50311,16 @@ impl GameState {
                                 .map(|c| (id, c.definition.name.to_string()))
                         })
                         .collect();
-                    match self.decider.decide(&Decision::ChooseCards {
+                    let decision = Decision::ChooseCards {
                         source: ctx.source.unwrap_or(CardId(0)),
                         prompt: "Exchange control of which permanent?".into(),
                         candidates: cands,
                         min: 1,
-                        max: 1, eligible: None, value: PickValue::Cost }) {
+                        max: 1,
+                        eligible: None,
+                        value: PickValue::Cost,
+                    };
+                    match self.decide_for(ctx.controller, &decision) {
                         DecisionAnswer::Cards(ids) => {
                             ids.into_iter().find(|id| candidates.contains(id)).unwrap_or(first)
                         }
@@ -50713,8 +50712,10 @@ impl GameState {
         // a proxy for their deck's colors, maximizing expected token hits.
         // (First-legal always chose White, often minting zero against
         // non-white decks; the intended Blue fallback was unreachable.)
-        let color = match self.decider.kind() {
-            crate::decision::DeciderKind::Auto => {
+        let decision =
+            Decision::ChooseColor { source: ctx.source.unwrap_or(CardId(0)), legal: Color::ALL.to_vec() };
+        let color = match self.decide_or_policy(ctx.controller, &decision) {
+            None => {
                 let mut counts = [0u32; 5];
                 for c in self.players[victim].graveyard.iter() {
                     for col in crate::draft::colors_of_cost(&c.definition.cost) {
@@ -50727,13 +50728,8 @@ impl GameState {
                     .filter(|c| counts[*c as usize] > 0)
                     .unwrap_or(Color::Blue)
             }
-            _ => match self.decider.decide(&Decision::ChooseColor {
-                source: ctx.source.unwrap_or(CardId(0)),
-                legal: vec![Color::White, Color::Blue, Color::Black, Color::Red, Color::Green],
-            }) {
-                DecisionAnswer::Color(c) => c,
-                _ => Color::Blue,
-            },
+            Some(DecisionAnswer::Color(c)) => c,
+            Some(_) => Color::Blue,
         };
         let mut matches = 0;
         for _ in 0..n {

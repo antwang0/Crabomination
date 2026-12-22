@@ -4892,6 +4892,16 @@ impl crate::game::GameState {
         }
     }
 
+    /// [`chosen_color_or`](Self::chosen_color_or) by `seat`, a person asked (`game/rehearsal.rs`).
+    pub(crate) fn color_by(&mut self, seat: usize, source: Option<CardId>, legal: &[ManaColor], want: ManaColor) -> ManaColor {
+        let decision =
+            crate::decision::Decision::ChooseColor { source: source.unwrap_or(CardId(0)), legal: legal.to_vec() };
+        match self.decide_or_policy(seat, &decision) {
+            Some(crate::decision::DecisionAnswer::Color(c)) if legal.contains(&c) => c,
+            _ => want,
+        }
+    }
+
     /// "The color or colors of your choice": a ballot of every nonempty set of
     /// colors, `best` alone first — what a headless seat (or one answering
     /// out of range) names.
@@ -5803,7 +5813,7 @@ impl GameState {
         let owner = c.controller;
         // "An opponent of your choice": the owner's ballot, turn order breaking ties (it took
         // the lowest seat index, unasked, in every pod).
-        let Some(victim) = self.choose_opponent_at_once(owner, card_id, "Choose the opponent it enters under") else {
+        let Some(victim) = self.name_opponent(owner, card_id, "Choose the opponent it enters under") else {
             return;
         };
         if let Some(c) = self.battlefield_find_mut(card_id) {

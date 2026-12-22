@@ -1920,7 +1920,7 @@ impl GameState {
             prompt: "Read ahead — choose a starting chapter".into(),
             kind: AmountKind::Upside,
         };
-        let chosen = match self.entering_choice(controller, &decision) {
+        let chosen = match self.decide_for(controller, &decision) {
             crate::decision::DecisionAnswer::Amount(n) => n.clamp(1, final_ch),
             _ => 1,
         };
@@ -2462,7 +2462,7 @@ impl GameState {
     }
 
     pub fn resolve_top_of_stack(&mut self) -> Result<Vec<GameEvent>, GameError> {
-        if self.pose_entry_ask() {
+        if self.pose_before_resolving() {
             return Ok(vec![]);
         }
         // A spell resolution consumed a cast, so only abilities can loop with
@@ -2477,8 +2477,8 @@ impl GameState {
         };
         let (depth_before, board_before) = (self.stack.len(), self.battlefield.len());
         let resolved = self.resolve_top_of_stack_inner();
-        if !self.entry_answers.is_empty() {
-            self.entry_answers.clear();
+        if !self.rehearsed_answers.is_empty() {
+            self.rehearsed_answers.clear();
         }
         let mut events = resolved?;
         if self.triggers_held() && self.pending_decision.is_none() {
@@ -3014,7 +3014,7 @@ impl GameState {
                         && c.protected_by.is_none()
                     {
                         let ctrl = c.controller;
-                        let protector = self.choose_opponent_at_once(ctrl, card_id, "Choose the Siege's protector");
+                        let protector = self.name_opponent(ctrl, card_id, "Choose the Siege's protector");
                         if let Some(c) = self.battlefield.find_by_id_mut(card_id) {
                             c.protected_by = protector;
                         }
@@ -6883,6 +6883,7 @@ impl GameState {
         // so it is dropped rather than left as a watcher that matches for ever.
         // 800.4a's retain above is the stack; this is the registry behind it.
         self.delayed_triggers.retain(|dt| dt.controller != p);
+        self.drop_rehearsal_on_departure();
         // CR 800.4 — a choice the departed player was being asked is not
         // made; left pending it would wedge every other seat (a four-player
         // pod produced 15 % "no legal move" games). Its continuation's replay

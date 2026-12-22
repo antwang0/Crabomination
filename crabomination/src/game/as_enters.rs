@@ -82,7 +82,7 @@ impl GameState {
     /// Ask `decision` of `seat` off the stack, as `drive_suspensions` does:
     /// a prompting seat has nowhere to park it, so its policy answers.
     pub(crate) fn ask_entering(&mut self, seat: usize, decision: &crate::decision::Decision) -> crate::decision::DecisionAnswer {
-        if let Some(answer) = self.entry_answer(seat, decision) {
+        if let Some(answer) = self.rehearsed_answer(seat, decision) {
             return answer;
         }
         if self.seat_prompts(seat) {
@@ -96,12 +96,6 @@ impl GameState {
         } else {
             self.decider.decide(decision)
         }
-    }
-
-    /// An as-enters choice whose engine default a bot keeps: a person's answer, if
-    /// they were asked for one, else the decider's.
-    pub(crate) fn entering_choice(&mut self, seat: usize, decision: &crate::decision::Decision) -> crate::decision::DecisionAnswer {
-        self.entry_answer(seat, decision).unwrap_or_else(|| self.decider.decide(decision))
     }
 
     /// CR 702.98a — unleash, asked before the permanent enters (614.12a). A

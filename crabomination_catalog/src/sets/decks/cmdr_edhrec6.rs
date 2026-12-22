@@ -856,8 +856,7 @@ pub fn wyll_blade_of_frontiers() -> CardDefinition {
 
 /// Night Shift of the Living Dead — {3}{B} Enchantment. Once each turn you may
 /// pay 1 life to move a die result by one (CR 706.2); every 6 you roll makes a
-/// 2/2 Zombie Employee. Residual: a UI seat takes the headless shift
-/// (INCOMPLETE_CARDS).
+/// 2/2 Zombie Employee.
 pub fn night_shift_of_the_living_dead() -> CardDefinition {
     let six = Predicate::All(vec![
         Predicate::ValueAtLeast(Value::TriggerEventAmount, Value::Const(6)),

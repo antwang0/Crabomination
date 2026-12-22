@@ -28,7 +28,14 @@ fn resolve(g: &mut GameState, effect: Effect) {
     let card_id = g.add_card_to_hand(0, def);
     let cast = GameAction::CastSpell { card_id, target: None, additional_targets: vec![], mode: None, x_value: None };
     g.perform_action(cast).expect("the rite");
-    drain_stack(g);
+    to_question(g);
+}
+
+/// Pass until the stack is empty or somebody is asked.
+fn to_question(g: &mut GameState) {
+    while !g.stack.is_empty() && g.pending_decision.is_none() {
+        g.perform_action(GameAction::PassPriority).unwrap();
+    }
 }
 
 /// The seat asked, answering `a`.
@@ -326,9 +333,7 @@ fn cr_614_12a_a_color_chosen_as_it_enters() {
     let id = g.add_card_to_hand(0, banner);
     let cast = GameAction::CastSpell { card_id: id, target: None, additional_targets: vec![], mode: None, x_value: None };
     g.perform_action(cast).expect("banner");
-    while !g.stack.is_empty() && g.pending_decision.is_none() {
-        g.perform_action(GameAction::PassPriority).unwrap();
-    }
+    to_question(&mut g);
     palette(&g);
     answer(&mut g, DecisionAnswer::Color(Color::Black));
     assert_eq!(g.battlefield_find(id).unwrap().chosen_color, Some(Color::Black));
@@ -366,4 +371,125 @@ fn cr_614_12a_as_enters_questions_come_before_the_entry() {
     let mut g = person();
     let bear = cast_free(&mut g, catalog::grizzly_bears());
     assert!(g.battlefield_find(bear).is_some() && g.pending_decision.is_none());
+}
+
+/// [`person`] with Etali's effect about to exile a bolt and a counterable bear.
+fn etali() -> (GameState, Vec<CardId>) {
+    let mut g = person();
+    let ids = stack_library(&mut g, vec![catalog::lightning_bolt(), catalog::grizzly_bears()]);
+    resolve(
+        &mut g,
+        Effect::Seq(vec![
+            Effect::ExileTopOfLibrary { who: Selector::You, amount: Value::Const(2), link_to_source: false, face_down: false },
+            Effect::CastExiledFree { what: Selector::ExiledThisResolution { filter: R::Any } },
+        ]),
+    );
+    (g, ids)
+}
+
+/// CR 608.2d / 601.2c — cards exiled and cast in one breath (Etali, Primal
+/// Storm): the person takes or leaves each and aims it, and nothing has moved
+/// while they are asked.
+#[test]
+fn cr_608_2d_a_cast_from_the_cards_just_exiled_is_the_players() {
+    let (mut g, ids) = etali();
+    let library = g.players[0].library.len();
+    assert!(g.exile.is_empty(), "the resolution has not started");
+    assert!(g.submit_decision(DecisionAnswer::Amount(1)).is_err(), "not an answer to a yes/no");
+    assert!(g.pending_decision.is_some(), "so the question stands");
+    assert_eq!(answer(&mut g, DecisionAnswer::Bool(true)), 0);
+    let Some(Decision::ChooseTarget { legal, .. }) = g.pending_decision.as_ref().map(|p| &p.decision) else {
+        panic!("the bolt's target: {:?}", g.pending_decision)
+    };
+    assert!(legal.contains(&Target::Player(2)));
+    answer(&mut g, DecisionAnswer::Target(Target::Player(2)));
+    assert_eq!(g.players[0].library.len(), library, "still nothing exiled");
+    answer(&mut g, DecisionAnswer::Bool(false));
+    drain_stack(&mut g);
+    assert_eq!(g.exile.iter().map(|c| c.id).collect::<Vec<_>>(), vec![ids[1]], "the bear was declined");
+    assert_eq!((g.players[1].life, g.players[2].life), (20, 17));
+}
+
+/// CR 800.4a — an opponent leaving mid-question drops the rehearsal, not the spell.
+#[test]
+fn cr_800_4a_a_rehearsed_question_survives_a_departure() {
+    let (mut g, ids) = etali();
+    answer(&mut g, DecisionAnswer::Bool(true));
+    g.concede(2);
+    to_question(&mut g);
+    answer(&mut g, DecisionAnswer::Bool(true));
+    answer(&mut g, DecisionAnswer::Target(Target::Player(1)));
+    answer(&mut g, DecisionAnswer::Bool(true));
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(ids[1]).is_some());
+    assert_eq!(g.players[1].life, 17);
+}
+
+/// CR 707.10c — "you may choose new targets for the copy", with the copy not
+/// yet made.
+#[test]
+fn cr_707_10c_a_copys_new_target_is_the_copiers() {
+    let mut g = person();
+    let free = |mut def: CardDefinition| {
+        def.cost = Default::default();
+        def
+    };
+    let bolt = g.add_card_to_hand(0, free(catalog::lightning_bolt()));
+    let twincast = g.add_card_to_hand(0, free(catalog::twincast()));
+    for (card_id, target) in [(bolt, Target::Player(1)), (twincast, Target::Permanent(bolt))] {
+        let additional_targets = vec![];
+        g.perform_action(GameAction::CastSpell { card_id, target: Some(target), additional_targets, mode: None, x_value: None })
+            .expect("cast");
+    }
+    while g.pending_decision.is_none() {
+        g.perform_action(GameAction::PassPriority).unwrap();
+    }
+    assert_eq!(g.stack.len(), 2, "no copy yet");
+    assert_eq!(answer(&mut g, DecisionAnswer::Target(Target::Player(2))), 0);
+    drain_stack(&mut g);
+    assert_eq!((g.players[1].life, g.players[2].life), (17, 17));
+}
+
+/// A question met after the resolution has already parked once is asked too, of
+/// each player it names (Thieves' Auction behind a scry).
+#[test]
+fn a_resumed_resolution_asks_the_rest() {
+    let mut g = person();
+    stack_library(&mut g, vec![catalog::island()]);
+    let (mine, theirs) = (g.add_card_to_battlefield(0, catalog::grizzly_bears()), g.add_card_to_battlefield(1, catalog::serra_angel()));
+    resolve(&mut g, Effect::Seq(vec![Effect::Scry { who: PlayerRef::You, amount: Value::Const(1) }, Effect::ThievesAuction]));
+    let top = g.players[0].library[0].id;
+    answer(&mut g, DecisionAnswer::ScryOrder { kept_top: vec![top], bottom: vec![] });
+    assert!(g.battlefield_find(mine).is_some(), "asked before anything is exiled");
+    assert_eq!(answer(&mut g, pick(theirs)), 0);
+    drain_stack(&mut g);
+    assert_eq!(g.battlefield_find(theirs).unwrap().controller, 0);
+    assert_eq!(g.battlefield_find(mine).unwrap().controller, 1, "the next player had one card left to claim");
+}
+
+/// Two picks in one arm (Sleight of Mind), and CR 702.104a: the controller names
+/// the tribute's opponent, once.
+#[test]
+fn an_arm_with_several_picks_asks_each_once() {
+    let mut g = person();
+    let knight = g.add_card_to_battlefield(1, catalog::white_knight());
+    let what = Selector::EachPermanent(R::Creature);
+    resolve(&mut g, Effect::ReplaceColorWord { what, duration: crabomination::effect::Duration::EndOfTurn });
+    assert_eq!(palette(&g), vec![Color::Black], "only the word it prints");
+    answer(&mut g, DecisionAnswer::Color(Color::Black));
+    answer(&mut g, DecisionAnswer::Color(Color::Green));
+    assert!(g.pending_decision.is_none());
+    assert!(g.computed_permanent(knight).unwrap().keywords().contains(&Keyword::Protection(Color::Green)));
+
+    let mut g = person();
+    let effect = Effect::Tribute { n: 2, otherwise: Box::new(Effect::Noop) };
+    let tribute = crabomination::effect::ActivatedAbility { effect, ..Default::default() };
+    let giant = CardDefinition { activated_abilities: vec![tribute], ..catalog::grizzly_bears() };
+    let giant = g.add_card_to_battlefield(0, giant);
+    activate(&mut g, giant, 0, None);
+    assert_eq!(answer(&mut g, DecisionAnswer::Amount(1)), 0);
+    let asked = answer(&mut g, DecisionAnswer::Bool(true));
+    assert_ne!(asked, 0, "the named opponent pays or not");
+    assert!(g.pending_decision.is_none(), "named once");
+    assert_eq!(g.battlefield_find(giant).unwrap().counter_count(CounterType::PlusOnePlusOne), 2);
 }

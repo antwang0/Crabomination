@@ -225,7 +225,7 @@ impl GameState {
             0 => None,
             1 => Some(candidates[0].0),
             _ => {
-                let answer = self.decider.decide(&Decision::ChooseCards {
+                let decision = Decision::ChooseCards {
                     source: source.unwrap_or(CardId(0)),
                     prompt: prompt.into(),
                     candidates: candidates.clone(),
@@ -233,7 +233,8 @@ impl GameState {
                     max: 1,
                     eligible: None,
                     value: crate::decision::PickValue::Gain,
-                });
+                };
+                let answer = self.decide_for(seat, &decision);
                 Some(match answer {
                     DecisionAnswer::Cards(ids)
                         if ids.first().is_some_and(|id| {

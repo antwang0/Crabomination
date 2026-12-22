@@ -39568,9 +39568,7 @@ fn zone_label(g: &GameState, id: crate::card::CardId) -> &'static str {
         // CR 608.2n — a spell is on the stack until it finishes resolving; one
         // paused on a decision (a legendary sorcery commander's Discover ask,
         // Ashaya's Enduring Bond) is carried by the resume, popped from `stack`.
-        || g.pending_decision.as_ref().is_some_and(|d| {
-            matches!(&d.resume, crate::game::types::ResumeContext::Spell { card, .. } if card.id == id)
-        })
+        || g.pending_decision.as_ref().and_then(|d| d.held_spell()).is_some_and(|card| card.id == id)
     {
         "the stack"
     } else if g.players.iter().any(|p| has(&p.graveyard)) {

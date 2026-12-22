@@ -110,6 +110,43 @@ impl GameState {
         seats.get(i).or(seats.first()).copied()
     }
 
+    /// [`choose_opponent_at_once`](Self::choose_opponent_at_once), a person asked for theirs
+    /// (`game/rehearsal.rs`): for an arm with no logged ask after it.
+    pub(crate) fn name_opponent(&mut self, chooser: usize, source: CardId, prompt: &str) -> Option<usize> {
+        let opps = self.gift_ballot(chooser);
+        self.name_seat(chooser, source, &opps, prompt)
+    }
+
+    /// [`choose_seat_at_once`](Self::choose_seat_at_once) by `chooser`, a person asked.
+    pub(crate) fn name_seat(&mut self, chooser: usize, source: CardId, seats: &[usize], prompt: &str) -> Option<usize> {
+        if seats.len() > 1
+            && let Some(answer) = self.rehearsed_answer(chooser, &ballot_decision(source, seats, prompt))
+        {
+            let DecisionAnswer::Amount(i) = answer else { return seats.first().copied() };
+            return seats.get(i as usize).or(seats.first()).copied();
+        }
+        self.choose_seat_at_once(source, seats, prompt)
+    }
+
+    /// [`name_opponent`](Self::name_opponent) as an arm's logged ask, for one that asks
+    /// again after it. Outer `None` is a suspend.
+    pub(crate) fn ask_opponent(
+        &mut self,
+        cursor: &mut usize,
+        chooser: usize,
+        source: CardId,
+        prompt: &str,
+        effect: &crate::effect::Effect,
+    ) -> Option<Option<usize>> {
+        let opps = self.gift_ballot(chooser);
+        if opps.len() < 2 || !self.poses_to_person(chooser) {
+            return Some(self.choose_seat_at_once(source, &opps, prompt));
+        }
+        let names = opps.iter().map(|&p| self.players[p].name.clone()).collect();
+        let i = self.ask_seat_option(cursor, chooser, prompt.to_string(), source, names, effect)?;
+        Some(opps.get(i).copied())
+    }
+
     /// CR 704.5x / 704.5y — a battle with no protector in the game (its
     /// protector left) and nothing attacking it, or a Siege its own controller
     /// protects (a control change), gets a new protector from its

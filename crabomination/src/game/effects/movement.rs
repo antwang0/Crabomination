@@ -3733,7 +3733,7 @@ impl GameState {
                     }
                     if card.protected_by.is_none() {
                         card.protected_by =
-                            self.choose_opponent_at_once(card.controller, card.id, "Choose the Siege's protector");
+                            self.name_opponent(card.controller, card.id, "Choose the Siege's protector");
                     }
                 }
                 let cid = card.id;
