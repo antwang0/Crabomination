@@ -171,6 +171,7 @@ mod tests {
             for &(name, v) in ALL {
                 s.spawn(move || {
                     let mut t = build_pod_template(&pod_field(if v == Variant::Emperor { 6 } else { 4 }));
+                    t.rng.reseed(5);
                     v.apply(&mut t);
                     let seats = t.players.len();
                     let o = play_pod_game_observed(&t, &vec![Pilot::default(); seats], 60, 5, None, None, None);

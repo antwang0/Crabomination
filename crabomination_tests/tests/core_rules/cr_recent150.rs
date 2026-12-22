@@ -1354,3 +1354,16 @@ fn cr_810_6_the_starting_team_skips_its_first_draw_step() {
     }
     assert_eq!((g.turn_number, hands(&g)), (1, vec![0, 0, 0, 0]), "no draw for the starting team");
 }
+
+/// CR 311.6 — a plane turned face down becomes a new object: Naar Isle's flame
+/// counters don't wait for it at the bottom of the planar deck.
+#[test]
+fn cr_311_6_a_plane_turned_face_down_loses_its_counters() {
+    let mut g = two_player_game();
+    g.seat_planar_deck(0, vec![catalog::naar_isle(), catalog::the_hippodrome()]);
+    let isle = g.set_starting_plane(0).expect("a plane");
+    g.players[0].command.iter_mut().find(|c| c.id == isle).expect("face up").add_counters(CounterType::Fire, 3);
+    g.planeswalk(0);
+    assert_eq!(g.planeswalk(0), Some(isle), "round the two-card deck");
+    assert_eq!(g.find_card_anywhere(isle).map(|c| c.counter_count(CounterType::Fire)), Some(0));
+}
