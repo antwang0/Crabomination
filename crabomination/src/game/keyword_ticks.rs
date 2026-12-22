@@ -98,7 +98,8 @@ impl GameState {
     }
 
     /// [`Effect::KeywordTick`] resolving. `ctx.source` is on the battlefield
-    /// ([`Self::push_keyword_tick`]'s wrapper) except for radiation.
+    /// ([`Self::push_keyword_tick`]'s wrapper) except for radiation, epic and an
+    /// exiled card's counter.
     pub(crate) fn resolve_keyword_tick(
         &mut self,
         tick: &KeywordTick,
@@ -147,6 +148,7 @@ impl GameState {
                 self.echo_or_sacrifice(id, seat, cost, events);
             }
             KeywordTick::SiegeDefeated => self.cast_defeated_siege(id, seat, ctx, effect, events),
+            KeywordTick::ExiledCounter(kind) => return self.exiled_counter_tick(id, *kind, ctx, events),
             KeywordTick::Radiation | KeywordTick::Epic(_) => {}
         }
         Ok(())
@@ -225,21 +227,24 @@ impl GameState {
         }
         let Some(card) = self.exile.iter().find(|c| c.id == id).cloned() else { return };
         let Some(back) = card.definition.back_face.clone() else { return };
+        let label = format!("Cast {} without paying its mana cost?", back.name);
+        let mut spell = card;
+        spell.set_definition(std::sync::Arc::new(*back));
         if !self.seat_prompts(seat) {
-            let (target, more) = self.auto_targets_for_effect_all_slots_sourced(&back.effect, seat, None, Some(id));
-            self.cast_transformed_from_exile(id, seat, target, more, events);
+            if let Some(aim) = self.auto_cast_aim(&spell, seat, 0) {
+                self.cast_transformed_from_exile(id, seat, aim, events);
+            }
             return;
         }
         let mut cursor = 0;
-        let label = format!("Cast {} without paying its mana cost?", back.name);
         let kind = crate::decision::OptionalKind::CastFree;
         let Some(yes) = self.ask_seat_bool(&mut cursor, seat, label, id, effect, kind) else { return };
         if yes {
-            let mut spell = card;
-            spell.set_definition(std::sync::Arc::new(*back));
-            let Some(target) = self.ask_free_cast_target(&mut cursor, &spell, seat, effect) else { return };
+            let Some(aim) = self.ask_cast_aim(&mut cursor, &spell, seat, 0, effect) else { return };
             self.clear_answer_log();
-            self.cast_transformed_from_exile(id, seat, target, vec![], events);
+            if let Some(aim) = aim {
+                self.cast_transformed_from_exile(id, seat, aim, events);
+            }
         } else {
             self.clear_answer_log();
         }
@@ -362,7 +367,7 @@ impl GameState {
         events
     }
 
-    fn push_tick_effect(&mut self, id: CardId, effect: Effect) {
+    pub(super) fn push_tick_effect(&mut self, id: CardId, effect: Effect) {
         self.push_pending_trigger(
             PendingTriggerPush {
                 from_mana_ability: false,

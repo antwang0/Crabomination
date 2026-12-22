@@ -317,3 +317,90 @@ fn cr_702_50a_epic_copies_from_a_trigger() {
     drain_stack(&mut g);
     assert_eq!(snakes(&g), 6);
 }
+
+fn exiled(g: &GameState, id: CardId, kind: CounterType) -> Option<u32> {
+    g.exile.iter().find(|c| c.id == id).map(|c| c.counter_count(kind))
+}
+
+/// CR 503.1a / 603.2 — All Hallow's Eve ticks as a triggered ability from exile,
+/// so a creature that dies in response to the last tick comes back with the rest
+/// (ruling 2004-10-04).
+#[test]
+fn cr_503_1a_all_hallows_eve_ticks_on_the_stack() {
+    let mut g = pod(3);
+    let mut eve = catalog::all_hallows_eve();
+    eve.cost = Default::default();
+    let eve = g.add_card_to_hand(0, eve);
+    let cast = GameAction::CastSpell { card_id: eve, target: None, additional_targets: vec![], mode: None, x_value: None };
+    g.priority.player_with_priority = 0;
+    g.perform_action(cast).expect("the rite");
+    drain_stack(&mut g);
+    upkeep(&mut g);
+    assert_eq!((g.stack.len(), exiled(&g, eve, CounterType::Scream)), (1, Some(2)));
+    drain_stack(&mut g);
+    assert_eq!(exiled(&g, eve, CounterType::Scream), Some(1));
+    upkeep(&mut g);
+    let late = g.add_card_to_graveyard(2, catalog::grizzly_bears());
+    drain_stack(&mut g);
+    assert_eq!(g.battlefield_find(late).map(|c| c.controller), Some(2));
+    assert!(g.players[0].graveyard.iter().any(|c| c.id == eve));
+}
+
+/// Ertai's Meddling (rulings 2004-10-04, 2013-04-15): the last counter puts the
+/// original spell back — its own target, not cast again — and "can't be
+/// countered" doesn't keep a spell from being exiled.
+#[test]
+fn ertais_meddling_returns_the_original_spell_uncast() {
+    let mut g = pod(3);
+    g.active_player_idx = 0;
+    g.step = TurnStep::PreCombatMain;
+    g.priority.player_with_priority = 0;
+    let mut bolt = catalog::lightning_bolt();
+    bolt.cost = Default::default();
+    bolt.keywords.push(crabomination::card::Keyword::CantBeCountered);
+    let bolt = g.add_card_to_hand(0, bolt);
+    let to = |id, target, x_value| GameAction::CastSpell { card_id: id, target, additional_targets: vec![], mode: None, x_value };
+    g.perform_action(to(bolt, Some(Target::Player(2)), None)).expect("bolt");
+    let meddle = g.add_card_to_hand(1, catalog::ertais_meddling());
+    g.players[1].mana_pool.add(Color::Blue, 3);
+    g.priority.player_with_priority = 1;
+    g.perform_action(to(meddle, Some(Target::Permanent(bolt)), Some(2))).expect("meddling");
+    drain_stack(&mut g);
+    assert_eq!((exiled(&g, bolt, CounterType::Delay), g.players[2].life), (Some(2), 20));
+    upkeep(&mut g);
+    drain_stack(&mut g);
+    assert_eq!(exiled(&g, bolt, CounterType::Delay), Some(1));
+    upkeep(&mut g);
+    let casts = g.spells_cast_this_turn;
+    g.perform_action(GameAction::PassPriority).unwrap();
+    g.perform_action(GameAction::PassPriority).unwrap();
+    g.perform_action(GameAction::PassPriority).unwrap();
+    assert_eq!((g.stack.len(), exiled(&g, bolt, CounterType::Delay)), (1, None), "a spell again, to be answered");
+    drain_stack(&mut g);
+    assert_eq!((g.players[2].life, g.spells_cast_this_turn), (17, casts));
+}
+
+/// Uvilda (ruling 2021-04-16): with the last hone counter gone the cast is
+/// offered then, by a trigger of its own; declined, the card stays exiled for good.
+#[test]
+fn uvilda_offers_the_honed_spell_once() {
+    for take in [false, true] {
+        let mut g = pod(2);
+        let behold = g.add_card_to_hand(0, catalog::behold_the_multiverse());
+        let mut card = g.players[0].remove_from_hand(behold).unwrap();
+        card.add_counters(CounterType::Hone, 1);
+        g.exile.push(card);
+        for _ in 0..2 {
+            g.add_card_to_battlefield(0, catalog::island());
+        }
+        g.players[0].wants_ui = true;
+        upkeep(&mut g);
+        drain_stack(&mut g);
+        assert!(g.pending_decision.is_some(), "you may cast it");
+        g.submit_decision(DecisionAnswer::Bool(take)).expect("answer");
+        let cast = g.stack.iter().any(|s| matches!(s, StackItem::Spell { card, .. } if card.id == behold));
+        assert_eq!(cast, take);
+        assert_eq!(g.battlefield.iter().filter(|c| c.tapped).count(), usize::from(take), "{{3}}{{U}} less {{4}} is {{U}}");
+        assert!(g.exile.iter().all(|c| c.may_play_until.is_none()));
+    }
+}

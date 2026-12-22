@@ -890,7 +890,7 @@ pub enum CounterType {
     /// Hone counter — Strixhaven cast-from-exile timer (Uvilda, Dean of
     /// Perfection). An instant/sorcery exiled with hone counters ticks one off
     /// each of the owner's upkeeps; when the last is removed it becomes
-    /// castable from exile for {4} less (`GameState::process_hone`).
+    /// castable from exile for {4} less (`game/exiled_ticks.rs`).
     Hone,
     /// Burden counter — The One Ring's draw/life tally.
     Burden,

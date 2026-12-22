@@ -6,11 +6,12 @@
 //! (`offer_madness_cast`) until the frozen 2-player pools' next net retrain.
 
 use super::GameState;
-use super::types::{GameEvent, Target, TriggerCandidate};
+use super::types::{GameEvent, TriggerCandidate};
 use crate::card::CardId;
 use crate::decision::{OptionalKind, PayFor};
 use crate::effect::Effect;
 use crate::game::effects::EffectContext;
+use crate::game::effects::cast_aim::CastAim;
 use crate::mana::ManaCost;
 
 impl GameState {
@@ -74,10 +75,10 @@ impl GameState {
             let kind = OptionalKind::PayMana { cost: Some(cost.clone()), purpose: PayFor::Payoff };
             let Some(yes) = self.ask_seat_bool(&mut cursor, p, label, id, effect, kind) else { return };
             if yes {
-                let Some(target) = self.ask_free_cast_target(&mut cursor, &spell, p, effect) else { return };
-                self.clear_answer_log();
                 let x = self.madness_x(p, cost);
-                self.cast_for_madness(p, id, cost, life, x, target, events)
+                let Some(aim) = self.ask_cast_aim(&mut cursor, &spell, p, x.unwrap_or(0), effect) else { return };
+                self.clear_answer_log();
+                aim.is_some_and(|aim| self.cast_for_madness(p, id, cost, life, x, aim, events))
             } else {
                 self.clear_answer_log();
                 false
@@ -109,7 +110,7 @@ impl GameState {
         cost: &ManaCost,
         life: u32,
         x_value: Option<u32>,
-        target: Option<Target>,
+        aim: CastAim,
         events: &mut Vec<GameEvent>,
     ) -> bool {
         // CR 119.4 — a life payment needs that much life.
@@ -135,16 +136,7 @@ impl GameState {
                 events.push(GameEvent::LifeLost { player: p, amount: (-applied) as u32 });
             }
         }
-        match self.cast_card_for_free(
-            p,
-            card_id,
-            crate::card::Zone::Exile,
-            target,
-            vec![],
-            None,
-            x_value,
-            false,
-        ) {
+        match self.cast_card_aimed(p, card_id, crate::card::Zone::Exile, aim, x_value, false) {
             // Still exiled: a lock or the target gate forbade the cast.
             Ok(mut ev) if self.find_card_zone(card_id) != Some(crate::card::Zone::Exile) => {
                 events.append(&mut tap_events);

@@ -198,10 +198,9 @@ ALLOW = {
         "OPEN, see ENGINE_BACKLOG: the tail needs the already-exiled picks' "
         "`exiled_with` stamps re-applied, which the count alone cannot carry",
     # ── Driven off the stack, where the resolver answers the ask itself ───
-    ("process_exile_countdowns", "&fuse.effect"):
+    ("apply_opening_hand_effects", "&extra"):
         "`resolve_effect_driven` — off the stack there is nothing to park a "
         "continuation on, so the ask is answered in place",
-    ("apply_opening_hand_effects", "&extra"): "ditto",
     # ── OPEN, each waiting on a primitive (ENGINE_BACKLOG has all four) ───
     ("AnteTopOfLibrary", "inner"):
         "OPEN: the second pass antes AND runs the branch, so a tail would "

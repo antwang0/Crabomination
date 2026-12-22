@@ -1076,20 +1076,13 @@ impl GameState {
                     g.upkeep_countdowns(&mut events);
                     // CR 702.62a — each suspended card's "remove a time counter"
                     // trigger goes on the stack; the last removal triggers the cast.
-                    let mut susp = g.process_suspend();
-                    susp.append(&mut g.process_delayed_spells());
-                    events.append(&mut susp);
-                    // Uvilda — hone counters tick down at the owner's upkeep.
-                    let mut hone = g.process_hone();
-                    events.append(&mut hone);
+                    events.append(&mut g.process_suspend());
+                    g.exiled_counter_ticks();
                     // CR 727.2 — "At the beginning of the upkeep of the player who
                     // has the initiative, that player ventures into Undercity."
                     if g.initiative == Some(g.active_player_idx) {
                         g.push_undercity_venture(g.active_player_idx);
                     }
-                    // All Hallow's Eve — exile fuses tick at the owner's upkeep.
-                    let mut fuse = g.process_exile_countdowns();
-                    events.append(&mut fuse);
                     // CR 702.24a / 702.30a — cumulative upkeep and echo.
                     g.upkeep_keywords(&mut events);
                     // CR 702.50a — Epic spells copy at the controller's upkeep.

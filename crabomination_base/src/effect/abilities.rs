@@ -5523,4 +5523,7 @@ pub enum KeywordTick {
     Epic(u32),
     /// CR 729.1 — the rad counters' trigger, sourceless.
     Radiation,
+    /// An exiled card's own "at the beginning of your upkeep, remove a counter":
+    /// All Hallow's Eve (scream), Ertai's Meddling (delay), Uvilda (hone).
+    ExiledCounter(crate::card::CounterType),
 }

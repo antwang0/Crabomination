@@ -10583,7 +10583,7 @@ pub enum Effect {
     },
 
     /// Uvilda, Dean of Perfection: may exile an instant / sorcery from hand with
-    /// `count` hone counters (`GameState::process_hone` does the rest).
+    /// `count` hone counters (`game/exiled_ticks.rs` does the rest).
     HoneFromHand { count: Value },
 
     /// Controller chooses `count` cards from their hand and puts them on top of
@@ -12222,12 +12222,10 @@ pub enum Effect {
     /// stamped on `chosen_player` via a seat ballot led by the most hostile
     /// opponent. True-Name Nemesis.
     ChoosePlayerForSource { opponent: bool },
-    /// Ertai's Meddling (CR 701.6a-adjacent): the spell's controller exiles it
-    /// with `count` delay counters, one removed each upkeep; the last returns it
-    /// to the stack (`process_delayed_spells`).
-    ///
-    /// Approximation: the return is a free cast from exile with an auto-picked
-    /// target, not the original spell.
+    /// Ertai's Meddling: the spell's controller exiles it with `count` delay
+    /// counters (not a counter, so "can't be countered" is no shield); one comes
+    /// off each of their upkeeps, and with the last the original spell is back on
+    /// the stack, uncast, with its choices (`game/exiled_ticks.rs`).
     ExileSpellWithDelayCounters { what: Selector, count: Value },
     /// CR 508.1a/d — Oracle en-Vec: next turn the player's chosen creatures must
     /// attack and others can't; chosen ones that didn't attack are destroyed at

@@ -198,3 +198,103 @@ fn cr_704_5e_a_declined_copy_ceases_to_exist() {
     assert_eq!(lives(&g), [20, 17, 20]);
     assert!(g.players[0].graveyard.iter().any(|c| c.id == bolt), "the card itself stays");
 }
+
+/// Offer `id`, in seat 0's hand, as a free cast.
+fn offer(g: &mut GameState, id: CardId) {
+    resolve(g, cast_free(Selector::ExactObjects(vec![id]), Zone::Hand));
+}
+
+/// CR 601.2c — a free cast is a cast: every slot is aimed and a mode is chosen,
+/// by a seat nobody plays too. The engine named slot 0 alone and ran mode 0.
+#[test]
+fn cr_601_2c_a_headless_free_cast_fills_every_slot() {
+    let mut g = table();
+    g.players[0].wants_ui = false;
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let prey = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let bite = g.add_card_to_hand(0, catalog::rabid_bite());
+    offer(&mut g, bite);
+    assert!(g.battlefield_find(bear).is_some());
+    assert!(g.battlefield_find(prey).is_none(), "the bite's second target");
+    // Two modes of Cryptic Command: there is no spell to counter.
+    let theirs = g.add_card_to_battlefield(2, catalog::grizzly_bears());
+    g.add_card_to_library(0, catalog::island());
+    let command = g.add_card_to_hand(0, catalog::cryptic_command());
+    offer(&mut g, command);
+    assert!(g.battlefield_find(theirs).is_none(), "returned to hand");
+    assert_eq!(g.stack.len(), 0);
+}
+
+/// CR 700.2a — a mode with no legal target can't be chosen.
+#[test]
+fn cr_700_2a_a_free_modal_cast_skips_a_mode_with_no_target() {
+    let mut g = table();
+    g.players[0].wants_ui = false;
+    let mut spell = catalog::boros_charm();
+    let Effect::ChooseMode(modes) = &mut spell.effect else { panic!("a charm") };
+    modes.swap(0, 2);
+    let charm = g.add_card_to_hand(0, spell);
+    offer(&mut g, charm);
+    assert!(g.players[0].graveyard.iter().any(|c| c.id == charm), "cast with a mode it could take");
+    let mut only = catalog::boros_charm();
+    let Effect::ChooseMode(modes) = &mut only.effect else { panic!("a charm") };
+    modes.drain(..2);
+    let stuck = g.add_card_to_hand(0, only);
+    offer(&mut g, stuck);
+    assert!(g.players[0].hand.iter().any(|c| c.id == stuck), "no creature: it can't be cast");
+}
+
+/// CR 601.2b-c — a prompting caster names the mode and each target in turn.
+#[test]
+fn cr_601_2b_a_prompted_free_cast_names_modes_and_every_target() {
+    let mut g = table();
+    let mine = [g.add_card_to_battlefield(0, catalog::grizzly_bears()), g.add_card_to_battlefield(0, catalog::llanowar_elves())];
+    let prey = [g.add_card_to_battlefield(1, catalog::grizzly_bears()), g.add_card_to_battlefield(2, catalog::llanowar_elves())];
+    let bite = g.add_card_to_hand(0, catalog::rabid_bite());
+    offer(&mut g, bite);
+    answer(
+        &mut g,
+        &[yes(), DecisionAnswer::Target(Target::Permanent(mine[1])), DecisionAnswer::Target(Target::Permanent(prey[1]))],
+    );
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(prey[0]).is_some() && g.battlefield_find(prey[1]).is_none());
+
+    let charm = g.add_card_to_hand(0, catalog::boros_charm());
+    offer(&mut g, charm);
+    answer(&mut g, &[yes()]);
+    let Some(crabomination::decision::Decision::ChooseOption { options, .. }) = g.pending_decision.as_ref().map(|p| &p.decision)
+    else {
+        panic!("the mode first: {:?}", g.pending_decision)
+    };
+    assert_eq!(options.len(), 3);
+    answer(&mut g, &[DecisionAnswer::Amount(0), at(2)]);
+    drain_stack(&mut g);
+    assert_eq!(lives(&g), [20, 20, 16]);
+}
+
+/// CR 107.3a — an effect's cast that pays for {X} lets its caster choose it.
+#[test]
+fn cr_107_3a_a_paid_immediate_cast_chooses_x() {
+    for ui in [false, true] {
+        let mut g = table();
+        g.players[0].wants_ui = ui;
+        for _ in 0..4 {
+            g.add_card_to_battlefield(0, catalog::mountain());
+        }
+        let blaze = g.add_card_to_hand(0, catalog::blaze());
+        let Effect::CastWithoutPayingImmediate { what, source_zone, exile_after, copy, .. } =
+            cast_free(Selector::ExactObjects(vec![blaze]), Zone::Hand)
+        else {
+            unreachable!()
+        };
+        resolve(
+            &mut g,
+            Effect::CastWithoutPayingImmediate { what, source_zone, exile_after, copy, reduce_generic: 0, pay_own_cost: true },
+        );
+        if ui {
+            answer(&mut g, &[yes(), DecisionAnswer::Amount(2), at(1)]);
+            drain_stack(&mut g);
+        }
+        assert_eq!(60 - lives(&g).iter().sum::<i32>(), if ui { 2 } else { 3 });
+    }
+}

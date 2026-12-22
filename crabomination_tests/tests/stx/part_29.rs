@@ -563,16 +563,29 @@ fn uvilda_hones_instant_then_makes_it_castable_for_four_less() {
     let e = g.exile.iter().find(|c| c.id == behold).expect("instant exiled");
     assert_eq!(e.counter_count(CounterType::Hone), 3);
 
-    // Three of the owner's upkeeps tick the counters off.
-    g.active_player_idx = 0;
-    for _ in 0..3 {
-        g.process_hone();
+    // Three of the owner's upkeeps tick the counters off; the last offers the
+    // cast at {3}{U} less {4} (ruling 2021-04-16: {U} is never reduced).
+    let island = g.add_card_to_battlefield(0, catalog::island());
+    for seat in 0..2 {
+        for _ in 0..12 {
+            g.add_card_to_library(seat, catalog::island());
+        }
     }
-    let e = g.exile.iter().find(|c| c.id == behold).expect("still exiled");
-    assert_eq!(e.counter_count(CounterType::Hone), 0);
-    assert!(e.may_play_until.is_some(), "castable from exile after last hone tick");
-    // {3}{U} reduced by {4} → {U} (mv 1; the discount caps at the generic part).
-    assert_eq!(e.granted_alt_cast_cost_eot.as_ref().unwrap().cmc(), 1);
+    g.decider = Box::new(crabomination::decision::AutoDecider);
+    for left in (0..3).rev() {
+        g.active_player_idx = 0;
+        g.step = TurnStep::Untap;
+        g.priority.player_with_priority = 0;
+        while g.step != TurnStep::Upkeep {
+            g.perform_action(GameAction::PassPriority).unwrap();
+        }
+        assert!(!g.stack.is_empty(), "a trigger (CR 503.1a)");
+        drain_stack(&mut g);
+        let hone = g.exile.iter().find(|c| c.id == behold).map(|c| c.counter_count(CounterType::Hone));
+        assert_eq!(hone, (left > 0).then_some(left));
+    }
+    assert!(g.battlefield_find(island).unwrap().tapped);
+    assert!(g.players[0].graveyard.iter().any(|c| c.id == behold));
 }
 
 #[test]

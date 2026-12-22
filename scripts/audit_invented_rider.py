@@ -187,6 +187,8 @@ ALLOW = {
         "CR 702.6a — its 'Equip—Pay 1 life for each card in your hand' is an equip ability",
     ("pact_weapon", "sorcery_speed: true"):
         "CR 702.6a — its 'Equip—Discard a card' is an equip ability",
+    ("murderers_axe", "sorcery_speed: true"):
+        "CR 702.6a — its 'Equip—Discard a card' is an equip ability",
     ("roadkill_rodney", "sorcery_speed: true"):
         "the Mutagen TOKEN's printed ability ('Activate only as a sorcery'), not Rodney's",
     ("valgavoth_harrower_of_souls", "once_per_turn: true"):

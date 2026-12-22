@@ -2,6 +2,7 @@ use super::*;
 use crate::card::{CardType, Keyword};
 use crate::decision::{AmountKind, OptionalKind, PayFor, PickValue};
 use crate::effect::{Effect, ManaPayload};
+use crate::game::effects::cast_aim::CastAim;
 use crate::mana::{Color as ManaColor, ManaSymbol};
 use smallvec::SmallVec;
 
@@ -7102,9 +7103,8 @@ impl GameState {
             }
             let card = self.players[p].library.remove(0);
             self.players[p].hand.push(card);
-            let r = self.cast_card_for_free(
-                p, card_id, crate::card::Zone::Hand, target, additional_targets.clone(), mode, x_value, false,
-            );
+            let aim = CastAim { mode, picks: Vec::new(), target, more: additional_targets.clone() };
+            let r = self.cast_card_aimed(p, card_id, crate::card::Zone::Hand, aim, x_value, false);
             // `Ok` with the card still in hand: a lock or the target gate forbade it.
             let r = match r {
                 Ok(_) if self.players[p].hand.iter().any(|c| c.id == card_id) => Err(GameError::TargetRequired),
@@ -15527,6 +15527,35 @@ impl GameState {
         x_value: Option<u32>,
         exile_after: bool,
     ) -> Result<Vec<GameEvent>, GameError> {
+        // CR 601.2b-c — a caller that settled only the first target leaves the
+        // spell's mode and later slots to be announced here.
+        let mut aim = CastAim { mode, picks: Vec::new(), target, more: additional_targets };
+        if self.commander_game()
+            && aim.mode.is_none()
+            && aim.more.is_empty()
+            && let Some(spell) = self.find_card_anywhere(card_id)
+            && crate::game::effects::cast_aim::has_later_choices(&spell.definition.effect)
+        {
+            match self.auto_cast_aim(spell, p, x_value.unwrap_or(0)) {
+                Some(whole) => aim = whole,
+                None => return Ok(Vec::new()),
+            }
+        }
+        self.cast_card_aimed(p, card_id, source_zone, aim, x_value, exile_after)
+    }
+
+    /// [`cast_card_for_free`](Self::cast_card_for_free) with every choice made
+    /// (`game/effects/cast_aim.rs`).
+    pub(crate) fn cast_card_aimed(
+        &mut self,
+        p: usize,
+        card_id: CardId,
+        source_zone: crate::card::Zone,
+        aim: CastAim,
+        x_value: Option<u32>,
+        exile_after: bool,
+    ) -> Result<Vec<GameEvent>, GameError> {
+        let CastAim { mode, picks, target, more: additional_targets } = aim;
         // ⚠ A cast lock makes this cast impossible, not erroneous. Grafdigger's
         // Cage, Drannith Magistrate and the graveyard locks refuse correctly,
         // but `cast_card_from_zone_spending` reports it as `CardNotInHand`,
@@ -15569,9 +15598,20 @@ impl GameState {
         if self.cast_target_unreachable(card_id, p, target.as_ref(), &additional_targets) {
             return Ok(Vec::new());
         }
+        self.stamp_cast_modes(card_id, &picks);
         self.cast_card_from_zone_spending(
             p, card_id, source_zone, target, additional_targets, mode, x_value, exile_after, 0,
         )
+    }
+
+    /// The mode set a cast-time modal spell resolves with (an empty one clears
+    /// what an earlier cast of the card left).
+    pub(crate) fn stamp_cast_modes(&mut self, card_id: CardId, picks: &[u8]) {
+        if self.find_card_anywhere(card_id).is_some_and(|c| c.spree_modes != picks)
+            && let Some(c) = self.find_card_anywhere_mut(card_id)
+        {
+            c.spree_modes = picks.to_vec();
+        }
     }
 
     /// [`cast_card_for_free`](Self::cast_card_for_free) with the mana the

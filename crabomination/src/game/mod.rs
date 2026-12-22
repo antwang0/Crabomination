@@ -239,6 +239,7 @@ mod library_arrivals;
 mod crew_loyalty;
 mod activation_locks;
 mod keyword_stack;
+mod exiled_ticks;
 mod keyword_ticks;
 mod madness;
 mod exile_return;
@@ -436,6 +437,7 @@ use crate::game::layers::{
     PtSublayer, mod_families,
 };
 use crate::card::gather_spec;
+use crate::game::effects::cast_aim::CastAim;
 use crate::decision::{AmountKind, OptionalKind, PayFor, PickValue};
 use crate::cow::CowBox;
 use crate::effect::static_effect_strips_abilities;
@@ -1822,6 +1824,10 @@ pub struct ColdState {
     /// Cold: only that effect writes it.
     #[serde(default)]
     pub(crate) group_plays_left: Vec<(CardId, u32)>,
+    /// Ertai's Meddling — each delayed spell as it was on the stack, its card
+    /// waiting in exile. Cold: only that effect and its last tick write it.
+    #[serde(default)]
+    pub(crate) delayed_spells: Vec<StackItem>,
     /// CR 608.2h — the last-known object of a token a delayed trigger
     /// captured after it left the battlefield (Esoteric Duplicator's
     /// "a token that's a copy of that artifact" at the next end step): a
@@ -5392,7 +5398,7 @@ impl GameState {
             return;
         }
         let (target, more) = self.auto_targets_for_effect_all_slots_sourced(&back.effect, controller, None, Some(id));
-        self.cast_transformed_from_exile(id, controller, target, more, events);
+        self.cast_transformed_from_exile(id, controller, CastAim { target, more, ..Default::default() }, events);
     }
 
     /// Cast the exiled `id` transformed for free; one that can't be cast stays in
@@ -5401,8 +5407,7 @@ impl GameState {
         &mut self,
         id: CardId,
         controller: usize,
-        target: Option<Target>,
-        more: Vec<Target>,
+        aim: CastAim,
         events: &mut Vec<GameEvent>,
     ) {
         let Some(c) = self.exile.iter_mut().find(|c| c.id == id) else { return };
@@ -5410,7 +5415,7 @@ impl GameState {
         c.front_face = Some(c.definition.arc());
         c.set_definition(std::sync::Arc::new(*back));
         c.transformed = true;
-        match self.cast_card_for_free(controller, id, crate::card::Zone::Exile, target, more, None, None, false) {
+        match self.cast_card_aimed(controller, id, crate::card::Zone::Exile, aim, None, false) {
             // Still exiled: a lock or the target gate forbade the cast.
             Ok(mut ev) if self.find_card_zone(id) != Some(crate::card::Zone::Exile) => events.append(&mut ev),
             _ => {
@@ -9499,145 +9504,6 @@ impl GameState {
             }
         }
         any.then_some(out)
-    }
-
-    /// Ertai's Meddling — at the beginning of each of the delaying player's
-    /// upkeeps, remove a delay counter from each spell card they own exiled
-    /// this way; the last removal puts it back on the stack.
-    pub fn process_delayed_spells(&mut self) -> Vec<crate::game::GameEvent> {
-        use crate::card::CounterType;
-        let active = self.active_player_idx;
-        let mut events = Vec::new();
-        let delayed: Vec<CardId> = self
-            .exile
-            .iter()
-            .filter(|c| c.owner == active && c.counter_count(CounterType::Delay) > 0)
-            .map(|c| c.id)
-            .collect();
-        for id in delayed {
-            let Some(card) = self.exile.iter_mut().find(|c| c.id == id) else { continue };
-            card.remove_counters(CounterType::Delay, 1);
-            events.push(crate::game::GameEvent::CounterRemoved {
-                card_id: id,
-                counter_type: CounterType::Delay,
-                count: 1,
-            });
-            if card.counter_count(CounterType::Delay) > 0 {
-                continue;
-            }
-            let owner = card.owner;
-            let effect = card.definition.effect.clone();
-            let auto_target = self.auto_target_for_effect_avoiding(&effect, owner, Some(id));
-            let saved_priority = self.priority.player_with_priority;
-            self.priority.player_with_priority = owner;
-            let cast = self.cast_card_for_free(
-                owner,
-                id,
-                crate::card::Zone::Exile,
-                auto_target,
-                vec![],
-                None,
-                None,
-                false,
-            );
-            self.priority.player_with_priority = saved_priority;
-            if let Ok(mut evs) = cast {
-                events.append(&mut evs);
-            }
-        }
-        events
-    }
-
-    /// Uvilda, Dean of Perfection — at the active player's upkeep, remove one
-    /// hone counter from each instant/sorcery they own in exile with hone
-    /// counters. When the last comes off, grant them permission to cast it
-    /// from exile for {4} less (the printed "you may cast it" window).
-    pub fn process_hone(&mut self) -> Vec<crate::game::GameEvent> {
-        use crate::card::{CounterType, MayPlayDuration, MayPlayPermission};
-        let active = self.active_player_idx;
-        let turn = self.turn_number;
-        let mut events = Vec::new();
-        let honed: Vec<CardId> = self
-            .exile
-            .iter()
-            .filter(|c| c.owner == active && c.counter_count(CounterType::Hone) > 0)
-            .map(|c| c.id)
-            .collect();
-        for id in honed {
-            let Some(card) = self.exile.iter_mut().find(|c| c.id == id) else { continue };
-            card.remove_counters(CounterType::Hone, 1);
-            events.push(crate::game::GameEvent::CounterRemoved {
-                card_id: id,
-                counter_type: CounterType::Hone,
-                count: 1,
-            });
-            if card.counter_count(CounterType::Hone) > 0 {
-                continue;
-            }
-            // Last hone counter removed — castable from exile for {4} less.
-            let mut cost = card.definition.cost.clone();
-            cost.reduce_generic(4);
-            card.may_play_until = Some(MayPlayPermission { cast_only: false, locks_further_casts: false, one_cast_group: None,
-                player: active,
-                granted_turn: turn,
-                duration: MayPlayDuration::EndOfControllersNextTurn,
-                exile_after: false,
-                miracle: false,
-                pay_life: false,
-                bottom_after: false,
-                undaunted: false,
-                affinity_for_artifacts: false,
-                enters_tapped: false,
-            });
-            card.granted_alt_cast_cost_eot = Some(cost);
-        }
-        events
-    }
-
-    /// `CardDefinition.exile_countdown` — tick one counter off each exiled
-    /// card the active player owns; when the last comes off, put the card into
-    /// its owner's graveyard and resolve the fuse's effect (All Hallow's Eve).
-    pub fn process_exile_countdowns(&mut self) -> Vec<crate::game::GameEvent> {
-        let active = self.active_player_idx;
-        let mut events = Vec::new();
-        let fused: Vec<CardId> = self
-            .exile
-            .iter()
-            .filter(|c| {
-                c.owner == active
-                    && c.definition
-                        .exile_countdown
-                        .as_ref()
-                        .is_some_and(|f| c.counter_count(f.counter) > 0)
-            })
-            .map(|c| c.id)
-            .collect();
-        for id in fused {
-            let Some(card) = self.exile.iter().find(|c| c.id == id) else { continue };
-            let fuse = card.definition.exile_countdown.clone().expect("filtered above");
-            let card = self.exile.iter_mut().find(|c| c.id == id).expect("just found");
-            card.remove_counters(fuse.counter, 1);
-            events.push(crate::game::GameEvent::CounterRemoved {
-                card_id: id,
-                counter_type: fuse.counter,
-                count: 1,
-            });
-            if card.counter_count(fuse.counter) > 0 {
-                continue;
-            }
-            let pos = self.exile.iter().position(|c| c.id == id).expect("just found");
-            let card = self.exile_remove_at(pos);
-            let owner = card.owner;
-            // CR 614.6 — a graveyard-hate static keeps it in exile.
-            let mut moved = Vec::new();
-            self.route_to_graveyard(card, &mut moved);
-            events.append(&mut moved);
-            let ctx = crate::game::effects::EffectContext::for_ability(id, owner, None);
-            if let Ok(mut evs) = self.resolve_effect_driven(&fuse.effect, &ctx) {
-                events.append(&mut evs);
-            }
-        }
-        events
     }
 
     /// True when `src` is an artifact — a battlefield permanent, a resolving
@@ -22139,13 +22005,13 @@ impl GameState {
         // A targeted madness spell (Dark Withering) takes the auto-picker's
         // target, as the other effect-driven casts do; with `None` its cast
         // was refused and the card sat in exile.
-        let target = self
-            .exile
-            .iter()
-            .find(|c| c.id == card_id)
-            .map(|c| c.definition.effect.clone())
-            .and_then(|e| self.auto_target_for_effect_avoiding(&e, p, Some(card_id)));
-        self.cast_for_madness(p, card_id, cost, life, x_value, target, events)
+        let Some(spell) = self.exile.iter().find(|c| c.id == card_id) else { return false };
+        let aim = if self.commander_game() {
+            self.auto_cast_aim(spell, p, x_value.unwrap_or(0))
+        } else {
+            Some(CastAim::at(self.auto_target_for_effect_avoiding(&spell.definition.effect, p, Some(card_id))))
+        };
+        aim.is_some_and(|aim| self.cast_for_madness(p, card_id, cost, life, x_value, aim, events))
     }
 
     /// CR 702.29a — Activate Cycling on `card_id` from the priority holder's

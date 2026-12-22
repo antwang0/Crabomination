@@ -38,6 +38,7 @@ REVIEWED = [
     ("effects/movement.rs", "if single { 1 } else"),   # damage prevented by removing a printed kind
     ("combat.rs", "remove_counters(counter, removed)"),  # the same, combat damage
     ("linked_exile_counter_cast.rs", "remove_counters(k"),  # counters on exiled cards
+    ("exiled_ticks.rs", "remove_counters(kind, 1)"),  # scream / delay / hone counters, on exiled cards
     ("effects/mod.rs", "f.remove_counters(*kind, moved)"),  # a printed kind split off the source
     ("effects/mod.rs", "c.remove_counters(*kind, n)"),      # "remove any number of <printed kind> from ~"
     ("effects/mod.rs", "remove_counters(*counter, u32::MAX)"),  # an exiled card returning

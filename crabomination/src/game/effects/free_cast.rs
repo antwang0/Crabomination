@@ -206,10 +206,11 @@ impl GameState {
             return Ok(());
         };
         let mut cursor = 1;
-        let Some(target) = self.ask_free_cast_target(&mut cursor, &spell, player, effect) else { return Ok(()) };
+        let Some(aim) = self.ask_cast_aim(&mut cursor, &spell, player, 0, effect) else { return Ok(()) };
         self.clear_answer_log();
-        let cast = self.cast_card_for_free(player, card, crate::card::Zone::Exile, target, vec![], None, None, false)?;
-        events.extend(cast);
+        if let Some(aim) = aim {
+            events.extend(self.cast_card_aimed(player, card, crate::card::Zone::Exile, aim, None, false)?);
+        }
         // CR 702.85a / 701.57a — a yes the cast couldn't honour is a card not cast.
         if self.exile.iter().any(|c| c.id == card) {
             use crate::game::types::MayCastDecline::{ToBottom, ToHand};

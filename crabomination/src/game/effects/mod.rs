@@ -55,6 +55,7 @@ mod volute;
 mod exile_power;
 mod delayed;
 mod eval;
+pub(crate) mod cast_aim;
 mod free_cast;
 mod shed_counters;
 mod assimilate;
@@ -22307,21 +22308,10 @@ impl GameState {
             }
 
             Effect::ExileSpellWithDelayCounters { what, count } => {
-                use crate::card::CounterType;
                 let n = self.evaluate_value(count, ctx).max(1) as u32;
-                let ids: Vec<CardId> =
-                    self.resolve_selector(what, ctx).iter().filter_map(|t| t.as_card_id()).collect();
-                for cid in ids {
-                    let Some(pos) = self.stack.iter().position(|si| {
-                        matches!(si, StackItem::Spell { card, caster, uncounterable, x_value, .. }
-                            if !self.counter_proof(card, *caster, *uncounterable, *x_value, ctx) && card.id == cid)
-                    }) else {
-                        continue;
-                    };
-                    if let StackItem::Spell { card, .. } = self.stack.remove(pos) {
-                        let mut card = *card;
-                        card.add_counters(CounterType::Delay, n);
-                        self.exile_off_stack(card);
+                for ent in self.resolve_selector(what, ctx) {
+                    if let Some(id) = ent.as_card_id() {
+                        self.delay_spell(id, n, events);
                     }
                 }
                 Ok(())
