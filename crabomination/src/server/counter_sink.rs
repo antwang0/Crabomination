@@ -193,7 +193,7 @@ fn grows_self(ab: &crate::card::ActivatedAbility) -> bool {
 /// The first accepted self-counter sink on `seat`'s permanents — called at
 /// an opponent's end step, where a tapped source untaps before it is needed.
 pub(super) fn pick_self_counter_sink(state: &GameState, seat: usize) -> Option<GameAction> {
-    if !super::bot::pod_sinks_on(state, seat) || !state.stack.is_empty() || state.active_player_idx == seat {
+    if !super::bot::pod_sinks_on(state, seat) || !state.stack.is_empty() || state.on_active_team(seat) {
         return None;
     }
     // Midnight Clock's hour counters run toward "shuffle your hand and
@@ -251,7 +251,7 @@ fn uses_charge(def: &crate::card::CardDefinition) -> bool {
 /// [`pick_self_counter_sink`]. Coretapper was never activated in a census of
 /// the 47 newest seats.
 pub(super) fn pick_charge_sink(state: &GameState, seat: usize) -> Option<GameAction> {
-    if !super::bot::pod_sinks_on(state, seat) || !state.stack.is_empty() || state.active_player_idx == seat {
+    if !super::bot::pod_sinks_on(state, seat) || !state.stack.is_empty() || state.on_active_team(seat) {
         return None;
     }
     let chargers: Vec<(crate::card::CardId, usize)> = state
@@ -300,7 +300,7 @@ const SPARE_HAND_AT: usize = 2;
 /// four-seat games (seed 280000), so the payoff could never come; it taps, so
 /// it charges at most once a round and the gate has to be loose.
 pub(super) fn pick_discard_charge(state: &GameState, seat: usize) -> Option<GameAction> {
-    if !super::bot::pod_sinks_on(state, seat) || !state.stack.is_empty() || state.active_player_idx == seat {
+    if !super::bot::pod_sinks_on(state, seat) || !state.stack.is_empty() || state.on_active_team(seat) {
         return None;
     }
     let lands = state.battlefield.iter().filter(|c| c.controller == seat && c.definition.is_land()).count();
@@ -347,7 +347,7 @@ fn marks_fate(e: &Effect) -> bool {
 /// A fate counter on `seat`'s most valuable nonland permanent without one —
 /// called at an opponent's end step, like [`pick_self_counter_sink`].
 pub(super) fn pick_fate_sink(state: &GameState, seat: usize, w: &super::bot::EvalWeights) -> Option<GameAction> {
-    if !super::bot::pod_sinks_on(state, seat) || !state.stack.is_empty() || state.active_player_idx == seat {
+    if !super::bot::pod_sinks_on(state, seat) || !state.stack.is_empty() || state.on_active_team(seat) {
         return None;
     }
     let sinks: Vec<(crate::card::CardId, usize)> = state
@@ -403,7 +403,7 @@ pub(super) fn pick_team_counter_spread(state: &GameState, seat: usize) -> Option
     use crate::game::types::TurnStep;
     if state.players.len() <= 2
         || !state.stack.is_empty()
-        || state.active_player_idx != seat
+        || !state.on_active_team(seat)
         || !matches!(state.step, TurnStep::PreCombatMain | TurnStep::PostCombatMain)
     {
         return None;

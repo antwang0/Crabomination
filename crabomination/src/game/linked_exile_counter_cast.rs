@@ -18,7 +18,7 @@ impl GameState {
     /// source's grant, when one covers it right now.
     pub(crate) fn linked_exile_counter_cast(&self, p: usize, card: &CardInstance) -> Option<u32> {
         let src = card.exiled_with?;
-        if card.owner != p || self.active_player_idx != p || !card.definition.card_types.contains(&CardType::Creature)
+        if card.owner != p || !self.on_active_team(p) || !card.definition.card_types.contains(&CardType::Creature)
         {
             return None;
         }

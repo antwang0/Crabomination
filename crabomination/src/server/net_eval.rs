@@ -431,7 +431,7 @@ pub fn viewer_win_prob(state: &GameState, seat: usize) -> Option<f32> {
     if forced_lethal(state, active) {
         return Some(if active == seat { 1.0 } else { 0.0 });
     }
-    let me_active = state.active_player_idx == seat;
+    let me_active = state.on_active_team(seat);
     let drawn = state.step >= crate::game::TurnStep::Draw;
     // The doomed player's current turn is their last; whether it can still
     // win decides it (the race is otherwise lost already).

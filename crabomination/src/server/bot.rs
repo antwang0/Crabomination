@@ -4091,6 +4091,59 @@ pub struct HeuristicBot {
 }
 
 impl HeuristicBot {
+    /// `seat`'s attack declaration, `seat` being the active player.
+    fn choose_attacks(&self, state: &GameState, seat: usize) -> Vec<Attack> {
+        // CR 104.4b — an optional attack loop the bot isn't
+        // winning (Godo + Helm of the Host: every fresh token's
+        // first attack banks another combat) ends with the bot:
+        // past the cap it declares only the forced attackers.
+        if !state.players[seat].commanders.is_empty()
+            && state.combat_phases_this_turn > MAX_VOLUNTARY_COMBATS_PER_TURN
+        {
+            let forced = super::pod_attack::fit_attacker_caps(state, seat, forced_attacks(state));
+            let forced = super::pod_attack::settle_declaration(state, seat, forced);
+            return forced;
+        }
+        let cheap_now = super::mcts::rollout_cheap_attacks::now(state.turn_number);
+        let scored = match super::mcts::rollout_attack_census::bucket(state.turn_number) {
+            // PERF "(V8)" step 0: price cheap attacks deep in rollouts.
+            Some(b) => {
+                let t = std::time::Instant::now();
+                let scored = pick_attacks_scored(state, seat, &self.weights);
+                let scored_ns = t.elapsed().as_nanos() as u64;
+                let t = std::time::Instant::now();
+                let cheap = pick_attacks_w(state, seat, &self.weights);
+                super::mcts::rollout_attack_census::record(b, cheap != scored, scored_ns, t.elapsed().as_nanos() as u64);
+                if cheap_now { cheap } else { scored }
+            }
+            // PERF "(V8)": the greedy pick deep in a rollout.
+            None if cheap_now => pick_attacks_w(state, seat, &self.weights),
+            None => pick_attacks_scored(state, seat, &self.weights),
+        };
+        let attacks = board_bound_attacks(state, scored);
+        let attacks = super::tap_maker::hold_tap_token_makers(state, seat, attacks, &self.weights);
+        let attacks = super::pod_attack::reaim_prohibited_attacks(state, seat, attacks);
+        let attacks = add_free_attackers(state, seat, attacks, &self.weights);
+        let attacks = add_pressure_trades(state, seat, attacks, &self.weights);
+        let attacks = super::pod_attack::drop_shielded_face_attacks(state, seat, attacks);
+        let attacks = super::pod_attack::fit_attacker_caps(state, seat, attacks);
+        let attacks = super::pod_attack::settle_declaration(state, seat, attacks);
+        let attacks = if self.weights.rating_fixes & RF_NO_DECKING == 0 && !state.players[seat].commanders.is_empty() {
+            super::pod_attack::drop_decking_attacks(state, seat, attacks)
+        } else {
+            attacks
+        };
+        let attacks = super::pod_attack::drop_self_draining_lifelinkers(state, seat, attacks);
+        let attacks = super::commander_guard::hold_back_for_commanders(state, seat, attacks);
+        // The gate again on what the stages left: a trim the engine
+        // rejected (Soldiers aimed at a seat they can't attack) kept
+        // Myrel, and the re-aim then sent Myrel alone — 879 Soldiers
+        // to 1,744 (6 seats 32040 game 716).
+        let attacks = super::land_return_gate::trim_attacks_spending_returning_lands(state, seat, attacks);
+        let attacks = super::end_step_mint::trim_attacks_outgrowing(state, seat, attacks);
+        board_bound_attacks(state, attacks)
+    }
+
     pub fn new() -> Self {
         Self {
             loop_memo: Default::default(),
@@ -4464,7 +4517,7 @@ fn fog_wasted(state: &GameState, seat: usize, a: &GameAction) -> bool {
     if !matches!(a, GameAction::CastSpell { .. }) || !eff.any_nested(&|e| matches!(e, Effect::PreventAllCombatDamageThisTurn)) {
         return false;
     }
-    if state.active_player_idx == seat {
+    if state.on_active_team(seat) {
         return false;
     }
     let blocks = state.block_map_snapshot();
@@ -4674,7 +4727,7 @@ impl HeuristicBot {
             return None;
         }
 
-        let is_active = state.active_player_idx == seat;
+        let is_active = state.on_active_team(seat);
 
         if self.weights.rating_fixes & RF_NO_DECKING == 0
             && let Some(a) = pick_deckout_refill(state, seat)
@@ -4797,56 +4850,11 @@ impl HeuristicBot {
             TurnStep::DeclareAttackers if is_active && state.attack_declarer() == seat => {
                 if !self.attackers_declared {
                     self.attackers_declared = true;
-                    // CR 104.4b — an optional attack loop the bot isn't
-                    // winning (Godo + Helm of the Host: every fresh token's
-                    // first attack banks another combat) ends with the bot:
-                    // past the cap it declares only the forced attackers.
-                    if !state.players[seat].commanders.is_empty()
-                        && state.combat_phases_this_turn > MAX_VOLUNTARY_COMBATS_PER_TURN
-                    {
-                        let forced = super::pod_attack::fit_attacker_caps(state, seat, forced_attacks(state));
-                        let forced = super::pod_attack::settle_declaration(state, seat, forced);
-                        return Some(BotStep::plain(GameAction::DeclareAttackers(forced)));
-                    }
-                    let cheap_now = super::mcts::rollout_cheap_attacks::now(state.turn_number);
-                    let scored = match super::mcts::rollout_attack_census::bucket(state.turn_number) {
-                        // PERF "(V8)" step 0: price cheap attacks deep in rollouts.
-                        Some(b) => {
-                            let t = std::time::Instant::now();
-                            let scored = pick_attacks_scored(state, seat, &self.weights);
-                            let scored_ns = t.elapsed().as_nanos() as u64;
-                            let t = std::time::Instant::now();
-                            let cheap = pick_attacks_w(state, seat, &self.weights);
-                            super::mcts::rollout_attack_census::record(b, cheap != scored, scored_ns, t.elapsed().as_nanos() as u64);
-                            if cheap_now { cheap } else { scored }
-                        }
-                        // PERF "(V8)": the greedy pick deep in a rollout.
-                        None if cheap_now => pick_attacks_w(state, seat, &self.weights),
-                        None => pick_attacks_scored(state, seat, &self.weights),
-                    };
-                    let attacks = board_bound_attacks(state, scored);
-                    let attacks = super::tap_maker::hold_tap_token_makers(state, seat, attacks, &self.weights);
-                    let attacks = super::pod_attack::reaim_prohibited_attacks(state, seat, attacks);
-                    let attacks = add_free_attackers(state, seat, attacks, &self.weights);
-                    let attacks = add_pressure_trades(state, seat, attacks, &self.weights);
-                    let attacks = super::pod_attack::drop_shielded_face_attacks(state, seat, attacks);
-                    let attacks = super::pod_attack::fit_attacker_caps(state, seat, attacks);
-                    let attacks = super::pod_attack::settle_declaration(state, seat, attacks);
-                    let attacks = if self.weights.rating_fixes & RF_NO_DECKING == 0 && !state.players[seat].commanders.is_empty() {
-                        super::pod_attack::drop_decking_attacks(state, seat, attacks)
+                    let attacks = if state.turn_is_shared() {
+                        super::team_attack::pick(state, |solo, q| self.choose_attacks(solo, q))
                     } else {
-                        attacks
+                        self.choose_attacks(state, seat)
                     };
-                    let attacks = super::pod_attack::drop_self_draining_lifelinkers(state, seat, attacks);
-                    let attacks = super::commander_guard::hold_back_for_commanders(state, seat, attacks);
-                    // The gate again on what the stages left: a trim the engine
-                    // rejected (Soldiers aimed at a seat they can't attack) kept
-                    // Myrel, and the re-aim then sent Myrel alone — 879 Soldiers
-                    // to 1,744 (6 seats 32040 game 716).
-                    let attacks = super::land_return_gate::trim_attacks_spending_returning_lands(state, seat, attacks);
-                    let attacks = super::end_step_mint::trim_attacks_outgrowing(state, seat, attacks);
-                    let attacks = super::lifelink_loss::drop_lethal_lifelink(state, seat, attacks);
-                    let attacks = board_bound_attacks(state, attacks);
                     Some(BotStep::plain(GameAction::DeclareAttackers(attacks)))
                 } else if self.weights.rating_fixes & RF_ABILITY != 0
                     && let Some(a) = pick_combat_ability_scored(state, seat, &self.weights)
@@ -5978,7 +5986,7 @@ fn pick_stack_response(state: &GameState, seat: usize, w: &EvalWeights) -> Optio
         let StackItem::Spell { card, caster, target, uncounterable, .. } = si else {
             return None;
         };
-        if *caster == seat || *uncounterable || state.spell_uncounterable_now(*caster, card) {
+        if state.same_team(*caster, seat) || *uncounterable || state.spell_uncounterable_now(*caster, card) {
             return None;
         }
         // Score the spell like a candidate play of the caster's: mana
@@ -6327,7 +6335,7 @@ fn pick_ability_counter_response(
     // Topmost opponent ability on the stack — counter the most recent one,
     // named by its own id (CR 115.1; an unstamped fixture by its source).
     let source = state.stack.iter().rev().find_map(|si| match si {
-        StackItem::Trigger { source, controller, ability_id, .. } if *controller != seat => {
+        StackItem::Trigger { source, controller, ability_id, .. } if !state.same_team(*controller, seat) => {
             Some(if *ability_id != 0 { crate::card::CardId(*ability_id) } else { *source })
         }
         _ => None,
@@ -6398,13 +6406,13 @@ fn pick_buff_response(state: &GameState, seat: usize, w: &EvalWeights) -> Option
         let StackItem::Spell { card, caster, target, .. } = si else {
             return None;
         };
-        if *caster == seat {
+        if state.same_team(*caster, seat) {
             return None;
         }
         let Some(Target::Permanent(id)) = target else {
             return None;
         };
-        let theirs = state.battlefield_find(*id).is_some_and(|c| c.controller != seat);
+        let theirs = state.battlefield_find(*id).is_some_and(|c| !state.same_team(c.controller, seat));
         if !theirs {
             return None;
         }
@@ -6660,7 +6668,7 @@ fn pick_break_table_burn(state: &GameState, seat: usize, w: &EvalWeights) -> Opt
         .filter(|c| (life <= 2 || !c.counters.is_empty()) && !c.definition.triggered_abilities.is_empty())
         .filter(|c| {
             let x = next_upkeep_table_damage(c);
-            (x > 0 && x as i32 >= life) || (c.controller != seat && draws_at_next_upkeep(c))
+            (x > 0 && x as i32 >= life) || (!state.same_team(c.controller, seat) && draws_at_next_upkeep(c))
         })
         .map(|c| c.id)
         .collect();
@@ -7035,7 +7043,7 @@ fn pick_copy_response(state: &GameState, seat: usize, w: &EvalWeights) -> Option
 fn pick_their_combat_cast(state: &GameState, seat: usize, scored: bool, w: &EvalWeights) -> Option<GameAction> {
     if w.rating_fixes & RF_TIMING == 0
         || state.players.len() != 2
-        || state.active_player_idx == seat
+        || state.on_active_team(seat)
         || !state.stack.is_empty()
         || state.step != TurnStep::DeclareAttackers
         || !state.attacking().iter().any(|a| state.defender_for(a.target) == Some(seat))
@@ -7077,7 +7085,7 @@ fn pick_their_combat_cast(state: &GameState, seat: usize, scored: bool, w: &Eval
 /// Sworn to Darkness card a 300-game 32-seat census never saw played. The
 /// main enumerator builds the cast (X, targets); the dry run is the gate.
 fn pick_combat_only_instant(state: &GameState, seat: usize, w: &EvalWeights) -> Option<GameAction> {
-    if state.active_player_idx == seat
+    if state.on_active_team(seat)
         || !state.stack.is_empty()
         || state.step != TurnStep::DeclareAttackers
     {
@@ -8106,10 +8114,10 @@ fn bounces_own_for_nothing(state: &GameState, seat: usize, action: &GameAction) 
 /// (3+), so it can block on the opponent's turn — when they have a creature.
 /// Hapatra, the Desert Frost's {2}{U} untap was never used (52 chances).
 fn pick_end_step_untap(state: &GameState, seat: usize) -> Option<GameAction> {
-    if state.step != TurnStep::End || state.active_player_idx != seat || !state.stack.is_empty() {
+    if state.step != TurnStep::End || !state.on_active_team(seat) || !state.stack.is_empty() {
         return None;
     }
-    if !state.battlefield.iter().any(|c| c.controller != seat && state.computed_is_creature(c)) {
+    if !state.battlefield.iter().any(|c| !state.same_team(c.controller, seat) && state.computed_is_creature(c)) {
         return None;
     }
     let budget = mana_upper_bound(state, seat);
@@ -8149,7 +8157,7 @@ fn pick_end_step_untap(state: &GameState, seat: usize) -> Option<GameAction> {
 /// (other than `except`) its mana could pay for — what an ability spent now
 /// must leave open, or the card is stranded. 0 on the opponent's turn.
 pub(super) fn own_turn_spell_reserve(state: &GameState, seat: usize, except: Option<CardId>) -> u32 {
-    if state.active_player_idx != seat {
+    if !state.on_active_team(seat) {
         return 0;
     }
     let budget = mana_upper_bound(state, seat);
@@ -8167,7 +8175,7 @@ pub(super) fn own_turn_spell_reserve(state: &GameState, seat: usize, except: Opt
 /// Doom's {3} — taken in a main phase with nothing better to do, when the
 /// card is three or more lands from castable. Never used in 220 chances.
 fn pick_hand_ramp(state: &GameState, seat: usize) -> Option<GameAction> {
-    if !state.stack.is_empty() || state.active_player_idx != seat {
+    if !state.stack.is_empty() || !state.on_active_team(seat) {
         return None;
     }
     let lands = state.battlefield.iter().filter(|c| c.controller == seat && c.definition.is_land()).count() as u32;
@@ -8210,7 +8218,7 @@ fn pick_hand_ramp(state: &GameState, seat: usize) -> Option<GameAction> {
 /// Emrakuls the ramp exiled stayed there (0 casts, seats on 12 lands).
 /// Narrow on purpose: our own card, mana value 7+, granted to us.
 fn pick_exiled_bomb_cast(state: &GameState, seat: usize) -> Option<GameAction> {
-    if !state.stack.is_empty() || state.active_player_idx != seat {
+    if !state.stack.is_empty() || !state.on_active_team(seat) {
         return None;
     }
     let budget = mana_upper_bound(state, seat);
@@ -8311,7 +8319,7 @@ fn team_pump_after_combat(state: &GameState, seat: usize, action: &GameAction) -
         state.step,
         TurnStep::CombatDamage | TurnStep::EndCombat | TurnStep::PostCombatMain | TurnStep::End | TurnStep::Cleanup
     );
-    let idle_defence = state.active_player_idx != seat
+    let idle_defence = !state.on_active_team(seat)
         && state.step == TurnStep::DeclareBlockers
         && state.blockers_declared()
         && !state.block_map_snapshot().into_iter().any(|(b, _)| state.battlefield_find(b).is_some_and(|c| c.controller == seat));
@@ -10539,7 +10547,7 @@ fn may_discard_overpays(state: &GameState, seat: usize, source: CardId, descript
         Effect::Reflexive { body } if payoff => {
             let Effect::DealDamage { amount: Value::Const(d), .. } = &**body else { return false };
             let d = *d;
-            let kills = state.battlefield.iter().filter(|c| c.controller != seat).any(|c| {
+            let kills = state.battlefield.iter().filter(|c| !state.same_team(c.controller, seat)).any(|c| {
                 if state.computed_is_creature(c) {
                     state.computed_permanent(c.id).is_some_and(|cp| cp.toughness - c.damage as i32 <= d)
                 } else {
@@ -11234,7 +11242,7 @@ fn decide_mulligan(
         .sum();
     // The player who isn't the starting player sees one more card before
     // their first real turn, which is what rescues a marginal hand.
-    let on_draw = state.active_player_idx != seat;
+    let on_draw = !state.on_active_team(seat);
 
     let keepable = if hand.len() <= 3 {
         // Below four cards the next mulligan costs more than the hand.
@@ -11828,7 +11836,7 @@ fn counter_read_holds(state: &GameState, seat: usize, w: &EvalWeights) -> bool {
 fn counter_reserve_filter(state: &GameState, seat: usize, w: &EvalWeights, out: &mut Vec<(GameAction, bool)>) {
     use crate::card::CardType;
     if state.players.len() != 2
-        || state.active_player_idx != seat
+        || !state.on_active_team(seat)
         || !matches!(state.step, TurnStep::PreCombatMain | TurnStep::PostCombatMain)
         || state.players[1 - seat].hand.is_empty()
     {
@@ -11896,7 +11904,7 @@ fn cast_candidates_all<'a>(
         | if w.may_play { may_play_specialty(state, seat) } else { 0 }
         | if facts.prepared { spec::PREPARED } else { 0 }
         | if (facts.grants_gy_cast
-            && (state.active_player_idx == seat || facts.grants_gy_cast_any_turn)
+            && (state.on_active_team(seat) || facts.grants_gy_cast_any_turn)
             // Coram casts from ANY graveyard, so an empty own one isn't a skip.
             && (!state.players[seat].graveyard.is_empty() || state.has_milled_play_permission(seat)))
             || (state.graveyard_creature_cast_live(seat) && !state.players[seat].graveyard.is_empty())
@@ -14955,7 +14963,7 @@ fn main_phase_action_with(
             let mut rest: Vec<(i32, Finalist)> = Vec::new();
             let timing = w.rating_fixes & RF_TIMING != 0
                 && state.players.len() == 2
-                && state.active_player_idx == seat
+                && state.on_active_team(seat)
                 && matches!(state.step, TurnStep::PreCombatMain | TurnStep::PostCombatMain);
             let want_rest = w.hold_sick_next || menu_census::on() || timing;
             if let Some(mut best) = pick_by_outcome_with_cut(
@@ -15016,7 +15024,7 @@ fn main_phase_action_with(
                         }
                     }
                 }
-                let own_main = state.active_player_idx == seat
+                let own_main = state.on_active_team(seat)
                     && matches!(
                         state.step,
                         TurnStep::PreCombatMain | TurnStep::PostCombatMain
@@ -15638,7 +15646,7 @@ pub(super) fn pick_token_maker(state: &GameState, seat: usize, w: &EvalWeights) 
     // before combat can't attack, and its mana may come from creatures that
     // could have (Citanul Hierophants tapping Saprolings for Selesnya
     // Guildmage left a 900-Saproling board that never swung).
-    if state.active_player_idx == seat
+    if state.on_active_team(seat)
         && matches!(state.step, TurnStep::Untap | TurnStep::Upkeep | TurnStep::Draw | TurnStep::PreCombatMain)
     {
         return None;
@@ -16034,7 +16042,7 @@ fn pick_card_draw_ability(state: &GameState, seat: usize, w: &EvalWeights) -> Op
             // (Arni, Humble Scribe looted precombat 114 times in 197).
             if w.rating_fixes & RF_TIMING != 0
                 && ab.tap_cost
-                && state.active_player_idx == seat
+                && state.on_active_team(seat)
                 && state.step == TurnStep::PreCombatMain
                 && !card.tapped
                 && state.computed_is_creature(card)
@@ -19379,7 +19387,7 @@ const CHAIN_BUDGET_BOARD: u64 = 64;
 /// (seed 2941252, 1.7 s a sim on the audit build).
 fn attack_chain_sim_budget(state: &GameState, seat: usize, w: &EvalWeights) -> u64 {
     let turns = if w.pod_horizon && state.battlefield.len() <= POD_HORIZON_MAX_BOARD {
-        state.players.iter().enumerate().filter(|&(i, p)| i != seat && p.is_alive()).count().max(1) as u64
+        state.players.iter().enumerate().filter(|&(i, p)| !state.same_team(i, seat) && p.is_alive()).count().max(1) as u64
     } else {
         1
     };
@@ -20534,7 +20542,7 @@ fn simulate_attack_leaf(
     // next seat's. Zero extra turns in a duel, and none on a board past
     // `POD_HORIZON_MAX_BOARD` (see there).
     let extra_turns = if w.pod_horizon && g.battlefield.len() <= POD_HORIZON_MAX_BOARD {
-        let opponents = g.players.iter().enumerate().filter(|&(i, p)| i != seat && p.is_alive()).count();
+        let opponents = g.players.iter().enumerate().filter(|&(i, p)| !g.same_team(i, seat) && p.is_alive()).count();
         opponents.saturating_sub(1) as u32
     } else {
         0
@@ -20768,7 +20776,7 @@ fn sim_spell_action_with(g: &GameState, w: &EvalWeights, allow_main: bool) -> Op
         || (g.step == TurnStep::DeclareBlockers && g.blockers_declared())
         || (allow_main
             && matches!(g.step, TurnStep::PreCombatMain | TurnStep::PostCombatMain)
-            && g.active_player_idx == p);
+            && g.on_active_team(p));
     if !window {
         debug_assert!(
             g.with_frozen_layers(|g| sim_spell_action_inner(g, w, allow_main)).is_none(),
@@ -20794,7 +20802,7 @@ fn sim_spell_action_inner(g: &GameState, w: &EvalWeights, allow_main: bool) -> O
     }
     if allow_main
         && matches!(g.step, TurnStep::PreCombatMain | TurnStep::PostCombatMain)
-        && g.active_player_idx == p
+        && g.on_active_team(p)
     {
         let mut ranked: Vec<(i32, GameAction, bool)> = cast_candidates(g, p, w, None)
             .into_iter()
@@ -26473,7 +26481,7 @@ fn follow_up_candidates(g: &GameState, seat: usize, w: &EvalWeights) -> Vec<Game
     if g.is_game_over()
         || g.pending_decision.is_some()
         || !g.stack.is_empty()
-        || g.active_player_idx != seat
+        || !g.on_active_team(seat)
         || g.player_with_priority() != seat
         || !matches!(g.step, TurnStep::PreCombatMain | TurnStep::PostCombatMain)
     {
@@ -27421,7 +27429,7 @@ fn pick_combat_trick(state: &GameState, seat: usize, w: &EvalWeights) -> Option<
     // is prevented or is infect (poison, not life) add nothing, and a
     // lifelink blocker's combat damage (simultaneous, CR 510.2) raises the
     // life to beat.
-    if w.rating_fixes & RF_FACE_PUMP != 0 && state.active_player_idx == seat {
+    if w.rating_fixes & RF_FACE_PUMP != 0 && state.on_active_team(seat) {
         use crate::card::Keyword;
         use crate::game::types::AttackTarget;
         // (attacker, defending player, damage it deals, strikes).
@@ -28078,7 +28086,7 @@ fn combat_buy_is_redundant(state: &GameState, seat: usize, effect: &Effect, reci
 /// the ability must leave the mana for the cheapest spell in hand, which
 /// the second main phase could still cast.
 fn pick_combat_ability_scored(state: &GameState, seat: usize, w: &EvalWeights) -> Option<GameAction> {
-    let before_blocks = state.step == TurnStep::DeclareAttackers && state.active_player_idx == seat;
+    let before_blocks = state.step == TurnStep::DeclareAttackers && state.on_active_team(seat);
     if !state.stack.is_empty() || !(state.blockers_declared() || before_blocks) {
         return None;
     }
@@ -28217,7 +28225,7 @@ fn pick_stack_response_scored(state: &GameState, seat: usize, w: &EvalWeights) -
     use crate::game::types::StackItem;
     let spell_id = state.stack.iter().rev().find_map(|si| match si {
         StackItem::Spell { card, caster, uncounterable, .. }
-            if *caster != seat && !*uncounterable && !state.spell_uncounterable_now(*caster, card) =>
+            if !state.same_team(*caster, seat) && !*uncounterable && !state.spell_uncounterable_now(*caster, card) =>
         {
             Some(card.id)
         }

@@ -558,7 +558,7 @@ fn encode_state_inner(
     gl[6] = g.players[seat].graveyard.len() as f32 / 15.0;
     gl[7] = g.players[opp].graveyard.len() as f32 / 15.0;
     gl[8] = g.turn_number as f32 / 15.0;
-    gl[9] = if g.active_player_idx == seat { 1.0 } else { 0.0 };
+    gl[9] = if g.on_active_team(seat) { 1.0 } else { 0.0 };
     let step_slot = match g.step {
         TurnStep::Untap | TurnStep::Upkeep | TurnStep::Draw | TurnStep::PreCombatMain => 10,
         TurnStep::BeginCombat
@@ -703,7 +703,7 @@ fn encode_state_inner(
         let cliff = crabomination_nn::library_cliff_globals(
             g.players[seat].library.len(),
             g.players[opp].library.len(),
-            g.active_player_idx == seat,
+            g.on_active_team(seat),
         );
         gl[V9_GLOBAL_START + 2..V9_GLOBAL_START + 8].copy_from_slice(&cliff);
     }
