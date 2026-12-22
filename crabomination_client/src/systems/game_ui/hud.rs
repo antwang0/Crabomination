@@ -221,6 +221,14 @@ pub struct PassButtonLabel;
 #[derive(Component)]
 pub struct PhaseStepLabel(pub TurnStep);
 
+/// The End Turn and Next Turn captions, which say so while one is armed
+/// (`buttons::update_turn_buttons`).
+#[derive(Component, Clone, Copy)]
+pub enum TurnButtonLabel {
+    EndTurn,
+    NextTurn,
+}
+
 /// Latched button presses collected by `poll_action_buttons` each frame,
 /// consumed by `handle_game_input`.  Using a resource instead of inline
 /// button queries keeps `handle_game_input` under Bevy's system-param limit.
@@ -231,6 +239,9 @@ pub struct ButtonState {
     pub end_turn: bool,
     pub next_turn: bool,
     pub export: bool,
+    /// The press that began equipping (`handle_game_input`) is on End Turn's
+    /// key too, and mustn't also end the turn.
+    pub equip_took_key: bool,
     /// Seat of a `PlayerHudPanel` that was clicked this frame. `None`
     /// when no panel was clicked.
     pub player_chip: Option<usize>,
@@ -559,7 +570,12 @@ pub fn setup_game_hud(mut commands: Commands, ui_fonts: Res<UiFonts>, binds: Res
                     EndTurnButton,
                 ))
                 .with_children(|p| {
-                    p.spawn((Text::new(format!("End Turn ({})", key(A::EndTurn))), tf(13.0), TextColor(theme::TEXT_PRIMARY)));
+                    p.spawn((
+                        Text::new(format!("End Turn ({})", key(A::EndTurn))),
+                        tf(13.0),
+                        TextColor(theme::TEXT_PRIMARY),
+                        TurnButtonLabel::EndTurn,
+                    ));
                 });
 
                 p.spawn((
@@ -578,6 +594,7 @@ pub fn setup_game_hud(mut commands: Commands, ui_fonts: Res<UiFonts>, binds: Res
                         Text::new(format!("Next Turn ({})", key(A::NextTurn))),
                         tf(13.0),
                         TextColor(theme::TEXT_PRIMARY),
+                        TurnButtonLabel::NextTurn,
                     ));
                 });
 

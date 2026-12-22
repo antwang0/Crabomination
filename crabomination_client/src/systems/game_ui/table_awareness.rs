@@ -132,9 +132,14 @@ pub(super) fn turn_order_entries(
     seats: &[(usize, String, bool)],
     viewer: usize,
     active: usize,
+    reversed: bool,
 ) -> Vec<TurnOrderEntry> {
     let mut sorted: Vec<&(usize, String, bool)> = seats.iter().collect();
     sorted.sort_by_key(|(s, ..)| *s);
+    // Aeon Engine: the turn passes the other way round the table.
+    if reversed {
+        sorted.reverse();
+    }
     let start = sorted.iter().position(|(s, ..)| *s == viewer).unwrap_or(0);
     sorted.rotate_left(start);
     sorted
@@ -492,7 +497,7 @@ pub(super) fn spawn_turn_order_strip(
     }
     let seats: Vec<(usize, String, bool)> =
         cv.players.iter().map(|p| (p.seat, short_name(&p.name), p.eliminated)).collect();
-    let entries = turn_order_entries(&seats, cv.your_seat, cv.active_player);
+    let entries = turn_order_entries(&seats, cv.your_seat, cv.active_player, cv.turn_order_reversed);
     col.spawn((
         Node {
             flex_direction: FlexDirection::Row,
@@ -901,13 +906,16 @@ mod tests {
             (3, "Dave".to_string(), true),
             (1, "Bob".to_string(), false),
         ];
-        let entries = turn_order_entries(&seats, 1, 2);
+        let entries = turn_order_entries(&seats, 1, 2, false);
         let order: Vec<usize> = entries.iter().map(|e| e.seat).collect();
         assert_eq!(order, vec![1, 2, 3, 0], "viewer first, then ascending with wrap");
         assert_eq!(entries[0].label, "You");
         assert!(entries[1].active && !entries[0].active);
         assert!(entries[2].eliminated);
         assert_eq!(turn_order_text(&entries), "You → ▶ Carol → ☠ Dave → Alice");
+        // Aeon Engine turns the table's order round.
+        let reversed = turn_order_entries(&seats, 1, 2, true);
+        assert_eq!(turn_order_text(&reversed), "You → Alice → ☠ Dave → ▶ Carol");
     }
 
     #[test]

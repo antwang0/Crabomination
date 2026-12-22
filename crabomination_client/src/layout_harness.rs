@@ -1255,9 +1255,11 @@ pub fn stage_decision_for_screenshot(
             player,
             eligible: Some(cards.iter().step_by(2).map(|(id, _)| *id).collect()),
             candidates: cards,
+            library_of: Some(player),
+            from_top: false,
         },
         HarnessDecision::Discard => DecisionWire::Discard { player, count: 1, hand: cards },
-        HarnessDecision::Bottom => DecisionWire::PutOnLibrary { player, count: 2, hand: cards },
+        HarnessDecision::Bottom => DecisionWire::PutOnLibrary { player, count: 2, hand: cards, bottom: true },
         HarnessDecision::Color => {
             use crabomination::mana::Color;
             let legal = vec![Color::White, Color::Blue, Color::Black, Color::Red, Color::Green];

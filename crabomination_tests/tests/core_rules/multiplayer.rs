@@ -1101,6 +1101,17 @@ fn cr_509_1a_only_the_attacked_seat_may_declare_blocks() {
     assert!(!g.may_declare_blocks(0), "the attacking player never blocks");
     assert!(g.may_declare_blocks(1), "the attacked seat does");
     assert!(!g.may_declare_blocks(2), "a seat nobody attacked does not");
+
+    // The client asks its view, which answered as a duel does: the seat
+    // nobody attacked was stopped to block.
+    let view = |seat: usize| crabomination::server::view::project(&g, seat);
+    assert_eq!([0, 1, 2].map(|seat| view(seat).declares_blocks(seat)), [false, true, false]);
+    assert!(view(1).may_declare_blocker(1, 1) && !view(1).may_declare_blocker(1, 2));
+    assert!(!view(2).may_declare_blocker(2, 2));
+    // CR 508.1 — one attack declaration a combat: nothing more may attack.
+    let late = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.clear_sickness(late);
+    assert!(crabomination::server::view::project(&g, 0).legal_attackers.is_empty());
 }
 
 /// The same gate in a duel is unchanged — which is what keeps the two-player

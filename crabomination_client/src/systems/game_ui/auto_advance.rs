@@ -3,15 +3,18 @@
 
 use super::*;
 
-/// Drives End Turn / Next Turn fast-forward: while these flags are set,
-/// `auto_advance_p0` keeps submitting `PassPriority` each frame until the
-/// target condition is reached.
+/// Drives End Turn / Next Turn fast-forward: while one is armed,
+/// `auto_advance_p0` passes each window the viewer gets until its target is
+/// reached.
 #[derive(Resource, Default)]
 pub struct FastForward {
-    /// Pass until the active player is no longer us (hand off to bot's turn).
-    pub end_turn: bool,
-    /// Pass until we're back in our own PreCombatMain with priority.
-    pub next_turn: bool,
+    /// Pass the rest of this turn (its number), stopping for opponents'
+    /// spells.
+    pub end_turn: Option<u32>,
+    /// Pass until our next first main phase. The turn and step it was armed
+    /// in: armed in a first main, that one isn't the next. (Disarming on
+    /// any, it was gone by the next frame and N in Main 1 passed once.)
+    pub next_turn: Option<(u32, TurnStep)>,
     /// Pass until the game reaches this step (right-click a phase-chart
     /// row — roadmap "click-to-advance"). Cleared on arrival, or once the
     /// game is past it (`pass_until_window`). Set it with
@@ -28,6 +31,26 @@ pub struct FastForward {
 }
 
 impl FastForward {
+    /// Whether anything is armed that passes for the player.
+    pub fn armed(&self) -> bool {
+        self.end_turn.is_some() || self.next_turn.is_some() || self.pass_until.is_some()
+    }
+
+    /// End Turn (or, if not, Next Turn) pressed. `can_pass` when it is the
+    /// player's to pass now: then it always arms, as a press at a stop on
+    /// the way means "go on". Otherwise a second press disarms. Whether it
+    /// ended up armed.
+    fn press(&mut self, end_turn: bool, turn: u32, step: TurnStep, can_pass: bool) -> bool {
+        let was = if end_turn { self.end_turn == Some(turn) } else { self.next_turn.is_some() };
+        let on = can_pass || !was;
+        if end_turn {
+            self.end_turn = on.then_some(turn);
+        } else {
+            self.next_turn = on.then_some((turn, step));
+        }
+        on
+    }
+
     /// Pass until `target`, armed at `step` of `turn`.
     pub fn arm_pass_until(&mut self, target: TurnStep, turn: u32, step: TurnStep) {
         self.pass_until = Some(target);
@@ -51,6 +74,36 @@ impl FastForward {
 
 // ── Auto-advance non-interactive steps ───────────────────────────────────────
 
+/// How long an action may go unanswered before auto-pass takes it for lost
+/// (a rejected one brings no new view).
+const ANSWER_SECS: f32 = 1.5;
+
+/// Holds auto-pass to one action per position. It runs every frame, and until
+/// the answer to a pass arrives the view still shows the same window: on a
+/// server every frame of that wait sent another, and those that arrived late
+/// passed the windows after it, unseen.
+#[derive(Default)]
+pub struct PassGate {
+    view: Option<bevy::ecs::change_detection::Tick>,
+    deliberate: u64,
+    sent_at: Option<f32>,
+}
+
+impl PassGate {
+    /// Whether nothing is in flight for this view: no auto-pass, and no
+    /// action of the player's (`deliberate` counts them).
+    fn open(&mut self, view: bevy::ecs::change_detection::Tick, deliberate: u64, now: f32) -> bool {
+        if self.view != Some(view) {
+            *self = Self { view: Some(view), deliberate, sent_at: None };
+        } else if self.deliberate != deliberate {
+            self.deliberate = deliberate;
+            self.sent_at = Some(now);
+        }
+        self.sent_at.is_none_or(|at| now - at >= ANSWER_SECS)
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
 pub fn auto_advance_p0(
     outbox: Option<Res<NetOutbox>>,
     view: Res<CurrentView>,
@@ -59,9 +112,13 @@ pub fn auto_advance_p0(
     blocking: Res<BlockingState>,
     hold: Res<crate::systems::takeback::RewindHold>,
     takeback: Res<crate::systems::takeback::Takeback>,
+    time: Res<Time>,
+    mut gate: Local<PassGate>,
 ) {
     let Some(cv) = &view.0 else { return };
     let Some(outbox) = outbox else { return };
+    let now = time.elapsed_secs();
+    if !gate.open(view.last_changed(), outbox.deliberate_count(), now) { return; }
     if cv.game_over.is_some() { return; }
     // A take-back put the player back in a window they had acted in: leave
     // it to them, or it is passed straight away.
@@ -84,7 +141,7 @@ pub fn auto_advance_p0(
     }
     // "Hold priority" toggle: step through every window manually. Explicit
     // fast-forwards still win (the player asked for them after toggling).
-    if ff.manual_priority && !ff.end_turn && !ff.next_turn && ff.pass_until.is_none() {
+    if ff.manual_priority && !ff.armed() {
         return;
     }
 
@@ -99,8 +156,7 @@ pub fn auto_advance_p0(
         .as_ref()
         .map(|s| s.mode(cv.active_player == your_seat, cv.step))
         .unwrap_or_default();
-    if stop_mode == StopMode::Always && !ff.end_turn && !ff.next_turn && ff.pass_until.is_none()
-    {
+    if stop_mode == StopMode::Always && !ff.armed() {
         return;
     }
 
@@ -110,11 +166,14 @@ pub fn auto_advance_p0(
         return;
     }
     let passing_until = ff.pass_until.is_some();
-    if ff.end_turn && cv.active_player != your_seat {
-        ff.end_turn = false;
+    if ff.end_turn.is_some_and(|turn| turn != cv.turn) {
+        ff.end_turn = None;
     }
-    if ff.next_turn && cv.active_player == your_seat && cv.step == TurnStep::PreCombatMain {
-        ff.next_turn = false;
+    if ff.next_turn.is_some_and(|armed_in| armed_in != (cv.turn, cv.step))
+        && cv.active_player == your_seat
+        && cv.step == TurnStep::PreCombatMain
+    {
+        ff.next_turn = None;
         return;
     }
 
@@ -129,9 +188,7 @@ pub fn auto_advance_p0(
     if cv.step == TurnStep::DeclareAttackers
         && cv.active_player != your_seat
         && cv.battlefield.iter().any(|c| c.attacking)
-        && !ff.end_turn
-        && !ff.next_turn
-        && !passing_until
+        && !ff.armed()
         && stop_mode != StopMode::Skip
     {
         return;
@@ -168,7 +225,7 @@ pub fn auto_advance_p0(
         let nothing_to_block = !any_attacker || !any_blocker;
         // An explicit per-step Skip means "never stop here" — the player
         // opted out of blocking; everything else holds the window open.
-        if !((ff.next_turn || passing_until) && nothing_to_block) && stop_mode != StopMode::Skip {
+        if !((ff.next_turn.is_some() || passing_until) && nothing_to_block) && stop_mode != StopMode::Skip {
             return;
         }
     }
@@ -209,7 +266,7 @@ pub fn auto_advance_p0(
     // End Turn (E) stops at opponent spells so the player can respond.
     // Next Turn (N) means "skip everything until my next main phase" —
     // it intentionally passes through opponent spells too.
-    if stack_has_opp_spell && !ff.next_turn {
+    if stack_has_opp_spell && ff.next_turn.is_none() {
         return;
     }
 
@@ -278,9 +335,7 @@ pub fn auto_advance_p0(
     let opponent_turn_pass = cv.active_player != your_seat
         && stop_mode == StopMode::Auto
         && !opponent_window_worth_a_stop(cv.step, cv.battlefield.iter().any(|c| c.attacking), cv.stack.is_empty());
-    let should_advance = ff.end_turn
-        || ff.next_turn
-        || passing_until
+    let should_advance = ff.armed()
         || cv.step == TurnStep::Untap
         || stack_is_own_triggers_only
         || stop_mode == StopMode::Skip
@@ -289,6 +344,50 @@ pub fn auto_advance_p0(
 
     if should_advance {
         outbox.submit_auto(GameAction::PassPriority);
+        gate.sent_at = Some(now);
+    }
+}
+
+/// End Turn (E) and Next Turn (N), by key or button. Pressed while it is the
+/// viewer's to act, they pass straight away; pressed any other time (waiting
+/// for an opponent, or with blocks still to declare) they arm for the
+/// viewer's next window, and a second press takes that back. They used to do
+/// nothing then, without a word.
+pub fn press_turn_buttons(
+    outbox: Option<Res<NetOutbox>>,
+    view: Res<CurrentView>,
+    keyboard: Res<ButtonInput<KeyCode>>,
+    binds: Res<crate::keybinds::Keybinds>,
+    btns: Res<ButtonState>,
+    text_input: crate::systems::input_guard::TextInputGuard,
+    pickers: Pickers,
+    targeting: Res<TargetingState>,
+    blocking: Res<BlockingState>,
+    mut ff: ResMut<FastForward>,
+) {
+    use crate::keybinds::Action;
+    let keys = !text_input.typing() && !pickers.menu_open();
+    let end_turn = btns.end_turn
+        || (keys && !btns.equip_took_key && binds.just_pressed(&keyboard, Action::EndTurn));
+    let next_turn = btns.next_turn || (keys && binds.just_pressed(&keyboard, Action::NextTurn));
+    if !end_turn && !next_turn {
+        return;
+    }
+    let (Some(cv), Some(outbox)) = (&view.0, outbox) else { return };
+    let me = cv.your_seat;
+    let choosing = cv.pending_decision.as_ref().is_some_and(|pd| pd.acting_player == me);
+    if me >= cv.players.len()
+        || cv.game_over.is_some()
+        || choosing
+        || targeting.active
+        || pickers.covers_table()
+    {
+        return;
+    }
+    let blocks_due = cv.step == TurnStep::DeclareBlockers && cv.declares_blocks(me) && !blocking.declared;
+    let can_pass = cv.priority == me && cv.pending_decision.is_none() && !blocks_due;
+    if ff.press(end_turn, cv.turn, cv.step, can_pass) && can_pass {
+        outbox.submit(GameAction::PassPriority);
     }
 }
 
@@ -305,6 +404,38 @@ pub(crate) fn opponent_window_worth_a_stop(step: TurnStep, attacking: bool, stac
     !stack_empty
         || step == TurnStep::End
         || (attacking && matches!(step, TurnStep::DeclareAttackers | TurnStep::DeclareBlockers | TurnStep::FirstStrikeDamage))
+}
+
+#[cfg(test)]
+mod turn_button_tests {
+    use super::*;
+
+    #[test]
+    fn a_turn_button_arms_and_a_second_press_takes_it_back() {
+        let mut ff = FastForward::default();
+        assert!(ff.press(false, 4, TurnStep::DeclareBlockers, false), "armed while blocking");
+        assert!(ff.armed());
+        assert!(!ff.press(false, 4, TurnStep::DeclareBlockers, false), "and off again");
+        assert!(!ff.armed());
+        assert!(ff.press(true, 5, TurnStep::PreCombatMain, true));
+        // Stopped on the way by an opponent's spell: pressing again goes on.
+        assert!(ff.press(true, 5, TurnStep::PostCombatMain, true));
+        assert_eq!(ff.end_turn, Some(5));
+    }
+
+    /// Every frame of the wait for an answer used to send another pass.
+    #[test]
+    fn auto_pass_sends_one_pass_per_view() {
+        use bevy::ecs::change_detection::Tick;
+        let mut gate = PassGate::default();
+        let (first, second) = (Tick::new(1), Tick::new(2));
+        assert!(gate.open(first, 0, 0.0));
+        gate.sent_at = Some(0.0);
+        assert!(!gate.open(first, 0, 0.1), "its answer is on the way");
+        assert!(gate.open(second, 0, 0.2), "a new view: a new window");
+        assert!(!gate.open(second, 1, 0.3), "the player's own action is on the way");
+        assert!(gate.open(second, 1, 2.0), "no answer came");
+    }
 }
 
 #[cfg(test)]

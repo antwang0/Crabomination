@@ -111,7 +111,7 @@ impl StatChipKind {
         use ChipFamily as F;
         use StatChipKind as K;
         match self {
-            K::Name | K::Team | K::WinChance | K::Ping | K::Hand | K::Deck | K::Grave | K::Devotion | K::TopCard | K::RevealedHand
+            K::Name | K::Team | K::PlayOrder | K::Priority | K::WinChance | K::Ping | K::Hand | K::Deck | K::Grave | K::Devotion | K::TopCard | K::RevealedHand
             | K::PhasedOut | K::Ante | K::Planar | K::Dungeon | K::AbilityWord => F::Info,
             K::Energy | K::Experience | K::Storm | K::Speed | K::Coven | K::Void | K::Descend
             | K::MazesEnd | K::LandDrop | K::Loyalty | K::AnyColorMana | K::Summon | K::Ring | K::OpenMana => F::Resource,
@@ -143,6 +143,10 @@ pub(super) enum StatChipKind {
     Name,
     /// The seat's team in a team format (`table_awareness::team_label`).
     Team,
+    /// On the play or on the draw.
+    PlayOrder,
+    /// The game waits on this seat.
+    Priority,
     /// The value net's read of the viewer's win chance (a duel).
     WinChance,
     /// How long a player's messages take to the server and back.
@@ -240,6 +244,8 @@ pub(super) fn stat_chip_tip(kind: StatChipKind) -> Option<&'static str> {
     Some(match kind {
         K::Name => return None,
         K::Team => "This player's team",
+        K::PlayOrder => "On the play: took the game's first turn, without its draw. On the draw: went after",
+        K::Priority => "The game is waiting for this player to act or pass",
         K::WinChance => "The value net's estimate of your chance to win (Settings: Win-chance meter)",
         K::Ping => "This player's ping: the round trip to the server",
         K::PingSlow => "This player's ping, the round trip to the server, is high: expect their moves to lag",
@@ -339,6 +345,12 @@ pub(super) fn open_mana_label(cv: &crabomination::net::ClientView, seat: usize) 
     Some(format!("open {sources} {pips}{any}").trim_end().to_string())
 }
 
+/// Who plays a seat whose turn someone else controls (CR 720).
+fn controller_chip(cv: &crabomination::net::ClientView, by: usize) -> String {
+    let who = if by == cv.your_seat { "you".to_string() } else { super::player_name(cv, by) };
+    format!("⛓ played by {who}")
+}
+
 /// Label for the land-drop chip (CR 305.2). `None` on the ordinary
 /// one-land-per-turn baseline — the chip only earns space when the seat is
 /// locked out of land plays or has extra ones banked.
@@ -347,7 +359,7 @@ pub(super) fn land_drop_chip_body(remaining: u32, played: u32) -> Option<String>
         (0, 0) => Some("\u{1F726} no land drops".to_string()),
         (0, _) => None,
         (1, 0) => None,
-        (n, _) => Some(format!("\u{1F726} {n} land drops")),
+        (n, _) => Some(format!("\u{1F726} {}", crate::ui_kit::count(n as usize, "land drop"))),
     }
 }
 
@@ -980,22 +992,9 @@ pub fn update_player_chip_target_outline(
     // Viewer threat — low life or lethal-on-board next combat. Same
     // computation the crest ring used to drive its red glow; it now
     // borders the viewer's own panel instead.
-    use crabomination::card::Keyword;
     let viewer_life = cv.players.iter().find(|p| p.seat == your_seat).map(|p| p.life);
-    let lethal_on_board: i32 = cv
-        .battlefield
-        .iter()
-        .filter(|c| {
-            c.controller != your_seat
-                && c.is_creature()
-                && !c.tapped
-                && (!c.summoning_sick || c.keywords.contains(&Keyword::Haste))
-                && !c.keywords.contains(&Keyword::Defender)
-        })
-        .map(|c| c.power.max(0))
-        .sum();
     // Nothing threatens someone watching, whose panel shares their number.
-    let viewer_threatened = viewer_life.is_some_and(|life| life <= 5 || lethal_on_board >= life);
+    let viewer_threatened = viewer_life.is_some_and(|life| life <= 5 || worst_attack(cv) >= life);
 
     for (panel, mut border) in &mut q {
         // Priority: a live targeting/attack pick (pulsing yellow) wins,
@@ -1103,7 +1102,7 @@ pub fn update_player_stats_chips(
             spawn_stat_chip(row, &ui_fonts, StatChipKind::OpenMana, open);
         }
         if let Some(by) = p.controlled_by {
-            spawn_stat_chip(row, &ui_fonts, StatChipKind::Controlled, format!("⛓ seat {by}"));
+            spawn_stat_chip(row, &ui_fonts, StatChipKind::Controlled, controller_chip(cv, by));
         }
         spawn_stat_chip(row, &ui_fonts, deck_chip_kind(p.library.size), format!("▤ {}", p.library.size));
         // CR 401.5 — a revealed (or owner-peekable) library top is public
@@ -1163,8 +1162,9 @@ pub fn update_player_stats_chips(
             };
             spawn_stat_chip(row, &ui_fonts, StatChipKind::PhasedOut, label);
         }
-        // CR 305.2 — the land drop, only when it's off-baseline.
-        if let Some(label) = land_drop_chip_body(p.land_plays_remaining, p.lands_played_this_turn) {
+        // CR 305.2 — the land drop, only when it's off-baseline, and only on
+        // the viewer's own turn: it counts what they can't do on another's.
+        if p.seat == cv.active_player && let Some(label) = land_drop_chip_body(p.land_plays_remaining, p.lands_played_this_turn) {
             spawn_stat_chip(row, &ui_fonts, StatChipKind::LandDrop, label);
         }
         // CR 606.3 — loyalty activations The Chain Veil banked for this turn.
@@ -1458,7 +1458,7 @@ pub fn update_player_stats_chips(
         }
         // CR 805 — the shared team turns option: teammates act on this turn.
         if cv.shared_team_turns && p.seat == cv.active_player {
-            spawn_stat_chip(row, &ui_fonts, StatChipKind::Controlled, "👥 team turn".to_string());
+            spawn_stat_chip(row, &ui_fonts, StatChipKind::Team, "👥 team turn".to_string());
         }
         // CR 506.2 / 509.1b — a global combat cap; surface it once, on the
         // active player's row, so neither seat plans an illegal declaration.
@@ -1469,7 +1469,7 @@ pub fn update_player_stats_chips(
         spawn_stat_chip(
             row,
             &ui_fonts,
-            StatChipKind::Controlled,
+            StatChipKind::PlayOrder,
             if p.seat == cv.starting_player {
                 "\u{25b6} on the play".to_string()
             } else {
@@ -1483,7 +1483,7 @@ pub fn update_player_stats_chips(
             spawn_stat_chip(
                 row,
                 &ui_fonts,
-                StatChipKind::Controlled,
+                StatChipKind::Priority,
                 if p.seat == cv.your_seat { "→ your priority".to_string() } else { "→ priority".to_string() },
             );
         }
@@ -1542,7 +1542,7 @@ pub fn update_player_stats_chips(
                 row,
                 &ui_fonts,
                 StatChipKind::Redirect,
-                format!("↪ draws → P{}", thief + 1),
+                format!("↪ draws → {}", super::player_name(cv, thief)),
             );
         }
         // CR 702.11 — player-level hexproof (Aegis, Leyline of Sanctity).
@@ -1731,17 +1731,40 @@ pub fn update_mana_pips(
 
 // ── Opponent strip ───────────────────────────────────────────────────────────
 
+/// The most damage any one opponent could swing at the viewer with now: the
+/// power of their untapped creatures able to attack. Each attacks on their
+/// own turn, so the seats don't add up — the sum of a pod's three boards
+/// passes 40 by turn six, and the alarm was on for the rest of the game.
+fn worst_attack(cv: &crabomination::net::ClientView) -> i32 {
+    use crabomination::card::Keyword;
+    let power_of = |seat: usize| -> i32 {
+        cv.battlefield
+            .iter()
+            .filter(|c| {
+                c.controller == seat
+                    && c.is_creature()
+                    && !c.tapped
+                    && (!c.summoning_sick || c.keywords.contains(&Keyword::Haste))
+                    && !c.keywords.contains(&Keyword::Defender)
+            })
+            .map(|c| c.power.max(0))
+            .sum()
+    };
+    cv.players
+        .iter()
+        .filter(|p| !p.eliminated && !cv.same_team(cv.your_seat, p.seat))
+        .map(|p| power_of(p.seat))
+        .max()
+        .unwrap_or(0)
+}
+
 /// Flip the opponent strip's background between the neutral HUD colour
 /// and the red `HUD_BG_DANGER` variant. Red signals "you are actually
 /// threatened" rather than "an opponent exists":
 ///
 /// - Viewer life ≤ 5 → danger (low-life warning).
-/// - Sum of opponent attackers-that-could-swing-now ≥ viewer life → danger
+/// - One opponent's attack ([`worst_attack`]) ≥ viewer life → danger
 ///   (lethal on board next combat).
-///
-/// "Attackers that could swing now" = controlled by an opponent, not a
-/// land, untapped, and either not summoning-sick or has Haste, and not
-/// a Defender.
 pub fn update_opponent_panel_tint(
     view: Res<CurrentView>,
     mut q: Query<&mut BackgroundColor, With<OpponentStatusPanel>>,
@@ -1752,20 +1775,6 @@ pub fn update_opponent_panel_tint(
     let Ok(mut bg) = q.single_mut() else { return };
     let Some(cv) = &view.0 else { return };
     let Some(viewer) = cv.players.iter().find(|p| p.seat == cv.your_seat) else { return };
-
-    use crabomination::card::Keyword;
-    let lethal_on_board: i32 = cv
-        .battlefield
-        .iter()
-        .filter(|c| {
-            c.controller != cv.your_seat
-                && c.is_creature()
-                && !c.tapped
-                && (!c.summoning_sick || c.keywords.contains(&Keyword::Haste))
-                && !c.keywords.contains(&Keyword::Defender)
-        })
-        .map(|c| c.power.max(0))
-        .sum();
 
     // During an actual combat the engine's `combat_preview` projects the
     // *declared* damage to each player — use that exact figure when present
@@ -1779,7 +1788,7 @@ pub fn update_opponent_panel_tint(
                 .find(|(seat, _)| *seat == cv.your_seat)
                 .map(|(_, d)| *d)
         })
-        .unwrap_or(lethal_on_board);
+        .unwrap_or_else(|| worst_attack(cv));
 
     let threatened = viewer.life <= 5 || projected >= viewer.life;
     *bg = BackgroundColor(if threatened { theme::HUD_BG_DANGER } else { theme::HUD_BG });
@@ -1851,7 +1860,7 @@ pub fn update_opponent_stats_rows(
                 // CR 903.8 - opponents' commander tax is public info too.
                 spawn_commander_tax_chips(row, &ui_fonts, &p.commander_casts);
                 if let Some(by) = p.controlled_by {
-                    spawn_stat_chip(row, &ui_fonts, StatChipKind::Controlled, format!("⛓ seat {by}"));
+                    spawn_stat_chip(row, &ui_fonts, StatChipKind::Controlled, controller_chip(cv, by));
                 }
                 // CR 401.5 — an opponent's revealed library top is public.
                 if let Some(top) = p.library.known_top.first() {
@@ -2123,6 +2132,20 @@ mod tests {
         for name in ["Tarmogoyf", "Serra Angel", "Birds of Paradise", "Void Winnower", "Forest", "No Such Card"] {
             assert_eq!(conditions_checked(name), 0, "{name}");
         }
+    }
+
+    #[test]
+    fn the_alarm_is_for_one_attack_not_the_whole_pod() {
+        let mut g = crabomination::game::game_with_format(crabomination::format::Format::Commander, 4);
+        for seat in 1..4 {
+            for _ in 0..seat {
+                let bear = g.add_card_to_battlefield(seat, crabomination::catalog::grizzly_bears());
+                g.clear_sickness(bear);
+            }
+        }
+        let cv = crabomination::server::view::project(&g, 0);
+        assert_eq!(super::worst_attack(&cv), 6, "three bears attack together; the other three have their own turns");
+        assert_eq!(super::worst_attack(&crabomination::server::view::project(&g, 3)), 4, "yours don't count");
     }
 
     #[test]

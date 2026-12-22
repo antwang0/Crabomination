@@ -157,6 +157,7 @@ pub fn camera_focus_hotkeys(
     keyboard: Res<ButtonInput<KeyCode>>,
     view: Res<crate::net_plugin::CurrentView>,
     text_input: crate::systems::input_guard::TextInputGuard,
+    binds: Res<crate::keybinds::Keybinds>,
     esc: Res<crate::systems::esc::EscFocus>,
     mut focus: ResMut<CameraFocusSeat>,
 ) {
@@ -181,7 +182,8 @@ pub fn camera_focus_hotkeys(
         KeyCode::Digit6,
     ];
     for (seat, key) in DIGITS.iter().enumerate() {
-        if seat < n && keyboard.just_pressed(*key) {
+        // A digit a shortcut was moved to is the shortcut's.
+        if seat < n && keyboard.just_pressed(*key) && binds.on_key(*key).next().is_none() {
             focus.0 = if focus.0 == Some(seat) { None } else { Some(seat) };
         }
     }

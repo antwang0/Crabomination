@@ -372,7 +372,7 @@ fn req_short(req: &crabomination::card::SelectionRequirement) -> Option<String> 
     use crabomination::card::SelectionRequirement as R;
     Some(match req {
         R::HasKeyword(k) => keyword_tag(k)?.to_string(),
-        R::HasCreatureType(t) => format!("{t:?}"),
+        R::HasCreatureType(t) => t.label(),
         R::HasColor(c) => format!("{c:?}"),
         R::Artifact => "Art".to_string(),
         R::Enchantment => "Ench".to_string(),
@@ -426,7 +426,7 @@ fn keyword_value_suffix(kw: &Keyword) -> Option<String> {
     // Protection from a creature type names the type ("ProCT·Coyote"): which
     // type it dodges is the whole board read (who can block it / damage it).
     if let ProtectionFromCreatureType(t) = kw {
-        return Some(format!("·{t:?}"));
+        return Some(format!("·{}", t.label()));
     }
     // The filtered form names what it dodges when the filter is simple enough
     // to render — Harbinger of Spring reads "ProF·!Spirit".
@@ -666,7 +666,10 @@ pub fn sync_keyword_labels(
             });
             let strip = board_status_strip(
                 &p.keywords,
-                p.summoning_sick,
+                // It keeps a creature from attacking and from its own {T}
+                // abilities on its controller's turn; on anyone else's it
+                // can block, and "Zzz" read as "can't".
+                p.summoning_sick && cv.active_player == p.controller,
                 p.suspected,
                 goader_names.as_deref(),
                 p.detained,

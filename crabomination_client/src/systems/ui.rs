@@ -23,6 +23,7 @@ pub struct RevealPopupState {
     pub revealed_player: Option<usize>,
 }
 use crate::scryfall;
+use crate::systems::game_ui::InGameRoot;
 
 /// Alt-held centered card peek. Stores the front-texture path currently
 /// shown so the popup rebuilds when the hovered card changes under a held
@@ -30,14 +31,24 @@ use crate::scryfall;
 #[derive(Component)]
 pub struct PeekPopup {
     path: String,
+    info: Vec<(String, bool)>,
+    now: Vec<NowLine>,
 }
 
 #[derive(Component)]
-pub struct GraveyardBrowser;
+pub struct GraveyardBrowser {
+    /// The scrolling part.
+    panel: Entity,
+    /// What it lists, to tell when that has changed.
+    shown: String,
+}
 
 /// Root marker for the exile-zone browser popup (toggled with V).
 #[derive(Component)]
-pub struct ExileBrowser;
+pub struct ExileBrowser {
+    panel: Entity,
+    shown: String,
+}
 
 /// One card tile inside the graveyard browser. Stores the card's
 /// display name so the hover-name-tooltip system can render it, and an
@@ -55,7 +66,7 @@ pub struct GraveyardCardItem {
 }
 
 /// Which graveyard-cast action a browser tile submits on click.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub enum GraveyardRecast {
     Flashback,
     Mayhem,
@@ -736,25 +747,35 @@ pub fn peek_popup(
         }
         return;
     };
-    // Same card already showing — nothing to do; a different card under a
-    // still-held Alt rebuilds the popup with the new faces.
-    if let Ok((entity, popup)) = existing_popup.single() {
-        if popup.path == front_path {
-            return;
-        }
-        commands.entity(entity).despawn();
+    // Same card already showing, and nothing has happened in the game.
+    let showing = existing_popup.single().ok();
+    if showing.is_some_and(|(_, popup)| popup.path == front_path) && !view.is_changed() {
+        return;
     }
 
     // The catalog knows whether this card has a back face (MDFC/TDFC) and
     // supplies the rules-text lines — both keyed by the card's name.
     let def = name.as_deref().and_then(crabomination::catalog::lookup_by_name);
-    let back_path = def
-        .as_ref()
-        .and_then(|d| d.back_face.as_ref())
-        .map(|b| scryfall::card_back_face_asset_path(b.name));
+    // The other face: the front, when it is the back that shows.
+    let back_path = def.as_ref().and_then(|d| Some((d, d.back_face.as_ref()?))).map(|(front, back)| {
+        if front_path == scryfall::card_back_face_asset_path(back.name) {
+            scryfall::card_front_asset_path(front.name)
+        } else {
+            scryfall::card_back_face_asset_path(back.name)
+        }
+    });
     let permanent = card_id.zip(view.0.as_ref()).and_then(|(id, cv)| cv.battlefield.iter().find(|p| p.id == id));
     let info = name.as_deref().map(|n| card_info_lines(n, permanent)).unwrap_or_default();
     let now = permanent.zip(view.0.as_ref()).map(|(pv, cv)| crate::systems::inspector::now_lines(cv, pv)).unwrap_or_default();
+
+    // A different card under a still-held Alt, or the same one with something
+    // new to say, rebuilds the popup.
+    if let Some((entity, popup)) = showing {
+        if popup.path == front_path && popup.info == info && popup.now == now {
+            return;
+        }
+        commands.entity(entity).despawn();
+    }
 
     let texture: Handle<Image> = asset_server.load(&front_path);
     // Full-screen overlay, flex-centered, with dim background.
@@ -773,7 +794,7 @@ pub fn peek_popup(
             },
             BackgroundColor(theme::OVERLAY_BG_LIGHT),
             Pickable::IGNORE,
-            PeekPopup { path: front_path },
+            PeekPopup { path: front_path, info: info.clone(), now: now.clone() },
             // Above `MODAL`: reading a card has to work from inside a
             // decision prompt (the Alt-peek-in-modals backlog item).
             GlobalZIndex(theme::layer::CARD_PEEK),
@@ -1007,7 +1028,7 @@ fn phrased_lines(def: &crabomination::card::CardDefinition) -> Vec<(String, bool
         .subtypes
         .creature_types
         .iter()
-        .map(|t| format!("{t:?}"))
+        .map(|t| t.label())
         .collect::<Vec<_>>()
         .join(" ");
     let mut type_line = if subtypes.is_empty() {

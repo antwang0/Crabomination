@@ -268,9 +268,12 @@ pub(crate) fn cast_action_target_mut(
 /// the cost. Cancelled with Escape.
 pub struct PendingCast {
     pub action: GameAction,
-    /// The player's mana-pool total when we last (re-)submitted; a change
-    /// means they tapped/added a source, so we try the cast again.
+    /// The player's mana-pool total when we last (re-)submitted; more than
+    /// that means they tapped/added a source, so we try the cast again.
     pub last_pool_total: u32,
+    /// It is with the server, and not answered yet. Nothing is sent again
+    /// meanwhile, and mana leaving the pool now has paid for it.
+    pub asked: bool,
     /// Human-readable hint (the engine's message, carrying the cost) shown
     /// in the on-screen banner.
     pub hint: String,
@@ -279,6 +282,21 @@ pub struct PendingCast {
     /// player skips casting.
     pub armed_turn: u32,
     pub armed_step: crabomination::TurnStep,
+}
+
+impl PendingCast {
+    /// Whether `events` say that the server took it, as last sent. An ability
+    /// may leave as much mana in the pool as it cost (a Signet), so the pool
+    /// can't always tell.
+    fn went_through(&self, events: &[GameEventWire]) -> bool {
+        let id = cast_action_card_id(&self.action);
+        self.asked
+            && events.iter().any(|e| match e {
+                GameEventWire::AbilityActivated { source, .. } => *source == id,
+                GameEventWire::TappedForMana { card_id, .. } => *card_id == id,
+                _ => false,
+            })
+    }
 }
 
 #[derive(Resource, Default)]
@@ -586,10 +604,14 @@ pub fn poll_net(
             // action and bots act back-to-back, so a frame can drain several
             // (a pod's three bots, routinely). Assigning kept only the last
             // batch, and the log, match stats and impact effects lost the rest.
-            ServerMsg::Events(evs) => events.0.extend(evs),
+            ServerMsg::Events(evs) => {
+                pending_cast.0.take_if(|pc| pc.went_through(&evs));
+                events.0.extend(evs);
+            }
             // Combined per-action frame: apply the events (for animation)
             // and the post-action view together.
             ServerMsg::Update { events: evs, view: v } => {
+                pending_cast.0.take_if(|pc| pc.went_through(&evs));
                 events.0.extend(evs);
                 view.0 = Some(*v);
                 got_game_msg = true;
@@ -653,8 +675,18 @@ pub fn poll_net(
                 // to tap. Arm a pending cast that re-fires once they tap
                 // enough — rather than just dropping the action on the floor.
                 if e.contains(MANUAL_TAP_MARKER) {
-                    if let Some(outbox) = &outbox
-                        && let Some(action) = outbox.last_cast()
+                    let last = outbox.as_ref().and_then(|ob| ob.last_cast());
+                    let held = pending_cast.0.as_mut().filter(|pc| pc.asked);
+                    if let Some(action) = &last
+                        && let Some(pc) = held
+                        && cast_action_card_id(&pc.action) == cast_action_card_id(action)
+                    {
+                        // Not enough yet. Mana tapped since it was sent is
+                        // still to be tried, so the total stays as it was.
+                        pc.asked = false;
+                        pc.action = action.clone();
+                        pc.hint = e;
+                    } else if let Some(action) = last
                         && let Some(cv) = view.0.as_ref()
                     {
                         let total = cv
@@ -666,6 +698,7 @@ pub fn poll_net(
                         pending_cast.0 = Some(PendingCast {
                             action,
                             last_pool_total: total,
+                            asked: false,
                             hint: e,
                             armed_turn: cv.turn,
                             armed_step: cv.step,
@@ -681,12 +714,18 @@ pub fn poll_net(
                     // nothing, gave no reason, and read as the client being
                     // stuck (reported for Traumatic Critique `{X}{U}{R}` with
                     // no red source). Put the engine's reason in the game log.
+                    if let Some(pc) = pending_cast.0.as_mut() {
+                        pc.asked = false;
+                    }
                     eprintln!("net: server rejected action: {e}");
+                    let e = view.0.as_ref().map_or_else(|| e.clone(), |cv| name_cards(&e, cv));
                     log.push_colored(e, crate::theme::TEXT_DANGER);
                 }
             }
             ServerMsg::MatchOver { winner } => {
                 ended.0 = Some(winner);
+                rope.deadline = None;
+                chess.stop(time.elapsed_secs_f64());
                 // Game's over — don't try to reconnect when the socket closes.
                 // Its token still gets us back to the table.
                 resume.again = resume.token.take().filter(|_| link.play_again);
@@ -697,10 +736,12 @@ pub fn poll_net(
             // menu after a relaunch.
             ServerMsg::ResumeToken { token } => {
                 if let Some(addr) = &resume.server_addr {
-                    let format = active_format
-                        .as_ref()
-                        .map(|f| format!("{:?}", f.0))
-                        .unwrap_or_default();
+                    // A lobby's format, or on a rejoin the one this line
+                    // was saved with.
+                    let format = match &lobby.joined {
+                        Some((info, _)) => format!("{:?}", info.format),
+                        None => active_format.as_ref().map(|f| format!("{:?}", f.0)).unwrap_or_default(),
+                    };
                     crate::storage::save(
                         RESUME_STORAGE_KEY,
                         &format!("{addr}\n{token}\n{format}"),
@@ -932,9 +973,9 @@ fn announce_cheats(mut link: ResMut<ServerLink>, mut log: ResMut<crate::game::Ga
 }
 
 /// Drive a `PendingCast`: re-submit the held cast each time the player's
-/// mana pool changes (they tapped/added a source), so the engine accepts
-/// it as soon as the pool covers the cost. Clears when the card leaves
-/// the castable zone (it resolved or moved) or the player presses Escape.
+/// mana pool grows (they tapped/added a source), so the engine accepts
+/// it as soon as the pool covers the cost. Clears when it has gone through,
+/// when the card leaves the castable zone, or the player presses Escape.
 pub fn drive_pending_mana_cast(
     mut pending: ResMut<PendingManaCast>,
     outbox: Option<Res<NetOutbox>>,
@@ -986,12 +1027,19 @@ pub fn drive_pending_mana_cast(
         pending.0 = None;
         return;
     }
-    // Re-attempt only when the pool changed (the player tapped a source) —
-    // otherwise we'd spam the server every frame.
+    // Re-attempt only when the pool grew (the player tapped a source): a
+    // smaller one has paid for it, or a tap was taken back. Sent on any
+    // change, an ability went off a second time as soon as its payment left
+    // the pool: its source is still there, unlike a card cast from the hand.
     let total = me.mana_pool.total();
-    if total != pc.last_pool_total {
+    if total < pc.last_pool_total && pc.asked {
+        pending.0 = None;
+    } else if total > pc.last_pool_total && !pc.asked {
         pc.last_pool_total = total;
+        pc.asked = true;
         outbox.submit_auto(pc.action.clone());
+    } else if !pc.asked {
+        pc.last_pool_total = total;
     }
 }
 
@@ -1356,6 +1404,38 @@ pub struct ChessClock {
     pub armed_at: f64,
 }
 
+impl ChessClock {
+    /// The game is over: hold every clock where it is. They ran on over the
+    /// result screen.
+    fn stop(&mut self, now: f64) {
+        if let Some(left) = self.running.take().and_then(|seat| self.seats.get_mut(seat)?.as_mut()) {
+            *left = (*left - (now - self.armed_at)).max(0.0);
+        }
+        self.deadline = None;
+    }
+}
+
+/// `text` with each card the server gives by number (`CardId(42)`) named, as
+/// far as `cv` shows it.
+fn name_cards(text: &str, cv: &crabomination::net::ClientView) -> String {
+    const MARK: &str = "CardId(";
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some((before, after)) = rest.split_once(MARK) {
+        out.push_str(before);
+        let Some((number, tail)) = after.split_once(')') else { break };
+        let name = number.parse().ok().and_then(|n| cv.name_of(crabomination::card::CardId(n)));
+        match name {
+            Some(name) => out.push_str(&name),
+            None if out.is_empty() => out.push_str("That card"),
+            None => out.push_str("that card"),
+        }
+        rest = tail;
+    }
+    out.push_str(rest);
+    out
+}
+
 /// Marker for the chess-clock chip container.
 #[derive(Component)]
 struct ChessClockChip;
@@ -1579,6 +1659,17 @@ mod tests {
         world.insert_resource(NetInbox(Mutex::new(rx)));
         init_poll_resources(&mut world);
         world
+    }
+
+    /// The server names a card by number, which means nothing to a player.
+    #[test]
+    fn a_refusal_names_the_card() {
+        let mut g = crabomination::game::two_player_game();
+        let bear = g.add_card_to_battlefield(1, crabomination::catalog::grizzly_bears());
+        let cv = crabomination::server::view::project(&g, 0);
+        assert_eq!(name_cards(&format!("{bear:?} is tapped"), &cv), "Grizzly Bears is tapped");
+        assert_eq!(name_cards("CardId(9999) can't block CardId(9998)", &cv), "That card can't block that card");
+        assert_eq!(name_cards("You don't have priority", &cv), "You don't have priority");
     }
 
     /// The client against a real server on real sockets: dropped connections,
@@ -1826,6 +1917,74 @@ mod tests {
         // The next frame starts from an empty buffer.
         world.run_system_once(poll_net).unwrap();
         assert!(world.resource::<LatestServerEvents>().0.is_empty());
+    }
+
+    /// One payment, one use. The source of an ability is still there after it
+    /// is used, and it was sent again when its cost left the pool.
+    #[test]
+    fn a_held_ability_is_sent_once_for_each_source_tapped() {
+        use bevy::ecs::system::RunSystemOnce;
+        let mut g = crabomination::game::two_player_game();
+        let id = g.add_card_to_battlefield(0, crabomination::catalog::grizzly_bears());
+        let (tx, rx) = mpsc::channel();
+        let mut world = World::new();
+        world.init_resource::<bevy::input::ButtonInput<bevy::input::keyboard::KeyCode>>();
+        world.insert_resource(NetOutbox::new(tx));
+        world.insert_resource(PendingManaCast(Some(PendingCast {
+            action: GameAction::ActivateAbility {
+                card_id: id,
+                ability_index: 0,
+                target: None,
+                additional_targets: vec![],
+                x_value: None,
+                mode: None,
+            },
+            last_pool_total: 0,
+            asked: false,
+            hint: "Tap mana to pay {2}".into(),
+            armed_turn: g.turn_number,
+            armed_step: g.step,
+        })));
+        // How many times it is sent once the pool holds `mana`.
+        let mut sent = |world: &mut World, mana: u32| {
+            g.players[0].mana_pool = Default::default();
+            g.players[0].mana_pool.add_colorless(mana);
+            world.insert_resource(CurrentView(Some(crabomination::server::view::project(&g, 0))));
+            world.run_system_once(drive_pending_mana_cast).unwrap();
+            world.run_system_once(drive_pending_mana_cast).unwrap();
+            rx.try_iter().count()
+        };
+        let refuse = |world: &mut World| world.resource_mut::<PendingManaCast>().0.as_mut().unwrap().asked = false;
+        assert_eq!(sent(&mut world, 1), 1);
+        refuse(&mut world);
+        assert_eq!(sent(&mut world, 0), 0, "the tap was taken back");
+        assert_eq!(sent(&mut world, 1), 1);
+        assert_eq!(sent(&mut world, 2), 0, "one answer at a time");
+        refuse(&mut world);
+        assert_eq!(sent(&mut world, 2), 1, "the mana that came meanwhile counts");
+        assert_eq!(sent(&mut world, 0), 0, "paid");
+        assert!(world.resource::<PendingManaCast>().0.is_none());
+
+        // An ability that makes as much mana as it cost says so itself.
+        let mut held = PendingCast {
+            action: GameAction::ActivateAbility {
+                card_id: id,
+                ability_index: 0,
+                target: None,
+                additional_targets: vec![],
+                x_value: None,
+                mode: None,
+            },
+            last_pool_total: 1,
+            asked: true,
+            hint: String::new(),
+            armed_turn: 1,
+            armed_step: g.step,
+        };
+        let used = [GameEventWire::AbilityActivated { source: id, exhaust: false, adapt: false, tap_cost: true }];
+        assert!(held.went_through(&used));
+        held.asked = false;
+        assert!(!held.went_through(&used), "an earlier use, not this one");
     }
 
     #[test]

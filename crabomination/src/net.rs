@@ -720,6 +720,9 @@ pub struct ClientView {
     /// why an attack or a target is being refused.
     #[serde(default)]
     pub truce_active: bool,
+    /// Aeon Engine: the turn passes the other way round the table.
+    #[serde(default)]
+    pub turn_order_reversed: bool,
     /// Projected combat outcome for the current attacker/blocker assignment
     /// (Tier-7 #3 "combat math preview"). `None` outside of combat or when no
     /// attackers are declared.
@@ -999,6 +1002,32 @@ pub struct ClientView {
 }
 
 impl ClientView {
+    /// The name of card `id`, wherever this viewer can see it.
+    pub fn name_of(&self, id: CardId) -> Option<String> {
+        let known = |cards: &[HandCardView]| {
+            cards.iter().find_map(|c| match c {
+                HandCardView::Known(k) if k.id == id => Some(k.name.clone()),
+                _ => None,
+            })
+        };
+        let on_stack = |item: &StackItemView| match item {
+            StackItemView::Known(k) if k.source == id => Some(k.name.clone()),
+            _ => None,
+        };
+        // A permanent first: an ability on the stack goes by its source's id.
+        self.battlefield
+            .iter()
+            .find(|p| p.id == id)
+            .map(|p| p.name.clone())
+            .or_else(|| self.stack.iter().find_map(on_stack))
+            .or_else(|| self.players.iter().find_map(|p| known(&p.hand).or_else(|| known(&p.command))))
+            .or_else(|| {
+                let mut graves = self.players.iter().flat_map(|p| &p.graveyard);
+                graves.find(|c| c.id == id).map(|c| c.name.clone())
+            })
+            .or_else(|| self.exile.iter().find(|c| c.id == id).map(|c| c.name.clone()))
+    }
+
     /// Does `seat` submit this turn's attack declaration? The active player,
     /// unless a `combat_chooser` (Master Warcraft) took the job.
     pub fn declares_attacks(&self, seat: usize) -> bool {
@@ -1007,11 +1036,21 @@ impl ClientView {
 
     /// Does `seat` submit this turn's block declaration? Any defending player,
     /// unless a `block_chooser` (Master Warcraft, Invasion Plans) took the job.
+    ///
+    /// The engine's `may_declare_blocks`, off the view: CR 509.1a, blocks are
+    /// declared by the players being attacked and their teammates. A pod's
+    /// other seats have nothing to declare, and were stopped to say so on
+    /// every attack at someone else.
     pub fn declares_blocks(&self, seat: usize) -> bool {
-        match self.block_chooser.or(self.combat_chooser) {
-            Some(chooser) => chooser == seat,
-            None => self.active_player != seat,
+        if let Some(chooser) = self.block_chooser.or(self.combat_chooser) {
+            return chooser == seat;
         }
+        let mut attacks = self.battlefield.iter().filter(|c| c.attacking).peekable();
+        self.active_player != seat
+            && (attacks.peek().is_none()
+                // An attacker whose defender isn't on the wire (an older
+                // server) could be coming at anyone.
+                || attacks.any(|a| a.defending_player.is_none_or(|d| self.same_team(seat, d))))
     }
 
     /// May `blocker` legally be assigned to `attacker` right now? Reads the
@@ -1033,9 +1072,17 @@ impl ClientView {
     }
 
     /// May `seat` put `controller`'s creature into this turn's block declaration?
-    /// Blockers come from the defending players (everyone but the active one).
+    /// Its own side's creatures; with a chooser, any defending player's.
     pub fn may_declare_blocker(&self, seat: usize, controller: usize) -> bool {
-        self.declares_blocks(seat) && controller != self.active_player
+        self.declares_blocks(seat)
+            && controller != self.active_player
+            && (self.block_chooser.or(self.combat_chooser).is_some() || self.same_team(seat, controller))
+    }
+
+    /// Whether two seats are on one side (a seat is on its own).
+    pub fn same_team(&self, a: usize, b: usize) -> bool {
+        let team = |s: usize| self.players.iter().find(|p| p.seat == s).map(|p| p.team);
+        a == b || team(a).is_some_and(|t| team(b) == Some(t))
     }
 }
 
@@ -2714,6 +2761,13 @@ pub enum DecisionWire {
         /// names" searches).
         #[serde(default)]
         eligible: Option<Vec<CardId>>,
+        /// Whose library the cards are in, when they are in one; a card put
+        /// from a hand or a graveyard is asked for the same way.
+        #[serde(default)]
+        library_of: Option<usize>,
+        /// They are the cards on top of it, looked at, not found in a search.
+        #[serde(default)]
+        from_top: bool,
     },
     OptionalTrigger {
         source: CardId,
@@ -2723,6 +2777,10 @@ pub enum DecisionWire {
         player: usize,
         count: usize,
         hand: Vec<(CardId, String)>,
+        /// On the bottom of it: the cards a mulligan owes. Everything else
+        /// (Brainstorm) puts them on top.
+        #[serde(default)]
+        bottom: bool,
     },
     Mulligan {
         player: usize,
@@ -2915,6 +2973,8 @@ impl From<&Decision> for DecisionWire {
                         .map(|(id, n)| (*id, (*n).to_string()))
                         .collect(),
                     eligible: eligible.clone(),
+                    library_of: Some(*player),
+                    from_top: false,
                 }
             }
             Decision::OptionalTrigger { source, description, .. } => DecisionWire::OptionalTrigger {
@@ -2925,6 +2985,7 @@ impl From<&Decision> for DecisionWire {
                 player: *player,
                 count: *count,
                 hand: hand.iter().map(|(id, n)| (*id, (*n).to_string())).collect(),
+                bottom: false,
             },
             Decision::Mulligan { player, hand, mulligans_taken, serum_powders } => {
                 DecisionWire::Mulligan {
@@ -3287,7 +3348,7 @@ pub enum GameEventWire {
 
 /// The wire form of an action's events, minus the engine-internal markers.
 pub fn wire_events(events: &[GameEvent]) -> Vec<GameEventWire> {
-    events
+    let mut wire: Vec<GameEventWire> = events
         .iter()
         .filter(|e| {
             !matches!(e, GameEvent::DeathStepEnded | GameEvent::LifeLostToOwnEffect { .. } | GameEvent::DidAtRandom { .. } | GameEvent::FacedDilemma { .. })
@@ -3295,7 +3356,26 @@ pub fn wire_events(events: &[GameEvent]) -> Vec<GameEventWire> {
                 && !matches!(e, GameEvent::VehicleCrewed { resolved: false, .. } | GameEvent::MountSaddled { resolved: false, .. })
         })
         .map(Into::into)
-        .collect()
+        .collect();
+    // One exile is up to three engine events (that it was, where from, whose
+    // doing), and one here: the log said "was exiled ×2". A card that came
+    // back in between is exiled again.
+    let mut exiled: Vec<CardId> = Vec::new();
+    wire.retain(|e| match e {
+        GameEventWire::PermanentExiled { card_id } => {
+            let first = !exiled.contains(card_id);
+            if first {
+                exiled.push(*card_id);
+            }
+            first
+        }
+        GameEventWire::PermanentEntered { card_id } => {
+            exiled.retain(|id| id != card_id);
+            true
+        }
+        _ => true,
+    });
+    wire
 }
 
 impl From<&GameEvent> for GameEventWire {
@@ -3364,9 +3444,8 @@ impl From<&GameEvent> for GameEventWire {
             GameEvent::PermanentEntered { card_id } => {
                 GameEventWire::PermanentEntered { card_id: *card_id }
             }
-            // The origin-scoped twin rides the same wire event — the client
-            // only needs "this card was exiled", which `PermanentExiled`
-            // already carries in the same batch.
+            // The origin-scoped twin is the same event to the client, which
+            // only needs "this card was exiled"; `wire_events` sends one.
             GameEvent::PermanentExiled { card_id }
             | GameEvent::CardExiledFrom { card_id, .. } => {
                 GameEventWire::PermanentExiled { card_id: *card_id }
@@ -3789,8 +3868,9 @@ impl GameEventWire {
         pn: &dyn Fn(usize) -> String,
     ) -> String {
         use GameEventWire as E;
+        let cards = |n: u32| if n == 1 { "1 card".to_string() } else { format!("{n} cards") };
         match self {
-            E::StepChanged(s) => format!("Step → {s:?}"),
+            E::StepChanged(s) => format!("Step → {}", s.label()),
             E::RolledToVisitAttractions { player, result } => {
                 format!("{} rolled a {result} to visit their Attractions", pn(*player))
             }
@@ -3815,8 +3895,8 @@ impl GameEventWire {
                 name(*source),
                 if *exhaust { "exhaust ability" } else if *adapt { "adapt ability" } else { "ability" }
             ),
-            E::ManaAdded { player, color, .. } => format!("{} adds {color:?}", pn(*player)),
-            E::ColorlessManaAdded { player, .. } => format!("{} adds colorless", pn(*player)),
+            E::ManaAdded { player, color, .. } => format!("{} adds {} mana", pn(*player), color.word()),
+            E::ColorlessManaAdded { player, .. } => format!("{} adds colorless mana", pn(*player)),
             E::PermanentEntered { card_id } => {
                 format!("{} entered the battlefield", name(*card_id))
             }
@@ -3842,11 +3922,11 @@ impl GameEventWire {
             E::LifeLost { player, amount } => format!("{} loses {amount} life", pn(*player)),
             E::LifeGained { player, amount } => format!("{} gains {amount} life", pn(*player)),
             E::CardsExiledFromHandOrBy { player, count } => {
-                format!("{count} card(s) exiled from {}'s hand or by them", pn(*player))
+                format!("{} exiled from {}'s hand or by them", cards(*count), pn(*player))
             }
             E::EchoPaid { controller, .. } => format!("{} paid echo", pn(*controller)),
             E::StickerPlaced { player, .. } => format!("{} placed a sticker", pn(*player)),
-            E::CardsPutIntoLibrary { count, .. } => format!("{count} card(s) put into a library"),
+            E::CardsPutIntoLibrary { count, .. } => format!("{} put into a library", cards(*count)),
             E::TappedForTeamwork { controller, .. } => format!("{} tapped a creature for teamwork", pn(*controller)),
             E::SpellCausedLifeGain { player, amount, .. } => {
                 format!("a spell gained {} {amount} life", pn(*player))
@@ -3910,10 +3990,10 @@ impl GameEventWire {
             // death/sacrifice line already logs it, so this renders blank.
             E::PermanentDied { .. } => String::new(),
             E::CreatureSacrificed { card_id, who } => {
-                format!("{} sacrificed creature {}", pn(*who), name(*card_id))
+                format!("{} sacrificed {}", pn(*who), name(*card_id))
             }
             E::PermanentSacrificed { card_id, who } => {
-                format!("{} sacrificed permanent {}", pn(*who), name(*card_id))
+                format!("{} sacrificed {}", pn(*who), name(*card_id))
             }
             E::CreatureLeftWithoutDying { card_id, .. } => {
                 format!("{} left the battlefield without dying", name(*card_id))
@@ -3925,22 +4005,35 @@ impl GameEventWire {
                 card_id,
                 power,
                 toughness,
-            } => format!("{} +{power}/+{toughness}", name(*card_id)),
+            } => format!("{} gets {power:+}/{toughness:+}", name(*card_id)),
             E::CounterAdded {
                 card_id,
                 counter_type,
                 count,
-            } => format!("+{count} {counter_type:?} on {}", name(*card_id)),
+            } if counter_type.is_designation() => {
+                format!("{} became {}", name(*card_id), counter_type.label().to_lowercase())
+            }
+            E::CounterAdded { card_id, counter_type, count } => {
+                format!("{} got {}", name(*card_id), counter_type.counted(*count))
+            }
             E::KeywordCounterAdded {
                 card_id,
                 keyword,
                 count, ..
-            } => format!("+{count} {keyword} counter on {}", name(*card_id)),
+            } => match count {
+                1 => format!("{} got a {keyword} counter", name(*card_id)),
+                n => format!("{} got {n} {keyword} counters", name(*card_id)),
+            },
             E::CounterRemoved {
                 card_id,
                 counter_type,
                 count,
-            } => format!("−{count} {counter_type:?} on {}", name(*card_id)),
+            } if counter_type.is_designation() => {
+                format!("{} is no longer {}", name(*card_id), counter_type.label().to_lowercase())
+            }
+            E::CounterRemoved { card_id, counter_type, count } => {
+                format!("{} lost {}", name(*card_id), counter_type.counted(*count))
+            }
             E::PermanentTapped { card_id, .. } => format!("{} tapped", name(*card_id)),
             E::PermanentUntapped { card_id } => format!("{} untapped", name(*card_id)),
             E::Regenerated { card_id } => format!("{} regenerated", name(*card_id)),
@@ -3963,9 +4056,9 @@ impl GameEventWire {
             E::Mutated { card_id } => format!("{} mutated", name(*card_id)),
             E::Flipped { card_id } => format!("{} flipped", name(*card_id)),
             E::TurnedFaceUp { card_id } => format!("{} was turned face up", name(*card_id)),
-            E::TokenCreated { card_id } => format!("token {} created", name(*card_id)),
+            E::TokenCreated { card_id } => format!("{} token created", name(*card_id)),
             E::PermanentReturnedToHand { card_id, player } => {
-                format!("{} returned to P{player}'s hand", name(*card_id))
+                format!("{} returned to {}'s hand", name(*card_id), pn(*player))
             }
             E::SpellCountered { card_id, player } => {
                 format!("{} countered {}", pn(*player), name(*card_id))
@@ -3980,7 +4073,7 @@ impl GameEventWire {
                 player,
                 looked_at,
                 bottomed,
-            } => format!("{} scry {looked_at} ({bottomed} to bottom)", pn(*player)),
+            } => format!("{} scries {looked_at} ({bottomed} to the bottom)", pn(*player)),
             E::AttackerDeclared(cid) => format!("{} attacks", name(*cid)),
             E::BlockerDeclared { blocker, attacker } => {
                 format!("{} blocks {}", name(*blocker), name(*attacker))
@@ -4018,13 +4111,13 @@ impl GameEventWire {
             E::LoyaltyAbilityActivated {
                 planeswalker,
                 loyalty_change,
-            } => format!("{} loyalty {loyalty_change:+}", name(*planeswalker)),
+            } => format!("{} used its {loyalty_change:+} ability", name(*planeswalker)),
             E::LoyaltyChanged {
                 card_id,
                 new_loyalty,
-            } => format!("{} loyalty = {new_loyalty}", name(*card_id)),
+            } => format!("{} is at {new_loyalty} loyalty", name(*card_id)),
             E::PlaneswalkerDied { card_id } => {
-                format!("{} died (planeswalker)", name(*card_id))
+                format!("{} died", name(*card_id))
             }
             E::SpellsCopied { original, count } => {
                 format!("{} copied ×{count}", name(*original))
@@ -4033,12 +4126,12 @@ impl GameEventWire {
                 player,
                 looked_at,
                 graveyarded,
-            } => format!("{} surveil {looked_at} ({graveyarded} to graveyard)", pn(*player)),
+            } => format!("{} surveils {looked_at} ({graveyarded} to the graveyard)", pn(*player)),
             E::CardLeftGraveyard { player, card_id } => {
-                format!("{} {} left graveyard", pn(*player), name(*card_id))
+                format!("{} left {}'s graveyard", name(*card_id), pn(*player))
             }
             E::CardPutIntoGraveyard { player, card_id } => {
-                format!("{} put {} into graveyard", pn(*player), name(*card_id))
+                format!("{} went to {}'s graveyard", name(*card_id), pn(*player))
             }
             E::BecameTarget { target, caster } => {
                 format!("{} targeted by {}", name(*target), pn(*caster))
@@ -4072,6 +4165,28 @@ impl GameEventWire {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// An exile is told once, whatever the engine needs to say about it.
+    #[test]
+    fn one_exile_is_one_event_on_the_wire() {
+        let [card, other] = [CardId(1), CardId(2)];
+        let from = |card_id| GameEvent::CardExiledFrom { card_id, player: 0, from: crate::effect::exile_from::BATTLEFIELD };
+        let batch = [
+            GameEvent::PermanentExiled { card_id: card },
+            from(card),
+            from(other),
+            GameEvent::PermanentEntered { card_id: card },
+            from(card),
+        ];
+        let exiled: Vec<CardId> = wire_events(&batch)
+            .into_iter()
+            .filter_map(|e| match e {
+                GameEventWire::PermanentExiled { card_id } => Some(card_id),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(exiled, [card, other, card], "a flickered card is exiled again");
+    }
 
     #[test]
     fn client_msg_roundtrips() {

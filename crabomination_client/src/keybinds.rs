@@ -218,14 +218,16 @@ impl Keybinds {
         binds
     }
 
+    /// Every action on `key`.
+    pub fn on_key(&self, key: KeyCode) -> impl Iterator<Item = Action> + '_ {
+        BINDINGS.iter().map(|b| b.action).filter(move |a| self.key(*a) == key)
+    }
+
     /// The other actions on `action`'s key that would fire with it — the
     /// [`SHARED_DEFAULTS`] pairs, which a state keeps apart, aside.
     pub fn clashes(&self, action: Action) -> Vec<Action> {
-        let key = self.key(action);
-        BINDINGS
-            .iter()
-            .map(|b| b.action)
-            .filter(|&other| other != action && self.key(other) == key)
+        self.on_key(self.key(action))
+            .filter(|&other| other != action)
             .filter(|&other| {
                 !SHARED_DEFAULTS.iter().any(|(a, b, _)| (*a, *b) == (action, other) || (*b, *a) == (action, other))
             })
@@ -247,6 +249,16 @@ pub const REMAPPABLE_KEYS: &[KeyCode] = {
     ]
 };
 
+/// What `key` does whatever is bound to it. (The cursor's W A S D and the
+/// camera's digits step aside for a shortcut moved onto them.)
+pub fn fixed_use(key: KeyCode) -> Option<&'static str> {
+    match key {
+        KeyCode::Enter => Some("Play / cast / select target"),
+        KeyCode::Tab => Some("Move selection"),
+        _ => None,
+    }
+}
+
 /// A key's name in `config.toml` (`KeyCode`'s own: "KeyG", "Space").
 pub fn key_name(key: KeyCode) -> String {
     format!("{key:?}")
@@ -258,6 +270,28 @@ pub fn key_from_name(name: &str) -> Option<KeyCode> {
 
 pub fn binding(action: Action) -> &'static Binding {
     BINDINGS.iter().find(|b| b.action == action).expect("every Action is in BINDINGS")
+}
+
+/// A label that names a shortcut's key: `{}` in it is the key it is on now
+/// ([`update_key_labels`]).
+#[derive(Component, Clone, Copy)]
+pub struct KeyLabel(Action, &'static str);
+
+/// The text of a [`KeyLabel`]: on its default key until the next update.
+pub fn key_text(action: Action, words: &'static str) -> (Text, KeyLabel) {
+    (Text::new(words.replace("{}", &key_label(binding(action).default))), KeyLabel(action, words))
+}
+
+/// Keep every [`KeyLabel`] on its shortcut's live key.
+pub fn update_key_labels(binds: Res<Keybinds>, mut labels: Query<(&mut Text, Ref<KeyLabel>)>) {
+    for (mut text, label) in &mut labels {
+        if binds.is_changed() || label.is_added() {
+            let want = label.1.replace("{}", &binds.label(label.0));
+            if text.0 != want {
+                text.0 = want;
+            }
+        }
+    }
 }
 
 /// A key's printed name: `KeyG` → "G", `Digit1` → "1", `BracketLeft` → "[".

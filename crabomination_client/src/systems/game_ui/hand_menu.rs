@@ -349,6 +349,8 @@ pub fn spawn_hand_menu(
             },
             BackgroundColor(theme::PANEL_BG_SUNKEN),
             HandMenu,
+            super::InGameRoot,
+            GlobalZIndex(theme::layer::MODAL),
         ))
         .with_children(|menu| {
             menu.spawn((

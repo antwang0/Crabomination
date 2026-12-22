@@ -291,6 +291,7 @@ mod tests {
             face_down_cast_cost: 3,
             day_night: None,
             truce_active: false,
+            turn_order_reversed: false,
             combat_preview: None,
             castable_hand: vec![],
             auto_tap_preview: vec![],

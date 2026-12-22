@@ -38,10 +38,10 @@ pub(super) fn spawn_deckbuilding_screen(
                 ));
                 let total = session.main_total();
                 let label = format!(
-                    "Main: {} ({} spells + {} basics)  ·  Sideboard: {}",
+                    "Main: {} ({} + {})  ·  Sideboard: {}",
                     total,
-                    session.main.len(),
-                    total as usize - session.main.len(),
+                    crate::ui_kit::count(session.main.len(), "card"),
+                    crate::ui_kit::count(total as usize - session.main.len(), "basic land"),
                     session.sideboard.len(),
                 );
                 h.spawn((
@@ -50,6 +50,7 @@ pub(super) fn spawn_deckbuilding_screen(
                     TextColor(theme::TEXT_BODY),
                     Pickable::IGNORE,
                 ));
+                spawn_leave_button(h, ui_fonts, session);
                 // Same sort toolbar as the drafting screen — the main pile
                 // is hardest to scan exactly here, at 23+ cards.
                 h.spawn((
@@ -449,12 +450,12 @@ pub(super) fn spawn_opponent_select_screen(
                     if seat == session.user_seat {
                         continue;
                     }
-                    let colors = top_two_colors(&session.pod.picks[seat]);
+                    let colors = session.opponents[seat].1;
                     let label = format!(
-                        "Bot {seat}\n{}{}\n{} picks",
+                        "Bot {seat}\n{}{}\n{}",
                         color_short(colors[0]),
                         color_short(colors[1]),
-                        session.pod.picks[seat].len()
+                        crate::ui_kit::count(session.pod.picks[seat].len(), "pick")
                     );
                     grid.spawn((
                         Button,
@@ -483,7 +484,7 @@ pub(super) fn spawn_opponent_select_screen(
 
             // Selected-opponent confirmation row + Play button.
             if let Some(seat) = session.chosen_opponent {
-                let colors = top_two_colors(&session.pod.picks[seat]);
+                let colors = session.opponents[seat].1;
                 root.spawn((
                     Node {
                         flex_direction: FlexDirection::Column,
@@ -525,7 +526,6 @@ pub(super) fn spawn_opponent_select_screen(
                 });
             }
 
-            // Back-to-menu escape hatch.
             root.spawn((
                 Node {
                     width: Val::Percent(100.0),
@@ -536,24 +536,7 @@ pub(super) fn spawn_opponent_select_screen(
                 Pickable::IGNORE,
             ))
             .with_children(|row| {
-                row.spawn((
-                    Button,
-                    Node {
-                        padding: UiRect::axes(Val::Px(16.0), Val::Px(8.0)),
-                        ..default()
-                    },
-                    BackgroundColor(theme::BUTTON_NEUTRAL_BG),
-                    theme::HoverTint::new(theme::BUTTON_NEUTRAL_BG),
-                    DraftBackToMenuButton,
-                ))
-                .with_children(|b| {
-                    b.spawn((
-                        Text::new("Back to Menu"),
-                        ui_fonts.tf(14.0),
-                        TextColor(theme::TEXT_PRIMARY),
-                        Pickable::IGNORE,
-                    ));
-                });
+                spawn_leave_button(row, ui_fonts, session);
             });
         });
 }

@@ -226,7 +226,33 @@ impl CardArtDir {
 }
 
 /// Asset path relative to the assets/ root, for use with Bevy's AssetServer.
+/// The name of a double-faced card's back face gets that face's own image,
+/// which is kept under another file name: a transformed permanent or an MDFC
+/// played as its back asked for the front's.
 pub fn card_asset_path(name: &str) -> String {
+    if is_back_face(name) { card_back_face_asset_path(name) } else { card_front_asset_path(name) }
+}
+
+/// Whether `name` is printed on the back of a double-faced card. Kept per
+/// name: the catalog builds the card anew each time it is asked.
+fn is_back_face(name: &str) -> bool {
+    use std::collections::HashMap;
+    use std::sync::{LazyLock, Mutex};
+    static KNOWN: LazyLock<Mutex<HashMap<String, bool>>> = LazyLock::new(Default::default);
+    let Ok(mut known) = KNOWN.lock() else { return false };
+    if let Some(back) = known.get(name) {
+        return *back;
+    }
+    let back = crabomination::catalog::lookup_by_name(name)
+        .is_some_and(|def| def.back_face.is_some_and(|back| back.name == name));
+    known.insert(name.to_string(), back);
+    back
+}
+
+/// [`card_asset_path`] for a name known to be a card's front, which needs no
+/// look in the catalog (the first one indexes every card, too long a wait
+/// for the menu's opening frame).
+pub fn card_front_asset_path(name: &str) -> String {
     let file = card_filename(name);
     note_image_requested(file.clone());
     format!("cards/{file}")
@@ -263,6 +289,9 @@ mod tests {
         assert_eq!(card_asset_path("Lightning Bolt"), "cards/lightning_bolt.jpg");
         assert_eq!(card_asset_path("Reduce // Rubble"), "cards/reduce____rubble.jpg");
         assert_eq!(card_back_face_asset_path("Timbercrown Pathway"), "cards/timbercrown_pathway_back.jpg");
+        // A back face asked for by name is the back's image.
+        assert_eq!(card_asset_path("Insectile Aberration"), "cards/insectile_aberration_back.jpg");
+        assert_eq!(card_asset_path("Delver of Secrets"), "cards/delver_of_secrets.jpg");
     }
 
     #[test]

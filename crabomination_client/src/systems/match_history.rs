@@ -77,16 +77,18 @@ impl MatchHistory {
     }
 }
 
-/// The viewer's record of a finished game, from its last view.
+/// The viewer's record of a game that is over for them: finished, or gone on
+/// without them (a pod's first player out). `None` while they are in it.
 pub fn record_of(cv: &crabomination::net::ClientView, format: &str, ended: u64) -> Option<MatchRecord> {
-    let winner = (*cv.game_over.as_ref()?)?;
-    let won = Some(winner == cv.your_seat);
+    let me = cv.players.iter().find(|p| p.seat == cv.your_seat)?;
+    let won = match cv.game_over {
+        Some(winner) => winner.map(|w| cv.same_team(w, cv.your_seat)),
+        None if me.eliminated => Some(false),
+        None => return None,
+    };
     let opponents = cv.players.iter().filter(|p| p.seat != cv.your_seat).map(|p| p.name.clone()).collect();
     // CR 800.4 — a pod ranks every seat (`GameState::placement`).
-    let place = (cv.players.len() > 2)
-        .then(|| cv.players.iter().find(|p| p.seat == cv.your_seat)?.placement)
-        .flatten()
-        .map(|at| (at as u8, cv.players.len() as u8));
+    let place = me.placement.filter(|_| cv.players.len() > 2).map(|at| (at as u8, cv.players.len() as u8));
     Some(MatchRecord { ended, format: format.to_string(), opponents, won, turns: cv.turn, place })
 }
 
@@ -101,10 +103,14 @@ fn now_secs() -> u64 {
     }
 }
 
-/// Keep the game the moment it ends — once, and only one the viewer played.
+/// Keep the game the moment it is over for the viewer — once, and only a
+/// game they played. It waited for the whole table to finish, so a pod left
+/// after going out was never kept.
 pub fn record_finished_match(
     view: Res<CurrentView>,
     format: Res<crate::systems::game_over::ActiveMatchFormat>,
+    start: Option<Res<crate::menu::MatchStart>>,
+    audit: Option<Res<crate::audit::AuditTarget>>,
     mut history: ResMut<MatchHistory>,
     mut recorded: Local<bool>,
 ) {
@@ -112,28 +118,17 @@ pub fn record_finished_match(
         return;
     }
     let Some(cv) = &view.0 else { return };
-    match &cv.game_over {
-        None => *recorded = false,
-        Some(_) if *recorded => {}
-        Some(_) => {
-            *recorded = true;
-            // Watched, not played. A lobby's match was kept as a loss.
-            if crate::systems::watching::is_watching(cv) {
-                return;
-            }
-            // A draw has no winner seat; record it as one.
-            let record = record_of(cv, format.0.label(), now_secs()).unwrap_or_else(|| MatchRecord {
-                ended: now_secs(),
-                format: format.0.label().to_string(),
-                opponents: cv.players.iter().filter(|p| p.seat != cv.your_seat).map(|p| p.name.clone()).collect(),
-                won: None,
-                turns: cv.turn,
-                place: None,
-            });
-            history.push(record);
-            history.save();
-        }
+    // Watched, not played, has no seat to have a record.
+    let Some(record) = record_of(cv, format.0.label(), now_secs()) else {
+        *recorded = false;
+        return;
+    };
+    let counts = start.is_none_or(|s| s.is_a_game()) && audit.is_none_or(|a| a.0.is_none());
+    if std::mem::replace(&mut *recorded, true) || !counts {
+        return;
     }
+    history.push(record);
+    history.save();
 }
 
 // ── The menu panel ───────────────────────────────────────────────────────────
@@ -310,6 +305,12 @@ mod tests {
         let r = record_of(&cv, "Modern", 1).unwrap();
         assert_eq!((r.won, r.place, r.opponents.len()), (Some(false), None, 1));
         assert_eq!(result_text(&r).split(" · ").next(), Some("Lost"));
+        // A draw has no winner, and a player who is out is done.
+        cv.game_over = Some(None);
+        assert_eq!(record_of(&cv, "Modern", 1).unwrap().won, None);
+        cv.game_over = None;
+        cv.players[0].eliminated = true;
+        assert_eq!(record_of(&cv, "Modern", 1).unwrap().won, Some(false));
         assert_eq!(ordinal(1), "1st");
         assert_eq!(ordinal(12), "12th");
         assert_eq!(ordinal(23), "23rd");

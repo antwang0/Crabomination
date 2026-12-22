@@ -255,6 +255,7 @@ pub fn spawn_ability_menu(
             },
             BackgroundColor(theme::PANEL_BG_SUNKEN),
             AbilityMenu,
+            super::InGameRoot,
             GlobalZIndex(theme::layer::MODAL),
         ))
         .with_children(|menu| {
@@ -640,6 +641,7 @@ pub fn spawn_alt_cast_modal(
             },
             bevy::picking::Pickable::IGNORE,
             AltCastModal,
+            super::InGameRoot,
             GlobalZIndex(theme::layer::MODAL)
         ))
         .with_children(|root| {
@@ -886,6 +888,7 @@ pub fn spawn_pay_times_modal(
             },
             bevy::picking::Pickable::IGNORE,
             PayTimesModal,
+            super::InGameRoot,
             GlobalZIndex(theme::layer::MODAL)
         ))
         .with_children(|root| {
@@ -1173,6 +1176,7 @@ pub fn spawn_split_cast_modal(
             },
             bevy::picking::Pickable::IGNORE,
             SplitCastModal,
+            super::InGameRoot,
             GlobalZIndex(theme::layer::MODAL)
         ))
         .with_children(|root| {
@@ -1366,6 +1370,7 @@ pub fn spawn_spree_cast_modal(
             },
             bevy::picking::Pickable::IGNORE,
             SpreeModal,
+            super::InGameRoot,
             GlobalZIndex(theme::layer::MODAL)
         ))
         .with_children(|root| {
@@ -1602,6 +1607,7 @@ pub fn spawn_helper_tap_modal(
             },
             bevy::picking::Pickable::IGNORE,
             HelperTapModal,
+            super::InGameRoot,
             GlobalZIndex(theme::layer::MODAL)
         ))
         .with_children(|root| {
@@ -1819,45 +1825,121 @@ pub fn helper_cast_action(
 /// whether a picker is actually open. Firing unconditionally here would
 /// take presses that targeting, the blocker plan and the keyboard cursor
 /// were owed.
-pub fn cancel_pickers_on_escape(
-    esc: Res<crate::systems::esc::EscFocus>,
-    mut alt_cast: ResMut<crate::game::AltCastState>,
-    mut helper_tap: ResMut<crate::game::HelperTapState>,
-    mut spree_cast: ResMut<crate::game::SpreeCastState>,
-    mut split_cast: ResMut<crate::game::SplitCastState>,
-    mut pay_times: ResMut<crate::game::PayTimesState>,
-    mut ability_menu: ResMut<crate::game::AbilityMenuState>,
-    mut hand_menu: ResMut<super::hand_menu::HandMenuState>,
-) {
-    if !esc.owns(crate::systems::esc::EscSurface::Picker) {
-        return;
+pub fn cancel_pickers_on_escape(esc: Res<crate::systems::esc::EscFocus>, mut pickers: Pickers) {
+    if esc.owns(crate::systems::esc::EscSurface::Picker) {
+        pickers.close();
     }
-    close_pickers(
-        &mut alt_cast, &mut helper_tap, &mut spree_cast, &mut split_cast, &mut pay_times, &mut ability_menu,
-        &mut hand_menu,
-    );
 }
 
-/// Close every open picker and menu (Esc, and a take-back, which threw away
-/// the moment they were opened in).
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn close_pickers(
-    alt_cast: &mut crate::game::AltCastState,
-    helper_tap: &mut crate::game::HelperTapState,
-    spree_cast: &mut crate::game::SpreeCastState,
-    split_cast: &mut crate::game::SplitCastState,
-    pay_times: &mut crate::game::PayTimesState,
-    ability_menu: &mut crate::game::AbilityMenuState,
-    hand_menu: &mut super::hand_menu::HandMenuState,
-) {
-    alt_cast.pending = None;
-    alt_cast.from_command_zone = false;
-    helper_tap.pending = None;
-    spree_cast.pending = None;
-    split_cast.pending = None;
-    pay_times.pending = None;
-    ability_menu.card_id = None;
-    hand_menu.card_id = None;
+/// Everything a cast or activation can have open: the centred pickers and
+/// the two menus at the cursor.
+#[derive(bevy::ecs::system::SystemParam)]
+pub struct Pickers<'w> {
+    pub alt_cast: ResMut<'w, crate::game::AltCastState>,
+    pub helper_tap: ResMut<'w, crate::game::HelperTapState>,
+    pub spree_cast: ResMut<'w, crate::game::SpreeCastState>,
+    pub split_cast: ResMut<'w, crate::game::SplitCastState>,
+    pub pay_times: ResMut<'w, crate::game::PayTimesState>,
+    pub modal_cast: ResMut<'w, crate::game::PendingModalCast>,
+    pub ability_menu: ResMut<'w, crate::game::AbilityMenuState>,
+    pub hand_menu: ResMut<'w, super::hand_menu::HandMenuState>,
+}
+
+impl Pickers<'_> {
+    /// Whether a picker covers the middle of the table. It has the keys and
+    /// the clicks until it is answered: passing priority or casting a second
+    /// card behind one left it open over a game that had moved on.
+    pub fn covers_table(&self) -> bool {
+        self.alt_cast.pending.is_some()
+            || self.helper_tap.pending.is_some()
+            || self.spree_cast.pending.is_some()
+            || self.split_cast.pending.is_some()
+            || self.pay_times.pending.is_some()
+            || self.modal_cast.card_id.is_some()
+    }
+
+    /// Whether a menu is open at the cursor. It has the keys; a click
+    /// elsewhere closes it.
+    pub fn menu_open(&self) -> bool {
+        self.ability_menu.card_id.is_some() || self.hand_menu.card_id.is_some()
+    }
+
+    /// Close whatever is open. Compares before it writes: a changed state
+    /// rebuilds its menu.
+    pub fn close(&mut self) {
+        if self.alt_cast.pending.is_some() {
+            *self.alt_cast = Default::default();
+        }
+        if self.helper_tap.pending.is_some() {
+            self.helper_tap.pending = None;
+        }
+        if self.spree_cast.pending.is_some() {
+            self.spree_cast.pending = None;
+        }
+        if self.split_cast.pending.is_some() {
+            self.split_cast.pending = None;
+        }
+        if self.pay_times.pending.is_some() {
+            self.pay_times.pending = None;
+        }
+        if self.modal_cast.card_id.is_some() {
+            *self.modal_cast = Default::default();
+        }
+        self.close_menus();
+    }
+
+    pub fn close_menus(&mut self) {
+        if self.ability_menu.card_id.is_some() {
+            self.ability_menu.card_id = None;
+        }
+        if self.hand_menu.card_id.is_some() {
+            self.hand_menu.card_id = None;
+        }
+    }
+
+    /// Whether what is open is about a moment that has passed: the game is
+    /// over, it isn't the viewer's to act, or the card has left the zone it
+    /// was being played from. Everything here opens on the viewer's
+    /// priority, for one card.
+    fn stale(&self, cv: &crabomination::net::ClientView) -> bool {
+        if !self.covers_table() && !self.menu_open() {
+            return false;
+        }
+        let me = cv.your_seat;
+        if cv.game_over.is_some()
+            || cv.priority != me
+            || cv.pending_decision.as_ref().is_some_and(|pd| pd.acting_player == me)
+        {
+            return true;
+        }
+        let Some(p) = cv.players.get(me) else { return true };
+        let gone_from_hand = |id: CardId| !p.hand.iter().any(|h| h.id() == id);
+        let gone_from_table = |id: CardId| !cv.battlefield.iter().any(|c| c.id == id);
+        use crate::game::HelperMechanic;
+        self.alt_cast.pending.is_some_and(|id| gone_from_hand(id) && !p.command.iter().any(|h| h.id() == id))
+            || self.spree_cast.pending.is_some_and(gone_from_hand)
+            || self.split_cast.pending.is_some_and(gone_from_hand)
+            || self.pay_times.pending.is_some_and(|(id, _)| gone_from_hand(id))
+            || self.helper_tap.pending.is_some_and(|(id, how)| match how {
+                HelperMechanic::Crew | HelperMechanic::Saddle => gone_from_table(id),
+                _ => gone_from_hand(id),
+            })
+            || self.modal_cast.card_id.is_some_and(|id| match self.modal_cast.prepare_source {
+                Some(creature) => gone_from_table(creature),
+                None => gone_from_hand(id),
+            })
+            || self.ability_menu.card_id.is_some_and(gone_from_table)
+            || self.hand_menu.card_id.is_some_and(gone_from_hand)
+    }
+}
+
+/// Close a picker the game has moved on from. They used to wait for an
+/// answer or Esc: one left open while the timer passed for you, or as the
+/// game ended, stayed up over the result screen and its buttons did nothing.
+pub fn close_stale_pickers(view: Res<CurrentView>, mut pickers: Pickers) {
+    if view.0.as_ref().is_some_and(|cv| pickers.stale(cv)) {
+        pickers.close();
+    }
 }
 
 #[cfg(test)]

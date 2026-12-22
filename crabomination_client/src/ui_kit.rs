@@ -26,6 +26,11 @@ impl Plugin for UiKitPlugin {
 #[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct TypingSet;
 
+/// A count with its noun, plural when it is one: "1 card", "3 cards".
+pub(crate) fn count(n: usize, noun: &str) -> String {
+    if n == 1 { format!("1 {noun}") } else { format!("{n} {noun}s") }
+}
+
 // ── Text and panels ──────────────────────────────────────────────────────────
 
 /// Text that leaves the pointer to what it sits on.

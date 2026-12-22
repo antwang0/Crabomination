@@ -7,23 +7,14 @@ use crate::card::framing::STACK_PANEL_ROWS;
 // ── Stack panel ───────────────────────────────────────────────────────────────
 
 /// Resolve a `Target` to a display string given the current view.
-fn target_display(cv: &crabomination::net::ClientView, tgt: &Target) -> String {
+pub(super) fn target_display(cv: &crabomination::net::ClientView, tgt: &Target) -> String {
     match tgt {
         Target::Player(s) => {
             if *s == cv.your_seat { "you".into() } else { player_name(cv, *s) }
         }
-        Target::Permanent(id) => cv
-            .battlefield
-            .iter()
-            .find(|p| p.id == *id)
-            .map(|p| p.name.clone())
-            .or_else(|| {
-                // Check graveyards (e.g. Goryo's Vengeance).
-                cv.players.iter().flat_map(|p| &p.graveyard)
-                    .find(|g| g.id == *id)
-                    .map(|g| g.name.clone())
-            })
-            .unwrap_or_else(|| "target".into()),
+        // A permanent, a spell on the stack (Counterspell), or a card in a
+        // graveyard (Goryo's Vengeance) or exile.
+        Target::Permanent(id) => cv.name_of(*id).unwrap_or_else(|| "a card you can't see".into()),
     }
 }
 

@@ -13,20 +13,13 @@
 //!
 //! Modal opens whenever `CurrentView.0.game_over.is_some()`.
 
-use std::sync::{Arc, Mutex};
-
 use bevy::input::keyboard::{Key, KeyboardInput};
 use bevy::prelude::*;
 use crate::ui_button::{Button, Interaction};
 
-use crabomination::server::{
-    run_match_full, SnapshotSink, SnapshotSinkState,
-};
-
 use crate::card::{Card, DeckPile, ExilePile, GraveyardPile, OpponentHandCard, PlayerTargetZone};
-use crate::game::GameLog;
-use crate::menu::{AppState, LatestSnapshot, MatchFormat, PendingNetMode};
-use crate::net_plugin::{CurrentView, MatchEnded, NetInbox, NetOutbox};
+use crate::menu::{AppState, MatchFormat, PendingNetMode};
+use crate::net_plugin::CurrentView;
 
 #[derive(Component)]
 pub struct GameOverModalRoot;
@@ -55,9 +48,7 @@ pub struct AutoRematchInput;
 #[derive(Component)]
 pub struct AutoRematchInputText;
 
-/// Resource: which format the active match was launched with. Used by
-/// the rematch flow to start an equivalent fresh match without
-/// asking the user to revisit the menu.
+/// Resource: which format the active match was launched with.
 #[derive(Resource, Default, Clone, Copy)]
 pub struct ActiveMatchFormat(pub MatchFormat);
 
@@ -583,149 +574,45 @@ pub fn handle_play_again_button(
     }
 }
 
-/// "Rematch" button — restart the same mode + format in place. Same
-/// rebuild logic also fires when the auto-rematch counter is non-zero.
-#[allow(clippy::too_many_arguments)]
+/// "Rematch" button: start the same match again (`menu::MatchStart`).
 pub fn handle_rematch_button(
     button_q: Query<&Interaction, (Changed<Interaction>, With<RematchButton>)>,
-    modal_q: Query<Entity, With<GameOverModalRoot>>,
-    cards_q: Query<Entity, With<Card>>,
-    view: ResMut<CurrentView>,
-    ended: ResMut<MatchEnded>,
-    log: ResMut<GameLog>,
-    format: Res<ActiveMatchFormat>,
-    kind: Res<ActiveMatchKind>,
-    audit: Res<crate::audit::AuditTarget>,
-    menu_fields: Option<Res<crate::menu::MenuFields>>,
-    rematch_deck: Option<Res<crate::menu::RematchDeck>>,
-    commands: Commands,
+    start: Option<Res<crate::menu::MatchStart>>,
+    mut commands: Commands,
+    mut pending: ResMut<PendingNetMode>,
+    mut next_state: ResMut<NextState<AppState>>,
 ) {
-    if !button_q.iter().any(|i| *i == Interaction::Pressed) {
-        return;
+    if button_q.iter().any(|i| *i == Interaction::Pressed)
+        && let Some(start) = start
+    {
+        start.again(&mut commands, &mut pending, &mut next_state);
     }
-    rematch_in_place(
-        commands, modal_q, cards_q, view, ended, log, *format, *kind, audit, menu_fields, rematch_deck,
-    );
 }
 
 /// When a game ends and `auto_rematch.remaining > 0`, fire a rematch
 /// automatically and decrement the counter.
-#[allow(clippy::too_many_arguments)]
 pub fn apply_auto_rematch_on_game_over(
-    view: ResMut<CurrentView>,
-    modal_q: Query<Entity, With<GameOverModalRoot>>,
-    cards_q: Query<Entity, With<Card>>,
-    ended: ResMut<MatchEnded>,
-    log: ResMut<GameLog>,
-    format: Res<ActiveMatchFormat>,
+    view: Res<CurrentView>,
     kind: Res<ActiveMatchKind>,
-    audit: Res<crate::audit::AuditTarget>,
-    menu_fields: Option<Res<crate::menu::MenuFields>>,
-    rematch_deck: Option<Res<crate::menu::RematchDeck>>,
+    start: Option<Res<crate::menu::MatchStart>>,
     mut auto: ResMut<AutoRematchState>,
-    commands: Commands,
+    mut commands: Commands,
+    mut pending: ResMut<PendingNetMode>,
+    mut next_state: ResMut<NextState<AppState>>,
 ) {
-    // Read game_over off the same `ResMut<CurrentView>` we'll write
-    // through; taking a separate `Res<CurrentView>` here panics Bevy
-    // with B0002 (`Res + ResMut` of the same resource in one system).
     let game_over = view.0.as_ref().and_then(|cv| cv.game_over).is_some();
-    if !game_over { return; }
-    if !matches!(*kind, ActiveMatchKind::SpectateBotVsBot) { return; }
-    if auto.remaining == 0 { return; }
+    if !game_over || *kind != ActiveMatchKind::SpectateBotVsBot || auto.remaining == 0 || pending.0.is_some() {
+        return;
+    }
+    let Some(start) = start else { return };
     auto.remaining -= 1;
-    rematch_in_place(
-        commands, modal_q, cards_q, view, ended, log, *format, *kind, audit, menu_fields, rematch_deck,
-    );
+    start.again(&mut commands, &mut pending, &mut next_state);
 }
 
-#[allow(clippy::too_many_arguments)]
-fn rematch_in_place(
-    mut commands: Commands,
-    modal_q: Query<Entity, With<GameOverModalRoot>>,
-    cards_q: Query<Entity, With<Card>>,
-    mut view: ResMut<CurrentView>,
-    mut ended: ResMut<MatchEnded>,
-    mut log: ResMut<GameLog>,
-    format: ActiveMatchFormat,
-    kind: ActiveMatchKind,
-    audit: Res<crate::audit::AuditTarget>,
-    menu_fields: Option<Res<crate::menu::MenuFields>>,
-    rematch_deck: Option<Res<crate::menu::RematchDeck>>,
-) {
-    for e in &modal_q {
-        commands.entity(e).despawn();
-    }
-    for e in &cards_q {
-        commands.entity(e).despawn();
-    }
-
-    view.0 = None;
-    ended.0 = None;
-    log.entries.clear();
-    log.push("Rematch — fresh deal");
-
-    use crabomination::server::{seat_pair, ClientChannel};
-    let (server_seat, ClientChannel { tx, rx }) = seat_pair();
-    let sink: SnapshotSink = Arc::new(Mutex::new(SnapshotSinkState::default()));
-    let sink_for_match = Arc::clone(&sink);
-    let chosen = format.0;
-    // Audit-mode rematch reuses the same target card so the user
-    // can re-attempt the same setup without re-picking from the
-    // catalog.
-    let human_name = menu_fields
-        .as_ref()
-        .map(|f| f.player_name.trim().to_string())
-        .filter(|n| !n.is_empty())
-        .unwrap_or_else(|| "Player".to_string());
-    let (pod_size, pod_decks) = menu_fields
-        .as_ref()
-        .map_or((4, Default::default()), |f| (f.pod_size, f.pod_decks.clone()));
-    // Audit-mode rematch reuses the same target card so the user
-    // can re-attempt the same setup without re-picking from the
-    // catalog. Otherwise the rematch deals the deck the match started
-    // with — an imported list, a Commander pod of the chosen size — the
-    // same way the menu did.
-    let audit_state = audit.0.as_deref().and_then(crate::audit::build_audit_state);
-    match kind {
-        ActiveMatchKind::HumanVsBot => {
-            let state = match audit_state {
-                Some(mut state) => {
-                    crate::menu::name_seats(&mut state, &human_name, "Bot");
-                    state
-                }
-                None => crate::menu::build_local_match_state(
-                    chosen,
-                    rematch_deck.and_then(|d| d.0.clone()),
-                    pod_size,
-                    pod_decks,
-                    &human_name,
-                ),
-            };
-            // One occupant per seat: a Commander pod brings up to four.
-            crate::menu::honest_for(chosen, &state);
-            crate::scryfall::want_match_art(&state);
-            let occupants = crate::menu::local_occupants(server_seat, &state, chosen.is_limited());
-            crate::menu::spawn_match_thread(move || {
-                run_match_full(state, occupants, vec![], Some(sink_for_match));
-            });
-        }
-        ActiveMatchKind::SpectateBotVsBot => {
-            let mut state = audit_state.unwrap_or_else(|| chosen.build_state_for_restart());
-            for (i, p) in state.players.iter_mut().enumerate() {
-                p.name = format!("Bot {}", i + 1);
-            }
-            crate::scryfall::want_match_art(&state);
-            let pace = crate::systems::watching::WatchPace::default();
-            let occupants = pace.bots(state.players.len());
-            commands.insert_resource(pace);
-            crate::menu::spawn_match_thread(move || {
-                run_match_full(state, occupants, vec![server_seat], Some(sink_for_match));
-            });
-        }
-    }
-    commands.insert_resource(NetOutbox::new(tx));
-    commands.insert_resource(NetInbox(Mutex::new(rx)));
-    commands.insert_resource(LatestSnapshot(sink));
+/// Back at the menu, a queue of rematches is over. (Not on leaving a match:
+/// each rematch leaves one.)
+pub fn forget_auto_rematch(mut auto: ResMut<AutoRematchState>) {
+    *auto = AutoRematchState::default();
 }
 
 /// `OnExit(AppState::InGame)` cleanup so a return-to-menu doesn't
@@ -746,7 +633,6 @@ pub fn cleanup_in_game_entities(
     >,
     mut exile: Query<&mut Visibility, With<ExilePile>>,
     modals: Query<Entity, With<GameOverModalRoot>>,
-    mut auto: ResMut<AutoRematchState>,
 ) {
     for e in &in_game_roots {
         commands.entity(e).despawn();
@@ -760,9 +646,6 @@ pub fn cleanup_in_game_entities(
     for e in &modals {
         commands.entity(e).despawn();
     }
-    // Reset auto-rematch state; a fresh InGame session shouldn't
-    // inherit a queue from a previous one.
-    *auto = AutoRematchState::default();
 }
 
 #[cfg(test)]
@@ -787,7 +670,7 @@ mod tests {
     #[test]
     fn leaving_clears_the_table() {
         let mut app = App::new();
-        app.init_resource::<AutoRematchState>().add_systems(Update, cleanup_in_game_entities);
+        app.add_systems(Update, cleanup_in_game_entities);
         let world = app.world_mut();
         let gone = [
             world.spawn(Card).id(),

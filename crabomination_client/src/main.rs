@@ -519,7 +519,7 @@ fn main() {
         // Audit-mode card picker.
         .add_systems(OnEnter(AppState::Audit), audit::spawn_audit_picker)
         .add_systems(OnExit(AppState::Audit), audit::despawn_audit_picker)
-        .add_systems(OnEnter(AppState::Menu), audit::clear_audit_target)
+        .add_systems(OnEnter(AppState::Menu), (audit::clear_audit_target, systems::game_over::forget_auto_rematch))
         .add_systems(
             Update,
             audit::handle_audit_picker.run_if(in_state(AppState::Audit)),
@@ -618,6 +618,7 @@ fn main() {
             (
                 auto_advance_p0.in_set(GameLogicSet),
                 handle_game_input.in_set(GameLogicSet).after(auto_advance_p0),
+                systems::game_ui::press_turn_buttons.in_set(GameLogicSet).after(handle_game_input),
             )
                 // Ordering against `poll_action_buttons` alone was not enough:
                 // `.chain()` orders the two pollers against each other, but
@@ -692,7 +693,6 @@ fn main() {
             )
                 .run_if(in_state(AppState::InGame)),
         )
-        .add_systems(OnExit(AppState::InGame), systems::game_ui::life_ticker::reset_life_ticker)
         // HUD refresh (after game logic)
         .add_systems(
             Update,
@@ -963,7 +963,7 @@ fn main() {
                 handle_export_keypress,
                 handle_planar_die_keypress,
                 handle_reveal_conspiracy_keypress,
-                handle_auto_pass_toggle,
+                (handle_auto_pass_toggle, systems::game_ui::update_turn_buttons),
                 systems::export_prompt::handle_export_prompt_input,
                 systems::export_prompt::sync_export_prompt_ui,
             )
@@ -1005,6 +1005,7 @@ fn main() {
         .init_resource::<systems::hint_button::SuggestedMove>()
         .init_resource::<systems::win_swings::WinSwings>()
         .init_resource::<systems::modal_keys::ModalFocus>()
+        .add_systems(Update, keybinds::update_key_labels)
         .add_systems(
             PreUpdate,
             systems::modal_keys::modal_keyboard_nav
@@ -1090,6 +1091,7 @@ fn main() {
             (
                 systems::game_over::cleanup_in_game_entities,
                 net_plugin::teardown_net_session,
+                systems::fresh_match::forget_match,
             ),
         )
         // Run after sync_game_visuals so SwapFrontMaterial markers
@@ -1097,7 +1099,8 @@ fn main() {
         // the next frame's render.
         .add_systems(
             Update,
-            apply_swap_front_material
+            (systems::game_ui::sync_battlefield_faces, apply_swap_front_material)
+                .chain()
                 .after(sync_game_visuals)
                 .run_if(in_state(AppState::InGame)),
         )
@@ -1153,7 +1156,7 @@ fn main() {
         // frame resolve as the click.
         .add_systems(
             Update,
-            cancel_pickers_on_escape
+            (cancel_pickers_on_escape, systems::game_ui::close_stale_pickers)
                 .after(handle_game_input)
                 .run_if(in_state(AppState::InGame)),
         )

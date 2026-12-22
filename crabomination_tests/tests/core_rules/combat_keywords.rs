@@ -401,6 +401,18 @@ fn combat_preview_double_strike_unblocked_counts_twice() {
     drain_stack(&mut g);
     let prev = crabomination::server::view::project(&g, 0).combat_preview.expect("preview");
     assert_eq!(prev.damage_to_players, vec![(1, 4)], "double strike unblocked → 2× power");
+
+    // The preview is of what is still to come: in the first-strike step the
+    // first hit is in the life total, and after the second there is none. It
+    // went on forecasting both, "LETHAL" over damage already survived.
+    let preview = |g: &GameState| crabomination::server::view::project(g, 0).combat_preview;
+    let life = g.players[1].life;
+    advance_to(&mut g, TurnStep::FirstStrikeDamage);
+    assert_eq!(g.players[1].life, life - 2);
+    assert_eq!(preview(&g).expect("the second strike").damage_to_players, vec![(1, 2)]);
+    advance_to(&mut g, TurnStep::CombatDamage);
+    assert_eq!(g.players[1].life, life - 4);
+    assert!(preview(&g).is_none_or(|p| p.damage_to_players.is_empty()), "nothing left to deal");
 }
 
 #[test]

@@ -75,6 +75,99 @@ fn battlefield_face_path(c: &crabomination::net::PermanentView, art: Option<&cra
     crate::card::proxy::proxy_asset_path(&face)
 }
 
+/// The pile a card came to rest in, and the pose it lies there in. `Some`
+/// seat for a graveyard, whose pile counts what is still on its way.
+type RestingPlace = (Vec3, Quat, Option<usize>);
+
+/// Where the view has a card that left the table or a hand for somewhere
+/// other than those: a graveyard, exile, the command zone or, when it is
+/// nowhere to be seen, its owner's library. Everything exiled used to land
+/// on the library (from hand) or the graveyard (from the table).
+fn resting_place(
+    cv: &crabomination::net::ClientView,
+    id: CardId,
+    owner: usize,
+    spread: &crate::card::Spread,
+) -> RestingPlace {
+    let (viewer, n_seats) = (cv.your_seat, cv.players.len());
+    if let Some(p) = cv.players.iter().find(|p| p.graveyard.iter().any(|c| c.id == id)) {
+        let at = graveyard_position(p.seat, viewer, n_seats, spread);
+        return (at, back_face_rotation(p.seat, viewer, n_seats), Some(p.seat));
+    }
+    if cv.exile.iter().any(|c| c.id == id) {
+        let at = crate::card::exile_position(n_seats, spread);
+        let height = cv.exile.len() as f32 * DECK_CARD_Y_STEP;
+        return (at + Vec3::Y * height, Quat::from_rotation_x(-PI / 2.0), None);
+    }
+    if let Some((p, slot)) =
+        cv.players.iter().find_map(|p| Some((p, p.command.iter().position(|c| c.id() == id)?)))
+    {
+        let at = crate::card::command_zone_card_transform(p.seat, viewer, n_seats, slot, p.command.len(), spread);
+        return (at.translation, at.rotation, None);
+    }
+    let base = deck_position(owner, viewer, n_seats);
+    let height = crate::card::pile_height(cv.players.get(owner).map_or(0, |p| p.library.size)) + 0.5;
+    (Vec3::new(base.x, height, base.z), back_face_rotation(owner, viewer, n_seats), None)
+}
+
+/// Send a card's 3-D entity to `place`, where it goes: the pile's own count
+/// already has it.
+fn fly_to_pile(commands: &mut Commands, entity: Entity, from: &Transform, place: RestingPlace) {
+    let (target_translation, target_rotation, graveyard) = place;
+    let (progress, speed) = (0.0, 1.5);
+    let (start_translation, start_rotation) = (from.translation, from.rotation);
+    let mut card = commands.entity(entity);
+    card.insert(Animating);
+    match graveyard {
+        Some(owner) => card.insert(SendToGraveyardAnimation {
+            progress, speed, start_translation, start_rotation, target_translation, target_rotation, owner,
+        }),
+        None => card.insert(crate::card::ReturnToDeckAnimation {
+            progress, speed, start_translation, start_rotation, target_translation, target_rotation,
+        }),
+    };
+}
+
+/// What a battlefield card's front was last painted as.
+#[derive(Component, Clone, PartialEq, Eq)]
+pub struct ShownFace {
+    name: String,
+    face_down: bool,
+}
+
+/// Repaint a battlefield card that shows another face than it did: it
+/// transformed, turned face up or down, or became a copy of something. It
+/// kept the picture it entered with. (Not each time its proxy would differ:
+/// a drawn token's P/T and keywords are the labels' to keep up.)
+pub fn sync_battlefield_faces(
+    mut commands: Commands,
+    view: Res<CurrentView>,
+    asset_server: Res<AssetServer>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    art: Option<Res<crate::scryfall::CardArtDir>>,
+    cards: Query<(Entity, &GameCardId, &crate::card::CardFrontTexture, Option<&ShownFace>), With<BattlefieldCard>>,
+) {
+    let Some(cv) = &view.0 else { return };
+    for (entity, id, texture, shown) in &cards {
+        if shown.is_some() && !view.is_changed() {
+            continue;
+        }
+        let Some(c) = cv.battlefield.iter().find(|c| c.id == id.0) else { continue };
+        let now = ShownFace { name: c.name.clone(), face_down: c.face_down };
+        if shown == Some(&now) {
+            continue;
+        }
+        let path = battlefield_face_path(c, art.as_deref());
+        if texture.0 != path {
+            commands.entity(entity).insert(crate::card::SwapFrontMaterial {
+                new_front: crate::card::spawn::card_face_material(&path, &mut materials, &asset_server),
+                new_path: path,
+            });
+        }
+        commands.entity(entity).insert(now);
+    }
+}
+
 /// Process `SwapFrontMaterial` markers: walk each entity's children,
 /// find the `FrontFaceMesh` child, swap its `MeshMaterial3d` to the
 /// requested handle, update the parent's `CardFrontTexture` so peek /
@@ -423,11 +516,6 @@ pub fn sync_game_visuals(
     // disappeared hand card actually went: present in a graveyard → was
     // discarded/resolved-as-spell → fly to graveyard. Absent → it was
     // shuffled back to library (mulligan) → fly to deck pile.
-    let in_any_graveyard: HashSet<CardId> = cv
-        .players
-        .iter()
-        .flat_map(|p| p.graveyard.iter().map(|c| c.id))
-        .collect();
     // Top-of-deck position for the viewer (used as the destination of a
     // mulligan put-back animation and the start of fetch/tutor animations).
     let viewer_deck_base = deck_position(viewer, viewer, n_seats);
@@ -577,42 +665,10 @@ pub fn sync_game_visuals(
                     });
             }
         } else if !hand_ids.contains(&game_id.0) {
-            // The hand card is no longer anywhere visible. If a graveyard
-            // now holds it the card was discarded or resolved as a spell —
-            // fly it to the graveyard. Otherwise it was shuffled back into a
-            // library (mulligan put-back) — fly it to the deck pile.
-            if in_any_graveyard.contains(&game_id.0) {
-                let gy_pos = graveyard_position(viewer, viewer, n_seats, &spread);
-                let gy_rot = back_face_rotation(viewer, viewer, n_seats);
-                commands
-                    .entity(entity)
-                    .remove::<HandCard>()
-                    .remove::<CardHovered>()
-                    .insert(Animating)
-                    .insert(SendToGraveyardAnimation {
-                        progress: 0.0,
-                        speed: 1.5,
-                        start_translation: transform.translation,
-                        start_rotation: transform.rotation,
-                        target_translation: gy_pos,
-                        target_rotation: gy_rot,
-                        owner: viewer,
-                    });
-            } else {
-                commands
-                    .entity(entity)
-                    .remove::<HandCard>()
-                    .remove::<CardHovered>()
-                    .insert(Animating)
-                    .insert(crate::card::ReturnToDeckAnimation {
-                        progress: 0.0,
-                        speed: 1.5,
-                        start_translation: transform.translation,
-                        start_rotation: transform.rotation,
-                        target_translation: viewer_deck_top,
-                        target_rotation: viewer_deck_back_rot,
-                    });
-            }
+            // Discarded, resolved, exiled, or shuffled back in (a mulligan's
+            // put-back): fly it to the pile it went to.
+            commands.entity(entity).remove::<HandCard>().remove::<CardHovered>();
+            fly_to_pile(&mut commands, entity, transform, resting_place(cv, game_id.0, viewer, &spread));
         }
     }
 
@@ -722,24 +778,14 @@ pub fn sync_game_visuals(
                 });
             continue;
         }
-        // Default: fly to the owner's graveyard pile.
-        let gy_pos = graveyard_position(owner.0, viewer, n_seats, &spread);
-        let gy_rot = back_face_rotation(owner.0, viewer, n_seats);
-        commands
-            .entity(entity)
-            .remove::<BattlefieldCard>()
-            .remove::<TapState>()
-            .remove::<CardHovered>()
-            .insert(Animating)
-            .insert(SendToGraveyardAnimation {
-                progress: 0.0,
-                speed: 1.5,
-                start_translation: transform.translation,
-                start_rotation: transform.rotation,
-                target_translation: gy_pos,
-                target_rotation: gy_rot,
-                owner: owner.0,
-            });
+        // Everywhere else has a pile. A card whose owner is out of the game
+        // left with them (CR 800.4a), so it goes as a token does.
+        commands.entity(entity).remove::<BattlefieldCard>().remove::<TapState>().remove::<CardHovered>();
+        if cv.players.get(owner.0).is_some_and(|p| p.eliminated) {
+            commands.entity(entity).insert((Animating, crate::card::Vanishing::default()));
+        } else {
+            fly_to_pile(&mut commands, entity, transform, resting_place(cv, game_id.0, owner.0, &spread));
+        }
     }
 
     // ── Spawn new opponent battlefield cards (one pass per opponent seat) ───

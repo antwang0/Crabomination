@@ -228,55 +228,6 @@ install -y libwayland-dev libasound2-dev libudev-dev libxkbcommon-dev`, then
   Rebase first, then build; if a rebase lands mid-build and touched the graph,
   restart it.
 
-## Client — defects from the 2026-11-23 code audit
-
-Ten read-only auditors over `crabomination_client`; the detail (file:line,
-scenario, evidence, fix) is `docs/CLIENT_BACKLOG.md`'s "Code audit, ten areas
-(2026-11-23)" section, **(V)** = confirmed by a second read. The five that
-changed game actions are fixed (trample split, keyboard selection eating
-clicks, choose-N modes, stuck pass-until, sticky audit target).
-
-**Wrong action / blocked action**
-- [ ] Alt-cost modal: Enter / Space also cast the hovered card / pass.
-- [ ] Pods: a seat nobody attacked is stopped to declare blocks (`declares_blocks` is the duel rule).
-- [ ] Next Turn / End Turn presses dropped unless holding priority.
-- [ ] Rematch after a puzzle / draft match starts the wrong game.
-- [ ] Cast pickers aren't `InGameRoot`: they outlive the rope, game over and the match.
-
-**Board / panels show the wrong state**
-- [ ] Transform / turn face up never re-skins; back-face MDFC art path wrong.
-- [ ] Exiled cards fly to the library / graveyard pile.
-- [ ] (V) Combat preview re-projects dealt damage (false LETHAL) — server `combat_preview`.
-- [ ] (V) Attackers all read "unblocked" after blocks are declared.
-- [ ] (V) "Zzz" through the opponent's turn on creatures that can block.
-- [ ] Pod threat alarm sums every opponent (on at full life).
-- [ ] Alt peek and zone browsers don't refresh while open; MDFC back face shown twice.
-- [ ] Rematch carries life history / life ticker; `MatchStats` leaks into puzzles.
-- [ ] Chess clock not reset, ticks after game over, bills humans for bot think; rope toast lost after a manual-mana suspend.
-- [ ] "→ target" for spells targeting spells; combat hints stale after declarations.
-- [ ] First-strike commander damage double-counted (client display only: the engine counts each damage step once — `cr_903_10a_first_and_double_strike_*`); turn-order strip ignores reversal; Hint dead after leaving mid-think.
-- [ ] Match history: pod losses lost on early leave; puzzles / lobby filed as Modern.
-- [ ] Draft: a card move re-splits basics (splash lost); no exit before the deck is built.
-
-**Keyboard / pad**
-- [ ] Hand-card picks (discard, Brainstorm) not keyboard-reachable; `ModalRoots` lacks the mode picker, ability / hand menus, cast pickers.
-- [ ] Modal focus starts on the invisible root and returns there after each move.
-- [ ] Pad keys injected unordered against `PreUpdate` readers; remaps onto fixed keys unwarned; keymap Done dead while capturing.
-- [ ] Auto-rematch field not a text field; X opens the bug prompt with "x"; empty hand menu eats Esc.
-- [ ] Menu text fields: `~` isn't expanded in a deck path.
-
-**Text**
-- [ ] (V) Raw engine errors in the log ("CardId(42)"); (V) Debug enums ("Step → PreCombatMain", "PlusOnePlusOne", "TimeLord", "Now a Elf").
-- [ ] Brainstorm prompt says bottom (it's top); search wording for non-library picks; OrderBottom captioned "Top".
-- [ ] Seat placeholders ("May play (P1)", "seat 1", "→ P2", "player 2", "#7").
-- [ ] (V) Draft / sealed seat named "You" ("You loses", "You's", "You wins").
-- [ ] Plurals ((V) "1 land drops", (V) "Picked 1 cards", "1 picks", "(1 cards)", "1 spells", "2 bot"); land-drop chip on opponents' turns.
-- [ ] Labels that ignore rebinds (Space, Keep (K), Mulligan (M), V, X, I).
-- [ ] Danger-coloured "on the play" / "your priority" chips.
-- [ ] Alt tooltip duplicates abilities / equip / ward ("Ward {2}"); recast badges as mana value ("Flashback {3}").
-- [ ] Legend-rule buttons indistinguishable; draft opponent colours mismatch; "Pick 17/15".
-- [ ] In-game render quality not saved.
-
 ## Engine — Robustness / defects
 
 **No open entries.** The determinism class, the panic/unwrap census and the

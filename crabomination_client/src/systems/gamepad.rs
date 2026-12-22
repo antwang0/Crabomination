@@ -62,7 +62,16 @@ pub struct GamepadKeysPlugin;
 
 impl Plugin for GamepadKeysPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(PreUpdate, gamepad_as_keys.after(InputSystems));
+        // Ahead of what reads keys in this schedule. A key is fresh for one
+        // frame: whatever ran first missed it, so B closed nothing and A
+        // pressed no button in a prompt, some launches and not others.
+        app.add_systems(
+            PreUpdate,
+            gamepad_as_keys
+                .after(InputSystems)
+                .before(crate::systems::esc::compute_esc_focus)
+                .before(crate::systems::modal_keys::modal_keyboard_nav),
+        );
     }
 }
 

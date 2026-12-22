@@ -557,18 +557,6 @@ impl RewindResets<'_> {
     }
 }
 
-/// The pickers and menus, closed by a rewind.
-#[derive(SystemParam)]
-pub struct Pickers<'w> {
-    alt_cast: ResMut<'w, crate::game::AltCastState>,
-    helper_tap: ResMut<'w, crate::game::HelperTapState>,
-    spree_cast: ResMut<'w, crate::game::SpreeCastState>,
-    split_cast: ResMut<'w, crate::game::SplitCastState>,
-    pay_times: ResMut<'w, crate::game::PayTimesState>,
-    ability_menu: ResMut<'w, crate::game::AbilityMenuState>,
-    hand_menu: ResMut<'w, crate::systems::game_ui::hand_menu::HandMenuState>,
-}
-
 /// Apply the marks and take-backs `poll_net` heard of, in order. At a mark,
 /// note where the log, stats and life graph are. At a take-back, put them
 /// back to its point's mark, log it, clear the table for a fresh layout,
@@ -584,7 +572,7 @@ pub fn apply_rewinds(
     cards: Query<Entity, With<Card>>,
     outbox: Option<Res<NetOutbox>>,
     mut resets: RewindResets,
-    mut pickers: Pickers,
+    mut pickers: crate::systems::game_ui::Pickers,
     (mut hold, mut snap): (ResMut<RewindHold>, ResMut<RewindSnap>),
     mut log: ResMut<crate::game::GameLog>,
     (mut stats, mut life): (ResMut<MatchStats>, ResMut<LifeHistory>),
@@ -638,15 +626,7 @@ pub fn apply_rewinds(
         commands.entity(e).despawn();
     }
     resets.reset();
-    crate::systems::game_ui::close_pickers(
-        &mut pickers.alt_cast,
-        &mut pickers.helper_tap,
-        &mut pickers.spree_cast,
-        &mut pickers.split_cast,
-        &mut pickers.pay_times,
-        &mut pickers.ability_menu,
-        &mut pickers.hand_menu,
-    );
+    pickers.close();
     if let Some(outbox) = &outbox {
         outbox.forget_last_cast();
         hold.0 = Some(outbox.deliberate_count());
@@ -709,6 +689,7 @@ mod tests {
             .init_resource::<crate::systems::decision_ui::DecisionUiState>()
             .init_resource::<crate::systems::game_ui::life_ticker::LifeTicker>()
             .init_resource::<crate::systems::game_ui::PhaseBannerTracker>()
+            .init_resource::<crate::game::PendingModalCast>()
             .init_resource::<crate::game::AltCastState>()
             .init_resource::<crate::game::HelperTapState>()
             .init_resource::<crate::game::SpreeCastState>()
@@ -734,7 +715,7 @@ mod tests {
         world.resource_mut::<crate::game::BlockingState>().declared = true;
         {
             let mut ff = world.resource_mut::<crate::systems::game_ui::FastForward>();
-            ff.end_turn = true;
+            ff.end_turn = Some(3);
             ff.manual_priority = true;
         }
         world.resource_mut::<crate::game::AbilityMenuState>().card_id = Some(crabomination::card::CardId(3));
@@ -746,7 +727,7 @@ mod tests {
         assert!(!world.resource::<crate::game::TargetingState>().active);
         assert!(!world.resource::<crate::game::BlockingState>().declared);
         let ff = world.resource::<crate::systems::game_ui::FastForward>();
-        assert!(!ff.end_turn && ff.manual_priority, "fast-forward off, the setting kept");
+        assert!(!ff.armed() && ff.manual_priority, "fast-forward off, the setting kept");
         assert!(world.resource::<crate::game::AbilityMenuState>().card_id.is_none());
         assert_eq!(world.query::<&Card>().iter(world).count(), 0, "the table is cleared for a fresh layout");
         assert!(world.resource::<Takeback>().heard.is_empty());

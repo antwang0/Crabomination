@@ -93,7 +93,10 @@ pub fn roles(cv: &ClientView, blocking: &BlockingState, plan: &AttackingState) -
     for c in cv.battlefield.iter().filter(|c| !c.blocking_attackers.is_empty()) {
         roles.insert(c.id, Role::Blocking);
     }
-    let picking = cv.step == TurnStep::DeclareBlockers && cv.declares_blocks(cv.your_seat);
+    // Once they are in, the blocks are the server's to show: the plan they
+    // were made from is gone, and every attacker read as unblocked.
+    let picking =
+        cv.step == TurnStep::DeclareBlockers && cv.declares_blocks(cv.your_seat) && !blocking.declared;
     if !picking {
         return roles;
     }
@@ -314,6 +317,10 @@ mod tests {
         assert_eq!(picked[&CardId(2)], Role::Unblocked);
         assert_eq!(picked[&CardId(3)], Role::PlannedBlocker);
         assert_eq!(picked[&CardId(4)], Role::SelectedBlocker);
+
+        // Blocks in: no attacker is called unblocked for want of a plan.
+        let after = roles(&cv, &BlockingState { declared: true, ..Default::default() }, &AttackingState::default());
+        assert_eq!((after[&CardId(1)], after[&CardId(2)]), (Role::Attacking, Role::Attacking));
 
         // The attacker's side sees the declared blocks, not the defender's
         // picker.

@@ -600,7 +600,7 @@ fn deal_cards(
     for (card, mut image) in &mut cards {
         let Some(name) = &waiting[card.0] else { continue };
         // Naming its file is what asks for the download.
-        let front = crate::scryfall::card_asset_path(name);
+        let front = crate::scryfall::card_front_asset_path(name);
         if art.has_art(name) {
             image.image = assets.load(front);
             waiting[card.0] = None;

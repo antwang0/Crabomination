@@ -116,6 +116,8 @@ pub(crate) fn read_deck_file(path: &str) -> Result<String, String> {
     if path.is_empty() {
         return Err("Name the file your decklist is in.".into());
     }
+    let path = crate::menu::resolve_deck_path(path.into());
+    let path = &*path.to_string_lossy();
     std::fs::read_to_string(path).map_err(|e| match e.kind() {
         // A bare name is looked for wherever the game was started from.
         ErrorKind::NotFound => {

@@ -88,23 +88,15 @@ pub fn update_hint(
                     } else {
                         format!("{}'s", player_name(cv, k.controller))
                     };
-                    let tgt = match &k.target {
-                        Some(Target::Player(s)) => format!(
-                            " targeting {}",
-                            if *s == cv.your_seat { "you".into() } else { player_name(cv, *s) }
-                        ),
-                        Some(Target::Permanent(id)) => cv
-                            .battlefield
-                            .iter()
-                            .find(|p| p.id == *id)
-                            .map(|p| format!(" targeting {}", p.name))
-                            .unwrap_or_default(),
-                        None => String::new(),
-                    };
+                    let tgt = k
+                        .target
+                        .as_ref()
+                        .map(|t| format!(" targeting {}", target_display(cv, t)))
+                        .unwrap_or_default();
                     match k.kind {
                         StackItemKind::Trigger => (
                             format!(
-                                "⚡ TRIGGER: {} {}{}. Respond from hand, or Space to let it resolve.",
+                                "⚡ TRIGGER: {} {}{}. Respond from hand, or {pass} to let it resolve.",
                                 ctrl, k.name, tgt
                             ),
                             theme::ACCENT_BLUE,
@@ -112,7 +104,7 @@ pub fn update_hint(
                         ),
                         StackItemKind::Spell => (
                             format!(
-                                "↻ {} {} on stack{}. Respond from hand, or Space to let it resolve.",
+                                "↻ {} {} on stack{}. Respond from hand, or {pass} to let it resolve.",
                                 ctrl, k.name, tgt
                             ),
                             theme::ACCENT_ORANGE,
@@ -186,11 +178,19 @@ pub fn update_hint(
         (true, true, TurnStep::PreCombatMain) | (true, true, TurnStep::PostCombatMain) => {
             format!("Click / Enter to play. Tab,← →: select. {flip} flip · {alt} alt · {menu} ability. {pass} pass.")
         }
+        // Declared once a combat (CR 508.1): what is left is the window after.
+        (true, true, TurnStep::DeclareAttackers) if cv.battlefield.iter().any(|c| c.attacking) => {
+            format!("Your attack is in. {pass} = go on to blocks.")
+        }
+        (true, true, TurnStep::DeclareAttackers) if attack_all(cv).next().is_none() => {
+            format!("No creature of yours can attack. {pass} to go on.")
+        }
         (true, true, TurnStep::DeclareAttackers) => {
             format!("{attack} = Attack with all eligible creatures. {pass} = Pass (no attack).")
         }
         (true, true, TurnStep::DeclareBlockers) => {
-            format!("Opponent is assigning blocks. {pass} = Proceed to combat.")
+            // The defenders act first here: with priority back, they have.
+            format!("Blocks are in. {pass} = go on to combat damage.")
         }
         (true, true, _) => format!("You have priority. {pass} to pass."),
         // The opponent's turn, but the viewer holds priority: this is the

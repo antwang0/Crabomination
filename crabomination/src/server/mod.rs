@@ -873,6 +873,14 @@ pub fn run_match_with(
             broadcast_match_over(&state, &seat_tx, &spectator_tx);
             return capture_outcome(&state);
         }
+        // The bots' thinking is nobody's time: the seat on the clock was billed
+        // up to its message, and runs again from here. Its client has been
+        // counting down meanwhile, so tell it if that shows.
+        let mut clocks_drifted = false;
+        if let Some((_, since)) = clock_since.as_mut() {
+            clocks_drifted = since.elapsed() >= Duration::from_secs(1);
+            *since = Instant::now();
+        }
         // The bots may have moved the game into a new turn: points older
         // than the one before it go.
         if history.evict_before(state.turn_number) {
@@ -954,12 +962,10 @@ pub fn run_match_with(
             // Paused for a take-back request: nobody's clock runs.
             if chess_clock.is_some() && asked.is_none() {
                 let now = Instant::now();
-                let prev = clock_since.map(|(s, _)| s);
-                if let Some((seat, since)) = clock_since.take()
-                    && let Some(left) = clock_left[seat].as_mut()
-                {
-                    *left = left.saturating_sub(now - since);
-                    if left.is_zero() {
+                let prev = clock_since.map(|(s, _)| s).filter(|_| !clocks_drifted);
+                bill_clock(&mut clock_left, &mut clock_since);
+                if let Some((seat, _)) = clock_since.take() {
+                    if clock_left[seat].is_some_and(|left| left.is_zero()) {
                         report_error(seat, "chess clock expired — you concede", &seat_tx);
                         let rng = state.rng.position();
                         let events = state.concede(seat);
@@ -1087,6 +1093,7 @@ pub fn run_match_with(
                 }
             }
         };
+        bill_clock(&mut clock_left, &mut clock_since);
         let Some(inbox) = next else { continue };
 
         let (seat, msg) = match inbox {
@@ -1252,7 +1259,20 @@ pub fn run_match_with(
                 // sends: a take-back cuts each log and its stats back to here.
                 let applied = handle_action(&mut state, seat, action, point, &seat_tx, &spectator_tx);
                 match applied {
-                    Applied::Suspended => paying[seat] = true,
+                    Applied::Suspended => {
+                        paying[seat] = true;
+                        // The position it sent makes the client drop its
+                        // countdown, but it is the same move, on the same
+                        // rope: say how much is left.
+                        if let (Some((s, since)), Some(limit)) = (rope, action_timeout)
+                            && s == seat
+                            && let Some(tx) = seat_tx[seat].as_ref()
+                        {
+                            let limit = rope_length(limit, ran_out[seat], connected[seat]);
+                            let left = limit.saturating_sub(since.elapsed()).as_secs() as u32;
+                            let _ = tx.send(ServerMsg::Rope { seconds: left });
+                        }
+                    }
                     Applied::Accepted if !tap => paying[seat] = false,
                     _ => {}
                 }
@@ -1318,10 +1338,8 @@ pub fn run_match_with(
                 asked = Some(a);
                 rope = None;
                 // Stop the chess clock: bill the running slice; nobody's runs.
-                if let Some((s, since)) = clock_since.take()
-                    && let Some(left) = clock_left[s].as_mut()
-                {
-                    *left = left.saturating_sub(since.elapsed());
+                bill_clock(&mut clock_left, &mut clock_since);
+                if clock_since.take().is_some() {
                     send_clocks(&clock_left, None, &seat_tx);
                 }
             }
@@ -1742,7 +1760,7 @@ fn handle_action(
     // choice for them, so the controller's connection may send the action.
     let expected = state.acting_seat_for(expected_actor(state, &action));
     if seat != expected {
-        let err = format!("seat {seat} may not act now (expected seat {expected})");
+        let err = format!("It's {}'s turn to act", state.players[expected].name);
         report_error(seat, &err, seat_tx);
         return Applied::Rejected;
     }
@@ -1803,6 +1821,16 @@ fn send_table(table: Option<TableSettings>, play_again: bool, tx: &mpsc::Sender<
     if let Some(settings) = table {
         let _ = tx.send(ServerMsg::Table { settings, play_again });
     }
+}
+
+/// Bill the running slice to the seat on the clock; its next one starts now.
+fn bill_clock(clock_left: &mut [Option<Duration>], clock_since: &mut Option<(usize, Instant)>) {
+    let Some((seat, since)) = clock_since else { return };
+    let now = Instant::now();
+    if let Some(left) = clock_left[*seat].as_mut() {
+        *left = left.saturating_sub(now - *since);
+    }
+    *since = now;
 }
 
 /// Every seat's remaining chess-clock time, and whose is `running` (`None`:
@@ -3839,6 +3867,23 @@ mod tests {
         assert_eq!(parse_chess_clock(Some("0")), None, "0 → disabled");
         assert_eq!(parse_chess_clock(Some(" 300 ")), Some(Duration::from_secs(300)));
         assert_eq!(parse_chess_clock(Some("5m")), None, "garbage → disabled");
+    }
+
+    /// A move is billed up to when it arrived; the next slice starts then, and
+    /// a clock nobody is on bills no one.
+    #[test]
+    fn the_chess_clock_bills_the_seat_on_it() {
+        let ten = Duration::from_secs(10);
+        let mut left = vec![Some(ten), Some(ten)];
+        let mut since = Some((1, Instant::now() - Duration::from_secs(4)));
+        bill_clock(&mut left, &mut since);
+        assert_eq!(left[0], Some(ten));
+        assert!(left[1].is_some_and(|l| l > Duration::from_secs(5) && l <= Duration::from_secs(6)));
+        bill_clock(&mut left, &mut since);
+        assert!(left[1].is_some_and(|l| l > Duration::from_secs(5)), "not billed twice");
+        let before = left.clone();
+        bill_clock(&mut left, &mut None);
+        assert_eq!(left, before);
     }
 
     /// With a chess clock set, a stalled human seat's flag falls and the

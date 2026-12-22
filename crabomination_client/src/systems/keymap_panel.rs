@@ -53,6 +53,11 @@ pub fn handle_keymap_input(
     let done_pressed = done.iter().any(|i| *i == Interaction::Pressed);
     let reset_pressed = reset.iter().any(|i| *i == Interaction::Pressed);
     let mut changed = false;
+    if done_pressed {
+        panel.capturing = None;
+        panel.open = false;
+        return;
+    }
     if let Some(action) = panel.capturing {
         if keyboard.just_pressed(KeyCode::Escape) {
             panel.capturing = None;
@@ -63,7 +68,7 @@ pub fn handle_keymap_input(
             panel.capturing = None;
             changed = true;
         }
-    } else if keyboard.just_pressed(KeyCode::Escape) || done_pressed {
+    } else if keyboard.just_pressed(KeyCode::Escape) {
         panel.open = false;
         return;
     }
@@ -87,11 +92,9 @@ pub fn handle_keymap_input(
 /// together with.
 fn row_text(binds: &Keybinds, action: Action, capturing: bool) -> (String, Option<String>) {
     let key = if capturing { "press a key…".to_string() } else { key_label(binds.key(action)) };
-    let clashes = binds.clashes(action);
-    let clash = (!clashes.is_empty()).then(|| {
-        let names: Vec<&str> = clashes.iter().map(|a| binding(*a).label).collect();
-        format!("also fires: {}", names.join(", "))
-    });
+    let mut names: Vec<&str> = binds.clashes(action).iter().map(|a| binding(*a).label).collect();
+    names.extend(crate::keybinds::fixed_use(binds.key(action)));
+    let clash = (!names.is_empty()).then(|| format!("also fires: {}", names.join(", ")));
     (key, clash)
 }
 

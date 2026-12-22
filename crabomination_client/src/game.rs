@@ -606,12 +606,10 @@ pub struct CardNames {
 }
 
 impl CardNames {
-    /// Look up a card's name; falls back to the bare ID if unknown.
+    /// Look up a card's name. One the viewer hasn't seen (the card an
+    /// opponent drew) is "a card".
     pub fn get(&self, id: CardId) -> String {
-        self.by_id
-            .get(&id)
-            .cloned()
-            .unwrap_or_else(|| format!("#{}", id.0))
+        self.by_id.get(&id).cloned().unwrap_or_else(|| "a card".into())
     }
 }
 

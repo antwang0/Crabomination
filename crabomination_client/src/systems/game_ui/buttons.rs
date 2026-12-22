@@ -22,7 +22,7 @@ use super::{
     AttackAllButton, AttackAllPanel, AttackButtonLabel, AuditMarkVerifiedButton, AuditSkipButton,
     AutoPassButton, AutoPassButtonLabel, ButtonState, EndTurnButton, ExportStateButton,
     FastForward, NextTurnButton, PassButtonLabel, PassButtonUrgent,
-    PassPriorityButton, PlayerHudPanel, SurrenderButton, SurrenderButtonLabel, SurrenderConfirm,
+    PassPriorityButton, PlayerHudPanel, SurrenderButton, SurrenderButtonLabel, SurrenderConfirm, TurnButtonLabel,
 };
 
 /// How long (seconds) an armed Surrender stays armed waiting for the confirm
@@ -261,6 +261,39 @@ pub fn handle_audit_buttons(
     next_state.set(crate::menu::AppState::Audit);
 }
 
+// ── End Turn / Next Turn ─────────────────────────────────────────────────────
+
+/// Light End Turn or Next Turn, and caption it "on", while it is passing for
+/// the player: pressed before their window comes, nothing else shows that
+/// it took.
+pub fn update_turn_buttons(
+    ff: Res<FastForward>,
+    view: Res<CurrentView>,
+    binds: Res<crate::keybinds::Keybinds>,
+    mut labels: Query<(&mut Text, &TurnButtonLabel, &ChildOf)>,
+    mut buttons: Query<(&mut HoverTint, &mut BackgroundColor)>,
+) {
+    use crate::keybinds::Action;
+    let turn = view.0.as_ref().map(|cv| cv.turn);
+    for (mut text, which, parent) in &mut labels {
+        let (name, action, on) = match which {
+            TurnButtonLabel::EndTurn => ("End Turn", Action::EndTurn, ff.end_turn.is_some() && ff.end_turn == turn),
+            TurnButtonLabel::NextTurn => ("Next Turn", Action::NextTurn, ff.next_turn.is_some()),
+        };
+        let want = format!("{name}{} ({})", if on { ": on" } else { "" }, binds.label(action));
+        if text.0 != want {
+            text.0 = want;
+        }
+        let idle = if on { theme::BUTTON_PRIMARY_BG } else { theme::BUTTON_INFO_BG };
+        if let Ok((mut tint, mut bg)) = buttons.get_mut(parent.parent())
+            && tint.idle != idle
+        {
+            *tint = HoverTint::new(idle);
+            bg.0 = idle;
+        }
+    }
+}
+
 // ── Auto-pass toggle ─────────────────────────────────────────────────────────
 
 /// Toggle `FastForward::manual_priority` from the toolbar button or the `H`
@@ -309,9 +342,10 @@ pub fn handle_export_keypress(
     // guard's third field would have made.
     debug_console: Res<crate::systems::debug_console::DebugConsoleState>,
     chat: Res<crate::systems::chat::ChatInputState>,
+    auto_rematch: Res<crate::systems::game_over::AutoRematchState>,
     mut settings: ResMut<crate::systems::quality::SettingsOpen>,
 ) {
-    if state.active || debug_console.card_input_focused || chat.open {
+    if state.active || debug_console.card_input_focused || chat.open || auto_rematch.focused {
         return;
     }
     if binds.just_pressed(&keyboard, crate::keybinds::Action::ExportState) || btns.export {

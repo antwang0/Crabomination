@@ -222,12 +222,17 @@ pub(super) fn scry_tiles(
         ScryMode::Scry => ("Scry", Some("Bottom")),
         ScryMode::Surveil => ("Surveil", Some("Graveyard")),
         ScryMode::Rearrange => ("Rearrange top", None),
-        ScryMode::OrderBottom => ("Order bottom", None),
+        ScryMode::OrderBottom => ("Order the bottom", None),
+    };
+    // Both ends of a library read left to right, the way it is drawn from.
+    let (pile, end) = match mode {
+        ScryMode::OrderBottom => ("Bottom", "right = very bottom"),
+        _ => ("Top", "left = top of library"),
     };
     let n = order.len();
     let prompt = match second {
-        Some(pile) => format!("{verb} {n}: click card to toggle {pile}  ·  ← → to reorder  ·  left = top of library"),
-        None => format!("{verb} {n}: ← → to reorder  ·  left = top of library"),
+        Some(pile) => format!("{verb} {n}: click card to toggle {pile}  ·  ← → to reorder  ·  {end}"),
+        None => format!("{verb} {n}: ← → to reorder  ·  {end}"),
     };
     let tiles = order
         .iter()
@@ -235,8 +240,8 @@ pub(super) fn scry_tiles(
             id: *id,
             name: names.get(id).cloned().unwrap_or_default(),
             caption: match second {
-                Some(pile) if *in_second => pile.to_string(),
-                _ => "Top".to_string(),
+                Some(second) if *in_second => second.to_string(),
+                _ => pile.to_string(),
             },
             second_pile: second.map(|_| *in_second),
         })
@@ -329,5 +334,7 @@ mod tests {
         let (prompt, rearrange) = scry_tiles(&order, &names, ScryMode::Rearrange);
         assert!(rearrange.iter().all(|t| t.second_pile.is_none() && t.caption == "Top"));
         assert!(prompt.starts_with("Rearrange top 2"), "{prompt}");
+        let (prompt, bottom) = scry_tiles(&order, &names, ScryMode::OrderBottom);
+        assert!(bottom.iter().all(|t| t.caption == "Bottom") && prompt.contains("very bottom"), "{prompt}");
     }
 }

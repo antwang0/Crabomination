@@ -207,8 +207,10 @@ pub(crate) fn override_lines(
     let Some(def) = printed else { return out };
     // Only an actual change, so vanilla creatures stay quiet.
     if !creature_subtypes.is_empty() && creature_subtypes != def.subtypes.creature_types.as_slice() {
-        let types: Vec<String> = creature_subtypes.iter().map(|t| format!("{t:?}")).collect();
-        out.push(line(format!("Now a {}", types.join(" ")), Tone::Down));
+        let types: Vec<String> = creature_subtypes.iter().map(|t| t.label()).collect();
+        let types = types.join(" ");
+        let article = if types.starts_with(['A', 'E', 'I', 'O', 'U']) { "an" } else { "a" };
+        out.push(line(format!("Now {article} {types}"), Tone::Down));
     }
     let mut printed_colors = def.cost.colors();
     for c in &def.color_indicator {
@@ -502,6 +504,10 @@ mod tests {
             &[crabomination::mana::Color::Blue],
         );
         assert_eq!(texts(&lines), ["Lost all abilities", "Now a Fish", "Now blue"]);
+        use crabomination::card::CreatureType::{Elf, TimeLord};
+        let white = [crabomination::mana::Color::White];
+        let elf = override_lines(angel.as_ref(), false, &[Elf, TimeLord], &white);
+        assert_eq!(texts(&elf), ["Now an Elf Time Lord"]);
     }
 
     #[test]

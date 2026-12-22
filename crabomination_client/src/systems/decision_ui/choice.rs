@@ -215,12 +215,34 @@ pub(crate) fn fill_option_ballot(
     });
 }
 
+/// What tells this copy of a legend from the next: its size, what is on it,
+/// and whether it can act. The buttons all had the one name on them.
+fn legend_details(p: &crabomination::net::PermanentView) -> String {
+    let mut parts = Vec::new();
+    if p.is_creature() {
+        parts.push(format!("{}/{}", p.power, p.toughness));
+    }
+    parts.extend(p.counters.iter().map(|(kind, n)| kind.counted(*n)));
+    if !p.attachments.is_empty() {
+        parts.push(format!("with {}", p.attachments.join(", ")));
+    }
+    if p.is_token {
+        parts.push("token".into());
+    }
+    parts.push(if p.tapped { "tapped" } else { "untapped" }.into());
+    if p.summoning_sick && p.is_creature() {
+        parts.push("came in this turn".into());
+    }
+    parts.join(", ")
+}
+
 /// CR 704.5j — which of several same-named legends survives the legend
 /// rule: a button per duplicate.
 pub(super) fn spawn_legend_keep_modal(
     commands: &mut Commands,
     ui_fonts: &UiFonts,
     key: &DecisionKey,
+    cv: &crabomination::net::ClientView,
     name: &str,
     duplicates: &[(CardId, String)],
 ) {
@@ -230,7 +252,11 @@ pub(super) fn spawn_legend_keep_modal(
         note(p, ui_fonts, "The others will be put into your graveyard.");
         column(p, |c| {
             for (i, (id, label)) in duplicates.iter().enumerate() {
-                spawn_choice(c, ui_fonts, key, &format!("#{} — {label}", i + 1), DecisionAnswer::KeptLegend(*id), ChoiceLook::Neutral);
+                let label = match cv.battlefield.iter().find(|p| p.id == *id) {
+                    Some(p) => format!("{} — {}", i + 1, legend_details(p)),
+                    None => format!("{} — {label}", i + 1),
+                };
+                spawn_choice(c, ui_fonts, key, &label, DecisionAnswer::KeptLegend(*id), ChoiceLook::Neutral);
             }
         });
     });

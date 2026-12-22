@@ -648,6 +648,10 @@ impl GameState {
         if self.step != crate::TurnStep::DeclareAttackers
             || self.attack_declarer() != seat
             || self.player_with_priority() != seat
+            // CR 508.1 — attackers are declared once a combat. The creatures
+            // held back (or attacking with vigilance) were still offered
+            // after, so the client asked for the attack a second time.
+            || !self.attacking().is_empty()
         {
             return Vec::new();
         }
@@ -821,9 +825,10 @@ impl GameState {
         {
             return Vec::new();
         }
-        // Blockers come from the defending players — with a `combat_chooser`
-        // that isn't the declaring seat's own board.
+        // Blockers are the declaring side's own creatures — with a
+        // `block_chooser`, any defending player's.
         let active = self.active_player_idx;
+        let chosen_for_all = self.block_chooser().is_some();
         // Share one layer gather across the scan, and compute each
         // attacker's view once instead of per blocker candidate.
         self.with_frozen_layers(|g| {
@@ -834,6 +839,7 @@ impl GameState {
                 // crewed Vehicle or animated land blocks (CR 509.1a) — the
                 // computed check below decides creature-ness.
                 .filter(|c| c.controller != active && !c.tapped)
+                .filter(|c| chosen_for_all || g.same_team(seat, c.controller))
                 .filter(|c| g.can_block_any_computed_attacker(c.id, &attackers))
                 .map(|c| c.id)
                 .collect()

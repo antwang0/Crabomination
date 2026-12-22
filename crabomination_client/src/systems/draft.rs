@@ -35,7 +35,7 @@ use crate::ui_button::{Button, Interaction};
 use crabomination::cube::CardFactory;
 use crabomination::draft::{
     DraftPod, DraftPool, PACKS_PER_SEAT, PACK_SIZE, POD_SIZE, PickAction, basic_land_factory,
-    enforce_copy_cap, suggest_basic_split, top_two_colors,
+    enforce_copy_cap, suggest_basic_split,
 };
 use crabomination::selfplay::draft_deck_build;
 // Bevy's `Color` lives in the prelude (`use bevy::prelude::*` above).
@@ -181,9 +181,17 @@ pub struct DraftSession {
     pub sideboard: Vec<CardFactory>,
     pub basics: crabomination::fxhash::HashMap<ManaColor, u32>,
     pub player_colors: [ManaColor; 2],
+    /// A +/- button has set the basics: no suggestion replaces them.
+    basics_by_hand: bool,
 
     // Opponent select
     pub chosen_opponent: Option<usize>,
+    /// Each seat's deck and colors, built when the player's is confirmed, so
+    /// the picker names the colors the match will be played in.
+    opponents: Vec<(Vec<CardFactory>, [ManaColor; 2])>,
+
+    /// "Leave draft" was clicked once: the next click leaves.
+    leaving: bool,
 
     /// Outcome line of the last "Save Deck" click ("Saved to …" / error),
     /// shown under the deckbuilding buttons. `None` until a save is tried.
@@ -223,7 +231,10 @@ impl DraftSession {
             sideboard: Vec::new(),
             basics: Default::default(),
             player_colors: [ManaColor::White, ManaColor::Blue],
+            basics_by_hand: false,
             chosen_opponent: None,
+            opponents: Vec::new(),
+            leaving: false,
             save_status: None,
             pending_pick: None,
             pick_mode: PickMode::default(),
@@ -307,6 +318,7 @@ impl DraftSession {
         let still_drafting = self.pod.advance(self.user_seat, action);
         self.librarian_first = None;
         self.pick_mode = PickMode::Pick;
+        self.leaving = false;
         self.draft_status = None;
         // CR 905.2b — Lore Seeker's booster offer stays open until used.
         self.boosters_offered += self.pod.picks[self.user_seat][before..]
@@ -377,20 +389,27 @@ impl DraftSession {
         let current = self.basics.get(&color).copied().unwrap_or(0) as i32;
         let next = (current + delta).max(0) as u32;
         self.basics.insert(color, next);
+        self.basics_by_hand = true;
     }
 
-    /// Re-suggest basic split after a deckbuild edit. Called whenever
-    /// the user moves a card in/out of main — keeps the basic count
-    /// in sync with the new main deck's color requirements. The user
-    /// can override afterwards via the +/- buttons; this just re-bases
-    /// the auto-suggestion.
+    /// Re-weigh the two main colors' basics after a card moved in or out of
+    /// the main deck. The rest is the player's: a splash's lands stay (they
+    /// were turned into main colors by any move), and so does the whole split
+    /// once a +/- button has touched it.
     fn refresh_basics_suggestion(&mut self) {
-        // Preserve the currently-chosen basic colors but re-weight
-        // them. The user's chosen color split (player_colors) is
-        // sticky — we don't re-pick top_two_colors mid-build.
-        let total_basics: u32 = self.basics.values().sum();
-        let target = if total_basics == 0 { 17 } else { total_basics };
+        if self.basics_by_hand {
+            return;
+        }
+        let splash: Vec<(ManaColor, u32)> = self
+            .basics
+            .iter()
+            .filter(|(c, _)| !self.player_colors.contains(c))
+            .map(|(&c, &n)| (c, n))
+            .collect();
+        let target: u32 =
+            self.player_colors.iter().map(|c| self.basics.get(c).copied().unwrap_or(0)).sum();
         self.basics = suggest_basic_split(&self.main, self.player_colors, target);
+        self.basics.extend(splash);
     }
 
     /// Total cards in main deck once basics are added.
@@ -740,14 +759,15 @@ fn spawn_drafting_screen(
                             session.pod.pack_round,
                             PACKS_PER_SEAT,
                             session.pod.pick_in_round,
-                            PACK_SIZE,
+                            // A Lore Seeker's booster makes the round longer.
+                            PACK_SIZE.max((session.pod.pick_in_round as usize + session.user_pack().len()).saturating_sub(1)),
                         )),
                         ui_fonts.tf(22.0),
                         TextColor(theme::ACCENT_GOLD),
                         Pickable::IGNORE,
                     ));
                     col.spawn((
-                        Text::new(format!("Picked {} cards", user_picks.len())),
+                        Text::new(format!("Picked {}", crate::ui_kit::count(user_picks.len(), "card"))),
                         ui_fonts.tf(14.0),
                         TextColor(theme::TEXT_BODY),
                         Pickable::IGNORE,
@@ -813,6 +833,7 @@ fn spawn_drafting_screen(
                         Pickable::IGNORE,
                     ))
                     .with_children(|tabs| {
+                        spawn_leave_button(tabs, ui_fonts, session);
                         spawn_tab_button(tabs, ui_fonts, "Pack", DraftTab::Pack, session.current_tab);
                         spawn_tab_button(
                             tabs,
@@ -1805,6 +1826,7 @@ fn handle_confirm_deck(
     }
     for interaction in &buttons {
         if *interaction == Interaction::Pressed && session.main_total() >= 40 {
+            session.opponents = (0..POD_SIZE).map(|seat| session.build_opponent_deck(seat)).collect();
             session.phase = DraftPhase::OpponentSelect;
             return;
         }
@@ -1843,7 +1865,7 @@ fn handle_play_match(
     for interaction in &buttons {
         if *interaction == Interaction::Pressed {
             let player_deck = session.build_player_deck();
-            let (opp_deck, opp_colors) = session.build_opponent_deck(opp_seat);
+            let (opp_deck, opp_colors) = session.opponents[opp_seat].clone();
             let opponent_label = format!(
                 "Bot {opp_seat} ({}{})",
                 color_short(opp_colors[0]),
@@ -1866,14 +1888,44 @@ fn handle_play_match(
 
 fn handle_back_to_menu(
     mut next_state: ResMut<NextState<AppState>>,
+    session: Option<ResMut<DraftSession>>,
     buttons: Query<&Interaction, (Changed<Interaction>, With<DraftBackToMenuButton>)>,
 ) {
-    for interaction in &buttons {
-        if *interaction == Interaction::Pressed {
-            next_state.set(AppState::Menu);
-            return;
-        }
+    let Some(mut session) = session else { return };
+    if !buttons.iter().any(|i| *i == Interaction::Pressed) {
+        return;
     }
+    // The draft goes with it, so ask.
+    if session.leaving {
+        next_state.set(AppState::Menu);
+    } else {
+        session.leaving = true;
+    }
+}
+
+/// The way out, on every screen of the draft: there was none before the deck
+/// was built.
+fn spawn_leave_button(parent: &mut ChildSpawnerCommands, ui_fonts: &UiFonts, session: &DraftSession) {
+    let (label, bg) = if session.leaving {
+        ("Lose this draft? Click again", theme::BUTTON_WARN_BG)
+    } else {
+        ("Leave draft", theme::BUTTON_NEUTRAL_BG)
+    };
+    parent
+        .spawn((
+            Button,
+            Node {
+                padding: UiRect::axes(Val::Px(12.0), Val::Px(5.0)),
+                align_items: AlignItems::Center,
+                ..default()
+            },
+            BackgroundColor(bg),
+            theme::HoverTint::new(bg),
+            DraftBackToMenuButton,
+        ))
+        .with_children(|b| {
+            b.spawn((Text::new(label), ui_fonts.tf(12.0), TextColor(theme::TEXT_PRIMARY), Pickable::IGNORE));
+        });
 }
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
@@ -2029,6 +2081,17 @@ mod tests {
         assert!(deck.iter().filter(|f| f().is_land()).count() >= 14);
         let built = draft_deck_build(session.user_picks(), pile_seed(session.user_picks()));
         assert_eq!(session.main, built.main);
+        // Moving a card re-weighs the two main colors only: a splash's lands
+        // stay, and a split set by hand is left alone.
+        let splash = ManaColor::ALL.into_iter().find(|c| !session.player_colors.contains(c)).unwrap();
+        session.basics.insert(splash, 2);
+        let total = session.main_total();
+        session.move_to_sideboard(0);
+        assert_eq!((session.basics[&splash], session.main_total()), (2, total - 1));
+        session.adjust_basics(splash, 1);
+        let by_hand = session.basics.clone();
+        session.move_to_main(0);
+        assert_eq!(session.basics, by_hand);
         let (opp, _) = session.build_opponent_deck((session.user_seat + 1) % POD_SIZE);
         assert_eq!(opp.len(), 40, "the bot opponent's deck");
     }

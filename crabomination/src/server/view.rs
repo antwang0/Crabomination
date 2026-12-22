@@ -134,7 +134,7 @@ fn project_for_inner(state: &GameState, viewer: Option<usize>) -> ClientView {
                 acting_player: acting,
                 // Only the acting player sees decision specifics; spectators
                 // see that someone is deciding but not the private contents.
-                decision: (viewer == Some(acting)).then(|| (&pd.decision).into()),
+                decision: (viewer == Some(acting)).then(|| decision_wire(state, pd)),
                 cancellable: pd.resume.is_action_replay(),
                 source_name: (viewer == Some(acting)).then(|| pd.source_card_name(state)).flatten(),
             }
@@ -162,6 +162,7 @@ fn project_for_inner(state: &GameState, viewer: Option<usize>) -> ClientView {
         max_blockers_per_combat: state.combat_participation_cap(true),
         day_night: state.day_night.map(|dn| dn == crate::game::types::DayNight::Day),
         truce_active: state.truce_active(),
+        turn_order_reversed: state.turn_order_reversed,
         combat_preview: combat_preview(state),
         // One probe template built in a single pass over the hand and reused
         // for every affordance category, instead of a `GameState` clone per
@@ -259,6 +260,35 @@ fn afflict_amount(def: &crate::card::CardDefinition) -> i32 {
         .sum()
 }
 
+/// The decision as its player is asked it, with what only the state knows:
+/// where the cards it shows are, or are going.
+fn decision_wire(state: &GameState, pd: &crate::game::types::PendingDecision) -> crate::net::DecisionWire {
+    use crate::game::types::{PendingEffectState, ResumeContext};
+    use crate::net::DecisionWire;
+    let mut wire = DecisionWire::from(&pd.decision);
+    match &mut wire {
+        DecisionWire::PutOnLibrary { bottom, .. } => {
+            *bottom = matches!(pd.resume, ResumeContext::Mulligan { .. });
+        }
+        DecisionWire::SearchLibrary { candidates, library_of, from_top, .. } => {
+            if let Some((first, _)) = candidates.first() {
+                *library_of = state.players.iter().position(|p| p.library.iter().any(|c| c.id == *first));
+            }
+            *from_top = match &pd.resume {
+                ResumeContext::Spell { in_progress, .. }
+                | ResumeContext::Trigger { in_progress, .. }
+                | ResumeContext::Ability { in_progress, .. } => matches!(
+                    in_progress,
+                    PendingEffectState::ImpulsePending { .. } | PendingEffectState::PayLifeLookPending { .. }
+                ),
+                _ => false,
+            };
+        }
+        _ => {}
+    }
+    wire
+}
+
 /// Compute a [`CombatPreview`] from the current attacker/blocker
 /// assignment. Returns `None` when no attackers are declared. See the
 /// struct doc for the modeling caveats.
@@ -266,7 +296,10 @@ fn combat_preview(state: &GameState) -> Option<crate::net::CombatPreview> {
     use crate::card::Keyword;
     use crate::game::types::AttackTarget;
     let attackers = state.attacking();
-    if attackers.is_empty() {
+    // It is a forecast. Combatants stay in combat until it ends (CR 511.3),
+    // so once their damage is dealt it was forecast a second time: "LETHAL"
+    // over a player who had just taken the hit and lived.
+    if attackers.is_empty() || state.combat_damage_dealt() {
         return None;
     }
     let block_map = state.block_map_snapshot(); // (blocker, attacker)
@@ -282,6 +315,11 @@ fn combat_preview(state: &GameState) -> Option<crate::net::CombatPreview> {
     let computed = state.compute_battlefield();
     let cp = |id: CardId| computed.iter().find(|c| c.id == id);
     let kw = |c: &CP, k: &Keyword| c.keywords().contains(k);
+    // In the first-strike damage step that damage is done (unless a player is
+    // still dividing it): what is left is the regular damage step's, dealt by
+    // everyone but the plain first strikers (CR 510.4).
+    let struck = state.step == crate::TurnStep::FirstStrikeDamage && state.pending_decision.is_none();
+    let has_damage_left = |c: &CP| !struck || !kw(c, &Keyword::FirstStrike) || kw(c, &Keyword::DoubleStrike);
 
     let lethal_from = |attacker: &CP, defender: &CP| -> bool {
         let p = attacker.power;
@@ -301,12 +339,12 @@ fn combat_preview(state: &GameState) -> Option<crate::net::CombatPreview> {
             .filter(|(_, aid)| *aid == atk.attacker)
             .filter_map(|(bid, _)| cp(*bid))
             .collect();
-        let a_power = a.power.max(0);
+        let a_power = if has_damage_left(a) { a.power.max(0) } else { 0 };
         let lifelink = kw(a, &Keyword::Lifelink);
         // CR 702.4 — a double striker deals its combat damage twice (the
         // first-strike step *and* the regular step), so unblocked face damage,
         // trample overflow, and lifelink all count it twice.
-        let strikes = if kw(a, &Keyword::DoubleStrike) { 2 } else { 1 };
+        let strikes = if kw(a, &Keyword::DoubleStrike) && !struck { 2 } else { 1 };
         if blockers.is_empty() {
             // CR 510.1c — a blocked attacker whose blockers all left combat
             // stays blocked: no face damage without trample.
@@ -334,7 +372,7 @@ fn combat_preview(state: &GameState) -> Option<crate::net::CombatPreview> {
             // Blocked: attacker assigns lethal to blockers in id order;
             // trample overflows to the defending player.
             let has_fs = |c: &CP| kw(c, &Keyword::FirstStrike) || kw(c, &Keyword::DoubleStrike);
-            let attacker_fs = has_fs(a);
+            let attacker_fs = has_fs(a) && !struck;
             // Which blockers does the attacker kill? (lethal spread, deathtouch
             // first-blocker-eats-all). Computed first so first-strike removal
             // can suppress those blockers' damage back.
@@ -342,7 +380,7 @@ fn combat_preview(state: &GameState) -> Option<crate::net::CombatPreview> {
             let mut killed: Vec<CardId> = Vec::new();
             for b in &blockers {
                 let needed = b.toughness.max(1);
-                if lethal_from(a, b) && (kw(a, &Keyword::Deathtouch) || remaining >= needed) {
+                if a_power > 0 && lethal_from(a, b) && (kw(a, &Keyword::Deathtouch) || remaining >= needed) {
                     killed.push(b.id);
                     remaining -= if kw(a, &Keyword::Deathtouch) { 1 } else { needed };
                 }
@@ -356,6 +394,9 @@ fn combat_preview(state: &GameState) -> Option<crate::net::CombatPreview> {
             // power among them; the preview shows the default lethal-in-order
             // split (the same one the engine falls back to).
             let power_vs_this = |b: &CP| -> i32 {
+                if !has_damage_left(b) {
+                    return 0;
+                }
                 let blocked = state.attackers_blocked_by(b.id);
                 if blocked.len() <= 1 {
                     return b.power.max(0);
@@ -1781,7 +1822,7 @@ fn project_permanent(
             .subtypes
             .creature_types
             .iter()
-            .map(|ct| format!("{ct:?}"))
+            .map(|ct| ct.label())
             .collect(),
         // Generic-mana Ward cost for the client UI; non-mana Ward variants
         // (life / discard / sacrifice) read 0.
@@ -4565,6 +4606,51 @@ mod tests {
         let perm = view.battlefield.iter().find(|p| p.id == id).unwrap();
         assert!(perm.static_ability_labels.is_empty(),
             "vanilla creature has no statics");
+    }
+
+    /// The client words a card prompt by where the cards are or go, which the
+    /// decision alone doesn't say: a mulligan's go to the bottom,
+    /// Brainstorm's on top.
+    #[test]
+    fn a_card_prompt_says_where_the_cards_go() {
+        use crate::game::types::{PendingDecision, PendingEffectState, ResumeContext};
+        let mut g = crate::game::two_player_game();
+        let card = g.add_card_to_hand(0, crate::catalog::grizzly_bears());
+        let put = crate::decision::Decision::PutOnLibrary { player: 0, count: 1, hand: vec![(card, "Grizzly Bears".into())] };
+        let trigger = |in_progress| ResumeContext::Trigger {
+            source: card,
+            controller: 0,
+            target: None,
+            mode: 0,
+            in_progress,
+            remaining: Effect::Noop,
+            x_value: 0,
+            converged_value: 0,
+            mana_spent: 0,
+            trigger_source_ent: None,
+            event_amount: 0,
+            trigger_player: None,
+            additional_targets: vec![],
+            ts_in_gy: false,
+        };
+        for (resume, want) in [
+            (ResumeContext::Mulligan { player: 0, mulligans_taken: 1, next_player: None }, true),
+            (trigger(PendingEffectState::PutOnLibraryPending { player: 0, count: 1 }), false),
+        ] {
+            let pd = PendingDecision { decision: put.clone(), resume };
+            let crate::net::DecisionWire::PutOnLibrary { bottom, .. } = decision_wire(&g, &pd) else { panic!() };
+            assert_eq!(bottom, want);
+        }
+        // A look at the top of a library is not a search of it, and a card
+        // from the hand is in no library.
+        let top = g.add_card_to_library(1, crate::catalog::grizzly_bears());
+        for (id, whose, from_top) in [(top, Some(1), true), (card, None, true)] {
+            let decision = crate::decision::Decision::SearchLibrary { player: 0, candidates: vec![(id, String::new())], eligible: None };
+            let resume = trigger(PendingEffectState::PayLifeLookPending { player: 0, revealed: vec![id] });
+            let wire = decision_wire(&g, &PendingDecision { decision, resume });
+            let crate::net::DecisionWire::SearchLibrary { library_of, from_top: top, .. } = wire else { panic!() };
+            assert_eq!((library_of, top), (whose, from_top));
+        }
     }
 
     #[test]

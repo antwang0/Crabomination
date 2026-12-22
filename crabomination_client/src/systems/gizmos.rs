@@ -401,7 +401,8 @@ pub fn draw_block_arrows(
     if !in_combat {
         return;
     }
-    let picking_blocks = cv.step == TurnStep::DeclareBlockers && cv.declares_blocks(cv.your_seat);
+    let picking_blocks =
+        cv.step == TurnStep::DeclareBlockers && cv.declares_blocks(cv.your_seat) && !blocking.declared;
 
     // Chip to chip: the blocker's 🛡 to the attacker's ⚔.
     let spots = board.spots();

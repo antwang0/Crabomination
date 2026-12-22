@@ -45,7 +45,7 @@ impl SavedDeck {
         if !commanders.is_empty() && commanders != self.name {
             parts.push(commanders);
         }
-        parts.push(format!("{cards} cards"));
+        parts.push(crate::ui_kit::count(cards, "card"));
         if !parsed.unknown.is_empty() {
             parts.push(format!("{} not in the catalog", parsed.unknown.len()));
         }

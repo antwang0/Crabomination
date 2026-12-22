@@ -685,7 +685,7 @@ pub fn spawn_decision_ui(
             }
         }
         DecisionWire::ChooseLegendToKeep { name, duplicates, .. } => {
-            spawn_legend_keep_modal(&mut commands, &ui_fonts, &key, name, duplicates);
+            spawn_legend_keep_modal(&mut commands, &ui_fonts, &key, cv, name, duplicates);
             state.spawned_for = Some(key);
         }
         DecisionWire::ChooseTarget { legal, source_name, description, optional, .. } => {
@@ -1031,7 +1031,7 @@ fn spawn_mulligan_modal(
                 HoverTint::new(theme::BUTTON_PRIMARY_BG),
                 MulliganKeepButton,
             ))
-            .with_children(|b| { b.spawn((Text::new("Keep (K)"), ui_fonts.tf(16.0), TextColor(theme::TEXT_PRIMARY))); });
+            .with_children(|b| { b.spawn((crate::keybinds::key_text(crate::keybinds::Action::Keep, "Keep ({})"), ui_fonts.tf(16.0), TextColor(theme::TEXT_PRIMARY))); });
 
             btns.spawn((
                 Button,
@@ -1044,7 +1044,7 @@ fn spawn_mulligan_modal(
                 HoverTint::new(theme::BUTTON_DANGER_BG),
                 MulliganTakeButton,
             ))
-            .with_children(|b| { b.spawn((Text::new("Mulligan (M)"), ui_fonts.tf(16.0), TextColor(theme::TEXT_PRIMARY))); });
+            .with_children(|b| { b.spawn((crate::keybinds::key_text(crate::keybinds::Action::Mulligan, "Mulligan ({})"), ui_fonts.tf(16.0), TextColor(theme::TEXT_PRIMARY))); });
 
             // One button per Serum-Powder-style helper currently in hand.
             // Clicking submits DecisionAnswer::SerumPowder(id) — exiles the
@@ -1504,6 +1504,7 @@ pub fn spawn_mode_pick_ui(
             BackgroundColor(theme::OVERLAY_BG),
             Button,
             ModalCastModal,
+            crate::systems::game_ui::InGameRoot,
         ))
         .id();
     let panel = commands
@@ -2046,7 +2047,7 @@ fn spawn_creature_type_modal(
     let title = if excluded.is_empty() {
         title.to_string()
     } else {
-        let names: Vec<String> = excluded.iter().map(|t| format!("{t:?}")).collect();
+        let names: Vec<String> = excluded.iter().map(|t| t.label()).collect();
         format!("{title} (not {})", names.join(" or "))
     };
     commands.entity(panel).with_children(|p| {
@@ -2075,7 +2076,7 @@ fn spawn_creature_type_modal(
                 ))
                 .with_children(|b| {
                     b.spawn((
-                        Text::new(format!("{ct:?}")),
+                        Text::new(ct.label()),
                         fonts14.clone(),
                         TextColor(theme::TEXT_PRIMARY),
                         bevy::picking::Pickable::IGNORE,

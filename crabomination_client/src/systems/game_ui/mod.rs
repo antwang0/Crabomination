@@ -47,7 +47,7 @@ pub use buttons::{
     handle_planar_die_keypress, handle_reveal_conspiracy_keypress,
     handle_surrender_button,
     poll_action_buttons, poll_player_chip_clicks, pulse_urgent_pass_button, sync_audit_buttons,
-    update_attack_all_visibility, update_attack_button_label, update_pass_button,
+    update_attack_all_visibility, update_attack_button_label, update_pass_button, update_turn_buttons,
 };
 pub use hand_menu::{handle_hand_menu, spawn_hand_menu, HandMenuState};
 pub use life_graph::{record_life_history, sync_life_graph, toggle_life_graph, LifeHistory};
@@ -56,10 +56,10 @@ pub use player_stats::{
     update_player_chip_target_outline, update_player_stats_chips,
 };
 pub use table_awareness::TableAwarenessPlugin;
-pub(crate) use popups::close_pickers;
 pub use popups::{
-    AltCastModal,
-    cancel_pickers_on_escape,
+    AbilityMenu, AltCastModal, HelperTapModal, PayTimesModal, SplitCastModal, SpreeModal,
+    Pickers,
+    cancel_pickers_on_escape, close_stale_pickers,
     handle_ability_menu, handle_alt_cast_buttons, handle_helper_tap_buttons,
     handle_pay_times_buttons, handle_split_cast_buttons, handle_spree_cast_buttons,
     spawn_ability_menu, spawn_alt_cast_modal, spawn_helper_tap_modal, spawn_pay_times_modal,
@@ -85,7 +85,7 @@ use crate::card::{
     card_back_face_material, card_front_material, deck_position, graveyard_position,
     creature_card_transform, hand_card_transform, back_row_card_transform, in_back_row, spawn_single_card,
 };
-use crate::game::{AbilityMenuState, BlockingState, GameLog, TargetingState};
+use crate::game::{BlockingState, GameLog, TargetingState};
 use crate::net_plugin::{CurrentView, LatestServerEvents, NetOutbox};
 use crate::theme::{self, HoverTint, UiFonts};
 

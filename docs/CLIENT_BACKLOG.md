@@ -240,136 +240,110 @@ screenshot, "read" = in the code; nothing here was played by hand.
   spells and say play or draw.
 - **Raw ids in the log.** Seen: "Bot 1 drew #197" (with D's raw-text items).
 
-## Code audit, ten areas (2026-11-23) — open (five fixed)
+## Code audit, ten areas (2026-11-23) — fixed (the last of it 2026-12-22)
 
-✅ Fixed the same day: the trample split, the keyboard selection eating
-mouse clicks (`kb_cursor::drop_kb_selection_on_mouse` + `PointerHovered`),
-choose-N mode repaint, the stuck pass-until (`FastForward::
-pass_until_overshot`; Untap / Cleanup refused, step names in its log
-lines), and the sticky `AuditTarget` (`audit::clear_audit_target` on
-entering the menu). The checklist is TODO's "Client — defects from the
-2026-11-23 code audit".
+Ten read-only auditors, one per client area, ~70 findings. The five that
+changed game actions were fixed the same day (the trample split, the keyboard
+selection eating mouse clicks, choose-N repaint, the stuck pass-until, the
+sticky `AuditTarget`); the rest on 2026-12-22. What was wrong, and where the
+answer lives now; paths are `crabomination_client/src/` unless they start with
+`crabomination/`.
 
-Ten read-only auditors, one per client area, ~70 findings after merging
-duplicates. **(V)** = re-read and confirmed in the code by the session that
-ran the audit; the rest were traced end to end by an auditor but not
-re-checked. Nothing here has been run; paths are `crabomination_client/src/`
-unless they start with `crabomination/`.
+**A. The client made, or blocked, the wrong game action**
+- ✅ A picker (alternative cost, times to pay, split half, modes, helpers) or a
+  card's menu has the keyboard to itself, closes when the turn moves on
+  without it, and goes with the match (`popups::Pickers`). Enter and Space also
+  cast the hovered card or passed, and an old picker outlived the game.
+- ✅ Attack All sends `cv.legal_attackers` (`input.rs::attack_all`), which is
+  empty once the attack is declared. It decided by itself: one "can't attack"
+  creature got the whole batch rejected; a stolen hasty creature was never
+  included.
+- ✅ Pods: only a seat that is attacked is asked for blocks
+  (`ClientView::declares_blocks`, `may_declare_blocker`; CR 509.1a).
+- ✅ End Turn and Next Turn can be pressed at any time. A press made too early
+  waits, the button says "on", and a second press calls it off
+  (`FastForward::end_turn` / `next_turn`, `press_turn_buttons`).
+- ✅ Rematch starts the same game again, whatever it was: a puzzle, a draft, a
+  sealed or imported deck (`menu::MatchStart::again`).
 
-**A. The client makes, or blocks, the wrong game action**
-- **(V)** Trample damage lost: the damage-assign modal seeds the leftover onto
-  the last blocker (`decision_ui/mod.rs:507`); the engine's default
-  (`crabomination/src/game/combat.rs` `default_damage_split`) leaves it to
-  trample over. Confirm as offered = no damage to the player.
-- **(V)** A keyboard-selected card stays `CardHovered` (`kb_cursor.rs`
-  `sync_kb_hover_marker`; cleared only by Esc), and `activate` is any left
-  click (`game_ui/input.rs:236`): Tab to a land, then mouse-click Pass → the
-  land is played too. In declare-attackers the click toggles that creature
-  instead of attacking.
-- Enter / Space in the alt-cost modal also cast the hovered card / pass
-  (`handle_game_input` doesn't stand down for it).
-- **(V)** "Choose N" modes: the repaint query has `Without<Interaction>`, which
-  every `ui_button::Button` has, so a dropped mode stays lit and the answer
-  silently differs (`decision_ui/mod.rs:2050`).
-- **(V)** Right-click "pass until" on a step that won't come (Untap, Cleanup,
-  Blockers with no attack) never disarms: every later priority window,
-  the viewer's own turns included, auto-passes (`phase_bar.rs:97`,
-  `auto_advance.rs:74`).
-- ✅ Attack All sends `cv.legal_attackers` (`input.rs::attack_all`, 2026-12-22).
-  It decided by itself: one "can't attack" creature got the whole batch
-  rejected; a stolen hasty creature was never included.
-- Pods: a seat nobody attacked is stopped to declare blocks
-  (`ClientView::declares_blocks` is the duel rule; engine's
-  `may_declare_blocks` was fixed).
-- Next Turn / End Turn presses are dropped unless the viewer holds priority
-  and isn't blocking (`input.rs:418`, `:300`).
-- **(V)** `AuditTarget` survives Leave Game: every later Play vs Bot / Rematch
-  replays the audited card (`menu.rs:1954`).
-- Rematch knows only HumanVsBot / SpectateBotVsBot: after a puzzle it starts
-  a Modern match under the old verdict banner; after a draft under Modern /
-  Commander, the menu format (`game_over.rs`). A server's match no longer
-  offers it.
-- Cast pickers (ability menu, alt-cast, pay-times, split, spree, helpers)
-  aren't `InGameRoot` and outlive the rope, game over, even the match.
+**B. The board or a panel showed the wrong state**
+- ✅ Everything one match left for the next goes in one place on the way out
+  (`systems::fresh_match`): life history and ticker, match stats, clocks, a
+  hint still being thought about, the puzzle's verdict. A new per-match
+  resource belongs in its list.
+- ✅ Battlefield rows, clicks and the abilities menu go by `controller`; every
+  seat has a graveyard pile and a target zone (`card::sync_seat_piles`); a
+  crewed Vehicle or animated land stands with the creatures.
+- ✅ A card that transforms, turns face up or becomes a copy is repainted
+  (`visual_sync::sync_battlefield_faces`), and a back face finds its art
+  (`scryfall::card_asset_path`: the prefetch saves it as `<back>_back.jpg`).
+- ✅ A card that leaves flies to where it went: graveyard, exile, command zone
+  or library (`visual_sync::resting_place`).
+- ✅ The combat preview is of the damage still to come (server
+  `view::combat_preview`); so is the lethal-commander banner
+  (`commander_ui::strikes_left`).
+- ✅ Once blocks are declared an attacker is no longer called "unblocked"; the
+  hint line says what comes next, for attacks and blocks.
+- ✅ "Zzz" shows on a creature only in its controller's turn.
+- ✅ The low-life alarm asks what the worst single opponent could do
+  (`player_stats::worst_attack`), not all of them together.
+- ✅ The Alt peek and the zone browsers follow the game while open, the
+  browsers at the same scroll. A double-faced card shows its other face.
+- ✅ The chess clock starts with the match and stops with it, and a seat is not
+  billed for the bots' thinking (`server::bill_clock`). The rope stays up while
+  you tap mana by hand; the server sends what is left of it.
+- ✅ A spell on the stack that targets a spell names it (`ClientView::name_of`).
+- ✅ The turn-order strip turns round with Aeon Engine
+  (`ClientView::turn_order_reversed`).
+- ✅ Match history keeps a pod game from the moment you are out of it, and a
+  lobby's game under its own format. Puzzles, saved boards and cards on test
+  are not games.
+- ✅ Moving a card in the draft's deckbuilder leaves a splash's lands alone,
+  and a split you set yourself; every draft screen has Leave draft (it asks
+  once).
 
-**B. The board or a panel shows the wrong state**
-- ✅ Battlefield rows, clicks and the abilities menu go by `controller`
-  (`CardController`, 2026-12-22): a stolen creature flies over to its new row
-  and back. It stayed on its owner's side and couldn't attack or block.
-- ✅ Every seat has a graveyard pile and a target zone, made with the match
-  (`card::sync_seat_piles`, 2026-12-22). They were made once, for a duel seen
-  from seat 0: a pod's third and fourth player had none, and the guest in an
-  online duel saw the piles upside down.
-- ✅ A crewed Vehicle / animated land moves to the creature row, and shows
-  tapped there (2026-12-22, with the stolen creatures).
-- A permanent that transforms or turns face up keeps its old art; a back-face
-  MDFC loads `<back>.jpg`, which the prefetch saves as `<back>_back.jpg`.
-- Cards going to exile fly to the library or graveyard pile.
-- **(V)** Combat preview re-projects damage already dealt (false "☠ LETHAL")
-  through the damage and end-combat windows (`server/view.rs` `combat_preview`
-  never checks the step).
-- **(V)** After blocks are declared every attacker's chip turns red
-  "unblocked" (`combat_badge.rs:96` ignores `blocking.declared`).
-- **(V)** "Zzz" shows through the opponent's turn on creatures that can block
-  (`keyword_label.rs:596`; the inspector already checks the active player).
-- Pods: the "threatened" alarm sums every opponent's power, by owner, so it's
-  on at 40 life on turn 6 (`player_stats.rs:854`).
-- Alt peek never refreshes while held; an MDFC on its back face shows that
-  face twice (`ui.rs:738`). Zone browsers don't refresh while open.
-- Rematch carries the life history and life ticker over ("+20" floaters);
-  `MatchStats` leaks into a puzzle's game-over screen.
-- Chess clock never reset, ticks on the game-over screen; the server bills a
-  human for a bot's think time. Rope toast vanishes after a manual-mana suspend.
-- Stack panel / hint show "→ target" for a spell that targets a spell.
-- Combat hints don't change after attacks / blocks are declared; Attack All
-  reappears for held-back creatures.
-- First-strike commander damage counted twice for the lethal banner.
-- Turn-order strip ignores reversed turn order. Hint button dead for the
-  session if you leave while it's thinking.
-- Match history: pod games lost if you leave after elimination; puzzles and
-  lobby games filed as Modern.
-- Draft: moving any card re-splits the basics (a splash is lost); no way out
-  of a draft before the deck is built.
-
-**C. Keyboard / pad dead ends**
-- Hand-card picks (discard, Brainstorm, mulligan bottom) can't be done by
-  keyboard. `ModalRoots` lacks the mode picker, ability menu, hand menu and
-  the cast pickers. Focus starts on the modal's invisible full-screen root
-  and returns there after every move (`modal_keys.rs:37`).
-- Pad presses injected in `PreUpdate` unordered against `compute_esc_focus` /
-  `modal_keyboard_nav` (may be missed). Remapping onto fixed keys
-  (W/A/S/D, Enter, digits) gives no clash warning; Done is dead while
-  capturing; the cursor's A exemption is hard-coded.
-- Auto-rematch field isn't a text field (digits move the camera, Esc opens
-  pause). X opens the bug prompt with "x" typed. An empty right-click hand
-  menu counts as open and eats the next Esc.
-- Menu text fields: `~` isn't expanded in a deck path. (The space bar, ':' in
-  paths and typing under an overlay were fixed with `ui_kit`, 2026-12-22.)
+**C. Keyboard and pad dead ends**
+- ✅ Every prompt, picker and menu is walked with the arrows
+  (`modal_keys::ModalRoots`), from its first real button. Cards to pick from
+  your hand come before the buttons: arrows to one, Enter picks it.
+- ✅ Pad presses are in before anything reads the keys. A shortcut moved to
+  W A S D or a digit takes that key over; one on Enter or Tab says what else
+  fires. Done works while a key is being asked for.
+- ✅ The auto-rematch count is a text field like the others
+  (`TextInputGuard`). X opens an empty bug prompt.
+- ✅ `~` works in a deck path.
 
 **D. Wrong or raw text**
-- **(V)** Server rejections reach the log raw: "Card CardId(42) is tapped".
-- **(V)** Debug enums in the log: "Step → PreCombatMain", "+1 PlusOnePlusOne on
-  …" (`crabomination/src/net.rs` `fmt_for_log`); phase-chart log lines; "Now a
-  Elf" / "TimeLord" in the inspector.
-- Brainstorm's prompt says "bottom" (it's top); search wording reused for
-  hand / graveyard / top-N picks; OrderBottom tiles captioned "Top".
-- Seat placeholders: "May play (P1)", "⛓ seat 1", "draws → P2",
-  "Enchanting: player 2", "(blocking #7)".
-- **(V)** Draft and sealed matches name seat 0 "You" (`menu.rs:435`): "You
-  loses 3 life", "You's graveyard", "Victory! You wins.".
-- Plurals: **(V)** "1 land drops", **(V)** "Picked 1 cards", "1 picks", "(1
-  cards)", "1 spells · 1 lands", "+ 2 bot". Land-drop chip shows on
-  opponents' turns.
-- Labels that don't follow a rebind: "Space" in two hints, "Keep (K)",
-  "Mulligan (M)", "Press V", "Export State (X)", "Life history (I)".
-- "▶ on the play" / "→ your priority" chips use the Danger colour.
-- Alt tooltip lists activated abilities twice, the equip-token block twice,
-  ward twice with the mana value ("Ward {2}" for {1}{U}). Recast badges
-  print "Flashback {3}" for {1}{R}{R}.
-- Legend-rule choice buttons are indistinguishable ("#1 — Thalia").
-- Draft opponent colours differ between the picker and the match; "Pick
-  17/15" after a Lore Seeker.
-- In-game render-quality changes aren't saved.
+- ✅ Refusals say why in words and name the card (`GameError`'s messages,
+  `net_plugin::name_cards`), and the log speaks of steps, counters and mana by
+  their names (`net::fmt_for_log`, `TurnStep::label`, `CounterType::label`,
+  `CreatureType::label`).
+- ✅ Prompts name the right pile: Brainstorm's cards go on top, a look at the
+  top of a library isn't a search, a card from the hand is picked in the hand,
+  and ordering the bottom says so (`DecisionWire`'s `bottom`, `library_of`,
+  `from_top`; `server/view.rs::decision_wire`).
+- ✅ Names where there were seat and card numbers: who may play an exiled card,
+  who plays a controlled turn, who draws, whom a curse is on, what a blocker
+  blocks. Seat 0 of a draft or sealed match has your name, not "You".
+- ✅ Plurals (`ui_kit::count`); the land-drop chip only on its player's turn.
+- ✅ Labels with a key in them follow a remap (`keybinds::key_text`).
+- ✅ "On the play" and "your priority" aren't danger-red.
+- ✅ The Alt tooltip says each ability, equip cost and ward once, with its real
+  cost; so do the recast badges.
+- ✅ The legend rule's buttons tell the copies apart: size, counters, what is
+  attached, tapped or not. The draft's picker shows the colors the opponent
+  will play, and a round with a Lore Seeker booster counts its picks.
+- ✅ Render quality changed in a match is saved.
+
+**E. Found while checking the above in the running game**
+- ✅ An ability paid by tapping lands yourself was used twice: it was sent
+  again whenever the pool changed, and paying for it changes the pool. It is
+  sent once for each source tapped, and never while an answer is out
+  (`net_plugin::PendingCast`).
+- ✅ Surrendering a puzzle whose answer is to hold back "solved" it
+  (`ActivePuzzle::missed`).
+- ✅ An opponent's draw is "drew a card", not "drew #66"; an exile is logged
+  once (`net::wire_events`).
 
 ## Playing together, and again (2026-12-22) — shipped, with residuals
 

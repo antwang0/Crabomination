@@ -86,26 +86,50 @@ pub fn card_pick(cv: &ClientView, wire: &DecisionWire) -> Option<CardPick> {
         .unwrap_or_default();
     let in_hand = |cards: &[(CardId, String)]| !cards.is_empty() && cards.iter().all(|(id, _)| hand.contains(id));
     Some(match wire {
-        DecisionWire::SearchLibrary { candidates, eligible, .. } => CardPick {
-            prompt: format!("Search your library: choose a card ({})", cards(candidates.len())),
-            candidates: candidates.clone(),
-            eligible: eligible.clone(),
-            min: 0,
-            max: 1,
-            in_hand: false,
-            verb: "Take",
-            none: "Find nothing",
-        },
-        DecisionWire::PutOnLibrary { count, hand, .. } => CardPick {
-            prompt: format!("Put {} from your hand on the bottom of your library", cards(*count)),
-            candidates: hand.clone(),
-            eligible: None,
-            min: *count,
-            max: *count,
-            in_hand: in_hand(hand),
-            verb: "Put on bottom",
-            none: "Put on bottom",
-        },
+        DecisionWire::SearchLibrary { candidates, eligible, library_of, from_top, .. } => {
+            let whose = match library_of {
+                Some(p) if *p != cv.your_seat => {
+                    let name = cv.players.iter().find(|q| q.seat == *p).map_or("that player", |q| q.name.as_str());
+                    format!("{name}'s")
+                }
+                _ => "your".to_string(),
+            };
+            let shown = cards(candidates.len());
+            let own = in_hand(candidates);
+            // The same decision asks for a card out of a hand or a graveyard,
+            // and for one of the few on top: only a search can find nothing.
+            let prompt = match library_of {
+                _ if own => "Choose a card from your hand".to_string(),
+                None => format!("Choose a card ({shown})"),
+                Some(_) if *from_top => format!("The top of {whose} library: choose a card ({shown})"),
+                Some(_) => format!("Search {whose} library: choose a card ({shown})"),
+            };
+            CardPick {
+                prompt,
+                candidates: candidates.clone(),
+                eligible: eligible.clone(),
+                min: 0,
+                max: 1,
+                in_hand: own,
+                verb: "Take",
+                none: if library_of.is_some() && !from_top { "Find nothing" } else { "Take nothing" },
+            }
+        }
+        DecisionWire::PutOnLibrary { count, hand, bottom, .. } => {
+            let (end, verb) = if *bottom { ("the bottom", "Put on bottom") } else { ("top", "Put on top") };
+            // Picked in the order they are drawn again.
+            let order = if *count > 1 && !bottom { ", the first one on top" } else { "" };
+            CardPick {
+                prompt: format!("Put {} from your hand on {end} of your library{order}", cards(*count)),
+                candidates: hand.clone(),
+                eligible: None,
+                min: *count,
+                max: *count,
+                in_hand: in_hand(hand),
+                verb,
+                none: verb,
+            }
+        }
         DecisionWire::Discard { count, hand, .. } => {
             // A hand smaller than the count discards what it has.
             let n = (*count as usize).min(hand.len());
@@ -380,21 +404,42 @@ pub fn handle_card_pick_tiles(
     }
 }
 
-/// A click on a card in the 3-D hand picks or unpicks it, while a pick of
-/// the viewer's own hand cards is up. (`handle_game_input` stands aside
-/// while any decision is pending, so the click doesn't play the card.)
+/// The cards the pick that is up takes out of the viewer's own hand, in hand
+/// order; empty when there is none.
+pub fn hand_picks(cv: &ClientView) -> Vec<CardId> {
+    let Some((pick, _)) = pending_pick(cv).filter(|(pick, _)| pick.in_hand) else { return Vec::new() };
+    let hand = cv.players.iter().filter(|p| p.seat == cv.your_seat).flat_map(|p| &p.hand);
+    hand.filter_map(|c| match c {
+        HandCardView::Known(k) => Some(k.id),
+        _ => None,
+    })
+    .filter(|id| pick.can_pick(*id))
+    .collect()
+}
+
+/// A click on a card in the 3-D hand, or Enter on the one the keyboard is on
+/// (`modal_keys`), picks or unpicks it, while a pick of the viewer's own hand
+/// cards is up. (`handle_game_input` stands aside while any decision is
+/// pending, so neither plays the card.)
 pub fn handle_card_pick_hand_click(
     view: Res<CurrentView>,
     mut state: ResMut<DecisionUiState>,
     mouse: Res<ButtonInput<MouseButton>>,
+    keyboard: Res<ButtonInput<KeyCode>>,
+    text_input: crate::systems::input_guard::TextInputGuard,
+    cursor: Res<crate::systems::kb_cursor::KeyboardCursor>,
     hovered_hand: Query<&crate::card::GameCardId, (With<crate::card::CardHovered>, With<crate::card::HandCard>)>,
 ) {
-    if !mouse.just_pressed(MouseButton::Left) {
-        return;
-    }
-    let Some(cv) = &view.0 else { return };
+    let clicked = mouse.just_pressed(MouseButton::Left);
+    let entered = !text_input.typing()
+        && keyboard.any_just_pressed([KeyCode::Enter, KeyCode::NumpadEnter, KeyCode::Space]);
+    let id = match cursor.selection {
+        _ if clicked => hovered_hand.iter().next().map(|g| g.0),
+        Some(crate::systems::kb_cursor::KbSelection::Hand(id)) if entered => Some(id),
+        _ => None,
+    };
+    let (Some(id), Some(cv)) = (id, &view.0) else { return };
     let Some((pick, _)) = pending_pick(cv).filter(|(pick, _)| pick.in_hand) else { return };
-    let Some(id) = hovered_hand.iter().next().map(|g| g.0) else { return };
     if pick.can_pick(id) {
         toggle(&mut state.picked, id, pick.max);
     }
@@ -527,7 +572,7 @@ mod tests {
     fn a_search_may_find_nothing() {
         let (cv, ..) = table();
         let ids = [CardId(901), CardId(902)];
-        let search = DecisionWire::SearchLibrary { player: 0, candidates: named(&ids), eligible: Some(vec![ids[1]]) };
+        let search = DecisionWire::SearchLibrary { player: 0, candidates: named(&ids), eligible: Some(vec![ids[1]]), library_of: Some(0), from_top: false };
         let pick = card_pick(&cv, &search).unwrap();
         assert!(pick.ready(0) && pick.ready(1) && !pick.ready(2));
         assert_eq!((pick.confirm_label(0), pick.confirm_label(1)), ("Find nothing", "Take"));
@@ -536,6 +581,32 @@ mod tests {
         assert!(!pick.can_pick(ids[0]) && pick.can_pick(ids[1]));
         assert_eq!(pick_answer(&search, &[]), Some(DecisionAnswer::Search(None)));
         assert_eq!(pick_answer(&search, &[ids[1]]), Some(DecisionAnswer::Search(Some(ids[1]))));
+    }
+
+    /// The prompt says where the cards are, and where they go.
+    #[test]
+    fn a_prompt_names_the_right_pile() {
+        let (cv, mine, _) = table();
+        let ask = |ids: &[CardId], library_of, from_top| {
+            let wire = DecisionWire::SearchLibrary { player: 0, candidates: named(ids), eligible: None, library_of, from_top };
+            card_pick(&cv, &wire).unwrap()
+        };
+        let far = [CardId(901), CardId(902)];
+        let bob = &cv.players[1].name;
+        assert_eq!(ask(&far, Some(0), false).prompt, "Search your library: choose a card (2 cards)");
+        assert_eq!(ask(&far, Some(1), false).prompt, format!("Search {bob}'s library: choose a card (2 cards)"));
+        let top = ask(&far, Some(0), true);
+        assert_eq!((top.prompt.as_str(), top.none), ("The top of your library: choose a card (2 cards)", "Take nothing"));
+        assert_eq!(ask(&far, None, false).prompt, "Choose a card (2 cards)");
+        let hand = ask(&mine, None, false);
+        assert!(hand.in_hand && hand.prompt == "Choose a card from your hand");
+        for (bottom, prompt) in [
+            (true, "Put 2 cards from your hand on the bottom of your library"),
+            (false, "Put 2 cards from your hand on top of your library, the first one on top"),
+        ] {
+            let wire = DecisionWire::PutOnLibrary { player: 0, count: 2, hand: named(&mine), bottom };
+            assert_eq!(card_pick(&cv, &wire).unwrap().prompt, prompt);
+        }
     }
 
     /// Picking only one swaps the pick; picking several stops at the cap;
@@ -561,7 +632,7 @@ mod tests {
     fn the_answer_follows_the_decision() {
         let picks = [CardId(1), CardId(2)];
         let hand = named(&picks);
-        let put = DecisionWire::PutOnLibrary { player: 0, count: 2, hand: hand.clone() };
+        let put = DecisionWire::PutOnLibrary { player: 0, count: 2, hand: hand.clone(), bottom: true };
         assert_eq!(pick_answer(&put, &picks), Some(DecisionAnswer::PutOnLibrary(picks.to_vec())));
         let discard = DecisionWire::Discard { player: 0, count: 2, hand };
         assert_eq!(pick_answer(&discard, &picks), Some(DecisionAnswer::Discard(picks.to_vec())));

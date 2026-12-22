@@ -18,6 +18,8 @@ use crate::theme::{self, UiFonts};
 pub struct ExportPromptState {
     pub active: bool,
     pub message: String,
+    /// Opened since the prompt last read the keyboard.
+    fresh: bool,
 }
 
 /// Root entity of the prompt's UI tree. Despawned in
@@ -34,6 +36,7 @@ pub struct ExportPromptText;
 /// button click / `X` keypress.
 pub fn open_export_prompt(state: &mut ExportPromptState) {
     state.active = true;
+    state.fresh = true;
     state.message.clear();
 }
 
@@ -55,6 +58,11 @@ pub fn handle_export_prompt_input(
 ) {
     if !state.active {
         // Drain otherwise-stale events so the next session starts clean.
+        events.clear();
+        return;
+    }
+    if std::mem::take(&mut state.fresh) {
+        // The key that opened it: the message started with an "x".
         events.clear();
         return;
     }

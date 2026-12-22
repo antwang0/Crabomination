@@ -30,6 +30,7 @@ pub mod graveyard_casts;
 pub mod hint_button;
 pub mod hover_tip;
 pub mod frame_pacing;
+pub mod fresh_match;
 pub mod perf_hud;
 pub mod shadows;
 #[cfg(feature = "audio")]
