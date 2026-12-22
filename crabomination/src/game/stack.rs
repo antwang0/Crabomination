@@ -6544,7 +6544,10 @@ impl GameState {
     /// attacker and stops blocking anything. An attacker it was blocking
     /// remains blocked (CR 509.1b); the permanent stays on the battlefield.
     pub(crate) fn remove_permanent_from_combat(&mut self, id: CardId) {
-        self.attacking.retain(|atk| atk.attacker != id);
+        if let Some(a) = self.attack_for(id).copied() {
+            self.removed_attacks.push(a);
+            self.attacking.retain(|atk| atk.attacker != id);
+        }
         self.block_map.remove(&id);
         self.block_map.retain(|_, atks| {
             atks.retain(|a| *a != id);
@@ -9374,14 +9377,14 @@ impl GameState {
     /// Attacking now, or (CR 603.10) an attacker that left the battlefield
     /// during this combat — "whenever an attacking creature dies" (Kardur).
     pub(crate) fn is_or_was_attacking(&self, id: CardId) -> bool {
-        self.attacking.iter().any(|a| a.attacker == id) || self.left_while_attacking.contains(&id)
+        self.attacking.iter().any(|a| a.attacker == id) || self.left_while_attacking.iter().any(|a| a.attacker == id)
     }
 
     /// CR 506.4 — `self.attacking`/`self.block_map` are pruned when a
     /// permanent leaves the battlefield (every removal path does it).
     pub(crate) fn remove_from_combat(&mut self, id: CardId) {
-        if self.attacking.iter().any(|a| a.attacker == id) {
-            self.left_while_attacking.push(id);
+        if let Some(a) = self.attack_for(id).copied() {
+            self.left_while_attacking.push(a);
             self.attacking.retain(|a| a.attacker != id);
         }
         // CR 702.22f — a creature removed from combat leaves its band.

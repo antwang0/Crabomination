@@ -5734,7 +5734,7 @@ impl GameState {
                     None => return Ok(()),
                 };
                 let chosen = picks.first().copied().unwrap_or(cands[0].0);
-                if let Some(src) = ctx.source.and_then(|s| self.battlefield_find_mut(s)) {
+                if let Some(src) = ctx.source.and_then(|s| self.source_choices_mut(s)) {
                     src.chosen_permanent = Some(chosen);
                 }
                 self.run_effect(
@@ -7503,7 +7503,7 @@ impl GameState {
                 let Some(n) = self.ask_controller_mode(ctx.controller, source, texts, effect) else {
                     return Ok(());
                 };
-                if let Some(c) = self.battlefield_find_mut(source) {
+                if let Some(c) = self.source_choices_mut(source) {
                     c.chosen_card_type = Some(options[n.min(options.len() - 1)].clone());
                 }
                 Ok(())
@@ -13964,7 +13964,7 @@ impl GameState {
                     .filter(|&q| !self.same_team(me, q) && !attacked.contains(&q))
                     .collect();
                 let pick = (!opps.is_empty()).then(|| opps[self.rng.draw().random_range(0..opps.len())]);
-                if let Some(c) = self.battlefield_find_mut(src) {
+                if let Some(c) = self.source_choices_mut(src) {
                     c.chosen_player = pick;
                     c.combat_defenders = Some(Vec::new());
                 }
@@ -14937,7 +14937,7 @@ impl GameState {
             Effect::ExploreAfterScry { who } => {
                 for ent in self.resolve_selector(who, ctx) {
                     if let Some(cid) = ent.as_card_id()
-                        && let Some(controller) = self.battlefield_find(cid).map(|c| c.controller)
+                        && let Some(controller) = self.source_or_last_known(cid).map(|c| c.controller)
                     {
                         self.explore_once(cid, controller, events);
                     }
@@ -15255,7 +15255,7 @@ impl GameState {
                         // Coldsteel Heart-style: tap for the color stamped at
                         // ETB. Falls back to colorless if none was chosen.
                         let source = ctx.source.unwrap_or(CardId(0));
-                        match self.battlefield_find(source).and_then(|c| c.chosen_color) {
+                        match self.source_choices(source).and_then(|c| c.chosen_color) {
                             Some(c) => {
                                 add_one(self, p, c);
                                 events.push(GameEvent::ManaAdded { player: p, color: c, source: ctx.source });
@@ -20977,7 +20977,7 @@ impl GameState {
                 let Some(source) = ctx.source else { return Ok(()); };
                 let want = self.wanted_color(ctx.controller, Some(source), &Color::ALL);
                 let Some(color) = self.pose_color(ctx, &Color::ALL, want, effect) else { return Ok(()) };
-                if let Some(c) = self.battlefield_find_mut(source) {
+                if let Some(c) = self.source_choices_mut(source) {
                     c.chosen_color = Some(color);
                 }
                 Ok(())
@@ -20988,7 +20988,7 @@ impl GameState {
                 let legal: Vec<Color> = Color::ALL.iter().copied().filter(|c| c != excluded).collect();
                 let want = self.wanted_color(ctx.controller, Some(source), &legal);
                 let Some(color) = self.pose_color(ctx, &legal, want, effect) else { return Ok(()) };
-                if let Some(c) = self.battlefield_find_mut(source) {
+                if let Some(c) = self.source_choices_mut(source) {
                     c.chosen_color = Some(color);
                 }
                 Ok(())
@@ -21001,7 +21001,7 @@ impl GameState {
                 }
                 let want = self.wanted_color(ctx.controller, Some(source), legal);
                 let Some(color) = self.pose_color(ctx, legal, want, effect) else { return Ok(()) };
-                if let Some(c) = self.battlefield_find_mut(source) {
+                if let Some(c) = self.source_choices_mut(source) {
                     c.chosen_color = Some(color);
                 }
                 Ok(())
@@ -21016,7 +21016,7 @@ impl GameState {
                     let want = self.wanted_color(ctx.controller, Some(source), &legal);
                     picked.push(self.chosen_color_or(ctx.controller, Some(source), &legal, want));
                 }
-                if let Some(c) = self.battlefield_find_mut(source) {
+                if let Some(c) = self.source_choices_mut(source) {
                     c.chosen_colors = picked;
                 }
                 Ok(())
@@ -24498,7 +24498,7 @@ impl GameState {
             Effect::GrantChosenTypeLandwalk { what, duration } => {
                 let Some(lt) = ctx
                     .source
-                    .and_then(|s| self.find_card_anywhere(s))
+                    .and_then(|s| self.source_choices(s))
                     .and_then(|c| c.chosen_land_type)
                 else {
                     return Ok(());
@@ -25211,11 +25211,7 @@ impl GameState {
                 // Only meaningful while a combat is in progress — which it still
                 // is after declared attackers left it (CR 506.4): sneak returned
                 // the only attacker (The Last Ronin's Technique).
-                let mid_combat = matches!(
-                    self.step,
-                    TurnStep::DeclareBlockers | TurnStep::FirstStrikeDamage | TurnStep::CombatDamage
-                ) && self.players.get(self.active_player_idx).is_some_and(|pl| pl.attacked_this_turn);
-                if self.attacking.is_empty() && !mid_combat {
+                if !self.combat_has_attackers() {
                     return Ok(());
                 }
                 let Some(p) = self.resolve_player(who, ctx) else { return Ok(()); };
@@ -25230,8 +25226,7 @@ impl GameState {
                     Some(d) => self.resolve_player(d, ctx).map(AttackTarget::Player),
                     None => ctx
                         .source
-                        .and_then(|src| self.attacking.iter().find(|a| a.attacker == src))
-                        .map(|a| a.target)
+                        .and_then(|src| self.attack_or_last_known(src))
                         // "Whenever a creature you control attacks, create …
                         // attacking": the player that attacker attacks, not the
                         // first opponent (N seats, CR 508.4 — Militia's Pride).
@@ -25239,10 +25234,7 @@ impl GameState {
                             let Some(EntityRef::Card(t) | EntityRef::Permanent(t)) = ctx.trigger_source else {
                                 return None;
                             };
-                            self.attacking
-                                .iter()
-                                .find(|a| a.attacker == t)
-                                .and_then(|a| matches!(a.target, AttackTarget::Player(_)).then_some(a.target))
+                            self.attack_or_last_known(t).filter(|a| matches!(a, AttackTarget::Player(_)))
                         })
                         // CR 603.3a — an Equipment's own attack trigger: its host's defender.
                         .or_else(|| self.attack_of_source_host(ctx))
@@ -25307,7 +25299,7 @@ impl GameState {
             Effect::JoinCombatAttacking { what } => {
                 use crate::game::types::AttackTarget;
                 // Only meaningful while a combat is in progress.
-                if self.attacking.is_empty() {
+                if !self.combat_has_attackers() {
                     return Ok(());
                 }
                 let movers = self.resolve_selector(what, ctx);
@@ -25327,12 +25319,11 @@ impl GameState {
                     // targeted — "attacking that player".
                     let target = ctx
                         .source
-                        .and_then(|src| self.attacking.iter().find(|a| a.attacker == src))
+                        .and_then(|src| self.attack_or_last_known(src))
                         .or_else(|| {
                             let Some(Target::Permanent(t)) = ctx.targets.first() else { return None };
-                            self.attacking.iter().find(|a| a.attacker == *t)
+                            self.attack_or_last_known(*t)
                         })
-                        .map(|a| a.target)
                         .or_else(|| {
                             // "A player or planeswalker that opponent is
                             // attacking" (Tahngarth, First Mate): one its new
@@ -25363,7 +25354,7 @@ impl GameState {
             }
 
             Effect::JoinCombatAttackingPlayer { what, defender } => {
-                if self.attacking.is_empty() {
+                if !self.combat_has_attackers() {
                     return Ok(());
                 }
                 let Some(p) = self.resolve_player(defender, ctx) else { return Ok(()) };
@@ -25851,7 +25842,7 @@ impl GameState {
                 Ok(())
             }
             Effect::NextSpellOfSourceChosenTypeFreeThisTurn => {
-                let chosen = ctx.source.and_then(|s| self.battlefield_find(s)).and_then(|c| c.chosen_card_type.clone());
+                let chosen = ctx.source.and_then(|s| self.source_choices(s)).and_then(|c| c.chosen_card_type.clone());
                 if let (Some(t), Some(pl)) = (chosen, self.players.get_mut(ctx.controller)) {
                     pl.free_next_spells.push(crate::card::SelectionRequirement::HasCardType(t));
                 }
@@ -28062,7 +28053,7 @@ impl GameState {
                 // "permanent card with mana value X or less").
                 let chosen_type = ctx
                     .source
-                    .and_then(|sid| self.find_card_anywhere(sid))
+                    .and_then(|sid| self.source_choices(sid))
                     .and_then(|c| c.chosen_creature_type);
                 let filter = filter
                     .resolve_source_counters(&src_counts)
@@ -28213,12 +28204,12 @@ impl GameState {
                 let mut filter = filter.resolve_x(ctx.x_value);
                 // A hand card has no source to compare with: concretize
                 // "lesser power" against the attacker (Shadowfax).
-                if let Some(src) = ctx.source.and_then(|s| self.battlefield_find(s)) {
-                    filter = filter.resolve_source_power(self.effective_power(src));
+                if let Some(power) = ctx.source.and_then(|s| self.source_power_lki(s)) {
+                    filter = filter.resolve_source_power(power);
                 }
                 let filter = &filter;
                 // Only meaningful mid-combat (the source is attacking).
-                if self.attacking.is_empty() {
+                if !self.combat_has_attackers() {
                     return Ok(());
                 }
                 let p = ctx.controller;
@@ -28290,7 +28281,7 @@ impl GameState {
                 // "… attacking that opponent" (Kaalia): the source's defender.
                 if *same_defender {
                     if let Some(target) =
-                        ctx.source.and_then(|src| self.attacking.iter().find(|a| a.attacker == src)).map(|a| a.target)
+                        ctx.source.and_then(|src| self.attack_or_last_known(src))
                     {
                         self.put_into_combat_attacking(cid, target);
                     }
@@ -32503,7 +32494,7 @@ impl GameState {
             Effect::LookTopMayDeployAttacking { count, filter, return_at_end_of_combat, plain } => {
                 use crate::game::types::AttackTarget;
                 // Only meaningful mid-combat.
-                if self.attacking.is_empty() {
+                if !self.combat_has_attackers() {
                     return Ok(());
                 }
                 let p = ctx.controller;
@@ -32539,7 +32530,7 @@ impl GameState {
                     let target = ctx
                         .trigger_source
                         .and_then(|e| e.as_permanent_id())
-                        .and_then(|src| self.attacking.iter().find(|a| a.attacker == src).map(|a| a.target))
+                        .and_then(|src| self.attack_or_last_known(src))
                         .or_else(|| {
                             // CR 506.2 — a seat that has left the game is not
                             // a legal attack target.
@@ -34625,7 +34616,7 @@ impl GameState {
                 let Some(src) = ctx.source else { return Ok(()) };
                 let pick =
                     self.resolve_selector(what, ctx).into_iter().find_map(|e| e.as_permanent_id());
-                if let Some(c) = self.battlefield_find_mut(src) {
+                if let Some(c) = self.source_choices_mut(src) {
                     c.chosen_permanent = pick;
                 }
                 Ok(())
@@ -34644,7 +34635,7 @@ impl GameState {
             Effect::RememberPlayerOnSource { who } => {
                 let Some(src) = ctx.source else { return Ok(()) };
                 let pick = self.resolve_player(who, ctx);
-                if let Some(c) = self.battlefield_find_mut(src) {
+                if let Some(c) = self.source_choices_mut(src) {
                     c.chosen_player = pick;
                 }
                 Ok(())
@@ -38145,7 +38136,7 @@ impl GameState {
             Effect::NoteSpentManaTypeOnSource => {
                 let color = ctx.mana_spent_by_color.iter().filter(|(_, n)| *n > 0).max_by_key(|(_, n)| *n).map(|(c, _)| *c);
                 if let Some(src) = ctx.source
-                    && let Some(c) = self.battlefield_find_mut(src)
+                    && let Some(c) = self.source_choices_mut(src)
                 {
                     c.chosen_color = color;
                 }
@@ -40619,7 +40610,7 @@ impl GameState {
                 let want = self.best_color_for_hand_among(ctx.controller, &Color::ALL);
                 let Some(color) = self.pose_color(ctx, &Color::ALL, want, effect) else { return Ok(()) };
                 let land_type = basic_land_type_for(color);
-                if let Some(inst) = self.battlefield_find_mut(source) {
+                if let Some(inst) = self.source_choices_mut(source) {
                     inst.chosen_land_type = Some(land_type);
                 }
                 Ok(())
@@ -41422,7 +41413,7 @@ impl GameState {
             }
 
             Effect::SetSourceChosenNumber(n) => {
-                if let Some(c) = ctx.source.and_then(|s| self.battlefield_find_mut(s)) {
+                if let Some(c) = ctx.source.and_then(|s| self.source_choices_mut(s)) {
                     c.chosen_number = Some(*n);
                 }
                 Ok(())
@@ -41493,7 +41484,7 @@ impl GameState {
                 };
                 // "Choose a number between 1 and 10" (Talion).
                 let n = n.max(*min).min(*max);
-                if let Some(c) = self.battlefield_find_mut(source) {
+                if let Some(c) = self.source_choices_mut(source) {
                     c.chosen_number = Some(n);
                 }
                 Ok(())
@@ -41526,7 +41517,7 @@ impl GameState {
                         _ => self.commonest_spell_initial(ctx.controller),
                     },
                 };
-                if let Some(c) = self.battlefield_find_mut(source) {
+                if let Some(c) = self.source_choices_mut(source) {
                     c.chosen_number = Some(n);
                 }
                 Ok(())
@@ -41731,7 +41722,7 @@ impl GameState {
                         });
                     }
                 }
-                if let Some(c) = self.battlefield_find_mut(source) {
+                if let Some(c) = self.source_choices_mut(source) {
                     c.chosen_number = Some(n);
                 }
                 Ok(())
@@ -41795,7 +41786,7 @@ impl GameState {
                 for id in picks {
                     self.sacrifice_by(ctx, id, controller, events);
                 }
-                if let Some(c) = self.battlefield_find_mut(source) {
+                if let Some(c) = self.source_choices_mut(source) {
                     c.chosen_number = Some(power.max(0) as u32);
                     c.remembered_amount = Some(toughness);
                 }
@@ -41844,7 +41835,7 @@ impl GameState {
                     _ => None,
                 }
                 .or_else(|| cands.first().map(|(id, _)| *id));
-                if let (Some(cid), Some(c)) = (picked, self.battlefield_find_mut(source)) {
+                if let (Some(cid), Some(c)) = (picked, self.source_choices_mut(source)) {
                     c.chosen_permanent = Some(cid);
                 }
                 Ok(())
@@ -44817,7 +44808,7 @@ impl GameState {
                     return Ok(());
                 };
                 let pick = order[n.min(order.len() - 1)];
-                if let Some(c) = self.battlefield_find_mut(source) {
+                if let Some(c) = self.source_choices_mut(source) {
                     c.chosen_card_type = Some(options[pick].clone());
                 }
                 Ok(())
@@ -44881,7 +44872,7 @@ impl GameState {
             }
             Effect::NextSpellOfChosenTypeHasFlashThisTurn => {
                 if let Some(ct) =
-                    ctx.source.and_then(|s| self.find_card_anywhere(s)).and_then(|c| c.chosen_creature_type)
+                    ctx.source.and_then(|s| self.source_choices(s)).and_then(|c| c.chosen_creature_type)
                 {
                     self.players[ctx.controller].next_typed_spell_flash_this_turn.push(ct);
                 }
@@ -48362,7 +48353,7 @@ impl GameState {
         // here because the candidate walk is source-blind.
         let chosen = ctx
             .source
-            .and_then(|sid| self.find_card_anywhere(sid))
+            .and_then(|sid| self.source_choices(sid))
             .and_then(|src| src.chosen_color);
         let filter = &match (filter, chosen) {
             (crate::card::SelectionRequirement::HasChosenColorOfSource, Some(c)) => {
@@ -48392,7 +48383,7 @@ impl GameState {
             (f, _) => {
                 let ct = ctx
                     .source
-                    .and_then(|sid| self.find_card_anywhere(sid))
+                    .and_then(|sid| self.source_choices(sid))
                     .and_then(|src| src.chosen_creature_type);
                 f.resolve_chosen_creature_type(ct)
             }
@@ -48637,8 +48628,7 @@ impl GameState {
                 Selector::AttackedBySource => ctx.source,
                 _ => ctx.trigger_source.and_then(|e| e.as_permanent_id()),
             }
-                .and_then(|src| self.attacking.iter().find(|a| a.attacker == src))
-                .map(|a| a.target)
+                .and_then(|src| self.attack_or_last_known(src))
                 // CR 603.3a — an attachment's own trigger: what its host attacks
                 // (Mage Slayer's "the player or planeswalker it's attacking").
                 .or_else(|| matches!(sel, Selector::AttackedBySource).then(|| self.attack_of_source_host(ctx)).flatten())
@@ -49490,7 +49480,7 @@ impl GameState {
                 // (Aphetto Dredging).
                 let chosen = ctx
                     .source
-                    .and_then(|s| self.find_card_anywhere(s))
+                    .and_then(|s| self.source_choices(s))
                     .and_then(|c| c.chosen_creature_type)
                     // A resolving instant/sorcery is already off the stack, so
                     // its pick lives in the resolution scratch instead.
@@ -50247,7 +50237,7 @@ impl GameState {
             ]
             .into_iter()
             .flatten()
-            .find_map(|att| self.attack_for(att).map(|a| a.target))
+            .find_map(|att| self.attack_or_last_known(att))
             .and_then(|target| self.defender_for(target))
             // CR 603.3a — an attachment's own trigger ("whenever equipped
             // creature attacks, … defending player") reads its host's attack.
@@ -50319,7 +50309,7 @@ impl GameState {
                 .into_iter()
                 .find_map(|e| match e {
                     EntityRef::Permanent(cid) => {
-                        self.attack_for(cid).map(|a| a.target).and_then(|t| self.defender_for(t))
+                        self.attack_or_last_known(cid).and_then(|t| self.defender_for(t))
                     }
                     _ => None,
                 }),
@@ -52102,8 +52092,8 @@ impl GameState {
                         // its power to them" (Combustion Man). Always payable.
                         let n = ctx
                             .source
-                            .and_then(|sid| self.computed_permanent(sid))
-                            .map(|c| c.power.max(0) as u32)
+                            .and_then(|sid| self.source_power_lki(sid))
+                            .map(|p| p.max(0) as u32)
                             .unwrap_or(0);
                         self.deal_damage_to_from(EntityRef::Player(payer), n, ctx.source, events);
                         true
@@ -52112,8 +52102,8 @@ impl GameState {
                         // Ward—Pay life equal to this creature's power.
                         let n = ctx
                             .source
-                            .and_then(|sid| self.computed_permanent(sid))
-                            .map(|c| c.power.max(0))
+                            .and_then(|sid| self.source_power_lki(sid))
+                            .map(|p| p.max(0))
                             .unwrap_or(0);
                         if self.effective_life(payer) >= n {
                             self.pay_life_cost(payer, n as u32);
@@ -52142,8 +52132,8 @@ impl GameState {
                     WardCost::GenericSourcePower => {
                         let x = ctx
                             .source
-                            .and_then(|sid| self.computed_permanent(sid))
-                            .map(|c| c.power.max(0) as u32)
+                            .and_then(|sid| self.source_power_lki(sid))
+                            .map(|p| p.max(0) as u32)
                             .unwrap_or(0);
                         self.pay_generic(payer, x)
                     }

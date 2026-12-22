@@ -12292,7 +12292,7 @@ fn cast_candidates_all<'a>(
                 && let Some(req) = mode_effect.target_filter_for_slot_in_mode_kicked(0, mode, false)
             {
                 let other = if *p == seat {
-                    state.first_opponent_of(seat).unwrap_or((seat + 1) % state.players.len())
+                    state.default_hostile_opponent(seat).unwrap_or((seat + 1) % state.players.len())
                 } else {
                     seat
                 };

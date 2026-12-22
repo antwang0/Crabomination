@@ -54,8 +54,7 @@ impl GameState {
             .collect();
         let source_target = ctx
             .source
-            .and_then(|src| self.attacking.iter().find(|a| a.attacker == src))
-            .map(|a| a.target)
+            .and_then(|src| self.attack_or_last_known(src))
             .filter(|t| self.defender_for(*t).is_some());
         let source = ctx.source.unwrap_or(CardId(0));
         let mut cursor = 0;
@@ -235,7 +234,7 @@ impl GameState {
     /// attachment's own combat trigger reads its host (CR 603.3a).
     pub(crate) fn attack_of_source_host(&self, ctx: &crate::game::effects::EffectContext) -> Option<AttackTarget> {
         let host = self.battlefield.find_by_id(ctx.source?)?.attached_to?;
-        self.attacking.iter().find(|a| a.attacker == host).map(|a| a.target)
+        self.attack_or_last_known(host)
     }
 
     /// Whether `id` is attacking the player `seat` itself (CR 506.3) — not

@@ -204,6 +204,7 @@ mod legend_rule;
 mod simultaneous_deaths;
 mod sba_loss_cover;
 mod strive_slots;
+mod departed_attacks;
 mod departed_listeners;
 mod rehearsal;
 mod entry_load;
@@ -1998,7 +1999,11 @@ pub struct ColdState {
     /// so "whenever an attacking creature dies" (Kardur) reads them as
     /// attacking. Cleared with the rest of combat (CR 511.3).
     #[serde(default)]
-    pub(crate) left_while_attacking: Vec<CardId>,
+    pub(crate) left_while_attacking: Vec<Attack>,
+    /// CR 508.5 — attacks of creatures removed from combat but still on the
+    /// battlefield (regenerated, stolen). Cleared with `left_while_attacking`.
+    #[serde(default)]
+    pub(crate) removed_attacks: Vec<Attack>,
     /// CR 508.1d — attackers a requirement bound as they were declared this
     /// combat ("if that creature had to attack", Firkraag). Cleared with
     /// `left_while_attacking`.
@@ -7090,6 +7095,13 @@ impl GameState {
     /// seat is at or below zero life and would otherwise always be "lowest".
     pub fn living_seats(&self) -> impl Iterator<Item = usize> + '_ {
         (0..self.players.len()).filter(move |p| self.players[*p].is_alive())
+    }
+
+    /// `seat`'s living opponents in turn order from it, so an unranked pick is
+    /// the same whatever chair `seat` sits in.
+    pub(crate) fn opponents_in_turn_order(&self, seat: usize) -> impl Iterator<Item = usize> + '_ {
+        let n = self.players.len();
+        (1..n).map(move |k| (seat + k) % n).filter(move |&p| self.players[p].is_alive() && !self.same_team(p, seat))
     }
 
     pub fn effective_life(&self, seat: usize) -> i32 {
@@ -18230,7 +18242,8 @@ impl GameState {
     }
 
     /// CR 113.7a / 603.10 — a permanent leaving while one of its own triggers
-    /// waits on the stack, or the host of such a trigger's Aura / Equipment:
+    /// waits on the stack, a member of the batch such a trigger names, or the
+    /// host of its Aura / Equipment:
     /// that trigger resolves with their last-known information (Pain for
     /// All's "enchanted creature deals damage equal to its power").
     fn note_stacked_source_lki(&mut self, id: CardId) {
@@ -18238,8 +18251,10 @@ impl GameState {
             return;
         }
         let named = self.stack.iter().any(|i| {
-            matches!(i, crate::game::types::StackItem::Trigger { source, .. }
-                if *source == id || self.battlefield_find(*source).is_some_and(|s| s.attached_to == Some(id)))
+            matches!(i, crate::game::types::StackItem::Trigger { source, effect, .. }
+                if *source == id
+                    || matches!(&**effect, Effect::WithTriggerBatch { ids, .. } if ids.contains(&id))
+                    || self.battlefield_find(*source).is_some_and(|s| s.attached_to == Some(id)))
         });
         if !named {
             return;

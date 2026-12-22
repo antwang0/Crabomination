@@ -4005,6 +4005,9 @@ impl GameState {
         if !self.left_while_attacking.is_empty() {
             self.left_while_attacking.clear();
         }
+        if !self.removed_attacks.is_empty() {
+            self.removed_attacks.clear();
+        }
         if !self.had_to_attack.is_empty() {
             self.had_to_attack.clear();
         }

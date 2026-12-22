@@ -44,7 +44,7 @@ impl GameState {
         };
         self.clear_answer_log();
         let turn = self.turn_number;
-        if let Some(c) = self.battlefield_find_mut(source) {
+        if let Some(c) = self.source_choices_mut(source) {
             c.chosen_number = yes.then_some(turn);
         }
         Ok(())
