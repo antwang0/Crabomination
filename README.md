@@ -57,20 +57,23 @@ cargo nextest run --workspace --exclude crabomination_client   # the test suite
 slower. The client needs a GPU; building it on Linux needs the system packages
 listed in [`docs/CLIENT_BACKLOG.md`](docs/CLIENT_BACKLOG.md).
 
-From the menu, pick a format and press **Play vs Bot**, **Draft**,
-**Spectate Bot vs Bot**, or **Host LAN Game**.
+On the menu's **Play** page, pick a format and press **Play vs Bots**,
+**Draft a Deck First** or **Watch Bots Play**. **Online** is for hosting and
+joining games.
 
 <br clear="right">
 
 ## Playing with others
 
-- **Host LAN Game** runs a lobby server inside your client and opens a lobby in
-  the format you picked. Others on the same network see your game in their
-  menu; anyone else needs the invite the lobby shows (**Copy Invite**), typed
-  or pasted into **Join Game**. Browsers can join too.
+- **Host Game** runs a lobby server inside your client and opens a lobby in
+  the format you picked. Others on the same network see your game on their
+  Online page; anyone else needs the invite the lobby shows (**Copy Invite**),
+  pasted or typed under **Have an invite?**. Browsers can join too.
+- A server's address works there too, and shows the games on it: join one,
+  watch one, or start your own.
 - The host sets the table's rules in the lobby. **Cheats** (the debug console)
   are off unless the host turns them on, and everyone at the table sees when
-  they are. **Invite Only** keeps a lobby off the list.
+  they are. **Invite only** keeps a lobby off the list.
 - A dropped connection is retried for five minutes. The server holds the seat
   for one minute, or for five after a restart of the server itself. If the
   hosting client goes down, **Rejoin Last Match** hosts the match again.
@@ -89,8 +92,9 @@ anyone who can read them can cheat. The other options are at the top of
 
 Decklists are Arena/MTGO text: `4 Lightning Bolt`, `4x Name`, a bare name
 for one copy, `Deck` / `Sideboard` / `SB:` sections and `#` comments. Unknown
-card names are reported, not silently dropped. Load one with **From File**,
-**From Clipboard** or **Your Decks** in the menu, or skip the menu:
+card names are reported, not silently dropped. Load one with **Paste a
+Decklist**, **Open File** or **Your Decks** in the menu (a Commander lobby has
+them too), or skip the menu:
 
 ```sh
 CRAB_SEALED_DECK=/path/to/mydeck.txt cargo play -- --play sealed

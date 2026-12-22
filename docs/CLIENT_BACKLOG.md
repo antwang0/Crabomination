@@ -209,8 +209,8 @@ screenshot, "read" = in the code; nothing here was played by hand.
   above: no space, ':' or '~'). Bevy's `FileDragAndDrop`; no hits today.
 - **Continue.** Leaving a local game loses it. The state export / load the
   dev row has ("Load Latest Debug State") as an autosave + "Continue".
-- **The menu shows no cards.** Seen: a 600 px text panel on black at every
-  window size, with the card art already on disk.
+- ✅ **The menu shows no cards.** Three of the format's cards are fanned beside
+  the menu, where the window is wide enough (2026-12-22).
 
 **D. Learning and review**
 - **Puzzles keep score.** Read: nothing is stored; seen: the banner is the
@@ -344,9 +344,8 @@ unless they start with `crabomination/`.
 - Auto-rematch field isn't a text field (digits move the camera, Esc opens
   pause). X opens the bug prompt with "x" typed. An empty right-click hand
   menu counts as open and eats the next Esc.
-- **(V)** Menu text fields drop the space bar (no `Key::Space` arm) and refuse
-  ':' in paths; `~` isn't expanded. A focused field keeps typing under the
-  Settings / History / Puzzles overlays.
+- Menu text fields: `~` isn't expanded in a deck path. (The space bar, ':' in
+  paths and typing under an overlay were fixed with `ui_kit`, 2026-12-22.)
 
 **D. Wrong or raw text**
 - **(V)** Server rejections reach the log raw: "Card CardId(42) is tapped".
@@ -362,7 +361,6 @@ unless they start with `crabomination/`.
 - Plurals: **(V)** "1 land drops", **(V)** "Picked 1 cards", "1 picks", "(1
   cards)", "1 spells · 1 lands", "+ 2 bot". Land-drop chip shows on
   opponents' turns.
-- Lobby: offers a Sealed that is SOS.
 - Labels that don't follow a rebind: "Space" in two hints, "Keep (K)",
   "Mulligan (M)", "Press V", "Export State (X)", "Life history (I)".
 - "▶ on the play" / "→ your priority" chips use the Danger colour.
@@ -374,6 +372,43 @@ unless they start with `crabomination/`.
   17/15" after a Lore Seeker.
 - In-game render-quality changes aren't saved. Spectator chat is dropped
   silently.
+
+## The menu and the lobby, redone (2026-12-22) — shipped, with residuals
+
+Checked with two and three live clients under Xvfb (host, join from the
+network list, by address and by invite, rules, bots, decks, chat, start,
+watch, leave), at 1024x640 to 1920x1080. Not checked: a real GPU, a browser
+(type-checked only), or real card art, which this container can't download:
+the fan was looked at with stand-in pictures.
+
+- ✅ **The menu has two pages**, Play and Online (`menu::screen`). Play lists
+  the formats with what each one is; the buttons beside it are only the ones
+  that format has. Online has your name, joining (the network's games, or an
+  invite or address) and hosting. An unfinished match is a banner on both.
+  One `MenuAction` system does what the buttons say.
+- ✅ **Joining skips the steps with one answer.** A game picked from the
+  network list, or an invite, goes straight to the table; "Connecting" stays
+  up until the server's answer is in instead of flashing its list
+  (`lobby_ui::settle`). A bare address shows the server's games.
+- ✅ **The lobby is a table** (`lobby_ui::screen`): a row for every seat, with
+  who is in it, what they play and, on a bot, the host's buttons; the invite;
+  the rules as switches the host flips and others read; saved decks to pick
+  from; chat. The bar at the foot says why the game can't start, or what
+  starting now does. In a short window the middle scrolls and that bar stays.
+- ✅ **Leave goes back where you came from**: the server's list if you were on
+  it, else the menu.
+- ✅ **`ui_kit`** has the parts both screens share: panels, buttons by look,
+  switches, picks, and text fields with a caret, Tab, paste and a limit on
+  what they accept. New screens should use it.
+- ✅ Bugs found on the way: **copy and paste never left the program** (the
+  client built Bevy's clipboard without `system_clipboard`, so Copy Invite put
+  nothing on the real one); **watching a match crashed a debug client** (the
+  seat arithmetic added to `SPECTATOR_SEAT`, `card::layout::clockwise_from`);
+  a deck's error vanished when anyone else at the table did anything; the
+  lobby offered a Sealed that dealt Strixhaven decks.
+- 🟡 **The spectator's screen is a player's.** Seen while watching: the turn
+  buttons (Pass, End Turn, Hint) are still up for someone with no turn, and the
+  turn order runs under the "Spectating" banner when the bots' names are long.
 
 ## Seven bugs from a screenshot audit (2026-11-23) — shipped
 
@@ -759,7 +794,7 @@ hand card too, the fixture hand carries a kicker card and an MDFC, and
   1 more") and submits `CastSpellConspire`, arming the targeting cursor
   first for a targeted spell. Closes "Conspire cast UI (follow-up)".
 - ✅ **Imported decks are kept, and the menu lists them.** Every list that
-  imports From File or From Clipboard is saved as text under
+  imports (Open File, Paste a Decklist) is saved as text under
   `<config>/crabomination/decks/` (`saved_decks`), named for the name an
   Arena export's `About` header gives it, its commanders, the file it came
   from, or its most-played spell — once, however often the same cards come
@@ -1034,7 +1069,8 @@ eye; `framing::tests::budget` gates the table sizes.
     measured widths exceed the cap. The "(no mana)" placeholder is gone: an
     empty pool, the usual state, took a line of its own when the row
     wrapped.
-- ✅ **The main menu is two sections** — Play (vs bot, draft, spectate,
+- ✅ **The main menu is two sections** (replaced 2026-12-22, see "The menu and
+  the lobby, redone") — Play (vs bot, draft, spectate,
   your own decklist) and Online (name, host, join) side by side under the
   format selector, with Settings and the developer tools (Audit Cards, Load
   Latest Debug State) in a small neutral row at the foot. It was one
@@ -1625,8 +1661,8 @@ Cross-references the detailed entries below where one exists.
   ✅ Sound volume (Settings → Sound, 2026-11-15).
 - 🟡 **Deck library** — Commander's deck picker (2026-09-26,
   `deck_picker.rs`) picks your stock deck and each bot's from the 183 stock
-  lists, with search. Paste-from-clipboard import ✅ (menu decklist "From
-  Clipboard", lobby "Paste Deck"). Power tiers ✅ (2026-09-27, `pod::power`):
+  lists, with search. Paste-from-clipboard import ✅ ("Paste a
+  Decklist", in the menu and the lobby). Power tiers ✅ (2026-09-27, `pod::power`):
   each row shows the deck's tier 1-5 from its measured six-seat win share
   under bot play (`scripts/pod_power.sh` regenerates the table), and a bot
   seat left on Random is dealt a deck within one tier of yours — the same

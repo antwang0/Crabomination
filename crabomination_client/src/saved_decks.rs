@@ -1,6 +1,6 @@
 //! Your decks: every decklist that imports is kept, and the menu lists them.
 //!
-//! A list read "From File" or "From Clipboard" was gone the moment the match
+//! A list read from a file or the clipboard was gone the moment the match
 //! started; playing it again meant finding the file or copying it again.
 //! Each one that imports is now saved as a plain text file under the config
 //! directory (`<config>/crabomination/decks/<name>.txt`), named for its
@@ -241,11 +241,9 @@ impl SavedDecksPanel {
 pub(crate) fn open_saved_decks(
     q: Query<&Interaction, (Changed<Interaction>, With<SavedDecksButton>)>,
     mut panel: ResMut<SavedDecksPanel>,
-    mut fields: ResMut<MenuFields>,
 ) {
     if q.iter().any(|i| *i == Interaction::Pressed) {
         panel.open();
-        fields.blur();
     }
 }
 
@@ -307,7 +305,7 @@ fn spawn_panel(commands: &mut Commands, tf: &impl Fn(f32) -> TextFont, panel: &S
             .with_children(|p| {
                 p.spawn((Text::new("Your decks"), tf(22.0), TextColor(theme::ACCENT_GOLD)));
                 let note = if panel.decks.is_empty() {
-                    "None yet — a decklist you import From File or From Clipboard is kept here.".to_string()
+                    "None yet. A decklist you paste or open from a file is kept here.".to_string()
                 } else {
                     format!("Click a deck to play it as {format}.")
                 };

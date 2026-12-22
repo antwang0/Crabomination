@@ -140,9 +140,10 @@ pub struct GameplayConfig {
     /// Display name shown to other players. Empty = seed from the OS
     /// username. Persisted when edited in the menu.
     pub player_name: String,
-    /// Last-used "join address" menu field. Empty = default.
+    /// The server last typed into the menu's join field, or invited to. Empty =
+    /// default.
     pub join_addr: String,
-    /// Last-used decklist path for the menu's decklist "From File". Empty = default.
+    /// Last-used decklist path for the menu's "Open File". Empty = default.
     pub deck_path: String,
     /// Animation playback speed multiplier (the in-game `[` / `]` keys and
     /// slider persist here). Default: 1.0.

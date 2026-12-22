@@ -485,7 +485,7 @@ struct OpponentChoiceButton {
 struct ConfirmDeckButton;
 
 /// "Save Deck" on the deckbuilding screen — writes the staged main +
-/// sideboard as decklist text a later decklist "From File" can re-import.
+/// sideboard as decklist text the menu's "Open File" can re-import.
 #[derive(Component)]
 struct SaveDeckButton;
 

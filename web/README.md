@@ -17,8 +17,8 @@ python3 web/serve.py                  # serve web/dist on :8000
 CRAB_BIND=0.0.0.0:7777 cargo run -p crabomination_server   # WS listener on :7778 by default
 ```
 
-Open http://localhost:8000 and press **Join Game**. The field defaults to the
-page's host on port 7778 — the **WebSocket** port, not the TCP one — and takes
+Open http://localhost:8000, go to **Online** and press **Join Game**. The field
+defaults to the page's host on port 7778 — the **WebSocket** port, not the TCP one — and takes
 an invite too: that carries the TCP address, and a browser goes to the port
 after it, so keep the two ports adjacent (`CRAB_BIND`, `CRAB_WS_BIND`). The
 server opens the WebSocket listener only in lobby mode (the default;

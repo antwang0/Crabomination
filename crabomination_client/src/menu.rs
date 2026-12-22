@@ -1,26 +1,19 @@
-//! Pre-game main menu.
+//! The main menu: what it knows and starts. [`screen`] is how it looks.
 //!
-//! Lets the user pick how to start the match:
-//!
-//! - **Play vs Bot** — in-process server, HeuristicBot opponent (no network).
-//! - **Host LAN Game** — run a lobby server in this process
-//!   ([`crate::online::Hosting`]) and make a lobby on it.
-//! - **Join Game** — an invite, a server's address, or a game found on this
-//!   network: connect and go to its lobbies.
-//!
-//! The menu writes [`PendingNetMode`] and transitions to [`AppState::InGame`];
-//! [`start_net_session_from_menu`] reads it on entry. The online ways to play
-//! go through [`PendingLobbyServer`] and [`AppState::Lobby`] instead.
-//!
-//! A simple keyboard-driven text input lets the user edit the join address
-//! and the host port; clicks on the field activate it.
+//! Starting a game writes [`PendingNetMode`] and transitions to
+//! [`AppState::InGame`]; [`start_net_session_from_menu`] reads it on entry.
+//! The online ways to play (join by an invite or an address, or host
+//! ([`crate::online::Hosting`])) go through [`PendingLobbyServer`] and
+//! [`AppState::Lobby`] instead.
 
 pub(crate) mod bots;
 pub(crate) use bots::*;
+mod screen;
+pub use screen::MenuPlugin;
+pub(crate) use screen::*;
 
 use std::sync::{Arc, Mutex};
 
-use bevy::input::keyboard::{Key, KeyboardInput};
 use bevy::prelude::*;
 use crate::ui_button::{Button, Interaction};
 
@@ -32,6 +25,7 @@ use crabomination::game::GameState;
 use crabomination::mana::{Color as MtgColor, ColorSet};
 use crabomination::sos_mode::College;
 use crabomination::invite::{self, JoinTarget};
+use crabomination::net::LobbyFormat;
 use crabomination::server::{
     ClientChannel, HeuristicBot, SeatOccupant, run_match_full, seat_pair,
     SnapshotSink, SnapshotSinkState,
@@ -85,6 +79,10 @@ pub enum Arrival {
     Browse,
     /// Join the lobby with this code.
     Join(String),
+    /// Join its open lobby if there is just the one, or else look at them:
+    /// a server someone hosts from their menu has the game they invited you
+    /// to, and nothing else to choose from.
+    OnlyGame,
     /// Make a lobby of this format.
     Create(MatchFormat),
 }
@@ -232,30 +230,91 @@ impl MatchFormat {
         }
     }
 
-    /// Cycle to the next gamemode, for the lobby's format picker.
-    pub fn next(self) -> MatchFormat {
+    /// In the order the menu lists them.
+    pub(crate) const ALL: [MatchFormat; 5] = [
+        MatchFormat::Modern,
+        MatchFormat::Commander,
+        MatchFormat::Cube,
+        MatchFormat::Sos,
+        MatchFormat::Sealed,
+    ];
+
+    /// The name in full.
+    pub(crate) fn title(self) -> &'static str {
         match self {
-            MatchFormat::Modern => MatchFormat::Cube,
-            MatchFormat::Cube => MatchFormat::Sos,
-            MatchFormat::Sos => MatchFormat::Sealed,
-            MatchFormat::Sealed => MatchFormat::Commander,
-            MatchFormat::Commander => MatchFormat::Modern,
+            MatchFormat::Sos => "Secrets of Strixhaven",
+            _ => self.label(),
         }
     }
 
-    /// Map to the wire gamemode for a `CreateLobby` request.
-    pub fn to_lobby_format(self) -> crabomination::net::LobbyFormat {
-        use crabomination::net::LobbyFormat as LF;
+    /// What tells it from the others, in a few words.
+    fn tagline(self) -> &'static str {
         match self {
-            MatchFormat::Modern => LF::Modern,
-            MatchFormat::Cube => LF::Cube,
-            MatchFormat::Sos => LF::Sos,
-            // No wire gamemode for Sealed: a hosted lobby can't see the
-            // local deck file, so a Sealed lobby would silently deal a
-            // different deck than the one being tested. Falls back to
-            // SoS for lobby creation; Sealed is a local vs-bot mode.
-            MatchFormat::Sealed => LF::Sos,
-            MatchFormat::Commander => LF::Commander,
+            MatchFormat::Modern => "Two tuned combo decks",
+            MatchFormat::Commander => "2 to 4 players, 40 life",
+            MatchFormat::Cube => "Powerful cards, or a draft",
+            MatchFormat::Sos => "College decks, or a draft",
+            MatchFormat::Sealed => "The deck you built",
+        }
+    }
+
+    /// What pressing Play gets you.
+    fn about(self) -> &'static str {
+        match self {
+            MatchFormat::Modern => {
+                "You play a Black-Red-Green combo deck. The bot plays Goryo's Vengeance."
+            }
+            MatchFormat::Commander => {
+                "Each player leads a 100-card deck with a commander of their own. Pick a deck for every seat, \
+                 or leave it to chance."
+            }
+            MatchFormat::Cube => {
+                "Both of you get a random two-color deck from a cube of powerful cards. You can also draft \
+                 yours first, against seven bots."
+            }
+            MatchFormat::Sos => {
+                "Both of you get a random deck from one of Strixhaven's five colleges. You can also draft yours \
+                 first, against seven bots."
+            }
+            MatchFormat::Sealed => {
+                "You play the 40 cards in decks/sealed.txt, or a deck made for you if it isn't there. The bot \
+                 builds one from its own packs."
+            }
+        }
+    }
+
+    /// Draft a deck for it first, instead of being dealt one.
+    fn has_draft(self) -> bool {
+        matches!(self, MatchFormat::Cube | MatchFormat::Sos)
+    }
+
+    /// The format to play online: this one, unless a server can't deal it.
+    /// Sealed is the deck file on this machine, which no server sees.
+    pub(crate) fn online(self) -> MatchFormat {
+        match self {
+            MatchFormat::Sealed => MatchFormat::Modern,
+            other => other,
+        }
+    }
+
+    /// The gamemode to ask a server for.
+    pub(crate) fn to_lobby_format(self) -> LobbyFormat {
+        match self.online() {
+            MatchFormat::Cube => LobbyFormat::Cube,
+            MatchFormat::Sos => LobbyFormat::Sos,
+            MatchFormat::Commander => LobbyFormat::Commander,
+            MatchFormat::Modern | MatchFormat::Sealed => LobbyFormat::Modern,
+        }
+    }
+}
+
+impl From<LobbyFormat> for MatchFormat {
+    fn from(format: LobbyFormat) -> Self {
+        match format {
+            LobbyFormat::Modern => MatchFormat::Modern,
+            LobbyFormat::Cube => MatchFormat::Cube,
+            LobbyFormat::Sos => MatchFormat::Sos,
+            LobbyFormat::Commander => MatchFormat::Commander,
         }
     }
 }
@@ -552,26 +611,14 @@ fn parse_color_identity(spec: &str) -> Result<ColorSet, String> {
     Ok(colors)
 }
 
-/// Active text-edit field in the menu.
-#[derive(Resource, Default, PartialEq, Eq, Clone, Copy)]
-enum FocusedField {
-    #[default]
-    None,
-    PlayerName,
-    HostPort,
-    JoinAddr,
-    DeckPath,
-}
-
 #[derive(Resource)]
 pub(crate) struct MenuFields {
     pub(crate) player_name: String,
     host_port: String,
     join_addr: String,
     /// Path to a plain-text decklist (Arena / MTGO format) for the
-    /// decklist ("From File") import flow; a Commander lobby submits this list too.
+    /// "Open File" button; a Commander lobby submits this list too.
     pub(crate) deck_path: String,
-    focused: FocusedField,
     pub(crate) format: MatchFormat,
     /// Commander only: seats in the local pod, human included (2-4).
     pub(crate) pod_size: usize,
@@ -581,12 +628,6 @@ pub(crate) struct MenuFields {
 
 /// The Commander pod sizes the menu offers, human seat included.
 const POD_SIZES: [usize; 3] = [2, 3, 4];
-
-/// The next pod size in the menu's cycle (2 → 3 → 4 → 2).
-fn next_pod_size(n: usize) -> usize {
-    let i = POD_SIZES.iter().position(|&s| s == n).unwrap_or(POD_SIZES.len() - 1);
-    POD_SIZES[(i + 1) % POD_SIZES.len()]
-}
 
 /// One seat's deck in a local Commander pod: a stock deck
 /// ([`crabomination::pod::target_decks`]), one of your saved Commander lists
@@ -734,19 +775,6 @@ fn resolve_pod_decks(choices: &[DeckChoice], seed: u64, anchor: Option<u8>) -> V
         .collect()
 }
 
-impl MenuFields {
-    /// Drop keyboard focus from every text field — an overlay that reads
-    /// the keyboard itself (the deck picker) takes over typing.
-    pub(crate) fn blur(&mut self) {
-        self.focused = FocusedField::None;
-    }
-
-    /// Select `format` as the menu's format toggle does (the layout harness).
-    pub(crate) fn select_format(&mut self, format: MatchFormat) {
-        self.format = format;
-    }
-}
-
 impl Default for MenuFields {
     fn default() -> Self {
         // Text fields persist across launches via the config file; empty
@@ -773,16 +801,18 @@ impl Default for MenuFields {
             // Default to the same port the standalone `crabomination_server`
             // binary uses, so a remote client can run the standalone server
             // on the same port and these defaults work out-of-the-box.
-            host_port: "7777".to_string(),
+            host_port: DEFAULT_HOST_PORT.to_string(),
             join_addr,
             deck_path,
-            focused: FocusedField::None,
             format: MatchFormat::default(),
             pod_size: 4,
             pod_decks: PodDecks::default(),
         }
     }
 }
+
+/// The port hosting listens on unless told otherwise.
+const DEFAULT_HOST_PORT: &str = "7777";
 
 /// Maximum length of a player's display name (clamped on input and trimmed
 /// before it's sent to the lobby server).
@@ -801,11 +831,12 @@ fn default_player_name() -> String {
     }
 }
 
-/// The server address a fresh install offers to join: `CRAB_SERVER`, else
-/// the standalone server's TCP port on this machine.
+/// The server a fresh install offers to join: `CRAB_SERVER`, if set. There is
+/// none to guess at otherwise, and what was offered (this machine) hid that
+/// the field wants an invite.
 #[cfg(not(target_arch = "wasm32"))]
 fn default_join_addr() -> String {
-    std::env::var("CRAB_SERVER").unwrap_or_else(|_| "127.0.0.1:7777".to_string())
+    std::env::var("CRAB_SERVER").unwrap_or_default()
 }
 
 /// The browser can only open a WebSocket, so it offers the server's WS port
@@ -821,23 +852,11 @@ fn default_join_addr() -> String {
     format!("{host}:7778")
 }
 
-// ── Marker components ────────────────────────────────────────────────────────
+// ── What the menu shows and hands on ─────────────────────────────────────────
 
+/// Goes with the menu when it closes: its page, and the overlays over it.
 #[derive(Component)]
 pub(crate) struct MenuRoot;
-
-#[derive(Component)]
-struct PlayBotButton;
-
-/// Feedback line under the import controls ("12 cards unknown: …",
-/// "deck.txt not found", "Imported 60 cards").
-#[derive(Component)]
-struct MenuStatusText;
-
-/// Live card-art download progress ("Downloading card art… 120/1500"),
-/// fed by the background prefetch thread's `ImagePrefetch` counters.
-#[derive(Component)]
-struct DownloadProgressText;
 
 /// Current menu feedback message (import errors, validation results,
 /// connection failures — also set from `lobby_ui` when a connect bounces
@@ -853,1117 +872,6 @@ pub struct MenuStatus(pub String);
 pub struct ImportedDeck {
     pub main: Vec<crabomination::cube::CardFactory>,
     pub commanders: Vec<crabomination::cube::CardFactory>,
-}
-
-/// The Commander pod options row — hidden unless Commander is selected.
-#[derive(Component)]
-struct PodOptionsRow;
-
-/// Cycles the pod size (2 / 3 / 4 players).
-#[derive(Component)]
-struct PodSizeButton;
-
-/// Opens the deck picker (`deck_picker`), where each seat's deck is chosen.
-#[derive(Component)]
-pub(crate) struct PodDecksButton;
-
-/// Label of one of the pod cycling buttons.
-#[derive(Component)]
-enum PodLabel {
-    Size,
-    Decks,
-}
-
-#[derive(Component)]
-struct SpectateBotsButton;
-
-#[derive(Component)]
-struct LoadDebugStateButton;
-
-#[derive(Component)]
-struct AuditCardsButton;
-
-#[derive(Component)]
-struct DraftButton;
-
-#[derive(Component)]
-struct HostButton;
-
-/// The line under it while hosting: what is being hosted, and "Stop Hosting".
-#[derive(Component)]
-struct HostingRow;
-#[derive(Component)]
-struct HostingText;
-#[derive(Component)]
-struct StopHostingButton;
-
-#[derive(Component)]
-struct JoinButton;
-
-/// Container of the games found on this network ([`LanGames`]).
-#[derive(Component)]
-struct LanGamesPanel;
-
-/// Joins the server at `.0`.
-#[derive(Component)]
-struct LanJoinButton(String);
-
-/// "Rejoin Last Match" — shown only when a persisted resume token survived
-/// a crash (see `net_plugin::RESUME_STORAGE_KEY`).
-#[derive(Component)]
-struct RejoinButton;
-
-/// Parse the persisted `addr\ntoken\nformat` rejoin entry, if any.
-fn load_persisted_resume() -> Option<(String, String, MatchFormat)> {
-    let raw = crate::storage::load(crate::net_plugin::RESUME_STORAGE_KEY)?;
-    let mut lines = raw.lines();
-    let addr = lines.next()?.trim().to_string();
-    let token = lines.next()?.trim().to_string();
-    if addr.is_empty() || token.is_empty() {
-        return None;
-    }
-    let format = match lines.next().unwrap_or_default().trim() {
-        "Cube" => MatchFormat::Cube,
-        "Sos" => MatchFormat::Sos,
-        "Commander" => MatchFormat::Commander,
-        _ => MatchFormat::Modern,
-    };
-    Some((addr, token, format))
-}
-
-#[derive(Component)]
-struct FieldButton(FocusedField);
-
-#[derive(Component)]
-struct FieldText(FocusedField);
-
-#[derive(Component)]
-struct FormatToggleButton(MatchFormat);
-
-// ── Plugin ───────────────────────────────────────────────────────────────────
-
-pub struct MenuPlugin;
-
-impl Plugin for MenuPlugin {
-    fn build(&self, app: &mut App) {
-        app.init_state::<AppState>()
-            .init_resource::<PendingNetMode>()
-            .init_resource::<PendingDraftFormat>()
-            .init_resource::<PendingLobbyServer>()
-            .init_resource::<MenuFields>()
-            .init_resource::<MenuStatus>()
-            .init_resource::<CliBootHint>()
-            .init_resource::<CliBootFormat>()
-            .init_resource::<crate::deck_picker::DeckPicker>()
-            .init_resource::<crate::deck_import::ImportReport>()
-            .init_resource::<crate::saved_decks::SavedDecksPanel>()
-            .init_resource::<Hosting>()
-            .init_resource::<LanGames>()
-            .add_systems(OnEnter(AppState::Menu), (spawn_menu, crate::online::start_lan_search))
-            .add_systems(OnExit(AppState::Menu), crate::online::stop_lan_search)
-            .add_systems(
-                OnExit(AppState::Menu),
-                (
-                    despawn_menu,
-                    crate::deck_picker::close_deck_picker,
-                    crate::deck_import::close_import_report,
-                    crate::saved_decks::close_saved_decks,
-                ),
-            )
-            .add_systems(
-                Update,
-                (
-                    handle_field_focus,
-                    handle_text_input,
-                    refresh_field_text,
-                    handle_format_toggle,
-                    refresh_format_toggle_visuals,
-                    handle_pod_toggles,
-                    refresh_pod_options,
-                    handle_action_buttons,
-                    handle_online_buttons,
-                    refresh_hosting,
-                    refresh_lan_games,
-                    refresh_menu_status,
-                    update_download_progress,
-                    apply_cli_boot_hint,
-                    start_picked_puzzle,
-                )
-                    .run_if(in_state(AppState::Menu)),
-            )
-            .add_systems(
-                Update,
-                (
-                    crate::deck_picker::open_deck_picker,
-                    crate::deck_picker::deck_picker_keys,
-                    crate::deck_picker::handle_deck_picker_clicks,
-                    crate::deck_picker::sync_deck_picker,
-                    crate::deck_picker::refresh_deck_picker,
-                )
-                    .chain()
-                    .run_if(in_state(AppState::Menu)),
-            )
-            .add_systems(
-                Update,
-                (
-                    crate::deck_import::handle_import_buttons,
-                    crate::saved_decks::open_saved_decks,
-                    crate::saved_decks::handle_saved_decks,
-                    crate::saved_decks::sync_saved_decks,
-                    crate::deck_import::handle_import_report,
-                    crate::deck_import::sync_import_report,
-                )
-                    .chain()
-                    .run_if(in_state(AppState::Menu)),
-            );
-    }
-}
-
-/// One-shot system: when the client was launched with `--load-state <path>`,
-/// fire the load mode immediately and transition into InGame on the next
-/// frame, bypassing the menu UI entirely.
-/// A puzzle picked in Menu → Puzzles starts its match.
-fn start_picked_puzzle(
-    mut picked: ResMut<crate::systems::puzzles::PickedPuzzle>,
-    mut pending: ResMut<PendingNetMode>,
-    mut next_state: ResMut<NextState<AppState>>,
-) {
-    if let Some(index) = picked.0.take() {
-        pending.0 = Some((NetMode::Puzzle { index }, MatchFormat::Modern));
-        next_state.set(AppState::InGame);
-    }
-}
-
-fn apply_cli_boot_hint(
-    mut hint: ResMut<CliBootHint>,
-    mut boot_format: ResMut<CliBootFormat>,
-    mut pending: ResMut<PendingNetMode>,
-    mut next_state: ResMut<NextState<AppState>>,
-    fields: Res<MenuFields>,
-    mut harness: ResMut<crate::layout_harness::HarnessArgs>,
-) {
-    // `--play <format>` boots a local-bot match of that format directly.
-    if let Some(format) = boot_format.0.take() {
-        pending.0 = Some((NetMode::LocalBot, format));
-        next_state.set(AppState::InGame);
-        return;
-    }
-    if let Some(seats) = harness.fixture_seats.take() {
-        let format = if seats > 2 { MatchFormat::Commander } else { MatchFormat::Modern };
-        pending.0 = Some((NetMode::LayoutFixture { seats }, format));
-        next_state.set(AppState::InGame);
-        return;
-    }
-    let Some(path) = hint.0.take() else { return };
-    pending.0 = Some((NetMode::LoadDebugState { path }, fields.format));
-    next_state.set(AppState::InGame);
-}
-
-// ── UI setup ─────────────────────────────────────────────────────────────────
-
-use crate::theme::{
-    self, HoverTint, UiFonts, BUTTON_INFO_BG, BUTTON_PRIMARY_BG, BUTTON_WARN_BG, FIELD_BG,
-    FIELD_BG_FOCUSED, PANEL_BG, RADIUS_BUTTON, RADIUS_PANEL,
-};
-
-/// Width of the menu panel. Two sections side by side: the menu was one
-/// 560-px column that ran past the top of a 768-px-high window.
-const MENU_W: f32 = 760.0;
-/// Its padding, each side.
-const MENU_PAD: f32 = 24.0;
-
-fn spawn_menu(mut commands: Commands, ui_fonts: Res<UiFonts>, mut fields: ResMut<MenuFields>) {
-    // The fields and the format row draw what they hold when it changes. These
-    // are new ones, and coming back to the menu left them blank.
-    fields.set_changed();
-    let tf = |size: f32| ui_fonts.tf(size);
-    // Everything driven by an in-process match thread (vs Bot, Draft,
-    // Spectate, Audit) or the local filesystem (decklists, debug state) is
-    // native-only: wasm has no threads to run the match on, so the browser
-    // build is online (lobby) play.
-    let native = cfg!(not(target_arch = "wasm32"));
-
-    commands
-        .spawn((
-            Node {
-                position_type: PositionType::Absolute,
-                left: Val::Px(0.0),
-                top: Val::Px(0.0),
-                width: Val::Percent(100.0),
-                height: Val::Percent(100.0),
-                flex_direction: FlexDirection::Column,
-                overflow: Overflow::scroll_y(),
-                ..default()
-            },
-            BackgroundColor(theme::OVERLAY_BG),
-            bevy::ui_widgets::ScrollArea,
-            MenuRoot,
-        ))
-        .with_children(|root| {
-            root.spawn((
-                Node {
-                    flex_direction: FlexDirection::Column,
-                    // Auto margins centre the panel while it fits, and park
-                    // it at the top — scrollable — in a window too short for
-                    // it: a centred panel overflows upward, where nothing
-                    // scrolls.
-                    margin: UiRect::all(Val::Auto),
-                    flex_shrink: 0.0,
-                    padding: UiRect::all(Val::Px(MENU_PAD)),
-                    row_gap: Val::Px(16.0),
-                    align_items: AlignItems::Center,
-                    // Fixed width: the status / download-progress lines below
-                    // change length as they update, and a fit-content panel
-                    // would visibly resize with them.
-                    width: Val::Px(MENU_W),
-                    border_radius: BorderRadius::all(RADIUS_PANEL),
-                    ..default()
-                },
-                BackgroundColor(PANEL_BG),
-            ))
-            .with_children(|p| {
-                p.spawn((
-                    Text::new("Crabomination"),
-                    tf(28.0),
-                    TextColor(theme::ACCENT_GOLD),
-                ));
-
-                // Format selector — it applies to every way to start a game
-                // below, online ones included (a hosted lobby's format).
-                p.spawn(Node {
-                    flex_direction: FlexDirection::Column,
-                    align_items: AlignItems::Center,
-                    row_gap: Val::Px(6.0),
-                    ..default()
-                })
-                .with_children(|fmt| {
-                    fmt.spawn(Node {
-                        flex_direction: FlexDirection::Row,
-                        align_items: AlignItems::Center,
-                        column_gap: Val::Px(8.0),
-                        ..default()
-                    })
-                    .with_children(|row| {
-                        row.spawn((Text::new("Format"), tf(13.0), TextColor(theme::TEXT_BODY)));
-                        format_toggle(row, &tf, MatchFormat::Modern);
-                        format_toggle(row, &tf, MatchFormat::Cube);
-                        format_toggle(row, &tf, MatchFormat::Sos);
-                        format_toggle(row, &tf, MatchFormat::Sealed);
-                        format_toggle(row, &tf, MatchFormat::Commander);
-                    });
-                    // Commander pod options — shown only while Commander is
-                    // the selected format (`refresh_pod_options`). They
-                    // apply to both "Play vs Bot" and a decklist you bring.
-                    fmt.spawn((
-                        Node {
-                            flex_direction: FlexDirection::Row,
-                            column_gap: Val::Px(8.0),
-                            display: Display::None,
-                            ..default()
-                        },
-                        PodOptionsRow,
-                    ))
-                    .with_children(|row| {
-                        pod_toggle(row, &tf, PodSizeButton, PodLabel::Size);
-                        pod_toggle(row, &tf, PodDecksButton, PodLabel::Decks);
-                    });
-                });
-
-                // The two ways to play, side by side. Green starts a game
-                // against the bot now; blue opens another mode.
-                p.spawn(Node {
-                    flex_direction: FlexDirection::Row,
-                    align_items: AlignItems::Stretch,
-                    column_gap: Val::Px(16.0),
-                    width: Val::Percent(100.0),
-                    ..default()
-                })
-                .with_children(|cols| {
-                    if native {
-                        section(cols, &tf, "Play", |s| {
-                            button(s, &tf, "Play vs Bot", BUTTON_PRIMARY_BG, PlayBotButton);
-                            // Draft — the 8-seat booster draft for the
-                            // selected format (Cube or SoS). Modern /
-                            // Commander fall back to the Cube pool.
-                            button(s, &tf, "Draft (Cube / SoS)", BUTTON_INFO_BG, DraftButton);
-                            button(s, &tf, "Spectate Bot vs Bot", BUTTON_INFO_BG, SpectateBotsButton);
-                            // Import a decklist (Arena / MTGO text format)
-                            // and play it against the bot — from the file
-                            // the field names, or off the clipboard
-                            // (`deck_import`). Status feedback renders
-                            // below, the full problem list in the import
-                            // report.
-                            s.spawn((
-                                Text::new("Your own decklist"),
-                                tf(12.0),
-                                TextColor(theme::TEXT_SECONDARY),
-                                Node { margin: UiRect::top(Val::Px(6.0)), ..default() },
-                            ));
-                            s.spawn(Node { flex_direction: FlexDirection::Row, column_gap: Val::Px(6.0), ..default() })
-                                .with_children(|row| {
-                                    wide_button(row, &tf, "From File", crate::deck_import::ImportDeckButton);
-                                    wide_button(row, &tf, "From Clipboard", crate::deck_import::PasteDeckButton);
-                                });
-                            field(s, &tf, "Deck file:", FocusedField::DeckPath);
-                            // Every list that imports is kept (`saved_decks`).
-                            s.spawn(Node { flex_direction: FlexDirection::Row, ..default() })
-                                .with_children(|row| {
-                                    wide_button(row, &tf, "Your Decks", crate::saved_decks::SavedDecksButton);
-                                });
-                        });
-                    }
-                    section(cols, &tf, "Online", |s| {
-                        // Rejoin — offered only when a crash left a
-                        // persisted resume token behind (a clean exit
-                        // clears it).
-                        if let Some((addr, _, _)) = load_persisted_resume() {
-                            button(s, &tf, &format!("Rejoin Last Match ({addr})"), BUTTON_WARN_BG, RejoinButton);
-                        }
-                        // Display name (shown to other players in lobbies).
-                        field(s, &tf, "Name:", FocusedField::PlayerName);
-                        // Host LAN (native-only: browsers can't listen on TCP).
-                        if native {
-                            button(s, &tf, "Host LAN Game", BUTTON_INFO_BG, HostButton);
-                            field(s, &tf, "Port:", FocusedField::HostPort);
-                            s.spawn((
-                                Node {
-                                    align_items: AlignItems::Center,
-                                    justify_content: JustifyContent::SpaceBetween,
-                                    column_gap: Val::Px(8.0),
-                                    display: Display::None,
-                                    ..default()
-                                },
-                                HostingRow,
-                            ))
-                            .with_children(|row| {
-                                row.spawn((
-                                    Text::new(""),
-                                    tf(12.0),
-                                    TextColor(theme::TEXT_INFO),
-                                    Node { flex_shrink: 1.0, ..default() },
-                                    HostingText,
-                                ));
-                                small_button(row, &tf, "Stop Hosting", StopHostingButton);
-                            });
-                        }
-                        button(s, &tf, "Join Game", BUTTON_INFO_BG, JoinButton);
-                        field(s, &tf, "Invite or server:", FocusedField::JoinAddr);
-                        // Browsers can't search the network either.
-                        if native {
-                            s.spawn((
-                                Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(6.0), ..default() },
-                                LanGamesPanel,
-                            ));
-                        }
-                    });
-                });
-
-                // Settings, and the developer tools, out of the way.
-                p.spawn(Node { flex_direction: FlexDirection::Row, column_gap: Val::Px(8.0), ..default() })
-                    .with_children(|row| {
-                        small_button(row, &tf, "Settings", crate::systems::settings_menu::OpenSettingsButton);
-                        small_button(row, &tf, "History", crate::systems::match_history::OpenHistoryButton);
-                        small_button(row, &tf, "Puzzles", crate::systems::puzzles::OpenPuzzlesButton);
-                        if native {
-                            // Audit Cards — the card picker for verifying
-                            // individual card implementations one by one.
-                            small_button(row, &tf, "Audit Cards", AuditCardsButton);
-                            // The most recent file in <repo>/debug/.
-                            small_button(row, &tf, "Load Latest Debug State", LoadDebugStateButton);
-                        }
-                    });
-
-                p.spawn((
-                    Text::new("Click a text field to edit. Backspace deletes, Ctrl+V pastes."),
-                    tf(11.0),
-                    TextColor(theme::TEXT_PLACEHOLDER),
-                ));
-
-                // Both live-updating lines are capped to the panel's inner
-                // width so an extra-long message wraps instead of widening
-                // the (fixed-width) panel.
-                p.spawn((
-                    Text::new(""),
-                    tf(12.0),
-                    TextColor(theme::ACCENT_ORANGE),
-                    Node { max_width: Val::Px(MENU_W - 2.0 * MENU_PAD), ..default() },
-                    MenuStatusText,
-                ));
-
-                p.spawn((
-                    Text::new(""),
-                    tf(11.0),
-                    TextColor(theme::TEXT_SECONDARY),
-                    Node { max_width: Val::Px(MENU_W - 2.0 * MENU_PAD), ..default() },
-                    DownloadProgressText,
-                ));
-            });
-        });
-}
-
-/// A titled group of menu actions: a raised panel taking an equal share of
-/// its row, its buttons and fields stretched to its width.
-fn section(
-    parent: &mut ChildSpawnerCommands,
-    tf: &impl Fn(f32) -> TextFont,
-    title: &str,
-    body: impl FnOnce(&mut ChildSpawnerCommands),
-) {
-    parent
-        .spawn((
-            Node {
-                flex_direction: FlexDirection::Column,
-                flex_grow: 1.0,
-                flex_basis: Val::Px(0.0),
-                align_items: AlignItems::Stretch,
-                row_gap: Val::Px(8.0),
-                padding: UiRect::all(Val::Px(14.0)),
-                border_radius: BorderRadius::all(RADIUS_PANEL),
-                ..default()
-            },
-            BackgroundColor(theme::PANEL_BG_RAISED),
-        ))
-        .with_children(|s| {
-            s.spawn((Text::new(title), tf(15.0), TextColor(theme::ACCENT_GOLD)));
-            body(s);
-        });
-}
-
-/// A small neutral button for the menu's tools row.
-fn small_button<M: Component>(parent: &mut ChildSpawnerCommands, tf: &impl Fn(f32) -> TextFont, label: &str, marker: M) {
-    parent.spawn((
-        Button,
-        Node {
-            padding: UiRect::axes(Val::Px(14.0), Val::Px(6.0)),
-            border_radius: BorderRadius::all(RADIUS_BUTTON),
-            ..default()
-        },
-        BackgroundColor(theme::BUTTON_NEUTRAL_BG),
-        HoverTint::new(theme::BUTTON_NEUTRAL_BG),
-        marker,
-        children![(Text::new(label), tf(13.0), TextColor(theme::TEXT_PRIMARY), Pickable::IGNORE)],
-    ));
-}
-
-fn button<M: Component>(
-    parent: &mut ChildSpawnerCommands,
-    tf: &impl Fn(f32) -> TextFont,
-    label: &str,
-    bg: Color,
-    marker: M,
-) {
-    parent
-        .spawn((
-            Button,
-            Node {
-                padding: UiRect::axes(Val::Px(20.0), Val::Px(10.0)),
-                justify_content: JustifyContent::Center,
-                align_items: AlignItems::Center,
-                border_radius: BorderRadius::all(RADIUS_BUTTON),
-                ..default()
-            },
-            BackgroundColor(bg),
-            HoverTint::new(bg),
-            marker,
-        ))
-        .with_children(|b| {
-            b.spawn((
-                Text::new(label),
-                tf(16.0),
-                TextColor(theme::TEXT_PRIMARY),
-                Pickable::IGNORE,
-            ));
-        });
-}
-
-/// A [`button`] that shares its row's width with its neighbours.
-fn wide_button<M: Component>(parent: &mut ChildSpawnerCommands, tf: &impl Fn(f32) -> TextFont, label: &str, marker: M) {
-    parent.spawn((
-        Button,
-        Node {
-            flex_grow: 1.0,
-            padding: UiRect::axes(Val::Px(8.0), Val::Px(10.0)),
-            justify_content: JustifyContent::Center,
-            align_items: AlignItems::Center,
-            border_radius: BorderRadius::all(RADIUS_BUTTON),
-            ..default()
-        },
-        BackgroundColor(BUTTON_PRIMARY_BG),
-        HoverTint::new(BUTTON_PRIMARY_BG),
-        marker,
-        children![(Text::new(label), tf(16.0), TextColor(theme::TEXT_PRIMARY), Pickable::IGNORE)],
-    ));
-}
-
-fn field(
-    parent: &mut ChildSpawnerCommands,
-    tf: &impl Fn(f32) -> TextFont,
-    label: &str,
-    which: FocusedField,
-) {
-    parent
-        .spawn(Node {
-            flex_direction: FlexDirection::Row,
-            align_items: AlignItems::Center,
-            column_gap: Val::Px(8.0),
-            ..default()
-        })
-        .with_children(|row| {
-            row.spawn((
-                Text::new(label.to_string()),
-                tf(13.0),
-                TextColor(theme::TEXT_BODY),
-            ));
-            row.spawn((
-                Button,
-                Node {
-                    flex_grow: 1.0,
-                    padding: UiRect::axes(Val::Px(8.0), Val::Px(6.0)),
-                    border_radius: BorderRadius::all(RADIUS_BUTTON),
-                    ..default()
-                },
-                BackgroundColor(FIELD_BG),
-                FieldButton(which),
-            ))
-            .with_children(|btn| {
-                btn.spawn((
-                    Text::new(""),
-                    tf(13.0),
-                    TextColor(theme::TEXT_PRIMARY),
-                    Pickable::IGNORE,
-                    FieldText(which),
-                ));
-            });
-        });
-}
-
-fn format_toggle(
-    parent: &mut ChildSpawnerCommands,
-    tf: &impl Fn(f32) -> TextFont,
-    format: MatchFormat,
-) {
-    parent
-        .spawn((
-            Button,
-            Node {
-                padding: UiRect::axes(Val::Px(14.0), Val::Px(6.0)),
-                border_radius: BorderRadius::all(RADIUS_BUTTON),
-                ..default()
-            },
-            BackgroundColor(FIELD_BG),
-            FormatToggleButton(format),
-        ))
-        .with_children(|b| {
-            b.spawn((
-                Text::new(format.label()),
-                tf(13.0),
-                TextColor(theme::TEXT_PRIMARY),
-                Pickable::IGNORE,
-            ));
-        });
-}
-
-/// A cycling toggle in the `format_toggle` style; its label is written by
-/// `refresh_pod_options`.
-fn pod_toggle<M: Component>(
-    parent: &mut ChildSpawnerCommands,
-    tf: &impl Fn(f32) -> TextFont,
-    marker: M,
-    label: PodLabel,
-) {
-    parent
-        .spawn((
-            Button,
-            Node {
-                padding: UiRect::axes(Val::Px(14.0), Val::Px(6.0)),
-                border_radius: BorderRadius::all(RADIUS_BUTTON),
-                ..default()
-            },
-            BackgroundColor(FIELD_BG),
-            HoverTint::new(FIELD_BG),
-            marker,
-        ))
-        .with_children(|b| {
-            b.spawn((
-                Text::new(""),
-                tf(13.0),
-                TextColor(theme::TEXT_PRIMARY),
-                Pickable::IGNORE,
-                label,
-            ));
-        });
-}
-
-fn despawn_menu(mut commands: Commands, q: Query<Entity, With<MenuRoot>>) {
-    for e in &q {
-        commands.entity(e).despawn();
-    }
-}
-
-// ── Input handling ───────────────────────────────────────────────────────────
-
-fn handle_field_focus(
-    mut fields: ResMut<MenuFields>,
-    mut buttons: Query<(&Interaction, &FieldButton, &mut BackgroundColor), Changed<Interaction>>,
-) {
-    for (interaction, fb, mut bg) in &mut buttons {
-        if *interaction == Interaction::Pressed {
-            fields.focused = fb.0;
-        }
-        let on = fields.focused == fb.0 && fb.0 != FocusedField::None;
-        *bg = BackgroundColor(if on { FIELD_BG_FOCUSED } else { FIELD_BG });
-    }
-}
-
-fn handle_text_input(
-    mut fields: ResMut<MenuFields>,
-    mut events: MessageReader<KeyboardInput>,
-    keys: Res<ButtonInput<KeyCode>>,
-    mut clipboard: ResMut<bevy::clipboard::Clipboard>,
-    mut status: ResMut<MenuStatus>,
-    mut config: ResMut<crate::config::ConfigStore>,
-) {
-    if fields.focused == FocusedField::None {
-        return;
-    }
-    let ctrl = keys.pressed(KeyCode::ControlLeft) || keys.pressed(KeyCode::ControlRight);
-    let mut next_focused = fields.focused;
-    let mut buf = match fields.focused {
-        FocusedField::PlayerName => fields.player_name.clone(),
-        FocusedField::HostPort => fields.host_port.clone(),
-        FocusedField::JoinAddr => fields.join_addr.clone(),
-        FocusedField::DeckPath => fields.deck_path.clone(),
-        FocusedField::None => return,
-    };
-    let max_len = match fields.focused {
-        FocusedField::PlayerName => MAX_PLAYER_NAME_LEN,
-        FocusedField::HostPort => 5,
-        FocusedField::JoinAddr => 80,
-        FocusedField::DeckPath => 160,
-        FocusedField::None => return,
-    };
-    let mut changed = false;
-    for ev in events.read() {
-        if !ev.state.is_pressed() {
-            continue;
-        }
-        match &ev.logical_key {
-            Key::Backspace => {
-                buf.pop();
-                changed = true;
-            }
-            Key::Enter | Key::Escape => {
-                next_focused = FocusedField::None;
-            }
-            Key::Space if accepts_char(fields.focused, ' ') && buf.len() < max_len => {
-                buf.push(' ');
-                changed = true;
-            }
-            Key::Character(s) => {
-                // Ctrl+V pastes the clipboard through the same per-field
-                // character filter typing goes through; other Ctrl chords
-                // are swallowed so the shortcut letter isn't typed.
-                if ctrl {
-                    if s.as_str().eq_ignore_ascii_case("v") {
-                        // Desktop reads resolve immediately (wasm text entry
-                        // uses this same path, where a still-pending read is
-                        // simply dropped — retry the paste a moment later).
-                        if let Some(Ok(text)) = clipboard.fetch_text().poll_result() {
-                            for ch in text.trim().chars() {
-                                if buf.len() >= max_len {
-                                    break;
-                                }
-                                if accepts_char(fields.focused, ch) {
-                                    buf.push(ch);
-                                    changed = true;
-                                }
-                            }
-                        }
-                    }
-                    continue;
-                }
-                for ch in s.chars() {
-                    if buf.len() >= max_len {
-                        break;
-                    }
-                    if accepts_char(fields.focused, ch) {
-                        buf.push(ch);
-                        changed = true;
-                    }
-                }
-            }
-            _ => {}
-        }
-    }
-    if changed {
-        // Editing any field invalidates whatever error the last action
-        // reported (bad path, invalid port…) — don't let it go stale.
-        status.0.clear();
-        match fields.focused {
-            FocusedField::PlayerName => fields.player_name = buf,
-            FocusedField::HostPort => fields.host_port = buf,
-            FocusedField::JoinAddr => fields.join_addr = buf,
-            FocusedField::DeckPath => fields.deck_path = buf,
-            FocusedField::None => {}
-        }
-        // Persist the edited field so it survives relaunches. Writes go
-        // through `ConfigStore` (the live document) — editing the file
-        // directly would be undone by the next store-driven save.
-        match fields.focused {
-            FocusedField::PlayerName => {
-                let v = fields.player_name.clone();
-                crate::config::update_store(&mut config, |c| c.gameplay.player_name = v);
-            }
-            FocusedField::JoinAddr => {
-                let v = fields.join_addr.clone();
-                crate::config::update_store(&mut config, |c| c.gameplay.join_addr = v);
-            }
-            FocusedField::DeckPath => {
-                let v = fields.deck_path.clone();
-                crate::config::update_store(&mut config, |c| c.gameplay.deck_path = v);
-            }
-            _ => {}
-        }
-    }
-    fields.focused = next_focused;
-}
-
-fn accepts_char(field: FocusedField, ch: char) -> bool {
-    match field {
-        // Letters, digits, spaces, and a few name-safe punctuation marks.
-        FocusedField::PlayerName => {
-            ch.is_ascii_alphanumeric() || matches!(ch, ' ' | '-' | '_' | '.')
-        }
-        FocusedField::HostPort => ch.is_ascii_digit(),
-        // An invite, a host name, an IPv6 address, a `wss://` one.
-        FocusedField::JoinAddr => {
-            ch.is_ascii_alphanumeric() || matches!(ch, '.' | ':' | '-' | '_' | '/' | '[' | ']' | ' ')
-        }
-        // Filesystem paths: also slashes, ~, spaces.
-        FocusedField::DeckPath => {
-            ch.is_ascii_alphanumeric() || matches!(ch, '.' | '/' | '\\' | '~' | '-' | '_' | ' ')
-        }
-        FocusedField::None => false,
-    }
-}
-
-fn refresh_field_text(
-    fields: Res<MenuFields>,
-    mut q: Query<(&FieldText, &mut Text)>,
-) {
-    if !fields.is_changed() {
-        return;
-    }
-    for (which, mut t) in &mut q {
-        let value = match which.0 {
-            FocusedField::PlayerName => &fields.player_name,
-            FocusedField::HostPort => &fields.host_port,
-            FocusedField::JoinAddr => &fields.join_addr,
-            FocusedField::DeckPath => &fields.deck_path,
-            FocusedField::None => continue,
-        };
-        let cursor = if fields.focused == which.0 { "_" } else { "" };
-        t.0 = format!("{value}{cursor}");
-    }
-}
-
-fn handle_format_toggle(
-    mut fields: ResMut<MenuFields>,
-    mut status: ResMut<MenuStatus>,
-    buttons: Query<(&Interaction, &FormatToggleButton), Changed<Interaction>>,
-) {
-    for (interaction, toggle) in &buttons {
-        if *interaction == Interaction::Pressed && fields.format != toggle.0 {
-            fields.format = toggle.0;
-            // Import-validation errors are format-dependent — a stale
-            // "not legal in Modern" line under a new format misleads.
-            status.0.clear();
-        }
-    }
-}
-
-fn refresh_format_toggle_visuals(
-    fields: Res<MenuFields>,
-    mut buttons: Query<(&FormatToggleButton, &mut BackgroundColor)>,
-) {
-    if !fields.is_changed() {
-        return;
-    }
-    for (toggle, mut bg) in &mut buttons {
-        *bg = BackgroundColor(if toggle.0 == fields.format {
-            FIELD_BG_FOCUSED
-        } else {
-            FIELD_BG
-        });
-    }
-}
-
-fn handle_pod_toggles(
-    mut fields: ResMut<MenuFields>,
-    size_q: Query<&Interaction, (Changed<Interaction>, With<PodSizeButton>)>,
-) {
-    if size_q.iter().any(|i| *i == Interaction::Pressed) {
-        fields.pod_size = next_pod_size(fields.pod_size);
-    }
-}
-
-/// Show the pod row only under Commander and keep its labels current. Runs
-/// every frame (the row is respawned with the menu, after `MenuFields` last
-/// changed) but writes only on a difference, so change detection stays quiet.
-fn refresh_pod_options(
-    fields: Res<MenuFields>,
-    mut rows: Query<&mut Node, With<PodOptionsRow>>,
-    mut labels: Query<(&PodLabel, &mut Text)>,
-) {
-    let display =
-        if fields.format == MatchFormat::Commander { Display::Flex } else { Display::None };
-    for mut node in &mut rows {
-        if node.display != display {
-            node.display = display;
-        }
-    }
-    for (which, mut text) in &mut labels {
-        let want = match which {
-            PodLabel::Size => format!("Players: {}", fields.pod_size),
-            PodLabel::Decks => crate::deck_picker::decks_summary(&fields.pod_decks, fields.pod_size),
-        };
-        if text.0 != want {
-            text.0 = want;
-        }
-    }
-}
-
-/// Mirror the background art-prefetch counters into the menu's progress
-/// line. Empty when idle or done — the line only speaks while the
-/// background thread is actually fetching.
-fn update_download_progress(
-    prefetch: Option<Res<crate::scryfall::ImagePrefetch>>,
-    mut q: Query<&mut Text, With<DownloadProgressText>>,
-) {
-    use std::sync::atomic::Ordering;
-    let Some(prefetch) = prefetch else { return };
-    let total = prefetch.total.load(Ordering::Relaxed);
-    let done = prefetch.done.load(Ordering::Relaxed);
-    let finished = prefetch.finished.load(Ordering::Relaxed);
-    // `done == total` too: the on-demand downloader never finishes, it idles.
-    let label = if finished || done >= total {
-        String::new()
-    } else if prefetch.converting.load(Ordering::Relaxed) {
-        format!("Converting cached card art to JPEG…  {done}/{total} (once only)")
-    } else {
-        format!("Downloading card art…  {done}/{total} (playable now — missing art shows placeholders)")
-    };
-    for mut t in &mut q {
-        if t.0 != label {
-            t.0 = label.clone();
-        }
-    }
-}
-
-/// Mirror `MenuStatus` into its text node.
-fn refresh_menu_status(status: Res<MenuStatus>, mut q: Query<&mut Text, With<MenuStatusText>>) {
-    if !status.is_changed() {
-        return;
-    }
-    for mut t in &mut q {
-        t.0 = status.0.clone();
-    }
-}
-
-fn handle_action_buttons(
-    mut next_state: ResMut<NextState<AppState>>,
-    mut pending: ResMut<PendingNetMode>,
-    mut pending_draft: ResMut<PendingDraftFormat>,
-    mut status: ResMut<MenuStatus>,
-    fields: Res<MenuFields>,
-    play_q: Query<&Interaction, (Changed<Interaction>, With<PlayBotButton>)>,
-    spectate_q: Query<&Interaction, (Changed<Interaction>, With<SpectateBotsButton>)>,
-    load_q: Query<&Interaction, (Changed<Interaction>, With<LoadDebugStateButton>)>,
-    audit_q: Query<&Interaction, (Changed<Interaction>, With<AuditCardsButton>)>,
-    draft_q: Query<&Interaction, (Changed<Interaction>, With<DraftButton>)>,
-    rejoin_q: Query<&Interaction, (Changed<Interaction>, With<RejoinButton>)>,
-) {
-    if rejoin_q.iter().any(|i| *i == Interaction::Pressed) {
-        match load_persisted_resume() {
-            Some((addr, token, format)) => {
-                pending.0 = Some((NetMode::Rejoin { addr, token }, format));
-                next_state.set(AppState::InGame);
-            }
-            None => status.0 = "Rejoin unavailable: saved match info is gone.".to_string(),
-        }
-        return;
-    }
-    if audit_q.iter().any(|i| *i == Interaction::Pressed) {
-        next_state.set(AppState::Audit);
-        return;
-    }
-    let format = fields.format;
-    if draft_q.iter().any(|i| *i == Interaction::Pressed) {
-        // The draft plugin reads PendingDraftFormat at OnEnter; the
-        // resulting DraftedDecks resource will be consumed by
-        // start_net_session_from_menu when the user finishes drafting.
-        // Stash the underlying mode so the post-draft match plays as a
-        // local-bot game.
-        pending_draft.0 = format;
-        pending.0 = Some((NetMode::LocalBot, format));
-        next_state.set(AppState::Drafting);
-        return;
-    }
-    if play_q.iter().any(|i| *i == Interaction::Pressed) {
-        pending.0 = Some((NetMode::LocalBot, format));
-        next_state.set(AppState::InGame);
-        return;
-    }
-    if spectate_q.iter().any(|i| *i == Interaction::Pressed) {
-        pending.0 = Some((NetMode::SpectateBots, format));
-        next_state.set(AppState::InGame);
-        return;
-    }
-    if load_q.iter().any(|i| *i == Interaction::Pressed) {
-        match crate::debug_export::list_exports().into_iter().next() {
-            Some(path) => {
-                pending.0 = Some((NetMode::LoadDebugState { path }, format));
-                next_state.set(AppState::InGame);
-            }
-            None => status.0 = "No debug state files found in <repo>/debug/.".to_string(),
-        }
-    }
-}
-
-/// The ways online from the menu. Each ends up in the lobby screen, which does
-/// the connecting, or says in the menu's status line why not.
-#[derive(bevy::ecs::system::SystemParam)]
-pub(crate) struct GoOnline<'w> {
-    next_state: ResMut<'w, NextState<AppState>>,
-    lobby_server: ResMut<'w, PendingLobbyServer>,
-    status: ResMut<'w, MenuStatus>,
-    hosting: ResMut<'w, Hosting>,
-}
-
-impl GoOnline<'_> {
-    /// Host on the port in `fields`, or carry on hosting, and make a lobby of
-    /// the menu's format there.
-    pub(crate) fn host(&mut self, fields: &MenuFields) {
-        let name = sanitize_name(&fields.player_name);
-        let hosted = match fields.host_port.parse::<u16>() {
-            Ok(port) if port > 0 => self.hosting.start(port, &name),
-            _ => Err(format!("Invalid host port `{}` — use 1-65535.", fields.host_port)),
-        };
-        self.go(fields, hosted.map(|addr| (addr, Arrival::Create(fields.format))));
-    }
-
-    /// Join by what the player typed: an invite or a server's address.
-    pub(crate) fn join(&mut self, fields: &MenuFields, typed: &str) {
-        self.go(fields, join_target(typed));
-    }
-
-    fn go(&mut self, fields: &MenuFields, to: Result<(String, Arrival), String>) {
-        match to {
-            Ok((addr, then)) => {
-                self.status.0.clear();
-                self.lobby_server.0 = Some(LobbyConnect { addr, name: sanitize_name(&fields.player_name), then });
-                self.next_state.set(AppState::Lobby);
-            }
-            Err(why) => self.status.0 = why,
-        }
-    }
-}
-
-/// Host, stop hosting, and join by invite, address or from the list.
-fn handle_online_buttons(
-    mut online: GoOnline,
-    fields: Res<MenuFields>,
-    host_q: Query<&Interaction, (Changed<Interaction>, With<HostButton>)>,
-    stop_q: Query<&Interaction, (Changed<Interaction>, With<StopHostingButton>)>,
-    join_q: Query<&Interaction, (Changed<Interaction>, With<JoinButton>)>,
-    lan_q: Query<(&Interaction, &LanJoinButton), Changed<Interaction>>,
-) {
-    if host_q.iter().any(|i| *i == Interaction::Pressed) {
-        online.host(&fields);
-    } else if stop_q.iter().any(|i| *i == Interaction::Pressed) {
-        online.hosting.stop();
-    } else if join_q.iter().any(|i| *i == Interaction::Pressed) {
-        online.join(&fields, &fields.join_addr);
-    } else if let Some((_, game)) = lan_q.iter().find(|(i, _)| **i == Interaction::Pressed) {
-        online.go(&fields, Ok((game.0.clone(), Arrival::Browse)));
-    }
-}
-
-/// Where the join field leads.
-fn join_target(typed: &str) -> Result<(String, Arrival), String> {
-    match invite::parse(typed) {
-        None => Err("Enter an invite, or a server's address, to join.".into()),
-        Some(JoinTarget::Code(code)) => Err(format!(
-            "{code} is a lobby's code, which doesn't say what server it is on. Ask for the whole invite, or \
-             join the server and enter the code there."
-        )),
-        Some(JoinTarget::Invite { addr, code }) => Ok((crate::online::dial_addr(&addr), Arrival::Join(code))),
-        Some(JoinTarget::Server(addr)) => Ok((addr, Arrival::Browse)),
-    }
-}
-
-/// Keep the line under "Host LAN Game" current.
-fn refresh_hosting(
-    hosting: Res<Hosting>,
-    mut rows: Query<&mut Node, With<HostingRow>>,
-    mut texts: Query<&mut Text, With<HostingText>>,
-) {
-    let summary = hosting.summary();
-    let display = if summary.is_some() { Display::Flex } else { Display::None };
-    for mut node in &mut rows {
-        if node.display != display {
-            node.display = display;
-        }
-    }
-    for mut text in &mut texts {
-        if let Some(summary) = summary.as_ref().filter(|s| text.0 != **s) {
-            text.0 = summary.clone();
-        }
-    }
-}
-
-/// List the games on this network as the search finds them.
-fn refresh_lan_games(
-    mut commands: Commands,
-    ui_fonts: Res<UiFonts>,
-    games: Res<LanGames>,
-    panel_q: Query<(Entity, Ref<LanGamesPanel>)>,
-    mut shown: Local<Option<Vec<crate::online::LanGame>>>,
-) {
-    let Ok((panel, marker)) = panel_q.single() else { return };
-    let found = games.found();
-    if *shown == found && !marker.is_added() {
-        return;
-    }
-    let tf = |size: f32| ui_fonts.tf(size);
-    commands.entity(panel).despawn_related::<Children>().with_children(|p| {
-        let heading = match &found {
-            None => "Looking for games on your network…",
-            Some(games) if games.is_empty() => "No games found on your network.",
-            Some(_) => "On your network",
-        };
-        p.spawn((Text::new(heading), tf(12.0), TextColor(theme::TEXT_SECONDARY)));
-        for game in found.iter().flatten() {
-            p.spawn(Node {
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::SpaceBetween,
-                column_gap: Val::Px(8.0),
-                ..default()
-            })
-            .with_children(|row| {
-                row.spawn((
-                    Text::new(format!("{}\n{} · {}", game.name, game.addr, game.about)),
-                    tf(12.0),
-                    TextColor(theme::TEXT_BODY),
-                    Node { flex_shrink: 1.0, ..default() },
-                ));
-                if game.compatible {
-                    small_button(row, &tf, "Join", LanJoinButton(game.addr.clone()));
-                }
-            });
-        }
-    });
-    *shown = found;
 }
 
 /// Trim a display name and fall back to "Player" when it's blank, so the
@@ -2644,13 +1552,6 @@ mod tests {
         assert_ne!(names(&deck), names(&other));
     }
 
-    #[test]
-    fn pod_size_cycles_through_two_to_four() {
-        assert_eq!(next_pod_size(2), 3);
-        assert_eq!(next_pod_size(3), 4);
-        assert_eq!(next_pod_size(4), 2);
-    }
-
     /// A fixed pick is dealt as chosen; the Random seats get decks nobody
     /// else at the table plays, the same ones for the same seed.
     #[test]
@@ -2768,12 +1669,12 @@ mod tests {
         assert_eq!(join_target(&invite), Ok(("192.168.1.20:7777".into(), on_server.clone())));
         // As it is read out and typed: every character gets into the field.
         let typed = invite.to_lowercase().replace('-', " ");
-        assert!(typed.chars().all(|c| accepts_char(FocusedField::JoinAddr, c)));
+        assert!(typed.chars().all(accepts_in_address));
         assert_eq!(join_target(&typed), Ok(("192.168.1.20:7777".into(), on_server)));
         assert_eq!(join_target("play.example.com:7777"), Ok(("play.example.com:7777".into(), Arrival::Browse)));
         assert!(join_target("K7QF2").unwrap_err().contains("whole invite"));
         assert!(join_target("  ").is_err());
         let named = invite::invite("[2001:db8::1]:7777", "K7QF2");
-        assert!(named.chars().all(|c| accepts_char(FocusedField::JoinAddr, c)), "{named}");
+        assert!(named.chars().all(accepts_in_address), "{named}");
     }
 }

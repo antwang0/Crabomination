@@ -44,6 +44,7 @@ mod ws_client;
 mod systems;
 mod theme;
 mod ui_button;
+mod ui_kit;
 
 use menu::{AppState, MenuPlugin, start_net_session_from_menu};
 use net_plugin::SinglePlayerPlugin;
@@ -325,6 +326,7 @@ fn main() {
         .add_plugins((
             SinglePlayerPlugin,
             MenuPlugin,
+            ui_kit::UiKitPlugin,
             theme::UiFontsPlugin,
             ui_button::UiButtonPlugin,
             systems::scroll::ScrollPlugin,

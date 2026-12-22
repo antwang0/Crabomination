@@ -324,12 +324,14 @@ pub struct CurrentView(pub Option<ClientView>);
 pub struct LobbyState {
     /// Latest advertised open lobbies (from `ServerMsg::LobbyList`).
     pub lobbies: Vec<crabomination::net::LobbyInfo>,
+    /// Whether the server has sent that list yet.
+    pub listed: bool,
     /// Latest advertised in-progress matches available to spectate (from
     /// `ServerMsg::SpectatableList`).
     pub spectatable: Vec<crabomination::net::SpectatableInfo>,
     /// The lobby we've created/joined and are waiting in, with our slot.
     pub joined: Option<(crabomination::net::LobbyInfo, usize)>,
-    /// Most recent lobby error, for display in the browser.
+    /// Most recent lobby error, for display until the player's next move.
     pub last_error: Option<String>,
     /// Set once `MatchStarted` arrives so the browser can hand off to InGame.
     pub match_started: bool,
@@ -697,12 +699,15 @@ pub fn poll_net(
             // ── Lobby protocol → client-side mirror (rendered by the lobby
             //    browser UI) ────────────────────────────────────────────────
             ServerMsg::LobbyList { lobbies } => {
+                // The server sends this only to those not in a lobby.
+                lobby.joined = None;
                 lobby.lobbies = lobbies;
-                lobby.last_error = None;
+                lobby.listed = true;
             }
             ServerMsg::LobbyJoined { lobby: info, your_slot } => {
+                // This comes whenever anyone sits down or leaves, so it says
+                // nothing about `last_error`.
                 lobby.joined = Some((info, your_slot));
-                lobby.last_error = None;
             }
             ServerMsg::LobbyUpdated { lobby: info } => {
                 let slot = lobby.joined.as_ref().map(|(_, s)| *s).unwrap_or(0);
@@ -1583,6 +1588,27 @@ pub fn cast_action_card_id(action: &GameAction) -> crabomination::card::CardId {
     }
 }
 
+/// What [`poll_net`] writes to.
+#[cfg(test)]
+pub(crate) fn init_poll_resources(world: &mut World) {
+    world.init_resource::<CurrentView>();
+    world.init_resource::<OurSeat>();
+    world.init_resource::<LatestServerEvents>();
+    world.init_resource::<MatchEnded>();
+    world.init_resource::<PendingManaCast>();
+    world.init_resource::<LobbyState>();
+    world.init_resource::<ResumeInfo>();
+    world.init_resource::<ServerLink>();
+    world.init_resource::<RopeClock>();
+    world.init_resource::<ChessClock>();
+    world.init_resource::<ChatInbox>();
+    world.init_resource::<crate::systems::takeback::Takeback>();
+    world.init_resource::<crate::systems::hint_button::SuggestedMove>();
+    world.init_resource::<Time>();
+    world.init_resource::<crate::game::BlockingState>();
+    world.init_resource::<crate::game::GameLog>();
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1592,22 +1618,7 @@ mod tests {
     fn poll_world(rx: mpsc::Receiver<ServerMsg>) -> World {
         let mut world = World::new();
         world.insert_resource(NetInbox(Mutex::new(rx)));
-        world.init_resource::<CurrentView>();
-        world.init_resource::<OurSeat>();
-        world.init_resource::<LatestServerEvents>();
-        world.init_resource::<MatchEnded>();
-        world.init_resource::<PendingManaCast>();
-        world.init_resource::<LobbyState>();
-        world.init_resource::<ResumeInfo>();
-        world.init_resource::<ServerLink>();
-        world.init_resource::<RopeClock>();
-        world.init_resource::<ChessClock>();
-        world.init_resource::<ChatInbox>();
-        world.init_resource::<crate::systems::takeback::Takeback>();
-        world.init_resource::<crate::systems::hint_button::SuggestedMove>();
-        world.init_resource::<Time>();
-        world.init_resource::<crate::game::BlockingState>();
-        world.init_resource::<crate::game::GameLog>();
+        init_poll_resources(&mut world);
         world
     }
 

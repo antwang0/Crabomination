@@ -1,6 +1,6 @@
 //! The Commander deck picker: each seat's stock deck for a local pod.
 //!
-//! "Decks: …" in the menu's Commander row opens it over the menu: a tab per
+//! The button beside "Decks" on the menu opens it over the menu: a tab per
 //! seat (you, then the pod's bots), a search box, and a scrolling list of
 //! every stock deck ([`crabomination::pod::target_decks`]) under a "Random"
 //! row. Clicking a row gives the selected seat that deck. The choices live in
@@ -141,16 +141,13 @@ pub(crate) struct DoneButton;
 /// Longest search the box takes.
 const MAX_QUERY: usize = 40;
 
-/// "Decks: …" opens the picker on your own seat with an empty search.
+/// The menu's button opens the picker on your own seat with an empty search.
 pub(crate) fn open_deck_picker(
     q: Query<&Interaction, (Changed<Interaction>, With<PodDecksButton>)>,
     mut picker: ResMut<DeckPicker>,
-    mut fields: ResMut<MenuFields>,
 ) {
     if q.iter().any(|i| *i == Interaction::Pressed) {
         picker.open();
-        // Typing goes to the search box now, not a menu field behind it.
-        fields.blur();
     }
 }
 
@@ -456,7 +453,7 @@ pub(crate) fn deck_picker_keys(mut picker: ResMut<DeckPicker>, mut events: Messa
 }
 
 /// The menu button's label: your deck, then the bots' in brief —
-/// "Decks: Sigarda (GW) vs random", "… vs 2 picked, 1 random".
+/// "Sigarda (GW) vs random", "… vs 2 picked, 1 random".
 pub(crate) fn decks_summary(decks: &crate::menu::PodDecks, pod_size: usize) -> String {
     let bots = &decks.bots[..pod_size.clamp(2, 4) - 1];
     let picked = bots.iter().filter(|c| **c != DeckChoice::Random).count();
@@ -471,7 +468,7 @@ pub(crate) fn decks_summary(decks: &crate::menu::PodDecks, pod_size: usize) -> S
         Some((cut, _)) => format!("{}…", you[..cut].trim_end_matches([' ', ','])),
         None => you.to_string(),
     };
-    format!("Decks: {you} vs {rest}")
+    format!("{you} vs {rest}")
 }
 
 /// Longest deck name the menu button spells out.
@@ -484,14 +481,14 @@ mod tests {
     #[test]
     fn the_menu_label_sums_up_the_bot_picks() {
         let mut decks = crate::menu::PodDecks { you: DeckChoice::Stock(0), ..Default::default() };
-        assert_eq!(decks_summary(&decks, 4), "Decks: Sigarda (GW) vs random");
+        assert_eq!(decks_summary(&decks, 4), "Sigarda (GW) vs random");
         decks.bots[0] = DeckChoice::Stock(1);
-        assert_eq!(decks_summary(&decks, 4), "Decks: Sigarda (GW) vs 1 picked, 2 random");
-        assert_eq!(decks_summary(&decks, 2), "Decks: Sigarda (GW) vs 1 picked");
+        assert_eq!(decks_summary(&decks, 4), "Sigarda (GW) vs 1 picked, 2 random");
+        assert_eq!(decks_summary(&decks, 2), "Sigarda (GW) vs 1 picked");
         decks.you = DeckChoice::Random;
-        assert_eq!(decks_summary(&decks, 2), "Decks: Random vs 1 picked");
+        assert_eq!(decks_summary(&decks, 2), "Random vs 1 picked");
         decks.you = DeckChoice::Saved("Krark, the Thumbless + Rograkh, Son of Rohgahh".into());
-        assert_eq!(decks_summary(&decks, 2), "Decks: Krark, the Thumbless + Rograkh… vs 1 picked");
+        assert_eq!(decks_summary(&decks, 2), "Krark, the Thumbless + Rograkh… vs 1 picked");
     }
 
     /// Every stock deck is listed, by the name the menu shows, and a search

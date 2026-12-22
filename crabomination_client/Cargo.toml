@@ -29,7 +29,9 @@ bevy = { version = "0.20.0", default-features = false, features = [
     # `default_platform` minus `wayland`
     "std",
     "bevy_winit",
-    "bevy_clipboard",
+    # Not just `bevy_clipboard`: that alone is a buffer inside this program, so
+    # a copied invite never reached another one and nothing could be pasted.
+    "system_clipboard",
     "default_font",
     "multi_threaded",
     "webgl2",

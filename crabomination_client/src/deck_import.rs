@@ -1,7 +1,7 @@
 //! Bring your own deck to a local match, and say in full why one can't play.
 //!
-//! The menu's decklist buttons: "From File" reads the file named in its Deck
-//! file field; "From Clipboard" reads the clipboard, so a list copied off Moxfield,
+//! The menu's decklist buttons: "Open File" reads the file named in the field
+//! beside it; "Paste a Decklist" reads the clipboard, so a list copied off Moxfield,
 //! Archidekt or an Arena export needs no file. Either way the deck has to be
 //! all catalog cards and legal for the menu's format ([`import_deck`]). When
 //! it isn't, the status line says so in brief and the import report lists
@@ -85,12 +85,12 @@ fn illegal(format: MatchFormat) -> String {
     format!("It isn't a legal {} deck:", format.label())
 }
 
-/// Decklist "From File" — reads the decklist file named in the Deck file
-/// field and starts a local-bot match with it.
+/// "Open File" — reads the decklist file named in the field beside it and
+/// starts a local-bot match with it.
 #[derive(Component)]
 pub(crate) struct ImportDeckButton;
 
-/// Decklist "From Clipboard" — the same, reading the clipboard.
+/// "Paste a Decklist" — the same, reading the clipboard.
 #[derive(Component)]
 pub(crate) struct PasteDeckButton;
 
@@ -110,6 +110,23 @@ pub(crate) struct CopyReportText;
 #[derive(Component)]
 pub(crate) struct CloseReportButton;
 
+/// The decklist in the file at `path`, or why there isn't one.
+pub(crate) fn read_deck_file(path: &str) -> Result<String, String> {
+    use std::io::ErrorKind;
+    if path.is_empty() {
+        return Err("Name the file your decklist is in.".into());
+    }
+    std::fs::read_to_string(path).map_err(|e| match e.kind() {
+        // A bare name is looked for wherever the game was started from.
+        ErrorKind::NotFound => {
+            let full = std::path::absolute(path).unwrap_or_else(|_| path.into());
+            format!("There's no file at {}.", full.display())
+        }
+        ErrorKind::InvalidData => format!("{path} isn't a text file."),
+        _ => format!("Can't read {path}: {e}."),
+    })
+}
+
 /// Read the deck a button asks for and start the match, or report why not.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn handle_import_buttons(
@@ -127,10 +144,10 @@ pub(crate) fn handle_import_buttons(
     let text = if import_q.iter().any(|i| *i == Interaction::Pressed) {
         let path = fields.deck_path.trim();
         file = Some(std::path::PathBuf::from(path));
-        match std::fs::read_to_string(path) {
+        match read_deck_file(path) {
             Ok(text) => text,
-            Err(e) => {
-                status.0 = format!("Can't read {path}: {e}");
+            Err(why) => {
+                status.0 = why;
                 return;
             }
         }
@@ -323,6 +340,16 @@ pub(crate) fn handle_import_report(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// "No such file or directory (os error 2)" doesn't say where the game
+    /// looked.
+    #[test]
+    fn a_missing_deck_file_says_where_it_was_looked_for() {
+        let why = read_deck_file("no-such-deck.txt").unwrap_err();
+        let here = std::env::current_dir().unwrap();
+        assert_eq!(why, format!("There's no file at {}.", here.join("no-such-deck.txt").display()));
+        assert!(read_deck_file("").is_err());
+    }
 
     /// Every unknown card is listed, each with what it probably meant — not
     /// the first four and "+N more".

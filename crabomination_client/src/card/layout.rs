@@ -270,13 +270,20 @@ const POD_EDGE_GAP: f32 = CARD_HEIGHT * 0.75;
 /// Step between the cards of an opponent's face-down hand, toward its owner.
 const POD_HAND_STEP: f32 = 0.2;
 
+/// How many of `n` seats clockwise from the viewer `seat` is. Someone watching
+/// has no seat but the number `SPECTATOR_SEAT`, which is as high as they go:
+/// adding to it crashed a debug build on the first card of a match.
+fn clockwise_from(viewer: usize, seat: usize, n: usize) -> usize {
+    (seat % n + n - viewer % n) % n
+}
+
 /// The frame of `seat` in a 3-4 player pod; `None` for other table sizes.
 pub fn pod_frame(seat: usize, viewer: usize, n_seats: usize) -> Option<SeatFrame> {
     if !(3..=4).contains(&n_seats) {
         return None;
     }
     // Clockwise from the viewer: `(yaw, column)`, column −1 left, +1 right.
-    let k = (seat + n_seats - viewer % n_seats) % n_seats;
+    let k = clockwise_from(viewer, seat, n_seats);
     let (yaw, column) = match (n_seats, k) {
         (4, 0) => (0.0, -1.0),
         (4, 1) => (PI, -1.0),
@@ -394,7 +401,7 @@ fn front_count(n: usize) -> usize {
 /// clockwise distance from the viewer (0 = viewer, front-left).
 fn seat_slot(seat: usize, viewer: usize, n_seats: usize) -> (bool, usize, usize) {
     let n = n_seats.max(1);
-    let k = (seat + n - (viewer % n)) % n;
+    let k = clockwise_from(viewer, seat, n);
     let fc = front_count(n);
     let bc = n - fc;
     if k == 0 {
@@ -1446,6 +1453,19 @@ mod tests {
             assert_eq!(at(3), (false, 1.0), "then beside the viewer on the right");
         }
     }
+
+    /// Watching a match, the "viewer" is a seat nobody has.
+    #[test]
+    fn a_spectator_sees_every_seat_in_its_own_place() {
+        let watching = crabomination::net::SPECTATOR_SEAT;
+        for n in 2..=6 {
+            let mut places: Vec<_> = (0..n).map(|seat| clockwise_from(watching, seat, n)).collect();
+            places.sort_unstable();
+            assert_eq!(places, (0..n).collect::<Vec<_>>());
+            let _ = (seat_spot(watching, watching, n), player_hand_anchor(watching, watching, n), pod_frame(watching, watching, n));
+        }
+    }
+
     #[test]
     fn six_player_falls_back_to_two_per_side() {
         let fronts = (0..6).filter(|&s| seat_spot(s, 0, 6).z_sign > 0.0).count();

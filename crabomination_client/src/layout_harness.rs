@@ -8,7 +8,7 @@
 //! (default 8, for card art to stream in) and then exits. `--window <WxH>`
 //! opens the window at that size instead of maximized, so one machine can
 //! render several aspect ratios. `--settings-open` opens the Esc menu;
-//! `--menu` (or `--menu-format FORMAT`) screenshots the main menu instead,
+//! `--menu` (or `--menu-format FORMAT`, or `--online`) screenshots the main menu instead,
 //! `--host-lobby` the lobby of a game hosted from it, and `--join INVITE` what
 //! joining there leads to;
 //! `--ui-size PERCENT` draws the UI at that size (0 = Auto); `--zoom-card
@@ -73,12 +73,14 @@ pub struct HarnessArgs {
     /// `--saved-decks`: stay on the menu with "Your Decks" open.
     pub saved_decks: bool,
     /// `--import-report PATH`: import the decklist at PATH from the menu, as
-    /// the decklist "From File" button would, so a screenshot shows the problems it finds.
+    /// "Open File" would, so a screenshot shows the problems it finds.
     pub import_report: Option<std::path::PathBuf>,
     /// `--menu`: stay on the main menu; the screenshot is of it.
     /// `--menu-format FORMAT` does too, with that format selected
     /// (`commander` shows the pod options).
     pub menu: bool,
+    /// `--online`: stay on the main menu, at its Online page.
+    pub online: bool,
     /// `--keymap`: stay on the menu with Settings → Keyboard shortcuts open.
     pub keymap: bool,
     /// `--puzzle N`: start puzzle N (0-based, `server::blunder::items`).
@@ -88,7 +90,7 @@ pub struct HarnessArgs {
     /// `--intro`: show the first-game welcome even in a screenshot run.
     pub intro: bool,
     pub menu_format: Option<crate::menu::MatchFormat>,
-    /// `--host-lobby`: press "Host LAN Game", in the `--menu-format` if given.
+    /// `--host-lobby`: press "Host Game", in the `--menu-format` if given.
     pub host_lobby: bool,
     /// `--join INVITE`: join by that invite or server address, as the menu's
     /// field would.
@@ -195,6 +197,7 @@ impl HarnessArgs {
             intro: args.iter().any(|a| a == "--intro"),
             menu_format: value("--menu-format").and_then(|f| crate::menu::MatchFormat::from_cli(&f)),
             host_lobby: args.iter().any(|a| a == "--host-lobby"),
+            online: args.iter().any(|a| a == "--online"),
             join: value("--join"),
             ui_size: value("--ui-size").and_then(|v| v.parse().ok()),
             zoom_card: value("--zoom-card"),
@@ -229,6 +232,7 @@ impl HarnessArgs {
             || self.saved_decks
             || self.import_report.is_some()
             || self.menu
+            || self.online
             || self.keymap
             || self.draft
             || self.menu_format.is_some()
@@ -436,10 +440,11 @@ pub fn knock_out_viewer(g: &mut GameState) {
 
 /// `--deck-picker`: select Commander and open the deck picker, once.
 /// `--saved-decks`: open "Your Decks" (over the `--menu-format` if given).
-/// `--menu-format FORMAT`: select that format, once.
+/// `--menu-format FORMAT`: select that format, once. `--online`: turn to that page.
 pub fn open_deck_picker_for_screenshot(
     args: Res<HarnessArgs>,
     mut fields: ResMut<crate::menu::MenuFields>,
+    mut page: ResMut<crate::menu::MenuPage>,
     mut picker: ResMut<crate::deck_picker::DeckPicker>,
     mut saved: ResMut<crate::saved_decks::SavedDecksPanel>,
     mut done: Local<bool>,
@@ -449,12 +454,15 @@ pub fn open_deck_picker_for_screenshot(
     }
     *done = true;
     if args.deck_picker {
-        fields.select_format(crate::menu::MatchFormat::Commander);
+        fields.format = crate::menu::MatchFormat::Commander;
         picker.open();
         return;
     }
     if let Some(format) = args.menu_format {
-        fields.select_format(format);
+        fields.format = format;
+    }
+    if args.online {
+        *page = crate::menu::MenuPage::Online;
     }
     if args.saved_decks {
         saved.open();

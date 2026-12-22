@@ -187,13 +187,18 @@ impl Hosting {
 
     /// "Hosting on port 7777, 1 match being played", for the menu.
     pub(crate) fn summary(&self) -> Option<String> {
-        let (host, port) = self.0.as_ref()?;
-        let playing = match host.playing() {
+        let (_, port) = self.0.as_ref()?;
+        let playing = match self.playing() {
             0 => String::new(),
             1 => ", 1 match being played".to_string(),
             n => format!(", {n} matches being played"),
         };
         Some(format!("Hosting on port {port}{playing}"))
+    }
+
+    /// Matches being played on it right now.
+    pub(crate) fn playing(&self) -> usize {
+        self.0.as_ref().map_or(0, |(host, _)| host.playing())
     }
 
     fn is_on(&self) -> bool {
@@ -225,6 +230,9 @@ impl Hosting {
     pub(crate) fn summary(&self) -> Option<String> {
         None
     }
+    pub(crate) fn playing(&self) -> usize {
+        0
+    }
 }
 
 // ── Games on this network ────────────────────────────────────────────────────
@@ -234,8 +242,10 @@ impl Hosting {
 pub(crate) struct LanGame {
     pub(crate) name: String,
     pub(crate) addr: String,
-    /// "1 open lobby, 2 matches being played".
+    /// "1 open game, 2 matches being played".
     pub(crate) about: String,
+    /// Whether it has a game waiting for players.
+    pub(crate) open: bool,
     /// Whether its build can play with this one.
     pub(crate) compatible: bool,
 }
@@ -298,14 +308,15 @@ fn lan_game(s: &discovery::FoundServer) -> LanGame {
     };
     let parts = [
         (!compatible).then(|| "another version of the game".to_string()),
-        count(s.open, "open lobby", "open lobbies"),
+        count(s.open, "open game", "open games"),
         count(s.playing, "match being played", "matches being played"),
     ];
     let about = parts.into_iter().flatten().collect::<Vec<_>>().join(", ");
     LanGame {
         name: s.name.clone(),
         addr: s.addr.to_string(),
-        about: if about.is_empty() { "nobody waiting".into() } else { about },
+        about: if about.is_empty() { "no open games".into() } else { about },
+        open: s.open > 0,
         compatible,
     }
 }
@@ -316,6 +327,12 @@ fn lan_game(s: &discovery::FoundServer) -> LanGame {
 /// port).
 pub(crate) fn dial_addr(invited: &str) -> String {
     if cfg!(target_arch = "wasm32") { invite::browser_addr(invited) } else { invited.to_string() }
+}
+
+/// Whether the server at `addr` is on this machine.
+pub(crate) fn is_here(addr: &str) -> bool {
+    let ip = addr.parse::<std::net::SocketAddr>().map(|a| a.ip()).or_else(|_| addr.parse::<std::net::IpAddr>());
+    ip.map_or_else(|_| addr.split(':').next() == Some("localhost"), |ip| ip.is_loopback())
 }
 
 /// The invite to lobby `code` on the server this client reached at

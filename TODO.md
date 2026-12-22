@@ -270,7 +270,7 @@ clicks, choose-N modes, stuck pass-until, sticky audit target).
 - [ ] Modal focus starts on the invisible root and returns there after each move.
 - [ ] Pad keys injected unordered against `PreUpdate` readers; remaps onto fixed keys unwarned; keymap Done dead while capturing.
 - [ ] Auto-rematch field not a text field; X opens the bug prompt with "x"; empty hand menu eats Esc.
-- [ ] (V) Menu text fields: no space bar, no ':' in paths, no `~`; focused field types under overlays.
+- [ ] Menu text fields: `~` isn't expanded in a deck path.
 
 **Text**
 - [ ] (V) Raw engine errors in the log ("CardId(42)"); (V) Debug enums ("Step → PreCombatMain", "PlusOnePlusOne", "TimeLord", "Now a Elf").
@@ -278,7 +278,6 @@ clicks, choose-N modes, stuck pass-until, sticky audit target).
 - [ ] Seat placeholders ("May play (P1)", "seat 1", "→ P2", "player 2", "#7").
 - [ ] (V) Draft / sealed seat named "You" ("You loses", "You's", "You wins").
 - [ ] Plurals ((V) "1 land drops", (V) "Picked 1 cards", "1 picks", "(1 cards)", "1 spells", "2 bot"); land-drop chip on opponents' turns.
-- [ ] Lobby: fake Sealed (it is SOS).
 - [ ] Labels that ignore rebinds (Space, Keep (K), Mulligan (M), V, X, I).
 - [ ] Danger-coloured "on the play" / "your priority" chips.
 - [ ] Alt tooltip duplicates abilities / equip / ward ("Ward {2}"); recast badges as mana value ("Flashback {3}").
