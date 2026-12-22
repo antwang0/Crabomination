@@ -1319,13 +1319,13 @@ pub fn funnel_web_recluse() -> CardDefinition {
         power: 3,
         toughness: 5,
         keywords: vec![Keyword::Reach],
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::CreaturesDiedThisTurnTotalAtLeast {
                 at_least: Value::ONE,
             },
             then: Box::new(crate::effect::shortcut::investigate(1)),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..Default::default()
     }
 }

@@ -32690,7 +32690,10 @@ impl GameState {
                 }) else {
                     return Ok(());
                 };
-                self.move_card_to(cid, &ZoneDest::Exile, ctx, events);
+                // A resumed ask finds it exiled already.
+                if !self.exile.iter().any(|c| c.id == cid) {
+                    self.move_card_to(cid, &ZoneDest::Exile, ctx, events);
+                }
                 if !self.exile.iter().any(|c| c.id == cid) {
                     return Ok(());
                 }
@@ -35349,32 +35352,6 @@ impl GameState {
                     // Bot: put the first hand card on top.
                     let pick = self.players[p].hand.first().map(|c| c.id).unwrap();
                     self.execute_put_on_library(p, &[pick], events);
-                }
-                Ok(())
-            }
-
-            Effect::EachPlayerReanimateCreatureMaxMv { max_mv } => {
-                // APNAP order: the active player first. Each seat's highest-MV
-                // eligible graveyard creature is auto-chosen and enters under
-                // their control.
-                let n = self.players.len();
-                let order: Vec<usize> =
-                    (0..n).map(|i| (self.active_player_idx + i) % n).collect();
-                for p in order {
-                    let pick = self.players[p]
-                        .graveyard
-                        .iter()
-                        .filter(|c| self.computed_is_creature(c) && c.definition.cost.cmc() <= *max_mv)
-                        .max_by_key(|c| c.definition.cost.cmc())
-                        .map(|c| c.id);
-                    if let Some(cid) = pick {
-                        self.move_card_to(
-                            cid,
-                            &ZoneDest::Battlefield { controller: PlayerRef::Seat(p), tapped: false },
-                            ctx,
-                            events,
-                        );
-                    }
                 }
                 Ok(())
             }

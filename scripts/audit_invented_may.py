@@ -82,6 +82,7 @@ OPTIONAL_WORDING = (
     "unless",
     "up to",
     "any number",
+    "pay any amount",
     "rather than",
     "if you choose",
     "choose one",
@@ -234,7 +235,7 @@ def main():
         f"{checked} bodies with a needle checked against the oracle cache, "
         f"{uncached} skipped as uncached, {notext} skipped with no printed text"
     )
-    if "--check" in sys.argv and hits:
+    if {"--check", "--gate"} & set(sys.argv) and hits:
         return 1
     return 0
 

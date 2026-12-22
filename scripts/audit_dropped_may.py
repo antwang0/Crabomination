@@ -34,6 +34,8 @@ import os
 import re
 import sys
 
+import printed_name
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CATALOG = os.path.join(ROOT, "crabomination_catalog", "src")
 CACHE = os.path.join(ROOT, "scripts", ".scryfall_cache.json")
@@ -384,6 +386,8 @@ def defs_in(path):
         base = BASE_NAME.findall(body)
         call = call_names(body)
         own = next((n for n in field + base + call if slug(n) == fn), None)
+        if own is None and (lit := printed_name.match(fn, body)):
+            own = lit.group(1)
         name = own or (base[:1] or field[:1] or call[:1] or [None])[0]
         if name is None:
             continue
@@ -416,7 +420,7 @@ def main():
                 # Casualty, Collect evidence. The keyword itself is what the
                 # definition implements, so a parenthesised span is never the
                 # finding. Scryfall puts reminder text in parentheses.
-                oracle = re.sub(r"\([^)]*\)", " ", card.get("oracle_text") or "").lower()
+                oracle = re.sub(r"\([^)]*\)", " ", printed_name.oracle(card) or "").lower()
                 if "you may" not in oracle:
                     continue
                 spans = [

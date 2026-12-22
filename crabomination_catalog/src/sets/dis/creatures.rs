@@ -585,7 +585,21 @@ pub fn crypt_champion() -> CardDefinition {
         toughness: 2,
         keywords: vec![Keyword::DoubleStrike],
         triggered_abilities: vec![
-            crate::effect::shortcut::etb(Effect::EachPlayerReanimateCreatureMaxMv { max_mv: 3 }),
+            crate::effect::shortcut::etb(Effect::EachPlayerDoes {
+                who: PlayerRef::EachPlayer,
+                body: Box::new(crate::effect::shortcut::choose_one_then(
+                    Selector::CardsInZone {
+                        who: PlayerRef::You,
+                        zone: crate::card::Zone::Graveyard,
+                        filter: SelectionRequirement::Creature.and(SelectionRequirement::ManaValueAtMost(3)),
+                    },
+                    PlayerRef::You,
+                    Effect::Move {
+                        what: crate::effect::shortcut::chosen_one(),
+                        to: crate::effect::ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
+                    },
+                )),
+            }),
             TriggeredAbility {
                 event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
                 effect: Effect::If {

@@ -156,16 +156,16 @@ pub fn battlegrace_angel() -> CardDefinition {
     }
 }
 
-/// Blightning — {1}{B}{R} sorcery: 3 damage to a player, who discards two.
-/// (Planeswalker targets are not offered.)
+/// Blightning — {1}{B}{R} sorcery: 3 damage to a player or planeswalker; that
+/// player or its controller discards two.
 pub fn blightning() -> CardDefinition {
     spell(
         "Blightning",
         cost(&[generic(1), b(), r()]),
         CardType::Sorcery,
         Effect::Seq(vec![
-            Effect::DealDamage { to: target_filtered(R::Player), amount: Value::Const(3) },
-            Effect::Discard { who: Selector::Target(0), amount: Value::Const(2), random: false },
+            Effect::DealDamage { to: target_filtered(R::Player.or(R::Planeswalker)), amount: Value::Const(3) },
+            Effect::Discard { who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))), amount: Value::Const(2), random: false },
         ]),
     )
 }

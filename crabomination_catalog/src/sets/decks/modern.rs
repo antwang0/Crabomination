@@ -55647,9 +55647,12 @@ pub fn ajani_nacatl_pariah() -> CardDefinition {
                                 .and(SelectionRequirement::ControlledByYou)
                                 .and(SelectionRequirement::OtherThanSource),
                         )),
-                        then: Box::new(Effect::DealDamage {
-                            to: crate::effect::shortcut::target_any(),
-                            amount: Value::CreatureCountControlledBy(PlayerRef::You),
+                        // CR 603.12 — "When you do": aimed as the reflexive trigger goes on the stack.
+                        then: Box::new(Effect::ReflexiveTrigger {
+                            body: Box::new(Effect::DealDamage {
+                                to: crate::effect::shortcut::target_any(),
+                                amount: Value::CreatureCountControlledBy(PlayerRef::You),
+                            }),
                         }),
                         else_: Box::new(Effect::Noop),
                     },
@@ -57238,7 +57241,7 @@ pub fn never_return() -> CardDefinition {
                 card_types: vec![CardType::Sorcery],
                 effect: Effect::Seq(vec![
                     Effect::Move {
-                        what: target_filtered(SelectionRequirement::Any),
+                        what: target_filtered(SelectionRequirement::Any.from_any_graveyard()),
                         to: ZoneDest::Exile,
                     },
                     Effect::CreateToken {

@@ -700,6 +700,7 @@ fn abduction_steals_then_returns_the_body() {
     let events = g.resolve_effect(&etb, &ctx).expect("etb");
     g.dispatch_triggers_for_events(&events);
     drain_stack(&mut g);
+    g.check_state_based_actions(); // CR 613.1b — a static ability, no trigger
     assert_eq!(g.battlefield_find(bear).unwrap().controller, 0);
     assert!(!g.battlefield_find(bear).unwrap().tapped);
 

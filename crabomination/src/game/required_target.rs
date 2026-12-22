@@ -87,7 +87,7 @@ pub(crate) fn slot0_required(effect: &Effect, mode: Option<usize>, kicked: bool,
     !has_mode_choice(view)
 }
 
-fn has_mode_choice(e: &Effect) -> bool {
+pub(super) fn has_mode_choice(e: &Effect) -> bool {
     if matches!(
         e,
         Effect::ChooseMode(_)

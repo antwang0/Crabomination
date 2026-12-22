@@ -875,9 +875,53 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 
 5ι. **Gates (hundred-eighty-fourth, `01WRuXc43T`):** full suite 31,284 / 0 / 16 strict (518 s; precon long pole excluded; golden traces identical); workspace clippy (`--exclude crabomination_client --all-targets`, 80 min cold) 0; release-fast typecheck clean; `--bench` 194,086 / 0 stalls byte-identical, `determinism ok`; pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical; release pods 32750-32758 (52,400 games incl. CONCEDE=20 and FUZZ=100): **1 abort (fixed), 0 panics**, 19 undecided (0.036 %; 12 Descent draws). Residual-free decks 6,221 / 6,374. **Next seed: claim past 32789** (32759 released).
 
-## CLAIMED 2026-12-22 (Commander run, `modern_decks` hundred-ninety-second, `01WRuXc5W7` routine) — salted pods, deeper
+## CLAIMED 2026-12-22 (Commander run, `modern_decks` hundred-ninety-third, `01WRuXc4og` routine)
 
-Claimed: pod seeds 32880-32919 (`CRAB_POD_SALT` with debug assertions, FUZZ and CONCEDE); what those games turn up.
+Claimed: pod seeds 32920-32959; card files `decks::cmdr_dec22_p` .. `_t`; the 192nd's OPEN non-frozen rows (Open the
+Omenpaths, Explore the Vastlands, Back for Seconds, `audit_intervening_if.py`'s fire-time rows); the 191st's "Skipped" list.
+
+## LANDED 2026-12-22 (Commander run, `modern_decks` hundred-ninety-second, `01WRuXc5W7` routine) — the audits' blind spots, twelve cast paths with no target filter, Control Magic as a static
+
+Claimed: pod seeds 32880-32919.
+
+- ✅ **Tool — the source audits judged cards by the wrong name.** Nine `audit_*.py` readers took the first `name: "…"` in a
+  factory: a token's, a back face's, or (for a card built through `..legend("Name", …)`) nothing at all, so three of them
+  never saw most Commander cards; ten more read `oracle_text` only, which 2,700 multi-face cards don't have. Shared
+  reader: `scripts/printed_name.py` (`match`, `oracle`). ⚠ A new source audit uses it. Also: `audit_stash_in_loop` read 6
+  engine files and `audit_loop_splice` 8 of ~250 (both read the tree now), and eleven ratchets had no `--gate`, so
+  `audit_gates.py` never ran them and they had rotted; they are gated now.
+- ✅ **Engine, CR 601.2c — `game/cast_target_fit.rs`.** Flashback, foretold, plotted, retrace, escape, harmonize, a split
+  card's right half, aftermath, the command zone and may-play casts checked shroud / hexproof / protection but never the
+  spell's own target filter. One gate in `perform_action_inner`, before anything is paid.
+- ✅ **Engine, CR 613.1b — `StaticEffect::ControlEnchanted` (`game/enchanted_control.rs`).** 33 Auras' "You control
+  enchanted creature" was an enters trigger: respondable, deaf to the Aura moving or changing hands. Synced with the
+  control stack at each SBA check (`TempControl::by_static`), in attachment-timestamp order. Brooding Saurian's
+  "gains control of what they own" now layers over the stack instead of erasing it. Bot: Grafted Identity's +1/+1 no
+  longer reads as a boon for the bot's own creature.
+- ✅ **Engine, CR 613.7** — an ability granted by the Aura that strips its host survives (`granted_by_its_stripper`;
+  Heliod's Punishment, whose task counters come off by "{T}" now, not on upkeep). **CR 608.2d** — Fumble asked after its
+  bounce, so a prompting caster's re-run found no target and left the stolen gear unattached; Shivan Wumpus went to the
+  library before the sacrifice was answered. Eleven single-seat asks joined `Effect::with_asked_seat`; ⚠ an arm that asks two seats must not (gated in `audit_seat_from_selector.py`).
+- ✅ **Cards (each found by a widened audit):** a printed "target opponent" that let you aim at yourself (Phelddagrif ×3, Ox
+  Drover, Haunt the Network, Waking the Trolls); Vohar recast for free; "when you do" payoffs resolved inline (Fireblade
+  Artist, The Motherlode, Filigree Racer, Passenger Ferry, Ajani, Nacatl Avenger; CR 603.12); "player or planeswalker"
+  that refused a walker (Blightning, Lunge, Witch Hunter, Energy Bolt, Deathforge Shaman, Naar Isle); Reverent Silence /
+  Skyshroud Cutter paid one opponent of "each other player"; Enslaved Horror reanimated for its controller; Never //
+  Return exiled permanents; Invasion of Tarkir's Dragons; Mist Dancer's encore; Phantom Wings / Briar Shield's sacrifice
+  is a cost; Watery Grasp tapped its host; Walking Dream summed the table; "target" cards picked on resolution (Extus,
+  Toph, Dawn of the Dead, Restless / Nostalgic Dreams, Rats' Feast, Return to the Ranks; CR 601.2c); state triggers that
+  waited for a step (City in a Bottle, Jihad — which also read every opponent —, Goblins of the Flarg; CR 603.8); 30
+  board-state intervening ifs (CR 603.4).
+- 🔎 **OPEN:** frozen pools — Frilled Deathspitter (planeswalker target), Goblin Chainwhirler (each planeswalker), Concealing
+  Curtains ("you may … if you do", draws regardless), Divergent Equation (X targets), Faerie Miscreant (CR 603.4). Not
+  frozen: Open the Omenpaths' creature-only mana,
+  Explore the Vastlands' "one land and/or one instant or sorcery", Back for Seconds (untargeted), the ~75 fire-time rows
+  of `audit_intervening_if.py` (kicked / cast / mana spent).
+
+### The Commander NEXT's lines 3ο and 5ο as `01WRuXc5W7` (hundred-ninety-second) found them (moved verbatim, 2026-12-22)
+
+3ο. **Hundred-ninetieth (`01WRuXc4mT`): an arrival's enters trigger waits for the sweep, 671 cards** — pools and `--bench` identical: **engine (CR 603.3 / 704.3):** a permanent entering mid-resolution of a Commander game holds its own enters triggers (`game/arrival_triggers.rs`) until the resolution's state-based sweep, then stacks them in APNAP order: Living Death's first arrival aims at its last, and a Karmic Guide dead on arrival can return itself. **Any new path that pushes a self-ETB goes through `fire_self_etb_triggers`.** **Engine:** Strict Proctor taxes each fire of a doubled trigger, one declined tax spares the permanent's other triggers, landfall is taxed; Trance Kuja, Collective Inferno, Neriv and Valley Flamecaller read a source that left (CR 608.2h); an attachment's `conditional` rider knows its own source. **Bot (CR 104.4a / 104.4b):** no Karmic Guide into an opposing Elesh Norn with nothing else to return (the 185th's 6s 32774 g1333), no Twinflame on a creature whose copied ETB kills its controller. **Cards (671):** `cmdr_dec22_c`..`_f`, `_k`, `_l`, EDHREC ranks 9,000-29,000. 💡 A card file is cheapest generated: cross-check cost / types / P/T / keywords against the Scryfall bulk before compiling (it caught one misremembered keyword in 671). ⚠ Claim a card band as well as a seed range: this run claimed only seeds and collided on file names with the hundred-ninety-first. 💡 Open: a self-ETB's intervening "if you control another …" is read as each card arrives, so Living Death's first arrival misses its later siblings (CR 603.4; ENGINE_BACKLOG).
+5ο. **Gates (hundred-ninetieth, `01WRuXc4mT`):** full suite 31,685 / 0 / 16 strict at `42db7cc` (945 s; precon long pole excluded; golden traces, pod table and audit gates green); pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 and `--bench` 194,086 / 0 stalls identical, `determinism ok`, wall clock not A/B'd (206-230 games/s over four runs); release-fast typecheck clean; clippy: engine lib + lib tests, `ml`, `art`, `server` 1 (since fixed), `decks4` / catalog / `crabomination_tests` targets unfinished (time limits); release pods 32840-32851 (38,000 games, 2..8 seats, incl. `CRAB_POD_CONCEDE=20`, `CRAB_POD_FUZZ=100`, 9,600 under `CRAB_POD_SALT=25`, 400 with `CRAB_POD_RELOAD=25`, 800 2hg): **0 panics**, 12 undecided (0.03 %), all read: Descent / Cyclone / Goblin Psychopath table kills, a goaded Grizzlegom decking its controller, a board cap, two under fuzz, and the Twinflame draw (fixed). ⚠ Don't add a card file while a `--all-targets` clippy runs: the catalog's test target compiles late and reads the new list. ⚠ `CRAB_POD_RELOAD=1` takes hours; 25 is minutes. Seeds 32852-32859 unused.
 
 ## LANDED 2026-12-22 (Commander run, `modern_decks` hundred-ninety-first, `01WRuXc3nV` routine) — 354 cards, a persist return that never "entered"
 
@@ -956,7 +1000,9 @@ Claimed: pod seeds 32840-32859.
   `fire_self_etb_triggers` as each card arrives, so of several simultaneous arrivals the first misses the later ones.
   Evaluating at the resolution's end would instead count what the same resolution did *afterwards*; it needs the
   multi-entry effects to say which entries are one event.
-- 🔎 **READ:** 24,500 pod games, 5 undecided: two Descent into Avernus kills, one board cap (Myrel under Firebender
+- ✅ **Cards:** 671 by EDHREC rank (9,000-29,000), `decks::cmdr_dec22_c` .. `_f`, `_k`, `_l`, generated from the oracle
+  text with cost, type line, P/T and keywords cross-checked against the Scryfall bulk before compiling.
+- 🔎 **READ, first sweep:** 24,500 pod games, 5 undecided: two Descent into Avernus kills, one board cap (Myrel under Firebender
   Ascension copies), the Twinflame draw above (fixed), one Ganax + Draconic Visitor loop under `CRAB_POD_FUZZ`.
 
 ### The Commander NEXT's lines 3μ and 5μ as `01WRuXc4mT` (hundred-ninetieth) found them (moved verbatim, 2026-12-22)

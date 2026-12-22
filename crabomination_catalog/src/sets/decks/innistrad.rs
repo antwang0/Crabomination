@@ -950,7 +950,7 @@ pub fn resistance_squad() -> CardDefinition {
         },
         power: 3,
         toughness: 2,
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::SelectorCountAtLeast {
                 sel: Selector::EachPermanent(
                     SelectionRequirement::OtherThanSource
@@ -964,7 +964,7 @@ pub fn resistance_squad() -> CardDefinition {
                 amount: Value::Const(1),
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..Default::default()
     }
 }
@@ -1286,7 +1286,7 @@ pub fn bat_whisperer() -> CardDefinition {
         },
         power: 4,
         toughness: 2,
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::PlayerLostLifeThisTurn {
                 who: PlayerRef::EachOpponent,
             },
@@ -1296,7 +1296,7 @@ pub fn bat_whisperer() -> CardDefinition {
                 definition: std::sync::Arc::new(flying_bat_token()),
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..Default::default()
     }
 }
@@ -2760,7 +2760,7 @@ pub fn voldaren_ambusher() -> CardDefinition {
         },
         power: 2,
         toughness: 2,
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::PlayerLostLifeThisTurn {
                 who: PlayerRef::EachOpponent,
             },
@@ -2774,7 +2774,7 @@ pub fn voldaren_ambusher() -> CardDefinition {
                 }),
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..Default::default()
     }
 }

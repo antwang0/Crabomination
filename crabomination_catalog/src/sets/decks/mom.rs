@@ -290,8 +290,8 @@ pub fn invasion_of_theros() -> CardDefinition {
 }
 
 /// Invasion of Tarkir // Defiant Thundermaw — {1}{R} Siege, defense 5. ETB:
-/// deal 2 damage to any target (the "reveal Dragons for +X" rider is collapsed
-/// to the X=0 base). Back: a 4/4 Dragon with flying and trample; whenever a
+/// reveal any number of Dragon cards from your hand; when you do, X plus 2
+/// damage to any other target, X the cards revealed. Back: a 4/4 Dragon with flying and trample; whenever a
 /// Dragon you control attacks, it deals 2 damage to any target.
 pub fn invasion_of_tarkir() -> CardDefinition {
     let thundermaw = CardDefinition {
@@ -324,7 +324,12 @@ pub fn invasion_of_tarkir() -> CardDefinition {
         card_types: vec![CardType::Battle],
         subtypes: siege(),
         defense: 5,
-        triggered_abilities: vec![etb(Effect::DealDamage {
+        triggered_abilities: vec![etb(Effect::RevealAnyNumberFromHand {
+            filter: crate::card::SelectionRequirement::HasCreatureType(CreatureType::Dragon),
+            then: Box::new(Effect::WithX {
+                x: Value::CardsRevealedThisEffect,
+                // CR 603.12 — "When you do"; X can be 0.
+                body: Box::new(Effect::ReflexiveTrigger { body: Box::new(Effect::DealDamage {
             // "any other target": every any-target kind but this Siege.
             to: target_filtered(
                 crate::card::SelectionRequirement::Creature
@@ -333,7 +338,9 @@ pub fn invasion_of_tarkir() -> CardDefinition {
                     .or(crate::card::SelectionRequirement::HasCardType(CardType::Battle)
                         .and(crate::card::SelectionRequirement::OtherThanSource)),
             ),
-            amount: Value::Const(2),
+            amount: Value::Sum(vec![Value::XFromCost, Value::Const(2)]),
+        }) }),
+            }),
         })],
         back_face: Some(Box::new(thundermaw)),
         ..Default::default()

@@ -1417,16 +1417,13 @@ pub fn rats_feast() -> CardDefinition {
     sorcery(
         "Rats' Feast",
         cost(&[x(), b()]),
-        Effect::MoveChosen {
-            from: Selector::CardsInZone {
-                who: PlayerRef::Target(0),
-                zone: Zone::Graveyard,
-                filter: R::Any,
-            },
-            filter: None,
-            count: Value::XFromCost,
-            up_to: true,
-            to: ZoneDest::Exile,
+        Effect::TargetsExactlyX {
+            body: Box::new(Effect::ApplyToTargets {
+                max_targets: 20,
+                min_targets: 0,
+                filter: R::InGraveyard.and(R::SameGraveyardAsTargetSlot(0)),
+                effect: Box::new(Effect::Move { what: Selector::Target(0), to: ZoneDest::Exile }),
+            }),
         },
     )
 }

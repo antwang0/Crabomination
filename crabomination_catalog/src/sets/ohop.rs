@@ -397,7 +397,7 @@ pub fn naar_isle() -> CardDefinition {
                 ]),
             },
             chaos(Effect::DealDamage {
-                to: Selector::Player(PlayerRef::Target(0)),
+                to: crate::effect::shortcut::target_filtered(R::Player.or(R::Planeswalker)),
                 amount: Value::Const(3),
             }),
         ],

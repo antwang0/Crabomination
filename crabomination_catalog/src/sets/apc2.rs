@@ -281,7 +281,7 @@ pub fn yavimayas_embrace() -> CardDefinition {
             keywords: vec![Keyword::Trample],
             ..Default::default()
         }),
-        triggered_abilities: vec![etb(Effect::GainControlWhileSourceRemains { what: enchanted() })],
+        static_abilities: vec![crate::effect::shortcut::control_enchanted()],
         ..aura("Yavimaya's Embrace", cost(&[generic(5), g(), u(), u()]))
     }
 }

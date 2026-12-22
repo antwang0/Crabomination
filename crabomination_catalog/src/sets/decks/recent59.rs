@@ -129,7 +129,7 @@ pub fn storm_fleet_arsonist() -> CardDefinition {
         },
         power: 4,
         toughness: 4,
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::PlayerAttackedThisTurn {
                 who: PlayerRef::You,
             },
@@ -139,7 +139,7 @@ pub fn storm_fleet_arsonist() -> CardDefinition {
                 filter: R::Permanent,
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..Default::default()
     }
 }

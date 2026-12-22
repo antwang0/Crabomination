@@ -1210,7 +1210,7 @@ pub fn refreshing_rain() -> CardDefinition {
 pub fn reverent_silence() -> CardDefinition {
     CardDefinition {
         alternative_cost: Some(AlternativeCost {
-            opponent_gains_life: 6,
+            each_other_player_gains_life: 6,
             condition: Some(controls_land(true, LandType::Forest)),
             ..Default::default()
         }),
@@ -1263,7 +1263,7 @@ pub fn skyshroud_behemoth() -> CardDefinition {
 pub fn skyshroud_cutter() -> CardDefinition {
     CardDefinition {
         alternative_cost: Some(AlternativeCost {
-            opponent_gains_life: 5,
+            each_other_player_gains_life: 5,
             condition: Some(controls_land(true, LandType::Forest)),
             ..Default::default()
         }),

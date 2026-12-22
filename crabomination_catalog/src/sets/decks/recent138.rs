@@ -189,7 +189,7 @@ pub fn gruff_triplets() -> CardDefinition {
         toughness: 3,
         keywords: vec![Keyword::Trample],
         triggered_abilities: vec![
-            etb(Effect::If {
+            crate::effect::shortcut::intervening_if(etb(Effect::If {
                 cond: Predicate::EntityMatches {
                     what: Selector::This,
                     filter: R::NotToken,
@@ -211,7 +211,7 @@ pub fn gruff_triplets() -> CardDefinition {
                     remove_keywords: vec![],
                 }),
                 else_: Box::new(Effect::Noop),
-            }),
+            })),
             on_dies(Effect::AddCounter {
                 what: Selector::EachMatching {
                     zone: ZoneRef::Battlefield,

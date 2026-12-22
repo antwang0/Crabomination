@@ -134,9 +134,7 @@ fn doctors() -> R {
 /// and it can't be blocked unless it's attacking its owner.
 pub fn become_the_pilot() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![etb(Effect::GainControlWhileSourceRemains {
-            what: Selector::attached_to(Selector::This),
-        })],
+        static_abilities: vec![crate::effect::shortcut::control_enchanted()],
         ..aura(
             "Become the Pilot",
             cost(&[generic(3), u(), u()]),

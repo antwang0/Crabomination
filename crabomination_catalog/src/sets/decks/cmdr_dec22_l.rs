@@ -10,7 +10,7 @@ use crate::card::{
     StaticAbility, Subtypes, Supertype, TokenDefinition, TriggeredAbility,
 };
 use crate::effect::shortcut::{
-    bolster, etb, exalted, investigate, on_attack, on_dies, renown, target_any, target_filtered,
+    bolster, control_enchanted, etb, exalted, investigate, on_attack, on_dies, renown, target_any, target_filtered,
     unearth,
 };
 use crate::effect::{
@@ -1622,9 +1622,7 @@ pub fn the_hive() -> CardDefinition {
 /// Conquer — {3}{R}{R} Aura on a land: you control it.
 pub fn conquer() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![etb(Effect::GainControlWhileSourceRemains {
-            what: Selector::attached_to(Selector::This),
-        })],
+        static_abilities: vec![control_enchanted()],
         ..aura("Conquer", cost(&[generic(3), r(), r()]), R::Land, EquipBonus::default())
     }
 }

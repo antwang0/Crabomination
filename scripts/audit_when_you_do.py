@@ -14,6 +14,8 @@ import re
 import sys
 import unicodedata
 
+import printed_name
+
 ROOT = __file__.rsplit("/scripts/", 1)[0]
 CACHE = json.load(open(f"{ROOT}/scripts/.scryfall_cache.json"))
 # Built through a helper that holds the wrapper. A row here is not printed.
@@ -22,7 +24,7 @@ REVIEWED = {
     "Doom Reigns Supreme": "plan_payoff",
     "Villainous Syndication": "plan_payoff",
 }
-NAMED = re.compile(r'(?:name:\s*|\b(?:legend|creature|spell|permanent|plan|sorcery|instant)\(\s*)"([^"]+)"')
+NAMED = re.compile(r'"([^"\n]+)"')
 
 
 def snake(name):
@@ -52,7 +54,7 @@ def main():
         if not isinstance(card, dict):
             continue
         # Reminder text is not rules text (madness, conspire, casualty).
-        oracle = re.sub(r"\([^)]*\)", "", card.get("oracle_text") or "")
+        oracle = re.sub(r"\([^)]*\)", "", printed_name.oracle(card) or "")
         low = oracle.lower()
         if "when you do" not in low:
             continue

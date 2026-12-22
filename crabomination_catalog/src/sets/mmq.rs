@@ -1676,7 +1676,7 @@ pub fn lunge() -> CardDefinition {
                 amount: Value::Const(2),
             },
             Effect::DealDamage {
-                to: Selector::TargetFiltered { slot: 1, filter: R::Player },
+                to: Selector::TargetFiltered { slot: 1, filter: R::Player.or(R::Planeswalker) },
                 amount: Value::Const(2),
             },
         ]),

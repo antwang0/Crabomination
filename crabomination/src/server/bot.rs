@@ -25464,6 +25464,10 @@ fn is_beneficial_aura(def: &CardDefinition) -> bool {
     if def.effect.primary_target_filter().is_some_and(|f| f.mentions_controlled_by_opponent()) {
         return false;
     }
+    // A steal's bonus is for the thief (Grafted Identity).
+    if def.static_abilities.iter().any(|s| matches!(s.effect, crate::effect::StaticEffect::ControlEnchanted)) {
+        return false;
+    }
     if animates_host(def) {
         return true;
     }

@@ -96,7 +96,6 @@ pub fn arcanis_the_omnipotent() -> CardDefinition {
 /// Confiscate — {4}{U}{U} Aura. Enchant permanent. You control enchanted
 /// permanent.
 pub fn confiscate() -> CardDefinition {
-    let enchanted = || Selector::AttachedTo(std::sync::Arc::new(Selector::This));
     CardDefinition {
         name: "Confiscate",
         cost: cost(&[generic(4), u(), u()]),
@@ -109,9 +108,7 @@ pub fn confiscate() -> CardDefinition {
             what: Selector::This,
             to: target_filtered(R::Permanent),
         },
-        triggered_abilities: vec![etb(Effect::GainControlWhileSourceRemains {
-            what: enchanted(),
-        })],
+        static_abilities: vec![crate::effect::shortcut::control_enchanted()],
         ..Default::default()
     }
 }

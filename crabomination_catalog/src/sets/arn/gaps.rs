@@ -997,19 +997,23 @@ pub fn pyramids() -> CardDefinition {
 
 /// City in a Bottle — wipes Arabian Nights off the table and keeps it off.
 pub fn city_in_a_bottle() -> CardDefinition {
+    let arabian = || {
+        R::Not(std::sync::Arc::new(R::IsToken))
+            .and(R::Not(std::sync::Arc::new(R::IsSource)))
+            .and(R::OriginallyPrintedIn(crate::card::OriginalSet::ArabianNights))
+    };
     CardDefinition {
         name: "City in a Bottle",
         cost: cost(&[generic(2)]),
         card_types: vec![CardType::Artifact],
-        triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::StepBegins(TurnStep::Upkeep), EventScope::AnyPlayer),
+        // CR 603.8 — "are on the battlefield" is a state, not an event.
+        state_trigger: Some(crate::card::StateTriggeredAbility {
+            condition: Predicate::SelectorExists(Selector::EachPermanent(arabian())),
             effect: Effect::SacrificeAllMatching {
                 who: Selector::Player(PlayerRef::EachPlayer),
-                filter: R::Not(std::sync::Arc::new(R::IsToken))
-                    .and(R::Not(std::sync::Arc::new(R::IsSource)))
-                    .and(R::OriginallyPrintedIn(crate::card::OriginalSet::ArabianNights)),
+                filter: arabian(),
             },
-        }],
+        }),
         static_abilities: vec![crate::card::StaticAbility {
             description: "Players can't cast spells or play lands originally printed in Arabian Nights.",
             effect: crate::effect::StaticEffect::PlayersCantPlayMatching {
@@ -1223,22 +1227,26 @@ pub fn nafs_asp() -> CardDefinition {
     }
 }
 
-/// Jihad — white creatures swell while an opponent still shows the chosen colour.
+/// Jihad — white creatures swell while the chosen opponent still shows the
+/// chosen colour.
 pub fn jihad() -> CardDefinition {
     let chosen_on_board = || {
         Predicate::SelectorExists(Selector::EachPermanent(
             R::HasChosenColorOfSource
                 .and(R::Not(std::sync::Arc::new(R::IsToken)))
-                .and(R::ControlledByOpponent),
+                .and(R::ControlledByChosenPlayerOfSource),
         ))
     };
     CardDefinition {
         name: "Jihad",
         cost: cost(&[w(), w(), w()]),
         card_types: vec![CardType::Enchantment],
-        as_enters_effect: Some(Effect::ChooseColorForSelf),
+        as_enters_effect: Some(Effect::Seq(vec![
+            Effect::ChooseColorForSelf,
+            Effect::ChoosePlayerForSource { opponent: true },
+        ])),
         static_abilities: vec![crate::card::StaticAbility {
-            description: "White creatures get +2/+1 while the chosen colour is on an opponent's board.",
+            description: "White creatures get +2/+1 while the chosen player controls a nontoken permanent of the chosen colour.",
             effect: crate::effect::StaticEffect::AnthemForFilterIf {
                 filter: R::Creature.and(R::HasColor(Color::White)),
                 power: 2,
@@ -1248,14 +1256,10 @@ pub fn jihad() -> CardDefinition {
                 all_players: true,
             },
         }],
-        triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::StepBegins(TurnStep::Upkeep), EventScope::AnyPlayer),
-            effect: Effect::If {
-                cond: Predicate::Not(Box::new(chosen_on_board())),
-                then: Box::new(Effect::SacrificeSource),
-                else_: Box::new(Effect::Noop),
-            },
-        }],
+        state_trigger: Some(crate::card::StateTriggeredAbility {
+            condition: Predicate::Not(Box::new(chosen_on_board())),
+            effect: Effect::SacrificeSource,
+        }),
         ..Default::default()
     }
 }

@@ -4882,7 +4882,7 @@ pub fn mazes_mantle() -> CardDefinition {
             toughness: 2,
             ..Default::default()
         }),
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::EntityMatches {
                 what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 filter: SelectionRequirement::HasToxic,
@@ -4893,7 +4893,7 @@ pub fn mazes_mantle() -> CardDefinition {
                 duration: Duration::EndOfTurn,
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..Default::default()
     }
 }

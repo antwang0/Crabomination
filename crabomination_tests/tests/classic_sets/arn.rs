@@ -485,7 +485,9 @@ fn city_in_a_bottle_sweeps_and_locks_arabian_nights() {
     g.add_card_to_battlefield(0, catalog::city_in_a_bottle());
     let djinn = g.add_card_to_battlefield(1, catalog::junun_efreet());
     let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
-    upkeep(&mut g);
+    // CR 603.8 — a state trigger: no step has to begin.
+    g.check_state_based_actions();
+    drain_stack(&mut g);
     assert!(g.battlefield_find(djinn).is_none(), "an ARN card is sacrificed");
     assert!(g.battlefield_find(bear).is_some(), "a non-ARN card is spared");
     let men = g.add_card_to_hand(0, catalog::flying_men());
@@ -851,9 +853,27 @@ fn jihad_swells_while_the_chosen_colour_is_out() {
     let cp = g.computed_permanent(knight).expect("knight");
     assert_eq!((cp.power, cp.toughness), (5, 4));
     g.destroy_permanent(bear, false, &mut Vec::new());
+    g.check_state_based_actions();
     drain_stack(&mut g);
-    upkeep(&mut g);
     assert!(g.battlefield_find(jihad).is_none(), "no green left, so it goes");
+}
+
+/// Jihad names one opponent: another player's permanents of the colour don't
+/// keep it (CR 603.8 — the sacrifice waits for no step).
+#[test]
+fn jihad_watches_only_the_chosen_opponent() {
+    let mut g = multi_player_game(3);
+    g.step = TurnStep::PreCombatMain;
+    g.decider = Box::new(ScriptedDecider::new(vec![DecisionAnswer::Color(Color::Green)]));
+    let theirs: Vec<CardId> =
+        (1..3).map(|seat| g.add_card_to_battlefield(seat, catalog::grizzly_bears())).collect();
+    let jihad = g.add_card_to_hand(0, catalog::jihad());
+    cast(&mut g, 0, jihad, None);
+    let chosen = g.battlefield_find(jihad).expect("a green board").chosen_player.expect("an opponent");
+    g.destroy_permanent(theirs[chosen - 1], false, &mut Vec::new());
+    g.check_state_based_actions();
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(jihad).is_none());
 }
 
 #[test]

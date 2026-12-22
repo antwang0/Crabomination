@@ -2348,7 +2348,7 @@ flag (or a linked-Aura exemption in `check_state_based_actions`).
   / Simic Growth Chamber), Flaring Flame-Kin, Haazda Shield Mate, Prahv, Jagged
   Poppet, Palliation Accord (`CounterType::Palliation`), Pain Magnification (rode
   a fix binding `event_subject` to the damaged player), Rakdos Augermage, Drekavac
-  (`Effect::MayDiscardMatching`), Crypt Champion (`Effect::EachPlayerReanimateCreatureMaxMv`).
+  (`Effect::MayDiscardMatching`), Crypt Champion (each player's own pick).
 - **Dissension/Ravnica gap batch (dis/gaps2, rav/gaps) — shipped:** Protean Hulk
   (`Effect::SearchLibraryCreaturesUpToTotalManaValue`), Swift Silence
   (`Effect::CounterAllOtherSpellsDrawPer`), Lyzolda (`Predicate::SacrificedWasColor`

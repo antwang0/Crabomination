@@ -30,6 +30,40 @@ impl GameState {
             .filter(|c| c.definition.is_aura() || c.definition.is_equipment())
             .map(|c| c.id)
             .collect();
+        let me = ctx.controller;
+        // Another creature: headless, the controller's strongest, else anyone's.
+        let mut hosts: Vec<(CardId, String, bool, i32)> = self
+            .battlefield
+            .iter()
+            .filter(|c| c.id != victim && self.computed_is_creature(c))
+            .filter_map(|c| {
+                self.computed_permanent(c.id).map(|cp| (c.id, c.definition.name.to_string(), c.controller == me, cp.power))
+            })
+            .collect();
+        hosts.sort_by_key(|&(id, _, mine, power)| (!mine, std::cmp::Reverse(power), id));
+        // Asked before anything moves: a suspended ask re-runs this from the
+        // top, and a bounced victim no longer names its attachments.
+        let host = if gear.is_empty() || hosts.is_empty() {
+            None
+        } else {
+            let mut cursor = 0;
+            let Some(pick) = self.ask_seat_cards_logged(
+                &mut cursor,
+                me,
+                "Attach them to another creature".into(),
+                ctx.source.unwrap_or(CardId(0)),
+                hosts.iter().map(|h| (h.0, h.1.clone())).collect(),
+                1,
+                1,
+                PickValue::Gain,
+                effect,
+                vec![hosts[0].0],
+            ) else {
+                return Ok(());
+            };
+            self.clear_answer_log();
+            Some(pick.first().copied().unwrap_or(hosts[0].0))
+        };
         self.run_effect(
             &Effect::Move { what: Selector::ExactObjects(vec![victim]), to: ZoneDest::Hand(PlayerRef::OwnerOfMoved) },
             ctx,
@@ -44,37 +78,7 @@ impl GameState {
             ctx,
             events,
         )?;
-        let me = ctx.controller;
-        // Another creature: headless, the controller's strongest, else anyone's.
-        let mut hosts: Vec<(CardId, String, bool, i32)> = self
-            .battlefield
-            .iter()
-            .filter(|c| c.id != victim && self.computed_is_creature(c))
-            .filter_map(|c| {
-                self.computed_permanent(c.id).map(|cp| (c.id, c.definition.name.to_string(), c.controller == me, cp.power))
-            })
-            .collect();
-        if hosts.is_empty() {
-            return Ok(());
-        }
-        hosts.sort_by_key(|&(id, _, mine, power)| (!mine, std::cmp::Reverse(power), id));
-        let mut cursor = 0;
-        let Some(pick) = self.ask_seat_cards_logged(
-            &mut cursor,
-            me,
-            "Attach them to another creature".into(),
-            ctx.source.unwrap_or(CardId(0)),
-            hosts.iter().map(|h| (h.0, h.1.clone())).collect(),
-            1,
-            1,
-            PickValue::Gain,
-            effect,
-            vec![hosts[0].0],
-        ) else {
-            return Ok(());
-        };
-        self.clear_answer_log();
-        let Some(&host) = pick.first() else { return Ok(()) };
+        let Some(host) = host else { return Ok(()) };
         self.run_effect(
             &Effect::Attach { what: Selector::ExactObjects(gear), to: Selector::ExactObjects(vec![host]) },
             ctx,

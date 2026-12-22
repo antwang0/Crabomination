@@ -641,9 +641,7 @@ pub fn spinal_graft() -> CardDefinition {
 /// Steal Enchantment — {U}{U} Aura on an enchantment: you control it.
 pub fn steal_enchantment() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![etb(Effect::GainControlWhileSourceRemains {
-            what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
-        })],
+        static_abilities: vec![crate::effect::shortcut::control_enchanted()],
         ..aura("Steal Enchantment", cost(&[u(), u()]), R::Enchantment)
     }
 }

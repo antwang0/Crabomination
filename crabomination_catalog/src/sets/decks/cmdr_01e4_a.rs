@@ -5989,8 +5989,7 @@ pub fn fetid_imp() -> CardDefinition {
 pub fn spirit_away() -> CardDefinition {
     let enchanted = || Selector::AttachedTo(std::sync::Arc::new(Selector::This));
     CardDefinition {
-        triggered_abilities: vec![etb(Effect::GainControlWhileSourceRemains { what: enchanted() })],
-        static_abilities: vec![
+        static_abilities: vec![crate::effect::shortcut::control_enchanted(), 
             StaticAbility {
                 description: "Enchanted creature gets +2/+2.",
                 effect: StaticEffect::PumpPT { applies_to: enchanted(), power: 2, toughness: 2 },

@@ -27,6 +27,8 @@ import re
 import sys
 from pathlib import Path
 
+import printed_name
+
 ROOT = Path(__file__).resolve().parent.parent
 CATALOG = ROOT / "crabomination_catalog" / "src"
 CACHE = ROOT / "scripts" / ".scryfall_cache.json"
@@ -35,7 +37,7 @@ CACHE = ROOT / "scripts" / ".scryfall_cache.json"
 def oracle_by_name() -> dict[str, str]:
     raw = json.loads(CACHE.read_text())
     return {
-        k.lower(): (v.get("oracle_text") or "")
+        k.lower(): (printed_name.oracle(v) or "")
         for k, v in raw.items()
         if isinstance(v, dict)
     }

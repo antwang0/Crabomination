@@ -410,7 +410,7 @@ pub fn energy_bolt() -> CardDefinition {
         cost(&[x(), r(), w()]),
         Effect::ChooseMode(vec![
             Effect::DealDamage {
-                to: Selector::Player(PlayerRef::Target(0)),
+                to: crate::effect::shortcut::target_filtered(R::Player.or(R::Planeswalker)),
                 amount: Value::XFromCost,
             },
             Effect::GainLife {

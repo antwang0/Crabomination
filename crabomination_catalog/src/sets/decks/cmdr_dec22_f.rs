@@ -347,11 +347,9 @@ pub fn deep_freeze() -> CardDefinition {
 /// Enslave — {4}{B}{B} Aura. You control the creature. Your upkeep: it deals 1 damage to its owner.
 pub fn enslave() -> CardDefinition {
     CardDefinition {
+        static_abilities: vec![crate::effect::shortcut::control_enchanted()],
         triggered_abilities: vec![
-            etb(Effect::GainControlWhileSourceRemains {
-                what: Selector::attached_to(Selector::This),
-            }),
-            TriggeredAbility {
+                        TriggeredAbility {
                 event: your_upkeep(),
                 effect: Effect::DealDamageFrom {
                     source: Selector::attached_to(Selector::This),

@@ -408,9 +408,16 @@ pub fn hustle_bustle() -> CardDefinition {
                         keyword: Keyword::Trample,
                         duration: Duration::EndOfTurn,
                     },
-                    Effect::TurnFaceUpFree {
-                        what: Selector::ControlledBy { who: PlayerRef::You, filter: R::FaceDown },
-                        if_cant: None,
+                    Effect::ChooseSomeAmong {
+                        what: Selector::ControlledBy { who: PlayerRef::You, filter: R::FaceDown.and(R::Creature) },
+                        chooser: PlayerRef::You,
+                        count: Value::ONE,
+                        up_to: true,
+                        chosen: Box::new(Effect::TurnFaceUpFree {
+                            what: crate::effect::shortcut::chosen_one(),
+                            if_cant: None,
+                        }),
+                        other: Box::new(Effect::Noop),
                     },
                 ]),
             },

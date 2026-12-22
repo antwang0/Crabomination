@@ -75,8 +75,18 @@ fn restless_dreams_trades_discards_for_creatures() {
         g.add_card_to_hand(0, catalog::forest());
     }
     let spell = g.add_card_to_hand(0, catalog::restless_dreams());
-    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Cards(vec![bear, other])]));
-    cast_x(&mut g, 0, spell, None, Some(2));
+    mana(&mut g, 0);
+    // CR 601.2c — "X target creature cards", named before X cards are
+    // discarded, so a discarded card can't be one.
+    g.perform_action(GameAction::CastSpell {
+        card_id: spell,
+        target: Some(Target::Permanent(bear)),
+        additional_targets: vec![Target::Permanent(other)],
+        mode: None,
+        x_value: Some(2),
+    })
+    .expect("cast");
+    drain_stack(&mut g);
     assert_eq!(g.players[0].hand.iter().filter(|c| c.id == bear || c.id == other).count(), 2);
     assert!(g.players[0].hand.iter().all(|c| !c.definition.is_land()), "both Forests discarded");
 }

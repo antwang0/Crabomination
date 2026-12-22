@@ -9580,7 +9580,7 @@ impl GameState {
         if must_be_sorcery_speed && !self.can_cast_sorcery_speed(p) {
             return Err(GameError::SorcerySpeedOnly);
         }
-        if self.half_targets_violate(&adv.effect, target.as_ref(), &additional_targets, mode, p, card_id) {
+        if self.half_targets_violate(&adv.effect, target.as_ref(), &additional_targets, mode, x_value, p, card_id) {
             return Err(GameError::SelectionRequirementViolated);
         }
         // CR 601.2b — the Adventure half's own additional cost, checked before
@@ -9693,7 +9693,7 @@ impl GameState {
         if must_be_sorcery_speed && !self.can_cast_sorcery_speed(p) {
             return Err(GameError::SorcerySpeedOnly);
         }
-        if self.half_targets_violate(&omen.effect, target.as_ref(), &additional_targets, mode, p, card_id) {
+        if self.half_targets_violate(&omen.effect, target.as_ref(), &additional_targets, mode, x_value, p, card_id) {
             return Err(GameError::SelectionRequirementViolated);
         }
         let mut cost = if omen.cost.has_x() {
@@ -14405,7 +14405,7 @@ impl GameState {
         // being cast (an Aura back face names its enchant target, CR 303.4a).
         let probe = super::cast_cost::disturb_probe(&card);
         self.face_cast_lock(p, &probe)?;
-        if self.half_targets_violate(&probe.definition.effect, target.as_ref(), &additional_targets, None, p, card_id) {
+        if self.half_targets_violate(&probe.definition.effect, target.as_ref(), &additional_targets, None, None, p, card_id) {
             return Err(GameError::SelectionRequirementViolated);
         }
         self.spell_targets_legal(&probe, p, target.as_ref(), &additional_targets)?;
@@ -16900,6 +16900,15 @@ impl GameState {
             }
         }
 
+        if alt.each_other_player_gains_life > 0 {
+            for o in self.living_seats().filter(|&o| o != p).collect::<Vec<_>>() {
+                let applied = self.adjust_life_applied(o, crate::game::life_amount(alt.each_other_player_gains_life));
+                if applied > 0 {
+                    auto_events.push(GameEvent::LifeGained { player: o, amount: applied as u32 });
+                }
+            }
+        }
+
         // Sacrifice additional cost: sacrifice the picked permanents now
         // that mana/life are paid (CR 701.16). Fires dies/sacrifice triggers.
         for sac_cid in &sacrifice_picks {
@@ -17054,15 +17063,18 @@ impl GameState {
         })
     }
 
-    /// CR 601.2c — whether an Adventure / Omen half's chosen targets break its
-    /// own per-slot filters, cross-slot atoms included (Burglar's Plot's
-    /// "share a card type"); the full cast path checks the main effect.
+    /// CR 601.2c — whether chosen targets break `effect`'s own per-slot
+    /// filters, cross-slot atoms included (Burglar's Plot's "share a card
+    /// type"): an Adventure / Omen half, or a cast outside the hand pipeline
+    /// (`cast_target_fit.rs`); the full cast path checks the main effect.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn half_targets_violate(
         &mut self,
         effect: &crate::effect::Effect,
         target: Option<&Target>,
         additional_targets: &[Target],
         mode: Option<usize>,
+        x_value: Option<u32>,
         p: usize,
         card_id: CardId,
     ) -> bool {
@@ -17078,7 +17090,8 @@ impl GameState {
             if crate::game::target_hole::is_hole(tgt) {
                 return false;
             }
-            let filter = effect.target_filter_for_slot_in_mode_kicked(*slot, mode, false);
+            let filter = effect.target_filter_for_slot_in_mode_kicked(*slot, mode, false).map(|f| f.resolve_x(x_value.unwrap_or(0)));
+            let filter = filter.as_ref();
             self.target_out_of_zone(effect, filter, tgt)
                 || filter.is_some_and(|f| {
                     !self.evaluate_requirement_static(f, tgt, p, Some(card_id))
@@ -17087,6 +17100,18 @@ impl GameState {
         });
         self.target_slots_scratch.clear();
         bad
+    }
+
+    /// "It loses all abilities and has '[ability]'": `ability` comes from an
+    /// attachment that is itself what strips `host`.
+    pub(crate) fn granted_by_its_stripper(&self, host: CardId, ability: &crate::effect::ActivatedAbility) -> bool {
+        self.battlefield.iter().any(|c| {
+            c.attached_to == Some(host)
+                && c.definition
+                    .equipped_bonus
+                    .as_ref()
+                    .is_some_and(|b| b.remove_abilities && b.activated_abilities.contains(ability))
+        })
     }
 
     /// CR 109.2 — a slot that doesn't say "card" names a permanent: graveyard
@@ -23075,8 +23100,10 @@ impl GameState {
                 {
                     g.once_per_turn = true;
                 }
-                // Stripped permanents keep granted mana abilities only.
-                if stripped && !is_mana_ability(&g.effect) {
+                // Stripped permanents keep granted mana abilities, and what the
+                // stripping Aura itself grants (CR 613.7: "loses all abilities
+                // and has …" — Heliod's Punishment).
+                if stripped && !is_mana_ability(&g.effect) && !self.granted_by_its_stripper(card_id, &g) {
                     return Err(GameError::AbilityIndexOutOfBounds);
                 }
                 HeldAbility::Owned(g)

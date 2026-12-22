@@ -3725,14 +3725,9 @@ pub fn phantom_wings() -> CardDefinition {
             keywords: vec![Keyword::Flying],
             ..Default::default()
         }),
-        // "Sacrifice this Aura: Return enchanted creature to its owner's hand."
-        // Returning the creature unattaches the Aura, which the 704.5m SBA then
-        // bins — modeling the sacrifice via the effect rather than a `sac_cost`
-        // (whose post-sacrifice attachment LKI doesn't survive onto the stack).
+        // CR 608.2h — "enchanted creature" is the host as the Aura last existed.
         activated_abilities: vec![ActivatedAbility {
-            // Same one-shot as Briar Shield: the Aura goes away when this
-            // resolves, but the activation itself was unlimited.
-            max_activations_per_turn: Some(1),
+            sac_cost: true,
             effect: Effect::Move {
                 what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 to: crate::effect::ZoneDest::Hand(PlayerRef::OwnerOfMoved),
@@ -4198,7 +4193,7 @@ pub(crate) fn ki_flip_triggers() -> Vec<TriggeredAbility> {
                 amount: Value::ONE,
             }),
         }),
-        TriggeredAbility {
+        crate::effect::shortcut::intervening_if(TriggeredAbility {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::End), EventScope::AnyPlayer),
             effect: Effect::If {
                 cond: Predicate::ValueAtLeast(
@@ -4216,7 +4211,7 @@ pub(crate) fn ki_flip_triggers() -> Vec<TriggeredAbility> {
                 }),
                 else_: Box::new(Effect::Noop),
             },
-        },
+        }),
     ]
 }
 
@@ -4935,7 +4930,7 @@ pub fn kitsune_mystic() -> CardDefinition {
         subtypes: spirit(vec![CreatureType::Fox, CreatureType::Wizard]),
         power: 2,
         toughness: 3,
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(TriggeredAbility {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::End), EventScope::AnyPlayer),
             effect: Effect::If {
                 cond: Predicate::ValueAtLeast(
@@ -4947,7 +4942,7 @@ pub fn kitsune_mystic() -> CardDefinition {
                 }),
                 else_: Box::new(Effect::Noop),
             },
-        }],
+        })],
         flip_face: Some(Box::new(autumn_tail)),
         ..Default::default()
     }
@@ -5812,12 +5807,7 @@ pub fn threads_of_disloyalty() -> CardDefinition {
                     .and(SelectionRequirement::ManaValueAtMost(2)),
             },
         },
-        triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
-            effect: Effect::GainControlWhileSourceRemains {
-                what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
-            },
-        }],
+        static_abilities: vec![crate::effect::shortcut::control_enchanted()],
         ..Default::default()
     }
 }
