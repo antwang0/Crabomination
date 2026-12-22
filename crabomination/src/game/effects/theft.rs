@@ -37,7 +37,7 @@ impl GameState {
             else {
                 continue;
             };
-            if let StackItem::Spell { mut card, .. } = self.stack.remove(pos) {
+            if let StackItem::Spell { mut card, .. } = self.lift_stack_item(pos) {
                 // CR 707.10a — a copy (minted as a token) ceases to exist off
                 // the stack.
                 if card.is_token {

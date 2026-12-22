@@ -1740,7 +1740,7 @@ impl ResumeContext {
                 | ResumeContext::CastXPick { .. }
                 | ResumeContext::CastSlot0TargetPick { .. }
                 | ResumeContext::LoyaltyExtraTargetPick { .. }
-        )
+        ) || matches!(self, ResumeContext::Rehearsed { action, under: None, .. } if **action != GameAction::PassPriority)
     }
 }
 
@@ -1907,10 +1907,15 @@ pub enum ResumeContext {
         in_progress: PendingEffectState,
         remaining: Effect,
     },
-    /// A person's question found by running the resolution on a copy first
-    /// (`game/rehearsal.rs`): of the item still on top of the stack, or, with
-    /// `paused`, of the rest of a resolution whose last question has its answer.
-    Rehearsed { player: usize, paused: Option<Box<(PendingDecision, crate::decision::DecisionAnswer)>> },
+    /// A question of `player`'s that came up where nothing can park: `action` was
+    /// undone and runs again on `answers` and this one (`game/rehearsal.rs`).
+    /// `under` is the decision `action` itself answers.
+    Rehearsed {
+        player: usize,
+        action: Box<GameAction>,
+        answers: Vec<crate::decision::DecisionAnswer>,
+        under: Option<Box<PendingDecision>>,
+    },
     /// CR 602.5 — a `wants_ui` activator picks for one of an activated
     /// ability's cost choices; `kind` names which transient field gets the
     /// pick. The activation suspended before any cost was paid and
@@ -2739,6 +2744,9 @@ pub struct PreventionShield {
     /// `reflect`'s "deal to the source's controller").
     #[serde(default)]
     pub redirect_to: Option<crate::card::CardId>,
+    /// The shield only soaks damage dealt by creatures (Chameleon Blur).
+    #[serde(default)]
+    pub from_creatures: bool,
     /// CR 615.7 — shield only soaks damage from sources of this color
     /// (Avacyn, Guardian Angel's chosen color). `None` = any source color.
     #[serde(default)]

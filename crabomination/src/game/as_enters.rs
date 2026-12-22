@@ -79,8 +79,9 @@ impl GameState {
         self.computed_permanent(card_id).map_or(0, |cp| cp.keywords().iter().filter(|k| *k == kw).count())
     }
 
-    /// Ask `decision` of `seat` off the stack, as `drive_suspensions` does:
-    /// a prompting seat has nowhere to park it, so its policy answers.
+    /// Ask `decision` of `seat` off the stack, as `drive_suspensions` does: a
+    /// person through `rehearsal.rs`; a bot has nowhere to park it, so its
+    /// policy answers.
     pub(crate) fn ask_entering(&mut self, seat: usize, decision: &crate::decision::Decision) -> crate::decision::DecisionAnswer {
         if let Some(answer) = self.rehearsed_answer(seat, decision) {
             return answer;

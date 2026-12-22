@@ -1447,6 +1447,12 @@ impl GameState {
         // disprove a match. A resolving spell is known (its snapshot).
         let src_known =
             source.is_some_and(|id| self.find_card_anywhere(id).is_some() || self.resolving_spell(id).is_some());
+        // CR 113.7a — a source that has left is judged as it last was.
+        let src_creature = self.turn.prevention_shields.iter().any(|s| s.from_creatures)
+            && source.is_some_and(|id| match self.battlefield_find(id).or_else(|| self.resolving_ability_card(id)) {
+                Some(c) => self.computed_is_creature(c),
+                None => self.find_card_anywhere(id).is_some_and(|c| c.definition.is_creature() && self.find_card_zone(id) != Some(crate::card::Zone::Stack)),
+            });
         // Comeuppance — the source's controller, read only when a shield
         // filters or reflects on it (almost never).
         let src_ctrl = if self
@@ -1475,6 +1481,7 @@ impl GameState {
                     || Some(s.target) == creature_key
                     || s.target == PreventionTarget::Anything)
                     && (s.source.is_none() || s.source == source)
+                    && (!s.from_creatures || src_creature)
                     && (!src_known || s.source_color.is_none_or(|c| src_colors.contains(&c)))
                     && s.not_from_controller.is_none_or(|p| src_ctrl.is_some_and(|c| c != p))
                     && (combat || !s.combat_only)

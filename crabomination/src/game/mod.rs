@@ -170,6 +170,7 @@ mod pump_value_memo;
 mod mana_burn;
 mod exile_triggers;
 mod declare_attackers_delayed;
+mod cast_copies;
 mod casualty_copy;
 mod prevent_attacking;
 mod loss_exile;
@@ -1829,20 +1830,6 @@ pub struct ColdState {
     /// waiting in exile. Cold: only that effect and its last tick write it.
     #[serde(default)]
     pub(crate) delayed_spells: Vec<StackItem>,
-    /// A person's answers for the resolution about to run or go on
-    /// (`game/rehearsal.rs`). Cold, as are the three below: only a person's
-    /// questions write them.
-    #[serde(default)]
-    pub(crate) rehearsed_answers: Vec<DecisionAnswer>,
-    /// This state is the copy that finds the next question…
-    #[serde(skip)]
-    pub(crate) rehearsing: bool,
-    /// …which it leaves here.
-    #[serde(skip)]
-    pub(crate) rehearsed_question: Option<(usize, Decision)>,
-    /// `ask_seat_*` answer at once instead of parking (`aim_free_cast`).
-    #[serde(skip)]
-    pub(crate) asks_inline: bool,
     /// CR 608.2h — the last-known object of a token a delayed trigger
     /// captured after it left the battlefield (Esoteric Duplicator's
     /// "a token that's a copy of that artifact" at the next end step): a
@@ -1880,8 +1867,9 @@ pub struct ColdState {
     pub(crate) next_entries_copy: Option<NextEntriesCopy>,
     /// Activated abilities countered this turn, as they last existed on the
     /// stack: a "copy that ability" trigger still copies one countered
-    /// before it resolved (Unbound Flourishing's 2019-06-14 ruling). Cold:
-    /// only a countered activation writes it; cleared at cleanup.
+    /// before it resolved (Unbound Flourishing's 2019-06-14 ruling). Spells
+    /// lifted off the stack under such a trigger too (`lift_stack_item`).
+    /// Cold: only those write it; cleared at cleanup.
     #[serde(default)]
     pub(crate) countered_activations_this_turn: Vec<crate::game::types::StackItem>,
     /// Sources an `Effect::MarkSourceThisTurn` marked: "if [it] didn't [do X]
@@ -3024,6 +3012,9 @@ pub struct ResolutionScratch {
     /// read so far, and the first palette with none.
     #[serde(skip)]
     pub(crate) mana_color_ask: Option<(usize, Option<Vec<crate::mana::Color>>)>,
+    /// The action under way at a person's table (`rehearsal.rs`).
+    #[serde(skip)]
+    pub(crate) rehearsal: Option<Box<rehearsal::Rehearsal>>,
     /// Set while the first non-wrapper arm a resumed continuation runs (the
     /// asker the stash was answered for) is on the stack; it spends any stash
     /// it left (`GameState::run_effect`), so a later asker can't read it.
@@ -20764,6 +20755,18 @@ impl GameState {
         if !matches!(action, GameAction::SubmitDecision(_)) && self.pending_decision.is_some() {
             return Err(GameError::DecisionPending);
         }
+        let trivial = matches!(action, GameAction::PassPriority) && self.pass_priority_is_trivial();
+        if !trivial && self.rehearses() {
+            return match action {
+                GameAction::SubmitDecision(answer) if self.rehearsed_pending() => self.answer_rehearsed(answer),
+                action => self.rehearse(action, Vec::new()),
+            };
+        }
+        self.perform_action_now(action)
+    }
+
+    /// [`perform_action`](Self::perform_action) past its rejections.
+    pub(crate) fn perform_action_now(&mut self, action: GameAction) -> Result<Vec<GameEvent>, GameError> {
         // The mid-round priority pass needs no checkpoint: it cannot fail and
         // writes two integers, and every `return Err` before
         // `perform_action_inner`'s dispatch is a pure validation guard. It is a
@@ -21857,7 +21860,7 @@ impl GameState {
                         _ => false,
                     })
             })
-            && self.choose_discard_to_library_top(card_id, opponent_caused)
+            && self.choose_discard_to_library_top(p, card_id, opponent_caused)
         {
             self.players[p].library.insert(0, card);
             self.fire_opponent_forced_discard_watchers(p, card_id);
@@ -21907,20 +21910,21 @@ impl GameState {
     }
 
     /// Library of Leng / Nephalia Academy's "you may put it on top of your
-    /// library instead". Synchronous like the madness offer: a headless seat
+    /// library instead". A person is asked; a headless seat
     /// tops a card an opponent made it discard and bins its own pick (a
     /// looted card on top is a redraw of the card it chose to lose).
-    fn choose_discard_to_library_top(&mut self, card_id: crate::card::CardId, opponent_caused: bool) -> bool {
+    fn choose_discard_to_library_top(&mut self, p: usize, card_id: crate::card::CardId, opponent_caused: bool) -> bool {
+        let decision = Decision::OptionalTrigger {
+            source: card_id,
+            description: "Put it on top of your library instead".to_string(),
+            kind: OptionalKind::Neutral,
+        };
+        if let Some(a) = self.rehearsed_answer(p, &decision) {
+            return matches!(a, DecisionAnswer::Bool(true));
+        }
         match self.decider.kind() {
             crate::decision::DeciderKind::Auto => opponent_caused,
-            _ => matches!(
-                self.decider.decide(&Decision::OptionalTrigger {
-                    source: card_id,
-                    description: "Put it on top of your library instead".to_string(),
-                    kind: OptionalKind::Neutral,
-                }),
-                DecisionAnswer::Bool(true)
-            ),
+            _ => matches!(self.decider.decide(&decision), DecisionAnswer::Bool(true)),
         }
     }
 
@@ -22740,7 +22744,7 @@ impl GameState {
             let empty = self.players[p].library.is_empty();
             let yes = empty
                 || matches!(
-                    self.decider.decide(&Decision::OptionalTrigger {
+                    self.decide_for(p, &Decision::OptionalTrigger {
                         source: crate::card::CardId(0),
                         description: "Skip this draw?".to_string(),
                         kind: OptionalKind::SelfCost,
@@ -22756,10 +22760,12 @@ impl GameState {
         if global_static(self, &crate::effect::StaticEffect::SharedFate) {
             // CR 800.4a — "one of your opponents' libraries", and a seat
             // that has left the game is not one of them.
-            let victim = self
+            let seats: Vec<usize> = self
                 .living_seats()
-                .find(|q| !self.same_team(*q, p) && !self.players[*q].library.is_empty());
-            let Some(victim) = victim else { return DrawOutcome::Skipped };
+                .filter(|q| !self.same_team(*q, p) && !self.players[*q].library.is_empty())
+                .collect();
+            let Some(&first) = seats.first() else { return DrawOutcome::Skipped };
+            let victim = if seats.len() > 1 { self.person_picks_seat(p, &seats).unwrap_or(first) } else { first };
             if self.players[victim].library.is_empty() {
                 return DrawOutcome::Skipped;
             }
@@ -23173,7 +23179,7 @@ impl GameState {
             num_modes: applicable.len(),
             mode_texts: applicable.iter().map(|k| k.label().to_string()).collect(),
         };
-        match self.decider.decide(&decision) {
+        match self.decide_for(p, &decision) {
             crate::decision::DecisionAnswer::Mode(i) => {
                 Some(applicable.get(i).copied().unwrap_or(first))
             }
@@ -23182,22 +23188,26 @@ impl GameState {
     }
 
     /// Apply one chosen draw replacement. `false` means the player declined an
-    /// optional one, so the caller offers the rest (CR 616.1e). A draw has no
-    /// stack item to park an ask on, so a headless decider takes each one: every
+    /// optional one, so the caller offers the rest (CR 616.1e). A person is asked
+    /// (`rehearsal.rs`); a headless decider takes each one: every
     /// replacement here is at least as good as the draw it replaces (Pursuit of
     /// Knowledge stops at its `stop_at`); a blanket "no" left all four dead.
     fn apply_draw_dig(&mut self, kind: DrawDig, p: usize, events: &mut Vec<GameEvent>) -> bool {
         use crate::decision::{Decision, DecisionAnswer};
         let ctx = crate::game::effects::EffectContext::for_ability(crate::card::CardId(0), p, None);
         let ask = |state: &mut Self, prompt: &str| {
-            matches!(state.decider.kind(), crate::decision::DeciderKind::Auto) || matches!(
-                state.decider.decide(&Decision::OptionalTrigger {
-                    source: crate::card::CardId(0),
-                    description: prompt.to_string(),
-                    kind: OptionalKind::Neutral,
-                }),
-                DecisionAnswer::Bool(true)
-            )
+            let decision = Decision::OptionalTrigger {
+                source: crate::card::CardId(0),
+                description: prompt.to_string(),
+                kind: OptionalKind::Neutral,
+            };
+            match state.rehearsed_answer(p, &decision) {
+                Some(a) => matches!(a, DecisionAnswer::Bool(true)),
+                None => {
+                    matches!(state.decider.kind(), crate::decision::DeciderKind::Auto)
+                        || matches!(state.decider.decide(&decision), DecisionAnswer::Bool(true))
+                }
+            }
         };
         match kind {
             // Parallel Thoughts — "you may instead put the top card of the
@@ -23360,6 +23370,15 @@ impl GameState {
                 let want_land = self.players[p].hand.iter().filter(|c| c.definition.is_land()).count()
                     * 2
                     < self.players[p].hand.len();
+                let kinds = Decision::ChooseOption {
+                    source: crate::card::CardId(0),
+                    prompt: "Reveal cards until which kind?".into(),
+                    options: vec!["Land".into(), "Nonland".into()],
+                };
+                let want_land = match self.rehearsed_answer(p, &kinds) {
+                    Some(DecisionAnswer::Amount(i)) => i == 0,
+                    _ => want_land,
+                };
                 let filter = if want_land {
                     crate::card::SelectionRequirement::Land
                 } else {
@@ -23593,6 +23612,12 @@ impl GameState {
     ) -> bool {
         use crate::card::Keyword;
         use crate::decision::{Decision, DecisionAnswer};
+        // CR 702.52a / 616.1 — a person says which card to dredge, if any.
+        if self.poses_to_person(p) {
+            let Some((card_id, n)) = self.dredge_asked(p) else { return false };
+            self.dredge(p, card_id, n, events);
+            return true;
+        }
         // First dredge card in the graveyard whose count the library can
         // satisfy (CR 702.52a — you can't dredge with fewer than N cards).
         let printed = self.players[p].graveyard.iter().find_map(|c| {
@@ -23623,8 +23648,7 @@ impl GameState {
         // in the synchronous draw path and never suspends). Auto seats now
         // dredge while the library stays comfortably deep — recursion plus
         // graveyard fuel usually beats a blind draw, but never dredge into
-        // deck-out range. Scripted deciders keep full control; interactive
-        // choice needs a resumable draw flow (TODO.md).
+        // deck-out range. Scripted deciders keep full control.
         let take = match self.decider.kind() {
             crate::decision::DeciderKind::Auto => {
                 self.players[p].library.len() > (n as usize) + 10
@@ -23643,6 +23667,53 @@ impl GameState {
         if !take {
             return false;
         }
+        self.dredge(p, card_id, n, events);
+        true
+    }
+
+    /// Every card `p` could dredge now, printed or as a Necrobloom land, put to
+    /// the person drawing; `None` draws as usual.
+    fn dredge_asked(&mut self, p: usize) -> Option<(crate::card::CardId, u32)> {
+        use crate::card::Keyword;
+        use crate::decision::{Decision, DecisionAnswer};
+        let deep = |n: u32| self.players[p].library.len() >= n as usize;
+        let lands = self
+            .battlefield
+            .iter()
+            .filter(|c| c.controller == p)
+            .flat_map(|c| self.live_statics(c))
+            .find_map(|sa| match sa.effect {
+                crate::effect::StaticEffect::YourGraveyardLandsHaveDredge(n) => Some(n),
+                _ => None,
+            });
+        let cards: Vec<(crate::card::CardId, u32, String)> = self.players[p]
+            .graveyard
+            .iter()
+            .filter_map(|c| {
+                let printed = c.definition.keywords.iter().find_map(|kw| match kw {
+                    Keyword::Dredge(n) => Some(*n),
+                    _ => None,
+                });
+                let n = printed.or(lands.filter(|_| c.definition.is_land()))?;
+                deep(n).then(|| (c.id, n, c.definition.name.to_string()))
+            })
+            .collect();
+        let source = cards.first()?.0;
+        let decision = Decision::ChooseCards {
+            source,
+            prompt: "Dredge a card instead of drawing? (Mill its dredge number, then return it to your hand.)".into(),
+            candidates: cards.iter().map(|(id, _, name)| (*id, name.clone())).collect(),
+            min: 0,
+            max: 1,
+            eligible: None,
+            value: crate::decision::PickValue::Gain,
+        };
+        let DecisionAnswer::Cards(ids) = self.rehearsed_answer(p, &decision)? else { return None };
+        cards.iter().find(|(id, ..)| ids.first() == Some(id)).map(|&(id, n, _)| (id, n))
+    }
+
+    /// CR 702.52a — mill `n`, then return the card from `p`'s graveyard to hand.
+    fn dredge(&mut self, p: usize, card_id: crate::card::CardId, n: u32, events: &mut Vec<GameEvent>) {
         // Mill N from the top of the library.
         for _ in 0..n {
             if self.players[p].library.is_empty() {
@@ -23666,7 +23737,6 @@ impl GameState {
             events.push(GameEvent::CardLeftGraveyard { player: p, card_id });
             events.push(GameEvent::CardPutIntoHandFromGraveyard { player: p, card_id });
         }
-        true
     }
 
     /// CR 702.6 — true if `player` controls a permanent granting "you may
@@ -24055,7 +24125,7 @@ impl GameState {
                         .iter()
                         .filter_map(|id| self.battlefield_find(*id).map(|c| (*id, c.definition.name.to_string())))
                         .collect();
-                    let answer = self.decider.decide(&crate::decision::Decision::ChooseCards {
+                    let answer = self.decide_for(p, &crate::decision::Decision::ChooseCards {
                         source: equipment,
                         prompt: "Equip — sacrifice which permanent?".into(),
                         candidates: named,
@@ -29601,7 +29671,13 @@ impl GameState {
     /// Fails if no decision is pending, or the answer shape doesn't match the
     /// decision kind.
     pub fn submit_decision(&mut self, answer: DecisionAnswer) -> Result<Vec<GameEvent>, GameError> {
-        let out = self.submit_rehearsed(answer);
+        if self.rehearsed_pending() {
+            return self.answer_rehearsed(answer);
+        }
+        if self.rehearses() {
+            return self.rehearse(GameAction::SubmitDecision(answer), Vec::new());
+        }
+        let out = self.submit_decision_inner(answer);
         // Census, not a net: the one-shot resume channels below are each
         // documented as living only across a synchronous resume → cast /
         // activate call, and nothing clears any of them. `CRAB_ANSWER_LOG` names
@@ -29794,10 +29870,8 @@ impl GameState {
                 )?;
                 evs
             }
-            ResumeContext::Rehearsed { .. } => {
-                self.rehearsed_answers.push(answer);
-                self.resolve_top_of_stack()?
-            }
+            // Taken by `submit_decision`.
+            ResumeContext::Rehearsed { .. } => return Err(GameError::DecisionAnswerMismatch),
             ResumeContext::LandEntry { player, card_id, in_progress, remaining } => {
                 // CR 614.12a — the land's as-enters choice is in. Apply it,
                 // run whatever the replacement still had queued behind the
@@ -35628,6 +35702,7 @@ fn static_effect_to_effects(
             | StaticEffect::CastFromGraveyardMatching { .. }
             | StaticEffect::CastSelfFromGraveyard
             | StaticEffect::CastSelfFromGraveyardWithCost(_)
+            | StaticEffect::CastSelfFromGraveyardForMore { .. }
             | StaticEffect::ExileOwnCyclingCardsUnlessCycled
             | StaticEffect::LandsProduceColorInstead(_)
             | StaticEffect::YourBasicLandsProduceChosenColorInstead

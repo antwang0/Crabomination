@@ -4,8 +4,7 @@
 //! 614; `StaticEffect::DrawsRevealedOthersMayPayLifeToBin`, read as
 //! `DrawDig::OthersMayBin` in `draw_one_outcome`.) The other players are
 //! asked in APNAP order and the first who pays bins the card; a seat whose
-//! life can't cover it isn't asked (CR 119.4). A draw replacement has no stack
-//! item to park a prompt on, so a prompting seat's answer is the headless one.
+//! life can't cover it isn't asked (CR 119.4).
 
 use super::GameState;
 use super::types::GameEvent;
@@ -36,7 +35,7 @@ impl GameState {
                 continue;
             }
             let pays = matches!(
-                self.decider.decide(&Decision::OptionalTrigger {
+                self.decide_for(q, &Decision::OptionalTrigger {
                     source: src,
                     description: format!("Pay {life} life to put {name} into its owner's graveyard?"),
                     kind: OptionalKind::PayLife { life, purpose: PayFor::DenyEffect },

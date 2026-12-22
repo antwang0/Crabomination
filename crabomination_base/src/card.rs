@@ -3163,6 +3163,8 @@ pub enum CumulativeUpkeepCost {
     PutCounterOnSelf(CounterType),
     /// "Cumulative upkeep—Draw a card" (Psychic Vortex). Always payable.
     Draw(u32),
+    /// "Cumulative upkeep—Discard a card" (Vexing Sphinx): N cards per age counter.
+    Discard(u32),
     /// "Cumulative upkeep—Exile the top card of your library" (Thought Lash):
     /// `n` cards per age counter. Unpayable with fewer in the library.
     ExileTop(u32),
@@ -3202,6 +3204,7 @@ impl CumulativeUpkeepCost {
             CumulativeUpkeepCost::FlipCoin => "Flip a coin".into(),
             CumulativeUpkeepCost::PutCounterOnSelf(k) => format!("Put a {k:?} counter on this"),
             CumulativeUpkeepCost::Draw(n) => format!("Draw {n} card(s)"),
+            CumulativeUpkeepCost::Discard(n) => format!("Discard {n} card(s)"),
             CumulativeUpkeepCost::ExileTop(n) => format!("Exile the top {n} card(s) of your library"),
             CumulativeUpkeepCost::OpponentCreatesSurvivor => "Have an opponent create a 1/1 red Survivor".into(),
             CumulativeUpkeepCost::OpponentGainsLife(n) => format!("An opponent gains {n} life"),
@@ -7149,6 +7152,9 @@ pub enum AdditionalCastCost {
         #[serde(default)]
         pay_pips: Vec<crate::mana::Color>,
     },
+    /// "As an additional cost to cast this spell, tap any number of untapped
+    /// [filter] you control" (Burn at the Stake): the count is the cast's X.
+    TapAnyNumber { filter: SelectionRequirement },
     /// "As an additional cost to cast this spell, tap N untapped permanents you
     /// control matching `filter`." Guardian of the Great Door ("tap four
     /// untapped artifacts, creatures, and/or lands you control"). The cast is

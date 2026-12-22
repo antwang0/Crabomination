@@ -35,17 +35,43 @@ impl GameState {
         };
         let suspended: Vec<CardId> =
             self.exile.iter().filter(|c| c.owner == p && c.is_suspended()).map(|c| c.id).collect();
-        for id in suspended {
-            let mut evs = self.remove_suspend_time_counter(id);
-            events.append(&mut evs);
-        }
         let perms: Vec<(CardId, bool)> = self
             .battlefield
             .iter()
             .filter(|c| c.controller == p && c.counter_count(CounterType::Time) > 0)
             .map(|c| (c.id, time_removal_rewarded(&c.definition)))
             .collect();
-        for (id, remove) in perms {
+        // CR 701.56a — for each, a person adds one, removes one or leaves it, all at
+        // once: every choice before the first counter moves.
+        let mut asks = Vec::new();
+        for (id, remove) in suspended.iter().map(|&id| (id, true)).chain(perms.iter().copied()) {
+            let name = self.find_card_anywhere(id).map_or("it", |c| c.definition.name);
+            let options = || vec!["Leave it".into(), "Add a time counter".into(), "Remove a time counter".into()];
+            let pick = self.person_picks_option(p, Some(id), format!("Time travel: {name}"), 3, options);
+            asks.push((id, pick.unwrap_or(if remove { 2 } else { 1 })));
+        }
+        for id in suspended {
+            match asks.iter().find(|(a, _)| *a == id) {
+                Some((_, 2)) => events.append(&mut self.remove_suspend_time_counter(id)),
+                Some((_, 1)) => {
+                    let Some(card) = self.exile.iter_mut().find(|c| c.id == id) else { continue };
+                    card.add_counters(CounterType::Time, 1);
+                    events.push(GameEvent::CounterAdded {
+                        card_id: id,
+                        counter_type: CounterType::Time,
+                        count: 1,
+                        placer: self.resolution_causer,
+                    });
+                }
+                _ => {}
+            }
+        }
+        for (id, _) in perms {
+            let remove = match asks.iter().find(|(a, _)| *a == id) {
+                Some((_, 2)) => true,
+                Some((_, 1)) => false,
+                _ => continue,
+            };
             let what = Selector::ExactObjects(vec![id]);
             let effect = if remove {
                 Effect::RemoveCounter { what, kind: CounterType::Time, amount: Value::ONE }
@@ -118,7 +144,7 @@ impl GameState {
             if let Some(pos) =
                 self.stack.iter().position(|si| matches!(si, StackItem::Spell { card, .. } if card.id == cid))
             {
-                if let StackItem::Spell { card, .. } = self.stack.remove(pos) {
+                if let StackItem::Spell { card, .. } = self.lift_stack_item(pos) {
                     self.exile_off_stack(*card);
                     events.push(GameEvent::PermanentExiled { card_id: cid });
                 }

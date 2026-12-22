@@ -142,6 +142,25 @@ impl GameState {
                 kinds.first().map(|k| (c.id, *k))
             })
             .collect();
+        let mut picks = picks;
+        if self.poses_to_person(me) {
+            // Any permanent that matches and has one, any kind on it, or neither.
+            let open: Vec<(CardId, &'static str, Vec<CounterType>)> = self
+                .battlefield
+                .iter()
+                .filter(|c| self.evaluate_requirement_static_on(filter, c, me, ctx.source))
+                .map(|c| (c.id, c.definition.name, c.counters.iter().filter(|(_, n)| **n > 0).map(|(k, _)| *k).collect()))
+                .collect();
+            picks.clear();
+            for (cid, name, kinds) in open {
+                let options = || {
+                    std::iter::once("None".into()).chain(kinds.iter().map(|k: &CounterType| format!("{k:?}"))).collect()
+                };
+                let prompt = format!("Add a counter of which kind to {name}?");
+                let pick = self.person_picks_option(me, ctx.source, prompt, kinds.len() + 1, options);
+                picks.extend(pick.and_then(|i| i.checked_sub(1)).map(|i| (cid, kinds[i])));
+            }
+        }
         for (cid, k) in picks {
             let n = self.scaled_counter_count_on(cid, k, 1);
             if n == 0 {

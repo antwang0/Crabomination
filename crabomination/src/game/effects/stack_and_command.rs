@@ -69,7 +69,7 @@ impl GameState {
             .map(|(i, _)| i)
             .collect();
         for pos in spells.into_iter().rev() {
-            if let StackItem::Spell { card, mana_spent, caster, x_value, .. } = self.stack.remove(pos) {
+            if let StackItem::Spell { card, mana_spent, caster, x_value, .. } = self.lift_stack_item(pos) {
                 self.countered_spell_mana_spent = mana_spent;
                 self.countered_spell_controller = Some(caster);
                 self.countered_spell_mana_value = Self::spell_mana_value(&card, x_value);

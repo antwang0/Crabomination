@@ -475,8 +475,7 @@ fn an_arm_with_several_picks_asks_each_once() {
     let knight = g.add_card_to_battlefield(1, catalog::white_knight());
     let what = Selector::EachPermanent(R::Creature);
     resolve(&mut g, Effect::ReplaceColorWord { what, duration: crabomination::effect::Duration::EndOfTurn });
-    assert_eq!(palette(&g), vec![Color::Black], "only the word it prints");
-    answer(&mut g, DecisionAnswer::Color(Color::Black));
+    assert_eq!(palette(&g).len(), 5, "the one word it prints is no choice");
     answer(&mut g, DecisionAnswer::Color(Color::Green));
     assert!(g.pending_decision.is_none());
     assert!(g.computed_permanent(knight).unwrap().keywords().contains(&Keyword::Protection(Color::Green)));

@@ -78,31 +78,20 @@ impl GameState {
 
     pub(crate) fn offer_free_cast_from_exile(&mut self, id: CardId, player: usize) -> Vec<GameEvent> {
         let Some(card) = self.exile.iter().find(|c| c.id == id) else { return Vec::new() };
-        let (name, effect) = (card.definition.name, card.definition.effect.clone());
-        let auto_target = self.auto_target_for_effect_avoiding(&effect, player, Some(id));
+        let name = card.definition.name;
         if let est = self.spell_token_estimate(id, player)
             && est > 0
             && self.battlefield.len() as i64 + est > crate::recommend::BOARD_GATE as i64
         {
             return Vec::new();
         }
-        let take = match self.decider.kind() {
-            crate::decision::DeciderKind::Auto => self.auto_free_cast_ok(player, id),
-            _ => matches!(
-                self.decider.decide(&crate::decision::Decision::OptionalTrigger {
-                    source: id,
-                    description: format!("Cast {name} without paying its mana cost?"),
-                    kind: crate::decision::OptionalKind::CastFree,
-                }),
-                crate::decision::DecisionAnswer::Bool(true)
-            ),
-        };
-        if !take {
+        if !self.takes_free_cast(player, id, id, format!("Cast {name} without paying its mana cost?")) {
             return Vec::new();
         }
+        let Some(aim) = self.aim_free_cast(player, id) else { return Vec::new() };
         let saved_priority = self.priority.player_with_priority;
         self.priority.player_with_priority = player;
-        let cast = self.cast_card_for_free(player, id, crate::card::Zone::Exile, auto_target, vec![], None, None, false);
+        let cast = self.cast_card_aimed(player, id, crate::card::Zone::Exile, aim, None, false);
         self.priority.player_with_priority = saved_priority;
         cast.unwrap_or_default()
     }
