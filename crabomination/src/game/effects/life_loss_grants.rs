@@ -85,7 +85,7 @@ impl GameState {
     /// lost life, else dormant.
     pub(crate) fn opponent_life_loss_grant_seat(&self, holder: usize) -> usize {
         let live = self.on_active_team(holder)
-            && self.opponents_of(holder).iter().any(|&o| self.players[o].life_lost_this_turn > 0);
+            && (0..self.players.len()).any(|o| !self.same_team(o, holder) && self.players[o].life_lost_this_turn > 0);
         if live { holder } else { MAY_PLAY_DORMANT }
     }
 }

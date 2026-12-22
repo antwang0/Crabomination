@@ -18259,8 +18259,9 @@ impl GameState {
     }
 
     /// CR 113.7a / 603.10 — a permanent leaving while one of its own triggers
-    /// waits on the stack, a member of the batch such a trigger names, or the
-    /// host of its Aura / Equipment:
+    /// waits on the stack, what set such a trigger off (Warstorm Surge's
+    /// "that creature"), a member of the batch it names, or the host of its
+    /// Aura / Equipment:
     /// that trigger resolves with their last-known information (Pain for
     /// All's "enchanted creature deals damage equal to its power").
     fn note_stacked_source_lki(&mut self, id: CardId) {
@@ -18268,8 +18269,9 @@ impl GameState {
             return;
         }
         let named = self.stack.iter().any(|i| {
-            matches!(i, crate::game::types::StackItem::Trigger { source, effect, .. }
+            matches!(i, crate::game::types::StackItem::Trigger { source, effect, trigger_source, .. }
                 if *source == id
+                    || trigger_source.as_ref().and_then(|t| t.as_permanent_id()) == Some(id)
                     || matches!(&**effect, Effect::WithTriggerBatch { ids, .. } if ids.contains(&id))
                     || self.battlefield_find(*source).is_some_and(|s| s.attached_to == Some(id)))
         });
@@ -32284,7 +32286,7 @@ impl GameState {
             let bf_slots = card.cast_bf_slots;
             let slot_illegal = |g: &Self, slot: u8, t: &Target| {
                 // A graveyard card target's zone is the filter's to check.
-                let gone = slot < 8
+                let gone = slot < 32
                     && bf_slots & (1 << slot) != 0
                     && matches!(t, Target::Permanent(tid) if g.battlefield_find(*tid).is_none());
                 let filter_fail = resolving_slot_filter(effect, &card.spree_modes, slot, mode, card.kicked)
@@ -32303,7 +32305,7 @@ impl GameState {
             // A bare `Target(n)` with no slot filter isn't a declared target.
             let hole_if_illegal = |g: &Self, slot: u8, t: &Target| {
                 !crate::game::target_hole::is_hole(t)
-                    && (matches!(t, Target::Player(_)) || (slot < 8 && bf_slots & (1 << slot) != 0))
+                    && (matches!(t, Target::Player(_)) || (slot < 32 && bf_slots & (1 << slot) != 0))
                     && resolving_slot_filter(effect, &card.spree_modes, slot, mode, card.kicked).is_some()
                     && slot_illegal(g, slot, t)
             };
@@ -32943,7 +32945,7 @@ impl GameState {
         trigger_player: Option<usize>,
         mut additional_targets: Vec<Target>,
         // `StackItem::Trigger::bf_slots` (CR 608.2b).
-        bf_slots: u8,
+        bf_slots: u32,
         // `StackItem::Trigger::ts_in_gy` (CR 400.7).
         ts_in_gy: bool,
         // True when this is the continuation of a trigger resolution that

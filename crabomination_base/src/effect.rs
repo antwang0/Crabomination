@@ -5910,8 +5910,8 @@ pub enum Effect {
     /// `must_block` to the effect source. Used by `shortcut::provoke`.
     Provoke { what: Selector },
     /// CR 701.44 — each `who` permanent explores: a revealed land goes to hand,
-    /// otherwise a +1/+1 counter and the card stays on top (the graveyard option
-    /// is collapsed). An empty library still explores and grants the counter.
+    /// else a +1/+1 counter and the card may go to the graveyard. An empty
+    /// library still explores and grants the counter.
     /// Emits `GameEvent::Explored`.
     Explore { who: Selector },
     /// One explore with no replacement left — what `Explore` becomes after Twists

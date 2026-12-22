@@ -44,14 +44,14 @@ pub(crate) fn target_departed(
     g: &crate::game::GameState,
     effect: &Effect,
     mode: usize,
-    bf_slots: u8,
+    bf_slots: u32,
     slot: usize,
     t: &Target,
 ) -> bool {
     match t {
         _ if is_hole(t) => false,
         Target::Permanent(id) => {
-            slot < 8
+            slot < 32
                 && bf_slots & (1 << slot) != 0
                 && g.battlefield_find(*id).is_none()
                 && effect.target_filter_for_slot_in_mode(slot as u8, Some(mode)).is_some()
@@ -68,7 +68,7 @@ pub(crate) fn hole_departed_slots(
     g: &crate::game::GameState,
     effect: &Effect,
     mode: usize,
-    bf_slots: u8,
+    bf_slots: u32,
     targets: &mut [Target],
 ) -> bool {
     let mut any_legal = false;

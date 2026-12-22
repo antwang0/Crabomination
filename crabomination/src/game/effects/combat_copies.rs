@@ -66,7 +66,7 @@ impl GameState {
             .resolve_selector(source, ctx)
             .into_iter()
             .find_map(|e| e.as_card_id())
-            .and_then(|id| self.find_card_anywhere(id))
+            .and_then(|id| self.source_choices(id))
             .map(|c| c.copiable_definition())
         else {
             return Ok(());
@@ -109,7 +109,7 @@ impl GameState {
             .resolve_selector(source, ctx)
             .into_iter()
             .find_map(|e| e.as_card_id())
-            .and_then(|id| self.find_card_anywhere(id))
+            .and_then(|id| self.source_choices(id))
             .map(|c| c.copiable_definition())
         else {
             return Ok(());

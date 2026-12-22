@@ -36,6 +36,15 @@ impl GameState {
         self.battlefield_find(id).or_else(|| self.departed_snapshot(id))
     }
 
+    /// The resolving ability's source or subject that left the battlefield as
+    /// other than the card it is now (a Clone, a transformed face, a token): what a
+    /// "token that's a copy of it" copies (Molten Echoes, 2015-06-22). Otherwise
+    /// the card itself, whose values no other effect touched.
+    pub(crate) fn departed_as_something_else(&self, id: CardId) -> Option<&CardInstance> {
+        self.lki_snapshot(id)
+            .filter(|l| self.find_card_anywhere(id).is_none_or(|c| c.definition.name != l.definition.name))
+    }
+
     /// Where the resolving ability's choices ("choose a color", "choose a card
     /// type") are kept: its source, or that source's last known information
     /// once it has left (Rith, the Awakener killed in response).

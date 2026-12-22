@@ -11629,10 +11629,9 @@ impl GameState {
 
             Effect::Learn { who } => {
                 // CR 701.48 — Learn. Reveal a Lesson from the sideboard into
-                // hand, or discard a card to draw a card. When no Lesson is
-                // available (no sideboard configured), fall back to the
-                // legacy `Draw 1` approximation so existing games are
-                // unaffected.
+                // hand, or discard a card to draw a card. With no Lesson to
+                // fetch (CR 903.11: a Commander game has no outside), only the
+                // second is left; a duel draws for free until the nets retrain.
                 use crate::card::SpellSubtype;
                 use crate::decision::{Decision, DecisionAnswer, LearnChoice};
                 let Some(p) = self.resolve_player(who, ctx) else { return Ok(()); };
@@ -11704,6 +11703,18 @@ impl GameState {
                     })
                     .map(|c| (c.id, c.definition.name.to_string()))
                     .collect();
+                if lessons.is_empty() && self.commander_game() {
+                    if self.players[p].hand.is_empty() {
+                        return Ok(());
+                    }
+                    let rummage = Effect::MayDiscard {
+                        description: "Learn: discard a card to draw a card?".into(),
+                        count: crate::effect::Value::ONE,
+                        then: Box::new(Effect::Draw { who: Selector::You, amount: crate::effect::Value::ONE }),
+                        else_: None,
+                    };
+                    return self.run_effect(&rummage, ctx, events);
+                }
                 if lessons.is_empty() {
                     // No Lesson to fetch, so Learn is the draw-and-discard
                     // half. `draw_one_or_deck` already decks the player on an
@@ -23782,7 +23793,7 @@ impl GameState {
                 // the host back at the next end step with the Auras re-attached.
                 use crate::game::types::{DelayedKind, DelayedTrigger};
                 let Some(src) = ctx.source else { return Ok(()) };
-                let Some(host) = self.battlefield_find(src).and_then(|c| c.attached_to) else {
+                let Some(host) = self.source_or_last_known(src).and_then(|c| c.attached_to) else {
                     return Ok(());
                 };
                 let auras: Vec<CardId> = self
@@ -25591,6 +25602,7 @@ impl GameState {
                 let source_def = self
                     .battlefield
                     .find_by_id(src_id)
+                    .or_else(|| self.departed_as_something_else(src_id))
                     .or_else(|| self.exile.iter().find(|c| c.id == src_id))
                     .or_else(|| {
                         self.players
@@ -25763,7 +25775,7 @@ impl GameState {
                 }
                 // CR 707.2 / 123.1 — the copiable values, as `CreateTokenCopyOf`
                 // reads them: no baked grant, no sticker.
-                let Some(def) = self.battlefield.find_by_id(src_id).map(|c| c.copiable_definition())
+                let Some(def) = self.source_or_last_known(src_id).map(|c| c.copiable_definition())
                 else { return Ok(()); };
                 let n = self.scaled_token_count(p, base, def.is_creature());
                 for _ in 0..n {
@@ -41397,9 +41409,18 @@ impl GameState {
                 // Heuristic feed: a battlefield namer (Pithing Needle) wants
                 // an opponent's activated-ability permanent; a resolving
                 // spell (Spoils of the Vault) wants its controller's most
-                // common library name.
+                // common library name, and so does an activated dig in a
+                // Commander game (Divining Witch named nothing and exiled the
+                // library; a duel keeps that until the nets retrain).
+                let digs = self.commander_game()
+                    && self.battlefield.find_by_id(target_id).is_some_and(|c| {
+                        c.definition
+                            .activated_abilities
+                            .iter()
+                            .any(|a| a.effect.any_nested(&|e| matches!(e, Effect::NameCard { .. })))
+                    });
                 let pool: Vec<&crate::card::CardInstance> =
-                    if self.battlefield.find_by_id(target_id).is_some() {
+                    if !digs && self.battlefield.find_by_id(target_id).is_some() {
                         self.battlefield
                             .iter()
                             .filter(|c| {
@@ -48663,11 +48684,7 @@ impl GameState {
                 // The source may already have left the battlefield when this
                 // resolves (Dauntless Bodyguard sacrifices itself as the cost),
                 // so consult the die-snapshot / leaves-LKI for its stamp.
-                .and_then(|s| {
-                    self.battlefield_find(s)
-                        .or_else(|| self.died_card_snapshots.get(&s))
-                        .or_else(|| self.leaves_bf_lki.get(&s))
-                })
+                .and_then(|s| self.source_or_last_known(s))
                 .and_then(|c| c.chosen_permanent)
                 .filter(|cid| self.battlefield.find_by_id(*cid).is_some())
                 .map(EntityRef::Permanent)
@@ -49164,11 +49181,15 @@ impl GameState {
                 let Some(anchor) = self
                     .resolve_selector(inner, ctx)
                     .into_iter()
-                    .find_map(|e| e.as_permanent_id())
+                    .find_map(|e| e.as_card_id())
                 else {
                     return vec![];
                 };
-                let Some(colors) = self.computed_permanent(anchor).map(|cp| cp.colors)
+                // Last known once it has left (Spreading Plague).
+                let Some(colors) = self
+                    .computed_permanent(anchor)
+                    .map(|cp| cp.colors)
+                    .or_else(|| self.source_or_last_known(anchor).map(|c| c.printed_color_set()))
                 else {
                     return vec![];
                 };

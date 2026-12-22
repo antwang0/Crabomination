@@ -233,7 +233,7 @@ impl GameState {
     /// What the permanent `ctx.source` is attached to is attacking — an
     /// attachment's own combat trigger reads its host (CR 603.3a).
     pub(crate) fn attack_of_source_host(&self, ctx: &crate::game::effects::EffectContext) -> Option<AttackTarget> {
-        let host = self.battlefield.find_by_id(ctx.source?)?.attached_to?;
+        let host = self.source_or_last_known(ctx.source?)?.attached_to?;
         self.attack_or_last_known(host)
     }
 

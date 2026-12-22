@@ -3438,9 +3438,9 @@ pub enum StackItem {
         ability_id: u32,
         /// CR 608.2b — bit `i` set when slot `i` was a battlefield permanent
         /// at push (`GameState::push_stack`), so resolution can tell "left its
-        /// zone" from a graveyard target. Slots past 7 are unchecked.
+        /// zone" from a graveyard target. Slots past 31 are unchecked.
         #[serde(default)]
-        bf_slots: u8,
+        bf_slots: u32,
         /// CR 400.7 — `trigger_source` was in a graveyard at push. If it left
         /// by resolution it is a new object and "it" finds nothing (Tinybones).
         #[serde(default)]
