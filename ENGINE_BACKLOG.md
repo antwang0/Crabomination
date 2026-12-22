@@ -877,7 +877,8 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 
 ## IN PROGRESS 2026-12-22 (Commander run, `modern_decks` hundred-ninety-eighth, `01WRuXc5Ho` routine)
 
-Claimed: the hundred-ninety-seventh's OPEN row (all of it); pod seeds 33120-33159; card file `decks::cmdr_dec22_zc`.
+Claimed: the hundred-ninety-seventh's OPEN row (all of it); pod seeds 33120-33159; card files `decks::cmdr_dec22_zc`, `_zd`: the plain missing cards of EDHREC ranks
+24,599-28,300 (Monstrous Step .. Alesha's Vanguard).
 
 ## LANDED 2026-12-22 (Commander run, `modern_decks` hundred-ninety-seventh, `01WRuXc2ga` routine) — a person's choices during any action, copy keywords on the stack, 17 cards
 
