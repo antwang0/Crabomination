@@ -779,10 +779,9 @@ list (actor census, an exact cheaper attack picker, hot/cold ordering, PGO gate 
 being worked in PERF / ML_NOTES.
 - **One actor stream for all four members: BUILT, FAILED x58** (`--member-seeds`; four nets in 490 s, was ~965 s; pooled
   48.75 +- 1.30 vs `.ladder/x57/nets_Q_s*`, bar 49.5). Not adopted; the flag stays opt-in.
-- **Shared stream on 125k games at half the steps a game: PASSED x59b** (pooled 50.45 +- 1.26 vs `.ladder/x57/nets_Q_s*`;
-  ~600 s for four nets on a free GPU, projected, was ~965 s). `GAMES=125000 STEPS_PER_GAME=0.137 ACTORS=8
-  scripts/train_fra_leaf.sh OUT 43,97,151,199`. Not the default yet: adopting it is the user's call. Next: gate
-  `.ladder/x59/nets_S3` vs EV9 (no training). The first try, x59, is void (trainer fault, fixed).
+- **Shared stream on 125k games at half the steps a game: ADOPTED 2026-12-22** for sets of FRA nets (x59b, pooled 50.45
+  +- 1.26 vs `.ladder/x57/nets_Q_s*`; ~600 s for four on a free GPU, projected, was ~965 s): `scripts/train_fra_leaf.sh
+  OUT 43,97,151,199`. **Running: x60** (`.ladder/x60/run.sh`), these nets vs EV9, the client leaf (no training).
 - **Stack the four members into one batched forward / backward.** Four learners at once are only ~1.27x one after
   another (13.1 vs 4 x 4.15 ms a step), so the GPU step is still mostly serial. Needs `--member-seeds` (members on one
   window). An exactness check on a fixed shard replaces a gate only if the losses match; batched kernels may round
@@ -794,7 +793,7 @@ being worked in PERF / ML_NOTES.
   to ~50 % then four seeds. 2-4x on the ensemble. Risk: member diversity is the ensemble's gain. Gate vs EV9 at x41's bar.
 - **Warm start as a cost cut.** x20's fine-tune from the champion scored +0.13 against a +1.0 *improvement* bar; as a
   speed change it only has to not lose: FT at 1/4 and 1/2 budget vs a fresh full-budget net, no-loss bar.
-- **The budget curve: 62.5k PASSED x57, barely** (pooled 49.55 +- 1.34, bar 49.5). Default stays 125k until the user picks.
+- **The budget curve: 62.5k PASSED x57, barely** (pooled 49.55 +- 1.34, bar 49.5). Settled by x59b: 125k shared games at half the steps, faster and no weaker.
 - **A full-size saved row corpus per encoder version**, so recipe screens run learner-only (x20: small fixed shards
   overfit and mislead, so full size only; a 1M-row shard was ~19 GB in memory; size the on-disk format first).
 - **Factorial gate cells (V13)** for screening several recipe changes in one cell (gate infrastructure; check on the

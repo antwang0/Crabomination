@@ -11940,5 +11940,7 @@ x59 rerun on the fixed trainer, pre-registered in `.ladder/x59/run_b.sh`: seeds 
 - **Holdout, recorded before the gate:** SH2 AUC 0.8364, late 0.9743, spread 0.0248 (EVQ 0.8352 / 0.9743 / 0.0283). Late
   AUC ties, so the rule made **no call** and the pair does not count (still 2 of ~6). The lowest spread of any set went
   with a pass, and x58's normal one with a fail: spread does not predict the gate.
-- Open for the user: adopting it as the way to train FRA ensembles. A gate vs EV9 (the client leaf) comes before any
-  client swap. EVQ itself was 49.55 against EV9.
+- **ADOPTED 2026-12-22 (the user's call)** as the way to train a set of FRA nets: `scripts/train_fra_leaf.sh OUT
+  43,97,151,199` runs exactly this, and refuses a trainer from before the x59 fix. One seed keeps x41's recipe. This also
+  settles x57's open budget question: 62.5k is not the default.
+- The client leaf stays EV9. EVQ itself was 49.55 against it; `.ladder/x60/run.sh` gates SH2 against EV9 directly.
