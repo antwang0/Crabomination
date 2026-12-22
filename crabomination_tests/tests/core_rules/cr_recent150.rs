@@ -1607,3 +1607,51 @@ fn cr_603_10a_an_auras_lent_damage_trigger_survives_lethal_damage() {
         assert_eq!(read(&g), 3, "{name}");
     }
 }
+
+/// CR 400.7 / 704.5m-n: a creature blinked within one resolution comes back a
+/// new object, so its Auras are put into the graveyard and its Equipment stays
+/// behind unattached. It kept its `CardId`, and both stayed on.
+#[test]
+fn cr_400_7_a_blinked_creature_sheds_its_attachments() {
+    let mut g = two_player_game();
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let pacifism = g.add_card_to_battlefield(1, catalog::pacifism());
+    let sword = g.add_card_to_battlefield(0, catalog::bonesplitter());
+    enchant(&mut g, pacifism, bear);
+    enchant(&mut g, sword, bear);
+    let shift = g.add_card_to_hand(0, catalog::cloudshift());
+    g.players[0].mana_pool.add(crabomination::mana::Color::White, 1);
+    g.step = TurnStep::PreCombatMain;
+    g.priority.player_with_priority = 0;
+    g.perform_action(GameAction::CastSpell {
+        card_id: shift,
+        target: Some(Target::Permanent(bear)),
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    })
+    .expect("cloudshift");
+    drain_stack(&mut g);
+    assert_eq!(controller(&g, bear), 0);
+    assert!(g.players[1].graveyard.iter().any(|c| c.id == pacifism), "CR 704.5m");
+    assert_eq!(g.battlefield_find(sword).expect("CR 704.5n").attached_to, None);
+}
+
+/// CR 400.7 / 613.1b: blinked out from under Control Magic, a creature goes
+/// back to its owner for good.
+#[test]
+fn cr_400_7_a_blink_ends_control_magic() {
+    let mut g = two_player_game();
+    let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let magic = g.add_card_to_battlefield(0, catalog::control_magic());
+    enchant(&mut g, magic, bear);
+    assert_eq!(controller(&g, bear), 0);
+    let ctx = crabomination::game::effects::EffectContext::for_ability(magic, 0, None);
+    let blink = crabomination::effect::Effect::ExileAndReturnToOwner {
+        what: crabomination::card::Selector::attached_to(crabomination::card::Selector::This),
+    };
+    g.resolve_effect(&blink, &ctx).expect("blink");
+    g.check_state_based_actions();
+    assert_eq!(controller(&g, bear), 1);
+    assert!(g.battlefield_find(magic).is_none(), "CR 704.5m");
+}

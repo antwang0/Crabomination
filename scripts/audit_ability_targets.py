@@ -40,7 +40,6 @@ REVIEWED = {
     ("Ral Zarek, Guest Lecturer", "loyalty"): G + " (-2); -1 any-number discard is EachPlayer-shaped",
     ("Territorial Kavu", "triggered"): G,
     ("The Unspeakable", "triggered"): G,
-    ("Dawn of the Dead", "triggered"): G,
     ("Uldaros Theorix", "triggered"): G + " (one per card type)",
     ("Power Pack", "triggered"): G + " (chosen at random)",
     ("Mimeoplasm, Revered One", "activated"): "target in exile among the cards it exiled: a linked pick",
@@ -58,8 +57,8 @@ REVIEWED = {
     **{(n, "spell"): G for n in (
         "Afterlife from the Loam", "Aphetto Dredging", "Back for Seconds", "Command the Dreadhorde",
         "Divergent Equation", "Fight On!", "Footbottom Feast", "Frantic Salvage", "Hazel's Nocturne",
-        "Nostalgic Dreams", "Return to the Ranks", "Shred Memory", "Dead Revels",
-        "Macabre Waltz", "Piper's Melody", "Proclamation of Rebirth", "Restless Dreams", "Rydia's Return",
+        "Shred Memory", "Dead Revels",
+        "Macabre Waltz", "Piper's Melody", "Proclamation of Rebirth", "Rydia's Return",
         "Sanguine Indulgence")},
     ("Valley Rally", "spell"): "the target rides the gift half (`gift.gifted_effect`)",
     ("Wildfire Howl", "spell"): "the target rides the gift half (`gift.gifted_effect`)",

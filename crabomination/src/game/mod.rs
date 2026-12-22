@@ -33385,7 +33385,6 @@ impl GameState {
     /// (life gained/lost, damage) for `Value::TriggerEventAmount` (Light of
     /// Promise).
     #[allow(clippy::too_many_arguments)]
-    #[allow(clippy::too_many_arguments)]
     pub fn continue_trigger_resolution_with_source(
         &mut self,
         source: CardId,

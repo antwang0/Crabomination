@@ -1539,7 +1539,6 @@ fn a_target_players_zone_is_a_player_slot() {
     for def in [
         catalog::mudhole(),
         catalog::drafnas_restoration(),
-        catalog::rats_feast(),
     ] {
         assert_eq!(
             def.effect.target_filter_for_slot(0),

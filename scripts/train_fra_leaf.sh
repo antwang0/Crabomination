@@ -10,7 +10,8 @@
 # the members share the games (the first seed's) and the teachers' scoring,
 # GAMES is each member's budget, and the unused deck net is skipped. ⚠ Not the
 # adopted recipe: 2x faster, but it FAILED x58's gate against four separate
-# runs at 62,500 games (pooled 48.75, bar 49.5).
+# runs at 62,500 games (pooled 48.75, bar 49.5). With GAMES=125000
+# STEPS_PER_GAME=0.137 ACTORS=8 it passed (x59b, 50.45), ~1.6x faster.
 #
 # ST       the trainer: a release-fast `selfplay_train` built with
 #          `--features cuda` (CUDARC_CUDA_VERSION=13000 on this box).
