@@ -947,10 +947,22 @@ Claimed: pod seeds 32770-32779 and their findings; then the 184th's open lifelin
   32773 (`CRAB_POD_FUZZ=100`, 3..8 x 1,000) on the base; 32774 (2..8 x 2,000) on `efbb0d4`'s binary; 32776
   (2..8 x 2,000), 32777 (`CRAB_POD_CONCEDE=20`, 3..8 x 600) on the merged tip — **68,600 games, 0 panics**.
 
-## CLAIMED 2026-12-21 (Commander run, `modern_decks` hundred-eighty-fourth's second half, `01WRuXc43T` routine) — an every-deck audit sweep
+## LANDED 2026-12-22 (Commander run, `modern_decks` hundred-eighty-fourth's second half, `01WRuXc43T` routine) — an every-deck audit sweep, a lifelink trim, global damage doublers
 
 Claimed: pod seeds 32790-32799 (a debug-assertions `overflow` sweep of every target deck at 4 / 6 seats, then
 release sweeps) and their findings.
+
+- **Every-deck debug-assertions audit sweeps** (`scripts/pod_sweep.py`, `overflow` + `-C debug-assertions=yes` at
+  `449ba05`): 32790 at 4 / 6 seats, 2,657 games, **0 bad**; 32791 at 2 / 3 / 5 / 7 / 8 seats, 1 bad (the Exocrine
+  draw below), 0 assertion failures, 0 panics.
+- ✅ **Bot / pods, CR 702.15b / 104.4a — lifelinkers stay home when their hit would kill under a gain-becomes-loss**
+  (`server/lifelink_loss.rs::drop_lethal_lifelink`, after the declaration's other trims): the 4-life seat's 13
+  lifelink power into Tainted Remedy (8s 32755 g28) — now won by that seat. `lifelink_loss::tests::*`.
+- ✅ **Bot / pods, CR 614.2 / 104.4a — the self-harm X cap and veto read global damage doublers**
+  (`x_self_harm::damage_factor` + every `DoubleDamageDealt`, the seat's own `DoubleDamageToYou`;
+  `self_harm_x_cap` divides by it in a Commander game): an opponent's Dictate of the Twin Gods doubled an Exocrine for
+  X 10 at 20 life, a two-seat draw (audit seed 3280080). `x_self_harm::tests::a_global_damage_doubler_*` (19 at
+  base). Golden traces and the 85 seeded `pod::` tests identical.
 
 ## LANDED 2026-12-21 (Commander run, `modern_decks` hundred-eighty-fourth, `01WRuXc43T` routine) — Wonder Man, a token batch's "already control", pod sweeps
 
