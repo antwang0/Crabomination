@@ -22,6 +22,7 @@ Four changes, all reversible from `git log -p`, and **no body was edited**:
 
 | Set / topic | Status | Lines |
 | --- | --- | --- |
+| [The 2026-12-21 oracle refresh — 62 legal cards the old cache hid](#the-2026-12-21-oracle-refresh--62-legal-cards-the-old-cache-hid) | open | 18 |
 | [The LAND-CYCLE class — one body a cycle, and the one that was a rules bug](#the-land-cycle-class--one-body-a-cycle-and-the-one-that-was-a-rules-bug) | open — 5 cycles closed, 12 lands still missing | 55 |
 | [The fan-out family's third ratchet — "each player" is not "each opponent"](#the-fan-out-familys-third-ratchet--each-player-is-not-each-opponent) | closed — 1 residual | 22 |
 | [The synthesised-name class — CLOSED 2026-09-19, and the reading it leaves](#the-synthesised-name-class--closed-2026-09-19-and-the-reading-it-leaves) | closed — 19 cards fixed over four columns | 38 |
@@ -270,6 +271,24 @@ cards built through a per-file `equipment()`/`creature()` helper pass the
 name as an *argument*, and a `name:`-keyed grep reports every one of them as
 missing).
 
+
+## The 2026-12-21 oracle refresh — 62 legal cards the old cache hid
+
+`build_oracle_cache.py` had kept stale entries and failed on Scryfall's new bulk
+format, so TRK / TRC / MSC / MSH / HOB cards spoiled after 2026-10-24 were in no
+missing-card list. `decks::trek_singles9` took eleven (the last three Planet
+duals, Borg bodies). Left, by EDHREC rank worth a look, with the primitive named
+where one is missing: Alien Invasion (invasion counters), Live Long and Prosper
+("no maximum hand size until your next turn"), The Holodeck (one permanent a turn
+from outside the game or the graveyard), Holo-Engineer (a token batch *becomes*
+Illusions, CR 614.1a), All Good Things... (exiled-with cards sharing a type),
+Voracious Brood, Infinite Diversity, Mirror Universe Intrusion. The other ~50 are
+commons below rank 20,000. Errata read
+against every implemented name: wording only, bar Sylvan Primordial (one search
+for up to X), Werewolf Pack Leader, Dragon Engine and Traxos (now Dragons), and
+**Joven and Chandler**, which shipped as the 2023 playtest card's text and is a
+different legal card since MBC (2026-10-19). Uvilda's counters are now "refine"
+(the engine still calls them `Hone`; an exiled card has no other reader).
 
 ## The LAND-CYCLE class — one body a cycle, and the one that was a rules bug
 

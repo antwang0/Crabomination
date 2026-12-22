@@ -124,6 +124,25 @@ fn cr_803_1a_dead_neighbour_leaves_no_legal_defender() {
     }
 }
 
+/// CR 803.1a / 508.1d — a planeswalker or battle past the seat to your left
+/// is no defender either: it demands no attack of a creature that must attack
+/// if able, and takes none (attack-left pods, seed 32789).
+#[test]
+fn cr_803_1a_an_unreachable_walker_or_battle_demands_no_attack() {
+    let mut g = combat(4);
+    g.attack_option = AttackOption::AttackLeft;
+    g.players[1].life = 0;
+    g.players[1].eliminated = true;
+    let juggernaut = g.add_card_to_battlefield(0, catalog::juggernaut());
+    g.clear_sickness(juggernaut);
+    g.add_card_to_battlefield(2, catalog::liliana_of_the_veil());
+    let siege = g.add_card_to_battlefield(0, catalog::invasion_of_ergamon());
+    g.battlefield_find_mut(siege).expect("siege").protected_by = Some(2);
+    let at = |target| GameAction::DeclareAttackers(vec![Attack { attacker: juggernaut, target }]);
+    assert!(g.perform_action(at(AttackTarget::Battle(siege))).is_err(), "its protector is two seats away");
+    g.perform_action(GameAction::DeclareAttackers(vec![])).expect("no attack is possible, so none is required");
+}
+
 /// CR 706.8a/b — Centaur of Attention stores its rolls and can reroll them.
 #[test]
 fn cr_706_8_centaur_stores_and_rerolls_die_results() {

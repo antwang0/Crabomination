@@ -350,7 +350,7 @@ impl GameState {
         let defenders: Vec<(&CardInstance, _)> = self
             .battlefield
             .iter()
-            .filter(|c| c.controller != controller && legal(theirs, c) && !self.has_hostile_ward(c.id, controller))
+            .filter(|c| !self.same_team(c.controller, controller) && legal(theirs, c) && !self.has_hostile_ward(c.id, controller))
             .filter_map(|c| Some((c, stats(c)?)))
             .collect();
         let mut best: Option<((i32, i32), CardId, CardId)> = None;
@@ -585,7 +585,7 @@ impl GameState {
                 if let StackItem::Spell { card, caster, .. } = si {
                     let t = Target::Permanent(card.id);
                     if is_legal(&t) {
-                        if *caster != controller {
+                        if !self.same_team(*caster, controller) {
                             hostile = Some(t);
                             break;
                         } else if friendly.is_none() {

@@ -275,10 +275,12 @@ impl GameState {
                 // Sunborn read one Preston fire, 2 -> 6 doublings, and was two:
                 // 1,025 permanents, 7 seats 32325 game 187).
                 if matches!(sa.effect, S::EtbTriggerSpotlight) {
-                    if o.controller != seat {
+                    if !self.same_team(o.controller, seat) {
                         return 0;
                     }
-                    etb_extra += 1;
+                    if o.controller == seat {
+                        etb_extra += 1;
+                    }
                     continue;
                 }
                 if o.controller != seat {

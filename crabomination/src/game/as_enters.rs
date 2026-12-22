@@ -180,7 +180,7 @@ impl GameState {
         let threat: i32 = self
             .battlefield
             .iter()
-            .filter(|c| c.controller != seat && self.players.get(c.controller).is_some_and(|p| p.is_alive()))
+            .filter(|c| !self.same_team(c.controller, seat) && self.players.get(c.controller).is_some_and(|p| p.is_alive()))
             .filter_map(|c| self.computed_permanent_on(c))
             .filter(|cp| cp.card_types().contains(&crate::card::CardType::Creature))
             .map(|cp| cp.power.clamp(0, 1_000))

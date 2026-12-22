@@ -549,7 +549,13 @@ pub fn traxos_scourge_of_kroog() -> CardDefinition {
                 .with_filter(Predicate::CastSpellMatches(historic)),
             effect: Effect::Untap { what: Selector::This, up_to: None },
         }],
-        ..creature("Traxos, Scourge of Kroog", cost(&[generic(4)]), vec![CreatureType::Construct], 7, 7)
+        ..creature(
+            "Traxos, Scourge of Kroog",
+            cost(&[generic(4)]),
+            vec![CreatureType::Dragon, CreatureType::Construct],
+            7,
+            7,
+        )
     }
 }
 

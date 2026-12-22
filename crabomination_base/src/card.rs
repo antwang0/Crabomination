@@ -5697,7 +5697,7 @@ pub const KEYWORD_ACTIVATION_SLOT: usize = usize::MAX;
 /// `Default` (empty name, free cost, empty `Vec`s, `Effect::Noop`, `None`s, 0
 /// P/T and loyalty) lets a constructor write `..Default::default()` and set
 /// only `name`, `cost`, `card_types`, P/T and the relevant abilities.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(bound = "")]
 pub struct CardDefinition {
     #[serde(with = "crate::static_str_serde")]
@@ -6508,7 +6508,7 @@ pub struct CardDefinition {
 /// always-on abilities (its first line); this struct holds the "To solve"
 /// condition and the "Solved —" abilities that switch on once the Case is
 /// solved.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(bound = "")]
 pub struct CaseData {
     /// "To solve —" condition, evaluated (source = the Case, controller = its
@@ -6519,23 +6519,21 @@ pub struct CaseData {
     pub solved_triggered: Vec<TriggeredAbility>,
     #[serde(default)]
     pub solved_activated: Vec<ActivatedAbility>,
-    // Skipped on the wire — a Case round-trips by name + `case_solved`, and the
-    // live definition is rebuilt from the catalog factory on load.
-    #[serde(skip)]
+    #[serde(default)]
     pub solved_static: Vec<StaticAbility>,
 }
 
 /// CR 709.5 — a Room's two door halves. The parent `CardDefinition` is the
 /// combined object (full name, Enchantment — Room); each door carries its
 /// own name, cost, and abilities, live only while that door is unlocked.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(bound = "")]
 pub struct RoomDoors {
     pub left: RoomDoor,
     pub right: RoomDoor,
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(bound = "")]
 pub struct RoomDoor {
     /// Door name (e.g. "Ritual Chamber"). Owned: door names only feed
@@ -6544,17 +6542,14 @@ pub struct RoomDoor {
     pub cost: ManaCost,
     pub triggered_abilities: Vec<TriggeredAbility>,
     pub activated_abilities: Vec<ActivatedAbility>,
-    // Skipped on the wire — a Room instance round-trips by card name +
-    // `unlocked_doors`, and the live definition is rebuilt from the
-    // catalog factory on load.
-    #[serde(skip)]
+    #[serde(default)]
     pub static_abilities: Vec<StaticAbility>,
 }
 
 /// CR 709 — the split layout. The left half lives on the parent
 /// [`CardDefinition`]'s own `cost` / `card_types` / `effect`; this struct
 /// carries the right half plus the Fuse flag.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(bound = "")]
 pub struct SplitCard {
     pub right: SplitHalf,
@@ -6570,7 +6565,7 @@ pub struct SplitCard {
 /// One half of a split card (the left half's data lives directly on the
 /// parent [`CardDefinition`]). The half's name isn't stored — the combined
 /// card name on the parent definition is used for the log.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(bound = "")]
 pub struct SplitHalf {
     pub cost: ManaCost,
@@ -6589,7 +6584,7 @@ impl SplitHalf {
 /// CR 716 — the instant/sorcery "adventure" half of an Adventurer card. The
 /// creature half lives on the parent [`CardDefinition`]; this struct holds
 /// only what the adventure spell needs to be cast and resolved.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(bound = "")]
 pub struct Adventure {
     #[serde(with = "crate::static_str_serde")]
@@ -6610,7 +6605,7 @@ impl Adventure {
 /// A "[cost], Discard this card: [effect]" ability usable from the hand at
 /// instant speed (Magma Opus's {U/R}{U/R} Treasure mode). The effect resolves
 /// as a targetless activated ability with the card as its source.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(bound = "")]
 pub struct DiscardActivated {
     pub cost: ManaCost,
@@ -6622,7 +6617,7 @@ pub struct DiscardActivated {
 /// `gifted_effect` (which itself bestows the promised gift on the opponent
 /// before its other effects). `label` is the gift's printed name, for the
 /// client's "Gift a Food / a card / a tapped Fish" prompt.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(bound = "")]
 pub struct Gift {
     #[serde(with = "crate::static_str_serde")]
@@ -6634,7 +6629,7 @@ pub struct Gift {
 /// is the generic to pay (a [`Value`] so `waterbend {X}` reads the chosen X);
 /// `optional` marks "you may waterbend {N}" riders, where paying enables an
 /// "if its additional cost was paid" clause (`Predicate::SpellWasWaterbend`).
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(bound = "")]
 pub struct Waterbend {
     pub amount: Value,
@@ -6651,7 +6646,7 @@ impl Default for Waterbend {
 /// CR 702.160 — the Prototype alternative cast of a Brothers' War artifact
 /// creature. The printed (full) cost/color/size live on the parent
 /// [`CardDefinition`]; this holds the smaller, colored prototype face.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 pub struct Prototype {
     pub cost: ManaCost,
     pub power: i32,
@@ -7953,7 +7948,7 @@ fn one_i32() -> i32 { 1 }
 /// player chooses to cast via this path. Models pitch (Force of Will,
 /// Force of Negation) and evoke (Solitude) — the latter additionally
 /// sacrifices the resulting permanent on ETB via `evoke_sacrifice`.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 pub struct AlternativeCost {
     /// Mana paid for the alternative cast (often empty / `{0}` for pitch
     /// spells, but non-empty for evoke or kicker-style alternatives).
@@ -9909,7 +9904,7 @@ pub struct CardCold {
     /// CR 400.7 — this permanent's definition before a `Duration::Permanent`
     /// keyword / trigger grant was baked into it ([`CardInstance::bake_grant`]);
     /// restored as it leaves the battlefield so the grant ends with the
-    /// object. Any wholesale definition swap drops it. In-memory only.
+    /// object. Any wholesale definition swap drops it.
     pub pre_grant_definition: Option<Arc<CardDefinition>>,
     /// The Rod of Absorption / River Song's Diary on the battlefield as this
     /// instant or sorcery was cast: it is exiled with that permanent as it
@@ -9917,7 +9912,7 @@ pub struct CardCold {
     pub absorbed_by: Option<CardId>,
     /// CR 702.82 — the creatures this permanent devoured as it entered, as
     /// they last existed (Voracious Dragon's "twice the number of Goblins it
-    /// devoured"). Cleared as it leaves the battlefield. In-memory only.
+    /// devoured"). Cleared as it leaves the battlefield.
     pub devoured: Vec<CardInstance>,
 }
 
@@ -10779,7 +10774,7 @@ pub struct CardData {
     /// Sources that have dealt damage to this creature this turn ("When a
     /// creature dealt damage by this creature this turn dies", Bushi
     /// Tenderfoot), read off the LKI snapshot at death-trigger time. Reset at
-    /// cleanup; in-memory only.
+    /// cleanup.
     ///
     /// Inline (the same 24 bytes as the `Vec` it was), because the first push
     /// onto an empty list was the combat damage step's allocator growth (PERF
@@ -10801,7 +10796,7 @@ pub struct CardData {
     pub damaged_permanents_this_game: crate::oftenempty::OftenEmpty<CardId>,
     /// Damage dealt to this permanent this turn, tallied per damaging
     /// source's *name* (Blazing Effigy's "other sources named Blazing
-    /// Effigy"). Reset at cleanup; in-memory only.
+    /// Effigy"). Reset at cleanup.
     pub damage_by_source_name_this_turn: crate::oftenempty::OftenEmpty<(&'static str, u32)>,
     /// The rarely-written tail — see [`CardCold`].
     pub cold: crate::cow::CowBox<CardCold>,
@@ -10968,7 +10963,7 @@ pub struct CardData {
     /// Set when a permanent spell resolves; cleared at the CR 400.7 new-object
     /// reset on any other entry. Read by `Predicate::EnteredByCast` for
     /// "whenever a creature you control enters, if you cast it, …" (The Sibsig
-    /// Ceremony). Not serialized — a fresh object reconstructs it as `false`.
+    /// Ceremony).
     pub entered_by_cast: bool,
     /// True if this card was cast from a graveyard via its Flashback
     /// cost. On resolution the resolver routes the card to exile instead
@@ -10978,64 +10973,64 @@ pub struct CardData {
     pub cast_via_flashback: bool,
     /// Feather, the Redeemed — when set on a stacked instant/sorcery, the
     /// resolver exiles it instead of routing to the graveyard, then schedules
-    /// its return to the caster's hand at the next end step. Not serialized;
-    /// cleared off the stack.
+    /// its return to the caster's hand at the next end step.
+    /// Cleared off the stack.
     pub feather_exile_return: bool,
     /// Lilah, Undefeated Slickshot — when set on a stacked instant/sorcery, the
     /// resolver exiles it plotted (CR 702.170) instead of routing it to the
-    /// graveyard. Not serialized; cleared off the stack.
+    /// graveyard. Cleared off the stack.
     pub plot_on_resolve: bool,
     /// Goliath Daydreamer — when set on a stacked spell, the resolver exiles
     /// it with one counter of this kind instead of routing it to the
-    /// graveyard. Not serialized; consumed as the spell resolves.
+    /// graveyard. Consumed as the spell resolves.
     pub exile_on_resolve_counter: Option<CounterType>,
     /// Gandalf of the Secret Fire — when non-zero on a stacked spell, the
     /// resolver exiles it with this many time counters and suspend
-    /// (CR 702.62a). Not serialized; consumed as the spell resolves.
+    /// (CR 702.62a). Consumed as the spell resolves.
     pub suspend_on_resolve: u8,
     /// Quintorius, Loremaster — "if that spell would be put into a graveyard,
     /// put it on the bottom of its owner's library instead": set by a cast
     /// through a `MayPlayPermission::bottom_after` grant, read wherever the
-    /// spell leaves the stack for a graveyard. Not serialized.
+    /// spell leaves the stack for a graveyard.
     pub bottom_on_leave_stack: bool,
     /// Forger's Foundry — the permanent whose rider mana funded this stacked
     /// instant/sorcery; as it resolves it is exiled "with" that permanent
-    /// instead of going to the graveyard. Not serialized; taken on resolution.
+    /// instead of going to the graveyard. Taken on resolution.
     pub exile_with_on_resolve: Option<CardId>,
     /// Mana from a Treasure was spent to cast this spell (the pool's
     /// Treasure provenance fell during its payment). Read by
-    /// `Predicate::CastWithTreasureMana`. Not serialized.
+    /// `Predicate::CastWithTreasureMana`.
     pub cast_with_treasure_mana: bool,
     /// How much Treasure mana was spent to cast this spell, capped at 255.
     /// Read by `StaticEffect::OtherCreaturesEnterWithCountersPerTreasureMana`
-    /// (Kalain, Reclusive Painter). Not serialized.
+    /// (Kalain, Reclusive Painter).
     pub cast_treasure_mana: u8,
     /// Bit `i` set: `SpendRestriction::MarksCast(i)` mana funded this spell.
-    /// Read by `Predicate::CastWithMarkedMana`. Not serialized.
+    /// Read by `Predicate::CastWithMarkedMana`.
     pub cast_marked_mana: u8,
     /// Mana from artifact sources spent to cast this spell, capped at 255.
-    /// Read by `Value::ArtifactManaSpentToCastSource` (Coin of Mastery). Not
-    /// serialized.
+    /// Read by `Value::ArtifactManaSpentToCastSource` (Coin of
+    /// Mastery).
     pub cast_artifact_mana: u8,
     /// Mana from Deserts spent to cast this spell, capped at 255. Read by
-    /// `Value::DesertManaSpentToCastSource` (Cataclysmic Prospecting). Not
-    /// serialized.
+    /// `Value::DesertManaSpentToCastSource` (Cataclysmic
+    /// Prospecting).
     pub cast_desert_mana: u8,
     /// Mana from snow sources spent to cast this spell, capped at 255. Read
-    /// by `Value::SnowManaSpentToCastSource` (Blessing of Frost). Not
-    /// serialized.
+    /// by `Value::SnowManaSpentToCastSource` (Blessing of
+    /// Frost).
     pub cast_snow_mana: u8,
     /// The colours of that snow mana, a WUBRG bitmask (bit `i` for
     /// `Color::ALL[i]`). Read by `Predicate::SnowOfItsColorSpentToCast`
-    /// (Boreal Outrider). Not serialized.
+    /// (Boreal Outrider).
     pub cast_snow_colors: u8,
     /// Mana from creatures spent to cast this spell, capped at 255. Read by
-    /// `Value::CreatureManaSpentToCastTriggerSource` (Inga and Esika). Not
-    /// serialized.
+    /// `Value::CreatureManaSpentToCastTriggerSource` (Inga and
+    /// Esika).
     pub cast_creature_mana: u8,
     /// The source whose `PutFromHandOntoBattlefield` put this permanent onto
     /// the battlefield; cleared as it leaves (CR 400.7). Read by
-    /// `SelectionRequirement::PutOntoBattlefieldBySource`. Not serialized.
+    /// `SelectionRequirement::PutOntoBattlefieldBySource`.
     pub put_onto_battlefield_by: Option<CardId>,
     /// CR 702.187 — true if this card was cast from a graveyard for its Mayhem
     /// cost. Read by `Predicate::SpellWasMayhem` so "if this spell's mayhem cost
@@ -11128,8 +11123,8 @@ pub struct CardData {
     pub chosen_permanent: Option<CardId>,
     /// The first permanent tapped to pay this spell's `TapPermanents`
     /// additional cost (CR 601.2h), stamped by the cast path. Read by
-    /// `Selector::CostTappedPermanentOfSource` (Swallow Whole). Not
-    /// serialized.
+    /// `Selector::CostTappedPermanentOfSource` (Swallow
+    /// Whole).
     pub cost_tapped: Option<CardId>,
     /// A player chosen and remembered by this permanent
     /// (`Effect::RememberPlayerOnSource`). `PlayerRef::ChosenPlayerOfSource`
@@ -11146,46 +11141,46 @@ pub struct CardData {
     /// CR 120.x — true if this permanent has been dealt damage this turn
     /// (any source, combat or not, including wither/-1/-1 damage). Reset at
     /// cleanup. Powers "target creature that was dealt damage this turn"
-    /// (Initiate of Blood // Goka). In-memory only.
+    /// (Initiate of Blood // Goka).
     pub dealt_damage_this_turn: bool,
     /// This permanent has dealt damage since it entered (Ratonhnhaké꞉ton's
     /// "hasn't dealt damage yet"). Written only for a card that asks
-    /// (`CardDefinition::stamps_own_damage`). In-memory only.
+    /// (`CardDefinition::stamps_own_damage`).
     pub has_dealt_damage: bool,
     /// CR 120.x — total damage dealt to this permanent this turn (any source,
     /// combat or not). Unlike `damage`, this survives regeneration and damage
     /// wipes, so "if 4 or more damage was dealt to it this turn" (Rushing-Tide
-    /// Zubera) reads correctly. Reset at cleanup. In-memory only.
+    /// Zubera) reads correctly. Reset at cleanup.
     pub damage_dealt_to_this_turn: u32,
     /// CR 120.10 — excess damage dealt to this creature this turn: what each
     /// damage event dealt beyond lethal (Overclocked Electromancer). Reset at
-    /// cleanup; in-memory only.
+    /// cleanup.
     pub excess_damage_this_turn: u32,
     /// Controller of the source that most recently dealt *combat* damage to
     /// this creature. Stamped at the combat-damage chokepoint so a
     /// "whenever this is dealt combat damage" trigger can name the attacking
     /// player (`PlayerRef::CombatDamagerController` — Souls of the Faultless)
-    /// after `block_map` has already been torn down. Transient; in-memory only.
+    /// after `block_map` has already been torn down. Transient.
     pub combat_damager_controller: Option<usize>,
     /// CR 701.15 — Regeneration shields. Each is a one-shot replacement:
     /// "the next time this permanent would be destroyed this turn, instead
     /// remove a regeneration shield, tap it, remove it from combat, and
     /// heal all marked damage." Transient (cleared every cleanup, like
-    /// `granted_keywords_eot`), so it's intentionally **not** serialized —
-    /// a mid-turn snapshot reload defaults shields back to 0.
+    /// `granted_keywords_eot`), and like it on the wire: a reloaded turn
+    /// keeps its shields.
     pub regeneration_shields: u32,
     /// CR 701.19 — "it can't be regenerated this turn": shields already on
     /// the permanent stop applying and new ones do nothing. Transient, cleared
-    /// at cleanup like `regeneration_shields`, so it isn't serialized.
+    /// at cleanup like `regeneration_shields`.
     pub cant_regenerate_this_turn: bool,
     /// "You gain control of that creature if it regenerates this way" (Debt of
     /// Loyalty) — the seat a consumed regeneration shield hands control to.
-    /// Transient alongside `regeneration_shields`, so it isn't serialized.
+    /// Transient alongside `regeneration_shields`.
     pub regeneration_control_grant: Option<usize>,
     /// CR 702.83 — Exert. When this creature attacks and is exerted, it
     /// won't untap during its controller's next untap step. Set at attack
-    /// time; consumed (and the untap skipped) by `do_untap`. Transient —
-    /// not serialized (defaults to false on snapshot reload).
+    /// time; consumed (and the untap skipped) by `do_untap`.
+    /// On the wire with the rest (`card_rest.rs`).
     pub skip_next_untap: bool,
     /// Entrancing Lyre — this permanent doesn't untap during its controller's
     /// untap step for as long as the linked source permanent stays tapped (and
@@ -11206,11 +11201,11 @@ pub struct CardData {
     pub attack_ban: AttackBan,
     /// Damage marked on this permanent this turn, tallied per damaging source
     /// *instance* — "unless lethal damage dealt by a single source is marked
-    /// on it" (Ogre Enforcer). Reset at cleanup; in-memory only.
+    /// on it" (Ogre Enforcer). Reset at cleanup.
     pub damage_by_source_this_turn: crate::copyvec::CopyVec<[(CardId, u32); 2]>,
     /// CR 702.39 — Provoke: the attacker this creature must block this
     /// combat if able. Set when an attacker provokes it (untap + force
-    /// block); cleared at end of combat. Transient — not serialized.
+    /// block); cleared at end of combat. Transient.
     pub must_block: Option<CardId>,
     /// The permanent whose ability created this token — "tokens created with
     /// this enchantment" (Saproling Burst). `None` for cards and for tokens
@@ -13431,9 +13426,9 @@ impl CardInstance {
 //
 // Manual impls so `CardInstance: Deserialize<'de>` for any `'de` (a derive
 // would inherit `'de: 'static` from the definition's `&'static str` name): the
-// name is serialized and re-resolved through `catalog::lookup_by_name`. Tokens
-// missing from the catalog (ad-hoc ones; Clue/Treasure/Food/Blood are in it)
-// fail with `unknown card name: ...`.
+// name is serialized and re-resolved through `catalog::lookup_by_name`. A
+// definition the name doesn't give back (most tokens, a copy, a rewritten
+// permanent) rides along in `base_def` / `live_def` (`def_wire.rs`).
 
 #[derive(Serialize, Deserialize)]
 struct CardInstanceWire {
@@ -13807,24 +13802,63 @@ struct CardInstanceWire {
     /// [`CardInstance::hand_evidence`]; absent in older snapshots.
     #[serde(default)]
     hand_evidence: u8,
+    /// The definition the other fields apply over, where `name` alone gives
+    /// a different one or none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    base_def: Option<crate::def_wire::DefWire>,
+    /// The live definition, where the restore above ends on another.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    live_def: Option<crate::def_wire::DefWire>,
+    /// Everything else the instance carries (`card_rest.rs`).
+    #[serde(default)]
+    rest: crate::card_rest::CardRest,
 }
 
 impl serde::Serialize for CardInstance {
     fn serialize<S: serde::Serializer>(&self, ser: S) -> Result<S::Ok, S::Error> {
-        let wire = CardInstanceWire {
+        self.wire().serialize(ser)
+    }
+}
+
+impl CardInstance {
+    /// The printed definition a face, sticker or Aura form is stashed over.
+    fn stashed_definition(&self) -> Option<&Arc<CardDefinition>> {
+        self.face_up_def
+            .as_ref()
+            .or(self.front_face.as_ref())
+            .or(self.unflipped_def.as_ref())
+            // CR 123.6 — the unstickered name; the stickers ride along.
+            .or(self.name_sticker_base.as_ref())
+            .or(self.licid_creature_def.as_ref())
+            .or(self.prototype_printed.as_ref())
+    }
+
+    /// The wire form, with the definitions a restore by name would lose: the
+    /// restore itself is run and its definition compared.
+    fn wire(&self) -> CardInstanceWire {
+        use crate::def_wire::{DefWire, is_registered};
+        let mut wire = self.wire_by_name();
+        let stash = self.stashed_definition();
+        if stash.is_none() && is_registered(&self.definition) {
+            return wire;
+        }
+        let base = stash.cloned().unwrap_or_else(|| self.definition.arc());
+        if !is_registered(&base) && (stash.is_some() || crate::registry::resolve_card(&wire.name).is_none()) {
+            wire.base_def = Some(DefWire(base));
+        }
+        let restored = CardInstance::from_wire(CardInstanceWire { base_def: wire.base_def.clone(), ..self.wire_by_name() });
+        if !restored.is_ok_and(|c| **c.definition == **self.definition) {
+            wire.live_def = Some(DefWire(self.definition.arc()));
+        }
+        wire
+    }
+
+    fn wire_by_name(&self) -> CardInstanceWire {
+        CardInstanceWire {
             id: self.id,
-            // Always serialize the FRONT name so the registry can resolve it;
-            // a transformed permanent's active definition is the (unregistered)
-            // back face.
-            name: self
-                .face_up_def
-                .as_ref()
-                .or(self.front_face.as_ref())
-                .or(self.unflipped_def.as_ref())
-                // CR 123.6 — the unstickered name; the stickers ride along.
-                .or(self.name_sticker_base.as_ref())
-                .map(|f| f.name.to_string())
-                .unwrap_or_else(|| self.definition.name.to_string()),
+            // The FRONT name, so the registry can resolve it: a transformed
+            // permanent's active definition is the (unregistered) back face.
+            name: self.stashed_definition().map_or(self.definition.name, |f| f.name).to_string(),
             owner: self.owner,
             controller: self.controller,
             tapped: self.tapped,
@@ -13959,18 +13993,20 @@ impl serde::Serialize for CardInstance {
             name_stickers: self.name_stickers.clone(),
             known_to: self.known_to,
             hand_evidence: self.hand_evidence,
-        };
-        wire.serialize(ser)
+            base_def: None,
+            live_def: None,
+            rest: crate::card_rest::CardRest::of(self),
+        }
     }
-}
 
-impl<'de> serde::Deserialize<'de> for CardInstance {
-    fn deserialize<D: serde::Deserializer<'de>>(de: D) -> Result<Self, D::Error> {
-        let wire = CardInstanceWire::deserialize(de)?;
-        let def = crate::registry::resolve_card(&wire.name).ok_or_else(|| {
-            serde::de::Error::custom(format!("unknown card name: {:?}", wire.name))
-        })?;
-        let mut c = CardInstance::new(wire.id, Arc::new(def), wire.owner);
+    fn from_wire(wire: CardInstanceWire) -> Result<Self, String> {
+        let def = match wire.base_def {
+            Some(d) => d.0,
+            None => Arc::new(
+                crate::registry::resolve_card(&wire.name).ok_or_else(|| format!("unknown card name: {:?}", wire.name))?,
+            ),
+        };
+        let mut c = CardInstance::new(wire.id, def, wire.owner);
         c.controller = wire.controller;
         c.tapped = wire.tapped;
         c.damage = wire.damage;
@@ -14162,7 +14198,17 @@ impl<'de> serde::Deserialize<'de> for CardInstance {
         }
         c.known_to = wire.known_to;
         c.hand_evidence = wire.hand_evidence;
+        if let Some(d) = wire.live_def {
+            c.set_definition(d.0);
+        }
+        wire.rest.restore(&mut c);
         Ok(c)
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for CardInstance {
+    fn deserialize<D: serde::Deserializer<'de>>(de: D) -> Result<Self, D::Error> {
+        Self::from_wire(CardInstanceWire::deserialize(de)?).map_err(serde::de::Error::custom)
     }
 }
 

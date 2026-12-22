@@ -5,7 +5,7 @@
 //! find nothing if the first was refused.
 
 /// Where the running `SearchUpToN` batch stands.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) enum SearchBatch {
     /// No batch: each search is its own (the plain `Search` path).
     #[default]

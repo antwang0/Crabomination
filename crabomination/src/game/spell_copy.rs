@@ -9,7 +9,7 @@
 use crate::card::CardInstance;
 
 /// The per-cast decisions a copy inherits.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct CastChoices {
     kicked: bool,
     kick_count: u32,

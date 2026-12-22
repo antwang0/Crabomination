@@ -407,7 +407,7 @@ pub fn cast_at(g: &mut GameState, id: CardId, target: Target) -> Vec<GameEvent> 
 pub use types::*;
 
 /// CR 725 — what a resolving "end the …" effect asked to end.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum EndRequest {
     Turn,
     Combat,
@@ -1754,7 +1754,7 @@ pub(crate) struct NextEntriesCopy {
     pub applied: bool,
     /// The model's copiable values as it left the battlefield (its ruling:
     /// last-known information), taken by `revert_copy_on_leave`.
-    #[serde(skip)]
+    #[serde(default, with = "crabomination_base::def_wire::opt")]
     pub lki: Option<std::sync::Arc<crate::card::CardDefinition>>,
 }
 
@@ -1786,13 +1786,12 @@ pub struct ColdState {
     pub(crate) pending_spell_trigger_grants: Vec<(CardId, crate::card::TriggeredAbility)>,
     /// `StaticEffect::AttachedIsCopyOfChosen`: each Aura's locked model —
     /// the chosen creature's copiable values as the copy first applied.
-    /// Dropped as the Aura leaves (`revert_copy_on_leave`); a snapshot reloads
-    /// without it and falls back to the chosen permanent's current values.
-    #[serde(skip)]
+    /// Dropped as the Aura leaves (`revert_copy_on_leave`).
+    #[serde(default, with = "crabomination_base::def_wire::keyed")]
     pub(crate) attached_copy_models: Vec<(CardId, std::sync::Arc<crate::card::CardDefinition>)>,
     /// Text-box exchanges bound to their source (Exchange of Words), undone
-    /// as it leaves (`text_exchange.rs`). A snapshot reloads without them.
-    #[serde(skip)]
+    /// as it leaves (`text_exchange.rs`).
+    #[serde(default)]
     pub(crate) text_exchanges: Vec<text_exchange::TextExchange>,
     /// Mana sources the auto-tapper is activating right now whose mana
     /// ability itself costs mana (Blood Celebrant's {B}, a Signet's {1}): such
@@ -2073,13 +2072,13 @@ pub struct ColdState {
     /// (`combat::BatchSubject`) makes each damaged player its own event, so an
     /// attack spread across a pod fires once per defending seat. Cleared at the
     /// top of each damage sub-step (first-strike and regular are separate batches).
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) combat_trigger_fired_this_step:
         Vec<(CardId, usize, crate::game::combat::BatchSubject)>,
     /// Transient: the "may assign its combat damage as though it weren't
     /// blocked" answer per blocked attacker (Thorn Elemental, Siege Behemoth),
     /// gathered with `combat_damage_order` and cleared with it.
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) combat_assigns_unblocked: Vec<(CardId, bool)>,
     /// CR 704.5j — same-name legend groups a prompting controller owes a
     /// choice on, queued by the sweep and posed once the action settles
@@ -2089,7 +2088,7 @@ pub struct ColdState {
     /// Transient: `(chosen, other)` for the `Effect::SeparateIntoPiles`
     /// currently running its two bodies. Read by
     /// `Selector::SeparatedPile`; set and cleared inside one resolution.
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) separated_piles: (Vec<CardId>, Vec<CardId>),
     /// Creatures under a turn-scoped "prevent damage from spells and abilities
     /// that target this" shield (Silhouette). Cleared at cleanup.
@@ -2379,7 +2378,7 @@ pub struct ColdState {
     /// keyed by the commander's `CardId`. The commander tax is `{2}` × this,
     /// added as generic mana (CR 903.8). `#[serde(default)]` for snapshot
     /// back-compat.
-    #[serde(default)]
+    #[serde(default, with = "serde_pairs")]
     pub commander_cast_count: HashMap<CardId, u32>,
     /// 21-commander-damage tracker (Phase M / CR 704.6c): running combat damage
     /// per `(victim_seat, commander_card_id)` over the game (CR 903.10a —
@@ -2404,7 +2403,7 @@ pub struct ColdState {
     /// the Aura goes to the graveyard, so "whenever an enchanted creature dies"
     /// payoffs (Hateful Eidolon, Dawn Evangel) can count them. Cleared in
     /// `do_cleanup`; transient.
-    #[serde(skip)]
+    #[serde(default, with = "serde_pairs")]
     pub(crate) auras_at_death: HashMap<CardId, Vec<(CardId, usize)>>,
     /// Permanents whose `StaticEffect::CounterAmplifierOncePerTurn` extra
     /// +1/+1 counter has already been added this turn (Cursed Wombat). The
@@ -2415,7 +2414,7 @@ pub struct ColdState {
     /// How many times each source's escalating ability has resolved this turn
     /// (CR 603.3-style "if this is the first/second/third time …" — Vito,
     /// Fanatic of Aclazotz). Keyed by source `CardId`; cleared at cleanup.
-    #[serde(default)]
+    #[serde(default, with = "serde_pairs")]
     pub(crate) ability_resolutions_this_turn: crate::fxhash::HashMap<CardId, u32>,
     /// Per-permanent triggered abilities a resolution granted for a while (Rabid
     /// Attack, Root Manipulation "until end of turn"; Vraska the Unseen's +1
@@ -2424,7 +2423,7 @@ pub struct ColdState {
     /// expires where a continuous effect of the same duration would
     /// (`expire_granted_triggers`); a `Permanent` grant is baked onto the
     /// definition instead. `#[serde(default)]` for snapshot back-compat.
-    #[serde(default)]
+    #[serde(default, with = "serde_pairs")]
     pub granted_triggers_timed: crate::fxhash::HashMap<CardId, Vec<GrantedTrigger>>,
     /// CR 614 — creatures granted Kumano's rider until end of turn: a creature
     /// they damage is exiled instead of dying. The granted twin of
@@ -2516,7 +2515,7 @@ pub struct ColdState {
     /// by `Value::NameStickerUniqueVowels`. Here rather than on `GameState`
     /// (`game_state_stays_small`); only a sticker resolution writes it, and
     /// only when the value changes.
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) last_name_sticker_vowels: u8,
     /// CR 704.5j — "the legend rule doesn't apply to permanents you control
     /// this turn" (Hall of Echoes), as (seat, turn number). A stale turn's
@@ -2549,7 +2548,7 @@ impl crate::cow::CowRelease for ColdState {}
 /// recorded against the exact cast attempt it was answered for so the
 /// prompt stays declined across the replays a hand-paying caster's cast
 /// goes through. See [`GameState::suppress_extra_target_prompts`].
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct DeclinedExtraTargets {
     pub caster: usize,
     pub card_id: CardId,
@@ -2581,7 +2580,7 @@ pub struct ResolutionScratch {
     /// process, sorted by id (`sequential_entry.rs`): a later pass's entrant
     /// doesn't hear an earlier pass's entry. Written only by such a process;
     /// cleared by the dispatch that reads it.
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) entry_passes: Vec<(CardId, u32)>,
     /// CR 603.10a — permanents one `Effect::Exile` of several objects has
     /// already exiled (snapshots): one simultaneous event, so a leaves listener
@@ -2593,7 +2592,7 @@ pub struct ResolutionScratch {
     /// (`Value::SurveilKeptOnTopThisEffect`). Here rather than on
     /// `GameState`, whose size is capped (`cow::tests::game_state_stays_small`);
     /// written only by a surveil that keeps a card, reset only when non-zero.
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) surveil_kept_top_this_resolution: u32,
     /// CR 614.5 reentrancy guard for Scion of Halaster's first-draw
     /// replacement — the draw it ends with isn't replaced by it again. Here
@@ -2602,7 +2601,7 @@ pub struct ResolutionScratch {
     pub(crate) in_first_draw_replacement: bool,
     /// CR 615.12 — set while an `Effect::DamageCantBePrevented` body runs
     /// ("The damage can't be prevented", Volcano Hellion); written only there.
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) damage_unpreventable_in_effect: bool,
     /// Set while combat damage a replacement rerouted (Treacherous Link,
     /// Goblin Psychopath, Jade Monolith) runs through `deal_damage_to_from`:
@@ -2617,12 +2616,12 @@ pub struct ResolutionScratch {
     /// (ninjutsu's returned attacker, a self-sacrificing ability's source, its
     /// chosen sacrifices): no mana ability may sacrifice them. Written only
     /// around such a payment ([`GameState::reserve_for_cost`]).
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) cost_reserved: SmallVec<[crate::card::CardId; 2]>,
     /// CR 113.7a — the resolving ability's (source, controller) when that
     /// source has left the battlefield (Mogg Fanatic sacrificed, a dies
     /// trigger): its damage is still from that source. Written only then.
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) resolving_ability_source: Option<(CardId, usize)>,
     /// CR 603.3d — a prompting seat's targeted self-death trigger that fired
     /// mid-resolution, held until the resolution ends so its controller names
@@ -2641,92 +2640,92 @@ pub struct ResolutionScratch {
     /// Cover of Winter's per-step budget: (creature source, protected seat, damage
     /// already prevented from it this combat damage step). CR 615 / the
     /// 2006-07-15 ruling: X in total per creature, not per recipient.
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) combat_counter_shield_used: Vec<(CardId, usize, u32)>,
     /// The Mirrormind Crown whose first-batch replacement this resolution is
     /// applying (`mirrormind_copy`). Reset between resolutions.
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) mirrormind_active: Option<CardId>,
     /// The object the trigger being targeted or resolved fired on, read by
     /// `SelectionRequirement::OtherThanTriggerSubject`. Stamped only for a
     /// trigger whose filter names it (`stamp_trigger_subject`), so the group
     /// is not unshared for every other trigger.
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) trigger_subject: Option<CardId>,
     /// Transient: per-colour mana spent paying the activation currently
     /// resolving, stamped into `EffectContext.mana_spent_by_color`
     /// (Protective Sphere's "shares a color with the mana spent").
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) activation_mana_colors_scratch: Vec<(crate::mana::Color, u32)>,
     /// CR 701.27g — the resolving ability's `source_transformed_since_push`: when
     /// true, an instruction to transform *that* permanent is ignored. Here, not
     /// on `GameState`, because that struct is at its 1,600-byte cap
     /// (`cow::tests::game_state_stays_small`); both writes are guarded by a read.
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) resolving_source_transformed: bool,
     /// `Value::TreasureManaSpentToActivate`, stamped by
     /// `Effect::WithTreasureManaSpent`; reset (guarded) between independent
     /// resolutions. Here for the same 1,680-byte `GameState` cap.
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) treasure_mana_spent_to_activate: u32,
     /// `Value::TimesPaidThisEffect`, stamped as a `MayPayRepeatedly` loop
     /// ends; reset (guarded) between independent resolutions.
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) times_paid_this_effect: u32,
     /// Transient: the card discarded to pay the resolving activation's cost.
     /// Stamped by `Effect::WithDiscardedForCost`; read by
     /// `Effect::IfDiscardedForCost`. Reset between independent resolutions.
     /// Here, not on `GameState`, which sits at its byte cap.
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) discarded_for_cost_card: Option<CardId>,
     /// Transient: every token created in the current resolution, set by
     /// `Effect::CreateToken` beside `last_created_token` and read by
     /// `Selector::LastCreatedTokens` so a follow-up can fan over them (Fractal
     /// Spawning). Cleared at each resolution root (`reset_effect_scratch`).
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) last_created_tokens: Vec<CardId>,
     /// Transient: a one-token `CreateToken` that a doubler (CR 614.13) made
     /// into several — `Selector::LastCreatedToken` ("it") is all of them
     /// (Doubling Season rulings). Empty unless that happened this resolution.
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) last_token_twins: Vec<CardId>,
     /// Transient: every card moved in the current resolution, filled by
     /// `Effect::Move` and the mill/exile helpers and read by `Selector::LastMoved`
     /// so a follow-up `GrantMayPlay` targets exactly those cards (Practiced
     /// Scrollsmith, Suspend Aggression, Tablet of Discovery). Cleared between
     /// resolutions.
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) last_moved_cards: Vec<CardId>,
     /// Transient: `Effect::EntryCounterRider`s armed by this resolution, read by
     /// every battlefield entry it makes. Cleared at each resolution root.
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) entry_counter_riders: Vec<(crate::card::SelectionRequirement, crate::card::CounterType, u32)>,
     /// Transient: the Army this resolution's last amass chose, read by
     /// `Selector::AmassedArmy` (CR 701.47c).
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) amassed_army: Option<CardId>,
     /// Transient: the permanents a proliferate in the current resolution put
     /// a counter on, read by `Selector::ProliferatedThisResolution` (Ripples
     /// of Potential). Cleared between resolutions.
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) proliferated_this_resolution: Vec<CardId>,
     /// The controller of the triggered ability resolving now, set only while
     /// they control a `YourTriggersCantRemoveYourCreatureTokens` static (The
     /// Master, Multiplied) — so an ordinary trigger never writes it.
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) token_shield_seat: Option<usize>,
     /// Transient: per-seat count of cards discarded in the current resolution,
     /// bumped beside `cards_discarded_this_resolution`, so a later step can read
     /// the greatest count (Windfall, via
     /// `Value::MaxCardsDiscardedThisEffectByAnyPlayer`). Reset between
     /// resolutions.
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) cards_discarded_per_player_this_resolution: crate::game::types::IdMap<usize, u32>,
     /// Transient: per-player count of *nonland* cards discarded within the
     /// current effect resolution. Read by `Predicate::DiscardedNonlandThisEffect`
     /// — Kroxa's "each opponent who didn't discard a nonland card this way
     /// loses 3 life." Reset to empty between independent resolutions.
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) nonland_cards_discarded_per_player_this_resolution:
         crate::game::types::IdMap<usize, u32>,
     /// CR 702.55 — Haunt. Set by `Effect::HauntCreature` while an instant/
@@ -2735,7 +2734,7 @@ pub struct ResolutionScratch {
     /// graveyard) and registers the `WhenHauntedCreatureDies` delayed trigger.
     /// Cleared once consumed. (Creature haunt is handled inline since the card
     /// is already in the graveyard when its dies-trigger resolves.)
-    #[serde(skip)]
+    #[serde(default)]
     /// Boxed: an `Effect` is 448 bytes, and inline it was ~45 % of this
     /// struct — enough to push the CoW copy's `Arc` allocation past glibc's
     /// small-bin ceiling on every unshare, for a field set only while a
@@ -2745,11 +2744,11 @@ pub struct ResolutionScratch {
     /// the count fields above. Mind Roots' "put up to one land card discarded
     /// this way onto the battlefield tapped" walks it
     /// (`Effect::MoveDiscardedLandToBattlefield`). Reset between resolutions.
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) discarded_card_ids_this_resolution: Vec<CardId>,
     /// An immediate "you may cast" (`cast_immediate`) cast a spell during
     /// this resolution — "If you do" (Soundwave, Sonic Spy's convert).
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) cast_immediately_this_resolution: bool,
     /// Transient: set when a `wants_ui` caster answers an optional extra-target
     /// prompt with `DecisionAnswer::DeclineTarget`. The cast replay
@@ -2762,71 +2761,71 @@ pub struct ResolutionScratch {
     /// action on every mana tap (`NetOutbox::last_cast`), and a card-only flag
     /// was consumed by the first, re-posing the declined slot. Cleared once the
     /// cast reaches the stack, and at every step change.
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) suppress_extra_target_prompts: Option<DeclinedExtraTargets>,
     /// Transient: the `CardId`s of cards put into exile within the current
     /// effect resolution (any source zone, via `place_card_in_dest`). Powers
     /// `Selector::ExiledThisResolution` — "if you exiled a [type] card this
     /// way" payoffs (Bonehoard Dracosaur). Reset between resolutions.
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) exiled_card_ids_this_resolution: Vec<CardId>,
     /// Transient: the card ids destroyed by `Effect::Destroy` within the
     /// current resolution, in destruction order. Read by
     /// `Selector::DestroyedThisResolution` so a follow-up step can name the
     /// cards it just killed (Cleansing Meditation's Threshold rebuild).
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) destroyed_this_resolution: Vec<CardId>,
     /// Transient: parallel to `destroyed_this_resolution`, each destroyed
     /// permanent's controller as it was destroyed, whether it was a creature,
     /// whether it was a token and whether it was an artifact — tokens included, which the card list can
     /// no longer find. Read by `Value::*DestroyedThisResolutionControlledBy`.
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) destroyed_controllers_this_resolution: Vec<(usize, bool, bool, bool)>,
     /// Transient: the land cards the last `Effect::Parley` revealed, read by
     /// `Value::LandCardsRevealedThisEffect` inside its body (Phabine).
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) parley_lands_revealed: u32,
     /// Transient: the greatest mana value the last `Effect::Parley` revealed,
     /// read by `Value::ParleyGreatestManaValue` (Alexander, Ship's Fool).
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) parley_greatest_mv: u32,
     /// Transient: the mana value of the card the last `Effect::Discover` hit
     /// (the cap when it hit nothing), read by `Value::DiscoveredManaValue`
     /// (Hit the Mother Lode's Treasures).
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) discovered_mana_value: u32,
     /// Permanents the resolution currently underway is targeting, so the
     /// damage funnel can tell "damage from a spell or ability that targets
     /// this" apart from incidental damage (CR 615 — Bronze Horse, Silhouette).
     /// Saved and restored around each nested `resolve_effect`.
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) resolution_targets: Vec<CardId>,
     /// Transient: the permanents sacrificed to pay the activation currently
     /// on the stack, so its body can exile them (Sword of the Ages). Stamped
     /// by `activate_ability`, consumed by `Effect::ExileCostSacrificedBatch`.
-    #[serde(skip)]
+    #[serde(default)]
     pub cost_sacrificed_batch: Vec<CardId>,
     /// `Selector::BoundTriggerBatch`: the batch the resolving
     /// `Effect::WithTriggerBatch` bound; restored as its body ends.
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) bound_trigger_batch: Vec<CardId>,
     /// CR 614.13 / 111.1 — each seat's token (doublings, creature triplers),
     /// frozen while a "for each …, create a token" resolves: its tokens are
     /// made in one event, so a doubler or Ojer Taq it makes (Second Harvest
     /// copying an Exalted Sunborn token) doesn't scale its siblings.
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) token_doubler_freeze: Option<Vec<(u32, u32)>>,
     /// Transient: creatures and players that actually took damage in the current
     /// resolution (prevented hits don't count), recorded in `deal_damage_to_from`.
     /// Powers `Selector::DamagedThisResolution` (Aurelia's Fury). Reset between
     /// resolutions.
-    #[serde(skip)]
+    #[serde(default)]
     pub damaged_this_resolution: Vec<crate::game::effects::EntityRef>,
     /// Transient: seats that sacrificed at least one permanent during the
     /// current resolution. Read by `Predicate::PlayerSacrificedThisResolution`
     /// so a follow-up step can gate on "if you sacrificed a permanent this way"
     /// (Deadly Brew). Reset between independent resolutions.
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) players_sacrificed_this_resolution: crate::game::types::IdSet<usize>,
     /// The cards sacrificed during the current resolution, read by
     /// `SelectionRequirement::NotSacrificedThisResolution` so an "another
@@ -2844,28 +2843,28 @@ pub struct ResolutionScratch {
     /// ask sits across; this survives the resume, so "lands sacrificed this
     /// way" (Wave of Vitriol) and "the greatest power among them" (Shadowgrange
     /// Archfiend) still count after a later seat was asked.
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) sacrificed_lki_this_resolution: Vec<CardInstance>,
     /// CR 608.2h — each of this resolution's targets that left the
     /// battlefield during it, as it last existed: "exile target creature; its
     /// controller gains life equal to its power" (Swords to Plowshares) reads
     /// the exiled creature's last-known power. Stashed by `note_target_lki`.
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) target_lki_this_resolution: Vec<CardInstance>,
     /// A sacrificed TOKEN's creature types and changeling, beside its id
     /// (CR 608.2h): it is gone by the time a cost-paid spell resolves
     /// (Endemic Plague). A nontoken is still read from its graveyard, so only
     /// a token writes this group. Read only while the id matches
     /// `GameState::sacrificed_card`.
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) sacrificed_token_types: Option<(CardId, Vec<crate::card::CreatureType>, bool)>,
     /// The same token's last-known object (CR 608.2h), for a resolution that
     /// copies it (Cleaver Skaab's two copies of the sacrificed Zombie).
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) sacrificed_token_lki: Option<Box<CardInstance>>,
     /// Whether the last cost-sacrificed creature was suspected (CR 701.60),
     /// for `Predicate::SacrificedWasSuspected`; written only once one was.
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) sacrificed_was_suspected: Option<bool>,
     /// The creature types named by an `EachPlayerChoosesCreatureTypeThen`
     /// resolution, read by `SelectionRequirement::IsTypeChosenThisWay`
@@ -2882,46 +2881,46 @@ pub struct ResolutionScratch {
     /// reveal-until-the-named-card chain (Spoils of the Vault) can match even
     /// when the naming source is a resolving spell held off to the side.
     /// Reset between independent resolutions.
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) named_card_this_resolution: Option<String>,
     /// Transient: per-seat card names chosen by `Effect::EachPlayerNamesCard`
     /// within the current resolution, read back by
     /// `Effect::EachPlayerRevealTopKeepIfNamed` (Conundrum Sphinx). Reset
     /// between independent resolutions.
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) names_this_resolution: crate::game::types::IdMap<usize, String>,
     /// Transient: the permanents a `wants_ui` caster picked for a "sacrifice a
     /// permanent" additional cost (CR 601.2b). Set by `submit_decision`'s
     /// `CastSacrifice` resume before it re-invokes the cast, taken by
     /// `pay_additional_costs` in lieu of the auto-pick (`None` = auto-pick).
     /// Lives only across that synchronous call; never snapshots.
-    #[serde(skip, default)]
+    #[serde(default)]
     pub pending_cast_sacrifices: Option<Vec<CardId>>,
     /// Transient sibling of [`pending_cast_sacrifices`] for a spell's
     /// "as an additional cost, discard a card" requirement
     /// (`AdditionalCastCost::Discard` — Big Score, Illuminate History). The
     /// cards a `wants_ui` caster picked to discard; consumed by
     /// `pay_additional_costs` in lieu of the first-N auto-pick. Never snapshots.
-    #[serde(skip, default)]
+    #[serde(default)]
     pub(crate) pending_cast_discards: Option<Vec<CardId>>,
     /// Transient sibling of [`pending_cast_discards`] for "forage" as an
     /// additional cost (CR 701.61a): a manual-mana caster's Food, or three
     /// graveyard cards; consumed by `pay_forage_picked`. Never snapshots.
-    #[serde(skip, default)]
+    #[serde(default)]
     pub(crate) pending_cast_forage: Option<Vec<CardId>>,
     /// Transient sibling of [`pending_cast_sacrifices`] for "remove any number
     /// of counters from among creatures you control" (Hierophant Bio-Titan):
     /// the count a manual-mana caster chose, then one creature per counter as
     /// they are named. Kept across the cast's own replays (each asks the next
     /// question); cleared once the cast settles.
-    #[serde(skip, default)]
+    #[serde(default)]
     pub(crate) pending_cast_counter_plan: Option<(u32, Vec<CardId>)>,
     /// Transient: the Spree mode indices chosen for the current cast (CR
     /// 702.172). Set by `cast_spell_spree` just before it invokes the shared
     /// cast path, consumed there to fold the chosen modes' mana into the cost
     /// and stamp them onto the resolving `CardInstance.spree_modes`. Never
     /// snapshots — it lives only across the synchronous cast call.
-    #[serde(skip, default)]
+    #[serde(default)]
     pub(crate) pending_spree_modes: Option<Vec<u8>>,
     /// SOS Prepare — copies materialized by `cast_prepare_spell` whose cast hasn't
     /// finished, as `(copy_id, source_creature_id)`. Settled by
@@ -2937,37 +2936,37 @@ pub struct ResolutionScratch {
     /// Carries the full chosen set (the cost can exile several — Grim
     /// Lavamancer exiles two). Set by the `ActivateAbilityChoice` resume,
     /// consumed by `activate_ability`.
-    #[serde(skip, default)]
+    #[serde(default)]
     pub(crate) pending_ability_exile_other: Option<Vec<CardId>>,
     /// Transient sibling of [`pending_ability_sac_other`] for an activated
     /// ability's "…and any number of [filter] you control" cost
     /// (`sac_any_number_filter` — Sword of the Ages). Carries the chosen
     /// subset, which may legally be empty.
-    #[serde(skip, default)]
+    #[serde(default)]
     pub(crate) pending_ability_sac_any: Option<Vec<CardId>>,
     /// Transient sibling of [`pending_ability_sac_other`] for an activated
     /// ability's "Exile a [filter] you control" cost (`exile_permanent_cost`).
-    #[serde(skip, default)]
+    #[serde(default)]
     pub(crate) pending_ability_exile_permanent: Option<CardId>,
     /// Transient sibling of [`pending_ability_sac_other`] for "Unattach an
     /// Equipment from [this]" (`unattach_equipment_cost` — Captain America).
-    #[serde(skip, default)]
+    #[serde(default)]
     pub(crate) pending_ability_unattach: Option<CardId>,
     /// Transient sibling of [`pending_ability_sac_other`] for a `blight_cost`
     /// creature the activator chose (CR 701.68a).
-    #[serde(skip, default)]
+    #[serde(default)]
     pub(crate) pending_ability_blight: Option<CardId>,
     /// Transient sibling of [`pending_ability_sac_other`] for a one-permanent
     /// `bounce_other_filter` the activator chose.
-    #[serde(skip, default)]
+    #[serde(default)]
     pub(crate) pending_ability_bounce_other: Option<CardId>,
     /// Transient sibling of [`pending_ability_sac_other`] for "Put a [filter]
     /// card exiled with this into its owner's graveyard" (Shelob).
-    #[serde(skip, default)]
+    #[serde(default)]
     pub(crate) pending_ability_exiled_with: Option<CardId>,
     /// Transient sibling of [`pending_ability_sac_other`] for a `discard_cost`
     /// ("Discard a legendary card:" — Solitary Cell) the activator chose.
-    #[serde(skip, default)]
+    #[serde(default)]
     pub(crate) pending_ability_discard: Option<Vec<CardId>>,
     /// One-shot validated answer for a resolution-time choice whose suspend
     /// re-queues the originating effect (`ChooseN`, `Escalate`, `MayDo`,
@@ -2975,12 +2974,12 @@ pub struct ResolutionScratch {
     /// `ChooseMode`s): `apply_pending_effect_answer` stashes it and the re-run
     /// `take()`s it instead of re-asking. Consumed within one `submit_decision`,
     /// so it never serializes.
-    #[serde(skip, default)]
+    #[serde(default)]
     pub(crate) stashed_resolution_answer: Option<DecisionAnswer>,
     /// Set while the first non-wrapper arm a resumed continuation runs (the
     /// asker the stash was answered for) is on the stack; it spends any stash
     /// it left (`GameState::run_effect`), so a later asker can't read it.
-    #[serde(skip, default)]
+    #[serde(default)]
     pub(crate) stash_owner_claimed: bool,
     /// Replay log for multi-question effects (Clash, `PlayersMayAccept`,
     /// `TemptingOffer`, `UnlessPlayerPays`, `MayPay`): each suspend re-queues the
@@ -3009,7 +3008,7 @@ pub struct ResolutionScratch {
     /// CR 603.10a — a cost sacrificed this action: its death snapshots
     /// outlive the action's out-of-band batches (a cast's `Expended`, an
     /// activation's `BecameTarget`) until the action's own events dispatch.
-    #[serde(skip, default)]
+    #[serde(default)]
     pub(crate) death_snapshot_hold: bool,
     /// Something phased in or out, an untap / upkeep expiry ended an effect or
     /// a copy, or a turn began under a card-type change, since the last
@@ -3033,34 +3032,34 @@ pub struct ResolutionScratch {
     /// The death funnel pushes them at once; `remove_to_graveyard_as_cost`
     /// parks them here so the next dispatch puts them on the stack after the
     /// spell or ability they paid for — above it, resolving first.
-    #[serde(skip, default)]
+    #[serde(default)]
     pub(crate) pending_cost_triggers: Vec<StackItem>,
     /// Control changes since the last trigger dispatch: `(card_id, from, to)`.
     /// Recorded at the single `change_control` chokepoint and drained by
     /// `dispatch_triggers_for_events` into `GameEvent::ControlChanged`, so
     /// "when you gain control of this permanent" triggers (Risky Move) fire
     /// however control moved.
-    #[serde(skip, default)]
+    #[serde(default)]
     pub(crate) pending_control_changes: Vec<(CardId, usize, usize)>,
     /// Per-seat cards exiled from that player's hand, or from the battlefield by
     /// their spell or ability, since the last trigger dispatch. Recorded by
     /// `note_exiled_from_hand_or_by`, drained into
     /// `GameEvent::CardsExiledFromHandOrBy` (Ranar the Ever-Watchful, Hero of
     /// Bretagard).
-    #[serde(skip, default)]
+    #[serde(default)]
     pub(crate) pending_exile_tally: Vec<(usize, u32)>,
     /// Identity of the spell currently resolving — (card id, caster, printed
     /// colors). Stamped around `resolve_effect` in spell resolution so
     /// source-aware damage replacements (Torbran) can read the controller and
     /// colors of a card that's in no visible zone mid-resolution. Transient.
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) resolving_source:
         Option<(CardId, usize, Vec<crate::mana::Color>, Vec<crate::card::CardType>)>,
     /// CR 706 — the spell currently resolving, kept so a mid-resolution copy
     /// rider (`Effect::MayCopyThisSpell` — the Onslaught Chain cycle) can still
     /// mint a copy after `resolve_stack_item` popped the stack entry. Set at
     /// the top of each spell resolution, cleared at the top of the next one.
-    #[serde(skip)]
+    #[serde(default)]
     /// `Arc`, not `Box`: written once per resolution and never mutated, while a
     /// `Box` deep-copied its `Vec<Target>` on nearly every `GameState::clone`.
     pub(crate) resolving_spell_snapshot: Option<std::sync::Arc<ResolvingSpell>>,
@@ -3070,7 +3069,7 @@ impl crate::cow::CowRelease for ResolutionScratch {}
 
 /// Where a card hopped into hand for the cast pipeline really came from
 /// ([`GameState::casting_hop`]).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) enum HopFrom {
     LibraryTop,
     Graveyard,
@@ -3203,21 +3202,20 @@ pub struct GameState {
     /// CR 510.1c — the active player's blocker order per multiply-blocked
     /// attacker, gathered before combat damage so the choice can suspend for a
     /// `wants_ui` player. Read by `resolve_combat_damage_with_filter`; reset per
-    /// damage step, cleared at combat end. Transient (a mid-combat snapshot can't
-    /// resume anyway).
-    #[serde(skip, default)]
+    /// damage step, cleared at combat end.
+    #[serde(default)]
     pub(crate) combat_damage_order: crate::game::types::IdMap<CardId, Vec<CardId>>,
     /// CR 510.1c-d — the active player's chosen combat-damage assignment
     /// `(blocker, amount)` for each multi-blocker attacker. Gathered alongside
-    /// `combat_damage_order`. `#[serde(skip)]` for the same reason.
-    #[serde(skip, default)]
+    /// `combat_damage_order`.
+    #[serde(default)]
     pub(crate) combat_damage_assignment: crate::game::types::IdMap<CardId, Vec<(CardId, u32)>>,
     /// Which damage step (`FirstStrikeDamage` / `CombatDamage`) the cached
     /// combat-damage choices above belong to. Lets the gather pass reset the
     /// caches once when moving from the first-strike step to the regular step,
     /// without wiping them on a mid-step decision resume. `Some(EndCombat)`
     /// marks regular combat damage as dealt — see `combat_damage_dealt`.
-    #[serde(skip, default)]
+    #[serde(default)]
     pub(crate) combat_damage_plan_step: Option<TurnStep>,
     /// Set to true once `declare_blockers` has been called during the current DeclareBlockers step.
     pub(crate) blockers_declared: bool,
@@ -3279,15 +3277,15 @@ pub struct GameState {
     /// CR 700.14 — the spell-mana total *before* the cost that produced
     /// the `Expended` event currently being dispatched. Read by
     /// `Predicate::ExpendReached` to detect threshold crossings.
-    /// Transient scratch — `#[serde(skip)]`.
-    #[serde(skip)]
+    /// Transient scratch.
+    #[serde(default)]
     pub expend_prev_total: u32,
     /// The card a cast permission has hopped into hand for the normal cast
     /// pipeline, and its real origin: the library top (CR 401.6) or a graveyard
     /// (Muldrotha, Noctis, Osteomancer Adept, Exploration Broodship — read by
     /// `spell_kind_for`). One slot because `GameState` is size-capped
     /// (`cow::tests::game_state_stays_small`). Transient.
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) casting_hop: Option<(CardId, HopFrom)>,
     /// The most spells any single player cast during the previous turn
     /// (snapshotted at Cleanup). Drives the classic Innistrad werewolf checks:
@@ -3345,7 +3343,7 @@ pub struct GameState {
     /// Transient: the colour a just-created chosen-source prevention shield
     /// must keep re-matching (CR 615.9). Set by
     /// `choose_damage_prevention_source`, read once by its caller.
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) prevention_source_color_scratch: Option<crate::mana::Color>,
     /// Transient: whether the most-recently-sacrificed cost permanent was an
     /// artifact ("if the sacrificed permanent was an artifact" — Foundry
@@ -3425,17 +3423,17 @@ pub struct GameState {
     /// `SelectionRequirement::ControlledByTriggerPlayer` so "target creature
     /// *that player* controls" narrows to the event's player (Satyr
     /// Firedancer).
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) trigger_event_player_scratch: Option<usize>,
     /// Transient: the most recent token created in the current resolution, set
     /// by `Effect::CreateToken` and read by `Selector::LastCreatedToken` so a
     /// follow-up step targets it (Fractal Anomaly, Applied Geometry). Reset
     /// between resolutions.
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) last_created_token: Option<CardId>,
     /// CR 706.4 — the result of the most recent die roll, read by
     /// `Value::LastDieRoll`. Set by the `Effect::RollDie` resolver.
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) last_die_roll: u8,
     /// CR 706.6 — extra dice the next `RollDie` rolls and ignores, lowest
     /// first ("ignore all but the highest" — `Effect::IgnoreAllButHighestRoll`).
@@ -3444,26 +3442,26 @@ pub struct GameState {
     /// (CR 601.2f). Set by `cast_spell_sacrifice_reduce` to "{N} less per
     /// creature sacrificed" before delegating to the normal cast path, read
     /// in `cost_reduction_for_spell`, and cleared immediately after the cast.
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) extra_cast_reduction: u32,
     /// Transient: the cast in flight paid with Cavern-of-Souls-style
     /// restricted mana whose rider makes the spell uncounterable
     /// (`SpendRestriction::CreatureOfTypeUncounterable`). Set right after
     /// payment, consumed by `finalize_cast`.
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) cast_paid_uncounterable: bool,
     /// CR 601.2f/702.33c — the Multikicker count paid for the spell currently
     /// being cast. Set before the cast pipeline runs so `finalize_cast` stamps
     /// the stack object *before* spell-cast triggers fire (Rumbling
     /// Aftershocks reads "the number of times that spell was kicked").
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) cast_kick_count: u32,
     /// Transient: cards discarded in the current resolution, bumped by every
     /// `GameEvent::CardDiscarded` in `Effect::Discard` / `Effect::DiscardChosen`.
     /// Read by `Value::CardsDiscardedThisEffect` ("the number of cards discarded
     /// this way" — Borrowed Knowledge, Colossus of the Blood Age). Reset between
     /// resolutions.
-    #[serde(skip)]
+    #[serde(default)]
     pub cards_discarded_this_resolution: u32,
     /// Cards drawn so far within the current effect resolution — the draw-side
     /// twin of `cards_discarded_this_resolution`, read by
@@ -3475,87 +3473,87 @@ pub struct GameState {
     /// step in the same `Effect::Seq` can scale off "each {E} paid this way"
     /// (Aether Spike's counter-unless-pay-{1}-per-{E}). Reset between
     /// independent resolutions.
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) energy_paid_this_resolution: u32,
     /// Transient: permanents returned to hand by `Effect::ReturnAnyNumberToHand`
     /// within the current resolution — the Sweep count, read by
     /// `Value::PermanentsReturnedThisEffect`. Reset between resolutions.
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) permanents_returned_this_resolution: u32,
     /// Transient: permanents actually tapped by `Effect::Tap` within the
     /// current resolution, read by `Value::PermanentsTappedThisEffect`
     /// (Angel's Trumpet). Reset between resolutions.
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) permanents_tapped_this_resolution: u32,
     /// Transient: cards revealed from hand by `Effect::RevealAnyNumberFromHand`
     /// within the current resolution (`Value::CardsRevealedThisEffect`).
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) cards_revealed_this_resolution: u32,
     /// Transient: *creature* cards discarded in the current resolution, bumped
     /// beside `cards_discarded_this_resolution`. Read by
     /// `Value::CreatureCardsDiscardedThisEffect` (Plargg, Dean of Chaos's
     /// conditional rider). Reset between resolutions.
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) creature_cards_discarded_this_resolution: u32,
     /// Transient: greatest mana value among cards discarded within the current
     /// effect resolution. Read by `Value::GreatestDiscardedManaValueThisEffect`
     /// so a follow-up step in the same `Effect::Seq` can scale off "the greatest
     /// mana value among cards discarded this way" (Ill-Timed Explosion). Reset
     /// to 0 between independent resolutions.
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) greatest_discarded_mv_this_resolution: u32,
     /// Transient: set by `Effect::ShuffleSelfIntoLibrary` during spell
     /// resolution; the post-resolution routing reads it to send the
     /// resolving spell to its owner's library (shuffled) instead of the
     /// graveyard. Cleared once consumed. Beacon cycle.
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) shuffle_resolving_spell_into_library: bool,
     /// `Effect::ReturnResolvingSpellToHand` — same shape, hand-bound.
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) return_resolving_spell_to_hand: bool,
     /// `Effect::ExileResolvingSpell` — same shape, exile-bound.
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) exile_resolving_spell: bool,
     /// `Effect::PutResolvingSpellInLibraryFromTop` — the resolving spell
     /// goes into its owner's library this many cards from the top
     /// (Approach of the Second Sun's seventh-from-the-top).
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) resolving_spell_library_from_top: Option<u32>,
     /// `Effect::PutResolvingSpellOnBattlefieldTransformed` — the resolving
     /// spell enters the battlefield transformed under its owner's control,
     /// with the given counter on it (Esper Origins). Cleared once consumed.
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) resolving_spell_to_battlefield_transformed: Option<Option<crate::card::CounterType>>,
     /// CR 725 — set by `Effect::EndTheTurn` (`Turn`) or, during combat, by
     /// `Effect::EndTheCombatPhase` (`Combat`); consumed after the current
     /// stack item finishes resolving (exile the stack, clear combat, jump to
     /// cleanup or to the next main phase). One byte for both: `GameState`
     /// is size-capped (`cow::tests::game_state_stays_small`).
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) end_requested: Option<EndRequest>,
     /// CR 702.99 — Cipher. Set by `Effect::Cipher` to the creature the
     /// resolving spell should be exiled "encoded on"; the post-resolution
     /// routing consumes it to send the card to exile (with `encoded_on` stamped)
     /// instead of the graveyard. Cleared once consumed.
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) cipher_encode_pending: Option<CardId>,
     /// Transient: permanents `Effect::Destroy` actually put into a graveyard in
     /// the current resolution (indestructible / shielded survivors don't count).
     /// Read by `Value::PermanentsDestroyedThisResolution` (Culling Ritual).
     /// Reset between resolutions.
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) permanents_destroyed_this_resolution: u32,
     /// Transient: total excess damage (CR 120.10) dealt during the current
     /// resolution — for each creature/planeswalker/battle, damage beyond what
     /// would be lethal/its loyalty/its defense. Read by
     /// `Predicate::ExcessDamageDealtThisResolution` to gate "if excess damage
     /// was dealt this way" riders (Orbital Plunge). Reset between resolutions.
-    #[serde(skip)]
+    #[serde(default)]
     pub excess_damage_this_resolution: u32,
     /// Transient: creatures that died during the current resolution, so a
     /// sweeper can bill its caster for its own kills (Hellfire's "X is the
     /// number of creatures that died this way"). Reset between resolutions.
-    #[serde(skip)]
+    #[serde(default)]
     pub creatures_died_this_resolution: u32,
     /// Re-entrancy depth of `resolve_effect`, so resolution-scoped scratch
     /// that must survive nested resolutions is reset once at the top.
@@ -3565,7 +3563,7 @@ pub struct GameState {
     /// resolution, for "gain life equal to the damage dealt this way" riders
     /// (Brightflame). Read by `Value::DamageDealtThisResolution`; reset
     /// between resolutions alongside the other per-resolution tallies.
-    #[serde(skip)]
+    #[serde(default)]
     pub damage_dealt_this_resolution: u32,
     /// Total mana spent to cast the spell most recently countered during
     /// the current resolution (Mana Sculpt's "amount of mana spent to cast
@@ -3605,7 +3603,7 @@ pub struct GameState {
     pub countered_spell_controller: Option<usize>,
     /// The seat that accepted the innermost `Effect::AnyPlayerMayAccept` offer.
     /// Read by `PlayerRef::AcceptingPlayer`; saved/restored around the branch.
-    #[serde(skip)]
+    #[serde(default)]
     pub accepting_player: Option<usize>,
     /// CR 805 — the shared team turns option: teams take turns rather than
     /// players. Set by `apply_format` for Two-Headed Giant.
@@ -3626,42 +3624,42 @@ pub struct GameState {
     pub permanents_enter_tapped_this_turn: bool,
     /// Counters removed by `Effect::RemoveCountersUpTo` during the current
     /// resolution. Read by `Value::CountersRemovedThisEffect` (Hex Parasite).
-    #[serde(skip)]
+    #[serde(default)]
     pub counters_removed_this_effect: u32,
     /// Counters stripped by the activation's `remove_all_counters_cost`, read
     /// at resolution by `Value::CountersRemovedAsCost` (Essence Bottle).
-    #[serde(skip)]
+    #[serde(default)]
     pub counters_removed_as_cost: u32,
     /// The creature type an `Effect::NameCreatureType` picked during the
     /// current resolution, for sources that aren't battlefield permanents (an
     /// instant/sorcery is off the stack by the time its body runs — Outbreak).
     /// Read as a fallback by `IsSourceChosenCreatureType`.
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) chosen_creature_type_scratch: Option<crate::card::CreatureType>,
     /// Transient: which face / cast path the in-progress cast is using.
     /// Set by `cast_spell_back_face` (`Back`) and `cast_flashback`
     /// (`Flashback`); reset to `Front` after each emitted SpellCast
     /// event. Threaded into `GameEvent::SpellCast.face` so replays can
     /// distinguish a back-face MDFC cast from a normal hand cast.
-    #[serde(skip, default)]
+    #[serde(default)]
     pub(crate) pending_cast_face: CastFace,
     /// Transient: the answer to "spend your floating mana, or tap lands instead?"
     /// (CR 601.2g): `Some(true)` = spend the float, `Some(false)` = pay from fresh
     /// sources. Set by the `CastFloatConfirm` resume before it replays the cast,
     /// taken at the top of the cast. Never snapshots.
-    #[serde(skip, default)]
+    #[serde(default)]
     pub(crate) pending_cast_spend_float: Option<bool>,
     /// Transient: the permanent a `wants_ui` activator picked for a "Sacrifice
     /// another …" cost (`sac_other_filter`). Set by the `ActivateAbilityChoice`
     /// resume before it replays `activate_ability`, consumed there in lieu of the
     /// auto-pick (`None` = auto-pick). Like `pending_cast_sacrifices`, never
     /// snapshots.
-    #[serde(skip, default)]
+    #[serde(default)]
     pub(crate) pending_ability_sac_other: Option<CardId>,
     /// Transient sibling of [`pending_ability_sac_other`] for an activated
     /// ability's "Tap an untapped … you control" cost (`tap_other_filter`).
     /// Set by the `ActivateAbilityChoice` resume, consumed by `activate_ability`.
-    #[serde(skip, default)]
+    #[serde(default)]
     pub(crate) pending_ability_tap_other: Option<CardId>,
     /// Resolves player choices encountered during effect resolution. Used for
     /// *non-suspending* decisions (e.g. `AddManaAnyColor` auto-picks a color).
@@ -3730,7 +3728,7 @@ pub struct GameState {
     /// validation. Plain-copied, not in [`ResolutionScratch`]: it is every cast's
     /// first write on a dry-run clone and deep-copied the group there
     /// (PERF `(-280)`). Inline for one- and two-slot spells.
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) target_slots_scratch: SmallVec<[Option<Target>; 2]>,
     /// CR 700.4 — permanents that hit a graveyard from the battlefield since the
     /// last trigger dispatch: `(card_id, last_controller, is_creature,
@@ -3740,7 +3738,7 @@ pub struct GameState {
     /// drained into `GameEvent::PermanentDied` so "creature or artifact you
     /// control dies" triggers (Judge Magister Gabranth, G'raha Tia) see
     /// non-creature deaths. Plain-copied like the field above (PERF `(-280)`).
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) pending_permanent_deaths: Vec<(CardId, usize, bool, bool, Option<usize>)>,
     /// Transient: seats (a [`seat_bit`] mask) whose
     /// `gained_life_earlier_this_turn` flag flips once the current dispatch
@@ -3749,7 +3747,7 @@ pub struct GameState {
     /// the same batch — even across an order-triggers suspend — read the
     /// pre-batch state. A mask on the hot state, not a [`ColdState`] `Vec`: each
     /// `LifeGained` on a clone was its first cold write (PERF `(-282)`).
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) life_gain_flag_pending: u64,
     /// CR 500.8 — additional combat phases banked for the active player.
     /// `Effect::AdditionalCombatPhase` increments this; when the active
@@ -3823,7 +3821,7 @@ pub struct GameState {
     pub monarch_at_turn_start: Option<usize>,
     /// The permanent currently resolving an effect, stamped onto every token
     /// it mints (`CardInstance.created_by`). Resolution-scoped scratch.
-    #[serde(default, skip)]
+    #[serde(default)]
     pub(crate) token_minting_source: Option<CardId>,
     /// Shriveling Rot mode 1 — "until end of turn, whenever a creature is
     /// dealt damage, destroy it". Any creature with damage marked on it is
@@ -3903,11 +3901,11 @@ pub struct GameState {
     /// CR 701.23 — "search for up to N cards" is one search: the picks
     /// `SearchUpToN` runs share its prohibitions, tax and event. See
     /// `game/search_batch.rs`.
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) search_batch: crate::game::search_batch::SearchBatch,
     /// CR 701.38 — the seat whose vote the running `VoteTally::PerVote` body
     /// belongs to; read by `PlayerRef::CurrentVoter` (Expropriate).
-    #[serde(default, skip)]
+    #[serde(default)]
     pub current_voter: Option<usize>,
     /// Shaman's Trance — for this turn, `Some(seat)` may play lands and cast
     /// spells from *every* graveyard as though they were in theirs, and no
@@ -3937,7 +3935,7 @@ pub struct GameState {
     /// (Witherbloom Pestmaster, Felisa, Fang of Silverquill) need the cached
     /// controller, types and counters. Cleared after each dispatch pass;
     /// transient.
-    #[serde(skip)]
+    #[serde(default)]
     pub died_card_snapshots: crate::game::types::IdMap<CardId, CardInstance>,
     /// CR 603.10 / 608.2h — last-known-information snapshots for
     /// leaves-the-battlefield triggers that read the object as it last existed
@@ -3946,19 +3944,19 @@ pub struct GameState {
     /// removed once the trigger resolves. `Value::PowerOf`/`ToughnessOf` prefer
     /// it over the graveyard's printed P/T while `resolving_lki_source` names
     /// the resolving trigger. Transient.
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) leaves_bf_lki: crate::game::types::IdMap<CardId, CardInstance>,
     /// The source CardId of the leaves-battlefield trigger currently
     /// resolving, if it has a `leaves_bf_lki` snapshot. Scopes the LKI
-    /// power/toughness read to that one resolution. `#[serde(skip)]`.
-    #[serde(skip)]
+    /// power/toughness read to that one resolution.
+    #[serde(default)]
     pub(crate) resolving_lki_source: Option<CardId>,
     /// CR 603.10 — the dead *subject* CardId of the leaves-battlefield trigger
     /// currently resolving (distinct from its source: Jenova's "whenever a
     /// Mutant you control dies, draw cards equal to its power" reads the dead
     /// Mutant's LKI power, not Jenova's). Scopes the same LKI read to that
-    /// subject. `#[serde(skip)]`.
-    #[serde(skip)]
+    /// subject.
+    #[serde(default)]
     pub(crate) resolving_lki_subject: Option<CardId>,
     /// CR 730.5 — how deep this game is nested inside subgames. The main game
     /// is 0; `play_subgame` refuses to nest past a fixed cap.
@@ -3967,22 +3965,22 @@ pub struct GameState {
     /// CR 702.15 — the seat that should gain life from lifelink on damage dealt
     /// by the instant/sorcery spell currently resolving, if its controller has
     /// "your spells have lifelink" (Radiant Scrollwielder). Set around the
-    /// spell's resolution and cleared after; transient, not serialized.
-    #[serde(skip)]
+    /// spell's resolution and cleared after; transient.
+    #[serde(default)]
     pub(crate) resolving_spell_lifelink_seat: Option<usize>,
     /// The caster of the instant/sorcery spell currently resolving, if any.
     /// Set around the spell's resolution and cleared after; used to fire
     /// `EventKind::YourInstantOrSorceryDealtDamage` (Blaze Commando). Transient.
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) resolving_spell_caster: Option<usize>,
     /// Seat whose resolving instant/sorcery has deathtouch (Pestilent Spirit —
     /// `YourISSpellsHaveDeathtouch`). Stamped around the spell's resolution and
     /// cleared after; read in `deal_damage_to_from`. Transient.
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) resolving_spell_deathtouch_seat: Option<usize>,
     /// One-shot guard so a spell dealing damage to several objects at once
     /// fires the "your instant or sorcery deals damage" trigger a single time.
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) spell_damage_trigger_fired: bool,
     /// Reentrancy guard for the CR 121.2a draw-doubling replacement — the
     /// extra draws aren't themselves re-doubled (CR 614.5). Transient.
@@ -4007,7 +4005,7 @@ pub struct GameState {
     pub(crate) in_chains_replacement: bool,
     /// `Effect::ExileSelfWithCountdown` fired during this resolution, so the
     /// spell goes to exile with its fuse instead of the graveyard. Transient.
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) exile_resolving_spell_with_countdown: bool,
     /// Reentrancy guard for token-mint replacements (Academy Manufactor) —
     /// the replacement's extra mints aren't re-replaced (CR 614.5). Transient.
@@ -4044,7 +4042,7 @@ pub struct GameState {
     #[serde(default)]
     pub sector_block_lock_turn: Option<u32>,
     /// The sector picked by the `Effect::ChooseSector` currently resolving.
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) chosen_sector: Option<crate::card::Sector>,
     /// The resolution-scratch collections — see [`ResolutionScratch`].
     /// One CoW handle so a dry-run probe's clone bumps a refcount instead
@@ -4575,7 +4573,7 @@ pub struct TempCopy {
     /// Live handle to the pre-copy definition. Skipped in snapshots —
     /// recovered by name through the registry resolver on load (the same
     /// name-keyed round-trip `CardInstance` uses).
-    #[serde(skip)]
+    #[serde(default, with = "crabomination_base::def_wire::opt")]
     pub(crate) original: Option<std::sync::Arc<crate::card::CardDefinition>>,
     pub(crate) original_name: String,
     pub(crate) duration: crate::effect::Duration,
@@ -4850,9 +4848,10 @@ impl Clone for GameState {
 /// CR 706 — the copy-relevant snapshot of a spell taken as it starts resolving,
 /// so a mid-resolution "copy this spell" rider still works after the stack
 /// entry has been popped (`Effect::MayCopyThisSpell`).
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub(crate) struct ResolvingSpell {
     pub card_id: CardId,
+    #[serde(with = "crabomination_base::def_wire::arc")]
     pub definition: std::sync::Arc<crate::card::CardDefinition>,
     pub target: Option<crate::game::types::Target>,
     pub additional_targets: Vec<crate::game::types::Target>,
@@ -6075,7 +6074,7 @@ impl GameState {
             let scheme_locked = locks & cast_lock::SCHEME != 0
                 && pl.spells_cast_this_game_turn >= 1
                 && self.players.iter().enumerate().any(|(seat, owner)| {
-                    seat != caster
+                    !self.same_team(seat, caster)
                         && owner.command.iter().any(|c| {
                             c.definition.is_scheme()
                                 && self.live_statics(c).iter().any(|sa| {
@@ -6410,7 +6409,15 @@ impl GameState {
                     shared_life: Some(life),
                 })
                 .collect();
+            self.skip_first_draw = self.starting_side_skips_first_draw();
         }
+    }
+
+    /// CR 103.8a-c — the starting player of a duel, and the starting team of
+    /// a Two-Headed Giant game (CR 810.6: the shared-life format), skip the
+    /// draw step of their first turn; no other multiplayer game skips it.
+    fn starting_side_skips_first_draw(&self) -> bool {
+        self.players.len() <= 2 || (!self.teams.is_empty() && self.teams.iter().all(|t| t.shared_life.is_some()))
     }
 
     /// Number of players that have not been eliminated.
@@ -6840,6 +6847,21 @@ impl GameState {
         for c in self.battlefield.iter_mut() {
             c.controller = remap[c.controller];
             c.owner = remap[c.owner];
+        }
+        // And so does every card of a deck already loaded.
+        for (seat, p) in seated.iter_mut().enumerate() {
+            let reseat = |c: &mut CardInstance| {
+                c.owner = seat;
+                c.controller = seat;
+            };
+            p.library.iter_mut().for_each(reseat);
+            p.hand.iter_mut().for_each(reseat);
+            p.graveyard.iter_mut().for_each(reseat);
+            p.command.iter_mut().for_each(reseat);
+            p.sideboard.iter_mut().for_each(reseat);
+            p.scheme_deck.iter_mut().for_each(reseat);
+            p.planar_deck.iter_mut().for_each(reseat);
+            p.attraction_deck.iter_mut().for_each(reseat);
         }
         self.players = seated;
     }
@@ -7560,15 +7582,19 @@ impl GameState {
         }
     }
 
-    /// CR 904 — seat `seat` as the archenemy: 40 starting life (904.5), the
-    /// first turn (904.6), attack-multiple-players and shared team turns
-    /// (904.2), and `schemes` face down in their scheme deck (904.3).
+    /// CR 904 — seat `seat` as the archenemy against everyone else as one
+    /// team (904.2a-b): 40 starting life (904.5), the first turn (904.6) and
+    /// `schemes` face down in their scheme deck (904.3). 904.2's shared team
+    /// turns are not modelled (TODO "Formats").
     pub fn seat_archenemy(
         &mut self,
         seat: usize,
         schemes: Vec<crate::card::CardDefinition>,
     ) -> Vec<crate::card::CardId> {
         self.archenemy = Some(seat);
+        let rest: Vec<usize> = (0..self.players.len()).filter(|&s| s != seat).collect();
+        let sides = if seat == 0 { vec![vec![seat], rest] } else { vec![rest, vec![seat]] };
+        let _ = self.assign_teams(sides);
         self.players[seat].starting_life = 40;
         self.players[seat].life = 40;
         self.players[seat].life_at_turn_start = 40;
@@ -7773,7 +7799,7 @@ impl GameState {
         self.active_player_idx = seat;
         self.starting_player = seat;
         self.priority.player_with_priority = seat;
-        self.skip_first_draw = self.players.len() <= 2;
+        self.skip_first_draw = self.starting_side_skips_first_draw();
     }
 
     /// CR 315.5a — "You are the starting player" (Power Play). Call before
@@ -7795,7 +7821,7 @@ impl GameState {
             self.active_player_idx = seat;
             self.starting_player = seat;
             self.priority.player_with_priority = seat;
-            self.skip_first_draw = self.players.len() <= 2;
+            self.skip_first_draw = self.starting_side_skips_first_draw();
         }
         self.active_player_idx
     }
@@ -10071,7 +10097,7 @@ impl GameState {
             // count comparison still reads `mine`, taken once before any
             // sacrifice, so the answer is unchanged.
             .filter(|c| {
-                c.controller != p
+                !self.same_team(c.controller, p)
                     && c.definition.static_abilities.iter().any(|sa| {
                         self.static_active_is(&sa.effect, c, |e| matches!(e, StaticEffect::OpponentLandsEnterThenSacrifice))
                     })
@@ -11196,15 +11222,19 @@ impl GameState {
                 .count() as u32;
         }
         // Gratuitous Violence — a creature you control deals double damage to
-        // any permanent or player (CR 614.2), source-controller-restricted.
-        if let Some(src) = source
-            && let Some(sc) = self.battlefield_find(src)
-            && self.computed_is_creature(sc)
-        {
+        // any permanent or player (CR 614.2), source-controller-restricted. A
+        // source that left is read as it last existed (CR 608.2h): Coalhauler
+        // Swine killed by the damage it answers still doubles.
+        let creature_ctrl = source.and_then(|src| match self.battlefield_find(src) {
+            Some(sc) => self.computed_is_creature(sc).then_some(sc.controller),
+            None if self.offboard_source_is_creature(src) => source_info.as_ref().map(|(c, _)| *c),
+            None => None,
+        });
+        if let Some(ctrl) = creature_ctrl {
             d += self
                 .battlefield
                 .iter()
-                .filter(|c| c.controller == sc.controller)
+                .filter(|c| c.controller == ctrl)
                 .flat_map(|c| self.live_statics(c))
                 .filter(|sa| matches!(sa.effect, StaticEffect::DoubleDamageFromControlledCreatures))
                 .count() as u32;
@@ -12587,7 +12617,7 @@ impl GameState {
                 if let StaticEffect::PlayerCannotGainLife { target } = &sa.effect {
                     match target {
                         PlayerStaticTarget::Controller => src.controller == seat,
-                        PlayerStaticTarget::EachOpponent => src.controller != seat,
+                        PlayerStaticTarget::EachOpponent => !self.same_team(src.controller, seat),
                         PlayerStaticTarget::EachPlayer => true,
                         PlayerStaticTarget::EnchantedPlayer => {
                             src.attached_to_player == Some(seat)
@@ -12649,7 +12679,7 @@ impl GameState {
                 if let StaticEffect::PlayerCannotLoseLife { target } = &sa.effect {
                     match target {
                         PlayerStaticTarget::Controller => src.controller == seat,
-                        PlayerStaticTarget::EachOpponent => src.controller != seat,
+                        PlayerStaticTarget::EachOpponent => !self.same_team(src.controller, seat),
                         PlayerStaticTarget::EachPlayer => true,
                         PlayerStaticTarget::EnchantedPlayer => {
                             src.attached_to_player == Some(seat)
@@ -13117,7 +13147,7 @@ impl GameState {
                 if let StaticEffect::CoinFlipAdvantage { target } = &sa.effect {
                     match target {
                         PlayerStaticTarget::Controller => src.controller == seat,
-                        PlayerStaticTarget::EachOpponent => src.controller != seat,
+                        PlayerStaticTarget::EachOpponent => !self.same_team(src.controller, seat),
                         PlayerStaticTarget::EachPlayer => true,
                         PlayerStaticTarget::EnchantedPlayer => {
                             src.attached_to_player == Some(seat)
@@ -13141,7 +13171,7 @@ impl GameState {
                 if let StaticEffect::LifeGainBecomesLoss { target } = &sa.effect {
                     match target {
                         PlayerStaticTarget::Controller => src.controller == seat,
-                        PlayerStaticTarget::EachOpponent => src.controller != seat,
+                        PlayerStaticTarget::EachOpponent => !self.same_team(src.controller, seat),
                         PlayerStaticTarget::EachPlayer => true,
                         PlayerStaticTarget::EnchantedPlayer => {
                             src.attached_to_player == Some(seat)
@@ -13180,7 +13210,7 @@ impl GameState {
                     if let StaticEffect::LifeGainBonus { target, amount } = &sa.effect {
                         let hits = match target {
                             PlayerStaticTarget::Controller => src.controller == seat,
-                            PlayerStaticTarget::EachOpponent => src.controller != seat,
+                            PlayerStaticTarget::EachOpponent => !self.same_team(src.controller, seat),
                             PlayerStaticTarget::EachPlayer => true,
                             PlayerStaticTarget::EnchantedPlayer => {
                                 src.attached_to_player == Some(seat)
@@ -13213,7 +13243,7 @@ impl GameState {
                     if let StaticEffect::LifeGainMultiplier { target, factor } = &sa.effect {
                         let hits = match target {
                             PlayerStaticTarget::Controller => src.controller == seat,
-                            PlayerStaticTarget::EachOpponent => src.controller != seat,
+                            PlayerStaticTarget::EachOpponent => !self.same_team(src.controller, seat),
                             PlayerStaticTarget::EachPlayer => true,
                             PlayerStaticTarget::EnchantedPlayer => {
                                 src.attached_to_player == Some(seat)
@@ -13242,7 +13272,7 @@ impl GameState {
                     StaticEffect::LifeLossMultiplier { target, factor } => {
                         let hits = match target {
                             PlayerStaticTarget::Controller => src.controller == seat,
-                            PlayerStaticTarget::EachOpponent => src.controller != seat,
+                            PlayerStaticTarget::EachOpponent => !self.same_team(src.controller, seat),
                             PlayerStaticTarget::EachPlayer => true,
                             PlayerStaticTarget::EnchantedPlayer => src.attached_to_player == Some(seat),
                         };
@@ -13278,7 +13308,7 @@ impl GameState {
                     if let StaticEffect::CapDrawsPerTurn { target, max } = &sa.effect {
                         let hits = match target {
                             PlayerStaticTarget::Controller => src.controller == seat,
-                            PlayerStaticTarget::EachOpponent => src.controller != seat,
+                            PlayerStaticTarget::EachOpponent => !self.same_team(src.controller, seat),
                             PlayerStaticTarget::EachPlayer => true,
                             PlayerStaticTarget::EnchantedPlayer => {
                                 src.attached_to_player == Some(seat)
@@ -23237,7 +23267,7 @@ impl GameState {
             // that has left the game is not one of them.
             let victim = self
                 .living_seats()
-                .find(|q| *q != p && !self.players[*q].library.is_empty());
+                .find(|q| !self.same_team(*q, p) && !self.players[*q].library.is_empty());
             let Some(victim) = victim else { return DrawOutcome::Skipped };
             if self.players[victim].library.is_empty() {
                 return DrawOutcome::Skipped;
@@ -25469,7 +25499,7 @@ impl GameState {
                 for &atk_id in &attackers {
                     let hit = if any_defender {
                         self.battlefield_find(atk_id)
-                            .is_some_and(|c| c.controller != dt.controller)
+                            .is_some_and(|c| !self.same_team(c.controller, dt.controller))
                     } else {
                         let defender = self
                             .attack_for(atk_id)
@@ -29348,7 +29378,7 @@ impl GameState {
                 pick = self
                     .battlefield
                     .iter()
-                    .filter(|c| !avoid.contains(&c.id) && c.controller != controller)
+                    .filter(|c| !avoid.contains(&c.id) && !self.same_team(c.controller, controller))
                     .chain(self.battlefield.iter().filter(|c| {
                         !hostile_optional && !avoid.contains(&c.id) && c.controller == controller
                     }))
