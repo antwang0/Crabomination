@@ -3224,6 +3224,8 @@ pods             32710-32717 (53,650 games incl. CONCEDE=20, FUZZ=100, --a dflt)
 second commit    `fit_attacker_caps` reorders an over-cap defender's attacks by computed power (Commander, a cap
                  exceeded only): --bench 194,086 and the four pools identical again; pods 32760-32764 (39,300
                  games): 0 panics
+third commit     `blinks_copy_runs_away` adds `copy_entry_triggers` (read only with an entering copier out): --bench
+                 194,086 and the four pools identical; pods 32790-32794 (42,900 games): 0 panics
 ```
 
 ### 2026-12-21 (Commander run, `modern_decks` hundred-seventy-ninth `01WRuXc5et`) — guardrail; two Commander-gated copy picks

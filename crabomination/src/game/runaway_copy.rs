@@ -198,7 +198,8 @@ impl GameState {
     /// triggers (CR 707.2): each fire copies the doubler under the doublings
     /// the earlier fires made. Semester's End on Exalted Sunborn under Preston
     /// and Delney made 1 + 2 + 8 = 11 Sunborns, then 901 Inspiring Overseers
-    /// (6 seats 32101 game 815).
+    /// (6 seats 32101 game 815). Any nontoken creature runs away once its
+    /// copies' entry triggers would flood the stack ([`Self::copy_entry_triggers`]).
     pub(crate) fn blink_copy_runs_away(&self, seat: usize, id: CardId) -> bool {
         self.blinks_copy_runs_away(seat, id, 1)
     }
@@ -208,11 +209,20 @@ impl GameState {
     /// pass sees the same board (Another Round X 7 under Preston, 32742 8s g2389).
     pub(crate) fn blinks_copy_runs_away(&self, seat: usize, id: CardId, blinks: u32) -> bool {
         let Some(c) = self.battlefield_find(id).filter(|c| !c.is_token && c.controller == seat) else { return false };
+        // No entering copier, no fires: the common board leaves here.
+        if !self.battlefield.iter().any(|o| {
+            o.controller == seat && o.id != c.id && o.definition.triggered_abilities.iter().any(Self::copies_entering_creatures)
+        }) {
+            return false;
+        }
+        let fires = self.entering_copier_fires(seat, c).saturating_mul(blinks.max(1));
+        if fires > 0 && self.copy_entry_triggers(seat, c, fires) > (crate::recommend::MAX_STACK_ITEMS / 2) as u64 {
+            return true;
+        }
         let w = Self::token_multiplier_weight(c);
         if w == 0 {
             return false;
         }
-        let fires = self.entering_copier_fires(seat, c).saturating_mul(blinks.max(1));
         let mut d = self.token_doubling_equivalents(seat);
         for _ in 0..fires {
             d = d.saturating_add(1u32.checked_shl(d).unwrap_or(u32::MAX).saturating_mul(w));
@@ -221,6 +231,28 @@ impl GameState {
             }
         }
         false
+    }
+
+    /// CR 603.2d — triggers `copies` token copies of `c` put on the stack as
+    /// they enter under `seat`: each copy's own "when this enters" and each of
+    /// `seat`'s "whenever a creature enters" listeners, every one under the
+    /// entry's doublers. Preston beside 95 Starfield Vocalist copies made 96
+    /// Knights of the White Orchid a blink, ~9,000 Plains searches (7 seats
+    /// 32792 game 51, action cap).
+    fn copy_entry_triggers(&self, seat: usize, c: &CardInstance, copies: u32) -> u64 {
+        use crate::card::{EventKind, EventScope};
+        let etb = |t: &&crate::card::TriggeredAbility| t.event.kind == EventKind::EntersBattlefield;
+        let own = c.definition.triggered_abilities.iter().filter(etb).filter(|t| t.event.scope == EventScope::SelfSource).count();
+        let heard = self
+            .battlefield
+            .iter()
+            .filter(|o| o.controller == seat)
+            .flat_map(|o| o.definition.triggered_abilities.iter())
+            .filter(etb)
+            .filter(|t| matches!(t.event.scope, EventScope::YourControl | EventScope::AnotherOfYours | EventScope::AnyPlayer))
+            .count();
+        let fires = self.entering_etb_fires(seat, c).max(1) as u64;
+        u64::from(copies).saturating_mul((own + heard) as u64).saturating_mul(fires)
     }
 
     /// True when a nontoken doubler `seat` owns waits in exile for a delayed
@@ -249,10 +281,12 @@ impl GameState {
                 // Sunborn read one Preston fire, 2 -> 6 doublings, and was two:
                 // 1,025 permanents, 7 seats 32325 game 187).
                 if matches!(sa.effect, S::EtbTriggerSpotlight) {
-                    if o.controller != seat {
+                    if !self.same_team(o.controller, seat) {
                         return 0;
                     }
-                    etb_extra += 1;
+                    if o.controller == seat {
+                        etb_extra += 1;
+                    }
                     continue;
                 }
                 if o.controller != seat {

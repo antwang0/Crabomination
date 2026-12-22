@@ -54,7 +54,8 @@ impl GameState {
             return Ok(());
         }
         let me = ctx.controller;
-        let opponent = |seat: usize| seat != me;
+        let opposing: Vec<bool> = (0..self.players.len()).map(|s| !self.same_team(s, me)).collect();
+        let opponent = |seat: usize| opposing.get(seat).copied().unwrap_or(false);
         let mut countered =
             self.counter_stack_abilities_where(|si| matches!(si, StackItem::Trigger { controller, .. } if opponent(*controller))) as i32;
         let spells: Vec<usize> = self

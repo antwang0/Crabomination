@@ -5015,7 +5015,7 @@ impl GameState {
                 self.resolve_players(who, ctx).into_iter().any(|p| {
                     let my_life = self.effective_life(p);
                     (0..self.players.len()).any(|o| {
-                        o != p && !self.players[o].eliminated && self.effective_life(o) > my_life
+                        !self.same_team(o, p) && !self.players[o].eliminated && self.effective_life(o) > my_life
                     })
                 })
             }
@@ -7413,7 +7413,7 @@ impl GameState {
                         .players
                         .iter()
                         .enumerate()
-                        .any(|(i, p)| i != controller && p.graveyard.iter().any(|c| c.id == cid)),
+                        .any(|(i, p)| !self.same_team(i, controller) && p.graveyard.iter().any(|c| c.id == cid)),
             ),
             R::InExile => Some(!on_bf && self.exile.iter().any(|c| c.id == cid)),
             R::InCommandZone => Some(!on_bf && self.players.iter().any(|p| p.command.iter().any(|c| c.id == cid))),
@@ -9051,7 +9051,7 @@ impl GameState {
                         .players
                         .iter()
                         .enumerate()
-                        .any(|(i, p)| i != controller && p.graveyard.iter().any(|c| c.id == *cid)),
+                        .any(|(i, p)| !self.same_team(i, controller) && p.graveyard.iter().any(|c| c.id == *cid)),
                     R::InExile => self.exile.iter().any(|c| c.id == *cid),
                     R::InCommandZone => self.players.iter().any(|p| p.command.iter().any(|c| c.id == *cid)),
                     R::OnTopOfLibrary => self.is_library_top(*cid),
@@ -10090,7 +10090,7 @@ impl GameState {
                 .players
                 .iter()
                 .enumerate()
-                .any(|(i, p)| i != controller && p.graveyard.iter().any(|c| c.id == card.id)),
+                .any(|(i, p)| !self.same_team(i, controller) && p.graveyard.iter().any(|c| c.id == card.id)),
             R::InExile => self.exile.iter().any(|c| c.id == card.id),
             R::InCommandZone => self.players.iter().any(|p| p.command.iter().any(|c| c.id == card.id)),
             R::OnTopOfLibrary => self.is_library_top(card.id),

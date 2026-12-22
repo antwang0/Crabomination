@@ -333,43 +333,20 @@ impl<K: PartialEq, V> FromIterator<(K, V)> for IdMap<K, V> {
     }
 }
 
-/// Serialized as a **map**, so swapping a `HashMap` field for an `IdMap` one
-/// leaves the wire shape alone (`IdSet` does the same for a sequence).
+/// Serialized as `[[key, value], …]`: a JSON object's keys are strings, and a
+/// `#[serde(flatten)]` group (every CoW group) can't read one back as an id.
+/// An older snapshot's map still loads.
 impl<K: serde::Serialize, V: serde::Serialize> serde::Serialize for IdMap<K, V> {
     fn serialize<S: serde::Serializer>(&self, ser: S) -> Result<S::Ok, S::Error> {
-        use serde::ser::SerializeMap;
-        let mut m = ser.serialize_map(Some(self.0.len()))?;
-        for (k, v) in &self.0 {
-            m.serialize_entry(k, v)?;
-        }
-        m.end()
+        self.0.serialize(ser)
     }
 }
 
-impl<'de, K: serde::Deserialize<'de>, V: serde::Deserialize<'de>> serde::Deserialize<'de>
+impl<'de, K: serde::Deserialize<'de> + PartialEq, V: serde::Deserialize<'de>> serde::Deserialize<'de>
     for IdMap<K, V>
 {
     fn deserialize<D: serde::Deserializer<'de>>(de: D) -> Result<Self, D::Error> {
-        struct Vis<K, V>(std::marker::PhantomData<(K, V)>);
-        impl<'de, K: serde::Deserialize<'de>, V: serde::Deserialize<'de>> serde::de::Visitor<'de>
-            for Vis<K, V>
-        {
-            type Value = IdMap<K, V>;
-            fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-                f.write_str("a map")
-            }
-            fn visit_map<A: serde::de::MapAccess<'de>>(
-                self,
-                mut a: A,
-            ) -> Result<Self::Value, A::Error> {
-                let mut out = Vec::with_capacity(a.size_hint().unwrap_or(0));
-                while let Some((k, v)) = a.next_entry()? {
-                    out.push((k, v));
-                }
-                Ok(IdMap(out))
-            }
-        }
-        de.deserialize_map(Vis(std::marker::PhantomData))
+        super::serde_pairs::read(de)
     }
 }
 
@@ -449,19 +426,29 @@ mod id_set_tests {
         assert!(!m.contains_key(&9) && m.len() == 1);
     }
 
-    /// `IdMap` keeps the `HashMap` wire shape — a map — so a field swapped
-    /// from one to the other round-trips existing snapshots. `block_map` is
-    /// the swap that needed it (PERF `(-146)`).
+    /// `IdMap` writes pairs and still loads the map an older snapshot holds
+    /// (`block_map` was a `HashMap`, PERF `(-146)`), also inside a flattened
+    /// group, where an integer map key can't be read back.
     #[test]
-    fn id_map_serializes_as_a_map() {
-        let mut m: super::IdMap<u32, Vec<u32>> = super::IdMap::default();
-        m.insert(9, vec![1]);
-        m.insert(2, vec![]);
-        let json = serde_json::to_string(&m).unwrap();
-        assert_eq!(json, r#"{"9":[1],"2":[]}"#);
-        let back: super::IdMap<u32, Vec<u32>> = serde_json::from_str(&json).unwrap();
-        assert_eq!(back.keys().copied().collect::<Vec<_>>(), vec![9, 2], "order survives");
-        assert_eq!(back.get(&9), Some(&vec![1]));
+    fn id_map_serializes_as_pairs_and_loads_an_old_map() {
+        #[derive(Default, serde::Serialize, serde::Deserialize)]
+        struct Group {
+            map: super::IdMap<u32, Vec<u32>>,
+        }
+        #[derive(Default, serde::Serialize, serde::Deserialize)]
+        struct State {
+            #[serde(flatten)]
+            group: Group,
+        }
+        let mut s = State::default();
+        s.group.map.insert(9, vec![1]);
+        s.group.map.insert(2, vec![]);
+        let json = serde_json::to_string(&s).unwrap();
+        assert_eq!(json, r#"{"map":[[9,[1]],[2,[]]]}"#);
+        let back: State = serde_json::from_str(&json).unwrap();
+        assert_eq!(back.group.map.keys().copied().collect::<Vec<_>>(), vec![9, 2], "order survives");
+        let old: super::IdMap<u32, Vec<u32>> = serde_json::from_str(r#"{"9":[1],"2":[]}"#).unwrap();
+        assert_eq!((old.len(), old.get(&9)), (2, Some(&vec![1])));
     }
 
     /// `entry_or_default` and `retain`, the two `HashMap` methods the

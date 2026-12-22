@@ -160,6 +160,8 @@ fn cr_805_4b_every_teammate_draws_in_the_shared_draw_step() {
         }
         g.players[seat].hand.clear();
     }
+    // CR 810.6's opening skip is `cr_810_6_the_starting_team_skips_...`.
+    g.set_skip_first_draw(false);
     g.step = TurnStep::Upkeep;
     let _ = g.advance_step(Vec::new());
     assert_eq!(g.step, TurnStep::Draw);
