@@ -523,6 +523,7 @@ pub fn toxrill_the_corrosive() -> CardDefinition {
         ],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[u(), b()]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((
                 R::HasCreatureType(CreatureType::Slug).and(R::ControlledByYou),
                 1,

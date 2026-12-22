@@ -51,6 +51,7 @@ pub fn rune_brand_juggler() -> CardDefinition {
         })],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(3), b(), r()]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Creature.and(R::IsSuspected), 1)),
             effect: Effect::PumpPT {
                 what: target_filtered(R::Creature),

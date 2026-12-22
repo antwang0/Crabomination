@@ -875,9 +875,9 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 
 5ι. **Gates (hundred-eighty-fourth, `01WRuXc43T`):** full suite 31,284 / 0 / 16 strict (518 s; precon long pole excluded; golden traces identical); workspace clippy (`--exclude crabomination_client --all-targets`, 80 min cold) 0; release-fast typecheck clean; `--bench` 194,086 / 0 stalls byte-identical, `determinism ok`; pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical; release pods 32750-32758 (52,400 games incl. CONCEDE=20 and FUZZ=100): **1 abort (fixed), 0 panics**, 19 undecided (0.036 %; 12 Descent draws). Residual-free decks 6,221 / 6,374. **Next seed: claim past 32789** (32759 released).
 
-## LANDED 2026-12-22 (Commander run, `modern_decks` hundred-ninety-fifth, `01WRuXc4Kx` routine) — permanents that enter or die together, 280 cards
+## LANDED 2026-12-22 (Commander run, `modern_decks` hundred-ninety-fifth, `01WRuXc4Kx` routine) — permanents that enter or die together, 60 cards
 
-Claimed: pod seeds 33000-33039; card files `decks::cmdr_dec22_ya` .. `_yf` (`_yd` .. `_yf` unused).
+Claimed: pod seeds 33000-33039; card file `decks::cmdr_dec22_ya`.
 
 The engine moves the cards of one event one at a time; what is read in between must not depend on the order.
 
@@ -901,8 +901,12 @@ The engine moves the cards of one event one at a time; what is read in between m
   `cr_702_12b_*`, `cr_614_kalitas_*`, `cr_603_10a_a_doubler_or_hushbringer_*`, `cr_603_10a_a_granted_dies_ability_*`,
   `cr_603_10a_listeners_swept_*`). The seven up to `a_doubler_or_hushbringer` were run on the old engine and fail
   there; `a_granted_dies_ability` failed until undying's granters were ordered last; `listeners_swept` was never seen red.
-- ✅ **Cards:** 280, EDHREC ranks 25,599-27,900, generated from the bulk (cost, type line and P/T are Scryfall's, only the
-  behaviour is written by hand); `_yb` and `_yc` borrow `_ya`'s helpers (`pub(super)`) instead of copying them.
+- ✅ **Cards — "Sacrifice a creature:" may take the source** (`sac_other_may_be_source`): Tymaret, Toxrill (a Slug), Rune-Brand
+  Juggler, Phyrexian Ghoul and Atogatog refused to pay with themselves. New gate: `scripts/audit_sac_source.py`.
+- ✅ **Cards:** 60, EDHREC ranks 25,600-27,900 (`_ya`), generated from the bulk: cost, type line and P/T are Scryfall's, only
+  the behaviour is written by hand. ⚠ **280 were written; the hundred-ninety-fourth landed 220 of them first**, past the
+  claimed band. The waste bought one thing: its cards passed this run's independent tests (594 of 595; the miss was a test
+  poking a field). A claim only works if it is fetched before a batch is chosen, not only before the push.
 - 🔎 **OPEN:** tokens minted together (`CreateToken` with a count) still see each other's entry replacements; two death-replacers destroyed
   together: only the first is replaced by the other.
 
