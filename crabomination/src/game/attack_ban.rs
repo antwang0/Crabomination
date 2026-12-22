@@ -30,11 +30,13 @@ impl GameState {
 
     /// Cleanup: the active player's bans that were live this turn end.
     pub(crate) fn expire_attack_bans(&mut self) {
-        let (active, turn) = (self.active_player_idx, self.turn_number);
-        if let Some(p) = self.players.get_mut(active)
-            && !p.next_turn_attack_bans.is_empty()
-        {
-            p.next_turn_attack_bans.retain(|&(_, t)| turn <= t);
+        let turn = self.turn_number;
+        for q in self.active_team_members() {
+            if let Some(p) = self.players.get_mut(q)
+                && !p.next_turn_attack_bans.is_empty()
+            {
+                p.next_turn_attack_bans.retain(|&(_, t)| turn <= t);
+            }
         }
     }
 }

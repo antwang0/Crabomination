@@ -2659,7 +2659,7 @@ impl GameState {
                 // The list survives until the seat's next turn (O-Kagachi's
                 // "last turn"), so off-turn it is not "this turn".
                 let me = ctx.controller;
-                if self.active_player_idx != me {
+                if !self.on_active_team(me) {
                     return 0;
                 }
                 self.players[me].attacked_players_this_turn.iter().filter(|&&d| d != me).count() as i32
@@ -4642,10 +4642,10 @@ impl GameState {
                 .resolve_player(pref, ctx)
                 .is_some_and(|p| self.scratch.players_sacrificed_this_resolution.contains(&p)),
             Predicate::ExcessDamageDealtThisResolution => self.excess_damage_this_resolution > 0,
-            Predicate::IsTurnOf(pref) => self.resolve_player(pref, ctx) == Some(self.active_player_idx),
+            Predicate::IsTurnOf(pref) => self.resolve_player(pref, ctx).is_some_and(|p| self.on_active_team(p)),
             Predicate::CanPlayLandNow(pref) => self.resolve_player(pref, ctx).is_some_and(|p| {
                 let pl = &self.players[p];
-                p == self.active_player_idx && pl.lands_played_this_turn <= pl.extra_land_plays
+                self.on_active_team(p) && pl.lands_played_this_turn <= pl.extra_land_plays
             }),
             Predicate::CostReturnedHadNonbasicLandType => self.cost_returned_nonbasic_land_type,
             Predicate::CastForetold => ctx.source.is_some_and(|id| self.foretold_casts_this_turn.contains(&id)),
@@ -4667,7 +4667,7 @@ impl GameState {
                 .resolve_player(who, ctx)
                 .is_some_and(|p| !self.same_team(p, ctx.controller)),
             Predicate::YourMainPhase => {
-                self.step.is_main_phase() && self.active_player_idx == ctx.controller
+                self.step.is_main_phase() && self.on_active_team(ctx.controller)
             }
             Predicate::SourceFirstAttackThisTurn => ctx
                 .source
@@ -4675,7 +4675,7 @@ impl GameState {
                 .is_some_and(|c| c.times_attacked_this_turn == 1),
             Predicate::SourceCastAtSorceryTiming => {
                 self.step.is_main_phase()
-                    && self.active_player_idx == ctx.controller
+                    && self.on_active_team(ctx.controller)
                     && self.stack.iter().all(|si| match si {
                         StackItem::Spell { card, .. } => Some(card.id) == ctx.source,
                         StackItem::Trigger { source, .. } => Some(*source) == ctx.source,
@@ -4686,7 +4686,7 @@ impl GameState {
                 .into_iter()
                 .filter_map(|e| e.as_permanent_id())
                 .any(|cid| {
-                    self.battlefield_find(cid).map(|c| c.controller) == Some(self.active_player_idx)
+                    self.battlefield_find(cid).is_some_and(|c| self.on_active_team(c.controller))
                 }),
             Predicate::CurrentStepIs(step) => self.step == *step,
             // An **unbound target slot** is "no entity", not "every entity":
@@ -5241,7 +5241,7 @@ impl GameState {
                 .any(|p| self.players[p].attacked_with_spacecraft_this_turn),
             Predicate::YouAttackedPlayerThisTurn { who } => {
                 let me = ctx.controller;
-                self.active_player_idx == me
+                self.on_active_team(me)
                     && self
                         .resolve_players(who, ctx)
                         .into_iter()
@@ -6268,7 +6268,7 @@ impl GameState {
                 let Some(max) = powers.iter().map(|(_, pow)| *pow).max() else { return false };
                 powers.iter().any(|(ctrl, pow)| *ctrl == p && *pow >= max)
             }
-            Predicate::AttackingAlone => self.attacking.len() == 1,
+            Predicate::AttackingAlone => self.attacking.len() + usize::from(self.scratch.team_attack_share.unwrap_or(0)) == 1,
             Predicate::TriggerSourceAttacksItsPlayerAlone => {
                 let Some(id) = self
                     .resolve_selector(&crate::effect::Selector::TriggerSource, ctx)
@@ -7268,7 +7268,7 @@ impl GameState {
             R::ProtectedByOpponent => {
                 Some(on_bf && card.protected_by.is_some_and(|p| p != controller && !self.same_team(p, controller)))
             }
-            R::ControlledByActivePlayer => Some(on_bf && card.controller == self.active_player_idx),
+            R::ControlledByActivePlayer => Some(on_bf && self.is_the_active_player(card.controller)),
             R::ControlledByOpponentToYourLeft => Some(if on_bf {
                 self.opponent_to_left_of(controller) == Some(card.controller)
             } else {
@@ -7734,9 +7734,9 @@ impl GameState {
                 if self.players.get(*p).is_some_and(|pl| pl.sorceries_cast_this_turn > 0)),
             R::ControlledByActivePlayer => match target {
                 Target::Permanent(cid) => {
-                    self.last_known_controller(*cid, hint) == Some(self.active_player_idx)
+                    self.last_known_controller(*cid, hint).is_some_and(|p| self.is_the_active_player(p))
                 }
-                Target::Player(p) => *p == self.active_player_idx,
+                Target::Player(p) => self.is_the_active_player(*p),
             },
             R::ControlledByOpponentToYourLeft => {
                 let left = self.opponent_to_left_of(controller);
@@ -7934,7 +7934,7 @@ impl GameState {
                     }
                     Target::Player(p) => *p,
                 };
-                self.active_player_idx == owner
+                self.on_active_team(owner)
             }
             R::ControllerCorrupted => {
                 // Off the battlefield (a graveyard card — Geth's Summons) the
@@ -9559,7 +9559,7 @@ impl GameState {
             R::ProtectedByOpponent => {
                 card.protected_by.is_some_and(|p| p != controller && !self.same_team(p, controller))
             }
-            R::ControlledByActivePlayer => card.controller == self.active_player_idx,
+            R::ControlledByActivePlayer => self.is_the_active_player(card.controller),
             R::ControlledBySeat(q) => card.controller == *q as usize,
             R::ControlledByOpponentToYourLeft => self.opponent_to_left_of(controller) == Some(card.controller),
             R::HasAwaken => card.definition.alternative_cost.as_ref().is_some_and(|a| a.awaken),
@@ -9608,7 +9608,7 @@ impl GameState {
             R::ControllerSacrificedArtifactThisTurn => {
                 self.players[card.controller].artifacts_sacrificed_this_turn > 0
             }
-            R::ControllersTurn => self.active_player_idx == card.controller,
+            R::ControllersTurn => self.on_active_team(card.controller),
             R::ControllerCorrupted => self.players[card.controller].poison_counters >= 3,
             R::Land => self.is_land_now(card),
             R::Nonland => !self.is_land_now(card),

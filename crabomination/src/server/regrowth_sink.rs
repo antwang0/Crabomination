@@ -29,8 +29,8 @@ fn regrows_to_hand(e: &Effect) -> bool {
 pub(super) fn pick_regrowth(state: &GameState, seat: usize) -> Option<GameAction> {
     if state.players.len() <= 2
         || state.step != TurnStep::End
-        || state.active_player_idx == seat
-        || state.next_alive_seat(state.active_player_idx) != seat
+        || state.on_active_team(seat)
+        || !state.takes_the_next_turn(seat)
         || !state.stack.is_empty()
         || state.players[seat].hand.len() > MAX_HAND
     {

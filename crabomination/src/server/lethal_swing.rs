@@ -12,7 +12,7 @@ use crate::game::{AttackTarget, GameAction, GameState, TurnStep};
 /// biggest first. Pods only (a duel keeps its recorded line).
 pub(super) fn lethal_swing_first(state: &GameState, seat: usize) -> bool {
     if state.players.len() <= 2
-        || state.active_player_idx != seat
+        || !state.on_active_team(seat)
         || state.step != TurnStep::PreCombatMain
         || !state.stack.is_empty()
     {
@@ -68,7 +68,7 @@ pub(super) fn lethal_swing_first(state: &GameState, seat: usize) -> bool {
 pub(super) fn pick_pump_swing(state: &GameState, seat: usize, w: &super::bot::EvalWeights) -> Option<GameAction> {
     use crate::effect::{Duration, Effect, Selector};
     if state.players.len() <= 2
-        || state.active_player_idx != seat
+        || !state.on_active_team(seat)
         || state.step != TurnStep::PreCombatMain
         || !state.stack.is_empty()
     {

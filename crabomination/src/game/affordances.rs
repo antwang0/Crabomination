@@ -646,16 +646,24 @@ impl GameState {
     /// holds priority. Drives the client's legal-attacker highlight.
     pub fn legal_attackers(&self, seat: usize) -> Vec<CardId> {
         if self.step != crate::TurnStep::DeclareAttackers
-            || self.attack_declarer() != seat
+            || !self.may_declare_attack(seat)
             || self.player_with_priority() != seat
         {
             return Vec::new();
         }
         // The declaration is always over the *active player's* creatures, even
         // when a `combat_chooser` (Master Warcraft) submits it.
-        let owner = self.active_player_idx;
         // Per-candidate computed reads below — share one layer gather.
-        self.with_frozen_layers(|g| g.legal_attackers_inner(owner))
+        self.with_frozen_layers(|g| {
+            let mut ids = g.legal_attackers_inner(g.active_player_idx);
+            if g.shared_team_turns {
+                // CR 805.10b — the team's one attack takes any member's creatures.
+                for q in g.active_team_members().into_iter().filter(|&q| q != g.active_player_idx) {
+                    ids.extend(g.legal_attackers_inner(q));
+                }
+            }
+            ids
+        })
     }
 
     fn legal_attackers_inner(&self, seat: usize) -> Vec<CardId> {
@@ -823,7 +831,6 @@ impl GameState {
         }
         // Blockers come from the defending players — with a `combat_chooser`
         // that isn't the declaring seat's own board.
-        let active = self.active_player_idx;
         // Share one layer gather across the scan, and compute each
         // attacker's view once instead of per blocker candidate.
         self.with_frozen_layers(|g| {
@@ -833,7 +840,7 @@ impl GameState {
                 // Not `can_block()`: that reads the printed type line, and a
                 // crewed Vehicle or animated land blocks (CR 509.1a) — the
                 // computed check below decides creature-ness.
-                .filter(|c| c.controller != active && !c.tapped)
+                .filter(|c| !g.on_active_team(c.controller) && !c.tapped)
                 .filter(|c| g.can_block_any_computed_attacker(c.id, &attackers))
                 .map(|c| c.id)
                 .collect()

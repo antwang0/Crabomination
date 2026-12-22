@@ -16,7 +16,7 @@ use super::bot::BotStep;
 pub(super) fn pick_helper_cast(state: &GameState, seat: usize) -> Option<BotStep> {
     let pl = &state.players[seat];
     if pl.commanders.is_empty()
-        || state.active_player_idx != seat
+        || !state.on_active_team(seat)
         || !matches!(state.step, TurnStep::PreCombatMain | TurnStep::PostCombatMain)
         || !state.stack.is_empty()
     {
@@ -72,7 +72,7 @@ pub(super) fn pick_helper_cast(state: &GameState, seat: usize) -> Option<BotStep
 pub(super) fn pick_waterbend_cast(state: &GameState, seat: usize) -> Option<BotStep> {
     let pl = &state.players[seat];
     if pl.commanders.is_empty()
-        || state.active_player_idx != seat
+        || !state.on_active_team(seat)
         || !matches!(state.step, TurnStep::PreCombatMain | TurnStep::PostCombatMain)
         || !state.stack.is_empty()
     {

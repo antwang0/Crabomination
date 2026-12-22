@@ -18,7 +18,7 @@ use super::bot::{EvalWeights, eval_material, evaluate_action_outcome, settle_to_
 pub(super) fn pick_grant_cast(state: &GameState, seat: usize, w: &EvalWeights) -> Option<GameAction> {
     if state.players[seat].commanders.is_empty()
         || !state.stack.is_empty()
-        || state.active_player_idx != seat
+        || !state.on_active_team(seat)
         || !matches!(state.step, TurnStep::PreCombatMain | TurnStep::PostCombatMain)
     {
         return None;

@@ -93,7 +93,7 @@ const CASH_IN_LANDS: usize = 6;
 /// A "{mana}, [{T},] sacrifice this: draw N" on `seat`'s non-creature
 /// artifact, at an opponent's end step once the seat has `CASH_IN_LANDS`.
 pub(super) fn pick_cash_in(state: &GameState, seat: usize) -> Option<GameAction> {
-    if !super::bot::pod_sinks_on(state, seat) || state.active_player_idx == seat || !state.stack.is_empty() {
+    if !super::bot::pod_sinks_on(state, seat) || state.on_active_team(seat) || !state.stack.is_empty() {
         return None;
     }
     let lands = state.battlefield.iter().filter(|c| c.controller == seat && c.definition.is_land()).count();

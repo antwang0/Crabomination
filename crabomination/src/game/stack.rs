@@ -321,7 +321,7 @@ impl GameState {
     /// attacking by then.
     fn plain_tap_can_matter(&self, controller: usize) -> bool {
         use crate::game::types::TurnStep as S;
-        if self.active_player_idx != controller {
+        if !self.on_active_team(controller) {
             return true;
         }
         match self.step {
@@ -486,7 +486,7 @@ impl GameState {
             && !self.attacking.is_empty()
             && !self.blockers_declared
             && self.block_chooser().is_none()
-            && self.priority.player_with_priority != self.active_player_idx
+            && !self.on_active_team(self.priority.player_with_priority)
             && self.may_declare_blocks(self.priority.player_with_priority)
     }
 
@@ -598,23 +598,22 @@ impl GameState {
     /// that step instead. If you do, you gain N life." Returns true when the
     /// active player takes the skip; the life rider is paid here.
     fn offer_optional_draw_step_skip(&mut self, events: &mut Vec<GameEvent>) -> bool {
-        let active = self.active_player_idx;
-        let offers: Vec<(crate::card::CardId, &'static str, u32)> = self
+        let offers: Vec<(crate::card::CardId, &'static str, u32, usize)> = self
             .battlefield
             .iter()
-            .filter(|c| c.controller == active)
+            .filter(|c| self.on_active_team(c.controller))
             .flat_map(|c| {
                 self.live_statics(c).iter().filter_map(move |sa| {
                     match sa.effect {
                         crate::effect::StaticEffect::ControllerMaySkipDrawStepForLife { life } => {
-                            Some((c.id, c.definition.name, life))
+                            Some((c.id, c.definition.name, life, c.controller))
                         }
                         _ => None,
                     }
                 })
             })
             .collect();
-        for (id, name, life) in offers {
+        for (id, name, life, active) in offers {
             // The step machinery can't suspend, so a bot reaches
             // `AutoDecider`, whose blanket "no" never took the skip (and
             // Fasting destroys itself on the next draw anyway). Take it on an
@@ -670,13 +669,16 @@ impl GameState {
         // consume it and jump straight to the postcombat main — no
         // begin-combat triggers, declares, or damage. (The post-main extra
         // combat below is unaffected; only the scheduled combat is skipped.)
-        let skip_turn = self.players[self.active_player_idx].skips_all_combats_turn;
-        let skips_all = skip_turn != 0 && skip_turn == self.turn_number;
+        // A shared turn skips it when either member would (CR 805.8).
+        let turn = self.turn_number;
+        let skips_all = self
+            .active_member_where(|pl| pl.skips_all_combats_turn != 0 && pl.skips_all_combats_turn == turn)
+            .is_some();
         if next == TurnStep::BeginCombat && self.step == TurnStep::PreCombatMain {
             if skips_all {
                 next = TurnStep::PostCombatMain;
-            } else if self.players[self.active_player_idx].skip_next_combat > 0 {
-                self.players[self.active_player_idx].skip_next_combat -= 1;
+            } else if let Some(q) = self.active_member_where(|pl| pl.skip_next_combat > 0) {
+                self.players[q].skip_next_combat -= 1;
                 next = TurnStep::PostCombatMain;
             }
         }
@@ -784,7 +786,7 @@ impl GameState {
         // step triggers, or priority — advance straight through. (A skipped
         // untap is handled in the Untap arm so the turn still starts.)
         if matches!(next, TurnStep::Upkeep | TurnStep::Draw)
-            && self.step_skipped_for(self.active_player_idx, next)
+            && self.turn_step_skipped(next)
         {
             return self.advance_step(events);
         }
@@ -794,16 +796,17 @@ impl GameState {
             // phase and untap the active player's permanents; the turn has
             // already begun, so nothing expires and no turn starts.
             TurnStep::Untap if self.in_additional_beginning_phase => {
-                self.do_phasing();
+                self.for_each_active_member(Self::do_phasing);
                 let ap = self.active_player_idx;
+                let team = self.turn_team();
                 let stun_stays = self.stun_counters_stay(ap);
                 let stuck: Vec<crate::card::CardId> = self
                     .battlefield
                     .iter()
-                    .filter(|c| c.controller == ap && c.tapped && self.cant_become_untapped(c.id))
+                    .filter(|c| team.has(c.controller) && c.tapped && self.cant_become_untapped(c.id))
                     .map(|c| c.id)
                     .collect();
-                for c in self.battlefield.iter_mut().filter(|c| c.controller == ap && c.tapped && !stuck.contains(&c.id)) {
+                for c in self.battlefield.iter_mut().filter(|c| team.has(c.controller) && c.tapped && !stuck.contains(&c.id)) {
                     if c.counter_count(crate::card::CounterType::Stun) > 0 {
                         if !stun_stays {
                             c.remove_counters(crate::card::CounterType::Stun, 1);
@@ -821,13 +824,13 @@ impl GameState {
             TurnStep::Untap => {
                 // CR 615 — "until your next turn" damage locks (Kiora's +1)
                 // end as the granting player's turn begins.
-                let ap = self.active_player_idx;
+                let team = self.turn_team();
                 // Power Surge's "untapped lands they controlled at the
                 // beginning of this turn", before anything untaps.
                 self.untapped_lands_at_turn_start = self
                     .battlefield
                     .iter()
-                    .filter(|c| c.controller == ap && !c.tapped && c.definition.is_land())
+                    .filter(|c| team.has(c.controller) && !c.tapped && c.definition.is_land())
                     .count()
                     .min(usize::from(u16::MAX)) as u16;
                 // CR 800.4m — "any continuous effects with durations that last
@@ -837,7 +840,7 @@ impl GameState {
                 // that would have begun is the boundary that skipped the seat,
                 // which is this one. Zero on a table nobody has left.
                 let departed = self.departed_seats_skipped_into_this_turn();
-                let ends_for = |seat: usize| seat == ap || departed & (1u64 << (seat & 63)) != 0;
+                let ends_for = |seat: usize| team.has(seat) || departed & (1u64 << (seat & 63)) != 0;
                 // Both fields are `ColdState` and both are empty on almost
                 // every untap step; `retain` and `iter_mut` each deep-copy the
                 // whole cold group, so ask with `&self` first.
@@ -848,18 +851,20 @@ impl GameState {
                     retain_cold!(self.non_hand_casts_locked_until_turn_of, |seat| !ends_for(*seat));
                 }
                 // Oracle en-Vec's mandate arms as its victim's turn begins.
-                if self.attack_mandates.iter().any(|m| m.seat == ap && !m.armed) {
-                    for m in self.attack_mandates.iter_mut().filter(|m| m.seat == ap) {
+                if self.attack_mandates.iter().any(|m| team.has(m.seat) && !m.armed) {
+                    for m in self.attack_mandates.iter_mut().filter(|m| team.has(m.seat)) {
                         m.armed = true;
                     }
                 }
                 // Arboria — the active player's "acted during their last turn"
                 // flag starts over as their new turn begins.
-                self.acted_on_own_turn_mask &= !crate::game::seat_bit(ap);
+                for q in self.active_team_members() {
+                    self.acted_on_own_turn_mask &= !crate::game::seat_bit(q);
+                }
                 // CR 614.10 — a skipped untap step skips its turn-based
                 // actions (untapping, phasing, day/night), but the turn
                 // itself still begins.
-                if !self.step_skipped_for(self.active_player_idx, TurnStep::Untap) {
+                if !self.turn_step_skipped(TurnStep::Untap) {
                     // CR 502.2 — day/night turn-based check. Runs BEFORE
                     // do_untap so an extra turn (previous active == active)
                     // reads the real previous-turn spell count rather than
@@ -879,8 +884,7 @@ impl GameState {
                     // summoning sickness is about control since the turn
                     // began, so it lifts without an untap too.
                     self.stamp_tapped_at_turn_start();
-                    let ap = self.active_player_idx;
-                    for c in self.battlefield.iter_mut().filter(|c| c.controller == ap) {
+                    for c in self.battlefield.iter_mut().filter(|c| team.has(c.controller)) {
                         c.clear_summoning_sickness();
                     }
                     self.begin_turn_resets();
@@ -921,7 +925,7 @@ impl GameState {
                 let (effects, copies) = (self.continuous_effects.len(), self.temporary_copies.len());
                 self.continuous_effects.retain(|e| !ends_now(&e.duration));
                 self.expire_granted_triggers(|g| ends_now(&g.expiry));
-                self.revert_next_turn_copies(self.active_player_idx, turn, false, departed);
+                self.revert_next_turn_copies(turn, false, departed);
                 // CR 704.3 — an ended pump or a copy reverting to a 0/0 emits
                 // nothing; the step-advance sweep's gate reads this flag.
                 if (self.continuous_effects.len(), self.temporary_copies.len()) != (effects, copies)
@@ -940,10 +944,9 @@ impl GameState {
                 self.refresh_range_matrix();
                 // CR 724.1 — a pending player-control effect applies to the
                 // next turn its target actually takes, and expires here.
-                self.apply_pending_player_control(self.active_player_idx);
-                events.push(GameEvent::TurnStarted {
-                    player: self.active_player_idx,
-                    turn: self.turn_number,
+                self.for_each_active_member(|g| {
+                    g.apply_pending_player_control(g.active_player_idx);
+                    events.push(GameEvent::TurnStarted { player: g.active_player_idx, turn: g.turn_number });
                 });
                 // No priority in Untap (CR 502.4) — immediately advance to
                 // Upkeep. Seed the pass count so the single pass below counts
@@ -964,7 +967,7 @@ impl GameState {
                 // to whoever reached a draw step first, so a game advanced
                 // past turn 1 (every test fixture) robbed the wrong seat.
                 let skips_draw_step = self.battlefield.iter().any(|c| {
-                    c.controller == self.active_player_idx
+                    self.on_active_team(c.controller)
                         && self.live_statics(c).iter().any(|sa| {
                             sa.effect == crate::effect::StaticEffect::ControllerSkipsDrawStep
                         })
@@ -974,11 +977,14 @@ impl GameState {
                 // CR 614.13 — a "skip your next draw step" charge is only spent
                 // when it's the effect doing the skipping; another skip already
                 // in force leaves the charge waiting for the next draw step.
-                let charged_skip = !first_draw_skip
-                    && !skips_draw_step
-                    && self.players[self.active_player_idx].skip_next_draw_step > 0;
-                if charged_skip {
-                    self.players[self.active_player_idx].skip_next_draw_step -= 1;
+                let charge = if first_draw_skip || skips_draw_step {
+                    None
+                } else {
+                    self.active_member_where(|pl| pl.skip_next_draw_step > 0)
+                };
+                let charged_skip = charge.is_some();
+                if let Some(q) = charge {
+                    self.players[q].skip_next_draw_step -= 1;
                 }
                 // CR 614 — Fasting's optional draw-step replacement. Only
                 // asked when the step would otherwise happen; taking it pays
@@ -1051,12 +1057,12 @@ impl GameState {
                 self.upkeep_steps_this_turn = self.upkeep_steps_this_turn.saturating_add(1);
                 // CR 611.2b — "until your next upkeep" ends as that upkeep
                 // begins, before any of this step's turn-based actions.
-                let (active, turn) = (self.active_player_idx, self.turn_number);
+                let (team, turn) = (self.turn_team(), self.turn_number);
                 let ends_now = |d: &crate::game::layers::EffectDuration| match *d {
                     crate::game::layers::EffectDuration::UntilYourNextUpkeep {
                         player,
                         installed_turn,
-                    } => player == active && turn > installed_turn,
+                    } => team.has(player) && turn > installed_turn,
                     _ => false,
                 };
                 let effects = self.continuous_effects.len();
@@ -1065,66 +1071,70 @@ impl GameState {
                 if self.continuous_effects.len() != effects && !self.scratch.phased_since_sweep {
                     self.scratch.phased_since_sweep = true;
                 }
-                // CR 702.32 / 702.63 — Fading / Vanishing tick down as a
-                // turn-based action at upkeep, before step triggers.
-                let mut fv = self.process_fading_vanishing();
-                events.append(&mut fv);
-                // CR 702.62a — each suspended card's "remove a time counter"
-                // trigger goes on the stack; the last removal triggers the cast.
-                let mut susp = self.process_suspend();
-                susp.append(&mut self.process_delayed_spells());
-                events.append(&mut susp);
-                // Uvilda — hone counters tick down at the owner's upkeep.
-                let mut hone = self.process_hone();
-                events.append(&mut hone);
-                // CR 727.2 — "At the beginning of the upkeep of the player who
-                // has the initiative, that player ventures into Undercity."
-                if self.initiative == Some(self.active_player_idx) {
-                    self.push_undercity_venture(self.active_player_idx);
-                }
-                // All Hallow's Eve — exile fuses tick at the owner's upkeep.
-                let mut fuse = self.process_exile_countdowns();
-                events.append(&mut fuse);
-                // CR 702.24 — cumulative upkeep: age counter + pay-or-sacrifice.
-                let mut cu = self.process_cumulative_upkeep();
-                events.append(&mut cu);
-                // CR 702.30 — echo: pay-or-sacrifice on the first upkeep.
-                let mut echo = self.process_echo();
-                events.append(&mut echo);
-                // CR 702.50a — Epic spells copy at the controller's upkeep.
-                let mut epic = self.process_epic();
-                events.append(&mut epic);
+                self.for_each_active_member(|g| {
+                    // CR 702.32 / 702.63 — Fading / Vanishing tick down as a
+                    // turn-based action at upkeep, before step triggers.
+                    let mut fv = g.process_fading_vanishing();
+                    events.append(&mut fv);
+                    // CR 702.62a — each suspended card's "remove a time counter"
+                    // trigger goes on the stack; the last removal triggers the cast.
+                    let mut susp = g.process_suspend();
+                    susp.append(&mut g.process_delayed_spells());
+                    events.append(&mut susp);
+                    // Uvilda — hone counters tick down at the owner's upkeep.
+                    let mut hone = g.process_hone();
+                    events.append(&mut hone);
+                    // CR 727.2 — "At the beginning of the upkeep of the player who
+                    // has the initiative, that player ventures into Undercity."
+                    if g.initiative == Some(g.active_player_idx) {
+                        g.push_undercity_venture(g.active_player_idx);
+                    }
+                    // All Hallow's Eve — exile fuses tick at the owner's upkeep.
+                    let mut fuse = g.process_exile_countdowns();
+                    events.append(&mut fuse);
+                    // CR 702.24 — cumulative upkeep: age counter + pay-or-sacrifice.
+                    let mut cu = g.process_cumulative_upkeep();
+                    events.append(&mut cu);
+                    // CR 702.30 — echo: pay-or-sacrifice on the first upkeep.
+                    let mut echo = g.process_echo();
+                    events.append(&mut echo);
+                    // CR 702.50a — Epic spells copy at the controller's upkeep.
+                    let mut epic = g.process_epic();
+                    events.append(&mut epic);
+                });
                 self.fire_step_triggers(TurnStep::Upkeep);
                 self.give_priority_to_active();
             }
             TurnStep::PreCombatMain => {
-                // CR 122.1i — rad-counter mill is a turn-based action that
-                // happens as the precombat main phase begins, before
-                // players receive priority (and thus before step triggers).
-                let mut rad = self.do_rad_counters();
-                events.append(&mut rad);
-                // CR 715.2b — as the active player's precombat main phase
-                // begins, put a lore counter on each Saga they control,
-                // firing that chapter's ability.
-                let sagas: Vec<CardId> = self
-                    .battlefield
-                    .iter()
-                    .filter(|c| c.controller == self.active_player_idx && self.saga_has_chapters(c))
-                    .map(|c| c.id)
-                    .collect();
-                for id in sagas {
-                    self.saga_advance(id);
-                }
-                // CR 703.4g / 718.4 — right after the lore counters, an active
-                // player who controls an Attraction rolls to visit them.
-                let mut visits = self.roll_to_visit_attractions(self.active_player_idx);
-                events.append(&mut visits);
-                // CR 904.9 — immediately after the archenemy's precombat main
-                // phase begins, they set the top scheme in motion. A turn-based
-                // action, so it precedes the step triggers.
-                if self.archenemy == Some(self.active_player_idx) {
-                    self.set_scheme_in_motion(self.active_player_idx);
-                }
+                self.for_each_active_member(|g| {
+                    // CR 122.1i — rad-counter mill is a turn-based action that
+                    // happens as the precombat main phase begins, before
+                    // players receive priority (and thus before step triggers).
+                    let mut rad = g.do_rad_counters();
+                    events.append(&mut rad);
+                    // CR 715.2b — as the active player's precombat main phase
+                    // begins, put a lore counter on each Saga they control,
+                    // firing that chapter's ability.
+                    let sagas: Vec<CardId> = g
+                        .battlefield
+                        .iter()
+                        .filter(|c| c.controller == g.active_player_idx && g.saga_has_chapters(c))
+                        .map(|c| c.id)
+                        .collect();
+                    for id in sagas {
+                        g.saga_advance(id);
+                    }
+                    // CR 703.4g / 718.4 — right after the lore counters, an active
+                    // player who controls an Attraction rolls to visit them.
+                    let mut visits = g.roll_to_visit_attractions(g.active_player_idx);
+                    events.append(&mut visits);
+                    // CR 904.9 — immediately after the archenemy's precombat main
+                    // phase begins, they set the top scheme in motion. A turn-based
+                    // action, so it precedes the step triggers.
+                    if g.archenemy == Some(g.active_player_idx) {
+                        g.set_scheme_in_motion(g.active_player_idx);
+                    }
+                });
                 self.fire_step_triggers(TurnStep::PreCombatMain);
                 self.give_priority_to_active();
             }
@@ -1156,46 +1166,48 @@ impl GameState {
             }
             TurnStep::End => {
                 self.end_steps_this_turn = self.end_steps_this_turn.saturating_add(1);
-                // Oracle en-Vec — the mandate's payoff: every chosen creature
-                // that sat out is destroyed, then the mandate expires.
-                let seat = self.active_player_idx;
-                if let Some(chosen) = self.armed_attack_mandate_for(seat) {
-                    retain_cold!(self.attack_mandates, |m| !(m.seat == seat && m.armed));
-                    for id in chosen {
-                        if self
-                            .battlefield_find(id)
-                            .is_some_and(|c| !c.attacked_this_turn)
-                        {
-                            self.destroy_permanent(id, false, &mut events);
+                self.for_each_active_member(|g| {
+                    // Oracle en-Vec — the mandate's payoff: every chosen creature
+                    // that sat out is destroyed, then the mandate expires.
+                    let seat = g.active_player_idx;
+                    if let Some(chosen) = g.armed_attack_mandate_for(seat) {
+                        retain_cold!(g.attack_mandates, |m| !(m.seat == seat && m.armed));
+                        for id in chosen {
+                            if g
+                                .battlefield_find(id)
+                                .is_some_and(|c| !c.attacked_this_turn)
+                            {
+                                g.destroy_permanent(id, false, &mut events);
+                            }
                         }
                     }
-                }
-                // CR 726.2 — "At the beginning of the monarch's end step,
-                // that player draws a card." An inherent triggered ability
-                // with no source, so it uses the stack and can be responded
-                // to (and doubled) like any other trigger.
-                if self.monarch == Some(self.active_player_idx) {
-                    let seat = self.active_player_idx;
-                    self.push_stack(
-                        crate::game::types::TriggerPush::new(
-                            CardId(0),
-                            seat,
-                            Effect::Draw {
-                                who: crate::effect::Selector::You,
-                                amount: crate::card::Value::ONE,
-                            },
-                        )
-                        .build(),
-                    );
-                }
-                // CR 702.176 — Impending time counters tick at the beginning of
-                // the controller's end step; the permanent becomes a creature
-                // when the last is gone.
-                let mut imp = self.process_impending();
-                events.append(&mut imp);
-                // MKM — solve any Cases whose condition is now met (before end-step
-                // triggers so a Case File Auditor sees "whenever you solve a Case").
-                self.process_case_solves(&mut events);
+                    // CR 726.2 — "At the beginning of the monarch's end step,
+                    // that player draws a card." An inherent triggered ability
+                    // with no source, so it uses the stack and can be responded
+                    // to (and doubled) like any other trigger.
+                    if g.monarch == Some(g.active_player_idx) {
+                        let seat = g.active_player_idx;
+                        g.push_stack(
+                            crate::game::types::TriggerPush::new(
+                                CardId(0),
+                                seat,
+                                Effect::Draw {
+                                    who: crate::effect::Selector::You,
+                                    amount: crate::card::Value::ONE,
+                                },
+                            )
+                            .build(),
+                        );
+                    }
+                    // CR 702.176 — Impending time counters tick at the beginning of
+                    // the controller's end step; the permanent becomes a creature
+                    // when the last is gone.
+                    let mut imp = g.process_impending();
+                    events.append(&mut imp);
+                    // MKM — solve any Cases whose condition is now met (before end-step
+                    // triggers so a Case File Auditor sees "whenever you solve a Case").
+                    g.process_case_solves(&mut events);
+                });
                 self.fire_step_triggers(TurnStep::End);
                 self.give_priority_to_active();
             }
@@ -1213,10 +1225,11 @@ impl GameState {
                 self.spells_cast_this_turn = 0;
                 self.last_cast_spell_colors.clear();
                 self.noncreature_spells_cast_this_turn = 0;
-                self.opponent_cast_since_your_turn &=
-                    !(crate::game::seat_bit(self.active_player_idx) as u32);
-                self.combat_damaged_since_your_turn &=
-                    !(crate::game::seat_bit(self.active_player_idx) as u32);
+                for q in self.active_team_members() {
+                    let bit = crate::game::seat_bit(q) as u32;
+                    self.opponent_cast_since_your_turn &= !bit;
+                    self.combat_damaged_since_your_turn &= !bit;
+                }
                 // A funded spell that never entered leaves its grant behind.
                 if !self.pending_etb_keyword_grants.is_empty() {
                     self.pending_etb_keyword_grants.clear();
@@ -1436,7 +1449,7 @@ impl GameState {
         let scope_matches_kind = |scope: &EventScope, controller: usize| match scope {
             EventScope::AnyPlayer => true,
             EventScope::ActivePlayer | EventScope::YourControl | EventScope::SelfSource => {
-                controller == active
+                self.on_active_team(controller)
             }
             EventScope::OpponentControl => !self.same_team(controller, active),
             EventScope::AnotherOfYours => false,
@@ -1497,6 +1510,7 @@ impl GameState {
         let any_own_grant = self.any_granted_trigger_of_kind(&kind);
         let mut candidates: Vec<(CardId, Effect, usize, Option<crate::card::Predicate>)> =
             Vec::new();
+        let shared_turn = self.turn_is_shared();
         // CR 613 — grant requirements read the *computed* type line, a
         // whole-game effect gather per (permanent, grant) pair outside a
         // freeze scope, so freeze here. The loop only holds a shared borrow
@@ -1589,7 +1603,7 @@ impl GameState {
             for c in &player.graveyard {
                 for t in &c.definition.triggered_abilities {
                     let fires = match t.event.scope {
-                        EventScope::FromYourGraveyard => seat == active,
+                        EventScope::FromYourGraveyard => self.on_active_team(seat),
                         EventScope::FromYourGraveyardAnyPlayer => true,
                         _ => false,
                     };
@@ -1655,7 +1669,7 @@ impl GameState {
                         );
                         if t.event.kind == kind
                             && (matches!(t.event.scope, EventScope::AnyPlayer)
-                                || (scoped_to_owner && (plane || seat == active)))
+                                || (scoped_to_owner && (plane || self.on_active_team(seat))))
                         {
                             let controller = if plane { active } else { seat };
                             candidates.push((
@@ -1681,7 +1695,7 @@ impl GameState {
                     );
                     if t.event.kind == kind
                         && (matches!(t.event.scope, EventScope::AnyPlayer)
-                            || (scoped_to_owner && seat == active))
+                            || (scoped_to_owner && self.on_active_team(seat)))
                     {
                         candidates.push((em.source.unwrap_or(CardId(0)), t.effect.clone(), seat, t.event.filter.clone()));
                     }
@@ -1693,11 +1707,24 @@ impl GameState {
         // life) and keep the predicate on the survivors so the resolver
         // re-checks it (`intervening_if`). In place, and only when non-empty:
         // `retain` costs even on an empty list (PERF `(-218)`).
-        let mut triggers_with_filter = candidates;
+        // CR 805.4d — on a shared turn a trigger naming "that player" fires for
+        // each active player, `actor` binding which.
+        let mut triggers_with_filter: Vec<(CardId, Effect, usize, Option<crate::card::Predicate>, Option<usize>)> =
+            Vec::with_capacity(candidates.len());
+        for (src, effect, ctrl, filter) in candidates {
+            if shared_turn {
+                for actor in self.step_trigger_fires(&effect, filter.as_ref()) {
+                    triggers_with_filter.push((src, effect.clone(), ctrl, filter.clone(), actor));
+                }
+            } else {
+                triggers_with_filter.push((src, effect, ctrl, filter, None));
+            }
+        }
         if !triggers_with_filter.is_empty() {
-            triggers_with_filter.retain(|(src, _eff, ctrl, filter)| {
+            triggers_with_filter.retain(|(src, _eff, ctrl, filter, actor)| {
                 let Some(pred) = filter else { return true };
-                let ctx = crate::game::effects::EffectContext::for_trigger(*src, *ctrl, None, 0);
+                let mut ctx = crate::game::effects::EffectContext::for_trigger(*src, *ctrl, None, 0);
+                ctx.event_player = actor.and_then(|q| u8::try_from(q).ok());
                 self.evaluate_predicate(pred, &ctx)
             });
             // CR 603.2d — "triggers an additional time" covers a beginning-of-
@@ -1734,28 +1761,29 @@ impl GameState {
         let mut delayed_to_fire: Vec<DelayedFire> = Vec::new();
         let turn = self.turn_number;
         let combat_no = self.combat_phases_this_turn;
+        let team = self.turn_team();
         let delayed_matches = |dt: &DelayedTrigger| match (&dt.kind, step) {
-            (DelayedKind::YourNextUpkeep, TurnStep::Upkeep) => dt.controller == active,
+            (DelayedKind::YourNextUpkeep, TurnStep::Upkeep) => team.has(dt.controller),
             (DelayedKind::EachPlayersUpkeep, TurnStep::Upkeep) => true,
             (DelayedKind::NextUpkeep { after_turn }, TurnStep::Upkeep) => turn > *after_turn,
-            (DelayedKind::YourNextMainPhase, TurnStep::PreCombatMain) => dt.controller == active,
+            (DelayedKind::YourNextMainPhase, TurnStep::PreCombatMain) => team.has(dt.controller),
             (DelayedKind::YourNextMainPhaseAny, TurnStep::PreCombatMain | TurnStep::PostCombatMain) => {
-                dt.controller == active
+                team.has(dt.controller)
             }
             (DelayedKind::NextEndStep, TurnStep::End) => true,
             (DelayedKind::PlayersNextEndStep { player, after_turn }, TurnStep::End) => {
-                *player == active && turn > *after_turn
+                team.has(*player) && turn > *after_turn
             }
             (DelayedKind::PlayersNextUpkeep { player, after_turn }, TurnStep::Upkeep) => {
-                *player == active && turn > *after_turn
+                team.has(*player) && turn > *after_turn
             }
             (DelayedKind::PlayersNextDrawStep { player, after_turn }, TurnStep::Draw) => {
-                *player == active && turn > *after_turn
+                team.has(*player) && turn > *after_turn
             }
             (DelayedKind::NextCleanupStep, TurnStep::Cleanup) => true,
-            (DelayedKind::EachCombatThisTurn, TurnStep::BeginCombat) => dt.controller == active,
+            (DelayedKind::EachCombatThisTurn, TurnStep::BeginCombat) => team.has(dt.controller),
             (DelayedKind::CombatNumberThisTurn(n), TurnStep::BeginCombat) => {
-                dt.controller == active && *n == combat_no
+                team.has(dt.controller) && *n == combat_no
             }
             (DelayedKind::EndOfCombat, TurnStep::EndCombat) => true,
             (DelayedKind::NextCombat, TurnStep::BeginCombat) => true,
@@ -1834,14 +1862,14 @@ impl GameState {
                 intervening_if: None,
             });
         }
-        for (source, effect, controller, intervening_if) in triggers_with_filter {
+        for (source, effect, controller, intervening_if, actor) in triggers_with_filter {
             let mode = self.pick_trigger_mode(&effect, source, controller);
             queue.push(PendingTriggerPush {
                 from_mana_ability: false,
                 x_value: 0,
                 converged_value: 0,
                 mana_spent: 0,
-                    actor: None,
+                    actor,
                 source,
                 controller,
                 effect,
@@ -4364,7 +4392,20 @@ impl GameState {
     /// turn" effects end, the land drop resets, goad lifts.
     pub fn do_untap(&mut self) {
         self.stamp_tapped_at_turn_start();
-        let untapped_now = self.untap_permanents();
+        // CR 805.8 — one charge skips the whole team's untap step.
+        let charge = self.active_member_where(|pl| pl.skip_next_untap_step > 0);
+        if let Some(q) = charge {
+            self.players[q].skip_next_untap_step -= 1;
+        }
+        let mut untapped_now = Vec::new();
+        self.for_each_active_member(|g| {
+            let mut mine = g.untap_permanents(charge.is_some());
+            if untapped_now.is_empty() {
+                untapped_now = mine;
+            } else {
+                untapped_now.append(&mut mine);
+            }
+        });
         self.begin_turn_resets();
         // CR 702.108 — fire "becomes untapped" (Inspired) triggers for every
         // permanent that flipped tapped→untapped this step.
@@ -4389,7 +4430,7 @@ impl GameState {
 
     /// CR 502.2-502.4 — phasing and untapping. Returns the permanents that
     /// flipped tapped→untapped, for CR 702.108 Inspired.
-    fn untap_permanents(&mut self) -> Vec<crate::card::CardId> {
+    fn untap_permanents(&mut self, skip_step: bool) -> Vec<crate::card::CardId> {
         // CR 502.1 — phasing happens first, as a turn-based action.
         self.do_phasing();
         let p = self.active_player_idx;
@@ -4410,8 +4451,7 @@ impl GameState {
         // CR 502.3 — a player who's been made to skip their next untap step
         // (Yosei) doesn't untap; consume one charge. Seedborn-style other
         // untappers still untap their own permanents.
-        let active_skips_untap = if self.players[p].skip_next_untap_step > 0 {
-            self.players[p].skip_next_untap_step -= 1;
+        let active_skips_untap = if skip_step {
             // CR 302.6 — sickness is about control since the turn began, so it
             // lifts without the untap (as `advance_step`'s skipped-step arm
             // has it); the untap loop below never visits this seat (a pod's
@@ -4505,7 +4545,7 @@ impl GameState {
             // "no" 23 times. It is a board-level answer: ask it once.
             if any_static {
                 for c in &self.battlefield {
-                    if c.controller != p
+                    if !self.on_active_team(c.controller)
                         && !u.contains(&c.controller)
                         && c.definition.static_abilities.iter().any(|sa| {
                             self.static_active_is(&sa.effect, c, |e| matches!(e, StaticEffect::UntapAllYoursEachUntapStep))
@@ -4540,7 +4580,7 @@ impl GameState {
             let filters: Vec<(usize, SelectionRequirement)> = self
                 .battlefield
                 .iter()
-                .filter(|c| c.controller != p && !untappers.contains(&c.controller))
+                .filter(|c| !self.on_active_team(c.controller) && !untappers.contains(&c.controller))
                 .flat_map(|c| {
                     c.definition.static_abilities.iter().filter_map(|sa| {
                         match self.active_static_where(&sa.effect, c, |e| matches!(e, StaticEffect::UntapYoursEachUntapStepFiltered(..))) {
@@ -5064,21 +5104,17 @@ impl GameState {
     /// Turn-start bookkeeping that belongs to the turn beginning, not to
     /// untapping — run even when the untap step is skipped (see `do_untap`).
     pub(crate) fn begin_turn_resets(&mut self) {
-        let p = self.active_player_idx;
+        let team = self.turn_team();
         // CR 701.15 — goad lasts "until your next turn." When the goader's
         // (= active player p's) turn begins, drop their goad on every
         // creature so the must-attack requirement lifts. CR 800.4m — a
         // departed goader's turn "would have begun" at this boundary, so
         // their goad lifts here too rather than never (zero in a duel).
         let departed = self.departed_seats_skipped_into_this_turn();
-        let ends = |g: usize| g == p || departed & (1u64 << (g & 63)) != 0;
+        let ends = |g: usize| team.has(g) || departed & (1u64 << (g & 63)) != 0;
         // CR 611.2b — "until your next turn" control ends as that turn begins
         // (it used to snap back in the cleanup of the turn it was taken).
         self.revert_temporary_control(&[crate::effect::Duration::UntilNextTurn]);
-        // CR 611.2b — "until your next turn, whenever …" emblems end now.
-        if self.players[p].emblems.iter().any(|e| e.until_your_next_turn) {
-            self.players[p].emblems.retain(|e| !e.until_your_next_turn);
-        }
         // Every write below is gated on the field not already holding the
         // value: each is a `DerefMut` on a CoW `CardData`, i.e. a deep copy
         // of the permanent, and on a quiet board none of these flags is set.
@@ -5109,7 +5145,7 @@ impl GameState {
                 card.tapped_this_turn = false;
                 card.tapped_again_this_turn = false;
             }
-            if card.controller == p {
+            if team.has(card.controller) {
                 // "…during your last turn" rolls over as its controller's turn
                 // begins (Giant Turtle), and so does a pending Wall of Dust
                 // attack ban — armed on the previous turn, live on this one.
@@ -5128,45 +5164,9 @@ impl GameState {
                 }
             }
         }
-        self.players[p].lands_played_this_turn = 0;
-        if !self.players[p].graveyard_cast_types_this_turn.is_empty() {
-            self.players[p].graveyard_cast_types_this_turn.clear();
+        for p in self.active_team_members() {
+            self.reset_seat_for_its_turn(p);
         }
-        self.players[p].equips_activated_this_turn = 0;
-        if self.players[p].milled_spell_cast_this_turn
-            || self.players[p].milled_land_played_this_turn
-            || self.players[p].milled_once_used_this_turn
-        {
-            self.players[p].milled_spell_cast_this_turn = false;
-            self.players[p].milled_land_played_this_turn = false;
-            self.players[p].milled_once_used_this_turn = false;
-        }
-        if !self.players[p].graveyard_sac_cast_sources_this_turn.is_empty() {
-            self.players[p].graveyard_sac_cast_sources_this_turn.clear();
-        }
-        if self.players[p].library_top_grant_used.is_some() {
-            self.players[p].library_top_grant_used = None;
-        }
-        // "Protection from everything until your next turn" expires as that
-        // player's turn begins (The One Ring).
-        self.players[p].protected_from_everything = false;
-        if self.players[p].all_damage_prevented_until_next_turn {
-            self.players[p].all_damage_prevented_until_next_turn = false;
-        }
-        if self.players[p].attackable_only_by_until_next_turn.is_some() {
-            self.players[p].attackable_only_by_until_next_turn = None;
-        }
-        // Memory Vessel's hand lock binds every seat until *its* controller's
-        // next turn, so this turn's player releases the seats it locked.
-        for q in 0..self.players.len() {
-            if self.players[q].hand_locked_until_turn_of == Some(p) {
-                self.players[q].hand_locked_until_turn_of = None;
-            }
-        }
-        if self.players[p].protected_from_seats_until_next_turn != 0 {
-            self.players[p].protected_from_seats_until_next_turn = 0;
-        }
-        self.players[p].life_locked_until_next_turn = false;
         // "Opponents' spells cost more until your next turn" expires too
         // (Elspeth Conquers Death II).
         // CR 800.4m — a departed controller's "until your next turn" ends
@@ -5189,7 +5189,7 @@ impl GameState {
         // registrant's cleanup; a DEPARTED registrant's ends here, where that
         // turn would have begun (CR 800.4m) — else nobody casts a creature
         // spell for the rest of the game.
-        retain_cold!(self.creature_pw_cast_locks, |(reg, _)| *reg == p || !ends(*reg));
+        retain_cold!(self.creature_pw_cast_locks, |(reg, _)| team.has(*reg) || !ends(*reg));
         retain_cold!(self.tripled_combat_damage_to_opponents, |(_, reg)| !ends(*reg));
         // "Until your next turn, whenever a creature attacks you…" floating
         // triggers (Tamiyo +2) expire as their controller's turn begins.
@@ -5201,43 +5201,8 @@ impl GameState {
                     | crate::game::types::DelayedKind::MatchingCreatureEntersUntilYourNextTurn(_)
                     | crate::game::types::DelayedKind::SourceDealsCombatDamageUntilYourNextTurn(_)
                     | crate::game::types::DelayedKind::SourceDealsCombatDamageToPlayerUntilYourNextTurn(_)
-            ) && dt.controller == p)
+            ) && team.has(dt.controller))
         });
-        {
-            // One `Player::deref_mut` for the run: `Player` is a CoW handle,
-            // so each write below was its own `Arc::make_mut`.
-            let me = &mut *self.players[p];
-            me.extra_land_plays = 0;
-            // "Until your next turn" grants end as it begins (CR 611.2b).
-            me.extra_etb_p1p1_until_your_turn = 0;
-            me.creature_flash_until_your_turn = false;
-            // CR 702.179 — "speed increases once on each of your turns": clear the
-            // active player's per-turn speed-bump flag as their turn begins.
-            me.speed_increased_this_turn = false;
-            // Raid (CR 702.108): the active player hasn't attacked yet this turn.
-            me.attacked_this_turn = false;
-            me.attacked_with_commander_this_turn = false;
-            me.attacked_with_spacecraft_this_turn = false;
-            if !me.attacked_players_this_turn.is_empty() {
-                me.attacked_players_this_turn.clear();
-            }
-            if !me.attacked_walkers_of_this_turn.is_empty() {
-                me.attacked_walkers_of_this_turn.clear();
-            }
-            // "Until your next turn" player grants expire at their owner's untap
-            // (Blossoming Calm's hexproof).
-            me.hexproof_until_next_turn = false;
-            if me.silenced_until_their_turn {
-                me.silenced_until_their_turn = false;
-            }
-            me.creatures_attacked_this_turn = 0;
-            if !me.attacked_types_this_turn.is_empty() {
-                me.attacked_types_this_turn.clear();
-            }
-            me.attacked_changelings_this_turn = 0;
-            me.spells_cast_this_turn = 0;
-            me.spells_cast_from_hand_this_turn = 0;
-        }
         // Reset the Bloodthirst "damaged this turn" flag for *every* player
         // CR 701.38 — a vote-control grant lasts only for its own turn.
         self.vote_controller_this_turn = None;
@@ -5259,22 +5224,17 @@ impl GameState {
             self.convoked_by.clear();
         }
         // Nuka-Nuke Launcher — the grant lasts through its player's next turn.
-        let active = self.active_player_idx;
         for i in 0..self.players.len() {
             if self.players[i].rad_per_cast == 0 {
                 continue;
             }
             let pl = &mut self.players[i];
-            if i == active && !pl.rad_per_cast_their_turn {
+            if team.has(i) && !pl.rad_per_cast_their_turn {
                 pl.rad_per_cast_their_turn = true;
-            } else if i != active && pl.rad_per_cast_their_turn {
+            } else if !team.has(i) && pl.rad_per_cast_their_turn {
                 pl.rad_per_cast = 0;
                 pl.rad_per_cast_their_turn = false;
             }
-        }
-        // Cone of Cold's "until your next turn" ends as its caster's turn begins.
-        if self.players[active].opponents_creatures_enter_tapped {
-            self.players[active].opponents_creatures_enter_tapped = false;
         }
         for pl in &mut self.players {
             // `Player` is a CoW handle over `PlayerData`, so each of the ~55
@@ -5349,7 +5309,11 @@ impl GameState {
             }
             // Hope of Ghirapur's lock lasts until the locker's next turn.
             if pl.noncreature_locked_by != 0 {
-                pl.noncreature_locked_by &= !(1u64 << p);
+                for q in 0..64 {
+                    if team.has(q) {
+                        pl.noncreature_locked_by &= !(1u64 << q);
+                    }
+                }
             }
             pl.cant_cast_noncreature_this_turn = pl.noncreature_locked_by != 0;
             pl.free_spells_from_hand_this_turn = false;
@@ -5462,8 +5426,8 @@ impl GameState {
         // departed seat's are dropped.
         if !self.cast_locks_next_turn.is_empty() {
             for (seat, filter) in std::mem::take(&mut self.cast_locks_next_turn) {
-                if seat == p {
-                    self.players[p].cant_cast_matching_this_turn.push(filter);
+                if team.has(seat) {
+                    self.players[seat].cant_cast_matching_this_turn.push(filter);
                 } else if !ends(seat) {
                     self.cast_locks_next_turn.push((seat, filter));
                 }
@@ -5566,9 +5530,6 @@ impl GameState {
                 pl.pending_affinity_next_noncreature.clear();
             }
         }
-        if self.players[p].last_drawn_card.is_some() {
-            self.players[p].last_drawn_card = None;
-        }
         if !self.deaths.creature_deaths_this_turn.is_empty() {
             self.deaths.creature_deaths_this_turn.clear();
         }
@@ -5590,11 +5551,6 @@ impl GameState {
         }
         // Reset per-spell-type tallies (instant/sorcery vs creature casts),
         // which refine `spells_cast_this_turn` (Potioner's Trove).
-        // Clear Teferi, Time Raveler's "you may cast sorceries as though they
-        // had flash" flag — it expires on the start of your next turn.
-        if self.players[p].sorceries_as_flash {
-            self.players[p].sorceries_as_flash = false;
-        }
         // CR 104.3d / 704.3 — a seat that couldn't lose this turn may have to
         // now (21 commander damage taken under Everybody Lives!): the end
         // leaves no event, so the step-advance sweep gate is told.
@@ -5614,10 +5570,6 @@ impl GameState {
             pl.cant_lose_this_turn = false;
             pl.damage_floor_this_turn = false;
         }
-        // Forbidding Spirit's "until your next turn" attack tax expires when
-        // the taxed player's own turn begins.
-        self.players[self.active_player_idx].attack_tax_until_your_turn = 0;
-        self.players[self.active_player_idx].attack_life_tax_until_your_turn = 0;
         // Deep Water / Dark Sphere / Blood of the Martyr all expire with the
         // turn they were made in.
         for pl in &mut self.players {
@@ -5627,6 +5579,105 @@ impl GameState {
             pl.damage_mirrors = 0;
             pl.creature_damage_to_you_this_turn = false;
         }
+    }
+
+    /// [`begin_turn_resets`](Self::begin_turn_resets) for one active player:
+    /// what resets or expires on that seat as its own turn begins.
+    fn reset_seat_for_its_turn(&mut self, p: usize) {
+        // CR 611.2b — "until your next turn, whenever …" emblems end now.
+        if self.players[p].emblems.iter().any(|e| e.until_your_next_turn) {
+            self.players[p].emblems.retain(|e| !e.until_your_next_turn);
+        }
+        self.players[p].lands_played_this_turn = 0;
+        if !self.players[p].graveyard_cast_types_this_turn.is_empty() {
+            self.players[p].graveyard_cast_types_this_turn.clear();
+        }
+        self.players[p].equips_activated_this_turn = 0;
+        if self.players[p].milled_spell_cast_this_turn
+            || self.players[p].milled_land_played_this_turn
+            || self.players[p].milled_once_used_this_turn
+        {
+            self.players[p].milled_spell_cast_this_turn = false;
+            self.players[p].milled_land_played_this_turn = false;
+            self.players[p].milled_once_used_this_turn = false;
+        }
+        if !self.players[p].graveyard_sac_cast_sources_this_turn.is_empty() {
+            self.players[p].graveyard_sac_cast_sources_this_turn.clear();
+        }
+        if self.players[p].library_top_grant_used.is_some() {
+            self.players[p].library_top_grant_used = None;
+        }
+        // "Protection from everything until your next turn" expires as that
+        // player's turn begins (The One Ring).
+        self.players[p].protected_from_everything = false;
+        if self.players[p].all_damage_prevented_until_next_turn {
+            self.players[p].all_damage_prevented_until_next_turn = false;
+        }
+        if self.players[p].attackable_only_by_until_next_turn.is_some() {
+            self.players[p].attackable_only_by_until_next_turn = None;
+        }
+        // Memory Vessel's hand lock binds every seat until *its* controller's
+        // next turn, so this turn's player releases the seats it locked.
+        for q in 0..self.players.len() {
+            if self.players[q].hand_locked_until_turn_of == Some(p) {
+                self.players[q].hand_locked_until_turn_of = None;
+            }
+        }
+        if self.players[p].protected_from_seats_until_next_turn != 0 {
+            self.players[p].protected_from_seats_until_next_turn = 0;
+        }
+        self.players[p].life_locked_until_next_turn = false;
+        {
+            // One `Player::deref_mut` for the run: `Player` is a CoW handle,
+            // so each write below was its own `Arc::make_mut`.
+            let me = &mut *self.players[p];
+            me.extra_land_plays = 0;
+            // "Until your next turn" grants end as it begins (CR 611.2b).
+            me.extra_etb_p1p1_until_your_turn = 0;
+            me.creature_flash_until_your_turn = false;
+            // CR 702.179 — "speed increases once on each of your turns": clear the
+            // active player's per-turn speed-bump flag as their turn begins.
+            me.speed_increased_this_turn = false;
+            // Raid (CR 702.108): the active player hasn't attacked yet this turn.
+            me.attacked_this_turn = false;
+            me.attacked_with_commander_this_turn = false;
+            me.attacked_with_spacecraft_this_turn = false;
+            if !me.attacked_players_this_turn.is_empty() {
+                me.attacked_players_this_turn.clear();
+            }
+            if !me.attacked_walkers_of_this_turn.is_empty() {
+                me.attacked_walkers_of_this_turn.clear();
+            }
+            // "Until your next turn" player grants expire at their owner's untap
+            // (Blossoming Calm's hexproof).
+            me.hexproof_until_next_turn = false;
+            if me.silenced_until_their_turn {
+                me.silenced_until_their_turn = false;
+            }
+            me.creatures_attacked_this_turn = 0;
+            if !me.attacked_types_this_turn.is_empty() {
+                me.attacked_types_this_turn.clear();
+            }
+            me.attacked_changelings_this_turn = 0;
+            me.spells_cast_this_turn = 0;
+            me.spells_cast_from_hand_this_turn = 0;
+        }
+        // Cone of Cold's "until your next turn" ends as its caster's turn begins.
+        if self.players[p].opponents_creatures_enter_tapped {
+            self.players[p].opponents_creatures_enter_tapped = false;
+        }
+        if self.players[p].last_drawn_card.is_some() {
+            self.players[p].last_drawn_card = None;
+        }
+        // Clear Teferi, Time Raveler's "you may cast sorceries as though they
+        // had flash" flag — it expires on the start of your next turn.
+        if self.players[p].sorceries_as_flash {
+            self.players[p].sorceries_as_flash = false;
+        }
+        // Forbidding Spirit's "until your next turn" attack tax expires when
+        // the taxed player's own turn begins.
+        self.players[p].attack_tax_until_your_turn = 0;
+        self.players[p].attack_life_tax_until_your_turn = 0;
     }
 
     /// CR 514 cleanup step turn-based actions (514.1 discard-down, 514.2
@@ -5644,7 +5695,18 @@ impl GameState {
         // `Decision::Discard`; other seats dump deterministically from the
         // front. Both go through `discard_card`, so `CardDiscarded` fires
         // (CR 514.3) and Madness (CR 702.35) is honored.
-        let active = self.active_player_idx;
+        // On a shared turn each member does (CR 805.4): a resumed prompt
+        // re-enters here, and a member already at the maximum is skipped.
+        for active in self.active_team_members() {
+            if self.cleanup_discard_down(active) {
+                return CleanupOutcome::Suspended;
+            }
+        }
+        self.finish_cleanup(events)
+    }
+
+    /// CR 514.1 for one active player; true when a prompting seat was asked.
+    fn cleanup_discard_down(&mut self, active: usize) -> bool {
         // Before the discard: what the table saw the active player hold
         // through their turn (bots' bookkeeping, `CardInstance::hand_evidence`).
         self.note_hand_evidence(active);
@@ -5660,7 +5722,7 @@ impl GameState {
             if self.seat_prompts(active) {
                 let excess = (self.players[active].hand.len() - max) as u32;
                 self.set_cleanup_discard_decision(active, excess);
-                return CleanupOutcome::Suspended;
+                return true;
             }
             let mut cleanup_events = Vec::new();
             let mut discarded = 0u32;
@@ -5683,8 +5745,7 @@ impl GameState {
                 self.dispatch_triggers_for_events(&cleanup_events);
             }
         }
-
-        self.finish_cleanup(events)
+        false
     }
 
     /// Stamp [`CardInstance::hand_evidence`] on `p`'s hand at their cleanup:
@@ -5837,7 +5898,7 @@ impl GameState {
         ]);
         // CR 707 — "becomes a copy ... until end of turn" swaps snap back.
         self.revert_temporary_copies(&[crate::effect::Duration::EndOfTurn]);
-        self.revert_next_turn_copies(self.active_player_idx, self.turn_number, true, 0);
+        self.revert_next_turn_copies(self.turn_number, true, 0);
         // CR 702.143b — foretold-this-turn cards become castable next turn.
         // Autumn Willow's "until end of turn" shroud waiver (CR 514.2).
         clear_cold!(self.shroud_waivers);
@@ -5860,8 +5921,8 @@ impl GameState {
         // Single Combat — the creature/planeswalker cast lock ends at the end
         // of the registerer's first turn strictly after it was registered
         // ("until the end of your next turn").
-        let (active, turn) = (self.active_player_idx, self.turn_number);
-        retain_cold!(self.creature_pw_cast_locks, |(reg, t)| !(*reg == active && turn > *t));
+        let (team, turn) = (self.turn_team(), self.turn_number);
+        retain_cold!(self.creature_pw_cast_locks, |(reg, t)| !(team.has(*reg) && turn > *t));
         self.expire_attack_bans();
         // CR 500.8 — discard any unconsumed additional combat phases so they
         // don't bleed into the next turn (e.g. the turn ended before combat).
@@ -6148,15 +6209,20 @@ impl GameState {
         // `may_play_until` sweep needs "whose turn just ended", not "whose
         // turn is starting".
         let ended_turn = self.turn_number;
-        let ended_active = active;
-        self.expire_attack_lure(ended_active, ended_turn);
-        self.expire_adventure_grants(ended_active, ended_turn);
+        let ended_team = self.turn_team();
+        for q in self.active_team_members() {
+            self.expire_attack_lure(q, ended_turn);
+            self.expire_adventure_grants(q, ended_turn);
+        }
         // CR 614 — "If an opponent would begin an extra turn, that player
         // skips that turn instead" (Trouble in Pairs). A replacement on
         // *beginning* the turn, so the charge is still spent: without that,
         // one Time Warp under it would re-offer the same extra turn every
         // pass and the game would never move on.
-        let takes_extra = self.players[active].is_alive() && self.players[active].extra_turns > 0;
+        // CR 805.8 — a teammate's extra turn is the team's.
+        let extra = self.active_member_where(|pl| pl.is_alive() && pl.extra_turns > 0);
+        let takes_extra = extra.is_some();
+        let active = extra.unwrap_or(active);
         let denied = takes_extra && self.extra_turn_denied_for(active);
         // CR 500.7 — the newest extra turn is the one taken; its Kang lock
         // bit is spent with it either way.
@@ -6189,7 +6255,7 @@ impl GameState {
             let n_players = self.players.len();
             for _ in 0..n_players.max(1) {
                 let from = self.active_player_idx;
-                self.active_player_idx = self.next_alive_seat(from);
+                self.active_player_idx = self.next_turn_seat(from);
                 // CR 800.4i — a departed seat's "last turn" actions are
                 // findable only until its next turn would have begun, which
                 // is now for every seat the rotation just walked past.
@@ -6200,6 +6266,10 @@ impl GameState {
                     if s == self.active_player_idx || s == from {
                         break;
                     }
+                    // A teammate whose shared turn just ended (CR 805.4).
+                    if self.players[s].is_alive() {
+                        continue;
+                    }
                     if !self.players[s].attacked_players_this_turn.is_empty() {
                         self.players[s].attacked_players_this_turn.clear();
                     }
@@ -6208,11 +6278,8 @@ impl GameState {
                     }
                 }
                 self.turn_number += 1;
-                let skipped = self.players[self.active_player_idx].skip_turns;
-                if skipped == 0 {
-                    break;
-                }
-                self.players[self.active_player_idx].skip_turns = skipped - 1;
+                let Some(q) = self.active_member_where(|pl| pl.skip_turns > 0) else { break };
+                self.players[q].skip_turns -= 1;
                 // Loop again — the current player's turn was just consumed
                 // by the skip and we advance to the next.
             }
@@ -6220,14 +6287,15 @@ impl GameState {
         // `Value::TurnsBegunBy`: whoever now holds the turn has begun one
         // more (the game's first turn never passes through here, so the
         // Value credits it to `starting_player`).
-        let begun = &mut self.players[self.active_player_idx].turns_begun;
-        *begun = begun.saturating_add(1);
         // False Peace — this is "their next turn": every combat of it is skipped.
         let turn_now = self.turn_number;
-        let pl = &mut self.players[self.active_player_idx];
-        if pl.skip_all_combats_next_turns > 0 {
-            pl.skip_all_combats_next_turns -= 1;
-            pl.skips_all_combats_turn = turn_now;
+        for q in self.active_team_members() {
+            let pl = &mut self.players[q];
+            pl.turns_begun = pl.turns_begun.saturating_add(1);
+            if pl.skip_all_combats_next_turns > 0 {
+                pl.skip_all_combats_next_turns -= 1;
+                pl.skips_all_combats_turn = turn_now;
+            }
         }
         // Sweep expired `may_play_until` permissions across every zone. Runs
         // after the turn-number bump, so `EndOfThisTurn` reads `elapsed >= 1`.
@@ -6238,7 +6306,7 @@ impl GameState {
         // your own turn (Suspend Aggression on turn 5 expired before your
         // turn 7) and breaks under extra/skipped turns.
         let turn_number = self.turn_number;
-        let next_active = self.active_player_idx;
+        let next_team = self.turn_team();
         let sweep = |c: &mut crate::card::CardInstance| {
             if let Some(perm) = c.may_play_until {
                 let elapsed = turn_number.saturating_sub(perm.granted_turn);
@@ -6246,9 +6314,9 @@ impl GameState {
                     crate::card::MayPlayDuration::EndOfThisTurn
                     | crate::card::MayPlayDuration::ThisTurnWhileSource { .. } => elapsed >= 1,
                     crate::card::MayPlayDuration::EndOfControllersNextTurn => {
-                        ended_active == perm.player && ended_turn > perm.granted_turn
+                        ended_team.has(perm.player) && ended_turn > perm.granted_turn
                     }
-                    crate::card::MayPlayDuration::UntilSeatsNextTurn { seat } => seat == next_active,
+                    crate::card::MayPlayDuration::UntilSeatsNextTurn { seat } => next_team.has(seat),
                     crate::card::MayPlayDuration::WhileExiled
                     | crate::card::MayPlayDuration::WhileExiledIfHolderControls { .. }
                     | crate::card::MayPlayDuration::WhileExiledIfHolderControlsPlaneswalker { .. }
@@ -6269,7 +6337,7 @@ impl GameState {
                     // Swept as the holder's next combat ends; a next turn with
                     // no combat ends it here.
                     crate::card::MayPlayDuration::UntilEndOfCombatOnYourNextTurn => {
-                        ended_active == perm.player && ended_turn > perm.granted_turn
+                        ended_team.has(perm.player) && ended_turn > perm.granted_turn
                     }
                     crate::card::MayPlayDuration::TurnsHolderAttacksWithAToken { .. }
                     | crate::card::MayPlayDuration::TurnsHolderAttacksWithACommander { .. }
@@ -6291,9 +6359,9 @@ impl GameState {
                     // begins, over as that turn ends.
                     crate::card::MayPlayDuration::DuringHoldersNextTurn { holder } => {
                         if perm.player == holder {
-                            ended_active == holder
+                            ended_team.has(holder)
                         } else {
-                            if next_active == holder {
+                            if next_team.has(holder) {
                                 c.may_play_until = Some(crate::card::MayPlayPermission { player: holder, ..perm });
                             }
                             false
@@ -6301,7 +6369,7 @@ impl GameState {
                     }
                     // Azula's: woken for the holder's turn, parked otherwise.
                     crate::card::MayPlayDuration::HolderTurnsWhileSource { holder, .. } => {
-                        let seat = if holder == next_active { holder } else { crate::card::MAY_PLAY_DORMANT };
+                        let seat = if next_team.has(holder) { holder } else { crate::card::MAY_PLAY_DORMANT };
                         if perm.player != seat {
                             c.may_play_until = Some(crate::card::MayPlayPermission { player: seat, ..perm });
                         }

@@ -50,7 +50,7 @@ pub(super) fn pick_lethal_pump(state: &GameState, seat: usize, w: &super::bot::E
     let duel = w.duel_pumps && state.players.len() == 2;
     if (state.players[seat].commanders.is_empty() && !duel)
         || state.step != TurnStep::DeclareBlockers
-        || state.active_player_idx != seat
+        || !state.on_active_team(seat)
         || !state.stack.is_empty()
     {
         return None;
