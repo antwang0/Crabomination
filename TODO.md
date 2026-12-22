@@ -789,7 +789,10 @@ being worked in PERF / ML_NOTES.
   48.75 +- 1.30 vs `.ladder/x57/nets_Q_s*`, bar 49.5). Not adopted; the flag stays opt-in.
 - **Shared stream on 125k games at half the steps a game: ADOPTED 2026-12-22** for sets of FRA nets (x59b, pooled 50.45
   +- 1.26 vs `.ladder/x57/nets_Q_s*`; ~600 s for four on a free GPU, projected, was ~965 s): `scripts/train_fra_leaf.sh
-  OUT 43,97,151,199`. **Running: x60** (`.ladder/x60/run.sh`), these nets vs EV9, the client leaf (no training).
+  OUT 43,97,151,199`. **For experiments, not for client nets:** x60 put them at 49.35 +- 1.37 vs EV9, the client leaf
+  (bar 49.5, one cell 48.2; ML_NOTES x60).
+- **A budget for nets that ship.** x60 leaves this open. The cheapest candidate is the same shared stream at 250k games
+  (EV9's games a member; ~20 min for four at x59b's rate), gated vs EV9 at the no-loss bar.
 - **Stack the four members into one batched forward / backward.** Four learners at once are only ~1.27x one after
   another (13.1 vs 4 x 4.15 ms a step), so the GPU step is still mostly serial. Needs `--member-seeds` (members on one
   window). An exactness check on a fixed shard replaces a gate only if the losses match; batched kernels may round
