@@ -597,3 +597,66 @@ fn cr_603_4_an_unmet_if_puts_no_enters_trigger_on_the_stack() {
         assert!(g.stack.is_empty(), "{} wasn't cast", def.name);
     }
 }
+
+/// Pod 32927 4 seats game 891: every bot bid 20 on Menacing Ogre and the table died together (CR 104.4a). A bid is a life
+/// payment for its controller and buys the other seats nothing.
+#[test]
+fn a_menacing_ogre_bid_is_priced_as_life() {
+    use crabomination::decision::{AmountKind, Decision};
+    let mut g = pod(3);
+    for p in &mut g.players {
+        p.wants_ui = true;
+    }
+    let ogre = hand(&mut g, 0, catalog::menacing_ogre());
+    flood(&mut g, 0);
+    g.perform_action(GameAction::CastSpell {
+        card_id: ogre,
+        target: None,
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    })
+    .unwrap();
+    let mut kinds = Vec::new();
+    while kinds.len() < 3 {
+        match g.pending_decision.as_ref().map(|p| p.decision.clone()) {
+            Some(Decision::ChooseAmount { kind, .. }) => {
+                kinds.push(kind);
+                g.submit_decision(DecisionAnswer::Amount(0)).unwrap();
+            }
+            _ => {
+                g.perform_action(GameAction::PassPriority).unwrap();
+            }
+        }
+    }
+    let nothing = AmountKind::Cost { free: 0 };
+    assert_eq!(kinds, [AmountKind::Life, nothing, nothing]);
+}
+
+/// The same class: Mages' Contest's raise is a life payment too, not a free number a bot answers with its whole total.
+#[test]
+fn a_mages_contest_raise_is_priced_as_life() {
+    use crabomination::decision::{AmountKind, Decision};
+    let mut g = pod(2);
+    g.players[1].wants_ui = true;
+    let bolt = hand(&mut g, 1, catalog::lightning_bolt());
+    flood(&mut g, 1);
+    g.priority.player_with_priority = 1;
+    let cast = |card_id, target| GameAction::CastSpell {
+        card_id,
+        target: Some(target),
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    };
+    g.perform_action(cast(bolt, Target::Player(0))).unwrap();
+    let contest = hand(&mut g, 0, catalog::mages_contest());
+    flood(&mut g, 0);
+    g.priority.player_with_priority = 0;
+    g.perform_action(cast(contest, perm(bolt))).unwrap();
+    while g.pending_decision.is_none() {
+        g.perform_action(GameAction::PassPriority).unwrap();
+    }
+    let ask = g.pending_decision.as_ref().unwrap().decision.clone();
+    assert!(matches!(ask, Decision::ChooseAmount { kind: AmountKind::Life, .. }), "{ask:?}");
+}

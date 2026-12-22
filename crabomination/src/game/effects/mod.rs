@@ -24298,7 +24298,7 @@ impl GameState {
                         format!("Top the bid of {high} life? (0 passes)"),
                         source,
                         cap,
-                        AmountKind::Upside,
+                        AmountKind::Life,
                         effect,
                     ) else {
                         return Ok(());
@@ -33776,7 +33776,8 @@ impl GameState {
                         "Secretly choose a number".to_string(),
                         source,
                         *max,
-                        AmountKind::Upside,
+                        // The highest bid is paid in life, and only the controller's buys anything.
+                        if seat == ctx.controller { AmountKind::Life } else { AmountKind::Cost { free: 0 } },
                         effect,
                     ) else {
                         return Ok(());
