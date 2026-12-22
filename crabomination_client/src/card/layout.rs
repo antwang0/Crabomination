@@ -164,18 +164,26 @@ pub fn is_viewer(seat: usize, viewer: usize) -> bool {
     seat == viewer
 }
 
-/// Sign that flips the Z axis between viewer (+1) and opponent (-1) seats.
-fn z_sign(seat: usize, viewer: usize) -> f32 {
-    if is_viewer(seat, viewer) { 1.0 } else { -1.0 }
+/// The seat on the camera's edge of the table: the viewer's own, or seat 0
+/// for someone watching, whose number (`SPECTATOR_SEAT`) is nobody's. Only
+/// where that seat's cards *lie* follows from it: they are still not the
+/// watcher's ([`is_viewer`]), so the hand stays face down.
+fn near_seat(viewer: usize) -> usize {
+    if viewer == crabomination::net::SPECTATOR_SEAT { 0 } else { viewer }
 }
 
-/// Position of `seat` among the non-viewer seats and the total opponent count.
-/// Returns `(0, 1)` for the viewer's own seat (treat as a single column).
+/// Sign that flips the Z axis between the near seat (+1) and the others (-1).
+fn z_sign(seat: usize, viewer: usize) -> f32 {
+    if seat == near_seat(viewer) { 1.0 } else { -1.0 }
+}
+
+/// Position of `seat` among the seats across from the near one, and how many
+/// those are. Returns `(0, 1)` for the near seat (treat as a single column).
 fn opponent_index(seat: usize, viewer: usize, n_seats: usize) -> (usize, usize) {
-    if is_viewer(seat, viewer) {
+    if seat == near_seat(viewer) {
         return (0, 1);
     }
-    let opps: Vec<usize> = (0..n_seats).filter(|s| *s != viewer).collect();
+    let opps: Vec<usize> = (0..n_seats).filter(|s| *s != near_seat(viewer)).collect();
     let total = opps.len().max(1);
     let idx = opps.iter().position(|&s| s == seat).unwrap_or(0);
     (idx, total)
@@ -183,7 +191,7 @@ fn opponent_index(seat: usize, viewer: usize, n_seats: usize) -> (usize, usize) 
 
 /// X offset spreading multiple opponents across the back row.
 fn opp_x_offset(seat: usize, viewer: usize, n_seats: usize) -> f32 {
-    if is_viewer(seat, viewer) {
+    if seat == near_seat(viewer) {
         return 0.0;
     }
     let (idx, total) = opponent_index(seat, viewer, n_seats);
@@ -270,11 +278,11 @@ const POD_EDGE_GAP: f32 = CARD_HEIGHT * 0.75;
 /// Step between the cards of an opponent's face-down hand, toward its owner.
 const POD_HAND_STEP: f32 = 0.2;
 
-/// How many of `n` seats clockwise from the viewer `seat` is. Someone watching
-/// has no seat but the number `SPECTATOR_SEAT`, which is as high as they go:
-/// adding to it crashed a debug build on the first card of a match.
+/// How many of `n` seats clockwise from the viewer `seat` is; from the
+/// [`near_seat`] for someone watching, whose own number is as high as they go
+/// (adding to it crashed a debug build on the first card of a match).
 fn clockwise_from(viewer: usize, seat: usize, n: usize) -> usize {
-    (seat % n + n - viewer % n) % n
+    (seat % n + n - near_seat(viewer) % n) % n
 }
 
 /// The frame of `seat` in a 3-4 player pod; `None` for other table sizes.
@@ -476,7 +484,7 @@ pub fn seat_spot(seat: usize, viewer: usize, n_seats: usize) -> SeatSpot {
 fn outward_sign(spot: &SeatSpot, seat: usize, viewer: usize) -> f32 {
     if spot.col_center.abs() > 0.1 {
         spot.col_center.signum()
-    } else if is_viewer(seat, viewer) {
+    } else if seat == near_seat(viewer) {
         // Centre column (1-/2-player): keep the legacy viewer-left /
         // opponent-right diagonal.
         -1.0
@@ -771,8 +779,9 @@ pub fn hand_card_transform(
         // spread costs a few units of width the window has spare.
         // Across from their piles (the viewer-left / opponent-right
         // diagonal), where the viewer's own deck sits on the near edge: the
-        // corner beyond the piles is under the HUD's game log.
-        let x = -(DECK_X + OPP_HAND_INSET + slot as f32 * OPP_HAND_STEP);
+        // corner beyond the piles is under the HUD's game log. Someone
+        // watching sees the near seat's hand this way too, mirrored.
+        let x = spot.z_sign * (DECK_X + OPP_HAND_INSET + slot as f32 * OPP_HAND_STEP);
         let z = spot.z_sign * DECK_Z;
         Transform::from_xyz(x, slot as f32 * CARD_THICKNESS * 2.0, z)
             .with_rotation(face_rotation(spot.z_sign))
@@ -1290,7 +1299,7 @@ pub fn seat_region(seat: usize, viewer: usize, n_seats: usize) -> Rect {
         let (x0, x1) = lateral(side);
         (x0, x1, f.yaw.abs() < 1.0)
     } else if n_seats <= 2 {
-        (-r, r, is_viewer(seat, viewer))
+        (-r, r, seat == near_seat(viewer))
     } else {
         // Columns along each edge; the outermost reach the table's side.
         let spot = seat_spot(seat, viewer, n_seats);
@@ -1464,6 +1473,34 @@ mod tests {
             assert_eq!(places, (0..n).collect::<Vec<_>>());
             let _ = (seat_spot(watching, watching, n), player_hand_anchor(watching, watching, n), pod_frame(watching, watching, n));
         }
+    }
+
+    /// Watching a duel, both boards were on the far edge, one on top of the
+    /// other. The table is laid out as seat 0 sees it, but for the hand,
+    /// which is face down beside its owner's cards like the other one.
+    #[test]
+    fn a_spectator_sees_the_table_from_the_first_seat() {
+        let watching = crabomination::net::SPECTATOR_SEAT;
+        let spread = Spread::default();
+        for n in 2..=6 {
+            for seat in 0..n {
+                let at = |viewer| {
+                    (
+                        bf_card_transform(seat, viewer, n, 1, 3, false, false),
+                        deck_position(seat, viewer, n),
+                        graveyard_position(seat, viewer, n, &spread),
+                        command_zone_card_transform(seat, viewer, n, 0, 1, &spread),
+                        seat_region(seat, viewer, n),
+                    )
+                };
+                assert_eq!(at(watching), at(0), "{n} players, seat {seat}");
+            }
+        }
+        let hand = |seat| hand_card_transform(seat, watching, 2, 1, 5, 1.3);
+        let (near, far) = (hand(0), hand(1));
+        assert_eq!(near.scale, Vec3::ONE, "not fanned up to the camera");
+        assert_eq!((near.translation.x, near.translation.z), (-far.translation.x, -far.translation.z));
+        assert_eq!(near.rotation, back_face_rotation(0, watching, 2));
     }
 
     #[test]

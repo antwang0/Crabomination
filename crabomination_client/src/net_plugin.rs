@@ -495,7 +495,6 @@ impl Plugin for SinglePlayerPlugin {
                 (
                     drive_pending_mana_cast,
                     update_pending_cast_banner,
-                    update_spectator_banner,
                     update_reconnect_banner,
                     update_rope_banner,
                     update_chess_clock_chip,
@@ -807,6 +806,7 @@ pub fn teardown_net_session(
     commands.remove_resource::<NetOutbox>();
     commands.remove_resource::<NetInbox>();
     commands.remove_resource::<crate::menu::LatestSnapshot>();
+    commands.remove_resource::<crate::systems::watching::WatchPace>();
     view.0 = None;
     ended.0 = None;
     pending_cast.0 = None;
@@ -1161,63 +1161,6 @@ fn update_pending_cast_banner(
                 });
         }
         (None, Some(e)) => {
-            commands.entity(e).despawn();
-        }
-        _ => {}
-    }
-}
-
-/// Marker for the persistent "👁 Spectating" banner shown to read-only
-/// spectators.
-#[derive(Component)]
-struct SpectatorBanner;
-
-/// Show a banner while this client is spectating a match (its seat is the
-/// [`crabomination::net::SPECTATOR_SEAT`] sentinel) and a live view is
-/// present. Mirrors `update_pending_cast_banner`: spawn when the condition
-/// holds, despawn when it clears (match left / ended → `CurrentView` cleared).
-fn update_spectator_banner(
-    mut commands: Commands,
-    seat: Res<OurSeat>,
-    view: Res<CurrentView>,
-    fonts: Option<Res<crate::theme::UiFonts>>,
-    existing: Query<Entity, With<SpectatorBanner>>,
-) {
-    let spectating = seat.0 == crabomination::net::SPECTATOR_SEAT && view.0.is_some();
-    match (spectating, existing.iter().next()) {
-        (true, None) => {
-            let Some(fonts) = fonts else { return };
-            commands
-                .spawn((
-                    Node {
-                        position_type: PositionType::Absolute,
-                        top: Val::Px(8.0),
-                        left: Val::Px(0.0),
-                        width: Val::Percent(100.0),
-                        justify_content: JustifyContent::Center,
-                        ..default()
-                    },
-                    SpectatorBanner,
-                    crate::systems::game_ui::InGameRoot,
-                    Pickable::IGNORE,
-                    GlobalZIndex(crate::theme::layer::BANNER),
-                ))
-                .with_children(|row| {
-                    row.spawn((
-                        Text::new("👁 Spectating — read only"),
-                        fonts.tf(16.0),
-                        TextColor(crate::theme::ACCENT_GOLD),
-                        BackgroundColor(Color::srgba(0.04, 0.06, 0.12, 0.92)),
-                        Node {
-                            padding: UiRect::axes(Val::Px(14.0), Val::Px(6.0)),
-                            border_radius: BorderRadius::all(Val::Px(6.0)),
-                            ..default()
-                        },
-                        Pickable::IGNORE,
-                    ));
-                });
-        }
-        (false, Some(e)) => {
             commands.entity(e).despawn();
         }
         _ => {}

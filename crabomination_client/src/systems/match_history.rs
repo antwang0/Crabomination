@@ -104,7 +104,6 @@ fn now_secs() -> u64 {
 /// Keep the game the moment it ends — once, and only one the viewer played.
 pub fn record_finished_match(
     view: Res<CurrentView>,
-    kind: Res<crate::systems::game_over::ActiveMatchKind>,
     format: Res<crate::systems::game_over::ActiveMatchFormat>,
     mut history: ResMut<MatchHistory>,
     mut recorded: Local<bool>,
@@ -118,7 +117,8 @@ pub fn record_finished_match(
         Some(_) if *recorded => {}
         Some(_) => {
             *recorded = true;
-            if *kind == crate::systems::game_over::ActiveMatchKind::SpectateBotVsBot {
+            // Watched, not played. A lobby's match was kept as a loss.
+            if crate::systems::watching::is_watching(cv) {
                 return;
             }
             // A draw has no winner seat; record it as one.
@@ -313,5 +313,20 @@ mod tests {
         assert_eq!(ordinal(1), "1st");
         assert_eq!(ordinal(12), "12th");
         assert_eq!(ordinal(23), "23rd");
+    }
+
+    /// A lobby's match that was only watched was kept, and as a loss.
+    #[test]
+    fn a_watched_game_is_not_yours() {
+        let state = crabomination::demo::build_demo_state_seeded(7);
+        let mut cv = crabomination::server::view::project_spectator(&state);
+        cv.game_over = Some(Some(1));
+        let mut app = App::new();
+        app.insert_resource(CurrentView(Some(cv)))
+            .init_resource::<crate::systems::game_over::ActiveMatchFormat>()
+            .init_resource::<MatchHistory>()
+            .add_systems(Update, record_finished_match);
+        app.update();
+        assert!(app.world().resource::<MatchHistory>().0.is_empty());
     }
 }

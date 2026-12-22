@@ -219,7 +219,8 @@ screenshot, "read" = in the code; nothing here was played by hand.
 - **Win chance over the game.** The game-over screen lists turning points as
   text; `life_graph` draws life. The same graph for `win_estimate`, each
   turning point a dot — and the way into the Replay scrubber ⏳.
-- **Spectate controls.** Bot vs Bot has no pause, step or speed (grep).
+- **Spectate controls.** A bots-only match follows the Settings speed slider
+  (`systems::watching`); it still has no pause or step.
 - **Log: copy / save / search.** None; with the event filter ⏳.
 - **Draft.** Seen: pick help is a "#12" in small type at the card's foot,
   picks live on another tab, the footer is "0:0 1:0 2:0" text. A grade
@@ -284,10 +285,10 @@ unless they start with `crabomination/`.
   and isn't blocking (`input.rs:418`, `:300`).
 - **(V)** `AuditTarget` survives Leave Game: every later Play vs Bot / Rematch
   replays the audited card (`menu.rs:1954`).
-- Rematch knows only HumanVsBot / SpectateBotVsBot: after a lobby or LAN
-  match it silently starts an offline bot game (and `std::thread::spawn` on
-  wasm); after a puzzle, a Modern match under the old verdict banner; after
-  a draft under Modern / Commander, the menu format (`game_over.rs:654`).
+- Rematch knows only HumanVsBot / SpectateBotVsBot: after a puzzle it starts
+  a Modern match under the old verdict banner; after a draft under Modern /
+  Commander, the menu format (`game_over.rs`). A server's match no longer
+  offers it.
 - Cast pickers (ability menu, alt-cast, pay-times, split, spree, helpers)
   aren't `InGameRoot` and outlive the rope, game over, even the match.
 
@@ -303,8 +304,6 @@ unless they start with `crabomination/`.
 - A permanent that transforms or turns face up keeps its old art; a back-face
   MDFC loads `<back>.jpg`, which the prefetch saves as `<back>_back.jpg`.
 - Cards going to exile fly to the library or graveyard pile.
-- Spectating a duel puts both boards on the far side (`layout.rs:168`).
-- Opponents' face-down hand cards leak into the next match.
 - **(V)** Combat preview re-projects damage already dealt (false "☠ LETHAL")
   through the damage and end-combat windows (`server/view.rs` `combat_preview`
   never checks the step).
@@ -314,7 +313,6 @@ unless they start with `crabomination/`.
   (`keyword_label.rs:596`; the inspector already checks the active player).
 - Pods: the "threatened" alarm sums every opponent's power, by owner, so it's
   on at 40 life on turn 6 (`player_stats.rs:854`).
-- **(V)** Spectators see "Defeat." for any result (`game_over.rs:123`).
 - Alt peek never refreshes while held; an MDFC on its back face shows that
   face twice (`ui.rs:738`). Zone browsers don't refresh while open.
 - Rematch carries the life history and life ticker over ("+20" floaters);
@@ -328,7 +326,7 @@ unless they start with `crabomination/`.
 - Turn-order strip ignores reversed turn order. Hint button dead for the
   session if you leave while it's thinking.
 - Match history: pod games lost if you leave after elimination; puzzles and
-  lobby games filed as Modern; a spectated lobby game filed as a loss.
+  lobby games filed as Modern.
 - Draft: moving any card re-splits the basics (a splash is lost); no way out
   of a draft before the deck is built.
 
@@ -370,8 +368,36 @@ unless they start with `crabomination/`.
 - Legend-rule choice buttons are indistinguishable ("#1 — Thalia").
 - Draft opponent colours differ between the picker and the match; "Pick
   17/15" after a Lore Seeker.
-- In-game render-quality changes aren't saved. Spectator chat is dropped
-  silently.
+- In-game render-quality changes aren't saved.
+
+## Watching a match (2026-12-22) — shipped, with residuals
+
+`systems::watching`; a lobby's Watch and the menu's Watch Bots Play. Checked
+with live clients under Xvfb: a bots' duel and pod at 1280x720 and 1600x900
+(and at 125 % UI size), and a hosted pod and duel watched from a second
+client. No card art and no real GPU here.
+
+- ✅ **The table has two sides.** Seat 0 is the near one for a watcher
+  (`card::layout::near_seat`), its hand face down beside its deck; a duel had
+  both boards on the far edge. The camera fits a watcher's own HUD
+  (`card::framing::Seating`), so cards are about the size a player sees, and
+  larger in a wide window.
+- ✅ **Nothing asks a watcher to act.** The turn buttons, prompt, step stops,
+  Hint, chat, Surrender, Take-backs and the first-game welcome are players'
+  only; "Watching" and Stop Watching take the buttons' place, not a banner
+  over the turn order.
+- ✅ **Names on the table are short** (`short_name`), for players too: "Bot 2",
+  not its whole deck, with the full name on hover.
+- ✅ **Bots alone play at a pace to follow** (`WatchPace`): a beat per play and
+  a longer one per spell on the stack, times the Settings speed. They stop
+  when the watcher leaves.
+- ✅ **The end is the players'**: "Bot 1 wins.", in gold, and no game in your
+  History. A server's match offers Back to Menu and no Rematch, which used to
+  start a game against bots here.
+- ✅ Leaving a match clears its decks, hidden hands and piles off the table;
+  they lay behind the menu, and in the next match.
+- ⏳ A hosted match's bots still play at full speed for who watches it (the
+  server paces them, not the client). No pause or step, no hands shown.
 
 ## The menu and the lobby, redone (2026-12-22) — shipped, with residuals
 
@@ -406,9 +432,7 @@ the fan was looked at with stand-in pictures.
   seat arithmetic added to `SPECTATOR_SEAT`, `card::layout::clockwise_from`);
   a deck's error vanished when anyone else at the table did anything; the
   lobby offered a Sealed that dealt Strixhaven decks.
-- 🟡 **The spectator's screen is a player's.** Seen while watching: the turn
-  buttons (Pass, End Turn, Hint) are still up for someone with no turn, and the
-  turn order runs under the "Spectating" banner when the bots' names are long.
+- ✅ The spectator's screen was a player's: next section.
 
 ## Seven bugs from a screenshot audit (2026-11-23) — shipped
 

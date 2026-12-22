@@ -66,8 +66,29 @@ pub(crate) fn seat_label(players: &[PlayerView], viewer: usize, seat: usize) -> 
     players
         .iter()
         .find(|p| p.seat == seat)
-        .map(|p| p.name.clone())
+        .map(|p| short_name(&p.name))
         .unwrap_or_else(|| format!("Seat {seat}"))
+}
+
+/// The longest name the table shows whole.
+const NAME_CHARS: usize = 18;
+
+/// `name` as the table shows it, where it is one of many on a line: a bot
+/// without the deck its name ends in ("Bot 2: Kamahl, Heart of Krosa and
+/// Toggo, Goblin Weaponsmith (RG)" is "Bot 2"), anyone else cut to
+/// [`NAME_CHARS`]. Whole, a pod's bots made its rows twice the width the
+/// camera fit keeps for them, over the table and the turn line.
+pub(crate) fn short_name(name: &str) -> String {
+    if let Some((bot, _deck)) = name.split_once(": ")
+        && bot.strip_prefix("Bot ").is_some_and(|n| n.parse::<usize>().is_ok())
+    {
+        return bot.to_string();
+    }
+    if name.chars().count() <= NAME_CHARS {
+        return name.to_string();
+    }
+    let cut: String = name.chars().take(NAME_CHARS - 1).collect();
+    format!("{}…", cut.trim_end())
 }
 
 /// Large life readout: the total, with the change from the starting total
@@ -383,7 +404,7 @@ pub(super) fn spawn_opponent_summary(
         spawn_text_chip(
             row,
             ui_fonts,
-            p.name.clone(),
+            short_name(&p.name),
             13.0,
             Color::srgba(0.14, 0.14, 0.16, 1.0),
             theme::TEXT_MUTED,
@@ -405,8 +426,13 @@ pub(super) fn spawn_opponent_summary(
     } else {
         (Color::srgba(0.18, 0.22, 0.34, 1.0), theme::TEXT_INFO)
     };
-    let name = if active { format!("▶ {}", p.name) } else { p.name.clone() };
-    spawn_text_chip(row, ui_fonts, name, 13.0, name_bg, name_fg);
+    let short = short_name(&p.name);
+    let shortened = short != p.name;
+    let name = if active { format!("▶ {short}") } else { short };
+    let chip = spawn_text_chip(row, ui_fonts, name, 13.0, name_bg, name_fg);
+    if shortened {
+        row.commands().entity(chip).insert(crate::systems::hover_tip::HoverTip(p.name.clone()));
+    }
     if let Some(team) = team_label(cv, p.seat) {
         spawn_text_chip(row, ui_fonts, team, 12.0, theme::CHIP_INFO, theme::TEXT_BODY);
     }
@@ -465,7 +491,7 @@ pub(super) fn spawn_turn_order_strip(
         return;
     }
     let seats: Vec<(usize, String, bool)> =
-        cv.players.iter().map(|p| (p.seat, p.name.clone(), p.eliminated)).collect();
+        cv.players.iter().map(|p| (p.seat, short_name(&p.name), p.eliminated)).collect();
     let entries = turn_order_entries(&seats, cv.your_seat, cv.active_player);
     col.spawn((
         Node {
@@ -937,5 +963,16 @@ mod tests {
         battle.protected_by = Some(3);
         let cv = ClientView { battlefield: vec![battle], ..ClientView::default() };
         assert_eq!(plan_defender(&cv, AttackTarget::Battle(CardId(9))), Some(3));
+    }
+
+    #[test]
+    fn names_on_the_table_are_short() {
+        assert_eq!(short_name("Bot 2: Kamahl, Heart of Krosa and Toggo, Goblin Weaponsmith (RG)"), "Bot 2");
+        assert_eq!(short_name("Ann"), "Ann");
+        assert_eq!(short_name("Bot 1"), "Bot 1");
+        assert_eq!(short_name("Bot: the sequel"), "Bot: the sequel", "a person may be called anything");
+        let long = short_name("Maximiliana von Habsburg");
+        assert_eq!(long, "Maximiliana von H…");
+        assert!(long.chars().count() <= NAME_CHARS);
     }
 }

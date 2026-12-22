@@ -81,6 +81,8 @@ pub fn update_phase_chart(
     let Some(cv) = &view.0 else { return };
     let current = cv.step;
     let my_turn = cv.active_player == cv.your_seat;
+    // Someone watching has no priority to stop with, whatever is configured.
+    let stops = stops.filter(|_| !crate::systems::watching::is_watching(cv));
     let pass_target = ff.as_ref().and_then(|f| f.pass_until);
     // The turn's progress runs down the rail in the colour of the seat whose
     // turn it is — the viewer's own on their turn, an opponent's on theirs —
@@ -208,7 +210,11 @@ pub fn trigger_phase_banner(
         Some(if cv.active_player == cv.your_seat {
             ("Your Turn".to_string(), theme::ACCENT_GOLD)
         } else {
-            (format!("{}'s Turn", player_name(cv, cv.active_player)), theme::TEXT_DANGER)
+            // Red is for an opponent's; to someone watching each turn is just
+            // that seat's.
+            let watching = crate::systems::watching::is_watching(cv);
+            let color = if watching { table_awareness::seat_color(cv.active_player) } else { theme::TEXT_DANGER };
+            (format!("{}'s Turn", player_name(cv, cv.active_player)), color)
         })
     } else if prev_step != Some(cv.step) && cv.step == TurnStep::DeclareAttackers {
         Some(("Combat".to_string(), theme::ACCENT_ORANGE))

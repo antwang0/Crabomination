@@ -11,6 +11,7 @@ use crate::ui_button::{Button, Interaction};
 
 use crate::render_quality::{ChangeQuality, RenderQuality};
 use crate::systems::animate::{AnimationSpeed, ANIM_SPEED_MAX, ANIM_SPEED_MIN};
+use crate::systems::watching::PlayersOnly;
 use crate::theme::{self, HoverTint, UiFonts};
 
 /// Selected quality tier (green = "active").
@@ -205,6 +206,7 @@ pub fn setup_quality_panel(
                 Text::new("Take-backs"),
                 tf(11.0),
                 TextColor(theme::TEXT_SECONDARY),
+                PlayersOnly,
             ));
             p.spawn((
                 Button,
@@ -217,6 +219,7 @@ pub fn setup_quality_panel(
                 BackgroundColor(theme::BUTTON_NEUTRAL_BG),
                 HoverTint::new(theme::BUTTON_NEUTRAL_BG),
                 TakebacksButton,
+                PlayersOnly,
                 children![(Text::new(""), tf(12.0), TextColor(theme::TEXT_PRIMARY), Pickable::IGNORE)],
             ));
 
@@ -266,6 +269,7 @@ pub fn setup_quality_panel(
                     BackgroundColor(theme::BUTTON_DANGER_BG),
                     HoverTint::new(theme::BUTTON_DANGER_BG),
                     crate::systems::game_ui::SurrenderButton,
+                    PlayersOnly,
                 ))
                 .with_children(|b| {
                     b.spawn((

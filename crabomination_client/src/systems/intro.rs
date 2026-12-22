@@ -58,7 +58,6 @@ pub fn tips(binds: &Keybinds) -> Vec<(String, String)> {
 pub fn show_intro_once(
     mut commands: Commands,
     view: Res<CurrentView>,
-    kind: Res<crate::systems::game_over::ActiveMatchKind>,
     store: Res<ConfigStore>,
     binds: Res<Keybinds>,
     ui_fonts: Res<UiFonts>,
@@ -76,7 +75,8 @@ pub fn show_intro_once(
     {
         return;
     }
-    if *kind == crate::systems::game_over::ActiveMatchKind::SpectateBotVsBot {
+    // It explains how to play, and is shown once: not to someone watching.
+    if view.0.as_ref().is_some_and(crate::systems::watching::is_watching) {
         return;
     }
     *shown = true;

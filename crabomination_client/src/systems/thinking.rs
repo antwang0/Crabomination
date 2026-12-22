@@ -10,6 +10,7 @@
 use bevy::prelude::*;
 
 use crate::net_plugin::CurrentView;
+use crate::systems::game_ui::table_awareness::short_name;
 use crate::theme::{self, UiFonts};
 
 /// How long the view must sit still, on someone else's decision, before the
@@ -54,7 +55,7 @@ pub fn sync_thinking_chip(
     }
     let waiting = view.0.as_ref().and_then(|cv| {
         let seat = waiting_on(cv)?;
-        Some(cv.players.get(seat).map_or_else(|| format!("Seat {}", seat + 1), |p| p.name.clone()))
+        Some(cv.players.get(seat).map_or_else(|| format!("Seat {}", seat + 1), |p| short_name(&p.name)))
     });
     let label = match waiting {
         Some(name) if now - *since >= THINKING_AFTER_SECS => Some(chip_text(&name, now - *since)),

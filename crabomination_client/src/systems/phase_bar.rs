@@ -91,6 +91,9 @@ pub fn handle_phase_chart_clicks(
     hovered: Query<(&Interaction, &PhaseStepLabel)>,
 ) {
     let Some(cv) = &view.0 else { return };
+    if crate::systems::watching::is_watching(cv) {
+        return;
+    }
     let my_turn = cv.active_player == cv.your_seat;
     let name = crate::systems::game_ui::step_name;
     // Right-click: click-to-advance — auto-pass priority until the game

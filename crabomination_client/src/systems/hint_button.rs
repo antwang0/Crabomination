@@ -97,6 +97,10 @@ pub fn request_hint(
         return;
     }
     let (Some(outbox), Some(cv)) = (outbox, view.0.as_ref()) else { return };
+    // Watching, there is no move of yours to think about, and no answer comes.
+    if crate::systems::watching::is_watching(cv) {
+        return;
+    }
     outbox.submit_msg(ClientMsg::RequestHint);
     hint.waiting = true;
     hint.text = "Thinking about your move…".to_string();

@@ -19,10 +19,10 @@ use bevy::prelude::*;
 use crate::ui_button::{Button, Interaction};
 
 use crabomination::server::{
-    run_match_full, HeuristicBot, SeatOccupant, SnapshotSink, SnapshotSinkState,
+    run_match_full, SnapshotSink, SnapshotSinkState,
 };
 
-use crate::card::Card;
+use crate::card::{Card, DeckPile, ExilePile, GraveyardPile, OpponentHandCard};
 use crate::game::GameLog;
 use crate::menu::{AppState, LatestSnapshot, MatchFormat, PendingNetMode};
 use crate::net_plugin::{CurrentView, MatchEnded, NetInbox, NetOutbox};
@@ -96,6 +96,7 @@ pub fn sync_game_over_modal(
     kind: Res<ActiveMatchKind>,
     stats: Res<crate::systems::match_stats::MatchStats>,
     swings: Res<crate::systems::win_swings::WinSwings>,
+    link: Res<crate::net_plugin::ServerLink>,
     mut commands: Commands,
 ) {
     let game_over = view.0.as_ref().and_then(|cv| cv.game_over);
@@ -109,37 +110,7 @@ pub fn sync_game_over_modal(
         return;
     }
     let Some(cv) = view.0.as_ref() else { return };
-    // `subtitle_color` tints the win/loss line so the player feels the
-    // result before they read it. Border color picks the same hue at
-    // higher saturation so the modal frame matches.
-    let (title, subtitle_color, border_color) = match winner {
-        Some(seat) => {
-            let name = cv
-                .players
-                .iter()
-                .find(|p| p.seat == seat)
-                .map(|p| p.name.clone())
-                .unwrap_or_else(|| format!("Seat {seat}"));
-            if seat == cv.your_seat {
-                (
-                    format!("Victory! {name} wins."),
-                    theme::TEXT_GOOD,
-                    theme::ACCENT_GREEN,
-                )
-            } else {
-                (
-                    format!("Defeat. {name} wins."),
-                    theme::TEXT_DANGER,
-                    theme::BUTTON_DANGER_BG,
-                )
-            }
-        }
-        None => (
-            "Draw.".to_string(),
-            theme::ACCENT_GOLD,
-            theme::ACCENT_GOLD,
-        ),
-    };
+    let (title, subtitle_color, border_color) = outcome_line(cv, winner);
     // Build a one-line summary of every seat's final life total —
     // surfaced as a sub-subtitle so the player sees "how close" the
     // result was. Format: "You: 1 life — Opp: -3 life" (your seat
@@ -272,32 +243,36 @@ pub fn sync_game_over_modal(
                     }
                 }
 
-                // Action buttons row: Rematch + New Game.
+                // Action buttons row: Rematch + New Game. A match on a
+                // server can't be dealt again from here: the button left it
+                // for a match against bots on this computer.
                 p.spawn(Node {
                     flex_direction: FlexDirection::Row,
                     column_gap: Val::Px(14.0),
                     ..default()
                 })
                 .with_children(|row| {
-                    row.spawn((
-                        Button,
-                        Node {
-                            padding: UiRect::axes(Val::Px(24.0), Val::Px(11.0)),
-                            border_radius: BorderRadius::all(RADIUS_BUTTON),
-                            ..default()
-                        },
-                        BackgroundColor(BUTTON_PRIMARY_BG),
-                        HoverTint::new(BUTTON_PRIMARY_BG),
-                        RematchButton,
-                    ))
-                    .with_children(|b| {
-                        b.spawn((
-                            Text::new("Rematch"),
-                            tf(18.0),
-                            TextColor(theme::TEXT_PRIMARY),
-                            Pickable::IGNORE,
-                        ));
-                    });
+                    if !link.remote {
+                        row.spawn((
+                            Button,
+                            Node {
+                                padding: UiRect::axes(Val::Px(24.0), Val::Px(11.0)),
+                                border_radius: BorderRadius::all(RADIUS_BUTTON),
+                                ..default()
+                            },
+                            BackgroundColor(BUTTON_PRIMARY_BG),
+                            HoverTint::new(BUTTON_PRIMARY_BG),
+                            RematchButton,
+                        ))
+                        .with_children(|b| {
+                            b.spawn((
+                                Text::new("Rematch"),
+                                tf(18.0),
+                                TextColor(theme::TEXT_PRIMARY),
+                                Pickable::IGNORE,
+                            ));
+                        });
+                    }
                     row.spawn((
                         Button,
                         Node {
@@ -311,7 +286,7 @@ pub fn sync_game_over_modal(
                     ))
                     .with_children(|b| {
                         b.spawn((
-                            Text::new("New Game"),
+                            Text::new(if link.remote { "Back to Menu" } else { "New Game" }),
                             tf(18.0),
                             TextColor(theme::TEXT_PRIMARY),
                             Pickable::IGNORE,
@@ -399,6 +374,27 @@ pub fn sync_game_over_modal(
                 }
             });
         });
+}
+
+/// The result in words, the colour it is said in, and the modal's frame: the
+/// viewer's own win or loss, or only who won, to someone who was watching.
+fn outcome_line(cv: &crabomination::net::ClientView, winner: Option<usize>) -> (String, Color, Color) {
+    let Some(seat) = winner else {
+        return ("Draw.".to_string(), theme::ACCENT_GOLD, theme::ACCENT_GOLD);
+    };
+    let name = cv
+        .players
+        .iter()
+        .find(|p| p.seat == seat)
+        .map(|p| p.name.clone())
+        .unwrap_or_else(|| format!("Seat {seat}"));
+    if crate::systems::watching::is_watching(cv) {
+        (format!("{name} wins."), theme::ACCENT_GOLD, theme::ACCENT_GOLD)
+    } else if seat == cv.your_seat {
+        (format!("Victory! {name} wins."), theme::TEXT_GOOD, theme::ACCENT_GREEN)
+    } else {
+        (format!("Defeat. {name} wins."), theme::TEXT_DANGER, theme::BUTTON_DANGER_BG)
+    }
 }
 
 /// A pod's final standings, best placing first, one line a seat, flagged
@@ -680,9 +676,9 @@ fn rematch_in_place(
                 p.name = format!("Bot {}", i + 1);
             }
             crate::scryfall::want_match_art(&state);
-            let occupants: Vec<SeatOccupant> = (0..state.players.len())
-                .map(|_| SeatOccupant::Bot(Box::new(HeuristicBot::new())))
-                .collect();
+            let pace = crate::systems::watching::WatchPace::default();
+            let occupants = pace.bots(state.players.len());
+            commands.insert_resource(pace);
             crate::menu::spawn_match_thread(move || {
                 run_match_full(state, occupants, vec![server_seat], Some(sink_for_match));
             });
@@ -696,12 +692,17 @@ fn rematch_in_place(
 /// `OnExit(AppState::InGame)` cleanup so a return-to-menu doesn't
 /// leave the HUD floating on top of the menu UI. Despawns every UI
 /// node tagged `InGameRoot` (covers the corner panels, the action
-/// button row, the quality panel, etc.) plus every `Card` entity.
+/// button row, the quality panel, etc.) and every card: the `Card`s, the
+/// deck piles and hidden hands, which aren't tagged as such and used to lie
+/// on the table behind the menu. The graveyard and exile piles outlive a
+/// match (`init_shared_assets`) and are hidden until the next one fills them.
 /// The game-over modal is included via its own marker.
+#[allow(clippy::type_complexity)]
 pub fn cleanup_in_game_entities(
     mut commands: Commands,
     in_game_roots: Query<Entity, With<crate::systems::game_ui::InGameRoot>>,
-    cards: Query<Entity, With<Card>>,
+    cards: Query<Entity, Or<(With<Card>, With<DeckPile>, With<OpponentHandCard>)>>,
+    mut piles: Query<&mut Visibility, Or<(With<GraveyardPile>, With<ExilePile>)>>,
     modals: Query<Entity, With<GameOverModalRoot>>,
     mut auto: ResMut<AutoRematchState>,
 ) {
@@ -711,10 +712,52 @@ pub fn cleanup_in_game_entities(
     for e in &cards {
         commands.entity(e).despawn();
     }
+    for mut pile in &mut piles {
+        *pile = Visibility::Hidden;
+    }
     for e in &modals {
         commands.entity(e).despawn();
     }
     // Reset auto-rematch state; a fresh InGame session shouldn't
     // inherit a queue from a previous one.
     *auto = AutoRematchState::default();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A watcher was told "Defeat. Bot 2 wins.", in red: they lost nothing.
+    #[test]
+    fn the_result_is_only_someones_own_if_they_played() {
+        let state = crabomination::demo::build_demo_state_seeded(7);
+        let mut cv = crabomination::server::view::project(&state, 0);
+        let name = cv.players[1].name.clone();
+        assert!(outcome_line(&cv, Some(0)).0.starts_with("Victory!"));
+        assert_eq!(outcome_line(&cv, Some(1)).0, format!("Defeat. {name} wins."));
+        cv.your_seat = crabomination::net::SPECTATOR_SEAT;
+        assert_eq!(outcome_line(&cv, Some(1)), (format!("{name} wins."), theme::ACCENT_GOLD, theme::ACCENT_GOLD));
+        assert_eq!(outcome_line(&cv, None).0, "Draw.");
+    }
+
+    /// Leaving a match left its decks, hidden hands and graveyards on the
+    /// table, behind the menu.
+    #[test]
+    fn leaving_clears_the_table() {
+        let mut app = App::new();
+        app.init_resource::<AutoRematchState>().add_systems(Update, cleanup_in_game_entities);
+        let world = app.world_mut();
+        let gone = [
+            world.spawn(Card).id(),
+            world.spawn(DeckPile { owner: 0, index: 3 }).id(),
+            world.spawn(OpponentHandCard { owner: 1, slot: 0 }).id(),
+        ];
+        let kept =
+            [world.spawn((GraveyardPile { owner: 0 }, Visibility::Visible)).id(), world.spawn((ExilePile, Visibility::Visible)).id()];
+        app.update();
+        assert!(gone.iter().all(|e| app.world().get_entity(*e).is_err()));
+        for pile in kept {
+            assert_eq!(app.world().get::<Visibility>(pile), Some(&Visibility::Hidden));
+        }
+    }
 }

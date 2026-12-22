@@ -1216,10 +1216,9 @@ fn spawn_spectate_bots(world: &mut World, format: MatchFormat) {
         p.name = format!("Bot {}", i + 1);
     }
     crate::scryfall::want_match_art(&state);
-    let n_seats = state.players.len();
-    let occupants: Vec<SeatOccupant> = (0..n_seats)
-        .map(|_| SeatOccupant::Bot(Box::new(HeuristicBot::new())))
-        .collect();
+    let pace = crate::systems::watching::WatchPace::default();
+    let occupants = pace.bots(state.players.len());
+    world.insert_resource(pace);
     spawn_match_thread(move || {
         run_match_full(state, occupants, vec![server_seat], Some(sink_for_match));
     });

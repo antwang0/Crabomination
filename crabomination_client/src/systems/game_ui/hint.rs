@@ -19,7 +19,8 @@ pub fn update_hint(
     let attack = binds.label(A::Attack);
     let (flip, alt, menu) = (binds.label(A::Flip), binds.label(A::AltCost), binds.label(A::AbilityMenu));
     let Some(cv) = &view.0 else { return };
-    if cv.game_over.is_some() {
+    // Nor is there anything for someone watching to do.
+    if cv.game_over.is_some() || crate::systems::watching::is_watching(cv) {
         apply_hint(&mut t, String::new(), theme::ACCENT_GOLD, 13.0);
         return;
     }

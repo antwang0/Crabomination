@@ -241,7 +241,7 @@ clicks, choose-N modes, stuck pass-until, sticky audit target).
 - [ ] Attack All guesses attackers instead of `cv.legal_attackers` (one "can't attack" creature rejects the batch; stolen creatures left out).
 - [ ] Pods: a seat nobody attacked is stopped to declare blocks (`declares_blocks` is the duel rule).
 - [ ] Next Turn / End Turn presses dropped unless holding priority.
-- [ ] Rematch after a lobby / LAN / puzzle / draft match starts the wrong game.
+- [ ] Rematch after a puzzle / draft match starts the wrong game.
 - [ ] Cast pickers aren't `InGameRoot`: they outlive the rope, game over and the match.
 
 **Board / panels show the wrong state**
@@ -250,19 +250,16 @@ clicks, choose-N modes, stuck pass-until, sticky audit target).
 - [ ] Animated Vehicles / lands keep their spawn row and never show tapped.
 - [ ] Transform / turn face up never re-skins; back-face MDFC art path wrong.
 - [ ] Exiled cards fly to the library / graveyard pile.
-- [ ] Spectating a duel stacks both boards on the far side.
-- [ ] Opponents' face-down hand cards leak into the next match.
 - [ ] (V) Combat preview re-projects dealt damage (false LETHAL) — server `combat_preview`.
 - [ ] (V) Attackers all read "unblocked" after blocks are declared.
 - [ ] (V) "Zzz" through the opponent's turn on creatures that can block.
 - [ ] Pod threat alarm sums every opponent (on at full life).
-- [ ] (V) Spectators see "Defeat.".
 - [ ] Alt peek and zone browsers don't refresh while open; MDFC back face shown twice.
 - [ ] Rematch carries life history / life ticker; `MatchStats` leaks into puzzles.
 - [ ] Chess clock not reset, ticks after game over, bills humans for bot think; rope toast lost after a manual-mana suspend.
 - [ ] "→ target" for spells targeting spells; combat hints stale after declarations.
 - [ ] First-strike commander damage double-counted (client display only: the engine counts each damage step once — `cr_903_10a_first_and_double_strike_*`); turn-order strip ignores reversal; Hint dead after leaving mid-think.
-- [ ] Match history: pod losses lost on early leave; puzzles / lobby filed as Modern; spectated lobby game filed as a loss.
+- [ ] Match history: pod losses lost on early leave; puzzles / lobby filed as Modern.
 - [ ] Draft: a card move re-splits basics (splash lost); no exit before the deck is built.
 
 **Keyboard / pad**
@@ -282,7 +279,7 @@ clicks, choose-N modes, stuck pass-until, sticky audit target).
 - [ ] Danger-coloured "on the play" / "your priority" chips.
 - [ ] Alt tooltip duplicates abilities / equip / ward ("Ward {2}"); recast badges as mana value ("Flashback {3}").
 - [ ] Legend-rule buttons indistinguishable; draft opponent colours mismatch; "Pick 17/15".
-- [ ] In-game render quality not saved; spectator chat silently dropped.
+- [ ] In-game render quality not saved.
 
 ## Engine — Robustness / defects
 

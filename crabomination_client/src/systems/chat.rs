@@ -45,11 +45,14 @@ pub fn handle_chat_input(
     outbox: Option<Res<NetOutbox>>,
     console: Res<crate::systems::debug_console::DebugConsoleState>,
     export_prompt: Res<crate::systems::export_prompt::ExportPromptState>,
+    view: Res<crate::net_plugin::CurrentView>,
 ) {
     if !state.open {
         if binds.just_pressed(&keyboard, crate::keybinds::Action::Chat)
             && !console.card_input_focused
             && !export_prompt.active
+            // The server drops what a watcher says: only the players talk.
+            && !view.0.as_ref().is_some_and(crate::systems::watching::is_watching)
         {
             state.open = true;
             state.buffer.clear();

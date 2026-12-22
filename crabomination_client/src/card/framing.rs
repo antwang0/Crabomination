@@ -35,11 +35,38 @@ pub fn legacy_pose(n_seats: usize) -> Transform {
 /// over the viewer's land row.
 const VIEW_DIRECTION: Vec3 = Vec3::new(0.0, 32.0, 14.0);
 
-/// The camera's resting pose for a table of `n_seats` in a window of
+/// The table the camera frames: how many sit at it, and whether the camera is
+/// one of them. Someone watching has no hand along the bottom and no buttons
+/// down the side, and a row for every player in the top panel. A plain number
+/// is a player's table.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Seating {
+    pub seats: usize,
+    pub watching: bool,
+}
+
+impl From<usize> for Seating {
+    fn from(seats: usize) -> Self {
+        Seating { seats, watching: false }
+    }
+}
+
+impl Seating {
+    pub fn of(cv: &crabomination::net::ClientView) -> Self {
+        Seating { seats: cv.players.len(), watching: crate::systems::watching::is_watching(cv) }
+    }
+
+    /// The viewer the layout functions are asked for.
+    fn viewer(self) -> usize {
+        if self.watching { crabomination::net::SPECTATOR_SEAT } else { 0 }
+    }
+}
+
+/// The camera's resting pose for a table seated as `seating` in a window of
 /// `viewport` logical pixels, its HUD drawn at `ui_scale` (`UiScale`), with
 /// its duel rows as far out as `spread` has grown them.
-pub fn home_pose(n_seats: usize, viewport: Vec2, ui_scale: f32, spread: &Spread) -> Transform {
-    fit_pose(n_seats, viewport, ui_scale, spread)
+pub fn home_pose(seating: impl Into<Seating>, viewport: Vec2, ui_scale: f32, spread: &Spread) -> Transform {
+    fit_pose(seating.into(), viewport, ui_scale, spread)
 }
 
 /// The viewer's hand scale for a window `logical_height` px tall: larger
@@ -62,6 +89,10 @@ pub fn player_panel_width(w: f32) -> f32 {
     1090.0_f32.min(w - 470.0)
 }
 
+/// Right edge of the turn line's panel for someone watching, who has no row of
+/// chips under it: room for the longest step and a name of `NAME_CHARS`.
+const WATCHER_TURN_WIDTH: f32 = 420.0;
+
 /// The persistent HUD panels the table must not run under, in logical px:
 /// nominal sizes of the corner panels `game_ui::setup_game_hud` spawns.
 /// The table is a trapezoid (its far edge is narrow), so it can sit between
@@ -71,25 +102,32 @@ pub fn player_panel_width(w: f32) -> f32 {
 /// The panels are laid out in UI px, which `UiScale` multiplies, so they are
 /// placed in a viewport `ui_scale` times smaller and the rects scaled back
 /// up: a UI at 150 % reserves panels half as large again.
-pub fn hud_rects(viewport: Vec2, n_seats: usize, ui_scale: f32) -> [Rect; 6] {
+pub fn hud_rects(viewport: Vec2, seating: impl Into<Seating>, ui_scale: f32) -> [Rect; 6] {
+    let Seating { seats, watching } = seating.into();
     let w = viewport.x / ui_scale;
-    // One 45 px row per opponent under a turn-order strip in a pod.
-    let opp_panel_h = if n_seats > 2 { 30.0 + 45.0 * (n_seats - 1) as f32 } else { 70.0 };
+    // One 45 px row per opponent (per player, for someone watching) under a
+    // turn-order strip in a pod.
+    let rows = if watching { seats } else { seats.saturating_sub(1) } as f32;
+    let opp_panel_h = if seats > 2 { 30.0 + 45.0 * rows } else { 25.0 + 45.0 * rows };
+    // Watching: the turn line alone, and under the phase chart what
+    // `systems::watching` puts there in place of the buttons and the prompt.
+    let (player_panel_w, actions_bottom, prompt_bottom) =
+        if watching { (WATCHER_TURN_WIDTH, 440.0, 440.0) } else { (player_panel_width(w), 562.0, 646.0) };
     [
         // Player panel: the turn line and a row of stat chips, wrapping to a
         // second row at `player_panel_width`.
-        Rect::new(0.0, 0.0, player_panel_width(w), 100.0),
+        Rect::new(0.0, 0.0, player_panel_w, 100.0),
         // The left control column under it: the phase chart, then the
         // action buttons (Pass, End Turn, Next Turn, Auto-pass, Undo with
         // its caption; the occasional ones are in the Esc menu). High on the
         // left edge, where the table is narrow in the view: in the near-left
         // corner these buttons cost a pod's cards 88 → 99 px at 1920x1080.
         Rect::new(0.0, 100.0, 146.0, 346.0),
-        Rect::new(0.0, 346.0, 180.0, 562.0),
+        Rect::new(0.0, 346.0, 180.0, actions_bottom),
         // The prompt line under the buttons, four lines of it; a longer
         // prompt runs over the table while it's up. It costs a pod's cards
         // 47 → 46 px at 1280x720 and nothing at 1920x1080 or larger.
-        Rect::new(0.0, 562.0, 180.0, 646.0),
+        Rect::new(0.0, actions_bottom, 180.0, prompt_bottom),
         // Opponent panel, top-right, with the game log hanging under it.
         Rect::new(w - 460.0, 0.0, w, opp_panel_h),
         Rect::new(w - 292.0, opp_panel_h, w, opp_panel_h + 436.0),
@@ -140,13 +178,13 @@ fn clear(cards: &[([Vec3; 8], bool)], cam: &Transform, viewport: Vec2, hud: &[Re
 /// out largest wins. Taking the closest distance alone let the view slide
 /// toward the viewer once the near corner had room, growing the viewer's
 /// cards at the far seats' expense.
-pub fn fit_pose(n_seats: usize, viewport: Vec2, ui_scale: f32, spread: &Spread) -> Transform {
+pub fn fit_pose(seating: Seating, viewport: Vec2, ui_scale: f32, spread: &Spread) -> Transform {
     let back = VIEW_DIRECTION.normalize();
-    let board = sample_board(n_seats, hand_zoom_for(viewport.y), spread);
+    let board = sample_board(seating, hand_zoom_for(viewport.y), spread);
     let cards = fit_cards(&board);
     let references: Vec<[Vec3; 8]> =
         board.iter().filter(|c| c.reference).map(|c| corners(&c.transform, 0.0)).collect();
-    let hud = hud_rects(viewport, n_seats, ui_scale);
+    let hud = hud_rects(viewport, seating, ui_scale);
     let pose = |target: Vec3, d: f32| {
         Transform::from_translation(target + back * d).looking_at(target, Vec3::Y)
     };
@@ -319,19 +357,26 @@ fn area(r: Rect) -> f32 {
 /// what it must. The panel was once placed off the pile alone, and lay over
 /// the end of a duel's creature row (38,000 px² of the resting board at
 /// 1920x1080).
-pub fn stack_lane(n_seats: usize, viewport: Vec2, ui_scale: f32, cam: &Transform, spread: &Spread) -> StackLane {
+pub fn stack_lane(
+    seating: impl Into<Seating>,
+    viewport: Vec2,
+    ui_scale: f32,
+    cam: &Transform,
+    spread: &Spread,
+) -> StackLane {
+    let seating = seating.into();
     let projector = Projector::new(cam, viewport);
     let panel_size = Vec2::new(STACK_PANEL_WIDTH, STACK_PANEL_HEIGHT) * ui_scale;
     let gap = STACK_PANEL_GAP * ui_scale;
     // The lane is searched for in the right half of the window, its panel
     // reaching left of it: only the cards reaching into that can be covered.
     let reach = viewport.x * 0.5 - gap - panel_size.x;
-    let board: Vec<Rect> = sample_board(n_seats, hand_zoom_for(viewport.y), spread)
+    let board: Vec<Rect> = sample_board(seating, hand_zoom_for(viewport.y), spread)
         .iter()
         .filter_map(|c| projector.rect_of(&corners(&c.transform, c.height)))
         .filter(|r| r.max.x > reach)
         .collect();
-    let hud = hud_rects(viewport, n_seats, ui_scale);
+    let hud = hud_rects(viewport, seating, ui_scale);
     let window = Rect::from_corners(Vec2::splat(MARGIN), viewport - MARGIN);
     let fits = |r: Rect| {
         window.contains(r.min) && window.contains(r.max) && hud.iter().all(|p| p.inflate(MARGIN).intersect(r).is_empty())
@@ -458,9 +503,11 @@ pub struct Placed {
     pub reference: bool,
 }
 
-/// Every card of the representative board for `n_seats`, from seat 0's chair,
+/// Every card of the representative board for `seating`, from seat 0's chair,
 /// with each duel creature row at least as full as `spread` says it is.
-pub fn sample_board(n_seats: usize, hand_zoom: f32, spread: &Spread) -> Vec<Placed> {
+pub fn sample_board(seating: impl Into<Seating>, hand_zoom: f32, spread: &Spread) -> Vec<Placed> {
+    let seating = seating.into();
+    let (n_seats, viewer) = (seating.seats, seating.viewer());
     let flat = |p: Vec3| {
         Transform::from_translation(p).with_rotation(Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2))
     };
@@ -472,25 +519,31 @@ pub fn sample_board(n_seats: usize, hand_zoom: f32, spread: &Spread) -> Vec<Plac
         let reference = if creatures == CREATURES { 2 } else { creatures / 2 };
         for slot in 0..creatures {
             let tapped = TAPPED.contains(&slot) && slot != reference;
-            let t = bf_card_transform(seat, 0, n_seats, slot, creatures, false, tapped);
+            let t = bf_card_transform(seat, viewer, n_seats, slot, creatures, false, tapped);
             out.push(Placed { reference: slot == reference, ..card(seat, Role::Creature, t) });
         }
         for slot in 0..BACK_GROUPS {
-            let t = bf_card_transform(seat, 0, n_seats, slot, BACK_GROUPS, true, false);
+            let t = bf_card_transform(seat, viewer, n_seats, slot, BACK_GROUPS, true, false);
             out.push(card(seat, Role::BackRow, t));
         }
-        let (hand, zoom) = if seat == 0 { (VIEWER_HAND, hand_zoom) } else { (OPP_HAND, 1.0) };
+        let (hand, zoom) = if seat == viewer { (VIEWER_HAND, hand_zoom) } else { (OPP_HAND, 1.0) };
+        // Watching, the near seat's hand is face down beside its deck: a
+        // pile, all of it on screen, not the fan whose lower half may leave
+        // it. A full one: it lies at the window's near corner, where there is
+        // no room to spare for the two more a player starts with.
+        let hand = if seating.watching && seat == 0 { VIEWER_HAND } else { hand };
+        let role = if seating.watching { Role::Pile } else { Role::Hand };
         for slot in 0..hand {
-            out.push(card(seat, Role::Hand, hand_card_transform(seat, 0, n_seats, slot, hand, zoom)));
+            out.push(card(seat, role, hand_card_transform(seat, viewer, n_seats, slot, hand, zoom)));
         }
         out.push(Placed {
             height: pile_height(LIBRARY),
-            ..card(seat, Role::Pile, flat(deck_position(seat, 0, n_seats)))
+            ..card(seat, Role::Pile, flat(deck_position(seat, viewer, n_seats)))
         });
-        out.push(card(seat, Role::Pile, flat(graveyard_position(seat, 0, n_seats, spread))));
+        out.push(card(seat, Role::Pile, flat(graveyard_position(seat, viewer, n_seats, spread))));
         // A commander pair, both cards — a 1v1 Commander game's too.
         for slot in 0..2 {
-            out.push(card(seat, Role::Pile, command_zone_card_transform(seat, 0, n_seats, slot, 2, spread)));
+            out.push(card(seat, Role::Pile, command_zone_card_transform(seat, viewer, n_seats, slot, 2, spread)));
         }
     }
     out.push(card(1, Role::Pile, flat(exile_position(n_seats, spread))));
@@ -516,14 +569,14 @@ pub struct Budget {
 }
 
 #[cfg(test)]
-pub fn measure(n_seats: usize, viewport: Vec2, cam: &Transform) -> Budget {
-    measure_spread(n_seats, viewport, cam, &Spread::default())
+pub fn measure(seating: impl Into<Seating>, viewport: Vec2, cam: &Transform) -> Budget {
+    measure_spread(seating, viewport, cam, &Spread::default())
 }
 
 /// [`measure`] for a board whose duel creature rows are as `spread` has them.
 #[cfg(test)]
-pub fn measure_spread(n_seats: usize, viewport: Vec2, cam: &Transform, spread: &Spread) -> Budget {
-    let board = sample_board(n_seats, hand_zoom_for(viewport.y), spread);
+pub fn measure_spread(seating: impl Into<Seating>, viewport: Vec2, cam: &Transform, spread: &Spread) -> Budget {
+    let board = sample_board(seating, hand_zoom_for(viewport.y), spread);
     let window = Rect::from_corners(Vec2::ZERO, viewport);
     let mut content: Option<Rect> = None;
     let mut off_screen = 0;
@@ -774,6 +827,33 @@ mod tests {
                     clear(&cards, &home_pose(seats, vp, auto(vp), &Spread::default()), vp, &hud_rects(vp, seats, auto(vp))),
                     "{seats} seats at {vp}",
                 );
+            }
+        }
+    }
+
+    /// Someone watching gets the whole table too, clear of their own HUD, and
+    /// at least as large as a player's: there is no hand to keep room for and
+    /// less down the left side (run with `--nocapture` for the sizes).
+    #[test]
+    fn a_watchers_table_is_no_smaller_than_a_players() {
+        println!("near card / far card px, playing -> watching");
+        for seats in [2, 3, 4] {
+            for (w, h) in VIEWPORTS {
+                let vp = Vec2::new(w, h);
+                let watching = Seating { seats, watching: true };
+                let spread = Spread::default();
+                let cam = home_pose(watching, vp, auto(vp), &spread);
+                let cards = fit_cards(&sample_board(watching, hand_zoom_for(h), &spread));
+                assert!(clear(&cards, &cam, vp, &hud_rects(vp, watching, auto(vp))), "{seats} seats at {vp}");
+                let seen = measure(watching, vp, &cam);
+                let played = measure(seats, vp, &home_pose(seats, vp, auto(vp), &spread));
+                println!(
+                    "{seats} seats {w:>4}x{h:<4}  {:.0}/{:.0} -> {:.0}/{:.0}",
+                    played.viewer_card_px, played.opp_card_px, seen.viewer_card_px, seen.opp_card_px,
+                );
+                assert_eq!(seen.off_screen, 0, "{seats} seats at {vp}");
+                let smallest = |b: &Budget| b.viewer_card_px.min(b.opp_card_px);
+                assert!(smallest(&seen) >= smallest(&played) - 1.0, "{seats} seats at {vp}: {seen:?} / {played:?}");
             }
         }
     }

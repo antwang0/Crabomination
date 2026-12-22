@@ -98,6 +98,6 @@ fn player_name(cv: &crabomination::net::ClientView, seat: usize) -> String {
     cv.players
         .iter()
         .find(|p| p.seat == seat)
-        .map(|p| p.name.clone())
+        .map(|p| table_awareness::short_name(&p.name))
         .unwrap_or_else(|| format!("Player {seat}"))
 }

@@ -131,16 +131,13 @@ pub struct AutoPassButton;
 #[derive(Component)]
 pub struct ActionColumn;
 
-/// Hide the in-turn actions once the viewer is out of a pod that goes on:
-/// there is no priority left to pass.
+/// Hide the in-turn actions from someone with no priority left to pass, out
+/// of a pod that goes on, and from someone watching, who never had any.
 pub fn hide_actions_when_out(view: Res<CurrentView>, mut q: Query<&mut Node, With<ActionColumn>>) {
-    if !view.is_changed() {
-        return;
-    }
-    let out = view
-        .0
-        .as_ref()
-        .is_some_and(|cv| cv.players.iter().any(|p| p.seat == cv.your_seat && p.eliminated));
+    let out = view.0.as_ref().is_some_and(|cv| {
+        crate::systems::watching::is_watching(cv)
+            || cv.players.iter().any(|p| p.seat == cv.your_seat && p.eliminated)
+    });
     let want = if out { Display::None } else { Display::Flex };
     for mut node in &mut q {
         if node.display != want {
@@ -678,6 +675,7 @@ pub fn setup_game_hud(mut commands: Commands, ui_fonts: Res<UiFonts>, binds: Res
                     ));
                 });
             });
+            crate::systems::watching::spawn_watch_panel(wrap, &ui_fonts);
             // The prompt line ("Your priority — respond, or P to pass",
             // "Choose a target", a trigger to answer) under the buttons it
             // names, as MTGO and XMage place theirs. It sat bottom-centre,

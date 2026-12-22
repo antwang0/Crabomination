@@ -531,6 +531,8 @@ fn main() {
                 handle_audit_buttons,
                 handle_surrender_button,
                 crate::systems::game_ui::hide_actions_when_out,
+                crate::systems::watching::sync_watching,
+                crate::systems::watching::sync_watch_pace,
             )
                 .run_if(in_state(AppState::InGame)),
         )

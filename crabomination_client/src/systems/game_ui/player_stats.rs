@@ -981,12 +981,7 @@ pub fn update_player_chip_target_outline(
     // computation the crest ring used to drive its red glow; it now
     // borders the viewer's own panel instead.
     use crabomination::card::Keyword;
-    let viewer_life = cv
-        .players
-        .iter()
-        .find(|p| p.seat == your_seat)
-        .map(|p| p.life)
-        .unwrap_or(20);
+    let viewer_life = cv.players.iter().find(|p| p.seat == your_seat).map(|p| p.life);
     let lethal_on_board: i32 = cv
         .battlefield
         .iter()
@@ -999,7 +994,8 @@ pub fn update_player_chip_target_outline(
         })
         .map(|c| c.power.max(0))
         .sum();
-    let viewer_threatened = viewer_life <= 5 || lethal_on_board >= viewer_life;
+    // Nothing threatens someone watching, whose panel shares their number.
+    let viewer_threatened = viewer_life.is_some_and(|life| life <= 5 || lethal_on_board >= life);
 
     for (panel, mut border) in &mut q {
         // Priority: a live targeting/attack pick (pulsing yellow) wins,
@@ -1082,7 +1078,7 @@ pub fn update_player_stats_chips(
             return;
         }
         spawn_avatar(row, &ui_fonts, p.seat, &p.name);
-        spawn_stat_chip(row, &ui_fonts, StatChipKind::Name, p.name.clone());
+        spawn_stat_chip(row, &ui_fonts, StatChipKind::Name, super::table_awareness::short_name(&p.name));
         if let Some(team) = super::table_awareness::team_label(cv, p.seat) {
             spawn_stat_chip(row, &ui_fonts, StatChipKind::Team, team);
         }
