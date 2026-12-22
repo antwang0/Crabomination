@@ -39977,10 +39977,10 @@ pub(crate) fn play_pod_game_observed(
                         // (a cumulative upkeep's "gain control of a land")
                         // was not theirs then: only permanents the last turn
                         // already left under their control are checked.
-                        let ap = g.active_player_idx;
                         if let Some(c) = g.battlefield.iter().find(|c| {
-                            c.controller == ap && c.summoning_sick && last_controllers.contains(&(c.id, ap))
+                            g.on_active_team(c.controller) && c.summoning_sick && last_controllers.contains(&(c.id, c.controller))
                         }) {
+                            let ap = c.controller;
                             panic!(
                                 "seed {seed}: p{ap}'s {} {:?} is still summoning sick in turn {} (after {actions} actions, {:?})",
                                 c.definition.name, c.id, g.turn_number, g.step,
@@ -40008,7 +40008,7 @@ pub(crate) fn play_pod_game_observed(
                         // Braid of Fire pays its cumulative upkeep with mana
                         // in the new turn's upkeep (CR 702.24a).
                         let upkeep_mana = |i: usize| {
-                            i == ap
+                            g.on_active_team(i)
                                 && g.step == crate::game::types::TurnStep::Upkeep
                                 && g.battlefield.iter().any(|c| {
                                     c.controller == i
@@ -40201,13 +40201,12 @@ pub(crate) fn play_pod_game_observed(
         #[cfg(debug_assertions)]
         if !g.is_game_over() {
             let name = |id: crate::card::CardId| g.battlefield_find(id).map_or_else(|| "<gone>".to_string(), |c| c.definition.name.to_string());
-            let in_combat = |id: crate::card::CardId, want: Option<usize>| {
-                g.battlefield_find(id).is_some_and(|c| want.is_none_or(|p| c.controller == p))
+            let in_combat = |id: crate::card::CardId, attacking: bool| {
+                g.battlefield_find(id).is_some_and(|c| !attacking || g.on_active_team(c.controller))
                     && g.computed_permanent(id)
                         .is_some_and(|cp| cp.card_types().contains(&crate::card::CardType::Creature))
             };
-            let active = g.active_player_idx;
-            if let Some(a) = g.attacking.iter().find(|a| !in_combat(a.attacker, Some(active))) {
+            if let Some(a) = g.attacking.iter().find(|a| !in_combat(a.attacker, true)) {
                 panic!(
                     "seed {seed}: {:?} ({}) is still attacking after leaving combat (turn {}, {:?}, after {actions} actions)",
                     a.attacker,
@@ -40216,7 +40215,7 @@ pub(crate) fn play_pod_game_observed(
                     g.step,
                 );
             }
-            if let Some(&b) = g.block_map.keys().find(|&&b| !in_combat(b, None)) {
+            if let Some(&b) = g.block_map.keys().find(|&&b| !in_combat(b, false)) {
                 panic!(
                     "seed {seed}: {b:?} ({}) is still blocking after leaving combat (turn {}, {:?}, after {actions} actions)",
                     name(b),
@@ -40363,7 +40362,9 @@ pub(crate) fn play_pod_game_observed(
                     Off::Exile => true,
                     // CR 122.2 — a card that keeps its counters (Skullbriar),
                     // into the command zone too: only a hand or library strips them.
-                    Off::Graveyard | Off::Command => c.definition.keeps_counters_off_battlefield,
+                    Off::Graveyard => c.definition.keeps_counters_off_battlefield,
+                    // A face-up plane collects its own (Naar Isle, CR 311.4).
+                    Off::Command => c.definition.keeps_counters_off_battlefield || c.definition.is_plane(),
                     Off::Hand | Off::Library => false,
                 };
                 // Not `damage`: it is cleared as a card enters, not as it

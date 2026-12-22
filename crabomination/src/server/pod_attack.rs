@@ -229,7 +229,7 @@ pub(crate) fn retarget_taxed_attacks(
 /// 0 off `seat`'s turn, from declare attackers on, and on an untaxed board.
 pub(crate) fn x_held_for_attack_tax(state: &GameState, seat: usize, max: u32) -> u32 {
     use crate::game::types::TurnStep;
-    if max == 0 || state.active_player_idx != seat || state.step > TurnStep::BeginCombat {
+    if max == 0 || !state.on_active_team(seat) || state.step > TurnStep::BeginCombat {
         return 0;
     }
     let statics = crate::game::combat::attack_static_scan(state);
@@ -557,11 +557,71 @@ pub(crate) fn drop_decking_attacks(state: &GameState, seat: usize, attacks: Vec<
     kept
 }
 
+/// CR 104.4a / 614.1 — under an opponent's Tainted Remedy (`seat`'s life gain
+/// becomes loss) lifelink attackers whose combat damage (strikes and `seat`'s
+/// damage multipliers counted) would take `seat`'s life stay home, the biggest
+/// first: a 4-life seat swung 13 lifelink power alongside its lethal infect and
+/// drew the table (8 seats 32755 game 28). Kept whole if the engine refuses.
+pub(crate) fn drop_self_draining_lifelinkers(state: &GameState, seat: usize, attacks: Vec<Attack>) -> Vec<Attack> {
+    use crate::card::{Keyword, KeywordSlice};
+    if attacks.is_empty() || !state.commander_game() || !state.life_gain_becomes_loss_now(seat) {
+        return attacks;
+    }
+    let factor = super::x_self_harm::damage_factor(state, seat);
+    let drain = |id: CardId| -> i32 {
+        let Some(cp) = state.computed_permanent(id) else { return 0 };
+        let kw = cp.keywords();
+        if !kw.has_kw(&Keyword::Lifelink) {
+            return 0;
+        }
+        let strikes = if kw.has_kw(&Keyword::DoubleStrike) { 2 } else { 1 };
+        cp.power.max(0).saturating_mul(strikes).saturating_mul(factor)
+    };
+    let life = state.effective_life(seat);
+    let mut total: i32 = attacks.iter().map(|a| drain(a.attacker)).fold(0, i32::saturating_add);
+    if total < life {
+        return attacks;
+    }
+    let mut kept = attacks.clone();
+    while total >= life {
+        let Some((i, d)) = kept.iter().enumerate().map(|(i, a)| (i, drain(a.attacker))).filter(|&(_, d)| d > 0).max_by_key(|&(i, d)| (d, std::cmp::Reverse(i)))
+        else {
+            break;
+        };
+        kept.remove(i);
+        total -= d;
+    }
+    if !state.would_accept(crate::game::GameAction::DeclareAttackers(kept.clone())) {
+        return attacks;
+    }
+    kept
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::game::multi_player_game;
     use crate::game::types::TurnStep;
+
+    /// CR 104.4a — at 4 life under an opponent's Tainted Remedy, a 4-power
+    /// lifelinker stays home and a vanilla bear still swings; a 3-power one
+    /// (3 < 4) goes too (8 seats 32755 game 28).
+    #[test]
+    fn a_lifelinker_that_drains_its_controller_under_tainted_remedy_stays_home() {
+        let (mut g, bears) = table([4, 20, 20, 20]);
+        let cmdr = g.add_card_to_hand(0, crate::catalog::grizzly_bears());
+        g.players[0].commanders.push(cmdr);
+        g.add_card_to_battlefield(1, crate::catalog::tainted_remedy());
+        let link = g.add_card_to_battlefield(0, crate::catalog::vampire_nighthawk());
+        for &id in bears.iter().chain([&link]) {
+            g.clear_sickness(id);
+        }
+        g.battlefield_find_mut(link).unwrap().add_counters(crate::card::CounterType::PlusOnePlusOne, 2);
+        let at = |id| Attack { attacker: id, target: AttackTarget::Player(1) };
+        assert_eq!(drop_self_draining_lifelinkers(&g, 0, vec![at(bears[0]), at(link)]), vec![at(bears[0])], "4 at 4 life");
+        let _ = g.battlefield_find_mut(link).unwrap().remove_counters(crate::card::CounterType::PlusOnePlusOne, 1);
+        assert_eq!(drop_self_draining_lifelinkers(&g, 0, vec![at(bears[0]), at(link)]).len(), 2, "3 at 4 life");
+    }
 
     fn table(lives: [i32; 4]) -> (GameState, Vec<CardId>) {
         let mut g = multi_player_game(4);

@@ -28,8 +28,8 @@ fn recurs_to_top(e: &Effect) -> bool {
 pub(super) fn pick_graveyard_to_top(state: &GameState, seat: usize) -> Option<GameAction> {
     if state.players.len() <= 2
         || state.step != TurnStep::End
-        || state.active_player_idx == seat
-        || state.next_alive_seat(state.active_player_idx) != seat
+        || state.on_active_team(seat)
+        || !state.takes_the_next_turn(seat)
         || !state.stack.is_empty()
     {
         return None;

@@ -19,7 +19,7 @@ use crate::game::types::{GameAction, TurnStep};
 const MIN_SWING_POWER: i32 = 4;
 
 pub(super) fn pick_put_from_hand(state: &GameState, seat: usize) -> Option<GameAction> {
-    if state.players.len() <= 2 || !state.stack.is_empty() || state.active_player_idx != seat {
+    if state.players.len() <= 2 || !state.stack.is_empty() || !state.on_active_team(seat) {
         return None;
     }
     let precombat = match state.step {

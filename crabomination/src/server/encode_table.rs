@@ -420,7 +420,7 @@ fn fill_seat(
     f[4] = lib.min(8) as f32 / 8.0;
     f[5] = pl.graveyard.len() as f32 / 15.0;
     f[6] = g.exile.iter().filter(|c| c.owner == p).count() as f32 / 10.0;
-    f[7] = if g.active_player_idx == p { 1.0 } else { 0.0 };
+    f[7] = if g.on_active_team(p) { 1.0 } else { 0.0 };
     for ci in 0..5 {
         f[12 + ci] = sources.iter().filter(|m| m[ci]).count() as f32 / 6.0;
     }

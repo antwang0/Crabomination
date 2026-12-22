@@ -245,7 +245,7 @@ fn generate(g: &GameState, seat: usize, w: &EvalWeights, keying: Option<Keying>)
         // targetings and X sizes are built there, not in the generators).
         // Behind `CRAB_MENU_SEARCH_ARMS` while their price is measured.
         if std::env::var_os("CRAB_MENU_SEARCH_ARMS").is_some()
-            && g.active_player_idx == seat
+            && g.on_active_team(seat)
             && g.stack.is_empty()
             && matches!(g.step, TurnStep::PreCombatMain | TurnStep::PostCombatMain)
         {

@@ -23,7 +23,7 @@ fn casts_the_hidden_card(e: &Effect) -> bool {
 
 pub(super) fn pick_hideaway_play(state: &GameState, seat: usize) -> Option<GameAction> {
     if state.players.len() <= 2
-        || state.active_player_idx != seat
+        || !state.on_active_team(seat)
         || !matches!(state.step, TurnStep::PreCombatMain | TurnStep::PostCombatMain)
         || !state.stack.is_empty()
     {

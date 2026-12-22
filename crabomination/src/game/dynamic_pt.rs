@@ -20,7 +20,7 @@ impl GameState {
         // controller's turn; every other turn it's the printed base.
         let formula = match formula {
             crate::card::DynamicPt::OnlyDuringYourTurn { inner, base_p, base_t } => {
-                if self.active_player_idx != card.controller {
+                if !self.on_active_team(card.controller) {
                     return (base_p, base_t);
                 }
                 *inner

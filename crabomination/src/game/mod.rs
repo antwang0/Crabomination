@@ -277,6 +277,7 @@ mod offspring;
 // "As this becomes attached, choose …" (Sanctuary Blade).
 mod as_attached;
 // CR 613 layer 6 — "[filter] have '[static]'" (a Background's grant).
+mod shared_turn;
 mod static_grant;
 /// CR 800.4f/g — routing an ask whose seat has left the game.
 pub(crate) mod departed;
@@ -3016,6 +3017,9 @@ pub struct ResolutionScratch {
     /// event, so the CR 704.3 gate at the end of `advance_step` reads this
     /// instead. Written only when one of those happens.
     pub(crate) phased_since_sweep: bool,
+    /// CR 805.10b — set while one member's share of a team's combined attack
+    /// is being declared: how many teammates' attackers are still to come.
+    pub(crate) team_attack_share: Option<u16>,
     /// CR 725.1a / 725.2a — the events an "end the turn / combat phase"
     /// resolution produced before the process began: kept for the log, but
     /// what they triggered ceases to exist, so `perform_action` prepends them
@@ -3606,7 +3610,8 @@ pub struct GameState {
     #[serde(default)]
     pub accepting_player: Option<usize>,
     /// CR 805 — the shared team turns option: teams take turns rather than
-    /// players. Set by `apply_format` for Two-Headed Giant.
+    /// players (`game/shared_turn.rs`). Set by `apply_format` for Two-Headed
+    /// Giant and by `seat_archenemy`.
     #[serde(default)]
     pub shared_team_turns: bool,
     /// CR 407.1 — this game is being played for ante. Gates the opening ante
@@ -5413,7 +5418,12 @@ impl GameState {
         use crate::game::types::DayNight;
         let Some(current) = self.day_night else { return };
         let Some(prev) = self.previous_turn_active else { return };
-        let cast = self.players.get(prev).map(|p| p.spells_cast_this_turn).unwrap_or(0);
+        // CR 502.2a — under shared team turns the previous turn's whole team
+        // is read: nobody cast, or any one member cast two.
+        let mut cast = self.players.get(prev).map(|p| p.spells_cast_this_turn).unwrap_or(0);
+        if self.shared_team_turns {
+            cast = self.teammates(prev).into_iter().map(|q| self.players[q].spells_cast_this_turn).fold(cast, u32::max);
+        }
         match current {
             DayNight::Day if cast == 0 => self.set_day_night(DayNight::Night, events),
             DayNight::Night if cast >= 2 => self.set_day_night(DayNight::Day, events),
@@ -6016,7 +6026,6 @@ impl GameState {
     /// every action.
     pub(crate) fn action_lock_rejection(&self, caster: usize, action: &GameAction, locks: u32) -> Option<GameError> {
         use crate::effect::StaticEffect;
-        let active = self.active_player_idx;
         // One discriminant match for the eight blocks below, not eight. Every
         // action reaches this, and most are priority passes that answer `false`.
         let is_cast = action.is_cast();
@@ -6049,7 +6058,7 @@ impl GameState {
                             c.controller == caster && pl.spells_cast_this_game_turn >= 1
                         }
                         StaticEffect::ControllerCastsOnlyOnTurnUpTo { max } => {
-                            c.controller == caster && (active != caster || pl.spells_cast_this_game_turn >= max)
+                            c.controller == caster && (!self.on_active_team(caster) || pl.spells_cast_this_game_turn >= max)
                         }
                         StaticEffect::EnchantedPlayerOneSpellPerTurn => {
                             c.attached_to_player == Some(caster)
@@ -6240,7 +6249,7 @@ impl GameState {
         // every keyword activation (cycling, ninjutsu, crew).
         if (is_cast || action.is_activation())
             && locks & cast_lock::OWN_TURN_ACT != 0
-            && caster != active
+            && !self.on_active_team(caster)
             && self.battlefield.iter().any(|c| {
                 self.live_statics(c)
                     .iter()
@@ -6277,7 +6286,7 @@ impl GameState {
         {
             return Some(GameError::SilencedThisTurn);
         }
-        if is_cast && caster != active {
+        if is_cast && !self.on_active_team(caster) {
             if locks & cast_lock::OWN_TURN_CAST != 0
                 && self.battlefield.iter().any(|c| {
                     self.live_statics(c)
@@ -6288,9 +6297,8 @@ impl GameState {
                 return Some(GameError::SilencedThisTurn);
             }
             let locked = locks & cast_lock::DURING_YOUR_TURN != 0
-                && !self.same_team(caster, active)
                 && self.battlefield.iter().any(|c| {
-                    c.controller == active
+                    self.on_active_team(c.controller)
                         && self.live_statics(c).iter().any(|sa| match sa.effect {
                             StaticEffect::OpponentsCantCastDuringYourTurn
                             | StaticEffect::OpponentsCantActDuringYourTurn => true,
@@ -6979,14 +6987,16 @@ impl GameState {
         if !self.shared_team_turns {
             return seats;
         }
-        seats.extend(self.teammates(self.active_player_idx));
+        // A teammate out of the game (Archenemy) takes no actions (CR 800.4a).
+        seats.extend(self.teammates(self.active_player_idx).into_iter().filter(|&q| self.players[q].is_alive()));
         seats.sort_unstable();
         seats
     }
 
     /// CR 805.4a / 805.5a — is `seat` on the active team? Under the shared
     /// team turns option a teammate acts on the team's turn, so this (rather
-    /// than `active_player_idx == seat`) gates sorcery-speed timing.
+    /// than `active_player_idx == seat`) is "is it `seat`'s turn" everywhere.
+    #[inline]
     pub fn on_active_team(&self, seat: usize) -> bool {
         if self.shared_team_turns {
             self.same_team(self.active_player_idx, seat)
@@ -7209,7 +7219,7 @@ impl GameState {
             let t = team_idx.unwrap();
             let current = self.teams[t].shared_life.unwrap();
             let next = current.saturating_add(delta);
-            self.teams[t].shared_life = Some(next);
+            self.set_team_life(t, next);
             next
         } else {
             let p = &mut self.players[seat];
@@ -7235,15 +7245,16 @@ impl GameState {
             self.wake_opponent_life_loss_grants(seat);
             // CR 702.179 — the active player's speed increases by 1 (capped at
             // 4), once on their own turn, the first time an opponent loses life.
-            let active = self.active_player_idx;
-            if active < self.players.len()
-                && self.players[active].speed >= 1
-                && self.players[active].speed < 4
-                && !self.players[active].speed_increased_this_turn
-                && !self.same_team(seat, active)
-            {
-                self.players[active].speed += 1;
-                self.players[active].speed_increased_this_turn = true;
+            for active in self.active_team_members() {
+                if active < self.players.len()
+                    && self.players[active].speed >= 1
+                    && self.players[active].speed < 4
+                    && !self.players[active].speed_increased_this_turn
+                    && !self.same_team(seat, active)
+                {
+                    self.players[active].speed += 1;
+                    self.players[active].speed_increased_this_turn = true;
+                }
             }
         }
         new_total
@@ -7264,13 +7275,21 @@ impl GameState {
     /// `players[seat].life` directly. Does not bump
     /// `life_gained_this_turn` (set-to-N isn't a "gain").
     pub fn set_life(&mut self, seat: usize, new_total: i32) {
-        if let Some(t) = self.teams.iter_mut().find(|t| t.members.contains(&seat))
-            && t.shared_life.is_some()
-        {
-            t.shared_life = Some(new_total);
+        if let Some(t) = self.teams.iter().position(|t| t.shared_life.is_some() && t.members.contains(&seat)) {
+            self.set_team_life(t, new_total);
             return;
         }
         self.players[seat].life = new_total;
+    }
+
+    /// CR 810.9 / 810.9a — write a team's shared total, and each member's
+    /// `life` with it: whatever reads a member's life total reads the team's.
+    fn set_team_life(&mut self, team: usize, total: i32) {
+        self.teams[team].shared_life = Some(total);
+        for i in 0..self.teams[team].members.len() {
+            let seat = self.teams[team].members[i];
+            self.players[seat].life = total;
+        }
     }
 
     // ── Commander identity & damage (Phase J / M) ──────────────────────────
@@ -7595,6 +7614,8 @@ impl GameState {
         let rest: Vec<usize> = (0..self.players.len()).filter(|&s| s != seat).collect();
         let sides = if seat == 0 { vec![vec![seat], rest] } else { vec![rest, vec![seat]] };
         let _ = self.assign_teams(sides);
+        // CR 805.1 / 904.2 — Archenemy always uses shared team turns.
+        self.shared_team_turns = true;
         self.players[seat].starting_life = 40;
         self.players[seat].life = 40;
         self.players[seat].life_at_turn_start = 40;
@@ -8270,7 +8291,7 @@ impl GameState {
     /// apply.
     pub fn esix_copy_candidates(&self, seat: usize) -> Option<Vec<CardId>> {
         use crate::effect::StaticEffect;
-        if self.players[seat].token_copy_replacement_used_this_turn || self.active_player_idx != seat {
+        if self.players[seat].token_copy_replacement_used_this_turn || !self.on_active_team(seat) {
             return None;
         }
         let esix = self.battlefield.iter().find(|c| {
@@ -8406,10 +8427,10 @@ impl GameState {
                     (card.level() >= *n, inner)
                 }
                 StaticEffect::WhileYourTurn { inner } => {
-                    (self.active_player_idx == card.controller, inner)
+                    (self.on_active_team(card.controller), inner)
                 }
                 StaticEffect::WhileNotYourTurn { inner } => {
-                    (self.active_player_idx != card.controller, inner)
+                    (!self.on_active_team(card.controller), inner)
                 }
                 StaticEffect::WhileCondition { condition, inner } => {
                     let mut ctx = crate::game::effects::EffectContext::for_spell(
@@ -10074,7 +10095,7 @@ impl GameState {
     /// the battlefield during their own turn. Actions taken on someone else's
     /// turn don't count ("during their last turn").
     pub(crate) fn note_acted_on_own_turn(&mut self, p: usize) {
-        if p != self.active_player_idx {
+        if !self.on_active_team(p) {
             return;
         }
         self.acted_on_own_turn_mask |= seat_bit(p);
@@ -11748,7 +11769,7 @@ impl GameState {
                     exile_count,
                     your_turn_only,
                     once_per_turn,
-                } if (!*your_turn_only || self.active_player_idx == p)
+                } if (!*your_turn_only || self.on_active_team(p))
                     && !(*once_per_turn && used.contains(&c.id))
                     && self.evaluate_requirement_on_card(filter, card, p) =>
                 {
@@ -11824,7 +11845,7 @@ impl GameState {
         {
             return true;
         }
-        self.active_player_idx == p
+        self.on_active_team(p)
             && !card.definition.is_land()
             && card.definition.is_permanent()
             && self.battlefield.iter().any(|c| {
@@ -12199,9 +12220,9 @@ impl GameState {
         let mut seat = self.active_player_idx;
         let mut delta = 0;
         for _ in 0..self.players.len().max(1) {
-            seat = self.next_alive_seat(seat);
+            seat = self.next_turn_seat(seat);
             delta += 1;
-            if seat == p {
+            if seat == p || (self.shared_team_turns && self.same_team(seat, p)) {
                 break;
             }
         }
@@ -12656,7 +12677,7 @@ impl GameState {
             return false;
         }
         self.battlefield.has_life_static() && self.battlefield.iter().any(|src| {
-            src.controller == active
+            self.on_active_team(src.controller)
                 && self.live_statics(src).iter().any(|sa| {
                     matches!(sa.effect, StaticEffect::OpponentLifeLossDoubledDuringYourTurn)
                 })
@@ -13382,6 +13403,11 @@ impl GameState {
                 members,
             })
             .collect();
+        for t in 0..self.teams.len() {
+            if let Some(life) = self.teams[t].shared_life {
+                self.set_team_life(t, life);
+            }
+        }
         Ok(())
     }
 
@@ -15006,7 +15032,7 @@ impl GameState {
             push_static_ability_effects(
                 card,
                 ts,
-                self.active_player_idx == card.controller,
+                self.on_active_team(card.controller),
                 &mut all_effects,
             );
             // Team-aware statics: `push_static_ability_effects` has no GameState, so it
@@ -15051,7 +15077,7 @@ impl GameState {
                 push_static_ability_effects(
                     &synth,
                     sid.0 as u64,
-                    self.active_player_idx == seat,
+                    self.on_active_team(seat),
                     &mut all_effects,
                 );
                 for e in &mut all_effects[start..] {
@@ -15142,7 +15168,7 @@ impl GameState {
                 push_static_ability_effects(
                     card,
                     card.object_timestamp(),
-                    self.active_player_idx == seat,
+                    self.on_active_team(seat),
                     &mut all_effects,
                 );
                 let named = card.named_card.as_deref();
@@ -15464,7 +15490,7 @@ impl GameState {
             }
             // "During your turn, equipped creature has [keyword]" (Dragoon's
             // Lance) — layer-6 grant gated on the source controller's turn.
-            if self.active_player_idx == card.controller {
+            if self.on_active_team(card.controller) {
                 for kw in &bonus.during_your_turn_keywords {
                     all_effects.push(ContinuousEffect {
                         timestamp: card.object_timestamp(),
@@ -17199,7 +17225,7 @@ impl GameState {
                 };
                 // "During your turn" anthems switch off outside the controller's
                 // turn (CR 611.2c live re-evaluation).
-                if *only_your_turn && self.active_player_idx != card.controller {
+                if *only_your_turn && !self.on_active_team(card.controller) {
                     continue;
                 }
                 // CR 702.106 — "with the chosen name" filters concretize
@@ -17779,7 +17805,7 @@ impl GameState {
                         se,
                         card,
                         card.object_timestamp(),
-                        self.active_player_idx == card.controller,
+                        self.on_active_team(card.controller),
                         &mut all_effects,
                     );
                 }
@@ -17835,7 +17861,7 @@ impl GameState {
                         inner,
                         card,
                         card.object_timestamp(),
-                        self.active_player_idx == card.controller,
+                        self.on_active_team(card.controller),
                         &mut all_effects,
                     );
                 }
@@ -17896,7 +17922,7 @@ impl GameState {
             // artifact creature during its controller's turn, no crew needed.
             if any_living_metal
                 && card.definition.keywords.has_kw(&Keyword::LivingMetal)
-                && card.controller == self.active_player_idx
+                && self.on_active_team(card.controller)
             {
                 all_effects.push(ContinuousEffect {
                     timestamp: card.object_timestamp(),
@@ -19065,7 +19091,7 @@ impl GameState {
                     && self.blanket_player_shield_active(inner, source, player)
             }
             S::WhileYourTurn { inner } => {
-                self.active_player_idx == player
+                self.on_active_team(player)
                     && self.blanket_player_shield_active(inner, source, player)
             }
             _ => false,
@@ -19733,7 +19759,7 @@ impl GameState {
         use crate::game::layers::{AffectedPermanents, ContinuousEffect, EffectDuration, Layer, Modification};
         let Some(player) = self.battlefield_find(cid).map(|c| c.controller) else { return };
         let in_combat = (TurnStep::DeclareAttackers..=TurnStep::EndCombat).contains(&self.step);
-        let this_turn = self.active_player_idx == player && !in_combat;
+        let this_turn = self.on_active_team(player) && !in_combat;
         let installed_turn = if this_turn { self.turn_number.saturating_sub(1) } else { self.turn_number };
         let timestamp = self.next_timestamp();
         self.add_continuous_effect(ContinuousEffect {
@@ -19857,11 +19883,12 @@ impl GameState {
     pub fn expire_end_of_turn_effects(&mut self) {
         // CR 611.2b — "until the end of your next turn" ends in the cleanup
         // of the recorded player's first turn after the one it began on.
-        let (active, turn) = (self.active_player_idx, self.turn_number);
+        let turn = self.turn_number;
+        let team = self.turn_team();
         let ends_now = |d: &EffectDuration| match *d {
             EffectDuration::UntilEndOfTurn | EffectDuration::UntilEndOfCombat => true,
             EffectDuration::UntilEndOfYourNextTurn { player, installed_turn } => {
-                player == active && turn > installed_turn
+                team.has(player) && turn > installed_turn
             }
             _ => false,
         };
@@ -19889,10 +19916,10 @@ impl GameState {
         // An entry is due when its duration is swept now and, for "until the
         // end of your next turn", this is that player's turn after the one it
         // began on.
-        let (active, turn) = (self.active_player_idx, self.turn_number);
+        let turn = self.turn_number;
         let ended: Vec<bool> = all
             .iter()
-            .map(|tc| which.contains(&tc.duration) && tc.installed.is_none_or(|(p, t)| p == active && turn > t))
+            .map(|tc| which.contains(&tc.duration) && tc.installed.is_none_or(|(p, t)| self.on_active_team(p) && turn > t))
             .collect();
         self.temporary_control = self.settle_temporary_control(all, &ended);
     }
@@ -20045,17 +20072,18 @@ impl GameState {
     /// cleanup step.
     /// `departed`: seats whose turn would have begun now (CR 800.4m) — a copy
     /// lasting until (a point in) a departed player's next turn ends here.
-    pub(crate) fn revert_next_turn_copies(&mut self, active: usize, turn: u32, at_cleanup: bool, departed: u64) {
+    pub(crate) fn revert_next_turn_copies(&mut self, turn: u32, at_cleanup: bool, departed: u64) {
         use crate::effect::Duration as D;
         if self.temporary_copies.iter().all(|tc| tc.until_turn_of.is_none()) {
             return;
         }
+        let team = self.turn_team();
         self.revert_temporary_copies_where(|tc| {
             tc.until_turn_of.is_some_and(|(p, installed)| {
                 if !at_cleanup && departed & (1u64 << (p & 63)) != 0 {
                     return turn > installed;
                 }
-                p == active
+                team.has(p)
                     && turn > installed
                     && if at_cleanup {
                         tc.duration == D::UntilEndOfYourNextTurn
@@ -20095,11 +20123,12 @@ impl GameState {
     /// combat phase"). Invoked from `do_combat_end` once the end-of-
     /// combat step finishes.
     pub fn expire_end_of_combat_effects(&mut self) {
-        let (active, turn) = (self.active_player_idx, self.turn_number);
+        let turn = self.turn_number;
+        let team = self.turn_team();
         self.continuous_effects.retain(|e| match e.duration {
             EffectDuration::UntilEndOfCombat => false,
             EffectDuration::ThroughPlayersNextCombat { player, installed_turn } => {
-                !(player == active && turn > installed_turn)
+                !(team.has(player) && turn > installed_turn)
             }
             _ => true,
         });
@@ -21167,7 +21196,7 @@ impl GameState {
     /// attacked this turn), so it can't cast spells.
     pub(crate) fn attacked_you_lock(&self, caster: usize) -> bool {
         let pl = &self.players[caster];
-        caster == self.active_player_idx
+        self.on_active_team(caster)
             && self.battlefield.iter().any(|c| {
                 !c.definition.static_abilities.is_empty()
                     && self
@@ -23615,7 +23644,7 @@ impl GameState {
                             crate::effect::StaticEffect::
                                 ControllerDrawsDoubledExceptFirstEachDrawStep => {
                                 !(self.step == crate::game::TurnStep::Draw
-                                    && self.active_player_idx == p
+                                    && self.on_active_team(p)
                                     && self.players[p].cards_drawn_this_step == 1)
                             }
                             crate::effect::StaticEffect::ControllerDrawsDoubledIf { condition } => {
@@ -23641,7 +23670,7 @@ impl GameState {
             // own draw-step draw becomes `count`. The draw has happened, so
             // "first" is one qualifying draw on the counter; a skipped or
             // empty draw step excludes nothing.
-            if self.active_player_idx == p
+            if self.on_active_team(p)
                 && self.step == crate::game::TurnStep::Draw
                 && !self.players[p].drew_in_own_draw_step
             {
@@ -23974,19 +24003,19 @@ impl GameState {
         let end_step_begins = self.step == TurnStep::PostCombatMain;
         let combat_ends = self.step == TurnStep::EndCombat;
         let turn_number = self.turn_number;
-        let active = self.active_player_idx;
+        let team = self.turn_team();
         let clear = |c: &mut crate::card::CardInstance| {
             if matches!(
                 c.may_play_until,
                 Some(p) if p.duration == crate::card::MayPlayDuration::EndOfThisStep
                     || (p.duration == crate::card::MayPlayDuration::UntilYourNextEndStep
                         && end_step_begins
-                        && p.player == active)
-                    || (p.duration == crate::card::MayPlayDuration::UntilSeatsNextEndStep { seat: active }
-                        && end_step_begins)
+                        && team.has(p.player))
+                    || (end_step_begins
+                        && matches!(p.duration, crate::card::MayPlayDuration::UntilSeatsNextEndStep { seat } if team.has(seat)))
                     || (p.duration == crate::card::MayPlayDuration::UntilEndOfCombatOnYourNextTurn
                         && combat_ends
-                        && p.player == active
+                        && team.has(p.player)
                         && turn_number > p.granted_turn)
             ) {
                 c.may_play_until = None;
@@ -26342,7 +26371,7 @@ impl GameState {
                         }
                         pl.sacrificed_card_types_this_turn |= type_bits;
                     }
-                    if !was_token && *who == self.active_player_idx {
+                    if !was_token && self.on_active_team(*who) {
                         self.wake_nontoken_sacrifice_grants(*who);
                     }
                 }

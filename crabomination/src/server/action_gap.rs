@@ -67,13 +67,13 @@ impl Context {
     }
 
     fn of(g: &GameState, seat: usize) -> Context {
-        if g.step == TurnStep::DeclareAttackers && g.active_player_idx == seat && g.attacking().is_empty() {
+        if g.step == TurnStep::DeclareAttackers && g.on_active_team(seat) && g.attacking().is_empty() {
             return Context::Attack;
         }
-        if g.step == TurnStep::DeclareBlockers && g.active_player_idx != seat && !g.blockers_declared() {
+        if g.step == TurnStep::DeclareBlockers && !g.on_active_team(seat) && !g.blockers_declared() {
             return Context::Block;
         }
-        if g.active_player_idx != seat {
+        if !g.on_active_team(seat) {
             return Context::TheirTurn;
         }
         if g.stack.is_empty() && matches!(g.step, TurnStep::PreCombatMain | TurnStep::PostCombatMain) {
