@@ -386,14 +386,15 @@ about 1 point (unexplained; ML_NOTES). Owed: (1) run
 `.ladder/run_hidden_gate.sh` (pre-registered; too big for the container);
 (2) on a PROPOSE verdict, a client toggle.
 
-### The simulator never fills an "up to N targets" spell's extra slots (2026-12-22, found recording a corpus)
+### The search misjudged a cast that leaves an optional target slot open (2026-12-23, `-xs`, gate running)
 
-A dry run declines a cast's optional extra slots (`GameState::probe_on`), and three loops adopt that state instead of
-playing the action: `recommend::play_one_game_traced` for the scored bot, `selfplay.rs` (the training actors) and the
-search's rollouts (`mcts.rs`, `step.settled`). The server and the search pilot's own moves play the action and are asked
-for the next slot. So training games and rollouts cast Predictive Preparations for one counter, a real game for two.
-Fix: adopt nothing when the probe declined a slot (hand the action back plain). It changes games, so it needs a gate;
-first count how many casts it touches per set.
+A rollout answered the leftover slot with `AutoDecider`'s first legal target, so "one or two target creatures" naming one of
+ours was priced with the second counter on whatever came first in play: with one creature of our own, always theirs. `-xs`
+(`MctsConfig::rollout_extra_slots`) answers as the bot does at the table. Off until x62 (`.ladder/x62/run.sh`).
+⚠ The first note here (2026-12-22) was wrong: training actors and rollout casts do **not** lose targets. The scored bot names
+every slot it wants; over 96 client-built FRA decks (11,520 games) the dry run declined 1,172 slots, all with only opposing
+creatures left. The scored bot *without* `target_eval` does aim such a slot at them when it is asked (a server seat): unread
+who still plays that.
 
 ### Playing stack — next steps after the combat fix (2026-11-11)
 **Status (ML_NOTES "Five search flags, gated").** Items 2a, 2b, 4 (`-wd2`, a
@@ -923,7 +924,7 @@ script — catches degenerate card interactions and unbalanced pools without
 manual play.
 
 ### Replay / Game Log Export
-**A corpus to analyse: `corpora/fra-sealed-2026-12-22/`** (its README says how): 200 FRA sealed pools and decks, 600 games
+**A corpus to analyse: `corpora/fra-sealed-2026-12-22/`** (`ANALYSIS.md` is the brief, `scripts/corpus.py` the reader): 200 FRA sealed pools and decks, 600 games
 between them by the client's bot, as text logs and replayable records. Records are tied to the engine that wrote them, so
 check them first on a new checkout: `bot_ladder --replay DIR`. `bot_ladder --corpus DIR` makes another.
 
