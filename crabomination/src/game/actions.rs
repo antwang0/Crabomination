@@ -18927,8 +18927,12 @@ impl GameState {
         payer: usize,
         cost: &crate::mana::ManaCost,
     ) -> Result<(), GameError> {
-        let receipt = self.try_pay_with_auto_tap(payer, cost)?;
-        self.queue_payment_events(receipt.auto_events);
+        // A cast's "spend your floating mana?" answer is for the cost still to
+        // come (Multikicker is paid first); a land tapped here would take it.
+        let float = self.pending_cast_spend_float.take();
+        let receipt = self.try_pay_with_auto_tap(payer, cost);
+        self.pending_cast_spend_float = float;
+        self.queue_payment_events(receipt?.auto_events);
         Ok(())
     }
 

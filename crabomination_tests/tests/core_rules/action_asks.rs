@@ -630,3 +630,22 @@ fn cr_702_56a_a_replicated_cast_survives_its_questions() {
     assert_eq!(g.players[1].life, life - 2);
     assert_eq!(g.battlefield.iter().filter(|c| c.tapped).count(), 3);
 }
+
+/// CR 702.33c — a multikicker is paid before the spell's own cost. Bug fix: the
+/// lands tapped for it used up the answer about floating mana, asked forever.
+#[test]
+fn cr_702_33c_a_multikicked_cast_asks_once() {
+    let mut g = table();
+    g.players[0].mana_pool = Default::default();
+    g.players[0].mana_pool.add(Color::Green, 1);
+    for _ in 0..6 {
+        g.add_card_to_battlefield(0, catalog::island());
+    }
+    let card_id = g.add_card_to_hand(0, catalog::voyager_drake());
+    let cast = GameAction::CastSpellMultikicked { card_id, times: 2, target: None, additional_targets: vec![], mode: None, x_value: None };
+    g.perform_action(cast).unwrap();
+    assert_eq!(pay(&mut g, None), 1);
+    let Some(StackItem::Spell { card, .. }) = g.stack.last() else { panic!("not cast") };
+    assert_eq!((card.id, card.kick_count), (card_id, 2));
+    assert_eq!(g.battlefield.iter().filter(|c| c.tapped).count(), 5, "two kicks, then one land less than the cost");
+}
