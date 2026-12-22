@@ -896,6 +896,9 @@ Claimed: pod seeds 32920-32959; card files `decks::cmdr_dec22_p` .. `_t` (`_s`, 
 - ✅ **CR 603.4 — 51 "when this enters, if it was kicked / if you cast it" triggers** fired and only then found the "if" false: an
   unkicked Torch Slinger asked for a target and gave Strict Proctor a trigger to tax. Wrapped in `shortcut::intervening_if`;
   `cr_603_4_an_unmet_if_puts_no_enters_trigger_on_the_stack`.
+- ✅ **Bot, CR 104.4a — a life bid priced as upside.** Menacing Ogre (4s 32927 g891, salt 45; 2s 32933 g3645, salt 60): each seat
+  bid the maximum and the table died together. The controller's bid is `AmountKind::Life`, the others' `Cost { free: 0 }`; Mages'
+  Contest's raise is `Life` (a bot bid its whole total).
 - ✅ **Cards:** 232. `Predicate::SurveiledThisTurn`.
 - 🔎 **OPEN:** Open the Omenpaths' second color may repeat the first. Skipped, each with its blocker: Vexing Sphinx (cumulative
   upkeep—discard), Sigardian Paladin ("put a +1/+1 counter on *a* creature this turn", any controller's), Herald of Anafenza (no
