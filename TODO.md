@@ -386,6 +386,15 @@ about 1 point (unexplained; ML_NOTES). Owed: (1) run
 `.ladder/run_hidden_gate.sh` (pre-registered; too big for the container);
 (2) on a PROPOSE verdict, a client toggle.
 
+### The simulator never fills an "up to N targets" spell's extra slots (2026-12-22, found recording a corpus)
+
+A dry run declines a cast's optional extra slots (`GameState::probe_on`), and three loops adopt that state instead of
+playing the action: `recommend::play_one_game_traced` for the scored bot, `selfplay.rs` (the training actors) and the
+search's rollouts (`mcts.rs`, `step.settled`). The server and the search pilot's own moves play the action and are asked
+for the next slot. So training games and rollouts cast Predictive Preparations for one counter, a real game for two.
+Fix: adopt nothing when the probe declined a slot (hand the action back plain). It changes games, so it needs a gate;
+first count how many casts it touches per set.
+
 ### Playing stack — next steps after the combat fix (2026-11-11)
 **Status (ML_NOTES "Five search flags, gated").** Items 2a, 2b, 4 (`-wd2`, a
 missing sooner-win preference) and 5 (`-hr`) are adopted as a bundle,

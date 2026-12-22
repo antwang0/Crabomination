@@ -189,8 +189,14 @@ impl GameRecord {
             .map(|d| d.as_secs())
             .unwrap_or(0);
         let seq = SEQ.fetch_add(1, Ordering::Relaxed);
-        let path = dir.join(format!("game-{ts}-{}-{seq}.jsonl", std::process::id()));
-        let Ok(file) = File::create(&path) else { return off };
+        Self::begin_at(&dir.join(format!("game-{ts}-{}-{seq}.jsonl", std::process::id())), state, human_seats)
+    }
+
+    /// [`Self::begin`] into `path`, whatever the settings say: a caller that
+    /// names its own files (`recommend::record_game`).
+    pub(crate) fn begin_at(path: &Path, state: &GameState, human_seats: &[usize]) -> Self {
+        let off = Self { active: false };
+        let Ok(file) = File::create(path) else { return off };
         let Ok(st) = serde_json::to_value(state) else { return off };
         SINK.with(|s| {
             *s.borrow_mut() =

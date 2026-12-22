@@ -224,26 +224,10 @@ fn modern_archetypes() -> Vec<Archetype> {
 /// comparison for the value net, which trains on sealed self-play — the
 /// college mirrors are constructed 60-card decks it never sees.
 fn sealed_archetypes(seed: u64, count: usize) -> Vec<Archetype> {
+    let builder = std::env::var("CRAB_SEALED_BUILDER").unwrap_or_default();
     (0..count as u64)
         .map(|i| {
-            let salt = |k: u64| {
-                seed ^ i.wrapping_mul(0x9E37_79B9_7F4A_7C15).wrapping_add(k * 0x5E_A1ED)
-            };
-            let pool = crabomination::selfplay::sealed_pool(salt(1));
-            // `CRAB_SEALED_BUILDER=rated`: the field's decks from the rated
-            // builder on a pool the ratings cover (what round 84's actors
-            // and the client's opponent build), one noisy sample as before.
-            // `CRAB_SEALED_BUILDER=client`: the client opponent's recipe
-            // instead (`sealed_opponent_build`, best of 16).
-            let builder = std::env::var("CRAB_SEALED_BUILDER").unwrap_or_default();
-            let rated = builder == "rated" && crabomination::card_ratings::rates_pool(&pool);
-            let deck = if builder == "client" {
-                crabomination::selfplay::sealed_opponent_build(&pool, 16, salt(2), Default::default())
-            } else if rated {
-                crabomination::selfplay::heuristic_sealed_build_rated(&pool, salt(2))
-            } else {
-                crabomination::selfplay::heuristic_sealed_build(&pool, salt(2))
-            };
+            let (pool, deck) = sealed_deal(seed, i, &builder);
             // `CRAB_SEALED_PRINT=1`: each pool and the deck built from it, on
             // stderr, for reading a field by eye.
             if std::env::var_os("CRAB_SEALED_PRINT").is_some() {
@@ -261,6 +245,186 @@ fn sealed_archetypes(seed: u64, count: usize) -> Vec<Archetype> {
             }
         })
         .collect()
+}
+
+/// Sealed pool `i` of `seed` and the 40 cards `builder` makes of it:
+/// - `rated` (`CRAB_SEALED_BUILDER`): the rated builder on a pool the ratings
+///   cover (what round 84's actors build), one noisy sample;
+/// - `client`: the client opponent's recipe (`sealed_opponent_build`, best
+///   of 16);
+/// - anything else: the heuristic builder.
+fn sealed_deal(seed: u64, i: u64, builder: &str) -> (Vec<CardFactory>, Vec<CardFactory>) {
+    use crabomination::selfplay;
+    let salt = |k: u64| seed ^ i.wrapping_mul(0x9E37_79B9_7F4A_7C15).wrapping_add(k * 0x5E_A1ED);
+    let pool = selfplay::sealed_pool(salt(1));
+    let deck = if builder == "client" {
+        selfplay::sealed_opponent_build(&pool, 16, salt(2), Default::default())
+    } else if builder == "rated" && crabomination::card_ratings::rates_pool(&pool) {
+        selfplay::heuristic_sealed_build_rated(&pool, salt(2))
+    } else {
+        selfplay::heuristic_sealed_build(&pool, salt(2))
+    };
+    (pool, deck)
+}
+
+/// Who meets whom in a corpus: `rounds` rounds of `pools / 2` games by the
+/// circle method over a shuffled order, so no two decks meet twice (while
+/// `rounds < pools`) and seat 0, who plays first, alternates.
+fn corpus_schedule(pools: usize, rounds: usize, seed: u64) -> Vec<[usize; 2]> {
+    use rand::seq::SliceRandom;
+    let mut order: Vec<usize> = (0..pools).collect();
+    order.shuffle(&mut StdRng::seed_from_u64(seed));
+    let mut games = Vec::with_capacity(rounds * pools / 2);
+    for round in 0..rounds {
+        for i in 0..pools / 2 {
+            let (a, b) = (order[i], order[pools - 1 - i]);
+            games.push(if (round + i) % 2 == 0 { [a, b] } else { [b, a] });
+        }
+        order[1..].rotate_right(1);
+    }
+    games
+}
+
+/// `--corpus DIR`: sealed decks and games to analyse later, on any machine.
+/// `--pools N` pools of the process's sealed set (`CRAB_SEALED_SET`), each
+/// built by the client opponent's recipe (`CRAB_SEALED_BUILDER` overrides),
+/// then `--rounds R` rounds of deck against deck, `--a` in seat 0 and `--b`
+/// (default: the same pilot) in seat 1. Every game is seeded by its index.
+///
+/// Writes `decks.jsonl` (each pool and its deck), `games.tsv`,
+/// `records/gNNNN.jsonl` (`server::game_record`, for `--replay`; tied to
+/// this engine) and `traces/gNNNN.txt` (text, tied to nothing). Each record
+/// is replayed as soon as its game ends; the exit code is 1 if any fails.
+fn run_corpus(args: &Args, dir: &std::path::Path, threads: usize) -> Result<bool, String> {
+    use crabomination::recommend::{StopReason, record_game};
+    use std::fmt::Write as _;
+    let (pools, rounds) = (args.pools, args.rounds);
+    if pools < 2 || pools % 2 == 1 || rounds == 0 || rounds >= pools {
+        return Err(format!("--corpus wants an even --pools and 0 < --rounds < --pools, got {pools} and {rounds}"));
+    }
+    let (records, traces) = (dir.join("records"), dir.join("traces"));
+    for d in [&records, &traces] {
+        std::fs::create_dir_all(d).map_err(|e| format!("{}: {e}", d.display()))?;
+    }
+    let write = |path: std::path::PathBuf, text: String| std::fs::write(&path, text).map_err(|e| format!("{}: {e}", path.display()));
+    let builder = std::env::var("CRAB_SEALED_BUILDER").unwrap_or_else(|_| "client".into());
+    let decks: Vec<(Vec<CardFactory>, Vec<CardFactory>)> =
+        (0..pools as u64).map(|i| sealed_deal(args.seed, i, &builder)).collect();
+    let names = |v: &[CardFactory]| {
+        let mut n: Vec<&str> = v.iter().map(|f| f().name).collect();
+        n.sort_unstable();
+        n
+    };
+    let mut text = String::new();
+    for (i, (pool, deck)) in decks.iter().enumerate() {
+        let _ = writeln!(text, "{}", serde_json::json!({ "deck": i, "main": names(deck), "pool": names(pool) }));
+    }
+    write(dir.join("decks.jsonl"), text)?;
+
+    let schedule = corpus_schedule(pools, rounds, args.seed);
+    let pilots = [args.a, if args.b_given { args.b } else { args.a }];
+    let next = AtomicUsize::new(0);
+    let rows: Mutex<Vec<Option<(String, Option<String>)>>> = Mutex::new(vec![None; schedule.len()]);
+    let started = std::time::Instant::now();
+    std::thread::scope(|s| {
+        for _ in 0..threads.min(schedule.len()) {
+            let work = || {
+                loop {
+                    let n = next.fetch_add(1, Ordering::Relaxed);
+                    let Some(&[d0, d1]) = schedule.get(n) else { break };
+                    let seed = args.seed.wrapping_add((n as u64 + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15));
+                    let file = records.join(format!("g{n:04}.jsonl"));
+                    let g = record_game([&decks[d0].1, &decks[d1].1], pilots, seed, 50_000, &file);
+                    let fault = std::fs::write(traces.join(format!("g{n:04}.txt")), &g.trace)
+                        .map_err(|e| e.to_string())
+                        .and_then(|()| replays_to(&file, Some(g.winner)))
+                        .err();
+                    let stop = match g.stop {
+                        StopReason::GameOver => "over",
+                        StopReason::ActionCap => "action-cap",
+                        StopReason::BoardCap => "board-cap",
+                        StopReason::NoLegalMove => "stuck",
+                    };
+                    let (seat, deck) = match g.winner {
+                        Some(w) => (w.to_string(), [d0, d1][w].to_string()),
+                        None => ("-".into(), "-".into()),
+                    };
+                    let row = format!("g{n:04}\t{d0}\t{d1}\t{seat}\t{deck}\t{}\t{}\t{stop}\t{seed}", g.turns, g.actions);
+                    let mut rows = rows.lock().unwrap();
+                    rows[n] = Some((row, fault));
+                    let done = rows.iter().flatten().count();
+                    if done % 20 == 0 || done == rows.len() {
+                        eprintln!("{done} / {} games, {:.0} s", rows.len(), started.elapsed().as_secs_f64());
+                    }
+                }
+            };
+            // The ladder workers' stack: resolution recurses.
+            std::thread::Builder::new().stack_size(32 * 1024 * 1024).spawn_scoped(s, work).expect("spawn a corpus worker");
+        }
+    });
+    let mut text = String::from("game\tdeck0\tdeck1\twinner_seat\twinner_deck\tturns\tactions\tstop\tseed\n");
+    let mut faults = 0;
+    for (row, fault) in rows.into_inner().unwrap().into_iter().flatten() {
+        let _ = writeln!(text, "{row}");
+        if let Some(e) = fault {
+            faults += 1;
+            eprintln!("{}: {e}", row.split('\t').next().unwrap_or_default());
+        }
+    }
+    write(dir.join("games.tsv"), text)?;
+    println!("corpus: {pools} decks, {} games, {faults} that do not replay, {:.0} s", schedule.len(), started.elapsed().as_secs_f64());
+    Ok(faults == 0)
+}
+
+/// Replay `file` to its last line; with `winner`, also check who won.
+fn replays_to(file: &std::path::Path, winner: Option<Option<usize>>) -> Result<(), String> {
+    use crabomination::server::game_record;
+    let rec = game_record::load(file)?;
+    let end = game_record::replay(&rec, rec.lines.len(), |_, _, _| {})?;
+    match winner {
+        Some(w) if end.game_over.flatten() != w => Err(format!("won by {w:?}, replays to {:?}", end.game_over)),
+        _ => Ok(()),
+    }
+}
+
+/// `--replay DIR`: does every record in it still replay on this build? A
+/// record is tied to the engine that made it, so a rules fix since then
+/// stops the games it touches at the first line it changes.
+fn replay_dir(dir: &std::path::Path) -> Result<bool, String> {
+    let mut files: Vec<std::path::PathBuf> = std::fs::read_dir(dir)
+        .map_err(|e| format!("{}: {e}", dir.display()))?
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .filter(|p| p.extension().is_some_and(|x| x == "jsonl"))
+        .collect();
+    files.sort();
+    let next = AtomicUsize::new(0);
+    let bad: Mutex<Vec<(usize, String)>> = Mutex::new(Vec::new());
+    let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1).min(files.len());
+    std::thread::scope(|s| {
+        for _ in 0..threads {
+            let work = || {
+                loop {
+                    let i = next.fetch_add(1, Ordering::Relaxed);
+                    let Some(f) = files.get(i) else { break };
+                    if let Err(e) = replays_to(f, None) {
+                        bad.lock().unwrap().push((i, e));
+                    }
+                }
+            };
+            std::thread::Builder::new().stack_size(32 * 1024 * 1024).spawn_scoped(s, work).expect("spawn a replay worker");
+        }
+    });
+    let mut bad = bad.into_inner().unwrap();
+    bad.sort();
+    for (i, e) in &bad {
+        let mut e = e.clone();
+        if e.len() > 300 {
+            e = e.chars().take(300).collect::<String>() + " ..";
+        }
+        println!("{}: {e}", files[*i].display());
+    }
+    println!("{} of {} records replay on this build", files.len() - bad.len(), files.len());
+    Ok(!files.is_empty() && bad.is_empty())
 }
 
 fn parse_profile(name: &str) -> Option<Pilot> {
@@ -1347,6 +1511,10 @@ struct Args {
     /// pair (plus a header line per run), so a sequential rule can be
     /// replayed offline over real gates before it is adopted.
     ledger: Option<String>,
+    /// `--corpus DIR`: write sealed decks and recorded games ([`run_corpus`]).
+    corpus: Option<String>,
+    pools: usize,
+    rounds: usize,
 }
 
 fn parse_args() -> Result<Args, String> {
@@ -1372,6 +1540,7 @@ fn parse_args() -> Result<Args, String> {
     let mut stop_min_frac = 0.25f64;
     let mut stop_chunk = 10usize;
     let mut ledger = None;
+    let (mut corpus, mut pools, mut rounds) = (None, 200usize, 6usize);
     let mut games = if commander { 300 } else { games };
     let argv: Vec<String> = std::env::args().skip(1).collect();
     let mut i = 0;
@@ -1420,6 +1589,13 @@ fn parse_args() -> Result<Args, String> {
                 }
             }
             "--ledger" => ledger = Some(need(i)?),
+            "--corpus" => {
+                corpus = Some(need(i)?);
+                // Its games replay from their seeds, searches included.
+                crabomination::server::mcts::set_pin_search_per_game(true);
+            }
+            "--pools" => pools = need(i)?.parse().map_err(|_| "--pools must be a number")?,
+            "--rounds" => rounds = need(i)?.parse().map_err(|_| "--rounds must be a number")?,
             "--bench" => step = 1,
             "--pin-search" => {
                 // PERF "(V12)": search / net-leaf games replay from their seed.
@@ -1454,6 +1630,10 @@ fn parse_args() -> Result<Args, String> {
                      across P. --stop-chunk N plays N pairs a chunk under it (default\n\
                      10, the plain chunk; 2 looks finer and wastes less in flight).\n\
                      --ledger FILE appends one JSON line per pair (offline replays).\n\
+                     --corpus DIR writes --pools N (200) sealed decks and --rounds R (6)\n\
+                     rounds of deck-vs-deck games as replayable records and text traces.\n\
+                     --replay FILE lists a record (--at N, --dump OUT, --ask PROFILE);\n\
+                     --replay DIR checks that every record in DIR replays on this build.\n\
                      --pin-search seeds each game's search stream from its seed, so\n\
                      search and net-leaf games replay (scored games always did).\n\
                      --paired (default) plays each shuffle twice with the seats swapped\n\
@@ -1662,6 +1842,9 @@ fn parse_args() -> Result<Args, String> {
         stop_min_frac,
         stop_chunk,
         ledger,
+        corpus,
+        pools,
+        rounds,
     })
 }
 
@@ -2885,11 +3068,19 @@ fn main() {
     }
     if let Some(i) = argv.iter().position(|a| a == "--replay") {
         crabomination::game::set_prompt_text(false);
-        if let Err(e) = replay_record(&argv, i) {
-            eprintln!("error: {e}");
-            std::process::exit(2);
+        let dir = argv.get(i + 1).map(std::path::Path::new).filter(|p| p.is_dir());
+        let done = match dir {
+            Some(dir) => replay_dir(dir),
+            None => replay_record(&argv, i).map(|()| true),
+        };
+        match done {
+            Ok(true) => return,
+            Ok(false) => std::process::exit(1),
+            Err(e) => {
+                eprintln!("error: {e}");
+                std::process::exit(2);
+            }
         }
-        return;
     }
     if let Some(i) = argv.iter().position(|a| a == "--bench-net") {
         let games = argv.get(i + 1).and_then(|g| g.parse().ok()).unwrap_or(40);
@@ -2941,6 +3132,21 @@ fn main() {
         let code = run_commander_pods(&args, threads);
         report_honest();
         std::process::exit(code);
+    }
+
+    if let Some(dir) = &args.corpus {
+        let threads = if args.threads > 0 {
+            args.threads
+        } else {
+            std::thread::available_parallelism().map(|n| n.get().saturating_sub(1).max(1)).unwrap_or(1)
+        };
+        match run_corpus(&args, std::path::Path::new(dir), threads) {
+            Ok(replayed) => std::process::exit(i32::from(!replayed)),
+            Err(e) => {
+                eprintln!("error: --corpus {dir}: {e}");
+                std::process::exit(2);
+            }
+        }
     }
 
     const CUBE_PAIRS: usize = 8;
