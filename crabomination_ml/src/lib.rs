@@ -3141,8 +3141,9 @@ impl SampleWindow {
         self.rows.push_back(row);
     }
 
-    /// How many leading rows `member`'s relabel passes have reached.
-    fn labelled(&self, member: usize) -> usize {
+    /// How many leading rows `member`'s relabel passes have reached. At 0 the
+    /// labelled samplers draw raw results.
+    pub fn labelled(&self, member: usize) -> usize {
         (self.labels[member].relabel_mark.saturating_sub(self.evicted_total) as usize).min(self.rows.len())
     }
 
@@ -3500,6 +3501,16 @@ impl SampleWindow {
     /// Rows pushed but not yet taught ([`teach_new_rows_chunked`](Self::teach_new_rows_chunked)).
     pub fn untaught(&self) -> u64 {
         self.pushed_total.saturating_sub(self.teacher_mark.max(self.evicted_total))
+    }
+
+    /// Whether the teacher thread is an eighth of the window behind, which is
+    /// where the actors must wait for it. Its mark moves once a pass, over
+    /// everything pushed since the last: with no bound, a pass long enough
+    /// for the window to turn over labels only rows already gone, the next
+    /// one starts a whole window behind, and it never recovers (x59: most of
+    /// a 23,000-step run drew raw results).
+    pub fn teacher_behind(&self) -> bool {
+        self.untaught() > self.cap as u64 / 8
     }
 
     /// [`sample_labelled_with_targets`](Self::sample_labelled_with_targets)
@@ -5698,6 +5709,41 @@ mod tests {
             assert_eq!(draw(&s, m), draw(&w, 0), "member {m}");
         }
         assert_ne!(s.labels[0].targets, s.labels[1].targets, "each member bootstraps through its own net");
+    }
+
+    /// x59 (2026-12-22): two rows pushed for each one the teachers score. The
+    /// actors must wait (`teacher_behind`), or no surviving row is ever
+    /// labelled and the samplers fall back to raw results.
+    #[test]
+    fn actors_that_wait_for_a_slow_teacher_keep_the_window_labelled() {
+        let least_labelled = |wait: bool| {
+            let w = std::sync::Mutex::new(SampleWindow::new(400));
+            let game = std::cell::Cell::new(0u32);
+            let play = |games: usize| {
+                for _ in 0..games {
+                    let mut w = w.lock().unwrap();
+                    if wait && w.teacher_behind() {
+                        return;
+                    }
+                    let t = game.replace(game.get() + 1);
+                    (0..5).for_each(|ply| w.push(traj_row(t, ply, (t % 2) as f32)));
+                }
+            };
+            play(80);
+            (0..12)
+                .map(|_| {
+                    SampleWindow::teach_new_rows_chunked(&w, 50, |rows| {
+                        play(2 * rows.len() / 5);
+                        vec![(0.5, 0.1); rows.len()]
+                    });
+                    SampleWindow::relabel_taught_new_rows_chunked(&w, 0, 0.7, 0.0, 50, |rows| vec![0.5; rows.len()]);
+                    w.lock().unwrap().labelled(0)
+                })
+                .min()
+                .unwrap()
+        };
+        assert_eq!(least_labelled(false), 0, "the fault this guards against");
+        assert!(least_labelled(true) >= 50);
     }
 
     #[test]
