@@ -78,11 +78,26 @@ const INPUT_BG_FOCUSED: Color = Color::srgb(0.20, 0.20, 0.34);
 
 /// Toggle the panel with `` ` ``. We watch the key directly via
 /// `ButtonInput<KeyCode>` so the toggle works regardless of input focus.
+/// At a table whose host didn't allow cheats it stays shut, and says why (the
+/// server refuses them anyway).
 pub fn toggle_debug_console(
     keys: Res<ButtonInput<KeyCode>>,
     binds: Res<crate::keybinds::Keybinds>,
+    link: Res<crate::net_plugin::ServerLink>,
     mut state: ResMut<DebugConsoleState>,
+    mut log: ResMut<crate::game::GameLog>,
 ) {
+    if !link.cheats_allowed() {
+        // Left open by the last match.
+        if state.open {
+            state.open = false;
+            state.card_input_focused = false;
+        }
+        if binds.just_pressed(&keys, crate::keybinds::Action::DebugConsole) {
+            log.push_colored("Cheats are off at this table. A lobby's host can turn them on before the match.", theme::TEXT_INFO);
+        }
+        return;
+    }
     if binds.just_pressed(&keys, crate::keybinds::Action::DebugConsole) {
         state.open = !state.open;
         if !state.open {

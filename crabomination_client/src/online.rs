@@ -1,0 +1,352 @@
+//! Getting to a game server: connecting to one without freezing the window,
+//! running one here ("Host LAN Game"), finding the ones on this network, and
+//! the invites that name a lobby on one (`crabomination::invite`).
+//!
+//! The session itself, once connected, is `net_plugin`'s.
+
+#[cfg(not(target_arch = "wasm32"))]
+use std::net::TcpStream;
+use std::sync::{Arc, Mutex};
+#[cfg(not(target_arch = "wasm32"))]
+use std::sync::{atomic::{AtomicBool, Ordering}, mpsc};
+#[cfg(not(target_arch = "wasm32"))]
+use std::time::Duration;
+
+use bevy::prelude::*;
+use crabomination::invite;
+#[cfg(not(target_arch = "wasm32"))]
+use crabomination::server::{discovery, host::{HostOptions, LobbyHost}, tcp_client, ClientChannel};
+
+use crate::net_plugin::ServerLink;
+#[cfg(not(target_arch = "wasm32"))]
+use crate::net_plugin::{NetConnection, NetInbox, NetOutbox};
+
+/// The port a server address without one means: the server's TCP port, or the
+/// one it listens for browsers on.
+#[cfg(not(target_arch = "wasm32"))]
+const DEFAULT_PORT: u16 = crabomination::server::host::DEFAULT_PORT;
+#[cfg(target_arch = "wasm32")]
+const DEFAULT_PORT: u16 = 7778;
+
+// ── Connecting ───────────────────────────────────────────────────────────────
+
+/// A connection being made. Native: on a thread, since resolving a name and
+/// waiting out a dead address take seconds, and on the main thread that is a
+/// frozen window. Dropping it calls the attempt off.
+pub(crate) struct Dial {
+    #[cfg(not(target_arch = "wasm32"))]
+    done: Mutex<mpsc::Receiver<std::io::Result<TcpStream>>>,
+    #[cfg(target_arch = "wasm32")]
+    addr: String,
+}
+
+impl Dial {
+    pub(crate) fn start(addr: &str) -> Self {
+        let addr = with_port(addr);
+        #[cfg(target_arch = "wasm32")]
+        return Self { addr };
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let (tx, done) = mpsc::channel();
+            let failed = tx.clone();
+            let spawned = std::thread::Builder::new().name("dial".into()).spawn(move || {
+                let _ = tx.send(connect(&addr));
+            });
+            if let Err(e) = spawned {
+                let _ = failed.send(Err(e));
+            }
+            Self { done: Mutex::new(done) }
+        }
+    }
+
+    /// `None` while still connecting. `Ok` once the session's resources
+    /// (`NetOutbox`, `NetInbox`, `NetConnection`) are the new connection's.
+    /// In a browser that is at once, and a server that isn't there shows up
+    /// as a lost connection.
+    pub(crate) fn poll(&self, world: &mut World) -> Option<Result<(), String>> {
+        let connected = self.connected(world)?;
+        if connected.is_ok() {
+            world.resource_mut::<ServerLink>().open();
+        }
+        Some(connected)
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn connected(&self, world: &mut World) -> Option<Result<(), String>> {
+        let stream = match self.done.lock().unwrap_or_else(|p| p.into_inner()).try_recv() {
+            Ok(connected) => connected,
+            Err(mpsc::TryRecvError::Empty) => return None,
+            Err(mpsc::TryRecvError::Disconnected) => Err(std::io::Error::other("the attempt was cut short")),
+        };
+        let installed = stream.and_then(|stream| {
+            // A clone, so leaving can close the socket at once rather than
+            // when the server next notices.
+            let handle = stream.try_clone().ok();
+            let ClientChannel { tx, rx } = tcp_client(stream)?;
+            world.insert_resource(NetOutbox::new(tx));
+            world.insert_resource(NetInbox(Mutex::new(rx)));
+            world.insert_resource(NetConnection(handle));
+            Ok(())
+        });
+        Some(installed.map_err(|e| e.to_string()))
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    fn connected(&self, world: &mut World) -> Option<Result<(), String>> {
+        Some(crate::ws_client::ws_connect(&self.addr).map(|(outbox, inbox, socket)| {
+            world.insert_resource(outbox);
+            world.insert_resource(inbox);
+            world.insert_resource(crate::net_plugin::NetConnection::default());
+            world.insert_non_send(socket);
+        }))
+    }
+}
+
+/// `addr` with the default port if it names none.
+fn with_port(addr: &str) -> String {
+    let addr = addr.trim();
+    if addr.parse::<std::net::Ipv6Addr>().is_ok() {
+        return format!("[{addr}]:{DEFAULT_PORT}");
+    }
+    // Past the brackets of `[::1]:7777`, a colon is the port's.
+    let has_port = addr.rsplit(']').next().is_some_and(|rest| rest.contains(':'));
+    if addr.is_empty() || has_port { addr.to_string() } else { format!("{addr}:{DEFAULT_PORT}") }
+}
+
+/// Connect, giving each address the name resolves to three seconds.
+#[cfg(not(target_arch = "wasm32"))]
+fn connect(addr: &str) -> std::io::Result<TcpStream> {
+    use std::net::ToSocketAddrs;
+    if addr.contains("://") {
+        return Err(std::io::Error::other("that address is for the browser version of the game"));
+    }
+    let mut last_err = None;
+    for sa in addr.to_socket_addrs()? {
+        match TcpStream::connect_timeout(&sa, Duration::from_secs(3)) {
+            Ok(s) => return Ok(s),
+            Err(e) => last_err = Some(e),
+        }
+    }
+    Err(last_err.unwrap_or_else(|| std::io::Error::other("no such server")))
+}
+
+// ── Hosting ──────────────────────────────────────────────────────────────────
+
+/// The server this client runs for its network, if any. It outlives the match
+/// and the lobby: others may still be playing on it. "Stop Hosting" or
+/// quitting ends it.
+#[derive(Resource, Default)]
+pub(crate) struct Hosting(#[cfg(not(target_arch = "wasm32"))] Option<(LobbyHost, u16)>);
+
+#[cfg(not(target_arch = "wasm32"))]
+impl Hosting {
+    /// Host on `port` as `player`'s game, or carry on if already doing so.
+    /// Returns where this client connects.
+    pub(crate) fn start(&mut self, port: u16, player: &str) -> Result<String, String> {
+        if let Some((host, _)) = self.0.as_ref().filter(|(_, p)| *p == port) {
+            return Ok(host.local_addr().to_string());
+        }
+        self.0 = None;
+        let options = HostOptions {
+            port,
+            name: format!("{player}'s game"),
+            save_dir: dirs::data_dir().map(|d| d.join("crabomination").join("hosted_matches")),
+            announce: true,
+        };
+        let host = LobbyHost::start(options).map_err(|e| match e.kind() {
+            std::io::ErrorKind::AddrInUse => {
+                format!("Port {port} is in use, maybe by a server already running here. Join that, or host on another port.")
+            }
+            _ => format!("Can't host on port {port}: {e}"),
+        })?;
+        let addr = host.local_addr().to_string();
+        self.0 = Some((host, port));
+        Ok(addr)
+    }
+
+    pub(crate) fn stop(&mut self) {
+        self.0 = None;
+    }
+
+    /// "Hosting on port 7777, 1 match being played", for the menu.
+    pub(crate) fn summary(&self) -> Option<String> {
+        let (host, port) = self.0.as_ref()?;
+        let playing = match host.playing() {
+            0 => String::new(),
+            1 => ", 1 match being played".to_string(),
+            n => format!(", {n} matches being played"),
+        };
+        Some(format!("Hosting on port {port}{playing}"))
+    }
+
+    fn is_on(&self) -> bool {
+        self.0.is_some()
+    }
+}
+
+/// A browser can't listen for connections.
+#[cfg(target_arch = "wasm32")]
+impl Hosting {
+    pub(crate) fn start(&mut self, _port: u16, _player: &str) -> Result<String, String> {
+        Err("Hosting isn't available in the browser version.".into())
+    }
+    pub(crate) fn stop(&mut self) {}
+    pub(crate) fn summary(&self) -> Option<String> {
+        None
+    }
+}
+
+// ── Games on this network ────────────────────────────────────────────────────
+
+/// A server found on this network.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct LanGame {
+    pub(crate) name: String,
+    pub(crate) addr: String,
+    /// "1 open lobby, 2 matches being played".
+    pub(crate) about: String,
+    /// Whether its build can play with this one.
+    pub(crate) compatible: bool,
+}
+
+/// The servers on this network, looked for every few seconds while the menu is
+/// up. A browser can't look.
+#[derive(Resource, Default)]
+pub(crate) struct LanGames {
+    found: Arc<Mutex<Option<Vec<LanGame>>>>,
+    #[cfg(not(target_arch = "wasm32"))]
+    searching: Arc<AtomicBool>,
+}
+
+impl LanGames {
+    /// `None` until the first search is done.
+    pub(crate) fn found(&self) -> Option<Vec<LanGame>> {
+        self.found.lock().unwrap_or_else(|p| p.into_inner()).clone()
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn start_lan_search(mut games: ResMut<LanGames>) {
+    // A flag per search: the last one may still be winding down.
+    let searching = Arc::new(AtomicBool::new(true));
+    games.searching = Arc::clone(&searching);
+    let found = Arc::clone(&games.found);
+    let _ = std::thread::Builder::new().name("lan-search".into()).spawn(move || {
+        while searching.load(Ordering::Relaxed) {
+            // No network: nothing to list.
+            let servers = discovery::search(Duration::from_secs(1)).unwrap_or_default();
+            *found.lock().unwrap_or_else(|p| p.into_inner()) =
+                Some(servers.iter().map(lan_game).collect());
+            for _ in 0..30 {
+                if !searching.load(Ordering::Relaxed) {
+                    return;
+                }
+                std::thread::sleep(Duration::from_millis(100));
+            }
+        }
+    });
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn stop_lan_search(games: Res<LanGames>) {
+    games.searching.store(false, Ordering::Relaxed);
+}
+
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn start_lan_search() {}
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn stop_lan_search() {}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn lan_game(s: &discovery::FoundServer) -> LanGame {
+    let compatible = crabomination::net::Version::OURS.check(s.version).is_ok();
+    let count = |n: usize, one: &str, many: &str| match n {
+        0 => None,
+        1 => Some(format!("1 {one}")),
+        n => Some(format!("{n} {many}")),
+    };
+    let parts = [
+        (!compatible).then(|| "another version of the game".to_string()),
+        count(s.open, "open lobby", "open lobbies"),
+        count(s.playing, "match being played", "matches being played"),
+    ];
+    let about = parts.into_iter().flatten().collect::<Vec<_>>().join(", ");
+    LanGame {
+        name: s.name.clone(),
+        addr: s.addr.to_string(),
+        about: if about.is_empty() { "nobody waiting".into() } else { about },
+        compatible,
+    }
+}
+
+// ── Invites ──────────────────────────────────────────────────────────────────
+
+/// An invite's server, as this build connects to it (a browser uses another
+/// port).
+pub(crate) fn dial_addr(invited: &str) -> String {
+    if cfg!(target_arch = "wasm32") { invite::browser_addr(invited) } else { invited.to_string() }
+}
+
+/// The invite to lobby `code` on the server this client reached at
+/// `server_addr`, and whether it only works on this network.
+pub(crate) fn invite_to(server_addr: &str, code: &str, hosting: &Hosting) -> (String, bool) {
+    let addr = with_port(server_addr);
+    #[cfg(target_arch = "wasm32")]
+    let (addr, _) = (invite::server_addr(&addr), hosting);
+    #[cfg(not(target_arch = "wasm32"))]
+    let addr = {
+        // A host whose router forwards the port says so with this.
+        let public = std::env::var("CRAB_PUBLIC_ADDR").ok().filter(|a| hosting.is_on() && !a.trim().is_empty());
+        match (public, addr.parse::<std::net::SocketAddr>()) {
+            (Some(public), _) => with_port(&public),
+            // "This computer" means another one to whoever gets the invite.
+            (None, Ok(sa)) if sa.ip().is_loopback() => match discovery::local_ip() {
+                Some(ip) => std::net::SocketAddr::new(ip, sa.port()).to_string(),
+                None => addr,
+            },
+            _ => addr,
+        }
+    };
+    let local = addr.parse::<std::net::SocketAddrV4>().is_ok_and(|a| {
+        a.ip().is_private() || a.ip().is_loopback() || a.ip().is_link_local()
+    });
+    (invite::invite(&addr, code), local)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_address_gets_the_default_port_when_it_has_none() {
+        for (typed, dialed) in [
+            ("192.168.1.4", "192.168.1.4:7777"),
+            (" play.example.com ", "play.example.com:7777"),
+            ("play.example.com:9000", "play.example.com:9000"),
+            ("::1", "[::1]:7777"),
+            ("[::1]", "[::1]:7777"),
+            ("[::1]:9000", "[::1]:9000"),
+            ("wss://play.example.com", "wss://play.example.com"),
+            ("", ""),
+        ] {
+            assert_eq!(with_port(typed), dialed, "{typed:?}");
+        }
+    }
+
+    /// An invite to a public server is good anywhere; one to this machine or
+    /// this network says so, and never names "127.0.0.1" if there is a better
+    /// address.
+    #[test]
+    fn an_invite_says_whether_it_leaves_the_network() {
+        let off = Hosting::default();
+        let (text, local) = invite_to("203.0.113.7:7777", "K7QF2", &off);
+        assert!(!local);
+        let Some(invite::JoinTarget::Invite { addr, code }) = invite::parse(&text) else { panic!("{text}") };
+        assert_eq!((addr.as_str(), code.as_str()), ("203.0.113.7:7777", "K7QF2"));
+
+        let (text, _) = invite_to("127.0.0.1:7777", "K7QF2", &off);
+        let Some(invite::JoinTarget::Invite { addr, .. }) = invite::parse(&text) else { panic!("{text}") };
+        assert_eq!(addr.starts_with("127."), discovery::local_ip().is_none(), "{addr}");
+        assert!(addr.ends_with(":7777"));
+    }
+}

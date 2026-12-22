@@ -9,7 +9,7 @@ use crate::ui_button::Button;
 use crabomination::game::TurnStep;
 
 use crate::game::TargetingState;
-use crate::net_plugin::CurrentView;
+use crate::net_plugin::{CurrentView, ServerLink};
 use crate::systems::kb_cursor::{KbSelection, KeyboardCursor};
 use crate::theme::{self, UiFonts};
 
@@ -111,15 +111,15 @@ impl StatChipKind {
         use ChipFamily as F;
         use StatChipKind as K;
         match self {
-            K::Name | K::Team | K::WinChance | K::Hand | K::Deck | K::Grave | K::Devotion | K::TopCard | K::RevealedHand
+            K::Name | K::Team | K::WinChance | K::Ping | K::Hand | K::Deck | K::Grave | K::Devotion | K::TopCard | K::RevealedHand
             | K::PhasedOut | K::Ante | K::Planar | K::Dungeon | K::AbilityWord => F::Info,
             K::Energy | K::Experience | K::Storm | K::Speed | K::Coven | K::Void | K::Descend
             | K::MazesEnd | K::LandDrop | K::Loyalty | K::AnyColorMana | K::Summon | K::Ring | K::OpenMana => F::Resource,
-            K::DeckLow | K::Rad | K::Controlled | K::Cursed | K::Crime => F::Threat,
+            K::DeckLow | K::Rad | K::Controlled | K::Cursed | K::Crime | K::PingSlow => F::Threat,
             K::DrawCap | K::CombatCap | K::SpellLock | K::SkipCombat | K::Fog | K::NoLifegain => F::Lock,
             K::Shield | K::PlayerHexproof | K::Uncounterable | K::Redirect => F::Ward,
             K::Emblem | K::Monarch | K::Initiative | K::Blessing | K::Day | K::Night | K::TurnEffect
-            | K::DamageBonus => F::Status,
+            | K::DamageBonus | K::Cheats => F::Status,
         }
     }
 }
@@ -145,6 +145,12 @@ pub(super) enum StatChipKind {
     Team,
     /// The value net's read of the viewer's win chance (a duel).
     WinChance,
+    /// How long a player's messages take to the server and back.
+    Ping,
+    /// A ping slow enough to feel ([`SLOW_PING_MS`]).
+    PingSlow,
+    /// The table's host allows the debug console.
+    Cheats,
     Hand,
     Deck,
     DeckLow,
@@ -235,6 +241,9 @@ pub(super) fn stat_chip_tip(kind: StatChipKind) -> Option<&'static str> {
         K::Name => return None,
         K::Team => "This player's team",
         K::WinChance => "The value net's estimate of your chance to win (Settings: Win-chance meter)",
+        K::Ping => "This player's ping: the round trip to the server",
+        K::PingSlow => "This player's ping, the round trip to the server, is high: expect their moves to lag",
+        K::Cheats => "The host allows cheats at this table: any player can use the debug console",
         K::Hand => "Cards in hand / maximum hand size",
         K::Deck => "Cards left in library",
         K::DeckLow => "Cards left in library: running low (drawing from an empty library loses)",
@@ -1032,6 +1041,18 @@ pub fn update_player_chip_target_outline(
 
 // ── Viewer chip row ──────────────────────────────────────────────────────────
 
+/// From here a round trip is felt: a quarter of a second between a click and
+/// its effect.
+const SLOW_PING_MS: u32 = 250;
+
+/// `seat`'s ping, in a match on a server; nothing for a bot or an empty chair.
+fn spawn_ping_chip(row: &mut ChildSpawnerCommands, ui_fonts: &UiFonts, link: &ServerLink, seat: usize) {
+    if let Some(ms) = link.rtt_ms.get(seat).copied().flatten() {
+        let kind = if ms >= SLOW_PING_MS { StatChipKind::PingSlow } else { StatChipKind::Ping };
+        spawn_stat_chip(row, ui_fonts, kind, format!("{ms} ms"));
+    }
+}
+
 /// Rebuild the viewer's stat chip row whenever the view changes.
 /// Sibling system to `update_mana_pips` — same visual vocabulary, so
 /// the entire HUD-strip reads as a single chip-based status bar.
@@ -1042,9 +1063,10 @@ pub fn update_player_stats_chips(
     row_q: Query<Entity, With<PlayerStatsRow>>,
     ticker: Res<super::life_ticker::LifeTicker>,
     gameplay: Res<crate::config::GameplayConfig>,
+    link: Res<ServerLink>,
     mut checked: Local<CheckedConditions>,
 ) {
-    if !view.is_changed() {
+    if !view.is_changed() && !link.is_changed() {
         return;
     }
     let Ok(row) = row_q.single() else { return };
@@ -1066,6 +1088,10 @@ pub fn update_player_stats_chips(
         }
         if let Some(label) = win_chance_label(cv.win_estimate.filter(|_| gameplay.win_meter)) {
             spawn_stat_chip(row, &ui_fonts, StatChipKind::WinChance, label);
+        }
+        spawn_ping_chip(row, &ui_fonts, &link, p.seat);
+        if link.table.is_some_and(|t| t.allow_cheats) {
+            spawn_stat_chip(row, &ui_fonts, StatChipKind::Cheats, "Cheats on".to_string());
         }
         spawn_life_badge(row, &ui_fonts, &ticker, p.seat, p.life, p.starting_life);
         // CR 903.10a commander damage taken — surfaced right next to life
@@ -1773,8 +1799,9 @@ pub fn update_opponent_stats_rows(
     ui_fonts: Res<UiFonts>,
     container_q: Query<Entity, With<OpponentStatsContainer>>,
     ticker: Res<super::life_ticker::LifeTicker>,
+    link: Res<ServerLink>,
 ) {
-    if !view.is_changed() {
+    if !view.is_changed() && !link.is_changed() {
         return;
     }
     let Ok(container) = container_q.single() else { return };
@@ -1817,6 +1844,7 @@ pub fn update_opponent_stats_rows(
                 if super::table_awareness::spawn_opponent_summary(row, &ui_fonts, &ticker, p, cv) {
                     return;
                 }
+                spawn_ping_chip(row, &ui_fonts, &link, p.seat);
                 if let Some(open) = open_mana_label(cv, p.seat) {
                     spawn_stat_chip(row, &ui_fonts, StatChipKind::OpenMana, open);
                 }

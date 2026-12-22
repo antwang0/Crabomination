@@ -16,7 +16,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use crate::game::{GameAction, GameState, TurnStep};
-use crate::net::{ClientMsg, DebugAction, GameEventWire, ServerMsg};
+use crate::net::{ClientMsg, DebugAction, GameEventWire, ServerMsg, TableSettings};
 use crate::snapshot::GameSnapshot;
 
 /// Shared snapshot sink: the actor stores the latest authoritative state
@@ -180,11 +180,16 @@ pub mod hint;
 pub mod tcp;
 pub mod view;
 #[cfg(not(target_arch = "wasm32"))]
+pub mod discovery;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod host;
+pub mod wire;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod ws;
 
 pub use bot::{Bot, EvalWeights, HeuristicBot};
 pub use mcts::{MctsBot, MctsConfig};
-pub use lobby::{serve_lobbies, ConnId, LobbyManager};
+pub use lobby::{serve_lobbies, serve_lobbies_with, ConnId, LobbyManager, LobbyOptions};
 pub use remote_bot::RemoteBot;
 #[cfg(not(target_arch = "wasm32"))]
 pub use tcp::{tcp_client, tcp_seat};
@@ -215,8 +220,14 @@ const DEADLOCK_DUMP_DIR: &str = "debug";
 /// while the table plays on before it concedes (CR 104.3a). Only with
 /// reconnection enabled (the standalone server passes a reattach channel);
 /// otherwise the match ends when its last human drops and a dropped seat
-/// concedes at once.
-const RECONNECT_GRACE: Duration = Duration::from_secs(60);
+/// concedes at once. The client keeps trying for longer than this
+/// (`net_plugin::RECONNECT_FOR`).
+pub const RECONNECT_GRACE: Duration = Duration::from_secs(60);
+
+/// The grace of a match picked up after a server restart
+/// ([`MatchOptions::resumed`]): longer, since nobody at the table saw the
+/// server go and some will have left for the menu.
+pub const RESTART_GRACE: Duration = Duration::from_secs(300);
 
 /// Optional per-action timeout (the "rope"): when the seat expected to act
 /// is a human and `CRAB_ACTION_TIMEOUT_SECS` is set (> 0), the match actor
@@ -325,6 +336,9 @@ fn spawn_seat_forwarder(
 pub struct SeatChannel {
     pub tx: mpsc::Sender<ServerMsg>,
     pub rx: mpsc::Receiver<ClientMsg>,
+    /// The network connection behind it, for its round trip; `None` for a
+    /// seat in this process.
+    pub link: Option<Arc<wire::Link>>,
 }
 
 /// The client-side end of a seat connection. Mirror of [`SeatChannel`].
@@ -339,7 +353,7 @@ pub fn seat_pair() -> (SeatChannel, ClientChannel) {
     let (c_tx, s_rx) = mpsc::channel(); // client → server
     let (s_tx, c_rx) = mpsc::channel(); // server → client
     (
-        SeatChannel { tx: s_tx, rx: s_rx },
+        SeatChannel { tx: s_tx, rx: s_rx, link: None },
         ClientChannel { tx: c_tx, rx: c_rx },
     )
 }
@@ -353,6 +367,10 @@ pub enum SeatOccupant {
     /// A bot seat whose moves come from a player's client: the player in
     /// the bot's `runner_seat` volunteered to run it (`remote_bot`).
     RemoteBot(RemoteBot),
+    /// A player who isn't here: their match was picked up after a server
+    /// restart. The seat has [`MatchOptions::reconnect_grace`] to be claimed,
+    /// like one that just dropped.
+    Away,
 }
 
 /// Summary of a completed match returned by `run_match_full` and siblings,
@@ -478,22 +496,81 @@ fn capture_outcome(state: &GameState) -> MatchOutcome {
     }
 }
 
+/// How to run a match, beyond its state and who sits at it. The default is a
+/// local game: no reconnecting, no spectators joining late, the rope and the
+/// chess clock as the environment says.
+pub struct MatchOptions {
+    /// The host's choices for a networked table, told to every seat and
+    /// spectator. `None` for a local game: there is no host to ask, so the
+    /// debug console just works and nothing is announced.
+    pub table: Option<TableSettings>,
+    /// The actor stores the authoritative state here after every accepted
+    /// action, for an in-process client's debug export.
+    pub snapshot_sink: Option<SnapshotSink>,
+    /// Players coming back. With it, a disconnected human seat doesn't tear
+    /// the match down: a `(seat, channel)` that arrives here takes the seat
+    /// over and gets the match as it stands. The match ends only once every
+    /// human seat has been gone for `reconnect_grace`.
+    pub reattach_rx: Option<mpsc::Receiver<(usize, SeatChannel)>>,
+    /// Spectators joining after the start: each gets a spectator-safe view
+    /// and every later broadcast.
+    pub spectate_rx: Option<mpsc::Receiver<SeatChannel>>,
+    pub reconnect_grace: Duration,
+    /// The rope (`CRAB_ACTION_TIMEOUT_SECS`).
+    pub action_timeout: Option<Duration>,
+    /// The chess clock (`CRAB_CHESS_CLOCK_SECS`).
+    pub chess_clock: Option<Duration>,
+    /// Where to keep the record this match can be picked up from
+    /// (`game_record::Journal`).
+    pub journal: Option<game_record::Journal>,
+    /// The match is picked up where a record left it.
+    pub resumed: Option<Resumed>,
+}
+
+impl Default for MatchOptions {
+    fn default() -> Self {
+        Self {
+            table: None,
+            snapshot_sink: None,
+            reattach_rx: None,
+            spectate_rx: None,
+            reconnect_grace: RECONNECT_GRACE,
+            action_timeout: action_timeout_from_env(),
+            chess_clock: chess_clock_from_env(),
+            journal: None,
+            resumed: None,
+        }
+    }
+}
+
+/// What a match picked up from its record carries over besides the state.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Resumed {
+    /// Each seat's chess-clock time left, if the match had clocks.
+    pub clock_left: Vec<Option<Duration>>,
+    /// Undo points taken before the restart have lower ids than this: the
+    /// clients' logs still hold those marks.
+    pub undo_base: u64,
+    /// What to tell each player as they come back.
+    pub note: String,
+}
+
 /// Run a match to completion on the current thread. Returns when the game
 /// ends or all human seat channels have been dropped.
 pub fn run_match(state: GameState, occupants: Vec<SeatOccupant>) -> MatchOutcome {
-    run_match_full(state, occupants, vec![], None)
+    run_match_with(state, occupants, vec![], MatchOptions::default())
 }
 
 /// [`run_match`] that also broadcasts to read-only spectator channels
 /// ([`view::project_spectator`] views; their `SubmitAction`s are dropped).
 /// Used by the menu's "Spectate Bot Match". To attach spectators after the
-/// start, see [`run_match_reconnectable_spectatable`].
+/// start, see [`MatchOptions::spectate_rx`].
 pub fn run_match_spectated(
     state: GameState,
     occupants: Vec<SeatOccupant>,
     spectators: Vec<SeatChannel>,
 ) -> MatchOutcome {
-    run_match_full(state, occupants, spectators, None)
+    run_match_with(state, occupants, spectators, MatchOptions::default())
 }
 
 /// Run a match with an optional snapshot sink. After every accepted
@@ -506,76 +583,27 @@ pub fn run_match_full(
     spectators: Vec<SeatChannel>,
     snapshot_sink: Option<SnapshotSink>,
 ) -> MatchOutcome {
-    run_match_reconnectable(state, occupants, spectators, snapshot_sink, None)
+    run_match_with(state, occupants, spectators, MatchOptions { snapshot_sink, ..MatchOptions::default() })
 }
 
-/// Variant of [`run_match_full`] that supports mid-match reconnection.
-///
-/// A disconnected human seat doesn't tear the match down: the actor drains
-/// `reattach_rx` for an [`Inbox::Attach`] carrying a fresh `SeatChannel`,
-/// replaying `YourSeat`/`MatchStarted`/`View` to it. The match ends only once
-/// every human seat has been gone longer than [`RECONNECT_GRACE`].
-/// `reattach_rx == None` (as [`run_match_full`] passes) disables this.
-pub fn run_match_reconnectable(
-    state: GameState,
-    occupants: Vec<SeatOccupant>,
-    spectators: Vec<SeatChannel>,
-    snapshot_sink: Option<SnapshotSink>,
-    reattach_rx: Option<mpsc::Receiver<(usize, SeatChannel)>>,
-) -> MatchOutcome {
-    run_match_inner(
-        state,
-        occupants,
-        spectators,
-        snapshot_sink,
-        reattach_rx,
-        None,
-        RECONNECT_GRACE,
-        action_timeout_from_env(),
-        chess_clock_from_env(),
-    )
-}
-
-/// [`run_match_reconnectable`] that also accepts spectators after the start:
-/// each `SeatChannel` on `spectate_rx` gets the handshake, a spectator-safe
-/// view and every later broadcast. Used by the lobby driver; `None` is
-/// identical to [`run_match_reconnectable`].
-pub fn run_match_reconnectable_spectatable(
-    state: GameState,
-    occupants: Vec<SeatOccupant>,
-    spectators: Vec<SeatChannel>,
-    snapshot_sink: Option<SnapshotSink>,
-    reattach_rx: Option<mpsc::Receiver<(usize, SeatChannel)>>,
-    spectate_rx: Option<mpsc::Receiver<SeatChannel>>,
-) -> MatchOutcome {
-    run_match_inner(
-        state,
-        occupants,
-        spectators,
-        snapshot_sink,
-        reattach_rx,
-        spectate_rx,
-        RECONNECT_GRACE,
-        action_timeout_from_env(),
-        chess_clock_from_env(),
-    )
-}
-
-/// Core match actor. Separated from [`run_match_reconnectable`] only so the
-/// reconnect grace window is injectable — tests drive it with a short grace
-/// instead of the production [`RECONNECT_GRACE`].
-#[allow(clippy::too_many_arguments)]
-fn run_match_inner(
+/// The match actor. See [`MatchOptions`] for what a networked match adds.
+pub fn run_match_with(
     mut state: GameState,
     occupants: Vec<SeatOccupant>,
     spectators: Vec<SeatChannel>,
-    snapshot_sink: Option<SnapshotSink>,
-    reattach_rx: Option<mpsc::Receiver<(usize, SeatChannel)>>,
-    spectate_rx: Option<mpsc::Receiver<SeatChannel>>,
-    reconnect_grace: Duration,
-    action_timeout: Option<Duration>,
-    chess_clock: Option<Duration>,
+    options: MatchOptions,
 ) -> MatchOutcome {
+    let MatchOptions {
+        table,
+        snapshot_sink,
+        reattach_rx,
+        spectate_rx,
+        reconnect_grace,
+        action_timeout,
+        chess_clock,
+        journal,
+        resumed,
+    } = options;
     let n = occupants.len();
     assert_eq!(n, state.players.len(), "occupant count must match player count");
 
@@ -592,7 +620,7 @@ fn run_match_inner(
     let human_seats: Vec<usize> = occupants
         .iter()
         .enumerate()
-        .filter(|(_, o)| matches!(o, SeatOccupant::Human(_)))
+        .filter(|(_, o)| matches!(o, SeatOccupant::Human(_) | SeatOccupant::Away))
         .map(|(i, _)| i)
         .collect();
     let _decision_log = decision_log::DecisionShadowLog::begin(
@@ -605,7 +633,8 @@ fn run_match_inner(
     // start (Untap of turn 1). Tests/fixtures that hand-craft a state mid-game
     // bypass this; otherwise PlayLand etc. would be rejected with
     // `DecisionPending` because the mulligan installs a pending decision.
-    if state.step == TurnStep::Untap && state.turn_number == 1 {
+    // A match picked up from its record is past that, whatever its step.
+    if state.step == TurnStep::Untap && state.turn_number == 1 && resumed.is_none() {
         state.start_mulligan_phase();
     }
 
@@ -625,6 +654,11 @@ fn run_match_inner(
     // reattaches first (reconnectable matches only; see `RECONNECT_GRACE`).
     let mut seat_gone_until: Vec<Option<Instant>> = vec![None; n];
     let mut human_seats = 0usize;
+    // Each networked seat's connection, for its round trip, and when the
+    // table next hears of them (`ServerMsg::Links`).
+    let mut links: Vec<Option<Arc<wire::Link>>> = vec![None; n];
+    let mut links_due = Instant::now() + wire::PING_EVERY;
+    let mut links_shown: Vec<Option<u32>> = Vec::new();
 
     // Spectator channels get the Human broadcast stream (with a
     // spectator-safe view) and their messages are discarded. They keep an
@@ -635,6 +669,7 @@ fn run_match_inner(
     for spec in spectators {
         let _ = spec.tx.send(ServerMsg::YourSeat(crate::net::SPECTATOR_SEAT));
         let _ = spec.tx.send(ServerMsg::MatchStarted);
+        send_table(table, &spec.tx);
         let _ = spec.tx.send(ServerMsg::View(Box::new(view::project_spectator(&state))));
         // Drain the spectator's incoming stream into a sentinel forwarder
         // that uses seat = usize::MAX; the actor checks for this and
@@ -664,11 +699,25 @@ fn run_match_inner(
                 }
                 let _ = seat.tx.send(ServerMsg::YourSeat(i));
                 let _ = seat.tx.send(ServerMsg::MatchStarted);
+                send_table(table, &seat.tx);
                 let _ = seat.tx.send(ServerMsg::View(Box::new(view::project(&state, i))));
                 spawn_seat_forwarder(i, seat_epoch[i], seat.rx, merged_tx.clone());
                 seat_tx.push(Some(seat.tx));
                 bots.push(None);
+                links[i] = seat.link;
                 connected[i] = true;
+                human_seats += 1;
+            }
+            SeatOccupant::Away => {
+                if let Some(p) = state.players.get_mut(i) {
+                    p.manual_mana = true;
+                }
+                // Nobody at the other end, as after a drop: sends go nowhere.
+                seat_tx.push(Some(mpsc::channel().0));
+                bots.push(None);
+                if !state.players[i].eliminated {
+                    seat_gone_until[i] = Some(Instant::now() + reconnect_grace);
+                }
                 human_seats += 1;
             }
             SeatOccupant::Bot(b) => {
@@ -693,16 +742,16 @@ fn run_match_inner(
     }
     // Each remote bot talks to its runner's connection; a runner who is not
     // a seated human leaves the bot to the server.
-    for handle in remote.iter().flatten() {
+    for handle in remote.iter().flatten().filter(|h| connected.get(h.runner_seat()) == Some(&true)) {
         if let Some(tx) = seat_tx.get(handle.runner_seat()).and_then(Option::as_ref) {
             handle.attach(tx.clone());
         }
     }
-    let mut connected_humans = human_seats;
+    let mut connected_humans = connected.iter().filter(|c| **c).count();
     // Optional replayable record (`game_record`): from here, once the seats
     // are set up, since manual mana and bot seat flags change what an
     // action does.
-    let _record = game_record::GameRecord::begin(&state, &record_seats);
+    let _record = game_record::GameRecord::begin(&state, &record_seats, journal);
 
     // Reattach drain: forwards reconnecting `SeatChannel`s into the actor as
     // `Inbox::Attach`. Holding a `merged_tx` clone keeps the merged channel
@@ -757,7 +806,8 @@ fn run_match_inner(
     // after which we stop waiting for a reattach and end the match. `None`
     // while at least one human is connected (or always, when reconnection is
     // disabled — those matches end immediately on full disconnect instead).
-    let mut disconnect_deadline: Option<Instant> = None;
+    let mut disconnect_deadline: Option<Instant> =
+        (human_seats > 0 && connected_humans == 0).then(|| Instant::now() + reconnect_grace);
     // Rope: which human seat we're currently waiting on, and since when.
     // Reset whenever the expected actor changes or any action is accepted.
     let mut rope: Option<(usize, Instant)> = None;
@@ -765,10 +815,18 @@ fn run_match_inner(
     // disabled) and the seat currently on the clock with its slice start.
     let mut clock_left: Vec<Option<Duration>> =
         (0..n).map(|i| chess_clock.filter(|_| bots[i].is_none())).collect();
+    if let Some(r) = &resumed {
+        // What each seat had left, where the match had clocks and still does.
+        for (left, was) in clock_left.iter_mut().zip(&r.clock_left) {
+            *left = left.map(|full| was.unwrap_or(full));
+        }
+    }
     let mut clock_since: Option<(usize, Instant)> = None;
     // Take-backs: an undo point before each deliberate human action
     // (`undo`). Kept here, beside the state, never inside it.
-    let mut history = undo::UndoHistory::default();
+    let mut history = undo::UndoHistory::starting_after(resumed.as_ref().map_or(0, |r| r.undo_base));
+    // Who has yet to hear that the server restarted.
+    let mut unaware: Vec<bool> = vec![resumed.is_some(); n];
     // Seats paying for a cast that stopped for them to tap mana: their
     // taps belong to that cast's point (`undo`).
     let mut paying: Vec<bool> = vec![false; n];
@@ -824,6 +882,18 @@ fn run_match_inner(
             }
         }
         let seat_deadline = seat_gone_until.iter().flatten().min().copied();
+        // How good each player's connection is, for the table to see.
+        let networked = links.iter().any(Option::is_some);
+        if networked && Instant::now() >= links_due {
+            links_due = Instant::now() + wire::PING_EVERY;
+            let rtt_ms: Vec<Option<u32>> = (0..n)
+                .map(|i| links[i].as_ref().filter(|_| connected[i]).and_then(|l| l.rtt_ms()))
+                .collect();
+            if rtt_ms != links_shown {
+                send_to_all(ServerMsg::Links { rtt_ms: rtt_ms.clone() }, &seat_tx, &spectator_tx);
+                links_shown = rtt_ms;
+            }
+        }
         // Nobody answered in time: the take-back is declined.
         if asked.as_ref().is_some_and(|a| Instant::now() >= a.deadline) {
             decline_take_back(&mut asked, "no answer in time".into(), &seat_tx, &spectator_tx);
@@ -891,19 +961,22 @@ fn run_match_inner(
                         // can render both clocks (and see who's burning
                         // time), not just their own countdown.
                         send_clocks(&clock_left, Some(actor), &seat_tx);
+                        game_record::clocks(&clock_left);
                     }
                 }
             }
             // Wake for a flag fall, a dropped seat's grace or a take-back's
             // deadline, whichever is first.
             // A remote bot's answer timing out, too: its seat then falls
-            // back to the server's bot (`remote_bot`).
+            // back to the server's bot (`remote_bot`). And the next look at
+            // the connections.
             let wake_at: Option<Instant> = clock_since
                 .and_then(|(seat, since)| clock_left[seat].map(|left| since + left))
                 .into_iter()
                 .chain(seat_deadline)
                 .chain(asked.as_ref().map(|a| a.deadline))
                 .chain(remote.iter().flatten().filter_map(|h| h.deadline()))
+                .chain(networked.then_some(links_due))
                 .min();
             // Optional rope: bound the wait when a human seat must act. Not
             // while a take-back waits, and it starts over after.
@@ -1050,12 +1123,16 @@ fn run_match_inner(
                     seat_epoch[seat] += 1;
                     let _ = ch.tx.send(ServerMsg::YourSeat(seat));
                     let _ = ch.tx.send(ServerMsg::MatchStarted);
+                    send_table(table, &ch.tx);
                     let _ = ch.tx.send(ServerMsg::View(Box::new(view::project(&state, seat))));
                     // Its take-backs survive the drop, and it hears of one
                     // the table is deciding.
                     let _ = ch.tx.send(ServerMsg::UndoPoints(history.points_for(seat)));
                     if let Some(a) = &asked {
                         let _ = ch.tx.send(a.message());
+                    }
+                    if let Some(r) = resumed.as_ref().filter(|_| std::mem::take(&mut unaware[seat])) {
+                        let _ = ch.tx.send(ServerMsg::Notice { text: r.note.clone() });
                     }
                     if let Some(fwd) = attach_forward_tx.as_ref() {
                         spawn_seat_forwarder(seat, seat_epoch[seat], ch.rx, fwd.clone());
@@ -1064,6 +1141,8 @@ fn run_match_inner(
                         handle.attach(ch.tx.clone());
                     }
                     seat_tx[seat] = Some(ch.tx);
+                    links[seat] = ch.link;
+                    links_shown.clear();
                     if !connected[seat] {
                         connected[seat] = true;
                         connected_humans += 1;
@@ -1082,6 +1161,7 @@ fn run_match_inner(
                 // sentinel seat, opening handshake, and a hand-hiding view.
                 let _ = ch.tx.send(ServerMsg::YourSeat(crate::net::SPECTATOR_SEAT));
                 let _ = ch.tx.send(ServerMsg::MatchStarted);
+                send_table(table, &ch.tx);
                 let _ = ch.tx.send(ServerMsg::View(Box::new(view::project_spectator(&state))));
                 // Drain its inbound stream into the seat=usize::MAX sentinel so
                 // a spectator that submits doesn't block its own send queue;
@@ -1245,12 +1325,22 @@ fn run_match_inner(
                     publish_snapshot(&state, &snapshot_sink);
                 }
             }
+            // The host decides whether this table plays with cheats
+            // (`TableSettings::allow_cheats`).
+            ClientMsg::Debug(_) if table.is_some_and(|t| !t.allow_cheats) => {
+                report_error(seat, "cheats are off at this table", &seat_tx);
+            }
             ClientMsg::Debug(_) if asked.is_some() => {
                 report_error(seat, "a take-back is waiting for an answer", &seat_tx);
             }
             ClientMsg::Debug(debug) => {
+                let what = describe_debug(&debug);
                 if apply_debug(&mut state, seat, debug, &seat_tx, &spectator_tx) {
-                    game_record::checkpoint(&state, "debug");
+                    // Allowed, but not in secret.
+                    if table.is_some() {
+                        let text = format!("{} cheated: {what}", state.players[seat].name);
+                        broadcast_notice(&text, &seat_tx, &spectator_tx);
+                    }
                     last_progress_at = Instant::now();
                     publish_snapshot(&state, &snapshot_sink);
                 }
@@ -1273,8 +1363,13 @@ fn run_match_inner(
                 }
             }
             // Lobby messages are meaningless once a match is under way (the
-            // lobby driver consumes them before the match begins).
-            ClientMsg::ListLobbies
+            // lobby driver consumes them before the match begins), and the
+            // transport answers the connection's own.
+            ClientMsg::Hello { .. }
+            | ClientMsg::Pong { .. }
+            | ClientMsg::ConfigureLobby { .. }
+            | ClientMsg::JoinByCode { .. }
+            | ClientMsg::ListLobbies
             | ClientMsg::CreateLobby { .. }
             | ClientMsg::JoinLobby { .. }
             | ClientMsg::AddBotToLobby
@@ -1670,6 +1765,13 @@ fn send_to_all(msg: ServerMsg, seat_tx: &[Option<mpsc::Sender<ServerMsg>>], spec
     }
 }
 
+/// Tell someone joining a networked table its rules.
+fn send_table(table: Option<TableSettings>, tx: &mpsc::Sender<ServerMsg>) {
+    if let Some(settings) = table {
+        let _ = tx.send(ServerMsg::Table { settings });
+    }
+}
+
 /// Every seat's remaining chess-clock time, and whose is `running` (`None`:
 /// nobody's, while a take-back request waits).
 fn send_clocks(clock_left: &[Option<Duration>], running: Option<usize>, seat_tx: &[Option<mpsc::Sender<ServerMsg>>]) {
@@ -1779,6 +1881,18 @@ fn lookup_debug_card(name: &str) -> Option<crate::card::CardDefinition> {
     None
 }
 
+/// What a cheat did, for the table's log: "added 3 red mana".
+fn describe_debug(debug: &DebugAction) -> String {
+    match debug {
+        DebugAction::AddMana { color, amount } => match color {
+            Some(c) => format!("added {amount} {} mana", format!("{c:?}").to_lowercase()),
+            None => format!("added {amount} colorless mana"),
+        },
+        DebugAction::AddCardToHand { name } => format!("put {name} into their hand"),
+        DebugAction::AdjustLife { delta } => format!("changed their life by {delta:+}"),
+    }
+}
+
 /// Apply a debug-console cheat directly to the authoritative state and
 /// broadcast a fresh view to every seat (no events: these bypass the rules).
 /// Returns `true` on success. Out-of-range seats and unknown card names are
@@ -1830,6 +1944,9 @@ fn apply_debug(
     if !changed {
         return false;
     }
+    // Before anyone sees it, as with an action: a server that dies here
+    // brings back the board its players last saw.
+    game_record::checkpoint(state, "debug");
     for (i, maybe_tx) in seat_tx.iter().enumerate() {
         if let Some(tx) = maybe_tx {
             let _ = tx.send(ServerMsg::View(Box::new(view::project(state, i))));
@@ -2380,16 +2497,15 @@ mod tests {
         let (s0, c0) = seat_pair();
         let (s1, c1) = seat_pair();
         let handle = thread::spawn(move || {
-            run_match_inner(
+            run_match_with(
                 state,
                 vec![SeatOccupant::Human(s0), SeatOccupant::Human(s1)],
                 vec![],
-                None,
-                None,
-                None,
-                RECONNECT_GRACE,
-                Some(Duration::from_millis(400)),
-                None,
+                MatchOptions {
+                    action_timeout: Some(Duration::from_millis(400)),
+                    chess_clock: None,
+                    ..MatchOptions::default()
+                },
             )
         });
         drain_initial(&c0);
@@ -2830,16 +2946,17 @@ mod tests {
         let (s2, c2) = seat_pair();
         let (_reattach_tx, reattach_rx) = mpsc::channel();
         let handle = thread::spawn(move || {
-            run_match_inner(
+            run_match_with(
                 state,
                 vec![SeatOccupant::Human(s0), SeatOccupant::Human(s1), SeatOccupant::Human(s2)],
                 vec![],
-                None,
-                Some(reattach_rx),
-                None,
-                Duration::from_millis(150),
-                None,
-                None,
+                MatchOptions {
+                    reattach_rx: Some(reattach_rx),
+                    reconnect_grace: Duration::from_millis(150),
+                    action_timeout: None,
+                    chess_clock: None,
+                    ..MatchOptions::default()
+                },
             )
         });
         drain_initial(&c0);
@@ -2949,7 +3066,7 @@ mod tests {
         drop(c1);
     }
 
-    // ── Reconnection (run_match_reconnectable) ───────────────────────────────
+    // ── Reconnection (MatchOptions::reattach_rx) ─────────────────────────────
 
     /// With reconnection enabled, one seat dropping doesn't end the match
     /// (the other human plays on), and reattaching that seat with a fresh
@@ -2964,18 +3081,17 @@ mod tests {
         let (s1, c1) = seat_pair();
         let (reattach_tx, reattach_rx) = mpsc::channel();
         let handle = thread::spawn(move || {
-            run_match_inner(
+            run_match_with(
                 state,
                 vec![SeatOccupant::Human(s0), SeatOccupant::Human(s1)],
                 vec![],
-                None,
-                Some(reattach_rx),
-                None,
-                // Short grace: seat 0 stays connected through the body, so the
-                // window only matters at teardown (keeps the test fast).
-                Duration::from_millis(200),
-                None,
-                None,
+                MatchOptions {
+                    reattach_rx: Some(reattach_rx),
+                    reconnect_grace: Duration::from_millis(200),
+                    action_timeout: None,
+                    chess_clock: None,
+                    ..MatchOptions::default()
+                },
             )
         });
 
@@ -3040,16 +3156,17 @@ mod tests {
         let (reattach_tx, reattach_rx) = mpsc::channel();
         let (done_tx, done_rx) = mpsc::channel();
         let handle = thread::spawn(move || {
-            let outcome = run_match_inner(
+            let outcome = run_match_with(
                 state,
                 vec![SeatOccupant::Human(s0), SeatOccupant::Human(s1)],
                 vec![],
-                None,
-                Some(reattach_rx),
-                None,
-                Duration::from_millis(200),
-                None,
-                None,
+                MatchOptions {
+                    reattach_rx: Some(reattach_rx),
+                    reconnect_grace: Duration::from_millis(200),
+                    action_timeout: None,
+                    chess_clock: None,
+                    ..MatchOptions::default()
+                },
             );
             let _ = done_tx.send(());
             outcome
@@ -3079,16 +3196,17 @@ mod tests {
         let (reattach_tx, reattach_rx) = mpsc::channel();
         let (done_tx, done_rx) = mpsc::channel();
         let handle = thread::spawn(move || {
-            let outcome = run_match_inner(
+            let outcome = run_match_with(
                 state,
                 vec![SeatOccupant::Human(s0), SeatOccupant::Human(s1)],
                 vec![],
-                None,
-                Some(reattach_rx),
-                None,
-                Duration::from_millis(1500),
-                None,
-                None,
+                MatchOptions {
+                    reattach_rx: Some(reattach_rx),
+                    reconnect_grace: Duration::from_millis(1500),
+                    action_timeout: None,
+                    chess_clock: None,
+                    ..MatchOptions::default()
+                },
             );
             let _ = done_tx.send(());
             outcome
@@ -3141,16 +3259,17 @@ mod tests {
         let (s1, c1) = seat_pair();
         let (reattach_tx, reattach_rx) = mpsc::channel();
         let handle = thread::spawn(move || {
-            run_match_inner(
+            run_match_with(
                 state,
                 vec![SeatOccupant::Human(s0), SeatOccupant::Human(s1)],
                 vec![],
-                None,
-                Some(reattach_rx),
-                None,
-                Duration::from_millis(200),
-                None,
-                None,
+                MatchOptions {
+                    reattach_rx: Some(reattach_rx),
+                    reconnect_grace: Duration::from_millis(200),
+                    action_timeout: None,
+                    chess_clock: None,
+                    ..MatchOptions::default()
+                },
             )
         });
         drain_initial(&c0);
@@ -3171,7 +3290,7 @@ mod tests {
         drop(reattach_tx);
     }
 
-    // ── Mid-match spectators (run_match_reconnectable_spectatable) ───────────
+    // ── Mid-match spectators (MatchOptions::spectate_rx) ─────────────────────
 
     /// A spectator attaching to a live match via `spectate_rx` gets the
     /// opening handshake (with the spectator sentinel seat), a hand-hiding
@@ -3186,13 +3305,11 @@ mod tests {
         let (s1, c1) = seat_pair();
         let (spectate_tx, spectate_rx) = mpsc::channel();
         let handle = thread::spawn(move || {
-            run_match_reconnectable_spectatable(
+            run_match_with(
                 state,
                 vec![SeatOccupant::Human(s0), SeatOccupant::Human(s1)],
                 vec![],
-                None,
-                None,
-                Some(spectate_rx),
+                MatchOptions { spectate_rx: Some(spectate_rx), ..MatchOptions::default() },
             )
         });
 
@@ -3266,13 +3383,11 @@ mod tests {
         let (s1, c1) = seat_pair();
         let (spectate_tx, spectate_rx) = mpsc::channel();
         let handle = thread::spawn(move || {
-            run_match_reconnectable_spectatable(
+            run_match_with(
                 state,
                 vec![SeatOccupant::Human(s0), SeatOccupant::Human(s1)],
                 vec![],
-                None,
-                None,
-                Some(spectate_rx),
+                MatchOptions { spectate_rx: Some(spectate_rx), ..MatchOptions::default() },
             )
         });
 
@@ -3321,16 +3436,18 @@ mod tests {
         let (spectate_tx, spectate_rx) = mpsc::channel();
         let (done_tx, done_rx) = mpsc::channel();
         let handle = thread::spawn(move || {
-            let outcome = run_match_inner(
+            let outcome = run_match_with(
                 state,
                 vec![SeatOccupant::Human(s0), SeatOccupant::Human(s1)],
                 vec![],
-                None,
-                Some(reattach_rx),
-                Some(spectate_rx),
-                Duration::from_millis(200),
-                None,
-                None,
+                MatchOptions {
+                    reattach_rx: Some(reattach_rx),
+                    spectate_rx: Some(spectate_rx),
+                    reconnect_grace: Duration::from_millis(200),
+                    action_timeout: None,
+                    chess_clock: None,
+                    ..MatchOptions::default()
+                },
             );
             let _ = done_tx.send(());
             outcome
@@ -3699,16 +3816,15 @@ mod tests {
         let (s0, c0) = seat_pair();
         let (s1, c1) = seat_pair();
         let handle = thread::spawn(move || {
-            run_match_inner(
+            run_match_with(
                 state,
                 vec![SeatOccupant::Human(s0), SeatOccupant::Human(s1)],
                 vec![],
-                None,
-                None,
-                None,
-                RECONNECT_GRACE,
-                None,
-                Some(Duration::from_millis(50)),
+                MatchOptions {
+                    action_timeout: None,
+                    chess_clock: Some(Duration::from_millis(50)),
+                    ..MatchOptions::default()
+                },
             )
         });
         drain_initial(&c0);
@@ -3761,16 +3877,15 @@ mod tests {
         let (s0, c0) = seat_pair();
         let (s1, c1) = seat_pair();
         let handle = thread::spawn(move || {
-            run_match_inner(
+            run_match_with(
                 state,
                 vec![SeatOccupant::Human(s0), SeatOccupant::Human(s1)],
                 vec![],
-                None,
-                None,
-                None,
-                RECONNECT_GRACE,
-                Some(Duration::from_millis(30)),
-                None,
+                MatchOptions {
+                    action_timeout: Some(Duration::from_millis(30)),
+                    chess_clock: None,
+                    ..MatchOptions::default()
+                },
             )
         });
         drain_initial(&c0);

@@ -775,12 +775,24 @@ Each a small targeted feature; sweep batch by batch.
 
 ## Tier 9 — Multiplayer & social
 
-- ✅ **Lobby / matchmaking** — LAN lobby browser (create/join/spectate, host bot
-  add/remove). Remaining ⏳: join-by-code over internet, quick-match.
-- ✅ **Reconnect / resume** — resume tokens + backoff retry + full snapshot
-  restore + a "reconnecting (N/10)…" client banner; tokens persist to disk /
+- ✅ **Lobby / matchmaking** — lobby browser (create/join/spectate, host bot
+  add/remove), hosted by a client (`server::host`) or the standalone server.
+  Games on the local network list themselves in the menu (`server::discovery`,
+  UDP); an invite (`invite.rs`) carries the server's address and the lobby's
+  code. The host's table settings (`TableSettings`): cheats (off by default),
+  invite only. Remaining ⏳: quick-match; hosting over the internet without
+  forwarding a port (UPnP, or a relay).
+- ✅ **The wire** (`server::wire`) — a version handshake (peers from before it
+  still play, on the plain stream), zstd against the last 256 KB of the stream
+  (0.1-0.2 % of the JSON's size), a ping each way every 5 s that ends a
+  connection silent for 20 s, and each player's ping at the table.
+- ✅ **Reconnect / resume** — resume tokens, a retry every 2 s for five minutes
+  and a full snapshot restore; tokens persist to disk /
   localStorage so a crashed client gets a menu "Rejoin Last Match" button
-  (cleared on clean exit / match end). A seat that drops while the rest of
+  (cleared on clean exit / match end). A server's restart is survived too:
+  its running matches are journals on disk (`game_record::Journal`,
+  `CRAB_SAVE_DIR`), replayed at boot, and their seats wait five minutes
+  (`RESTART_GRACE`). A seat that drops while the rest of
   the table plays on gets the same 60 s (`RECONNECT_GRACE`), then concedes
   (CR 104.3a) — a pod used to wait on it forever, the rope being off by
   default; a non-reconnectable match (LAN host) concedes it at once. The

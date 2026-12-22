@@ -280,6 +280,16 @@ pub(crate) fn usize_from_env_clamped(key: &str, default: usize, min: usize, max:
     parse_usize_clamped(env::var(key).ok().as_deref(), key, default, min, max)
 }
 
+/// `CRAB_SAVE_DIR`: where running matches are kept (`LobbyOptions::save_dir`),
+/// `saved_matches` unless set. `0`, `off` or empty: nowhere.
+pub(crate) fn save_dir_from_env() -> Option<std::path::PathBuf> {
+    match env::var("CRAB_SAVE_DIR").as_deref().map(str::trim) {
+        Err(_) => Some("saved_matches".into()),
+        Ok("" | "0" | "off") => None,
+        Ok(dir) => Some(dir.into()),
+    }
+}
+
 /// Read `CRAB_PAIRING_TIMEOUT_SECS`; missing, empty, non-numeric or zero
 /// (which would drop seat 0 instantly) fall back to the default.
 pub(crate) fn pairing_timeout_from_env() -> Duration {

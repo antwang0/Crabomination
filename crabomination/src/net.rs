@@ -26,10 +26,68 @@ use crate::mana::{Color, ManaCost, ManaPool};
 /// every hand since no owner seat can equal it.
 pub const SPECTATOR_SEAT: usize = usize::MAX;
 
+// ── Versions ─────────────────────────────────────────────────────────────────
+
+/// The protocol this build speaks, announced by both sides as a connection
+/// opens ([`ClientMsg::Hello`] / [`ServerMsg::Welcome`]). `0` is a build from
+/// before the handshake, which announces nothing.
+///
+/// Bump it for a change an older peer must be told about. A new message sent
+/// to an older peer is dropped by the transport ([`ServerMsg::since`]), and a
+/// new field with a serde default needs no bump.
+pub const PROTOCOL: u32 = 1;
+
+/// The oldest protocol this build can still play with. Raise it to
+/// [`PROTOCOL`] when a change makes older peers misread the game.
+pub const OLDEST_PROTOCOL: u32 = 0;
+
+/// One side's version announcement.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Version {
+    pub protocol: u32,
+    /// The oldest protocol the sender can play with.
+    pub oldest: u32,
+}
+
+impl Version {
+    /// This build's.
+    pub const OURS: Version = Version { protocol: PROTOCOL, oldest: OLDEST_PROTOCOL };
+
+    /// Whether `self` and `peer` can play together, or which side has to
+    /// update.
+    pub fn check(self, peer: Version) -> Result<(), VersionMismatch> {
+        if peer.protocol < self.oldest {
+            Err(VersionMismatch::PeerTooOld)
+        } else if self.protocol < peer.oldest {
+            Err(VersionMismatch::WeAreTooOld)
+        } else {
+            Ok(())
+        }
+    }
+}
+
+/// Why two builds can't play together ([`Version::check`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VersionMismatch {
+    PeerTooOld,
+    WeAreTooOld,
+}
+
 // ── Client → server ──────────────────────────────────────────────────────────
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum ClientMsg {
+    /// The first message on a connection: the client's version, and whether
+    /// it can read a compressed stream. Answered by the transport itself
+    /// with [`ServerMsg::Welcome`] (`server::wire`); it never reaches a lobby
+    /// or a match. A build from before the handshake doesn't send it.
+    Hello {
+        version: Version,
+        #[serde(default)]
+        compression: bool,
+    },
+    /// The answer to [`ServerMsg::Ping`] `id`. Consumed by the transport.
+    Pong { id: u64 },
     /// Sent once on connect to announce a display name. On a lobby server the
     /// server replies with a `LobbyList`; on the legacy auto-pairing path it
     /// is the cue to seat the connection.
@@ -39,10 +97,21 @@ pub enum ClientMsg {
     ListLobbies,
     /// Lobby: create a new lobby with this display name + gamemode and join it
     /// as host. The server replies with [`ServerMsg::LobbyJoined`].
-    CreateLobby { name: String, format: LobbyFormat },
+    CreateLobby {
+        name: String,
+        format: LobbyFormat,
+        #[serde(default)]
+        settings: TableSettings,
+    },
+    /// Lobby: change the lobby's [`TableSettings`]. Host-only; everyone in
+    /// the lobby gets the updated `LobbyJoined`.
+    ConfigureLobby { settings: TableSettings },
     /// Lobby: join the open lobby with this id. Fills a seat; when the lobby
     /// reaches capacity the server starts the match for everyone in it.
     JoinLobby { lobby_id: u64 },
+    /// Lobby: join the open lobby whose [`LobbyInfo::code`] this is. The only
+    /// way into a private lobby.
+    JoinByCode { code: String },
     /// Lobby: add a bot seat ([`BotKind::Standard`]) to the lobby you're in.
     /// The server runs it, or the host's client when the server runs no bots
     /// (`CRAB_SERVER_BOTS=0`). Never starts the match. Host-only.
@@ -96,7 +165,8 @@ pub enum ClientMsg {
     /// Debug-console cheat: bypasses turn order / priority and mutates the
     /// authoritative state directly. Applied as the *sender's* seat — the
     /// server routes it to whichever seat owns the originating channel.
-    /// Intended for local single-player debugging only.
+    /// Refused unless the table allows cheats: a local game does, a lobby
+    /// match only when its host turned [`TableSettings::allow_cheats`] on.
     Debug(DebugAction),
     /// Lobby, Commander only: play this decklist (any export shape
     /// [`crate::decklist::parse_decklist`] reads, with a commander section)
@@ -191,6 +261,19 @@ impl LobbyFormat {
     }
 }
 
+/// What a lobby's host chose for the table. Shown to everyone in the lobby and
+/// sent to every seat as the match starts ([`ServerMsg::Table`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct TableSettings {
+    /// The debug console ([`ClientMsg::Debug`]) works at this table, for
+    /// every player. Off unless the host turns it on.
+    #[serde(default)]
+    pub allow_cheats: bool,
+    /// Left out of the lobby list: joined by code only.
+    #[serde(default)]
+    pub private: bool,
+}
+
 /// A lobby as advertised to clients: enough to render a browser row and to
 /// show how full it is. The authoritative lobby (with its pre-built game
 /// state and member channels) lives server-side.
@@ -229,6 +312,12 @@ pub struct LobbyInfo {
     /// Whether players may run bot seats on their own machines.
     #[serde(default)]
     pub volunteer_bots: bool,
+    #[serde(default)]
+    pub settings: TableSettings,
+    /// The code others join with ([`ClientMsg::JoinByCode`]). Empty from a
+    /// server that has none.
+    #[serde(default)]
+    pub code: String,
 }
 
 /// A running match as advertised to spectators: enough to render a "watch a
@@ -267,6 +356,29 @@ pub enum DebugAction {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum ServerMsg {
+    /// The answer to [`ClientMsg::Hello`]: the server's version, and whether
+    /// everything after this message is compressed (`server::wire`). A
+    /// server that can't play with the client says so by its `version` and
+    /// closes the connection.
+    Welcome {
+        version: Version,
+        #[serde(default)]
+        compression: bool,
+    },
+    /// "Are you there?", every few seconds to a peer that said hello. The
+    /// client's transport answers with [`ClientMsg::Pong`]; the round trip is
+    /// that player's [`Self::Links`] figure, and silence closes the
+    /// connection. The client takes the server's own silence the same way.
+    Ping { id: u64 },
+    /// Each seat's round trip in milliseconds; `None` for a bot, a seat that
+    /// is away, or one whose client doesn't answer pings. Sent every few
+    /// seconds while a figure changes.
+    Links { rtt_ms: Vec<Option<u32>> },
+    /// The rules this match is played under, as a seat or spectator joins it.
+    Table { settings: TableSettings },
+    /// The server couldn't read the client's last message, which this
+    /// server's build doesn't know.
+    NotUnderstood,
     /// First message after a successful join. Identifies which seat this
     /// connection controls (needed so the client can filter for its own
     /// hand, decisions, etc.).
@@ -401,6 +513,22 @@ pub enum ServerMsg {
         done: u32,
         budget: u32,
     },
+}
+
+impl ServerMsg {
+    /// The protocol this message first appeared in. A peer that announced an
+    /// older one can't decode it, so the transport leaves it out of that
+    /// peer's stream (`server::wire`).
+    pub fn since(&self) -> u32 {
+        match self {
+            ServerMsg::Welcome { .. }
+            | ServerMsg::Ping { .. }
+            | ServerMsg::Links { .. }
+            | ServerMsg::Table { .. }
+            | ServerMsg::NotUnderstood => 1,
+            _ => 0,
+        }
+    }
 }
 
 /// One place a seat can take back to: just before its action `label`.

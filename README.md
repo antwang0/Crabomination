@@ -19,8 +19,9 @@ duels and four-player Commander pods, and bots trained by self-play.
 - **Client:** a 3D table with targeting arrows, combat planning, stack and
   decision modals, a game log, undo/take-back, puzzles, and a deck importer.
   It runs natively or [in the browser](web/README.md) (WebAssembly, lobby play).
-- **Multiplayer:** a TCP/WebSocket lobby server for LAN games, which fills empty
-  seats with bots.
+- **Multiplayer:** lobbies hosted from the client or by a standalone server,
+  joined from the local network or by invite. Bots fill empty seats, and a
+  player whose connection drops gets their seat back.
 - **AI:** determinized Monte Carlo tree search with a learned value net as its
   leaf evaluator, trained on self-play. Separate nets learn to build sealed
   decks. The [ML design and results paper](docs/paper/ml_design.pdf) explains
@@ -57,9 +58,31 @@ slower. The client needs a GPU; building it on Linux needs the system packages
 listed in [`docs/CLIENT_BACKLOG.md`](docs/CLIENT_BACKLOG.md).
 
 From the menu, pick a format and press **Play vs Bot**, **Draft**,
-**Spectate Bot vs Bot**, or **Host / Join LAN Game**.
+**Spectate Bot vs Bot**, or **Host LAN Game**.
 
 <br clear="right">
+
+## Playing with others
+
+- **Host LAN Game** runs a lobby server inside your client and opens a lobby in
+  the format you picked. Others on the same network see your game in their
+  menu; anyone else needs the invite the lobby shows (**Copy Invite**), typed
+  or pasted into **Join Game**. Browsers can join too.
+- The host sets the table's rules in the lobby. **Cheats** (the debug console)
+  are off unless the host turns them on, and everyone at the table sees when
+  they are. **Invite Only** keeps a lobby off the list.
+- A dropped connection is retried for five minutes. The server holds the seat
+  for one minute, or for five after a restart of the server itself.
+- **Over the internet** the host must forward TCP port 7777 (and 7778 for
+  browsers) to their machine, and start the client with their public address
+  in `CRAB_PUBLIC_ADDR`, such as `CRAB_PUBLIC_ADDR=203.0.113.7`, so the invite
+  carries it. Nothing is encrypted unless a proxy adds it (`wss://`).
+
+A server that outlives your client is `cargo run -p crabomination_server`. It
+keeps running matches in `saved_matches/` (`CRAB_SAVE_DIR`), so players can
+rejoin them after a restart. The files hold every player's hand and library:
+anyone who can read them can cheat. The other options are at the top of
+[`crabomination_server/src/main.rs`](crabomination_server/src/main.rs).
 
 ## Playing your own deck
 

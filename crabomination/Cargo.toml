@@ -20,6 +20,9 @@ rand = "0.10.2"
 # ~40 Ir a call site's owner, enough to turn (-71) from -0.5 % into +0.1 %
 # on `--decks fixed`. See the comment at `sa_cards`.
 smallvec = { version = "1.15", features = ["union", "serde"] }
+# The compressed server stream (`server::wire`): the client's half, pure Rust
+# so the browser build has it too.
+ruzstd = { version = "0.8.3", default-features = false, features = ["std"] }
 
 ctor = "1.0.7"
 
@@ -36,6 +39,8 @@ socket2 = { version = "0.6.4", features = ["all"] }
 # decision and belongs to whoever builds the program.
 mimalloc = { version = "0.1.52", optional = true, default-features = false }
 tungstenite = { version = "0.30.0", default-features = false, features = ["handshake"] }
+# The server's half of `server::wire`'s compressed stream.
+zstd = { version = "0.13", default-features = false }
 
 # rand's OS entropy source needs the JS backend on wasm32 (see
 # .cargo/config.toml for the matching getrandom_backend rustflag).

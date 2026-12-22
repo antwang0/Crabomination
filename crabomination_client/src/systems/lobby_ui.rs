@@ -1,24 +1,22 @@
 //! Lobby browser screen (`AppState::Lobby`).
 //!
-//! Entered after the user picks "Join LAN": on enter we connect to the lobby
-//! server and install the net session; the browser then renders
-//! [`LobbyState`] (kept current by `poll_net`) and turns clicks into lobby
-//! [`ClientMsg`]s. When the server starts the match (`LobbyState.match_started`)
+//! Entered after the user joins a server, or hosts one: on enter we connect to
+//! it and install the net session, then do what the player came for
+//! ([`Arrival`]); the browser renders [`LobbyState`] (kept current by
+//! `poll_net`) and turns clicks into lobby [`ClientMsg`]s. When the server starts the match (`LobbyState.match_started`)
 //! we hand off to `AppState::InGame` — the connection is already live, so the
 //! in-game setup is a no-op (see `menu::start_net_session_from_menu`).
 
-#[cfg(not(target_arch = "wasm32"))]
-use std::sync::Mutex;
-
+use bevy::input::keyboard::{Key, KeyboardInput};
 use bevy::prelude::*;
 use crate::ui_button::{Button, Interaction};
 
-use crabomination::net::ClientMsg;
-#[cfg(not(target_arch = "wasm32"))]
-use crabomination::server::{tcp_client, ClientChannel};
+use crabomination::invite::{self, JoinTarget};
+use crabomination::net::{ClientMsg, LobbyInfo, TableSettings};
 
-use crate::menu::{AppState, MatchFormat, PendingLobbyServer};
-use crate::net_plugin::{LobbyState, NetConnection, NetInbox, NetOutbox};
+use crate::menu::{AppState, Arrival, LobbyConnect, MatchFormat, PendingLobbyServer};
+use crate::net_plugin::{leave_match, LobbyState, NetConnection, NetInbox, NetOutbox, ResumeInfo, ServerLink};
+use crate::online::{Dial, Hosting};
 use crate::theme::{self, HoverTint, UiFonts};
 
 pub struct LobbyUiPlugin;
@@ -27,6 +25,9 @@ impl Plugin for LobbyUiPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<LobbyCreateFormat>()
             .init_resource::<LobbyChatLog>()
+            .init_resource::<Arriving>()
+            .init_resource::<NewTable>()
+            .init_resource::<CodeField>()
             .add_systems(OnEnter(AppState::Lobby), (connect_to_lobby_server, spawn_lobby_browser))
             .add_systems(OnExit(AppState::Lobby), despawn_lobby_browser)
             .add_systems(
@@ -37,13 +38,25 @@ impl Plugin for LobbyUiPlugin {
                     update_lobby_status,
                     update_lobby_chat,
                     update_format_label,
-                    update_bot_controls_visibility,
+                    show_rows,
                     rebuild_bot_seats,
                     handle_bot_seat_buttons,
-                    update_deck_controls_visibility,
                     handle_lobby_buttons,
                     handle_lobby_deck_buttons,
                     watch_match_start,
+                )
+                    .run_if(in_state(AppState::Lobby)),
+            )
+            .add_systems(
+                Update,
+                (
+                    arrive.run_if(|a: Res<Arriving>| a.0.is_some()),
+                    watch_connection,
+                    handle_table_buttons,
+                    update_table_labels,
+                    update_invite,
+                    handle_copy_invite,
+                    handle_code_field,
                 )
                     .run_if(in_state(AppState::Lobby)),
             )
@@ -52,7 +65,8 @@ impl Plugin for LobbyUiPlugin {
             .add_systems(
                 Update,
                 (
-                    crate::systems::chat::handle_chat_input,
+                    // A code being typed can have a "T" in it.
+                    crate::systems::chat::handle_chat_input.run_if(|f: Res<CodeField>| !f.focused),
                     crate::systems::chat::sync_chat_ui,
                 )
                     .chain()
@@ -105,10 +119,44 @@ struct LobbyChatLog(Vec<String>);
 
 #[derive(Component)]
 struct LobbyChatText;
-/// Row holding the host-only controls (add/remove bot, start); shown only to
-/// the lobby host (seat 0).
+/// Who a part of the screen is for ([`show_rows`]).
+#[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
+enum ShownTo {
+    /// Someone not in a lobby.
+    Browsers,
+    /// Someone in one.
+    Members,
+    Host,
+    BrowsersAndHost,
+    /// Someone in a Commander lobby: any member can play their own list.
+    CommanderMembers,
+}
+/// Whether the new table, or the host's, allows the debug console.
 #[derive(Component)]
-struct LobbyBotControls;
+struct LobbyCheatsButton;
+/// Whether it is in the lobby list or joined by invite only.
+#[derive(Component)]
+struct LobbyPrivateButton;
+/// The label of one of the two above.
+#[derive(Component)]
+enum TableLabel {
+    Cheats,
+    Private,
+}
+#[derive(Component)]
+struct InviteText;
+#[derive(Component)]
+struct InviteNote;
+#[derive(Component)]
+struct CopyInviteButton;
+#[derive(Component)]
+struct CopyInviteLabel;
+#[derive(Component)]
+struct CodeFieldBox;
+#[derive(Component)]
+struct CodeFieldText;
+#[derive(Component)]
+struct JoinCodeButton;
 #[derive(Component)]
 struct LobbyAddBotButton;
 #[derive(Component)]
@@ -130,9 +178,6 @@ struct LobbyBotRunButton {
     slot: usize,
     run_here: bool,
 }
-/// Row holding the deck controls; shown to every member of a Commander lobby.
-#[derive(Component)]
-struct LobbyDeckControls;
 /// Submits the menu's deck file as this seat's Commander list.
 #[derive(Component)]
 struct LobbyUseDeckButton;
@@ -148,73 +193,103 @@ struct LobbyStockDeckButton;
 #[derive(Resource, Default)]
 struct LobbyCreateFormat(MatchFormat);
 
-// ── Connect on enter ───────────────────────────────────────────────────────────
+/// The settings the Create button will use. Cheats start off each time.
+#[derive(Resource, Default)]
+struct NewTable(TableSettings);
 
-/// Connect to the queued lobby server and install the net session, then greet
-/// the server and ask for the lobby list. Bounces back to the menu on failure.
-pub fn connect_to_lobby_server(world: &mut World) {
-    let req = world
-        .get_resource_mut::<PendingLobbyServer>()
-        .and_then(|mut r| r.0.take());
-    let Some(req) = req else {
-        eprintln!("lobby: no server address queued");
-        return;
-    };
+/// The lobby code being typed.
+#[derive(Resource, Default)]
+struct CodeField {
+    text: String,
+    focused: bool,
+}
 
-    match connect(world, &req.addr) {
-        Ok((outbox, inbox, conn)) => {
-            outbox.submit_msg(ClientMsg::JoinMatch { name: req.name.clone() });
-            outbox.submit_msg(ClientMsg::ListLobbies);
-            outbox.submit_msg(ClientMsg::ListSpectatable);
-            world.insert_resource(outbox);
-            world.insert_resource(inbox);
-            world.insert_resource(conn);
-            // Remember the server so a dropped lobby match can reconnect.
-            if let Some(mut r) = world.get_resource_mut::<crate::net_plugin::ResumeInfo>() {
-                r.server_addr = Some(req.addr.clone());
-            }
-            eprintln!("lobby: connected to {} as \"{}\"", req.addr, req.name);
-        }
-        Err(e) => {
-            eprintln!("lobby: connect {} failed: {e}", req.addr);
-            // Bounce back to the menu WITH a visible reason — a silent
-            // return reads as the button doing nothing.
-            if let Some(mut status) = world.get_resource_mut::<crate::menu::MenuStatus>() {
-                status.0 = format!("Couldn't connect to {}: {e}", req.addr);
-            }
-            if let Some(mut ns) = world.get_resource_mut::<NextState<AppState>>() {
-                ns.set(AppState::Menu);
-            }
-        }
+/// The connection being made, and what for.
+#[derive(Resource, Default)]
+struct Arriving(Option<(Dial, LobbyConnect)>);
+
+// ── Coming and going ───────────────────────────────────────────────────────────
+
+/// Start connecting to the queued lobby server.
+fn connect_to_lobby_server(
+    mut pending: ResMut<PendingLobbyServer>,
+    mut arriving: ResMut<Arriving>,
+    mut table: ResMut<NewTable>,
+    mut code: ResMut<CodeField>,
+    mut format: ResMut<LobbyCreateFormat>,
+    fields: Res<crate::menu::MenuFields>,
+    mut next: ResMut<NextState<AppState>>,
+) {
+    table.0 = TableSettings::default();
+    format.0 = fields.format;
+    *code = CodeField::default();
+    match pending.0.take() {
+        Some(req) => arriving.0 = Some((Dial::start(&req.addr), req)),
+        None => next.set(AppState::Menu),
     }
 }
 
-#[cfg(not(target_arch = "wasm32"))]
-fn connect(
-    _world: &mut World,
-    addr: &str,
-) -> std::io::Result<(NetOutbox, NetInbox, NetConnection)> {
-    let stream = crate::net_plugin::connect_with_timeout(addr)?;
-    // Keep a clone so "Back" can shut the socket promptly (otherwise the
-    // server only notices via keepalive).
-    let conn_handle = stream.try_clone().ok();
-    let ClientChannel { tx, rx } = tcp_client(stream)?;
-    Ok((NetOutbox::new(tx), NetInbox(Mutex::new(rx)), NetConnection(conn_handle)))
+/// Once connected: greet the server, ask for its lobbies, and make or join the
+/// one the player came for. Back to the menu, with the reason, if it can't be
+/// reached.
+fn arrive(world: &mut World) {
+    let Some((dial, req)) = world.resource_mut::<Arriving>().0.take() else { return };
+    match dial.poll(world) {
+        None => world.resource_mut::<Arriving>().0 = Some((dial, req)),
+        Some(Ok(())) => {
+            eprintln!("lobby: connected to {} as \"{}\"", req.addr, req.name);
+            // Remember the server so a dropped lobby match can reconnect.
+            world.resource_mut::<ResumeInfo>().server_addr = Some(req.addr);
+            let outbox = world.resource::<NetOutbox>();
+            outbox.submit_msg(ClientMsg::JoinMatch { name: req.name });
+            outbox.submit_msg(ClientMsg::ListLobbies);
+            outbox.submit_msg(ClientMsg::ListSpectatable);
+            match req.then {
+                Arrival::Browse => {}
+                Arrival::Join(code) => outbox.submit_msg(ClientMsg::JoinByCode { code }),
+                Arrival::Create(format) => outbox.submit_msg(create_lobby(format, world.resource::<NewTable>().0)),
+            }
+        }
+        Some(Err(e)) => leave_match(world, format!("Couldn't connect to {}: {e}", req.addr)),
+    }
 }
 
-/// Browser connect: WebSocket instead of TCP. The socket handle goes into
-/// the NonSend `WsSocket` resource (pumped by `ws_client::pump_ws`);
-/// outbound messages queue in the mpsc until the socket opens, so the
-/// greeting sent by the caller is safe to submit immediately.
-#[cfg(target_arch = "wasm32")]
-fn connect(
-    world: &mut World,
-    addr: &str,
-) -> std::io::Result<(NetOutbox, NetInbox, NetConnection)> {
-    let (outbox, inbox, sock) = crate::ws_client::ws_connect(addr)
-        .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e))?;
-    world.insert_non_send(sock);
-    Ok((outbox, inbox, NetConnection::default()))
+fn create_lobby(format: MatchFormat, settings: TableSettings) -> ClientMsg {
+    ClientMsg::CreateLobby {
+        name: format!("{} game", format.label()),
+        format: format.to_lobby_format(),
+        settings,
+    }
+}
+
+/// The server hung up, or never picked up: back to the menu, which says so.
+fn watch_connection(link: Res<ServerLink>, lobby: Res<LobbyState>, resume: Res<ResumeInfo>, mut commands: Commands) {
+    // Once the match has started, `net_plugin` deals with it.
+    if link.remote && link.lost && !lobby.match_started {
+        let why = link.why_lost(resume.server_addr.as_deref().unwrap_or("the server"));
+        commands.queue(move |world: &mut World| {
+            hang_up(world);
+            leave_match(world, why);
+        });
+    }
+}
+
+/// Close the connection and forget the server.
+fn hang_up(world: &mut World) {
+    #[cfg(not(target_arch = "wasm32"))]
+    if let Some(stream) = world.resource_mut::<NetConnection>().0.take() {
+        let _ = stream.shutdown(std::net::Shutdown::Both);
+    }
+    // wasm: dropping the NonSend WsSocket closes the browser socket.
+    #[cfg(target_arch = "wasm32")]
+    world.remove_non_send::<crate::ws_client::WsSocket>();
+    world.insert_resource(NetConnection::default());
+    world.insert_resource(Arriving::default());
+    world.insert_resource(LobbyState::default());
+    world.insert_resource(ServerLink::default());
+    world.insert_resource(ResumeInfo::default());
+    world.remove_resource::<NetOutbox>();
+    world.remove_resource::<NetInbox>();
 }
 
 // ── UI spawn / despawn ─────────────────────────────────────────────────────────
@@ -275,8 +350,35 @@ fn spawn_lobby_browser(
                     LobbyChatText,
                 ));
 
+                // The invite, big enough to read out.
+                p.spawn((
+                    Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(4.0), display: Display::None, ..default() },
+                    ShownTo::Members,
+                ))
+                .with_children(|col| {
+                    col.spawn(Node {
+                        flex_direction: FlexDirection::Row,
+                        align_items: AlignItems::Center,
+                        column_gap: Val::Px(12.0),
+                        ..default()
+                    })
+                    .with_children(|row| {
+                        row.spawn((Text::new(""), tf(18.0), TextColor(theme::ACCENT_GOLD), InviteText));
+                        button(row, theme::BUTTON_PRIMARY_BG, CopyInviteButton).with_children(|b| {
+                            b.spawn((
+                                Text::new("Copy Invite"),
+                                tf(13.0),
+                                TextColor(theme::TEXT_PRIMARY),
+                                CopyInviteLabel,
+                            ));
+                        });
+                    });
+                    col.spawn((Text::new(""), tf(12.0), TextColor(theme::TEXT_SECONDARY), InviteNote));
+                });
+
                 // Scrollable-ish list container (children rebuilt on update).
                 p.spawn((
+                    ShownTo::Browsers,
                     Node {
                         flex_direction: FlexDirection::Column,
                         row_gap: Val::Px(6.0),
@@ -294,8 +396,10 @@ fn spawn_lobby_browser(
                     Text::new("Watch a match"),
                     tf(15.0),
                     TextColor(theme::ACCENT_GOLD),
+                    ShownTo::Browsers,
                 ));
                 p.spawn((
+                    ShownTo::Browsers,
                     Node {
                         flex_direction: FlexDirection::Column,
                         row_gap: Val::Px(6.0),
@@ -308,15 +412,41 @@ fn spawn_lobby_browser(
                     SpectateListPanel,
                 ));
 
+                // A code someone on this server gave you.
+                p.spawn((row_node(Display::Flex), ShownTo::Browsers)).with_children(|row| {
+                    row.spawn((Text::new("Lobby code:"), tf(13.0), TextColor(theme::TEXT_BODY)));
+                    row.spawn((
+                        Button,
+                        Node {
+                            width: Val::Px(180.0),
+                            min_height: Val::Px(30.0),
+                            padding: UiRect::axes(Val::Px(8.0), Val::Px(6.0)),
+                            border_radius: BorderRadius::all(theme::RADIUS_BUTTON),
+                            ..default()
+                        },
+                        BackgroundColor(theme::FIELD_BG),
+                        CodeFieldBox,
+                        children![(Text::new(""), tf(13.0), TextColor(theme::TEXT_PRIMARY), Pickable::IGNORE, CodeFieldText)],
+                    ));
+                    button(row, theme::BUTTON_PRIMARY_BG, JoinCodeButton).with_children(|b| {
+                        b.spawn((Text::new("Join by Code"), tf(13.0), TextColor(theme::TEXT_PRIMARY)));
+                    });
+                });
+
+                // The table's rules: for the lobby about to be made, or the
+                // host's own.
+                p.spawn((row_node(Display::Flex), ShownTo::BrowsersAndHost)).with_children(|row| {
+                    button(row, theme::FIELD_BG, LobbyCheatsButton).with_children(|b| {
+                        b.spawn((Text::new(""), tf(13.0), TextColor(theme::TEXT_PRIMARY), TableLabel::Cheats));
+                    });
+                    button(row, theme::FIELD_BG, LobbyPrivateButton).with_children(|b| {
+                        b.spawn((Text::new(""), tf(13.0), TextColor(theme::TEXT_PRIMARY), TableLabel::Private));
+                    });
+                });
+
                 // Create row: [Format: X] [Create Lobby].
-                p.spawn(Node {
-                    flex_direction: FlexDirection::Row,
-                    column_gap: Val::Px(10.0),
-                    align_items: AlignItems::Center,
-                    ..default()
-                })
-                .with_children(|row| {
-                    button(row, &tf, theme::FIELD_BG, LobbyFormatCycleButton)
+                p.spawn((row_node(Display::Flex), ShownTo::Browsers)).with_children(|row| {
+                    button(row, theme::FIELD_BG, LobbyFormatCycleButton)
                         .with_children(|b| {
                             b.spawn((
                                 Text::new(format!("Format: {}", create_format.0.label())),
@@ -325,34 +455,22 @@ fn spawn_lobby_browser(
                                 LobbyFormatLabel,
                             ));
                         });
-                    button(row, &tf, theme::BUTTON_PRIMARY_BG, LobbyCreateButton)
+                    button(row, theme::BUTTON_PRIMARY_BG, LobbyCreateButton)
                         .with_children(|b| {
                             b.spawn((Text::new("Create Lobby"), tf(13.0), TextColor(theme::TEXT_PRIMARY)));
                         });
                 });
 
-                // Host controls — only shown to the lobby host (toggled by
-                // `update_bot_controls_visibility`).
-                p.spawn((
-                    Node {
-                        flex_direction: FlexDirection::Row,
-                        column_gap: Val::Px(10.0),
-                        align_items: AlignItems::Center,
-                        display: Display::None,
-                        ..default()
-                    },
-                    LobbyBotControls,
-                ))
-                .with_children(|row| {
-                    button(row, &tf, theme::BUTTON_INFO_BG, LobbyAddBotButton)
+                p.spawn((row_node(Display::None), ShownTo::Host)).with_children(|row| {
+                    button(row, theme::BUTTON_INFO_BG, LobbyAddBotButton)
                         .with_children(|b| {
                             b.spawn((Text::new("Add Bot"), tf(13.0), TextColor(theme::TEXT_PRIMARY)));
                         });
-                    button(row, &tf, theme::BUTTON_NEUTRAL_BG, LobbyRemoveBotButton)
+                    button(row, theme::BUTTON_NEUTRAL_BG, LobbyRemoveBotButton)
                         .with_children(|b| {
                             b.spawn((Text::new("Remove Bot"), tf(13.0), TextColor(theme::TEXT_PRIMARY)));
                         });
-                    button(row, &tf, theme::BUTTON_PRIMARY_BG, LobbyStartButton)
+                    button(row, theme::BUTTON_PRIMARY_BG, LobbyStartButton)
                         .with_children(|b| {
                             b.spawn((Text::new("Start (fill w/ bots)"), tf(13.0), TextColor(theme::TEXT_PRIMARY)));
                         });
@@ -365,26 +483,14 @@ fn spawn_lobby_browser(
                     LobbyBotSeatsPanel,
                 ));
 
-                // Deck controls — any member of a Commander lobby can play
-                // their own list (toggled by `update_deck_controls_visibility`).
-                p.spawn((
-                    Node {
-                        flex_direction: FlexDirection::Row,
-                        column_gap: Val::Px(10.0),
-                        align_items: AlignItems::Center,
-                        display: Display::None,
-                        ..default()
-                    },
-                    LobbyDeckControls,
-                ))
-                .with_children(|row| {
-                    button(row, &tf, theme::BUTTON_INFO_BG, LobbyUseDeckButton).with_children(|b| {
+                p.spawn((row_node(Display::None), ShownTo::CommanderMembers)).with_children(|row| {
+                    button(row, theme::BUTTON_INFO_BG, LobbyUseDeckButton).with_children(|b| {
                         b.spawn((Text::new("Use My Deck File"), tf(13.0), TextColor(theme::TEXT_PRIMARY)));
                     });
-                    button(row, &tf, theme::BUTTON_INFO_BG, LobbyPasteDeckButton).with_children(|b| {
+                    button(row, theme::BUTTON_INFO_BG, LobbyPasteDeckButton).with_children(|b| {
                         b.spawn((Text::new("Paste Deck"), tf(13.0), TextColor(theme::TEXT_PRIMARY)));
                     });
-                    button(row, &tf, theme::BUTTON_NEUTRAL_BG, LobbyStockDeckButton).with_children(|b| {
+                    button(row, theme::BUTTON_NEUTRAL_BG, LobbyStockDeckButton).with_children(|b| {
                         b.spawn((Text::new("Stock Deck"), tf(13.0), TextColor(theme::TEXT_PRIMARY)));
                     });
                 });
@@ -396,11 +502,11 @@ fn spawn_lobby_browser(
                     ..default()
                 })
                 .with_children(|row| {
-                    button(row, &tf, theme::BUTTON_INFO_BG, LobbyRefreshButton)
+                    button(row, theme::BUTTON_INFO_BG, LobbyRefreshButton)
                         .with_children(|b| {
                             b.spawn((Text::new("Refresh"), tf(13.0), TextColor(theme::TEXT_PRIMARY)));
                         });
-                    button(row, &tf, theme::BUTTON_NEUTRAL_BG, LobbyBackButton)
+                    button(row, theme::BUTTON_NEUTRAL_BG, LobbyBackButton)
                         .with_children(|b| {
                             b.spawn((Text::new("Back"), tf(13.0), TextColor(theme::TEXT_PRIMARY)));
                         });
@@ -409,11 +515,21 @@ fn spawn_lobby_browser(
         });
 }
 
+/// A row of controls.
+fn row_node(display: Display) -> Node {
+    Node {
+        flex_direction: FlexDirection::Row,
+        column_gap: Val::Px(10.0),
+        align_items: AlignItems::Center,
+        display,
+        ..default()
+    }
+}
+
 /// Spawn a themed button node with `marker`, returning the `EntityCommands`
 /// so the caller can add a text child.
 fn button<'a>(
     parent: &'a mut ChildSpawnerCommands,
-    _tf: &dyn Fn(f32) -> TextFont,
     bg: Color,
     marker: impl Component,
 ) -> bevy::ecs::system::EntityCommands<'a> {
@@ -481,20 +597,17 @@ fn rebuild_lobby_list(
                 ))
                 .with_children(|row| {
                     let occupied = info.players + info.bots;
-                    let bot_note = if info.bots > 0 {
-                        format!(" ({} bot{})", info.bots, if info.bots == 1 { "" } else { "s" })
-                    } else {
-                        String::new()
-                    };
+                    let bot_note = bot_note(info.bots);
                     // Prefer the host's name; fall back to the lobby's own name.
                     let title = if info.host_name.is_empty() {
                         info.name.clone()
                     } else {
                         format!("{}'s lobby", info.host_name)
                     };
+                    let cheats = if info.settings.allow_cheats { "  cheats on" } else { "" };
                     row.spawn((
                         Text::new(format!(
-                            "{}  [{}]  {}/{}{}",
+                            "{}  [{}]  {}/{}{}{cheats}",
                             title,
                             info.format.label(),
                             occupied,
@@ -597,37 +710,61 @@ fn rebuild_spectate_list(
     });
 }
 
-fn update_lobby_status(lobby: Res<LobbyState>, mut q: Query<&mut Text, With<LobbyStatusText>>) {
-    if !lobby.is_changed() {
+fn update_lobby_status(
+    lobby: Res<LobbyState>,
+    arriving: Res<Arriving>,
+    mut q: Query<&mut Text, With<LobbyStatusText>>,
+) {
+    if !lobby.is_changed() && !arriving.is_changed() {
         return;
     }
     let Ok(mut text) = q.single_mut() else { return };
-    let msg = if let Some(err) = &lobby.last_error {
+    let msg = if let Some((_, req)) = &arriving.0 {
+        format!("Connecting to {}…", req.addr)
+    } else if let Some(err) = &lobby.last_error {
         format!("⚠ {err}")
     } else if let Some((info, _slot)) = &lobby.joined {
         let occupied = info.players + info.bots;
-        let bot_note = if info.bots > 0 {
-            format!(" + {} bot", info.bots)
-        } else {
-            String::new()
-        };
+        let bot_note = bot_note(info.bots);
         let who = if info.member_names.is_empty() {
             String::new()
         } else {
             format!(" — {}", member_list(&info.member_names, &info.member_decks))
         };
         format!(
-            "In lobby [{}] — waiting ({}/{}{}){}…",
+            "In lobby [{}] — waiting ({}/{}{}){}…{}",
             info.format.label(),
             occupied,
             info.capacity,
             bot_note,
             who,
+            rules_note(info.settings),
         )
     } else {
         format!("{} open lobb{}", lobby.lobbies.len(), if lobby.lobbies.len() == 1 { "y" } else { "ies" })
     };
-    text.0 = msg;
+    if text.0 != msg {
+        text.0 = msg;
+    }
+}
+
+/// What a member should know about the table before it starts.
+fn rules_note(settings: TableSettings) -> &'static str {
+    match (settings.allow_cheats, settings.private) {
+        (true, true) => "\nCheats are on. Invite only.",
+        (true, false) => "\nCheats are on.",
+        (false, true) => "\nInvite only.",
+        (false, false) => "",
+    }
+}
+
+/// " (2 bots)": how many of the seats just counted are bots.
+fn bot_note(bots: usize) -> String {
+    match bots {
+        0 => String::new(),
+        1 => " (1 bot)".into(),
+        n => format!(" ({n} bots)"),
+    }
 }
 
 /// "Ann (Krark + Rograkh), Bob": each member, with the commander(s) of the
@@ -687,34 +824,192 @@ fn update_format_label(
     }
 }
 
-/// Show the host-control row only to the lobby host (seat 0) — only the host
-/// may add/remove bots or start.
-fn update_bot_controls_visibility(
-    lobby: Res<LobbyState>,
-    mut q: Query<&mut Node, With<LobbyBotControls>>,
-) {
+fn show_rows(lobby: Res<LobbyState>, mut q: Query<(&ShownTo, &mut Node)>) {
     if !lobby.is_changed() {
         return;
     }
-    let is_host = lobby.joined.as_ref().map(|(_, slot)| *slot == 0).unwrap_or(false);
-    if let Ok(mut node) = q.single_mut() {
-        node.display = if is_host { Display::Flex } else { Display::None };
+    for (who, mut node) in &mut q {
+        let display = if shown(*who, lobby.joined.as_ref()) { Display::Flex } else { Display::None };
+        if node.display != display {
+            node.display = display;
+        }
     }
 }
 
-fn update_deck_controls_visibility(
+fn shown(who: ShownTo, joined: Option<&(LobbyInfo, usize)>) -> bool {
+    let host = joined.is_some_and(|(info, slot)| bot_rights(info, *slot).0);
+    match who {
+        ShownTo::Browsers => joined.is_none(),
+        ShownTo::Members => joined.is_some(),
+        ShownTo::Host => host,
+        ShownTo::BrowsersAndHost => joined.is_none() || host,
+        ShownTo::CommanderMembers => {
+            joined.is_some_and(|(info, _)| info.format == crabomination::net::LobbyFormat::Commander)
+        }
+    }
+}
+
+/// The settings the two table buttons show and change: the lobby's own once
+/// in one.
+fn table_settings(lobby: &LobbyState, new: &NewTable) -> TableSettings {
+    lobby.joined.as_ref().map_or(new.0, |(info, _)| info.settings)
+}
+
+fn handle_table_buttons(
+    cheats_q: Query<&Interaction, (Changed<Interaction>, With<LobbyCheatsButton>)>,
+    private_q: Query<&Interaction, (Changed<Interaction>, With<LobbyPrivateButton>)>,
     lobby: Res<LobbyState>,
-    mut q: Query<&mut Node, With<LobbyDeckControls>>,
+    mut new: ResMut<NewTable>,
+    outbox: Option<Res<NetOutbox>>,
+) {
+    let mut settings = table_settings(&lobby, &new);
+    if cheats_q.iter().any(|i| *i == Interaction::Pressed) {
+        settings.allow_cheats = !settings.allow_cheats;
+    } else if private_q.iter().any(|i| *i == Interaction::Pressed) {
+        settings.private = !settings.private;
+    } else {
+        return;
+    }
+    if lobby.joined.is_none() {
+        new.0 = settings;
+    } else if let Some(o) = outbox {
+        // The server tells everyone in the lobby, us included.
+        o.submit_msg(ClientMsg::ConfigureLobby { settings });
+    }
+}
+
+fn update_table_labels(lobby: Res<LobbyState>, new: Res<NewTable>, mut q: Query<(&TableLabel, &mut Text)>) {
+    if !lobby.is_changed() && !new.is_changed() {
+        return;
+    }
+    let settings = table_settings(&lobby, &new);
+    for (label, mut text) in &mut q {
+        text.0 = match label {
+            TableLabel::Cheats if settings.allow_cheats => "Cheats: On",
+            TableLabel::Cheats => "Cheats: Off",
+            TableLabel::Private if settings.private => "Invite Only",
+            TableLabel::Private => "Anyone Can Join",
+        }
+        .into();
+    }
+}
+
+fn update_invite(
+    lobby: Res<LobbyState>,
+    resume: Res<ResumeInfo>,
+    hosting: Res<Hosting>,
+    mut invite_q: Query<&mut Text, (With<InviteText>, Without<InviteNote>, Without<CopyInviteLabel>)>,
+    mut note_q: Query<&mut Text, (With<InviteNote>, Without<CopyInviteLabel>)>,
+    mut copy_q: Query<&mut Text, With<CopyInviteLabel>>,
 ) {
     if !lobby.is_changed() {
         return;
     }
-    let commander = lobby
-        .joined
-        .as_ref()
-        .is_some_and(|(info, _)| info.format == crabomination::net::LobbyFormat::Commander);
-    if let Ok(mut node) = q.single_mut() {
-        node.display = if commander { Display::Flex } else { Display::None };
+    let (Some((info, _)), Some(server)) = (&lobby.joined, &resume.server_addr) else { return };
+    if info.code.is_empty() {
+        return;
+    }
+    let (text, local) = crate::online::invite_to(server, &info.code, &hosting);
+    if invite_q.iter().any(|t| t.0 != text) {
+        eprintln!("lobby: invite others with {text}");
+    }
+    let reach = if local { "Works on your network only." } else { "Works from anywhere." };
+    for mut t in &mut invite_q {
+        if t.0 != text {
+            t.0 = text.clone();
+            for mut label in &mut copy_q {
+                label.0 = "Copy Invite".into();
+            }
+        }
+    }
+    for mut t in &mut note_q {
+        t.0 = format!("{reach} Players already on this server can use the code {}.", info.code);
+    }
+}
+
+fn handle_copy_invite(
+    pressed: Query<&Interaction, (Changed<Interaction>, With<CopyInviteButton>)>,
+    invite: Query<&Text, (With<InviteText>, Without<CopyInviteLabel>)>,
+    mut label: Query<&mut Text, With<CopyInviteLabel>>,
+    mut clipboard: ResMut<bevy::clipboard::Clipboard>,
+) {
+    if !pressed.iter().any(|i| *i == Interaction::Pressed) {
+        return;
+    }
+    let (Ok(invite), Ok(mut label)) = (invite.single(), label.single_mut()) else { return };
+    label.0 = if clipboard.set_text(invite.0.clone()).is_ok() { "Copied" } else { "Can't copy" }.into();
+}
+
+/// The longest thing worth pasting: an invite, whose code is what counts here.
+const CODE_FIELD_LEN: usize = 80;
+
+/// Click the field, type or paste a code, then Enter or "Join by Code".
+#[allow(clippy::too_many_arguments)]
+fn handle_code_field(
+    mut field: ResMut<CodeField>,
+    mut events: MessageReader<KeyboardInput>,
+    keys: Res<ButtonInput<KeyCode>>,
+    chat: Res<crate::systems::chat::ChatInputState>,
+    outbox: Option<Res<NetOutbox>>,
+    mut lobby: ResMut<LobbyState>,
+    mut clipboard: ResMut<bevy::clipboard::Clipboard>,
+    join_q: Query<&Interaction, (Changed<Interaction>, With<JoinCodeButton>)>,
+    mut box_q: Query<(&Interaction, &mut BackgroundColor), With<CodeFieldBox>>,
+    mut text_q: Query<&mut Text, With<CodeFieldText>>,
+) {
+    if box_q.iter().any(|(i, _)| *i == Interaction::Pressed) && !chat.open && !field.focused {
+        field.focused = true;
+    }
+    if field.focused && lobby.joined.is_some() {
+        field.focused = false;
+    }
+    let mut join = join_q.iter().any(|i| *i == Interaction::Pressed);
+    if !field.focused {
+        events.clear();
+    }
+    let ctrl = keys.pressed(KeyCode::ControlLeft) || keys.pressed(KeyCode::ControlRight);
+    for ev in events.read().filter(|ev| ev.state.is_pressed()) {
+        let typed = match &ev.logical_key {
+            Key::Backspace => {
+                field.text.pop();
+                continue;
+            }
+            Key::Enter => {
+                join = true;
+                continue;
+            }
+            Key::Escape => {
+                field.focused = false;
+                continue;
+            }
+            Key::Character(s) if ctrl && s.eq_ignore_ascii_case("v") => {
+                clipboard.fetch_text().poll_result().and_then(Result::ok).unwrap_or_default().trim().to_string()
+            }
+            Key::Character(_) if ctrl => continue,
+            Key::Character(s) => s.to_string(),
+            _ => continue,
+        };
+        let room = CODE_FIELD_LEN.saturating_sub(field.text.len());
+        field.text.extend(typed.chars().filter(char::is_ascii_graphic).take(room));
+    }
+    if join {
+        match invite::parse(&field.text) {
+            Some(JoinTarget::Code(code) | JoinTarget::Invite { code, .. }) => {
+                if let Some(o) = outbox {
+                    o.submit_msg(ClientMsg::JoinByCode { code });
+                }
+                field.focused = false;
+            }
+            _ => lobby.last_error = Some("a lobby code is five letters and digits, like K7QF2".into()),
+        }
+    }
+    if field.is_changed() {
+        for mut t in &mut text_q {
+            t.0 = format!("{}{}", field.text, if field.focused { "_" } else { "" });
+        }
+        for (_, mut bg) in &mut box_q {
+            bg.0 = if field.focused { theme::FIELD_BG_FOCUSED } else { theme::FIELD_BG };
+        }
     }
 }
 
@@ -777,18 +1072,18 @@ fn rebuild_bot_seats(
                     // Kind: only on a bot this member runs or the server does,
                     // so a change never takes it off another player's machine.
                     if may && (bot.runner.is_none() || mine) {
-                        button(row, &tf, theme::FIELD_BG, LobbyBotKindButton(bot.slot)).with_children(|b| {
+                        button(row, theme::FIELD_BG, LobbyBotKindButton(bot.slot)).with_children(|b| {
                             b.spawn((Text::new("Change Bot"), tf(12.0), TextColor(theme::TEXT_PRIMARY)));
                         });
                     }
                     if may && !mine && can_run_here {
-                        button(row, &tf, theme::BUTTON_INFO_BG, LobbyBotRunButton { slot: bot.slot, run_here: true })
+                        button(row, theme::BUTTON_INFO_BG, LobbyBotRunButton { slot: bot.slot, run_here: true })
                             .with_children(|b| {
                                 b.spawn((Text::new("Run It Here"), tf(12.0), TextColor(theme::TEXT_PRIMARY)));
                             });
                     }
                     if may && bot.runner.is_some() && info.server_bots {
-                        button(row, &tf, theme::BUTTON_NEUTRAL_BG, LobbyBotRunButton { slot: bot.slot, run_here: false })
+                        button(row, theme::BUTTON_NEUTRAL_BG, LobbyBotRunButton { slot: bot.slot, run_here: false })
                             .with_children(|b| {
                                 b.spawn((Text::new("Run on Server"), tf(12.0), TextColor(theme::TEXT_PRIMARY)));
                             });
@@ -878,8 +1173,7 @@ fn handle_lobby_buttons(
     mut next_state: ResMut<NextState<AppState>>,
     outbox: Option<Res<NetOutbox>>,
     mut create_format: ResMut<LobbyCreateFormat>,
-    mut conn: ResMut<NetConnection>,
-    mut lobby: ResMut<LobbyState>,
+    new_table: Res<NewTable>,
     fmt_q: Query<&Interaction, (Changed<Interaction>, With<LobbyFormatCycleButton>)>,
     create_q: Query<&Interaction, (Changed<Interaction>, With<LobbyCreateButton>)>,
     refresh_q: Query<&Interaction, (Changed<Interaction>, With<LobbyRefreshButton>)>,
@@ -911,10 +1205,7 @@ fn handle_lobby_buttons(
     if create_q.iter().any(|i| *i == Interaction::Pressed)
         && let Some(o) = &outbox
     {
-        o.submit_msg(ClientMsg::CreateLobby {
-            name: format!("{} game", create_format.0.label()),
-            format: create_format.0.to_lobby_format(),
-        });
+        o.submit_msg(create_lobby(create_format.0, new_table.0));
     }
     if refresh_q.iter().any(|i| *i == Interaction::Pressed)
         && let Some(o) = &outbox
@@ -937,23 +1228,9 @@ fn handle_lobby_buttons(
         }
     }
     if back_q.iter().any(|i| *i == Interaction::Pressed) {
-        // Disconnect and return to the menu. (Going to InGame instead keeps the
-        // session; this is the only path that tears it down from the lobby.)
-        #[cfg(not(target_arch = "wasm32"))]
-        if let Some(stream) = conn.0.take() {
-            let _ = stream.shutdown(std::net::Shutdown::Both);
-        }
-        // wasm: dropping the NonSend WsSocket closes the browser socket.
-        #[cfg(target_arch = "wasm32")]
-        {
-            conn.0.take();
-            commands.queue(|world: &mut World| {
-                world.remove_non_send::<crate::ws_client::WsSocket>();
-            });
-        }
-        commands.remove_resource::<NetOutbox>();
-        commands.remove_resource::<NetInbox>();
-        *lobby = LobbyState::default();
+        // Disconnect and return to the menu. (Going to InGame instead keeps
+        // the session.)
+        commands.queue(hang_up);
         next_state.set(AppState::Menu);
     }
 }
@@ -967,8 +1244,9 @@ fn watch_match_start(lobby: Res<LobbyState>, mut next_state: ResMut<NextState<Ap
 }
 
 #[cfg(test)]
-mod lobby_deck_tests {
-    use super::member_list;
+mod tests {
+    use super::*;
+    use crabomination::net::{BotKind, LobbyBotInfo, LobbyFormat};
 
     #[test]
     fn member_list_names_each_submitted_deck() {
@@ -976,5 +1254,26 @@ mod lobby_deck_tests {
         assert_eq!(member_list(&names, &[Some("Krark + Rograkh".into()), None]), "Ann (Krark + Rograkh), Bob");
         // An older server sends no decks at all.
         assert_eq!(member_list(&names, &[]), "Ann, Bob");
+    }
+
+    /// The rules are the host's to set, and everyone else's to read.
+    #[test]
+    fn only_the_host_gets_the_table_settings() {
+        use ShownTo::*;
+        let rows = [Browsers, Members, Host, BrowsersAndHost, CommanderMembers];
+        let shown_to = |joined: Option<(LobbyInfo, usize)>| {
+            rows.into_iter().filter(|r| shown(*r, joined.as_ref())).collect::<Vec<_>>()
+        };
+        let lobby = |format: LobbyFormat| -> LobbyInfo {
+            let info = serde_json::json!({ "id": 1, "name": "", "format": format, "players": 2, "capacity": 4 });
+            serde_json::from_value(info).unwrap()
+        };
+        assert_eq!(shown_to(None), [Browsers, BrowsersAndHost]);
+        assert_eq!(shown_to(Some((lobby(LobbyFormat::Modern), 0))), [Members, Host, BrowsersAndHost]);
+        assert_eq!(shown_to(Some((lobby(LobbyFormat::Commander), 1))), [Members, CommanderMembers]);
+        // Seat 0 left and a bot has it: the first player still there hosts.
+        let mut handed_on = lobby(LobbyFormat::Modern);
+        handed_on.bot_seats = vec![LobbyBotInfo { slot: 0, kind: BotKind::default(), runner: None, runner_name: None }];
+        assert_eq!(shown_to(Some((handed_on, 1))), [Members, Host, BrowsersAndHost]);
     }
 }

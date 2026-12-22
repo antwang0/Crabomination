@@ -3,22 +3,21 @@
 //! Lets the user pick how to start the match:
 //!
 //! - **Play vs Bot** — in-process server, HeuristicBot opponent (no network).
-//! - **Host LAN Game** — spawn a TCP listener; local player joins via an
-//!   in-process channel; second seat is filled by the next remote client to
-//!   connect. (Use this + a second client running "Join" on another machine.)
-//! - **Join LAN Game** — connect to a remote `addr:port`.
+//! - **Host LAN Game** — run a lobby server in this process
+//!   ([`crate::online::Hosting`]) and make a lobby on it.
+//! - **Join Game** — an invite, a server's address, or a game found on this
+//!   network: connect and go to its lobbies.
 //!
 //! The menu writes [`PendingNetMode`] and transitions to [`AppState::InGame`];
-//! [`crate::net_plugin::start_net_session`] reads it on entry.
+//! [`start_net_session_from_menu`] reads it on entry. The online ways to play
+//! go through [`PendingLobbyServer`] and [`AppState::Lobby`] instead.
 //!
 //! A simple keyboard-driven text input lets the user edit the join address
 //! and the host port; clicks on the field activate it.
 
-#[cfg(not(target_arch = "wasm32"))]
 pub(crate) mod bots;
 pub(crate) use bots::*;
 
-use std::net::TcpListener;
 use std::sync::{Arc, Mutex};
 
 use bevy::input::keyboard::{Key, KeyboardInput};
@@ -32,14 +31,14 @@ use crabomination::game::GameState;
 // Aliased: `bevy::prelude::Color` is the other `Color` in this file.
 use crabomination::mana::{Color as MtgColor, ColorSet};
 use crabomination::sos_mode::College;
-#[cfg(not(target_arch = "wasm32"))]
-use crabomination::server::{run_match, tcp_seat};
+use crabomination::invite::{self, JoinTarget};
 use crabomination::server::{
     ClientChannel, HeuristicBot, SeatOccupant, run_match_full, seat_pair,
     SnapshotSink, SnapshotSinkState,
 };
 
 use crate::net_plugin::{NetInbox, NetOutbox};
+use crate::online::{Hosting, LanGames};
 
 // ── State + resources ────────────────────────────────────────────────────────
 
@@ -67,7 +66,7 @@ pub enum AppState {
 }
 
 /// The lobby server the user chose to connect to, plus the display name to
-/// announce. Set by the menu's "Join LAN" action and consumed by
+/// announce. Set by the menu's online actions and consumed by
 /// `lobby_ui::connect_to_lobby_server` on entry to [`AppState::Lobby`].
 #[derive(Resource, Default)]
 pub struct PendingLobbyServer(pub Option<LobbyConnect>);
@@ -76,6 +75,18 @@ pub struct PendingLobbyServer(pub Option<LobbyConnect>);
 pub struct LobbyConnect {
     pub addr: String,
     pub name: String,
+    pub then: Arrival,
+}
+
+/// What to do on a server once connected to it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Arrival {
+    /// Look at its lobbies.
+    Browse,
+    /// Join the lobby with this code.
+    Join(String),
+    /// Make a lobby of this format.
+    Create(MatchFormat),
 }
 
 /// Set by the menu when the player picks "Draft"; read by the draft
@@ -126,15 +137,11 @@ pub struct CliBootHint(pub Option<std::path::PathBuf>);
 pub struct CliBootFormat(pub Option<MatchFormat>);
 
 #[derive(Clone, Debug)]
-#[cfg_attr(target_arch = "wasm32", allow(dead_code))] // HostLan{port} unused in browser
 pub enum NetMode {
     /// In-process server, HeuristicBot opponent.
     LocalBot,
     /// In-process server with two HeuristicBots; the local UI is a spectator.
     SpectateBots,
-    /// Bind a TCP listener on `port`; pair the local in-process seat against
-    /// the next remote client to connect.
-    HostLan { port: u16 },
     /// Load a `<repo>/debug/state-*.json` snapshot and run the client in
     /// inspection mode (no live server; the HUD is read-only). Used for
     /// reproducing reported bugs from a saved state.
@@ -882,8 +889,24 @@ struct DraftButton;
 #[derive(Component)]
 struct HostButton;
 
+/// The line under it while hosting: what is being hosted, and "Stop Hosting".
+#[derive(Component)]
+struct HostingRow;
+#[derive(Component)]
+struct HostingText;
+#[derive(Component)]
+struct StopHostingButton;
+
 #[derive(Component)]
 struct JoinButton;
+
+/// Container of the games found on this network ([`LanGames`]).
+#[derive(Component)]
+struct LanGamesPanel;
+
+/// Joins the server at `.0`.
+#[derive(Component)]
+struct LanJoinButton(String);
 
 /// "Rejoin Last Match" — shown only when a persisted resume token survived
 /// a crash (see `net_plugin::RESUME_STORAGE_KEY`).
@@ -934,7 +957,10 @@ impl Plugin for MenuPlugin {
             .init_resource::<crate::deck_picker::DeckPicker>()
             .init_resource::<crate::deck_import::ImportReport>()
             .init_resource::<crate::saved_decks::SavedDecksPanel>()
-            .add_systems(OnEnter(AppState::Menu), spawn_menu)
+            .init_resource::<Hosting>()
+            .init_resource::<LanGames>()
+            .add_systems(OnEnter(AppState::Menu), (spawn_menu, crate::online::start_lan_search))
+            .add_systems(OnExit(AppState::Menu), crate::online::stop_lan_search)
             .add_systems(
                 OnExit(AppState::Menu),
                 (
@@ -955,6 +981,9 @@ impl Plugin for MenuPlugin {
                     handle_pod_toggles,
                     refresh_pod_options,
                     handle_action_buttons,
+                    handle_online_buttons,
+                    refresh_hosting,
+                    refresh_lan_games,
                     refresh_menu_status,
                     update_download_progress,
                     apply_cli_boot_hint,
@@ -1193,9 +1222,36 @@ fn spawn_menu(mut commands: Commands, ui_fonts: Res<UiFonts>) {
                         if native {
                             button(s, &tf, "Host LAN Game", BUTTON_INFO_BG, HostButton);
                             field(s, &tf, "Port:", FocusedField::HostPort);
+                            s.spawn((
+                                Node {
+                                    align_items: AlignItems::Center,
+                                    justify_content: JustifyContent::SpaceBetween,
+                                    column_gap: Val::Px(8.0),
+                                    display: Display::None,
+                                    ..default()
+                                },
+                                HostingRow,
+                            ))
+                            .with_children(|row| {
+                                row.spawn((
+                                    Text::new(""),
+                                    tf(12.0),
+                                    TextColor(theme::TEXT_INFO),
+                                    Node { flex_shrink: 1.0, ..default() },
+                                    HostingText,
+                                ));
+                                small_button(row, &tf, "Stop Hosting", StopHostingButton);
+                            });
                         }
-                        button(s, &tf, "Join LAN Game", BUTTON_INFO_BG, JoinButton);
-                        field(s, &tf, "Server:", FocusedField::JoinAddr);
+                        button(s, &tf, "Join Game", BUTTON_INFO_BG, JoinButton);
+                        field(s, &tf, "Invite or server:", FocusedField::JoinAddr);
+                        // Browsers can't search the network either.
+                        if native {
+                            s.spawn((
+                                Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(6.0), ..default() },
+                                LanGamesPanel,
+                            ));
+                        }
                     });
                 });
 
@@ -1496,6 +1552,10 @@ fn handle_text_input(
             Key::Enter | Key::Escape => {
                 next_focused = FocusedField::None;
             }
+            Key::Space if accepts_char(fields.focused, ' ') && buf.len() < max_len => {
+                buf.push(' ');
+                changed = true;
+            }
             Key::Character(s) => {
                 // Ctrl+V pastes the clipboard through the same per-field
                 // character filter typing goes through; other Ctrl chords
@@ -1572,8 +1632,9 @@ fn accepts_char(field: FocusedField, ch: char) -> bool {
             ch.is_ascii_alphanumeric() || matches!(ch, ' ' | '-' | '_' | '.')
         }
         FocusedField::HostPort => ch.is_ascii_digit(),
+        // An invite, a host name, an IPv6 address, a `wss://` one.
         FocusedField::JoinAddr => {
-            ch.is_ascii_alphanumeric() || matches!(ch, '.' | ':' | '-' | '_')
+            ch.is_ascii_alphanumeric() || matches!(ch, '.' | ':' | '-' | '_' | '/' | '[' | ']' | ' ')
         }
         // Filesystem paths: also slashes, ~, spaces.
         FocusedField::DeckPath => {
@@ -1710,7 +1771,6 @@ fn handle_action_buttons(
     mut next_state: ResMut<NextState<AppState>>,
     mut pending: ResMut<PendingNetMode>,
     mut pending_draft: ResMut<PendingDraftFormat>,
-    mut lobby_server: ResMut<PendingLobbyServer>,
     mut status: ResMut<MenuStatus>,
     fields: Res<MenuFields>,
     play_q: Query<&Interaction, (Changed<Interaction>, With<PlayBotButton>)>,
@@ -1718,8 +1778,6 @@ fn handle_action_buttons(
     load_q: Query<&Interaction, (Changed<Interaction>, With<LoadDebugStateButton>)>,
     audit_q: Query<&Interaction, (Changed<Interaction>, With<AuditCardsButton>)>,
     draft_q: Query<&Interaction, (Changed<Interaction>, With<DraftButton>)>,
-    host_q: Query<&Interaction, (Changed<Interaction>, With<HostButton>)>,
-    join_q: Query<&Interaction, (Changed<Interaction>, With<JoinButton>)>,
     rejoin_q: Query<&Interaction, (Changed<Interaction>, With<RejoinButton>)>,
 ) {
     if rejoin_q.iter().any(|i| *i == Interaction::Pressed) {
@@ -1766,32 +1824,144 @@ fn handle_action_buttons(
             }
             None => status.0 = "No debug state files found in <repo>/debug/.".to_string(),
         }
-        return;
     }
-    if host_q.iter().any(|i| *i == Interaction::Pressed) {
-        if let Ok(port) = fields.host_port.parse::<u16>() {
-            pending.0 = Some((NetMode::HostLan { port }, format));
-            next_state.set(AppState::InGame);
-        } else {
-            status.0 = format!("Invalid host port `{}` — use 1-65535.", fields.host_port);
-        }
-        return;
+}
+
+/// The ways online from the menu. Each ends up in the lobby screen, which does
+/// the connecting, or says in the menu's status line why not.
+#[derive(bevy::ecs::system::SystemParam)]
+pub(crate) struct GoOnline<'w> {
+    next_state: ResMut<'w, NextState<AppState>>,
+    lobby_server: ResMut<'w, PendingLobbyServer>,
+    status: ResMut<'w, MenuStatus>,
+    hosting: ResMut<'w, Hosting>,
+}
+
+impl GoOnline<'_> {
+    /// Host on the port in `fields`, or carry on hosting, and make a lobby of
+    /// the menu's format there.
+    pub(crate) fn host(&mut self, fields: &MenuFields) {
+        let name = sanitize_name(&fields.player_name);
+        let hosted = match fields.host_port.parse::<u16>() {
+            Ok(port) if port > 0 => self.hosting.start(port, &name),
+            _ => Err(format!("Invalid host port `{}` — use 1-65535.", fields.host_port)),
+        };
+        self.go(fields, hosted.map(|addr| (addr, Arrival::Create(fields.format))));
     }
-    if join_q.iter().any(|i| *i == Interaction::Pressed) {
-        let addr = fields.join_addr.trim().to_string();
-        if addr.is_empty() {
-            status.0 = "Enter a server address (host:port) to join.".to_string();
-        } else {
-            // Connect, then browse lobbies on the server (which picks the
-            // gamemode per lobby). The actual connect happens on entry to
-            // `AppState::Lobby`.
-            let name = sanitize_name(&fields.player_name);
-            lobby_server.0 = Some(LobbyConnect { addr, name });
-            next_state.set(AppState::Lobby);
+
+    /// Join by what the player typed: an invite or a server's address.
+    pub(crate) fn join(&mut self, fields: &MenuFields, typed: &str) {
+        self.go(fields, join_target(typed));
+    }
+
+    fn go(&mut self, fields: &MenuFields, to: Result<(String, Arrival), String>) {
+        match to {
+            Ok((addr, then)) => {
+                self.status.0.clear();
+                self.lobby_server.0 = Some(LobbyConnect { addr, name: sanitize_name(&fields.player_name), then });
+                self.next_state.set(AppState::Lobby);
+            }
+            Err(why) => self.status.0 = why,
         }
     }
 }
 
+/// Host, stop hosting, and join by invite, address or from the list.
+fn handle_online_buttons(
+    mut online: GoOnline,
+    fields: Res<MenuFields>,
+    host_q: Query<&Interaction, (Changed<Interaction>, With<HostButton>)>,
+    stop_q: Query<&Interaction, (Changed<Interaction>, With<StopHostingButton>)>,
+    join_q: Query<&Interaction, (Changed<Interaction>, With<JoinButton>)>,
+    lan_q: Query<(&Interaction, &LanJoinButton), Changed<Interaction>>,
+) {
+    if host_q.iter().any(|i| *i == Interaction::Pressed) {
+        online.host(&fields);
+    } else if stop_q.iter().any(|i| *i == Interaction::Pressed) {
+        online.hosting.stop();
+    } else if join_q.iter().any(|i| *i == Interaction::Pressed) {
+        online.join(&fields, &fields.join_addr);
+    } else if let Some((_, game)) = lan_q.iter().find(|(i, _)| **i == Interaction::Pressed) {
+        online.go(&fields, Ok((game.0.clone(), Arrival::Browse)));
+    }
+}
+
+/// Where the join field leads.
+fn join_target(typed: &str) -> Result<(String, Arrival), String> {
+    match invite::parse(typed) {
+        None => Err("Enter an invite, or a server's address, to join.".into()),
+        Some(JoinTarget::Code(code)) => Err(format!(
+            "{code} is a lobby's code, which doesn't say what server it is on. Ask for the whole invite, or \
+             join the server and enter the code there."
+        )),
+        Some(JoinTarget::Invite { addr, code }) => Ok((crate::online::dial_addr(&addr), Arrival::Join(code))),
+        Some(JoinTarget::Server(addr)) => Ok((addr, Arrival::Browse)),
+    }
+}
+
+/// Keep the line under "Host LAN Game" current.
+fn refresh_hosting(
+    hosting: Res<Hosting>,
+    mut rows: Query<&mut Node, With<HostingRow>>,
+    mut texts: Query<&mut Text, With<HostingText>>,
+) {
+    let summary = hosting.summary();
+    let display = if summary.is_some() { Display::Flex } else { Display::None };
+    for mut node in &mut rows {
+        if node.display != display {
+            node.display = display;
+        }
+    }
+    for mut text in &mut texts {
+        if let Some(summary) = summary.as_ref().filter(|s| text.0 != **s) {
+            text.0 = summary.clone();
+        }
+    }
+}
+
+/// List the games on this network as the search finds them.
+fn refresh_lan_games(
+    mut commands: Commands,
+    ui_fonts: Res<UiFonts>,
+    games: Res<LanGames>,
+    panel_q: Query<(Entity, Ref<LanGamesPanel>)>,
+    mut shown: Local<Option<Vec<crate::online::LanGame>>>,
+) {
+    let Ok((panel, marker)) = panel_q.single() else { return };
+    let found = games.found();
+    if *shown == found && !marker.is_added() {
+        return;
+    }
+    let tf = |size: f32| ui_fonts.tf(size);
+    commands.entity(panel).despawn_related::<Children>().with_children(|p| {
+        let heading = match &found {
+            None => "Looking for games on your network…",
+            Some(games) if games.is_empty() => "No games found on your network.",
+            Some(_) => "On your network",
+        };
+        p.spawn((Text::new(heading), tf(12.0), TextColor(theme::TEXT_SECONDARY)));
+        for game in found.iter().flatten() {
+            p.spawn(Node {
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::SpaceBetween,
+                column_gap: Val::Px(8.0),
+                ..default()
+            })
+            .with_children(|row| {
+                row.spawn((
+                    Text::new(format!("{}\n{} · {}", game.name, game.addr, game.about)),
+                    tf(12.0),
+                    TextColor(theme::TEXT_BODY),
+                    Node { flex_shrink: 1.0, ..default() },
+                ));
+                if game.compatible {
+                    small_button(row, &tf, "Join", LanJoinButton(game.addr.clone()));
+                }
+            });
+        }
+    });
+    *shown = found;
+}
 
 /// Trim a display name and fall back to "Player" when it's blank, so the
 /// server never receives an empty name.
@@ -1877,32 +2047,13 @@ pub fn start_net_session_from_menu(world: &mut World) {
                 spawn_inprocess_bot(world, format);
             }
         },
-        #[cfg(not(target_arch = "wasm32"))]
-        NetMode::HostLan { port } => match spawn_host_lan(world, port, format) {
-            Ok(()) => eprintln!(
-                "net: hosting {fmt:?} on 0.0.0.0:{port} — waiting for opponent",
-                fmt = format
-            ),
-            Err(e) => {
-                eprintln!("net: host failed ({e}); falling back to local bot");
-                spawn_inprocess_bot(world, format);
-            }
-        },
-        // Browsers can't listen for TCP connections; the button is native-only
-        // but the enum variant still exists, so route it somewhere sane.
-        #[cfg(target_arch = "wasm32")]
-        NetMode::HostLan { .. } => {
-            eprintln!("net: hosting isn't available in the browser build");
-        }
         // No session to spawn — arm the reconnect loop with the persisted
-        // token and let `maybe_reconnect` (run_if lost) claim the seat.
+        // token and let `maybe_reconnect` claim the seat.
         NetMode::Rejoin { addr, token } => {
             let mut resume = world.resource_mut::<crate::net_plugin::ResumeInfo>();
             resume.server_addr = Some(addr);
             resume.token = Some(token);
-            resume.attempts = 0;
-            resume.last_attempt = None;
-            resume.lost = true;
+            resume.down = Some(Default::default());
             eprintln!("net: rejoining previous match…");
         }
     }
@@ -2162,68 +2313,6 @@ fn spawn_spectate_bots(world: &mut World, format: MatchFormat) {
     world.insert_resource(NetOutbox::new(tx));
     world.insert_resource(NetInbox(Mutex::new(rx)));
     world.insert_resource(LatestSnapshot(sink));
-}
-
-/// Direct host mode's seats: the host in seat 0, the joiner in seat 1, and a
-/// local bot in every seat past those — a Commander pod deals four, and the
-/// match actor wants one occupant a seat (it asserted, and the host thread
-/// died as the joiner connected). Direct mode has no lobby handshake to
-/// learn the joiner's name, so seat 1 is "Opponent".
-#[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn host_lan_seats(
-    state: &mut GameState,
-    host_name: &str,
-    host: crabomination::server::SeatChannel,
-    joiner: crabomination::server::SeatChannel,
-) -> Vec<SeatOccupant> {
-    let n_seats = state.players.len();
-    let fra = crabomination::fra_mode::is_fra_game(state);
-    for (i, p) in state.players.iter_mut().enumerate() {
-        p.name = match i {
-            0 => host_name.to_string(),
-            1 => "Opponent".to_string(),
-            _ => format!("Bot {}", i - 1),
-        };
-    }
-    [SeatOccupant::Human(host), SeatOccupant::Human(joiner)]
-        .into_iter()
-        .chain((2..n_seats).map(|_| SeatOccupant::Bot(local_bot(n_seats, fra, false))))
-        .collect()
-}
-
-#[cfg(not(target_arch = "wasm32"))]
-fn spawn_host_lan(world: &mut World, port: u16, format: MatchFormat) -> std::io::Result<()> {
-    let bind = format!("0.0.0.0:{port}");
-    let listener = TcpListener::bind(&bind)?;
-    let (server_seat0, ClientChannel { tx, rx }) = seat_pair();
-    let host_name = menu_player_name(world);
-
-    spawn_match_thread(move || {
-        let (stream, peer) = match listener.accept() {
-            Ok(p) => p,
-            Err(e) => {
-                eprintln!("host: accept failed: {e}");
-                return;
-            }
-        };
-        eprintln!("host: opponent connected from {peer}");
-        let server_seat1 = match tcp_seat(stream) {
-            Ok(s) => s,
-            Err(e) => {
-                eprintln!("host: tcp_seat failed: {e}");
-                return;
-            }
-        };
-        let mut state = format.build_state();
-        crate::scryfall::want_match_art(&state);
-        let occupants = host_lan_seats(&mut state, &host_name, server_seat0, server_seat1);
-        run_match(state, occupants);
-        eprintln!("host: match ended");
-    });
-
-    world.insert_resource(NetOutbox::new(tx));
-    world.insert_resource(NetInbox(Mutex::new(rx)));
-    Ok(())
 }
 
 /// The layout harness's fixture board, with its `--viewer-out` /
@@ -2665,25 +2754,21 @@ mod tests {
         assert!(state.players.iter().all(|p| p.life == 40));
     }
 
-    /// Hosting a LAN game seats one occupant per dealt seat: a Commander
-    /// pod's four seats are the host, the joiner and two bots (two humans
-    /// alone tripped the match actor's one-occupant-a-seat assert).
+    /// The join field takes an invite, or a server's address; a lobby code
+    /// alone names no server, and says so.
     #[test]
-    fn a_hosted_lan_pod_fills_the_seats_past_two_with_bots() {
-        for format in [MatchFormat::Modern, MatchFormat::Commander] {
-            let mut state = format.build_state();
-            let (host, _h) = crabomination::server::seat_pair();
-            let (joiner, _j) = crabomination::server::seat_pair();
-            let seats = host_lan_seats(&mut state, "Ann", host, joiner);
-            assert_eq!(seats.len(), state.players.len(), "{format:?}");
-            assert!(matches!(seats[1], SeatOccupant::Human(_)));
-            assert!(seats[2..].iter().all(|o| matches!(o, SeatOccupant::Bot(_))));
-            assert_eq!((state.players[0].name.as_str(), state.players[1].name.as_str()), ("Ann", "Opponent"));
-        }
-        let mut pod = MatchFormat::Commander.build_state();
-        let (host, _h) = crabomination::server::seat_pair();
-        let (joiner, _j) = crabomination::server::seat_pair();
-        host_lan_seats(&mut pod, "Ann", host, joiner);
-        assert_eq!(pod.players[3].name, "Bot 2");
+    fn the_join_field_takes_an_invite_or_an_address() {
+        let invite = invite::invite("192.168.1.20:7777", "K7QF2");
+        let on_server = Arrival::Join("K7QF2".into());
+        assert_eq!(join_target(&invite), Ok(("192.168.1.20:7777".into(), on_server.clone())));
+        // As it is read out and typed: every character gets into the field.
+        let typed = invite.to_lowercase().replace('-', " ");
+        assert!(typed.chars().all(|c| accepts_char(FocusedField::JoinAddr, c)));
+        assert_eq!(join_target(&typed), Ok(("192.168.1.20:7777".into(), on_server)));
+        assert_eq!(join_target("play.example.com:7777"), Ok(("play.example.com:7777".into(), Arrival::Browse)));
+        assert!(join_target("K7QF2").unwrap_err().contains("whole invite"));
+        assert!(join_target("  ").is_err());
+        let named = invite::invite("[2001:db8::1]:7777", "K7QF2");
+        assert!(named.chars().all(|c| accepts_char(FocusedField::JoinAddr, c)), "{named}");
     }
 }

@@ -43,7 +43,7 @@ fn log_dir() -> Option<PathBuf> {
 /// RAII guard for one match's decision log, mirroring
 /// [`super::replay::MatchReplay`]: [`begin`] arms the thread-local sink
 /// (each match runs its loop on one thread); dropping the guard writes
-/// the footer and disarms it on every `run_match_inner` exit path.
+/// the footer and disarms it on every `run_match_with` exit path.
 ///
 /// [`begin`]: DecisionShadowLog::begin
 pub(crate) struct DecisionShadowLog {

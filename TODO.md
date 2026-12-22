@@ -243,8 +243,6 @@ clicks, choose-N modes, stuck pass-until, sticky audit target).
 - [ ] Next Turn / End Turn presses dropped unless holding priority.
 - [ ] Rematch after a lobby / LAN / puzzle / draft match starts the wrong game.
 - [ ] Cast pickers aren't `InGameRoot`: they outlive the rope, game over and the match.
-- [ ] Take-back request stuck after a reconnect (auto-pass dead for the game).
-- [ ] Rejected resume token: "reconnecting" banner forever; dead Rejoin kept.
 
 **Board / panels show the wrong state**
 - [ ] (V) Rows, clicks and the abilities menu key on `owner`, not `controller` (stolen permanents).
@@ -280,12 +278,12 @@ clicks, choose-N modes, stuck pass-until, sticky audit target).
 - [ ] Seat placeholders ("May play (P1)", "seat 1", "→ P2", "player 2", "#7").
 - [ ] (V) Draft / sealed seat named "You" ("You loses", "You's", "You wins").
 - [ ] Plurals ((V) "1 land drops", (V) "Picked 1 cards", "1 picks", "(1 cards)", "1 spells", "2 bot"); land-drop chip on opponents' turns.
-- [ ] Lobby: bots counted twice, menu format ignored, fake Sealed.
+- [ ] Lobby: fake Sealed (it is SOS).
 - [ ] Labels that ignore rebinds (Space, Keep (K), Mulligan (M), V, X, I).
 - [ ] Danger-coloured "on the play" / "your priority" chips.
 - [ ] Alt tooltip duplicates abilities / equip / ward ("Ward {2}"); recast badges as mana value ("Flashback {3}").
 - [ ] Legend-rule buttons indistinguishable; draft opponent colours mismatch; "Pick 17/15".
-- [ ] Host LAN busy port → silent bot game, port 0 accepted; in-game render quality not saved; spectator chat silently dropped.
+- [ ] In-game render quality not saved; spectator chat silently dropped.
 
 ## Engine — Robustness / defects
 

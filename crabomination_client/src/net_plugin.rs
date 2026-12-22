@@ -14,9 +14,8 @@
 //! | [`CurrentView`] | Latest per-seat [`ClientView`] from the server |
 //! | [`OurSeat`] | Which seat index this client controls |
 //! | [`LatestServerEvents`] | Events from the most recent server action batch |
+//! | [`ServerLink`] | The connection itself: up or down, how fast, the table's rules |
 
-#[cfg(not(target_arch = "wasm32"))]
-use std::net::TcpStream;
 use std::sync::{Mutex, mpsc};
 use std::time::Duration;
 
@@ -26,12 +25,14 @@ use bevy::platform::time::Instant;
 
 use bevy::prelude::*;
 
-#[cfg(not(target_arch = "wasm32"))]
-use crabomination::server::{tcp_client, ClientChannel};
 use crabomination::{
     game::GameAction,
-    net::{ClientMsg, ClientView, DebugAction, GameEventWire, ServerMsg},
+    net::{
+        ClientMsg, ClientView, DebugAction, GameEventWire, ServerMsg, TableSettings, Version, VersionMismatch,
+    },
 };
+
+use crate::online::Dial;
 
 /// Send game actions to the match server. Also remembers the most
 /// recent *cast* action so the manual-mana-tap flow can re-arm and
@@ -338,27 +339,100 @@ pub struct LobbyState {
 #[derive(Resource, Default)]
 pub struct OurSeat(pub usize);
 
-/// State for reconnecting to a dropped lobby match. The server issues a
-/// `ResumeToken` at match start; if the connection then drops mid-match,
-/// `maybe_reconnect` opens a fresh connection to `server_addr` and re-claims
-/// the seat with `Resume { token }`. `None` token ⇒ not a reconnectable match
-/// (in-process / spectate), so a drop is treated as a normal end.
+/// The connection to the server, below the lobby and the match. The default
+/// is a match played in this process: no server, and no rules but its own.
+#[derive(Resource, Default)]
+pub struct ServerLink {
+    /// Whether there is a server at all.
+    pub remote: bool,
+    /// The build it announced. `None` until it does.
+    pub version: Option<Version>,
+    /// The connection is closed, by whoever.
+    pub lost: bool,
+    /// The rules of the lobby match being played (`ServerMsg::Table`).
+    pub table: Option<TableSettings>,
+    /// Each seat's round trip (`ServerMsg::Links`).
+    pub rtt_ms: Vec<Option<u32>>,
+    /// The game log says cheats are on.
+    cheats_told: bool,
+}
+
+impl ServerLink {
+    /// A connection was just made, the first or a reconnect: what is known of
+    /// the table stays.
+    pub(crate) fn open(&mut self) {
+        self.remote = true;
+        self.lost = false;
+        self.version = None;
+    }
+
+    /// Whether the debug console works here: always in a local match, in a
+    /// lobby match if its host allowed it.
+    pub fn cheats_allowed(&self) -> bool {
+        self.table.map_or(!self.remote, |t| t.allow_cheats)
+    }
+
+    /// Why this build can't play on the server at all, if it can't.
+    fn mismatch(&self) -> Option<&'static str> {
+        match Version::OURS.check(self.version?) {
+            Ok(()) => None,
+            Err(VersionMismatch::PeerTooOld) => Some("That server runs an older version of the game, which this one can't join."),
+            Err(VersionMismatch::WeAreTooOld) => Some("That server runs a newer version of the game. Update yours to join it."),
+        }
+    }
+
+    /// What to tell a player whose connection to `addr` closed.
+    pub(crate) fn why_lost(&self, addr: &str) -> String {
+        if let Some(why) = self.mismatch() {
+            why.to_string()
+        } else if self.version.is_some() {
+            format!("Lost the connection to {addr}.")
+        } else if cfg!(target_arch = "wasm32") {
+            // A browser doesn't say whether it ever got through.
+            format!("Couldn't connect to {addr}. The server may be down, full, or running an older version of the game.")
+        } else {
+            // A server says who it is before anything else, unless it is full
+            // or from before there was anything to say.
+            format!("{addr} closed the connection. The server may be full, or running an older version of the game.")
+        }
+    }
+}
+
 /// Storage key holding the last reconnectable match as
 /// `addr\ntoken\nformat` — written when the server issues a `ResumeToken`,
-/// cleared on match end / intentional leave. Survives a crash or force-quit
-/// so the menu can offer "Rejoin Last Match".
+/// cleared on match end / intentional leave. Survives a crash, a force-quit
+/// or a reconnect that got nowhere, so the menu can offer "Rejoin Last Match".
 pub const RESUME_STORAGE_KEY: &str = "resume_last";
 
+/// The seat to come back to if the connection drops. The server issues a
+/// `ResumeToken` at match start; [`maybe_reconnect`] opens a fresh connection
+/// to `server_addr` and re-claims the seat with `Resume { token }`. `None`
+/// token ⇒ not a reconnectable match (in-process / spectate).
 #[derive(Resource, Default)]
 pub struct ResumeInfo {
     pub token: Option<String>,
     pub server_addr: Option<String>,
-    /// Set by `poll_net` when the connection drops; cleared on a successful
-    /// reconnect attempt.
-    pub lost: bool,
-    /// Consecutive failed reconnect attempts; reset once messages flow again.
-    pub attempts: u32,
-    pub last_attempt: Option<Instant>,
+    /// Set while the seat is not ours: from the connection dropping (or
+    /// "Rejoin Last Match") until the server sends the game again.
+    pub down: Option<Reconnect>,
+}
+
+/// A reconnect under way.
+pub struct Reconnect {
+    since: Instant,
+    /// When the last attempt started.
+    tried: Option<Instant>,
+    dial: Option<Dial>,
+    /// Connected, and asked for the seat.
+    asked: bool,
+    /// The server's answer, if it is no.
+    refused: Option<String>,
+}
+
+impl Default for Reconnect {
+    fn default() -> Self {
+        Self { since: Instant::now(), tried: None, dial: None, asked: false, refused: None }
+    }
 }
 
 /// Events produced by the most recent server action, cleared each frame before
@@ -398,12 +472,17 @@ impl Plugin for SinglePlayerPlugin {
             .init_resource::<PendingManaCast>()
             .init_resource::<LobbyState>()
             .init_resource::<ResumeInfo>()
+            .init_resource::<ServerLink>()
             .init_resource::<RopeClock>()
             .init_resource::<ChessClock>()
             .init_resource::<ChatInbox>()
             .add_systems(PreUpdate, poll_net)
             // Reconnect runs only when a reconnectable match's link has dropped.
-            .add_systems(Update, maybe_reconnect.run_if(|r: Res<ResumeInfo>| r.lost));
+            .add_systems(Update, maybe_reconnect.run_if(|r: Res<ResumeInfo>| r.down.is_some()))
+            .add_systems(
+                Update,
+                (leave_a_lost_match, announce_cheats).run_if(in_state(crate::menu::AppState::InGame)),
+            );
         // Browser transport: flush outbound ClientMsgs into the WebSocket
         // before poll_net drains the inbound side each tick.
         #[cfg(target_arch = "wasm32")]
@@ -441,10 +520,11 @@ pub fn poll_net(
     mut rope: ResMut<RopeClock>,
     mut chess: ResMut<ChessClock>,
     // Paired: a system takes at most sixteen parameters.
-    (mut chat, mut takeback, mut hint): (
+    (mut chat, mut takeback, mut hint, mut link): (
         ResMut<ChatInbox>,
         ResMut<crate::systems::takeback::Takeback>,
         ResMut<crate::systems::hint_button::SuggestedMove>,
+        ResMut<ServerLink>,
     ),
     active_format: Option<Res<crate::systems::game_over::ActiveMatchFormat>>,
     time: Res<Time>,
@@ -456,9 +536,7 @@ pub fn poll_net(
     let (drained, disconnected) = inbox.drain();
     let mut queue = std::mem::take(&mut takeback.held);
     queue.extend(drained);
-    // Set when a game-state message arrives, so a (re)established link resets
-    // the reconnect backoff — but a bare `LobbyError` (a rejected resume) does
-    // not, letting `maybe_reconnect` exhaust its attempts and bail to the menu.
+    // Set when a game-state message arrives: the seat is ours (again).
     let mut got_game_msg = false;
     while let Some(msg) = queue.pop_front() {
         // A take-back's mark or rewind is applied before this frame's events
@@ -480,6 +558,9 @@ pub fn poll_net(
             ServerMsg::MatchStarted => {
                 lobby.match_started = true;
                 got_game_msg = true;
+                // Heard again on a reconnect: a take-back the table still has
+                // to answer comes after it.
+                takeback.asked = None;
             }
             ServerMsg::View(v) => {
                 view.0 = Some(*v);
@@ -629,10 +710,26 @@ pub fn poll_net(
             }
             ServerMsg::LobbyError { message } => {
                 eprintln!("lobby: {message}");
+                // While reconnecting, the only thing asked was the seat.
+                if let Some(down) = resume.down.as_mut().filter(|d| d.asked) {
+                    down.refused = Some(message.clone());
+                }
                 lobby.last_error = Some(message);
             }
             ServerMsg::SpectatableList { matches } => {
                 lobby.spectatable = matches;
+            }
+            // ── The connection itself ───────────────────────────────────────
+            ServerMsg::Welcome { version, .. } => link.version = Some(version),
+            ServerMsg::Table { settings } => link.table = Some(settings),
+            ServerMsg::Links { rtt_ms } => link.rtt_ms = rtt_ms,
+            // The transport answers these.
+            ServerMsg::Ping { .. } => {}
+            ServerMsg::NotUnderstood => {
+                let text = "This server and your game are different versions, and something didn't work.";
+                eprintln!("net: {text}");
+                log.push_colored(text, crate::theme::TEXT_DANGER);
+                lobby.last_error = Some(text.into());
             }
             // A bot seat this client volunteered to run must act
             // (`bot_runner`). With no live link the server times it out and
@@ -652,14 +749,20 @@ pub fn poll_net(
             }
         }
     }
-    if got_game_msg {
-        resume.attempts = 0;
-        resume.lost = false;
+    if got_game_msg && resume.down.is_some() {
+        resume.down = None;
     }
     // The reader thread exited (socket closed). If this is a reconnectable
-    // match (we hold a resume token), flag it for `maybe_reconnect`.
-    if disconnected && resume.token.is_some() {
-        resume.lost = true;
+    // match (we hold a resume token), get `maybe_reconnect` going, or tell it
+    // that its new connection dropped too.
+    if disconnected {
+        if !link.lost {
+            link.lost = true;
+        }
+        if resume.token.is_some() && ended.0.is_none() && resume.down.as_ref().is_none_or(|d| d.asked) {
+            let down = resume.down.get_or_insert_default();
+            down.asked = false;
+        }
     }
 }
 
@@ -680,8 +783,10 @@ pub fn teardown_net_session(
     mut lobby: ResMut<LobbyState>,
     mut resume: ResMut<ResumeInfo>,
     mut takeback: ResMut<crate::systems::takeback::Takeback>,
+    mut link: ResMut<ServerLink>,
 ) {
     *takeback = Default::default();
+    *link = ServerLink::default();
     #[cfg(not(target_arch = "wasm32"))]
     if let Some(stream) = conn.0.take() {
         let _ = stream.shutdown(std::net::Shutdown::Both);
@@ -701,126 +806,108 @@ pub fn teardown_net_session(
     ended.0 = None;
     pending_cast.0 = None;
     *lobby = LobbyState::default();
-    *resume = ResumeInfo::default();
-    // Leaving on purpose (or after game over) — the persisted rejoin entry
-    // only exists to survive a crash, so clear it on a clean exit.
-    crate::storage::remove(RESUME_STORAGE_KEY);
-}
-
-/// How long to wait between reconnect attempts, and how many to make before
-/// giving up and returning to the menu.
-const RECONNECT_RETRY_DELAY: Duration = Duration::from_secs(2);
-const MAX_RECONNECT_ATTEMPTS: u32 = 8;
-
-/// Mid-match reconnect: when a reconnectable match's link drops (`ResumeInfo.
-/// lost`), open a fresh connection to the server and re-claim the seat with
-/// the stored resume token. Backs off between tries and, after
-/// `MAX_RECONNECT_ATTEMPTS`, gives up and returns to the menu. Runs only while
-/// `lost` is set (see the run condition on registration).
-pub fn maybe_reconnect(world: &mut World) {
-    let (token, addr, attempts, last) = {
-        let r = world.resource::<ResumeInfo>();
-        (r.token.clone(), r.server_addr.clone(), r.attempts, r.last_attempt)
-    };
-    let (Some(token), Some(addr)) = (token, addr) else {
-        world.resource_mut::<ResumeInfo>().lost = false;
-        return;
-    };
-
-    let now = Instant::now();
-    if let Some(last) = last
-        && now.duration_since(last) < RECONNECT_RETRY_DELAY
-    {
-        return; // still backing off
-    }
-
-    if attempts >= MAX_RECONNECT_ATTEMPTS {
-        eprintln!("reconnect: gave up after {attempts} attempts — returning to menu");
-        {
-            let mut r = world.resource_mut::<ResumeInfo>();
-            r.lost = false;
-            r.token = None;
-        }
+    // Leaving on purpose (or after game over) — the persisted rejoin entry is
+    // for coming back to a match, so clear it on a clean exit. Leaving because
+    // the server can't be reached is not one: the match may still be there.
+    if resume.down.is_none() {
         crate::storage::remove(RESUME_STORAGE_KEY);
-        if let Some(mut ns) = world.get_resource_mut::<NextState<crate::menu::AppState>>() {
-            ns.set(crate::menu::AppState::Menu);
-        }
-        return;
     }
+    *resume = ResumeInfo::default();
+}
 
-    eprintln!("reconnect: attempt {} to {addr}…", attempts + 1);
-    {
-        let mut r = world.resource_mut::<ResumeInfo>();
-        r.attempts += 1;
-        r.last_attempt = Some(now);
-        // Clear the flag for this attempt; `poll_net` re-sets it if the new
-        // link also drops (or never delivers a game message).
-        r.lost = false;
-    }
+/// How long to wait between reconnect attempts.
+const RECONNECT_RETRY_DELAY: Duration = Duration::from_secs(2);
 
-    #[cfg(not(target_arch = "wasm32"))]
-    match reconnect_with_token(&addr, &token) {
-        Ok((outbox, inbox, conn)) => {
-            world.insert_resource(outbox);
-            world.insert_resource(inbox);
-            world.insert_resource(conn);
+/// How long to keep trying to get a dropped seat back. Past both the server's
+/// graces, a dropped seat's (`server::RECONNECT_GRACE`, 60 s) and a restarted
+/// server's (`server::RESTART_GRACE`): a server that can be reached says at
+/// once whether the match is still there, so giving up is only ever for one
+/// that can't.
+pub(crate) const RECONNECT_FOR: Duration = Duration::from_secs(300);
+const _: () = assert!(
+    RECONNECT_FOR.as_secs() > crabomination::server::RECONNECT_GRACE.as_secs()
+        && RECONNECT_FOR.as_secs() >= crabomination::server::RESTART_GRACE.as_secs()
+);
+
+/// Mid-match reconnect ([`ResumeInfo::down`]): open a fresh connection to the
+/// server and re-claim the seat with the resume token, every
+/// [`RECONNECT_RETRY_DELAY`] for [`RECONNECT_FOR`]. Back to the menu, with
+/// the reason, when the server says no or that runs out.
+pub fn maybe_reconnect(world: &mut World) {
+    let now = Instant::now();
+    world.resource_scope(|world, mut resume: Mut<ResumeInfo>| {
+        let resume = resume.bypass_change_detection();
+        let Some(down) = resume.down.as_mut() else { return };
+        let (Some(addr), Some(token)) = (&resume.server_addr, &resume.token) else {
+            resume.down = None;
+            return;
+        };
+        // A no is final, so the saved entry goes with it.
+        let refused = down.refused.take().map(|why| format!("Can't rejoin: {why}."));
+        let mismatch = || world.get_resource::<ServerLink>()?.mismatch().map(str::to_string);
+        if let Some(why) = refused.or_else(mismatch) {
+            crate::storage::remove(RESUME_STORAGE_KEY);
+            return leave_match(world, why);
         }
-        Err(e) => {
-            eprintln!("reconnect: connect failed: {e}");
-            // Retry after the backoff delay.
-            world.resource_mut::<ResumeInfo>().lost = true;
+        if now.duration_since(down.since) > RECONNECT_FOR {
+            return leave_match(
+                world,
+                format!("Couldn't get back to {addr}. \"Rejoin Last Match\" tries again."),
+            );
         }
+        if down.asked {
+            return; // the answer is on its way, or the connection will drop
+        }
+        if let Some(dial) = &down.dial {
+            let Some(connected) = dial.poll(world) else { return };
+            down.dial = None;
+            match connected {
+                Ok(()) => {
+                    // In a browser this waits in the outbox until the socket
+                    // is open.
+                    world.resource::<NetOutbox>().submit_msg(ClientMsg::Resume { token: token.clone() });
+                    down.asked = true;
+                }
+                Err(e) => eprintln!("reconnect: {addr}: {e}"),
+            }
+        } else if down.tried.is_none_or(|t| now.duration_since(t) >= RECONNECT_RETRY_DELAY) {
+            down.tried = Some(now);
+            down.dial = Some(Dial::start(addr));
+        }
+    });
+}
+
+/// Back to the menu, which says `why`.
+pub(crate) fn leave_match(world: &mut World, why: String) {
+    eprintln!("net: {why}");
+    if let Some(mut status) = world.get_resource_mut::<crate::menu::MenuStatus>() {
+        status.0 = why;
     }
-    #[cfg(target_arch = "wasm32")]
-    match crate::ws_client::ws_connect(&addr) {
-        Ok((outbox, inbox, sock)) => {
-            // Resume is queued in the outbox mpsc and flushed by `pump_ws`
-            // once the socket opens; a failed connect surfaces as a
-            // disconnect on a later frame and retries via the same path.
-            outbox.submit_msg(ClientMsg::Resume { token });
-            world.insert_resource(outbox);
-            world.insert_resource(inbox);
-            world.insert_resource(NetConnection::default());
-            world.insert_non_send(sock);
-        }
-        Err(e) => {
-            eprintln!("reconnect: connect failed: {e}");
-            world.resource_mut::<ResumeInfo>().lost = true;
-        }
+    if let Some(mut next) = world.get_resource_mut::<NextState<crate::menu::AppState>>() {
+        next.set(crate::menu::AppState::Menu);
     }
 }
 
-/// `TcpStream::connect` with a bounded timeout per resolved address. The
-/// (native-only; the wasm build connects via `ws_client`.)
-/// plain connect runs on the main thread here and in the lobby browser; a
-/// dead or unroutable server would otherwise freeze rendering for the OS
-/// connect timeout (tens of seconds on some stacks).
-#[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn connect_with_timeout(addr: &str) -> std::io::Result<TcpStream> {
-    use std::net::ToSocketAddrs;
-    let mut last_err = None;
-    for sa in addr.to_socket_addrs()? {
-        match TcpStream::connect_timeout(&sa, Duration::from_secs(3)) {
-            Ok(s) => return Ok(s),
-            Err(e) => last_err = Some(e),
-        }
+/// A server's match we have no seat in to come back to (watching one) ends
+/// with the connection. Without this the board stood still for good.
+fn leave_a_lost_match(
+    link: Res<ServerLink>,
+    resume: Res<ResumeInfo>,
+    ended: Res<MatchEnded>,
+    mut commands: Commands,
+) {
+    if link.remote && link.lost && resume.token.is_none() && ended.0.is_none() {
+        let why = link.why_lost(resume.server_addr.as_deref().unwrap_or("the server"));
+        commands.queue(move |world: &mut World| leave_match(world, why));
     }
-    Err(last_err.unwrap_or_else(|| {
-        std::io::Error::new(std::io::ErrorKind::InvalidInput, "no addresses resolved")
-    }))
 }
 
-/// Open a fresh connection and immediately send `Resume { token }`.
-#[cfg(not(target_arch = "wasm32"))]
-fn reconnect_with_token(
-    addr: &str,
-    token: &str,
-) -> std::io::Result<(NetOutbox, NetInbox, NetConnection)> {
-    let stream = connect_with_timeout(addr)?;
-    let conn_handle = stream.try_clone().ok();
-    let ClientChannel { tx, rx } = tcp_client(stream)?;
-    let _ = tx.send(ClientMsg::Resume { token: token.to_string() });
-    Ok((NetOutbox::new(tx), NetInbox(Mutex::new(rx)), NetConnection(conn_handle)))
+/// Say so in the game log when the table plays with cheats.
+fn announce_cheats(mut link: ResMut<ServerLink>, mut log: ResMut<crate::game::GameLog>) {
+    if !link.cheats_told && link.table.is_some_and(|t| t.allow_cheats) {
+        link.cheats_told = true;
+        log.push_colored("Cheats are on at this table: anyone can use the debug console.", crate::theme::ACCENT_ORANGE);
+    }
 }
 
 /// Drive a `PendingCast`: re-submit the held cast each time the player's
@@ -1144,10 +1231,6 @@ struct ReconnectBannerText;
 
 /// Surface the mid-match reconnect loop (`maybe_reconnect`) to the player.
 /// Without this the board simply freezes while the background retries run.
-/// Shown while a reconnectable match (`ResumeInfo.token` held) is either
-/// flagged lost or mid-retry (`attempts` only resets once messages flow
-/// again — see `poll_net`); despawned on recovery or once the loop gives
-/// up and bails to the menu.
 fn update_reconnect_banner(
     mut commands: Commands,
     resume: Res<ResumeInfo>,
@@ -1155,11 +1238,9 @@ fn update_reconnect_banner(
     existing: Query<Entity, With<ReconnectBanner>>,
     mut text_q: Query<&mut Text, With<ReconnectBannerText>>,
 ) {
-    let reconnecting = resume.token.is_some() && (resume.lost || resume.attempts > 0);
-    let label = format!(
-        "⟳ Connection lost — reconnecting (attempt {} of {MAX_RECONNECT_ATTEMPTS})…",
-        resume.attempts.max(1)
-    );
+    let reconnecting = resume.down.is_some();
+    let secs = resume.down.as_ref().map_or(0, |d| d.since.elapsed().as_secs());
+    let label = format!("⟳ Connection lost. Reconnecting… {}:{:02}", secs / 60, secs % 60);
     match (reconnecting, existing.iter().next()) {
         (true, None) => {
             let Some(fonts) = fonts else { return };
@@ -1517,6 +1598,7 @@ mod tests {
         world.init_resource::<PendingManaCast>();
         world.init_resource::<LobbyState>();
         world.init_resource::<ResumeInfo>();
+        world.init_resource::<ServerLink>();
         world.init_resource::<RopeClock>();
         world.init_resource::<ChessClock>();
         world.init_resource::<ChatInbox>();
@@ -1526,6 +1608,171 @@ mod tests {
         world.init_resource::<crate::game::BlockingState>();
         world.init_resource::<crate::game::GameLog>();
         world
+    }
+
+    /// The client against a real server on real sockets: dropped connections,
+    /// and what becomes of the seat.
+    #[cfg(not(target_arch = "wasm32"))]
+    mod reconnect {
+        use super::*;
+        use crate::menu::{AppState, MenuStatus};
+        use bevy::ecs::system::RunSystemOnce;
+        use crabomination::net::LobbyFormat;
+        use crabomination::server::host::{HostOptions, LobbyHost};
+
+        fn host() -> LobbyHost {
+            LobbyHost::start(HostOptions { port: 0, name: "test".into(), save_dir: None, announce: false }).unwrap()
+        }
+
+        /// Run the frames of `world` until `done` says so.
+        fn until<T>(world: &mut World, mut done: impl FnMut(&mut World) -> Option<T>) -> T {
+            let deadline = Instant::now() + Duration::from_secs(20);
+            loop {
+                assert!(Instant::now() < deadline, "in time");
+                world.run_system_once(poll_net).unwrap();
+                if world.resource::<ResumeInfo>().down.is_some() {
+                    maybe_reconnect(world);
+                }
+                world.run_system_once(leave_a_lost_match).unwrap();
+                if let Some(t) = done(world) {
+                    return t;
+                }
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        }
+
+        fn connect(addr: &str) -> World {
+            let mut world = poll_world(mpsc::channel().1);
+            world.init_resource::<MenuStatus>();
+            world.init_resource::<NextState<AppState>>();
+            let dial = Dial::start(addr);
+            loop {
+                if let Some(connected) = dial.poll(&mut world) {
+                    connected.unwrap();
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            world.resource_mut::<ResumeInfo>().server_addr = Some(addr.into());
+            world
+        }
+
+        /// Two players in a Modern match on `host`.
+        fn duel(host: &LobbyHost) -> [World; 2] {
+            let addr = host.local_addr().to_string();
+            let (mut a, mut b) = (connect(&addr), connect(&addr));
+            let send = |w: &World, msg| w.resource::<NetOutbox>().submit_msg(msg);
+            send(&a, ClientMsg::CreateLobby {
+                name: "duel".into(),
+                format: LobbyFormat::Modern,
+                settings: TableSettings { allow_cheats: false, private: true },
+            });
+            let joined = |w: &World| w.resource::<LobbyState>().joined.clone();
+            let code = until(&mut a, |w| joined(w).map(|(l, _)| l.code));
+            send(&b, ClientMsg::JoinByCode { code });
+            until(&mut b, |w| joined(w).map(drop));
+            until(&mut a, |w| joined(w).filter(|(l, _)| l.players == 2).map(drop));
+            send(&a, ClientMsg::StartLobby);
+            for w in [&mut a, &mut b] {
+                until(w, |w| {
+                    let ready = w.resource::<CurrentView>().0.is_some() && w.resource::<ResumeInfo>().token.is_some();
+                    ready.then_some(())
+                });
+                assert_eq!(w.resource::<ServerLink>().version, Some(Version::OURS));
+                assert!(!w.resource::<ServerLink>().cheats_allowed());
+                assert!(crate::storage::load(RESUME_STORAGE_KEY).is_some(), "a crash can rejoin");
+            }
+            [a, b]
+        }
+
+        fn pull_the_cable(world: &World) {
+            world.resource::<NetConnection>().0.as_ref().unwrap().shutdown(std::net::Shutdown::Both).unwrap();
+        }
+
+        /// Where the player was sent, and what the menu says.
+        fn sent_to_menu(world: &mut World) -> Option<String> {
+            matches!(world.resource::<NextState<AppState>>(), NextState::Pending(AppState::Menu))
+                .then(|| world.resource::<MenuStatus>().0.clone())
+        }
+
+        /// A connection that drops comes back to its seat by itself; a seat
+        /// the server no longer knows sends the player to the menu, which
+        /// says why (it used to say "reconnecting" for good).
+        #[test]
+        fn a_dropped_seat_is_reclaimed_and_a_refused_one_ends_the_wait() {
+            let host = host();
+            let [mut a, mut b] = duel(&host);
+            pull_the_cable(&a);
+            until(&mut a, |w| w.resource::<ResumeInfo>().down.is_some().then_some(()));
+            a.resource_mut::<CurrentView>().0 = None;
+            // A take-back request the server declined over the drop.
+            a.resource_mut::<crate::systems::takeback::Takeback>().asked = Some(crate::systems::takeback::Asked {
+                by: 0,
+                label: "Forest".into(),
+                saw: vec![],
+                waiting: vec![1],
+                deadline: 0.0,
+                answered: false,
+            });
+            until(&mut a, |w| w.resource::<ResumeInfo>().down.is_none().then_some(()));
+            assert!(a.resource::<crate::systems::takeback::Takeback>().asked.is_none());
+            until(&mut a, |w| w.resource::<CurrentView>().0.is_some().then_some(()));
+            assert!(sent_to_menu(&mut a).is_none());
+            assert!(!a.resource::<ServerLink>().lost);
+
+            b.resource_mut::<ResumeInfo>().token = Some("0".repeat(32));
+            pull_the_cable(&b);
+            let why = until(&mut b, sent_to_menu);
+            assert_eq!(why, "Can't rejoin: that match is over.");
+            assert!(crate::storage::load(RESUME_STORAGE_KEY).is_none(), "nothing left to rejoin");
+        }
+
+        /// A server that stays away ends the wait too, but the menu can still
+        /// try again; leaving a match that is up forgets it.
+        #[test]
+        fn giving_up_on_a_server_keeps_the_way_back() {
+            let host = host();
+            let [mut a, mut b] = duel(&host);
+            drop(host);
+            // Nobody there: the attempts fail.
+            a.resource_mut::<ResumeInfo>().server_addr = Some("127.0.0.1:1".into());
+            pull_the_cable(&a);
+            until(&mut a, |w| w.resource::<ResumeInfo>().down.is_some().then_some(()));
+            assert!(sent_to_menu(&mut a).is_none(), "not at the first failure");
+            let long_ago = Instant::now().checked_sub(RECONNECT_FOR + Duration::from_secs(1)).unwrap();
+            a.resource_mut::<ResumeInfo>().down.as_mut().unwrap().since = long_ago;
+            let why = until(&mut a, sent_to_menu);
+            assert!(why.contains("Rejoin Last Match"), "{why}");
+            a.run_system_once(teardown_net_session).unwrap();
+            assert!(crate::storage::load(RESUME_STORAGE_KEY).is_some());
+
+            until(&mut b, |_| Some(()));
+            b.run_system_once(teardown_net_session).unwrap();
+            assert!(crate::storage::load(RESUME_STORAGE_KEY).is_none());
+        }
+
+        /// Without a seat to come back to, a match on a server ends with the
+        /// connection. The board used to stand still.
+        #[test]
+        fn a_spectator_whose_server_goes_is_told() {
+            let host = host();
+            let mut world = connect(&host.local_addr().to_string());
+            until(&mut world, |w| w.resource::<ServerLink>().version);
+            pull_the_cable(&world);
+            let why = until(&mut world, sent_to_menu);
+            assert!(why.starts_with("Lost the connection to 127.0.0.1"), "{why}");
+        }
+
+        /// A server from before the handshake, or a full one, hangs up without
+        /// saying who it is.
+        #[test]
+        fn a_server_that_hangs_up_unannounced_may_be_old_or_full() {
+            let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            let mut world = connect(&server.local_addr().unwrap().to_string());
+            drop(server.accept().unwrap());
+            let why = until(&mut world, sent_to_menu);
+            assert!(why.contains("full, or running an older version"), "{why}");
+        }
     }
 
     /// The turns of the `TurnStarted` events this frame polled.

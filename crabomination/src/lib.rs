@@ -40,6 +40,7 @@ pub mod format;
 pub mod fra_mode;
 pub mod fxhash;
 pub mod game;
+pub mod invite;
 pub mod net;
 pub mod player;
 pub mod pod;

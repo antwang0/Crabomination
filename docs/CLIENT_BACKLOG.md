@@ -277,10 +277,6 @@ unless they start with `crabomination/`.
   a draft under Modern / Commander, the menu format (`game_over.rs:654`).
 - Cast pickers (ability menu, alt-cast, pay-times, split, spree, helpers)
   aren't `InGameRoot` and outlive the rope, game over, even the match.
-- A take-back request open across a disconnect stays forever after the
-  reconnect; auto-pass stops for the rest of the game (`takeback.rs`).
-- A rejected resume token leaves "reconnecting (attempt 1 of 8)" up forever
-  and keeps offering the dead Rejoin (`net_plugin.rs:607`).
 
 **B. The board or a panel shows the wrong state**
 - **(V)** Battlefield rows are laid out by `owner`, not `controller`
@@ -353,8 +349,7 @@ unless they start with `crabomination/`.
 - Plurals: **(V)** "1 land drops", **(V)** "Picked 1 cards", "1 picks", "(1
   cards)", "1 spells · 1 lands", "+ 2 bot". Land-drop chip shows on
   opponents' turns.
-- Lobby: counts bots twice ("3/4 + 2 bot"), ignores the menu's format, offers a
-  Sealed that is SOS.
+- Lobby: offers a Sealed that is SOS.
 - Labels that don't follow a rebind: "Space" in two hints, "Keep (K)",
   "Mulligan (M)", "Press V", "Export State (X)", "Life history (I)".
 - "▶ on the play" / "→ your priority" chips use the Danger colour.
@@ -364,8 +359,7 @@ unless they start with `crabomination/`.
 - Legend-rule choice buttons are indistinguishable ("#1 — Thalia").
 - Draft opponent colours differ between the picker and the match; "Pick
   17/15" after a Lore Seeker.
-- Host LAN on a busy port silently becomes a bot game; port 0 accepted.
-  In-game render-quality changes aren't saved. Spectator chat is dropped
+- In-game render-quality changes aren't saved. Spectator chat is dropped
   silently.
 
 ## Seven bugs from a screenshot audit (2026-11-23) — shipped

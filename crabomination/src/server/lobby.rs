@@ -17,16 +17,21 @@
 //!   to [`run_match`].
 
 use crate::fxhash::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{mpsc, Arc};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use crate::game::GameState;
-use crate::net::{BotKind, ClientMsg, LobbyBotInfo, LobbyFormat, LobbyInfo, ServerMsg, SpectatableInfo};
+use crate::net::{
+    BotKind, ClientMsg, LobbyBotInfo, LobbyFormat, LobbyInfo, ServerMsg, SpectatableInfo, TableSettings,
+};
 
+use super::game_record::{self, Journal, SeatRecord, TableRecord};
 use super::{
-    run_match_reconnectable_spectatable, MatchOutcome, MctsBot, MctsConfig,
-    SeatChannel, SeatOccupant,
+    run_match_with, MatchOptions, MatchOutcome, MctsBot, MctsConfig, Resumed, SeatChannel, SeatOccupant,
+    RECONNECT_GRACE, RESTART_GRACE,
 };
 
 /// The bot a lobby seat gets: the strongest adopted pilot. History and
@@ -189,26 +194,28 @@ pub type MatchEndHook = Arc<dyn Fn(LobbyFormat, Duration, MatchOutcome) + Send +
 /// per human seat; the entries for a match share its `reattach_tx`.
 struct ResumeTarget {
     reattach_tx: mpsc::Sender<(usize, SeatChannel)>,
+    match_id: u64,
     seat: usize,
 }
 
-/// A live match registered for spectating. `spectate_tx` injects a
-/// `SeatChannel` into the match as a read-only spectator;
-/// `spectator_guards` hold each spectator's connection-slot guard for the
-/// match's lifetime (so the connection cap stays held while watching).
-/// `info` is the listing advertised to browsers.
+/// A live match as the driver keeps it: how to spectate it, and the
+/// connection-slot guards of everyone in it, so the connection cap stays held
+/// until the match ends.
 struct RunningMatch<G> {
+    /// Injects a `SeatChannel` into the match as a read-only spectator.
     spectate_tx: mpsc::Sender<SeatChannel>,
+    /// The guard of each seat's latest connection; `None` for a bot, or a
+    /// player who hasn't come back since a server restart.
+    seat_guards: Vec<Option<G>>,
     spectator_guards: Vec<G>,
-    info: crate::net::SpectatableInfo,
+    /// The listing advertised to browsers; a private table isn't listed.
+    info: SpectatableInfo,
+    private: bool,
 }
 
-/// Sent by a finished match thread back to the driver so it can prune the
-/// match's resume tokens *and* drop its spectator registry entry (releasing any
-/// held spectator guards).
+/// Sent by a finished match thread back to the driver ([`Finish`]).
 struct MatchDone {
     match_id: u64,
-    tokens: Vec<String>,
 }
 
 /// Generate an unguessable resume token. Two freshly-seeded `RandomState`s
@@ -216,10 +223,13 @@ struct MatchDone {
 /// effectively-random hex — enough that another player can't guess a token
 /// and hijack a seat on a LAN game.
 fn new_token() -> String {
+    format!("{:016x}{:016x}", random_u64(), random_u64())
+}
+
+/// 64 bits from the OS RNG, by way of a fresh `RandomState`'s keys.
+pub(super) fn random_u64() -> u64 {
     use std::hash::BuildHasher;
-    let a = std::collections::hash_map::RandomState::new().hash_one(0u8);
-    let b = std::collections::hash_map::RandomState::new().hash_one(0u8);
-    format!("{a:016x}{b:016x}")
+    std::collections::hash_map::RandomState::new().hash_one(0u8)
 }
 
 /// Identifier the driver assigns to each connection so the [`LobbyManager`]
@@ -282,6 +292,9 @@ struct Lobby {
     id: u64,
     name: String,
     format: LobbyFormat,
+    settings: TableSettings,
+    /// What others join it with (`crate::invite`).
+    code: String,
     /// Seats in order (the creator is seat 0). A mix of human connections and
     /// bots; the match starts when `seats.len() == capacity`.
     seats: Vec<Slot>,
@@ -368,6 +381,8 @@ impl Lobby {
             bot_seats,
             server_bots: policy.server,
             volunteer_bots: policy.volunteers,
+            settings: self.settings,
+            code: self.code.clone(),
         }
     }
 
@@ -434,6 +449,7 @@ pub enum SeatSpec {
 /// each `Bot` seat to a fresh `HeuristicBot`.
 pub struct StartMatch {
     pub format: LobbyFormat,
+    pub settings: TableSettings,
     pub state: GameState,
     pub seats: Vec<SeatSpec>,
     /// One label per seat, in seat order: a human's display name or "Bot".
@@ -524,8 +540,10 @@ impl LobbyManager {
                 out.send(conn, self.lobby_list_msg());
                 out
             }
-            ClientMsg::CreateLobby { name, format } => self.create(conn, name, format),
+            ClientMsg::CreateLobby { name, format, settings } => self.create(conn, name, format, settings),
+            ClientMsg::ConfigureLobby { settings } => self.configure(conn, settings),
             ClientMsg::JoinLobby { lobby_id } => self.join(conn, lobby_id),
+            ClientMsg::JoinByCode { code } => self.join_by_code(conn, &code),
             ClientMsg::AddBotToLobby => self.add_bot(conn),
             ClientMsg::RemoveBotFromLobby => self.remove_bot(conn),
             ClientMsg::StartLobby => self.start_lobby(conn),
@@ -538,7 +556,10 @@ impl LobbyManager {
             // is ignored.
             // Lobby-phase chat: relayed to the sender's lobby-mates.
             ClientMsg::Chat { text } => self.chat(conn, &text),
-            ClientMsg::Resume { .. }
+            // The transport answers the connection's own messages.
+            ClientMsg::Hello { .. }
+            | ClientMsg::Pong { .. }
+            | ClientMsg::Resume { .. }
             | ClientMsg::ListSpectatable
             | ClientMsg::SpectateMatch { .. }
             | ClientMsg::SubmitAction(_)
@@ -572,7 +593,13 @@ impl LobbyManager {
         out
     }
 
-    fn create(&mut self, conn: ConnId, name: String, format: LobbyFormat) -> LobbyOutcome {
+    fn create(
+        &mut self,
+        conn: ConnId,
+        name: String,
+        format: LobbyFormat,
+        settings: TableSettings,
+    ) -> LobbyOutcome {
         let mut out = LobbyOutcome::default();
         if self.conn_lobby.contains_key(&conn) {
             out.send(conn, ServerMsg::LobbyError {
@@ -591,6 +618,8 @@ impl LobbyManager {
             id,
             name,
             format,
+            settings,
+            code: self.new_code(),
             seats: vec![Slot::Human { conn, name: self.name_of(conn), deck: None }],
             state,
             field,
@@ -601,6 +630,28 @@ impl LobbyManager {
         // No auto-start: a lobby only begins when the host explicitly starts it
         // (`StartLobby`), even once it's full.
         self.push_browser_list(&mut out);
+        out
+    }
+
+    /// A lobby code no open lobby has.
+    fn new_code(&self) -> String {
+        loop {
+            let code = crate::invite::lobby_code(random_u64());
+            if !self.lobbies.iter().any(|l| l.code == code) {
+                return code;
+            }
+        }
+    }
+
+    /// `ConfigureLobby`: the host changes the table's settings.
+    fn configure(&mut self, conn: ConnId, settings: TableSettings) -> LobbyOutcome {
+        let mut out = LobbyOutcome::default();
+        let Some(lobby_id) = self.host_lobby(conn, &mut out) else { return out };
+        let lobby = self.lobbies.iter_mut().find(|l| l.id == lobby_id).expect("host_lobby names a live lobby");
+        if std::mem::replace(&mut lobby.settings, settings) != settings {
+            self.notify_members(lobby_id, &mut out);
+            self.push_browser_list(&mut out);
+        }
         out
     }
 
@@ -835,7 +886,30 @@ impl LobbyManager {
         }
     }
 
+    /// `JoinByCode`: the only way into a private lobby.
+    fn join_by_code(&mut self, conn: ConnId, typed: &str) -> LobbyOutcome {
+        let code = crate::invite::normalize_lobby_code(typed);
+        match self.lobbies.iter().find(|l| Some(&l.code) == code.as_ref()).map(|l| l.id) {
+            Some(id) => self.seat_in(conn, id),
+            None => {
+                let mut out = LobbyOutcome::default();
+                out.send(conn, ServerMsg::LobbyError { message: "no open lobby has that code".into() });
+                out
+            }
+        }
+    }
+
     fn join(&mut self, conn: ConnId, lobby_id: u64) -> LobbyOutcome {
+        // Ids are handed out in order, so a private lobby's is easily guessed.
+        if self.lobbies.iter().any(|l| l.id == lobby_id && l.settings.private) {
+            let mut out = LobbyOutcome::default();
+            out.send(conn, ServerMsg::LobbyError { message: "that lobby is private: join it by its code".into() });
+            return out;
+        }
+        self.seat_in(conn, lobby_id)
+    }
+
+    fn seat_in(&mut self, conn: ConnId, lobby_id: u64) -> LobbyOutcome {
         let mut out = LobbyOutcome::default();
         if self.conn_lobby.contains_key(&conn) {
             out.send(conn, ServerMsg::LobbyError {
@@ -899,14 +973,14 @@ impl LobbyManager {
             })
             .collect();
         let seat_labels = seat_names(&lobby);
-        let format = lobby.format;
+        let (format, settings) = (lobby.format, lobby.settings);
         let mut state = lobby.take_state();
         // The dealt state names its seats "Player N" (`demo::deal_pod`); the
         // HUD, the log and chat read these, so the lobby's names go in.
         for (p, name) in state.players.iter_mut().zip(&seat_labels) {
             p.name = name.clone();
         }
-        out.start = Some(StartMatch { format, state, seats, seat_labels, bot_policy: self.bot_policy });
+        out.start = Some(StartMatch { format, settings, state, seats, seat_labels, bot_policy: self.bot_policy });
     }
 
     /// Remove `conn` from whatever lobby it's in. Notifies the remaining human
@@ -941,7 +1015,12 @@ impl LobbyManager {
 
     fn lobby_list_msg(&self) -> ServerMsg {
         ServerMsg::LobbyList {
-            lobbies: self.lobbies.iter().map(|l| l.info(self.bot_policy)).collect(),
+            lobbies: self
+                .lobbies
+                .iter()
+                .filter(|l| !l.settings.private)
+                .map(|l| l.info(self.bot_policy))
+                .collect(),
         }
     }
 
@@ -957,68 +1036,81 @@ impl LobbyManager {
     }
 }
 
+/// What the lobby is doing, for a status line or a LAN announcement. Updated by
+/// the driver every turn.
+#[derive(Debug, Default)]
+pub struct LobbyActivity {
+    /// Lobbies in the list, waiting to start.
+    pub open: AtomicUsize,
+    /// Matches being played.
+    pub playing: AtomicUsize,
+    /// Connections browsing or waiting in a lobby.
+    pub waiting: AtomicUsize,
+}
+
+/// How [`serve_lobbies_with`] runs.
+pub struct LobbyOptions {
+    /// Invoked when a lobby-started match finishes.
+    pub on_match_end: MatchEndHook,
+    pub bot_policy: BotPolicy,
+    /// Keep every running match's record here, and pick up the ones a previous
+    /// run left (`game_record::Journal`): a server restart then costs the
+    /// players a reconnect rather than the game. `None`: matches die with the
+    /// process. A directory another server is using is left alone, and this one
+    /// then saves nothing.
+    pub save_dir: Option<PathBuf>,
+    pub activity: Arc<LobbyActivity>,
+    /// Set to close every lobby and return. Matches being played go on, but
+    /// nobody can come back to one or join it as a spectator.
+    pub stop: Arc<AtomicBool>,
+}
+
+impl Default for LobbyOptions {
+    fn default() -> Self {
+        Self {
+            on_match_end: Arc::new(|_, _, _| {}),
+            bot_policy: BotPolicy::from_env(),
+            save_dir: None,
+            activity: Arc::default(),
+            stop: Arc::default(),
+        }
+    }
+}
+
+/// [`serve_lobbies_with`] with the default options and this hook. Pass
+/// `Arc::new(|_, _, _| {})` to ignore the outcomes.
+pub fn serve_lobbies<G>(new_conns: mpsc::Receiver<(ConnId, SeatChannel, G)>, on_match_end: MatchEndHook) {
+    serve_lobbies_with(new_conns, LobbyOptions { on_match_end, ..LobbyOptions::default() });
+}
+
 /// Threaded lobby driver. Owns the connections' [`SeatChannel`]s, feeds their
 /// inbound lobby commands to a [`LobbyManager`], delivers the outgoing
 /// messages, and spawns a match thread when a lobby fills.
 ///
 /// Each connection carries an opaque guard `G` (e.g. a connection-slot RAII
-/// token) that lives exactly as long as the connection and travels with the
-/// channel into the match thread, so a cap held at accept time stays held
-/// for the match. Tests pass `()`.
+/// token) that lives exactly as long as the connection, or as the match it
+/// went into, so a cap held at accept time stays held for the match. Tests
+/// pass `()`.
 ///
 /// `new_conns` streams freshly-accepted connections. The loop polls
 /// non-blockingly and returns when `new_conns` closes and no connections
-/// remain. `on_match_end` is invoked when a lobby-started match finishes —
-/// pass `Arc::new(|_, _, _| {})` to ignore it.
+/// remain, or on `options.stop`.
 ///
-/// A filled lobby's match is registered for spectating: a browsing
-/// connection can `ListSpectatable` and `SpectateMatch { match_id }` to
-/// attach read-only (holding its connection guard for the watch). The entry
-/// is dropped when the match ends.
-pub fn serve_lobbies<G: Send + 'static>(
-    new_conns: mpsc::Receiver<(ConnId, SeatChannel, G)>,
-    on_match_end: MatchEndHook,
-) {
-    let mut mgr = LobbyManager::new();
-    mgr.bot_policy = BotPolicy::from_env();
-    let mut channels: HashMap<ConnId, (SeatChannel, G)> = HashMap::default();
-    // Live resume tokens → the running match's reattach channel + seat.
-    let mut registry: HashMap<String, ResumeTarget> = HashMap::default();
-    // Live matches available to spectate, keyed by match id.
-    let mut running: HashMap<u64, RunningMatch<G>> = HashMap::default();
-    let mut next_match_id: u64 = 0;
-    // A finished match sends a `MatchDone` here so the driver can prune its
-    // resume tokens (otherwise a stale token would only be cleared on a failed
-    // resume) and drop its spectator registry entry.
-    let (done_tx, done_rx) = mpsc::channel::<MatchDone>();
+/// A filled lobby's match is registered for spectating, unless it is private:
+/// a browsing connection can `ListSpectatable` and `SpectateMatch { match_id }`
+/// to attach read-only (holding its connection guard for the watch). The
+/// entry is dropped when the match ends.
+pub fn serve_lobbies_with<G>(new_conns: mpsc::Receiver<(ConnId, SeatChannel, G)>, options: LobbyOptions) {
+    let mut driver = Driver::new(options);
+    driver.restore_saved();
     let mut accepting = true;
-
-    loop {
-        // Prune tokens + spectator registry of matches that have ended.
-        while let Ok(done) = done_rx.try_recv() {
-            for t in done.tokens {
-                registry.remove(&t);
-            }
-            running.remove(&done.match_id);
-        }
+    while !driver.options.stop.load(Ordering::Relaxed) {
+        driver.prune_finished();
 
         // Intake newly-accepted connections.
         loop {
             match new_conns.try_recv() {
-                Ok((id, ch, guard)) => {
-                    eprintln!("lobby: conn {} connected ({} online)", id.0, channels.len() + 1);
-                    let outcome = mgr.register(id);
-                    channels.insert(id, (ch, guard));
-                    apply(
-                        &mut channels,
-                        outcome,
-                        &on_match_end,
-                        &mut registry,
-                        &mut running,
-                        &mut next_match_id,
-                        &done_tx,
-                    );
-                }
+                Ok((id, ch, guard)) => driver.connected(id, ch, guard),
                 Err(mpsc::TryRecvError::Empty) => break,
                 Err(mpsc::TryRecvError::Disconnected) => {
                     accepting = false;
@@ -1028,277 +1120,376 @@ pub fn serve_lobbies<G: Send + 'static>(
         }
 
         // Drain each connection's pending lobby commands.
-        let ids: Vec<ConnId> = channels.keys().copied().collect();
+        let ids: Vec<ConnId> = driver.channels.keys().copied().collect();
         for id in ids {
-            loop {
-                let recv = channels.get(&id).map(|(c, _)| c.rx.try_recv());
-                if matches!(recv, Some(Ok(_))) && !mgr.note_command(id, Instant::now()) {
-                    // Flooding the lobby — drop the connection (frees its slot).
-                    channels.remove(&id);
-                    eprintln!(
-                        "lobby: conn {} dropped for command flooding ({} online)",
-                        id.0,
-                        channels.len()
-                    );
-                    let outcome = mgr.disconnect(id);
-                    apply(
-                        &mut channels,
-                        outcome,
-                        &on_match_end,
-                        &mut registry,
-                        &mut running,
-                        &mut next_match_id,
-                        &done_tx,
-                    );
-                    break;
-                }
-                match recv {
-                    Some(Ok(ClientMsg::Resume { token })) => {
-                        // Driver-level: route this connection back into a match.
-                        resume_into_match(&mut channels, &mut registry, id, &token);
-                        if !channels.contains_key(&id) {
-                            break; // moved into the match
-                        }
-                    }
-                    Some(Ok(ClientMsg::ListSpectatable)) => {
-                        // Driver-level: reply from the running-match registry.
-                        if let Some((ch, _)) = channels.get(&id) {
-                            let matches = running.values().map(|r| r.info.clone()).collect();
-                            let _ = ch.tx.send(ServerMsg::SpectatableList { matches });
-                        }
-                    }
-                    Some(Ok(ClientMsg::SpectateMatch { match_id })) => {
-                        // Driver-level: move this connection into the match as a
-                        // read-only spectator.
-                        spectate_into_match(&mut channels, &mut running, id, match_id);
-                        if !channels.contains_key(&id) {
-                            break; // moved into the match
-                        }
-                    }
-                    Some(Ok(msg)) => {
-                        let outcome = mgr.handle(id, msg);
-                        apply(
-                            &mut channels,
-                            outcome,
-                            &on_match_end,
-                            &mut registry,
-                            &mut running,
-                            &mut next_match_id,
-                            &done_tx,
-                        );
-                        // `apply` may have moved this connection into a match.
-                        if !channels.contains_key(&id) {
-                            break;
-                        }
-                    }
-                    Some(Err(mpsc::TryRecvError::Empty)) => break,
-                    Some(Err(mpsc::TryRecvError::Disconnected)) | None => {
-                        channels.remove(&id); // drops the guard → frees the slot
-                        eprintln!("lobby: conn {} disconnected ({} online)", id.0, channels.len());
-                        let outcome = mgr.disconnect(id);
-                        apply(
-                            &mut channels,
-                            outcome,
-                            &on_match_end,
-                            &mut registry,
-                            &mut running,
-                            &mut next_match_id,
-                            &done_tx,
-                        );
-                        break;
-                    }
-                }
-            }
+            // Until it has nothing more to say, or is gone: dropped, or moved
+            // into a match.
+            while driver.serve_one(id) {}
         }
 
-        if !accepting && channels.is_empty() {
+        driver.note_activity();
+        if !accepting && driver.channels.is_empty() {
             return;
         }
         thread::sleep(Duration::from_millis(50));
     }
 }
 
-/// Route a reconnecting connection back into its match using a resume token.
-/// On success the connection's channel is handed to the match's reattach
-/// channel (and removed from the browsing pool); its transient slot guard is
-/// dropped, since the match already holds the original seat's guard for the
-/// connection cap.
-fn resume_into_match<G>(
-    channels: &mut HashMap<ConnId, (SeatChannel, G)>,
-    registry: &mut HashMap<String, ResumeTarget>,
-    id: ConnId,
-    token: &str,
-) {
-    let Some((seat, reattach_tx)) = registry
-        .get(token)
-        .map(|t| (t.seat, t.reattach_tx.clone()))
-    else {
-        if let Some((ch, _)) = channels.get(&id) {
-            let _ = ch.tx.send(ServerMsg::LobbyError {
-                message: "invalid or expired resume token".into(),
-            });
-        }
-        return;
-    };
-    let Some((ch, _guard)) = channels.remove(&id) else { return };
-    match reattach_tx.send((seat, ch)) {
-        Ok(()) => eprintln!("lobby: conn {} resumed into seat {seat}", id.0),
-        Err(mpsc::SendError((_, ch))) => {
-            // The match ended between issuing the token and this resume.
-            registry.remove(token);
-            let _ = ch.tx.send(ServerMsg::LobbyError {
-                message: "match already ended".into(),
-            });
-        }
-    }
+/// [`serve_lobbies_with`]'s state between turns.
+struct Driver<G> {
+    mgr: LobbyManager,
+    options: LobbyOptions,
+    saves: Option<SaveDir>,
+    /// Everyone not in a match.
+    channels: HashMap<ConnId, (SeatChannel, G)>,
+    /// Live resume tokens → the running match's reattach channel + seat.
+    registry: HashMap<String, ResumeTarget>,
+    /// Live matches, keyed by match id.
+    running: HashMap<u64, RunningMatch<G>>,
+    next_match_id: u64,
+    /// A finished match reports here so the driver can prune its resume tokens
+    /// (otherwise a stale token would only be cleared on a failed resume) and
+    /// drop its registry entry.
+    done_tx: mpsc::Sender<MatchDone>,
+    done_rx: mpsc::Receiver<MatchDone>,
 }
 
-/// Route a connection into a running match as a read-only spectator. On
-/// success the connection's channel is handed to the match's `spectate_tx`
-/// (and removed from the browsing pool) and its slot guard is parked in the
-/// match's registry entry, so the connection cap stays held for the watch
-/// session and is released when the match ends.
-fn spectate_into_match<G>(
-    channels: &mut HashMap<ConnId, (SeatChannel, G)>,
-    running: &mut HashMap<u64, RunningMatch<G>>,
-    id: ConnId,
-    match_id: u64,
-) {
-    let Some(entry) = running.get(&match_id) else {
-        if let Some((ch, _)) = channels.get(&id) {
-            let _ = ch.tx.send(ServerMsg::LobbyError {
-                message: "match no longer exists".into(),
-            });
-        }
-        return;
-    };
-    let spectate_tx = entry.spectate_tx.clone();
-    let Some((ch, guard)) = channels.remove(&id) else { return };
-    match spectate_tx.send(ch) {
-        Ok(()) => {
-            eprintln!("lobby: conn {} spectating match {match_id}", id.0);
-            // Hold the spectator's slot guard for the match's lifetime.
-            if let Some(entry) = running.get_mut(&match_id) {
-                entry.spectator_guards.push(guard);
-            }
-        }
-        Err(mpsc::SendError(ch)) => {
-            // The match ended between listing and this spectate request.
-            running.remove(&match_id);
-            let _ = ch.tx.send(ServerMsg::LobbyError {
-                message: "match already ended".into(),
-            });
-        }
-    }
+/// A match about to run: a filled lobby's, or one a previous server left.
+struct Launch<G> {
+    format: LobbyFormat,
+    settings: TableSettings,
+    state: GameState,
+    occupants: Vec<SeatOccupant>,
+    seat_labels: Vec<String>,
+    /// The resume token of each human seat.
+    tokens: Vec<(usize, String)>,
+    seat_guards: Vec<Option<G>>,
+    reattach_tx: mpsc::Sender<(usize, SeatChannel)>,
+    reattach_rx: mpsc::Receiver<(usize, SeatChannel)>,
+    journal: Option<(PathBuf, Journal)>,
+    resumed: Option<Resumed>,
 }
 
-/// Deliver an outcome's messages and, if a lobby filled, move its members'
-/// channels (and their guards) out of the pool and spawn a *reconnectable*
-/// match — issuing each human seat a resume token first.
-#[allow(clippy::too_many_arguments)]
-fn apply<G: Send + 'static>(
-    channels: &mut HashMap<ConnId, (SeatChannel, G)>,
-    outcome: LobbyOutcome,
-    on_match_end: &MatchEndHook,
-    registry: &mut HashMap<String, ResumeTarget>,
-    running: &mut HashMap<u64, RunningMatch<G>>,
-    next_match_id: &mut u64,
-    done_tx: &mpsc::Sender<MatchDone>,
-) {
-    for (id, msg) in outcome.sends {
-        if let Some((ch, _)) = channels.get(&id) {
+impl<G> Driver<G> {
+    fn new(options: LobbyOptions) -> Self {
+        let (done_tx, done_rx) = mpsc::channel();
+        Self {
+            mgr: LobbyManager { bot_policy: options.bot_policy, ..LobbyManager::new() },
+            saves: options.save_dir.as_deref().and_then(SaveDir::open),
+            options,
+            channels: HashMap::default(),
+            registry: HashMap::default(),
+            running: HashMap::default(),
+            next_match_id: 0,
+            done_tx,
+            done_rx,
+        }
+    }
+
+    fn note_activity(&self) {
+        let activity = &self.options.activity;
+        activity.open.store(self.mgr.lobbies.iter().filter(|l| !l.settings.private).count(), Ordering::Relaxed);
+        activity.playing.store(self.running.len(), Ordering::Relaxed);
+        activity.waiting.store(self.channels.len(), Ordering::Relaxed);
+    }
+
+    /// Forget the matches that have ended: their tokens, and the slot guards
+    /// of everyone who was in them.
+    fn prune_finished(&mut self) {
+        while let Ok(done) = self.done_rx.try_recv() {
+            self.registry.retain(|_, target| target.match_id != done.match_id);
+            self.running.remove(&done.match_id);
+        }
+    }
+
+    fn connected(&mut self, id: ConnId, ch: SeatChannel, guard: G) {
+        eprintln!("lobby: conn {} connected ({} online)", id.0, self.channels.len() + 1);
+        let outcome = self.mgr.register(id);
+        self.channels.insert(id, (ch, guard));
+        self.apply(outcome);
+    }
+
+    /// Drop a connection (which frees its slot) and tidy its lobby.
+    fn drop_conn(&mut self, id: ConnId, why: &str) {
+        self.channels.remove(&id);
+        eprintln!("lobby: conn {} {why} ({} online)", id.0, self.channels.len());
+        let outcome = self.mgr.disconnect(id);
+        self.apply(outcome);
+    }
+
+    fn tell(&self, id: ConnId, msg: ServerMsg) {
+        if let Some((ch, _)) = self.channels.get(&id) {
             let _ = ch.tx.send(msg);
         }
     }
-    if let Some(start) = outcome.start {
+
+    /// Handle one pending command from `id`; whether there may be more.
+    fn serve_one(&mut self, id: ConnId) -> bool {
+        let Some((ch, _)) = self.channels.get(&id) else { return false };
+        let msg = match ch.rx.try_recv() {
+            Ok(msg) => msg,
+            Err(mpsc::TryRecvError::Empty) => return false,
+            Err(mpsc::TryRecvError::Disconnected) => {
+                self.drop_conn(id, "disconnected");
+                return false;
+            }
+        };
+        if !self.mgr.note_command(id, Instant::now()) {
+            self.drop_conn(id, "dropped for command flooding");
+            return false;
+        }
+        // `Resume` and the spectating commands need the running matches, which
+        // the manager doesn't know.
+        match msg {
+            ClientMsg::Resume { token } => self.resume(id, &token),
+            ClientMsg::ListSpectatable => {
+                let matches = self.running.values().filter(|r| !r.private).map(|r| r.info.clone()).collect();
+                self.tell(id, ServerMsg::SpectatableList { matches });
+            }
+            ClientMsg::SpectateMatch { match_id } => self.spectate(id, match_id),
+            msg => {
+                let outcome = self.mgr.handle(id, msg);
+                self.apply(outcome);
+            }
+        }
+        true
+    }
+
+    /// Route a reconnecting connection back into its match using a resume
+    /// token: its channel goes to the match, and its slot guard replaces the
+    /// one its last connection held.
+    fn resume(&mut self, id: ConnId, token: &str) {
+        let Some(target) = self.registry.get(token) else {
+            self.tell(id, ServerMsg::LobbyError { message: "that match is over".into() });
+            return;
+        };
+        let (match_id, seat, reattach_tx) = (target.match_id, target.seat, target.reattach_tx.clone());
+        let Some((ch, guard)) = self.channels.remove(&id) else { return };
+        match reattach_tx.send((seat, ch)) {
+            Ok(()) => {
+                eprintln!("lobby: conn {} resumed into seat {seat}", id.0);
+                self.forget(id);
+                if let Some(slot) = self.running.get_mut(&match_id).and_then(|r| r.seat_guards.get_mut(seat)) {
+                    *slot = Some(guard);
+                }
+            }
+            // The match ended between issuing the token and this resume.
+            Err(mpsc::SendError((_, ch))) => {
+                self.registry.remove(token);
+                let _ = ch.tx.send(ServerMsg::LobbyError { message: "that match is over".into() });
+                self.channels.insert(id, (ch, guard));
+            }
+        }
+    }
+
+    /// Route a connection into a running match as a read-only spectator. Its
+    /// slot guard is parked with the match, so the connection cap stays held
+    /// for the watch.
+    fn spectate(&mut self, id: ConnId, match_id: u64) {
+        let Some(entry) = self.running.get_mut(&match_id).filter(|r| !r.private) else {
+            self.tell(id, ServerMsg::LobbyError { message: "match no longer exists".into() });
+            return;
+        };
+        let Some((ch, guard)) = self.channels.remove(&id) else { return };
+        match entry.spectate_tx.send(ch) {
+            Ok(()) => {
+                eprintln!("lobby: conn {} spectating match {match_id}", id.0);
+                entry.spectator_guards.push(guard);
+                self.forget(id);
+            }
+            // The match ended between listing and this spectate request.
+            Err(mpsc::SendError(ch)) => {
+                self.running.remove(&match_id);
+                let _ = ch.tx.send(ServerMsg::LobbyError { message: "match already ended".into() });
+                self.channels.insert(id, (ch, guard));
+            }
+        }
+    }
+
+    /// `id` went into a match: the lobby is done with it.
+    fn forget(&mut self, id: ConnId) {
+        let outcome = self.mgr.disconnect(id);
+        self.apply(outcome);
+    }
+
+    /// Deliver an outcome's messages and, if a lobby filled, start its match.
+    fn apply(&mut self, outcome: LobbyOutcome) {
+        for (id, msg) in outcome.sends {
+            self.tell(id, msg);
+        }
+        if let Some(start) = outcome.start {
+            self.start(start);
+        }
+    }
+
+    /// Move a filled lobby's members (their channels and guards) out of the
+    /// pool and start their match, each human seat issued a resume token
+    /// first.
+    fn start(&mut self, start: StartMatch) {
         // Abort the start if any human seat's channel vanished between fill and
         // spawn (their seat would just disconnect immediately otherwise).
         let all_present = start.seats.iter().all(|s| match s {
-            SeatSpec::Human(id) => channels.contains_key(id),
+            SeatSpec::Human(id) => self.channels.contains_key(id),
             SeatSpec::Bot(_) | SeatSpec::RemoteBot { .. } => true,
         });
         if !all_present {
             return;
         }
-
-        let (reattach_tx, reattach_rx) = mpsc::channel::<(usize, SeatChannel)>();
-        let mut occupants: Vec<SeatOccupant> = Vec::with_capacity(start.seats.len());
-        let mut guards: Vec<G> = Vec::new();
-        let mut tokens: Vec<String> = Vec::new();
-        let (mut humans, mut bots) = (0usize, 0usize);
-        for (seat_idx, seat) in start.seats.iter().enumerate() {
-            match seat {
+        let n = start.seats.len();
+        let runner_seat = |runner: ConnId| start.seats.iter().position(|s| matches!(s, SeatSpec::Human(c) if *c == runner));
+        let mut occupants: Vec<SeatOccupant> = Vec::with_capacity(n);
+        let mut seat_guards: Vec<Option<G>> = Vec::with_capacity(n);
+        let mut tokens: Vec<(usize, String)> = Vec::new();
+        let mut records: Vec<SeatRecord> = Vec::with_capacity(n);
+        for (seat, spec) in start.seats.iter().enumerate() {
+            let (kind, runner) = match spec {
                 SeatSpec::Human(id) => {
-                    let (ch, guard) = channels.remove(id).expect("checked all_present");
-                    // Issue a per-seat resume token before the match begins; it
-                    // arrives ahead of the actor's YourSeat/MatchStarted.
+                    let (ch, guard) = self.channels.remove(id).expect("checked all_present");
+                    // It arrives ahead of the actor's YourSeat/MatchStarted.
                     let token = new_token();
                     let _ = ch.tx.send(ServerMsg::ResumeToken { token: token.clone() });
-                    registry.insert(token.clone(), ResumeTarget {
-                        reattach_tx: reattach_tx.clone(),
-                        seat: seat_idx,
-                    });
-                    tokens.push(token);
+                    records.push(SeatRecord::Human { token: token.clone() });
+                    tokens.push((seat, token));
                     occupants.push(SeatOccupant::Human(ch));
-                    guards.push(guard);
-                    humans += 1;
+                    seat_guards.push(Some(guard));
+                    continue;
                 }
-                SeatSpec::Bot(kind) => {
-                    occupants.push(SeatOccupant::Bot(build_bot(*kind, start.seats.len(), start.format)));
-                    bots += 1;
-                }
-                SeatSpec::RemoteBot { kind, runner } => {
-                    let n = start.seats.len();
-                    let runner_seat = start
-                        .seats
-                        .iter()
-                        .position(|s| matches!(s, SeatSpec::Human(c) if c == runner))
-                        .unwrap_or(usize::MAX);
-                    // When the runner can't answer the server plays the seat:
-                    // as the same bot if it runs bots, else the heuristic.
-                    let (fallback, flags) = if start.bot_policy.server {
-                        (build_bot(*kind, n, start.format), None)
-                    } else {
-                        let heuristic: Box<dyn super::Bot> = Box::new(super::HeuristicBot::new());
-                        (heuristic, Some(build_bot(*kind, n, start.format)))
-                    };
-                    occupants.push(SeatOccupant::RemoteBot(super::RemoteBot::new(
-                        *kind,
-                        start.format,
-                        runner_seat,
-                        fallback,
-                        flags,
-                    )));
-                    bots += 1;
+                SeatSpec::Bot(kind) => (*kind, None),
+                SeatSpec::RemoteBot { kind, runner } => (*kind, runner_seat(*runner)),
+            };
+            records.push(SeatRecord::Bot { kind, runner });
+            occupants.push(bot_occupant(kind, runner, n, start.format, start.bot_policy));
+            seat_guards.push(None);
+        }
+        let journal = self.saves.as_ref().map(|dir| {
+            dir.new_journal(TableRecord { format: start.format, settings: start.settings, seats: records })
+        });
+        let (reattach_tx, reattach_rx) = mpsc::channel();
+        self.launch(Launch {
+            format: start.format,
+            settings: start.settings,
+            state: start.state,
+            occupants,
+            seat_labels: start.seat_labels,
+            tokens,
+            seat_guards,
+            reattach_tx,
+            reattach_rx,
+            journal,
+            resumed: None,
+        });
+    }
+
+    /// Pick up the matches a previous run of the server left in
+    /// [`LobbyOptions::save_dir`]. Their players aren't here yet: each seat
+    /// waits [`RESTART_GRACE`] for its token.
+    fn restore_saved(&mut self) {
+        let Some(Ok(files)) = self.saves.as_ref().map(|dir| std::fs::read_dir(&dir.path)) else { return };
+        let mut paths: Vec<PathBuf> =
+            files.filter_map(|e| e.ok().map(|e| e.path())).filter(|p| is_journal(p)).collect();
+        paths.sort();
+        for path in paths {
+            // The engine's stack: a replay resolves everything the match did.
+            let at = path.clone();
+            let restored = thread::Builder::new()
+                .name("crab-restore".into())
+                .stack_size(crate::server::ENGINE_STACK_BYTES)
+                .spawn(move || game_record::restore(&at))
+                .map_err(|e| e.to_string())
+                .and_then(|t| t.join().unwrap_or_else(|_| Err("the replay panicked".into())));
+            match restored {
+                Ok(r) => self.launch_restored(path, r),
+                Err(e) => {
+                    eprintln!("lobby: can't pick up {}: {e}", path.display());
+                    set_aside(&path);
                 }
             }
         }
+    }
 
-        let format = start.format;
-        // Register the match for spectating: a `spectate_tx` to inject
-        // read-only spectators mid-match, plus a listing for browsers. The id
-        // is handed back to the driver on completion (via `MatchDone`) so the
-        // entry — and any spectator guards it holds — is dropped.
-        let match_id = *next_match_id;
-        *next_match_id += 1;
+    fn launch_restored(&mut self, path: PathBuf, r: game_record::Restored) {
+        let n = r.table.seats.len();
+        let mut tokens = Vec::new();
+        let occupants = r
+            .table
+            .seats
+            .iter()
+            .enumerate()
+            .map(|(seat, record)| match record {
+                SeatRecord::Human { token } => {
+                    tokens.push((seat, token.clone()));
+                    SeatOccupant::Away
+                }
+                SeatRecord::Bot { kind, runner } => {
+                    bot_occupant(*kind, *runner, n, r.table.format, self.options.bot_policy)
+                }
+            })
+            .collect();
+        let turn = r.state.turn_number;
+        match &r.drifted {
+            None => eprintln!("lobby: picked up {} at turn {turn}", path.display()),
+            Some(e) => eprintln!("lobby: picked up {} at turn {turn}, short of its end: {e}", path.display()),
+        }
+        let note = match r.drifted {
+            None => format!("The server restarted. The game goes on from turn {turn}."),
+            Some(_) => format!("The server restarted as a new version, which could follow the game up to turn {turn}."),
+        };
+        let (reattach_tx, reattach_rx) = mpsc::channel();
+        self.launch(Launch {
+            format: r.table.format,
+            settings: r.table.settings,
+            state: r.state,
+            occupants,
+            seat_labels: r.players,
+            tokens,
+            seat_guards: (0..n).map(|_| None).collect(),
+            reattach_tx,
+            reattach_rx,
+            journal: Some((path, r.journal)),
+            resumed: Some(Resumed { note, ..r.resumed }),
+        });
+    }
+
+    /// Register a match (its tokens, its spectating entry) and run it on a
+    /// thread of its own.
+    fn launch(&mut self, m: Launch<G>) {
+        let match_id = self.next_match_id;
+        self.next_match_id += 1;
+        for (seat, token) in &m.tokens {
+            let target = ResumeTarget { reattach_tx: m.reattach_tx.clone(), match_id, seat: *seat };
+            self.registry.insert(token.clone(), target);
+        }
         let (spectate_tx, spectate_rx) = mpsc::channel::<SeatChannel>();
-        running.insert(match_id, RunningMatch {
+        let (humans, seats) = (m.tokens.len(), m.occupants.len());
+        self.running.insert(match_id, RunningMatch {
             spectate_tx,
+            seat_guards: m.seat_guards,
             spectator_guards: Vec::new(),
             info: SpectatableInfo {
                 match_id,
-                format,
-                seat_labels: start.seat_labels.clone(),
-                turn: start.state.turn_number,
+                format: m.format,
+                seat_labels: m.seat_labels,
+                turn: m.state.turn_number,
             },
+            private: m.settings.private,
         });
+        eprintln!("lobby: starting {} match ({humans} human, {} bot)", m.format.label(), seats - humans);
 
-        let hook = Arc::clone(on_match_end);
-        let done = done_tx.clone();
-        // Kept for the spawn-failure path below, where the closure that owns
-        // `tokens` never runs and the driver would otherwise never prune them.
-        let tokens_for_cleanup = tokens.clone();
-        eprintln!("lobby: starting {} match ({humans} human, {bots} bot)", format.label());
+        let (path, journal) = m.journal.unzip();
+        // Dropped however the match thread ends, or if it never starts.
+        let journal_file = path.zip(self.saves.as_ref().map(|dir| Arc::clone(&dir.lock)));
+        let finish = Finish { done_tx: self.done_tx.clone(), match_id, journal: journal_file };
+        let options = MatchOptions {
+            table: Some(m.settings),
+            reattach_rx: Some(m.reattach_rx),
+            spectate_rx: Some(spectate_rx),
+            reconnect_grace: if m.resumed.is_some() { RESTART_GRACE } else { RECONNECT_GRACE },
+            journal,
+            resumed: m.resumed,
+            ..MatchOptions::default()
+        };
+        let hook = Arc::clone(&self.options.on_match_end);
+        let (format, state, occupants) = (m.format, m.state, m.occupants);
         // **The engine's stack, like every other thread in the tree that
         // resolves effects** — this one ran a whole match on the 2 MB default
         // until 2026-09-15, and a stack overflow is a `SIGSEGV` with no
@@ -1307,29 +1498,103 @@ fn apply<G: Send + 'static>(
             .name("crab-match".into())
             .stack_size(crate::server::ENGINE_STACK_BYTES)
             .spawn(move || {
-                // Hold the per-connection guards for the match's lifetime so a
-                // connection cap acquired at accept time isn't released early.
-                let _guards = guards;
+                let finish = finish;
                 let started = Instant::now();
-                let outcome = run_match_reconnectable_spectatable(
-                    start.state,
-                    occupants,
-                    vec![],
-                    None,
-                    Some(reattach_rx),
-                    Some(spectate_rx),
-                );
-                // Match over — let the driver prune our resume tokens + registry.
-                let _ = done.send(MatchDone { match_id, tokens });
+                let outcome = run_match_with(state, occupants, vec![], options);
+                drop(finish);
                 hook(format, started.elapsed(), outcome);
             });
         if spawned.is_err() {
-            // Thread creation failed (fd or memory pressure). The closure never
-            // ran, so nothing will ever send `MatchDone` for this match —
-            // prune it here or the driver keeps its resume tokens for ever.
-            eprintln!("lobby: could not spawn match thread; dropping match {match_id:?}");
-            let _ = done_tx.send(MatchDone { match_id, tokens: tokens_for_cleanup });
+            // Thread creation failed (fd or memory pressure).
+            eprintln!("lobby: could not spawn match thread; dropping match {match_id}");
         }
+    }
+}
+
+/// Reports a match over, and disposes of its journal, when dropped: also when
+/// its thread panics, which would otherwise leave the driver holding its
+/// tokens and guards for ever.
+struct Finish {
+    done_tx: mpsc::Sender<MatchDone>,
+    match_id: u64,
+    /// With the directory's lock: a match that outlives its server
+    /// ([`LobbyOptions::stop`]) still owns its file.
+    journal: Option<(PathBuf, Arc<std::fs::File>)>,
+}
+
+impl Drop for Finish {
+    fn drop(&mut self) {
+        if let Some((path, _)) = &self.journal {
+            if thread::panicking() {
+                // Its last action is worth a look, and picking it up again
+                // would only panic again.
+                set_aside(path);
+            } else {
+                let _ = std::fs::remove_file(path);
+            }
+        }
+        let _ = self.done_tx.send(MatchDone { match_id: self.match_id });
+    }
+}
+
+/// A bot of `kind` in a seat of an `n`-seat match, run by the player in seat
+/// `runner` or, for `None`, by the server.
+fn bot_occupant(kind: BotKind, runner: Option<usize>, n: usize, format: LobbyFormat, policy: BotPolicy) -> SeatOccupant {
+    let Some(runner_seat) = runner else {
+        return SeatOccupant::Bot(build_bot(kind, n, format));
+    };
+    // When the runner can't answer the server plays the seat: as the same bot
+    // if it runs bots, else the heuristic.
+    let (fallback, flags) = if policy.server {
+        (build_bot(kind, n, format), None)
+    } else {
+        let heuristic: Box<dyn super::Bot> = Box::new(super::HeuristicBot::new());
+        (heuristic, Some(build_bot(kind, n, format)))
+    };
+    SeatOccupant::RemoteBot(super::RemoteBot::new(kind, format, runner_seat, fallback, flags))
+}
+
+const JOURNAL_PREFIX: &str = "match-";
+
+/// [`LobbyOptions::save_dir`], locked for this server: another one starting on
+/// the same directory would pick up matches that are still being played here.
+struct SaveDir {
+    path: PathBuf,
+    lock: Arc<std::fs::File>,
+}
+
+impl SaveDir {
+    fn open(dir: &Path) -> Option<Self> {
+        let locked = std::fs::create_dir_all(dir)
+            .and_then(|()| std::fs::File::create(dir.join("lock")))
+            .and_then(|f| f.try_lock().map(|()| f).map_err(std::io::Error::from));
+        match locked {
+            Ok(f) => Some(Self { path: dir.to_owned(), lock: Arc::new(f) }),
+            Err(e) => {
+                eprintln!("lobby: matches won't survive a restart, can't use {}: {e}", dir.display());
+                None
+            }
+        }
+    }
+
+    /// Where a new match keeps its record.
+    fn new_journal(&self, table: TableRecord) -> (PathBuf, Journal) {
+        let ts = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+        let path = self.path.join(format!("{JOURNAL_PREFIX}{ts}-{:016x}.jsonl", random_u64()));
+        (path.clone(), Journal::new(path, table))
+    }
+}
+
+fn is_journal(path: &Path) -> bool {
+    path.file_name()
+        .and_then(|n| n.to_str())
+        .is_some_and(|n| n.starts_with(JOURNAL_PREFIX) && n.ends_with(".jsonl"))
+}
+
+/// Rename a journal nothing should pick up again, keeping it to look at.
+fn set_aside(path: &Path) {
+    if let Some(name) = path.file_name().and_then(|n| n.to_str()) {
+        let _ = std::fs::rename(path, path.with_file_name(format!("broken-{name}")));
     }
 }
 
@@ -1364,6 +1629,7 @@ mod tests {
         m.handle(ConnId(1), ClientMsg::CreateLobby {
             name: "chatty".into(),
             format: LobbyFormat::Modern,
+            settings: TableSettings::default(),
         });
         let lobby_id = m.lobbies[0].id;
         m.handle(ConnId(2), ClientMsg::JoinLobby { lobby_id });
@@ -1392,6 +1658,7 @@ mod tests {
         let out = m.handle(ConnId(1), ClientMsg::CreateLobby {
             name: "alice's game".into(),
             format: LobbyFormat::Modern,
+            settings: TableSettings::default(),
         });
         // Creator is told they joined as slot 0; not full yet, no match.
         assert!(out.start.is_none());
@@ -1434,6 +1701,7 @@ mod tests {
         let out = m.handle(ConnId(1), ClientMsg::CreateLobby {
             name: "vs bot".into(),
             format: LobbyFormat::Modern,
+            settings: TableSettings::default(),
         });
         let info = out.sends.iter().find_map(|(_, msg)| match msg {
             ServerMsg::LobbyJoined { lobby, .. } => Some(lobby.clone()),
@@ -1462,6 +1730,7 @@ mod tests {
         let out = m.handle(ConnId(1), ClientMsg::CreateLobby {
             name: "edh".into(),
             format: LobbyFormat::Commander, // 4 seats
+            settings: TableSettings::default(),
         });
         let id = out.sends.iter().find_map(|(_, msg)| match msg {
             ServerMsg::LobbyJoined { lobby, .. } => Some(lobby.id),
@@ -1513,6 +1782,7 @@ mod tests {
         let out = m.handle(ConnId(1), ClientMsg::CreateLobby {
             name: "g".into(),
             format: LobbyFormat::Commander, // 4 seats: won't fill on join
+            settings: TableSettings::default(),
         });
         let info = out.sends.iter().find_map(|(_, msg)| match msg {
             ServerMsg::LobbyJoined { lobby, .. } => Some(lobby.clone()),
@@ -1538,7 +1808,7 @@ mod tests {
         let mut m = LobbyManager::new();
         m.register(ConnId(1));
         m.handle(ConnId(1), ClientMsg::JoinMatch { name: "Alice".into() });
-        m.handle(ConnId(1), ClientMsg::CreateLobby { name: "edh".into(), format: LobbyFormat::Commander });
+        m.handle(ConnId(1), ClientMsg::CreateLobby { name: "edh".into(), format: LobbyFormat::Commander, settings: TableSettings::default() });
         let start = m.handle(ConnId(1), ClientMsg::StartLobby).start.expect("host start");
         let names: Vec<&str> = start.state.players.iter().map(|p| p.name.as_str()).collect();
         assert_eq!(names[0], "Alice");
@@ -1572,6 +1842,7 @@ mod tests {
         let out = m.handle(ConnId(1), ClientMsg::CreateLobby {
             name: "solo".into(),
             format: LobbyFormat::Modern,
+            settings: TableSettings::default(),
         });
         let id = out.sends.iter().find_map(|(_, msg)| match msg {
             ServerMsg::LobbyJoined { lobby, .. } => Some(lobby.id),
@@ -1594,6 +1865,7 @@ mod tests {
         let out = m.handle(ConnId(1), ClientMsg::CreateLobby {
             name: "edh".into(),
             format: LobbyFormat::Commander,
+            settings: TableSettings::default(),
         });
         let id = out.sends.iter().find_map(|(_, msg)| match msg {
             ServerMsg::LobbyJoined { lobby, .. } => Some(lobby.id),
@@ -1635,7 +1907,7 @@ mod tests {
     fn commander_lobby_seats_a_submitted_deck_and_rejects_a_bad_one() {
         let mut m = LobbyManager::new();
         m.register(ConnId(1));
-        m.handle(ConnId(1), ClientMsg::CreateLobby { name: "edh".into(), format: LobbyFormat::Commander });
+        m.handle(ConnId(1), ClientMsg::CreateLobby { name: "edh".into(), format: LobbyFormat::Commander, settings: TableSettings::default() });
 
         // An illegal list is refused with the reason, and the seat stays stock.
         let bad = m.handle(ConnId(1), ClientMsg::SetLobbyDeck { decklist: "Commander\n1 Grizzly Bears\n".into() });
@@ -1684,7 +1956,7 @@ mod tests {
         for c in 1..=2 {
             m.register(ConnId(c));
         }
-        m.handle(ConnId(1), ClientMsg::CreateLobby { name: "edh".into(), format: LobbyFormat::Commander });
+        m.handle(ConnId(1), ClientMsg::CreateLobby { name: "edh".into(), format: LobbyFormat::Commander, settings: TableSettings::default() });
         m.handle(ConnId(1), ClientMsg::AddBotToLobby);
         m.handle(ConnId(1), ClientMsg::AddBotToLobby);
         let joined = m.handle(ConnId(2), ClientMsg::JoinLobby { lobby_id: 0 });
@@ -1728,7 +2000,7 @@ mod tests {
         let mut m = LobbyManager::new();
         m.bot_policy = BotPolicy { server: false, volunteers: true };
         m.register(ConnId(1));
-        m.handle(ConnId(1), ClientMsg::CreateLobby { name: "edh".into(), format: LobbyFormat::Commander });
+        m.handle(ConnId(1), ClientMsg::CreateLobby { name: "edh".into(), format: LobbyFormat::Commander, settings: TableSettings::default() });
         let out = m.handle(ConnId(1), ClientMsg::AddBotToLobby);
         assert_eq!(info_for(&out, ConnId(1)).bot_seats[0].runner, Some(0));
         let out = m.handle(ConnId(1), ClientMsg::ConfigureBot { slot: 1, kind: BotKind::Heuristic, run_here: false });
@@ -1739,7 +2011,7 @@ mod tests {
         let mut m = LobbyManager::new();
         m.bot_policy = BotPolicy { server: false, volunteers: false };
         m.register(ConnId(1));
-        m.handle(ConnId(1), ClientMsg::CreateLobby { name: "duel".into(), format: LobbyFormat::Modern });
+        m.handle(ConnId(1), ClientMsg::CreateLobby { name: "duel".into(), format: LobbyFormat::Modern, settings: TableSettings::default() });
         assert!(lobby_error(&m.handle(ConnId(1), ClientMsg::AddBotToLobby)).is_some());
         let start = m.handle(ConnId(1), ClientMsg::StartLobby);
         assert!(start.start.is_none() && lobby_error(&start).is_some());
@@ -1751,7 +2023,7 @@ mod tests {
         m.register(ConnId(1));
         let out = m.handle(ConnId(1), ClientMsg::SetLobbyDeck { decklist: "1 Island".into() });
         assert_eq!(lobby_error(&out).as_deref(), Some("not in a lobby"));
-        m.handle(ConnId(1), ClientMsg::CreateLobby { name: "m".into(), format: LobbyFormat::Modern });
+        m.handle(ConnId(1), ClientMsg::CreateLobby { name: "m".into(), format: LobbyFormat::Modern, settings: TableSettings::default() });
         let out = m.handle(ConnId(1), ClientMsg::SetLobbyDeck { decklist: "1 Island".into() });
         assert!(lobby_error(&out).unwrap().contains("Commander"));
     }
@@ -1763,6 +2035,7 @@ mod tests {
         let out = m.handle(ConnId(1), ClientMsg::CreateLobby {
             name: "edh".into(),
             format: LobbyFormat::Commander, // 4 seats
+            settings: TableSettings::default(),
         });
         let id = out.sends.iter().find_map(|(_, msg)| match msg {
             ServerMsg::LobbyJoined { lobby, .. } => Some(lobby.id),
@@ -1787,6 +2060,7 @@ mod tests {
         let out = m.handle(ConnId(1), ClientMsg::CreateLobby {
             name: "edh".into(),
             format: LobbyFormat::Commander,
+            settings: TableSettings::default(),
         });
         let id = out.sends.iter().find_map(|(_, msg)| match msg {
             ServerMsg::LobbyJoined { lobby, .. } => Some(lobby.id),
@@ -1882,6 +2156,7 @@ mod tests {
         c.tx.send(ClientMsg::CreateLobby {
             name: "auto".into(),
             format: LobbyFormat::Modern,
+            settings: TableSettings::default(),
         }).unwrap();
         while Instant::now() < deadline {
             for m in drain(&c.rx) {
@@ -2120,7 +2395,7 @@ mod flood_tests {
         mgr.note_command(host, Instant::now());
         mgr.handle(
             host,
-            ClientMsg::CreateLobby { name: "m".into(), format: LobbyFormat::Modern },
+            ClientMsg::CreateLobby { name: "m".into(), format: LobbyFormat::Modern, settings: TableSettings::default() },
         );
         mgr.handle(host, ClientMsg::AddBotToLobby);
         mgr.handle(host, ClientMsg::StartLobby);
@@ -2151,7 +2426,11 @@ mod flood_tests {
         assert_eq!(mgr.name_of(c), "alice Q");
         mgr.handle(
             c,
-            ClientMsg::CreateLobby { name: "\u{7}\n\t".into(), format: LobbyFormat::Modern },
+            ClientMsg::CreateLobby {
+                name: "\u{7}\n\t".into(),
+                format: LobbyFormat::Modern,
+                settings: TableSettings::default(),
+            },
         );
         let lobby = mgr.lobbies.first().expect("lobby created");
         assert!(lobby.name.starts_with("Lobby "), "unprintable name fell back: {}", lobby.name);
@@ -2166,5 +2445,297 @@ mod flood_tests {
         mgr.register(c);
         mgr.handle(c, ClientMsg::JoinMatch { name: "x".repeat(200) });
         assert_eq!(mgr.name_of(c).chars().count(), 24);
+    }
+
+    // ── Table settings and codes ────────────────────────────────────────
+
+    fn joined(out: &LobbyOutcome, conn: ConnId) -> Option<LobbyInfo> {
+        out.sends.iter().find_map(|(c, m)| match m {
+            ServerMsg::LobbyJoined { lobby, .. } | ServerMsg::LobbyUpdated { lobby, .. } if *c == conn => {
+                Some(lobby.clone())
+            }
+            _ => None,
+        })
+    }
+
+    fn listed(m: &LobbyManager) -> Vec<u64> {
+        match m.lobby_list_msg() {
+            ServerMsg::LobbyList { lobbies } => lobbies.iter().map(|l| l.id).collect(),
+            other => panic!("{other:?}"),
+        }
+    }
+
+    fn refused(out: &LobbyOutcome) -> bool {
+        matches!(&out.sends[..], [(_, ServerMsg::LobbyError { .. })])
+    }
+
+    /// The host decides about cheats and privacy, before or after making the
+    /// lobby; everyone in it sees the choice, and nobody else can make it.
+    #[test]
+    fn only_the_host_configures_the_table() {
+        let mut m = LobbyManager::new();
+        for c in 1..=3 {
+            m.register(ConnId(c));
+        }
+        let out = m.handle(ConnId(1), ClientMsg::CreateLobby {
+            name: "table".into(),
+            format: LobbyFormat::Commander,
+            settings: TableSettings::default(),
+        });
+        let made = joined(&out, ConnId(1)).expect("joined");
+        assert!(!made.settings.allow_cheats, "off unless asked for");
+        m.handle(ConnId(2), ClientMsg::JoinLobby { lobby_id: made.id });
+
+        let cheats = TableSettings { allow_cheats: true, private: false };
+        assert!(refused(&m.handle(ConnId(2), ClientMsg::ConfigureLobby { settings: cheats })), "a guest");
+        assert!(refused(&m.handle(ConnId(3), ClientMsg::ConfigureLobby { settings: cheats })), "an outsider");
+        assert!(!m.lobbies[0].settings.allow_cheats);
+
+        let out = m.handle(ConnId(1), ClientMsg::ConfigureLobby { settings: cheats });
+        for c in [1, 2] {
+            assert!(joined(&out, ConnId(c)).expect("told").settings.allow_cheats, "conn {c}");
+        }
+    }
+
+    /// A private lobby is out of the list and out of reach by its id; its
+    /// code gets in, however it is typed.
+    #[test]
+    fn a_private_lobby_is_joined_by_its_code_only() {
+        let mut m = LobbyManager::new();
+        for c in 1..=3 {
+            m.register(ConnId(c));
+        }
+        let out = m.handle(ConnId(1), ClientMsg::CreateLobby {
+            name: "secret".into(),
+            format: LobbyFormat::Commander,
+            settings: TableSettings { private: true, allow_cheats: false },
+        });
+        let info = joined(&out, ConnId(1)).expect("joined");
+        assert!(listed(&m).is_empty());
+        assert!(refused(&m.handle(ConnId(2), ClientMsg::JoinLobby { lobby_id: info.id })));
+        assert!(refused(&m.handle(ConnId(2), ClientMsg::JoinByCode { code: "22222".into() })));
+        let typed = format!(" {}-{} ", &info.code[..2].to_lowercase(), &info.code[2..]);
+        let out = m.handle(ConnId(2), ClientMsg::JoinByCode { code: typed });
+        assert_eq!(joined(&out, ConnId(2)).expect("in").players, 2);
+
+        // Opened to everyone, it is in the list like any other.
+        m.handle(ConnId(1), ClientMsg::ConfigureLobby { settings: TableSettings::default() });
+        assert_eq!(listed(&m), [info.id]);
+    }
+
+    // ── A served match, end to end ──────────────────────────────────────
+
+    /// A lobby server on a thread, and clients in this process.
+    struct Served {
+        conns: mpsc::Sender<(ConnId, SeatChannel, ())>,
+        stop: Arc<AtomicBool>,
+        next: u64,
+    }
+
+    impl Drop for Served {
+        fn drop(&mut self) {
+            self.stop.store(true, Ordering::Relaxed);
+        }
+    }
+
+    impl Served {
+        fn start(save_dir: Option<PathBuf>) -> Self {
+            let (conns, new_conns) = mpsc::channel();
+            let stop: Arc<AtomicBool> = Arc::default();
+            let options = LobbyOptions { save_dir, stop: Arc::clone(&stop), ..LobbyOptions::default() };
+            thread::spawn(move || serve_lobbies_with(new_conns, options));
+            Self { conns, stop, next: 0 }
+        }
+
+        fn connect(&mut self) -> crate::server::ClientChannel {
+            let (seat, client) = crate::server::seat_pair();
+            self.conns.send((ConnId(self.next), seat, ())).unwrap();
+            self.next += 1;
+            client
+        }
+
+        /// A Modern lobby with two players in it, and their resume tokens.
+        fn duel(&mut self, settings: TableSettings) -> [(crate::server::ClientChannel, String); 2] {
+            let (a, b) = (self.connect(), self.connect());
+            a.tx.send(ClientMsg::CreateLobby { name: "duel".into(), format: LobbyFormat::Modern, settings }).unwrap();
+            let id = wait_for(&a, |m| match m {
+                ServerMsg::LobbyJoined { lobby, .. } => Some(lobby.id),
+                _ => None,
+            });
+            b.tx.send(ClientMsg::JoinLobby { lobby_id: id }).unwrap();
+            wait_for(&a, |m| matches!(&m, ServerMsg::LobbyJoined { lobby, .. } if lobby.players == 2).then_some(()));
+            a.tx.send(ClientMsg::StartLobby).unwrap();
+            [a, b].map(|c| {
+                let token = wait_for(&c, |m| match m {
+                    ServerMsg::ResumeToken { token } => Some(token),
+                    _ => None,
+                });
+                (c, token)
+            })
+        }
+    }
+
+    /// The first message `pick` takes, within twenty seconds.
+    fn wait_for<T>(c: &crate::server::ClientChannel, mut pick: impl FnMut(ServerMsg) -> Option<T>) -> T {
+        let deadline = Instant::now() + Duration::from_secs(20);
+        loop {
+            let left = deadline.saturating_duration_since(Instant::now());
+            if let Some(t) = pick(c.rx.recv_timeout(left).expect("still connected, and in time")) {
+                return t;
+            }
+        }
+    }
+
+    fn view(m: ServerMsg) -> Option<crate::net::ClientView> {
+        match m {
+            ServerMsg::View(v) => Some(*v),
+            ServerMsg::Update { view, .. } => Some(*view),
+            _ => None,
+        }
+    }
+
+    fn cheat(delta: i32) -> ClientMsg {
+        ClientMsg::Debug(crate::net::DebugAction::AdjustLife { delta })
+    }
+
+    /// The bug this setting exists for: any player at a networked table could
+    /// open the debug console and give themselves life or cards. Off, the
+    /// cheat is refused and nothing changes; on, it works and the table is
+    /// told.
+    #[test]
+    fn cheats_work_only_where_the_host_allows_them() {
+        let mut server = Served::start(None);
+        for allow_cheats in [false, true] {
+            let [(a, _), (b, _)] = server.duel(TableSettings { allow_cheats, private: false });
+            for c in [&a, &b] {
+                let rules = wait_for(c, |m| match m {
+                    ServerMsg::Table { settings } => Some(settings),
+                    _ => None,
+                });
+                assert_eq!(rules.allow_cheats, allow_cheats);
+            }
+            // The guest, so this is about the table and not about the host.
+            b.tx.send(cheat(980)).unwrap();
+            if allow_cheats {
+                wait_for(&b, |m| view(m).filter(|v| v.players[1].life == 1000));
+                let told = wait_for(&a, |m| match m {
+                    ServerMsg::Notice { text } if text.contains("cheated") => Some(text),
+                    _ => None,
+                });
+                assert!(told.ends_with("changed their life by +980"), "{told}");
+            } else {
+                let why = wait_for(&b, |m| match m {
+                    ServerMsg::ActionError(why) => Some(why),
+                    ServerMsg::View(v) => {
+                        assert_eq!(v.players[1].life, 20);
+                        None
+                    }
+                    _ => None,
+                });
+                assert_eq!(why, "cheats are off at this table");
+            }
+        }
+    }
+
+    /// The server dies in the middle of a match. The next one started on the
+    /// same directory has it: the players come back with the tokens they
+    /// hold, each to their own seat, with the board and hands they left.
+    #[test]
+    fn a_match_survives_its_server() {
+        let root = std::env::temp_dir().join(format!("crab-restart-{}-{:x}", std::process::id(), random_u64()));
+        let (before, after) = (root.join("before"), root.join("after"));
+        let mut old = Served::start(Some(before.clone()));
+        let settings = TableSettings { allow_cheats: true, private: false };
+        let [(a, a_token), (b, b_token)] = old.duel(settings);
+        // Off the opening position, by actions of both players: each keeps
+        // when asked, then changes a life total.
+        let mut kept = 0;
+        while kept < 2 {
+            for c in [&a, &b] {
+                let asked = |v: &crate::net::ClientView| {
+                    v.pending_decision.as_ref().is_some_and(|d| d.acting_player == v.your_seat)
+                };
+                if c.rx.try_iter().filter_map(view).last().is_some_and(|v| asked(&v)) {
+                    let keep = crate::decision::DecisionAnswer::Keep;
+                    c.tx.send(ClientMsg::SubmitAction(crate::game::GameAction::SubmitDecision(keep))).unwrap();
+                    kept += 1;
+                }
+            }
+            thread::sleep(Duration::from_millis(20));
+        }
+        a.tx.send(cheat(7)).unwrap();
+        b.tx.send(cheat(-3)).unwrap();
+        let lives = |v: &crate::net::ClientView| (v.players[0].life, v.players[1].life);
+        let hand = |v: &crate::net::ClientView, seat: usize| {
+            v.players[seat].hand.iter().map(|c| format!("{c:?}")).collect::<Vec<_>>()
+        };
+        let [a_left, b_left] = [&a, &b].map(|c| wait_for(c, |m| view(m).filter(|v| lives(v) == (27, 17))));
+
+        // As a crash leaves it: the file, and nobody to tidy up.
+        std::fs::create_dir_all(&after).unwrap();
+        let journals: Vec<PathBuf> = std::fs::read_dir(&before)
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .filter(|p| is_journal(p))
+            .collect();
+        let [journal] = &journals[..] else { panic!("one match, one journal: {journals:?}") };
+        let copy = after.join(journal.file_name().unwrap());
+        std::fs::copy(journal, &copy).unwrap();
+
+        let mut new = Served::start(Some(after.clone()));
+        // Seat 1 first: the token says who you are, not the order.
+        for (token, seat, left) in [(&b_token, 1, &b_left), (&a_token, 0, &a_left)] {
+            let c = new.connect();
+            c.tx.send(ClientMsg::Resume { token: token.clone() }).unwrap();
+            assert_eq!(wait_for(&c, |m| if let ServerMsg::YourSeat(s) = m { Some(s) } else { None }), seat);
+            let back = wait_for(&c, view);
+            assert_eq!(lives(&back), (27, 17));
+            assert_eq!(back.turn, left.turn);
+            assert_eq!(hand(&back, seat), hand(left, seat), "the hand it had");
+            wait_for(&c, |m| match m {
+                ServerMsg::Notice { text } if text.starts_with("The server restarted") => Some(()),
+                _ => None,
+            });
+            // And the match is live, under the table's rules.
+            c.tx.send(cheat(1)).unwrap();
+            wait_for(&c, |m| view(m).filter(|v| lives(v) != (27, 17)));
+            c.tx.send(cheat(-1)).unwrap();
+            wait_for(&c, |m| view(m).filter(|v| lives(v) == (27, 17)));
+            std::mem::forget(c);
+        }
+
+        // Someone who never heard of the match gets nowhere.
+        let c = new.connect();
+        c.tx.send(ClientMsg::Resume { token: "0".repeat(32) }).unwrap();
+        wait_for(&c, |m| matches!(m, ServerMsg::LobbyError { .. }).then_some(()));
+
+        // The file goes with the match.
+        let quit = new.connect();
+        quit.tx.send(ClientMsg::Resume { token: a_token }).unwrap();
+        wait_for(&quit, view);
+        quit.tx.send(ClientMsg::SubmitAction(crate::game::GameAction::Concede)).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while copy.exists() {
+            assert!(Instant::now() < deadline, "a finished match leaves its journal");
+            thread::sleep(Duration::from_millis(20));
+        }
+        drop((old, new));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// Two servers on one directory: the second keeps its hands off the
+    /// first's matches.
+    #[test]
+    fn a_save_directory_belongs_to_one_server() {
+        let dir = std::env::temp_dir().join(format!("crab-savelock-{}-{:x}", std::process::id(), random_u64()));
+        let first = SaveDir::open(&dir).expect("free");
+        assert!(SaveDir::open(&dir).is_none(), "in use");
+        // A match still running after its server stopped keeps it.
+        let running = Arc::clone(&first.lock);
+        drop(first);
+        assert!(SaveDir::open(&dir).is_none(), "a match is still writing");
+        drop(running);
+        assert!(SaveDir::open(&dir).is_some());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

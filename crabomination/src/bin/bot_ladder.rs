@@ -2636,6 +2636,8 @@ fn replay_record(argv: &[String], i: usize) -> Result<(), String> {
             Line::Concede { seat, .. } => println!("{k:5}  seat {seat} conceded"),
             Line::Rewind { to, .. } => println!("{k:5}  -- taken back to before line {to}"),
             Line::Checkpoint { why, .. } => println!("{k:5}  -- checkpoint ({why})"),
+            Line::Restored {} => println!("{k:5}  -- the server restarted"),
+            Line::Clocks { .. } => {}
             Line::Turn(p) => println!(
                 "{k:5}  == turn {}, seat {} active; life {:?}, hands {:?}, libraries {:?}",
                 p.turn, p.active, p.life, p.hand, p.library

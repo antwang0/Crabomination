@@ -11,8 +11,20 @@
 mod imp {
     use std::path::PathBuf;
 
+    /// Each test its own: the real one is the player's.
+    #[cfg(test)]
+    fn dir() -> Option<PathBuf> {
+        let test = format!("crab-storage-{}-{:?}", std::process::id(), std::thread::current().id());
+        Some(std::env::temp_dir().join(test))
+    }
+
+    #[cfg(not(test))]
+    fn dir() -> Option<PathBuf> {
+        Some(dirs::config_dir()?.join("crabomination"))
+    }
+
     fn key_path(key: &str) -> Option<PathBuf> {
-        let dir = dirs::config_dir()?.join("crabomination");
+        let dir = dir()?;
         Some(dir.join(format!("{key}.storage")))
     }
 

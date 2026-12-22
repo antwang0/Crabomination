@@ -1017,11 +1017,13 @@ impl TokenArtFace {
 }
 
 /// Where a token's [`TokenArtFace`] is saved: beside its image, `.face`.
+#[cfg(not(target_arch = "wasm32"))]
 pub fn token_face_path(cards_dir: &Path, name: &str) -> std::path::PathBuf {
     cards_dir.join(format!("{}.face", card_filename(name)))
 }
 
 /// The [`TokenArtFace`] saved beside `name`'s token art, if any.
+#[cfg(not(target_arch = "wasm32"))]
 pub fn read_token_face(cards_dir: &Path, name: &str) -> Option<TokenArtFace> {
     TokenArtFace::parse(&fs::read_to_string(token_face_path(cards_dir, name)).ok()?)
 }

@@ -8,7 +8,9 @@
 //! (default 8, for card art to stream in) and then exits. `--window <WxH>`
 //! opens the window at that size instead of maximized, so one machine can
 //! render several aspect ratios. `--settings-open` opens the Esc menu;
-//! `--menu` (or `--menu-format FORMAT`) screenshots the main menu instead;
+//! `--menu` (or `--menu-format FORMAT`) screenshots the main menu instead,
+//! `--host-lobby` the lobby of a game hosted from it, and `--join INVITE` what
+//! joining there leads to;
 //! `--ui-size PERCENT` draws the UI at that size (0 = Auto); `--zoom-card
 //! NAME` holds the camera close over that card on the viewer's board, for a
 //! look at what sits on it (counter chips, badges); `--demo-damage` feeds the
@@ -86,6 +88,11 @@ pub struct HarnessArgs {
     /// `--intro`: show the first-game welcome even in a screenshot run.
     pub intro: bool,
     pub menu_format: Option<crate::menu::MatchFormat>,
+    /// `--host-lobby`: press "Host LAN Game", in the `--menu-format` if given.
+    pub host_lobby: bool,
+    /// `--join INVITE`: join by that invite or server address, as the menu's
+    /// field would.
+    pub join: Option<String>,
     /// `--ui-size PERCENT` (0 = Auto): the UI size for this run.
     pub ui_size: Option<u16>,
     /// `--zoom-card NAME`: the camera looks down on this card of the
@@ -187,6 +194,8 @@ impl HarnessArgs {
             draft: args.iter().any(|a| a == "--draft"),
             intro: args.iter().any(|a| a == "--intro"),
             menu_format: value("--menu-format").and_then(|f| crate::menu::MatchFormat::from_cli(&f)),
+            host_lobby: args.iter().any(|a| a == "--host-lobby"),
+            join: value("--join"),
             ui_size: value("--ui-size").and_then(|v| v.parse().ok()),
             zoom_card: value("--zoom-card"),
             demo_damage: args.iter().any(|a| a == "--demo-damage"),
@@ -223,6 +232,8 @@ impl HarnessArgs {
             || self.keymap
             || self.draft
             || self.menu_format.is_some()
+            || self.host_lobby
+            || self.join.is_some()
     }
 }
 
@@ -507,6 +518,24 @@ pub fn start_draft_for_screenshot(
         next_state.set(crate::menu::AppState::Drafting);
         *done = true;
     }
+}
+
+/// `--host-lobby` / `--join INVITE`: go online from the menu, once.
+pub fn go_online_for_screenshot(
+    args: Res<HarnessArgs>,
+    fields: Res<crate::menu::MenuFields>,
+    mut online: crate::menu::GoOnline,
+    mut done: Local<bool>,
+) {
+    if *done {
+        return;
+    }
+    if args.host_lobby {
+        online.host(&fields);
+    } else if let Some(typed) = &args.join {
+        online.join(&fields, typed);
+    }
+    *done = true;
 }
 
 /// `--puzzle N`: start that puzzle from the menu.

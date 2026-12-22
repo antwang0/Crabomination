@@ -11775,7 +11775,9 @@ pub struct CardInstance {
 }
 
 // The knowledge bytes ride the handle's padding: a card handle stays three
-// words (zones are vectors of handles, cloned on every probe).
+// words (zones are vectors of handles, cloned on every probe). In a 32-bit
+// browser the words are smaller.
+#[cfg(target_pointer_width = "64")]
 const _: () = assert!(std::mem::size_of::<CardInstance>() == 24);
 
 /// Every seat — [`CardInstance::known_to`] for a card that was public.

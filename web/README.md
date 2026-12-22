@@ -9,7 +9,7 @@ the browser has no threads to run an in-process match on. A lobby's
 
 ```sh
 rustup target add wasm32-unknown-unknown
-cargo install wasm-bindgen-cli --version 0.2.126   # must equal the wasm-bindgen crate in Cargo.lock
+cargo install wasm-bindgen-cli --version 0.2.129   # must equal the wasm-bindgen crate in Cargo.lock
 
 web/build.sh                          # optimized bundle -> web/dist/  (--debug for fast iteration)
 python3 web/serve.py                  # serve web/dist on :8000
@@ -17,11 +17,14 @@ python3 web/serve.py                  # serve web/dist on :8000
 CRAB_BIND=0.0.0.0:7777 cargo run -p crabomination_server   # WS listener on :7778 by default
 ```
 
-Open http://localhost:8000 and press **Join LAN Game**. The server field
-defaults to the page's host on port 7778 — the **WebSocket** port, not the
-TCP one. The server opens that listener only in lobby mode (the default;
+Open http://localhost:8000 and press **Join Game**. The field defaults to the
+page's host on port 7778 — the **WebSocket** port, not the TCP one — and takes
+an invite too: that carries the TCP address, and a browser goes to the port
+after it, so keep the two ports adjacent (`CRAB_BIND`, `CRAB_WS_BIND`). The
+server opens the WebSocket listener only in lobby mode (the default;
 `CRAB_BOT=1` turns it off). `ws://` is assumed; pages served over HTTPS
-need `wss://host` via a TLS-terminating reverse proxy.
+need `wss://host` via a TLS-terminating reverse proxy. A browser can't search
+the local network for servers.
 
 | | profile | cold build | client-only rebuild | wasm |
 |---|---|---|---|---|
