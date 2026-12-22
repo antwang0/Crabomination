@@ -490,9 +490,7 @@ impl GameState {
     /// duel's bots prompt too, but were trained on the engine's pick, so there
     /// only a player tapping their own mana is asked.
     pub(super) fn asks_immediate_cast(&self, seat: usize) -> bool {
-        self.seat_prompts(seat)
-            && !self.scratch.immediate_cast_unasked
-            && (self.commander_game() || self.players[seat].manual_mana)
+        self.poses_choices(seat) && !self.scratch.immediate_cast_unasked
     }
 
     /// Run `cast` without asking its caster: for an arm whose own remainder a

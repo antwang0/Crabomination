@@ -56,6 +56,8 @@ mod exile_power;
 mod delayed;
 mod eval;
 pub(crate) mod cast_aim;
+mod choices;
+mod named_exile;
 mod free_cast;
 mod shed_counters;
 mod assimilate;
@@ -4677,9 +4679,24 @@ impl GameState {
                 if !matches || self.players[ctx.controller].life < *life as i32 {
                     return Ok(());
                 }
+                let asked = if self.poses_choices(ctx.controller) {
+                    let name = self.players[p].library[0].definition.name;
+                    let prompt = match life {
+                        0 => format!("Put {name} into its owner's graveyard?"),
+                        n => format!("Pay {n} life to put {name} into its owner's graveyard?"),
+                    };
+                    let kind = OptionalKind::PayLife { life: *life, purpose: PayFor::DenyEffect };
+                    let Some(b) = self.pose_bool(ctx.controller, prompt, ctx.source.unwrap_or(id), kind, effect) else {
+                        return Ok(());
+                    };
+                    Some(b)
+                } else {
+                    None
+                };
                 // Auto seats always pay: stripping an opponent's draw for two
                 // life is the only reason to activate this.
                 let pay = match self.decider.kind() {
+                    _ if asked.is_some() => asked == Some(true),
                     crate::decision::DeciderKind::Auto => true,
                     _ => matches!(
                         self.decider.decide(&crate::decision::Decision::OptionalTrigger {
@@ -11940,6 +11957,11 @@ impl GameState {
                     }
                     return Ok(());
                 }
+                if self.poses_choices(p) {
+                    self.scratch.last_moved_cards.clear();
+                    let ids = cands.into_iter().map(|(id, _)| id).collect();
+                    return self.run_effect(&choices::pick_to_hand(ids, 1, *optional), ctx, events);
+                }
                 let source = ctx.source.unwrap_or(CardId(0));
                 // A Commander seat's headless pick takes the priciest card, not
                 // the first milled (Grisly Salvage, six pod decks).
@@ -12012,12 +12034,23 @@ impl GameState {
                     })
                     .map(|c| (c.id, c.definition.name.to_string()))
                     .collect();
+                if take > 0 && !cands.is_empty() && self.poses_choices(p) {
+                    self.scratch.last_moved_cards.clear();
+                    let ids = cands.into_iter().map(|(id, _)| id).collect();
+                    let mut steps = vec![choices::pick_to_hand(ids, take as i32, true)];
+                    if let Some(alt) = otherwise {
+                        steps.push(Effect::If {
+                            cond: crate::effect::Predicate::SelectorExists(Selector::LastMoved),
+                            then: Box::new(Effect::Noop),
+                            else_: alt.clone(),
+                        });
+                    }
+                    return self.run_effect(&Effect::seq(steps), ctx, events);
+                }
                 let mut taken = 0usize;
                 if take > 0 && !cands.is_empty() {
                     let source = ctx.source.unwrap_or(CardId(0));
-                    // The mill already happened, so this ask can't suspend (a re-run
-                    // would mill again); the decider answers even for a `wants_ui` seat
-                    // (dedicated pending state: TODO.md). It must not take AutoDecider's
+                    // An unasked seat's pick must not be AutoDecider's
                     // empty answer, which made nine cards (Gather the Pack, Grisly
                     // Salvage, …) pure self-mill. Auto default: the priciest eligible
                     // card, `decide_choose_cards`' beneficial-pick rule.
@@ -12138,6 +12171,27 @@ impl GameState {
                 let source = ctx.source.unwrap_or(CardId(0));
                 let looked: Vec<CardId> =
                     self.players[p].library.iter().take(n).map(|c| c.id).collect();
+                let mut bought: Option<Vec<CardId>> = None;
+                if self.poses_choices(p) {
+                    let (mut cursor, mut left, mut buys) = (0, self.players[p].life, Vec::new());
+                    for &cid in &looked {
+                        let Some(name) = self.find_card_anywhere(cid).map(|c| c.definition.name) else { continue };
+                        if left < *life as i32 {
+                            break;
+                        }
+                        let kind = OptionalKind::PayLife { life: *life, purpose: PayFor::Payoff };
+                        let prompt = format!("Pay {life} life to keep {name}?");
+                        let Some(yes) = self.ask_seat_bool(&mut cursor, p, prompt, source, effect, kind) else {
+                            return Ok(());
+                        };
+                        if yes {
+                            left -= *life as i32;
+                            buys.push(cid);
+                        }
+                    }
+                    self.clear_answer_log();
+                    bought = Some(buys);
+                }
                 for cid in looked {
                     let name = self
                         .players[p]
@@ -12154,7 +12208,8 @@ impl GameState {
                     let can_pay = self.players[p].life >= *life as i32;
                     let auto = matches!(self.decider.kind(), crate::decision::DeciderKind::Auto);
                     let pay = can_pay
-                        && ((auto && self.players[p].life > *life as i32)
+                        && ((bought.as_ref().is_some_and(|b| b.contains(&cid)))
+                            || (bought.is_none() && auto && self.players[p].life > *life as i32)
                             || (!auto
                                 && matches!(
                                     self.decider.decide(&Decision::OptionalTrigger {
@@ -17589,7 +17644,7 @@ impl GameState {
                 self.pay_life_rounds_for_tokens(definition, ctx, effect, events)
             }
 
-            Effect::LifeBidding { then } => {
+            Effect::LifeBidding { then, opens_at_zero } => {
                 // Pain's Reward. The controller opens; each other player in
                 // turn order may top the standing bid. A full pass with no
                 // raise ends it and the high bidder pays + runs `then`.
@@ -17609,16 +17664,15 @@ impl GameState {
                 let cap = |g: &Self, p: usize| u32::try_from(g.players[p].life.saturating_sub(1)).unwrap_or(0);
                 let bid_kind = AmountKind::Cost { free: 4 };
                 let open_cap = cap(self, ctx.controller);
-                let Some(open) = self.ask_seat_amount(
-                    &mut cursor,
-                    ctx.controller,
-                    "Open the bidding with how much life?".to_string(),
-                    src,
-                    open_cap,
-                    bid_kind,
-                    effect,
-                ) else {
-                    return Ok(());
+                let open = if *opens_at_zero {
+                    0
+                } else {
+                    let prompt = "Open the bidding with how much life?".to_string();
+                    let me = ctx.controller;
+                    let Some(n) = self.ask_seat_amount(&mut cursor, me, prompt, src, open_cap, bid_kind, effect) else {
+                        return Ok(());
+                    };
+                    n
                 };
                 let (mut high, mut leader) = (open, ctx.controller);
                 'bidding: loop {
@@ -18076,6 +18130,28 @@ impl GameState {
                         hit = Some(cid);
                         break;
                     }
+                }
+                if let Some(cid) = hit
+                    && self.poses_choices(p)
+                {
+                    let it = || Selector::ExactObjects(vec![cid]);
+                    let put = |to| Effect::Move { what: it(), to };
+                    let rest = Selector::MatchingAmong {
+                        inner: std::sync::Arc::new(it()),
+                        filter: crate::card::SelectionRequirement::OnBattlefield,
+                    };
+                    let body = Effect::seq(vec![
+                        Effect::MayDo {
+                            description: "Put the exiled card onto the battlefield? (No: into your hand)".into(),
+                            body: Box::new(put(ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false })),
+                        },
+                        Effect::If {
+                            cond: crate::effect::Predicate::SelectorExists(rest),
+                            then: Box::new(Effect::Noop),
+                            else_: Box::new(put(ZoneDest::Hand(PlayerRef::You))),
+                        },
+                    ]);
+                    return self.run_effect(&body, ctx, events);
                 }
                 if let Some(cid) = hit {
                     let src = ctx.source.unwrap_or(CardId(0));
@@ -18910,19 +18986,38 @@ impl GameState {
                 // min = max, and an under-pick auto-fills top-down so
                 // scripted/auto answers still pay the full cost.
                 let min_pick = if *exact { n.min(candidates.len() as u32) } else { 0 };
-                let answer = self.decider.decide(&Decision::ChooseCards {
-                    source: ctx.source.unwrap_or(CardId(0)),
-                    prompt: if *exact {
-                        format!("Tap {n} creatures")
-                    } else {
-                        format!("Tap up to {n} target creatures")
-                    },
-                    candidates: candidates.clone(),
-                    min: min_pick,
-                    max: n,
-                    eligible: None,
-                    value: PickValue::Cost,
-                });
+                let source = ctx.source.unwrap_or(CardId(0));
+                let prompt =
+                    if *exact { format!("Tap {n} creatures") } else { format!("Tap up to {n} target creatures") };
+                let answer = if self.poses_to_person(p) {
+                    let Some(v) =
+                        self.ask_seat_cards(p, prompt, source, candidates.clone(), min_pick, n, PickValue::Cost, effect)
+                    else {
+                        return Ok(());
+                    };
+                    crate::decision::DecisionAnswer::Cards(v)
+                } else if !*exact && self.commander_game() && matches!(self.decider.kind(), crate::decision::DeciderKind::Auto) {
+                    // Their strongest untapped ones, never the seat's own.
+                    let mut theirs: Vec<(i32, CardId)> = candidates
+                        .iter()
+                        .filter_map(|(id, _)| self.computed_permanent(*id))
+                        .filter(|cp| !self.same_team(cp.controller, p))
+                        .filter(|cp| self.battlefield_find(cp.id).is_some_and(|c| !c.tapped))
+                        .map(|cp| (-cp.power, cp.id))
+                        .collect();
+                    theirs.sort_unstable();
+                    crate::decision::DecisionAnswer::Cards(theirs.into_iter().map(|(_, id)| id).collect())
+                } else {
+                    self.decider.decide(&Decision::ChooseCards {
+                        source,
+                        prompt,
+                        candidates: candidates.clone(),
+                        min: min_pick,
+                        max: n,
+                        eligible: None,
+                        value: PickValue::Cost,
+                    })
+                };
                 let mut chosen: Vec<CardId> = match answer {
                     crate::decision::DecisionAnswer::Cards(ids) => ids
                         .into_iter()
@@ -20969,14 +21064,22 @@ impl GameState {
                 let amt = self.evaluate_value(n, ctx).max(0);
                 if amt == 0 { return Ok(()); }
                 let source = ctx.source.unwrap_or(CardId(0));
-                let make_token = matches!(
-                    self.decider.decide(&Decision::OptionalTrigger {
-                        source,
-                        description: "Endure: create an N/N Spirit instead of counters?".into(),
-                        kind: OptionalKind::Neutral,
-                    }),
-                    DecisionAnswer::Bool(true)
-                );
+                let prompt = format!("Endure {amt}: create a {amt}/{amt} Spirit instead of {amt} +1/+1 counters?");
+                let make_token = if self.poses_choices(ctx.controller) {
+                    let Some(b) = self.pose_bool(ctx.controller, prompt, source, OptionalKind::Neutral, effect) else {
+                        return Ok(());
+                    };
+                    b
+                } else {
+                    matches!(
+                        self.decider.decide(&Decision::OptionalTrigger {
+                            source,
+                            description: prompt,
+                            kind: OptionalKind::Neutral,
+                        }),
+                        DecisionAnswer::Bool(true)
+                    )
+                };
                 if make_token {
                     let token = crate::card::TokenDefinition {
                         name: "Spirit".into(),
@@ -22587,7 +22690,19 @@ impl GameState {
                 if top.is_empty() {
                     return Ok(());
                 }
-                let picked = match self.decider.decide(&Decision::ChooseCards {
+                let asked = if self.poses_to_person(ctx.controller) {
+                    let (seat, prompt) = (ctx.controller, "Exile any number of these".to_string());
+                    let source = ctx.source.unwrap_or(CardId(0));
+                    let max = top.len() as u32;
+                    let Some(v) = self.ask_seat_cards(seat, prompt, source, top.clone(), 0, max, PickValue::Cost, effect)
+                    else {
+                        return Ok(());
+                    };
+                    Some(v)
+                } else {
+                    None
+                };
+                let picked = if let Some(v) = asked { v } else { match self.decider.decide(&Decision::ChooseCards {
                     source: ctx.source.unwrap_or(CardId(0)),
                     prompt: "Exile any number of these".to_string(),
                     candidates: top.clone(),
@@ -22604,7 +22719,7 @@ impl GameState {
                         .max_by_key(|c| c.definition.cost.cmc())
                         .map(|c| vec![c.id])
                         .unwrap_or_default(),
-                };
+                } };
                 for cid in picked {
                     if let Some(i) = self.players[p].library.iter().position(|c| c.id == cid) {
                         let card = self.players[p].library.remove(i);
@@ -22745,7 +22860,18 @@ impl GameState {
                     return Ok(());
                 }
                 // The headless answer — decline — is deliberate; see above.
-                let pick = match self.decider.decide(&Decision::ChooseCards {
+                let asked = if self.poses_to_person(ctx.controller) {
+                    let (seat, prompt) = (ctx.controller, "Return a permanent sharing a type?".to_string());
+                    let source = ctx.source.unwrap_or(CardId(0));
+                    let Some(v) = self.ask_seat_cards(seat, prompt, source, candidates.clone(), 0, 1, PickValue::Cost, effect)
+                    else {
+                        return Ok(());
+                    };
+                    Some(v)
+                } else {
+                    None
+                };
+                let pick = if let Some(v) = asked { v.first().copied() } else { match self.decider.decide(&Decision::ChooseCards {
                     source: ctx.source.unwrap_or(CardId(0)),
                     prompt: "Return a permanent sharing a type?".to_string(),
                     candidates: candidates.clone(),
@@ -22753,7 +22879,7 @@ impl GameState {
                     max: 1, eligible: None, value: PickValue::Cost }) {
                     DecisionAnswer::Cards(ids) => ids.into_iter().next(),
                     _ => None,
-                };
+                } };
                 if let Some(cid) = pick.filter(|id| candidates.iter().any(|(c, _)| c == id)) {
                     self.move_card_to(
                         cid,
@@ -23226,17 +23352,29 @@ impl GameState {
                 // gives the token (the printed default when nobody acts).
                 use crate::decision::{Decision, DecisionAnswer};
                 let src = ctx.source.unwrap_or(CardId(0));
+                if *times > 1 && self.commander_game() {
+                    // One question a round, so a parked one strands none.
+                    let round = Effect::TokenUnlessOpponentLetsYouDraw { token: token.clone(), times: 1 };
+                    return self.run_effect(&Effect::seq(vec![round; *times as usize]), ctx, events);
+                }
                 let opponent = self.choose_opponent_at_once(ctx.controller, src, "Choose the opponent who picks");
+                let asked = if let Some(q) = opponent.filter(|&q| self.poses_choices(q)) {
+                    let prompt = "Have them draw a card instead of making a token?".to_string();
+                    let Some(b) = self.pose_bool(q, prompt, src, OptionalKind::Neutral, effect) else { return Ok(()) };
+                    Some(b)
+                } else {
+                    None
+                };
                 for _ in 0..*times {
                     let draw_instead = opponent.is_some()
-                        && matches!(
+                        && asked.unwrap_or_else(|| matches!(
                             self.decider.decide(&Decision::OptionalTrigger {
                                 source: src,
                                 description: "Have them draw instead of a token?".to_string(),
                                 kind: OptionalKind::Neutral,
                             }),
                             DecisionAnswer::Bool(true)
-                        );
+                        ));
                     if draw_instead {
                         self.run_effect(
                             &Effect::Draw {
@@ -25777,6 +25915,29 @@ impl GameState {
                     }
                 }
                 to_remove.sort_unstable_by(|a, b| b.cmp(a));
+                // The spell's OWNER chooses, before anything moves.
+                let mut to_bottom: Vec<CardId> = Vec::new();
+                if matches!(zone, CounteredSpellZone::OwnerLibraryTopOrBottom) {
+                    let mut cursor = 0;
+                    for &pos in &to_remove {
+                        let Some(StackItem::Spell { card, .. }) = self.stack.get(pos) else { continue };
+                        let (id, owner, name) = (card.id, card.owner, card.definition.name);
+                        if card.is_token || !self.poses_choices(owner) {
+                            continue;
+                        }
+                        let prompt = format!("Put {name} on top of your library? (No: the bottom)");
+                        let Some(top) = self.ask_seat_bool(&mut cursor, owner, prompt, id, effect, OptionalKind::Neutral)
+                        else {
+                            return Ok(());
+                        };
+                        if !top {
+                            to_bottom.push(id);
+                        }
+                    }
+                    if cursor > 0 {
+                        self.clear_answer_log();
+                    }
+                }
                 for pos in to_remove {
                     if let StackItem::Spell { card, caster, .. } = self.stack.remove(pos) {
                         let owner = card.owner;
@@ -25854,6 +26015,7 @@ impl GameState {
                                 // essentially always wants; scripted deciders steer.
                                 let cid = card.id;
                                 let on_top = match self.decider.kind() {
+                                    _ if self.poses_choices(owner) => !to_bottom.contains(&cid),
                                     crate::decision::DeciderKind::Auto => true,
                                     _ => matches!(
                                         self.decider.decide(&crate::decision::Decision::OptionalTrigger {
@@ -28583,6 +28745,13 @@ impl GameState {
                 if top.is_empty() { return Ok(()); }
                 let chosen = if top.len() == 1 {
                     top[0].0
+                } else if self.poses_choices(p) {
+                    let source = ctx.source.unwrap_or(CardId(0));
+                    let prompt = "Manifest which card? (the other goes to your graveyard)".to_string();
+                    let Some(v) = self.ask_seat_cards(p, prompt, source, top.clone(), 1, 1, PickValue::Gain, effect) else {
+                        return Ok(());
+                    };
+                    v.first().copied().unwrap_or(top[0].0)
                 } else {
                     let source = ctx.source.unwrap_or(CardId(0));
                     let answer = self.decider.decide(&Decision::ChooseCards {
@@ -30591,7 +30760,6 @@ impl GameState {
             }
 
             Effect::LiarsPendulum => {
-                self.note_pile_or_guess();
                 // Name a card, the targeted opponent guesses whether it's in
                 // your hand, and a wrong guess draws you a card. The naming
                 // auto-picks the hand's first card name (a bluff is a bot
@@ -30611,14 +30779,22 @@ impl GameState {
                 {
                     c.named_card = Some(named.clone());
                 }
-                let guess_yes = matches!(
-                    self.decider.decide(&Decision::OptionalTrigger {
-                        source: ctx.source.unwrap_or(CardId(0)),
-                        description: format!("Is a card named {named} in their hand?"),
-                        kind: OptionalKind::Neutral,
-                    }),
-                    DecisionAnswer::Bool(true)
-                );
+                let source = ctx.source.unwrap_or(CardId(0));
+                let prompt = format!("Is a card named {named} in their hand?");
+                let guess_yes = if self.poses_choices(opp) {
+                    let Some(b) = self.pose_bool(opp, prompt, source, OptionalKind::Neutral, effect) else { return Ok(()) };
+                    b
+                } else {
+                    matches!(
+                        self.decider.decide(&Decision::OptionalTrigger {
+                            source,
+                            description: prompt,
+                            kind: OptionalKind::Neutral,
+                        }),
+                        DecisionAnswer::Bool(true)
+                    )
+                };
+                self.note_pile_or_guess();
                 let truth = self.players[ctx.controller]
                     .hand
                     .iter()
@@ -30984,43 +31160,8 @@ impl GameState {
                 Ok(())
             }
 
-            Effect::NameCardThenExileFromZones { who, count } => {
-                use crate::decision::Decision;
-                let Some(victim) = self.resolve_player(who, ctx) else { return Ok(()) };
-                // Feed the namer what they can already see plus the densest
-                // library stack — a bot naming blind still strips the deck's
-                // best four-of.
-                let suggestions = rank_names_by_frequency(
-                    self.players[victim]
-                        .graveyard
-                        .iter()
-                        .chain(self.players[victim].library.iter())
-                        .filter(|c| !c.definition.is_land())
-                        .map(|c| c.definition.name),
-                );
-                let answer = self.decider.decide(&Decision::NameCard {
-                    source: ctx.source.unwrap_or(crate::card::CardId(0)),
-                    source_name: ctx.source_name.unwrap_or_default().to_string(),
-                    suggestions,
-                    restriction: None,
-                });
-                let crate::decision::DecisionAnswer::NamedCard(name) = answer else {
-                    return Ok(());
-                };
-                let ids: Vec<CardId> = self.players[victim]
-                    .graveyard
-                    .iter()
-                    .chain(self.players[victim].hand.iter())
-                    .chain(self.players[victim].library.iter())
-                    .filter(|c| c.definition.name == name)
-                    .map(|c| c.id)
-                    .take(*count as usize)
-                    .collect();
-                for cid in ids {
-                    self.move_card_to(cid, &crate::effect::ZoneDest::Exile, ctx, events);
-                }
-                self.shuffle_library(victim, events);
-                Ok(())
+            Effect::NameCardThenExileFromZones { who, count, filter, per_hand_card } => {
+                self.name_then_exile_from_zones(who, *count, filter, per_hand_card, ctx, effect, events)
             }
 
             Effect::EachPlayerNamesCard { who } => {
@@ -32627,15 +32768,27 @@ impl GameState {
                                 .map(|c| (*id, c.definition.name.to_string()))
                         })
                         .collect();
-                    let answer = self.decider.decide(&Decision::ChooseCards {
-                        source: ctx.source.unwrap_or(CardId(0)),
-                        prompt: format!("Opponent: choose {n} card(s) to leave in the graveyard"),
-                        candidates: cands,
-                        min: n as u32,
-                        max: n as u32,
-                        eligible: None,
-                        value: PickValue::Cost,
-                    });
+                    let source = ctx.source.unwrap_or(CardId(0));
+                    let prompt = format!("Choose {n} card(s) to leave in the graveyard");
+                    let picker = self.resolve_player(&PlayerRef::HostileOpponent, ctx).filter(|&q| self.poses_choices(q));
+                    let answer = if let Some(q) = picker {
+                        // What the picker denies their opponent is what's best.
+                        let m = n as u32;
+                        let Some(v) = self.ask_seat_cards(q, prompt, source, cands, m, m, PickValue::Gain, effect) else {
+                            return Ok(());
+                        };
+                        DecisionAnswer::Cards(v)
+                    } else {
+                        self.decider.decide(&Decision::ChooseCards {
+                            source,
+                            prompt,
+                            candidates: cands,
+                            min: n as u32,
+                            max: n as u32,
+                            eligible: None,
+                            value: PickValue::Cost,
+                        })
+                    };
                     let mut chosen: Vec<crate::card::CardId> = match answer {
                         DecisionAnswer::Cards(ids) => {
                             ids.into_iter().filter(|id| targeted.contains(id)).take(n).collect()
@@ -32752,6 +32905,11 @@ impl GameState {
                 let p = ctx.controller;
                 let source = ctx.source.unwrap_or(CardId(0));
                 let mut picks: Vec<CardId> = Vec::new();
+                let creatures = |g: &Self, q: usize| -> Vec<CardId> {
+                    g.battlefield.iter().filter(|c| c.controller == q && g.computed_is_creature(c)).map(|c| c.id).collect()
+                };
+                let prompt = "Choose a creature you control to exile";
+                let Some(asked) = self.each_opponent_picks_one(p, source, prompt, creatures, effect) else { return Ok(()) };
                 for opp in self.opponents_of(p) {
                     let mut cands: Vec<(CardId, String)> = self
                         .battlefield
@@ -32766,15 +32924,20 @@ impl GameState {
                     cands.sort_by_key(|(id, _)| {
                         self.battlefield_find(*id).map(|c| c.definition.power).unwrap_or(0)
                     });
-                    let answer = self.decider.decide(&Decision::ChooseCards {
-                        source,
-                        prompt: "Choose a creature you control to exile".to_string(),
-                        candidates: cands.clone(),
-                        min: 1,
-                        max: 1,
-                        eligible: None,
-                        value: PickValue::Cost,
-                    });
+                    let prompt = "Choose a creature you control to exile".to_string();
+                    let answer = if let Some(id) = asked.iter().find(|(q, _)| *q == opp).map(|(_, id)| *id) {
+                        DecisionAnswer::Cards(vec![id])
+                    } else {
+                        self.decider.decide(&Decision::ChooseCards {
+                            source,
+                            prompt,
+                            candidates: cands.clone(),
+                            min: 1,
+                            max: 1,
+                            eligible: None,
+                            value: PickValue::Cost,
+                        })
+                    };
                     let pick = match answer {
                         DecisionAnswer::Cards(ids) => {
                             ids.into_iter().find(|id| cands.iter().any(|(c, _)| c == id))
@@ -32803,6 +32966,9 @@ impl GameState {
                 let p = ctx.controller;
                 let source = ctx.source.unwrap_or(CardId(0));
                 let turn = self.turn_number;
+                let hand = |g: &Self, q: usize| -> Vec<CardId> { g.players[q].hand.iter().map(|c| c.id).collect() };
+                let prompt = "Exile a card from your hand";
+                let Some(asked) = self.each_opponent_picks_one(p, source, prompt, hand, effect) else { return Ok(()) };
                 for opp in self.opponents_of(p) {
                     let cands: Vec<(CardId, String)> = self.players[opp]
                         .hand
@@ -32812,15 +32978,20 @@ impl GameState {
                     if cands.is_empty() {
                         continue;
                     }
-                    let answer = self.decider.decide(&Decision::ChooseCards {
-                        source,
-                        prompt: "Exile a card from your hand".to_string(),
-                        candidates: cands.clone(),
-                        min: 1,
-                        max: 1,
-                        eligible: None,
-                        value: PickValue::Cost,
-                    });
+                    let prompt = "Exile a card from your hand".to_string();
+                    let answer = if let Some(id) = asked.iter().find(|(q, _)| *q == opp).map(|(_, id)| *id) {
+                        DecisionAnswer::Cards(vec![id])
+                    } else {
+                        self.decider.decide(&Decision::ChooseCards {
+                            source,
+                            prompt,
+                            candidates: cands.clone(),
+                            min: 1,
+                            max: 1,
+                            eligible: None,
+                            value: PickValue::Cost,
+                        })
+                    };
                     let pick = match answer {
                         DecisionAnswer::Cards(ids) => {
                             ids.into_iter().find(|id| cands.iter().any(|(c, _)| c == id))
@@ -32858,6 +33029,13 @@ impl GameState {
             Effect::EachOpponentExilesHandCardOrPermanent => {
                 use crate::decision::{Decision, DecisionAnswer};
                 let p = ctx.controller;
+                let owned = |g: &Self, q: usize| -> Vec<CardId> {
+                    let board = g.battlefield.iter().filter(|c| c.controller == q).map(|c| c.id);
+                    g.players[q].hand.iter().map(|c| c.id).chain(board).collect()
+                };
+                let source = ctx.source.unwrap_or(CardId(0));
+                let prompt = "Exile a card from your hand or a permanent you control";
+                let Some(asked) = self.each_opponent_picks_one(p, source, prompt, owned, effect) else { return Ok(()) };
                 for opp in self.opponents_of(p) {
                     let mut cands: Vec<(crate::card::CardId, String)> = self.players[opp]
                         .hand
@@ -32873,15 +33051,20 @@ impl GameState {
                     if cands.is_empty() {
                         continue;
                     }
-                    let answer = self.decider.decide(&Decision::ChooseCards {
-                        source: ctx.source.unwrap_or(CardId(0)),
-                        prompt: "Exile a card from your hand or a permanent you control".to_string(),
-                        candidates: cands.clone(),
-                        min: 1,
-                        max: 1,
-                        eligible: None,
-                        value: PickValue::Cost,
-                    });
+                    let prompt = "Exile a card from your hand or a permanent you control".to_string();
+                    let answer = if let Some(id) = asked.iter().find(|(q, _)| *q == opp).map(|(_, id)| *id) {
+                        DecisionAnswer::Cards(vec![id])
+                    } else {
+                        self.decider.decide(&Decision::ChooseCards {
+                            source: ctx.source.unwrap_or(CardId(0)),
+                            prompt,
+                            candidates: cands.clone(),
+                            min: 1,
+                            max: 1,
+                            eligible: None,
+                            value: PickValue::Cost,
+                        })
+                    };
                     let pick = match answer {
                         DecisionAnswer::Cards(ids) => ids.into_iter().next(),
                         _ => None,
@@ -34994,9 +35177,20 @@ impl GameState {
                     eligible: None,
                     value: PickValue::Gain,
                 };
-                let picked = match self.decider.decide(&decision) {
-                    DecisionAnswer::Cards(ids) => ids.first().copied(),
-                    _ => None,
+                let picked = if self.poses_choices(ctx.controller) {
+                    let source = ctx.source.unwrap_or(CardId(0));
+                    let prompt = "Reveal a card that shares a name with a permanent".to_string();
+                    let Some(v) = self
+                        .ask_seat_cards(ctx.controller, prompt, source, candidates.clone(), 1, 1, PickValue::Gain, effect)
+                    else {
+                        return Ok(());
+                    };
+                    v.first().copied()
+                } else {
+                    match self.decider.decide(&decision) {
+                        DecisionAnswer::Cards(ids) => ids.first().copied(),
+                        _ => None,
+                    }
                 };
                 let pick = picked.unwrap_or(candidates[0].0);
                 self.cards_revealed_this_resolution += 1;
@@ -36748,6 +36942,19 @@ impl GameState {
                 if n == 0 {
                     return Ok(());
                 }
+                let asked = if self.poses_choices(ctx.controller) {
+                    let pl = &self.players[v];
+                    let all = pl.hand.iter().chain(&pl.library).map(|c| (c.id, c.definition.name.to_string())).collect();
+                    let (source, m) = (ctx.source.unwrap_or(CardId(0)), n as u32);
+                    let prompt = format!("Choose {n} cards for their new hand");
+                    let Some(ids) = self.ask_seat_cards(ctx.controller, prompt, source, all, m, m, PickValue::Cost, effect)
+                    else {
+                        return Ok(());
+                    };
+                    Some(ids)
+                } else {
+                    None
+                };
                 let mut hand: Vec<CardInstance> = self.players[v].hand.drain(..).collect();
                 self.commander_zone_redirect_all(&mut hand, crate::card::Zone::Hand, crate::card::Zone::Library);
                 for c in hand.into_iter().rev() {
@@ -36761,15 +36968,18 @@ impl GameState {
                     .iter()
                     .map(|c| (c.id, c.definition.name.to_string()))
                     .collect();
-                let answer = self.decider.decide(&Decision::ChooseCards {
-                    source: ctx.source.unwrap_or(CardId(0)),
-                    prompt: format!("Choose {n} cards for their new hand"),
-                    candidates: candidates.clone(),
-                    min: n as u32,
-                    max: n as u32,
-                    eligible: None,
-                    value: PickValue::Cost,
-                });
+                let answer = match asked {
+                    Some(ids) => DecisionAnswer::Cards(ids),
+                    None => self.decider.decide(&Decision::ChooseCards {
+                        source: ctx.source.unwrap_or(CardId(0)),
+                        prompt: format!("Choose {n} cards for their new hand"),
+                        candidates: candidates.clone(),
+                        min: n as u32,
+                        max: n as u32,
+                        eligible: None,
+                        value: PickValue::Cost,
+                    }),
+                };
                 let mut picks: Vec<CardId> = match answer {
                     DecisionAnswer::Cards(ids) => {
                         ids.into_iter().filter(|id| candidates.iter().any(|(c, _)| c == id)).collect()
@@ -40456,14 +40666,22 @@ impl GameState {
                 // `ChainCopyCost::Free` link (Chain of Acid, Chain of Smog) stays
                 // payable without a legal target. Always-accept was tried and spun
                 // `classic_sets::ons::chain_of_acid_offers_the_copy_onward` forever.
-                let yes = matches!(
-                    self.decider.decide(&Decision::OptionalTrigger {
-                        source,
-                        description: "Copy this spell and choose a new target?".to_string(),
-                        kind: OptionalKind::FreeUpside,
-                    }),
-                    DecisionAnswer::Bool(true)
-                );
+                let prompt = "Copy this spell and choose a new target?".to_string();
+                let yes = if self.poses_to_person(seat) {
+                    let Some(b) = self.pose_bool(seat, prompt, source, OptionalKind::FreeUpside, effect) else {
+                        return Ok(());
+                    };
+                    b
+                } else {
+                    matches!(
+                        self.decider.decide(&Decision::OptionalTrigger {
+                            source,
+                            description: prompt,
+                            kind: OptionalKind::FreeUpside,
+                        }),
+                        DecisionAnswer::Bool(true)
+                    )
+                };
                 if !yes {
                     return Ok(());
                 }
@@ -41370,7 +41588,7 @@ impl GameState {
                 if cands.is_empty() {
                     return Ok(());
                 }
-                let answer = self.decider.decide(&Decision::ChooseCards {
+                let decision = Decision::ChooseCards {
                     source,
                     prompt: "Choose a permanent".to_string(),
                     candidates: cands.clone(),
@@ -41378,7 +41596,8 @@ impl GameState {
                     max: 1,
                     eligible: None,
                     value: PickValue::Cost,
-                });
+                };
+                let answer = self.as_enters_answer(controller, &decision);
                 let picked = match answer {
                     DecisionAnswer::Cards(v) => v.into_iter().next(),
                     _ => None,
@@ -41820,7 +42039,20 @@ impl GameState {
                 // (AutoDecider's empty answer made it a no-op). Deliberately not
                 // `choose_up_to_cards`: the bot's hand policy reads "any number" as
                 // a beneficial pick and would take the whole hand.
-                let picks: Vec<CardId> = if matches!(
+                let picks: Vec<CardId> = if self.poses_to_person(p) {
+                    let prompt = if *bottom {
+                        "Put which cards on the bottom of your library?".to_string()
+                    } else {
+                        "Shuffle which cards into your library?".to_string()
+                    };
+                    let source = ctx.source.unwrap_or(CardId(0));
+                    let Some(v) =
+                        self.ask_seat_cards(p, prompt, source, candidates.clone(), 0, max, PickValue::Cost, effect)
+                    else {
+                        return Ok(());
+                    };
+                    v
+                } else if matches!(
                     self.decider.kind(),
                     crate::decision::DeciderKind::Auto
                 ) {
@@ -45139,15 +45371,25 @@ impl GameState {
                 if seen.is_empty() {
                     return Ok(());
                 }
-                let answer = self.decider.decide(&Decision::ChooseCards {
-                    source: ctx.source.unwrap_or(CardId(0)),
-                    prompt: "Choose a card to put on the bottom".into(),
-                    candidates: seen.clone(),
-                    min: 1,
-                    max: 1,
-                    eligible: None,
-                    value: PickValue::Cost,
-                });
+                let source = ctx.source.unwrap_or(CardId(0));
+                let prompt: String = "Choose a card to put on the bottom".into();
+                let answer = if self.poses_choices(p) {
+                    let Some(v) = self.ask_seat_cards(p, prompt, source, seen.clone(), 1, 1, PickValue::Cost, effect)
+                    else {
+                        return Ok(());
+                    };
+                    DecisionAnswer::Cards(v)
+                } else {
+                    self.decider.decide(&Decision::ChooseCards {
+                        source,
+                        prompt,
+                        candidates: seen.clone(),
+                        min: 1,
+                        max: 1,
+                        eligible: None,
+                        value: PickValue::Cost,
+                    })
+                };
                 // Auto seats bury the priciest of the two.
                 let pick = match answer {
                     DecisionAnswer::Cards(v) if !v.is_empty() => v[0],
@@ -47409,6 +47651,19 @@ impl GameState {
                 }
                 creatures.sort_by_key(|(_, p)| -*p);
                 let source = ctx.source.unwrap_or(CardId(0));
+                if self.poses_choices(ctrl) {
+                    let candidates = creatures
+                        .iter()
+                        .filter_map(|(id, _)| self.battlefield_find(*id).map(|c| (*id, c.definition.name.to_string())))
+                        .collect();
+                    let prompt = "Cipher: encode this spell on which creature?".to_string();
+                    let Some(v) = self.ask_seat_cards(ctrl, prompt, source, candidates, 0, 1, PickValue::Gain, effect)
+                    else {
+                        return Ok(());
+                    };
+                    self.cipher_encode_pending = v.first().copied();
+                    return Ok(());
+                }
                 // Encoding is the card's recurring upside: Auto seats accept
                 // (blanket "no" made Cipher dead text); scripted steer.
                 let take = match self.decider.kind() {

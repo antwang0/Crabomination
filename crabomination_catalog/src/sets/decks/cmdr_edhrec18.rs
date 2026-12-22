@@ -1023,7 +1023,12 @@ pub fn the_rise_of_sozin() -> CardDefinition {
         subtypes: Subtypes { enchantment_subtypes: vec![EnchantmentSubtype::Saga], ..Default::default() },
         saga_chapters: vec![
             (1, Effect::Destroy { what: Selector::EachPermanent(R::Creature) }),
-            (2, crate::effect::shortcut::on_target_opponent(Effect::NameCardThenExileFromZones { who: PlayerRef::Target(0), count: 4 })),
+            (2, crate::effect::shortcut::on_target_opponent(Effect::NameCardThenExileFromZones {
+            who: PlayerRef::Target(0),
+            count: 4,
+            filter: crate::card::SelectionRequirement::Any,
+            per_hand_card: Box::new(Effect::Noop),
+        })),
             (3, Effect::ExileSelfReturnTransformed),
         ],
         back_face: Some(Box::new(fire_lord_sozin())),

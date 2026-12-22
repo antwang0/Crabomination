@@ -28,6 +28,7 @@ mod commander_cards;
 mod commander_mana;
 mod per_opponent_targets;
 mod multiplayer;
+mod posed_choices;
 mod quests;
 mod spree;
 mod cr_mkm_extra;

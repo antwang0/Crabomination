@@ -116,6 +116,7 @@ pub fn pains_reward() -> CardDefinition {
         cost(&[generic(2), b()]),
         Effect::LifeBidding {
             then: Box::new(Effect::Draw { who: Selector::You, amount: Value::Const(4) }),
+            opens_at_zero: false,
         },
     )
 }

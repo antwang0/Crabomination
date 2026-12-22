@@ -4302,6 +4302,10 @@ pub enum MillShareAxis {
     CardType,
 }
 
+fn noop_box() -> Box<Effect> {
+    Box::new(Effect::Noop)
+}
+
 /// `serde(default)` for a count field that reads 1 when absent.
 fn one_u32() -> u32 {
     1
@@ -4535,7 +4539,12 @@ pub enum Effect {
     /// Pain's Reward life bidding: the controller opens, others may top it in
     /// turn order until a full pass; the high bidder loses the bid and `then`
     /// runs for them (CR 104.3 — bidding above your life is legal).
-    LifeBidding { then: Box<Effect> },
+    /// `opens_at_zero`: "you start the bidding with a bid of 0" (Illicit Auction).
+    LifeBidding {
+        then: Box<Effect>,
+        #[serde(default)]
+        opens_at_zero: bool,
+    },
     /// Plague of Vermin: from you, players may pay any life (CR 119.4) until a
     /// round with no payment; each makes a `definition` token per life paid.
     EachPlayerPaysLifeForTokens { definition: std::sync::Arc<crate::card::TokenDefinition> },
@@ -11497,8 +11506,17 @@ pub enum Effect {
     /// hand and library; they shuffle.
     ExileAllCopiesOfTargetName { what: Selector },
     /// Ancient Vendetta: name a card; exile up to `count` of it from `who`'s
-    /// graveyard, hand and library; they shuffle.
-    NameCardThenExileFromZones { who: PlayerRef, count: u32 },
+    /// graveyard, hand and library; they shuffle. `filter` is what the name may
+    /// be of (Lost Legacy's "nonartifact, nonland"); `per_hand_card` then runs
+    /// once as `who`, X the number exiled from their hand (Necromentia).
+    NameCardThenExileFromZones {
+        who: PlayerRef,
+        count: u32,
+        #[serde(default = "crate::card::SelectionRequirement::any")]
+        filter: SelectionRequirement,
+        #[serde(default = "noop_box")]
+        per_hand_card: Box<Effect>,
+    },
     /// Dual Nature: exile all tokens named like `what` (read from LKI if gone);
     /// nontokens untouched. `same_controller`: only `what`'s controller's tokens
     /// (Legions to Ashes).

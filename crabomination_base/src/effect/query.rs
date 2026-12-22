@@ -898,6 +898,7 @@ impl Effect {
             | Effect::EachPlayerDoes { body, .. }
             | Effect::MayDo { body, .. }
             | Effect::RevealTopNamedToHandElse { miss: body, .. }
+            | Effect::NameCardThenExileFromZones { per_hand_card: body, .. }
             | Effect::IfTriggerDamageNoncombat { body }
             | Effect::MayDoBy { body, .. }
             | Effect::MayPayX { body, .. } | Effect::MayPayXTimes { body, .. } | Effect::MayPayXPlus { body, .. } | Effect::MayPayXOfColor { body, .. } | Effect::MayPayXUpTo { body, .. }
@@ -3183,7 +3184,7 @@ impl Effect {
             Effect::PlayerChoosesNumber { who, max, then, .. } => {
                 sel_has_target(who) || value_has_target(max) || then.requires_target()
             }
-            Effect::LifeBidding { then } => then.requires_target(),
+            Effect::LifeBidding { then, .. } => then.requires_target(),
             Effect::WheneverOpponentMakesYouDiscardThisTurn { .. } => false,
             Effect::ExileTopBatchesUntilLandLast { then, .. } => then.requires_target(),
             Effect::RevealTopOpponentBinsOne { .. } => false,
@@ -6128,7 +6129,7 @@ impl Effect {
                 Effect::PlayerChoosesNumber { who, max, then, .. } => sel_find(who, slot)
                     .or_else(|| val_find(max, slot))
                     .or_else(|| then.target_filter_for_slot(slot)),
-                Effect::LifeBidding { then }
+                Effect::LifeBidding { then, .. }
                 | Effect::ExileTopBatchesUntilLandLast { then, .. } => {
                     then.target_filter_for_slot(slot)
                 }
