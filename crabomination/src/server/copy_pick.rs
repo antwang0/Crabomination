@@ -505,4 +505,27 @@ mod blink_tests {
         g.battlefield_find_mut(norn).unwrap().controller = 1;
         assert_eq!(g.entering_copy_mint(0, g.battlefield_find(sunborn).unwrap()), 0, "an opponent's Norn: no fire");
     }
+
+    /// CR 603.2d — bug fix (7 seats 32792 game 51, action cap): under Preston
+    /// and forty Starfield Vocalist copies a blinked Knight of the White Orchid
+    /// is 41 Knight copies whose searches trigger 41 times each; the blink
+    /// runs away though it mints no doubler. Two Vocalists: a dozen triggers.
+    #[test]
+    fn a_blink_whose_copies_flood_the_stack_runs_away() {
+        let mut g = crate::game::multi_player_game(3);
+        g.add_card_to_battlefield(0, crate::catalog::preston_the_vanisher());
+        let knight = g.add_card_to_battlefield(0, crate::catalog::knight_of_the_white_orchid());
+        let mut vocalist = || {
+            let v = g.add_card_to_battlefield(0, crate::catalog::starfield_vocalist());
+            g.battlefield_find_mut(v).unwrap().is_token = true;
+        };
+        vocalist();
+        vocalist();
+        assert!(!g.blink_copy_runs_away(0, knight), "3 copies x 2 triggers x 3 fires");
+        for _ in 0..38 {
+            let v = g.add_card_to_battlefield(0, crate::catalog::starfield_vocalist());
+            g.battlefield_find_mut(v).unwrap().is_token = true;
+        }
+        assert!(g.blink_copy_runs_away(0, knight), "41 copies x 2 triggers x 41 fires");
+    }
 }

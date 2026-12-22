@@ -40364,15 +40364,8 @@ pub(crate) fn play_pod_game_observed(
                     // CR 122.2 — a card that keeps its counters (Skullbriar),
                     // into the command zone too: only a hand or library strips them.
                     Off::Graveyard => c.definition.keeps_counters_off_battlefield,
-                    // CR 311.2 / 311.4 — a face-up plane works in the command zone and
-                    // counts its own counters there (Naar Isle's flame).
-                    Off::Command => {
-                        c.definition.keeps_counters_off_battlefield
-                            || c.definition
-                                .card_types
-                                .iter()
-                                .any(|t| matches!(t, crate::card::CardType::Plane | crate::card::CardType::Phenomenon))
-                    }
+                    // A face-up plane collects its own (Naar Isle, CR 311.4).
+                    Off::Command => c.definition.keeps_counters_off_battlefield || c.definition.is_plane(),
                     Off::Hand | Off::Library => false,
                 };
                 // Not `damage`: it is cleared as a card enters, not as it

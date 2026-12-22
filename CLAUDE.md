@@ -91,6 +91,11 @@ root.
   path; mtime is the tiebreak), so it silently hands back the tip's binary. In
   the worktree run `find crabomination/src crabomination_base/src -name '*.rs'
   -exec touch {} +` first, and `md5sum` both binaries before a callgrind.
+- **A serialized `GameState` must play on the same** (remote bots, debug
+  exports, record checkpoints read one): a new `CardInstance` field goes in
+  `crabomination_base/src/card_rest.rs`, an id-keyed `HashMap` in a CoW group
+  takes `#[serde(with = "serde_pairs")]`, and `#[serde(skip)]` is for caches
+  only. `scripts/reload_sweep.sh BIN SEED` checks it.
 - **`pkill -f <pattern>` kills your own shell** if the pattern is in its
   command line. Kill by pid.
 

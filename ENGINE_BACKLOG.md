@@ -869,6 +869,10 @@ Claimed: the pod hold-back's missing commander-damage model (CR 903.10a; the 182
 
 5η. **Gates (hundred-eighty-second, `01WRuXc2qr`):** full suite 31,275 / 0 / 16 strict at `0d24b45` (925 s; precon long pole excluded; golden traces + pod digests green, re-run green at `a573898`; final 31,283 / 0 / 16 at the merged tip `382313d`, 559 s); workspace clippy (`--exclude crabomination_client --all-targets`, 116 min cold) 0; pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 and `--bench` 194,086 / 0 stalls identical, determinism ok; release pods 32730-32735 (90,000 games, 2..8 seats, incl. `CRAB_POD_CONCEDE=20`, `CRAB_POD_FUZZ=100`): **0 panics**, 32 undecided (0.036 %: 31 CR 104.4a/b draws — Descent into Avernus 18 of them — and 1 board cap, read legal; Themberchaud's fixed). **Next seed: claim past 32759** (32736-32739 released; 32740-32749 the 183rd's, 32750-32759 the 184th's).
 
+## CLAIMED 2026-12-22 (Commander run, `modern_decks` hundred-eighty-seventh, `01WRuXc4Q6` routine) — CR 805 shared team turns
+
+Claimed: CR 805 in the engine and the bots (Two-Headed Giant, Archenemy), pod seeds 32800-32819 and their findings.
+
 ## LANDED 2026-12-21 (Commander run, `modern_decks` hundred-eighty-sixth, `01WRuXc32g` routine) — a reloaded game state, the multiplayer variants under bots
 
 Three lenses no earlier pass had: *does a serialized state play on the same*, *do bots survive the other multiplayer
@@ -891,7 +895,7 @@ variants*, *does a human's view build on every board*. Seeds 32780-32789.
     Still skipped: caches, reentrancy guards, the RNG, `token_replacement_pick` (an address), `Vec<GameEvent>` queues.
 - 🔧 **Tools:** `CRAB_POD_RELOAD=n` + `scripts/reload_sweep.sh` (lockstep, JSON-path diff), `CRAB_POD_VIEW=n` (every
   seat's `ClientView` built, read back, and checked for a name only hidden zones hold), `CRAB_POD_VARIANT=...`.
-- ✅ **CR 901.10 / 800.4p**, **CR 904.2** (the archenemy's opponents are one team), **CR 810.6** (the starting 2HG team's
+- ✅ **CR 311.6** (a planeswalked-away plane kept its counters: Naar Isle came back round burning), **CR 901.10 / 800.4p**, **CR 904.2** (the archenemy's opponents are one team), **CR 810.6** (the starting 2HG team's
   first draw), **CR 807.3** (`shuffle_seating` left loaded decks owned by their old seat), **CR 102.3** (a teammate read as
   an opponent: each-opponent statics, crimes, opponents' graveyards, Shared Fate, turn-scoped taxes, seven bot aims),
   **CR 803.1a / 801.3** (a walker or battle past the attack-left seat demanded an attack nothing could make, and a battle
@@ -1005,7 +1009,7 @@ time if it's ever taken).
 
 ### The Commander NEXT's lines 3δ and 5δ as `01WRuXc9n0` (hundred-eighty-third) found them (moved verbatim, 2026-12-21)
 
-3δ. **Hundred-eightieth (`01WRuXc4sd`): a free-sacrifice payoff cap, an every-deck audit sweep** — pools identical: **bot (CR 601.2c):** a headless free sacrifice run stops at its "up to that many target" payoff's legal targets (`GameState::sacrifice_payoff_slots`; Campsite Cuisine gave 58 Foods for six attackers into Nuka-Cola x Gandalf x Academy Manufactor, 1,011 permanents, 8s 32712 g2545 — now decided); read only when the reflexive body is all targets (Nyssa of Traken also draws, keeps her run). **bot (CR 506.2):** a capped defender (Crawlspace) takes the strongest attackers, not the first declared (`fit_attacker_caps`; 8s 32762 g2189 board cap, now decided). Debug-assertions sweeps of every deck at 3 / 4 / 6 / 8 seats (seeds 32713, 32719; 5,579 games): clean. INCOMPLETE's open 🟡 table read: accurate, UI-only or primitive-bound (no cheap fix). 💡 Open: two PERF candidates (a ~170-item stack, 0.3 s a pass; an attack planner over ~340 tokens, ~1.2 s a declaration). Earlier: ENGINE_BACKLOG.
+3δ. **Hundred-eightieth (`01WRuXc4sd`): a free-sacrifice payoff cap, an every-deck audit sweep** — pools identical: **bot (CR 601.2c):** a headless free sacrifice run stops at its "up to that many target" payoff's legal targets (`GameState::sacrifice_payoff_slots`; Campsite Cuisine gave 58 Foods for six attackers into Nuka-Cola x Gandalf x Academy Manufactor, 1,011 permanents, 8s 32712 g2545 — now decided); read only when the reflexive body is all targets (Nyssa of Traken also draws, keeps her run). **bot (CR 506.2):** a capped defender (Crawlspace) takes the strongest attackers, not the first declared (`fit_attacker_caps`; 8s 32762 g2189 board cap, now decided). **bot (CR 603.2d):** a blink whose entering copies' triggers pass `MAX_STACK_ITEMS / 2` runs away (`copy_entry_triggers`; Preston + 95 Starfield Vocalist copies made a blinked Knight of the White Orchid ~9,000 searches, 7s 32792 g51 action cap, now decided). Debug-assertions sweeps of every deck at 3 / 4 / 6 / 8 seats (seeds 32713, 32719; 5,579 games): clean. INCOMPLETE's open 🟡 table read: accurate, UI-only or primitive-bound (no cheap fix). 💡 Open: two PERF candidates (a ~170-item stack, 0.3 s a pass; an attack planner over ~340 tokens, ~1.2 s a declaration). Earlier: ENGINE_BACKLOG.
 
 5δ. **Gates (hundred-eightieth, `01WRuXc4sd`):** full suite 31,274 / 0 / 16 strict (688 s; precon long pole excluded, then green alone at `846198c`, 2,414 s); engine + `recent_b` clippy 0; release-fast typecheck clean; `--bench` 194,086 identical; release pods 32710-32717 (53,650 games incl. `CRAB_POD_CONCEDE=20`, `CRAB_POD_FUZZ=100`, `--a dflt`): **0 panics**, 12 undecided (11 legal draws — Descent into Avernus, Divine Intervention, a Plague Drone lifelink — 1 board cap fixed); pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical at both binaries. Second half: pods 32760-32764 (39,300 games, 0 panics); full suite 31,280 / 0 / 16; engine clippy 0 at `29dc6f1`. **Next seed: claim past 32769** (32765-32769 released).
 
@@ -1122,9 +1126,26 @@ seeds 32720-32729 and their findings.
   Hazoret, which deals it to each opponent again (the loop drained p2 first); a board cap, 7s g120, is deck 4337's
   Hollowhenge Overlord mint (read legal by the 178th). Released: 32727-32729.
 
-## CLAIMED 2026-12-21 (Commander run, `modern_decks` hundred-eightieth third part, `01WRuXc4sd` routine) — pod sweeps
+## LANDED 2026-12-21 (Commander run, `modern_decks` hundred-eightieth third part, `01WRuXc4sd` routine) — a blink's copy-trigger flood
 
 Claimed: pod seeds 32790-32799 and their findings.
+
+- ✅ **Bot / pods, CR 603.2d — a blink whose entering copies flood the stack runs away**
+  (`GameState::copy_entry_triggers`, read by `blinks_copy_runs_away` ahead of its doubler test): under Preston, the
+  Vanisher beside 95 Starfield Vocalist copies, a blinked Knight of the White Orchid made 96 Knight copies whose ETB
+  searches fired 96 times each — ~9,000 asks, 70,015 actions in p3's turn 90 (7s 32792 g51, action cap — now
+  decided, t106). The gate priced only token-doubler copies (`token_multiplier_weight`); it now also declines a
+  blink whose copies' entry triggers (their own ETBs plus the seat's creature-entry listeners, under the entry's
+  doublers) pass `MAX_STACK_ITEMS / 2`. `copy_pick::blink_tests::a_blink_whose_copies_flood_the_stack_runs_away`
+  (fails at base). Pools and `--bench` identical.
+- Read legal: 7s 32792 g98 (Divine Intervention), 8s 32792 g302 (Vigor + Altar of the Brood + Zellix, a CR
+  104.4b mandatory loop); every other undecided is Descent into Avernus.
+- Sweeps (release, tip `075c63f`): 32790 (2..8 x 1,500), 32791 (`CRAB_POD_FUZZ=100`, 3..8 x 600), 32792 (4..8 x
+  3,000), 32793 (`CRAB_POD_CONCEDE=20`, 3..8 x 800) — 36,900 games, **0 panics**, 12 undecided (11 draws, 1 action cap
+  fixed).
+- On the fix: 32794 (3..8 x 1,000) — 0 panics, 2 draws (7s g653: both survivors decked in one SBA check, CR
+  704.5b; 7s g619: Altar of the Brood + Zellix, CR 104.4b). Full suite 31,286 / 0 / 16 strict (638 s). Released:
+  32795-32799.
 
 ## READ 2026-12-21 (Commander run, `modern_decks` hundred-eightieth second half, `01WRuXc4sd` routine) — INCOMPLETE 🟡 table; pod seeds 32760-32769
 
