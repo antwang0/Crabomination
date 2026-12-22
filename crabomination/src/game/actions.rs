@@ -438,7 +438,7 @@ impl GameState {
             match e {
                 SE::FreeExileCastOncePerTurn => true,
                 SE::FreeExileCastOncePerTurnMatching(f) => g.evaluate_requirement_on_card(f, card, p),
-                SE::WhileYourTurn { inner } => g.active_player_idx == p && grants(g, inner, p, card),
+                SE::WhileYourTurn { inner } => g.on_active_team(p) && grants(g, inner, p, card),
                 _ => false,
             }
         }
@@ -795,7 +795,7 @@ impl GameState {
         }
         // Demon of Fate's Design — once during each of your turns, pay life
         // equal to the spell's mana value rather than its mana cost.
-        if self.active_player_idx == p
+        if self.on_active_team(p)
             && !self.players[p].life_alt_cast_used_this_turn
             && self.battlefield.iter().any(|c| {
                 c.controller == p
@@ -842,7 +842,7 @@ impl GameState {
                             !from_library_top && self.evaluate_requirement_on_card(filter, card, p)
                         }
                         crate::effect::StaticEffect::ZeroAlternativeCostOncePerYourTurn { filter } => {
-                            self.active_player_idx == p && self.evaluate_requirement_on_card(filter, card, p)
+                            self.on_active_team(p) && self.evaluate_requirement_on_card(filter, card, p)
                         }
                         _ => false,
                     })
@@ -2021,14 +2021,14 @@ pub(crate) fn extra_cost_for_spell_over<'a>(
                 // {amount} more (the controller is exempt).
                 StaticEffect::OpponentActivityCostsMoreOnYourTurn { amount }
                     if !state.same_team(src.controller, caster)
-                        && src.controller == state.active_player_idx =>
+                        && state.on_active_team(src.controller) =>
                 {
                     tax += amount;
                 }
                 // Defense Grid: each spell costs {amount} more except during its
                 // controller's turn (CR — read off the caster's active status).
                 StaticEffect::SpellsCostMoreExceptOnControllerTurn { amount }
-                    if caster != state.active_player_idx =>
+                    if !state.on_active_team(caster) =>
                 {
                     tax += amount;
                 }
@@ -2572,7 +2572,7 @@ pub(crate) fn cost_reduction_for_spell_full_over<'a>(
                 }
                 StaticEffect::CostReductionDuringOpponentsTurn { filter, amount }
                     if src.controller == caster
-                        && state.active_player_idx != caster
+                        && !state.on_active_team(caster)
                         && state.evaluate_requirement_on_card(filter, card, caster) =>
                 {
                     reduction += amount;
@@ -3028,7 +3028,7 @@ fn self_cost_reduction_from_card(
             }
             // "costs {amount} less during your turn" (Mental Modulation).
             StaticEffect::SelfCostReducedDuringYourTurn { amount } => {
-                if state.active_player_idx == caster {
+                if state.on_active_team(caster) {
                     reduction = reduction.saturating_add(*amount);
                 }
                 true
@@ -3955,7 +3955,7 @@ impl crate::game::GameState {
         }
         // "During your turn, each instant and sorcery card in your graveyard
         // has flashback" (Return the Past) rides a `WhileYourTurn` wrapper.
-        let my_turn = self.active_player_idx == seat;
+        let my_turn = self.on_active_team(seat);
         let flashback = |sa: &crate::card::StaticAbility| match &sa.effect {
             crate::effect::StaticEffect::GraveyardInstantsSorceriesHaveFlashback => true,
             crate::effect::StaticEffect::WhileYourTurn { inner } => {
@@ -4007,7 +4007,7 @@ impl crate::game::GameState {
     /// cost, plus returning another creature) while `seat` controls the grant.
     pub fn graveyard_beam_me_up_grant(&self, seat: usize, card: &crate::card::CardInstance) -> bool {
         use crate::effect::StaticEffect;
-        self.active_player_idx == seat
+        self.on_active_team(seat)
             && matches!(self.step, crate::TurnStep::PreCombatMain | crate::TurnStep::PostCombatMain)
             && card.effective_flashback().is_none()
             && (card.definition.is_instant() || card.definition.is_sorcery())
@@ -4502,7 +4502,7 @@ impl crate::game::GameState {
                         // Through the gate: Nog grants it only "while he is an
                         // Officer".
                         self.static_active_is(&sa.effect, c, |e| matches!(e, StaticEffect::MayPlayLandsFromGraveyard))
-                            || (self.active_player_idx == player
+                            || (self.on_active_team(player)
                                 && matches!(
                                     sa.effect,
                                     StaticEffect::PlayCardsFromGraveyardDuringYourTurn
@@ -5311,7 +5311,7 @@ impl GameState {
             }
             crate::card::MayPlayDuration::WhileHolderControlsSource { source, your_turn } => {
                 self.battlefield_find(source).is_some_and(|c| c.controller == perm.player)
-                    && (!your_turn || self.active_player_idx == perm.player)
+                    && (!your_turn || self.on_active_team(perm.player))
             }
             // CR 702.36 — threshold: seven or more cards in the holder's graveyard.
             crate::card::MayPlayDuration::WhileSourceOnBattlefieldWithThreshold { .. } => {
@@ -7229,7 +7229,7 @@ impl GameState {
         {
             return Some(None);
         }
-        if self.active_player_idx != p {
+        if !self.on_active_team(p) {
             return None;
         }
         if self.battlefield.iter().any(|c| {
@@ -7328,7 +7328,7 @@ impl GameState {
         card_id: CardId,
     ) -> Option<(CardId, Option<crate::card::SelectionRequirement>)> {
         use crate::effect::StaticEffect;
-        if self.active_player_idx != p {
+        if !self.on_active_team(p) {
             return None;
         }
         let card = self.players[p].graveyard.iter().find(|c| c.id == card_id)?;
@@ -7452,7 +7452,7 @@ impl GameState {
     /// once-a-turn tally is shared with its casts): `land` itself, or with
     /// `None` any land in `p`'s graveyard, must pass its `land_filter`.
     pub(crate) fn graveyard_land_play_grant(&self, p: usize, land: Option<CardId>) -> Option<CardId> {
-        if self.active_player_idx != p {
+        if !self.on_active_team(p) {
             return None;
         }
         let used = &self.players[p].graveyard_sac_cast_sources_this_turn;
@@ -11429,7 +11429,7 @@ impl GameState {
         // own main phase.
         if card.definition.extra_targets_main_phase_only
             && !additional_targets.is_empty()
-            && !(self.active_player_idx == p && self.step.is_main_phase())
+            && !(self.on_active_team(p) && self.step.is_main_phase())
         {
             cast_census::rollback(line!());
             self.players[p].hand.push(card);
@@ -14439,7 +14439,7 @@ impl GameState {
                 // to Dust) genuinely cast single-target off-main — don't
                 // prompt for the slot the rules forbid.
                 if card.definition.extra_targets_main_phase_only
-                    && !(self.active_player_idx == p && self.step.is_main_phase())
+                    && !(self.on_active_team(p) && self.step.is_main_phase())
                 {
                     return None;
                 }
@@ -15788,7 +15788,7 @@ impl GameState {
         // Valgavoth — "during your turn, you may play cards exiled with this,
         // paying life equal to the spell's mana value instead of its cost."
         let mut valgavoth_toll = (zone == crate::card::Zone::Exile
-            && self.active_player_idx == p
+            && self.on_active_team(p)
             && card_ref.exiled_with.is_some_and(|src| {
                 self.battlefield.iter().any(|c| {
                     c.id == src
@@ -16191,10 +16191,10 @@ impl GameState {
         // Force of Negation–style "you may pay this alt cost only if it's
         // not your turn." Reject the alt cast on the caster's own turn —
         // they can still pay the regular mana cost via `cast_spell`.
-        if alt.not_your_turn_only && self.active_player_idx == p {
+        if alt.not_your_turn_only && self.on_active_team(p) {
             return Err(GameError::NoAlternativeCost);
         }
-        if alt.your_turn_only && self.active_player_idx != p {
+        if alt.your_turn_only && !self.on_active_team(p) {
             return Err(GameError::NoAlternativeCost);
         }
 
@@ -17832,7 +17832,7 @@ impl GameState {
         let cap = ability.max_activations_per_turn.or(ability.once_per_turn.then_some(1))?;
         if cap == 1
             && ability.is_boast()
-            && self.active_player_idx == card.controller
+            && self.on_active_team(card.controller)
             && self.player_has_static(card.controller, |e| {
                 matches!(e, crate::effect::StaticEffect::YourCreaturesBoastTwice)
             })
@@ -23252,7 +23252,6 @@ impl GameState {
         {
             // Computed types (an animated manland is a creature); asked last,
             // after the cheap "is there an Abolisher" walk.
-            let active = self.active_player_idx;
             let src_is_ace = || {
                 !source_in_gy
                     && !source_in_hand
@@ -23263,10 +23262,9 @@ impl GameState {
                             .any(|t| self.computed_has_card_type(c, t))
                     })
             };
-            if p != active
-                && !self.same_team(p, active)
+            if !self.on_active_team(p)
                 && self.battlefield.iter().any(|c| {
-                    c.controller == active
+                    self.on_active_team(c.controller)
                         && self.live_statics(c).iter().any(|sa| {
                             matches!(
                                 sa.effect,
@@ -23440,7 +23438,7 @@ impl GameState {
             // Elvish Refueler — the controller's first exhaust activation of
             // each of their turns ignores the spent mark.
             let refueled = ability.exhaust
-                && p == self.active_player_idx
+                && self.on_active_team(p)
                 && !self.turn.exhaust_activators_this_turn.contains(&p)
                 && self.player_has_static(p, |e| {
                     matches!(e, crate::effect::StaticEffect::ExhaustReusableOnYourTurn)
@@ -25254,7 +25252,7 @@ impl GameState {
             }
             // Advancing the Spirit — the first power-up of each of your turns
             // may cost {0} instead.
-            if self.active_player_idx == p
+            if self.on_active_team(p)
                 && self.players[p].power_up_turn != Some(self.turn_number)
                 && self.battlefield.iter().any(|c| {
                     c.controller == p

@@ -931,7 +931,7 @@ fn event_matches_spec_rest(
     // CR 702.122/702.171 — a "during your main phase" crew/saddle trigger:
     // the controller must be the active player in a main phase.
     if matches!(spec.kind, EventKind::CrewsOrSaddles { main_phase_only: true })
-        && !(source.controller == state.active_player_idx && state.step.is_main_phase())
+        && !(state.on_active_team(source.controller) && state.step.is_main_phase())
     {
         return false;
     }

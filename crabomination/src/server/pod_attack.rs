@@ -229,7 +229,7 @@ pub(crate) fn retarget_taxed_attacks(
 /// 0 off `seat`'s turn, from declare attackers on, and on an untaxed board.
 pub(crate) fn x_held_for_attack_tax(state: &GameState, seat: usize, max: u32) -> u32 {
     use crate::game::types::TurnStep;
-    if max == 0 || state.active_player_idx != seat || state.step > TurnStep::BeginCombat {
+    if max == 0 || !state.on_active_team(seat) || state.step > TurnStep::BeginCombat {
         return 0;
     }
     let statics = crate::game::combat::attack_static_scan(state);

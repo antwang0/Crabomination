@@ -161,7 +161,7 @@ impl GameState {
     /// creature this turn and needs the haste to.
     fn riot_prefers_haste(&self, card_id: CardId, ctrl: usize) -> bool {
         use crate::game::types::TurnStep;
-        self.active_player_idx == ctrl
+        self.on_active_team(ctrl)
             && self.step < TurnStep::DeclareAttackers
             && self.battlefield.find_by_id(card_id).is_some_and(|c| {
                 c.summoning_sick

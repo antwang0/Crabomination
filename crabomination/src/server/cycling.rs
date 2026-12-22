@@ -68,7 +68,7 @@ pub(super) fn pick_landcycle(state: &GameState, seat: usize, w: &EvalWeights) ->
         return None;
     }
     let p = &state.players[seat];
-    let window = if state.active_player_idx == seat {
+    let window = if state.on_active_team(seat) {
         matches!(state.step, TurnStep::PreCombatMain | TurnStep::PostCombatMain) && p.can_play_land()
     } else {
         state.step == TurnStep::End
@@ -156,7 +156,7 @@ pub(super) fn pick_land_recursion(state: &GameState, seat: usize) -> Option<Game
     use crate::effect::{Effect, PlayerRef, ZoneDest};
     use crate::game::types::{Target, TurnStep};
     let p = &state.players[seat];
-    if state.active_player_idx != seat
+    if !state.on_active_team(seat)
         || state.step != TurnStep::PreCombatMain
         || !state.stack.is_empty()
         || !p.can_play_land()

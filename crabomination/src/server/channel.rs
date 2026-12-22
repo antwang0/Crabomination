@@ -144,7 +144,7 @@ pub(super) fn pick_hand_ability(state: &GameState, seat: usize, w: &EvalWeights)
 pub(super) fn pick_hand_destroy(state: &GameState, seat: usize) -> Option<GameAction> {
     use crate::effect::{Effect, Selector};
     use crate::game::types::{Target, TurnStep};
-    let own_turn = state.active_player_idx == seat;
+    let own_turn = state.on_active_team(seat);
     if own_turn && !matches!(state.step, TurnStep::PreCombatMain | TurnStep::PostCombatMain) {
         return None;
     }

@@ -29,7 +29,7 @@ fn exiles_a_graveyard_card(e: &Effect) -> bool {
 /// The first accepted graveyard exile aimed at an opponent's card, at an
 /// opponent's end step.
 pub(super) fn pick_graveyard_hate(state: &GameState, seat: usize) -> Option<GameAction> {
-    if state.active_player_idx == seat {
+    if state.on_active_team(seat) {
         return None;
     }
     pick_hate(state, seat, false)
@@ -38,7 +38,7 @@ pub(super) fn pick_graveyard_hate(state: &GameState, seat: usize) -> Option<Game
 /// [`pick_graveyard_hate`] for a sorcery-speed ability, in `seat`'s own main
 /// phase.
 pub(super) fn pick_sorcery_graveyard_hate(state: &GameState, seat: usize) -> Option<GameAction> {
-    if state.active_player_idx != seat {
+    if !state.on_active_team(seat) {
         return None;
     }
     pick_hate(state, seat, true)

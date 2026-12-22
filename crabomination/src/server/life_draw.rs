@@ -38,7 +38,7 @@ fn delayed_draw(effect: &Effect) -> bool {
 /// already banked.
 pub(super) fn pick_life_draw(state: &GameState, seat: usize) -> Option<GameAction> {
     if state.players.len() <= 2
-        || state.active_player_idx != seat
+        || !state.on_active_team(seat)
         || !matches!(state.step, TurnStep::PreCombatMain | TurnStep::PostCombatMain)
         || !state.stack.is_empty()
     {

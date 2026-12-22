@@ -5077,7 +5077,7 @@ impl GameState {
 
             Effect::DimensionalBreachReturn => {
                 let source = ctx.source.unwrap_or(CardId(0));
-                let seat = self.active_player_idx;
+                let seat = self.the_active_player(ctx.event_player);
                 if let Some(pos) =
                     self.exile.iter().position(|c| c.exiled_with == Some(source) && c.owner == seat)
                 {
@@ -22355,7 +22355,7 @@ impl GameState {
                 // CR 508.1a — a second mandate on the same seat stacks with
                 // the first rather than replacing it: the union must attack,
                 // and everything outside the union still can't.
-                let armed = self.active_player_idx == seat;
+                let armed = self.on_active_team(seat);
                 self.attack_mandates.push(crate::game::AttackMandate { seat, chosen, armed });
                 Ok(())
             }
@@ -35226,7 +35226,7 @@ impl GameState {
                 // The upkeep player compares themselves against each opponent;
                 // the one with the biggest lead becomes target slot 0 and the
                 // body runs under the upkeep player's control.
-                let seat = self.active_player_idx;
+                let seat = self.the_active_player(ctx.event_player);
                 let mine = self.player_tally(seat, *tally);
                 let lead = self
                     .living_seats()
@@ -36577,7 +36577,7 @@ impl GameState {
                 };
                 let Some(opp) = opp else { return Ok(()) };
                 let source = ctx.source.unwrap_or(CardId(0));
-                let seats = if opp == self.active_player_idx { [opp, me] } else { [me, opp] };
+                let seats = if self.on_active_team(opp) { [opp, me] } else { [me, opp] };
                 let mut cursor = 0;
                 let mut mv: [Option<u32>; 2] = [None; 2];
                 let mut bottoms = [false; 2];
@@ -41688,7 +41688,7 @@ impl GameState {
                 let turn = self.turn_number;
                 for e in self.resolve_selector(who, ctx) {
                     if let EntityRef::Player(p) = e
-                        && p == self.active_player_idx
+                        && self.on_active_team(p)
                         && turn > 0
                         && self.players[p].attacks_if_able_next_turn.is_none()
                     {
@@ -45810,7 +45810,7 @@ impl GameState {
                         }
                         // Azula's: live only on the holder's own turns.
                         crate::card::MayPlayDuration::HolderTurnsWhileSource { .. } => {
-                            let seat = if self.active_player_idx == recipient {
+                            let seat = if self.on_active_team(recipient) {
                                 recipient
                             } else {
                                 crate::card::MAY_PLAY_DORMANT
@@ -49406,7 +49406,9 @@ impl GameState {
             PlayerRef::PlayerOfYourChoice => Some(ctx.controller),
             PlayerRef::CurrentVoter => Some(self.current_voter.unwrap_or(ctx.controller)),
             PlayerRef::Seat(p) => Some(*p),
-            PlayerRef::ActivePlayer => Some(self.active_player_idx),
+            // CR 805.9 — one active player of a shared turn: the one the
+            // trigger was put on the stack for (805.4d), else the primary.
+            PlayerRef::ActivePlayer => Some(self.the_active_player(ctx.event_player)),
             PlayerRef::PlayerWithMostLife => {
                 let mut best: Option<(usize, i32)> = None;
                 let mut tied = false;

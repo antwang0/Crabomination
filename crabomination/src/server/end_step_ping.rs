@@ -54,7 +54,7 @@ pub(super) fn costs_only_mana(ab: &crate::effect::ActivatedAbility) -> bool {
 /// The first accepted chip at an opponent, lowest life first, at an
 /// opponent's end step.
 pub(super) fn pick_end_step_ping(state: &GameState, seat: usize) -> Option<GameAction> {
-    if state.players[seat].commanders.is_empty() || state.active_player_idx == seat || !state.stack.is_empty() {
+    if state.players[seat].commanders.is_empty() || state.on_active_team(seat) || !state.stack.is_empty() {
         return None;
     }
     let mut opps: Vec<usize> =

@@ -26,9 +26,9 @@ pub(super) fn pick_generic_ability(state: &GameState, seat: usize, w: &EvalWeigh
     // (Captivating Vampire) and "tap three untapped Zombies" (Cryptbreaker)
     // are free — neither was ever activated in a 6-seat census.
     let window = match state.step {
-        TurnStep::PostCombatMain => state.active_player_idx == seat,
+        TurnStep::PostCombatMain => state.on_active_team(seat),
         TurnStep::End => {
-            state.active_player_idx != seat && state.next_alive_seat(state.active_player_idx) == seat
+            state.takes_the_next_turn(seat)
         }
         _ => false,
     };

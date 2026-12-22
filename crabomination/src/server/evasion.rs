@@ -35,7 +35,7 @@ fn attack_keyword(k: &Keyword) -> bool {
 pub(super) fn pick_evasion_grant(state: &GameState, seat: usize) -> Option<GameAction> {
     if state.players[seat].commanders.is_empty()
         || state.step != TurnStep::PreCombatMain
-        || state.active_player_idx != seat
+        || !state.on_active_team(seat)
         || !state.stack.is_empty()
     {
         return None;
@@ -205,7 +205,7 @@ fn haste_reach(e: &Effect) -> Option<&Selector> {
 pub(super) fn pick_haste_grant(state: &GameState, seat: usize) -> Option<GameAction> {
     if state.players[seat].commanders.is_empty()
         || state.step != TurnStep::PreCombatMain
-        || state.active_player_idx != seat
+        || !state.on_active_team(seat)
         || !state.stack.is_empty()
     {
         return None;

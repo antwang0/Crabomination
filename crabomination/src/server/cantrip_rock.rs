@@ -43,7 +43,7 @@ fn cantrip_sac(def: &crate::card::CardDefinition, ab: &ActivatedAbility) -> bool
 
 /// The first accepted crack at an opponent's end step (X = 0 for an {X} cost).
 pub(super) fn pick_cantrip_rock(state: &GameState, seat: usize) -> Option<GameAction> {
-    if state.players[seat].commanders.is_empty() || state.active_player_idx == seat || !state.stack.is_empty() {
+    if state.players[seat].commanders.is_empty() || state.on_active_team(seat) || !state.stack.is_empty() {
         return None;
     }
     for c in state.battlefield.iter().filter(|c| c.controller == seat && !c.tapped) {

@@ -23,7 +23,7 @@ fn untaps_its_target(e: &Effect) -> bool {
 
 pub(super) fn pick_untap_ramp(state: &GameState, seat: usize, w: &EvalWeights) -> Option<GameAction> {
     if state.players.len() <= 2
-        || state.active_player_idx != seat
+        || !state.on_active_team(seat)
         || !matches!(state.step, TurnStep::PreCombatMain | TurnStep::PostCombatMain)
         || !state.stack.is_empty()
     {
