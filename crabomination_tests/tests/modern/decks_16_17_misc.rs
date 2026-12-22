@@ -1212,7 +1212,6 @@ fn tasigur_delve_pays_generic_from_graveyard() {
     assert!(g.battlefield.iter().any(|c| c.id == id), "Tasigur resolved onto the battlefield");
 }
 
-/// Stonecoil Serpent: 0/0 artifact creature with trample and reach.
 // ── modern_decks-17: agent-implemented cards ────────────────────────────────
 
 #[test]
