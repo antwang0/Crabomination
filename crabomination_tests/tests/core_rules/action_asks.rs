@@ -664,14 +664,13 @@ fn cr_706_6_a_person_exchanges_the_roll() {
         g.resolve_effect(&effect, &ctx).unwrap();
         g.players[0].manual_mana = true;
         g.decider = Box::new(crabomination::decision::AutoDecider);
-        let results = vec![(6, 6, Effect::Draw { who: Selector::You, amount: Value::ONE })];
         let roll = Effect::RollDie {
             sides: 6,
             count: Value::ONE,
             modifier: Value::ZERO,
             reroll_at_most: 0,
             ignore_lowest: 0,
-            results,
+            results: vec![],
             on_doubles: None,
         };
         resolve(&mut g, roll);

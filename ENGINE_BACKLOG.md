@@ -898,6 +898,11 @@ Claimed: pod seeds 33120-33159; card files `decks::cmdr_dec22_zc` .. `_zg`; EDHR
 - ✅ **Engine, CR 701.40a — a manifested card is the one "put counters on it" means:** `Effect::Manifest` never bound `Selector::LastMoved`, so Wildcall
   and Formless Nurturing shipped counting nothing; `Effect::ReturnSelf` neither, so Retched Wretch came back with its abilities. 💡 Census: list the effects a
   factory names before its `Selector::LastMoved` and ask which arms never write `last_moved_cards`; the rest (32 variants) bind.
+- ✅ **Engine, CR 608.2d / 615.1 / 614.9 / 706.6 / 702.24a — five more questions for a person:** whose damage a Battletide Alchemist prevents, an opponent's
+  too (`scale_damage_asking`: the answer is put before the `&self` scaling and read back by it), each damage event a Blood of the Martyr may take, what a
+  Squirrel-Whacker's d6 is exchanged with, a creature for each of Sheltering Ancient's counters, and an unbounded number for Volcano Hellion
+  (`PlayerChoosesNumber { uncapped }`). **Blood of the Martyr had a once-per-creature limit its Oracle text never had**; a headless martyr now stops before it
+  would die of it. ⚠ A test seat under a `ScriptedDecider` is not a person: `person_*` reads the script; use `AutoDecider` with `manual_mana`.
 - ✅ **Cards fixed:** Rebound and Reflecting Mirror could aim a spell at anything (`Effect::ChangeSpellTargetAmong { among }`, which also is Meddle's);
   Locthwain Paladin's adamant counter never came (**an "enters with" reads `SourceCastWithColorSpent`; `ManaSpentOfColorAtLeast` is a resolution's**).
 - ✅ **Cards:** 327. `_zc`: Terrifying Presence, Grisly Sigil, Sundering Stroke, Sigardian Paladin, Faith's Shield. `_zd` / `_ze` / `_zf`: EDHREC ranks
