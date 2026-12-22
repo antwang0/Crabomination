@@ -462,6 +462,12 @@ marker only at a word start), and **104 are real**: the audit's output is the
 list, each doc names its gap. One was a body bug and is fixed (Expressive
 Iteration bottomed an unseen card). Whole catalog: 841 → 795 rows.
 
+## Commander additions of session `01WRuXc5bu` (2026-12-22) — the approximations named
+
+| Card | Gap |
+| --- | --- |
+| 🟡 The Holodeck | The "from outside the game" half offers no sideboard card in formats that have one. Exact in Commander, which has none (CR 903.5f, 903.11). |
+
 ## Commander additions of session `01Jywzky` (2026-10-21) — the approximations named
 
 Open 🟡 rows (each card plays; the clause named is approximated):
