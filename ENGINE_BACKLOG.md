@@ -1049,7 +1049,8 @@ release sweeps) and their findings.
   shrinks a library is progress toward the chain's end; the watch has no room for a library anchor (it is packed
   into `mandatory_loop_watch`), and a Serra Avatar shuffle-back makes the same chain truly infinite (32757 g594).
   Released: 32795-32799.
-- Gates at `301736e`: full suite 31,316 / 0 / 16 strict (501 s; precon long pole excluded; golden traces identical);
+- Gates at `301736e`: full suite 31,316 / 0 / 16 strict (501 s; precon long pole excluded; golden traces identical;
+  31,336 / 0 / 16 at the merged tip `ee1886b`, release-fast typecheck clean);
   clippy `-p crabomination --lib --tests` 0; `--bench` 194,086 / 0 stalls byte-identical, `determinism ok`; pools
   fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical.
 

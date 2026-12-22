@@ -13,6 +13,7 @@
 //! a position lost), not play.
 
 use std::collections::{HashMap, VecDeque};
+use std::sync::Arc;
 
 pub mod table;
 pub mod counterfactual;
@@ -1284,14 +1285,34 @@ pub fn set_init_seed(seed: u64) {
 /// The training device: CUDA when built with the feature and present,
 /// seeded from [`set_init_seed`].
 fn train_device() -> CResult<Device> {
+    train_device_seeded(INIT_SEED.load(std::sync::atomic::Ordering::Relaxed))
+}
+
+/// [`train_device`] under `seed` (`u64::MAX` = unseeded).
+fn train_device_seeded(seed: u64) -> CResult<Device> {
     let dev = Device::cuda_if_available(0)?;
+    // cudarc makes two CUDA events per allocation to order streams it created
+    // itself; every device here is on candle's per-thread stream, where they
+    // are never recorded or waited on. Making them takes the context's lock,
+    // which nets training side by side contend for: four at once 14.4 -> 13.1
+    // ms a step, same losses (x58, 2026-12-22).
+    // `CRAB_CUDA_EVENTS=1` keeps them (the A/B arm).
+    #[cfg(feature = "cuda")]
+    if let Device::Cuda(d) = &dev
+        && std::env::var_os("CRAB_CUDA_EVENTS").is_none()
+    {
+        // SAFETY: no stream synchronisation is lost, as none was managed: that
+        // needs `CudaContext::new_stream`, which nothing here calls. Tensors
+        // stay on the thread that made them, bar the frozen teachers, which
+        // are read back on the building thread before another thread uses them.
+        unsafe { d.cuda_stream().context().disable_event_tracking() };
+    }
     // `CRAB_TF32=1`: f32 matmuls on the tensor cores (TF32, 10-bit
     // mantissa). Off by default; a speed lever under measurement
     // (2026-12-01), not an adopted recipe.
     if dev.is_cuda() && std::env::var_os("CRAB_TF32").is_some() {
         candle_core::cuda::set_gemm_reduced_precision_f32(true);
     }
-    let seed = INIT_SEED.load(std::sync::atomic::Ordering::Relaxed);
     if seed != u64::MAX && dev.is_cuda() {
         dev.set_seed(seed)?;
     }
@@ -1909,6 +1930,14 @@ impl Trainer {
     /// ensemble, so a packed batch feeds all of them).
     pub fn new_device() -> CResult<Device> {
         train_device()
+    }
+
+    /// [`new_device`](Self::new_device) under a seed of its own, for runs
+    /// that train several nets (`--member-seeds`). candle gives each OS
+    /// thread its own CUDA stream and orders nothing between them, so a net
+    /// must be built, trained and saved on one thread.
+    pub fn new_device_seeded(seed: u64) -> CResult<Device> {
+        train_device_seeded(seed)
     }
 
     /// [`new`](Self::new) on `dev`. Nets on one device take the same
@@ -2991,28 +3020,22 @@ pub fn predict_win_shared(nets: &[&Trainer], rows: &[&TrainRow], chunk: usize) -
 /// Sliding window over recent training rows — the replay buffer. Uniform
 /// sampling, FIFO eviction; the caller grows `cap` over the run (the
 /// KataGo schedule) and throttles reads to cap sample reuse.
+///
+/// Several learners can train from one window (x58, `--member-seeds`): the
+/// rows and the teachers' reads are shared, and each learner ("member") has
+/// its own [`Labels`]. The methods that take a `member` act on that member's
+/// labels; the single-learner relabels (`relabel_lambda`,
+/// `relabel_lambda_new_rows`, `relabel_teacher_new_rows_chunked`) are member 0's.
 pub struct SampleWindow {
-    rows: VecDeque<TrainRow>,
-    /// Fit target per row, parallel to `rows`. Starts as the game result
-    /// and is replaced by a λ-return whenever
-    /// [`relabel_lambda`](Self::relabel_lambda) runs.
-    targets: VecDeque<f32>,
+    /// `Arc`ed so a sampled batch or a relabel chunk leaves the lock as
+    /// refcount bumps, not row copies.
+    rows: VecDeque<Arc<TrainRow>>,
+    labels: Vec<Labels>,
     cap: usize,
     /// Rows ever pushed / ever evicted, in "all time" coordinates: the
     /// deque currently holds indices `[evicted_total, pushed_total)`.
     pushed_total: u64,
     evicted_total: u64,
-    /// Everything before this (all-time coordinate) has had its λ-target
-    /// computed at least once — the incremental-relabel high-water mark.
-    relabel_mark: u64,
-    /// Per-row hardness, parallel to `rows`: the teacher ensemble's spread
-    /// (std of member win probabilities) from
-    /// [`relabel_teacher_new_rows_chunked`](Self::relabel_teacher_new_rows_chunked);
-    /// 0 until a teacher pass reaches the row.
-    hardness: VecDeque<f32>,
-    /// Running mean of `hardness` over teacher-labelled rows (EMA), the
-    /// scale [`sample_weighted_with_targets`](Self::sample_weighted_with_targets) normalizes by.
-    hardness_mean: f32,
     /// Per-row teacher (mean, spread), parallel to `rows`, filled ahead of
     /// the relabel by a teacher thread ([`teach_new_rows_chunked`](Self::teach_new_rows_chunked));
     /// valid for indices below `teacher_mark`.
@@ -3020,17 +3043,59 @@ pub struct SampleWindow {
     teacher_mark: u64,
 }
 
+/// One member's labels over a [`SampleWindow`]'s rows.
+struct Labels {
+    /// Fit target per row, parallel to `rows`. Starts as the game result
+    /// and is replaced by a λ-return whenever a relabel pass reaches it.
+    targets: VecDeque<f32>,
+    /// Everything before this (all-time coordinate) has had its λ-target
+    /// computed at least once — the incremental-relabel high-water mark.
+    relabel_mark: u64,
+    /// Per-row hardness, parallel to `rows`: the teacher ensemble's spread
+    /// (std of member win probabilities), copied in by the relabel pass;
+    /// 0 until one reaches the row.
+    hardness: VecDeque<f32>,
+    /// Running mean of `hardness` over teacher-labelled rows (EMA), the scale
+    /// [`SampleWindow::sample_weighted_with_targets`] normalizes by.
+    hardness_mean: f32,
+}
+
+impl Labels {
+    fn new(cap: usize) -> Self {
+        Self {
+            targets: VecDeque::with_capacity(cap),
+            relabel_mark: 0,
+            hardness: VecDeque::with_capacity(cap),
+            hardness_mean: 0.0,
+        }
+    }
+
+    /// Write a pass's hardness reads (window indices `[a, b)`) and fold
+    /// their mean into the running scale.
+    fn set_hardness(&mut self, a: usize, b: usize, sd: impl ExactSizeIterator<Item = f32>) {
+        let (n, mut sum) = (sd.len() as f32, 0.0f32);
+        for (slot, h) in self.hardness.range_mut(a..b).zip(sd) {
+            *slot = h;
+            sum += h;
+        }
+        let m = sum / n.max(1.0);
+        self.hardness_mean = if self.hardness_mean == 0.0 { m } else { 0.9 * self.hardness_mean + 0.1 * m };
+    }
+}
+
 impl SampleWindow {
     pub fn new(cap: usize) -> Self {
+        Self::with_members(cap, 1)
+    }
+
+    /// A window `members` learners share, each with labels of its own.
+    pub fn with_members(cap: usize, members: usize) -> Self {
         Self {
             rows: VecDeque::with_capacity(cap.min(1 << 20)),
-            targets: VecDeque::with_capacity(cap.min(1 << 20)),
+            labels: (0..members.max(1)).map(|_| Labels::new(cap.min(1 << 20))).collect(),
             cap,
             pushed_total: 0,
             evicted_total: 0,
-            relabel_mark: 0,
-            hardness: VecDeque::with_capacity(cap.min(1 << 20)),
-            hardness_mean: 0.0,
             taught: VecDeque::with_capacity(cap.min(1 << 20)),
             teacher_mark: 0,
         }
@@ -3048,44 +3113,55 @@ impl SampleWindow {
     pub fn set_cap(&mut self, cap: usize) {
         self.cap = cap;
         while self.rows.len() > self.cap {
-            self.rows.pop_front();
-            self.targets.pop_front();
-            self.hardness.pop_front();
-            self.taught.pop_front();
-            self.evicted_total += 1;
+            self.evict_oldest();
         }
     }
 
-    pub fn push(&mut self, row: TrainRow) {
+    fn evict_oldest(&mut self) {
+        self.rows.pop_front();
+        for l in &mut self.labels {
+            l.targets.pop_front();
+            l.hardness.pop_front();
+        }
+        self.taught.pop_front();
+        self.evicted_total += 1;
+    }
+
+    pub fn push(&mut self, row: impl Into<Arc<TrainRow>>) {
+        let row = row.into();
         if self.rows.len() == self.cap {
-            self.rows.pop_front();
-            self.targets.pop_front();
-            self.hardness.pop_front();
-            self.taught.pop_front();
-            self.evicted_total += 1;
+            self.evict_oldest();
         }
         self.pushed_total += 1;
-        self.targets.push_back(row.win);
-        self.hardness.push_back(0.0);
+        for l in &mut self.labels {
+            l.targets.push_back(row.win);
+            l.hardness.push_back(0.0);
+        }
         self.taught.push_back((0.5, 0.0));
         self.rows.push_back(row);
     }
 
+    /// How many leading rows `member`'s relabel passes have reached.
+    fn labelled(&self, member: usize) -> usize {
+        (self.labels[member].relabel_mark.saturating_sub(self.evicted_total) as usize).min(self.rows.len())
+    }
+
     /// `n` rows sampled uniformly with replacement.
     pub fn sample<'a, R: Rng>(&'a self, n: usize, rng: &mut R) -> Vec<&'a TrainRow> {
-        (0..n).map(|_| &self.rows[rng.random_range(0..self.rows.len())]).collect()
+        (0..n).map(|_| &*self.rows[rng.random_range(0..self.rows.len())]).collect()
     }
 
     /// `n` (row, fit target) pairs sampled uniformly with replacement.
     pub fn sample_with_targets<'a, R: Rng>(
         &'a self,
+        member: usize,
         n: usize,
         rng: &mut R,
-    ) -> Vec<(&'a TrainRow, f32)> {
+    ) -> Vec<(&'a Arc<TrainRow>, f32)> {
         (0..n)
             .map(|_| {
                 let i = rng.random_range(0..self.rows.len());
-                (&self.rows[i], self.targets[i])
+                (&self.rows[i], self.labels[member].targets[i])
             })
             .collect()
     }
@@ -3099,17 +3175,18 @@ impl SampleWindow {
     /// before the first pass.
     pub fn sample_labelled_with_targets<'a, R: Rng>(
         &'a self,
+        member: usize,
         n: usize,
         rng: &mut R,
-    ) -> Vec<(&'a TrainRow, f32)> {
-        let labelled = (self.relabel_mark.saturating_sub(self.evicted_total) as usize).min(self.rows.len());
+    ) -> Vec<(&'a Arc<TrainRow>, f32)> {
+        let labelled = self.labelled(member);
         if labelled == 0 {
-            return self.sample_with_targets(n, rng);
+            return self.sample_with_targets(member, n, rng);
         }
         (0..n)
             .map(|_| {
                 let i = rng.random_range(0..labelled);
-                (&self.rows[i], self.targets[i])
+                (&self.rows[i], self.labels[member].targets[i])
             })
             .collect()
     }
@@ -3135,17 +3212,16 @@ impl SampleWindow {
         if self.rows.is_empty() {
             return;
         }
-        let preds = value(&self.rows.iter().collect::<Vec<_>>());
-        if preds.len() != self.rows.len() {
+        let rows: Vec<&TrainRow> = self.rows.iter().map(|r| &**r).collect();
+        let preds = value(&rows);
+        if preds.len() != rows.len() {
             return; // a failed forward pass leaves the targets alone
         }
+        let fresh = lambda_targets(&rows, &preds, lambda);
+        drop(rows);
         // A full pass covers everything, so the incremental mark advances.
-        self.relabel_mark = self.pushed_total;
-        let fresh = {
-            let rows: Vec<&TrainRow> = self.rows.iter().collect();
-            lambda_targets(&rows, &preds, lambda)
-        };
-        for (slot, t) in self.targets.iter_mut().zip(fresh) {
+        self.labels[0].relabel_mark = self.pushed_total;
+        for (slot, t) in self.labels[0].targets.iter_mut().zip(fresh) {
             *slot = t;
         }
     }
@@ -3168,30 +3244,30 @@ impl SampleWindow {
         lambda: f32,
         value: impl Fn(&[&TrainRow]) -> Vec<f32>,
     ) {
-        let start = self.relabel_mark.saturating_sub(self.evicted_total) as usize;
+        let start = self.labels[0].relabel_mark.saturating_sub(self.evicted_total) as usize;
         if start >= self.rows.len() {
             return;
         }
-        let suffix: Vec<&TrainRow> = self.rows.iter().skip(start).collect();
+        let suffix: Vec<&TrainRow> = self.rows.iter().skip(start).map(|r| &**r).collect();
         let preds = value(&suffix);
         if preds.len() != suffix.len() {
             return; // failed forward pass: keep the mark so these rows retry
         }
-        self.relabel_mark = self.pushed_total;
         // Same backward recursion as the full pass, over suffix-relative
         // indices; targets are written at `start +` the suffix index.
         let fresh = lambda_targets(&suffix, &preds, lambda);
         drop(suffix);
-        for (slot, t) in self.targets.iter_mut().skip(start).zip(fresh) {
+        self.labels[0].relabel_mark = self.pushed_total;
+        for (slot, t) in self.labels[0].targets.iter_mut().skip(start).zip(fresh) {
             *slot = t;
         }
     }
 
-    /// Rows `[at, hi)` (global indices) still in `window`, cloned under one
+    /// Rows `[at, hi)` (global indices) still in `window`, taken under one
     /// short lock, and the first global index actually copied (`>= hi` when
     /// the whole range was evicted). The chunked relabels forward the copy
     /// with the lock released.
-    fn copy_chunk(window: &std::sync::Mutex<SampleWindow>, at: u64, hi: u64) -> (u64, Vec<TrainRow>) {
+    fn copy_chunk(window: &std::sync::Mutex<SampleWindow>, at: u64, hi: u64) -> (u64, Vec<Arc<TrainRow>>) {
         let w = window.lock().unwrap();
         let lo = at.max(w.evicted_total);
         if lo >= hi {
@@ -3211,13 +3287,14 @@ impl SampleWindow {
     /// pass. With no eviction the targets equal the one-lock pass's.
     pub fn relabel_lambda_new_rows_chunked(
         window: &std::sync::Mutex<SampleWindow>,
+        member: usize,
         lambda: f32,
         chunk: usize,
         value: impl Fn(&[&TrainRow]) -> Vec<f32>,
     ) {
         let (start, end) = {
             let w = window.lock().unwrap();
-            (w.relabel_mark.max(w.evicted_total), w.pushed_total)
+            (w.labels[member].relabel_mark.max(w.evicted_total), w.pushed_total)
         };
         if start >= end {
             return;
@@ -3231,7 +3308,7 @@ impl SampleWindow {
             // for the whole pass. Same rows, same order, same labels.
             let (lo, owned) = Self::copy_chunk(window, at, hi);
             if lo < hi {
-                let refs: Vec<&TrainRow> = owned.iter().collect();
+                let refs: Vec<&TrainRow> = owned.iter().map(|r| &**r).collect();
                 let p = value(&refs);
                 if p.len() != refs.len() {
                     return; // failed forward: keep the mark, retry next pass
@@ -3246,15 +3323,15 @@ impl SampleWindow {
         let lo = start.max(w.evicted_total);
         if lo < end {
             let (a, b) = ((lo - w.evicted_total) as usize, (end - w.evicted_total) as usize);
-            let rows: Vec<&TrainRow> = w.rows.range(a..b).collect();
+            let rows: Vec<&TrainRow> = w.rows.range(a..b).map(|r| &**r).collect();
             let p: Vec<f32> = (lo..end).map(|g| preds[(g - start) as usize].unwrap_or(0.5)).collect();
             let fresh = lambda_targets(&rows, &p, lambda);
             drop(rows);
-            for (slot, t) in w.targets.range_mut(a..b).zip(fresh) {
+            for (slot, t) in w.labels[member].targets.range_mut(a..b).zip(fresh) {
                 *slot = t;
             }
         }
-        w.relabel_mark = end;
+        w.labels[member].relabel_mark = end;
     }
 
     /// [`relabel_lambda_new_rows_chunked`](Self::relabel_lambda_new_rows_chunked)
@@ -3274,7 +3351,7 @@ impl SampleWindow {
     ) {
         let (start, end) = {
             let w = window.lock().unwrap();
-            (w.relabel_mark.max(w.evicted_total), w.pushed_total)
+            (w.labels[0].relabel_mark.max(w.evicted_total), w.pushed_total)
         };
         if start >= end {
             return;
@@ -3285,7 +3362,7 @@ impl SampleWindow {
             let hi = (at + chunk.max(1) as u64).min(end);
             let (lo, owned) = Self::copy_chunk(window, at, hi);
             if lo < hi {
-                let refs: Vec<&TrainRow> = owned.iter().collect();
+                let refs: Vec<&TrainRow> = owned.iter().map(|r| &**r).collect();
                 let e = teach(&refs);
                 if e.len() != refs.len() {
                     return; // failed forward: keep the mark, retry next pass
@@ -3302,21 +3379,16 @@ impl SampleWindow {
             let (a, b) = ((lo - w.evicted_total) as usize, (end - w.evicted_total) as usize);
             let ev: Vec<(f32, f32, f32)> =
                 (lo..end).map(|g| evals[(g - start) as usize].unwrap_or((0.5, 0.5, 0.0))).collect();
-            let rows: Vec<&TrainRow> = w.rows.range(a..b).collect();
+            let rows: Vec<&TrainRow> = w.rows.range(a..b).map(|r| &**r).collect();
             let boot: Vec<f32> = ev.iter().map(|e| e.0).collect();
             let fresh = lambda_targets(&rows, &boot, lambda);
             drop(rows);
-            for ((slot, t), e) in w.targets.range_mut(a..b).zip(fresh).zip(&ev) {
+            for ((slot, t), e) in w.labels[0].targets.range_mut(a..b).zip(fresh).zip(&ev) {
                 *slot = (alpha * e.1 + (1.0 - alpha) * t).clamp(0.0, 1.0);
             }
-            for (slot, e) in w.hardness.range_mut(a..b).zip(&ev) {
-                *slot = e.2;
-            }
-            let n = ev.len() as f32;
-            let m = ev.iter().map(|e| e.2).sum::<f32>() / n.max(1.0);
-            w.hardness_mean = if w.hardness_mean == 0.0 { m } else { 0.9 * w.hardness_mean + 0.1 * m };
+            w.labels[0].set_hardness(a, b, ev.iter().map(|e| e.2));
         }
-        w.relabel_mark = end;
+        w.labels[0].relabel_mark = end;
     }
 
     /// The teacher half of
@@ -3339,7 +3411,7 @@ impl SampleWindow {
             let hi = (at + chunk.max(1) as u64).min(end);
             let (lo, owned) = Self::copy_chunk(window, at, hi);
             if lo < hi {
-                let refs: Vec<&TrainRow> = owned.iter().collect();
+                let refs: Vec<&TrainRow> = owned.iter().map(|r| &**r).collect();
                 let e = teach(&refs);
                 if e.len() != refs.len() {
                     return 0; // failed forward: the mark stays, retry next call
@@ -3367,8 +3439,11 @@ impl SampleWindow {
     /// ([`teach_new_rows_chunked`](Self::teach_new_rows_chunked)): only
     /// `value` (the student's bootstrap) runs here; the teacher mean and
     /// spread are read from `taught`. Same targets and hardness per row.
+    /// Members of a shared window each run this with their own net; the
+    /// teachers' read of a row is made once for all of them.
     pub fn relabel_taught_new_rows_chunked(
         window: &std::sync::Mutex<SampleWindow>,
+        member: usize,
         lambda: f32,
         alpha: f32,
         chunk: usize,
@@ -3376,7 +3451,7 @@ impl SampleWindow {
     ) {
         let (start, end) = {
             let w = window.lock().unwrap();
-            (w.relabel_mark.max(w.evicted_total), w.teacher_mark.min(w.pushed_total))
+            (w.labels[member].relabel_mark.max(w.evicted_total), w.teacher_mark.min(w.pushed_total))
         };
         if start >= end {
             return;
@@ -3388,7 +3463,7 @@ impl SampleWindow {
                 let hi = (at + chunk.max(1) as u64).min(end);
                 let (lo, owned) = Self::copy_chunk(window, at, hi);
                 if lo < hi {
-                    let refs: Vec<&TrainRow> = owned.iter().collect();
+                    let refs: Vec<&TrainRow> = owned.iter().map(|r| &**r).collect();
                     let v = value(&refs);
                     if v.len() != refs.len() {
                         return; // failed forward: keep the mark, retry next pass
@@ -3410,21 +3485,16 @@ impl SampleWindow {
                     (if alpha >= 1.0 { mean } else { boot[(g - start) as usize].unwrap_or(0.5) }, mean, sd)
                 })
                 .collect();
-            let rows: Vec<&TrainRow> = w.rows.range(a..b).collect();
+            let rows: Vec<&TrainRow> = w.rows.range(a..b).map(|r| &**r).collect();
             let boots: Vec<f32> = ev.iter().map(|e| e.0).collect();
             let fresh = lambda_targets(&rows, &boots, lambda);
             drop(rows);
-            for ((slot, t), e) in w.targets.range_mut(a..b).zip(fresh).zip(&ev) {
+            for ((slot, t), e) in w.labels[member].targets.range_mut(a..b).zip(fresh).zip(&ev) {
                 *slot = (alpha * e.1 + (1.0 - alpha) * t).clamp(0.0, 1.0);
             }
-            for (slot, e) in w.hardness.range_mut(a..b).zip(&ev) {
-                *slot = e.2;
-            }
-            let n = ev.len() as f32;
-            let m = ev.iter().map(|e| e.2).sum::<f32>() / n.max(1.0);
-            w.hardness_mean = if w.hardness_mean == 0.0 { m } else { 0.9 * w.hardness_mean + 0.1 * m };
+            w.labels[member].set_hardness(a, b, ev.iter().map(|e| e.2));
         }
-        w.relabel_mark = end;
+        w.labels[member].relabel_mark = end;
     }
 
     /// Rows pushed but not yet taught ([`teach_new_rows_chunked`](Self::teach_new_rows_chunked)).
@@ -3438,41 +3508,37 @@ impl SampleWindow {
     /// rejection. `beta = 0` is uniform.
     pub fn sample_weighted_with_targets<'a, R: Rng>(
         &'a self,
+        member: usize,
         n: usize,
         beta: f32,
         rng: &mut R,
-    ) -> Vec<(&'a TrainRow, f32)> {
-        let labelled = (self.relabel_mark.saturating_sub(self.evicted_total) as usize).min(self.rows.len());
-        if labelled == 0 || beta <= 0.0 || self.hardness_mean <= 0.0 {
-            return self.sample_labelled_with_targets(n, rng);
+    ) -> Vec<(&'a Arc<TrainRow>, f32)> {
+        let (labelled, l) = (self.labelled(member), &self.labels[member]);
+        if labelled == 0 || beta <= 0.0 || l.hardness_mean <= 0.0 {
+            return self.sample_labelled_with_targets(member, n, rng);
         }
         let top = 1.0 + 4.0 * beta;
         let mut out = Vec::with_capacity(n);
         while out.len() < n {
             let i = rng.random_range(0..labelled);
-            let q = 1.0 + beta * (self.hardness[i] / self.hardness_mean).min(4.0);
+            let q = 1.0 + beta * (l.hardness[i] / l.hardness_mean).min(4.0);
             if rng.random::<f32>() * top < q {
-                out.push((&self.rows[i], self.targets[i]));
+                out.push((&self.rows[i], l.targets[i]));
             }
         }
         out
     }
 
-    /// Read-only view of the current fit targets, for tests and logging.
+    /// Read-only view of member 0's current fit targets, for tests and logging.
     pub fn targets(&self) -> &VecDeque<f32> {
-        &self.targets
+        &self.labels[0].targets
     }
 
-    /// `n` (row, fit target) pairs sampled uniformly with replacement, as
-    /// owned clones — for diagnostics that need to score the *training*
-    /// distribution without holding the window lock across a forward pass.
-    pub fn sample_pairs_owned<R: Rng>(&self, n: usize, rng: &mut R) -> Vec<(TrainRow, f32)> {
-        (0..n)
-            .map(|_| {
-                let i = rng.random_range(0..self.rows.len());
-                (self.rows[i].clone(), self.targets[i])
-            })
-            .collect()
+    /// [`sample_with_targets`](Self::sample_with_targets) as owned handles —
+    /// for diagnostics that need to score the *training* distribution
+    /// without holding the window lock across a forward pass.
+    pub fn sample_pairs_owned<R: Rng>(&self, member: usize, n: usize, rng: &mut R) -> Vec<(Arc<TrainRow>, f32)> {
+        self.sample_with_targets(member, n, rng).into_iter().map(|(r, t)| (r.clone(), t)).collect()
     }
 }
 
@@ -5532,7 +5598,7 @@ mod tests {
 
         let g = w.lock().unwrap();
         let mut rng = <rand::rngs::StdRng as rand::SeedableRng>::seed_from_u64(7);
-        let draws = g.sample_weighted_with_targets(4000, 2.0, &mut rng);
+        let draws = g.sample_weighted_with_targets(0, 4000, 2.0, &mut rng);
         let hard = draws.iter().filter(|(r, _)| r.traj == 0).count() as f64 / 4000.0;
         // Hardness 1 vs 0 at mean 0.5: weights 1 + 2·2 = 5 vs 1, so 5/6.
         assert!((hard - 5.0 / 6.0).abs() < 0.03, "{hard}");
@@ -5567,17 +5633,71 @@ mod tests {
             push(&b, 0..10);
             assert_eq!(SampleWindow::teach_new_rows_chunked(&b, 3, teach), 10);
             push(&b, 10..15);
-            SampleWindow::relabel_taught_new_rows_chunked(&b, 0.7, alpha, 4, value);
+            SampleWindow::relabel_taught_new_rows_chunked(&b, 0, 0.7, alpha, 4, value);
             assert_eq!(b.lock().unwrap().untaught(), 5);
             push(&b, 15..20); // evicts the first game
             SampleWindow::teach_new_rows_chunked(&b, 3, teach);
-            SampleWindow::relabel_taught_new_rows_chunked(&b, 0.7, alpha, 4, value);
+            SampleWindow::relabel_taught_new_rows_chunked(&b, 0, 0.7, alpha, 4, value);
 
             let (a, b) = (a.lock().unwrap(), b.lock().unwrap());
-            assert_eq!(a.targets, b.targets, "alpha {alpha}");
-            assert_eq!(a.hardness, b.hardness, "alpha {alpha}");
-            assert_eq!((a.relabel_mark, b.untaught()), (b.relabel_mark, 0));
+            assert_eq!(a.targets(), b.targets(), "alpha {alpha}");
+            assert_eq!(a.labels[0].hardness, b.labels[0].hardness, "alpha {alpha}");
+            assert_eq!((a.labels[0].relabel_mark, b.untaught()), (b.labels[0].relabel_mark, 0));
         }
+    }
+
+    /// x58: members sharing one window get exactly what each would get alone:
+    /// labels, hardness, marks and weighted draws, whatever order the members
+    /// relabel in, with the teachers reading each row once, across eviction.
+    #[test]
+    fn members_of_a_shared_window_match_windows_of_their_own() {
+        let rows: Vec<TrainRow> =
+            (0..6).flat_map(|t| (0..5).map(move |ply| traj_row(t, ply, (t % 2) as f32))).collect();
+        let read = std::cell::Cell::new(0usize);
+        let teach = |rs: &[&TrainRow]| -> Vec<(f32, f32)> {
+            read.set(read.get() + rs.len());
+            rs.iter().map(|r| (0.5, 0.1 + 0.02 * r.ply as f32 + 0.05 * r.traj as f32)).collect()
+        };
+        // Each member's bootstrap is its own net.
+        let value = |m: usize| move |rs: &[&TrainRow]| -> Vec<f32> { rs.iter().map(|r| (0.2 * m as f32 + 0.07 * r.ply as f32).min(1.0)).collect() };
+        const MEMBERS: usize = 3;
+        let shared = std::sync::Mutex::new(SampleWindow::with_members(20, MEMBERS));
+        let alone: Vec<_> = (0..MEMBERS).map(|_| std::sync::Mutex::new(SampleWindow::new(20))).collect();
+        // Rounds of two games; in round `r` the members relabel in a rotated
+        // order, and member 2 skips the middle round.
+        for (r, game_rows) in rows.chunks(10).enumerate() {
+            for row in game_rows {
+                shared.lock().unwrap().push(row.clone());
+                alone.iter().for_each(|w| w.lock().unwrap().push(row.clone()));
+            }
+            read.set(0);
+            SampleWindow::teach_new_rows_chunked(&shared, 4, teach);
+            assert_eq!(read.get(), 10, "the teachers read each row once for all members");
+            for w in &alone {
+                SampleWindow::teach_new_rows_chunked(w, 4, teach);
+            }
+            for k in 0..MEMBERS {
+                let m = (k + r) % MEMBERS;
+                if m == 2 && r == 1 {
+                    continue;
+                }
+                SampleWindow::relabel_taught_new_rows_chunked(&shared, m, 0.7, 0.0, 3, value(m));
+                SampleWindow::relabel_taught_new_rows_chunked(&alone[m], 0, 0.7, 0.0, 3, value(m));
+            }
+        }
+        let s = shared.lock().unwrap();
+        for (m, w) in alone.iter().enumerate() {
+            let w = w.lock().unwrap();
+            let (a, b) = (&s.labels[m], &w.labels[0]);
+            assert_eq!((&a.targets, &a.hardness), (&b.targets, &b.hardness), "member {m}");
+            assert_eq!((a.relabel_mark, a.hardness_mean), (b.relabel_mark, b.hardness_mean), "member {m}");
+            let draw = |w: &SampleWindow, m: usize| -> Vec<(u32, u16, f32)> {
+                let mut rng = StdRng::seed_from_u64(5);
+                w.sample_weighted_with_targets(m, 200, 2.0, &mut rng).iter().map(|(r, t)| (r.traj, r.ply, *t)).collect()
+            };
+            assert_eq!(draw(&s, m), draw(&w, 0), "member {m}");
+        }
+        assert_ne!(s.labels[0].targets, s.labels[1].targets, "each member bootstraps through its own net");
     }
 
     #[test]
@@ -5628,7 +5748,7 @@ mod tests {
         // Distinct target per row, so a mismatched pairing cannot pass.
         w.relabel_lambda(0.0, |rows| rows.iter().map(|r| 0.1 * r.ply as f32).collect());
         let mut rng = StdRng::seed_from_u64(11);
-        for (row, target) in w.sample_pairs_owned(64, &mut rng) {
+        for (row, target) in w.sample_pairs_owned(0, 64, &mut rng) {
             let i = w.targets().iter().count() - w.len() + row.ply as usize;
             assert_eq!(target, w.targets()[i], "ply {}", row.ply);
         }
@@ -5655,11 +5775,11 @@ mod tests {
         let mut w = SampleWindow::new(64);
         fill(&mut w);
         let chunked = std::sync::Mutex::new(w);
-        SampleWindow::relabel_lambda_new_rows_chunked(&chunked, 0.7, 4, value);
+        SampleWindow::relabel_lambda_new_rows_chunked(&chunked, 0, 0.7, 4, value);
         let w = chunked.into_inner().unwrap();
         let (a, b): (Vec<f32>, Vec<f32>) = (one.targets().iter().copied().collect(), w.targets().iter().copied().collect());
         assert_eq!(a, b);
-        assert_eq!(one.relabel_mark, w.relabel_mark);
+        assert_eq!(one.labels[0].relabel_mark, w.labels[0].relabel_mark);
     }
 
     #[test]
@@ -5707,10 +5827,10 @@ mod tests {
             w.push(traj_row(2, p, 1.0));
         }
         let mut rng = StdRng::seed_from_u64(3);
-        let draws = w.sample_labelled_with_targets(500, &mut rng);
+        let draws = w.sample_labelled_with_targets(0, 500, &mut rng);
         assert!(draws.iter().all(|(r, _)| r.traj == 1), "drew a row with a raw target");
         let fresh = SampleWindow::new(10);
-        assert!(fresh.sample_labelled_with_targets(0, &mut rng).is_empty());
+        assert!(fresh.sample_labelled_with_targets(0, 0, &mut rng).is_empty());
     }
 
     #[test]

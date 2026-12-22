@@ -4,6 +4,12 @@
 # net per call; the client's FRA leaf is four seeds averaged (43 97 151 199).
 #
 #   scripts/train_fra_leaf.sh <out-dir> <seed>
+#   scripts/train_fra_leaf.sh <out-dir> 43,97,151,199   # x58: one shared actor stream
+#
+# A seed list trains one net per seed in one process, into <out-dir>/s<seed>/:
+# the members share the games (the first seed's) and the teachers' scoring,
+# GAMES is each member's budget, and the unused deck net is skipped. ⚠ Not the
+# adopted recipe: x58 gates it against four separate runs.
 #
 # ST       the trainer: a release-fast `selfplay_train` built with
 #          `--features cuda` (CUDARC_CUDA_VERSION=13000 on this box).
@@ -21,8 +27,10 @@ out=$1 seed=$2
 : "${TEACHERS:?set TEACHERS to the teacher nets, comma-separated}"
 : "${HOLDOUT:?set HOLDOUT to the holdout shard}"
 mkdir -p "$out"
+shared=()
+case $seed in *,*) shared=(--member-seeds "$seed" --no-deck-net); seed=${seed%%,*} ;; esac
 CRAB_SEALED_SET=fra exec "$ST" --attn --lambda 0.7 --seed "$seed" --games "${GAMES:-125000}" --steps 200000 \
   --actors 4 --window 500000 --lr 1e-4 --lr-cosine auto --relabel-mode new --stop-after-stale 12 \
   --sample-labelled --reset-unseen --holdout-file "$HOLDOUT" \
   --steps-per-game 0.274 --actor-rated-decks --emb-init-std 0.05 --teacher "$TEACHERS" --teacher-alpha 0 --hard-beta 2 \
-  --out "$out"
+  "${shared[@]}" --out "$out"
