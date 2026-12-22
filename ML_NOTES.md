@@ -11916,6 +11916,29 @@ was stopped before either cell had printed a result, so its seeds (6101 / 6203) 
   Test: `actors_that_wait_for_a_slow_teacher_keep_the_window_labelled` (the unheld arm reproduces the fault).
 - **Checked on the trainer**, 14,000 games, eight actors, the GPU shared with another job, `loss_win` at steps 500 / 1,000 /
   1,500 / ~1,880: before 0.0042 / 0.1003 / 0.1870 / 0.1959, after **0.0045 / 0.0037 / 0.0040 / 0.0041**, 0 raw steps. 72.7 ->
-  62.8 games/s, the price of scoring every row. Quiet-GPU speed of this arm is unmeasured; the estimate stays ~650 s.
+  62.8 games/s, the price of scoring every row. (Quiet-GPU speed: x59b below.)
 - ⚠ **Read `loss_win` before gating a teacher run**: above ~0.02 after the first checkpoint means raw labels.
-  `.ladder/x59/run_b.sh` (the corrected run, not started) stops before its gate on that sign.
+  `.ladder/x59/run_b.sh` stops before its gate on that sign.
+
+## x59b: one shared stream of 125k games at half the steps a game PASSES the no-loss bar (2026-12-22)
+
+x59 rerun on the fixed trainer, pre-registered in `.ladder/x59/run_b.sh`: seeds 43 / 97 / 151 / 199 on one stream,
+`GAMES=125000 STEPS_PER_GAME=0.137 ACTORS=8 scripts/train_fra_leaf.sh OUT 43,97,151,199`. SH2 = the four averaged, in
+`.ladder/x59/nets_S3/`.
+
+- **Gate: 51.0 [49.1, 52.8] (6101), 49.9 [48.2, 51.7] (6203), pooled 50.45 +- 1.26 -> passes** (bar: pooled >= 49.5, no
+  cell < 48.5). The client pilot on SH2 vs on EVQ (x57's four separate 62.5k streams), FRA sealed 120 x 12 paired, x58's
+  gate binary. 177 A-sweeps to 164 B-sweeps over 1,439 pairs. The interval is [49.2, 51.7]: a loss above ~0.8 is
+  excluded, a gain is not shown.
+- **Labels:** `loss_win` max 0.0073 over every checkpoint, 0 raw steps.
+- **Against x58** (48.75 on 62.5k shared games): same learner steps, twice the distinct games. It fits the reading that
+  distinct games were what x58 lacked, but the two were gated separately with one training each, so it is not proof.
+- **Speed.** The run itself took 1,484 s because another job held most of the GPU from its third minute. On a free GPU,
+  20,000 games with no tail: **245 games/s with eight actors** (150 thread-s waiting on the teachers), 181 with four (no
+  waits, so actor-bound), `loss_win` 0.004 in both. That makes a full run ~510 s + ~93 s of tail = **~600 s for four
+  nets, against x57's 964-970 s, ~1.6x**. Projected from the 20k-game rate; no uncontended full run has been timed.
+- **Holdout, recorded before the gate:** SH2 AUC 0.8364, late 0.9743, spread 0.0248 (EVQ 0.8352 / 0.9743 / 0.0283). Late
+  AUC ties, so the rule made **no call** and the pair does not count (still 2 of ~6). The lowest spread of any set went
+  with a pass, and x58's normal one with a fail: spread does not predict the gate.
+- Open for the user: adopting it as the way to train FRA ensembles. A gate vs EV9 (the client leaf) comes before any
+  client swap. EVQ itself was 49.55 against EV9.

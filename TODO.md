@@ -781,10 +781,10 @@ list (actor census, an exact cheaper attack picker, hot/cold ordering, PGO gate 
 being worked in PERF / ML_NOTES.
 - **One actor stream for all four members: BUILT, FAILED x58** (`--member-seeds`; four nets in 490 s, was ~965 s; pooled
   48.75 +- 1.30 vs `.ladder/x57/nets_Q_s*`, bar 49.5). Not adopted; the flag stays opt-in.
-- **Shared stream on 125k games at half the steps a game (next).** x58's pre-registered next arm: the same learner steps
-  on twice the distinct games. The first try (x59) is VOID: the actors outran the teacher thread and it trained on raw
-  results; fixed, rerun ready in `.ladder/x59/run_b.sh`. Estimate ~650 s for four nets, still ~1.5x. Gate vs `.ladder/x57/nets_Q_s*` at the same
-  no-loss bar, then vs EV9 before any client swap.
+- **Shared stream on 125k games at half the steps a game: PASSED x59b** (pooled 50.45 +- 1.26 vs `.ladder/x57/nets_Q_s*`;
+  ~600 s for four nets on a free GPU, projected, was ~965 s). `GAMES=125000 STEPS_PER_GAME=0.137 ACTORS=8
+  scripts/train_fra_leaf.sh OUT 43,97,151,199`. Not the default yet: adopting it is the user's call. Next: gate
+  `.ladder/x59/nets_S3` vs EV9 (no training). The first try, x59, is void (trainer fault, fixed).
 - **Stack the four members into one batched forward / backward.** Four learners at once are only ~1.27x one after
   another (13.1 vs 4 x 4.15 ms a step), so the GPU step is still mostly serial. Needs `--member-seeds` (members on one
   window). An exactness check on a fixed shard replaces a gate only if the losses match; batched kernels may round
