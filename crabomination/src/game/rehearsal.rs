@@ -54,7 +54,12 @@ impl GameState {
         self.scratch.rehearsal = Some(Box::new(Rehearsal { answers: answers.clone(), ..Default::default() }));
         let out = self.perform_action_now(action.clone());
         let open = self.scratch.rehearsal.take().and_then(|r| r.open);
-        let Some((player, decision)) = open else { return out };
+        let Some((player, decision)) = open else {
+            if out.is_ok() {
+                self.hold_wrapped_cast(before, action);
+            }
+            return out;
+        };
         std::mem::swap(&mut before.decider, &mut self.decider);
         *self = before;
         let under = self.pending_decision.take();

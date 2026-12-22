@@ -523,3 +523,110 @@ fn cr_122_6_counters_removed_are_the_removers_pick() {
     let c = g.battlefield_find(bear).unwrap();
     assert_eq!(c.counter_count(PlusOnePlusOne) + c.counter_count(Charge), 3);
 }
+
+/// CR 601.2b / 602.2b — a cost's prompt takes any permanent it lists: the source
+/// itself, and what "exile a creature you control" exiles. Bug fix: both answers
+/// were refused, so a person couldn't feed Viscera Seer to itself, or cast Fear
+/// of Abduction with two creatures.
+#[test]
+fn a_cost_takes_every_permanent_its_prompt_lists() {
+    let target = |id| DecisionAnswer::Target(Target::Permanent(id));
+    let mut g = table();
+    let seer = g.add_card_to_battlefield(0, catalog::viscera_seer());
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.perform_action(GameAction::ActivateAbility {
+        card_id: seer,
+        ability_index: 0,
+        target: None,
+        additional_targets: vec![],
+        x_value: None,
+        mode: None,
+    })
+    .unwrap();
+    g.submit_decision(target(seer)).unwrap();
+    assert!(g.battlefield_find(seer).is_none() && g.battlefield_find(bear).is_some());
+
+    let mut g = table();
+    let bears = [(); 2].map(|_| g.add_card_to_battlefield(0, catalog::grizzly_bears()));
+    let fear = cast(&mut g, 0, catalog::fear_of_abduction(), None);
+    g.submit_decision(target(bears[1])).unwrap();
+    assert!(g.exile.iter().any(|c| c.id == bears[1]) && g.battlefield_find(bears[0]).is_some());
+    run(&mut g);
+    assert!(g.battlefield_find(fear).is_some());
+}
+
+/// Mountains for a cost beside one floating blue: "spend it?" is a question.
+fn floating_blue(lands: usize) -> GameState {
+    let mut g = table();
+    g.players[0].mana_pool = Default::default();
+    g.players[0].mana_pool.add(Color::Blue, 1);
+    for _ in 0..lands {
+        g.add_card_to_battlefield(0, catalog::mountain());
+    }
+    g
+}
+
+/// Every question until the cost is paid, "yes" to floating mana.
+fn pay(g: &mut GameState, sacrifice: Option<CardId>) -> usize {
+    for n in 0..6 {
+        let Some(p) = g.pending_decision.as_ref() else { return n };
+        let a = match p.decision {
+            Decision::OptionalTrigger { .. } => DecisionAnswer::Bool(true),
+            _ => DecisionAnswer::Target(Target::Permanent(sacrifice.expect("nothing to pick"))),
+        };
+        g.submit_decision(a).unwrap();
+    }
+    panic!("asked in circles");
+}
+
+/// CR 602.2b — "spend your floating mana?" and "sacrifice which?" are each asked
+/// once. Bug fix: every answer forgot the one before, so they took turns forever.
+#[test]
+fn a_costs_questions_are_each_asked_once() {
+    use crabomination::effect::ActivatedAbility;
+    let mut g = floating_blue(3);
+    let ability = ActivatedAbility {
+        mana_cost: crabomination::mana::cost(&[crabomination::mana::generic(2)]),
+        sac_other_filter: Some((R::Creature, 1)),
+        effect: Effect::GainLife { who: Selector::You, amount: Value::Const(1) },
+        ..Default::default()
+    };
+    let altar = CardDefinition { activated_abilities: vec![ability], ..catalog::ornithopter() };
+    let altar = g.add_card_to_battlefield(0, altar);
+    let bears = [(); 2].map(|_| g.add_card_to_battlefield(0, catalog::grizzly_bears()));
+    g.perform_action(GameAction::ActivateAbility {
+        card_id: altar,
+        ability_index: 0,
+        target: None,
+        additional_targets: vec![],
+        x_value: None,
+        mode: None,
+    })
+    .unwrap();
+    assert_eq!(pay(&mut g, Some(bears[1])), 2);
+    run(&mut g);
+    assert!(g.battlefield_find(bears[0]).is_some() && g.battlefield_find(bears[1]).is_none());
+    assert_eq!((g.players[0].life, g.players[0].mana_pool.total()), (21, 0));
+}
+
+/// CR 702.56a — a question in the middle of a replicated cast doesn't lose the
+/// replicate. Bug fix: its cost was charged, and a plain spell cast.
+#[test]
+fn cr_702_56a_a_replicated_cast_survives_its_questions() {
+    let mut g = floating_blue(4);
+    let card_id = g.add_card_to_hand(0, catalog::pyromatics());
+    let target = Some(Target::Player(1));
+    let cast = GameAction::CastSpellReplicate { card_id, times: 1, target, additional_targets: vec![], mode: None, x_value: None };
+    g.perform_action(cast).unwrap();
+    assert_eq!(g.battlefield.iter().filter(|c| c.tapped).count(), 0, "nothing is paid while the question is open");
+    pay(&mut g, None);
+    let life = g.players[1].life;
+    while !g.stack.is_empty() || g.pending_decision.is_some() {
+        if g.pending_decision.is_some() {
+            g.submit_decision(at(1)).unwrap();
+        }
+        run(&mut g);
+    }
+    assert_eq!(g.players[1].life, life - 2);
+    assert_eq!(g.battlefield.iter().filter(|c| c.tapped).count(), 3);
+}
