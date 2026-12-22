@@ -410,6 +410,8 @@ mod cmdr_dec22_e;
 mod cmdr_dec22_g;
 mod cmdr_dec22_i;
 mod cmdr_dec22_j;
+mod cmdr_dec22_m;
+mod cmdr_dec22_n;
 mod cmdr_nov26;
 mod cmdr_dune;
 mod cmdr_nov27_c;

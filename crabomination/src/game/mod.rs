@@ -27250,9 +27250,13 @@ impl GameState {
             // CR 603.2 / 702.6e — an Equipment's "whenever equipped creature
             // is dealt damage" (Blazing Sunsteel) triggered on the damage
             // that killed its host; the Equipment is unattached by dispatch,
-            // so read the attachments recorded at the death.
+            // so read the attachments recorded at the death. An Aura followed
+            // its host (CR 704.5m) and is read from its own snapshot
+            // (CR 603.10a: Druid's Call, Binding Agony).
             for (eq_id, _) in self.auras_at_death.get(&snap.id).into_iter().flatten() {
-                let Some(eq) = self.battlefield_find(*eq_id) else { continue };
+                let Some(eq) = self.battlefield_find(*eq_id).or_else(|| self.died_card_snapshots.get(eq_id)) else {
+                    continue;
+                };
                 let Some(bonus) = &eq.definition.equipped_bonus else { continue };
                 let (src, ctrl) = bonus.trigger_binding((eq.id, eq.controller), (snap.id, snap.controller));
                 for ta in &bonus.triggered_abilities {

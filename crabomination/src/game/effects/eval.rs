@@ -2816,6 +2816,12 @@ impl GameState {
                 .map(|&p| self.players[p].graveyard_card_count() as i32)
                 .max()
                 .unwrap_or(0),
+            Value::SmallestHandSizeAmong(who) => self
+                .resolve_players(who, ctx)
+                .iter()
+                .map(|&p| self.players[p].hand.len() as i32)
+                .min()
+                .unwrap_or(0),
             Value::GraveyardsWithAtLeast(n) => self
                 .players
                 .iter()

@@ -1571,3 +1571,39 @@ fn cr_601_2c_a_zone_cast_refuses_a_target_its_spell_cant_have() {
     assert!(g.players[0].graveyard.iter().any(|c| c.id == grudge), "nothing was paid or moved");
     g.perform_action(flash(grudge, Target::Permanent(rock))).expect("an artifact");
 }
+
+/// CR 603.10a / 704.5m: an Aura's "whenever enchanted creature is dealt damage"
+/// triggers on the damage that kills its host. The Aura follows the host to the
+/// graveyard, and the dispatcher looked for it only on the battlefield.
+#[test]
+fn cr_603_10a_an_auras_lent_damage_trigger_survives_lethal_damage() {
+    type Read = fn(&GameState) -> i32;
+    let life: Read = |g| 20 - g.players[1].life;
+    let squirrels: Read = |g| g.battlefield.iter().filter(|c| c.is_token && c.controller == 1).count() as i32;
+    for (aura, read) in [
+        (catalog::spiteful_shadows as fn() -> _, life),
+        (catalog::binding_agony, life),
+        (catalog::druids_call, squirrels),
+    ] {
+        let mut g = two_player_game();
+        let giant = g.add_card_to_battlefield(1, catalog::hill_giant());
+        let aura = g.add_card_to_battlefield(0, aura());
+        let name = g.battlefield_find(aura).unwrap().definition.name;
+        g.battlefield_find_mut(aura).unwrap().attached_to = Some(giant);
+        let bolt = g.add_card_to_hand(0, catalog::lightning_bolt());
+        g.players[0].mana_pool.add(crabomination::mana::Color::Red, 1);
+        g.step = TurnStep::PreCombatMain;
+        g.priority.player_with_priority = 0;
+        g.perform_action(GameAction::CastSpell {
+            card_id: bolt,
+            target: Some(Target::Permanent(giant)),
+            additional_targets: vec![],
+            mode: None,
+            x_value: None,
+        })
+        .expect("bolt");
+        drain_stack(&mut g);
+        assert!(g.battlefield_find(giant).is_none(), "{name}: the giant dies");
+        assert_eq!(read(&g), 3, "{name}");
+    }
+}

@@ -107,15 +107,12 @@ pub fn generals_regalia() -> CardDefinition {
     }
 }
 
-/// Bargaining Table — {5}. Draws a card for the price of an opponent's hand.
+/// Bargaining Table — {5}. Draws a card for the price of an opponent's hand (the cheapest is picked).
 pub fn bargaining_table() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
-            generic_cost_value: Some(Value::CardsInHandMatching {
-                who: PlayerRef::EachOpponent,
-                filter: R::Any,
-            }),
+            generic_cost_value: Some(Value::SmallestHandSizeAmong(PlayerRef::EachOpponent)),
             effect: Effect::Draw { who: Selector::You, amount: Value::ONE },
             ..Default::default()
         }],

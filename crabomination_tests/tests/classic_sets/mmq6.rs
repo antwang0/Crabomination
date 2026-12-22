@@ -157,6 +157,34 @@ fn bargaining_table_costs_the_opponents_hand_size() {
     assert_eq!(g.players[0].hand.len(), before + 1);
 }
 
+/// CR 107.3: "an opponent's hand" is the activator's pick, so a pod prices
+/// Bargaining Table off the smallest one, not the first seat's.
+#[test]
+fn bargaining_table_prices_the_smallest_hand_in_a_pod() {
+    let mut g = multi_player_game(4);
+    let table = g.add_card_to_battlefield(0, catalog::bargaining_table());
+    g.add_card_to_library(0, catalog::grizzly_bears());
+    for (seat, held) in [(1, 5), (2, 1), (3, 3)] {
+        for _ in 0..held {
+            g.add_card_to_hand(seat, catalog::grizzly_bears());
+        }
+    }
+    let before = g.players[0].hand.len();
+    g.players[0].mana_pool.add_colorless(1);
+    g.priority.player_with_priority = 0;
+    g.perform_action(GameAction::ActivateAbility {
+        card_id: table,
+        ability_index: 0,
+        target: None,
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    })
+    .expect("one mana covers the one-card hand");
+    drain_stack(&mut g);
+    assert_eq!(g.players[0].hand.len(), before + 1);
+}
+
 /// Food Chain converts a creature into creature-only mana worth MV + 1.
 #[test]
 fn food_chain_makes_creature_only_mana() {
