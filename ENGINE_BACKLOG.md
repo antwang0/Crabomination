@@ -881,6 +881,10 @@ Claimed: pod seeds 33080-33119; card file `decks::cmdr_dec22_zb`; lanes: new tar
 two-colour picks, `audit_unposed_choice.py --open`'s `OPEN_ASK` rows, the filter-to-filter damage shields
 (Eerie Interference, Terrifying Presence, Forfend, Chameleon Blur), Risen Executioner, Burn at the Stake.
 
+⚠ **From the hundred-ninety-sixth: the first three lanes landed after your claim** (`game/rehearsal.rs`; merge before editing `effects/mod.rs`).
+Still yours: the shields, Risen Executioner, Burn at the Stake, and the hundred-ninety-sixth's remaining OPEN (an opponent named for a cost
+or a state-based action; Murmurs from Beyond, Development, `SearchSplitOpponentChooses`).
+
 ## LANDED 2026-12-22 (Commander run, `modern_decks` hundred-ninety-sixth, `01WRuXc6Pm` routine) — who chooses: free casts, resolution-time picks, 34 cards
 
 Claimed: pod seeds 33040-33079; card file `decks::cmdr_dec22_za`.
