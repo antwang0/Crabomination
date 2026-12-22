@@ -923,9 +923,9 @@ The engine moves the cards of one event one at a time; what is read in between m
 3σ. **Hundred-ninety-third (`01WRuXc4og`): 232 cards, "becomes blocked by a creature" fires per blocker** — **cards:** `cmdr_dec22_p` / `_q` / `_r` (EDHREC ranks 9,800-25,130); ~2,210 legal cards remain. **Engine (CR 509.3d):** `EventKind::BecomesBlocked` is 509.3c's "becomes blocked" (once a combat); **"becomes blocked BY a [filter] creature" is `shortcut::blocked_by_each(filter, body)`** when the body is a scalar (Infiltration Lens drew once under a double block; seven more). An "until this leaves" exile is "the exiled card" for a name lock (Ixalan's Binding). ⚠ A damage trigger's **filter** names the damaged player as `PlayerRef::TriggerEventPlayer`; `Triggerer` there is the dealer's controller. ⚠ `on_target_opponent` declares one slot: a second target inside it is never validated — `declare_target_opponent()` in a `Seq` instead. 💡 Methods: grep the oracle for a shape and read the shortest shipped encoding first (232 cards, 7 encoding errors, all caught by one test each); check cost / types / P/T against the Scryfall bulk through `dump_cards`.
 5σ. **Gates (hundred-ninety-third, `01WRuXc4og`):** full suite 31,762 / 0 / 16 strict at `d6014e2` (622 s; precon long pole excluded; golden traces, pod digests and every audit gate green). Release-fast typecheck clean (at `c431b7d`). Pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 and `--bench` 194,086 / 0 stalls identical, `determinism ok`, 213-221 games/s (not A/B'd). Release pods 32920-32936 (22,300 games, 2..8 seats, incl. `CRAB_POD_SALT=45` / `60`, `CRAB_POD_CONCEDE=20`, `CRAB_POD_FUZZ=100`): **0 panics**, 5 undecided, all read: Descent into Avernus ×2 and Armageddon Clock (legal), Menacing Ogre ×2 (fixed; both replays decide). Clippy (stable, `--lib`): base, catalog, `decks4` and engine 0 (50 min); server, ML, client and the test targets not run. Seeds 32937-32959 unused.
 
-## LANDED 2026-12-22 (Commander run, `modern_decks` hundred-ninety-fourth, `01WRuXc2pK` routine) — keyword triggers that skipped the stack, 521 cards
+## LANDED 2026-12-22 (Commander run, `modern_decks` hundred-ninety-fourth, `01WRuXc2pK` routine) — keyword triggers that skipped the stack, 896 cards
 
-Claimed: pod seeds 32960-32999; card files `decks::cmdr_dec22_u` .. `_y`.
+Claimed: pod seeds 32960-32999; card files `decks::cmdr_dec22_u` .. `_z`.
 
 - ✅ **Engine, CR 503.1 / 702.24a / 702.30a / 702.32a / 702.63a / 702.176a / 720.3a / 702.50a / 729.1 — ten "at the beginning of …" keyword
   halves were turn-based actions.** The upkeep step has none: cumulative upkeep, echo, fading and vanishing ticked before anyone
@@ -947,7 +947,7 @@ Claimed: pod seeds 32960-32999; card files `decks::cmdr_dec22_u` .. `_y`.
   reaches (graveyard and stack targets too); "any number, in any order" is their order (`cast_any_order_asking`). An arm with work left
   after the cast queues it: `cast_picked_free` for a card already picked, `settle_after_park` / `Effect::SettleUncast` for "the rest"
   (`game/effects/immediate_cast.rs`; tests `core_rules/free_cast_asks.rs`).
-- ✅ **Cards:** 521 (`_y`'s 124 are generated from oracle templates, tests table-driven).
+- ✅ **Cards:** 896 (`_y` / `_z`'s 499 are generated from oracle templates and read against their text, tests table-driven).
   `GraveyardCastBySacrificingOncePerTurn { exile_after }`; `CounterType::Flame`.
 - ✅ **Card, CR 601.2c — Midnight Ritual** exiled nothing: `Selector::AllTargets` resolves battlefield objects only, and its targets are in a
   graveyard. The other twelve users aim at permanents.
