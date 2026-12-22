@@ -1459,7 +1459,7 @@ pub fn locthwain_paladin() -> CardDefinition {
         keywords: vec![Keyword::Menace],
         enters_with_counters: enters_with(
             CounterType::PlusOnePlusOne,
-            Value::OneIf(Box::new(Predicate::ManaSpentOfColorAtLeast { color: Color::Black, at_least: 3 })),
+            Value::OneIf(Box::new(Predicate::SourceCastWithColorSpent { color: Color::Black, at_least: 3 })),
         ),
         ..creature("Locthwain Paladin", cost(&[generic(3), b()]), vec![CreatureType::Human, CreatureType::Knight], 3, 2)
     }

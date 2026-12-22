@@ -6,10 +6,11 @@
 //! "first target, first mode" cast until the frozen 2-player nets retrain.
 
 use crate::card::{CardId, CardInstance, SelectionRequirement};
-use crate::effect::Effect;
+use crate::effect::{Effect, SpreeMode};
 use crate::game::GameState;
 use crate::game::target_hole::{TARGET_HOLE, is_hole};
 use crate::game::types::Target;
+use crate::mana::ManaCost;
 
 /// What a caster announces: a `ChooseMode` pick or a cast-time mode set, and
 /// the targets, positional.
@@ -36,30 +37,58 @@ impl CastAim {
 }
 
 /// How many modes a cast-time modal spell takes: `min..=max` picks, repeats
-/// allowed or not, or a point budget over `prices`.
+/// allowed or not, a point budget over `prices`, or an additional mana cost for
+/// each (Spree CR 702.172a, Tiered) that even a free cast pays (CR 118.8d).
 struct Menu<'a> {
-    modes: &'a [Effect],
+    modes: Vec<&'a Effect>,
     min: usize,
     max: usize,
     repeats: bool,
     prices: Option<(&'a [u8], u32)>,
+    costs: &'a [SpreeMode],
 }
 
-/// `None` for a spell with no mode to announce here. Spree and Tiered charge an
-/// additional cost per mode (CR 702.172a), which these casts don't offer.
+/// What the chosen `picks` of a Spree or Tiered spell add to its cost.
+pub(crate) fn mode_costs(effect: &Effect, picks: &[u8]) -> ManaCost {
+    let mut cost = ManaCost::default();
+    if let Effect::Spree { modes } | Effect::Tiered { modes } = effect {
+        cost.symbols.extend(picks.iter().filter_map(|&i| modes.get(i as usize)).flat_map(|m| m.cost.symbols.iter().cloned()));
+    }
+    cost
+}
+
+/// `None` for a spell with no mode to announce here.
 fn menu(effect: &Effect) -> Option<Menu<'_>> {
     match effect {
-        Effect::ChooseMode(modes) => Some(Menu { modes, min: 1, max: 1, repeats: false, prices: None }),
+        Effect::ChooseMode(modes) => {
+            Some(Menu { modes: modes.iter().collect(), min: 1, max: 1, repeats: false, prices: None, costs: &[] })
+        }
+        Effect::Spree { modes } | Effect::Tiered { modes } => Some(Menu {
+            modes: modes.iter().map(|m| &m.effect).collect(),
+            min: 1,
+            max: if matches!(effect, Effect::Tiered { .. }) { 1 } else { modes.len() },
+            repeats: false,
+            prices: None,
+            costs: modes,
+        }),
         // "Choose X" is no mode at X = 0.
         Effect::ChooseModesCast { modes, min, max, allow_repeats } if *max > 0 => {
-            Some(Menu { modes, min: *min as usize, max: *max as usize, repeats: *allow_repeats, prices: None })
+            Some(Menu {
+                modes: modes.iter().collect(),
+                min: *min as usize,
+                max: *max as usize,
+                repeats: *allow_repeats,
+                prices: None,
+                costs: &[],
+            })
         }
         Effect::ChooseModesByPoints { modes, points, budget } => Some(Menu {
-            modes,
+            modes: modes.iter().collect(),
             min: 0,
             max: *budget as usize,
             repeats: true,
             prices: Some((points, u32::from(*budget))),
+            costs: &[],
         }),
         _ => None,
     }
@@ -221,6 +250,16 @@ impl GameState {
             }
             // A mode already taken comes after the fresh ones.
             left.push((sour || picks.contains(&i), u32::MAX - price(i), i));
+        }
+        // An additional cost is one the caster can pay beside those already taken.
+        if !m.costs.is_empty() {
+            left.retain(|&(.., i)| {
+                let mut owed = ManaCost::default();
+                for &i in picks.iter().chain([&i]) {
+                    owed.symbols.extend(m.costs[i as usize].cost.symbols.iter().cloned());
+                }
+                self.could_pay_cost(player, &owed)
+            });
         }
         left.sort_unstable();
         if keen && picks.len() >= m.min.max(1) {

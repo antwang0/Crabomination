@@ -1228,7 +1228,8 @@ pub fn reflecting_mirror() -> CardDefinition {
                     std::sync::Arc::new(Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0)))),
                 ),
             )),
-            effect: Effect::ChangeSpellTarget {
+            effect: Effect::ChangeSpellTargetAmong {
+                among: R::Player,
                 what: target_filtered(
                     R::IsSpellOnStack
                         .and(R::SpellWithSingleTarget)

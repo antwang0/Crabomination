@@ -27,9 +27,7 @@ ARM = re.compile(r"^            (?:\| )?Effect::(\w+)")
 FN = re.compile(r"^(?:    )?(?:pub(?:\([a-z]+\))? )?fn (\w+)")
 
 ORDER = "an order, not a choice"
-RARE = "OPEN: one card"
 REVIEWED = {
-    "RollDie": ORDER,
     "RollAndStoreDice": ORDER,
     "CounterSpell": ORDER,
     "CounterSpellExileSameNamed": ORDER,
@@ -37,14 +35,6 @@ REVIEWED = {
     "CounterAbility": ORDER,
     "NoteSpentManaTypeOnSource": "a type of mana spent, not a choice",
     "TreasurePerPairedManaValueInHand": "a count",
-    "SignalTheClans": "OPEN: one card; which three names",
-    "SearchRevealPunishSameNameCasters": RARE,
-    "KeywordCountersFromGraveyard": "OPEN: one card (Kathril); which creature gets each counter",
-    "ExileOnePerCardTypeFromGraveyardGrow": RARE,
-    "RevealTopChooseByKeyword": RARE,
-    "AddMissingCounterKindFromYours": RARE,
-    "SpreadCounterKindToOthers": RARE,
-    "RevealUntilCreatureAssimilate": RARE,
 }
 
 

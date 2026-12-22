@@ -1828,22 +1828,11 @@ impl GameState {
             self.in_damage_redirect = false;
             return;
         }
-        // CR 614.9 — Blood of the Martyr: the next time damage would be dealt
-        // to a creature this turn, it may be dealt to the martyr instead; the
-        // headless answer takes it for the martyr's own creatures only. One
-        // redirect per event, one per creature a turn.
+        // CR 614.9 — Blood of the Martyr; one redirect per event (CR 614.5).
         if !self.in_damage_redirect
             && let EntityRef::Permanent(cid) = ent
-            && let Some(owner) = self
-                .battlefield_find(cid)
-                .filter(|c| self.computed_is_creature(c))
-                .map(|c| c.controller)
-            // CR 800.4a — damage is never redirected to a seat that has left.
-            && self.players.get(owner).is_some_and(|p| p.is_alive() && p.creature_damage_to_you_this_turn)
-            && !self.turn.martyr_redirects_spent.contains(&cid)
+            && let Some(martyr) = self.martyr_takes_damage(cid, amount)
         {
-            let martyr = owner;
-            self.turn.martyr_redirects_spent.push(cid);
             self.in_damage_redirect = true;
             self.deal_damage_to_from(EntityRef::Player(martyr), amount, source, events);
             self.in_damage_redirect = false;
@@ -2053,7 +2042,7 @@ impl GameState {
         // shield soaks the already-scaled total (CR 616 lets the affected
         // player order the replacements — double-then-halve is the common
         // pick and keeps the event single-pass here).
-        let amount = if combat { amount } else { self.scale_damage_to(source, ent, amount) };
+        let amount = if combat { amount } else { self.scale_damage_asking(source, ent, amount) };
         // Desperate Gambit — "the next time that source would deal damage this
         // turn, it deals double that damage instead". One-shot per entry.
         // Combat damage took it in `attached_combat_damage_doubling`.
@@ -2422,6 +2411,7 @@ impl GameState {
                         // planeswalker's `LastDamagerOf` (Vraska the Unseen)
                         // resolves off noncombat damage too.
                         c.dealt_damage_this_turn = true;
+                        c.dealt_noncombat_damage_this_turn |= !combat;
                         c.damage_dealt_to_this_turn += amount;
                         if let Some(src) = source {
                             c.damaged_by_this_turn.push(src);
@@ -2512,6 +2502,7 @@ impl GameState {
                     if let Some(c) = self.battlefield_find_mut(cid) {
                     if is_creature {
                         c.dealt_damage_this_turn = true;
+                        c.dealt_noncombat_damage_this_turn |= !combat;
                         c.damage_dealt_to_this_turn += amount;
                         if let Some(src) = source {
                             c.damaged_by_this_turn.push(src);
@@ -2826,6 +2817,42 @@ impl GameState {
                     matches!(sa.effect, StaticEffect::YourISSpellsHaveDeathtouch)
                 })
         })
+    }
+
+    /// The seats whose Blood of the Martyr covers damage to creature `cid`, its
+    /// controller first. A headless martyr answers only for its own creatures.
+    /// CR 800.4a — never a seat that has left.
+    pub(crate) fn martyrs_over(&self, cid: CardId) -> Vec<usize> {
+        if !self.players.iter().any(|p| p.creature_damage_to_you_this_turn) {
+            return Vec::new();
+        }
+        let Some(owner) = self.battlefield_find(cid).filter(|c| self.computed_is_creature(c)).map(|c| c.controller) else {
+            return Vec::new();
+        };
+        let mut seats: Vec<usize> = (0..self.players.len())
+            .filter(|&s| {
+                let p = &self.players[s];
+                p.is_alive() && p.creature_damage_to_you_this_turn && (s == owner || self.poses_to_person(s))
+            })
+            .collect();
+        seats.sort_by_key(|&s| s != owner);
+        seats
+    }
+
+    /// CR 614.9 — "if damage would be dealt to any creature, you may have that
+    /// damage dealt to you instead": the seat that takes it. A person is asked;
+    /// a headless martyr takes what it survives.
+    fn martyr_takes_damage(&mut self, cid: CardId, amount: u32) -> Option<usize> {
+        for seat in self.martyrs_over(cid) {
+            let name = self.battlefield_find(cid).map_or(String::new(), |c| c.definition.name.to_string());
+            let prompt = format!("Have the {amount} damage to {name} dealt to you instead?");
+            let headless = i64::from(self.players[seat].life) > i64::from(amount);
+            let says = self.person_says(seat, None, prompt, crate::decision::OptionalKind::Neutral);
+            if says.unwrap_or(headless) {
+                return Some(seat);
+            }
+        }
+        None
     }
 
     /// CR 701.40 — manifest the card `cid` (in player `p`'s library): flip it

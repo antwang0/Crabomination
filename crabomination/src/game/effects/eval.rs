@@ -6022,6 +6022,10 @@ impl GameState {
             Predicate::CounterPutOnCreatureThisTurn => self.counter_on_creature.is_some_and(|(t, m)| {
                 t == self.turn_number && m & 1u64.checked_shl(ctx.controller as u32).unwrap_or(0) != 0
             }),
+            // The placer's bit, 32 up (`counter_on_creature`).
+            Predicate::PlusOneCounterPutOnCreatureThisTurn => self.counter_on_creature.is_some_and(|(t, m)| {
+                t == self.turn_number && m & 1u64.checked_shl(32 + ctx.controller as u32).unwrap_or(0) != 0
+            }),
             Predicate::CastFromHand => {
                 // Inverse of CastFromGraveyard. Triggers / activated
                 // abilities default `cast_from_hand` to `true` which
@@ -6769,6 +6773,10 @@ impl GameState {
                 .get(*slot as usize)
                 .and_then(|t| t.as_ref())
                 .is_none_or(|o| self.targets_share_creature_type(o, target)),
+            R::SharesNoCreatureTypeWithTargetSlot(slot) => slots
+                .get(*slot as usize)
+                .and_then(|t| t.as_ref())
+                .is_none_or(|o| !self.targets_share_creature_type(o, target)),
             R::SharesCardTypeWithTargetSlot(slot) => slots
                 .get(*slot as usize)
                 .and_then(|t| t.as_ref())
@@ -7315,6 +7323,7 @@ impl GameState {
             } else {
                 self.last_known_controller(cid, None).is_some_and(|c| self.opponent_to_left_of(controller) == Some(c))
             }),
+            R::IsObject(id) => Some(cid == *id),
             R::ControlledBySeat(q) => Some(if on_bf {
                 card.controller == *q as usize
             } else {
@@ -7754,6 +7763,11 @@ impl GameState {
                 .get(*slot as usize)
                 .and_then(|t| t.as_ref())
                 .is_none_or(|other| self.targets_share_creature_type(other, target)),
+            R::SharesNoCreatureTypeWithTargetSlot(slot) => self
+                .target_slots_scratch
+                .get(*slot as usize)
+                .and_then(|t| t.as_ref())
+                .is_none_or(|other| !self.targets_share_creature_type(other, target)),
             R::SharesCardTypeWithTargetSlot(slot) => self
                 .target_slots_scratch
                 .get(*slot as usize)
@@ -7786,6 +7800,7 @@ impl GameState {
                     Target::Player(p) => left == Some(*p),
                 }
             }
+            R::IsObject(id) => *target == Target::Permanent(*id),
             R::ControlledBySeat(q) => match target {
                 Target::Permanent(cid) => self.last_known_controller(*cid, hint) == Some(*q as usize),
                 Target::Player(p) => *p == *q as usize,
@@ -8261,6 +8276,7 @@ impl GameState {
                     R::Unattached => card.attached_to.is_none() && card.attached_to_player.is_none(),
                     R::AttachedToYou => card.attached_to_player == Some(controller),
                     R::DealtDamageThisTurn => card.dealt_damage_this_turn,
+                    R::DealtNoncombatDamageThisTurn => card.dealt_noncombat_damage_this_turn,
                     R::DamagedBySourceThisTurn => {
                         source.is_some_and(|s| card.damaged_by_this_turn.contains(&s))
                     }
@@ -9602,6 +9618,7 @@ impl GameState {
             }
             R::ControlledByActivePlayer => self.is_the_active_player(card.controller),
             R::ControlledBySeat(q) => card.controller == *q as usize,
+            R::IsObject(id) => card.id == *id,
             R::ControlledByOpponentToYourLeft => self.opponent_to_left_of(controller) == Some(card.controller),
             R::HasAwaken => card.definition.alternative_cost.as_ref().is_some_and(|a| a.awaken),
             R::PutIntoGraveyardFromBattlefieldThisTurn => {
@@ -9873,6 +9890,7 @@ impl GameState {
             | R::PowerAtMostTargetSlot(_)
             | R::AttachedToTargetSlot(_)
             | R::SharesCreatureTypeWithTargetSlot(_)
+            | R::SharesNoCreatureTypeWithTargetSlot(_)
             | R::SharesCardTypeWithTargetSlot(_)
             | R::NameDiffersFromOtherTargets
             | R::ManaValueDiffersFromOtherTargets
@@ -10348,7 +10366,7 @@ impl GameState {
             | R::SpellTargetsSinglePermanentOrPlayer
             | R::SpellWithAnyTarget
             | R::DealtDamageToControllerThisTurn | R::CombatDamagedSourceControllerThisTurn | R::DamagedAPlayerThisTurn | R::CombatDamagedAPlayerThisTurn | R::DealtDamageThisTurnAsSource | R::IsBestowed
-            | R::EquippedByAtLeast(_) | R::DealtDamageThisTurn
+            | R::EquippedByAtLeast(_) | R::DealtDamageThisTurn | R::DealtNoncombatDamageThisTurn
             | R::DamagedBySourceThisTurn | R::DealtDamageToSourceThisTurn
             | R::DamagedThisTurnByMatching(_)
             | R::CrewedThisTurnByMatching(_)

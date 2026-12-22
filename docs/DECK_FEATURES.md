@@ -34,6 +34,8 @@ name a gap, with the cards; a deck absent from the table carries none.
 Snapshot 2026-10-07 (Commander routine, 183/183; 179 at the 2026-10-06 routine; 169 at `01CyDrsA`; 162 at `01G3AuwS` — the scan now also counts open INCOMPLETE_CARDS rows; the scan also flags collapsed "may"s and resolution-picked targets). The per-deck narratives below predate the script — where
 they call a deck 🟡, the table wins.
 
+Commander run `modern_decks` hundred-ninety-eighth (`01WRuXc5Ho`, 2026-12-22): **no new seats; residual-free decks 6,225 → 6,256 / 6,374** — Battletide Alchemist, Blood of the Martyr, Volcano Hellion and Sheltering Ancient ask a person; Tolarian Contempt's row was stale; Falco Spara, Xenosquirrels, Zur's Weirding and Bamboozling Beeble closed.
+
 Commander run `modern_decks` hundred-eighty-fourth (`01WRuXc43T`, 2026-12-21): **no new seats; residual-free decks 6,221 / 6,374 at the tip** (6,214 at the hundred-seventy-seventh, concurrent runs between) — Wonder Man counts each `PowerUpOnceMore` source; Jean-Luc's federation (and Giada, Font of Hope's same count) skips tokens entering in the same batch (CR 614.12). Pod fixes in ENGINE_BACKLOG.
 
 Commander run `modern_decks` hundred-seventy-seventh (`01WRuXc6BU`, 2026-12-21): **no new seats; residual-free decks 6,210 → 6,214 / 6,374** — Reverse the Sands asks a prompting caster each redistributed total (CR 701.12c; its "engine picks" doc was the residual, 4 sole decks); a prompting seat is asked each myriad copy (CR 702.116a). Pod fixes in ENGINE_BACKLOG.

@@ -758,7 +758,7 @@ fn cr_702_12b_a_wrath_reads_indestructible_before_the_granter_dies() {
 /// one state-based sweep and an "each player sacrifices" alike.
 #[test]
 fn cr_614_kalitas_replaces_the_deaths_he_shares() {
-    for how in ["wrath", "living death", "damage", "edict"] {
+    for how in ["wrath", "living death", "damage", "edict", "all is dust", "barter"] {
         for kalitas_first in [false, true] {
             let mut g = arrival_pod();
             let (mut kalitas, mut bear) = (None, None);
@@ -780,6 +780,8 @@ fn cr_614_kalitas_replaces_the_deaths_he_shares() {
                 let spell = match how {
                     "wrath" => catalog::wrath_of_god(),
                     "edict" => catalog::innocent_blood(),
+                    "all is dust" => catalog::all_is_dust(),
+                    "barter" => catalog::barter_in_blood(),
                     _ => catalog::living_death(),
                 };
                 let spell = g.add_card_to_hand(0, spell);
@@ -902,5 +904,66 @@ fn cr_603_10a_listeners_swept_with_their_subjects_hear_them() {
         let (mut g, ids) = vengeance_over(&[catalog::luminous_broodmoth(), catalog::grizzly_bears()], reversed);
         sweep(&mut g);
         assert!(g.battlefield_find(ids[1]).is_some() && g.battlefield_find(ids[0]).is_none(), "reversed: {reversed}");
+    }
+}
+
+/// CR 614.12 — tokens created together don't see each other as they enter:
+/// three copies of a Master Biomancer each get the original's counters, none
+/// another copy's. A doubled Clone token copies what was already there.
+#[test]
+fn cr_614_12_tokens_created_together_ignore_each_other() {
+    let mut g = arrival_pod();
+    let original = g.add_card_to_battlefield(0, catalog::master_biomancer());
+    let rite = g.add_card_to_hand(0, catalog::rite_of_replication());
+    for c in crabomination::mana::Color::ALL {
+        g.players[0].mana_pool.add(c, 9);
+    }
+    g.perform_action(GameAction::CastSpellKicked {
+        card_id: rite,
+        target: Some(Target::Permanent(original)),
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    })
+    .expect("kicked");
+    drain_stack(&mut g);
+    let grown: Vec<u32> =
+        g.battlefield.iter().filter(|c| c.is_token).map(|c| c.counter_count(CounterType::PlusOnePlusOne)).collect();
+    assert_eq!(grown, [2; 5]);
+}
+
+/// CR 614 / 603.10a — two that replace deaths, dying together, replace each
+/// other's: opposing Kalitases under a Wrath, one sweep or an edict are both
+/// exiled, and each makes a Zombie.
+#[test]
+fn cr_614_two_death_replacers_dying_together_replace_each_other() {
+    for how in ["wrath", "damage", "edict"] {
+        let mut g = arrival_pod();
+        let pair = [0, 1].map(|seat| g.add_card_to_battlefield(seat, catalog::kalitas_traitor_of_ghet()));
+        match how {
+            "damage" => {
+                for id in pair {
+                    g.battlefield_find_mut(id).unwrap().damage = 10;
+                }
+                g.check_state_based_actions();
+                drain_stack(&mut g);
+            }
+            _ => {
+                let def = if how == "wrath" { catalog::wrath_of_god() } else { catalog::innocent_blood() };
+                let spell = g.add_card_to_hand(0, def);
+                cast_free(&mut g, spell, None);
+            }
+        }
+        for id in pair {
+            assert!(g.exile.iter().any(|c| c.id == id), "{how}");
+        }
+        for seat in [0, 1] {
+            assert_eq!(g.battlefield.iter().filter(|c| c.is_token && c.controller == seat).count(), 1, "{how}");
+        }
+        // The event is over: a later death is an ordinary one.
+        let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+        g.battlefield_find_mut(bear).unwrap().damage = 10;
+        g.check_state_based_actions();
+        assert!(g.players[1].graveyard.iter().any(|c| c.id == bear), "{how}");
     }
 }

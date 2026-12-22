@@ -2046,8 +2046,9 @@ pub enum StaticEffect {
     ReduceDamageToYouBy(u32),
     /// "If a source would deal damage to a player, you may prevent X of that
     /// damage, where X is the number of [filter] you control" (Battletide
-    /// Alchemist). The "may" is taken for players on the controller's team
-    /// and declined for opponents; X is read per damage event.
+    /// Alchemist). A person is asked for each damage event; every other seat
+    /// takes it for its own team and declines it for opponents. X is read per
+    /// damage event.
     ReduceDamageToYourTeamByCount { filter: SelectionRequirement },
     /// "If a spell would deal damage to a permanent or player, it deals that
     /// much damage minus `amount` instead" (Benevolent Unicorn). A global

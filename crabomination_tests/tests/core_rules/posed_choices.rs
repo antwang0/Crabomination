@@ -492,3 +492,121 @@ fn an_arm_with_several_picks_asks_each_once() {
     assert!(g.pending_decision.is_none(), "named once");
     assert_eq!(g.battlefield_find(giant).unwrap().counter_count(CounterType::PlusOnePlusOne), 2);
 }
+
+/// CR 608.2d — Kathril's counters go where a person says, one creature a
+/// keyword; Aven Courier's counter is one they name.
+#[test]
+fn cr_608_2d_a_person_places_each_keyword_counter() {
+    let mut g = person();
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let giant = g.add_card_to_battlefield(0, catalog::hill_giant());
+    g.add_card_to_graveyard(0, catalog::serra_angel()); // flying, vigilance
+    resolve(
+        &mut g,
+        Effect::KeywordCountersFromGraveyard { keywords: vec![Keyword::Flying, Keyword::Trample, Keyword::Vigilance] },
+    );
+    answer(&mut g, pick(bear));
+    answer(&mut g, pick(giant));
+    assert!(g.pending_decision.is_none(), "nothing there has trample");
+    drain_stack(&mut g);
+    assert!(g.permanent_has_keyword(bear, &Keyword::Flying) && !g.permanent_has_keyword(giant, &Keyword::Flying));
+    assert!(g.permanent_has_keyword(giant, &Keyword::Vigilance) && !g.permanent_has_keyword(bear, &Keyword::Vigilance));
+}
+
+/// "Choose a kind of counter on a creature you control. Put a counter of that
+/// kind on each other creature you control": the kind and where it is read off.
+#[test]
+fn cr_608_2d_a_person_names_the_kind_of_counter_spread() {
+    let mut g = person();
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let giant = g.add_card_to_battlefield(0, catalog::hill_giant());
+    g.battlefield_find_mut(bear).unwrap().add_counters(CounterType::PlusOnePlusOne, 1);
+    g.battlefield_find_mut(giant).unwrap().add_counters(CounterType::Charge, 1);
+    resolve(&mut g, Effect::SpreadCounterKindToOthers { shield_first: false });
+    let Some(Decision::ChooseOption { options, .. }) = g.pending_decision.as_ref().map(|p| p.decision.clone()) else {
+        panic!("the kind: {:?}", g.pending_decision)
+    };
+    let i = options.iter().position(|o| o.starts_with("charge")).expect("the giant's");
+    answer(&mut g, DecisionAnswer::Amount(i as u32));
+    drain_stack(&mut g);
+    let on = |id, k| g.battlefield_find(id).unwrap().counter_count(k);
+    assert_eq!([on(bear, CounterType::Charge), on(giant, CounterType::Charge)], [1, 1]);
+    assert_eq!(on(giant, CounterType::PlusOnePlusOne), 0);
+}
+
+/// Selective Adaptation: a card a keyword, one of them onto the battlefield.
+#[test]
+fn cr_608_2d_a_person_picks_a_card_per_keyword() {
+    let mut g = person();
+    let top = stack_library(&mut g, vec![catalog::serra_angel(), catalog::storm_crow(), catalog::island()]);
+    resolve(&mut g, Effect::RevealTopChooseByKeyword { count: Value::Const(3), keywords: vec![Keyword::Flying, Keyword::Vigilance] });
+    while let Some(Decision::ChooseCards { prompt, .. }) = g.pending_decision.as_ref().map(|p| p.decision.clone()) {
+        assert_ne!(prompt, "Choose a card with vigilance", "the Angel alone has it");
+        answer(&mut g, pick(top[1]));
+    }
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(top[1]).is_some(), "the Crow, over the pricier Angel");
+    assert!(g.players[0].hand.iter().any(|c| c.id == top[0]));
+    assert!(in_graveyard(&g, 0, top[2]));
+}
+
+/// Grim Reminder's nonland card and Signal the Clans' three are the searcher's.
+#[test]
+fn cr_701_23a_a_person_searches_for_what_they_name() {
+    let mut g = person();
+    let top = stack_library(&mut g, vec![catalog::serra_angel(), catalog::grizzly_bears(), catalog::hill_giant()]);
+    resolve(&mut g, Effect::SignalTheClans);
+    answer(&mut g, DecisionAnswer::Cards(vec![top[0], top[1]]));
+    drain_stack(&mut g);
+    assert!(g.players[0].hand.is_empty(), "two names, not three");
+    for (named, lost) in [(top[1], 6), (top[0], 0)] {
+        let mut g = g.clone();
+        g.players[1].spell_names_cast_this_turn.push("Grizzly Bears");
+        resolve(&mut g, Effect::SearchRevealPunishSameNameCasters { amount: Value::Const(6) });
+        answer(&mut g, pick(named));
+        drain_stack(&mut g);
+        assert_eq!(20 - g.players[1].life, lost);
+    }
+}
+
+/// CR 608.2d — Tolarian Contempt: each chosen creature's owner says top or
+/// bottom, one opponent after the other.
+#[test]
+fn cr_608_2d_each_owner_picks_the_end_of_their_library() {
+    let mut g = table();
+    let bears = [1, 2].map(|seat| {
+        g.add_card_to_library(seat, catalog::island());
+        g.add_card_to_library(seat, catalog::island());
+        g.add_card_to_battlefield(seat, catalog::grizzly_bears())
+    });
+    let what = Selector::EachPermanent(R::Creature.and(R::ControlledByOpponent));
+    let to = crabomination::effect::ZoneDest::Library {
+        who: PlayerRef::OwnerOfMoved,
+        pos: crabomination::effect::LibraryPosition::OwnerChoice,
+    };
+    resolve(&mut g, Effect::Move { what, to });
+    assert_eq!(answer(&mut g, DecisionAnswer::Bool(true)), 1);
+    assert_eq!(answer(&mut g, DecisionAnswer::Bool(false)), 2);
+    drain_stack(&mut g);
+    assert_eq!(g.players[1].library.first().map(|c| c.id), Some(bears[0]));
+    assert_eq!(g.players[2].library.last().map(|c| c.id), Some(bears[1]));
+}
+
+/// CR 701.40a — "manifest the top card of your library, then put X +1/+1
+/// counters on it" (Wildcall): the counters go on the manifested card, not on
+/// what an earlier effect moved.
+#[test]
+fn cr_701_40a_a_manifested_card_is_the_one_it_names() {
+    let mut g = table();
+    let top = stack_library(&mut g, vec![catalog::island(), catalog::serra_angel()]);
+    let counters = Effect::AddCounter {
+        what: Selector::LastMoved,
+        kind: CounterType::PlusOnePlusOne,
+        amount: Value::Const(2),
+    };
+    let manifest = || Effect::Manifest { who: PlayerRef::You, amount: Value::ONE };
+    resolve(&mut g, Effect::Seq(vec![manifest(), manifest(), counters]));
+    drain_stack(&mut g);
+    let on = |id| g.battlefield_find(id).unwrap().counter_count(CounterType::PlusOnePlusOne);
+    assert_eq!((on(top[0]), on(top[1])), (0, 2));
+}

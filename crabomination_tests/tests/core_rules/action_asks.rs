@@ -2,11 +2,11 @@
 //! the person it belongs to (`game/rehearsal.rs`), and "when you cast this
 //! spell, copy it" is a trigger (`game/cast_copies.rs`).
 
-use crabomination::card::{CardDefinition, CardId, CardType, SelectionRequirement as R};
+use crabomination::card::{CardDefinition, CardId, CardType, CounterType, SelectionRequirement as R};
 use crabomination::catalog;
 use crabomination::decision::{Decision, DecisionAnswer};
-use crabomination::effect::{Duration, Effect, Selector, Value};
-use crabomination::game::types::{GameAction, StackItem, Target, TurnStep};
+use crabomination::effect::{Duration, Effect, PlayerRef, Selector, Value};
+use crabomination::game::types::{Attack, AttackTarget, GameAction, StackItem, Target, TurnStep};
 use crabomination::game::*;
 use crabomination::mana::Color;
 
@@ -629,6 +629,127 @@ fn cr_702_56a_a_replicated_cast_survives_its_questions() {
     }
     assert_eq!(g.players[1].life, life - 2);
     assert_eq!(g.battlefield.iter().filter(|c| c.tapped).count(), 3);
+}
+
+/// CR 614.9 — Blood of the Martyr: a person says for each damage event, to any
+/// player's creature, whether they take it.
+#[test]
+fn cr_614_9_a_martyr_is_asked_about_each_creature() {
+    let mut g = table();
+    let bears = [1, 2].map(|seat| g.add_card_to_battlefield(seat, catalog::hill_giant()));
+    resolve(&mut g, Effect::RedirectCreatureDamageToYouThisTurn);
+    let to = Selector::EachPermanent(R::Creature);
+    resolve(&mut g, Effect::DealDamage { to, amount: Value::Const(2) });
+    assert_eq!(answer(&mut g, DecisionAnswer::Bool(true)), 0);
+    assert_eq!(answer(&mut g, DecisionAnswer::Bool(false)), 0);
+    assert!(g.pending_decision.is_none());
+    assert_eq!(bears.map(|b| g.battlefield_find(b).unwrap().damage), [0, 2]);
+    assert_eq!(g.players[0].life, 18);
+}
+
+/// CR 706.6 — Vedalken Squirrel-Whacker: its person picks which base stat a
+/// d6 is exchanged with, or keeps the roll.
+#[test]
+fn cr_706_6_a_person_exchanges_the_roll() {
+    for pick in 0..3 {
+        let mut g = table();
+        let whacker = g.add_card_to_battlefield(0, catalog::vedalken_squirrel_whacker());
+        let ctx = EffectContext::for_ability(whacker, 0, None);
+        g.players[0].manual_mana = false;
+        g.decider = Box::new(crabomination::decision::ScriptedDecider::new([
+            DecisionAnswer::DieRoll(2),
+            DecisionAnswer::DieRoll(6),
+        ]));
+        let effect = catalog::vedalken_squirrel_whacker().as_enters_effect.expect("rolls its body");
+        g.resolve_effect(&effect, &ctx).unwrap();
+        g.players[0].manual_mana = true;
+        g.decider = Box::new(crabomination::decision::AutoDecider);
+        let roll = Effect::RollDie {
+            sides: 6,
+            count: Value::ONE,
+            modifier: Value::ZERO,
+            reroll_at_most: 0,
+            ignore_lowest: 0,
+            results: vec![],
+            on_doubles: None,
+        };
+        resolve(&mut g, roll);
+        let asked = g.pending_decision.as_ref().map(|p| p.decision.clone());
+        let Some(Decision::ChooseOption { options, .. }) = asked else { panic!("{asked:?}") };
+        let rolled: i32 = options[0].strip_prefix("Keep the ").unwrap().parse().unwrap();
+        assert_eq!(answer(&mut g, DecisionAnswer::Amount(pick)), 0);
+        let cp = g.computed_permanent(whacker).unwrap();
+        assert_eq!((cp.power, cp.toughness), [(2, 6), (rolled, 6), (2, rolled)][pick as usize]);
+    }
+}
+
+/// CR 608.2d — "an amount of damage of your choice" (Volcano Hellion) has no
+/// bound for a person: more than the creature's toughness is legal.
+#[test]
+fn cr_608_2d_an_unbounded_amount_is_unbounded() {
+    let mut g = table();
+    let giant = g.add_card_to_battlefield(1, catalog::hill_giant());
+    cast(&mut g, 0, catalog::volcano_hellion(), None);
+    run(&mut g);
+    while !matches!(g.pending_decision.as_ref().expect("a question").decision, Decision::ChooseAmount { .. }) {
+        answer(&mut g, DecisionAnswer::Target(Target::Permanent(giant)));
+    }
+    answer(&mut g, DecisionAnswer::Amount(7));
+    assert!(g.battlefield_find(giant).is_none());
+    assert_eq!(g.players[0].life, 13);
+}
+
+/// CR 702.24a — Sheltering Ancient's upkeep is one choice for each age counter.
+#[test]
+fn cr_702_24a_each_counter_of_an_upkeep_is_its_own_choice() {
+    let mut g = table();
+    let ancient = g.add_card_to_battlefield(0, catalog::sheltering_ancient());
+    g.battlefield_find_mut(ancient).unwrap().add_counters(CounterType::Age, 1);
+    let theirs = [1, 2].map(|seat| g.add_card_to_battlefield(seat, catalog::grizzly_bears()));
+    g.step = TurnStep::Upkeep;
+    g.process_cumulative_upkeep();
+    run(&mut g);
+    let mut picks = theirs.iter();
+    while let Some(asked) = &g.pending_decision {
+        let a = match asked.decision {
+            Decision::OptionalTrigger { .. } => DecisionAnswer::Bool(true),
+            _ => pick(*picks.next().expect("two counters")),
+        };
+        assert_eq!(answer(&mut g, a), 0);
+    }
+    let counters = |id| g.battlefield_find(id).unwrap().counter_count(CounterType::PlusOnePlusOne);
+    assert_eq!(theirs.map(counters), [1, 1]);
+    assert!(g.battlefield_find(ancient).is_some());
+}
+
+/// CR 615.1 — Battletide Alchemist: "if a source would deal damage to a player,
+/// you may prevent X of that damage": a person says for each player, theirs or
+/// an opponent's; combat damage asks too.
+#[test]
+fn cr_615_1_a_person_says_whose_damage_to_prevent() {
+    let mut g = table();
+    g.add_card_to_battlefield(0, catalog::battletide_alchemist());
+    let to = Selector::Player(PlayerRef::EachPlayer);
+    resolve(&mut g, Effect::DealDamage { to, amount: Value::Const(3) });
+    for yes in [false, true, false] {
+        assert_eq!(answer(&mut g, DecisionAnswer::Bool(yes)), 0);
+    }
+    assert!(g.pending_decision.is_none());
+    assert_eq!([0, 1, 2].map(|s| g.players[s].life), [17, 18, 17]);
+    // An attacker of theirs.
+    let giant = g.add_card_to_battlefield(1, catalog::hill_giant());
+    g.clear_sickness(giant);
+    g.active_player_idx = 1;
+    g.step = TurnStep::DeclareAttackers;
+    g.priority.player_with_priority = 1;
+    let attack = Attack { attacker: giant, target: AttackTarget::Player(0) };
+    g.perform_action(GameAction::DeclareAttackers(vec![attack])).unwrap();
+    while g.pending_decision.is_none() {
+        assert!(g.step != TurnStep::PostCombatMain, "asked before the damage");
+        g.perform_action(GameAction::PassPriority).unwrap();
+    }
+    assert_eq!(answer(&mut g, DecisionAnswer::Bool(true)), 0);
+    assert_eq!(g.players[0].life, 15);
 }
 
 /// CR 702.33c — a multikicker is paid before the spell's own cost. Bug fix: the

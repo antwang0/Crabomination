@@ -218,7 +218,8 @@ pub fn quicksilver_dragon() -> CardDefinition {
         keywords: vec![Keyword::Flying, Keyword::Morph(cost(&[generic(4), u()]))],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[u()]),
-            effect: Effect::ChangeSpellCreatureTarget {
+            effect: Effect::ChangeSpellTargetAmong {
+                among: R::Creature,
                 what: target_filtered(R::IsSpellOnStack.and(R::SpellTargetsOnlySource)),
             },
             ..Default::default()

@@ -159,9 +159,7 @@ impl GameState {
             }
         }
         self.clear_answer_log();
-        for id in picks {
-            self.sacrifice_by(ctx, id, p, events);
-        }
+        self.sacrifice_together(picks.into_iter().map(|id| (id, p)).collect(), ctx, events);
         Ok(())
     }
 
@@ -191,17 +189,16 @@ impl GameState {
             }
             exiled.push((s, ids));
         }
+        let mut doomed: Vec<(CardId, usize)> = Vec::new();
         for &s in &seats {
-            let mine: Vec<CardId> = self
-                .battlefield
-                .iter()
-                .filter(|c| c.controller == s && self.computed_has_card_type(c, crate::card::CardType::Artifact))
-                .map(|c| c.id)
-                .collect();
-            for id in mine {
-                self.sacrifice_by(ctx, id, s, events);
-            }
+            doomed.extend(
+                self.battlefield
+                    .iter()
+                    .filter(|c| c.controller == s && self.computed_has_card_type(c, crate::card::CardType::Artifact))
+                    .map(|c| (c.id, s)),
+            );
         }
+        self.sacrifice_together(doomed, ctx, events);
         for (s, ids) in exiled {
             for id in ids {
                 if let Some(card) = self.take_from_exile(id) {

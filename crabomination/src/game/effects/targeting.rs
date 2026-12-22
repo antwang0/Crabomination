@@ -194,6 +194,9 @@ impl GameState {
         if let Some(picks) = self.portal_redirect_pick(eff, controller) {
             return picks.first().cloned();
         }
+        if let Some(pick) = self.counter_kinds_pick(eff, controller, avoid) {
+            return Some(pick);
+        }
         // One freeze over the whole candidate walk — see
         // `legal_targets_for_filter`, which the picker mirrors.
         self.with_frozen_layers(|s| {

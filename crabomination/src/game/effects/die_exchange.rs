@@ -4,8 +4,8 @@
 //! `StaticEffect::MayExchangeD6WithSelfBasePt`, the replacement on each d6
 //! its controller rolls: "you may exchange one result with this creature's
 //! base power or base toughness" (CR 706.6). The base P/T is one layer-7b
-//! set the creature owns, rewritten in place by an exchange. Every seat takes
-//! the headless exchange: a 1 or 2 swapped for a base stat of 5 or more.
+//! set the creature owns, rewritten in place by an exchange. A person is asked
+//! each time; every other seat swaps a 1 or 2 for a base stat of 5 or more.
 
 use crate::card::{CardId, StaticEffect};
 use crate::game::effects::EffectContext;
@@ -50,8 +50,9 @@ impl GameState {
 
     /// CR 706.6 — a d6 `player` just rolled, after any exchange with the base
     /// P/T of a Squirrel-Whacker they control.
-    pub(crate) fn exchange_d6_with_base_pt(&mut self, player: usize, face: u8) -> u8 {
-        if face > LOW_ROLL {
+    pub(crate) fn exchange_d6_with_base_pt(&mut self, player: usize, mut face: u8) -> u8 {
+        let person = self.poses_to_person(player);
+        if face > LOW_ROLL && !person {
             return face;
         }
         let whackers: Vec<CardId> = self
@@ -66,18 +67,32 @@ impl GameState {
             .map(|c| c.id)
             .collect();
         for id in whackers {
-            let set = self.continuous_effects.iter_mut().rev().find(|e| {
+            let set = self.continuous_effects.iter().rposition(|e| {
                 e.source == id
                     && e.sublayer == Some(PtSublayer::SetValue)
                     && matches!(e.modification, Modification::SetPowerToughness(..))
             });
-            let Some(e) = set else { continue };
-            let Modification::SetPowerToughness(p, t) = &mut e.modification else { continue };
-            let stat = if *p >= *t { p } else { t };
-            if *stat >= HIGH_STAT {
-                let traded = *stat;
-                *stat = face as i32;
-                return traded.clamp(1, 6) as u8;
+            let Some(set) = set else { continue };
+            let Modification::SetPowerToughness(p, t) = self.continuous_effects[set].modification else { continue };
+            // 0 keeps the roll, 1 takes the base power for it, 2 the toughness.
+            let options = || {
+                vec![
+                    format!("Keep the {face}"),
+                    format!("Exchange it with base power {p}"),
+                    format!("Exchange it with base toughness {t}"),
+                ]
+            };
+            let headless = if face > LOW_ROLL || p.max(t) < HIGH_STAT { 0 } else if p >= t { 1 } else { 2 };
+            let pick = self.person_picks_option(player, Some(id), "You rolled a six-sided die", 3, options).unwrap_or(headless);
+            if pick == 0 {
+                continue;
+            }
+            let rolled = i32::from(face);
+            let (taken, left) = if pick == 1 { (p, (rolled, t)) } else { (t, (p, rolled)) };
+            self.continuous_effects[set].modification = Modification::SetPowerToughness(left.0, left.1);
+            face = taken.clamp(0, i32::from(u8::MAX)) as u8;
+            if !person {
+                break;
             }
         }
         face

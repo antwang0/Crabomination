@@ -298,3 +298,40 @@ fn cr_107_3a_a_paid_immediate_cast_chooses_x() {
         assert_eq!(60 - lives(&g).iter().sum::<i32>(), if ui { 2 } else { 3 });
     }
 }
+
+/// CR 118.8d / 702.172a — a Spree spell cast without paying its mana cost still
+/// takes a mode or more and pays for each: Explosive Derailment's cost {2}
+/// apiece. With too little mana for one, it can't be cast.
+#[test]
+fn cr_702_172a_a_free_spree_cast_pays_for_its_modes() {
+    for (lands, bear_dies, ring_dies) in [(1, false, false), (2, true, false), (5, true, true)] {
+        for ui in [false, true] {
+            let mut g = table();
+            g.players[0].wants_ui = ui;
+            let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+            let ring = g.add_card_to_battlefield(1, catalog::sol_ring());
+            for _ in 0..lands {
+                g.add_card_to_battlefield(0, catalog::mountain());
+            }
+            let spell = g.add_card_to_hand(0, catalog::explosive_derailment());
+            offer(&mut g, spell);
+            if ui {
+                answer(&mut g, &[yes()]);
+                while g.pending_decision.is_some() {
+                    let first = g.pending_decision.as_ref().map(|p| match &p.decision {
+                        crabomination::decision::Decision::ChooseTarget { legal, .. } => DecisionAnswer::Target(legal[0].clone()),
+                        _ => DecisionAnswer::Amount(0),
+                    });
+                    answer(&mut g, &[first.unwrap()]);
+                }
+                drain_stack(&mut g);
+            }
+            let at = format!("{lands} lands, ui {ui}");
+            assert_eq!(g.battlefield_find(bear).is_none(), bear_dies, "{at}");
+            assert_eq!(g.battlefield_find(ring).is_none(), ring_dies, "{at}");
+            assert_eq!(g.players[0].hand.iter().any(|c| c.id == spell), !bear_dies, "{at}: uncast");
+            let paid = 2 * (usize::from(bear_dies) + usize::from(ring_dies));
+            assert_eq!(g.battlefield.iter().filter(|c| c.controller == 0 && c.tapped).count(), paid, "{at}");
+        }
+    }
+}

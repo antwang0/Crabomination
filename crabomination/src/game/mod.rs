@@ -1718,10 +1718,6 @@ pub struct TurnRegistries {
     /// cleared at cleanup.
     #[serde(default)]
     pub next_damage_redirect: Vec<DamageRedirect>,
-    /// Blood of the Martyr — creatures whose "next time damage would be dealt
-    /// to it this turn" redirect is spent (CR 614.9). Cleared at cleanup.
-    #[serde(default)]
-    pub(crate) martyr_redirects_spent: Vec<CardId>,
     /// Taii Wakeen — per-seat bonus added to noncombat damage a source that
     /// seat controls deals this turn. Cleared at cleanup.
     #[serde(default)]
@@ -1914,8 +1910,9 @@ pub struct ColdState {
     pub copier_repeat: Vec<(u32, CardId, CardId, u32)>,
     /// `(turn, seat mask)`: who put a counter on a creature this turn (CR
     /// 122.6) — read by `Predicate::CounterPutOnCreatureThisTurn` (Lasting
-    /// Tarfire, Lord Jyscal Guado). Turn-stamped, so no cleanup write: written
-    /// at most once a turn per seat.
+    /// Tarfire, Lord Jyscal Guado), and 32 bits up who put a +1/+1 counter on
+    /// one (Sigardian Paladin). Turn-stamped, so no cleanup write: written at
+    /// most twice a turn per seat.
     #[serde(default)]
     pub counter_on_creature: Option<(u32, u64)>,
     /// `(turn, seat, count)`: +1/+1 counters each seat put on creatures it
@@ -2662,6 +2659,16 @@ pub struct ResolutionScratch {
     /// An effect moving its permanents one at a time as one event is running.
     #[serde(default)]
     pub(crate) entry_group_open: bool,
+    /// CR 614 / 603.10a — the permanents that replace deaths among a group dying
+    /// as one event, as they were before it: each still replaces the others'.
+    /// Written only when a group holds two (`death_governors_last`).
+    #[serde(default)]
+    pub(crate) co_dying_replacers: Vec<CardInstance>,
+    /// Battletide Alchemist — whether a person's "you may prevent X of that
+    /// damage" covers the damage event being dealt, per permanent. Held only
+    /// while that event is scaled (`scale_damage_asking`).
+    #[serde(default)]
+    pub(crate) team_shields_asked: Vec<(CardId, bool)>,
     /// CR 603.3b — a prompting attacker's held order ask over its declaration
     /// triggers: (seat, stack base). `declare_trigger_order.rs`; never set in bot play.
     #[serde(default)]
@@ -10534,8 +10541,7 @@ impl GameState {
                         }
                         // Battletide Alchemist — X = the controller's matching permanents.
                         StaticEffect::ReduceDamageToYourTeamByCount { filter }
-                            if self.same_team(c.controller, p)
-                                && matches!(ent, EntityRef::Player(_)) =>
+                            if matches!(ent, EntityRef::Player(_)) && self.team_shield_covers(c, p) =>
                         {
                             let x = self
                                 .battlefield
@@ -10909,8 +10915,7 @@ impl GameState {
         let mut stamped_by = None;
         // Behind the death-redirect lane: asked at every graveyard placement
         // and almost no board carries the static (PERF `(-203)`).
-        let board_walk = if self.board_redirects_deaths() { usize::MAX } else { 0 };
-        for c in self.battlefield.iter().take(board_walk) {
+        for c in self.death_replacers(card.id) {
             for sa in self.live_statics(c) {
                 if let StaticEffect::ExileCardsBoundForGraveyard {
                     opponents_only,
@@ -11487,6 +11492,16 @@ impl GameState {
         )>,
         events: &mut Vec<crate::game::GameEvent>,
     ) -> CardId {
+        let def: std::sync::Arc<CardDefinition> = def.into();
+        // CR 614.12 — tokens created together don't see each other as they enter.
+        if self.battlefield.len() <= crate::recommend::MAX_BATTLEFIELD
+            && self.mint_reads_co_arrivals(&def, counters.is_some())
+            && let Some(aside) = self.set_aside_co_arrivals()
+        {
+            let id = self.mint_token_with_counters(def, controller, tapped, counters, events);
+            self.restore_co_arrivals(aside);
+            return id;
+        }
         let id = self.next_id();
         // CR 800.4b — no token is created under a departed player's control.
         if !self.players.get(controller).is_some_and(|p| p.is_alive()) {
@@ -14198,7 +14213,9 @@ impl GameState {
                 | (t.turned_face_up_this_turn.len() as u64) << 32
                 | (t.fought_this_turn.len() as u64) << 48,
         );
-        lists = mix(lists, t.counter_put_this_turn.len() as u64);
+        // … and who has put a +1/+1 counter on a creature (Sigardian Paladin).
+        let p1p1_seats = self.counter_on_creature.filter(|&(n, _)| n == self.turn_number).map_or(0, |(_, m)| m >> 32);
+        lists = mix(lists, t.counter_put_this_turn.len() as u64 | p1p1_seats << 32);
         // Game-level designations a `WhileCondition` static reads (CR 726 /
         // 727 / 732: Dawnglade Regent's "as long as you're the monarch" was
         // served stale after its own ETB crowned it, seed 3156292).
@@ -25525,6 +25542,9 @@ impl GameState {
                 let p1p1 = *counter_type == crate::card::CounterType::PlusOnePlusOne;
                 let mine = p1p1 && c.controller == p;
                 placed |= 1u64.checked_shl(p as u32).unwrap_or(0);
+                if p1p1 && *count > 0 {
+                    placed |= 1u64.checked_shl(32 + p as u32).unwrap_or(0);
+                }
                 if mine {
                     self.note_own_p1p1_counters(p, *count);
                 }
@@ -31423,9 +31443,7 @@ impl GameState {
                     return Err(GameError::DecisionAnswerMismatch);
                 }
                 let mut events = Vec::new();
-                for id in ids {
-                    self.sacrifice_one(id, player, &mut events);
-                }
+                self.sacrifice_group(ids, player, &mut events);
                 Ok(events)
             }
             PendingEffectState::DiscardChosenPending { target_player, max } => {

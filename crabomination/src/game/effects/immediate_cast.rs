@@ -244,6 +244,15 @@ impl GameState {
         // Increment, the Opus "five or more mana" shapes and expend
         // see it (see `cast_card_from_zone_spending`).
         let mut mana_spent = 0u32;
+        // CR 118.8d — a Spree spell's modes are paid for whatever the cast costs.
+        let modes = super::cast_aim::mode_costs(&card_def.effect, &aim.picks);
+        let billed = match billed {
+            Some(mut cost) => {
+                cost.symbols.extend(modes.symbols);
+                Some(cost)
+            }
+            None => (!modes.symbols.is_empty()).then_some(modes),
+        };
         if let Some(cost) = &billed {
             // A paid cast is a cast: the caster's taxes and discounts
             // apply (Sproutback Trudge's life-gained discount, a

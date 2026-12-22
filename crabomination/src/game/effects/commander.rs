@@ -942,12 +942,15 @@ impl GameState {
             self.devour_fodder(&candidates)
         };
         let mut eaten = Vec::new();
+        let mut chosen = chosen;
+        self.death_governors_last(&mut chosen, |&id| Some(id));
         for id in chosen {
             if let Some(c) = self.battlefield_find(id).cloned() {
                 self.sacrifice_one(id, ctrl, events);
                 eaten.push(c);
             }
         }
+        self.close_death_group();
         let devoured = eaten.len() as u32;
         if !eaten.is_empty()
             && let Some(me) = self.battlefield_find_mut(cid)

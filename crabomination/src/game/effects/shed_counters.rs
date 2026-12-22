@@ -40,6 +40,7 @@ impl GameState {
         for id in victims {
             self.destroy_permanent(id, no_regen, events);
         }
+        self.close_death_group();
     }
 
     /// Each `(permanent, seat)` is sacrificed as one event
@@ -54,6 +55,17 @@ impl GameState {
         for (id, seat) in doomed {
             self.sacrifice_by(ctx, id, seat, events);
         }
+        self.close_death_group();
+    }
+
+    /// [`Self::sacrifice_together`] for permanents `seat` sacrifices as a cost
+    /// or outside a resolution.
+    pub(crate) fn sacrifice_group(&mut self, mut ids: Vec<CardId>, seat: usize, events: &mut Vec<GameEvent>) {
+        self.death_governors_last(&mut ids, |&id| Some(id));
+        for id in ids {
+            self.sacrifice_one(id, seat, events);
+        }
+        self.close_death_group();
     }
 
     /// The engine moves the dead of one event one by one, so what governs the
@@ -61,8 +73,10 @@ impl GameState {
     /// ("If Kalitas dies at the same time as creatures your opponents control,
     /// those creature cards will be exiled", ruling 2016-01-22), doubles or
     /// hushes a dying creature's own trigger (Teysa Karlov, Hushbringer), grants
-    /// it one (Mikaeus' undying), or is attached to it (Skullclamp).
-    pub(crate) fn death_governors_last<T>(&self, dying: &mut [T], id: impl Fn(&T) -> Option<CardId>) {
+    /// it one (Mikaeus' undying), or is attached to it (Skullclamp). Two that
+    /// replace deaths replace each other's, so those are also remembered until
+    /// [`Self::close_death_group`], which every caller owes after its loop.
+    pub(crate) fn death_governors_last<T>(&mut self, dying: &mut [T], id: impl Fn(&T) -> Option<CardId>) {
         use crate::card::{Keyword, dispatch_bits as db};
         if dying.len() < 2 {
             return;
@@ -78,6 +92,24 @@ impl GameState {
                 })
         };
         dying.sort_by_key(|d| id(d).and_then(|cid| self.battlefield_find(cid)).is_some_and(governs));
+        if self.board_redirects_deaths() {
+            let replacers: Vec<_> = dying
+                .iter()
+                .filter_map(|d| self.battlefield_find(id(d)?))
+                .filter(|c| crate::game::actions::card_redirects_deaths(c) && self.statics_live(c))
+                .cloned()
+                .collect();
+            if replacers.len() > 1 {
+                self.scratch.co_dying_replacers = replacers;
+            }
+        }
+    }
+
+    /// The group [`Self::death_governors_last`] ordered has left.
+    pub(crate) fn close_death_group(&mut self) {
+        if !self.scratch.co_dying_replacers.is_empty() {
+            self.scratch.co_dying_replacers.clear();
+        }
     }
 
     /// Apply the replacement to `cid` if a source of its controller's offers

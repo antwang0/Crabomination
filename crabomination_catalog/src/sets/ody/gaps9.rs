@@ -112,6 +112,7 @@ pub fn rites_of_initiation() -> CardDefinition {
         Effect::PlayerChoosesNumber {
             who: Selector::You,
             prompt: "Discard how many cards at random?".into(),
+            uncapped: false,
             max: Value::HandSizeOf(PlayerRef::You),
             then: Box::new(Effect::Seq(vec![
                 Effect::Discard { who: Selector::You, amount: Value::ChosenNumber, random: true },

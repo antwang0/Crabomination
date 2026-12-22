@@ -1584,7 +1584,8 @@ pub fn silver_wyvern() -> CardDefinition {
         keywords: vec![Keyword::Flying],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[u()]),
-            effect: Effect::ChangeSpellCreatureTarget {
+            effect: Effect::ChangeSpellTargetAmong {
+                among: R::Creature,
                 what: target_filtered(
                     R::IsSpellOnStack
                         .and(R::SpellTargetsOnlySource)
@@ -2067,7 +2068,14 @@ pub fn rebound() -> CardDefinition {
         name: "Rebound",
         cost: cost(&[generic(1), u()]),
         card_types: vec![CardType::Instant],
-        effect: Effect::ChangeSpellTarget { what: target_filtered(R::IsSpellOnStack) },
+        effect: Effect::ChangeSpellTargetAmong {
+            what: target_filtered(
+                R::IsSpellOnStack
+                    .and(R::SpellWithSingleTarget)
+                    .and(R::SpellTargetsMatching(std::sync::Arc::new(R::Player))),
+            ),
+            among: R::Player,
+        },
         ..Default::default()
     }
 }

@@ -3331,6 +3331,8 @@ pub enum SelectionRequirement {
     /// CR 120.x — the permanent has been dealt damage this turn (Initiate of
     /// Blood // Goka's "target creature that was dealt damage this turn").
     DealtDamageThisTurn,
+    /// "It was dealt noncombat damage this turn" (Grisly Sigil).
+    DealtNoncombatDamageThisTurn,
     /// The permanent was dealt damage *by the evaluating source* this turn
     /// (Bushi Tenderfoot's "a creature dealt damage by this creature this
     /// turn"). Reads the dying object's LKI snapshot.
@@ -3531,6 +3533,9 @@ pub enum SelectionRequirement {
     /// Controlled by one fixed seat (a spell by its caster) — the filter of a
     /// resolved "protection from that player" grant.
     ControlledBySeat(u8),
+    /// This very object, bound as an effect resolves ("creatures other than
+    /// target creature" outlives the target slot). Never printed.
+    IsObject(CardId),
     /// Controlled by "the opponent to your left" (Barroom Brawl) — the nearest
     /// living opponent clockwise of the evaluating player (CR 101.4 seats).
     ControlledByOpponentToYourLeft,
@@ -3739,6 +3744,9 @@ pub enum SelectionRequirement {
     /// control that share a creature type" — Secret Tunnel). Vacuously true
     /// while that slot is unchosen.
     SharesCreatureTypeWithTargetSlot(u8),
+    /// "Two target creatures that share no creature types" (Rivals' Duel). Its
+    /// own atom, not a `Not`: a slot atom read with no slots bound says yes.
+    SharesNoCreatureTypeWithTargetSlot(u8),
     /// CR 601.2c — cross-slot filter: shares a card type with the object
     /// already chosen for slot `.0` ("two target permanents that share a
     /// permanent type" — Role Reversal). Vacuously true while unchosen.
@@ -5396,6 +5404,7 @@ impl SelectionRequirement {
             | Self::PowerAtMostTargetSlot(_)
             | Self::AttachedToTargetSlot(_)
             | Self::SharesCreatureTypeWithTargetSlot(_)
+            | Self::SharesNoCreatureTypeWithTargetSlot(_)
             | Self::SharesCardTypeWithTargetSlot(_)
             | Self::NameDiffersFromOtherTargets
             | Self::ManaValueDiffersFromOtherTargets
@@ -5427,6 +5436,7 @@ impl SelectionRequirement {
             | Self::PowerAtMostTargetSlot(_)
             | Self::AttachedToTargetSlot(_)
             | Self::SharesCreatureTypeWithTargetSlot(_)
+            | Self::SharesNoCreatureTypeWithTargetSlot(_)
             | Self::SharesCardTypeWithTargetSlot(_)
             | Self::NameDiffersFromOtherTargets
             | Self::ManaValueDiffersFromOtherTargets
@@ -5457,6 +5467,7 @@ impl SelectionRequirement {
             Self::PowerAtMostTargetSlot(n) => Self::PowerAtMostTargetSlot(s(n)),
             Self::AttachedToTargetSlot(n) => Self::AttachedToTargetSlot(s(n)),
             Self::SharesCreatureTypeWithTargetSlot(n) => Self::SharesCreatureTypeWithTargetSlot(s(n)),
+            Self::SharesNoCreatureTypeWithTargetSlot(n) => Self::SharesNoCreatureTypeWithTargetSlot(s(n)),
             Self::SharesCardTypeWithTargetSlot(n) => Self::SharesCardTypeWithTargetSlot(s(n)),
             Self::SameGraveyardAsTargetSlot(n) => Self::SameGraveyardAsTargetSlot(s(n)),
             Self::InGraveyardOfTargetSlotController(n) => Self::InGraveyardOfTargetSlotController(s(n)),
@@ -9555,6 +9566,7 @@ macro_rules! eot_wear_off_hot {
         $m!(scalar loyalty_twice_this_turn, false);
         $m!(scalar dealt_deathtouch_damage, false);
         $m!(scalar dealt_damage_this_turn, false);
+        $m!(scalar dealt_noncombat_damage_this_turn, false);
         $m!(scalar damage_dealt_to_this_turn, 0);
         $m!(scalar excess_damage_this_turn, 0);
         $m!(empty damaged_by_this_turn);
@@ -11183,6 +11195,8 @@ pub struct CardData {
     /// cleanup. Powers "target creature that was dealt damage this turn"
     /// (Initiate of Blood // Goka).
     pub dealt_damage_this_turn: bool,
+    /// Its noncombat half (Grisly Sigil).
+    pub dealt_noncombat_damage_this_turn: bool,
     /// This permanent has dealt damage since it entered (Ratonhnhaké꞉ton's
     /// "hasn't dealt damage yet"). Written only for a card that asks
     /// (`CardDefinition::stamps_own_damage`).
@@ -12172,6 +12186,7 @@ impl CardInstance {
             remembered_amount: None,
             dealt_deathtouch_damage: false,
             dealt_damage_this_turn: false,
+            dealt_noncombat_damage_this_turn: false,
             has_dealt_damage: false,
             damage_dealt_to_this_turn: 0,
             excess_damage_this_turn: 0,
@@ -13365,6 +13380,7 @@ impl CardInstance {
             (empty damage_by_source_this_turn) => {};
             (scalar dealt_deathtouch_damage, $v:expr) => {};
             (scalar dealt_damage_this_turn, $v:expr) => {};
+            (scalar dealt_noncombat_damage_this_turn, $v:expr) => {};
             (scalar damage_dealt_to_this_turn, $v:expr) => {};
             (scalar excess_damage_this_turn, $v:expr) => {};
             (scalar $f:ident, $v:expr) => {
@@ -13403,6 +13419,7 @@ impl CardInstance {
             (empty damage_by_source_this_turn) => {};
             (scalar dealt_deathtouch_damage, $v:expr) => {};
             (scalar dealt_damage_this_turn, $v:expr) => {};
+            (scalar dealt_noncombat_damage_this_turn, $v:expr) => {};
             (scalar damage_dealt_to_this_turn, $v:expr) => {};
             (scalar excess_damage_this_turn, $v:expr) => {};
             (scalar $f:ident, $v:expr) => {

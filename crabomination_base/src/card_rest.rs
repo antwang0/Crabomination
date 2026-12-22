@@ -106,6 +106,7 @@ rest! {
     cost_tapped: Option<CardId>,
     dealt_deathtouch_damage: bool,
     dealt_damage_this_turn: bool,
+    dealt_noncombat_damage_this_turn: bool,
     has_dealt_damage: bool,
     damage_dealt_to_this_turn: u32,
     excess_damage_this_turn: u32,
