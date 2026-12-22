@@ -353,7 +353,7 @@ fn dread_slaver_enslaves() {
     let c = g.battlefield_find(bear).expect("returned");
     assert_eq!(c.controller, 0);
     let c = g.computed_permanent(bear).unwrap();
-    assert!(c.colors.contains(&Color::Black) && c.colors.contains(&Color::Green));
+    assert!(c.colors.contains(Color::Black) && c.colors.contains(Color::Green));
     for t in [crabomination::card::CreatureType::Zombie, crabomination::card::CreatureType::Bear] {
         assert!(c.subtypes().creature_types.contains(&t), "{t:?}");
     }
