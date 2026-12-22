@@ -20230,6 +20230,10 @@ impl GameState {
                 let dest = ZoneDest::Battlefield { controller: PlayerRef::Seat(owner), tapped: false };
                 let ret_ctx = EffectContext::for_ability(src, owner, None);
                 self.move_card_to(src, &dest, &ret_ctx, events);
+                // "… and it loses all abilities" (Retched Wretch).
+                if self.battlefield_find(src).is_some() {
+                    self.scratch.last_moved_cards = vec![src];
+                }
                 Ok(())
             }
 

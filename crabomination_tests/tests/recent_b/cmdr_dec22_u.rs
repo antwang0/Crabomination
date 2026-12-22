@@ -284,6 +284,8 @@ fn retched_wretch_returns_blank_only_with_a_counter() {
     g.battlefield_find_mut(id).unwrap().add_counters(CounterType::MinusOneMinusOne, 1);
     destroy(&mut g, id);
     assert!(on_board(&g, id));
+    // The one that came back has no abilities, so its next counter saves nothing.
+    g.battlefield_find_mut(id).unwrap().add_counters(CounterType::MinusOneMinusOne, 1);
     destroy(&mut g, id);
     assert!(in_graveyard(&g, 0, id));
 }
