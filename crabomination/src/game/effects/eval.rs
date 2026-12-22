@@ -6773,6 +6773,10 @@ impl GameState {
                 .get(*slot as usize)
                 .and_then(|t| t.as_ref())
                 .is_none_or(|o| self.targets_share_creature_type(o, target)),
+            R::SharesNoCreatureTypeWithTargetSlot(slot) => slots
+                .get(*slot as usize)
+                .and_then(|t| t.as_ref())
+                .is_none_or(|o| !self.targets_share_creature_type(o, target)),
             R::SharesCardTypeWithTargetSlot(slot) => slots
                 .get(*slot as usize)
                 .and_then(|t| t.as_ref())
@@ -7759,6 +7763,11 @@ impl GameState {
                 .get(*slot as usize)
                 .and_then(|t| t.as_ref())
                 .is_none_or(|other| self.targets_share_creature_type(other, target)),
+            R::SharesNoCreatureTypeWithTargetSlot(slot) => self
+                .target_slots_scratch
+                .get(*slot as usize)
+                .and_then(|t| t.as_ref())
+                .is_none_or(|other| !self.targets_share_creature_type(other, target)),
             R::SharesCardTypeWithTargetSlot(slot) => self
                 .target_slots_scratch
                 .get(*slot as usize)
@@ -9881,6 +9890,7 @@ impl GameState {
             | R::PowerAtMostTargetSlot(_)
             | R::AttachedToTargetSlot(_)
             | R::SharesCreatureTypeWithTargetSlot(_)
+            | R::SharesNoCreatureTypeWithTargetSlot(_)
             | R::SharesCardTypeWithTargetSlot(_)
             | R::NameDiffersFromOtherTargets
             | R::ManaValueDiffersFromOtherTargets

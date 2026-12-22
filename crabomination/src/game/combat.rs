@@ -2036,9 +2036,7 @@ impl GameState {
                 }
             }
             let mut events = Vec::new();
-            for id in spent {
-                self.sacrifice_one(id, p, &mut events);
-            }
+            self.sacrifice_group(spent, p, &mut events);
             self.dispatch_triggers_for_events(&events);
         }
 
@@ -6000,9 +5998,8 @@ impl GameState {
                 .then_some(c.controller)
         }) {
             let cands = self.sacrifice_candidates(controller, &crate::card::SelectionRequirement::Any, Some(recipient));
-            for id in self.auto_pick_sacrifices(&cands, dealt as usize, Some(recipient), false, false) {
-                self.sacrifice_one(id, controller, events);
-            }
+            let picks = self.auto_pick_sacrifices(&cands, dealt as usize, Some(recipient), false, false);
+            self.sacrifice_group(picks, controller, events);
             return true;
         }
         if self.prevention_off() {

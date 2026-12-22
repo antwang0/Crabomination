@@ -20,7 +20,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from audit_counter_kinds import CACHE, oracle_of  # noqa: E402
 
-OTHER = re.compile(r"\bother [^.]*?\byou control (get|have|gain)\b", re.I)
+OTHER = re.compile(r"\bother (?!than )[^.]*?\byou control (get|have|gain)\b", re.I)
 OTHER_OK = re.compile(r"OtherThan|Other\w*|Another|OtherCreatures|NotSource|ExceptSource")
 SIDE = re.compile(r"\b(all|each) [^.]*?(you don't control|your opponents control)\b", re.I)
 SIDE_OK = re.compile(r"ControlledByOpponent|Not\(ControlledByYou\)|NotControlledByYou|EachOpponent|"

@@ -28,7 +28,6 @@ FN = re.compile(r"^(?:    )?(?:pub(?:\([a-z]+\))? )?fn (\w+)")
 
 ORDER = "an order, not a choice"
 REVIEWED = {
-    "RollDie": ORDER,
     "RollAndStoreDice": ORDER,
     "CounterSpell": ORDER,
     "CounterSpellExileSameNamed": ORDER,

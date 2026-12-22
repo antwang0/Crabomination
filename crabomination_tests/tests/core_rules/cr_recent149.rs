@@ -758,7 +758,7 @@ fn cr_702_12b_a_wrath_reads_indestructible_before_the_granter_dies() {
 /// one state-based sweep and an "each player sacrifices" alike.
 #[test]
 fn cr_614_kalitas_replaces_the_deaths_he_shares() {
-    for how in ["wrath", "living death", "damage", "edict"] {
+    for how in ["wrath", "living death", "damage", "edict", "all is dust", "barter"] {
         for kalitas_first in [false, true] {
             let mut g = arrival_pod();
             let (mut kalitas, mut bear) = (None, None);
@@ -780,6 +780,8 @@ fn cr_614_kalitas_replaces_the_deaths_he_shares() {
                 let spell = match how {
                     "wrath" => catalog::wrath_of_god(),
                     "edict" => catalog::innocent_blood(),
+                    "all is dust" => catalog::all_is_dust(),
+                    "barter" => catalog::barter_in_blood(),
                     _ => catalog::living_death(),
                 };
                 let spell = g.add_card_to_hand(0, spell);

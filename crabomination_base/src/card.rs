@@ -3744,6 +3744,9 @@ pub enum SelectionRequirement {
     /// control that share a creature type" — Secret Tunnel). Vacuously true
     /// while that slot is unchosen.
     SharesCreatureTypeWithTargetSlot(u8),
+    /// "Two target creatures that share no creature types" (Rivals' Duel). Its
+    /// own atom, not a `Not`: a slot atom read with no slots bound says yes.
+    SharesNoCreatureTypeWithTargetSlot(u8),
     /// CR 601.2c — cross-slot filter: shares a card type with the object
     /// already chosen for slot `.0` ("two target permanents that share a
     /// permanent type" — Role Reversal). Vacuously true while unchosen.
@@ -5401,6 +5404,7 @@ impl SelectionRequirement {
             | Self::PowerAtMostTargetSlot(_)
             | Self::AttachedToTargetSlot(_)
             | Self::SharesCreatureTypeWithTargetSlot(_)
+            | Self::SharesNoCreatureTypeWithTargetSlot(_)
             | Self::SharesCardTypeWithTargetSlot(_)
             | Self::NameDiffersFromOtherTargets
             | Self::ManaValueDiffersFromOtherTargets
@@ -5432,6 +5436,7 @@ impl SelectionRequirement {
             | Self::PowerAtMostTargetSlot(_)
             | Self::AttachedToTargetSlot(_)
             | Self::SharesCreatureTypeWithTargetSlot(_)
+            | Self::SharesNoCreatureTypeWithTargetSlot(_)
             | Self::SharesCardTypeWithTargetSlot(_)
             | Self::NameDiffersFromOtherTargets
             | Self::ManaValueDiffersFromOtherTargets
@@ -5462,6 +5467,7 @@ impl SelectionRequirement {
             Self::PowerAtMostTargetSlot(n) => Self::PowerAtMostTargetSlot(s(n)),
             Self::AttachedToTargetSlot(n) => Self::AttachedToTargetSlot(s(n)),
             Self::SharesCreatureTypeWithTargetSlot(n) => Self::SharesCreatureTypeWithTargetSlot(s(n)),
+            Self::SharesNoCreatureTypeWithTargetSlot(n) => Self::SharesNoCreatureTypeWithTargetSlot(s(n)),
             Self::SharesCardTypeWithTargetSlot(n) => Self::SharesCardTypeWithTargetSlot(s(n)),
             Self::SameGraveyardAsTargetSlot(n) => Self::SameGraveyardAsTargetSlot(s(n)),
             Self::InGraveyardOfTargetSlotController(n) => Self::InGraveyardOfTargetSlotController(s(n)),

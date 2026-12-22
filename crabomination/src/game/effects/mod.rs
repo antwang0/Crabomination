@@ -881,9 +881,7 @@ impl GameState {
         let paid: i32 =
             picks.iter().filter_map(|id| self.computed_permanent(*id)).map(|c| c.power).fold(0, i32::saturating_add);
         if paid >= need && !picks.is_empty() {
-            for id in picks {
-                self.sacrifice_by(ctx, id, p, events);
-            }
+            self.sacrifice_together(picks.into_iter().map(|id| (id, p)).collect(), ctx, events);
         } else {
             self.sacrifice_by(ctx, src, p, events);
         }
@@ -9273,9 +9271,7 @@ impl GameState {
                 };
                 self.clear_answer_log();
                 if yes {
-                    for id in ids {
-                        self.sacrifice_by(ctx, id, ctx.controller, events);
-                    }
+                    self.sacrifice_together(ids.into_iter().map(|id| (id, ctx.controller)).collect(), ctx, events);
                     self.run_effect(then, ctx, events)?;
                 } else if let Some(e) = else_ {
                     self.run_effect(e, ctx, events)?;
@@ -11282,6 +11278,7 @@ impl GameState {
                         .map(|s| count_for(self, s))
                         .min()
                         .unwrap_or(0);
+                    let mut doomed: Vec<(CardId, usize)> = Vec::new();
                     for seat in 0..self.players.len() {
                         if self.players[seat].eliminated {
                             continue;
@@ -11315,10 +11312,9 @@ impl GameState {
                         {
                             mine = picked;
                         }
-                        for &id in mine.iter().take(excess) {
-                            self.sacrifice_by(ctx, id, seat, events);
-                        }
+                        doomed.extend(mine.into_iter().take(excess).map(|id| (id, seat)));
                     }
+                    self.sacrifice_together(doomed, ctx, events);
                 }
                 if *hands {
                     let min_hand = (0..self.players.len())
@@ -12786,6 +12782,7 @@ impl GameState {
                 // CR 701.16 — each player keeps their `keep` best matches
                 // (highest mana value) and sacrifices the rest.
                 let keep = self.evaluate_value(keep, ctx).max(0) as usize;
+                let mut doomed: Vec<(CardId, usize)> = Vec::new();
                 for seat in 0..self.players.len() {
                     let mut mine: Vec<(CardId, u32)> = self
                         .battlefield
@@ -12802,10 +12799,9 @@ impl GameState {
                     if let Some(kept) = self.person_picks(seat, ctx.source, prompt, &mine, (keep, keep), PickValue::Gain) {
                         mine.sort_by_key(|id| !kept.contains(id));
                     }
-                    for cid in mine.into_iter().skip(keep) {
-                        self.sacrifice_by(ctx, cid, seat, events);
-                    }
+                    doomed.extend(mine.into_iter().skip(keep).map(|id| (id, seat)));
                 }
+                self.sacrifice_together(doomed, ctx, events);
                 Ok(())
             }
 
@@ -24448,6 +24444,7 @@ impl GameState {
                 let n = (*piles).max(1) as usize;
                 let mut order: Vec<usize> = (0..self.players.len()).collect();
                 order.rotate_left(ctx.controller.min(self.players.len().saturating_sub(1)));
+                let mut all_doomed: Vec<(CardId, usize)> = Vec::new();
                 for p in order {
                     let mut ids: Vec<crate::card::CardId> = self
                         .battlefield
@@ -24461,12 +24458,9 @@ impl GameState {
                     let mut rng = self.rng.draw();
                     ids.shuffle(&mut rng);
                     let doomed = rng.random_range(0..n);
-                    for id in ids.iter().skip(doomed).step_by(n) {
-                        if self.battlefield_find(*id).is_some() {
-                            self.sacrifice_by(ctx, *id, p, events);
-                        }
-                    }
+                    all_doomed.extend(ids.iter().skip(doomed).step_by(n).map(|&id| (id, p)));
                 }
+                self.sacrifice_together(all_doomed, ctx, events);
                 Ok(())
             }
 
@@ -24514,6 +24508,7 @@ impl GameState {
 
             Effect::EachPlayerKeepsOneOfEachBasicTypeSacrificesRest => {
                 use crate::card::LandType::*;
+                let mut all_doomed: Vec<(CardId, usize)> = Vec::new();
                 for p in 0..self.players.len() {
                     let mut keep: Vec<CardId> = Vec::new();
                     for t in [Plains, Island, Swamp, Mountain, Forest] {
@@ -24527,22 +24522,20 @@ impl GameState {
                             keep.push(c.id);
                         }
                     }
-                    let doomed: Vec<CardId> = self
-                        .battlefield
-                        .iter()
-                        .filter(|c| {
-                            c.controller == p
-                                && !keep.contains(&c.id)
-                                && self
-                                    .computed_permanent_on(c)
-                                    .is_some_and(|cp| cp.card_types().contains(&CardType::Land))
-                        })
-                        .map(|c| c.id)
-                        .collect();
-                    for cid in doomed {
-                        self.sacrifice_by(ctx, cid, p, events);
-                    }
+                    all_doomed.extend(
+                        self.battlefield
+                            .iter()
+                            .filter(|c| {
+                                c.controller == p
+                                    && !keep.contains(&c.id)
+                                    && self
+                                        .computed_permanent_on(c)
+                                        .is_some_and(|cp| cp.card_types().contains(&CardType::Land))
+                            })
+                            .map(|c| (c.id, p)),
+                    );
                 }
+                self.sacrifice_together(all_doomed, ctx, events);
                 Ok(())
             }
 
@@ -26777,9 +26770,7 @@ impl GameState {
                     .filter_map(|e| e.as_permanent_id().and_then(|cid| self.stack_ability_source(cid)))
                     .collect();
                 self.run_effect(&Effect::CounterAbility { what: what.clone() }, ctx, events)?;
-                for cid in sources {
-                    self.destroy_permanent(cid, false, events);
-                }
+                self.destroy_together(sources, false, events);
                 Ok(())
             }
 
@@ -26925,6 +26916,7 @@ impl GameState {
             }
 
             Effect::SacrificeAllMatching { who, filter } => {
+                let mut doomed: Vec<(CardId, usize)> = Vec::new();
                 for ent in self.resolve_selector(who, ctx) {
                     let EntityRef::Player(p) = ent else { continue };
                     let ids: Vec<crate::card::CardId> = self
@@ -26941,12 +26933,9 @@ impl GameState {
                         })
                         .map(|c| c.id)
                         .collect();
-                    for id in ids {
-                        if self.battlefield_find(id).is_some() {
-                            self.sacrifice_by(ctx, id, p, events);
-                        }
-                    }
+                    doomed.extend(ids.into_iter().map(|id| (id, p)));
                 }
+                self.sacrifice_together(doomed, ctx, events);
                 Ok(())
             }
 
@@ -27504,11 +27493,8 @@ impl GameState {
                         _ => None,
                     })
                     .collect();
-                for id in ids {
-                    if let Some(p) = self.battlefield_find(id).map(|c| c.controller) {
-                        self.sacrifice_by(ctx, id, p, events);
-                    }
-                }
+                let doomed = ids.into_iter().filter_map(|id| self.battlefield_find(id).map(|c| (id, c.controller))).collect();
+                self.sacrifice_together(doomed, ctx, events);
                 Ok(())
             }
 
@@ -27547,9 +27533,7 @@ impl GameState {
                 };
                 if spare {
                     let pick = self.auto_pick_sacrifices(&candidates, count, Some(src), false, false);
-                    for id in pick {
-                        self.sacrifice_by(ctx, id, p, events);
-                    }
+                    self.sacrifice_together(pick.into_iter().map(|id| (id, p)).collect(), ctx, events);
                 } else {
                     self.run_effect(&Effect::SacrificeSource, ctx, events)?;
                 }
@@ -27710,6 +27694,7 @@ impl GameState {
                         .unwrap_or(i64::MIN)
                 };
                 let mut deferred_ui: Option<(usize, Vec<CardId>)> = None;
+                let mut doomed: Vec<(CardId, usize)> = Vec::new();
                 for p in players {
                     let candidates = self.sacrifice_candidates(p, filter, source_id);
                     if candidates.is_empty() {
@@ -27730,10 +27715,9 @@ impl GameState {
                         }
                     }
                     let ids = self.auto_pick_sacrifices(&candidates, n, source_id, true, by_power);
-                    for id in ids {
-                        self.sacrifice_by(ctx, id, p, events);
-                    }
+                    doomed.extend(ids.into_iter().map(|id| (id, p)));
                 }
+                self.sacrifice_together(doomed, ctx, events);
                 if let Some((p, tied)) = deferred_ui {
                     let options: Vec<Target> =
                         tied.iter().map(|id| Target::Permanent(*id)).collect();
@@ -28757,9 +28741,17 @@ impl GameState {
             Effect::Manifest { who, amount } => {
                 let Some(p) = self.resolve_player(who, ctx) else { return Ok(()); };
                 let n = self.evaluate_value(amount, ctx).max(0) as u32;
+                let mut manifested = Vec::new();
                 for _ in 0..n {
                     let Some(top_id) = self.players[p].library.first().map(|c| c.id) else { break };
                     self.manifest_card(top_id, p, ctx, events);
+                    if self.battlefield_find(top_id).is_some() {
+                        manifested.push(top_id);
+                    }
+                }
+                // "… then put two +1/+1 counters on it" (`Selector::LastMoved`).
+                if !(manifested.is_empty() && self.scratch.last_moved_cards.is_empty()) {
+                    self.scratch.last_moved_cards = manifested;
                 }
                 Ok(())
             }
@@ -38744,9 +38736,7 @@ impl GameState {
                     doomed.extend(mine.iter().filter(|(id, _)| !keep.contains(id)).map(|(id, _)| (*id, p)));
                 }
                 self.clear_answer_log();
-                for (id, p) in doomed {
-                    self.sacrifice_by(ctx, id, p, events);
-                }
+                self.sacrifice_together(doomed, ctx, events);
                 Ok(())
             }
 
@@ -41846,9 +41836,7 @@ impl GameState {
                     }
                 }
                 let controller = ctx.controller;
-                for id in picks {
-                    self.sacrifice_by(ctx, id, controller, events);
-                }
+                self.sacrifice_together(picks.into_iter().map(|id| (id, controller)).collect(), ctx, events);
                 if let Some(c) = self.battlefield_find_mut(source) {
                     c.chosen_number = Some(power.max(0) as u32);
                     c.remembered_amount = Some(toughness);
@@ -52103,9 +52091,7 @@ impl GameState {
                         if picks.len() < *n as usize {
                             return false;
                         }
-                        for id in picks {
-                            self.sacrifice_by(ctx, id, payer, events);
-                        }
+                        self.sacrifice_together(picks.into_iter().map(|id| (id, payer)).collect(), ctx, events);
                         true
                     }
                     WardCost::ReturnMatchingToHand(filter, n) => {
@@ -52150,9 +52136,7 @@ impl GameState {
                             .map(|c| c.id)
                             .collect();
                         if picks.len() == *n as usize {
-                            for sac_id in picks {
-                                self.sacrifice_by(ctx, sac_id, payer, events);
-                            }
+                            self.sacrifice_together(picks.into_iter().map(|id| (id, payer)).collect(), ctx, events);
                             true
                         } else {
                             false

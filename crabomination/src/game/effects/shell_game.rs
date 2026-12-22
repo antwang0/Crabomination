@@ -64,9 +64,7 @@ impl GameState {
             }
         }
         self.clear_answer_log();
-        for id in chosen {
-            self.destroy_permanent(id, false, events);
-        }
+        self.destroy_together(chosen, false, events);
         Ok(())
     }
 
@@ -176,9 +174,7 @@ impl GameState {
             let pick = doomed[rand::RngExt::random_range(&mut self.rng.draw(), 0..doomed.len())];
             doomed = vec![pick];
         }
-        for id in doomed {
-            self.destroy_permanent(id, false, events);
-        }
+        self.destroy_together(doomed, false, events);
         Ok(())
     }
 }

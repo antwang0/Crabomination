@@ -568,3 +568,45 @@ fn cr_701_23a_a_person_searches_for_what_they_name() {
         assert_eq!(20 - g.players[1].life, lost);
     }
 }
+
+/// CR 608.2d — Tolarian Contempt: each chosen creature's owner says top or
+/// bottom, one opponent after the other.
+#[test]
+fn cr_608_2d_each_owner_picks_the_end_of_their_library() {
+    let mut g = table();
+    let bears = [1, 2].map(|seat| {
+        g.add_card_to_library(seat, catalog::island());
+        g.add_card_to_library(seat, catalog::island());
+        g.add_card_to_battlefield(seat, catalog::grizzly_bears())
+    });
+    let what = Selector::EachPermanent(R::Creature.and(R::ControlledByOpponent));
+    let to = crabomination::effect::ZoneDest::Library {
+        who: PlayerRef::OwnerOfMoved,
+        pos: crabomination::effect::LibraryPosition::OwnerChoice,
+    };
+    resolve(&mut g, Effect::Move { what, to });
+    assert_eq!(answer(&mut g, DecisionAnswer::Bool(true)), 1);
+    assert_eq!(answer(&mut g, DecisionAnswer::Bool(false)), 2);
+    drain_stack(&mut g);
+    assert_eq!(g.players[1].library.first().map(|c| c.id), Some(bears[0]));
+    assert_eq!(g.players[2].library.last().map(|c| c.id), Some(bears[1]));
+}
+
+/// CR 701.40a — "manifest the top card of your library, then put X +1/+1
+/// counters on it" (Wildcall): the counters go on the manifested card, not on
+/// what an earlier effect moved.
+#[test]
+fn cr_701_40a_a_manifested_card_is_the_one_it_names() {
+    let mut g = table();
+    let top = stack_library(&mut g, vec![catalog::island(), catalog::serra_angel()]);
+    let counters = Effect::AddCounter {
+        what: Selector::LastMoved,
+        kind: CounterType::PlusOnePlusOne,
+        amount: Value::Const(2),
+    };
+    let manifest = || Effect::Manifest { who: PlayerRef::You, amount: Value::ONE };
+    resolve(&mut g, Effect::Seq(vec![manifest(), manifest(), counters]));
+    drain_stack(&mut g);
+    let on = |id| g.battlefield_find(id).unwrap().counter_count(CounterType::PlusOnePlusOne);
+    assert_eq!((on(top[0]), on(top[1])), (0, 2));
+}

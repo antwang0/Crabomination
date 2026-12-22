@@ -31428,9 +31428,7 @@ impl GameState {
                     return Err(GameError::DecisionAnswerMismatch);
                 }
                 let mut events = Vec::new();
-                for id in ids {
-                    self.sacrifice_one(id, player, &mut events);
-                }
+                self.sacrifice_group(ids, player, &mut events);
                 Ok(events)
             }
             PendingEffectState::DiscardChosenPending { target_player, max } => {

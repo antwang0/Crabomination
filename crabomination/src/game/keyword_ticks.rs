@@ -669,9 +669,7 @@ impl GameState {
                     } else {
                         self.auto_pick_sacrifices(&cands, n as usize, Some(id), false, false)
                     };
-                    for sid in pick {
-                        self.sacrifice_one(sid, seat, events);
-                    }
+                    self.sacrifice_group(pick, seat, events);
                     true
                 } else {
                     false

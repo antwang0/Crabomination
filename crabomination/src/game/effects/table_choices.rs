@@ -106,11 +106,11 @@ impl GameState {
         for (q, keep, _) in &plans {
             self.pay_life_cost(*q, (x as u32).saturating_mul(keep.len() as u32));
         }
-        for (q, keep, all) in plans {
-            for id in all.into_iter().filter(|id| !keep.contains(id)) {
-                self.sacrifice_by(ctx, id, q, events);
-            }
-        }
+        let doomed = plans
+            .into_iter()
+            .flat_map(|(q, keep, all)| all.into_iter().filter(move |id| !keep.contains(id)).map(move |id| (id, q)))
+            .collect();
+        self.sacrifice_together(doomed, ctx, events);
         Ok(())
     }
 

@@ -622,6 +622,7 @@ fn no_cost_sacrifice_is_spelled_as_the_first_step_of_the_effect() {
         "Prismari Iteration",
         "Pyretic Charge",
         "Recall",
+        "Drastic Revelation",
         "Roiling Regrowth",
         "Romantic Rendezvous",
         "Tolarian Winds",

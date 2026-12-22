@@ -58,6 +58,16 @@ impl GameState {
         self.close_death_group();
     }
 
+    /// [`Self::sacrifice_together`] for permanents `seat` sacrifices as a cost
+    /// or outside a resolution.
+    pub(crate) fn sacrifice_group(&mut self, mut ids: Vec<CardId>, seat: usize, events: &mut Vec<GameEvent>) {
+        self.death_governors_last(&mut ids, |&id| Some(id));
+        for id in ids {
+            self.sacrifice_one(id, seat, events);
+        }
+        self.close_death_group();
+    }
+
     /// The engine moves the dead of one event one by one, so what governs the
     /// others' deaths goes last (CR 603.10a): a permanent that replaces deaths
     /// ("If Kalitas dies at the same time as creatures your opponents control,

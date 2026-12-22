@@ -161,6 +161,34 @@ impl GameState {
         }
     }
 
+    /// The engine's aim for `Effect::AddCounterOfEachKindOn`: the permanent or
+    /// player its side gains most by adding to — its own best-stocked one, a
+    /// poisoned opponent. `None` when nothing has a counter worth it, and in a
+    /// duel, whose picks the frozen nets were trained on.
+    pub(crate) fn counter_kinds_pick(&self, eff: &Effect, controller: usize, avoid: &[CardId]) -> Option<Target> {
+        let Effect::AddCounterOfEachKindOn { what: Selector::TargetFiltered { filter, .. } } = eff else { return None };
+        if !self.commander_game() {
+            return None;
+        }
+        let worth = |t: &Target| -> i32 {
+            let (seat, gain) = match t {
+                Target::Permanent(id) => {
+                    let Some(c) = self.battlefield_find(*id).filter(|_| !avoid.contains(id)) else { return 0 };
+                    let kinds = self.counter_kinds_on(*id);
+                    (c.controller, kinds.iter().map(|k| if k.is_harmful() { -1 } else { 1 }).sum())
+                }
+                Target::Player(p) => {
+                    let pl = &self.players[*p];
+                    let good = [pl.energy > 0, pl.experience > 0, pl.tickets > 0].into_iter().filter(|b| *b).count() as i32;
+                    (*p, good - 3 * i32::from(pl.poison_counters > 0) - i32::from(pl.rad_counters > 0))
+                }
+            };
+            if self.same_team(seat, controller) { gain } else { -gain }
+        };
+        let legal = self.legal_targets_for_filter(filter, true, controller, avoid.first().copied());
+        legal.into_iter().map(|t| (worth(&t), t)).filter(|(w, _)| *w > 0).max_by_key(|(w, _)| *w).map(|(_, t)| t)
+    }
+
     /// `Effect::AddOrRemoveCounterOfEachKindOn` — per kind, one more on a
     /// permanent its controller's side wants it on, one fewer otherwise.
     pub(super) fn add_or_remove_counter_of_each_kind_on(

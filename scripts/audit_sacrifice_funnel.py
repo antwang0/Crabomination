@@ -23,6 +23,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # (file, enclosing fn) -> reason
 ALLOW = {
     ("mod.rs", "sacrifice_by"): "the funnel itself",
+    ("shed_counters.rs", "sacrifice_group"): "the group form of `sacrifice_one`, for costs and rules",
     ("commander.rs", "apply_devour_etb"): "devour: the creature's own replacement, no opponent's effect",
 }
 FN = re.compile(r"^\s*(?:pub(?:\([a-z]+\))? )?fn (\w+)", re.M)
