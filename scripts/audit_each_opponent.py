@@ -108,6 +108,7 @@ REVIEWED = {
     'Exile into Darkness': _DEDICATED,
     'Faerie Slumber Party': _DEDICATED,
     'Ghazbán Ogre': _DEDICATED,
+    'Furious Spinesplitter': _DEDICATED,
     'Gnat Miser': _DEDICATED,
     'Gnoll War Band': _DEDICATED,
     'Greener Pastures': _DEDICATED,
