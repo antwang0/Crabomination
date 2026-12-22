@@ -904,6 +904,12 @@ variants*, *does a human's view build on every board*. Seeds 32780-32789.
   `ControlledByOpponent` card-match leaf reads a teammate as an opponent; the bot's `c.controller != seat` board reads
   (hundreds) count a teammate's board as hostile — play quality only.
 
+### The Commander NEXT's lines 3θ and 5θ as `01WRuXc9n0` (hundred-eighty-third) found them (moved verbatim, 2026-12-22)
+
+3θ. **Hundred-eighty-third (`01WRuXc9n0`): the sequential-entry residue, a repeating blink pile** — pools identical at every binary: **engine (CR 603.2):** `RepeatWhile { max }` ("repeat this process once" = 2); `MayRepeat` and Grist's +1 record `EntryPasses`; **cards:** Calamity's second saddler copy no longer hears the first (a Soul Warden saddler gained 4, now 3), Claim Jumper and Cultivator Colossus (uncapped) are `RepeatWhile` passes; Another Round is correct unwired (every returnee was already on the battlefield); **bot (CR 707.2):** a resolving spell that repeats its blink pile is priced at X + 1 blinks (`GameState::blinks_copy_runs_away`; Another Round X 7 under Preston blinked Exalted Sunborn all eight passes, 885 Rumor Gatherers, 8s 32742 g2389 — now decided). Read legal: 32740 6s g406 (two Darksteel Angel seats, neither can lose), 32742 4s g2849 (Of Herbs and Stewed Rabbit chapter III under Parallel Lives). 💡 Open: `.power()` reads outside `bot.rs` combat (eval / pod gates); Frugivore's first Food sits outside its `MayRepeat` (no listener). Earlier: ENGINE_BACKLOG.
+
+5θ. **Gates (hundred-eighty-third, `01WRuXc9n0`):** full suite 31,281 / 0 / 16 strict at `e306b84` (516 s; precon long pole excluded; golden traces + pod digests green); release-fast typecheck clean; workspace clippy (`--exclude crabomination_client --all-targets`, 96 min cold) 0; pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 and `--bench` 194,086 identical at base and both tips, `determinism ok`, interleaved x3 base 306.2 / tip 311.8 games/s (noise); release pods 32740-32746 (83,500 games incl. `CRAB_POD_CONCEDE=20` and `CRAB_POD_FUZZ=100`): **0 panics**, 22 undecided (19 draws, 1 legal action cap, 2 board caps: 1 fixed, 1 legal); one 246 s 4-seat game (PERF candidates). **Next seed: claim past 32789** (32747-32749 released).
+
 ## LANDED 2026-12-21 (Commander run, `modern_decks` hundred-eighty-fifth, `01WRuXc5jv` routine) — a scaled lethal face, a self-killing blink, a Thalisse echo, a Gratuitous Violence LKI
 
 Claimed: pod seeds 32770-32779 and their findings; then the 184th's open lifelink-into-Tainted-Remedy attack
