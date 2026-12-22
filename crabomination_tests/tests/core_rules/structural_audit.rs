@@ -1020,6 +1020,7 @@ fn every_listed_arm_pins_the_seat_its_ask_was_routed_to() {
         ("TradeSecrets", Effect::TradeSecrets { who: any.clone() }),
         ("ExileUntilDuplicateName", Effect::ExileUntilDuplicateName { who: any.clone() }),
         ("Populate", Effect::Populate { who: any.clone() }),
+        ("RingTempts", Effect::RingTempts { who: any.clone() }),
         ("SacrificeAndRemember", Effect::SacrificeAndRemember { who: any.clone(), filter: R::Any }),
         ("DiscardUnlessKind", Effect::DiscardUnlessKind { who: any.clone(), count: Value::ONE, instead: R::Any }),
         ("DiscardUnlessPutCardOnTop", Effect::DiscardUnlessPutCardOnTop { who: any.clone(), then: body() }),

@@ -90,6 +90,7 @@ FANOUT = re.compile(
 # `OpponentsMaxHandSizeReduced`, the YouAttack curses' one attacking player, …).
 _DEDICATED = 'dedicated variant'
 REVIEWED = {
+    'Advice from the Fae': '`PlayerControlsMostOf` is strict',
     'Aku Djinn': _DEDICATED,
     'Akuta, Born of Ash': _DEDICATED,
     'Angelic Arbiter': _DEDICATED,

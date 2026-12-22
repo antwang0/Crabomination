@@ -70,8 +70,16 @@ impl GameState {
         if let Some(pick) = picked.first().copied() {
             let def = self.find_card_anywhere(pick).map(|c| c.definition.arc());
             if let Some(def) = def {
-                let target = self.auto_target_for_effect_avoiding(&def.effect, p, Some(pick));
-                events.extend(self.cast_card_for_free(p, pick, Zone::Library, target, vec![], None, None, false)?);
+                if self.asks_immediate_cast(p) {
+                    self.cast_picked_free(pick, Zone::Library, false, ctx, events)?;
+                    let rest = if keep_rest_on_top { Vec::new() } else { revealed.clone() };
+                    if self.settle_after_park(rest, p, Zone::Library, crate::effect::UncastDest::Bottom) {
+                        return Ok(());
+                    }
+                } else {
+                    let target = self.auto_target_for_effect_avoiding(&def.effect, p, Some(pick));
+                    events.extend(self.cast_card_for_free(p, pick, Zone::Library, target, vec![], None, None, false)?);
+                }
             }
         }
         if keep_rest_on_top {
@@ -125,8 +133,15 @@ impl GameState {
         if let Some(pick) = cast
             && let Some(def) = self.find_card_anywhere(pick).map(|c| c.definition.arc())
         {
-            let target = self.auto_target_for_effect_avoiding(&def.effect, p, Some(pick));
-            events.extend(self.cast_card_for_free(p, pick, Zone::Library, target, vec![], None, None, false)?);
+            if self.asks_immediate_cast(p) {
+                self.cast_picked_free(pick, Zone::Library, false, ctx, events)?;
+                if self.settle_after_park(revealed.clone(), p, Zone::Library, crate::effect::UncastDest::Bottom) {
+                    return Ok(());
+                }
+            } else {
+                let target = self.auto_target_for_effect_avoiding(&def.effect, p, Some(pick));
+                events.extend(self.cast_card_for_free(p, pick, Zone::Library, target, vec![], None, None, false)?);
+            }
         }
         // CR 401.4 — the rest go to the bottom in a random order: every
         // revealed card still in the library, so a pick a lock or an
@@ -174,8 +189,15 @@ impl GameState {
                     let to = crate::effect::ZoneDest::Battlefield { controller: crate::effect::PlayerRef::You, tapped: true };
                     self.move_card_to(cid, &to, ctx, events);
                 } else if let Some(def) = self.find_card_anywhere(cid).map(|c| c.definition.arc()) {
-                    let target = self.auto_target_for_effect_avoiding(&def.effect, p, Some(cid));
-                    events.extend(self.cast_card_for_free(p, cid, Zone::Library, target, vec![], None, None, false)?);
+                    if self.asks_immediate_cast(p) {
+                        self.cast_picked_free(cid, Zone::Library, false, ctx, events)?;
+                        if self.settle_after_park(vec![cid], p, Zone::Library, crate::effect::UncastDest::StayAndDraw) {
+                            return Ok(());
+                        }
+                    } else {
+                        let target = self.auto_target_for_effect_avoiding(&def.effect, p, Some(cid));
+                        events.extend(self.cast_card_for_free(p, cid, Zone::Library, target, vec![], None, None, false)?);
+                    }
                 }
             }
         }

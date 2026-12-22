@@ -365,6 +365,10 @@ impl GameState {
                 events,
             )?;
         }
+        let uncast = if land_or_hand { crate::effect::UncastDest::Hand } else { crate::effect::UncastDest::StayAndDraw };
+        if self.settle_after_park(vec![top], p, Zone::Library, uncast) {
+            return Ok(());
+        }
         if self.players[p].library.first().map(|c| c.id) == Some(top) {
             if land_or_hand {
                 self.move_card_to(top, &ZoneDest::Hand(PlayerRef::Seat(p)), ctx, events);
@@ -478,6 +482,9 @@ impl GameState {
                 ctx,
                 events,
             )?;
+        }
+        if self.settle_after_park(vec![top], p, Zone::Library, crate::effect::UncastDest::Exile) {
+            return Ok(());
         }
         if self.players[p].library.first().map(|c| c.id) == Some(top) {
             self.move_card_to(top, &ZoneDest::Exile, ctx, events);

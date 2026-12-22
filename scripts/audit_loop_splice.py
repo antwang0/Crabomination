@@ -118,8 +118,7 @@ ALLOW = {
         "a fixed, engine-built effect over one named object or seat; its arm holds no ask",
     ("create_tokens_to_fight_each", "&fight, &fctx, events)?;"):
         "a fixed, engine-built effect over one named object or seat; its arm holds no ask",
-    ("cast_up_to_free_from_hand_and_graveyard", "&Effect::CastWithoutPayingImmediate {"):
-        "`cast_immediate` never suspends (its own comment: no suspension here)",
+    ("settle_uncast", "&draw"): "one fixed card, engine-built `Draw`",
     ("pay_life_rounds_for_tokens", "&mint"):
         "a fixed, engine-built effect over one named object or seat; its arm holds no ask",
     ("lose_unspent_mana", "&loss"):
@@ -157,9 +156,7 @@ ALLOW = {
     ("rotate_nonland_permanents", "&Effect::GainControl {"):
         "a fixed, engine-built effect over one named object or seat; its arm holds no ask",
     ("shuffle_in_then_cast_from_top_free", "&Effect::ShuffleLibrary { who: PlayerRef::Seat(owner) }"):
-        "a shuffle, then `cast_immediate`, which never suspends",
-    ("shuffle_in_then_cast_from_top_free", "&Effect::Seq(vec!["):
-        "a shuffle, then `cast_immediate`, which never suspends",
+        "a shuffle; the cast behind it is `run_cast_unasked`, which never suspends",
     ("burn_unspent_mana", "&loss"):
         "a fixed, engine-built effect over one named object or seat; its arm holds no ask",
     # ── The loop provably runs at most once ───────────────────────────────
@@ -187,10 +184,6 @@ ALLOW = {
     ("each_player_may_exile_hand_draw", "&body"):
         "`body` is an engine-built hand `Move` (+ `GrantMayPlay`); the asks "
         "all happen in the loop before it",
-    ("process_cumulative_upkeep", "&exile"):
-        "engine-built `ExileTopOfLibrary`, run off the stack",
-    ("process_cumulative_upkeep", "&make"): "engine-built `CreateToken`",
-    ("process_cumulative_upkeep", "&gain"): "engine-built `GainLife`",
     ("EachPlayerMillsYouMayCastOne",
      "&Effect::Mill { who: Selector::Player(PlayerRef::Seat(q)), amount: count.clone() }"):
         "a mill moves cards and asks nothing; the casts are gathered and "

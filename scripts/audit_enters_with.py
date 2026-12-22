@@ -35,6 +35,7 @@ REVIEWED = {
     "Quarantine Field": "isolation counter rides Charge",
     "Serrated Arrows": "arrowhead counter rides Charge",
     "Gemstone Mine": "mining counter rides Charge",
+    "Locthwain Paladin": "adamant: the 'a' counter is `OneIf` three black mana was spent",
     "Dragon's Disciple": "'a' counter gated on a revealed or controlled Dragon: IfAtLeast(.., 1) is one or none",
 }
 

@@ -30,6 +30,7 @@ SIDE_OK = re.compile(r"ControlledByOpponent|Not\(ControlledByYou\)|NotControlled
 # Reviewed rows: the filter is right and the regex cannot see why.
 REVIEWED = {
     "Comeuppance": "`PreventOpposingDamageThisTurnReflecting` reads 'sources you don't control'",
+    "In Oketra's Name": "'other creatures' is the non-Zombies, a filter of their own",
     "Energy Field": "`PreventAllDamageToControllerFromOthersSources`",
     "Exhilarating Elocution": "+1/+1 to all, then -1/-1 to the countered target: 'other' net",
     "Frontline Medic": "'other creatures attack' is battalion's condition, not the grant",

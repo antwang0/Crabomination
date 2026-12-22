@@ -35,7 +35,7 @@ gate = '--gate' in sys.argv
 # Read, gated one level down (an engine arm, an entry/additional cost, a fizzling target, X = 0).
 READ = {
     "Emeritus of Ideation",  # MayDo behind "eight cards in your graveyard"
-    'Blue Mage\'s Cane', 'Breath of Fury', 'Feather, the Redeemed', 'Flickerform', 'Kindle the Carnage',
+    'Blue Mage\'s Cane', 'Breath of Fury', 'Feather, the Redeemed', 'Flickerform', 'Heart of Yavimaya', 'Kindle the Carnage',
     'Kjeldoran Outpost', 'Lake of the Dead', 'Lilah, Undefeated Slickshot', 'Lotus Vale', 'Nyla, Shirshu Sleuth', 'Scorched Ruins',
     'Search the City', 'Soldevi Excavations', 'Balduvian Trading Post', 'Tawnos\'s Coffin', 'Thief of Existence', 'Transmute Artifact',
     'Triumph of Saint Katherine',

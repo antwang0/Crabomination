@@ -571,7 +571,7 @@ pub fn midnight_ritual() -> CardDefinition {
                     max_targets: 20,
                     min_targets: 0,
                     filter: R::InYourGraveyard.and(R::Creature),
-                    effect: Box::new(Effect::Exile { what: Selector::AllTargets }),
+                    effect: Box::new(Effect::Exile { what: Selector::Target(0) }),
                 }),
             },
             Effect::CreateToken {

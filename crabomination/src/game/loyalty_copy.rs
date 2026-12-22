@@ -199,7 +199,7 @@ impl GameState {
         for p in controllers {
             let pctx = EffectContext { controller: p, ..ctx.clone() };
             let mine = |f: R| Selector::ExiledThisResolution { filter: f.and(R::OwnedByYou) };
-            let _ = self.run_effect(
+            let _ = self.run_cast_unasked(
                 &Effect::Seq(vec![
                     Effect::ExileTopUntilNonland { who: PlayerRef::You },
                     Effect::CastWithoutPayingImmediate {

@@ -2916,6 +2916,10 @@ pub enum StaticEffect {
     GraveyardCastBySacrificingOncePerTurn {
         filter: SelectionRequirement,
         sacrifice: SelectionRequirement,
+        /// "If a spell cast this way would be put into your graveyard, exile it
+        /// instead" (Maestros Ascendancy).
+        #[serde(default)]
+        exile_after: bool,
     },
     /// "Once during each of your turns, you may play a land from your graveyard
     /// or cast a [filter] spell from your graveyard. If you do, it gains 'When
@@ -5480,4 +5484,43 @@ pub enum RulebreakerCards {
     Auras,
     /// Land cards (Grizzlegom, Hurloon Hero: "can have any land cards").
     Lands,
+}
+
+/// Where [`Effect::SettleUncast`](super::Effect::SettleUncast) puts a card
+/// nobody cast.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum UncastDest {
+    /// The bottom of its library.
+    Bottom,
+    /// Its owner's hand.
+    Hand,
+    Exile,
+    /// A copy of a card, off the stack: it ceases to exist (CR 704.5e).
+    Cease,
+    /// It stays, and `player` draws a card.
+    StayAndDraw,
+}
+
+/// The keywords whose "at the beginning of …" half is a trigger on their own
+/// permanent ([`Effect::KeywordTick`]).
+#[derive(Debug, Clone, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+pub enum KeywordTick {
+    /// CR 702.32a — a fade counter off, or sacrifice it.
+    Fading,
+    /// CR 702.63a — a time counter off.
+    Vanishing,
+    /// CR 702.176a — a time counter off, in the end step.
+    Impending,
+    /// CR 702.24a — an age counter on, then pay or sacrifice.
+    CumulativeUpkeep(crate::card::CumulativeUpkeepCost),
+    /// CR 702.30a — pay or sacrifice; `None` is echo—discard a card.
+    Echo(Option<crate::mana::ManaCost>),
+    /// CR 720.3a — a Case's "To solve".
+    SolveCase,
+    /// CR 310.12b — a defeated Siege: exile it, then you may cast it transformed.
+    SiegeDefeated,
+    /// CR 702.50a — copy the controller's `n`-th epic spell, sourceless.
+    Epic(u32),
+    /// CR 729.1 — the rad counters' trigger, sourceless.
+    Radiation,
 }

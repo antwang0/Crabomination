@@ -7408,7 +7408,7 @@ impl GameState {
                             .flat_map(|b| b.statics.iter()),
                     )
                     .find_map(|e| match e {
-                        StaticEffect::GraveyardCastBySacrificingOncePerTurn { filter, sacrifice }
+                        StaticEffect::GraveyardCastBySacrificingOncePerTurn { filter, sacrifice, .. }
                             if self.evaluate_requirement_on_card(filter, card, p)
                                 && self.battlefield.iter().any(|l| {
                                     l.controller == p
@@ -7449,6 +7449,7 @@ impl GameState {
                 matches!(
                     sa.effect,
                     crate::effect::StaticEffect::GraveyardCastOncePerTurn { exile_after: true, .. }
+                        | crate::effect::StaticEffect::GraveyardCastBySacrificingOncePerTurn { exile_after: true, .. }
                 )
             })
         })

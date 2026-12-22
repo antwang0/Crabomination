@@ -120,7 +120,8 @@ impl GameState {
         let stale: Vec<(CardId, usize)> = self
             .battlefield
             .iter()
-            .filter(|c| c.definition.is_battle())
+            // One at defense 0 is on its way out (CR 704.5v), not looking for a protector.
+            .filter(|c| c.definition.is_battle() && c.counter_count(crate::card::CounterType::Defense) > 0)
             .filter(|c| match c.protected_by {
                 Some(pr) if pr == c.controller => true,
                 Some(pr) if self.players.get(pr).is_some_and(|pl| pl.is_alive()) => false,

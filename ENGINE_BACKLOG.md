@@ -906,9 +906,48 @@ The engine moves the cards of one event one at a time; what is read in between m
 - 🔎 **OPEN:** tokens minted together (`CreateToken` with a count) still see each other's entry replacements; two death-replacers destroyed
   together: only the first is replaced by the other.
 
-## LANDED 2026-12-22 (Commander run, `modern_decks` hundred-ninety-fourth, `01WRuXc2pK` routine) — in progress
+⚠ From the hundred-ninety-fourth: its `_u` .. `_x` (now pushed) already hold most missing cards of ranks 9,800-27,690 and `_y` / `_z` the plain ones to 32,676. Re-run the missing list after this fetch; the next free file band is `_za`.
 
-Claimed: pod seeds 32960-32999; card files `decks::cmdr_dec22_u` .. `_x`; a random-sample read of seated cards against their oracle.
+## LANDED 2026-12-22 (Commander run, `modern_decks` hundred-ninety-fourth, `01WRuXc2pK` routine) — keyword triggers that skipped the stack, 521 cards
+
+Claimed: pod seeds 32960-32999; card files `decks::cmdr_dec22_u` .. `_y`.
+
+- ✅ **Engine, CR 503.1 / 702.24a / 702.30a / 702.32a / 702.63a / 702.176a / 720.3a / 702.50a / 729.1 — ten "at the beginning of …" keyword
+  halves were turn-based actions.** The upkeep step has none: cumulative upkeep, echo, fading and vanishing ticked before anyone
+  had priority, so nothing could answer or counter them; so did impending and a Case's "to solve" in the end step and rad
+  counters in the main phase, and epic's copy. A Commander game now pushes one trigger each (`Effect::KeywordTick`, `game/keyword_ticks.rs`),
+  bound to the object (CR 400.7) and sacrificing only what its controller still controls (CR 701.21a). A duel keeps the in-place
+  sweeps (`process_*`) until the nets retrain.
+- ✅ **Engine, CR 702.24a — "you may pay".** A prompting player was charged every cumulative upkeep that isn't mana or life with no
+  way to decline, and the engine picked what they sacrificed, which lands they took and which creature got the counters; the
+  "doesn't pay" trigger (Thought Lash, Heart of Bogardan) never fired for them. Under Solemnity they owed one payment with no counter.
+- ✅ **Engine, CR 702.35a — madness's cast is a triggered ability** (`Effect::MadnessCast`, `game/madness.rs`). It was offered inside the
+  discard, mid-resolution, to the decider only: a prompting seat was never asked and never named the spell's target.
+- ✅ **Engine, CR 701.54a** — a prompting player names their own Ring-bearer.
+- ✅ **Engine, CR 310.12b / 704.5v — a defeated Siege's back face is cast.** A permanent back face flickered in as a state-based action:
+  no trigger, no cast, nothing to counter. Same trigger family; one whose trigger was countered goes to the graveyard.
+- ✅ **Engine, CR 601.2c / 608.2d — a spell cast as an effect resolves is its caster's.** `cast_immediate` (every "you may cast it without
+  paying", ~110 cards) took each offer and aimed it for a prompting seat, on a comment that a parked cast loses the loop around it;
+  `ForEach` has spliced its remainder for months. Now they accept or decline each spell and name slot 0's target, in any zone the spell
+  reaches (graveyard and stack targets too); "any number, in any order" is their order (`cast_any_order_asking`). An arm with work left
+  after the cast queues it: `cast_picked_free` for a card already picked, `settle_after_park` / `Effect::SettleUncast` for "the rest"
+  (`game/effects/immediate_cast.rs`; tests `core_rules/free_cast_asks.rs`).
+- ✅ **Cards:** 521 (`_y`'s 124 are generated from oracle templates, tests table-driven).
+  `GraveyardCastBySacrificingOncePerTurn { exile_after }`; `CounterType::Flame`.
+- ✅ **Card, CR 601.2c — Midnight Ritual** exiled nothing: `Selector::AllTargets` resolves battlefield objects only, and its targets are in a
+  graveyard. The other twelve users aim at permanents.
+- 🔎 **Read clean:** a 30-card random sample of seated cards against their oracle (0 defects) — sampling is no longer a lead.
+  💡 **Method that paid instead:** grep the engine for its own "turn-based action", "synchronous" and "follow-up" comments and read
+  the CR rule each one names.
+- 🔎 **OPEN:** still in place, each a printed trigger: All Hallow's Eve's fuse
+  (`process_exile_countdowns`), Ertai's Meddling (`process_delayed_spells`), Uvilda's hone counters (`process_hone`). A prompting seat's
+  resolution-time cast still auto-picks: slots past the first, modes and X; everything in Knowledge Pool, Amped Raptor's energy cast,
+  Finale of Promise, a chaos wheel's each-player cast, and `loyalty_copy`'s wipe (`run_cast_unasked`).
+
+### The Commander NEXT's lines 3ρ and 5ρ as `01WRuXc2pK` (hundred-ninety-fourth) found them (moved verbatim, 2026-12-22)
+
+3ρ. **Hundred-ninety-second (`01WRuXc5W7`): the audits' blind spots, a cast-path target gate, Control Magic as a static** — **engine (CR 601.2c):** every zone cast (flashback, foretell, plot, escape, command zone, may-play …) refuses a target its spell can't have (`game/cast_target_fit.rs`); **(CR 613.1b)** "You control enchanted …" is `shortcut::control_enchanted()`, never an enters trigger (33 Auras; ⚠ a test that sets `attached_to` by hand needs `check_state_based_actions`). **Tools:** source audits read a card by `scripts/printed_name.py` (nine judged it by a token's or a back face's name); eleven ratchets gained `--gate`; ~80 card defects fell out. **OPEN:** ENGINE_BACKLOG hundred-ninety-second.
+5ρ. **Gates (hundred-ninety-second, `01WRuXc5W7`):** suite (`crabomination_tests`, strict, precon long pole excluded) 29,830 / 0 at the blink fix; other crates 1,874 / 0 incl. the precon pod sample; stable clippy 0 on every lib / bin (test targets hit the 2 h limit; nightly clippy ran them all, nothing in this run's code); release-fast typecheck clean; `--bench` 194,086 / 0 stalls and pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical, throughput within ±5 %; release pods 32885-32896 (8,200 games, 2..8 seats, SALT / FUZZ=100 / CONCEDE=20): **0 panics, 2 undecided (0.02 %, both draws)**; plus 3,760 on the old code. 💡 6s 32889 g57 took 29 s for 7,719 actions beside a compile: unprofiled. ⚠ `nextest --workspace` builds the engine's lib and lib-test together and OOMs: run `-p crabomination_tests` first, the rest with `--build-jobs 1`. 32897-32919 released.
 
 ## LANDED 2026-12-22 (Commander run, `modern_decks` hundred-ninety-third, `01WRuXc4og` routine) — 232 cards, a per-blocker trigger class
 
