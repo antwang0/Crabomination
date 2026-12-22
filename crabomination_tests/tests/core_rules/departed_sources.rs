@@ -5,7 +5,7 @@
 use crabomination::card::{CardDefinition, CardId, CounterType, CreatureType};
 use crabomination::catalog;
 use crabomination::decision::{DecisionAnswer, ScriptedDecider};
-use crabomination::effect::{Effect, Selector};
+use crabomination::effect::{Effect, PlayerRef, Selector};
 use crabomination::game::effects::EffectContext;
 use crabomination::game::types::{Attack, AttackTarget, GameAction, Target, TurnStep};
 use crabomination::game::*;
@@ -245,4 +245,187 @@ fn witch_king_ignores_other_attackers() {
     g.step = TurnStep::DeclareAttackers;
     g.perform_action(GameAction::DeclareAttackers(vec![Attack { attacker: bear, target: AttackTarget::Player(1) }])).unwrap();
     assert!(g.stack.is_empty());
+}
+
+/// Warstorm Surge, 2009-10-01 / CR 608.2h — "that creature's power" is what it
+/// had as it left (counters, anthems), not its printed one; the color it shares
+/// (Spreading Plague) and what a copy copies (Minion Reflector) are read so too.
+#[test]
+fn cr_608_2h_an_entrant_gone_in_response_is_read_as_it_left() {
+    let enters = |watcher: CardDefinition| {
+        let mut g = pod(2);
+        g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true)]));
+        ready(&mut g, 0, watcher);
+        ready(&mut g, 0, catalog::glorious_anthem());
+        for _ in 0..2 {
+            ready(&mut g, 0, catalog::sol_ring());
+        }
+        let victim = ready(&mut g, 1, catalog::grizzly_bears());
+        let wurm = g.add_card_to_hand(0, catalog::craw_wurm());
+        g.players[0].mana_pool.add(Color::Green, 6);
+        g.perform_action(GameAction::CastSpell { card_id: wurm, target: None, additional_targets: vec![], mode: None, x_value: None })
+            .unwrap();
+        while g.battlefield_find(wurm).is_none() {
+            g.perform_action(GameAction::PassPriority).unwrap();
+        }
+        g.battlefield_find_mut(wurm).unwrap().add_counters(CounterType::PlusOnePlusOne, 2);
+        assert_eq!(g.stack.len(), 1);
+        exile(&mut g, wurm);
+        drain_stack(&mut g);
+        (g, victim)
+    };
+    let (g, _) = enters(catalog::warstorm_surge());
+    assert_eq!(g.players[1].life, g.players[0].life - 9, "6 + 2 counters + the Anthem");
+    let (g, bear) = enters(catalog::spreading_plague());
+    assert!(g.battlefield_find(bear).is_none(), "green like the Wurm");
+    let (g, _) = enters(catalog::minion_reflector());
+    assert_eq!(named(&g, "Craw Wurm").len(), 1);
+}
+
+/// CR 603.3a / 508.5 — an Equipment's own trigger outlives it: what its last
+/// host attacks, and who defends.
+#[test]
+fn cr_508_5_a_departed_equipment_reads_its_last_hosts_attack() {
+    for (gear, life) in [(catalog::mage_slayer(), 2), (catalog::trepanation_blade(), 0)] {
+        let mut g = pod(3);
+        g.players[2].life = 5;
+        let bear = ready(&mut g, 0, catalog::grizzly_bears());
+        let gear = ready(&mut g, 0, gear);
+        g.battlefield_find_mut(gear).unwrap().attached_to = Some(bear);
+        g.add_card_to_library(1, catalog::island());
+        let before = g.players[1].life;
+        attack(&mut g, bear);
+        exile(&mut g, gear);
+        drain_stack(&mut g);
+        assert_eq!(before - g.players[1].life, life);
+        assert_eq!(g.players[1].graveyard.len(), usize::from(life == 0));
+        assert!(g.players[2].graveyard.is_empty() && g.players[0].graveyard.is_empty());
+    }
+}
+
+/// Cyclops Gladiator, 2010-08-15 — "deals damage equal to its power. That
+/// creature deals damage equal to its power to it" isn't a fight (CR 701.14b):
+/// the source gone, the first half still happens.
+#[test]
+fn a_traded_blow_is_not_a_fight() {
+    let mut g = pod(2);
+    let bear = ready(&mut g, 1, catalog::grizzly_bears());
+    let hero = ready(&mut g, 0, catalog::tahngarth_talruum_hero());
+    g.players[0].mana_pool.add(Color::Red, 2);
+    g.perform_action(GameAction::ActivateAbility {
+        card_id: hero,
+        ability_index: 0,
+        target: Some(Target::Permanent(bear)),
+        additional_targets: vec![],
+        x_value: None,
+        mode: None,
+    })
+    .unwrap();
+    exile(&mut g, hero);
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(bear).is_none());
+}
+
+/// CR 707.2 / 608.2h — "a token that's a copy of that creature", gone in
+/// response: a Clone is copied as what it was a copy of.
+#[test]
+fn cr_707_2_a_departed_clone_is_copied_as_it_was() {
+    let mut g = pod(2);
+    let echoes = ready(&mut g, 0, catalog::molten_echoes());
+    g.battlefield_find_mut(echoes).unwrap().chosen_creature_type = Some(CreatureType::Bear);
+    ready(&mut g, 1, catalog::grizzly_bears());
+    let clone = g.add_card_to_hand(0, catalog::clone_card());
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true)]));
+    g.players[0].mana_pool.add(Color::Blue, 4);
+    g.perform_action(GameAction::CastSpell { card_id: clone, target: None, additional_targets: vec![], mode: None, x_value: None })
+        .unwrap();
+    while g.battlefield_find(clone).is_none() {
+        g.perform_action(GameAction::PassPriority).unwrap();
+    }
+    assert_eq!((g.battlefield_find(clone).unwrap().definition.name, g.stack.len()), ("Grizzly Bears", 1));
+    exile(&mut g, clone);
+    drain_stack(&mut g);
+    assert_eq!(g.battlefield.iter().filter(|c| c.is_token && c.definition.name == "Grizzly Bears").count(), 1);
+}
+
+/// CR 701.48a / 903.11 — with no outside the game to fetch a Lesson from, learn
+/// is "you may discard a card. If you do, draw a card", not a free card.
+#[test]
+fn cr_701_48a_learn_in_commander_is_a_rummage() {
+    for (yes, hand, graveyard) in [(true, 1, 1), (false, 1, 0)] {
+        let mut g = pod(2);
+        g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(yes)]));
+        g.add_card_to_hand(0, catalog::craw_wurm());
+        g.resolve_effect(&Effect::Learn { who: PlayerRef::You }, &EffectContext::for_spell(0, None, 0, 0)).unwrap();
+        assert_eq!((g.players[0].hand.len(), g.players[0].graveyard.len()), (hand, graveyard));
+    }
+    let mut g = pod(2);
+    g.resolve_effect(&Effect::Learn { who: PlayerRef::You }, &EffectContext::for_spell(0, None, 0, 0)).unwrap();
+    assert!(g.players[0].hand.is_empty(), "nothing to discard");
+}
+
+/// CR 608.2b — with every target gone the ability does nothing: Delina's roll
+/// copied an exiled creature, and Malicious Advice still cost its life with more
+/// than eight targets (slots past the seventh went unchecked).
+#[test]
+fn cr_608_2b_no_legal_target_left_does_nothing() {
+    let mut g = pod(2);
+    let delina = ready(&mut g, 0, catalog::delina_wild_mage());
+    let bear = ready(&mut g, 0, catalog::grizzly_bears());
+    attack(&mut g, delina);
+    exile(&mut g, bear);
+    drain_stack(&mut g);
+    assert!(named(&g, "Grizzly Bears").is_empty());
+
+    let mut g = pod(2);
+    let lands: Vec<CardId> = (0..10).map(|_| ready(&mut g, 1, catalog::island())).collect();
+    let advice = g.add_card_to_hand(0, catalog::malicious_advice());
+    g.players[0].mana_pool.add(Color::Blue, 6);
+    g.players[0].mana_pool.add(Color::Black, 6);
+    let mut targets = lands.iter().map(|&l| Target::Permanent(l));
+    g.perform_action(GameAction::CastSpell {
+        card_id: advice,
+        target: targets.next(),
+        additional_targets: targets.collect(),
+        mode: None,
+        x_value: Some(10),
+    })
+    .unwrap();
+    for l in lands {
+        exile(&mut g, l);
+    }
+    let life = g.players[0].life;
+    drain_stack(&mut g);
+    assert_eq!(g.players[0].life, life);
+}
+
+/// Light Up the Stage 2019-01-25, Spinerock Knoll 2007-10-01, Notorious Throng,
+/// Thought Sponge — "an opponent lost life / was dealt damage / drew this turn"
+/// still counts one who has left the game; "for each opponent who was dealt
+/// damage" (Gnoll War Band 2021-07-23) doesn't.
+#[test]
+fn a_departed_opponents_turn_still_counts() {
+    use crabomination::effect::{Predicate, Value};
+    let mut g = pod(3);
+    let life = g.players[1].life;
+    let bolt = Effect::DealDamage { to: Selector::Player(PlayerRef::Seat(1)), amount: Value::Const(7) };
+    g.resolve_effect(&bolt, &EffectContext::for_spell(0, None, 0, 0)).unwrap();
+    assert_eq!(g.players[1].life, life - 7);
+    let ctx = EffectContext::for_spell(0, None, 0, 0);
+    let is = |g: &GameState, v: Value, n: i32| {
+        g.evaluate_predicate(&Predicate::ValueAtLeast(v.clone(), Value::Const(n)), &ctx)
+            && !g.evaluate_predicate(&Predicate::ValueAtLeast(v, Value::Const(n + 1)), &ctx)
+    };
+    let all = |g: &GameState| {
+        let who = || PlayerRef::EachOpponent;
+        is(g, Value::LifeLostThisTurn(who()), 7)
+            && is(g, Value::DamageTakenThisTurn(who()), 7)
+            && is(g, Value::NoncombatDamageTakenThisTurn(who()), 7)
+            && g.evaluate_predicate(&Predicate::PlayerLostLifeThisTurn { who: who() }, &ctx)
+            && g.evaluate_predicate(&Predicate::PlayerDamagedThisTurn { who: who() }, &ctx)
+    };
+    assert!(all(&g) && is(&g, Value::OpponentsDealtDamageThisTurn, 1));
+    g.concede(1);
+    assert!(!g.players[1].is_alive());
+    assert!(all(&g) && is(&g, Value::OpponentsDealtDamageThisTurn, 0));
 }

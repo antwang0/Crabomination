@@ -452,13 +452,9 @@ pub fn cyclops_gladiator() -> CardDefinition {
         triggered_abilities: vec![on_attack(Effect::MayDo {
             description: "Trade damage with target creature defending player controls".into(),
             // Not a fight: a Gladiator gone first still deals it (2010-08-15 ruling).
-            body: Box::new(Effect::Seq(vec![
-                Effect::DealDamageEqualToPower {
-                    source: Selector::This,
-                    target: target_filtered(R::Creature.and(R::ControlledByDefendingPlayer)),
-                },
-                Effect::DealDamageEqualToPower { source: Selector::Target(0), target: Selector::This },
-            ])),
+            body: Box::new(crate::effect::shortcut::trade_damage(target_filtered(
+                R::Creature.and(R::ControlledByDefendingPlayer),
+            ))),
         })],
         ..creature(
             "Cyclops Gladiator",
