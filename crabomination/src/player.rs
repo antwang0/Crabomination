@@ -412,6 +412,10 @@ pub struct PlayerCold {
     /// cleared, so it costs one cold write a game.
     #[serde(default)]
     pub cast_a_spell_this_game: bool,
+    /// That first spell, until the same card is cast again (CR 400.7) —
+    /// `Predicate::ThisSpellWasYourFirstThisGame` (First Contact).
+    #[serde(default)]
+    pub first_spell_this_game: Option<CardId>,
     /// This player ventured into the dungeon this turn (CR 701.49) — read by
     /// an opponent's `StaticEffect::OpponentsVentureOncePerTurn` (Keen-Eared
     /// Sentry). Set only while such a static is on the battlefield; cleared,

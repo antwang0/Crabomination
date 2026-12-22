@@ -21,33 +21,25 @@ impl GameState {
         if let Some(copy) = self.mirrormind_copy(ctrl, def) {
             return Some(copy);
         }
-        if def.is_creature() {
-            let mandatory = self
-                .battlefield
-                .iter()
-                .filter(|c| c.controller == ctrl)
-                .flat_map(|c| self.live_statics(c).iter())
-                .find_map(|sa| match &sa.effect {
-                    crate::effect::StaticEffect::CreatureTokensBecome { into } => Some(into),
-                    _ => None,
-                });
-            if let Some(into) = mandatory {
-                return Some(crabomination_base::tokens::token_card_arc(into));
+        // The mandatory rewrites. A token `TokensBecome` rewrites (Holo-Engineer's
+        // artifact creatures) is then a creature and an artifact token the
+        // narrower two apply to (CR 616.1f), so they win over it.
+        let (mut creature, mut artifact, mut any) = (None, None, None);
+        for sa in self.battlefield.iter().filter(|c| c.controller == ctrl).flat_map(|c| self.live_statics(c).iter()) {
+            match &sa.effect {
+                crate::effect::StaticEffect::CreatureTokensBecome { into } => _ = creature.get_or_insert(into),
+                crate::effect::StaticEffect::ArtifactTokensBecome { into } => _ = artifact.get_or_insert(into),
+                crate::effect::StaticEffect::TokensBecome { into } => _ = any.get_or_insert(into),
+                _ => {}
             }
         }
-        if def.is_artifact() {
-            let mandatory = self
-                .battlefield
-                .iter()
-                .filter(|c| c.controller == ctrl)
-                .flat_map(|c| self.live_statics(c).iter())
-                .find_map(|sa| match &sa.effect {
-                    crate::effect::StaticEffect::ArtifactTokensBecome { into } => Some(into),
-                    _ => None,
-                });
-            if let Some(into) = mandatory {
-                return Some(crabomination_base::tokens::token_card_arc(into));
-            }
+        let reaches = |is: bool, kind: crate::card::CardType| is || any.is_some_and(|t| t.card_types.contains(&kind));
+        let mandatory = creature
+            .filter(|_| reaches(def.is_creature(), crate::card::CardType::Creature))
+            .or(artifact.filter(|_| reaches(def.is_artifact(), crate::card::CardType::Artifact)))
+            .or(any);
+        if let Some(into) = mandatory {
+            return Some(crabomination_base::tokens::token_card_arc(into));
         }
         let offers = |c: &crate::card::CardInstance| {
             c.controller == ctrl

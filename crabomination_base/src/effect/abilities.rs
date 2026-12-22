@@ -96,6 +96,8 @@ pub enum GraveyardPlayRider {
     /// "If this permanent would leave the battlefield, exile it instead of
     /// putting it anywhere else" (The Eighth Doctor).
     ExileIfItWouldLeave,
+    /// Nothing (The Holodeck).
+    None,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -3555,6 +3557,10 @@ pub enum StaticEffect {
     /// Visitor's 5/5 Dragons). The artifact sibling of `CreatureTokensBecome`,
     /// read after it in `token_replacement_for`.
     ArtifactTokensBecome { into: crate::card::TokenDefinition },
+    /// CR 614.1a — "If one or more tokens would be created under your control,
+    /// that many [into] tokens are created instead" (Holo-Engineer): every
+    /// kind of token, read with its two siblings in `token_replacement_for`.
+    TokensBecome { into: crate::card::TokenDefinition },
     /// "Stun counters can't be removed from permanents your opponents
     /// control" (Fear of Sleep Paralysis): at the untap step (CR 122.1d) such
     /// a permanent keeps its stun counter and stays tapped.

@@ -7492,6 +7492,7 @@ impl GameState {
                 self.exile_if_leaves_battlefield(card_id);
                 return;
             }
+            crate::effect::GraveyardPlayRider::None => return,
         };
         let rider = TriggeredAbility {
             event: EventSpec::new(EventKind::PermanentDied, EventScope::SelfSource),
@@ -9189,6 +9190,7 @@ impl GameState {
             .ok_or(GameError::CardNotInHand(card_id))?;
         if commander_hop {
             card.cast_from_hand = false;
+            card.cast_from_command = true;
         }
         card.turn_face_down();
         // Panoptic Projektor's discount is spent by this cast.
@@ -9597,6 +9599,7 @@ impl GameState {
         card.cast_from_exile = false;
         card.cast_from_library = self.casting_hop == Some((card_id, crate::game::HopFrom::LibraryTop));
         card.cast_from_graveyard = self.casting_hop == Some((card_id, crate::game::HopFrom::Graveyard));
+        card.cast_from_command = self.casting_hop == Some((card_id, crate::game::HopFrom::CommandZone));
         card.adventuring = true;
         let mut events = receipt.auto_events;
         if !extra.is_empty() {
@@ -9684,6 +9687,7 @@ impl GameState {
         card.cast_from_exile = false;
         card.cast_from_library = self.casting_hop == Some((card_id, crate::game::HopFrom::LibraryTop));
         card.cast_from_graveyard = self.casting_hop == Some((card_id, crate::game::HopFrom::Graveyard));
+        card.cast_from_command = self.casting_hop == Some((card_id, crate::game::HopFrom::CommandZone));
         card.omen_casting = true;
         let mut events = receipt.auto_events;
         events.push(GameEvent::SpellCast { player: p, card_id, face: CastFace::Front });
@@ -9881,6 +9885,7 @@ impl GameState {
         card.cast_from_exile = false;
         card.cast_from_library = self.casting_hop == Some((card_id, crate::game::HopFrom::LibraryTop));
         card.cast_from_graveyard = self.casting_hop == Some((card_id, crate::game::HopFrom::Graveyard));
+        card.cast_from_command = self.casting_hop == Some((card_id, crate::game::HopFrom::CommandZone));
         card.split_cast = Some(if fused { 2 } else { 1 });
         let mut events = receipt.auto_events;
         events.push(GameEvent::SpellCast { player: p, card_id, face: CastFace::Front });
@@ -10997,6 +11002,7 @@ impl GameState {
         card.cast_from_exile = false;
         card.cast_from_library = self.casting_hop == Some((card_id, crate::game::HopFrom::LibraryTop));
         card.cast_from_graveyard = self.casting_hop == Some((card_id, crate::game::HopFrom::Graveyard));
+        card.cast_from_command = self.casting_hop == Some((card_id, crate::game::HopFrom::CommandZone));
         // CR 701.67 — a mandatory "waterbend {N}" rider is paid even on the
         // plain cast path; only the optional "you may waterbend" form is
         // skippable. When no explicit amount arrived via CastSpellWaterbend,
@@ -13570,6 +13576,9 @@ impl GameState {
             me.spells_cast_this_game_turn += 1;
             if !me.cast_a_spell_this_game {
                 me.cast_a_spell_this_game = true;
+                me.first_spell_this_game = Some(card.id);
+            } else if me.first_spell_this_game == Some(card.id) {
+                me.first_spell_this_game = None;
             }
             // Marshland Bloodcaster's option covers the next spell only.
             if me.life_alt_next_spell_this_turn {
@@ -15994,6 +16003,7 @@ impl GameState {
         let mut card = Self::take_card(&mut self.players[p].command, card_id)
             .ok_or(GameError::CardNotInHand(card_id))?;
         card.cast_from_hand = false;
+        card.cast_from_command = true;
         self.stamp_as_cast_condition(&mut card, p);
 
         // CR 101.2 — a lock that stops a hand cast stops a commander cast too
@@ -16499,6 +16509,7 @@ impl GameState {
         card.cast_from_exile = false;
         card.cast_from_library = from_hand && self.casting_hop == Some((card_id, crate::game::HopFrom::LibraryTop));
         card.cast_from_graveyard = from_hand && self.casting_hop == Some((card_id, crate::game::HopFrom::Graveyard));
+        card.cast_from_command = from_hand && self.casting_hop == Some((card_id, crate::game::HopFrom::CommandZone));
         if alt.evoke_sacrifice {
             card.evoked = true;
         }
@@ -17198,7 +17209,6 @@ impl GameState {
         // skipped once the scope has gathered and the view is a memo read.
         let asked = |k: &Keyword| match k {
             Keyword::Shroud | Keyword::Hexproof => true,
-            Keyword::CantBeTargetedByAbilitiesFromMatching(_) => source_card_id.is_some(),
             _ => false,
         };
         let cp = if !self.layers_memoized() && !self.card_keyword_possible_on(card, asked) {
@@ -17206,7 +17216,7 @@ impl GameState {
                 !self
                     .computed_permanent(*cid)
                     .is_some_and(|cp| cp.keywords().iter().any(asked)),
-                "card_keyword_possible_on missed a granted Shroud / Hexproof / ability ward",
+                "card_keyword_possible_on missed a granted Shroud / Hexproof",
             );
             None
         } else {
@@ -17238,20 +17248,6 @@ impl GameState {
         // Tomik — no land on the battlefield can be targeted by its
         // controller's opponents.
         if card.definition.is_land() && self.tomik_locks(caster) {
-            return Err(GameError::InvalidTarget);
-        }
-        // Artifact Ward — "can't be the target of abilities from [filter]
-        // sources". Only ability sources reach here with a `source_card_id` on
-        // the battlefield; a spell's own cast gate is upstream.
-        if let Some(src) = source_card_id
-            && cp.as_ref().is_some_and(|c| {
-                c.keywords().iter().any(|k| match k {
-                    Keyword::CantBeTargetedByAbilitiesFromMatching(f) => self
-                        .evaluate_requirement_static(f, &Target::Permanent(src), controller, Some(src)),
-                    _ => false,
-                })
-            })
-        {
             return Err(GameError::InvalidTarget);
         }
         // Ward is enforced via triggered abilities on the stack (CR 702.21a),
@@ -17620,6 +17616,16 @@ impl GameState {
         };
         let Some(tgt) = self.computed_permanent(*tid) else { return false };
         let tgt_controller = tgt.controller;
+        // Artifact Ward, Species 8472 — "can't be the target of abilities from
+        // [filter] sources", read from the permanent's controller.
+        if tgt.keywords().iter().any(|kw| match kw {
+            Keyword::CantBeTargetedByAbilitiesFromMatching(f) => {
+                self.evaluate_requirement_static(f, &Target::Permanent(source), tgt_controller, Some(source))
+            }
+            _ => false,
+        }) {
+            return true;
+        }
         // CR 113.7a / 608.2b — a source that left (Seal of Doom, sacrificed as
         // the cost) is read as it last existed: its leaves-battlefield LKI.
         let lki = self.battlefield_find(source).is_none().then(|| self.leaves_bf_lki.get(&source)).flatten();
@@ -27286,6 +27292,7 @@ pub(crate) fn ability_protection_keyword(k: &Keyword) -> bool {
     matches!(
         k,
         Keyword::HexproofFromAbilities
+            | Keyword::CantBeTargetedByAbilitiesFromMatching(_)
             | Keyword::HexproofFromColor(_)
             | Keyword::HexproofFromMonocolored
             | Keyword::HexproofFromMulticolored

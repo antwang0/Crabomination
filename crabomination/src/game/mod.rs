@@ -36487,6 +36487,7 @@ fn static_effect_to_effects(
             | StaticEffect::TokensMayBecome { .. }
             | StaticEffect::CreatureTokensBecome { .. }
             | StaticEffect::ArtifactTokensBecome { .. }
+            | StaticEffect::TokensBecome { .. }
             // Read at the untap step's stun replacement.
             | StaticEffect::OpponentsStunCountersStay
             | StaticEffect::TokenNamedBecomes { .. }

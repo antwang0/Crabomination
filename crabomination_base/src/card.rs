@@ -451,6 +451,14 @@ pub enum CreatureType {
     // Star Trek (Saru, Unthreatened; Giant Space Amoeba).
     Kelpien,
     Germ,
+    // Star Trek (TRK / TRC commons).
+    Gorn,
+    Tellarite,
+    Andorian,
+    Tholian,
+    JemHadar,
+    Nakuhl,
+    Tosk,
     // Fifth Dawn (Moriok Rigger).
     Rigger,
 }
@@ -1221,6 +1229,8 @@ pub enum CounterType {
     Peace,
     /// Heliod's Punishment's task counters (its four-upkeep timer).
     Task,
+    /// Alien Invasion's invasion counters.
+    Invasion,
 }
 
 /// Every zone a card can occupy.
@@ -9582,6 +9592,7 @@ macro_rules! cast_history {
         $m!(scalar cast_from_exile, false);
         $m!(scalar cast_from_library, false);
         $m!(scalar cast_from_graveyard, false);
+        $m!(scalar cast_from_command, false);
         $m!(scalar cast_from_suspend, false);
         $m!(scalar cast_from_escape, false);
         $m!(scalar cast_via_flashback, false);
@@ -11065,6 +11076,9 @@ pub struct CardData {
     /// Kept on the permanent it becomes, like `cast_from_hand`. River
     /// Kelpie's "whenever a player casts a spell from a graveyard".
     pub cast_from_graveyard: bool,
+    /// CR 903.8 — cast from the command zone on its current trip through the
+    /// stack; kept on the permanent, like `cast_from_hand`.
+    pub cast_from_command: bool,
     /// One-shot permission to cast this MDFC's back face from the graveyard:
     /// set by `Effect::GrantCastBackFromGraveyard` while the card is there,
     /// cleared by `cast_spell_back_face` when it hops the card to hand to cast
@@ -12113,6 +12127,7 @@ impl CardInstance {
             cast_from_exile: false,
             cast_from_library: false,
             cast_from_graveyard: false,
+            cast_from_command: false,
             may_cast_back_from_graveyard: false,
             chosen_creature_type: None,
             chosen_land_type: None,
@@ -13592,6 +13607,8 @@ struct CardInstanceWire {
     #[serde(default)]
     cast_from_graveyard: bool,
     #[serde(default)]
+    cast_from_command: bool,
+    #[serde(default)]
     modes_chosen: Vec<u8>,
     #[serde(default)]
     assimilated_by: Option<CardId>,
@@ -13923,6 +13940,7 @@ impl CardInstance {
             cast_from_exile: self.cast_from_exile,
             cast_from_library: self.cast_from_library,
             cast_from_graveyard: self.cast_from_graveyard,
+            cast_from_command: self.cast_from_command,
             modes_chosen: self.modes_chosen.clone(),
             assimilated_by: self.assimilated_by,
             may_cast_back_from_graveyard: self.may_cast_back_from_graveyard,
@@ -14103,6 +14121,7 @@ impl CardInstance {
         c.cast_from_exile = wire.cast_from_exile;
         c.cast_from_library = wire.cast_from_library;
         c.cast_from_graveyard = wire.cast_from_graveyard;
+        c.cast_from_command = wire.cast_from_command;
         c.modes_chosen = wire.modes_chosen;
         if wire.assimilated_by.is_some() {
             c.assimilated_by = wire.assimilated_by;
