@@ -24053,6 +24053,14 @@ over 2,920 actions (~77 ms each, the largest 0.44 s), a 900-permanent board with
 Scute Swarm landfalls, Cultivator Colossus / Ancient Greenwarden land chains under Lotus Cobra). The same shape as
 the two entries below: per-pass cost on a huge board, not a loop. 1 game in 14,000 at 32746.
 
+### 2026-12-21 (`modern_decks` hundred-eighty-fifth) — a ~900-permanent Scute Swarm board, ~0.15 s a priority pass (Commander only)
+
+Release `bl_tip` at `0316d43`, 1 thread: `--commander --seats 2 --pod-decks 1002,5049 --first 1195 --games 1 --seed
+32776` — **117 s, 7,581 actions**, decided. t13: Scute Swarm copies itself off each landfall (Elemental Bond, Kodama of
+the East Tree, Selvala, The Great Henge triggers) to ~905 permanents; the slowest 15 lines are single passes / mode
+picks at 0.14-0.37 s with 6-131 items stacked. Same lever as the 148th's "(1)" and the 180th's: what one pass's bot
+probes walk per stack item on a ~1,000-permanent board. 1 game in 14,000 (2..8 seats x 2,000).
+
 ### 2026-12-21 (`modern_decks` hundred-eightieth) — a ~170-item stack, ~0.3 s a priority pass (Commander only)
 
 Release `bl_tip` at `5e00dad`'s parent, 1 thread: `--commander --pod-decks 432,3669,3248,5173,4458,5856 --first 203

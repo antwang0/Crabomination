@@ -4133,6 +4133,7 @@ impl HeuristicBot {
         } else {
             attacks
         };
+        let attacks = super::pod_attack::drop_self_draining_lifelinkers(state, seat, attacks);
         let attacks = super::commander_guard::hold_back_for_commanders(state, seat, attacks);
         // The gate again on what the stages left: a trim the engine
         // rejected (Soldiers aimed at a seat they can't attack) kept
@@ -5155,6 +5156,12 @@ fn decide_pending_policy_inner(
     // CR 707.2 — a blink of a doubler under Preston, the Vanisher copies it.
     // CR 603.10a — a removed permanent's leave mints (The Ooze) land too.
     // So does a counter put on a power-counting leave minter (Nadier).
+    if let crate::decision::Decision::ChooseTarget { legal, optional: true, .. } = decision
+        && state.commander_game()
+        && super::copy_pick::blink_all_runaway(state, legal)
+    {
+        return crate::decision::DecisionAnswer::DeclineTarget;
+    }
     if let crate::decision::Decision::ChooseTarget { legal, .. } = decision
         && let Some(safe) = super::copy_pick::blink_safe_targets(state, legal)
             .or_else(|| super::copy_pick::removal_safe_targets(state, legal))
