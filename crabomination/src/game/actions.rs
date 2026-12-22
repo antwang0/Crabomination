@@ -17207,10 +17207,7 @@ impl GameState {
         // `(-216)`): auto-targeting asks this of most permanents and almost
         // none can carry the keywords. `false` is authoritative; the gate is
         // skipped once the scope has gathered and the view is a memo read.
-        let asked = |k: &Keyword| match k {
-            Keyword::Shroud | Keyword::Hexproof => true,
-            _ => false,
-        };
+        let asked = |k: &Keyword| matches!(k, Keyword::Shroud | Keyword::Hexproof);
         let cp = if !self.layers_memoized() && !self.card_keyword_possible_on(card, asked) {
             debug_assert!(
                 !self
