@@ -1476,6 +1476,9 @@ pub use cmdr_dec22::*;
 #[path = "../../../src/sets/decks/cmdr_dec22_b.rs"]
 mod cmdr_dec22_b;
 pub use cmdr_dec22_b::*;
+#[path = "../../../src/sets/decks/cmdr_dec22_c.rs"]
+mod cmdr_dec22_c;
+pub use cmdr_dec22_c::*;
 #[path = "../../../src/sets/decks/cmdr_nov26.rs"]
 mod cmdr_nov26;
 pub use cmdr_nov26::*;

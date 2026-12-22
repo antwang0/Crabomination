@@ -606,3 +606,218 @@ fn cr_608_2h_preston_reads_a_dead_arrival_as_cast() {
     assert_eq!(copies(true, false), 0, "cast, though it died on arrival");
     assert_eq!(copies(false, true), 0, "cast from the command zone");
 }
+
+// ── decks::cmdr_dec22_c ───────────────────────────────────────
+
+fn activate(g: &mut GameState, id: CardId, index: usize, target: Option<Target>) -> bool {
+    flood(g, 0);
+    g.priority.player_with_priority = 0;
+    let ok = g
+        .perform_action(GameAction::ActivateAbility {
+            card_id: id,
+            ability_index: index,
+            target,
+            additional_targets: vec![],
+            x_value: None,
+            mode: None,
+        })
+        .is_ok();
+    drain_stack(g);
+    ok
+}
+
+/// The Borderposts cost {1} and a returned basic; a nonbasic can't be returned.
+#[test]
+fn borderposts_swap_for_a_basic() {
+    for post in [catalog::fieldmist_borderpost, catalog::firewild_borderpost, catalog::wildfield_borderpost] {
+        for (land, ok) in [(catalog::island(), true), (catalog::command_tower(), false)] {
+            let mut g = pod(3);
+            let land = ready(&mut g, 0, land);
+            let id = g.add_card_to_hand(0, post());
+            g.players[0].mana_pool.add_colorless(1);
+            let cast = g.perform_action(GameAction::CastSpellAlternative {
+                card_id: id,
+                pitch_card: None,
+                target: None,
+                additional_targets: vec![],
+                mode: None,
+                x_value: None,
+            });
+            assert_eq!(cast.is_ok(), ok);
+            drain_stack(&mut g);
+            assert_eq!(g.battlefield_find(id).is_some_and(|c| c.tapped), ok);
+            assert_eq!(g.players[0].hand.iter().any(|c| c.id == land), ok);
+        }
+    }
+}
+
+/// The land Auras hand their land's controller the mana ability.
+#[test]
+fn land_auras_grant_a_mana_ability() {
+    for (def, made) in [(catalog::sheltered_aerie(), 2), (catalog::urban_utopia(), 1)] {
+        let mut g = pod(2);
+        let land = ready(&mut g, 0, catalog::forest());
+        cast(&mut g, def, Some(Target::Permanent(land)));
+        g.players[0].mana_pool = Default::default();
+        g.perform_action(GameAction::ActivateAbility {
+            card_id: land,
+            ability_index: 1,
+            target: None,
+            additional_targets: vec![],
+            x_value: None,
+            mode: None,
+        })
+        .expect("granted ability");
+        assert_eq!(g.players[0].mana_pool.total(), made);
+    }
+}
+
+/// "All Sliver creatures" reaches every player's; "Sliver creatures you
+/// control" only yours.
+#[test]
+fn slivers_share_across_the_table_or_not() {
+    let mut g = pod(3);
+    ready(&mut g, 0, catalog::synchronous_sliver());
+    ready(&mut g, 0, catalog::battle_sliver());
+    let theirs = ready(&mut g, 1, catalog::screeching_sliver());
+    let c = g.computed_permanent(theirs).unwrap();
+    assert!(c.keywords().contains(&Keyword::Vigilance));
+    assert_eq!(c.power, 1);
+}
+
+/// Mindlash Sliver: any Sliver is sacrificed for one card from every hand.
+#[test]
+fn mindlash_sliver_empties_every_hand_by_one() {
+    let mut g = pod(3);
+    let mindlash = ready(&mut g, 0, catalog::mindlash_sliver());
+    for seat in 0..3 {
+        g.add_card_to_hand(seat, catalog::island());
+    }
+    let own = g.battlefield_find(mindlash).unwrap().definition.activated_abilities.len();
+    assert!(activate(&mut g, mindlash, own, None));
+    assert!((0..3).all(|s| g.players[s].hand.is_empty()));
+    assert!(g.battlefield_find(mindlash).is_none());
+}
+
+/// Death Wind shrinks by the X paid, as Crater's Claws burns for X — plus 2
+/// beside a creature with power 4 or greater.
+#[test]
+fn x_spells_read_the_x_paid() {
+    let mut g = pod(2);
+    let giant = ready(&mut g, 1, catalog::hill_giant());
+    cast_x(&mut g, catalog::death_wind(), Some(Target::Permanent(giant)), Some(2));
+    let c = g.computed_permanent(giant).unwrap();
+    assert_eq!((c.power, c.toughness), (1, 1));
+    let life = g.players[1].life;
+    cast_x(&mut g, catalog::craters_claws(), Some(Target::Player(1)), Some(3));
+    assert_eq!(g.players[1].life, life - 3);
+    ready(&mut g, 0, catalog::golden_bear());
+    cast_x(&mut g, catalog::craters_claws(), Some(Target::Player(1)), Some(3));
+    assert_eq!(g.players[1].life, life - 8);
+}
+
+/// Ferocious attackers grow only beside a creature with power 4 or greater.
+#[test]
+fn ferocious_attackers_need_a_big_friend() {
+    use crabomination::game::types::{Attack, AttackTarget};
+    for (def, base, grown) in [(catalog::heir_of_the_wilds(), 2, 3), (catalog::ornery_dilophosaur(), 2, 4)] {
+        for friend in [false, true] {
+            let mut g = pod(3);
+            let id = ready(&mut g, 0, def.clone());
+            if friend {
+                ready(&mut g, 0, catalog::golden_bear());
+            }
+            g.step = TurnStep::DeclareAttackers;
+            g.perform_action(GameAction::DeclareAttackers(vec![Attack { attacker: id, target: AttackTarget::Player(2) }]))
+                .expect("attack");
+            drain_stack(&mut g);
+            assert_eq!(g.computed_permanent(id).unwrap().power, if friend { grown } else { base });
+        }
+    }
+}
+
+/// Ashenmoor Liege pumps a black and red creature twice, and the opponent who
+/// targets it — not another one — loses 4 life.
+#[test]
+fn ashenmoor_liege_punishes_the_player_who_targets_it() {
+    let mut g = pod(3);
+    let liege = ready(&mut g, 0, catalog::ashenmoor_liege());
+    let imp = ready(&mut g, 0, catalog::blight_keeper());
+    assert_eq!(g.computed_permanent(imp).unwrap().power, 2);
+    let lives: Vec<i32> = g.players.iter().map(|p| p.life).collect();
+    let giant = g.add_card_to_hand(2, catalog::giant_growth());
+    flood(&mut g, 2);
+    g.priority.player_with_priority = 2;
+    g.perform_action(GameAction::CastSpell {
+        card_id: giant,
+        target: Some(Target::Permanent(liege)),
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    })
+    .expect("cast");
+    drain_stack(&mut g);
+    let now: Vec<i32> = g.players.iter().map(|p| p.life).collect();
+    assert_eq!(now, [lives[0], lives[1], lives[2] - 4]);
+}
+
+/// Temporary Lockdown takes every cheap nonland permanent, tokens and its own
+/// controller's included, until it leaves.
+#[test]
+fn temporary_lockdown_holds_the_cheap_permanents() {
+    let mut g = pod(3);
+    ready(&mut g, 0, catalog::sol_ring());
+    ready(&mut g, 1, catalog::grizzly_bears());
+    ready(&mut g, 2, catalog::hill_giant());
+    ready(&mut g, 2, catalog::island());
+    let lock = cast(&mut g, catalog::temporary_lockdown(), None);
+    assert_eq!(count(&g, 0, "Sol Ring") + count(&g, 1, "Grizzly Bears"), 0);
+    assert_eq!(count(&g, 2, "Hill Giant") + count(&g, 2, "Island"), 2);
+    destroy(&mut g, lock, 0);
+    assert_eq!(count(&g, 0, "Sol Ring") + count(&g, 1, "Grizzly Bears"), 2);
+}
+
+/// Tectonic Rift grounds the nonflyers, not a flyer.
+#[test]
+fn tectonic_rift_stops_ground_blockers() {
+    use crabomination::game::types::{Attack, AttackTarget};
+    let mut g = pod(2);
+    let land = ready(&mut g, 1, catalog::island());
+    let attacker = ready(&mut g, 0, catalog::grizzly_bears());
+    let ground = ready(&mut g, 1, catalog::hill_giant());
+    let flyer = ready(&mut g, 1, catalog::serra_angel());
+    cast(&mut g, catalog::tectonic_rift(), Some(Target::Permanent(land)));
+    assert!(g.battlefield_find(land).is_none());
+    g.step = TurnStep::DeclareAttackers;
+    g.perform_action(GameAction::DeclareAttackers(vec![Attack { attacker, target: AttackTarget::Player(1) }])).expect("attack");
+    g.step = TurnStep::DeclareBlockers;
+    g.priority.player_with_priority = 1;
+    assert!(!g.would_accept(GameAction::DeclareBlockers(vec![(ground, attacker)])));
+    assert!(g.would_accept(GameAction::DeclareBlockers(vec![(flyer, attacker)])));
+}
+
+/// Keldon Megaliths fires only with an empty hand.
+#[test]
+fn keldon_megaliths_is_hellbent() {
+    let mut g = pod(2);
+    let land = ready(&mut g, 0, catalog::keldon_megaliths());
+    let life = g.players[1].life;
+    let held = g.add_card_to_hand(0, catalog::island());
+    assert!(!activate(&mut g, land, 1, Some(Target::Player(1))));
+    g.players[0].hand.retain(|c| c.id != held);
+    assert!(activate(&mut g, land, 1, Some(Target::Player(1))));
+    assert_eq!(g.players[1].life, life - 1);
+}
+
+/// Kor Blademaster shares double strike with equipped Warriors only.
+#[test]
+fn kor_blademaster_arms_equipped_warriors() {
+    let mut g = pod(2);
+    ready(&mut g, 0, catalog::kor_blademaster());
+    let warrior = ready(&mut g, 0, catalog::heir_of_the_wilds());
+    let hood = ready(&mut g, 0, catalog::executioners_hood());
+    let ds = |g: &GameState| g.computed_permanent(warrior).unwrap().keywords().contains(&Keyword::DoubleStrike);
+    assert!(!ds(&g));
+    g.battlefield_find_mut(hood).unwrap().attached_to = Some(warrior);
+    assert!(ds(&g));
+}
