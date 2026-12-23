@@ -933,7 +933,7 @@ Claimed: pod seeds 33160-33199.
 
 ## IN PROGRESS 2026-12-23 (Commander run, `modern_decks` two-hundred-eleventh, `01WRuXc4Ls` routine) — the OPEN card rows, a random-sample read
 
-Claimed: pod seeds 33640-33679; the two-hundred-eighth / ninth's OPEN card rows (Veteran Bodyguard, Titania's Song, North Star, Light Up the Night, Close Encounter; the frozen rows out of `commander_text`); a random sample of cards read against their printed text.
+Claimed: pod seeds 33640-33679; the two-hundred-eighth / ninth's OPEN card rows (Veteran Bodyguard, Titania's Song, North Star, Light Up the Night, Close Encounter; the frozen rows out of `commander_text`); every card whose own comment admits a dropped or approximated clause (Imprison, Soul-Scar Mage, Cytoshape, Addle, Street Savvy, the Crabomination .. some 40, plus the `cmdr_*` files' "Residuals" headers).
 
 ## IN PROGRESS 2026-12-23 (Commander run, `modern_decks` two-hundred-tenth, `01WRuXc5VV` routine) — stickers as one subsystem (CR 123)
 
