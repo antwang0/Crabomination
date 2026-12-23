@@ -4671,10 +4671,50 @@ impl Effect {
 
     /// CR 109.2 — whether a target slot filtered by `req` reaches cards off the
     /// battlefield: its filter names the zone, or the effect moves its target
-    /// and the slot doesn't say "permanent". The one scope the auto-picker, the
-    /// enumerator and the cast-time check share.
+    /// and the slot names no kind of permanent, or the effect only ever takes a
+    /// graveyard card. The one scope the auto-picker, the enumerator and the
+    /// cast-time check share.
     pub fn offboard_target_scope(&self, req: &SelectionRequirement) -> bool {
-        req.mentions_offboard_zone() || (self.may_target_offboard_card() && !req.names_permanent())
+        req.mentions_offboard_zone()
+            || (self.may_target_offboard_card() && (!req.is_board_only() || self.takes_only_graveyard_cards()))
+    }
+
+    /// Whether the slot filtered by `req` is looked for in graveyards first:
+    /// [`prefers_graveyard_target`](Self::prefers_graveyard_target), where the
+    /// slot reaches one at all.
+    pub fn graveyard_first(&self, req: &SelectionRequirement) -> bool {
+        self.prefers_graveyard_target() && self.offboard_target_scope(req)
+    }
+
+    /// The target is a graveyard card by the effect's own nature, whatever its
+    /// filter leaves unsaid ("target creature card in your graveyard gains
+    /// embalm", an Aura fetched back).
+    fn takes_only_graveyard_cards(&self) -> bool {
+        match self {
+            Effect::GrantFlashbackThisTurn { .. }
+            | Effect::GrantJumpStartThisTurn { .. }
+            | Effect::GrantFlashbackWithCostThisTurn { .. }
+            | Effect::GrantEscapeThisTurn { .. }
+            | Effect::GrantEscapeWithCostThisTurn { .. }
+            | Effect::GrantEmbalmThisTurn { .. }
+            | Effect::GrantEncoreThisTurn { .. }
+            | Effect::GrantHarmonizeThisTurn { .. }
+            | Effect::AttachAuraFromGraveyardTo { .. } => true,
+            Effect::ExileUntilSourceLeaves { return_to, .. } => {
+                matches!(return_to, crate::card::ExileReturnZone::Graveyard)
+            }
+            Effect::CastWithoutPayingImmediate { source_zone, .. }
+            | Effect::CastImmediateForLife { source_zone, .. }
+            | Effect::CastImmediateAnyManaType { source_zone, .. } => {
+                matches!(source_zone, crate::card::Zone::Graveyard)
+            }
+            Effect::Reflexive { .. } | Effect::ReflexiveTrigger { .. } => false,
+            other => {
+                let mut found = false;
+                other.for_each_inner(&mut |e| found |= e.takes_only_graveyard_cards());
+                found
+            }
+        }
     }
 
     /// May this effect's target be a card in a graveyard or exile rather than a

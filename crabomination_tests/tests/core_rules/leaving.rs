@@ -4,7 +4,7 @@
 
 use crabomination::card::{CardId, CounterType};
 use crabomination::catalog;
-use crabomination::game::types::{GameAction, TurnStep};
+use crabomination::game::types::{GameAction, Target, TurnStep};
 use crabomination::game::*;
 
 /// `owner`'s permanent under seat 0's control.
@@ -76,4 +76,71 @@ fn cr_800_4a_what_leaves_with_its_owner_left_the_battlefield() {
     assert!(g.players[0].permanent_left_battlefield_this_turn, "revolt, for its controller");
     assert_eq!(g.players[0].creatures_left_battlefield_count, 1);
     assert!(!g.players[1].permanent_left_battlefield_this_turn);
+}
+
+/// CR 603.6c — "whenever this becomes unattached, sacrifice that permanent" is
+/// its controller's, though the Equipment is another player's who left.
+#[test]
+fn cr_603_6c_equipment_that_leaves_with_its_owner_becomes_unattached() {
+    let mut g = multi_player_game(4);
+    main_phase(&mut g, 0);
+    let graft = borrowed(&mut g, 2, catalog::stitchers_graft());
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.battlefield_find_mut(graft).unwrap().attached_to = Some(bear);
+    g.concede(2);
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(bear).is_none(), "sacrificed");
+}
+
+/// CR 610.3 — an Oubliette that leaves with its owner gives the creature back,
+/// tapped as it says.
+#[test]
+fn cr_610_3_an_oubliette_gone_with_its_owner_phases_its_prisoner_in_tapped() {
+    let mut g = multi_player_game(4);
+    let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let oubliette = g.add_card_to_hand(0, catalog::oubliette());
+    main_phase(&mut g, 0);
+    g.players[0].mana_pool.add(crabomination::mana::Color::Black, 3);
+    g.perform_action(GameAction::CastSpell {
+        card_id: oubliette, target: Some(Target::Permanent(bear)), additional_targets: vec![], mode: None, x_value: None,
+    })
+    .unwrap();
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(bear).is_none(), "phased out");
+    g.concede(0);
+    assert!(g.battlefield_find(bear).is_some_and(|c| c.tapped));
+}
+
+/// CR 109.2 — "target creature" is a permanent, though the spell would move it:
+/// a creature card in a graveyard is no target, picked or named.
+#[test]
+fn cr_109_2_exile_target_creature_never_takes_a_graveyard_card() {
+    for (def, mana) in [
+        (catalog::final_death(), 5),
+        (catalog::cruel_revival(), 5),
+        (catalog::revoke_existence(), 2),
+        (catalog::inevitable_defeat(), 4),
+    ] {
+        let mut g = multi_player_game(3);
+        let dead = g.add_card_to_graveyard(1, if def.name == "Revoke Existence" { catalog::sol_ring() } else { catalog::grizzly_bears() });
+        let spell = g.add_card_to_hand(0, def.clone());
+        main_phase(&mut g, 0);
+        for c in crabomination::mana::Color::ALL { g.players[0].mana_pool.add(c, mana); }
+        assert_eq!(g.auto_targets_for_effect_all_slots(&def.effect, 0, None).0, None, "{}", def.name);
+        let cast = GameAction::CastSpell {
+            card_id: spell, target: Some(Target::Permanent(dead)), additional_targets: vec![], mode: None, x_value: None,
+        };
+        assert!(g.perform_action(cast).is_err(), "{} at a graveyard card", def.name);
+    }
+}
+
+/// ... and a "card" stays one: regrowth and graveyard hate still reach theirs.
+#[test]
+fn cr_109_2_a_target_card_is_still_found_in_a_graveyard() {
+    for def in [catalog::disentomb(), catalog::cremate()] {
+        let mut g = multi_player_game(3);
+        g.add_card_to_battlefield(0, catalog::grizzly_bears());
+        let dead = g.add_card_to_graveyard(0, catalog::grizzly_bears());
+        assert_eq!(g.auto_targets_for_effect_all_slots(&def.effect, 0, None).0, Some(Target::Permanent(dead)), "{}", def.name);
+    }
 }

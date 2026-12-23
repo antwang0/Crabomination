@@ -17220,14 +17220,15 @@ impl GameState {
             return !names_an_ability();
         }
         let zoned = filter.is_some_and(|f| f.mentions_offboard_zone());
-        // A loose `Move` may reach a graveyard card ("return target creature
-        // card"), never an exiled one unless its filter names the zone: Run
+        // A loose `Move` may reach a graveyard card ("return target card"; not
+        // "exile target creature"), never an exiled one unless its filter names
+        // the zone: Run
         // Away Together's "target creature" bounced a warped Starfield
         // Vocalist out of exile (fuzzed audit pod, seed 3195392 game 7).
         offboard
             && !names_an_ability()
             && !zoned
-            && (exiled || !effect.may_target_offboard_card() || filter.is_some_and(|f| f.names_permanent()))
+            && (exiled || filter.map_or(!effect.may_target_offboard_card(), |f| !effect.offboard_target_scope(f)))
     }
 
     /// Validate that a target is legally targetable by the given controller:
@@ -23959,6 +23960,7 @@ impl GameState {
             && let Some(filter) = ability
                 .effect
                 .target_filter_for_slot(0)
+                .filter(|f| ability.effect.offboard_target_scope(f))
                 .map(|f| f.resolve_x(x_value.unwrap_or(0)))
         {
             let candidates: Vec<CardId> = self

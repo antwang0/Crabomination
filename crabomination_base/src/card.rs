@@ -5320,14 +5320,27 @@ impl SelectionRequirement {
         }
     }
 
-    /// CR 109.2 / 110.1 — the filter says "permanent" (not "permanent card"):
-    /// every branch of it requires `Permanent`, so off the battlefield it
-    /// names nothing ("return up to one other target nonland permanent").
-    pub fn names_permanent(&self) -> bool {
+    /// CR 109.2 — "target creature", "target artifact", "target nonland …":
+    /// the filter names a kind of permanent and no zone, so it is a permanent.
+    /// "Target creature card from your graveyard" names its zone
+    /// (`scripts/audit_target_zone.py`); a bare `Any` or "instant or sorcery"
+    /// could be a card anywhere, and is not.
+    pub fn is_board_only(&self) -> bool {
+        !self.mentions_offboard_zone() && self.names_permanent_kind()
+    }
+
+    fn names_permanent_kind(&self) -> bool {
         match self {
-            Self::Permanent => true,
-            Self::And(a, b) => a.names_permanent() || b.names_permanent(),
-            Self::Or(a, b) => a.names_permanent() && b.names_permanent(),
+            Self::Permanent
+            | Self::Creature
+            | Self::Artifact
+            | Self::Enchantment
+            | Self::Planeswalker
+            | Self::Land
+            | Self::Nonland => true,
+            Self::HasCardType(t) => !matches!(t, CardType::Instant | CardType::Sorcery | CardType::Kindred),
+            Self::And(a, b) => a.names_permanent_kind() || b.names_permanent_kind(),
+            Self::Or(a, b) => a.names_permanent_kind() && b.names_permanent_kind(),
             _ => false,
         }
     }

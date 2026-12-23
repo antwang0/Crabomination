@@ -6783,6 +6783,14 @@ impl GameState {
             if creature {
                 events.push(GameEvent::CreatureLeftWithoutDying { card_id: id, controller });
             }
+            // "Whenever this becomes unattached, sacrifice that permanent"
+            // (Stitcher's Graft) is its controller's trigger.
+            if controller != p
+                && let Some((host, def)) =
+                    self.battlefield_find(id).and_then(|c| Some((c.attached_to?, c.definition.arc())))
+            {
+                self.note_unattached(id, &def, controller, host);
+            }
         }
         self.battlefield.retain(|c| c.owner != p);
         for &(id, ..) in &leavers {

@@ -209,6 +209,32 @@ pub fn vain(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
     a.decider = Box::new(Yes);
     a.stack.remove(at);
     let mut c = b.g;
+    if std::env::var_os("DBG").is_some() { for it in c.stack.iter() { eprintln!("{it:?}"); } }
     if !play_on(&mut a) || !play_on(&mut c) { return Some(vec!["stuck".into()]); }
     diff(table(&a, &b.seat[..3], gone, &[b.src]), table(&c, &b.seat[..3], gone, &[b.src]))
+}
+
+/// A card off the battlefield aimed at by a slot whose filter names no zone
+/// (CR 109.2: "target creature" is a permanent).
+pub fn astray(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
+    let mut b = with(def, if ev == "self" { "etb" } else { ev });
+    go(&mut b, ev)?;
+    let g = &b.g;
+    let mut out = vec![];
+    for it in g.stack.iter() {
+        let (src, effect, mode, target, more) = match it {
+            StackItem::Trigger { source, effect, mode, target, additional_targets, .. } => (*source, &**effect, *mode, target, additional_targets),
+            StackItem::Spell { card, mode, target, additional_targets, .. } => (card.id, &card.definition.effect, *mode, target, additional_targets),
+        };
+        if src != b.src { continue; }
+        for (i, t) in target.iter().chain(more).enumerate() {
+            let Target::Permanent(id) = t else { continue };
+            let at = if g.exile.iter().any(|c| c.id == *id) { "exile" }
+                else if g.players.iter().any(|p| p.graveyard.iter().any(|c| c.id == *id)) { "graveyard" }
+                else { continue };
+            let Some(f) = effect.target_filter_for_slot_in_mode(i as u8, Some(mode.unwrap_or(0))) else { continue };
+            if !f.mentions_offboard_zone() { out.push(format!("slot {i} {at}: {f:?}")); }
+        }
+    }
+    (!out.is_empty()).then_some(out)
 }
