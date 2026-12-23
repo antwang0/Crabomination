@@ -6878,34 +6878,39 @@ impl GameState {
                     })
                     .map(|c| (c.id, c.definition.name.to_string()))
                     .collect();
-                if candidates.is_empty() {
-                    return Err(GameError::SelectionRequirementViolated);
+                let (optional, skip) = self.find_card_anywhere(card_id).map_or((false, false), |c| {
+                    self.offboard_slot0_optional(&c.definition.effect, mode, x_value, card_id, &candidates)
+                });
+                if !skip {
+                    if candidates.is_empty() {
+                        return Err(GameError::SelectionRequirementViolated);
+                    }
+                    self.pending_decision = Some(Box::new(crate::game::types::PendingDecision {
+                        decision: crate::decision::Decision::ChooseCards {
+                            source: card_id,
+                            prompt: format!(
+                            "{source_name}{}",
+                            crate::decision::OFFBOARD_TARGET_PROMPT_SUFFIX,
+                        ),
+                            candidates,
+                            min: u32::from(!optional),
+                            max: 1,
+                            eligible: None,
+                            value,
+                        },
+                        resume: crate::game::types::ResumeContext::CastSlot0TargetPick {
+                            caster: p,
+                            action: Box::new(crate::game::types::GameAction::CastSpell {
+                                card_id,
+                                target: None,
+                                additional_targets,
+                                mode,
+                                x_value,
+                            }),
+                        },
+                    }));
+                    return Ok(vec![]);
                 }
-                self.pending_decision = Some(Box::new(crate::game::types::PendingDecision {
-                    decision: crate::decision::Decision::ChooseCards {
-                        source: card_id,
-                        prompt: format!(
-                        "{source_name}{}",
-                        crate::decision::OFFBOARD_TARGET_PROMPT_SUFFIX,
-                    ),
-                        candidates,
-                        min: 1,
-                        max: 1,
-                        eligible: None,
-                        value,
-                    },
-                    resume: crate::game::types::ResumeContext::CastSlot0TargetPick {
-                        caster: p,
-                        action: Box::new(crate::game::types::GameAction::CastSpell {
-                            card_id,
-                            target: None,
-                            additional_targets,
-                            mode,
-                            x_value,
-                        }),
-                    },
-                }));
-                return Ok(vec![]);
             }
         }
         // Multi-target spells: bind the next missing slot (see
@@ -14536,12 +14541,7 @@ impl GameState {
         // selection. Matched (not consumed): a hand-paying caster's cast
         // is replayed once per mana tap, and every one of those replays
         // is the same declined decision.
-        let suppressed = self.scratch.suppress_extra_target_prompts.as_ref().is_some_and(|d| {
-            d.caster == self.priority.player_with_priority
-                && d.card_id == card_id
-                && d.target == *target
-                && d.additional_targets == additional_targets
-        });
+        let suppressed = self.further_targets_declined(card_id, target.as_ref(), additional_targets);
         let slot_info = if !suppressed && target.is_some() && self.seat_prompts(p) {
             self.find_card_anywhere(card_id).and_then(|card| {
                 // "Extra target only on your main phase" spells (Return
@@ -14610,6 +14610,14 @@ impl GameState {
         if let Some((filter, source_name, slot_text, optional, distinct)) = slot_info {
             let chosen: Vec<&Target> =
                 target.iter().chain(additional_targets.iter()).collect();
+            // CR 601.2c — "with equal toughness", "with total mana value 4 or
+            // less": only what fits the targets already named is offered.
+            let named: Vec<Option<Target>> = if filter.mentions_cross_slot() {
+                chosen.iter().map(|t| Some((*t).clone())).collect()
+            } else {
+                Vec::new()
+            };
+            let fits = |g: &Self, t: &Target| named.is_empty() || g.cross_slot_targets_ok(&filter, t, &named);
             // An off-board slot (a graveyard / exile card) can't be
             // clicked: a `ChooseCards` modal over the matching cards, the
             // slot-0 path's shape, with an empty pick as the decline.
@@ -14625,6 +14633,7 @@ impl GameState {
                                 !chosen.iter().skip(first).any(|t| **t == Target::Permanent(c.id))
                             })
                             && self.evaluate_requirement_static(&filter, &Target::Permanent(c.id), p, Some(card_id))
+                            && fits(self, &Target::Permanent(c.id))
                     })
                     .map(|c| (c.id, c.definition.name.to_string()))
                     .collect();
@@ -14671,6 +14680,7 @@ impl GameState {
                             && (named_controllers.is_empty()
                                 || s.target_controller_key(t).is_none_or(|k| !named_controllers.contains(&k)))
                             && s.evaluate_requirement_static(&filter, t, p, Some(card_id))
+                            && fits(s, t)
                             && match spell.as_ref() {
                                 Some(sp) => s.spell_target_legal(sp, p, t).is_ok(),
                                 None => s.check_target_legality(t, p).is_ok(),
@@ -14715,6 +14725,33 @@ impl GameState {
         false
     }
 
+    /// The priority holder said "no more targets" to this very cast.
+    fn further_targets_declined(&self, card_id: CardId, target: Option<&Target>, additional_targets: &[Target]) -> bool {
+        self.scratch.suppress_extra_target_prompts.as_ref().is_some_and(|d| {
+            d.caster == self.priority.player_with_priority
+                && d.card_id == card_id
+                && d.target.as_ref() == target
+                && d.additional_targets == additional_targets
+        })
+    }
+
+    /// An off-board slot 0 that may stay empty ("up to two target cards", "any
+    /// number of target …"): `(optional, skip the ask)` — skipped once
+    /// declined, or with nothing to name. A duel's bots keep naming one: their
+    /// `Cost` label would read the option as "exile nothing".
+    pub(crate) fn offboard_slot0_optional(
+        &self,
+        eff: &Effect,
+        mode: Option<usize>,
+        x_value: Option<u32>,
+        card_id: CardId,
+        candidates: &[(CardId, String)],
+    ) -> (bool, bool) {
+        let optional = (self.commander_game() || self.poses_to_person(self.priority.player_with_priority))
+            && eff.target_slot_optional_x(0, mode, x_value.unwrap_or(0));
+        (optional, optional && (candidates.is_empty() || self.further_targets_declined(card_id, None, &[])))
+    }
+
     /// CR 601.2c — slot 0 of a graveyard cast whose target lives off the
     /// battlefield ("return target creature card from your graveyard",
     /// Generous Revival's flashback). The client's cursor can't pick a
@@ -14751,6 +14788,12 @@ impl GameState {
             return Ok(false);
         };
         let candidates = self.offboard_target_candidates(&filter, p, card_id);
+        let (optional, skip) = self.find_card_anywhere(card_id).map_or((false, false), |c| {
+            self.offboard_slot0_optional(&c.definition.effect, mode, x_value, card_id, &candidates)
+        });
+        if skip {
+            return Ok(false);
+        }
         if candidates.is_empty() {
             return Err(GameError::SelectionRequirementViolated);
         }
@@ -14759,7 +14802,7 @@ impl GameState {
                 source: card_id,
                 prompt: format!("{source_name}{}", crate::decision::OFFBOARD_TARGET_PROMPT_SUFFIX),
                 candidates,
-                min: 1,
+                min: u32::from(!optional),
                 max: 1,
                 eligible: None,
                 value,
@@ -23798,40 +23841,43 @@ impl GameState {
                 .map(|f| f.resolve_x(x_value.unwrap_or(0)))
         {
             let candidates = self.offboard_target_candidates(&filter, p, card_id);
-            if candidates.is_empty() {
-                return Err(GameError::SelectionRequirementViolated);
+            let (optional, skip) = self.offboard_slot0_optional(&ability.effect, chosen_mode, x_value, card_id, &candidates);
+            if !skip {
+                if candidates.is_empty() {
+                    return Err(GameError::SelectionRequirementViolated);
+                }
+                let value = self.offboard_pick_value(&ability.effect, chosen_mode);
+                let source_name = self
+                    .find_card_anywhere(card_id)
+                    .map(|c| c.definition.name.to_string())
+                    .unwrap_or_default();
+                self.pending_decision = Some(Box::new(crate::game::types::PendingDecision {
+                    decision: crate::decision::Decision::ChooseCards {
+                        source: card_id,
+                        prompt: format!(
+                            "{source_name}{}",
+                            crate::decision::OFFBOARD_TARGET_PROMPT_SUFFIX,
+                        ),
+                        candidates,
+                        min: u32::from(!optional),
+                        max: 1,
+                        eligible: None,
+                        value,
+                    },
+                    resume: crate::game::types::ResumeContext::CastSlot0TargetPick {
+                        caster: p,
+                        action: Box::new(GameAction::ActivateAbility {
+                            card_id,
+                            ability_index,
+                            target: None,
+                            additional_targets: additional_targets.clone(),
+                            x_value,
+                            mode: chosen_mode,
+                        }),
+                    },
+                }));
+                return Ok(());
             }
-            let value = self.offboard_pick_value(&ability.effect, chosen_mode);
-            let source_name = self
-                .find_card_anywhere(card_id)
-                .map(|c| c.definition.name.to_string())
-                .unwrap_or_default();
-            self.pending_decision = Some(Box::new(crate::game::types::PendingDecision {
-                decision: crate::decision::Decision::ChooseCards {
-                    source: card_id,
-                    prompt: format!(
-                        "{source_name}{}",
-                        crate::decision::OFFBOARD_TARGET_PROMPT_SUFFIX,
-                    ),
-                    candidates,
-                    min: 1,
-                    max: 1,
-                    eligible: None,
-                    value,
-                },
-                resume: crate::game::types::ResumeContext::CastSlot0TargetPick {
-                    caster: p,
-                    action: Box::new(GameAction::ActivateAbility {
-                        card_id,
-                        ability_index,
-                        target: None,
-                        additional_targets: additional_targets.clone(),
-                        x_value,
-                        mode: chosen_mode,
-                    }),
-                },
-            }));
-            return Ok(());
         }
 
         // Reject the activation if the chosen target has hexproof / shroud /

@@ -1641,6 +1641,27 @@ impl GameState {
         }
     }
 
+    /// [`choose_up_to_cards`](Self::choose_up_to_cards) for a pick that isn't
+    /// optional: `n` cards of `candidates` (which holds at least `n`).
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn choose_exactly_cards(
+        &mut self,
+        seat: usize,
+        prompt: String,
+        source: CardId,
+        candidates: Vec<(CardId, String)>,
+        n: u32,
+        value: PickValue,
+        effect: &Effect,
+        auto_default: Vec<CardId>,
+    ) -> Option<Vec<CardId>> {
+        if self.seat_prompts(seat) || !matches!(self.decider.kind(), crate::decision::DeciderKind::Auto) {
+            self.ask_seat_cards(seat, prompt, source, candidates, n, n, value, effect)
+        } else {
+            Some(auto_default)
+        }
+    }
+
     /// Log-replaying sibling of [`ask_seat_cards`], usable in an arm that asks
     /// more than one question (the stash variant only works as the arm's first
     /// ask). Shares `ask_seat_bool`'s cursor contract. A headless `AutoDecider`
@@ -3876,7 +3897,8 @@ impl GameState {
         }
         // CR 701.9 — emit a single "discarded one or more cards" batch per
         // player who discarded during this resolution (Magmakin Artillerist).
-        if !self.scratch.cards_discarded_per_player_this_resolution.is_empty() {
+        // A resolution that stops to ask isn't over: its last run counts them all.
+        if self.suspend_signal.is_none() && !self.scratch.cards_discarded_per_player_this_resolution.is_empty() {
             let mut batches: Vec<(usize, u32)> = self
                 .scratch.cards_discarded_per_player_this_resolution
                 .iter()
@@ -17315,13 +17337,13 @@ impl GameState {
                     let mut offer: Vec<(CardId, String)> = Vec::with_capacity(cands.len());
                     offer.extend(cands.iter().filter(|c| c.2 == default).map(|c| (c.2, c.3.clone())));
                     offer.extend(cands.iter().filter(|c| c.2 != default).map(|c| (c.2, c.3.clone())));
-                    let picked = self.choose_up_to_cards(
+                    let picked = self.choose_exactly_cards(
                         ctx.controller,
                         "Choose a card to exile.".into(),
                         ctx.source.unwrap_or(CardId(0)),
                         offer,
                         1,
-                        if own { PickValue::Gain } else { PickValue::Cost },
+                        if own { PickValue::Gain } else { PickValue::Free(1) },
                         effect,
                         vec![default],
                     );
@@ -38944,7 +38966,7 @@ impl GameState {
                 let picked = if linked.len() <= n {
                     auto
                 } else {
-                    let Some(v) = self.choose_up_to_cards(
+                    let Some(v) = self.choose_exactly_cards(
                         me,
                         format!("Return {n} cards to the battlefield"),
                         source,
@@ -43144,7 +43166,7 @@ impl GameState {
                 });
                 auto.truncate(take);
                 let src = ctx.source.unwrap_or(CardId(0));
-                let Some(picked) = self.choose_up_to_cards(
+                let Some(picked) = self.choose_exactly_cards(
                     ctx.controller,
                     format!("Put which {take} card(s) on top of that player's library?"),
                     src,
@@ -43323,7 +43345,7 @@ impl GameState {
                 let take = 5.min(candidates.len());
                 let auto: Vec<CardId> = candidates.iter().take(take).map(|(id, _)| *id).collect();
                 let src = ctx.source.unwrap_or(CardId(0));
-                let Some(kept) = self.choose_up_to_cards(
+                let Some(kept) = self.choose_exactly_cards(
                     p,
                     "Keep which five cards on top of your library?".to_string(),
                     src,

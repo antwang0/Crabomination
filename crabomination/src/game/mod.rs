@@ -20938,12 +20938,14 @@ impl GameState {
 
     /// A declined "up to N targets" slot is scoped to one cast attempt. The
     /// attempt ends when the cast lands (the card is no longer in the caster's
-    /// hand) — everything before that is a replay of the same decision,
+    /// hand or graveyard, and nothing more is asked) — everything before that is a replay of the same decision,
     /// including the `ManualTapRequired` bounces, so the record has to survive
     /// those.
     fn clear_stale_target_suppression(&mut self) {
         if let Some(declined) = &self.scratch.suppress_extra_target_prompts
+            && self.pending_decision.is_none()
             && !self.players[declined.caster].hand.iter().any(|c| c.id == declined.card_id)
+            && !self.players[declined.caster].graveyard.iter().any(|c| c.id == declined.card_id)
         {
             self.scratch.suppress_extra_target_prompts = None;
         }
@@ -29268,35 +29270,38 @@ impl GameState {
                 })
                 .map(|c| (c.id, c.definition.name.to_string()))
                 .collect();
-            if candidates.is_empty() {
-                return Err(GameError::SelectionRequirementViolated);
+            let (optional, skip) = self.offboard_slot0_optional(&ability.effect, None, x_value, card_id, &candidates);
+            if !skip {
+                if candidates.is_empty() {
+                    return Err(GameError::SelectionRequirementViolated);
+                }
+                let value = self.offboard_pick_value(&ability.effect, None);
+                let source_name = self.battlefield[pos].definition.name.to_string();
+                self.pending_decision = Some(Box::new(PendingDecision {
+                    decision: Decision::ChooseCards {
+                        source: card_id,
+                        prompt: format!(
+                            "{source_name}{}",
+                            crate::decision::OFFBOARD_TARGET_PROMPT_SUFFIX,
+                        ),
+                        candidates,
+                        min: u32::from(!optional),
+                        max: 1,
+                        eligible: None,
+                        value,
+                    },
+                    resume: ResumeContext::CastSlot0TargetPick {
+                        caster: p,
+                        action: Box::new(GameAction::ActivateLoyaltyAbility {
+                            card_id,
+                            ability_index,
+                            target: None,
+                            x_value,
+                        }),
+                    },
+                }));
+                return Ok(vec![]);
             }
-            let value = self.offboard_pick_value(&ability.effect, None);
-            let source_name = self.battlefield[pos].definition.name.to_string();
-            self.pending_decision = Some(Box::new(PendingDecision {
-                decision: Decision::ChooseCards {
-                    source: card_id,
-                    prompt: format!(
-                        "{source_name}{}",
-                        crate::decision::OFFBOARD_TARGET_PROMPT_SUFFIX,
-                    ),
-                    candidates,
-                    min: 1,
-                    max: 1,
-                    eligible: None,
-                    value,
-                },
-                resume: ResumeContext::CastSlot0TargetPick {
-                    caster: p,
-                    action: Box::new(GameAction::ActivateLoyaltyAbility {
-                        card_id,
-                        ability_index,
-                        target: None,
-                        x_value,
-                    }),
-                },
-            }));
-            return Ok(vec![]);
         }
 
         // Validate the target: targeting legality (hexproof / shroud / protection
@@ -30427,26 +30432,35 @@ impl GameState {
                 let DecisionAnswer::Cards(ids) = answer else {
                     return Err(GameError::DecisionAnswerMismatch);
                 };
-                let Some(id) = ids.first().copied() else {
-                    return Err(GameError::DecisionAnswerMismatch);
-                };
-                let _ = caster;
                 let mut action = *action;
                 match &mut action {
-                    GameAction::CastSpell { target, .. }
-                    | GameAction::CastPrepareSpell { target, .. }
-                    | GameAction::CastFlashback { target, .. }
-                    | GameAction::CastHarmonize { target, .. }
-                    | GameAction::CastRetrace { target, .. }
-                    | GameAction::CastEscape { target, .. }
-                    | GameAction::ActivateAbility { target, .. }
-                    | GameAction::ActivateLoyaltyAbility { target, .. } => {
-                        *target = Some(Target::Permanent(id));
-                    }
+                    GameAction::CastSpell { target, card_id, .. }
+                    | GameAction::CastPrepareSpell { target, creature_id: card_id, .. }
+                    | GameAction::CastFlashback { target, card_id, .. }
+                    | GameAction::CastHarmonize { target, card_id, .. }
+                    | GameAction::CastRetrace { target, card_id, .. }
+                    | GameAction::CastEscape { target, card_id, .. }
+                    | GameAction::ActivateAbility { target, card_id, .. }
+                    | GameAction::ActivateLoyaltyAbility { target, card_id, .. } => match ids.first() {
+                        Some(id) => *target = Some(Target::Permanent(*id)),
+                        // "Up to one target card", and none is named. A required
+                        // slot ignores the record and asks again.
+                        None => {
+                            self.scratch.suppress_extra_target_prompts = Some(DeclinedExtraTargets {
+                                caster,
+                                card_id: *card_id,
+                                target: None,
+                                additional_targets: Vec::new(),
+                            });
+                        }
+                    },
                     _ => return Err(GameError::DecisionAnswerMismatch),
                 }
                 let cast_card = action.cast_card_id();
                 let result = self.replay_action(action);
+                if cast_card.is_none() && ids.is_empty() && self.pending_decision.is_none() {
+                    self.scratch.suppress_extra_target_prompts = None;
+                }
                 return match cast_card {
                     Some(id) => self.settle_prepare_after_cast(id, result),
                     None => result,
