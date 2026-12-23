@@ -162,8 +162,14 @@ fn shift<T>(order: &mut [T], is: impl Fn(&T) -> bool, delta: i32) -> bool {
     at != to
 }
 
-/// Respawn the open modal from the working order.
-fn respawn(commands: &mut Commands, state: &mut DecisionUiState, modal: &Query<Entity, With<DecisionModal>>) {
+/// Respawn the open modal from the working order, keyboard focus in place.
+fn respawn(
+    commands: &mut Commands,
+    state: &mut DecisionUiState,
+    modal: &Query<Entity, With<DecisionModal>>,
+    focus: &mut crate::systems::modal_keys::ModalFocus,
+) {
+    focus.respawning();
     for e in modal {
         commands.entity(e).despawn();
     }
@@ -174,6 +180,7 @@ fn respawn(commands: &mut Commands, state: &mut DecisionUiState, modal: &Query<E
 pub fn handle_order_moves(
     mut commands: Commands,
     mut state: ResMut<DecisionUiState>,
+    mut focus: ResMut<crate::systems::modal_keys::ModalFocus>,
     moves: Query<(&Interaction, &OrderMove), Changed<Interaction>>,
     modal: Query<Entity, With<DecisionModal>>,
 ) {
@@ -187,7 +194,7 @@ pub fn handle_order_moves(
             OrderList::DamageOrder => shift(&mut state.damage_order, |id| *id == mv.card, mv.delta),
         };
         if moved {
-            respawn(&mut commands, &mut state, &modal);
+            respawn(&mut commands, &mut state, &modal, &mut focus);
         }
     }
 }
@@ -196,6 +203,7 @@ pub fn handle_order_moves(
 pub fn handle_scry_toggles(
     mut commands: Commands,
     mut state: ResMut<DecisionUiState>,
+    mut focus: ResMut<crate::systems::modal_keys::ModalFocus>,
     toggles: Query<(&Interaction, &ScryToggleButton), Changed<Interaction>>,
     modal: Query<Entity, With<DecisionModal>>,
 ) {
@@ -205,7 +213,7 @@ pub fn handle_scry_toggles(
         }
         if let Some(entry) = state.scry.iter_mut().find(|(id, _)| *id == toggle.card_id) {
             entry.1 = !entry.1;
-            respawn(&mut commands, &mut state, &modal);
+            respawn(&mut commands, &mut state, &modal, &mut focus);
         }
     }
 }

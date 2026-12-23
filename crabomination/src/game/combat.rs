@@ -1288,6 +1288,9 @@ impl GameState {
         if self.step != TurnStep::DeclareAttackers {
             return Err(GameError::WrongStep { actual: self.step });
         }
+        if self.attack_is_in() {
+            return Err(GameError::AttackersAlreadyDeclared);
+        }
         // A combat whose end-of-combat step was never left (a caller that
         // jumped the step) is over by now: CR 511.3's removal, late.
         if self.combat_damage_dealt() {

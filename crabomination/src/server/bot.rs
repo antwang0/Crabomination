@@ -4201,6 +4201,9 @@ impl HeuristicBot {
             self.blocks_declared = false;
             self.optional_yes_this_step = 0;
         }
+        // A bot that joins mid-step (a rollout's, a reloaded game's) finds the
+        // attack already in; the engine takes one a step.
+        self.attackers_declared |= state.attack_is_in();
     }
 
     /// Is this combat step's declaration still to be made? For the Monte

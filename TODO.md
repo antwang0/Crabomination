@@ -32,7 +32,7 @@ index table at the top (triaged at the sixty-seventh pass — don't re-take that
 7. ⚠ **`(-363)`: an exact allocation prediction is not a prediction of the row.** `players` as `SmallVec<[Player; 2]>` removed exactly the promised allocations and lost, because a `SmallVec` read is a branch where a `Vec` read is a load. `Box`→`Arc` is one pointer hop and fine; inlining a table the engine indexes is not.
 8. 📐 **The pool trilogy (`(-367)` won, `(-368)` / `(-369)` lost):** what matters is allocations recovered per call and frames the guard crosses — a `Drop` guard costs drop-flag bookkeeping at every frame it is returned through. An allocation's price is a range (PERF has it); size a lead by the bytes it copies, not only the count. A fresh container is a fresh box: re-take the base and read what it says.
 9. ⚠ **An `Arc` swap needs the atomic check, and it passed** (`bench_ab.py`, noise): `simulate_match_pairs_piloted` takes `&[CardFactory]`, so each thread builds its own `CardDefinition`s and no `Arc<TokenDefinition>` is shared across threads. Check the sharing before worrying about the refcount.
-10. **Perf queue:** taken `(-362)`, `(-364)`..`(-367)`, `(-370)`, `(-377)`..`(-379)`; refuted `(-363)`, `(-369)`, `(-380)` (`affected_from_requirement`'s `types` inline: exact allocation count, `fixed` +0.055 % on the read branch). Declined, no build spent: the auto-tap `events` buffer (15 of 21 consumers move it into their own accumulator) and `PrintedList::push` as (T). Open: `affected_from_requirement`'s 102,806 calls on `cube` (50.7 M inclusive, a pure function of requirement + controller recomputed per static per gather → a per-definition cache, `(-380)`); `cp_pool::alloc_parked`'s ~90 Ir of self a call (`(-379)`); `Box<Effect>`; also (H) (price the clone side first), (N), (P).
+10. **Perf queue:** taken `(-362)`, `(-364)`..`(-367)`, `(-370)`, `(-377)`..`(-379)`; refuted `(-363)`, `(-369)`, `(-380)` (`affected_from_requirement`'s `types` inline: exact allocation count, `fixed` +0.055 % on the read branch). Declined, no build spent: the auto-tap `events` buffer (15 of 21 consumers move it into their own accumulator) and `PrintedList::push` as (T). Taken 2026-12-23: `(-392)` (`affected_from_requirement` in one walk, `cube` -0.49 %) and `(-393)` (`cp_pool::alloc_parked` in place). Open: `Box<Effect>`; also (H) (price the clone side first), (N), (P).
 11. ⚠ **`fixed` is the control for a three-pool split** (`(-361)`): a row whose pools split (trigger-heavy pools move, `fixed` doesn't) is a workload row; one that moves all three together is a codegen row.
 12. **The Ir profile is flat — do not re-derive it** (largest line 0.97 %). ⚠ The allocation and clone tables are not flat. ⚠ `Battlefield`'s lane word is full (the strip lane took shift 62, `(-375)`); a new lane needs a second word — `const` assertion in `zone.rs`.
 13. ⚠ **Traps, all live.** `cargo build --profile profiling-fast -p crabomination --bin bot_ladder --no-default-features` — both flags load-bearing; `nm <bin> | grep -cE " (T|t) (_)?mi_"` = 0 before filing a number. Don't edit the tree while a measurement binary builds. Never overlap two sweep blocks on four cores. Disk fills mid-run and fails a build as a compile error — clear `target/debug/incremental` before the release build. Rebuild an A/B's base after every rebase. Box timings: PERF.
@@ -245,54 +245,54 @@ owner→controller, the combat preview and chips, and the text items below
 - [x] Alt-cost modal: Enter / Space also cast the hovered card / pass.
 - [x] Attack All guesses attackers instead of `cv.legal_attackers` (one "can't attack" creature rejects the batch; stolen creatures left out).
 - [x] Pods: a seat nobody attacked is stopped to declare blocks (`declares_blocks` is the duel rule).
-- [ ] Next Turn / End Turn presses dropped unless holding priority.
-- [ ] Rematch after a lobby / LAN / puzzle / draft match starts the wrong game.
-- [ ] Cast pickers aren't `InGameRoot`: they outlive the rope, game over and the match.
-- [ ] Take-back request stuck after a reconnect (auto-pass dead for the game).
-- [ ] Rejected resume token: "reconnecting" banner forever; dead Rejoin kept.
+- [x] Next Turn / End Turn presses dropped unless holding priority.
+- [x] Rematch after a lobby / LAN / puzzle / draft match starts the wrong game.
+- [x] Cast pickers aren't `InGameRoot`: they outlive the rope, game over and the match.
+- [x] Take-back request stuck after a reconnect (auto-pass dead for the game).
+- [x] Rejected resume token: "reconnecting" banner forever; dead Rejoin kept.
 
 **Board / panels show the wrong state**
 - [x] (V) Rows, clicks and the abilities menu key on `owner`, not `controller` (stolen permanents).
-- [ ] (V) Pod seats 2+ have no graveyard pile or player target zone.
-- [ ] Animated Vehicles / lands keep their spawn row and never show tapped.
-- [ ] Transform / turn face up never re-skins; back-face MDFC art path wrong.
-- [ ] Exiled cards fly to the library / graveyard pile.
-- [ ] Spectating a duel stacks both boards on the far side.
-- [ ] Opponents' face-down hand cards leak into the next match.
+- [x] (V) Pod seats 2+ have no graveyard pile or player target zone.
+- [x] Animated Vehicles / lands keep their spawn row and never show tapped.
+- [x] Transform / turn face up never re-skins; back-face MDFC art path wrong.
+- [x] Exiled cards fly to the library / graveyard pile.
+- [x] Spectating a duel stacks both boards on the far side.
+- [x] Opponents' face-down hand cards leak into the next match.
 - [x] (V) Combat preview re-projects dealt damage (false LETHAL) — server `combat_preview`.
 - [x] (V) Attackers all read "unblocked" after blocks are declared.
-- [ ] (V) "Zzz" through the opponent's turn on creatures that can block.
-- [ ] Pod threat alarm sums every opponent (on at full life).
-- [ ] (V) Spectators see "Defeat.".
-- [ ] Alt peek and zone browsers don't refresh while open; MDFC back face shown twice.
-- [ ] Rematch carries life history / life ticker; `MatchStats` leaks into puzzles.
-- [ ] Chess clock not reset, ticks after game over, bills humans for bot think; rope toast lost after a manual-mana suspend.
-- [ ] "→ target" for spells targeting spells; combat hints stale after declarations.
-- [ ] First-strike commander damage double-counted (client display only: the engine counts each damage step once — `cr_903_10a_first_and_double_strike_*`); turn-order strip ignores reversal; Hint dead after leaving mid-think.
-- [ ] Match history: pod losses lost on early leave; puzzles / lobby filed as Modern; spectated lobby game filed as a loss.
-- [ ] Draft: a card move re-splits basics (splash lost); no exit before the deck is built.
+- [x] (V) "Zzz" through the opponent's turn on creatures that can block.
+- [x] Pod threat alarm sums every opponent (on at full life).
+- [x] (V) Spectators see "Defeat.".
+- [x] Alt peek and zone browsers don't refresh while open; MDFC back face shown twice.
+- [x] Rematch carries life history / life ticker; `MatchStats` leaks into puzzles.
+- [x] Chess clock not reset, ticks after game over, bills humans for bot think; rope toast lost after a manual-mana suspend.
+- [x] "→ target" for spells targeting spells; combat hints stale after declarations.
+- [x] First-strike commander damage double-counted (client display only: the engine counts each damage step once — `cr_903_10a_first_and_double_strike_*`); turn-order strip ignores reversal; Hint dead after leaving mid-think.
+- [x] Match history: pod losses lost on early leave; puzzles / lobby filed as Modern; spectated lobby game filed as a loss.
+- [x] Draft: a card move re-splits basics (splash lost); no exit before the deck is built.
 
 **Keyboard / pad**
-- [ ] Hand-card picks (discard, Brainstorm) not keyboard-reachable; `ModalRoots` lacks the mode picker, ability / hand menus, cast pickers.
-- [ ] Modal focus starts on the invisible root and returns there after each move.
-- [ ] Pad keys injected unordered against `PreUpdate` readers; remaps onto fixed keys unwarned; keymap Done dead while capturing.
-- [ ] Auto-rematch field not a text field; X opens the bug prompt with "x"; empty hand menu eats Esc.
-- [ ] (V) Menu text fields: no space bar, no ':' in paths, no `~`; focused field types under overlays.
+- [x] Hand-card picks (discard, Brainstorm) not keyboard-reachable; `ModalRoots` lacks the mode picker, ability / hand menus, cast pickers.
+- [x] Modal focus starts on the invisible root and returns there after each move.
+- [x] Pad keys injected unordered against `PreUpdate` readers; remaps onto fixed keys unwarned; keymap Done dead while capturing.
+- [x] Auto-rematch field not a text field; X opens the bug prompt with "x"; empty hand menu eats Esc.
+- [x] (V) Menu text fields: no space bar, no ':' in paths, no `~`; focused field types under overlays.
 
 **Text**
 - [x] (V) Raw engine errors in the log ("CardId(42)"); (V) Debug enums ("Step → PreCombatMain", "PlusOnePlusOne", "TimeLord", "Now a Elf").
 - [x] Brainstorm prompt says bottom (it's top); OrderBottom captioned "Top".
-- [ ] Search wording reused for hand / graveyard / top-N picks.
-- [ ] Seat placeholders ("May play (P1)", "seat 1", "→ P2", "player 2", "#7").
+- [x] Search wording reused for hand / graveyard / top-N picks.
+- [x] Seat placeholders ("May play (P1)", "seat 1", "→ P2", "player 2", "#7").
 - [x] (V) Draft / sealed seat named "You" ("You loses", "You's", "You wins").
 - [x] Plurals ((V) "1 land drops", (V) "Picked 1 cards", "1 picks", "(1 cards)", "1 spells", "2 bot").
-- [ ] Land-drop chip on opponents' turns.
-- [ ] Lobby: bots counted twice, menu format ignored, fake Sealed.
-- [ ] Labels that ignore rebinds (Space, Keep (K), Mulligan (M), V, X, I).
-- [ ] Danger-coloured "on the play" / "your priority" chips.
-- [ ] Alt tooltip duplicates abilities / equip / ward ("Ward {2}"); recast badges as mana value ("Flashback {3}").
-- [ ] Legend-rule buttons indistinguishable; draft opponent colours mismatch; "Pick 17/15".
-- [ ] Host LAN busy port → silent bot game, port 0 accepted; in-game render quality not saved; spectator chat silently dropped.
+- [x] Land-drop chip on opponents' turns.
+- [x] Lobby: bots counted twice, menu format ignored, fake Sealed.
+- [x] Labels that ignore rebinds (Space, Keep (K), Mulligan (M), V, X, I).
+- [x] Danger-coloured "on the play" / "your priority" chips.
+- [x] Alt tooltip duplicates abilities / equip / ward ("Ward {2}"); recast badges as mana value ("Flashback {3}").
+- [x] Legend-rule buttons indistinguishable; draft opponent colours mismatch; "Pick 17/15".
+- [x] Host LAN busy port → silent bot game, port 0 accepted; in-game render quality not saved; spectator chat silently dropped.
 
 ## Engine — Robustness / defects
 
@@ -381,12 +381,12 @@ client and upkeep items while the gates run. Tick a line here when it lands.
   graveyard card · [ ] 5 own buffs on opposing creatures · [ ] 6 big attackers into small deathtouch · [ ] 7 trample in the lethal-over-walkers
   read · [ ] 8 all-out / walker attacks and every blocker offered · [ ] 9 first strike, haste, token sacrifices, surveilled lands · [ ] 10 flash
   timing, unplayed lands, auto-tap · [ ] 11 `-wl`, FRA only · [ ] 12 anchor margin 0.05 with exceptions
-- Rules: [x] 13 declarations first in duels (CR 508.1 / 509.1; duel records from before it stop at the first action it refuses)
+- Rules: [x] 13 declarations first in duels, and one attack a step (CR 508.1 / 509.1; duel records from before it stop at the first action it refuses)
 - Measuring: [x] 14 the corpus's 92 worst positions (`bot_puzzles --positions corpora/fra-sealed-2026-12-22/positions PROFILE`) · [x] 15 a mistake counter over any corpus (`scripts/corpus.py mistakes`) · [ ] 16 same 200 decks, fixed bot · [ ] 17
   re-rate the FRA cards (proposal only)
-- Client: [ ] 18 wrong / blocked actions · [ ] 19 wrong state shown · [ ] 20 keyboard and text · [ ] 21 opponent strength · [ ] 22 win chance on the
-  game-over screen
-- Upkeep: [ ] 23 four learners in one batched step · [ ] 24 two open PERF candidates · [x] 25 suite on a full /tmp or a busy box
+- Client: [x] 18 wrong / blocked actions · [x] 19 wrong state shown · [x] 20 keyboard and text · [x] 21 opponent strength (Easy / Medium / Hard;
+  the gaps are not measured) · [x] 22 win chance on the game-over screen
+- Upkeep: [x] 23 four learners in one batched step (built: the same nets, not faster, taken out; ML_NOTES "x63: four members stacked") · [x] 24 two open PERF candidates (PERF `(-392)`, `(-393)`: cube -0.56 %) · [x] 25 suite on a full /tmp or a busy box
 
 ### The hidden-information model: the ladder gate is owed (2026-12-09)
 

@@ -159,9 +159,16 @@ const OPP_X_SPREAD: f32 = 14.0;
 
 // ── Seat helpers ─────────────────────────────────────────────────────────────
 
+/// The seat on the camera's edge: the viewer's own, or the first for a
+/// spectator, who has none (with nobody near, a watched duel stacked both
+/// boards on the far edge).
+fn near_seat(viewer: usize) -> usize {
+    if viewer == crabomination::net::SPECTATOR_SEAT { 0 } else { viewer }
+}
+
 /// True if `seat` is the viewer (camera-side player).
 pub fn is_viewer(seat: usize, viewer: usize) -> bool {
-    seat == viewer
+    seat == near_seat(viewer)
 }
 
 /// Sign that flips the Z axis between viewer (+1) and opponent (-1) seats.
@@ -175,7 +182,7 @@ fn opponent_index(seat: usize, viewer: usize, n_seats: usize) -> (usize, usize) 
     if is_viewer(seat, viewer) {
         return (0, 1);
     }
-    let opps: Vec<usize> = (0..n_seats).filter(|s| *s != viewer).collect();
+    let opps: Vec<usize> = (0..n_seats).filter(|s| !is_viewer(*s, viewer)).collect();
     let total = opps.len().max(1);
     let idx = opps.iter().position(|&s| s == seat).unwrap_or(0);
     (idx, total)
@@ -276,7 +283,7 @@ pub fn pod_frame(seat: usize, viewer: usize, n_seats: usize) -> Option<SeatFrame
         return None;
     }
     // Clockwise from the viewer: `(yaw, column)`, column −1 left, +1 right.
-    let k = (seat + n_seats - viewer % n_seats) % n_seats;
+    let k = (seat + n_seats - near_seat(viewer) % n_seats) % n_seats;
     let (yaw, column) = match (n_seats, k) {
         (4, 0) => (0.0, -1.0),
         (4, 1) => (PI, -1.0),
@@ -394,7 +401,7 @@ fn front_count(n: usize) -> usize {
 /// clockwise distance from the viewer (0 = viewer, front-left).
 fn seat_slot(seat: usize, viewer: usize, n_seats: usize) -> (bool, usize, usize) {
     let n = n_seats.max(1);
-    let k = (seat + n - (viewer % n)) % n;
+    let k = (seat + n - (near_seat(viewer) % n)) % n;
     let fc = front_count(n);
     let bc = n - fc;
     if k == 0 {
@@ -694,7 +701,7 @@ const OPP_HAND_STEP: f32 = CARD_WIDTH * 0.18;
 /// gliding flat at Y=0), so only X/Z are meaningful here.
 pub fn player_hand_anchor(seat: usize, viewer: usize, n_seats: usize) -> Vec3 {
     if let Some(f) = pod_frame(seat, viewer, n_seats) {
-        let z = if seat == viewer { HAND_CENTER_Z } else { FAR_HAND_Z } - HAND_ANCHOR_PULLBACK;
+        let z = if is_viewer(seat, viewer) { HAND_CENTER_Z } else { FAR_HAND_Z } - HAND_ANCHOR_PULLBACK;
         return f.point(Vec3::new(0.0, 0.01, z));
     }
     let spot = seat_spot(seat, viewer, n_seats);
@@ -1300,17 +1307,19 @@ pub fn seat_region(seat: usize, viewer: usize, n_seats: usize) -> Rect {
 // ── Stack cards ──────────────────────────────────────────────────────────────
 
 /// World transform for a back-row card (lands and support permanents),
-/// with stacking offsets for identical lands and token piles.
+/// with stacking offsets for identical lands and token piles, turned if
+/// `tapped`.
 pub fn back_row_card_transform(
     battlefield: &[crabomination::net::PermanentView],
     owner: usize,
     viewer: usize,
     n_seats: usize,
     card_id: CardId,
+    tapped: bool,
 ) -> Option<Transform> {
     let (group_slot, index, total_groups) =
         back_row_group_info_from_view(battlefield, owner, card_id)?;
-    let base = bf_card_transform(owner, viewer, n_seats, group_slot, total_groups, true, false);
+    let base = bf_card_transform(owner, viewer, n_seats, group_slot, total_groups, true, tapped);
     // Stagger pulls subsequent cards toward the back of the row (toward the
     // owner's edge of the table) so each land's name strip stays visible; a
     // token pile (Treasures, Clues) fans a few steps and piles up.
@@ -1326,6 +1335,22 @@ pub fn back_row_card_transform(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A spectator sees the table from the first seat's side, at every size.
+    /// Matching no seat, a watched duel had both boards on the far edge.
+    #[test]
+    fn a_spectator_sits_behind_the_first_seat() {
+        let watching = crabomination::net::SPECTATOR_SEAT;
+        for n in 2..=6 {
+            for seat in 0..n {
+                assert_eq!(seat_spot(seat, watching, n), seat_spot(seat, 0, n), "seat {seat} of {n}");
+                assert_eq!(pod_frame(seat, watching, n), pod_frame(seat, 0, n), "seat {seat} of {n}");
+                let spread = Spread::default();
+                assert_eq!(seat_board_outline(seat, watching, n, &spread), seat_board_outline(seat, 0, n, &spread));
+            }
+        }
+        assert!(deck_position(0, watching, 2).z > 0.0 && deck_position(1, watching, 2).z < 0.0);
+    }
 
     #[test]
     fn a_token_pile_fans_a_few_steps_and_piles_up() {

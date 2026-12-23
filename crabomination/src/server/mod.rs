@@ -796,6 +796,11 @@ fn run_match_inner(
 
     loop {
         hint::cancel_stale(&mut hint_jobs, &state);
+        // A bot is to act: its thinking is on nobody's clock. The slice ran
+        // on until the bots were done, and billed the human for all of it.
+        if bots.get(expected_actor(&state, &GameAction::PassPriority)).is_some_and(|b| b.is_some()) {
+            stop_clock(&mut clock_since, &mut clock_left, &seat_tx);
+        }
         if asked.is_none()
             && drive_bots(
                 &mut state,
@@ -1222,12 +1227,7 @@ fn run_match_inner(
                 asked = Some(a);
                 rope = None;
                 // Stop the chess clock: bill the running slice; nobody's runs.
-                if let Some((s, since)) = clock_since.take()
-                    && let Some(left) = clock_left[s].as_mut()
-                {
-                    *left = left.saturating_sub(since.elapsed());
-                    send_clocks(&clock_left, None, &seat_tx);
-                }
+                stop_clock(&mut clock_since, &mut clock_left, &seat_tx);
             }
             ClientMsg::RespondUndo { accept } => {
                 // A late answer, to a request already settled, is moot.
@@ -1696,6 +1696,22 @@ fn send_clocks(clock_left: &[Option<Duration>], running: Option<usize>, seat_tx:
                 running,
             });
         }
+    }
+}
+
+/// Stop the running clock, if any: bill its seat up to now and tell the table
+/// nobody's runs. A seat left with nothing concedes when the clock next comes
+/// back to it.
+fn stop_clock(
+    clock_since: &mut Option<(usize, Instant)>,
+    clock_left: &mut [Option<Duration>],
+    seat_tx: &[Option<mpsc::Sender<ServerMsg>>],
+) {
+    if let Some((seat, since)) = clock_since.take()
+        && let Some(left) = clock_left[seat].as_mut()
+    {
+        *left = left.saturating_sub(since.elapsed());
+        send_clocks(clock_left, None, seat_tx);
     }
 }
 
@@ -3797,6 +3813,61 @@ mod tests {
         drop(c1);
         let outcome = handle.join().unwrap();
         assert!(outcome.winner.is_some(), "the non-flagged seat won");
+    }
+
+    /// A bot's thinking isn't on the human's chess clock. The slice ran on
+    /// until the bots were done, so a slow bot could flag its opponent.
+    #[test]
+    fn chess_clock_does_not_bill_a_human_for_the_bots_thinking() {
+        /// Passes, after 700 ms of thought the first time.
+        struct SlowBot(bool);
+        impl Bot for SlowBot {
+            fn next_action(&mut self, state: &GameState, seat: usize) -> Option<GameAction> {
+                if expected_actor(state, &GameAction::PassPriority) != seat || state.pending_decision.is_some() {
+                    return None;
+                }
+                if !std::mem::replace(&mut self.0, true) {
+                    thread::sleep(Duration::from_millis(700));
+                }
+                Some(GameAction::PassPriority)
+            }
+        }
+        let (s0, c0) = seat_pair();
+        let handle = thread::spawn(move || {
+            run_match_inner(
+                two_player_game(),
+                vec![SeatOccupant::Human(s0), SeatOccupant::Bot(Box::new(SlowBot(false)))],
+                vec![],
+                None,
+                None,
+                None,
+                RECONNECT_GRACE,
+                None,
+                Some(Duration::from_millis(600)),
+            )
+        });
+        drain_initial(&c0);
+        // The human passes at once; the bot then thinks for longer than the
+        // human's whole budget.
+        c0.tx.send(ClientMsg::SubmitAction(GameAction::PassPriority)).unwrap();
+        let mut running = Vec::new();
+        let deadline = Instant::now() + Duration::from_secs(20);
+        while Instant::now() < deadline {
+            match c0.rx.recv_timeout(Duration::from_millis(100)) {
+                // The human's clock, the bot's think, the human's clock again.
+                Ok(ServerMsg::Clock { running: r, .. }) => {
+                    running.push(r);
+                    if running.len() == 3 {
+                        break;
+                    }
+                }
+                Ok(ServerMsg::MatchOver { .. }) => panic!("flagged by the bot's think"),
+                _ => {}
+            }
+        }
+        assert_eq!(running, vec![Some(0), None, Some(0)]);
+        drop(c0);
+        handle.join().unwrap();
     }
 
     #[test]
