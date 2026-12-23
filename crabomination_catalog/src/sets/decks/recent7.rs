@@ -54,16 +54,18 @@ pub fn mardu_woe_reaper() -> CardDefinition {
 
 // ── Blue ─────────────────────────────────────────────────────────────────
 
-/// Peek — {U} Instant. Look at target player's hand, then draw a card. (The
-/// look is information-only; the engine resolves it as a cantrip.)
+/// Peek — {U} Instant. Look at target player's hand. Draw a card.
 pub fn peek() -> CardDefinition {
     CardDefinition {
         name: "Peek",
         cost: cost(&[u()]),
         card_types: vec![CardType::Instant],
-        effect: Effect::Draw {
-            who: Selector::You,
-            amount: Value::ONE,
+        effect: Effect::TargetPlayerThen {
+            filter: SelectionRequirement::Player,
+            then: Box::new(Effect::Seq(vec![
+                Effect::LookAtHand { who: Selector::Target(0) },
+                Effect::Draw { who: Selector::You, amount: Value::ONE },
+            ])),
         },
         ..Default::default()
     }

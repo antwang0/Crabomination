@@ -9022,18 +9022,23 @@ pub fn zodiac_goat() -> CardDefinition {
     }
 }
 
-/// Farmstead — {W}{W}{W} Aura (land). Enchanted land has "At the beginning of
-/// your upkeep, you may pay {W}{W}; if you do, you gain 1 life." (The trigger
-/// rides the Aura, so it is the Aura's controller's upkeep — INCOMPLETE_CARDS.)
+/// Farmstead — {W}{W}{W} Aura. Enchanted land has "At the beginning of your upkeep, you may pay
+/// {W}{W}. If you do, you gain 1 life" (its controller, in their upkeep).
 pub fn farmstead() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::StepBegins(TurnStep::Upkeep), EventScope::YourControl),
-            effect: Effect::MayPay {
-                description: "Pay {W}{W} to gain 1 life?".into(),
-                mana_cost: cost(&[w(), w()]),
-                body: Box::new(Effect::GainLife { who: Selector::You, amount: Value::ONE }),
-                else_: None,
+        static_abilities: vec![StaticAbility {
+            description: "Enchanted land has \"At the beginning of your upkeep, you may pay {W}{W}. If you do, you gain 1 life.\"",
+            effect: StaticEffect::GrantTriggeredAbility {
+                filter: R::IsHostOfSource,
+                ability: Box::new(TriggeredAbility {
+                    event: EventSpec::new(EventKind::StepBegins(TurnStep::Upkeep), EventScope::YourControl),
+                    effect: Effect::MayPay {
+                        description: "Pay {W}{W} to gain 1 life?".into(),
+                        mana_cost: cost(&[w(), w()]),
+                        body: Box::new(Effect::GainLife { who: Selector::You, amount: Value::ONE }),
+                        else_: None,
+                    },
+                }),
             },
         }],
         ..aura_on("Farmstead", cost(&[w(), w(), w()]), R::Land, None)

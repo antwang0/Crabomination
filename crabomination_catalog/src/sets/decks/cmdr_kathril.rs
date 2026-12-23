@@ -1,10 +1,6 @@
 //! Commander: the cards the **Symbiotic Swarm** precon (C20, Kathril, Aspect
 //! Warper) needed beyond what the catalog had. Tests in
 //! `tests/recent_b/cmdr_kathril.rs`.
-//!
-//! Residuals (each also on its card):
-//! - **Cairn Wanderer** — landwalk and protection are copied for the five
-//!   basic land types and the five colors only.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EventKind, EventScope, EventSpec,

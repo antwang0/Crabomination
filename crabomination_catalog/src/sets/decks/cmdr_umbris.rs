@@ -18,24 +18,6 @@
 //!
 //! - `StaticEffect::ControlOpponentsSearches` — Opposition Agent's search
 //!   hijack (`GameState::search_hijacker` + `exile_found_for_hijacker`).
-//!
-//! Residuals (approximations, each also on the card's doc comment):
-//! - "Put there from their library this turn" (The Weaver King, Captain
-//!   N'ghathrod) counts mills; a surveil isn't recorded.
-//! - Arvinox exiles face up (the look/face-down part is informational only).
-//! - Toxrill's -1/-1 per slime counter is stacked per counter up to 15.
-//! - Opponent-chosen picks the engine auto-resolves (Yarok's Fenlurker exiles
-//!   by hand order, Blot Out / Szat's Will break ties by board order, Braids'
-//!   "shares a card type" is the type you picked).
-//! - Stone of Erech exiles opponents' dying *nontoken* creatures (the engine's
-//!   Valentin replacement); a dying token still dies.
-//! - Opposition Agent hijacks every search of the searcher's own library
-//!   (`scripts/audit_search_hijack.py` gates it); only cards found in the
-//!   *library* are exiled — a multi-zone search's graveyard/hand find goes
-//!   where it was headed.
-//! - Mind Flayer's control lasts while it remains on the battlefield (not
-//!   "while you control it"); Elder Brain's trigger also fires attacking a
-//!   planeswalker (reading its controller).
 
 use crate::card::{
     ActivatedAbility, AdditionalCastCost, CardDefinition, CardType, CounterType, CreatureType,
@@ -1301,10 +1283,9 @@ pub fn endless_evil() -> CardDefinition {
     }
 }
 
-/// Stone of Erech — {1} Legendary Artifact. "If a creature an opponent
-/// controls would die, exile it instead. {2}, {T}, Sacrifice Stone of Erech:
-/// Exile target player's graveyard. Draw a card." (The replacement is the
-/// engine's Valentin one, which covers nontoken creatures.)
+/// Stone of Erech — {1} Legendary Artifact. "If a creature an opponent controls would die,
+/// exile it instead. {2}, {T}, Sacrifice Stone of Erech: Exile target player's graveyard.
+/// Draw a card."
 pub fn stone_of_erech() -> CardDefinition {
     CardDefinition {
         name: "Stone of Erech",

@@ -1088,7 +1088,7 @@ pub fn pollen_remedy() -> CardDefinition {
                     else_: std::sync::Arc::new(Value::Const(3)),
                 },
                 filter: R::any_target(),
-                max_targets: 3,
+                max_targets: 6,
             },
         )
     }

@@ -4,10 +4,6 @@
 //!
 //! "Modified" is CR 700.9 (`R::IsModified`): counters, Equipment, or an Aura
 //! its controller controls.
-//!
-//! Residuals (each also on its card):
-//! - **Concord with the Kami** — "choose one or more" picks every mode that
-//!   can do something.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType, EnchantmentSubtype,

@@ -190,11 +190,11 @@ pub fn cracked_skull() -> CardDefinition {
         triggered_abilities: vec![
             // "Look at **target player's** hand …" — the trigger's own slot,
             // separate from the Aura's enchant target.
-            etb(Effect::DiscardChosen {
+            etb(Effect::MayPickFromHand { body: Box::new(Effect::DiscardChosen {
                 from: target_filtered(R::Player),
                 count: Value::ONE,
                 filter: R::Nonland,
-            }),
+            }) }),
             TriggeredAbility {
                 event: EventSpec::new(EventKind::DealtDamage, EventScope::EnchantedBySource),
                 effect: Effect::Destroy {

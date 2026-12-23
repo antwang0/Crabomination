@@ -298,9 +298,8 @@ pub fn solidarity_of_heroes() -> CardDefinition {
     )
 }
 
-/// Silence the Believers — {2}{B}{B} Instant. Strive {2}{B}. Exile any number
-/// of target creatures. (The attached Auras ride along to the graveyard as an
-/// SBA rather than being exiled with them.)
+/// Silence the Believers — {2}{B}{B} Instant. Strive {2}{B}. Exile any number of target creatures and
+/// all Auras attached to them.
 pub fn silence_the_believers() -> CardDefinition {
     strive(
         "Silence the Believers",
@@ -308,9 +307,12 @@ pub fn silence_the_believers() -> CardDefinition {
         CardType::Instant,
         cost(&[generic(2), b()]),
         R::Creature,
-        Effect::Exile {
-            what: Selector::Target(0),
-        },
+        Effect::Seq(vec![
+            Effect::Exile {
+                what: Selector::AttachedToMe(std::sync::Arc::new(Selector::Target(0))),
+            },
+            Effect::Exile { what: Selector::Target(0) },
+        ]),
     )
 }
 
@@ -410,24 +412,23 @@ pub fn twinflame() -> CardDefinition {
 /// Polymorphous Rush — {2}{U} Instant. Strive {1}{U}. Any number of target
 /// creatures you control become a copy of a chosen creature until end of turn.
 pub fn polymorphous_rush() -> CardDefinition {
-    strive(
+    let mut d = strive(
         "Polymorphous Rush",
         cost(&[generic(2), u()]),
         CardType::Instant,
         cost(&[generic(1), u()]),
         R::Creature.and(R::ControlledByYou),
-        Effect::Seq(vec![
-            Effect::ChoosePermanentForSource {
-                filter: R::Creature,
-            },
-            Effect::BecomeCopyOfFor {
-                what: Selector::Target(0),
-                source: Selector::ChosenPermanentOfSource,
-                duration: Duration::EndOfTurn,
-                non_legendary: false,
-            },
-        ]),
-    )
+        Effect::BecomeCopyOfFor {
+            what: Selector::Target(0),
+            source: Selector::ChosenPermanentOfSource,
+            duration: Duration::EndOfTurn,
+            non_legendary: false,
+        },
+    );
+    // One choice for them all, made before the first of them changes.
+    let copies = std::mem::replace(&mut d.effect, Effect::Noop);
+    d.effect = Effect::Seq(vec![Effect::ChoosePermanentForSource { filter: R::Creature }, copies]);
+    d
 }
 
 /// Launch the Fleet — {W} Sorcery. Strive {1}. Until end of turn, any number

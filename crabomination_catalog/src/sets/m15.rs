@@ -2055,9 +2055,7 @@ pub fn necromancers_stockpile() -> CardDefinition {
     }
 }
 
-/// First Response — {3}{W} Enchantment. Losing life mints a Soldier at the
-/// next upkeep. (The engine's life-loss tally is turn-scoped, so the check
-/// reads "this turn" rather than the printed "last turn".)
+/// First Response — {3}{W} Enchantment. Losing life mints a Soldier at the next upkeep.
 pub fn first_response() -> CardDefinition {
     CardDefinition {
         name: "First Response",

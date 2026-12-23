@@ -1,14 +1,6 @@
 //! Commander: the cards the **Turtle Power!** precon (TMC, Heroes in a Half
 //! Shell) needed beyond what the catalog had. Tests in
 //! `tests/recent_b/cmdr_heroes.rs`.
-//!
-//! Residuals (each also on its card):
-//! - **Heroes in a Half Shell** — "each of those creatures" is each Mutant,
-//!   Ninja or Turtle of yours that dealt damage to a player this turn.
-//! - **Coin of Mastery** — artifact mana is counted from the pool, so mana
-//!   floated from lands and artifacts together can read low.
-//! - **Vigor** — the prevention is a replacement, so "damage can't be
-//!   prevented" doesn't stop it.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType, EnchantmentSubtype,

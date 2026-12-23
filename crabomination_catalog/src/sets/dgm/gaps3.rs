@@ -129,9 +129,8 @@ pub fn teysa_envoy_of_ghosts() -> CardDefinition {
     }
 }
 
-/// Scab-Clan Giant — {4}{R}{G} 4/5 Giant Warrior. When it enters, it fights
-/// target creature an opponent controls. (The printed "chosen at random" is
-/// approximated by a normal target.)
+/// Scab-Clan Giant — {4}{R}{G} 4/5 Giant Warrior. When it enters, it fights target creature
+/// an opponent controls.
 pub fn scab_clan_giant() -> CardDefinition {
     CardDefinition {
         name: "Scab-Clan Giant",

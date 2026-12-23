@@ -554,14 +554,13 @@ pub fn reckoner_shakedown() -> CardDefinition {
         cost(&[generic(2), b()]),
         CardType::Sorcery,
         Effect::Seq(vec![
-            may(
-                "Choose a nonland card for them to discard (else two +1/+1 counters)?",
-                Effect::DiscardChosen {
+            Effect::MayPickFromHand {
+                body: Box::new(Effect::DiscardChosen {
                     from: target_filtered(R::OpponentPlayer),
                     count: Value::ONE,
                     filter: R::Nonland,
-                },
-            ),
+                }),
+            },
             Effect::If {
                 cond: Predicate::ValueAtLeast(Value::CardsDiscardedThisEffect, Value::ONE),
                 then: Box::new(Effect::Noop),

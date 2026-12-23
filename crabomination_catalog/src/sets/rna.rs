@@ -4203,9 +4203,9 @@ pub fn ethereal_absolution() -> CardDefinition {
     }
 }
 
-/// Cry of the Carnarium — {1}{B}{B} Sorcery. All creatures get -2/-2 until end
-/// of turn. If a creature would die this turn, exile it instead. (The exile of
-/// creatures already in graveyards this turn is elided.)
+/// Cry of the Carnarium — {1}{B}{B} Sorcery. All creatures get -2/-2 until end of turn. Exile all
+/// creature cards in graveyards that were put there from the battlefield this turn; a creature
+/// that would die this turn is exiled instead (those here as this resolves).
 pub fn cry_of_the_carnarium() -> CardDefinition {
     CardDefinition {
         name: "Cry of the Carnarium",
@@ -4218,9 +4218,14 @@ pub fn cry_of_the_carnarium() -> CardDefinition {
                 toughness: Value::Const(-2),
                 duration: Duration::EndOfTurn,
             },
-            Effect::ExileIfWouldDieThisTurn {
-                what: Selector::EachPermanent(R::Creature),
+            Effect::Exile {
+                what: Selector::CardsInZone {
+                    who: PlayerRef::EachPlayer,
+                    zone: crate::card::Zone::Graveyard,
+                    filter: R::Creature.and(R::PutIntoGraveyardFromBattlefieldThisTurn),
+                },
             },
+            Effect::ExileIfWouldDieThisTurn { what: Selector::EachPermanent(R::Creature) },
         ]),
         ..Default::default()
     }
@@ -4295,11 +4300,8 @@ pub fn unbreakable_formation() -> CardDefinition {
     }
 }
 
-/// Flames of the Raze-Boar — {5}{R} Instant. Deals 4 damage to target creature
-/// an opponent controls. Then deals 2 damage to each other creature that
-/// player controls if you control a creature with power 4 or greater. (The
-/// second wave hits all that player's creatures; the "other" exclusion of the
-/// 4-damage target — usually already dead — is elided.)
+/// Flames of the Raze-Boar — {5}{R} Instant. 4 damage to target creature an opponent controls, then
+/// 2 to each other creature that player controls if you control one with power 4 or greater.
 pub fn flames_of_the_raze_boar() -> CardDefinition {
     CardDefinition {
         name: "Flames of the Raze-Boar",
@@ -4316,10 +4318,7 @@ pub fn flames_of_the_raze_boar() -> CardDefinition {
                     Value::Const(4),
                 ),
                 then: Box::new(Effect::DealDamage {
-                    to: Selector::ControlledBy {
-                        who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
-                        filter: R::Creature,
-                    },
+                    to: Selector::OtherCreaturesControlledByControllerOf(std::sync::Arc::new(Selector::Target(0))),
                     amount: Value::Const(2),
                 }),
                 else_: Box::new(Effect::Noop),
@@ -4487,34 +4486,36 @@ pub fn screaming_shield() -> CardDefinition {
     }
 }
 
-/// Clear the Stage — {4}{B} Instant. Target creature gets -3/-3 until end of
-/// turn. If you control a creature with power 4 or greater, you may return up
-/// to one creature card from your graveyard to your hand. (The return is a
-/// resolution-time pick rather than a chosen target.)
+/// Clear the Stage — {4}{B} Instant. Target creature gets -3/-3 until end of turn. If you control a
+/// creature with power 4 or greater, return up to one target creature card from your graveyard
+/// to your hand.
 pub fn clear_the_stage() -> CardDefinition {
     CardDefinition {
         name: "Clear the Stage",
         cost: cost(&[generic(4), b()]),
         card_types: vec![CardType::Instant],
-        effect: Effect::Seq(vec![
-            Effect::PumpPT {
-                what: target_filtered(R::Creature),
-                power: Value::Const(-3),
-                toughness: Value::Const(-3),
-                duration: Duration::EndOfTurn,
-            },
-            Effect::If {
-                cond: Predicate::ValueAtLeast(
-                    Value::PowerOf(std::sync::Arc::new(Selector::GreatestPowerYouControl)),
-                    Value::Const(4),
-                ),
-                then: Box::new(Effect::ReturnGraveyardCardsToHand {
-                    filter: R::Creature,
-                    max: Value::ONE,
-                }),
-                else_: Box::new(Effect::Noop),
-            },
-        ]),
+        effect: Effect::OptionalTargets {
+            min: 1,
+            body: Box::new(Effect::Seq(vec![
+                Effect::PumpPT {
+                    what: target_filtered(R::Creature),
+                    power: Value::Const(-3),
+                    toughness: Value::Const(-3),
+                    duration: Duration::EndOfTurn,
+                },
+                Effect::If {
+                    cond: Predicate::ValueAtLeast(
+                        Value::PowerOf(std::sync::Arc::new(Selector::GreatestPowerYouControl)),
+                        Value::Const(4),
+                    ),
+                    then: Box::new(Effect::Move {
+                        what: Selector::TargetFiltered { slot: 1, filter: R::Creature.from_your_graveyard() },
+                        to: ZoneDest::Hand(PlayerRef::You),
+                    }),
+                    else_: Box::new(Effect::Noop),
+                },
+            ])),
+        },
         ..Default::default()
     }
 }

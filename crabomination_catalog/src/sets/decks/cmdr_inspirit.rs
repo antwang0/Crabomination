@@ -1,10 +1,6 @@
 //! Commander: the cards the **Counter Intelligence** precon (EOC, Inspirit,
 //! Flagship Vessel) needed beyond what the catalog had. Tests in
 //! `tests/recent_b/cmdr_inspirit.rs`.
-//!
-//! Residuals (each also on its card):
-//! - **Moxite Refinery** — the X counters may come from among several of your
-//!   artifacts and creatures, not from one.
 
 use std::sync::Arc;
 

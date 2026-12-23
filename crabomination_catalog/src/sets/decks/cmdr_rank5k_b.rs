@@ -373,11 +373,11 @@ pub fn extract_the_truth() -> CardDefinition {
         cost: cost(&[generic(1), b()]),
         card_types: vec![CardType::Sorcery],
         effect: Effect::ChooseMode(vec![
-            Effect::DiscardChosen {
+            Effect::MayPickFromHand { body: Box::new(Effect::DiscardChosen {
                 from: target_filtered(R::OpponentPlayer),
                 count: Value::ONE,
                 filter: R::Creature.or(R::Enchantment).or(R::Planeswalker),
-            },
+            }) },
             Effect::Sacrifice { who: target_filtered(R::OpponentPlayer), count: Value::ONE, filter: R::Enchantment },
         ]),
         ..Default::default()

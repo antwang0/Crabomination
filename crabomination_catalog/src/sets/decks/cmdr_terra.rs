@@ -1,17 +1,6 @@
 //! Commander: the cards the **Revival Trance** precon (FIC, Final Fantasy VI,
 //! Terra, Herald of Hope) needed beyond what the catalog had. Tests in
 //! `tests/recent_b/cmdr_terra.rs`.
-//!
-//! Residuals (each also on its card):
-//! - **Edgar, Master Machinist** — an artifact cast from the graveyard this
-//!   way enters untapped.
-//! - **Espers to Magicite** — the copied card is the first creature card
-//!   exiled, not a chosen target; the artifact-only type is a layer-4 set,
-//!   not a copiable value.
-//! - **The Warring Triad** — the mill is part of the effect, not a cost, and
-//!   you are always the player who adds the mana.
-//! - **Umaro, Raging Yeti** — the random mode is picked, and a damage target
-//!   chosen, as the trigger resolves.
 
 use crate::card::{
     ActivatedAbility, AlternativeCost, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType,

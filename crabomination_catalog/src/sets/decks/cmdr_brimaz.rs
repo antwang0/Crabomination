@@ -1,12 +1,6 @@
 //! Commander: the cards the **Growing Threat** precon (MOC, Brimaz, Blight
 //! of Oreskos) needed beyond what the catalog had. Tests in
 //! `tests/recent_b/cmdr_brimaz.rs`.
-//!
-//! Residuals (each also on its card):
-//! - **Filigree Vector** — the counters go on every creature and artifact you
-//!   control rather than on chosen targets.
-//! - **Vulpine Harvester** — the target may be any artifact card in your
-//!   graveyard; the mana-value check happens as the trigger resolves.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType,

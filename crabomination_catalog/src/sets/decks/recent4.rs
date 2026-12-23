@@ -769,8 +769,7 @@ pub fn magmaquake() -> CardDefinition {
 }
 
 /// Pit Fight — {1}{R/G} Instant. Target creature you control fights another
-/// target creature. 🟡 The second slot is narrowed to one you don't control
-/// (Atzocan Archer's reason).
+/// target creature.
 pub fn pit_fight() -> CardDefinition {
     CardDefinition {
         name: "Pit Fight",

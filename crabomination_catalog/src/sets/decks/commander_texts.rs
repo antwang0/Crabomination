@@ -66,6 +66,34 @@ fn may_look(d: &mut CardDefinition) {
     d.triggered_abilities.iter_mut().for_each(|t| ease(&mut t.effect));
 }
 
+/// The targeted player exiles a card from their hand, their pick, linked to the source.
+fn exiles_a_card_with_this(filter: R) -> Effect {
+    Effect::AsPlayer {
+        who: PlayerRef::Target(0),
+        body: Box::new(Effect::ExileChosenFromHand {
+            from: Selector::You,
+            count: Value::ONE,
+            filter,
+            link_to_source: true,
+            face_down: false,
+        }),
+    }
+}
+
+/// "You *may* choose a card from it."
+fn may_pick(e: &mut Effect) {
+    let pick = std::mem::replace(e, Effect::Noop);
+    *e = Effect::MayPickFromHand { body: Box::new(pick) };
+}
+
+/// "Any number of targets": as many as every other such card takes.
+fn any_number(e: &mut Effect) {
+    match e {
+        Effect::DealDamageDivided { max_targets, .. } | Effect::DealDamageDividedEvenly { max_targets, .. } => *max_targets = 20,
+        other => unreachable!("not divided damage: {other:?}"),
+    }
+}
+
 /// "Whenever you draw your second card each turn": that card's own event, not the count once a draw of several is over.
 fn on_second_draw(d: &mut CardDefinition) {
     d.triggered_abilities[0].event = EventSpec::new(EventKind::NthCardDrawnThisTurn(2), EventScope::YourControl);
@@ -112,6 +140,11 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
                 else_: Box::new(burn),
             };
         }),
+        ("Blood Seeker", |d| {
+            let t = &mut d.triggered_abilities[0];
+            let drain = std::mem::replace(&mut t.effect, Effect::Noop);
+            t.effect = Effect::MayDo { description: "Have that player lose 1 life?".into(), body: Box::new(drain) };
+        }),
         ("Bone Shredder", |d| {
             d.triggered_abilities[0].effect = Effect::Destroy {
                 what: tgt(R::Creature.and(R::Artifact.negate()).and(R::HasColor(Color::Black).negate())),
@@ -146,11 +179,13 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
             // "If you do, that player discards that card, then draws a card."
             if let Some(eye) = &mut d.back_face
                 && let Effect::Seq(steps) = &mut eye.triggered_abilities[0].effect
-                && let Some(Effect::Draw { amount, .. }) = steps.last_mut()
+                && let [discard, Effect::Draw { amount, .. }] = steps.as_mut_slice()
             {
+                may_pick(discard);
                 *amount = Value::CardsDiscardedThisEffect;
             }
         }),
+        ("Conflagrate", |d| any_number(&mut d.effect)),
         ("Consign to Memory", |d| {
             d.effect = Effect::ChooseMode(vec![
                 Effect::CounterAbility { what: tgt(R::HasTriggeredAbilityOnStack) },
@@ -189,6 +224,25 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
                 Effect::GainLife { who: Selector::You, amount: Value::DamageDealtThisResolution },
             ])
         }),
+        ("Crabomination", |d| {
+            // "The top card of their library, a card at random from their graveyard, and a card at random
+            // from their hand", then one spell among them, free.
+            let them = || PlayerRef::Target(0);
+            let exile = |what: Selector| Effect::Move { what, to: ZoneDest::ExileWithSourceStamp };
+            let random = |zone: Zone| Selector::TakeRandom {
+                inner: arc(Selector::CardsInZone { who: them(), zone, filter: R::Any }),
+                count: arc(Value::ONE),
+            };
+            d.triggered_abilities[0].effect = Effect::TargetPlayerThen {
+                filter: R::OpponentPlayer,
+                then: Box::new(Effect::Seq(vec![
+                    exile(Selector::TopOfLibrary { who: them(), count: Value::ONE }),
+                    exile(random(Zone::Graveyard)),
+                    exile(random(Zone::Hand)),
+                    Effect::MayCastExiledWithSource { filter: R::Nonland },
+                ])),
+            };
+        }),
         ("Cursed Totem", |d| d.static_abilities[0].effect = StaticEffect::CreatureActivatedAbilitiesLockedInclMana),
         ("Damping Sphere", |d| {
             d.static_abilities = vec![
@@ -213,6 +267,7 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
                 d.activated_abilities[0].effect = choose_one_then(among, PlayerRef::You, play);
             }
         }),
+        ("Deep-Cavern Bat", |d| may_pick(&mut d.triggered_abilities[0].effect)),
         ("Divergent Equation", |d| {
             // "Up to X target instant and/or sorcery cards from your graveyard."
             let card = R::HasCardType(CardType::Instant).or(R::HasCardType(CardType::Sorcery));
@@ -229,6 +284,11 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
                 }),
             };
         }),
+        ("Doomsday Excruciator", |d| {
+            let t = &mut d.triggered_abilities[0];
+            let exile = std::mem::replace(&mut t.effect, Effect::Noop);
+            t.effect = Effect::ExileFaceDown { body: Box::new(exile) };
+        }),
         ("Eldrazi Confluence", |d| {
             if let Effect::ChooseModesCast { modes, .. } = &mut d.effect {
                 modes[2] = Effect::Seq(vec![
@@ -243,6 +303,7 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
                 ]);
             }
         }),
+        ("Elite Spellbinder", |d| may_pick(&mut d.triggered_abilities[0].effect)),
         ("Embrace the Paradox", |d| {
             if let Effect::Seq(steps) = &mut d.effect
                 && let Some(Effect::MayDo { body, .. }) = steps.last_mut()
@@ -267,6 +328,11 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
             );
         }),
         ("Faerie Vandal", on_second_draw),
+        ("Fireball", |d| any_number(&mut d.effect)),
+        ("Fork", |d| {
+            let copy = std::mem::replace(&mut d.effect, Effect::Noop);
+            d.effect = Effect::CopiesAreColor { color: Color::Red, body: Box::new(copy) };
+        }),
         ("Frilled Deathspitter", |d| {
             if let Effect::DealDamage { to, .. } = &mut d.triggered_abilities[0].effect {
                 *to = tgt(R::OpponentPlayer.or(R::Planeswalker));
@@ -325,6 +391,11 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
                 t.effect = if_still_there();
             }
         }),
+        ("Karn Liberated", |d| {
+            // "Target player exiles a card from their hand": they pick, and it is exiled with Karn.
+            d.loyalty_abilities[0].effect =
+                Effect::TargetPlayerThen { filter: R::Player, then: Box::new(exiles_a_card_with_this(R::Any)) };
+        }),
         ("Killian's Confidence", |d| {
             let event = d.triggered_abilities[0].event.clone();
             d.triggered_abilities[0].event = event.once_per_batch();
@@ -343,6 +414,11 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
         ("Leyline of the Guildpact", |d| grant(d, 1, each(yours(R::Nonland)))),
         ("Mad Ratter", on_second_draw),
         ("Malevolent Rumble", may_look),
+        ("Mausoleum Turnkey", |d| {
+            // "Of an opponent's choice".
+            d.triggered_abilities[0].effect =
+                Effect::ReturnFromGraveyardOpponentChooses { filter: R::Creature, chooser: None };
+        }),
         ("Metamorphosis Fanatic", |d| {
             let effect = std::mem::replace(&mut d.triggered_abilities[0].effect, Effect::Noop);
             d.triggered_abilities[0].effect = Effect::OptionalTargets { min: 0, body: Box::new(effect) };
@@ -365,6 +441,13 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
             };
         }),
         ("Null Rod", no_artifact_abilities),
+        ("Oust", |d| {
+            if let Effect::Seq(steps) = &mut d.effect
+                && let Effect::GainLife { who, .. } = &mut steps[0]
+            {
+                *who = Selector::Player(PlayerRef::ControllerOf(arc(Selector::Target(0))));
+            }
+        }),
         ("Overlord of the Balemurk", |d| {
             let back = R::Creature.and(kind(CreatureType::Avatar).negate()).or(R::Planeswalker);
             for t in &mut d.triggered_abilities {
@@ -378,6 +461,21 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
                     );
                 }
             }
+        }),
+        ("Parallax Nexus", |d| {
+            let them = d.activated_abilities[0].effect.clone();
+            debug_assert!(matches!(them, Effect::ExileFromHand { .. }));
+            d.activated_abilities[0].effect = Effect::TargetPlayerThen {
+                filter: R::OpponentPlayer,
+                then: Box::new(exiles_a_card_with_this(R::Any)),
+            };
+            d.triggered_abilities.push(TriggeredAbility {
+                event: EventSpec::new(EventKind::PermanentLeavesBattlefield, EventScope::SelfSource),
+                effect: Effect::Move {
+                    what: Selector::CardExiledWithSource,
+                    to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
+                },
+            });
         }),
         ("Parallax Tide", |d| {
             if let Effect::ExileUntilSourceLeaves { return_to, .. } = &mut d.activated_abilities[0].effect {
@@ -498,8 +596,19 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
                 *all_players = true;
             }
         }),
+        ("Sinuous Striker", |d| {
+            // "Eternalize—{3}{U}{U}, Discard a card."
+            let eternalize = d.activated_abilities.iter_mut().find(|a| a.from_graveyard).expect("eternalize");
+            eternalize.discard_cost = Some((R::Any, 1));
+        }),
         ("Sojourner's Companion", own_affinity),
         ("Somber Hoverguard", own_affinity),
+        ("Soul-Scar Mage", |d| {
+            d.static_abilities.push(StaticAbility {
+                description: "If a source you control would deal noncombat damage to a creature an opponent controls, put that many -1/-1 counters on that creature instead.",
+                effect: StaticEffect::YourNoncombatDamageToOpposingCreaturesIsCounters,
+            });
+        }),
         ("Stony Silence", no_artifact_abilities),
         ("Stubborn Denial", |d| {
             if let Effect::If { then, .. } = &mut d.effect {
@@ -512,6 +621,15 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
                 && let Some(Effect::MatchingCantBlockThisTurn { live, .. }) = steps.last_mut()
             {
                 *live = true;
+            }
+        }),
+        ("Teferi, Time Raveler", |d| {
+            // "Up to one target artifact, creature, or enchantment", yours too.
+            if let Effect::OptionalTargets { body, .. } = &mut d.loyalty_abilities[1].effect
+                && let Effect::Seq(steps) = &mut **body
+                && let Effect::Move { what, .. } = &mut steps[0]
+            {
+                *what = tgt(R::Artifact.or(R::Creature).or(R::Enchantment));
             }
         }),
         ("Territorial Hammerskull", |d| {

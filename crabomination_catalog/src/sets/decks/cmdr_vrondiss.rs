@@ -1,13 +1,6 @@
 //! Commander: the cards the **Draconic Rage** precon (AFC, Vrondiss, Rage of
 //! Ancients) needed beyond what the catalog had. Tests in
 //! `tests/recent_b/cmdr_fdc.rs` (the precon-batch module).
-//!
-//! Residuals (each also on its card):
-//! - **Berserker's Frenzy** — the 1–14 result's "any number of creatures" is
-//!   every creature your opponents control.
-//! - **Klauth** — "spend this mana only to cast spells" isn't enforced.
-//! - **Sword of Hours** — "the damage dealt" is the damage to each recipient,
-//!   one roll per recipient.
 
 use std::sync::Arc;
 

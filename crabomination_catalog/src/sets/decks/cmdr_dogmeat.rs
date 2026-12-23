@@ -404,7 +404,7 @@ pub fn cass_hand_of_vengeance() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::CreatureDied, EventScope::YourControl)
                 .with_filter(died_with(aura_or_equipment())),
-            effect: Effect::ReturnDyingSubjectAttachmentsTo { host: target_filtered(R::Creature) },
+            effect: Effect::ReturnDyingSubjectAttachmentsTo { host: target_filtered(R::Creature), equipment_only: false },
         }],
         ..legend("Cass, Hand of Vengeance", cost(&[generic(2), r(), w()]), vec![CreatureType::Human, CreatureType::Ranger], 4, 3)
     }

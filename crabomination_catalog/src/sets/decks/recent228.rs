@@ -336,9 +336,8 @@ pub fn shackle_slinger() -> CardDefinition {
     }
 }
 
-/// Fledgling Dragon — {2}{R}{R} 2/2 Dragon. Flying; with threshold it gets
-/// +3/+3 and has "{R}: +1/+0". (The firebreathing is modeled as always
-/// available; it's only relevant once the +3/+3 threshold bonus is live.)
+/// Fledgling Dragon — {2}{R}{R} 2/2 Dragon. Flying; with threshold it gets +3/+3 and has
+/// "{R}: +1/+0".
 pub fn fledgling_dragon() -> CardDefinition {
     CardDefinition {
         name: "Fledgling Dragon",
@@ -364,6 +363,7 @@ pub fn fledgling_dragon() -> CardDefinition {
         }],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[r()]),
+            condition: Some(Predicate::ThresholdActive { who: PlayerRef::You }),
             effect: Effect::PumpPT {
                 what: Selector::This,
                 power: Value::Const(1),

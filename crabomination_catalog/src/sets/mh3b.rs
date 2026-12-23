@@ -267,9 +267,8 @@ pub fn riddle_gate_gargoyle() -> CardDefinition {
     }
 }
 
-/// Thraben Charm — {1}{W} Instant. Choose one — deal damage equal to twice the
-/// creatures you control to target creature; destroy target enchantment; or
-/// exile graveyards. (The graveyard mode wipes all graveyards.)
+/// Thraben Charm — {1}{W} Instant. Choose one — deal damage equal to twice the creatures
+/// you control to target creature; destroy target enchantment; or exile graveyards.
 pub fn thraben_charm() -> CardDefinition {
     CardDefinition {
         name: "Thraben Charm",

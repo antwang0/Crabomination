@@ -1,9 +1,6 @@
 //! Commander: the cards the **Prismari Performance** precon (C21, Zaffai,
 //! Thunder Conductor) needed beyond what the catalog had. Tests in
 //! `tests/recent_b/cmdr_fdc.rs` (the precon-batch module).
-//!
-//! Residuals (each also on its card):
-//! - **Zaffai** — one trigger per copy event, however many copies it made.
 
 use std::sync::Arc;
 

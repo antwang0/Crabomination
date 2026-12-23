@@ -1054,10 +1054,10 @@ pub fn bewilder() -> CardDefinition {
     }
 }
 
-/// Sarkhan, Dragon Ascendant — {1}{R} 2/2 Human Druid. ETB: if you control a
-/// Dragon (our "behold" proxy), create a Treasure. Whenever a Dragon you
-/// control enters, put a +1/+1 counter on Sarkhan; until end of turn it becomes
-/// a Dragon in addition to its other types and gains flying.
+/// Sarkhan, Dragon Ascendant — {1}{R} 2/2 Human Druid. ETB: you may behold a Dragon (one you
+/// control or one in hand); if you do, create a Treasure. Whenever a Dragon you control
+/// enters, put a +1/+1 counter on Sarkhan; until end of turn it becomes a Dragon in
+/// addition to its other types and gains flying.
 pub fn sarkhan_dragon_ascendant() -> CardDefinition {
     CardDefinition {
         name: "Sarkhan, Dragon Ascendant",
@@ -1072,16 +1072,23 @@ pub fn sarkhan_dragon_ascendant() -> CardDefinition {
         toughness: 2,
         triggered_abilities: vec![
             etb(Effect::If {
-                cond: Predicate::SelectorCountAtLeast {
-                    sel: Selector::EachPermanent(
+                cond: Predicate::Any(vec![
+                    Predicate::SelectorExists(Selector::EachPermanent(
                         R::HasCreatureType(CreatureType::Dragon).and(R::ControlledByYou),
-                    ),
-                    n: Value::Const(1),
-                },
-                then: Box::new(Effect::CreateToken {
-                    who: PlayerRef::You,
-                    count: Value::Const(1),
-                    definition: std::sync::Arc::new(crate::game::effects::treasure_token()),
+                    )),
+                    Predicate::SelectorExists(Selector::CardsInZone {
+                        who: PlayerRef::You,
+                        zone: crate::card::Zone::Hand,
+                        filter: R::HasCreatureType(CreatureType::Dragon),
+                    }),
+                ]),
+                then: Box::new(Effect::MayDo {
+                    description: "Behold a Dragon?".into(),
+                    body: Box::new(Effect::CreateToken {
+                        who: PlayerRef::You,
+                        count: Value::Const(1),
+                        definition: std::sync::Arc::new(crate::game::effects::treasure_token()),
+                    }),
                 }),
                 else_: Box::new(Effect::Noop),
             }),

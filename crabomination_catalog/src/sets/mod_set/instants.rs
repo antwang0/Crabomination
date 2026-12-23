@@ -1276,10 +1276,8 @@ pub fn brave_the_elements() -> CardDefinition {
     }
 }
 
-/// Apostle's Blessing — {1}{W/P} Instant. "Target artifact or creature you
-/// control gains protection from artifacts or from the color of your choice
-/// until end of turn." (Only the color-choice mode is modeled; the
-/// "protection from artifacts" alternative isn't a single-keyword grant yet.)
+/// Apostle's Blessing — {1}{W/P} Instant. "Target artifact or creature you control gains
+/// protection from artifacts or from the color of your choice until end of turn."
 pub fn apostles_blessing() -> CardDefinition {
     use crate::mana::ManaSymbol;
     let it = || {
@@ -1530,20 +1528,21 @@ pub fn mending_hands() -> CardDefinition {
     }
 }
 
-/// Reverse Damage — {1}{W}{W} Instant. "The next time a source of your
-/// choice would deal damage to you this turn, prevent that damage. You
-/// gain life equal to the damage prevented this way." (CR 615.1.) Modeled
-/// as a `gain_life` prevention shield on the caster; the source-of-your-
-/// choice restriction collapses (any source's next hit is soaked, up to a
-/// high cap that stands in for "that damage").
+/// Reverse Damage — {1}{W}{W} Instant. The next time a source of your choice would deal damage
+/// to you this turn, prevent it and gain that much life (CR 615.7).
 pub fn reverse_damage() -> CardDefinition {
     CardDefinition {
         name: "Reverse Damage",
         cost: cost(&[generic(1), w(), w()]),
         card_types: vec![CardType::Instant],
-        effect: Effect::PreventNextDamageAndGainLife {
-            target: Selector::You,
-            amount: Value::Const(99),
+        effect: Effect::PreventNextDamageFromChosenSource {
+            filter: SelectionRequirement::Any,
+            reflect: false,
+            to: None,
+            gain_life: true,
+            redirect_to: None,
+            whole_turn: false,
+            exile_top_per_prevented: false,
         },
         ..Default::default()
     }

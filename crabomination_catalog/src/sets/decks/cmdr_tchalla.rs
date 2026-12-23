@@ -1,12 +1,6 @@
 //! Commander: the cards the **Wakanda Forever** precon (MSC, T'Challa, the
 //! Black Panther) needed beyond what the catalog had. Tests in
 //! `tests/recent_b/cmdr_tchalla.rs`.
-//!
-//! Residuals (each also on its card):
-//! - **Ancestral Communion** — its copy keeps the original's target unless a
-//!   prompting seat re-aims it.
-//! - **Panther Habit** — a replacement, so damage that can't be prevented still
-//!   becomes counters.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType, EquipBonus, EventKind,
