@@ -4339,6 +4339,10 @@ impl GameState {
             Value::DivDown(inner, by) => {
                 if *by == 0 { 0 } else { self.evaluate_value(inner, ctx) / *by as i32 }
             }
+            Value::DivDownBy(a, b) => {
+                let by = self.evaluate_value(b, ctx);
+                if by <= 0 { 0 } else { self.evaluate_value(a, ctx) / by }
+            }
             Value::PermanentCountControlledBy(p) => self
                 .resolve_player(p, ctx)
                 .map(|seat| {
@@ -9044,6 +9048,25 @@ impl GameState {
                         }
                     }
                     R::Multicolored => color_set().len() >= 2,
+                    R::ColorCount(n) => color_set().len() == u32::from(*n),
+                    R::IsTransformed => card.transformed,
+                    R::HasLevelUp => !card.definition.level_bands.is_empty(),
+                    R::PowerAtLeastYourLife => {
+                        self.computed_is_creature(card) && self.effective_power(card) >= self.effective_life(controller)
+                    }
+                    R::ToughnessLessThanSourcePower => source
+                        .and_then(|s| self.battlefield_find(s))
+                        .is_some_and(|s| self.effective_toughness(card) < self.effective_power(s)),
+                    R::SharesLandTypeWithLandYouControl => self.shares_land_type_with_yours(card, controller),
+                    R::SameNameAsSpellCastThisTurn => self.name_cast_this_turn(card),
+                    R::HasGreatestManaValueAmong(inner) => {
+                        let mv = card.definition.cost.cmc();
+                        self.evaluate_requirement_static_hinted(inner, target, controller, source, hint)
+                            && !self.battlefield.iter().any(|o| {
+                                o.definition.cost.cmc() > mv
+                                    && self.evaluate_requirement_static_on(inner, o, controller, source)
+                            })
+                    }
                     R::SharesMostCommonColor => {
                         let top = self.most_common_permanent_colors();
                         card.definition.printed_colors().iter().any(|k| top.contains(k))
@@ -10138,6 +10161,15 @@ impl GameState {
                         }
                     }
             R::Multicolored => card.definition.printed_color_set().len() >= 2,
+            R::ColorCount(n) => card.definition.printed_color_set().len() == u32::from(*n),
+            R::IsTransformed => card.transformed,
+            R::HasLevelUp => !card.definition.level_bands.is_empty(),
+            R::PowerAtLeastYourLife => {
+                self.computed_is_creature(card) && self.pt_here(card, true) >= self.effective_life(controller)
+            }
+            R::ToughnessLessThanSourcePower | R::HasGreatestManaValueAmong(_) => false,
+            R::SharesLandTypeWithLandYouControl => self.shares_land_type_with_yours(card, controller),
+            R::SameNameAsSpellCastThisTurn => self.name_cast_this_turn(card),
             R::SharesMostCommonColor => {
                 let top = self.most_common_permanent_colors();
                 card.definition.printed_colors().iter().any(|k| top.contains(k))

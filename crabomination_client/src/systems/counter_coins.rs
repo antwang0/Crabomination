@@ -333,6 +333,7 @@ fn counter_token(kind: CounterType) -> &'static str {
         CounterType::PlusTwoPlusTwo => "+2/+2",
         CounterType::PlusOnePlusTwo => "+1/+2",
         CounterType::MinusTwoMinusOne => "-2/-1",
+        CounterType::MinusTwoMinusTwo => "-2/-2",
         CounterType::Currency => "Currency",
         CounterType::MinusZeroMinusTwo => "-0/-2",
         CounterType::Glyph => "Glyph",
@@ -350,6 +351,9 @@ fn counter_token(kind: CounterType) -> &'static str {
         CounterType::Vitality => "Vitality",
         CounterType::Mannequin => "Mannequin",
         CounterType::Reprieve => "Reprieve",
+        CounterType::Vortex => "Vortex",
+        CounterType::Wage => "Wage",
+        CounterType::Sleight => "Sleight",
         CounterType::Pupa => "Pupa",
         CounterType::Dream => "Dream",
         CounterType::Pin => "Pin",
@@ -552,6 +556,7 @@ fn counter_label_color(kind: CounterType) -> Color {
         | CounterType::MinusZeroMinusOne
         | CounterType::MinusOneMinusZero
         | CounterType::MinusZeroMinusTwo
+        | CounterType::MinusTwoMinusTwo
         | CounterType::MinusTwoMinusOne => Color::srgb(0.98, 0.48, 0.48),
         CounterType::Loyalty => Color::srgb(0.96, 0.82, 0.32),
         CounterType::Charge => Color::srgb(0.42, 0.85, 0.96),

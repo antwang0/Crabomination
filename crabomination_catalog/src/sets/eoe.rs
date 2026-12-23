@@ -8173,13 +8173,17 @@ pub fn scout_for_survivors() -> CardDefinition {
 }
 
 /// Weftwalking — {4}{U}{U} Enchantment. When it enters, shuffle your hand and
-/// graveyard into your library, then draw seven cards, if you cast it. (The
-/// "first spell each player is free" static is dropped.)
+/// graveyard into your library, then draw seven cards, if you cast it. The
+/// first spell each player casts on each of their turns is free.
 pub fn weftwalking() -> CardDefinition {
     CardDefinition {
         name: "Weftwalking",
         cost: cost(&[generic(4), u(), u()]),
         card_types: vec![CardType::Enchantment],
+        static_abilities: vec![crate::card::StaticAbility {
+            description: "The first spell each player casts during each of their turns may be cast without paying its mana cost.",
+            effect: crate::effect::StaticEffect::FirstSpellOnOwnTurnFree,
+        }],
         // "When this enchantment enters, if you cast it, …" (CR 603.4).
         triggered_abilities: vec![{
             let mut t = etb(Effect::Seq(vec![

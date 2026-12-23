@@ -306,6 +306,9 @@ impl BotStep {
     }
 }
 
+#[path = "play_fixes.rs"]
+pub mod play_fixes;
+
 /// [`EvalWeights::rating_fixes`] bit: discards and loots shed the
 /// lowest-*valued* card (`card_ratings`), not the most expensive, and an
 /// optional discard is declined when the pitch is worth more than the gain.
@@ -472,6 +475,12 @@ pub const RF_FACE_PUMP: u32 = 1 << 27;
 /// the 2/2 flier to kill a seat at 2). Blunder set's `kill_the_flier`
 /// (2026-12-10).
 pub const RF_EVADER_AIM: u32 = 1 << 28;
+/// [`RF_AUTOTAP`] counting only the hand cards the lands left over could
+/// cast, hybrid costs included (`play_fixes::AUTOTAP` sets it). A six-drop
+/// that couldn't be cast anyway "needed" the last Plains as much as a
+/// one-drop needed the last Forest, and board order chose (corpus finding
+/// 02.3). Not in [`RATING_FIX_NAMES`]: it goes with the play fixes.
+pub const RF_TAP_CASTABLE: u32 = 1 << 29;
 
 /// `CRAB_AUDIT46_OFF=<mask>`: turns off the x46 deck audit's fixes, for an
 /// A/B (all on by default; read once). [`A46_SELF_KILL`] a cast whose fixed
@@ -1251,6 +1260,10 @@ pub struct EvalWeights {
     /// (the `RF_*` constants) so each can be gated alone: profile
     /// `fixes+rf:<names>` in `bot_ladder`. Zero in the default profile; [`with_fra_fixes`](Self::with_fra_fixes) carries [`RF_ADOPTED`] (2026-11-29).
     pub rating_fixes: u32,
+    /// The fixes from the FRA corpus reading of 2026-12-23, one bit each
+    /// ([`play_fixes`]); set with
+    /// [`with_play_fixes`](Self::with_play_fixes). Ladder `-pf`.
+    pub play_fixes: u32,
     /// MCTS, own post-combat main: a creature cast whose searched mean is
     /// within 0.02 of "pass" is cast. The rollout after a pass casts it next
     /// turn, so the arms tie and noise picked pass: the client pilot idled
@@ -1990,6 +2003,7 @@ impl EvalWeights {
             skip_noop_casts: false,
             loyalty_fixes: false,
             rating_fixes: 0,
+            play_fixes: 0,
             mcts_cast_ties: false,
             counter_reserve: false,
             counter_bar_low: false,
@@ -2145,6 +2159,7 @@ impl EvalWeights {
             skip_noop_casts: false,
             loyalty_fixes: false,
             rating_fixes: 0,
+            play_fixes: 0,
             mcts_cast_ties: false,
             counter_reserve: false,
             counter_bar_low: false,
@@ -2283,6 +2298,7 @@ impl EvalWeights {
             skip_noop_casts: false,
             loyalty_fixes: false,
             rating_fixes: 0,
+            play_fixes: 0,
             mcts_cast_ties: false,
             counter_reserve: false,
             counter_bar_low: false,
@@ -3458,6 +3474,7 @@ impl EvalWeights {
             skip_noop_casts: false,
             loyalty_fixes: false,
             rating_fixes: 0,
+            play_fixes: 0,
             mcts_cast_ties: false,
             counter_reserve: false,
             counter_bar_low: false,
@@ -3617,6 +3634,7 @@ impl EvalWeights {
             skip_noop_casts: false,
             loyalty_fixes: false,
             rating_fixes: 0,
+            play_fixes: 0,
             mcts_cast_ties: false,
             counter_reserve: false,
             counter_bar_low: false,
@@ -3923,6 +3941,7 @@ impl EvalWeights {
             skip_noop_casts: false,
             loyalty_fixes: false,
             rating_fixes: 0,
+            play_fixes: 0,
             mcts_cast_ties: false,
             counter_reserve: false,
             counter_bar_low: false,
@@ -4304,7 +4323,7 @@ pub(super) fn settle_action(state: &GameState, seat: usize, action: &GameAction,
     // Every picker, not only the main phase's cast candidates (the
     // defensive and end-step removal paths cast it too).
     let vetoed = (w.hold_removal && wasted_removal(state, seat, &a))
-        || (w.rating_fixes & RF_POLARITY != 0 && rf_polarity_misaimed(state, seat, &a))
+        || (w.rating_fixes & RF_POLARITY != 0 && polarity_misaimed(state, seat, &a, w.fixes(play_fixes::GIFT)))
         || (w.rating_fixes & RF_PICKS != 0 && returns_duplicate_legend(state, seat, &a))
         || (w.rating_fixes & RF_PICKS != 0 && bounces_own_for_nothing(state, seat, &a))
         || (w.rating_fixes & RF_POLARITY != 0 && team_pump_with_no_team(state, seat, &a))
@@ -4577,6 +4596,11 @@ pub(super) fn settle_search_action(state: &GameState, seat: usize, action: &Game
 /// cast that does nothing, and a combat buy that changes nothing
 /// (`RF_GANG`). Each mirrors its builder's rule, flags included.
 fn candidate_filter_rejects(state: &GameState, seat: usize, a: &GameAction, w: &EvalWeights) -> bool {
+    if (w.fixes(play_fixes::PUMP_HOLD) && play_fixes::boost_misses_its_moment(state, seat, a))
+        || (w.fixes(play_fixes::FLASH) && play_fixes::flash_creature_too_early(state, seat, a))
+    {
+        return true;
+    }
     match a {
         GameAction::CastSpell { card_id, target, mode, x_value, .. } => {
             let Some(c) = state.players[seat].hand.iter().find(|c| c.id == *card_id) else { return false };
@@ -4741,10 +4765,9 @@ impl HeuristicBot {
             return Some(BotStep::plain(a));
         }
 
-        // CR 509.1 — in a Commander game nobody acts before blocks are declared, so the
-        // attacked seat's removal is for the declare attackers step.
+        // CR 509.1 — nobody acts before blocks are declared, so the attacked
+        // seat's removal is for the declare attackers step.
         if state.step == TurnStep::DeclareAttackers
-            && state.declarations_come_first()
             && !is_active
             && state.stack.is_empty()
             && let Some(a) = pick_defensive_removal_any(state, seat, &self.weights)
@@ -4760,16 +4783,6 @@ impl HeuristicBot {
                     && !state.attacking().is_empty()
                     && (state.players.len() == 2 || state.block_declaration_due(seat));
                 if due {
-                    // Kill the biggest attacker BEFORE committing blocks —
-                    // removal cast here shrinks the combat the blocks then
-                    // answer. Validated actions only, so a resolved kill
-                    // falls through to the block declaration next tick.
-                    if !is_active
-                        && !state.declarations_come_first()
-                        && let Some(a) = pick_defensive_removal_any(state, seat, &self.weights)
-                    {
-                        return Some(BotStep::plain(a));
-                    }
                     self.blocks_declared = true;
                     // On our own turn we're choosing the *defender's* blocks
                     // (Master Warcraft, Invasion Plans), so submit only what
@@ -5597,7 +5610,8 @@ fn decide_pending_policy_inner(
         // that wastes every scry and surveil under bot play.
         // Bottom flood and unplayable spells, draw wants first.
         crate::decision::Decision::Scry { player, cards, mode } if *player == seat => {
-            decide_scry(state, seat, cards, *mode)
+            let wanted = if w.fixes(play_fixes::SURVEIL) { play_fixes::lands_wanted(state, seat) } else { 5 };
+            decide_scry(state, seat, cards, *mode, wanted)
         }
         // Prismatic Strands names the color hitting the bot hardest. The ask
         // comes while it resolves, off every zone: the paused resume holds it
@@ -7745,6 +7759,10 @@ pub fn decide_optional_trigger(
     };
     if !take && priced && eval_modes {
         decide_optional_by_outcome(state, seat, w).unwrap_or(false)
+    } else if take && eval_modes && w.fixes(play_fixes::TOKENS) && matches!(kind, K::SacrificeForPayoff) {
+        // The yes is priced too: a 4/6 flier went for the opponent's token.
+        let after = |yes| settle_answer(state, seat, w, crate::decision::DecisionAnswer::Bool(yes));
+        !matches!((after(true), after(false)), (Some(y), Some(n)) if y < n)
     } else {
         take
     }
@@ -8346,6 +8364,14 @@ fn is_hostile_aura(def: &CardDefinition) -> bool {
 /// (52 of 58). The hand-cast guard ([`cast_misaimed_at_own`]) saw only
 /// damage / destroy / exile, and no ability at all.
 pub(super) fn rf_polarity_misaimed(state: &GameState, seat: usize, action: &GameAction) -> bool {
+    polarity_misaimed(state, seat, action, false)
+}
+
+/// [`rf_polarity_misaimed`]; `any_step` ([`play_fixes::GIFT`]) refuses a gift
+/// to an opposing creature after combat too, in the later slots as in the
+/// first, and an Aura that helps what it enchants (Ferocity of the Hunt went
+/// on theirs in 13 of 60 casts).
+fn polarity_misaimed(state: &GameState, seat: usize, action: &GameAction, any_step: bool) -> bool {
     // Which effect the action resolves, and whether it is a spell cast from
     // its card (the only case a hostile Aura applies). Loyalty abilities and
     // prepared spells too: the search's menu offers them at every target,
@@ -8399,7 +8425,8 @@ pub(super) fn rf_polarity_misaimed(state: &GameState, seat: usize, action: &Game
     // A pure boon's later slots ("up to two target creatures each get
     // +1/+1 and gain flying"): the menu fills every slot, so one can land
     // on an opponent's creature while slot 0 is ours.
-    if view.prefers_friendly_target() && !hostile_to_target(view) && state.step < TurnStep::CombatDamage {
+    let before_damage = any_step || state.step < TurnStep::CombatDamage;
+    if view.prefers_friendly_target() && !hostile_to_target(view) && before_damage {
         let theirs_slot = extras.iter().enumerate().any(|(i, t)| {
             let Target::Permanent(id) = t else { return false };
             !view.target_filter_for_slot_in_mode_kicked(u8::try_from(i + 1).unwrap_or(u8::MAX), None, false).is_some_and(requirement_restricts_to_your_creatures)
@@ -8423,6 +8450,9 @@ pub(super) fn rf_polarity_misaimed(state: &GameState, seat: usize, action: &Game
     if ours {
         return hostile;
     }
+    if any_step && matches!(src, Src::Spell) && is_beneficial_aura(def) && state.computed_is_creature(tcard) {
+        return true;
+    }
     if hostile || !view.prefers_friendly_target() || !state.computed_is_creature(tcard) {
         return false;
     }
@@ -8435,7 +8465,7 @@ pub(super) fn rf_polarity_misaimed(state: &GameState, seat: usize, action: &Game
     // until-end-of-turn grant made in a main phase lasts into this turn's
     // combat (an FRA client game, 2026-12-07: the bot's Tomik, Orzhov
     // Lawmage gave the opponent's creature flying).
-    untaps || lasting || state.step < TurnStep::CombatDamage
+    untaps || lasting || before_damage
 }
 
 /// `eff` returns its slot-0 target from the battlefield to a hand.
@@ -9504,8 +9534,11 @@ fn life_value(life: i32, w: &EvalWeights) -> i32 {
 /// thing to lose (it can't be recast and vanishes on leaving), so it sorts
 /// strictly below every real card, even a bare land of `permanent_value` 0.
 fn sacrifice_keep_value(state: &GameState, id: crate::card::CardId, w: &EvalWeights) -> i32 {
-    if state.battlefield_find(id).is_some_and(|c| c.is_token) {
-        return -1;
+    if let Some(c) = state.battlefield_find(id).filter(|c| c.is_token) {
+        // `play_fixes::TOKENS`: a 3/3 token is a 3/3. One less, so it goes
+        // before a card of the same worth.
+        let body = w.fixes(play_fixes::TOKENS) && state.computed_is_creature(c);
+        return if body { permanent_value(state, id, w) - 1 } else { -1 };
     }
     permanent_value(state, id, w)
 }
@@ -10200,7 +10233,10 @@ fn decide_choose_cards(
         }
         return fill_to_min(chosen);
     }
-    if gain && let Some(answer) = super::zone_picks::pick_from_graveyards(state, seat, candidates, max) {
+    let duel_return = w.fixes(play_fixes::GRAVE_PICK) && super::zone_picks::asks_for_a_return(state);
+    if (gain || duel_return)
+        && let Some(answer) = super::zone_picks::pick_from_graveyards(state, seat, candidates, max, duel_return)
+    {
         return answer;
     }
     let owner_of = |id: crate::card::CardId| -> Option<usize> {
@@ -10574,8 +10610,8 @@ fn may_discard_overpays(state: &GameState, seat: usize, source: CardId, descript
 /// card on top — a no-op that wastes every scry in the catalog (the SOS
 /// school lands alone surveil in every college deck). The land logic is
 /// the discard ranker's (see [`hand_worst_first`]): a land is wanted
-/// while total sources — in play plus in hand — run below the
-/// five-source buffer, surplus past it; a spell is kept unless its cost
+/// while total sources — in play plus in hand — run below `lands_wanted`
+/// (five; what the hand waits for under `play_fixes::SURVEIL`), surplus past it; a spell is kept unless its cost
 /// sits more than two land drops beyond what the bot can see. Kept cards
 /// are ordered most-wanted first (index 0 is the next draw). Cards not
 /// in the bot's own library (an opponent-library scry) score neutral and
@@ -10585,6 +10621,7 @@ fn decide_scry(
     seat: usize,
     cards: &[(crate::card::CardId, String)],
     mode: crate::decision::ScryMode,
+    lands_wanted: usize,
 ) -> crate::decision::DecisionAnswer {
     use crate::decision::ScryMode;
     // Another player's library (Portent, Ransack): score for its owner, and
@@ -10620,7 +10657,7 @@ fn decide_scry(
                 // have — it is the card that casts the spell.
                 Some(d) if land_covers(d, missing) => 600,
                 Some(d) if d.is_land() => {
-                    if sources < 5 {
+                    if sources < lands_wanted {
                         500
                     } else {
                         -100
@@ -10773,7 +10810,16 @@ fn decide_mode_by_outcome(
     num_modes: usize,
     w: &EvalWeights,
 ) -> usize {
-    let overflow = |g: &GameState| if g.battlefield.len() > crate::recommend::BOARD_GATE { -100_000_000 } else { 0 };
+    let haste = w.fixes(play_fixes::HASTE);
+    let overflow = |g: &GameState| {
+        if g.battlefield.len() > crate::recommend::BOARD_GATE {
+            -100_000_000
+        } else if haste {
+            play_fixes::haste_term(g, seat, w)
+        } else {
+            0
+        }
+    };
     let mut best: Option<(i32, usize)> = None;
     for m in 0..num_modes {
         let Some(score) =
@@ -11491,6 +11537,7 @@ impl BoardFacts {
                     }
                     SE::FiveColorAlternativeCost
                     | SE::GenericAlternativeCostForFilter { .. }
+                    | SE::AlternativeCostForFilter { .. }
                     | SE::GrantWarpToHandCards { .. }
                     | SE::EnergyAlternativeCostForFilter { .. }
                     | SE::LifeAlternativeCostOncePerYourTurn { .. }
@@ -11498,6 +11545,7 @@ impl BoardFacts {
                     // Multiverse) were invisible here, so neither was used.
                     | SE::ZeroAlternativeCostOncePerTurn { .. }
                     | SE::ZeroAlternativeCostOncePerYourTurn { .. }
+                    | SE::FirstSpellOnOwnTurnFree
                     | SE::ZeroCostOncePerTurnMvAtMostSourceCounters(_)
                     // Henzie's granted blitz, Ashling's granted evoke.
                     | SE::GrantBlitzToSpells { .. }
@@ -15416,7 +15464,10 @@ fn main_phase_sinks<'a>(state: &'a GameState, seat: usize, w: &EvalWeights, have
 /// invisible to all of them; `sac_sinks_priced` is the gate and its doc has
 /// the board that found it.
 fn ability_sacrifices_a_permanent(ab: &crate::effect::ActivatedAbility) -> bool {
-    ab.sac_cost || ab.sac_other_filter.is_some() || ab.sac_other_second.is_some()
+    ab.sac_cost
+        || ab.sac_other_filter.is_some()
+        || ab.sac_other_second.is_some()
+        || !ab.sac_other_each.is_empty()
 }
 
 /// [`ability_sacrifices_a_permanent`] behind [`EvalWeights::sac_sinks_priced`],
@@ -17582,7 +17633,7 @@ fn add_pressure_trades(state: &GameState, seat: usize, mut attacks: Vec<Attack>,
         }
         let Some(card) = state.battlefield.find_by_id(id) else { continue };
         let (_, every_killer_dies) = block_outcomes(state, card, &blockers);
-        if every_killer_dies {
+        if every_killer_dies && !(w.fixes(play_fixes::TRADE_VALUE) && play_fixes::trades_down(state, card, &blockers)) {
             attacks.push(Attack { attacker: id, target: AttackTarget::Player(opp) });
         }
     }
@@ -17777,7 +17828,7 @@ pub fn pick_attacks(state: &GameState, seat: usize) -> Vec<Attack> {
     // computed P/T) run once per candidate attacker — share one gather, the
     // same way `pick_blocks` does. Matters most inside the attack/block sims,
     // which call this on a freshly cloned (and therefore unfrozen) state.
-    let attacks = state.with_frozen_layers(|state| pick_attacks_inner(state, seat, false, 0, false, false, false, false));
+    let attacks = state.with_frozen_layers(|state| pick_attacks_inner(state, seat, false, 0, false, false, false, false, 0));
     super::pod_attack::trim_life_taxed_attacks(state, seat, attacks)
 }
 
@@ -17797,6 +17848,7 @@ pub fn pick_attacks_w(state: &GameState, seat: usize, w: &EvalWeights) -> Vec<At
             w.attack_trades,
             w.no_empty_attacks,
             w.rating_fixes & RF_COMBAT != 0,
+            w.play_fixes,
         )
     })
 }
@@ -18158,6 +18210,7 @@ fn pick_attacks_inner(
     trades: bool,
     no_empty: bool,
     rf_combat: bool,
+    fixes: u32,
 ) -> Vec<Attack> {
     use crate::card::Keyword;
     let target_player = attack_target_player(state, seat, leader_target);
@@ -18261,6 +18314,7 @@ fn pick_attacks_inner(
         let their_turns = turns_to_lethal(state.effective_life(seat), opp_clock);
         our_turns < their_turns && our_turns <= 5
     };
+    let kills_unblocked = lethal_swing;
     let lethal_swing = lethal_swing || racing;
     // The second whole-board walk, and a plain loop for the same reason as
     // `raw_attackers` above.
@@ -18319,9 +18373,12 @@ fn pick_attacks_inner(
                 return attack_is_safe_guarded(state, c, &opp_blockers, all_in_guarded, racing);
             }
             // Always attack on lethal swings — the bot
-            // would rather suicide than miss a kill.
+            // would rather suicide than miss a kill. Ahead in a race is no
+            // reason to lose the big creature to a 1/1 deathtouch
+            // (`play_fixes::TRADE_VALUE`).
+            let poor_trade = || fixes & play_fixes::TRADE_VALUE != 0 && play_fixes::trades_down(state, c, &opp_blockers);
             if lethal_swing {
-                return true;
+                return kills_unblocked || !poor_trade();
             }
             // CR 615.1 — don't swing with a creature whose
             // combat damage is prevented this turn (Fog /
@@ -18428,7 +18485,7 @@ fn pick_attacks_inner(
             if trades {
                 let (killer, every_killer_dies) = block_outcomes(state, c, &opp_blockers);
                 let finality = c.counter_count(crate::card::CounterType::Finality) > 0;
-                return !killer || (every_killer_dies && !finality);
+                return !killer || (every_killer_dies && !finality && !poor_trade());
             }
             // Hold back if a deathtouch blocker exists
             // and we don't outsize the biggest blocker.
@@ -18653,6 +18710,9 @@ fn pick_attacks_inner(
             }
             blockable.sort_unstable_by(|a, b| b.cmp(a));
             through = through.max(free.saturating_add(blockable.iter().skip(opp.len()).fold(0, |a, b| a.saturating_add(*b))));
+            if fixes & play_fixes::LETHAL_SUMS != 0 {
+                through = through.max(play_fixes::damage_through_blocks(state, &attackers, &opp));
+            }
         }
         if through >= state.players[target_player].life {
             walker_targets.clear();
@@ -21735,7 +21795,11 @@ fn lethal_cover_candidates(
         .filter(|a| state.defender_for(a.target) == Some(seat))
         .filter_map(|a| Some((state.battlefield_find(a.attacker)?, state.computed_permanent(a.attacker)?)))
         .collect();
-    let power = |i: usize| attackers[i].1.power.max(0);
+    let by_damage = w.fixes(play_fixes::LETHAL_SUMS);
+    let power = |i: usize| {
+        let cp = &attackers[i].1;
+        if by_damage { crate::game::combat::combat_damage_value(cp).max(0) } else { cp.power.max(0) }
+    };
     let unblocked = |blocked: &dyn Fn(CardId) -> bool| {
         (0..attackers.len()).filter(|&i| !blocked(attackers[i].0.id)).fold(0i32, |s, i| s.saturating_add(power(i)))
     };
@@ -22417,6 +22481,11 @@ fn simulate_block_outcome_once(
 
 fn pick_blocks(state: &GameState, seat: usize) -> Vec<(CardId, CardId)> {
     pick_blocks_with(state, seat, false)
+}
+
+/// The rule's greedy block plan, for the search's list when it is cut.
+pub(super) fn greedy_blocks(state: &GameState, seat: usize, w: &EvalWeights) -> Vec<(CardId, CardId)> {
+    pick_blocks_with(state, seat, w.rating_fixes & RF_COMBAT != 0)
 }
 
 /// [`pick_blocks`], with `clean_first` ([`RF_COMBAT`]) for the attack
@@ -27606,6 +27675,15 @@ fn pick_combat_trick(state: &GameState, seat: usize, w: &EvalWeights) -> Option<
         if !dies && kills {
             continue; // already winning this fight
         }
+        // A creature that kills everything it fights before damage comes
+        // back lives, unless one of them strikes first too.
+        let they_strike_first = || {
+            theirs.iter().any(|&id| {
+                state.computed_permanent(id).is_none_or(|cp| {
+                    cp.keywords().has_kw(&crate::card::Keyword::FirstStrike) || cp.keywords().has_kw(&crate::card::Keyword::DoubleStrike)
+                })
+            })
+        };
         for &(cid, mode, shape) in &tricks {
             let (p, t) = match shape {
                 Shape::Pump(p, t) => (p, t),
@@ -27615,7 +27693,16 @@ fn pick_combat_trick(state: &GameState, seat: usize, w: &EvalWeights) -> Option<
                 }
                 Shape::PumpBySelfPower(t) => (op.max(0), t),
             };
-            let saves = dies && ot + t > tp;
+            // `play_fixes::FIRST_STRIKE`: the trick's counter and its first
+            // strike (Charge the Sanctum read as a bare +2/+0).
+            let (counters, strike) = if w.fixes(play_fixes::FIRST_STRIKE) {
+                let def = state.players[seat].hand.iter().find(|c| c.id == cid).map(|c| &c.definition);
+                def.map_or((0, false), |d| play_fixes::trick_riders_in_the_fight(mode_branch(&d.effect, mode)))
+            } else {
+                (0, false)
+            };
+            let (p, t) = (p + counters, t + counters);
+            let saves = dies && (ot + t > tp || strike && killed(op + p) == opp_pt.len() && !they_strike_first());
             let now_kills = !kills && if gang { killed(op + p) > killed(op) } else { op + p >= tt };
             if !(saves || now_kills) {
                 continue;
@@ -27691,6 +27778,9 @@ fn run_combat_window(g: &mut GameState, seat: usize, w: &EvalWeights) -> Option<
         if !sim_step(g, action) {
             return None;
         }
+    }
+    if w.fixes(play_fixes::PUMP_HOLD) {
+        g.expire_end_of_turn_effects();
     }
     Some(eval_material(g, seat, w))
 }
@@ -28243,6 +28333,9 @@ fn pick_combat_trick_any(state: &GameState, seat: usize, w: &EvalWeights) -> Opt
 }
 
 fn pick_defensive_removal_any(state: &GameState, seat: usize, w: &EvalWeights) -> Option<GameAction> {
+    if w.fixes(play_fixes::LATE_REMOVAL) && matches!(state.step, TurnStep::CombatDamage | TurnStep::EndCombat) {
+        return None;
+    }
     response_census::add(4, 1);
     if response_census::on()
         && state.attacking().iter().any(|a| state.defender_for(a.target) == Some(seat))
@@ -36643,7 +36736,8 @@ mod tests {
         g.players[1].mana_pool.add(crate::mana::Color::Red, 1);
         g.players[1].life = 1;
         g.active_player_idx = 0;
-        g.step = TurnStep::DeclareBlockers;
+        // CR 509.1: removal before the blocks is cast here.
+        g.step = TurnStep::DeclareAttackers;
         g.set_attacking(vec![Attack { attacker: elf, target: AttackTarget::Player(1) }]);
         g.priority.player_with_priority = 1;
         let w = EvalWeights::removal_sim_on();
@@ -36745,7 +36839,8 @@ mod tests {
         let swords = g.add_card_to_hand(1, catalog::swords_to_plowshares());
         g.players[1].mana_pool.add(crate::mana::Color::White, 1);
         g.active_player_idx = 0;
-        g.step = TurnStep::DeclareBlockers;
+        // CR 509.1: removal before the blocks is cast here.
+        g.step = TurnStep::DeclareAttackers;
         g.set_attacking(vec![Attack { attacker: dragon, target: AttackTarget::Player(1) }]);
         g.priority.player_with_priority = 1;
         let w = EvalWeights::removal_sim_on();
@@ -42158,7 +42253,7 @@ mod stack_response_tests {
         }
         g.add_card_to_hand(0, catalog::extended_absence());
         let swamp = g.add_card_to_library(0, catalog::swamp());
-        let kept = |g: &GameState| match decide_scry(g, 0, &[(swamp, "Swamp".into())], ScryMode::Surveil) {
+        let kept = |g: &GameState| match decide_scry(g, 0, &[(swamp, "Swamp".into())], ScryMode::Surveil, 5) {
             DecisionAnswer::ScryOrder { kept_top, .. } => kept_top == vec![swamp],
             other => panic!("expected ScryOrder, got {other:?}"),
         };
@@ -42184,7 +42279,7 @@ mod stack_response_tests {
         }
         g.add_card_to_library(0, catalog::forest());
         let land = id_of(&g, "Forest");
-        let ans = decide_scry(&g, 0, &[(land, "Forest".into())], ScryMode::Scry);
+        let ans = decide_scry(&g, 0, &[(land, "Forest".into())], ScryMode::Scry, 5);
         match ans {
             DecisionAnswer::ScryOrder { kept_top, bottom } => {
                 assert!(kept_top.is_empty() && bottom == vec![land],
@@ -42206,7 +42301,7 @@ mod stack_response_tests {
             (land, "Forest".into()),
             (shock, "Shock".into()),
         ];
-        let ans = decide_scry(&g, 0, &cards, ScryMode::Scry);
+        let ans = decide_scry(&g, 0, &cards, ScryMode::Scry, 5);
         match ans {
             DecisionAnswer::ScryOrder { kept_top, bottom } => {
                 assert_eq!(kept_top, vec![land, shock],
@@ -42227,7 +42322,7 @@ mod stack_response_tests {
         let land = g.add_card_to_library(1, catalog::forest());
         let wurm = g.add_card_to_library(1, catalog::craw_wurm());
         let cards = vec![(land, "Forest".into()), (wurm, "Craw Wurm".into())];
-        match decide_scry(&g, 0, &cards, ScryMode::Scry) {
+        match decide_scry(&g, 0, &cards, ScryMode::Scry, 5) {
             DecisionAnswer::ScryOrder { kept_top, bottom } => {
                 assert_eq!((kept_top, bottom), (vec![wurm], vec![land]));
             }

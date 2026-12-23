@@ -952,6 +952,7 @@ fn card_has_prevent_static(c: &CardInstance) -> bool {
                 | S::ControllerProtectionFromMatching { .. }
                 | S::PreventSmallDamageToThis { .. }
                 | S::PreventDamageToAttachedPerPermanent { .. }
+                | S::PreventDamageToAttached { .. }
                 | S::PreventDamageByRemovingCounters { .. }
                 | S::PreventDamageToThisRedirect
                 | S::PreventAllDamageToControllerFromOthersSources

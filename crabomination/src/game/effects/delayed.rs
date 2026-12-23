@@ -19,6 +19,7 @@ pub(crate) fn delayed_kind_from_effect(
 ) -> DelayedKind {
     match k {
         DelayedTriggerKind::WhenSourceLeavesOrUntaps => DelayedKind::WhenCardLeavesOrUntaps(source),
+        DelayedTriggerKind::WhenYouLoseSource => DelayedKind::WhenPlayerLosesSource { card: source, player: controller },
         // No permanent to watch: nothing can be lost, so it never fires.
         DelayedTriggerKind::WhenYouLoseControlOfTarget => {
             DelayedKind::WhenPlayerLosesControlOf { card: target_card.unwrap_or(crate::card::CardId(0)), player: controller }

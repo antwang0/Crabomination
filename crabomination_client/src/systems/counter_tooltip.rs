@@ -1136,6 +1136,9 @@ pub(crate) fn keyword_label(kw: &crabomination::card::Keyword) -> String {
             crabomination::card::WardCost::GenericCountersOnSource(k) => {
                 format!("Ward—{{X}} ({k:?} counters)")
             }
+            crabomination::card::WardCost::GenericPerCounterOnSource(k, n) => {
+                format!("{{{n}}} for each {k:?} counter")
+            }
             crabomination::card::WardCost::GenericControllerExperience => {
                 "Ward—{X} (your experience counters)".to_string()
             }
@@ -1520,6 +1523,7 @@ pub(crate) fn counter_label(kind: CounterType) -> &'static str {
         CounterType::PlusTwoPlusTwo => "+2/+2",
         CounterType::PlusOnePlusTwo => "+1/+2",
         CounterType::MinusTwoMinusOne => "-2/-1",
+        CounterType::MinusTwoMinusTwo => "-2/-2",
         CounterType::Currency => "Currency",
         CounterType::MinusZeroMinusTwo => "-0/-2",
         CounterType::Glyph => "Glyph",
@@ -1537,6 +1541,9 @@ pub(crate) fn counter_label(kind: CounterType) -> &'static str {
         CounterType::Vitality => "Vitality",
         CounterType::Mannequin => "Mannequin",
         CounterType::Reprieve => "Reprieve",
+        CounterType::Vortex => "Vortex",
+        CounterType::Wage => "Wage",
+        CounterType::Sleight => "Sleight",
         CounterType::Pupa => "Pupa",
         CounterType::Dream => "Dream",
         CounterType::Pin => "Pin",

@@ -1679,7 +1679,7 @@ fn kellans_lightblades_bargained_destroys_attacker() {
     let mut g = two_player_game();
     let attacker = g.add_card_to_battlefield(1, catalog::serra_angel()); // 4/4
     g.attacking = vec![Attack { attacker, target: AttackTarget::Player(0) }];
-    g.step = TurnStep::DeclareBlockers;
+    g.step = TurnStep::DeclareAttackers; // CR 509.1: before blocks
     g.active_player_idx = 1;
     g.priority.player_with_priority = 0;
     let fodder = g.add_card_to_battlefield(0, catalog::the_everflowing_well());

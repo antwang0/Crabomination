@@ -607,17 +607,44 @@ pub fn claim_jumper() -> CardDefinition {
 }
 
 /// Binding Negotiation — {1}{B} Sorcery. Target opponent reveals their hand; you
-/// choose a nonland card from it and they discard it. (The face-up-exile
-/// fallback is dropped.)
+/// may choose a nonland card from it for them to discard. If you don't, you may
+/// put a face-up card they own in exile into their graveyard.
 pub fn binding_negotiation() -> CardDefinition {
     CardDefinition {
         name: "Binding Negotiation",
         cost: cost(&[generic(1), b()]),
         card_types: vec![CardType::Sorcery],
-        effect: Effect::DiscardChosen {
-            from: target_filtered(crate::card::SelectionRequirement::OpponentPlayer),
-            count: Value::ONE,
-            filter: R::Nonland,
+        effect: {
+            let them = || PlayerRef::Target(0);
+            let hand = || Selector::CardsInZone { who: them(), zone: crate::card::Zone::Hand, filter: R::Nonland };
+            let exiled = Effect::MayDo {
+                description: "Put a face-up exiled card they own into their graveyard?".into(),
+                body: Box::new(crate::effect::shortcut::choose_one_then(
+                    Selector::CardsInZone {
+                        who: them(),
+                        zone: crate::card::Zone::Exile,
+                        filter: R::FaceDown.negate(),
+                    },
+                    PlayerRef::You,
+                    Effect::Move { what: crate::effect::shortcut::chosen_one(), to: ZoneDest::Graveyard },
+                )),
+            };
+            crate::effect::shortcut::on_target_opponent(Effect::Seq(vec![
+                Effect::RevealHand { who: them() },
+                Effect::If {
+                    cond: Predicate::SelectorExists(hand()),
+                    then: Box::new(Effect::MayDoElse {
+                        description: "Choose a nonland card for them to discard?".into(),
+                        body: Box::new(Effect::DiscardChosen {
+                            from: Selector::Player(them()),
+                            count: Value::ONE,
+                            filter: R::Nonland,
+                        }),
+                        else_: Box::new(exiled.clone()),
+                    }),
+                    else_: Box::new(exiled),
+                },
+            ]))
         },
         ..Default::default()
     }

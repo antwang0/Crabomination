@@ -94,10 +94,12 @@ fn cr_510_1e_multi_block_divides_blocker_damage() {
     assert!(g.battlefield_find(a2).is_some(), "nothing left over to kill the second");
 }
 
-/// Cast Valor Made Real from seat 1 onto `target`.
+/// Cast Valor Made Real from seat 1 onto `target`, in the declare attackers
+/// step: nobody acts before blocks are declared (CR 509.1).
 fn grant_any_number_block(g: &mut GameState, target: CardId) {
     let cast = g.add_card_to_hand(1, catalog::valor_made_real());
     let prior = g.priority.player_with_priority;
+    let step = std::mem::replace(&mut g.step, TurnStep::DeclareAttackers);
     g.priority.player_with_priority = 1;
     g.players[1].mana_pool.add(crabomination::mana::Color::White, 1);
     g.perform_action(GameAction::CastSpell {
@@ -110,6 +112,7 @@ fn grant_any_number_block(g: &mut GameState, target: CardId) {
     .expect("cast Valor Made Real");
     drain_stack(g);
     g.priority.player_with_priority = prior;
+    g.step = step;
 }
 
 /// CR 506.4 — a blocker leaving the battlefield stops blocking every attacker,

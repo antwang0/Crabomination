@@ -7,6 +7,8 @@
     scripts/corpus.py acts "Card" [-n 20]                 every cast / activation of it
     scripts/corpus.py scan unspent|land|upset [-n 20]     turns ended with a payable card; a land held, none played;
                                                           games lost from the furthest ahead
+    scripts/corpus.py mistakes [-n 3] [--only NAME]       the play mistakes of `findings/`, counted: how many of how many
+                                                          chances, and places. Compares two sets of games: `-c DIR` each
     scripts/corpus.py show GAME LINE [-w 20]              the log around a line, each action with its replay line
 
 A place is written `g0012:345`, the text log's line. `show` adds `@N` to each action: the number for
@@ -77,8 +79,9 @@ class Game:
 
 def unpack(corpus):
     out = f"{ROOT}/target/corpus/{os.path.basename(corpus)}"
-    for part in ('traces', 'records'):
-        if not os.path.isdir(f"{out}/{part}"):
+    for part in ('traces', 'records', 'positions/positions'):
+        name = part.split('/')[-1]
+        if os.path.exists(f"{corpus}/{part}.tar.xz") and not os.path.isdir(f"{out}/{name}"):
             os.makedirs(out, exist_ok=True)
             with tarfile.open(f"{corpus}/{part}.tar.xz") as t:
                 t.extractall(out, filter='data')
@@ -168,6 +171,144 @@ def scan(corpus, what, n):
 
 
 LANDS = {'Plains', 'Island', 'Swamp', 'Mountain', 'Forest'}
+ON_OWN = ('Ferocity of the Hunt', 'Predictive Preparations')  # spells that only help their targets
+PUMPS = ("Tethermage's Advantage", 'Charge the Sanctum')
+HASTE_MODE = '2'  # Hungering Puppetbeast: trample, hexproof, haste
+PUMP_ABILITIES = ('Undulating Witness', 'Afterthought Sentry', 'Shatterwing Pegasus')
+
+
+# What `mistakes` counts, from the findings of the 2026-12-22 corpus (the report's number after the name).
+MISTAKES = {
+    'loyalty-x': '07.1 a planeswalker ability activated with a meaningless X',
+    'pump-early': '06.1 a pump spell cast in the own first main phase, not after blocks',
+    'pump-ability': '07.3 a pump ability bought on the own turn after combat',
+    'gift': '05.1-2 a helpful spell or flying given to an opposing creature',
+    'into-deathtouch': '03.1 a creature with 8+ power and toughness attacks into an untapped deathtoucher with 4 or less',
+    'surveil-land': "08.2 with five or six lands, a land binned that a hand card is exactly one short of",
+    'haste': '08.4 Hungering Puppetbeast activated before combat the turn it came down, haste not picked',
+    'flash-main': '06.3 a flash creature cast in the own main phase',
+    'land-held': '02.1 an own turn ended with a basic land in hand and none played',
+    'mana-unused': '01 an own turn, three or more before the end, with a payable sorcery-speed card kept and nothing cast by the next own turn',
+    'died-holding': '01.2 / 09.3 the loser ended its last own turn with a payable sorcery-speed card',
+    'cast-before-blocks': '06.2 blocks declared with a spell on the stack',
+    'late-ascent': "06.5 Academic Ascent on the opponent's turn after combat damage",
+}
+
+
+def mistakes(corpus, n, only):
+    """One pass over the games; `chance` counts the denominator, `hit` a mistake and where."""
+    chances, hits = collections.Counter(), collections.defaultdict(list)
+    all_games = list(games(corpus))
+    # The logs carry no card types: what is ever cast on the opponent's turn is an instant or has flash.
+    turn_seat = {(g.name, s.turn): s.active for g in all_games for s in g.snaps}
+    quick, creatures = set(), set()
+    for g in all_games:
+        for a in g.acts:
+            if a.kind == 'CastSpell' and turn_seat.get((g.name, a.turn), a.seat) != a.seat:
+                quick.add(a.src)
+        creatures |= {c.name for s in g.snaps for side in s.seats for c in side.creatures}
+    for g in all_games:
+        chance = lambda k: chances.update([k])
+        hit = lambda k, line, rec=None: hits[k].append(f"{g.name}:{line}" + (f" @{rec}" if rec is not None else ''))
+        snaps, i, snap = g.snaps, 0, None
+        last_turn = snaps[-1].turn
+        used = {(a.seat, a.turn) for a in g.acts if a.kind in USES}
+        landed = {(a.seat, a.turn) for a in g.acts if a.kind.startswith('PlayLand')}
+        came_down = {}
+        for k, a in enumerate(g.acts):
+            while i < len(snaps) and snaps[i].line < a.line:
+                snap, i = snaps[i], i + 1
+            if snap is None:
+                continue
+            own = snap.active == a.seat
+            me, foe = snap.seats[a.seat], snap.seats[1 - a.seat]
+            theirs = {c.id for c in foe.creatures}
+            aimed = [int(x) for x in re.findall(r'Permanent\(CardId\((\d+)\)\)', a.text.split('  ~~  ')[0])]
+            stack = int(re.search(r'stack (\d+)', a.text)[1])
+            if a.kind == 'CastSpell':
+                came_down[a.src] = a.turn
+                if a.src in PUMPS and own:
+                    chance('pump-early')
+                    if snap.step == 'PreCombatMain':
+                        hit('pump-early', a.line, a.rec)
+                if a.src in ON_OWN:
+                    chance('gift')
+                    if theirs & set(aimed):
+                        hit('gift', a.line, a.rec)
+                if a.src in quick and a.src in creatures:
+                    chance('flash-main')
+                    if own and snap.step in ('PreCombatMain', 'PostCombatMain'):
+                        hit('flash-main', a.line, a.rec)
+                if a.src == 'Academic Ascent':
+                    chance('late-ascent')
+                    if not own and snap.step in ('CombatDamage', 'EndCombat'):
+                        hit('late-ascent', a.line, a.rec)
+            elif a.kind == 'ActivateLoyaltyAbility':
+                chance('loyalty-x')
+                if 'x_value: Some' in a.text:
+                    hit('loyalty-x', a.line, a.rec)
+            elif a.kind == 'ActivateAbility':
+                if a.src == 'Tomik, Orzhov Lawmage' and aimed:
+                    chance('gift')
+                    if theirs & set(aimed):
+                        hit('gift', a.line, a.rec)
+                if a.src in PUMP_ABILITIES and own:
+                    chance('pump-ability')
+                    if snap.step in ('PostCombatMain', 'End'):
+                        hit('pump-ability', a.line, a.rec)
+            elif a.kind == 'DeclareAttackers':
+                small = [c for c in foe.creatures if 'D' in c.kw and 'T' not in c.flags and c.power + c.toughness <= 4]
+                sent = {int(x) for x in re.findall(r'attacker: CardId\((\d+)\)', a.text)}
+                for c in me.creatures if small else ():
+                    if c.power + c.toughness >= 8 and not set('TS') & set(c.flags) and not set('FUM') & set(c.kw):
+                        chance('into-deathtouch')
+                        if c.id in sent:
+                            hit('into-deathtouch', a.line, a.rec)
+            elif a.kind == 'DeclareBlockers':
+                chance('cast-before-blocks')
+                if stack:
+                    hit('cast-before-blocks', a.line, a.rec)
+            elif a.kind == 'SubmitDecision':
+                if m := re.search(r'ScryOrder \{ kept_top: \[(.*?)\], bottom: \[(.*?)\]', a.text):
+                    lands = me.lands + sum(c.name in LANDS for c in me.hand)
+                    want = any(c.mv == lands + 1 for c in me.hand)
+                    ids = lambda t: [a.names.get(int(x)) for x in re.findall(r'\d+', t)]
+                    for name in ids(m[1]) + ids(m[2]) if own and lands in (5, 6) and want else ():
+                        if name in LANDS:
+                            chance('surveil-land')
+                            if name in ids(m[2]):
+                                hit('surveil-land', a.line, a.rec)
+                elif (m := re.search(r'Mode\((\d+)\)', a.text)) and snap.step == 'PreCombatMain' and own:
+                    before = [b for b in g.acts[max(0, k - 4):k] if b.kind == 'ActivateAbility' and b.src == 'Hungering Puppetbeast']
+                    if before and came_down.get('Hungering Puppetbeast') == a.turn:
+                        chance('haste')
+                        if m[1] != HASTE_MODE:
+                            hit('haste', a.line, a.rec)
+        ends = [s for s in snaps if s.step == 'End']
+        for s in ends:
+            me, seat = s.seats[s.active], s.active
+            held = [c.name for c in me.hand if c.payable and c.name not in quick]
+            if any(c.name in LANDS for c in me.hand) or (seat, s.turn) in landed:
+                chance('land-held')
+                if (seat, s.turn) not in landed:
+                    hit('land-held', s.line)
+            if s.turn <= last_turn - 3 and (held or (seat, s.turn) in used):
+                chance('mana-unused')
+                if held and not {(seat, s.turn), (seat, s.turn + 1)} & used:
+                    hit('mana-unused', s.line)
+        if g.winner is not None:
+            last = next((s for s in reversed(ends) if s.active != g.winner), None)
+            if last and last.turn >= last_turn - 1:
+                chance('died-holding')
+                if any(c.payable and c.name not in quick for c in last.seats[last.active].hand):
+                    hit('died-holding', last.line)
+    print(f"{len(all_games)} games\n{'mistake':20}{'made':>7}{'chances':>9}{'rate':>8}   what")
+    for k, what in MISTAKES.items():
+        if only in (None, k):
+            c, h = chances[k], hits[k]
+            print(f"{k:20}{len(h):7}{c:9}{100 * len(h) / c if c else 0:7.1f}%   {what}")
+            if n and h:
+                print(' ' * 6 + ', '.join(h[:n]))
 
 
 def show(corpus, name, line, width):
@@ -194,6 +335,9 @@ def main():
     p = sub.add_parser('scan')
     p.add_argument('what', choices=('unspent', 'land', 'upset'))
     p.add_argument('-n', type=int, default=20)
+    p = sub.add_parser('mistakes')
+    p.add_argument('-n', type=int, default=3, help='places to print for each')
+    p.add_argument('--only', choices=MISTAKES)
     p = sub.add_parser('show')
     p.add_argument('game')
     p.add_argument('line', type=int)
@@ -206,6 +350,7 @@ def main():
         case 'idle': idle(corpus, a.card, a.zone, a.untapped, a.n)
         case 'acts': acts(corpus, a.card, a.n)
         case 'scan': scan(corpus, a.what, a.n)
+        case 'mistakes': mistakes(corpus, a.n, a.only)
         case 'show': show(corpus, a.game, a.line, a.w)
 
 

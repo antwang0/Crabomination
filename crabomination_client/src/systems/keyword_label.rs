@@ -414,7 +414,7 @@ fn ward_suffix(cost: &WardCost) -> String {
         DiscardHand => "hand↓".into(),
         Blight(n) => format!("{n}☠"),
         Poison(n) => format!("{n}psn"),
-        GenericCountersOnSource(_) => "◆".into(),
+        GenericCountersOnSource(_) | GenericPerCounterOnSource(..) => "◆".into(),
         GenericControllerExperience => "X".into(),
         CollectEvidence(n) => format!("ev{n}"),
         ExileFromGraveyard(n) => format!("{n}gy⌫"),

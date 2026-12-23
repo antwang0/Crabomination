@@ -591,6 +591,7 @@ fn value_parts(v: &Value) -> ValueParts<'_> {
         | V::GreatestCommanderManaValueInPlayOrCommandZone(w0)
         | V::CardsPutIntoGraveyardFromLibraryThisTurn(w0) => { p.who = Some(w0); }
         V::Diff(v0, v1)
+        | V::DivDownBy(v0, v1)
         | V::Times(v0, v1)
         | V::Min(v0, v1)
         | V::Max(v0, v1) => { p.vals[0] = Some(&**v0); p.vals[1] = Some(&**v1); }
@@ -3013,7 +3014,7 @@ impl Effect {
             Effect::PayLifeLookTake { .. } => false,
             Effect::PayLifeDraw { .. } => false,
             Effect::RevealUntilLandDamage { to, .. } => sel_has_target(to),
-            Effect::RevealUntilNonlandDamage { to } => sel_has_target(to),
+            Effect::RevealUntilNonlandDamage { to } | Effect::RevealUntilNonlandDamageToHand { to } => sel_has_target(to),
             // Reveals from your own library — no target slot.
             Effect::RevealUntilLandsToBattlefield { .. }
             | Effect::RevealUntilOneToBattlefieldRestBottom { .. }
@@ -6567,7 +6568,8 @@ impl Effect {
                 | Effect::GainChosenBasicLandType { what, .. }
                 | Effect::ResetCreature { what, .. } => sel_find(what, slot),
                 Effect::RevealUntilLandDamage { to, .. }
-                | Effect::RevealUntilNonlandDamage { to } => sel_find(to, slot),
+                | Effect::RevealUntilNonlandDamage { to }
+                | Effect::RevealUntilNonlandDamageToHand { to } => sel_find(to, slot),
                 Effect::Attach { what, to }
                 | Effect::AttachAnyNumberTo { what, to }
                 | Effect::AttachDistinctToEach { what, to } => sel_find(what, slot).or_else(|| sel_find(to, slot)),

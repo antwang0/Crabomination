@@ -790,6 +790,10 @@ pub enum StaticEffect {
     /// Mystic, CR 702.89) — read by `apply_umbra_armor` for the host's
     /// controller.
     AurasOnYourPermanentsHaveUmbraArmor,
+    /// CR 614.8 — "If the attached land would be destroyed, instead sacrifice
+    /// this and that land gains indestructible until end of turn" (Crackling
+    /// Emergence, Harmonious Emergence).
+    SacrificedToSaveAttached,
     /// "Players can't cast spells of the chosen type" (Archon of Valor's
     /// Reach) — the source's `chosen_card_type`, for every player.
     NoOneCastsChosenCardType,
@@ -3459,6 +3463,9 @@ pub enum StaticEffect {
     /// spells you cast, where X is that spell's mana value" (Kentaro, the
     /// Smiling Cat). Read by `effective_alternative_cost`.
     GenericAlternativeCostForFilter { filter: SelectionRequirement },
+    /// CR 118.9 — "You may pay [cost] rather than pay the mana cost for
+    /// [filter] spells you cast" (Runeforge Champion).
+    AlternativeCostForFilter { filter: SelectionRequirement, cost: crate::mana::ManaCost },
     /// "[filter] cards in your hand have warp [cost]" (Tannuk, Steadfast
     /// Second): a hand card the filter admits may be cast for `cost` as a
     /// warp alternative cost (exiled at the next end step, recastable from
@@ -3499,6 +3506,10 @@ pub enum StaticEffect {
     /// … without paying its mana cost" (One with the Multiverse): the
     /// Monolith grant, gated to its controller's turn. Shares
     /// `Player.zero_alt_cast_used_this_turn`.
+    /// CR 118.9 — "The first spell each player casts during each of their
+    /// turns may be cast without paying its mana cost" (Weftwalking). Every
+    /// seat's; a spell cast before this entered counts as the first.
+    FirstSpellOnOwnTurnFree,
     ZeroAlternativeCostOncePerYourTurn { filter: SelectionRequirement },
     /// CR 118.9 — "Once each turn, you may pay {0} rather than pay the mana
     /// cost for a spell you cast from exile" (Warped Space). Waives the
@@ -3881,6 +3892,9 @@ pub enum StaticEffect {
     /// the given color" (Indentured Oaf — prevents its own damage to red
     /// creatures). Keyed on the damage source having this static.
     PreventThisDamageToColor(crate::mana::Color),
+    /// The same for any permanent matching `filter` (Goblin Furrier's snow
+    /// creatures).
+    PreventThisDamageToMatching { filter: SelectionRequirement },
     /// CR 615 — "Prevent all damage that would be dealt to creatures you
     /// control by sources you control." Light of Sanction. Consulted at both
     /// the combat strike-back and the shared non-combat damage funnel; the
@@ -4584,6 +4598,11 @@ pub enum StaticEffect {
     /// that damage, where N is the number of `filter` permanents the source's
     /// controller controls." Shield of the Avatar.
     PreventDamageToAttachedPerPermanent { filter: SelectionRequirement },
+    /// CR 615 — "If a source would deal damage to the attached permanent, prevent
+    /// `amount` of that damage" (Shield of the Realm; `None` = all of it).
+    /// `chosen_color` narrows it to sources of the color last chosen for this
+    /// (Prismatic Ward, Chromatic Armor).
+    PreventDamageToAttached { amount: Option<u32>, chosen_color: bool },
     /// "If a source would deal damage to you or a planeswalker you control,
     /// prevent all but 1 of that damage." Ajani Steadfast's emblem.
     PreventAllButOneDamageToYouAndYourPlaneswalkers,
@@ -5060,6 +5079,11 @@ pub struct ActivatedAbility {
     /// pay both.
     #[serde(default)]
     pub sac_other_second: Option<(SelectionRequirement, u32)>,
+    /// CR 602.5b — "Sacrifice a red creature, a green creature, and a white
+    /// creature" (the Heralds of Alara): one distinct permanent per filter, so
+    /// a gold creature pays for whichever leaves the rest payable.
+    #[serde(default)]
+    pub sac_other_each: Vec<SelectionRequirement>,
     /// "Sacrifice all [filter] you control" as an activation cost (Tomb of
     /// Urami's "Sacrifice all lands you control"). Paid alongside
     /// `sac_other_filter`; the source itself is included when it matches.
