@@ -22,12 +22,12 @@ impl GameState {
         // counters): only tapping all of them tells.
         let attempt = |x: u32| {
             let mut g = self.clone();
-            let paid = pays(&mut g, x).and_then(|_| {
+            let first = pays(&mut g, x).and_then(|_| {
                 // Asked for another target: the mana comes after the answer.
                 g.players[seat].manual_mana = false;
                 g.settle_target_asks()
             });
-            match paid {
+            match first {
                 Err(e @ GameError::ManualTapRequired { .. }) if !self.hand_mana_source_could_pay(seat, &any_mana) => {
                     let mut g = self.clone();
                     g.players[seat].manual_mana = false;
