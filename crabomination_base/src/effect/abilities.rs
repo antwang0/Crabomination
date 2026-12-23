@@ -1147,6 +1147,10 @@ pub enum StaticEffect {
     /// creature instead" (Weathered Bodyguards, Veteran Bodyguard). Read by
     /// the combat-damage-to-player path beside Turn the Tables' redirect.
     AbsorbUnblockedCombatDamageWhileUntapped,
+    /// "As long as this is untapped, all damage that would be dealt to you by
+    /// unblocked creatures is dealt to this instead" — noncombat damage from
+    /// them too (Veteran Bodyguard).
+    AbsorbUnblockedDamageWhileUntapped,
     /// CR 615.10 — "If a [filter] source would deal damage to you, prevent
     /// `amount` of that damage" (Sphere of Purity). Applies separately to each
     /// damage event, combat or not, and only to damage aimed at the controller.

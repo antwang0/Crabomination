@@ -1880,7 +1880,9 @@ impl GameState {
         // permanent. One redirect per event (CR 614.5; the flag also stops
         // two redirectors ping-ponging).
         if !self.in_damage_redirect
-            && let Some(redirect) = self.damage_redirect_target(ent)
+            && let Some(redirect) = self
+                .damage_redirect_target(ent)
+                .or_else(|| if combat { None } else { self.unblocked_damage_guard(ent, source) })
         {
             self.in_damage_redirect = true;
             self.deal_damage_to_from(EntityRef::Permanent(redirect), amount, source, events);
@@ -4038,7 +4040,11 @@ impl GameState {
         // per-object activation limits (CR 602.5f "only once each turn",
         // CR 702.177a exhaust's "activate only once") start over.
         let mut fold = None;
+        let mut song = false;
         if let Some(c) = self.find_card_anywhere_mut(id) {
+            song = c.definition.static_abilities.iter().any(|sa| {
+                matches!(sa.effect, crate::effect::StaticEffect::NoncreatureArtifactsLoseAbilities)
+            });
             fold = Some((c.owner, c.max_damage_from_single_source()));
             // All four are `CardCold` fields; clearing unconditionally would
             // unshare the group for every permanent that leaves the
@@ -4086,6 +4092,9 @@ impl GameState {
         }
         self.drop_self_scoped_effects(id);
         self.forget_object_registries(id);
+        if song && let Some((owner, _)) = fold {
+            self.titanias_song_lingers(id, owner);
+        }
         self.end_text_exchanges_on_leave(id);
         // CR 611.2c — continuous effects aimed at this permanent end with
         // it (no re-attach if the same card re-enters).

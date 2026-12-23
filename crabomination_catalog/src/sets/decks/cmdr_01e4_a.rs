@@ -8274,22 +8274,22 @@ pub fn harsh_sustenance() -> CardDefinition {
 
 /// Start // Finish — {2}{W} instant: create two 1/1 white Warriors. Aftermath
 /// {2}{B} sorcery: as an additional cost, sacrifice a creature; destroy target
-/// creature. (Finish sacrifices on resolution, not as a cost —
-/// INCOMPLETE_CARDS.)
+/// creature.
 pub fn start_finish() -> CardDefinition {
     CardDefinition {
         split: Some(Box::new(crate::card::SplitCard {
             right: crate::card::SplitHalf {
                 cost: cost(&[generic(2), b()]),
                 card_types: vec![CardType::Sorcery],
-                effect: Effect::Seq(vec![
-                    Effect::Sacrifice { who: Selector::You, count: Value::ONE, filter: R::Creature },
-                    Effect::Destroy { what: target_filtered(R::Creature) },
-                ]),
+                effect: Effect::Destroy { what: target_filtered(R::Creature) },
             },
             fuse: false,
             aftermath: true,
         })),
+        flashback_additional_cost: vec![crate::card::AdditionalCastCost::SacrificePermanent {
+            filter: R::Creature.and(R::ControlledByYou),
+            count: 1,
+        }],
         ..spell(
             "Start // Finish",
             cost(&[generic(2), w()]),
@@ -9023,21 +9023,24 @@ pub fn zodiac_goat() -> CardDefinition {
 }
 
 /// Farmstead — {W}{W}{W} Aura (land). Enchanted land has "At the beginning of
-/// your upkeep, you may pay {W}{W}; if you do, you gain 1 life." (The trigger
-/// rides the Aura, so it is the Aura's controller's upkeep — INCOMPLETE_CARDS.)
+/// your upkeep, you may pay {W}{W}; if you do, you gain 1 life" — the land's
+/// controller's.
 pub fn farmstead() -> CardDefinition {
-    CardDefinition {
-        triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::StepBegins(TurnStep::Upkeep), EventScope::YourControl),
-            effect: Effect::MayPay {
-                description: "Pay {W}{W} to gain 1 life?".into(),
-                mana_cost: cost(&[w(), w()]),
-                body: Box::new(Effect::GainLife { who: Selector::You, amount: Value::ONE }),
-                else_: None,
-            },
-        }],
-        ..aura_on("Farmstead", cost(&[w(), w(), w()]), R::Land, None)
-    }
+    let tithe = TriggeredAbility {
+        event: EventSpec::new(EventKind::StepBegins(TurnStep::Upkeep), EventScope::YourControl),
+        effect: Effect::MayPay {
+            description: "Pay {W}{W} to gain 1 life?".into(),
+            mana_cost: cost(&[w(), w()]),
+            body: Box::new(Effect::GainLife { who: Selector::You, amount: Value::ONE }),
+            else_: None,
+        },
+    };
+    aura_on(
+        "Farmstead",
+        cost(&[w(), w(), w()]),
+        R::Land,
+        Some(EquipBonus { triggered_abilities: vec![tithe], ..Default::default() }),
+    )
 }
 
 /// Astral Confrontation — {4}{W} instant; {1} less for each opponent you're

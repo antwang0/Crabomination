@@ -1415,7 +1415,7 @@ impl Effect {
             Effect::ReattachTargetAura { aura, to } => sel_has_target(aura) || sel_has_target(to),
             Effect::AnteToGraveyard { who }
             | Effect::TakeAnteCardForLibraryTop { who }
-            | Effect::MaySpendManaAsAnyColorThisTurn { who } => player_has_target(who),
+            | Effect::MaySpendManaAsAnyColorForOneSpell { who } => player_has_target(who),
             Effect::ExchangeOwnership { a, b, .. } => sel_has_target(a) || sel_has_target(b),
             Effect::PlayerMayPayLifeElse { who, else_, .. } => {
                 player_has_target(who) || else_.requires_target()

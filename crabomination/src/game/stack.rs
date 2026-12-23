@@ -2743,6 +2743,9 @@ impl GameState {
         // `submit_decision`, not through here) and a spell can never read a
         // trigger's leftover. Guarded: the flag is false on essentially every
         // resolution, and an unguarded store unshares the whole scratch group.
+        if self.scratch.named_opponent.is_some() {
+            self.scratch.named_opponent = None;
+        }
         if self.scratch.resolving_source_transformed {
             self.scratch.resolving_source_transformed = false;
         }
@@ -5695,6 +5698,9 @@ impl GameState {
             // the flag is false on every seat that was never granted one.
             if pl.may_spend_any_color_this_turn {
                 pl.may_spend_any_color_this_turn = false;
+            }
+            if pl.any_color_spells_this_turn != 0 {
+                pl.any_color_spells_this_turn = 0;
             }
         }
         // Reset per-spell-type tallies (instant/sorcery vs creature casts),

@@ -13645,8 +13645,18 @@ fn cast_candidates_all<'a>(
             } else {
                 target
             };
+            // Pods: an X that only an additional cost pays (Conflagrate's
+            // discards) is named, or the cast is for nothing.
+            let x_value = if state.players[seat].commanders.is_empty() {
+                None
+            } else {
+                match state.flashback_cost_x(seat, c) {
+                    Some((_, 0)) => continue,
+                    x => x.map(|(_, spend)| spend),
+                }
+            };
             let action = GameAction::CastFlashback {
-                card_id: c.id, target, additional_targets, mode: None, x_value: None,
+                card_id: c.id, target, additional_targets, mode: None, x_value,
             };
             // 67 % of the simulator's flashback casts failed their payment
             // (170 of 252 at the seventy-first tip). `flashback_cost_shift`
@@ -23829,6 +23839,7 @@ fn available_mana(state: &GameState, seat: usize) -> AvailableMana {
     // `debug_assert!` under the loop ties this copy of the variant list to
     // the two engine functions it fuses — same device as `dispatch_board_scan`.
     let mut fused_relax = state.players[seat].may_spend_any_color_this_turn
+        || state.players[seat].any_color_spells_this_turn > 0
         || !state.colored_mana_becomes_this_turn.is_empty()
         || state.players[seat].command.iter().any(|c| {
             state.card_may_grant_any_color_spend(c, seat)

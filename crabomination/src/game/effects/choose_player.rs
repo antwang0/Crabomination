@@ -110,6 +110,35 @@ impl GameState {
         seats.get(i).or(seats.first()).copied()
     }
 
+    /// CR 608.2d — "an opponent" an effect gives something to or takes something
+    /// from is its controller's choice: a person makes it once a resolution, a
+    /// headless seat takes the most hostile.
+    pub(crate) fn name_the_opponent(&mut self, effect: &Effect, ctx: &EffectContext) {
+        use crate::effect::PlayerRef::HostileOpponent as H;
+        use crate::effect::Selector;
+        let p = ctx.controller;
+        let asks = matches!(
+            effect,
+            Effect::GainControl { to: Some(H), .. }
+                | Effect::Fateseal { who: H, .. }
+                | Effect::PlayerReturnsPermanentsToHand { who: H, .. }
+                | Effect::SkipTurns { who: H, .. }
+                | Effect::NameCreatureTypeBy { who: H, .. }
+                | Effect::TokenCopyOfOpponentChoice { who: H }
+                | Effect::SecretNumbersMatch { opponent: H, .. }
+                | Effect::LookAtHand { who: Selector::Player(H) }
+        );
+        if !asks || self.scratch.named_opponent.is_some_and(|(by, _)| by == p) {
+            return;
+        }
+        let seats = self.player_ballot(p, true);
+        if seats.len() > 1
+            && let Some(seat) = self.person_picks_seat(p, &seats)
+        {
+            self.scratch.named_opponent = Some((p, seat));
+        }
+    }
+
     /// One of `seats`, picked by the person `p`; `None` when nobody is asked.
     pub(crate) fn person_picks_seat(&mut self, p: usize, seats: &[usize]) -> Option<usize> {
         match self.rehearsed_answer(p, &ballot_decision(CardId(0), seats, "Choose an opponent"))? {

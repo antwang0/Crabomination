@@ -6828,7 +6828,7 @@ pub enum Effect {
     /// CR 609.4b — "you may spend mana as though it were mana of any type"
     /// for the rest of the turn (North Star). The turn-scoped, single-seat
     /// twin of `StaticEffect::PlayersMaySpendManaAsAnyColor`.
-    MaySpendManaAsAnyColorThisTurn { who: PlayerRef },
+    MaySpendManaAsAnyColorForOneSpell { who: PlayerRef },
     /// Spellskite — change the primary target of the selected stack spell
     /// to this permanent, if it's a legal target for that spell (CR 115.7).
     RedirectSpellTargetToSelf { what: Selector },

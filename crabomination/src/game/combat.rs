@@ -6507,7 +6507,11 @@ impl GameState {
             .filter(|c| c.controller == p && !c.tapped && !c.face_down)
             .find(|c| {
                 self.live_statics(c).iter().any(|s| {
-                    matches!(s.effect, crate::effect::StaticEffect::AbsorbUnblockedCombatDamageWhileUntapped)
+                    matches!(
+                        s.effect,
+                        crate::effect::StaticEffect::AbsorbUnblockedCombatDamageWhileUntapped
+                            | crate::effect::StaticEffect::AbsorbUnblockedDamageWhileUntapped
+                    )
                 })
             })
             .map(|c| c.id)

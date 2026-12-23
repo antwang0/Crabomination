@@ -8228,10 +8228,9 @@ pub fn pull_through_the_weft() -> CardDefinition {
     }
 }
 
-/// Close Encounter — {1}{G} Instant. Close Encounter deals damage equal to the
-/// greatest power among creatures you control to target creature. (The "choose
-/// a creature you control or a warped card in exile as an additional cost" is
-/// approximated as your highest-power creature.)
+/// Close Encounter — {1}{G} Instant. Additional cost: choose a creature you
+/// control or a warped creature card you own in exile. Damage equal to its power
+/// (as chosen) to target creature.
 pub fn close_encounter() -> CardDefinition {
     CardDefinition {
         name: "Close Encounter",
@@ -8239,8 +8238,9 @@ pub fn close_encounter() -> CardDefinition {
         card_types: vec![CardType::Instant],
         effect: Effect::DealDamage {
             to: target_filtered(SelectionRequirement::Creature),
-            amount: Value::PowerOf(std::sync::Arc::new(Selector::GreatestPowerYouControl)),
+            amount: Value::XFromCost,
         },
+        additional_cast_cost: vec![crate::card::AdditionalCastCost::ChooseCreatureOrWarped],
         ..Default::default()
     }
 }

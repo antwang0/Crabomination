@@ -993,9 +993,8 @@ pub fn forethought_amulet() -> CardDefinition {
     }
 }
 
-/// North Star — your spells ignore their colours for the turn. (The printed
-/// "for one spell this turn" narrowing isn't modelled; the permission runs to
-/// cleanup.)
+/// North Star — {4}, {T}: for one spell this turn, you may spend mana as though
+/// it were mana of any type.
 pub fn north_star() -> CardDefinition {
     artifact(
         "North Star",
@@ -1003,7 +1002,7 @@ pub fn north_star() -> CardDefinition {
         vec![ActivatedAbility {
             tap_cost: true,
             mana_cost: cost(&[generic(4)]),
-            effect: Effect::MaySpendManaAsAnyColorThisTurn { who: PlayerRef::You },
+            effect: Effect::MaySpendManaAsAnyColorForOneSpell { who: PlayerRef::You },
             ..Default::default()
         }],
     )

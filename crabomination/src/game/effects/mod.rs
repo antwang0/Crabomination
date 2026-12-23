@@ -4660,6 +4660,9 @@ impl GameState {
             self.close_noncombat_damage_batch(mark);
             return r;
         }
+        if self.scratch.rehearsal.is_some() {
+            self.name_the_opponent(effect, ctx);
+        }
         let opened = self.open_entry_group(effect);
         let r = self.run_effect_body(effect, ctx, events);
         self.judge_arrivals(opened);
@@ -4841,10 +4844,11 @@ impl GameState {
                 Ok(())
             }
 
-            // CR 609.4b — North Star's turn-scoped any-color permission.
-            Effect::MaySpendManaAsAnyColorThisTurn { who } => {
+            // CR 609.4b — North Star's one spell.
+            Effect::MaySpendManaAsAnyColorForOneSpell { who } => {
                 if let Some(seat) = self.resolve_player(who, ctx) {
-                    self.players[seat].may_spend_any_color_this_turn = true;
+                    let n = self.players[seat].any_color_spells_this_turn;
+                    self.players[seat].any_color_spells_this_turn = n.saturating_add(1);
                 }
                 Ok(())
             }
@@ -50196,7 +50200,12 @@ impl GameState {
             // A printed "choose an opponent". One ranked answer, shared with
             // the bot's attack target and the auto-filled "target opponent",
             // so a fixed seed reproduces the run; the lone opponent in a duel.
-            PlayerRef::HostileOpponent => self.default_hostile_opponent(ctx.controller),
+            PlayerRef::HostileOpponent => self
+                .scratch
+                .named_opponent
+                .filter(|(by, _)| *by == ctx.controller)
+                .map(|(_, seat)| seat)
+                .or_else(|| self.default_hostile_opponent(ctx.controller)),
             // Headless reading; `AddMana` asks the real choice.
             PlayerRef::PlayerOfYourChoice => Some(ctx.controller),
             PlayerRef::CurrentVoter => Some(self.current_voter.unwrap_or(ctx.controller)),

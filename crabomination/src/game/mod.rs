@@ -301,6 +301,7 @@ mod library_top_alt;
 mod live_pt;
 mod pt_sources;
 pub use pt_sources::PtShare;
+mod odd_costs;
 mod offspring;
 mod stickers;
 // "As this becomes attached, choose …" (Sanctuary Blade).
@@ -3093,6 +3094,10 @@ pub struct ResolutionScratch {
     /// The action under way at a person's table (`rehearsal.rs`).
     #[serde(skip)]
     pub(crate) rehearsal: Option<Box<rehearsal::Rehearsal>>,
+    /// `(controller, seat)`: the opponent a person named for this resolution's
+    /// `PlayerRef::HostileOpponent` (`name_the_opponent`). Never snapshots.
+    #[serde(skip)]
+    pub(crate) named_opponent: Option<(usize, usize)>,
     /// Set while the first non-wrapper arm a resumed continuation runs (the
     /// asker the stash was answered for) is on the stack; it spends any stash
     /// it left (`GameState::run_effect`), so a later asker can't read it.
@@ -12503,6 +12508,7 @@ impl GameState {
     /// [`spend_mana_as_any_color_for_spell`]: Self::spend_mana_as_any_color_for_spell
     pub fn spend_mana_as_any_color_possible_for(&self, seat: usize) -> bool {
         if self.players[seat].may_spend_any_color_this_turn
+            || self.players[seat].any_color_spells_this_turn > 0
             || !self.colored_mana_becomes_this_turn.is_empty()
         {
             return true;
@@ -36964,6 +36970,7 @@ fn static_effect_to_effects(
             // CR 615 — read by the combat-damage-to-player path (Thunderstaff).
             | StaticEffect::ReduceCombatDamageToControllerWhileUntapped(_)
             | StaticEffect::AbsorbUnblockedCombatDamageWhileUntapped
+            | StaticEffect::AbsorbUnblockedDamageWhileUntapped
             // Consulted in `apply_prevention_shields` (Sphere of Purity, Cover of Winter).
             | StaticEffect::ReduceDamageToControllerFromSource { .. }
             | StaticEffect::ReduceCreatureCombatDamageToYouAndYoursByCounters { .. }

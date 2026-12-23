@@ -7460,6 +7460,17 @@ pub enum AdditionalCastCost {
     /// caster controls no creature and reveals none. Auto-picks the highest
     /// power (battlefield first, then hand).
     ChooseOrRevealCreature,
+    /// "As an additional cost to cast this spell, choose a creature you control
+    /// or a warped creature card you own in exile" (Close Encounter): the
+    /// highest power becomes the spell's X, as [`Self::ChooseOrRevealCreature`]'s.
+    ChooseCreatureOrWarped,
+    /// "Remove X loyalty counters from among planeswalkers you control … X
+    /// can't be 0" (Light Up the Night's flashback), X the cast's; concretized
+    /// into [`Self::RemoveLoyaltyAmong`].
+    RemoveLoyaltyXFromCost,
+    /// Remove this many (at least one) loyalty counters from among
+    /// planeswalkers you control, the most loyal first.
+    RemoveLoyaltyAmong { count: u32 },
     /// "As an additional cost to cast this spell, you may behold a [filter]"
     /// whose power the spell then reads (CR 701.4a — Dragon's Fire). Taken
     /// only for a power of `at_least` or more (where it beats the default the

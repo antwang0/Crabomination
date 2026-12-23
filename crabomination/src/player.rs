@@ -625,10 +625,15 @@ pub struct PlayerData {
     /// by `begin_turn_resets` for every seat.
     #[serde(default = "default_starting_life")]
     pub life_at_turn_start: i32,
-    /// CR 609.4b — "you may spend mana as though it were mana of any type"
-    /// for the rest of this turn (North Star). Cleared at cleanup.
+    /// CR 609.4b — "you may spend mana as though it were mana of any type", set
+    /// around one payment or one cast.
     #[serde(default)]
     pub may_spend_any_color_this_turn: bool,
+    /// North Star — how many more spells this turn may be paid for with mana as
+    /// though it were of any type. Spent by a spell that needs it; cleared at
+    /// cleanup.
+    #[serde(default)]
+    pub any_color_spells_this_turn: u8,
     /// CR 901.9 — how many times this player has taken the roll-the-planar-die
     /// special action this turn; the next roll costs that much generic mana.
     /// Reset at the turn boundary.
@@ -1925,6 +1930,7 @@ impl Player {
             graveyard: crate::zone::Graveyard::default(),
             command: CowBox::default(),
             may_spend_any_color_this_turn: false,
+            any_color_spells_this_turn: 0,
             planar_die_rolls_this_turn: 0,
             sideboard: CowBox::default(),
             lands_played_this_turn: 0,
