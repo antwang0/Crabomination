@@ -485,9 +485,9 @@ impl GameState {
         // `prefers_graveyard_target` covers reanimation and graveyard hate
         // (Ghost Vacuum): walk graveyards BEFORE the battlefield so an
         // `Any`-filtered Move-to-Exile doesn't grab a permanent. A filter
-        // naming a permanent (`.and(R::Permanent)`, CR 109.2) never takes a
+        // naming a permanent ("exile target creature", CR 109.2) never takes a
         // graveyard card (`target_out_of_zone`), so it skips the sweep.
-        let prefer_graveyard = eff.prefers_graveyard_target() && !req.names_permanent();
+        let prefer_graveyard = eff.graveyard_first(req);
         // Skip players when the effect operates on permanents/stack, or an
         // `Any`-filtered Move (Regrowth) targets the caster and fizzles. A
         // player-only slot-0 filter wins, though: the slot can be a player
@@ -1425,7 +1425,7 @@ impl GameState {
                 // Necromancer's reflexive return) must not grab a battlefield
                 // permanent that happens to match the filter; sweep
                 // graveyards first for those.
-                if found.is_none() && eff.prefers_graveyard_target() && !req.names_permanent() {
+                if found.is_none() && eff.graveyard_first(req) {
                     found = best_graveyard_card(
                         self,
                         controller,

@@ -1589,7 +1589,7 @@ pub fn sylvan_basilisk() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::BecomesBlocked, EventScope::SelfSource),
             effect: Effect::Destroy {
-                what: Selector::EachPermanent(R::Creature.and(R::InCombatWithSource).and(R::OtherThanSource)),
+                what: Selector::BlockingCreatures,
             },
         }],
         ..Default::default()

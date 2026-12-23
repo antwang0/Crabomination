@@ -2758,7 +2758,7 @@ pub fn lorehold_reenactor() -> CardDefinition {
                     },
                 },
                 Effect::GrantKeyword {
-                    what: Selector::Target(0),
+                    what: Selector::LastMoved,
                     keyword: Keyword::Haste,
                     duration: Duration::EndOfTurn,
                 },

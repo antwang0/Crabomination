@@ -243,20 +243,19 @@ impl GameState {
             .map_or((card.definition.power, card.definition.toughness), |cp| cp.base_pt())
     }
 
-    /// `R::ManaValueEqualsOneAmong` (`below` false) / `ManaValueLessThanOneAmong`
-    /// (`below` true) — `mv` equals / is under the mana value of some
-    /// battlefield permanent matching `filter` from `controller`'s side.
+    /// `R::ManaValueEqualsOneAmong` / `ManaValueLessThanOneAmong` /
+    /// `ManaValueOneAboveOneAmong` — `fits` the mana value of some battlefield
+    /// permanent matching `filter` from `controller`'s side.
     fn mana_value_matches_one_among(
         &self,
-        mv: u32,
         filter: &crate::card::SelectionRequirement,
         controller: usize,
-        below: bool,
+        source: Option<CardId>,
+        fits: impl Fn(u32) -> bool,
     ) -> bool {
         self.battlefield.iter().any(|c| {
-            let other = c.definition.cost.cmc();
-            (if below { mv < other } else { mv == other })
-                && self.evaluate_requirement_static(filter, &Target::Permanent(c.id), controller, None)
+            fits(c.definition.cost.cmc())
+                && self.evaluate_requirement_static(filter, &Target::Permanent(c.id), controller, source)
         })
     }
 
@@ -8365,11 +8364,11 @@ impl GameState {
                             || self.block_map.get(&s).is_some_and(|atk| atk.contains(&card.id))
                     }),
                     R::BlockingHostOfSource => source
-                        .and_then(|s| self.battlefield_find(s))
+                        .and_then(|s| self.source_or_last_known(s))
                         .and_then(|s| s.attached_to)
                         .is_some_and(|host| self.block_map.get(&card.id).is_some_and(|atk| atk.contains(&host))),
                     R::BlockingOrBlockedByHostOfSource => source
-                        .and_then(|s| self.battlefield_find(s))
+                        .and_then(|s| self.source_or_last_known(s))
                         .and_then(|s| s.attached_to)
                         .is_some_and(|host| {
                             self.block_map.get(&card.id).is_some_and(|atk| atk.contains(&host))
@@ -9075,10 +9074,16 @@ impl GameState {
                         card.definition.cost.cmc() == self.chosen_number_this_resolution
                     }
                     R::ManaValueEqualsOneAmong(f) => {
-                        self.mana_value_matches_one_among(card.definition.cost.cmc(), f, controller, false)
+                        let mv = card.definition.cost.cmc();
+                        self.mana_value_matches_one_among(f, controller, source, |o| mv == o)
+                    }
+                    R::ManaValueOneAboveOneAmong(f) => {
+                        let mv = card.definition.cost.cmc();
+                        self.mana_value_matches_one_among(f, controller, source, |o| mv == o + 1)
                     }
                     R::ManaValueLessThanOneAmong(f) => {
-                        self.mana_value_matches_one_among(card.definition.cost.cmc(), f, controller, true)
+                        let mv = card.definition.cost.cmc();
+                        self.mana_value_matches_one_among(f, controller, source, |o| mv < o)
                     }
                     R::HasNonManaActivatedAbility => card
                         .definition
@@ -10178,10 +10183,16 @@ impl GameState {
                 card.definition.cost.cmc() == self.chosen_number_this_resolution
             }
             R::ManaValueEqualsOneAmong(f) => {
-                self.mana_value_matches_one_among(card.definition.cost.cmc(), f, controller, false)
+                let mv = card.definition.cost.cmc();
+                self.mana_value_matches_one_among(f, controller, None, |o| mv == o)
+            }
+            R::ManaValueOneAboveOneAmong(f) => {
+                let mv = card.definition.cost.cmc();
+                self.mana_value_matches_one_among(f, controller, None, |o| mv == o + 1)
             }
             R::ManaValueLessThanOneAmong(f) => {
-                self.mana_value_matches_one_among(card.definition.cost.cmc(), f, controller, true)
+                let mv = card.definition.cost.cmc();
+                self.mana_value_matches_one_among(f, controller, None, |o| mv < o)
             }
             R::HasNonManaActivatedAbility => card
                 .definition

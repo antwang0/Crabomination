@@ -257,6 +257,7 @@ mod answer_log;
 pub(crate) mod spell_copy;
 mod trigger_time;
 mod arrival_triggers;
+mod x_prompt;
 mod trigger_slots;
 mod probing_telepathy;
 mod cast_watch;
@@ -30572,6 +30573,7 @@ impl GameState {
                 target,
                 additional_targets,
                 x_value,
+                mode,
                 kind,
             } => {
                 // CR 602.5 — the activator picked how to pay one of the
@@ -30661,7 +30663,7 @@ impl GameState {
                             return Err(GameError::DecisionAnswerMismatch);
                         };
                         return self.replay_activation(
-                            card_id, ability_index, target, additional_targets, Some(n),
+                            card_id, ability_index, target, additional_targets, Some(n), mode,
                         );
                     }
                     K::GraveyardTarget => {
@@ -30675,11 +30677,11 @@ impl GameState {
                             return Err(GameError::DecisionAnswerMismatch);
                         };
                         return self.replay_activation(
-                            card_id, ability_index, Some(Target::Permanent(id)), additional_targets, x_value,
+                            card_id, ability_index, Some(Target::Permanent(id)), additional_targets, x_value, mode,
                         );
                     }
                 }
-                return self.replay_activation(card_id, ability_index, target, additional_targets, x_value);
+                return self.replay_activation(card_id, ability_index, target, additional_targets, x_value, mode);
             }
         };
         // CR 704.3 — not while the resolution this answer resumed is paused
@@ -30711,6 +30713,7 @@ impl GameState {
         target: Option<Target>,
         additional_targets: Vec<Target>,
         x_value: Option<u32>,
+        mode: Option<usize>,
     ) -> Result<Vec<GameEvent>, GameError> {
         self.replay_action(GameAction::ActivateAbility {
             card_id,
@@ -30718,7 +30721,7 @@ impl GameState {
             target,
             additional_targets,
             x_value,
-            mode: None,
+            mode,
         })
     }
 
@@ -33163,7 +33166,7 @@ impl GameState {
             // checked against mode 0's filter fizzled every such trigger.
             Some(t) => match effect.target_filter_for_slot_in_mode(0, Some(mode)).map(|f| {
                 self.stamp_trigger_subject(Some(f), trigger_source_ent);
-                f.resolve_x(x_value).resolve_converge(converged_value)
+                f.without_cast_only().resolve_x(x_value).resolve_converge(converged_value)
             }) {
                 // Checked once, as the ability starts to resolve: a resumed
                 // continuation is mid-resolution, and its own first part may
