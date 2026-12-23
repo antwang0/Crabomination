@@ -13,7 +13,7 @@ use super::{Act, Bench, Between, Do, Field, HAND, Over, Seek, Supply};
 use crate::mana_text::{ManaText, mana_text};
 use crate::menu::{FormatPick, MatchFormat, MenuFields};
 use crate::scryfall::card_front_asset_path;
-use crate::systems::lobby_ui::chat_button;
+use crate::systems::lobby_ui::{chat_button, deck_clock};
 use crate::systems::ui_card_hover::{PreviewAnchor, UiCardHover};
 use crate::theme::{self, HoverTint, RADIUS_BUTTON, UiFonts};
 use crate::ui_button::Button;
@@ -190,6 +190,7 @@ fn header(p: &mut ChildSpawnerCommands, f: &UiFonts) {
     p.spawn(Node { flex_shrink: 0.0, ..row(10.0) }).with_children(|h| {
         button_with(h, f, "", Look::Plain, Act::Leave, Says::Back);
         h.spawn((text(f, "", 18.0, theme::ACCENT_GOLD), Says::Match, Sometimes::Between));
+        h.spawn(deck_clock(f, false));
         let name = TextField { text: String::new(), hint: "Name your deck", max: 40, accepts: |c| !c.is_control() };
         let mut name = text_field(h, f, name, Field::Name);
         name.insert(Sometimes::Theirs);

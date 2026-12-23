@@ -18,6 +18,7 @@ mod screen;
 
 use bevy::clipboard::{Clipboard, ClipboardRead};
 use bevy::input::keyboard::{Key, KeyboardInput};
+use bevy::platform::time::Instant;
 use bevy::prelude::*;
 use crabomination::fra_mode::SealedSet;
 use crabomination::mana::{Color as Mana, ColorSet};
@@ -52,7 +53,7 @@ impl Plugin for DeckBuilderPlugin {
                 (
                     keys.before(TypingSet),
                     (
-                        (typed, load, press, act, hear_server, paste, judge, net::think, search).chain(),
+                        (typed, load, press, act, hear_server, paste, judge, net::think, share, search).chain(),
                         (
                             screen::fill_fields,
                             screen::draw_cards,
@@ -177,6 +178,8 @@ struct Bench {
     ruling: Ruling,
     /// What that, and the net's advice, is of.
     judged: Option<(Deck, MatchFormat, bool)>,
+    /// The deck as our table last had it from us, done or not.
+    shared: Deck,
     /// How the last thing done went.
     said: String,
     over: Option<Over>,
@@ -481,6 +484,7 @@ fn load(
             (None, Some(series)) => Deck::of_match(series.yours()),
             (None, None) => Deck::default(),
         };
+        bench.shared = bench.deck.clone();
         if let Some(pool) = bench.between.as_ref().and_then(|b| b.pool.clone()) {
             bench.filter.order = Order::Net;
             match &unfinished.0 {
@@ -621,6 +625,29 @@ fn hear_server(lobby: Res<LobbyState>, mut bench: ResMut<Bench>, mut last: Local
     }
 }
 
+/// With a time limit, let our table know how far we are with the deck, at most
+/// once a second: it finishes that when time is up.
+fn share(
+    mut bench: ResMut<Bench>,
+    lobby: Res<LobbyState>,
+    outbox: Option<Res<NetOutbox>>,
+    time: Res<Time<Real>>,
+    mut wait: Local<f32>,
+) {
+    *wait = (*wait - time.delta_secs()).max(0.0);
+    let ours = bench.opening.is_none() && bench.between.as_ref().is_some_and(|b| b.online && b.drafted);
+    let Some(left) = lobby.deck_seconds(Instant::now()).filter(|_| ours) else { return };
+    // The last change counts too.
+    if bench.deck.is_as(&bench.shared) || *wait > 0.0 && left > 0 {
+        return;
+    }
+    if let Some(outbox) = outbox {
+        outbox.submit_msg(ClientMsg::DeckSoFar { decklist: bench.deck.list() });
+        bench.shared = bench.deck.clone();
+        *wait = 1.0;
+    }
+}
+
 /// Into the game with the deck.
 #[derive(bevy::ecs::system::SystemParam)]
 struct Leaving<'w, 's> {
@@ -700,6 +727,13 @@ fn do_one(
             // The table is still there: only what was changed is lost.
             Act::Leave if between.online && bench.past.is_empty() => return leaving.home(),
             Act::Leave => return bench.over = Some(Over::Leaving),
+            Act::LeaveAnyway if between.drafted && leaving.lobby.deck_seconds(Instant::now()).is_some() => {
+                // Or it would finish this one.
+                if let Some(outbox) = &leaving.outbox {
+                    outbox.submit_msg(ClientMsg::DeckSoFar { decklist: String::new() });
+                }
+                return leaving.home();
+            }
             // There is no other deck to be had, nor another kind of it.
             Act::Save | Act::Paste | Act::ChoosePool | Act::SaveAndLeave => return,
             _ => {}
@@ -991,11 +1025,12 @@ mod tests {
                 .init_resource::<MenuStatus>()
                 .init_resource::<PendingNetMode>()
                 .init_resource::<LobbyState>()
+                .init_resource::<Time<Real>>()
                 .init_resource::<Clipboard>()
                 .add_message::<Do>()
                 .add_message::<FieldEntered>()
                 .add_systems(Startup, enter)
-                .add_systems(Update, (typed, load, act, hear_server, paste, judge, net::think, search, screen::fill_fields).chain());
+                .add_systems(Update, (typed, load, act, hear_server, paste, judge, net::think, share, search, screen::fill_fields).chain());
             app.world_mut().resource_mut::<MenuFields>().format = format;
             let field = || TextField { text: String::new(), hint: "", max: 60, accepts: |_| true };
             app.world_mut().spawn((field(), Field::Name));
@@ -1422,6 +1457,68 @@ mod tests {
         b.app.world_mut().resource_mut::<LobbyState>().joined = Some((table(&other), 1));
         b.sideboard();
         assert_eq!(b.bench().deck.size(), 0);
+    }
+
+    /// With a time limit the table hears of a deck as it is built, to finish it
+    /// if it must.
+    #[test]
+    fn a_table_with_a_limit_knows_how_far_a_deck_is() {
+        cards::read_now();
+        let table = |seconds: Option<u32>, your_deck: &str| {
+            let table = serde_json::json!({
+                "id": 1, "name": "", "format": "Cube", "players": 2, "capacity": 2,
+                "draft": { "Built": { "ready": [false, false], "your_deck": your_deck, "seconds": seconds } },
+            });
+            serde_json::from_value::<LobbyInfo>(table).unwrap()
+        };
+        let had = "Deck\n17 Mountain\n23 Shock\n\nSideboard\n2 Duress\n";
+        let mut b = Builder::open(MatchFormat::Modern, ToBuild::New);
+        let (tx, sent) = std::sync::mpsc::channel();
+        b.app.insert_resource(NetOutbox::new(tx));
+        let sit = |b: &mut Builder, seconds| {
+            b.app.world_mut().resource_mut::<LobbyState>().sit(table(seconds, had), 1);
+        };
+        let shared = || {
+            sent.try_iter().map(|msg| match msg {
+                ClientMsg::DeckSoFar { decklist } => decklist,
+                other => panic!("{other:?}"),
+            })
+        };
+        let wait = |b: &mut Builder, secs: f32| {
+            b.app.world_mut().resource_mut::<Time<Real>>().advance_by(std::time::Duration::from_secs_f32(secs));
+            b.app.update();
+        };
+        sit(&mut b, None);
+        b.sideboard();
+        b.act(Act::Swap(Part::Main, "Shock"));
+        assert_eq!(shared().count(), 0, "there is no hurry");
+
+        // The host has set a limit.
+        sit(&mut b, Some(600));
+        b.app.update();
+        assert_eq!(shared().collect::<Vec<_>>(), ["Deck\n17 Mountain\n22 Shock\n\nSideboard\n2 Duress\n1 Shock\n"]);
+        b.act(Act::Swap(Part::Main, "Shock"));
+        b.act(Act::Swap(Part::Main, "Shock"));
+        assert_eq!(shared().count(), 0, "not every click");
+        wait(&mut b, 1.1);
+        assert!(shared().eq(["Deck\n17 Mountain\n20 Shock\n\nSideboard\n2 Duress\n3 Shock\n"]));
+        wait(&mut b, 1.1);
+        assert_eq!(shared().count(), 0, "it knows");
+        // The last one before time is up doesn't wait.
+        b.act(Act::Swap(Part::Side, "Duress"));
+        wait(&mut b, 0.1);
+        b.act(Act::Swap(Part::Side, "Duress"));
+        assert_eq!(shared().count(), 1);
+        sit(&mut b, Some(0));
+        b.app.update();
+        assert!(shared().eq(["Deck\n17 Mountain\n20 Shock\n2 Duress\n\nSideboard\n3 Shock\n"]));
+
+        // Leaving it as it was, the table is to do so too.
+        sit(&mut b, Some(60));
+        b.act(Act::Leave);
+        assert_eq!(b.bench().over, Some(Over::Leaving));
+        b.act(Act::LeaveAnyway);
+        assert!(shared().eq([""]) && b.goes_to(AppState::Lobby));
     }
 
     /// It has nothing to say of decks it never learned from.

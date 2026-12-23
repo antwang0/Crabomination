@@ -31,7 +31,7 @@ use crate::ui_kit::{FieldEntered, TextField, TypingSet};
 mod screen;
 mod talk;
 use screen::CodeField;
-pub(crate) use screen::{draft_line, sentence};
+pub(crate) use screen::{deck_clock, draft_line, sentence};
 pub(crate) use talk::chat_button;
 
 pub struct LobbyUiPlugin;
@@ -59,7 +59,8 @@ impl Plugin for LobbyUiPlugin {
             )
             .add_systems(Update, (watch_connection, remember_seat, watch_match_start).chain().run_if(on_a_visit))
             .add_systems(Update, watch_draft.before(screen::show_view).run_if(in_state(AppState::Lobby).or_else(draft_is_online)))
-            .add_systems(Update, call_back.run_if(in_state(AppState::DeckBuilder)));
+            .add_systems(Update, call_back.run_if(in_state(AppState::DeckBuilder)))
+            .add_systems(Update, screen::show_clock.run_if(on_a_visit));
     }
 }
 
@@ -533,6 +534,7 @@ enum Act {
     SetPacks(SealedSet),
     /// How many seconds a player has for each move.
     SetTimer(u16),
+    SetBuildTime(u8),
     CopyInvite,
     Leave,
     Start,
@@ -626,11 +628,13 @@ fn act(
         | Act::ToggleDraft
         | Act::SetSeats(_)
         | Act::SetPacks(_)
-        | Act::SetTimer(_) => {
+        | Act::SetTimer(_)
+        | Act::SetBuildTime(_) => {
             let settings = match act {
                 Act::SetSeats(seats) => TableSettings { seats, ..settings },
                 Act::SetPacks(set) => TableSettings { set, ..settings },
                 Act::SetTimer(move_seconds) => TableSettings { move_seconds, ..settings },
+                Act::SetBuildTime(build_minutes) => TableSettings { build_minutes, ..settings },
                 Act::ToggleCheats => TableSettings { allow_cheats: !settings.allow_cheats, ..settings },
                 Act::ToggleMatch => TableSettings { best_of_three: !settings.best_of_three, ..settings },
                 Act::ToggleDraft => TableSettings { draft: !settings.draft, ..settings },

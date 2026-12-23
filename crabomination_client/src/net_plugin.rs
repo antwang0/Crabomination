@@ -351,12 +351,32 @@ pub struct LobbyState {
     pub joined: Option<(crabomination::net::LobbyInfo, usize)>,
     /// The draft there, and when we heard of it.
     pub draft: Option<(crabomination::net::DraftView, Instant)>,
+    /// When time is up for building the decks there, if there is a limit.
+    pub decks_due: Option<Instant>,
     /// What gets our seat in it back (`ServerMsg::SeatToken`).
     pub seat_token: Option<String>,
     /// Most recent lobby error, for display until the player's next move.
     pub last_error: Option<String>,
     /// Set once `MatchStarted` arrives so the browser can hand off to InGame.
     pub match_started: bool,
+}
+
+impl LobbyState {
+    /// We are at this table, as it is now.
+    pub(crate) fn sit(&mut self, info: crabomination::net::LobbyInfo, slot: usize) {
+        self.decks_due = match &info.draft {
+            Some(crabomination::net::DraftStage::Built { seconds: Some(left), .. }) => Some(Instant::now() + Duration::from_secs((*left).into())),
+            _ => None,
+        };
+        self.joined = Some((info, slot));
+    }
+
+    /// Seconds left at `now` to build the decks at our table, if there is a
+    /// limit.
+    pub(crate) fn deck_seconds(&self, now: Instant) -> Option<u32> {
+        let due = self.decks_due.filter(|_| self.joined.is_some());
+        due.map(|due| due.saturating_duration_since(now).as_secs_f32().ceil() as u32)
+    }
 }
 
 /// Seat index assigned by the server during handshake.
@@ -416,6 +436,12 @@ impl ServerLink {
     /// Whether the server has Sealed (protocol 6).
     pub(crate) fn has_sealed(&self) -> bool {
         self.version.is_some_and(|v| v.protocol >= crabomination::net::LobbyFormat::Sealed.since())
+    }
+
+    /// Whether the server's tables can limit the time for the decks (protocol
+    /// 7).
+    pub(crate) fn has_deck_limit(&self) -> bool {
+        self.version.is_some_and(|v| v.protocol >= 7)
     }
 
     /// Whether someone plays `seat`, not only a bot: also someone who lost the
@@ -811,11 +837,11 @@ pub fn poll_net(
             ServerMsg::LobbyJoined { lobby: info, your_slot } => {
                 // This comes whenever anyone sits down or leaves, so it says
                 // nothing about `last_error`.
-                lobby.joined = Some((info, your_slot));
+                lobby.sit(info, your_slot);
             }
             ServerMsg::LobbyUpdated { lobby: info } => {
                 let slot = lobby.joined.as_ref().map(|(_, s)| *s).unwrap_or(0);
-                lobby.joined = Some((info, slot));
+                lobby.sit(info, slot);
             }
             ServerMsg::LobbyError { message } => {
                 eprintln!("lobby: {message}");

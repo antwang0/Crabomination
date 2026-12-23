@@ -13,6 +13,7 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use crate::cube::{CardFactory, card_def};
+use crate::deck_helper::finish_deck;
 use crate::draft::{DraftPod, DraftPool, PACK_SIZE, POD_SIZE, PickAction, bot_pick, is_free_land};
 use crate::fra_mode::SealedSet;
 use crate::net::{DraftView, LobbyFormat};
@@ -22,6 +23,14 @@ use crate::series::Deck;
 /// How long a pick waits for a player who has dropped. After that a bot picks
 /// for them until they are back.
 pub(super) const DROPPED_PICK: Duration = Duration::from_secs(30);
+
+/// What a player did in the last moment of the time for the decks is still on
+/// its way for so long.
+const LATE_MAIL: Duration = Duration::from_secs(2);
+
+/// The least time there is for the decks once a player is back at a table that
+/// had nobody, or the host has set another limit.
+const LAST_CALL: Duration = Duration::from_secs(60);
 
 /// What a table of `format` drafts from, if it can.
 pub(super) fn pool(format: LobbyFormat) -> Option<DraftPool> {
@@ -45,13 +54,13 @@ pub(super) enum TableDraft {
 struct Making(Vec<JoinHandle<Deck>>);
 
 impl Making {
-    /// `cards`: what each seat's is made of.
-    fn of<F: FnOnce() -> Vec<CardFactory> + Send + 'static>(cards: impl Iterator<Item = F>) -> Self {
-        let make = |cards: F| {
+    /// `makes`: how each seat's is made.
+    fn of<F: FnOnce() -> Deck + Send + 'static>(makes: impl Iterator<Item = F>) -> Self {
+        let start = |make: F| {
             let thread = std::thread::Builder::new().name("table-deck".into()).stack_size(super::ENGINE_STACK_BYTES);
-            thread.spawn(move || suggested(&cards())).expect("spawn a thread to build a deck")
+            thread.spawn(make).expect("spawn a thread to build a deck")
         };
-        Self(cards.map(make).collect())
+        Self(makes.map(start).collect())
     }
 
     /// The decks, once they are all done.
@@ -69,7 +78,8 @@ pub(super) struct Opening(Making);
 
 impl Opening {
     pub(super) fn new(set: SealedSet, seats: usize) -> Self {
-        Self(Making::of((0..seats).map(|_| move || sealed_pool_of(set, super::lobby::random_u64(), SEALED_PACKS))))
+        let open = move || sealed_pool_of(set, super::lobby::random_u64(), SEALED_PACKS);
+        Self(Making::of((0..seats).map(|_| move || suggested(&open()))))
     }
 
     /// The pools, once they are open: decks with everything still aside.
@@ -80,7 +90,7 @@ impl Opening {
             side.retain(|card| !is_free_land(card.name));
             Deck { main: Vec::new(), side }
         };
-        Some(Built { decks: bots.iter().map(pool).collect(), ready: vec![false; bots.len()], bots })
+        Some(Built::new(bots.iter().map(pool).collect(), bots))
     }
 }
 
@@ -143,7 +153,7 @@ impl Picking {
     /// The decks, once it is [over](Self::over) and they are all done.
     pub(super) fn built(&mut self) -> Option<Built> {
         let decks = self.decks.as_mut()?.done()?;
-        Some(Built { decks, ready: vec![false; self.taking.len()], bots: Vec::new() })
+        Some(Built::new(decks, Vec::new()))
     }
 
     /// Everyone takes their card, bots for who hasn't said which, and the
@@ -162,7 +172,7 @@ impl Picking {
         if !self.pod.advance_all(takes) {
             let picks = |seat| {
                 let picks = self.pod.picks[self.place(seat)].clone();
-                move || picks
+                move || suggested(&picks)
             };
             self.decks = Some(Making::of((0..self.taking.len()).map(picks)));
         } else if self.pod.pack(0).len() == 1 {
@@ -202,9 +212,113 @@ pub(super) struct Built {
     pub(super) ready: Vec<bool>,
     /// Sealed: what a bot plays of each seat's pool.
     bots: Vec<Deck>,
+    /// With a time limit: what each player's deck looks like so far, if they
+    /// have changed it since the table had it.
+    begun: Vec<Option<Deck>>,
+    /// Since when they build them. `None` once they have been played.
+    since: Option<Instant>,
+    /// When time is up for that, if there is a limit.
+    due: Option<Instant>,
+    /// It is, and the decks are being finished.
+    finishing: Option<Making>,
+    over: bool,
+}
+
+/// How a table's time limit for the decks stands.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum Limit {
+    /// There is none, or there is time left.
+    Open,
+    /// It has just run out.
+    Up,
+    /// The decks are being finished.
+    Finishing,
+    /// They all are, as of now.
+    Done,
+    Over,
 }
 
 impl Built {
+    fn new(decks: Vec<Deck>, bots: Vec<Deck>) -> Self {
+        let seats = decks.len();
+        let (ready, begun) = (vec![false; seats], vec![None; seats]);
+        Self { decks, ready, bots, begun, since: None, due: None, finishing: None, over: false }
+    }
+
+    /// The players begin on their decks at `now`, with this much time, if there
+    /// is a limit.
+    pub(super) fn start_clock(&mut self, limit: Option<Duration>, now: Instant) {
+        self.since = Some(now);
+        self.due = limit.map(|limit| now + limit);
+    }
+
+    /// There is another limit from `now` on, or none any more.
+    pub(super) fn limit(&mut self, limit: Option<Duration>, now: Instant) {
+        if let Some(since) = self.since.filter(|_| !self.time_is_up()) {
+            self.due = limit.map(|limit| (since + limit).max(now + LAST_CALL));
+        }
+    }
+
+    /// Someone is back at `now`, and nobody was there.
+    pub(super) fn wait_for_player(&mut self, now: Instant) {
+        self.due = self.due.map(|due| due.max(now + LAST_CALL));
+    }
+
+    /// Whole seconds left for the decks, if there is a limit; 0 once they are
+    /// being finished.
+    pub(super) fn seconds(&self, now: Instant) -> Option<u32> {
+        let left = self.due?.saturating_duration_since(now);
+        Some(if self.time_is_up() { 0 } else { left.as_secs_f32().ceil() as u32 })
+    }
+
+    /// Whether the players have had their time.
+    pub(super) fn time_is_up(&self) -> bool {
+        self.finishing.is_some() || self.over
+    }
+
+    /// `seat` plays this one from now on.
+    pub(super) fn submit(&mut self, seat: usize, list: &str) -> Result<(), String> {
+        self.decks[seat] = rebuilt(&self.decks[seat], list)?;
+        self.begun[seat] = None;
+        Ok(())
+    }
+
+    /// This is how far `seat` has come with theirs, finished or not. An empty
+    /// list is a change of mind: they play what they had.
+    pub(super) fn begin(&mut self, seat: usize, list: &str) -> Result<(), String> {
+        if self.due.is_some() && !self.time_is_up() {
+            self.begun[seat] = match list.trim() {
+                "" => None,
+                list => Some(divided(&self.decks[seat], list)?),
+            };
+        }
+        Ok(())
+    }
+
+    /// See to the limit at `now`: when time is up every seat gets a deck, made
+    /// of what its player has begun.
+    pub(super) fn keep_time(&mut self, now: Instant) -> Limit {
+        if self.over {
+            return Limit::Over;
+        }
+        if let Some(finishing) = &mut self.finishing {
+            let Some(decks) = finishing.done() else { return Limit::Finishing };
+            (self.decks, self.finishing, self.over) = (decks, None, true);
+            return Limit::Done;
+        }
+        if self.due.is_none_or(|due| now < due + LATE_MAIL) {
+            return Limit::Open;
+        }
+        let makes = self.decks.iter().enumerate().map(|(seat, had)| {
+            let begun = self.begun[seat].take();
+            let had = if had.main.is_empty() { self.bots.get(seat).unwrap_or(had) } else { had };
+            let had = had.clone();
+            move || begun.map_or(had, |begun| finished(&begun))
+        });
+        self.finishing = Some(Making::of(makes));
+        Limit::Up
+    }
+
     /// Whether `seat` has a deck to play.
     pub(super) fn has_deck(&self, seat: usize) -> bool {
         !self.decks[seat].main.is_empty()
@@ -214,6 +328,8 @@ impl Built {
     /// one, and nobody ready for the game after it.
     pub(super) fn into_next_game(mut self) -> Self {
         self.ready.fill(false);
+        self.begun.fill(None);
+        (self.since, self.due, self.finishing, self.over) = (None, None, None, false);
         for (deck, bots) in self.decks.iter_mut().zip(&self.bots).filter(|(deck, _)| deck.main.is_empty()) {
             *deck = bots.clone();
         }
@@ -225,7 +341,20 @@ impl Built {
 /// as in the decklist `text`; or why it can't be, in brief. Basic lands come and
 /// go.
 pub(super) fn rebuilt(was: &Deck, text: &str) -> Result<Deck, String> {
+    let new = divided(was, text)?;
+    is_playable(&new)?;
+    Ok(new)
+}
+
+fn is_playable(deck: &Deck) -> Result<(), String> {
     use crate::format::{Format, error_summary, validate_deck};
+    let main: Vec<_> = deck.main.iter().map(|card| (**card).clone()).collect();
+    validate_deck(&main, Format::Draft).map_err(|errs| error_summary(&errs, 3))
+}
+
+/// The same, whether or not it can be played.
+fn divided(was: &Deck, text: &str) -> Result<Deck, String> {
+    use crate::format::error_summary;
     let read = crate::decklist::parse_decklist(text);
     if !read.unknown.is_empty() {
         return Err(format!("not cards of yours: {}", error_summary(&read.unknown, 4)));
@@ -241,9 +370,27 @@ pub(super) fn rebuilt(was: &Deck, text: &str) -> Result<Deck, String> {
     if picks(&new) != picks(was) {
         return Err("those aren't the cards you have to build with".into());
     }
-    let main: Vec<_> = new.main.iter().map(|card| (**card).clone()).collect();
-    validate_deck(&main, Format::Draft).map_err(|errs| error_summary(&errs, 3))?;
     Ok(new)
+}
+
+/// What becomes of a deck its player had no more time for. As it is, if it can
+/// be played and has lands to play it with: they may have been about to cut it
+/// down.
+fn finished(begun: &Deck) -> Deck {
+    let lands = begun.main.iter().filter(|card| card.is_land()).count();
+    if is_playable(begun).is_ok() && lands * 4 >= begun.main.len() {
+        return begun.clone();
+    }
+    let read = crate::decklist::parse_decklist(&begun.list());
+    let mut rest: Vec<_> = read.main.iter().chain(&read.sideboard).copied().collect();
+    rest.retain(|card| !is_free_land(card_def(*card).name));
+    let main = finish_deck(&rest, &read.main, super::lobby::random_u64());
+    for card in &main {
+        if let Some(at) = rest.iter().position(|left| card_def(*left).name == card_def(*card).name) {
+            rest.remove(at);
+        }
+    }
+    Deck::new(&main, &rest)
 }
 
 #[cfg(test)]
@@ -382,6 +529,91 @@ mod tests {
             let built = built.into_next_game();
             assert_eq!([0, 1].map(|seat| (built.decks[seat].main.len(), built.ready[seat])), [(40, false), (39, false)]);
         }
+    }
+
+    fn on_time(built: &mut Built, at: Instant) {
+        while built.keep_time(at) != Limit::Over {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+
+    /// When the time is up everyone has a deck: what they gave the table, what
+    /// they had begun, which is finished for them, or a bot's.
+    #[test]
+    fn the_decks_are_done_when_time_is_up() {
+        // Cards the nets don't know, which would take their time over them.
+        let mut cards = DraftPod::new(DraftPool::Cube).pool.clone();
+        cards.retain(|card| !card_def(*card).is_land());
+        let pools: Vec<_> = cards.chunks(60).take(4).collect();
+        let bots = pools.iter().map(|pool| suggested(pool)).collect();
+        let mut built = Built::new(pools.iter().map(|pool| Deck::new(&[], pool)).collect(), bots);
+        let list = |built: &Built, seat: usize, spells: usize, swamps: usize| {
+            let (main, side) = built.decks[seat].side.split_at(spells);
+            let swamp = crate::cube::card_arc(crate::catalog::swamp);
+            Deck { main: [main.to_vec(), vec![swamp; swamps]].concat(), side: side.to_vec() }.list()
+        };
+        let start = Instant::now();
+        let minute = Duration::from_secs(60);
+        let one = list(&built, 1, 5, 2);
+        built.begin(1, &one).unwrap();
+        assert!(built.begun[1].is_none() && built.seconds(start).is_none(), "nobody needs to know");
+
+        built.start_clock(Some(10 * minute), start);
+        assert_eq!(built.seconds(start + minute), Some(540));
+        assert_eq!(built.keep_time(start + 10 * minute), Limit::Open);
+        let zero = list(&built, 0, 23, 17);
+        built.submit(0, &zero).unwrap();
+        built.begin(1, &one).unwrap();
+        built.begin(2, &list(&built, 2, 21, 19)).unwrap();
+        assert!(built.begin(3, &one).unwrap_err().contains("aren't the cards"));
+        assert_eq!(built.keep_time(start + 10 * minute + LATE_MAIL), Limit::Up);
+        assert_eq!((built.time_is_up(), built.seconds(start)), (true, Some(0)));
+        // Too late.
+        built.begin(2, "").unwrap();
+        built.limit(None, start);
+        assert_eq!(built.seconds(start), Some(0));
+        let pools: Vec<_> = built.decks.iter().map(Deck::list).collect();
+        on_time(&mut built, start);
+        let main = |seat: usize| names(&built.decks[seat].main);
+        assert_eq!(built.decks[0].list(), zero);
+        assert_eq!(main(1).len(), 40);
+        let begun = divided(&built.decks[1], &one).unwrap();
+        for card in begun.main.iter().filter(|card| !is_free_land(card.name)) {
+            assert!(main(1).contains(&card.name), "{} isn't there", card.name);
+        }
+        assert_eq!(main(2).iter().filter(|name| **name == "Swamp").count(), 19, "it was a deck");
+        assert_eq!(main(3), names(&built.bots[3].main));
+        // And of nobody's cards but their own.
+        for (seat, pool) in pools.iter().enumerate() {
+            assert!(rebuilt(&built.decks[seat], &built.decks[seat].list()).is_ok());
+            let read = crate::decklist::parse_decklist(pool);
+            assert!(divided(&Deck::new(&read.main, &read.sideboard), &built.decks[seat].list()).is_ok(), "{seat}");
+        }
+        let built = built.into_next_game();
+        assert!(!built.time_is_up() && built.seconds(start).is_none() && built.begun.iter().all(Option::is_none));
+    }
+
+    /// Someone who comes back to nobody, or finds a shorter limit, has time to
+    /// see it.
+    #[test]
+    fn a_limit_never_comes_without_warning() {
+        let start = Instant::now();
+        let minute = Duration::from_secs(60);
+        let deck = Deck::new(&[], &[]);
+        let mut built = Built::new(vec![deck], Vec::new());
+        built.limit(Some(minute), start);
+        assert_eq!(built.seconds(start), None, "the decks have been played");
+        built.start_clock(Some(5 * minute), start);
+        built.wait_for_player(start + minute);
+        assert_eq!(built.seconds(start + minute), Some(240));
+        built.wait_for_player(start + 9 * minute);
+        assert_eq!(built.seconds(start + 9 * minute), Some(60));
+        built.limit(None, start + 9 * minute);
+        assert_eq!(built.keep_time(start + 99 * minute), Limit::Open);
+        built.limit(Some(30 * minute), start + 10 * minute);
+        assert_eq!(built.seconds(start + 10 * minute), Some(20 * 60));
+        built.limit(Some(5 * minute), start + 10 * minute);
+        assert_eq!(built.seconds(start + 10 * minute), Some(60));
     }
 
     /// The two pools have none of the cards that do something in the draft:

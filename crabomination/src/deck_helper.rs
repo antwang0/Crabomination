@@ -6,6 +6,9 @@
 //! card, so there is a helper only for those ([`DeckHelper::for_cards`]). The
 //! value compares builds of *one pool*: between decks of different pools its
 //! numbers mean nothing (ML_NOTES "A deck net that builds decks", step 5).
+//!
+//! A deck that has to be done now is finished whatever its cards are
+//! ([`finish_deck`]).
 
 use rand::SeedableRng;
 use rand::rngs::StdRng;
@@ -13,7 +16,9 @@ use rand::rngs::StdRng;
 use crate::cube::{CardFactory, card_def};
 use crate::deck_policy::{Swap, best_swap};
 use crate::deck_value::DeckValue;
+use crate::draft::{basic_land_factory, colors_of_cost, suggest_basic_split, suggest_main_deck, top_two_colors};
 use crate::fra_mode::{FraPacks, SealedSet};
+use crate::mana::Color;
 use crate::selfplay::{fra_deck_value, sealed_deck_policy, sealed_valued_opts, sos_deck_value};
 
 /// How many decks it samples to finish one, besides
@@ -104,6 +109,56 @@ fn spells(deck: &[CardFactory]) -> Vec<CardFactory> {
     deck.iter().copied().filter(|f| !card_def(*f).is_land()).collect()
 }
 
+/// The size of a limited deck.
+const SIZE: usize = 40;
+/// How many spells it usually has.
+const SPELLS: usize = 23;
+/// With more than this there is no room for the lands: they are what the deck
+/// was to be picked from.
+const MOST_SPELLS: usize = 26;
+
+/// A deck of `pool` for someone who ran out of time over `begun`: that with
+/// what it lacks, or if there are too many spells in it the best of them. The
+/// nets do it if they know the cards, and otherwise a rule of thumb
+/// ([`suggest_main_deck`]).
+pub fn finish_deck(pool: &[CardFactory], begun: &[CardFactory], seed: u64) -> Vec<CardFactory> {
+    let too_many = Some(spells(begun)).filter(|spells| spells.len() > MOST_SPELLS);
+    match (DeckHelper::for_cards(pool), too_many) {
+        (Some(helper), Some(theirs)) => {
+            let mut best = spells(&helper.finish(&theirs, &[], seed));
+            best.extend(begun.iter().filter(|f| card_def(**f).is_land()));
+            helper.finish(pool, &best, seed)
+        }
+        (Some(helper), None) => helper.finish(pool, begun, seed),
+        (None, Some(theirs)) => fill_up(pool, suggest_main_deck(&theirs, SPELLS).0, begun),
+        (None, None) => fill_up(pool, spells(begun), begun),
+    }
+}
+
+/// `spells`, the lands of `begun`, and the best of `pool` in the same two
+/// colors, up to [`SPELLS`] of them. Then basics.
+fn fill_up(pool: &[CardFactory], spells: Vec<CardFactory>, begun: &[CardFactory]) -> Vec<CardFactory> {
+    let (mut deck, mut rest) = (spells, self::spells(pool));
+    for card in &deck {
+        if let Some(at) = rest.iter().position(|f| card_def(*f).name == card_def(*card).name) {
+            rest.swap_remove(at);
+        }
+    }
+    let colors = top_two_colors(if deck.is_empty() { &rest } else { &deck });
+    rest.retain(|f| colors_of_cost(&card_def(*f).cost).iter().all(|c| colors.contains(&c)));
+    let lands: Vec<_> = begun.iter().copied().filter(|f| card_def(*f).is_land()).collect();
+    let room = SIZE.saturating_sub(deck.len() + lands.len());
+    let more = suggest_main_deck(&rest, room.min(SPELLS.saturating_sub(deck.len()))).0;
+    deck.extend(more);
+    let missing = SIZE.saturating_sub(deck.len() + lands.len());
+    let split = suggest_basic_split(&deck, colors, missing as u32);
+    let basics = Color::ALL.into_iter().flat_map(|c| {
+        std::iter::repeat_n(basic_land_factory(c), split.get(&c).copied().unwrap_or(0) as usize)
+    });
+    let basics: Vec<_> = basics.take(missing).collect();
+    deck.into_iter().chain(lands).chain(basics).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -139,6 +194,43 @@ mod tests {
             assert_eq!(deck.len(), 40);
             assert_eq!(beyond(&begun, &deck), Vec::<&str>::new(), "{set:?}: all there");
             assert_eq!(beyond(&deck, &pool), Vec::<&str>::new(), "{set:?}: from the pool");
+        }
+    }
+
+    /// When the time is up there is a deck of whatever was begun: nothing, a
+    /// few cards with a land or two, or all that might have gone in. In a cube
+    /// too, which the nets don't know.
+    #[test]
+    fn a_deck_that_ran_out_of_time_is_still_one() {
+        use crate::catalog::plains;
+        let mut cube = crate::draft::DraftPod::new(crate::draft::DraftPool::Cube).pool.clone();
+        cube.retain(|f| !card_def(*f).is_land());
+        cube.truncate(120);
+        assert_eq!(DeckHelper::for_cards(&cube), None);
+        for pool in [sealed_pool_of(SealedSet::Sos, 5, SEALED_PACKS), cube] {
+            // Of two colors first, as somebody would.
+            let mut theirs = spells(&pool);
+            let colors = top_two_colors(&theirs);
+            theirs.sort_by_key(|f| !colors_of_cost(&card_def(*f).cost).iter().all(|c| colors.contains(&c)));
+            let some: Vec<_> = theirs.iter().copied().take(6).chain([plains as CardFactory; 2]).collect();
+            let mut all = vec![some, theirs[..30].to_vec()];
+            if DeckHelper::for_cards(&pool).is_none() {
+                // The nets take seconds, and have tests of their own.
+                all.extend([vec![], theirs[..24].to_vec(), theirs[..40].to_vec()]);
+            }
+            for begun in all {
+                let deck = finish_deck(&pool, &begun, 1);
+                assert_eq!(deck.len(), 40, "{} begun", begun.len());
+                assert_eq!(beyond(&deck, &pool), Vec::<&str>::new());
+                let lands = deck.len() - spells(&deck).len();
+                assert!((14..=22).contains(&lands), "{} begun: {lands} lands", begun.len());
+                if begun.len() <= 26 {
+                    assert_eq!(beyond(&begun, &deck), Vec::<&str>::new(), "all there");
+                } else {
+                    let own = beyond(&spells(&deck), &begun);
+                    assert!(own.len() * 4 < spells(&deck).len(), "not theirs: {own:?}");
+                }
+            }
         }
     }
 

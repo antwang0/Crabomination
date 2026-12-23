@@ -410,6 +410,9 @@ fn timer_label(secs: u16) -> String {
     }
 }
 
+/// What the host may limit the building of the decks to, in minutes.
+const BUILD_TIMES: [u8; 5] = [0, 5, 10, 15, 30];
+
 /// The rules there are to set, besides those of every table.
 #[derive(Debug)]
 struct ToSet {
@@ -419,6 +422,8 @@ struct ToSet {
     packs: bool,
     /// Whether to draft the decks.
     draft: bool,
+    /// How long there is to build the decks.
+    build: bool,
     timer: bool,
     /// Best of three.
     matches: bool,
@@ -441,6 +446,15 @@ fn rule_switches(p: &mut ChildSpawnerCommands, f: &UiFonts, rules: TableSettings
     }
     if to_set.matches {
         ui::switch(p, f, "Best of three", "A match: the first to win two games.", rules.best_of_three, Act::ToggleMatch);
+    }
+    if to_set.build {
+        let own = Some(rules.build_minutes).filter(|m| !BUILD_TIMES.contains(m));
+        let label = |minutes: u8| if minutes == 0 { "Off".into() } else { minutes.to_string() };
+        let options = BUILD_TIMES.into_iter().chain(own);
+        ui::choice(p, f, "Minutes to build", options.map(|m| (label(m), m == rules.build_minutes, Act::SetBuildTime(m))));
+        if rules.build_minutes > 0 {
+            p.spawn(note(f, "For the decks. When it runs out, the server finishes those that aren't done, and the game starts."));
+        }
     }
     if to_set.timer {
         // One the server set for all its tables may be none of these.
@@ -497,6 +511,7 @@ fn table(p: &mut ChildSpawnerCommands, f: &UiFonts, own_decks: bool, stage: Stag
                     p.spawn(part(Part::NextGame, column(10.0)));
                 }),
                 Stage::Drafted => panel(side, f, "Your deck", |p| {
+                    p.spawn(deck_clock(f, true));
                     p.spawn(part(Part::Drafted, column(10.0)));
                 }),
                 Stage::Open => panel(side, f, "Invite others", |p| {
@@ -725,6 +740,10 @@ fn rules(p: &mut ChildSpawnerCommands, f: &UiFonts, info: &LobbyInfo, host: bool
     if rules.best_of_three {
         p.spawn(body(f, "Best of three: the first to win two games wins the match."));
     }
+    if rules.build_minutes > 0 && Stage::of(info) != Stage::Between {
+        let time = rules.build_minutes;
+        p.spawn(body(f, format!("You have {time} minutes to build your deck. Then the server finishes it, and the game starts.")));
+    }
     if rules.move_seconds > 0 {
         let time = timer_label(rules.move_seconds);
         p.spawn(body(f, if rules.draft {
@@ -757,6 +776,7 @@ fn to_set(format: LobbyFormat, rules: TableSettings, link: &ServerLink, stage: S
         seats: (open && timer && (pod || made)).then_some(seats),
         packs: open && packs,
         draft: open && draft,
+        build: made && link.has_deck_limit() && stage != Stage::Between,
         timer,
         matches: link.has_matches() && !pod && stage != Stage::Between && (!made || seats == 2),
         open,
@@ -783,9 +803,48 @@ fn next_game(p: &mut ChildSpawnerCommands, f: &UiFonts, info: &LobbyInfo, series
     }
 }
 
+/// Says how long there still is to build the decks at our table, while there is
+/// a limit.
+#[derive(Component)]
+pub(crate) struct DeckClock {
+    /// In a sentence.
+    full: bool,
+}
+
+pub(crate) fn deck_clock(f: &UiFonts, full: bool) -> impl Bundle {
+    let node = Node { display: Display::None, flex_shrink: 0.0, ..default() };
+    (text(f, "", if full { 15.0 } else { 16.0 }, theme::TEXT_PRIMARY), node, DeckClock { full })
+}
+
+pub(super) fn show_clock(lobby: Res<LobbyState>, mut clocks: Query<(&DeckClock, &mut Text, &mut TextColor, &mut Node)>) {
+    let left = lobby.deck_seconds(Instant::now());
+    for (clock, mut text, mut color, mut node) in &mut clocks {
+        let display = if left.is_some() { Display::Flex } else { Display::None };
+        if node.display != display {
+            node.display = display;
+        }
+        let Some(left) = left else { continue };
+        let line = match (left, clock.full) {
+            (0, _) => "Time's up".into(),
+            (left, false) => format!("{}:{:02} left", left / 60, left % 60),
+            (left, true) => format!("{}:{:02} left to build the decks", left / 60, left % 60),
+        };
+        ui::set_text(&mut text, line);
+        color.set_if_neq(TextColor(if left <= LAST_MINUTE { theme::ACCENT_ORANGE } else { theme::TEXT_PRIMARY }));
+    }
+}
+
+const LAST_MINUTE: u32 = 60;
+
+/// Whether the players of a table have had their time for the decks, and the
+/// game is about to start.
+fn time_is_up(info: &LobbyInfo) -> bool {
+    matches!(info.draft, Some(DraftStage::Built { seconds: Some(0), .. }))
+}
+
 /// The deck that `yours` lists, of what the player drafted or opened, or what
-/// there is to build one of.
-fn drafted(p: &mut ChildSpawnerCommands, f: &UiFonts, yours: &str, host: bool, sealed: bool) {
+/// there is to build one of. `late`: it is too late to change it.
+fn drafted(p: &mut ChildSpawnerCommands, f: &UiFonts, yours: &str, host: bool, sealed: bool, late: bool) {
     let deck = crabomination::decklist::parse_decklist(yours);
     let built = !deck.main.is_empty();
     p.spawn(body(f, if built {
@@ -794,8 +853,12 @@ fn drafted(p: &mut ChildSpawnerCommands, f: &UiFonts, yours: &str, host: bool, s
         format!("{cards}, {lands} of them lands. You kept {} aside.", deck.sideboard.len())
     } else {
         let cards = ui::count(deck.sideboard.len(), "card");
-        format!("You opened {cards}. Build a deck of 40 from them, with as many basic lands as you like.")
+        let what = "Build a deck of 40 from them, with as many basic lands as you like.";
+        format!("You opened {cards}. {}", if late { "" } else { what })
     }));
+    if late {
+        return;
+    }
     p.spawn(Node { flex_wrap: FlexWrap::Wrap, row_gap: Val::Px(8.0), ..row(8.0) }).with_children(|r| {
         button(r, f, if built { "Change Deck" } else { "Build Deck" }, Look::Primary, Act::Sideboard);
         if host {
@@ -940,7 +1003,9 @@ fn ready_line(info: &LobbyInfo, me: usize) -> String {
         }
     }
     let are = |names: &[&str]| if names.len() == 1 { "is" } else { "are" };
-    if unbuilt_pool(info).is_some() {
+    if time_is_up(info) && !ready(me) {
+        "The decks are being finished.".into()
+    } else if unbuilt_pool(info).is_some() {
         "Build your deck to be ready.".into()
     } else if !away.is_empty() {
         let back = if away.len() == 1 { "isn't" } else { "aren't" };
@@ -962,6 +1027,9 @@ fn ready_line(info: &LobbyInfo, me: usize) -> String {
 /// The bar before a game that starts once everyone is ready.
 fn ready_bar(p: &mut ChildSpawnerCommands, f: &UiFonts, info: &LobbyInfo, me: usize) {
     p.spawn((body(f, ready_line(info, me)), Node { flex_shrink: 1.0, ..default() }));
+    if time_is_up(info) {
+        return;
+    }
     if ready(info).get(me) == Some(&true) {
         button(p, f, "Not Ready", Look::Plain, Act::Ready(false));
     } else if unbuilt_pool(info).is_none() {
@@ -1099,8 +1167,9 @@ pub(super) fn fill_parts(
             }
             (Part::Drafted, Some((info, me))) => match &info.draft {
                 Some(DraftStage::Built { your_deck, .. }) => {
-                    let (host, sealed) = (hosts(info, *me), info.format == LobbyFormat::Sealed);
-                    fill(e, format!("{your_deck} {host}"), &mut |p| drafted(p, f, your_deck, host, sealed));
+                    let (host, sealed, late) = (hosts(info, *me), info.format == LobbyFormat::Sealed, time_is_up(info));
+                    let shows = format!("{your_deck} {host} {late}");
+                    fill(e, shows, &mut |p| drafted(p, f, your_deck, host, sealed, late));
                 }
                 Some(DraftStage::Opening) => fill(e, "opening".into(), &mut |p| {
                     p.spawn(body(f, "Your packs are being opened…"));
@@ -1206,13 +1275,44 @@ mod tests {
         let packs = |format, stage| to_set(format, dealt, &link(6), stage).packs;
         assert!(packs(LobbyFormat::Sealed, Stage::Open) && !packs(LobbyFormat::Sealed, Stage::Drafted));
         assert!(!packs(LobbyFormat::Cube, Stage::Open));
+        // And how long there is for the decks, as long as there are any to build.
+        let build = |format, rules, protocol, stage| to_set(format, rules, &link(protocol), stage).build;
+        assert!(build(LobbyFormat::Sealed, dealt, 7, Stage::Open) && !build(LobbyFormat::Sealed, dealt, 6, Stage::Open));
+        assert!(build(LobbyFormat::Cube, draft, 7, Stage::Drafted) && !build(LobbyFormat::Cube, dealt, 7, Stage::Open));
+        assert!(!build(LobbyFormat::Sealed, dealt, 7, Stage::Between));
+    }
+
+    /// On the table's page and in the deck builder.
+    #[test]
+    fn the_time_for_the_decks_is_there_to_see() {
+        let mut app = App::new();
+        app.init_resource::<LobbyState>().add_systems(Update, show_clock);
+        let clocks = [true, false].map(|full| {
+            app.world_mut().spawn((Text::default(), TextColor::default(), Node::default(), DeckClock { full })).id()
+        });
+        let mut shows = |seconds| {
+            let mut info = lobby(&["Ann", "Bob"], &[], 2);
+            info.draft = Some(DraftStage::Built { ready: vec![false; 2], your_deck: String::new(), seconds });
+            app.world_mut().resource_mut::<LobbyState>().sit(info, 0);
+            app.update();
+            clocks.map(|e| {
+                let e = app.world().entity(e);
+                let shown = e.get::<Node>().unwrap().display != Display::None;
+                (shown.then(|| e.get::<Text>().unwrap().0.clone()), e.get::<TextColor>().unwrap().0 == theme::ACCENT_ORANGE)
+            })
+        };
+        let some = |line: &str, hurry| (Some(line.to_string()), hurry);
+        assert_eq!(shows(Some(605)), [some("10:05 left to build the decks", false), some("10:05 left", false)]);
+        assert_eq!(shows(Some(60))[1], some("1:00 left", true));
+        assert_eq!(shows(Some(0)), [some("Time's up", true), some("Time's up", true)]);
+        assert_eq!(shows(None).map(|(line, _)| line), [None, None]);
     }
 
     #[test]
     fn a_table_says_whom_it_waits_for() {
         let mut info = lobby(&["Ann", "Bob", "Cy"], &[2], 4);
         let ready = |info: &mut LobbyInfo, ready: [bool; 4]| {
-            info.draft = Some(DraftStage::Built { ready: ready.to_vec(), your_deck: String::new() });
+            info.draft = Some(DraftStage::Built { ready: ready.to_vec(), your_deck: String::new(), seconds: None });
         };
         ready(&mut info, [false; 4]);
         assert_eq!(ready_line(&info, 0), "The game starts when everyone is ready.");
@@ -1223,11 +1323,17 @@ mod tests {
         assert_eq!(ready_line(&lobby(&["Ann"], &[1], 2), 0), "The bot is ready.");
         // Nobody else waits for a deck to be built from a pool.
         let mut sealed = lobby(&["Ann", "Bob"], &[], 2);
-        let deck = |list: &str| Some(DraftStage::Built { ready: vec![false, true], your_deck: list.into() });
+        let timed = |list: &str, seconds| Some(DraftStage::Built { ready: vec![false, true], your_deck: list.into(), seconds });
+        let deck = |list: &str| timed(list, None);
         sealed.draft = deck("Deck\n\nSideboard\n1 Shock\n");
         assert_eq!(ready_line(&sealed, 0), "Build your deck to be ready.");
         sealed.draft = deck("Deck\n40 Swamp\n\nSideboard\n1 Shock\n");
         assert_eq!(ready_line(&sealed, 0), "Bob is ready.");
+        // Until there is no more time for that.
+        sealed.draft = timed("Deck\n\nSideboard\n1 Shock\n", Some(1));
+        assert_eq!(ready_line(&sealed, 0), "Build your deck to be ready.");
+        sealed.draft = timed("Deck\n\nSideboard\n1 Shock\n", Some(0));
+        assert_eq!(ready_line(&sealed, 0), "The decks are being finished.");
 
         // In the draft: seat 1 is Bob's, 3 Cy's.
         info.draft = Some(DraftStage::Picking);

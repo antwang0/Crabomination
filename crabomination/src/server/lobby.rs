@@ -30,7 +30,7 @@ use crate::net::{
 };
 use crate::series::{self, Series};
 
-use super::draft_table::{self, Built, DROPPED_PICK, Opening, Picking, TableDraft};
+use super::draft_table::{self, Built, DROPPED_PICK, Limit, Opening, Picking, TableDraft};
 use super::game_record::{self, Journal, SeatRecord, TableRecord};
 use super::talk;
 use super::{
@@ -385,9 +385,17 @@ fn bot_stays(format: LobbyFormat) -> ServerMsg {
     ServerMsg::LobbyError { message: format!("that bot has a deck to play: it can go once you {until}") }
 }
 
+/// The longest limit there is for building decks. More is no limit.
+const MOST_BUILD_MINUTES: u8 = 60;
+
 /// How long there is for a pick, if there is a limit.
 fn pick_limit(settings: TableSettings) -> Option<Duration> {
     (settings.move_seconds > 0).then(|| Duration::from_secs(settings.move_seconds.into()))
+}
+
+/// How long there is to build the decks, if there is a limit.
+fn build_limit(settings: TableSettings) -> Option<Duration> {
+    (settings.build_minutes > 0).then(|| Duration::from_secs(60 * u64::from(settings.build_minutes)))
 }
 
 /// Longest decklist `SetLobbyDeck` accepts. A 100-card list with set codes
@@ -563,6 +571,7 @@ impl Lobby {
             TableDraft::Built(built) => DraftStage::Built {
                 ready: built.ready.clone(),
                 your_deck: to.and_then(seat_of).map(|seat| built.decks[seat].list()).unwrap_or_default(),
+                seconds: built.seconds(Instant::now()),
             },
         });
         LobbyInfo {
@@ -881,6 +890,7 @@ impl LobbyManager {
             ClientMsg::SetLobbyDeck { decklist, name } => self.set_deck(conn, &decklist, &name),
             ClientMsg::NextGame { ready, go_first } => self.next_game(conn, ready, Some(go_first)),
             ClientMsg::Sideboard { decklist } => self.sideboard(conn, &decklist),
+            ClientMsg::DeckSoFar { decklist } => self.deck_so_far(conn, &decklist),
             ClientMsg::DraftPick { pick, card } => self.draft_pick(conn, pick, card, Instant::now()),
             ClientMsg::NewDraft => self.new_draft(conn),
             ClientMsg::ConfigureBot { slot, kind, run_here } => self.configure_bot(conn, slot, kind, run_here),
@@ -1009,7 +1019,8 @@ impl LobbyManager {
         };
         let best_of_three = asked.best_of_three && (usual == 0 || (draft || sealed) && seats == 2);
         let set = if sealed { asked.set } else { Default::default() };
-        TableSettings { seats, move_seconds, best_of_three, draft, set, ..asked }
+        let build_minutes = if draft || sealed { asked.build_minutes.min(MOST_BUILD_MINUTES) } else { 0 };
+        TableSettings { seats, move_seconds, best_of_three, draft, set, build_minutes, ..asked }
     }
 
     /// A lobby code no table has, open or being played at.
@@ -1043,6 +1054,11 @@ impl LobbyManager {
             return out;
         }
         lobby.settings = settings;
+        if let Some(TableDraft::Built(built)) = &mut lobby.draft
+            && settings.build_minutes != was.build_minutes
+        {
+            built.limit(build_limit(settings), Instant::now());
+        }
         if !settings.best_of_three {
             lobby.between = None;
         }
@@ -1222,8 +1238,10 @@ impl LobbyManager {
             if let Slot::Held { who, .. } | Slot::Bot { instead_of: Some(who), .. } = &mut lobby.seats[slot] {
                 lobby.seats[slot] = Slot::Human { conn, name, deck: who.deck.take(), token: known };
             }
-            if let (1, Some(TableDraft::Picking(draft))) = (lobby.human_count(), &mut lobby.draft) {
-                draft.restart_clock(now);
+            match (lobby.human_count(), &mut lobby.draft) {
+                (1, Some(TableDraft::Picking(draft))) => draft.restart_clock(now),
+                (1, Some(TableDraft::Built(built))) => built.wait_for_player(now),
+                _ => {}
             }
             // The bot a dropped player ran is theirs still.
             let here = lobby.members();
@@ -1324,6 +1342,10 @@ impl LobbyManager {
     fn next_game(&mut self, conn: ConnId, ready: bool, go_first: Option<bool>) -> LobbyOutcome {
         let mut out = LobbyOutcome::default();
         let Some((lobby, seat)) = self.before_a_game(conn, &mut out) else { return out };
+        // Then everyone is, as soon as they have a deck.
+        if matches!(&lobby.draft, Some(TableDraft::Built(built)) if built.time_is_up()) {
+            return out;
+        }
         if let Some(TableDraft::Built(built)) = &lobby.draft
             && !built.has_deck(seat)
         {
@@ -1368,15 +1390,26 @@ impl LobbyManager {
                 });
                 traded.map(|new| *deck = new)
             }
-            (None, Some(TableDraft::Built(built))) => {
-                let deck = &mut built.decks[seat];
-                draft_table::rebuilt(deck, text).map(|new| *deck = new)
-            }
+            // It has what they had done of this one by then.
+            (None, Some(TableDraft::Built(built))) if built.time_is_up() => Ok(()),
+            (None, Some(TableDraft::Built(built))) => built.submit(seat, text),
             (None, _) => Ok(()),
         };
         match changed {
             Ok(()) => self.notify_members(id, &mut out),
             Err(message) => out.send(conn, ServerMsg::LobbyError { message }),
+        }
+        out
+    }
+
+    /// `DeckSoFar`: what to finish for `conn` when time is up. Nobody is told.
+    fn deck_so_far(&mut self, conn: ConnId, text: &str) -> LobbyOutcome {
+        let mut out = LobbyOutcome::default();
+        let Some((lobby, seat)) = self.before_a_game(conn, &mut out) else { return out };
+        if let (None, Some(TableDraft::Built(built))) = (&lobby.between, &mut lobby.draft)
+            && let Err(message) = built.begin(seat, text)
+        {
+            out.send(conn, ServerMsg::LobbyError { message });
         }
         out
     }
@@ -1546,9 +1579,16 @@ impl LobbyManager {
             Some(TableDraft::Opening(packs)) => packs.built(),
             _ => return false,
         };
-        if let Some(built) = built {
+        if let Some(mut built) = built {
             eprintln!("lobby: a {} table has its decks to build", lobby.format.label());
+            built.start_clock(build_limit(lobby.settings), now);
             lobby.draft = Some(TableDraft::Built(built));
+            let minutes = lobby.settings.build_minutes;
+            let unaware = |conn: &ConnId| self.older.get(conn).is_some_and(|protocol| *protocol < 7);
+            for conn in lobby.members().into_iter().filter(|conn| minutes > 0 && unaware(conn)) {
+                let message = format!("there are {minutes} minutes to build the decks, and then the game starts");
+                out.send(conn, ServerMsg::LobbyError { message });
+            }
             self.notify_members(lobby_id, out);
             return true;
         }
@@ -1570,6 +1610,41 @@ impl LobbyManager {
         draft.pass(now);
         self.show_draft(lobby_id, now, out);
         true
+    }
+
+    /// See to the time limit for the decks at `lobby_id`. When it runs out they
+    /// are finished, and then everyone is ready, or a bot has their seat.
+    fn time_decks(&mut self, lobby_id: u64, now: Instant, out: &mut LobbyOutcome) {
+        let Some(lobby) = self.lobbies.iter_mut().find(|l| l.id == lobby_id) else { return };
+        // With nobody there, it waits for the first one back.
+        if lobby.human_count() == 0 {
+            return;
+        }
+        let Some(TableDraft::Built(built)) = &mut lobby.draft else { return };
+        match built.keep_time(now) {
+            Limit::Open | Limit::Finishing => {}
+            Limit::Up => {
+                eprintln!("lobby: time is up for the decks of a {} table", lobby.format.label());
+                let message = "time is up: decks that aren't done are being finished, and then the game starts";
+                for conn in lobby.members() {
+                    out.send(conn, ServerMsg::LobbyError { message: message.into() });
+                }
+                self.notify_members(lobby_id, out);
+            }
+            Limit::Done => {
+                built.ready.fill(true);
+                self.notify_members(lobby_id, out);
+            }
+            Limit::Over => {
+                // Whoever has just come back is, too.
+                built.ready.fill(true);
+                let late = |s: &Slot| matches!(s, Slot::Held { until, .. } if now + HOLD_SEAT_FOR >= *until + DROPPED_PICK);
+                if let Some(slot) = lobby.seats.iter().position(late) {
+                    self.give_to_bot(lobby_id, slot, true, out);
+                    self.notify_members(lobby_id, out);
+                }
+            }
+        }
     }
 
     /// Show each player at `lobby_id` the draft, if there is one going on.
@@ -1634,12 +1709,13 @@ impl LobbyManager {
     }
 
     /// What there is to do as time goes by: see to the seats held for someone,
-    /// and to the drafts that waited for them or for a slow pick.
+    /// and to the drafts and decks that waited for them or for a slow player.
     pub fn tick(&mut self, now: Instant) -> LobbyOutcome {
         let mut out = self.expire(now);
         let ids: Vec<u64> = self.lobbies.iter().filter(|l| l.draft.is_some()).map(|l| l.id).collect();
         for id in ids {
             self.move_draft(id, now, &mut out);
+            self.time_decks(id, now, &mut out);
             // The one who wasn't ready is gone. One match at a time: the next
             // tick starts another.
             let ready = |l: &Lobby| l.id == id && l.human_count() > 0 && l.all_ready();
@@ -3413,7 +3489,7 @@ mod tests {
         assert_eq!((info.settings.seats, info.settings.draft, info.settings.move_seconds), (2, true, 120));
 
         let out = draft_all(&mut m, &[1, 2]);
-        let Some(DraftStage::Built { ready, your_deck }) = info_for(&out, ConnId(1)).draft else { panic!("no decks") };
+        let Some(DraftStage::Built { ready, your_deck, .. }) = info_for(&out, ConnId(1)).draft else { panic!("no decks") };
         assert_eq!(ready, [false, false]);
         assert!(your_deck.contains("Sideboard"));
         // Only Forests, from now on.
@@ -3452,7 +3528,7 @@ mod tests {
         // The match is over. The decks they built are there for another.
         let [ann, _] = both_back(&mut m, [21, 22], now);
         assert_eq!(ann.series, None);
-        let Some(DraftStage::Built { ready, your_deck }) = ann.draft else { panic!("no decks") };
+        let Some(DraftStage::Built { ready, your_deck, .. }) = ann.draft else { panic!("no decks") };
         assert!(ready == [false, false] && your_deck.contains("40 Forest"));
         assert!(lobby_error(&m.handle(ConnId(22), ClientMsg::NewDraft)).is_some(), "not the host");
         let info = info_for(&m.handle(ConnId(21), ClientMsg::NewDraft), ConnId(22));
@@ -3614,7 +3690,7 @@ mod tests {
     }
 
     fn built(info: &LobbyInfo) -> (&[bool], crate::decklist::DecklistParse) {
-        let Some(DraftStage::Built { ready, your_deck }) = &info.draft else { panic!("no pool: {:?}", info.draft) };
+        let Some(DraftStage::Built { ready, your_deck, .. }) = &info.draft else { panic!("no pool: {:?}", info.draft) };
         (ready, crate::decklist::parse_decklist(your_deck))
     }
 
@@ -3694,6 +3770,12 @@ mod tests {
         assert!(new.main.is_empty() && crate::card_ratings::sos_pool(&new.sideboard));
     }
 
+    impl Lobby {
+        fn all_but_held_are_ready(&self) -> bool {
+            matches!(&self.draft, Some(TableDraft::Built(built)) if built.ready.iter().all(|ready| *ready))
+        }
+    }
+
     fn names_of(cards: &[crate::cube::CardFactory]) -> Vec<&'static str> {
         cards.iter().map(|f| crate::cube::card_def(*f).name).collect()
     }
@@ -3724,6 +3806,67 @@ mod tests {
         let bots: Vec<_> = state.players[1].library.iter().map(|c| c.definition.name).collect();
         let own = bots.iter().filter(|name| !crate::draft::is_free_land(name));
         assert!(own.clone().count() >= 20 && own.clone().all(|name| theirs.contains(name)), "{bots:?}");
+    }
+
+    /// When the host's limit runs out, what a player has begun is made a deck,
+    /// and the game starts without another word from anyone. Someone who dropped
+    /// has half a minute more to be there for it.
+    #[test]
+    fn a_table_waits_only_so_long_for_a_deck() {
+        let mut m = LobbyManager::new();
+        let start = Instant::now();
+        m.older.insert(ConnId(2), 6);
+        let settings = TableSettings { seats: 3, build_minutes: 200, ..Default::default() };
+        let out = sealed_pools(&mut m, settings);
+        let left = |info: &LobbyInfo| match info.draft {
+            Some(DraftStage::Built { seconds, .. }) => seconds,
+            _ => panic!("no pool: {:?}", info.draft),
+        };
+        let info = info_for(&out, ConnId(1));
+        assert_eq!((info.settings.build_minutes, left(&info)), (60, Some(3600)));
+        assert!(lobby_error(&out).unwrap().contains("60 minutes to build"), "Bob's version doesn't show it");
+        let settings = TableSettings { build_minutes: 5, ..info.settings };
+        let out = m.handle(ConnId(1), ClientMsg::ConfigureLobby { settings });
+        assert!(left(&info_for(&out, ConnId(2))).is_some_and(|secs| (290..=300).contains(&secs)));
+
+        let [anns, bobs] = [1, 2].map(|c| built(&info_for(&out, ConnId(c))).1.sideboard);
+        let so_far = |pool: &[_]| match swamps(pool, 6) {
+            ClientMsg::Sideboard { decklist } => ClientMsg::DeckSoFar { decklist: decklist.replace("34 Swamp", "2 Swamp") },
+            _ => unreachable!(),
+        };
+        assert!(refused(&m.handle(ConnId(1), so_far(&bobs))));
+        assert!(m.handle(ConnId(1), so_far(&anns)).sends.is_empty(), "nobody else's business");
+        m.handle(ConnId(2), swamps(&bobs, 20));
+        m.handle(ConnId(2), ClientMsg::NextGame { ready: true, go_first: true });
+        m.disconnect(ConnId(2));
+        // Its hold is over long before that, so Bob drops as time runs out.
+        let up = Instant::now() + Duration::from_secs(302);
+        for s in m.lobbies.iter_mut().flat_map(|l| &mut l.seats) {
+            if let Slot::Held { until, .. } = s {
+                *until = up + HOLD_SEAT_FOR;
+            }
+        }
+        assert!(m.tick(start + Duration::from_secs(299)).sends.is_empty());
+        let out = m.tick(up);
+        assert!(lobby_error(&out).unwrap().contains("time is up"));
+        assert_eq!(left(&info_for(&out, ConnId(1))), Some(0));
+        // It is out of their hands now.
+        for late in [ClientMsg::NextGame { ready: false, go_first: true }, swamps(&anns, 20), so_far(&anns)] {
+            let out = m.handle(ConnId(1), late);
+            assert!(!refused(&out) && out.start.is_none());
+        }
+        while m.lobbies.iter().any(|l| !l.all_but_held_are_ready()) {
+            assert!(m.tick(up).start.is_none());
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        assert!(m.tick(up + Duration::from_secs(29)).start.is_none());
+        let start = m.tick(up + DROPPED_PICK).start;
+        assert!(matches!(start.as_ref().unwrap().seats[1], SeatSpec::Bot(_)));
+        let state = begin(&mut m, start, 5);
+        let deck = |seat: usize| state.players[seat].library.iter().map(|c| c.definition.name).collect::<Vec<_>>();
+        assert!([0, 1, 2].iter().all(|seat| deck(*seat).len() == 40));
+        assert!(names_of(&anns)[..6].iter().all(|name| deck(0).contains(name)), "what Ann had begun");
+        assert_eq!(deck(1).iter().filter(|name| **name == "Swamp").count(), 20, "Bob's own deck");
     }
 
     /// Someone whose version is from before Sealed isn't shown its tables, and

@@ -56,7 +56,11 @@ pub const SPECTATOR_SEAT: usize = usize::MAX;
 ///
 /// 6: Sealed tables ([`LobbyFormat::Sealed`]). An older client isn't shown
 /// them ([`ServerMsg::cut_for`]), and can't join one.
-pub const PROTOCOL: u32 = 6;
+///
+/// 7: a time limit for building the decks ([`TableSettings::build_minutes`]),
+/// with [`ClientMsg::DeckSoFar`]. An older client is told in words, and when
+/// time is up its player gets a bot's deck unless the table has one from them.
+pub const PROTOCOL: u32 = 7;
 
 /// The oldest protocol this build can still play with. Raise it to
 /// [`PROTOCOL`] when a change makes older peers misread the game.
@@ -228,6 +232,12 @@ pub enum ClientMsg {
     /// the same cards as before. What was drafted or opened goes with any
     /// number of basic lands.
     Sideboard { decklist: String },
+    /// Lobby, while there is a time limit for the decks
+    /// ([`DraftStage::Built::seconds`]): how far the sender has come with
+    /// theirs, the rest of the pool for a sideboard. When time is up the server
+    /// makes a deck of it. An empty list takes that back, for the deck the table
+    /// has.
+    DeckSoFar { decklist: String },
     /// Lobby, in a draft: take the `card`th of the pack in front of the sender
     /// for pick [`DraftView::pick`]. Until the packs move on they can take
     /// another instead.
@@ -367,6 +377,11 @@ pub struct TableSettings {
     /// Sealed: the set whose packs everyone opens.
     #[serde(default)]
     pub set: crate::fra_mode::SealedSet,
+    /// How many minutes there are to build the decks after a draft or from
+    /// Sealed packs. Then the server finishes what isn't done, and the game
+    /// starts. `0`: as long as it takes.
+    #[serde(default)]
+    pub build_minutes: u8,
 }
 
 /// A lobby as advertised to clients: enough to render a browser row and to
@@ -447,6 +462,11 @@ pub enum DraftStage {
         /// sideboard, until they have built one.
         #[serde(default)]
         your_deck: String,
+        /// How long there still is to build the decks, where there is a limit
+        /// ([`TableSettings::build_minutes`]). At 0 the server is finishing
+        /// those that aren't done.
+        #[serde(default)]
+        seconds: Option<u32>,
     },
 }
 

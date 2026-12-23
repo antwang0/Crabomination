@@ -811,7 +811,8 @@ Each a small targeted feature; sweep batch by batch.
 - ✅ **Timers** — per-action rope, the host's to set
   (`TableSettings::move_seconds`, else `CRAB_ACTION_TIMEOUT_SECS`) + per-game
   chess clock (`CRAB_CHESS_CLOCK_SECS`: per-seat match budget, flag fall
-  concedes; `ServerMsg::Clock` + a client m:ss chip).
+  concedes; `ServerMsg::Clock` + a client m:ss chip). For decks drafted or opened
+  at a table, minutes to build them (`TableSettings::build_minutes`).
 - ⏳ **Friends / invites / ratings / leaderboards**.
 - ⏳ **Free-for-all politics** UI for 3+ player tables.
 

@@ -590,7 +590,8 @@ pub fn draft_deck_build(picks: &[CardFactory], seed: u64) -> DraftDeck {
     if !crate::card_ratings::rates_pool(picks) {
         let (main, sideboard) = suggest_main_deck(picks, 23);
         let colors = top_two_colors(picks);
-        let split = suggest_basic_split(&main, colors, 17);
+        // Two colours may not have 23 cards in a pile picked for all five.
+        let split = suggest_basic_split(&main, colors, 40 - main.len() as u32);
         let basics = Color::ALL
             .into_iter()
             .filter_map(|c| split.get(&c).copied().filter(|&n| n > 0).map(|n| (c, n)))
@@ -1413,6 +1414,24 @@ mod tests {
         let cube: Vec<CardFactory> = crate::draft::draft_pool().into_iter().take(45).collect();
         let built = draft_deck_build(&cube, 1);
         assert_eq!(built.main, crate::draft::suggest_main_deck(&cube, 23).0);
+    }
+
+    /// Picks spread over all the colors leave fewer than 23 for two of them:
+    /// there are more lands then, not fewer cards.
+    #[test]
+    fn a_scattered_cube_pile_still_makes_forty_cards() {
+        use crate::mana::Color;
+        let cube = crate::draft::draft_pool();
+        let of = |color: Color| {
+            let only = move |f: &&CardFactory| {
+                let def = crate::cube::card_def(**f);
+                !def.is_land() && crate::draft::colors_of_cost(&def.cost).iter().eq([color])
+            };
+            cube.iter().filter(only).take(9).copied().collect::<Vec<_>>()
+        };
+        let pile: Vec<_> = Color::ALL.into_iter().flat_map(of).collect();
+        let built = draft_deck_build(&pile, 1);
+        assert_eq!((pile.len(), built.main.len(), built.deck().len()), (45, 18, 40));
     }
 
     /// The client's sealed opponent opts into `curve_aggro`, so it has early

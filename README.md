@@ -88,6 +88,9 @@ joining games.
 - **Sealed** goes the same way without the picking: each of the 2 to 4 of you
   opens six packs of your own, of the set the host chose, and builds a deck from
   them. Bots open their own too.
+- **Minutes to build** limits the time for those decks. When it runs out, the
+  server finishes the decks that aren't done, around the cards you had put in,
+  and the game starts.
 - A dropped connection is retried for five minutes. The server holds the seat
   for one minute, or for five after a restart of the server itself. If the
   hosting client goes down, **Rejoin Last Match** hosts the match again.

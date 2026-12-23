@@ -466,6 +466,37 @@ card, or one between browsers.
   the deck builder loses the changes made there. The list of matches to watch
   doesn't say the score.
 
+## A time limit for building decks (2026-12-23) — shipped, with residuals
+
+`server/draft_table.rs` (`Built::keep_time`), `deck_helper::finish_deck`,
+`deck_builder/mod.rs` (`share`), `systems/lobby_ui/screen.rs` (`DeckClock`),
+protocol 7. Checked live under Xvfb with two clients at 1024x640 and 1600x900 at a
+Sealed table: a five-minute limit that ran out with seven cards in one deck and
+none in the other, through to the opening hands, and the host changing the limit
+while the other player built. After a Cube draft with picks in all colors too: 38
+cards were filled up to 40, and a bot played the deck of a player who had dropped.
+Not checked live: a browser, a gamepad.
+
+- ✅ **Minutes to build**: 5, 10, 15 or 30, or off as before, at a table that drafts
+  or opens packs. The host can still change it while the decks are built; there is
+  always a minute left after that, and after coming back to a table where nobody
+  was.
+- ✅ **The clock** is on the table's page and in the deck builder, orange for the
+  last minute.
+- ✅ **When it runs out** the server finishes what isn't done and starts the game.
+  It has each deck as far as it has come, because the client sends it as it
+  changes. The deck net finishes it, or a rule of thumb for a cube it doesn't
+  know. A deck with 40 cards and enough lands stays as it is, and one with too
+  many spells is cut to the best. Someone who dropped has half a minute more to
+  come back, and then a bot plays their deck.
+- ✅ Fixed on the way: of a Cube draft with picks in all colors the suggested deck
+  and the bots' could have fewer than 40 cards, which the bots then played with.
+- ⏳ The limit is for the first deck only, not for sideboarding or for changing it
+  between games. Someone who closes the game and comes back starts with an empty
+  builder, although the server still has what they had begun. A client from before
+  protocol 7 shows no clock: it is told in words at the start and the end, and its
+  player gets a bot's deck unless they gave the table one.
+
 ## Talking over a draft and a deck (2026-12-23) — shipped, with residuals
 
 `systems/lobby_ui/talk.rs`. The table's chat on the two screens it takes its
@@ -512,8 +543,7 @@ in `friends_open_packs_and_play_the_decks`).
   leaves or doesn't come back is replaced without a wait.
 - ✅ Fixed on the way: bots on a server hosted from the client played without the
   nets, unlike the ones on the Play page.
-- ⏳ The time to build a deck has no limit; the table's timer is for the moves. An
-  unfinished deck is lost when the game is closed. A server restart loses the
+- ⏳ An unfinished deck is lost when the game is closed. A server restart loses the
   pools and the decks. A client from before protocol 6 isn't shown Sealed games,
   and is told to update when it has an invite to one.
 

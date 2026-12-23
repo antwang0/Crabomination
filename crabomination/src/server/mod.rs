@@ -1524,6 +1524,7 @@ fn play(
             | ClientMsg::SetLobbyDeck { .. }
             | ClientMsg::NextGame { .. }
             | ClientMsg::Sideboard { .. }
+            | ClientMsg::DeckSoFar { .. }
             | ClientMsg::DraftPick { .. }
             | ClientMsg::NewDraft
             | ClientMsg::ListSpectatable
