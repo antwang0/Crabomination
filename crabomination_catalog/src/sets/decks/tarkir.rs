@@ -3355,14 +3355,15 @@ pub fn wail_of_war() -> CardDefinition {
         cost: cost(&[generic(2), b()]),
         card_types: vec![CardType::Instant],
         effect: Effect::ChooseMode(vec![
-            Effect::PumpPT {
-                what: Selector::EachPermanent(
-                    SelectionRequirement::Creature.and(SelectionRequirement::ControlledByOpponent),
-                ),
+            crate::effect::shortcut::on_target_opponent(Effect::PumpPT {
+                what: Selector::ControlledBy {
+                    who: PlayerRef::Target(0),
+                    filter: SelectionRequirement::Creature,
+                },
                 power: Value::Const(-1),
                 toughness: Value::Const(-1),
                 duration: Duration::EndOfTurn,
-            },
+            }),
             Effect::ApplyToTargets {
                 max_targets: 2,
                 min_targets: 0,
