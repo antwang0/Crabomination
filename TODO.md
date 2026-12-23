@@ -245,7 +245,7 @@ owner→controller, the combat preview and chips, and the text items below
 - [x] Alt-cost modal: Enter / Space also cast the hovered card / pass.
 - [x] Attack All guesses attackers instead of `cv.legal_attackers` (one "can't attack" creature rejects the batch; stolen creatures left out).
 - [x] Pods: a seat nobody attacked is stopped to declare blocks (`declares_blocks` is the duel rule).
-- [ ] Next Turn / End Turn presses dropped unless holding priority.
+- [x] Next Turn / End Turn presses dropped unless holding priority.
 - [ ] Rematch after a lobby / LAN / puzzle / draft match starts the wrong game.
 - [ ] Cast pickers aren't `InGameRoot`: they outlive the rope, game over and the match.
 - [ ] Take-back request stuck after a reconnect (auto-pass dead for the game).

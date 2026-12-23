@@ -237,6 +237,17 @@ pub fn handle_game_input(
         return;
     }
 
+    // End Turn / Next Turn while someone else acts or chooses, or while the
+    // viewer's blocks aren't in: kept, and passed on from the next window
+    // (the handlers at the bottom take a press the viewer can pass on now).
+    let blocks_owed = cv.step == TurnStep::DeclareBlockers && cv.declares_blocks(your_seat) && !blocking.declared;
+    let can_pass = cv.priority == your_seat && cv.pending_decision.is_none() && !blocks_owed;
+    let end_pressed = binds.just_pressed(&keyboard, crate::keybinds::Action::EndTurn) || btns.end_turn;
+    let next_pressed = binds.just_pressed(&keyboard, crate::keybinds::Action::NextTurn) || btns.next_turn;
+    if !can_pass && (end_pressed || next_pressed) {
+        ff.queue(cv, end_pressed, next_pressed);
+    }
+
     // While a decision is pending for this viewer (mulligan, scry, search,
     // put-on-library, …), drop into decision-handling mode: the dedicated
     // decision UI systems own input — including 3D hand-card clicks for
@@ -1306,17 +1317,15 @@ pub fn handle_game_input(
         }
 
         // End Turn (E) — set fast-forward to skip to opponent's turn
-        let end_turn = (binds.just_pressed(&keyboard, crate::keybinds::Action::EndTurn) && !equip_took_key)
-            || btns.end_turn;
+        let end_turn = can_pass && end_pressed && (btns.end_turn || !equip_took_key);
         if end_turn {
             ff.end_turn = true;
             outbox.submit(GameAction::PassPriority);
         }
 
         // Next Turn (N) — fast-forward through opponent's turn to our next main
-        let next_turn = binds.just_pressed(&keyboard, crate::keybinds::Action::NextTurn) || btns.next_turn;
-        if next_turn {
-            ff.next_turn = true;
+        if can_pass && next_pressed {
+            ff.arm_next_turn(cv.turn, cv.step);
             outbox.submit(GameAction::PassPriority);
         }
 

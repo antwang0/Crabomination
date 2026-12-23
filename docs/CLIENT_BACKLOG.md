@@ -284,8 +284,10 @@ unless they start with `crabomination/`.
   (`ClientView::declares_blocks` is the duel rule; engine's
   `may_declare_blocks` was fixed). It now mirrors the engine via each
   attacker's `defending_player` and the seats' teams.
-- Next Turn / End Turn presses are dropped unless the viewer holds priority
-  and isn't blocking (`input.rs:418`, `:300`).
+- ✅ 2026-12-23: Next Turn / End Turn presses are dropped unless the viewer
+  holds priority and isn't blocking (`input.rs:418`, `:300`). Now
+  `FastForward::queue` keeps them for the viewer's next window (End Turn only
+  on their own turn).
 - **(V)** `AuditTarget` survives Leave Game: every later Play vs Bot / Rematch
   replays the audited card (`menu.rs:1954`).
 - Rematch knows only HumanVsBot / SpectateBotVsBot: after a lobby or LAN
