@@ -6584,10 +6584,7 @@ impl GameState {
             self.attacking.retain(|atk| atk.attacker != id);
         }
         self.block_map.remove(&id);
-        self.block_map.retain(|_, atks| {
-            atks.retain(|a| *a != id);
-            !atks.is_empty()
-        });
+        self.release_blockers_of(id);
     }
 
     /// CR 506.4 — an attacker or blocker that stopped being a creature (a God
@@ -9472,10 +9469,7 @@ impl GameState {
         if self.block_map.remove(&id).is_some() {
             self.left_while_blocking.push(id);
         }
-        self.block_map.retain(|_, atks| {
-            atks.retain(|a| *a != id);
-            !atks.is_empty()
-        });
+        self.release_blockers_of(id);
     }
 
     /// **Raw** battlefield→graveyard move: zone change + replacements only.

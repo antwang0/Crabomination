@@ -6875,11 +6875,11 @@ impl GameState {
                     // No `{X}` pip: the bound is whatever the *additional*
                     // cost can pay — a life total (CR 119.4) or a hand.
                     if card.definition.additional_cost_pay_x_life {
-                        self.effective_life(p).max(0) as u32
+                        Some(self.effective_life(p).max(0) as u32)
                     } else {
                         // The card being cast is still in hand and cannot
                         // discard itself to its own cost.
-                        (self.players[p].hand.len().saturating_sub(1)) as u32
+                        Some((self.players[p].hand.len().saturating_sub(1)) as u32)
                     }
                 } else {
                     // CR 903.8 — the commander tax comes off the top.
@@ -6887,28 +6887,34 @@ impl GameState {
                     if self.casting_hop == Some((card_id, crate::game::HopFrom::CommandZone)) {
                         cost.add_generic(self.commander_tax_for(card).0);
                     }
-                    self.max_prompt_x(p, &cost, None)
+                    let guess = self.max_prompt_x(p, &cost, None);
+                    self.payable_x(guess, |g, x| {
+                        g.cast_spell(card_id, target.clone(), additional_targets.clone(), mode, Some(x))
+                    })
                 };
-                let source_name = card.definition.name.to_string();
-                self.pending_decision = Some(Box::new(crate::game::types::PendingDecision {
-                    decision: crate::decision::Decision::ChooseAmount {
-                        source: card_id,
-                        max,
-                        prompt: format!("{source_name}: choose X"),
-                        kind: AmountKind::Upside,
-                    },
-                    resume: crate::game::types::ResumeContext::CastXPick {
-                        caster: p,
-                        action: Box::new(crate::game::types::GameAction::CastSpell {
-                            card_id,
-                            target,
-                            additional_targets,
-                            mode,
-                            x_value: None,
-                        }),
-                    },
-                }));
-                return Ok(vec![]);
+                // No X at all: the ordinary cast's own error names what is missing.
+                if let Some(max) = max {
+                    let source_name = card.definition.name.to_string();
+                    self.pending_decision = Some(Box::new(crate::game::types::PendingDecision {
+                        decision: crate::decision::Decision::ChooseAmount {
+                            source: card_id,
+                            max,
+                            prompt: format!("{source_name}: choose X"),
+                            kind: AmountKind::Upside,
+                        },
+                        resume: crate::game::types::ResumeContext::CastXPick {
+                            caster: p,
+                            action: Box::new(crate::game::types::GameAction::CastSpell {
+                                card_id,
+                                target,
+                                additional_targets,
+                                mode,
+                                x_value: None,
+                            }),
+                        },
+                    }));
+                    return Ok(vec![]);
+                }
             }
         }
         // Slot-0 targets that live in an off-board zone ("return target
@@ -14789,27 +14795,33 @@ impl GameState {
         // has been paid yet). Mirrors the cast_spell X prompt, including its
         // [`manual_mana`] gate and the reason for it.
         if flashback_cost.has_x() && x_value.is_none() && self.players[p].manual_mana {
-            let max = self.max_prompt_x(p, &flashback_cost, None);
-            let source_name = card.definition.name.to_string();
-            self.pending_decision = Some(Box::new(crate::game::types::PendingDecision {
-                decision: crate::decision::Decision::ChooseAmount {
-                    source: card_id,
-                    max,
-                    prompt: format!("{source_name}: choose X"),
-                    kind: AmountKind::Upside,
-                },
-                resume: crate::game::types::ResumeContext::CastXPick {
-                    caster: p,
-                    action: Box::new(crate::game::types::GameAction::CastFlashback {
-                        card_id,
-                        target,
-                        additional_targets,
-                        mode,
-                        x_value: None,
-                    }),
-                },
-            }));
-            return Ok(vec![]);
+            let guess = self.max_prompt_x(p, &flashback_cost, None);
+            let max = self
+                .payable_x(guess, |g, x| {
+                    g.cast_flashback(card_id, target.clone(), additional_targets.clone(), mode, Some(x))
+                });
+            if let Some(max) = max {
+                let source_name = card.definition.name.to_string();
+                self.pending_decision = Some(Box::new(crate::game::types::PendingDecision {
+                    decision: crate::decision::Decision::ChooseAmount {
+                        source: card_id,
+                        max,
+                        prompt: format!("{source_name}: choose X"),
+                        kind: AmountKind::Upside,
+                    },
+                    resume: crate::game::types::ResumeContext::CastXPick {
+                        caster: p,
+                        action: Box::new(crate::game::types::GameAction::CastFlashback {
+                            card_id,
+                            target,
+                            additional_targets,
+                            mode,
+                            x_value: None,
+                        }),
+                    },
+                }));
+                return Ok(vec![]);
+            }
         }
 
         // Timing: instants can be cast at instant speed, others at sorcery
@@ -22923,6 +22935,8 @@ impl GameState {
         events: &mut Vec<GameEvent>,
     ) -> Result<(), GameError> {
         let p = self.priority.player_with_priority;
+        // What a replay sends: an "hasn't been chosen" menu narrows `chosen_mode`.
+        let asked_mode = chosen_mode;
 
         // The printed land tap, settled by inspection (PERF `(-204)`). Every
         // gate below is answered `no` for it by the definition word and five
@@ -23310,29 +23324,36 @@ impl GameState {
             if ability.tap_cost && !ability.emblem_ability && self.battlefield_find(card_id).is_some_and(|c| c.tapped) {
                 return Err(GameError::CardIsTapped(card_id));
             }
-            let max = self.max_prompt_x(p, &ability.mana_cost, ability.tap_cost.then_some(card_id));
-            let source_name = self
-                .find_card_anywhere(card_id)
-                .map(|c| c.definition.name.to_string())
-                .unwrap_or_default();
-            self.pending_decision = Some(Box::new(crate::game::types::PendingDecision {
-                decision: crate::decision::Decision::ChooseAmount {
-                    source: card_id,
-                    max,
-                    prompt: format!("{source_name}: choose X"),
-                    kind: AmountKind::Upside,
-                },
-                resume: crate::game::types::ResumeContext::ActivateAbilityChoice {
-                    activator: p,
-                    card_id,
-                    ability_index,
-                    target,
-                    additional_targets,
-                    x_value: None,
-                    kind: crate::game::types::AbilityCostChoice::XValue,
-                },
-            }));
-            return Ok(());
+            let guess = self.max_prompt_x(p, &ability.mana_cost, ability.tap_cost.then_some(card_id));
+            let max = self
+                .payable_x(guess, |g, x| {
+                    g.activate_ability(card_id, ability_index, target.clone(), additional_targets.clone(), Some(x), asked_mode)
+                });
+            if let Some(max) = max {
+                let source_name = self
+                    .find_card_anywhere(card_id)
+                    .map(|c| c.definition.name.to_string())
+                    .unwrap_or_default();
+                self.pending_decision = Some(Box::new(crate::game::types::PendingDecision {
+                    decision: crate::decision::Decision::ChooseAmount {
+                        source: card_id,
+                        max,
+                        prompt: format!("{source_name}: choose X"),
+                        kind: AmountKind::Upside,
+                    },
+                    resume: crate::game::types::ResumeContext::ActivateAbilityChoice {
+                        activator: p,
+                        card_id,
+                        ability_index,
+                        target,
+                        additional_targets,
+                        x_value: None,
+                        mode: asked_mode,
+                        kind: crate::game::types::AbilityCostChoice::XValue,
+                    },
+                }));
+                return Ok(());
+            }
         }
         // An {X} mana ability activated with no X (the auto-tapper, which
         // wants one mana from it): X = 1. Wizard's Rockets' "{X}, {T},
@@ -23849,7 +23870,7 @@ impl GameState {
                             target: None,
                             additional_targets: additional_targets.clone(),
                             x_value,
-                            mode: chosen_mode,
+                            mode: asked_mode,
                         }),
                     },
                 }));
@@ -24029,6 +24050,7 @@ impl GameState {
                         target: None,
                         additional_targets: additional_targets.clone(),
                         x_value,
+                        mode: asked_mode,
                         kind: crate::game::types::AbilityCostChoice::GraveyardTarget,
                     },
                 }));
@@ -24234,6 +24256,7 @@ impl GameState {
                                 target,
                                 additional_targets: additional_targets.clone(),
                                 x_value,
+                                mode: asked_mode,
                                 kind: crate::game::types::AbilityCostChoice::ExileOther,
                             },
                         }));
@@ -24287,6 +24310,7 @@ impl GameState {
                         target,
                         additional_targets: additional_targets.clone(),
                         x_value,
+                        mode: asked_mode,
                         kind: crate::game::types::AbilityCostChoice::ExileOther,
                     },
                 }));
@@ -24364,6 +24388,7 @@ impl GameState {
                         target,
                         additional_targets: additional_targets.clone(),
                         x_value,
+                        mode: asked_mode,
                         kind: crate::game::types::AbilityCostChoice::UnattachEquipment,
                     },
                 }));
@@ -24429,6 +24454,7 @@ impl GameState {
                             target,
                             additional_targets: additional_targets.clone(),
                             x_value,
+                            mode: asked_mode,
                             kind: crate::game::types::AbilityCostChoice::ExilePermanent,
                         },
                     }));
@@ -24551,6 +24577,43 @@ impl GameState {
                 } else {
                     auto_pick(self, auto_pool)
                 }
+            } else if let Some(ids) = chosen_sac_any.as_ref().filter(|ids| {
+                // "Sacrifice two artifacts": the same replay, for several.
+                ability.sac_any_number_filter.is_none()
+                    && ids.len() == count
+                    && ids.iter().enumerate().all(|(i, id)| candidates.contains(id) && !ids[..i].contains(id))
+            }) {
+                ids.clone()
+            } else if count > 1
+                && candidates.len() > count
+                && self.players[p].manual_mana
+                && ability.sac_any_number_filter.is_none()
+            {
+                // CR 602.2b — the player paying picks what is sacrificed
+                // (Breya's two artifacts), however many.
+                let name_of = |id: CardId| self.battlefield_find(id).map(|c| c.definition.name.to_string()).unwrap_or_default();
+                self.pending_decision = Some(Box::new(crate::game::types::PendingDecision {
+                    decision: crate::decision::Decision::ChooseCards {
+                        source: card_id,
+                        prompt: format!("{}: choose {count} permanents to sacrifice (cost)", name_of(card_id)),
+                        candidates: candidates.iter().map(|&id| (id, name_of(id))).collect(),
+                        min: count as u32,
+                        max: count as u32,
+                        eligible: None,
+                        value: PickValue::Cost,
+                    },
+                    resume: crate::game::types::ResumeContext::ActivateAbilityChoice {
+                        activator: p,
+                        card_id,
+                        ability_index,
+                        target,
+                        additional_targets: additional_targets.clone(),
+                        x_value,
+                        mode: asked_mode,
+                        kind: crate::game::types::AbilityCostChoice::SacAnyNumber,
+                    },
+                }));
+                return Ok(());
             } else if count == 1 && candidates.len() > 1 && self.players[p].manual_mana {
                 let source_name = self
                     .battlefield_find(card_id)
@@ -24572,6 +24635,7 @@ impl GameState {
                         target,
                         additional_targets: additional_targets.clone(),
                         x_value,
+                        mode: asked_mode,
                         kind: crate::game::types::AbilityCostChoice::SacOther,
                     },
                 }));
@@ -24702,6 +24766,7 @@ impl GameState {
                             target,
                             additional_targets: additional_targets.clone(),
                             x_value,
+                            mode: asked_mode,
                             kind: crate::game::types::AbilityCostChoice::SacAnyNumber,
                         },
                     }));
@@ -24828,6 +24893,7 @@ impl GameState {
                         target,
                         additional_targets: additional_targets.clone(),
                         x_value,
+                        mode: asked_mode,
                         kind: crate::game::types::AbilityCostChoice::TapOther,
                     },
                 }));
@@ -24926,6 +24992,7 @@ impl GameState {
                     target,
                     &additional_targets,
                     x_value,
+                    asked_mode,
                     candidates,
                     "choose a permanent to return to its owner's hand (cost)".into(),
                     crate::game::types::AbilityCostChoice::BounceOther,
@@ -25055,6 +25122,7 @@ impl GameState {
                                 target,
                                 additional_targets: additional_targets.clone(),
                                 x_value,
+                                mode: asked_mode,
                                 kind: crate::game::types::AbilityCostChoice::Discard,
                             },
                         }));
@@ -25154,6 +25222,7 @@ impl GameState {
                                 target,
                                 additional_targets: additional_targets.clone(),
                                 x_value,
+                                mode: asked_mode,
                                 kind: crate::game::types::AbilityCostChoice::ExiledWithToGraveyard,
                             },
                         }));
@@ -25274,6 +25343,7 @@ impl GameState {
                     target,
                     &additional_targets,
                     x_value,
+                    asked_mode,
                     cands,
                     format!("blight {}: choose a creature you control (cost)", ability.blight_cost),
                     crate::game::types::AbilityCostChoice::Blight,
@@ -25320,7 +25390,7 @@ impl GameState {
                     target: target.clone(),
                     additional_targets: additional_targets.clone(),
                     x_value,
-                    mode: chosen_mode,
+                    mode: asked_mode,
                 };
                 if self.pose_counter_drain_pick(p, count, have, card_id, holders, action) {
                     return Ok(());
@@ -25777,7 +25847,8 @@ impl GameState {
                         ability_index,
                         target: target.clone(),
                         additional_targets: additional_targets.clone(),
-                        x_value, mode: None,
+                        x_value,
+                        mode: asked_mode,
                     }),
                 },
             }));

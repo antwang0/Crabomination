@@ -8364,11 +8364,11 @@ impl GameState {
                             || self.block_map.get(&s).is_some_and(|atk| atk.contains(&card.id))
                     }),
                     R::BlockingHostOfSource => source
-                        .and_then(|s| self.battlefield_find(s))
+                        .and_then(|s| self.source_or_last_known(s))
                         .and_then(|s| s.attached_to)
                         .is_some_and(|host| self.block_map.get(&card.id).is_some_and(|atk| atk.contains(&host))),
                     R::BlockingOrBlockedByHostOfSource => source
-                        .and_then(|s| self.battlefield_find(s))
+                        .and_then(|s| self.source_or_last_known(s))
                         .and_then(|s| s.attached_to)
                         .is_some_and(|host| {
                             self.block_map.get(&card.id).is_some_and(|atk| atk.contains(&host))

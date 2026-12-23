@@ -62,6 +62,7 @@ impl GameState {
         target: Option<crate::game::types::Target>,
         additional_targets: &[crate::game::types::Target],
         x_value: Option<u32>,
+        mode: Option<usize>,
         legal: Vec<CardId>,
         description: String,
         kind: crate::game::types::AbilityCostChoice,
@@ -83,6 +84,7 @@ impl GameState {
                 target,
                 additional_targets: additional_targets.to_vec(),
                 x_value,
+                mode,
                 kind,
             },
         }));
