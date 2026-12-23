@@ -129,6 +129,8 @@ mod attack_requirements;
 mod adventure_grant;
 mod cast_target_fit;
 pub mod declare_first;
+mod exile_cast;
+mod additional_costs;
 mod enchanted_control;
 mod damage_dealers;
 mod goad;
@@ -3135,6 +3137,9 @@ pub(crate) enum HopFrom {
     /// CR 903.8 — a commander cast through a hand-pipeline variant (kicker,
     /// bestow, convoke, …); the pipeline adds its tax.
     CommandZone,
+    /// Exiled, with permission to cast it (`game/exile_cast.rs`); the pipeline
+    /// reads the permission's cost.
+    Exile,
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -21226,6 +21231,11 @@ impl GameState {
             if !self.players[p].has_in_hand(id) && self.players[p].command.iter().any(|c| c.id == id) {
                 return self.cast_hopped_from_command_zone(p, id, |g| g.perform_action_dispatch(action));
             }
+        }
+        if action.is_cast()
+            && let Some(id) = self.exile_hop_card(self.priority.player_with_priority, &action)
+        {
+            return self.cast_hopped_from_exile(self.priority.player_with_priority, id, |g| g.perform_action_dispatch(action));
         }
         let events = match action {
             GameAction::PlayLand(id) => self.play_land(id),

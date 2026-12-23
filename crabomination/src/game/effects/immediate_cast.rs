@@ -238,6 +238,15 @@ impl GameState {
         } else {
             card_id
         };
+        // CR 118.9d — nothing stands in for an additional cost: a spell whose
+        // "sacrifice a creature" can't be paid isn't cast.
+        let named = aim.target.iter().count() + aim.more.len();
+        if !self.printed_costs_payable(ctx.controller, cast_id, x_value, named) {
+            if *copy {
+                self.players[ctx.controller].hand.retain(|c| c.id != cast_id);
+            }
+            return Ok(());
+        }
         // "That copy costs {N} less to cast" — pay the discounted
         // cost up front; an unaffordable discount declines the cast.
         // The mana actually charged goes to `finalize_cast` so

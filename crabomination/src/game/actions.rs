@@ -1665,6 +1665,23 @@ fn spent_by_color(
         .collect()
 }
 
+/// The mana a cast took: how much, and of which colors (converge, "if {B} was
+/// spent to cast this spell").
+#[derive(Default)]
+struct CastSpend {
+    mana: u32,
+    by_color: crate::copyvec::CopyVec<[(crate::mana::Color, u32); 5]>,
+}
+
+impl CastSpend {
+    fn of(receipt: &PaymentReceipt, after: &crate::mana::ManaPool) -> Self {
+        Self {
+            mana: receipt.pool_before.total().saturating_sub(after.total()),
+            by_color: spent_by_color(&receipt.pool_before, after),
+        }
+    }
+}
+
 /// CR 701.67 — resolve a card's printed waterbend amount given the chosen X.
 /// Returns `(amount, optional)`, or `None` if the card has no waterbend.
 /// Supports `Value::Const(n)` and the chosen-X form (`Value::XFromCost`);
@@ -2044,6 +2061,7 @@ pub(crate) fn extra_cost_for_spell_over<'a>(
                 StaticEffect::OpponentSpellsFromGraveyardOrExileCostMore { amount }
                     if !state.same_team(src.controller, caster)
                         && (state.casting_hop == Some((card.id, crate::game::HopFrom::Graveyard))
+                            || state.casting_hop == Some((card.id, crate::game::HopFrom::Exile))
                             || state.exile.iter().any(|c| c.id == card.id)
                             || state.players.iter().any(|pl| pl.graveyard.iter().any(|c| c.id == card.id))) =>
                 {
@@ -2307,7 +2325,9 @@ pub fn cost_reduction_for_spell(
     card: &crate::card::CardInstance,
     target: Option<&crate::game::Target>,
 ) -> u32 {
-    cost_reduction_for_spell_zoned(state, caster, card, target, false)
+    let hop = |z| state.casting_hop == Some((card.id, z));
+    let (graveyard, exile) = (hop(crate::game::HopFrom::Graveyard), hop(crate::game::HopFrom::Exile));
+    cost_reduction_for_spell_full(state, caster, card, target, graveyard, exile)
 }
 
 /// Like `cost_reduction_for_spell`, but `from_graveyard` toggles the
@@ -6762,7 +6782,7 @@ impl GameState {
         {
             let p = self.priority.player_with_priority;
             if let Some(c) = self.players[p].hand.iter().find(|c| c.id == card_id) {
-                if c.definition.no_mana_cost {
+                if c.definition.no_mana_cost && self.casting_hop != Some((card_id, crate::game::HopFrom::Exile)) {
                     return Err(GameError::NoManaCost);
                 }
                 if c.definition.is_land() {
@@ -6784,7 +6804,7 @@ impl GameState {
             if x_value.is_none()
                 && self.players[p].manual_mana
                 && let Some(card) = self.find_card_anywhere(card_id)
-                && (card.definition.cost.has_x()
+                && ((card.definition.cost.has_x() && !self.exile_cast_without_x(card))
                     || card.definition.additional_cost_pay_x_life
                     // "As an additional cost, discard X cards" (the Odyssey
                     // Dreams cycle): X is chosen but no `{X}` pip is paid, so
@@ -10384,21 +10404,11 @@ impl GameState {
         })
     }
 
-    /// CR 702.51 — Party Thrasher's "noncreature spells you cast from exile
-    /// have convoke", and CR 701.67 — Hama's "cast the exiled card by
-    /// waterbending {X}": when mana alone can't pay `cost`, tap the fewest of
-    /// `p`'s untapped helpers (weakest first) that make it payable. A convoke
-    /// creature pays a pip of its color or {1}; a waterbend helper (an artifact
-    /// or creature) pays {1}. `None` (nothing tapped) when no such static covers
-    /// the card or no set of helpers is enough.
-    fn pay_exile_cast_with_convoke(
-        &mut self,
-        p: usize,
-        card_id: CardId,
-        cost: &crate::mana::ManaCost,
-        forced_only: bool,
-    ) -> Option<PaymentReceipt> {
-        let card = self.exile.iter().find(|c| c.id == card_id)?;
+    /// Whether a static of `p`'s lets creatures pay for exiled `card_id`
+    /// (Party Thrasher's convoke), or artifacts and creatures (Hama's waterbend).
+    pub(crate) fn exile_cast_helpers(&self, p: usize, card_id: CardId) -> (bool, bool) {
+        let card = self.exile.iter().find(|c| c.id == card_id);
+        let Some(card) = card else { return (false, false) };
         let convoke = self.battlefield.iter().any(|c| {
             c.controller == p
                 && c.definition.static_abilities.iter().any(|sa| match self.active_static_where(&sa.effect, c, |e| matches!(e, crate::effect::StaticEffect::ExileCastSpellsHaveConvoke { .. })) {
@@ -10416,6 +10426,24 @@ impl GameState {
                     })
             })
         });
+        (convoke, waterbend)
+    }
+
+    /// CR 702.51 — Party Thrasher's "noncreature spells you cast from exile
+    /// have convoke", and CR 701.67 — Hama's "cast the exiled card by
+    /// waterbending {X}": when mana alone can't pay `cost`, tap the fewest of
+    /// `p`'s untapped helpers (weakest first) that make it payable. A convoke
+    /// creature pays a pip of its color or {1}; a waterbend helper (an artifact
+    /// or creature) pays {1}. `None` (nothing tapped) when no such static covers
+    /// the card or no set of helpers is enough.
+    fn pay_exile_cast_with_convoke(
+        &mut self,
+        p: usize,
+        card_id: CardId,
+        cost: &crate::mana::ManaCost,
+        forced_only: bool,
+    ) -> Option<PaymentReceipt> {
+        let (convoke, waterbend) = self.exile_cast_helpers(p, card_id);
         if !convoke && !waterbend {
             return None;
         }
@@ -11136,7 +11164,9 @@ impl GameState {
         // A hop through the hand (Muldrotha, Chainer, a library-top grant) is
         // a cast from the card's real zone, not from the hand.
         card.cast_from_hand = self.casting_hop.is_none_or(|(id, _)| id != card_id);
-        card.cast_from_exile = false;
+        card.cast_from_exile = self.casting_hop == Some((card_id, crate::game::HopFrom::Exile));
+        // CR 107.3b — cast without paying its mana cost, X is 0.
+        let x_value = x_value.filter(|_| !(card.definition.cost.has_x() && self.exile_cast_without_x(&card)));
         card.cast_from_library = self.casting_hop == Some((card_id, crate::game::HopFrom::LibraryTop));
         card.cast_from_graveyard = self.casting_hop == Some((card_id, crate::game::HopFrom::Graveyard));
         card.cast_from_command = self.casting_hop == Some((card_id, crate::game::HopFrom::CommandZone));
@@ -11723,104 +11753,8 @@ impl GameState {
         if kicked && let Some(kc) = &card.definition.kicker_action_cost {
             additional_costs.push(kc.clone());
         }
-        // "Sacrifice one or more [filter]" (Plumb the Forbidden): the caster
-        // picked the count as the cast's X — concretize into the shared
-        // SacrificePermanent payment path.
-        for c in additional_costs.iter_mut() {
-            let half = matches!(c, crate::card::AdditionalCastCost::SacrificeHalfRoundedUp { .. });
-            match c {
-                crate::card::AdditionalCastCost::SacrificeAnyNumber { filter } => {
-                    *c = crate::card::AdditionalCastCost::SacrificePermanent {
-                        filter: filter.clone(),
-                        count: x_value.unwrap_or(0),
-                    };
-                }
-                crate::card::AdditionalCastCost::TapAnyNumber { filter } => {
-                    *c = crate::card::AdditionalCastCost::TapPermanents {
-                        filter: filter.clone(),
-                        count: x_value.unwrap_or(0),
-                    };
-                }
-                // "Sacrifice all [filter] you control" (Soulblast) — the count
-                // is whatever the caster has right now.
-                crate::card::AdditionalCastCost::SacrificeAll { filter }
-                | crate::card::AdditionalCastCost::SacrificeHalfRoundedUp { filter } => {
-                    let count = self
-                        .battlefield
-                        .iter()
-                        .filter(|b| {
-                            b.controller == p
-                                && self.evaluate_requirement_static(
-                                    filter,
-                                    &Target::Permanent(b.id),
-                                    p,
-                                    None,
-                                )
-                        })
-                        .count() as u32;
-                    // CR 107.1a — "half, rounded up".
-                    let count = if half { count.div_ceil(2) } else { count };
-                    *c = crate::card::AdditionalCastCost::SacrificePermanent {
-                        filter: filter.clone(),
-                        count,
-                    };
-                }
-                // "Pay X life" (Toxic Deluge).
-                crate::card::AdditionalCastCost::PayLifeX => {
-                    *c = crate::card::AdditionalCastCost::PayLife { amount: x_value.unwrap_or(0) };
-                }
-                crate::card::AdditionalCastCost::PayLifePerTarget { per } => {
-                    let n = target.iter().count() + additional_targets.len();
-                    *c = crate::card::AdditionalCastCost::PayLife { amount: *per * n as u32 };
-                }
-                // "Discard X cards" (Sickening Dreams, the Torment Dreams
-                // cycle) — X is the cast's chosen X.
-                crate::card::AdditionalCastCost::DiscardXFromCost => {
-                    *c = crate::card::AdditionalCastCost::Discard {
-                        count: x_value.unwrap_or(0),
-                        filter: None,
-                    };
-                }
-                crate::card::AdditionalCastCost::DiscardXRandomFromCost => {
-                    *c = crate::card::AdditionalCastCost::DiscardRandom {
-                        count: x_value.unwrap_or(0),
-                    };
-                }
-                // "Return X [filter] you control" (Infernal Harvest).
-                crate::card::AdditionalCastCost::ReturnToHand {
-                    filter,
-                    count_x: true,
-                    ..
-                } => {
-                    *c = crate::card::AdditionalCastCost::ReturnToHand {
-                        filter: filter.clone(),
-                        count: x_value.unwrap_or(0),
-                        count_x: false,
-                    };
-                }
-                // "Exile X [filter] cards from your graveyard" (Haunting
-                // Misery) — X is the cast's chosen X.
-                crate::card::AdditionalCastCost::ExileFromGraveyardXFromCost { filter } => {
-                    *c = crate::card::AdditionalCastCost::ExileFromGraveyard {
-                        filter: filter.clone(),
-                        count: x_value.unwrap_or(0),
-                    };
-                }
-                crate::card::AdditionalCastCost::SacrificeXFromCost { filter } => {
-                    *c = crate::card::AdditionalCastCost::SacrificePermanent {
-                        filter: filter.clone(),
-                        count: x_value.unwrap_or(0),
-                    };
-                }
-                // CR 601.2b — the caster picks one option now (Dusk Mangler).
-                crate::card::AdditionalCastCost::OneOf(options) => {
-                    if let Some(pick) = self.pick_one_of_cost(p, options) {
-                        *c = pick;
-                    }
-                }
-                _ => {}
-            }
-        }
+        let named = target.iter().count() + additional_targets.len();
+        self.settle_additional_costs(p, &mut additional_costs, x_value, named);
         if !additional_costs.is_empty() && !self.additional_costs_payable(p, &additional_costs) {
             cast_census::rollback(line!());
             self.players[p].hand.push(card);
@@ -11850,6 +11784,10 @@ impl GameState {
             // or library cast (Gisa and Geralf) hops through this path. {0}
             // is never worse, so it is taken (CR 118.9).
             crate::mana::ManaCost::default()
+        } else if self.casting_hop == Some((card.id, crate::game::HopFrom::Exile)) {
+            // What the permission asks instead of the mana cost: the card's
+            // own, that many mana of any type, or nothing.
+            card.granted_alt_cast_cost_eot.take().unwrap_or_default()
         } else if self.free_next_spell(p, &card).is_some() {
             // Apex Observatory's / World War Hulk's grant — taken for the same reason, and spent
             // by the cast below.
@@ -12285,121 +12223,8 @@ impl GameState {
         // sacrifice/discard triggers fire before the spell resolves. A
         // sacrifice reports the fodder's power, which becomes the spell's X
         // for "X = the sacrificed creature's power" riders (Tend the Pests).
-        let mut sac_x = None;
-        if card.cast_discarded_mana_value.is_some() {
-            card.cast_discarded_mana_value = None;
-        }
-        if !additional_costs.is_empty() {
-            // CR 701.59 — stamp whether the collect-evidence cost will be paid
-            // before payment mutates the graveyard (auto-collects when able), so
-            // `Predicate::SpellCollectedEvidence` reads it at resolution.
-            if additional_costs.iter().any(|c| matches!(c,
-                crate::card::AdditionalCastCost::CollectEvidence { amount, .. }
-                    if self.graveyard_can_collect_evidence(p, *amount)))
-            {
-                card.cast_collected_evidence = true;
-            }
-            let nonland_before = self.nonland_discarded_this_resolution(p);
-            let discards_before = self.scratch.discarded_card_ids_this_resolution.len();
-            let (mut cost_events, power) =
-                self.pay_additional_costs(p, &additional_costs, chosen_sacrifices, chosen_discards);
-            auto_events.append(&mut cost_events);
-            // CR 607.2a — the beheld-and-exiled card is linked to this spell
-            // (Champions of the Perfect returns it when it leaves).
-            if let Some(id) = self.beheld_and_exiled.take()
-                && let Some(c) = self.exile.iter_mut().find(|c| c.id == id)
-            {
-                c.exiled_with = Some(card.id);
-            }
-            // CR 601.2h — remember the permanent tapped for the cost (Swallow
-            // Whole's counter goes on it).
-            if let Some(id) = self.cost_tapped_for_cast.take()
-                && additional_costs
-                    .iter()
-                    .any(|c| matches!(c, crate::card::AdditionalCastCost::TapPermanents { .. }))
-            {
-                card.cost_tapped = Some(id);
-            }
-            // CR 400.7 — the wrappers below ride the cast card's definition, so
-            // a card that comes back to be cast again (buyback, flashback)
-            // still carries the last cast's: peel them before re-wrapping, or
-            // every Constant Mists buyback nests one more until the resolver's
-            // recursion overflows the stack (pod seed 8642).
-            if matches!(
-                card.definition.effect,
-                Effect::WithCastDiscards { .. } | Effect::WithRevealedForCost { .. } | Effect::WithSacrificedPt { .. }
-            ) {
-                let def = card.definition_make_mut();
-                while let Effect::WithCastDiscards { body, .. }
-                | Effect::WithRevealedForCost { body, .. }
-                | Effect::WithSacrificedPt { body, .. } = &mut def.effect
-                {
-                    def.effect = std::mem::replace(&mut **body, Effect::Noop);
-                }
-            }
-            // CR 601.2h — a discard paid as a cost happened before resolution;
-            // carry its nonland count so "if the discarded card wasn't a land
-            // card" (Grab the Prize) reads it, copies included (CR 707.10).
-            if additional_costs.iter().any(|c| {
-                matches!(
-                    c,
-                    crate::card::AdditionalCastCost::Discard { .. }
-                        | crate::card::AdditionalCastCost::DiscardRandom { .. }
-                        | crate::card::AdditionalCastCost::DiscardXFromCost
-                        | crate::card::AdditionalCastCost::DiscardXRandomFromCost
-                )
-            }) {
-                let nonland =
-                    self.nonland_discarded_this_resolution(p).saturating_sub(nonland_before);
-                // The total over every card the cost discarded (Nahiri's
-                // Wrath); one card's own mana value for a one-card cost.
-                let discarded = self.scratch.discarded_card_ids_this_resolution.get(discards_before..).unwrap_or(&[]);
-                card.cast_discarded_mana_value = if discarded.is_empty() {
-                    self.last_discarded_mana_value
-                } else {
-                    Some(discarded.iter().filter_map(|&id| self.find_card_anywhere(id)).map(|c| c.definition.cost.cmc()).sum())
-                };
-                let def = card.definition_make_mut();
-                def.effect = Effect::WithCastDiscards {
-                    nonland,
-                    body: Box::new(def.effect.clone()),
-                };
-            }
-            sac_x = power;
-            // The reveal's stats ride the spell (a reveal-cost spell cast in
-            // response would overwrite the shared stamp).
-            if additional_costs.iter().any(|c| matches!(c, crate::card::AdditionalCastCost::RevealFromHand { .. }))
-                && let Some((power, mana_value)) = self.revealed_for_cost
-            {
-                let def = card.definition_make_mut();
-                def.effect = Effect::WithRevealedForCost { power, mana_value, body: Box::new(def.effect.clone()) };
-            }
-            // Carry the cost-sacrifice's stats into the spell's resolution
-            // (resolve_effect resets the scratch) so `Value::Sacrificed*`
-            // reads them — Nahiri's Sacrifice's "X = its mana value".
-            let had_sac_cost = additional_costs.iter().any(|c| {
-                matches!(c, crate::card::AdditionalCastCost::SacrificePermanent { .. })
-            });
-            if let (true, Some(pw), Some(tough), Some(mv)) = (
-                had_sac_cost,
-                self.sacrificed_power,
-                self.sacrificed_toughness,
-                self.sacrificed_mana_value,
-            ) {
-                let sac_card = self.sacrificed_card;
-                let def = card.definition_make_mut();
-                def.effect = Effect::WithSacrificedPt {
-                    power: pw,
-                    total_power: self.sacrificed_total_power,
-                    toughness: tough,
-                    count: self.sacrificed_count,
-                    mana_value: mv,
-                    card: sac_card,
-                    traits: self.sacrificed_traits(),
-                    body: Box::new(def.effect.clone()),
-                };
-            }
-        }
+        let sac_x =
+            self.pay_cast_costs(p, &mut card, &additional_costs, (chosen_sacrifices, chosen_discards), &mut auto_events);
         let mut events = auto_events;
         let final_x = x_value.unwrap_or(0).max(sac_x.unwrap_or(0));
 
@@ -13620,6 +13445,10 @@ impl GameState {
         // new object (CR 400.7) that never made the grant, which stays.
         if !self.grants_until_cast.is_empty() && card.cast_from_exile {
             self.end_grants_until_cast(card.id);
+        }
+        // The permission it was cast by stays behind in exile.
+        if card.cast_from_exile && card.may_play_until.is_some() {
+            card.may_play_until = None;
         }
         // CR 406.3 — a card cast out of face-down exile is a face-up spell; a
         // morph cast keeps its face (it carries `face_up_def`).
@@ -14952,16 +14781,15 @@ impl GameState {
                 count_x: false,
             });
         }
-        // CR 601.2f — "you may cast this card from your graveyard" is an
-        // ordinary cast from another zone, so the card's own additional costs
-        // apply (Skaab Ruinator's "exile three creature cards from your
-        // graveyard"); only the flashback riders were being paid.
-        if gy_cast {
-            flashback_additional.extend(card.definition.additional_cast_cost.iter().cloned());
-        }
+        // CR 601.2f / 702.34a — the card's own additional costs apply to a cast
+        // from the graveyard, flashback included (Skaab Ruinator's "exile three
+        // creature cards", Rite of Oblivion's sacrifice).
+        flashback_additional.extend(card.definition.additional_cast_cost.iter().cloned());
         if let Some(c) = self.static_sacrifice_cast_cost(&card.definition.cost) {
             flashback_additional.push(c);
         }
+        let named = target.iter().count() + additional_targets.len();
+        self.settle_additional_costs(p, &mut flashback_additional, x_value, named);
         if !flashback_additional.is_empty() {
             // The flashback card can't fund its own riders (e.g. Resurgent
             // Belief's gy-exile) — lift it out of the graveyard for the check.
@@ -15012,6 +14840,12 @@ impl GameState {
         // Flashback IS a cast (CR 702.34a), so Killian-style target-aware
         // cost reductions apply the same as for hand casts. Drain
         // generic-only pips after substituting X.
+        // CR 701.67 — a waterbend cost is an additional cost here too, paid
+        // with mana (the hand cast names the helpers).
+        let waterbend = waterbend_amount(&card.definition, x_value).filter(|(_, optional)| !optional).map_or(0, |(n, _)| n);
+        if waterbend > 0 {
+            cost.symbols.push(crate::mana::ManaSymbol::Generic(waterbend));
+        }
         self.add_spell_taxes(p, &card, target.as_ref(), &additional_targets, &mut cost);
         let reduction = cost_reduction_for_spell_zoned(self, p, &card, target.as_ref(), true);
         if reduction > 0 {
@@ -15081,27 +14915,29 @@ impl GameState {
         self.queue_payment_events(std::mem::take(&mut receipt.auto_events));
         self.pay_life_cost(p, receipt.side_effects.life_lost);
         self.note_cast_payment_riders(&receipt, &spell_kind);
-        let mana_spent = receipt
-            .pool_before
-            .total()
-            .saturating_sub(self.players[p].mana_pool.total());
+        let spent = CastSpend::of(&receipt, &self.players[p].mana_pool);
 
         // Pay the flashback-only additional cost(s) now (CR 601.2h). A
         // sacrifice can drop cards into this player's graveyard, shifting
         // indices; `finalize_flashback_cast` re-locates the card by id.
         let mut cost_events = Vec::new();
+        let mut sac_x = None;
         if !flashback_additional.is_empty() {
             // Flashback sac costs (Lava Dart, Dread Return) keep the auto-pick
             // — no interactive choice is wired through the flashback path.
             // Lift the flashback card out of the graveyard around the payment
             // so a gy-exile rider (Resurgent Belief) can't pick the spell
             // itself; `finalize_flashback_cast` re-locates it by id.
-            let lifted = Self::take_card(&mut self.players[p].graveyard, card_id);
-            let (mut e, _sac_power) = self.pay_additional_costs(p, &flashback_additional, None, None);
-            if let Some(c) = lifted {
+            if let Some(mut c) = Self::take_card(&mut self.players[p].graveyard, card_id) {
+                sac_x = self.pay_cast_costs(p, &mut c, &flashback_additional, (None, None), &mut cost_events);
                 self.players[p].graveyard.push(c);
             }
-            cost_events.append(&mut e);
+        }
+        if waterbend > 0 {
+            if let Some(c) = self.players[p].graveyard.iter_mut().find(|c| c.id == card_id) {
+                c.cast_via_waterbend = true;
+            }
+            self.note_bent(p, crate::effect::BendKind::Water, &mut cost_events);
         }
         let mut events = self.finalize_flashback_cast(
             p,
@@ -15109,8 +14945,8 @@ impl GameState {
             target,
             additional_targets,
             mode,
-            x_value.unwrap_or(0),
-            mana_spent,
+            x_value.unwrap_or(0).max(sac_x.unwrap_or(0)),
+            spent,
             mayhem,
             gy_cast,
         )?;
@@ -15212,6 +15048,7 @@ impl GameState {
         self.queue_payment_events(std::mem::take(&mut receipt.auto_events));
         self.pay_life_cost(p, receipt.side_effects.life_lost);
         self.note_cast_payment_riders(&receipt, &spell_kind);
+        let spent = CastSpend::of(&receipt, &self.players[p].mana_pool);
 
         // CR 702.180b — tap the nominated creature as the cost is paid.
         if let Some(cid) = tap_creature
@@ -15227,7 +15064,7 @@ impl GameState {
             additional_targets,
             mode,
             x_value.unwrap_or(0),
-            0,
+            spent,
             false,
             false,
         )
@@ -15248,7 +15085,7 @@ impl GameState {
         additional_targets: Vec<Target>,
         mode: Option<usize>,
         x_value: u32,
-        mana_spent: u32,
+        spent: CastSpend,
         via_mayhem: bool,
         plain_graveyard_cast: bool,
     ) -> Result<Vec<GameEvent>, GameError> {
@@ -15273,7 +15110,9 @@ impl GameState {
                 face: CastFace::Flashback,
             },
         ];
-        self.finalize_cast(p, card, target, additional_targets, mode, x_value, 0, mana_spent, false);
+        let converged = spent.by_color.len() as u32;
+        card.cast_mana_spent_by_color = spent.by_color;
+        self.finalize_cast(p, card, target, additional_targets, mode, x_value, converged, spent.mana, false);
         Ok(events)
     }
 
@@ -15591,7 +15430,7 @@ impl GameState {
             additional_targets,
             mode,
             x_value.unwrap_or(0),
-            0,
+            CastSpend::default(),
             false,
             false,
         )
@@ -15827,6 +15666,18 @@ impl GameState {
             _ => return Err(GameError::CardNotInHand(card_id)),
         };
 
+        // CR 118.9d — a cast without paying its mana cost still owes its
+        // additional costs; the caller has asked whether they can be paid.
+        let mut cost_events = Vec::new();
+        let mut sac_x = None;
+        if !card.definition.additional_cast_cost.is_empty() {
+            let mut costs = card.definition.additional_cast_cost.clone();
+            let named = target.iter().count() + additional_targets.len();
+            self.settle_additional_costs(p, &mut costs, x_value, named);
+            if self.additional_costs_payable(p, &costs) {
+                sac_x = self.pay_cast_costs(p, &mut card, &costs, (None, None), &mut cost_events);
+            }
+        }
         // Clear any outstanding may-play permission — once the card is
         // cast, the grant (and its miracle alt-cost) is consumed.
         let locks_further_casts = card.may_play_until.is_some_and(|m| m.locks_further_casts);
@@ -15874,7 +15725,7 @@ impl GameState {
                 self.players[owner].cards_left_graveyard_this_turn.saturating_add(1);
         }
 
-        let mut events = Vec::new();
+        let mut events = cost_events;
         if matches!(source_zone, Zone::Graveyard) {
             events.push(GameEvent::CardLeftGraveyard {
                 player: card.owner,
@@ -15892,7 +15743,7 @@ impl GameState {
             target,
             additional_targets,
             mode,
-            x_value.unwrap_or(0),
+            x_value.unwrap_or(0).max(sac_x.unwrap_or(0)),
             0,
             mana_spent,
             false,
@@ -16094,6 +15945,23 @@ impl GameState {
         if must_be_sorcery_speed && !self.can_cast_sorcery_speed(p) {
             return Err(GameError::SorcerySpeedOnly);
         }
+        // The ordinary pipeline does the rest: {X}, additional costs, colors
+        // spent, the asks (`game/exile_cast.rs`). A cast mana alone can't pay,
+        // where a static lends it helpers, goes on below.
+        if zone == crate::card::Zone::Exile
+            && valgavoth_toll.is_none()
+            && counter_toll.is_none()
+            && self.exile_hop_permission(p, card_id).is_some()
+            && !self.exile.iter().any(|c| {
+                c.id == card_id && self.free_exile_cast_waiver(p, c)
+            })
+        {
+            let (t, more) = (target.clone(), additional_targets.clone());
+            match self.cast_hopped_from_exile(p, card_id, |g| g.cast_spell(card_id, t, more, mode, x_value)) {
+                Err(GameError::Mana(_)) if self.exile_cast_helpers(p, card_id) != (false, false) => {}
+                r => return r,
+            }
+        }
         // CR 601.2b — a prompting caster names where each toll counter comes
         // from, before anything is paid (the answer replays this cast).
         if let Some(n) = counter_toll {
@@ -16114,6 +15982,9 @@ impl GameState {
             Some(_) => self.scratch.pending_cast_counter_plan.take().map(|(_, f)| f).unwrap_or_default(),
             None => Vec::new(),
         };
+        if !self.printed_costs_payable(p, card_id, x_value, target.iter().count() + additional_targets.len()) {
+            return Err(GameError::SelectionRequirementViolated);
+        }
         // Pay the miracle alt-cost up front, if any. Failure leaves the
         // permission intact so the controller can retry once they have the
         // mana.

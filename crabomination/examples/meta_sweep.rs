@@ -16,6 +16,8 @@
 //!                       them, play as seats that aren't (CR 608.2d)
 //!   meta_sweep zone     cast from exile for its cost, a spell does what it does
 //!                       from the hand (CR 601.3e)
+//!   meta_sweep flashback, free  ... or from the graveyard with flashback, or
+//!                       without paying its mana cost as an effect resolves
 //!   meta_sweep person   ... and as people, who are asked during actions too
 //!
 //! `meta_sweep MODE ["Name|Name"]`, one row per difference (`-` the first run,
@@ -431,11 +433,39 @@ fn clone(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
 }
 
 /// The spell cast from the hand, and from exile by "you may cast that card".
-fn zone(def: &CardDefinition) -> Option<Vec<String>> {
+fn zone(def: &CardDefinition, how: &str) -> Option<Vec<String>> {
     if def.is_land() { return None; }
+    // An X is 0 without paying, and a permanent has no flashback.
+    if how == "free" && def.cost.has_x() || how == "flashback" && def.is_permanent() { return None; }
     let run = |exiled: bool| {
         let mut b = with(def, "etb");
-        if exiled {
+        if exiled && how == "flashback" {
+            let ctx = EffectContext::for_spell(b.me, None, 0, 0);
+            let what = || Selector::ExactObjects(vec![b.src]);
+            let to = crabomination::effect::ZoneDest::Graveyard;
+            b.g.resolve_effect(&Effect::Move { what: what(), to }, &ctx).ok()?;
+            b.g.resolve_effect(&Effect::GrantFlashbackThisTurn { what: what() }, &ctx).ok()?;
+            for c in crabomination::mana::Color::ALL { b.g.players[b.me].mana_pool.add(c, 8); }
+            let (target, additional_targets) = b.g.auto_targets_for_effect_all_slots(&def.effect, b.me, Some(b.src));
+            let cast = GameAction::CastFlashback { card_id: b.src, target, additional_targets, mode: None, x_value: Some(2) };
+            if let Err(e) = b.g.perform_action(cast) { return Some(vec![format!("refused {e:?}")]); }
+        } else if exiled && how == "free" {
+            let ctx = EffectContext::for_spell(b.me, None, 0, 0);
+            let what = || Selector::ExactObjects(vec![b.src]);
+            let to = crabomination::effect::ZoneDest::Exile;
+            b.g.resolve_effect(&Effect::Move { what: what(), to }, &ctx).ok()?;
+            for c in crabomination::mana::Color::ALL { b.g.players[b.me].mana_pool.add(c, 8); }
+            let cast = Effect::CastWithoutPayingImmediate {
+                what: what(),
+                source_zone: crabomination::card::Zone::Exile,
+                exile_after: false,
+                copy: false,
+                reduce_generic: 0,
+                pay_own_cost: false,
+            };
+            let e = b.g.resolve_effect(&cast, &ctx).ok()?;
+            b.g.dispatch_triggers_for_events(&e);
+        } else if exiled {
             let ctx = EffectContext::for_spell(b.me, None, 0, 0);
             let what = || Selector::ExactObjects(vec![b.src]);
             let to = crabomination::effect::ZoneDest::Exile;
@@ -457,9 +487,15 @@ fn zone(def: &CardDefinition) -> Option<Vec<String>> {
             cast_me(&mut b)?;
         }
         if !drain(&mut b.g) { return None; }
-        Some(digest(&b.g, &b.seat, &[]))
+        // The spell itself goes to exile after a flashback, and mana stays.
+        let skip = if how == "flashback" { vec![b.src] } else { vec![] };
+        if how == "free" { for p in &mut b.g.players { p.mana_pool = Default::default(); } }
+        Some(digest(&b.g, &b.seat, &skip))
     };
-    diff(run(false)?, run(true)?)
+    let (hand, there) = (run(false)?, run(true)?);
+    // An effect's cast is aimed by another picker: only the totals compare.
+    if how == "free" && totals(&hand) == totals(&there) { return None; }
+    diff(hand, there)
 }
 
 /// What a digest adds up to whoever and whatever it names: the cards in each
@@ -574,7 +610,7 @@ fn main() {
                 if matches!(mode.as_str(), "asked" | "person") && ev == "etb" && def.is_aura() { continue; }
                 if ev.starts_with("act") && def.activated_abilities.is_empty() { continue; }
                 if mode == "subject" && !matches!(ev, "enter" | "land") { continue; }
-                if !matches!(mode.as_str(), "rot" | "fizzle" | "left" | "twin" | "asked" | "person" | "zone") && def.triggered_abilities.is_empty() && def.activated_abilities.is_empty() && def.keywords.is_empty() && def.static_abilities.is_empty() { continue; }
+                if !matches!(mode.as_str(), "rot" | "fizzle" | "left" | "twin" | "asked" | "person" | "zone" | "flashback" | "free") && def.triggered_abilities.is_empty() && def.activated_abilities.is_empty() && def.keywords.is_empty() && def.static_abilities.is_empty() { continue; }
                 let r = catch_unwind(AssertUnwindSafe(|| match mode.as_str() {
                     "lki" => lki(&def, ev, false),
                     "subject" => lki(&def, ev, true),
@@ -582,7 +618,7 @@ fn main() {
                     "clone" => if ev == "etb" || ev == "self" || !def.is_creature() { None } else { clone(&def, ev) },
                     "twin" => if ev == "self" { twin(&def) } else { None },
                     "left" => if ev == "etb" { None } else { left(&def, ev) },
-                    "zone" => if ev == "self" { zone(&def) } else { None },
+                    "zone" | "flashback" | "free" => if ev == "self" { zone(&def, &mode) } else { None },
                     "asked" | "person" => asked(&def, ev, mode == "person"),
                     "stolen" => if ev == "etb" || ev == "self" { None } else { stolen(&def, ev) },
                     _ => { let a = rotated(&def, ev, 0); runs.fetch_add(a.is_some() as usize, std::sync::atomic::Ordering::Relaxed); let b = rotated(&def, ev, 2);
