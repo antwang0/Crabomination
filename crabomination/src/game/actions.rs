@@ -448,7 +448,7 @@ impl GameState {
         }
         !self.players[p].free_exile_cast_used_this_turn
             && self.battlefield.iter().any(|c| {
-                c.controller == p && c.definition.static_abilities.iter().any(|sa| grants(self, &sa.effect, p, card))
+                c.controller == p && self.live_statics(c).iter().any(|sa| grants(self, &sa.effect, p, card))
             })
     }
 
@@ -3409,7 +3409,7 @@ impl crate::game::GameState {
             || self
                 .battlefield
                 .iter()
-                .any(|c| c.controller == player && c.definition.static_abilities.iter().any(grants))
+                .any(|c| c.controller == player && self.live_statics(c).iter().any(grants))
             // CR 114.4 — an emblem's static works from the command zone
             // (Tamiyo, Field Researcher's −7).
             || self.players[player].emblems.iter().any(|em| em.statics.iter().any(grants))
@@ -4092,14 +4092,14 @@ impl crate::game::GameState {
             .battlefield
             .iter()
             .filter(|c| c.controller == seat)
-            .find_map(|c| c.definition.static_abilities.iter().find_map(matching))
+            .find_map(|c| self.live_statics(c).iter().find_map(matching))
         {
             return Some(cost);
         }
         let granted = self
             .battlefield
             .iter()
-            .any(|c| c.controller == seat && c.definition.static_abilities.iter().any(flashback))
+            .any(|c| c.controller == seat && self.live_statics(c).iter().any(flashback))
             // CR 114.4 — an emblem's static works from the command zone (Jaya
             // Ballard's −8).
             || self.players[seat].emblems.iter().any(|em| em.statics.iter().any(flashback));
@@ -7411,7 +7411,7 @@ impl GameState {
         if self
             .battlefield
             .iter()
-            .any(|c| c.controller == p && c.definition.static_abilities.iter().any(matching))
+            .any(|c| c.controller == p && self.live_statics(c).iter().any(matching))
             || self.players[p].emblems.iter().any(|em| em.statics.iter().any(matching))
         {
             return Some(None);
@@ -7525,7 +7525,7 @@ impl GameState {
         let used = &self.players[p].graveyard_sac_cast_sources_this_turn;
         self.battlefield
             .iter()
-            .filter(|c| c.controller == p && !used.contains(&c.id))
+            .filter(|c| c.controller == p && !used.contains(&c.id) && self.statics_live(c))
             .find_map(|c| {
                 let charges = c.counter_count(crate::card::CounterType::Charge);
                 c.definition
@@ -17560,7 +17560,7 @@ impl GameState {
             )
         };
         self.battlefield.iter().any(|c| {
-            c.definition.static_abilities.iter().any(locks) && !self.same_team(c.controller, player)
+            self.live_statics(c).iter().any(locks) && !self.same_team(c.controller, player)
         }) || self.players.iter().enumerate().any(|(q, pl)| {
             !pl.emblems.is_empty()
                 && !self.same_team(q, player)
@@ -21749,12 +21749,16 @@ impl GameState {
                     && !bonus.activated_abilities.is_empty()
                     && let Some(partner) = src.soulbond_partner
                     && self.battlefield.find_by_id(partner).is_some()
+                    && !self.lost_all_abilities(src.id)
                 {
                     scan.soulbond.push((src.id, partner, &bonus.activated_abilities));
                 }
                 // CR 702.6e — Equipment/Aura-granted activated abilities,
                 // matched per card by `attached_to`.
-                if src.attached_to.is_some() && src.definition.equipped_bonus.is_some() {
+                if src.attached_to.is_some()
+                    && src.definition.equipped_bonus.is_some()
+                    && !self.lost_all_abilities(src.id)
+                {
                     scan.equipment.push(src);
                 }
             }

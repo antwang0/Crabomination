@@ -34,7 +34,7 @@ impl GameState {
         };
         card.definition.triggered_abilities.iter().any(|t| grants(t, EventScope::SelfSource, cid))
             || self.battlefield.iter().filter(|p| p.controller == caster).any(|p| {
-                p.definition.triggered_abilities.iter().any(|t| grants(t, EventScope::YourControl, p.id))
+                self.live_triggers(p).iter().any(|t| grants(t, EventScope::YourControl, p.id))
             })
     }
 }

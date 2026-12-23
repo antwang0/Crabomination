@@ -48993,6 +48993,13 @@ impl GameState {
                 .filter(|&partner| self.battlefield.find_by_id(partner).is_some())
                 .map(|partner| vec![EntityRef::Permanent(partner)])
                 .unwrap_or_default(),
+            Selector::SoulbondPartnerOf(of) => self
+                .resolve_selector(of, ctx)
+                .into_iter()
+                .filter_map(|e| self.battlefield.find_by_id(e.as_card_id()?)?.soulbond_partner)
+                .filter(|&partner| self.battlefield.find_by_id(partner).is_some())
+                .map(EntityRef::Permanent)
+                .collect(),
             Selector::AmassedArmy => self
                 .scratch
                 .amassed_army
