@@ -32,6 +32,7 @@ mod deck_picker;
 mod game;
 mod keybinds;
 mod layout_harness;
+mod lesson;
 mod mana_text;
 mod menu;
 mod net_plugin;
@@ -403,6 +404,7 @@ fn main() {
             systems::AudioCuesPlugin,
             systems::gamepad::GamepadKeysPlugin,
             replay::ReplayPlugin,
+            lesson::LessonPlugin,
         ))
         .init_resource::<layout_harness::ScreenshotClock>()
         .add_systems(

@@ -43,6 +43,7 @@ pub type ModalRoots = Or<(
     With<crate::systems::game_ui::hand_menu::HandMenu>,
     With<crate::systems::game_over::GameOverModalRoot>,
     With<crate::systems::intro::IntroPanel>,
+    With<crate::lesson::panel::WaitsForNext>,
     With<ReactionPanel>,
 )>;
 

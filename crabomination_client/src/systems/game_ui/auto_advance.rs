@@ -109,6 +109,7 @@ pub fn auto_advance_p0(
     view: Res<CurrentView>,
     mut ff: ResMut<FastForward>,
     stops: Option<Res<crate::systems::phase_bar::StopConfig>>,
+    lesson: Option<Res<crate::lesson::Lesson>>,
     blocking: Res<BlockingState>,
     hold: Res<crate::systems::takeback::RewindHold>,
     takeback: Res<crate::systems::takeback::Takeback>,
@@ -152,9 +153,9 @@ pub fn auto_advance_p0(
     // fast-forward still wins); `Skip` is folded into `should_advance`
     // below and also bypasses the combat view-holds.
     use crate::systems::phase_bar::StopMode;
-    let stop_mode = stops
-        .as_ref()
-        .map(|s| s.mode(cv.active_player == your_seat, cv.step))
+    let guided = lesson.as_ref().and_then(|lesson| lesson.stop_mode(cv.step));
+    let stop_mode = guided
+        .or_else(|| Some(stops.as_ref()?.mode(cv.active_player == your_seat, cv.step)))
         .unwrap_or_default();
     if stop_mode == StopMode::Always && !ff.armed() {
         return;

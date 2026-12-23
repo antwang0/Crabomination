@@ -103,6 +103,8 @@ pub fn sync_game_over_modal(
     link: Res<crate::net_plugin::ServerLink>,
     resume: Res<crate::net_plugin::ResumeInfo>,
     series: Option<Res<crate::series::Series>>,
+    lesson: Res<crate::lesson::Lesson>,
+    binds: Res<crate::keybinds::Keybinds>,
     mut commands: Commands,
 ) {
     // A replay that comes to the end is at one more moment to look at.
@@ -233,25 +235,29 @@ pub fn sync_game_over_modal(
                         });
                     }
                 }
-                // Match stats block: turn count + one line per seat.
-                p.spawn((
-                    Text::new(format!("Turn {}", stats.turns.max(1))),
-                    tf(13.0),
-                    TextColor(theme::TEXT_MUTED),
-                ));
-                for pl in &cv.players {
-                    let label = if pl.seat == cv.your_seat { "You" } else { pl.name.as_str() };
+                if lesson.is_on() {
+                    crate::lesson::panel::afterword(p, &ui_fonts, &binds, winner == Some(cv.your_seat));
+                } else {
+                    // Match stats block: turn count + one line per seat.
                     p.spawn((
-                        Text::new(stats.seat_line(pl.seat, label)),
+                        Text::new(format!("Turn {}", stats.turns.max(1))),
                         tf(13.0),
                         TextColor(theme::TEXT_MUTED),
                     ));
+                    for pl in &cv.players {
+                        let label = if pl.seat == cv.your_seat { "You" } else { pl.name.as_str() };
+                        p.spawn((
+                            Text::new(stats.seat_line(pl.seat, label)),
+                            tf(13.0),
+                            TextColor(theme::TEXT_MUTED),
+                        ));
+                    }
                 }
 
                 // Post-game review: where the win chance fell furthest
                 // (`win_swings`; a duel with the value net loaded).
                 let review = swings.review_lines();
-                if !review.is_empty() {
+                if !review.is_empty() && !lesson.is_on() {
                     p.spawn((
                         Text::new("Turning points"),
                         tf(14.0),
@@ -320,11 +326,12 @@ pub fn sync_game_over_modal(
                         HoverTint::new(BUTTON_INFO_BG),
                         NewGameButton,
                     ))
+                    .insert_if(crate::systems::modal_keys::StartHere, || lesson.is_on())
                     .with_children(|b| {
                         b.spawn((
                             Text::new(match goes_on {
                                 true => "Leave Match",
-                                false if link.remote => "Back to Menu",
+                                false if link.remote || lesson.is_on() => "Back to Menu",
                                 false => "New Game",
                             }),
                             tf(18.0),

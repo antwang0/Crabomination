@@ -689,8 +689,37 @@ and reading them; each checked again on screen after the fix.
 a card, read one, pass, attack, get unstuck, find the rest), keys named as
 bound now; "Got it" (or Enter / a pad's A — it is keyboard-walkable)
 dismisses it for good (`GameplayConfig::seen_intro`). Skipped in harness
-screenshots unless `--intro`. ⏳ A guided first game (scripted board,
-step-by-step prompts) is the bigger onboarding project.
+screenshots unless `--intro`. Not shown in the guided game below, which
+says all of it, and not needed after it.
+
+## Guided first game (2026-12-23) — shipped
+
+Main menu → **Learn to Play** (`crate::lesson`), offered in a banner until a
+first game has been played or "Not Now" is pressed
+(`GameplayConfig::lesson_declined`). A real local match with a coach.
+
+- `lesson::table`: both decks in a fixed order (the lesson plan is the table
+  in its header), one color each so that paying is never a choice, the Bot at
+  10 life. `PracticeBot` plays the other side: it pauses before each move,
+  blocks only with what lives through it, and makes one attack that is there
+  to be blocked.
+- `lesson::coach::advise`: a pure function from the `ClientView`, what the
+  player has begun (aiming, attackers, blocks) and what was explained before,
+  to one instruction. No script: someone who does something else is advised
+  from where that leaves them. A topic's long words come once
+  (`Advice::key`).
+- `lesson::panel`: the panel stands in the game log's place, and a gold frame
+  closes in on the card or button meant (`Ask`). It holds still between, for
+  `frame_pacing`. "Play on without tips" gives the log and the prompt line
+  back.
+- While it speaks, steps with nothing to teach pass by themselves whatever
+  stops are set (`Lesson::stop_mode`), and the intro stays away.
+- The tests play the game by doing exactly what the coach says (won on turn
+  9, all seven topics shown) and with a pupil who wanders.
+
+Native only: it is a local match. Not recorded in History. Harness:
+`--lesson`. ⏳ Keys are named as on a keyboard, also with a pad in hand. ⏳
+Choosing whether to keep an opening hand is only mentioned at the end.
 
 ## Draft pick help (2026-11-15) — shipped
 

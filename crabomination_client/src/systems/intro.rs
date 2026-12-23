@@ -63,6 +63,7 @@ pub fn show_intro_once(
     ui_fonts: Res<UiFonts>,
     existing: Query<(), With<IntroPanel>>,
     harness: Res<crate::layout_harness::HarnessArgs>,
+    lesson: Res<crate::lesson::Lesson>,
     mut shown: Local<bool>,
 ) {
     // A harness screenshot is of the board, not of the welcome.
@@ -70,6 +71,8 @@ pub fn show_intro_once(
     if *shown
         || (store.0.gameplay.seen_intro && !forced)
         || view.0.is_none()
+        // The guided game says all of it as it comes up.
+        || lesson.is_on()
         || !existing.is_empty()
         || (harness.screenshot.is_some() && !forced)
     {

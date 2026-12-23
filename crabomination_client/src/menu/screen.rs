@@ -130,6 +130,10 @@ enum MenuAction {
     Play,
     Draft,
     WatchBots,
+    /// The guided first game.
+    Learn,
+    /// Stop offering it.
+    NotNow,
     Host,
     StopHosting,
     Join,
@@ -201,6 +205,10 @@ struct LanGamesPanel;
 struct LanJoinButton(String);
 #[derive(Component)]
 struct RejoinBanner;
+
+/// The offer of a guided game.
+#[derive(Component)]
+struct LearnBanner;
 /// Feedback on the last action: [`MenuStatus`].
 #[derive(Component)]
 struct StatusText;
@@ -216,6 +224,7 @@ fn spawn_menu(
     fonts: Res<UiFonts>,
     fields: Res<MenuFields>,
     assets: Res<AssetServer>,
+    store: Res<crate::config::ConfigStore>,
 ) {
     let f = &*fonts;
     commands
@@ -247,6 +256,10 @@ fn spawn_menu(
                 header(p, f);
                 if let Some(seat) = SavedSeat::load() {
                     rejoin_banner(p, f, &seat);
+                }
+                let gameplay = &store.0.gameplay;
+                if NATIVE && !gameplay.seen_intro && !gameplay.lesson_declined {
+                    learn_banner(p, f);
                 }
                 p.spawn(Node { align_items: AlignItems::Stretch, column_gap: Val::Px(20.0), ..default() })
                     .with_children(|main| {
@@ -300,6 +313,7 @@ fn header(p: &mut ChildSpawnerCommands, f: &UiFonts) {
         h.spawn(Node { flex_grow: 1.0, ..default() });
         h.spawn(row(2.0)).with_children(|r| {
             if NATIVE {
+                button(r, f, "Learn to Play", Look::Quiet, MenuAction::Learn);
                 button(r, f, "Puzzles", Look::Quiet, crate::systems::puzzles::OpenPuzzlesButton);
             } else {
                 // The Play page has them, and a browser doesn't have that.
@@ -336,6 +350,25 @@ fn rejoin_banner(p: &mut ChildSpawnerCommands, f: &UiFonts, seat: &SavedSeat) {
         b.spawn((body(f, what), Node { flex_grow: 1.0, ..default() }));
         button(b, f, way_back, Look::Primary, MenuAction::Rejoin);
         button(b, f, "Dismiss", Look::Quiet, MenuAction::ForgetMatch);
+    });
+}
+
+/// Offered to someone who hasn't played a game here.
+fn learn_banner(p: &mut ChildSpawnerCommands, f: &UiFonts) {
+    p.spawn((
+        Node {
+            padding: UiRect::axes(Val::Px(16.0), Val::Px(8.0)),
+            border_radius: BorderRadius::all(theme::RADIUS_PANEL),
+            ..row(10.0)
+        },
+        BackgroundColor(theme::BUTTON_INFO_BG),
+        LearnBanner,
+    ))
+    .with_children(|b| {
+        let what = "New here? A short guided game explains the rules and the controls as you play.";
+        b.spawn((body(f, what), Node { flex_grow: 1.0, ..default() }));
+        button(b, f, "Learn to Play", Look::Primary, MenuAction::Learn);
+        button(b, f, "Not Now", Look::Quiet, MenuAction::NotNow);
     });
 }
 
@@ -995,6 +1028,8 @@ fn menu_actions(
     mut entered: MessageReader<FieldEntered>,
     typed_in: Query<&MenuField>,
     banners: Query<Entity, With<RejoinBanner>>,
+    offers: Query<Entity, With<LearnBanner>>,
+    mut store: ResMut<crate::config::ConfigStore>,
     mut exit: MessageWriter<AppExit>,
     mut warned: Local<bool>,
 ) {
@@ -1008,6 +1043,14 @@ fn menu_actions(
     let play = match action {
         MenuAction::Play => NetMode::LocalBot,
         MenuAction::WatchBots => NetMode::SpectateBots,
+        MenuAction::Learn => NetMode::Lesson,
+        MenuAction::NotNow => {
+            crate::config::update_store(&mut store, |config| config.gameplay.lesson_declined = true);
+            for offer in &offers {
+                commands.entity(offer).despawn();
+            }
+            return;
+        }
         MenuAction::Draft => {
             // The draft reads its format on entry, and the match after it
             // takes the decks it leaves behind.
@@ -1098,6 +1141,8 @@ fn apply_cli_boot_hint(
         (NetMode::LocalBot, format)
     } else if let Some(seats) = harness.fixture_seats.take() {
         (NetMode::LayoutFixture { seats }, if seats > 2 { MatchFormat::Commander } else { MatchFormat::Modern })
+    } else if std::mem::take(&mut harness.lesson) {
+        (NetMode::Lesson, MatchFormat::Modern)
     } else if let Some(path) = hint.0.take() {
         (NetMode::LoadDebugState { path }, fields.format)
     } else {

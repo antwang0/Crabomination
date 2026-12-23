@@ -1844,6 +1844,7 @@ pub struct Pickers<'w> {
     pub ability_menu: ResMut<'w, crate::game::AbilityMenuState>,
     pub hand_menu: ResMut<'w, super::hand_menu::HandMenuState>,
     reactions: Res<'w, crate::systems::reactions::ReactionMenu>,
+    lesson: Option<Res<'w, crate::lesson::Lesson>>,
 }
 
 impl Pickers<'_> {
@@ -1866,9 +1867,10 @@ impl Pickers<'_> {
     }
 
     /// Whether the keyboard is a menu's: one of those, or the reactions, which
-    /// are about no card and stay open whatever the game does.
+    /// are about no card and stay open whatever the game does. Or the guided
+    /// game's, waiting for its Next.
     pub fn menu_has_keys(&self) -> bool {
-        self.menu_open() || self.reactions.has_keys()
+        self.menu_open() || self.reactions.has_keys() || self.lesson.as_ref().is_some_and(|l| l.has_keys())
     }
 
     /// Close whatever is open. Compares before it writes: a changed state

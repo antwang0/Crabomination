@@ -81,6 +81,8 @@ pub fn forget_match(world: &mut World) {
         fresh::<game_ui::SurrenderConfirm>,
         // Only a puzzle match carries a puzzle.
         fresh::<systems::puzzles::PuzzleRun>,
+        // And only the guided game has a coach.
+        fresh::<crate::lesson::Lesson>,
     ] {
         reset(world);
     }

@@ -18,7 +18,8 @@ duels and four-player Commander pods, and bots trained by self-play.
   Reality Fracture), Draft (against bots, or online with friends), and Commander
   for 2 to 4 players.
 - **Client:** a 3D table with targeting arrows, combat planning, stack and
-  decision modals, a game log, undo/take-back, puzzles, and a deck importer.
+  decision modals, a game log, undo/take-back, a guided first game (menu →
+  Learn to Play), puzzles, and a deck importer.
   It runs natively or [in the browser](web/README.md) (WebAssembly, lobby play).
 - **Multiplayer:** lobbies hosted from the client or by a standalone server,
   joined from the local network or by invite. Bots fill empty seats, and a

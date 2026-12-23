@@ -235,11 +235,14 @@ fn apply_hint(text: &mut Mut<crate::mana_text::ManaText>, new_text: String, new_
 /// is covered without per-branch ceremony.
 pub fn sync_hint_chip_visibility(
     text_q: Query<&crate::mana_text::ManaText, With<HintText>>,
+    lesson: Res<crate::lesson::Lesson>,
     mut chip_q: Query<&mut Node, With<HintChip>>,
 ) {
     let Ok(text) = text_q.single() else { return };
     let Ok(mut chip) = chip_q.single_mut() else { return };
-    let target = if text.text().is_empty() { Display::None } else { Display::Flex };
+    // The coach says it better, and once.
+    let shown = !text.text().is_empty() && !lesson.is_coaching();
+    let target = if shown { Display::Flex } else { Display::None };
     if chip.display != target {
         chip.display = target;
     }

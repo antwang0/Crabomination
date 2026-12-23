@@ -172,6 +172,8 @@ pub struct GameplayConfig {
     pub win_meter: bool,
     /// The first-game welcome (`systems::intro`) has been dismissed.
     pub seen_intro: bool,
+    /// The guided first game (`lesson`) was offered, and turned down.
+    pub lesson_declined: bool,
 }
 
 impl Default for GameplayConfig {
@@ -190,6 +192,7 @@ impl Default for GameplayConfig {
             sound_volume: 0.6,
             win_meter: true,
             seen_intro: false,
+            lesson_declined: false,
         }
     }
 }

@@ -88,6 +88,8 @@ pub struct HarnessArgs {
     pub keymap: bool,
     /// `--puzzle N`: start puzzle N (0-based, `server::blunder::items`).
     pub puzzle: Option<usize>,
+    /// `--lesson`: start the guided first game.
+    pub lesson: bool,
     /// `--draft`: go straight into a Cube draft's first pack.
     pub draft: bool,
     /// `--intro`: show the first-game welcome even in a screenshot run.
@@ -200,6 +202,7 @@ impl HarnessArgs {
             menu: args.iter().any(|a| a == "--menu"),
             keymap: args.iter().any(|a| a == "--keymap"),
             puzzle: value("--puzzle").and_then(|v| v.parse().ok()),
+            lesson: args.iter().any(|a| a == "--lesson"),
             draft: args.iter().any(|a| a == "--draft"),
             intro: args.iter().any(|a| a == "--intro"),
             menu_format: value("--menu-format").and_then(|f| crate::menu::MatchFormat::from_cli(&f)),

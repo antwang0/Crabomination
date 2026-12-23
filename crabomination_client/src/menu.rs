@@ -28,7 +28,7 @@ use crabomination::sos_mode::College;
 use crabomination::invite::{self, JoinTarget};
 use crabomination::net::LobbyFormat;
 use crabomination::server::{
-    ClientChannel, HeuristicBot, SeatOccupant, run_match_full, seat_pair,
+    Bot, ClientChannel, HeuristicBot, SeatOccupant, run_match_full, seat_pair,
     SnapshotSink, SnapshotSinkState,
 };
 
@@ -165,6 +165,8 @@ pub enum NetMode {
     /// Menu → Puzzles: a local match from benchmark item `index`'s position
     /// (`server::blunder::items`), judged by `systems::puzzles`.
     Puzzle { index: usize },
+    /// Menu → Learn to Play: the guided first game (`crate::lesson`).
+    Lesson,
     /// Re-claim a seat in a still-running match after a crash/restart,
     /// using the resume token persisted under
     /// `net_plugin::RESUME_STORAGE_KEY`. No session is spawned here —
@@ -997,6 +999,11 @@ pub fn start_net_session_from_menu(world: &mut World) {
             world.insert_resource(crate::systems::puzzles::PuzzleRun { active: Some(run) });
             spawn_restored_state(world, state, 0);
         }
+        NetMode::Lesson => {
+            let state = crate::lesson::table::deal(&menu_player_name(world));
+            world.insert_resource(crate::lesson::Lesson::begin());
+            spawn_against(world, state, 0, || Box::new(crate::lesson::table::PracticeBot::at_a_pace()));
+        }
         NetMode::LoadDebugState { path } => match spawn_loaded_debug_state(world, &path) {
             Ok(()) => eprintln!("net: loaded debug state from {}", path.display()),
             Err(e) => {
@@ -1395,6 +1402,11 @@ fn spawn_layout_fixture(world: &mut World, seats: usize) {
 /// Run `state` as a live local match with the human in `viewer_seat` and a
 /// HeuristicBot in every other seat (a restored pod keeps all its seats).
 fn spawn_restored_state(world: &mut World, state: GameState, viewer_seat: usize) {
+    spawn_against(world, state, viewer_seat, || Box::new(HeuristicBot::new()));
+}
+
+/// [`spawn_restored_state`], against bots of the caller's making.
+fn spawn_against(world: &mut World, state: GameState, viewer_seat: usize, bot: impl Fn() -> Box<dyn Bot>) {
     crate::scryfall::want_match_art(&state);
     let (server_seat, ClientChannel { tx, rx }) = seat_pair();
     let sink: SnapshotSink = Arc::new(Mutex::new(SnapshotSinkState::default()));
@@ -1403,7 +1415,7 @@ fn spawn_restored_state(world: &mut World, state: GameState, viewer_seat: usize)
     let occupants: Vec<SeatOccupant> = (0..state.players.len())
         .map(|seat| match human.take_if(|_| seat == viewer_seat) {
             Some(h) => SeatOccupant::Human(h),
-            None => SeatOccupant::Bot(Box::new(HeuristicBot::new())),
+            None => SeatOccupant::Bot(bot()),
         })
         .collect();
     spawn_match_thread(move || {
