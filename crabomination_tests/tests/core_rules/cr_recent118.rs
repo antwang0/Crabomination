@@ -784,6 +784,8 @@ fn cr_400_7_semesters_end_leaves_a_commander_that_went_home_alone() {
     let pos = g.players[0].command.iter().position(|c| c.id == cmd).unwrap();
     let card = g.players[0].command.remove(pos);
     g.battlefield.push(card);
+    // Unasked, a seat would leave it to come back.
+    g.decider = Box::new(crabomination::decision::ScriptedDecider::new([crabomination::decision::DecisionAnswer::Bool(true)]));
     cast_semesters_end(&mut g, cmd);
     g.check_state_based_actions();
     assert!(g.players[0].command.iter().any(|c| c.id == cmd), "home under CR 903.9a");

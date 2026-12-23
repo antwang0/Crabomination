@@ -20670,6 +20670,27 @@ impl GameState {
         x_value: Option<u32>,
         events: &mut Vec<GameEvent>,
     ) -> Result<(), GameError> {
+        // The engine is paying, so it picks: a hand-paying seat asked here was
+        // left with a question the cast had already gone past (Phyrexian
+        // Tower's sacrifice under Black Market; 3-seat pod, seed 33326).
+        let asked = self.battlefield_find(id).map(|c| c.controller).filter(|&p| self.players[p].manual_mana);
+        if let Some(p) = asked {
+            self.players[p].manual_mana = false;
+        }
+        let r = self.activate_mana_source_unasked(id, idx, x_value, events);
+        if let Some(p) = asked {
+            self.players[p].manual_mana = true;
+        }
+        r
+    }
+
+    fn activate_mana_source_unasked(
+        &mut self,
+        id: CardId,
+        idx: usize,
+        x_value: Option<u32>,
+        events: &mut Vec<GameEvent>,
+    ) -> Result<(), GameError> {
         let costly = self
             .battlefield_find(id)
             .and_then(|c| c.definition.activated_abilities.get(idx))
