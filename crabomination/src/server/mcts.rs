@@ -3186,6 +3186,8 @@ impl MctsBot {
 impl Bot for MctsBot {
     fn rewound(&mut self) {
         self.fallback.rewound();
+        self.menu_declared = None;
+        self.menu_predeclared = None;
     }
 
     /// Only the player-slot polarity flag: the search's candidates come from
@@ -3223,6 +3225,12 @@ impl MctsBot {
     /// plain search's arms and the sink returns never passed them.
     fn next_action_untimed(&mut self, state: &GameState, seat: usize) -> Option<GameAction> {
         let a = self.searched_action(state, seat)?;
+        // Whoever made it: a declaration with nothing else on the list goes
+        // to the fallback, and an attack with nothing leaves the state as it
+        // was, so the menu would declare again (CR 508.1 is once a combat).
+        if is_declaration(&a) {
+            self.menu_declared = Some((state.turn_number, state.step));
+        }
         if !self.cfg.search_guards {
             return Some(a);
         }

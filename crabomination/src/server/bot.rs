@@ -4741,10 +4741,9 @@ impl HeuristicBot {
             return Some(BotStep::plain(a));
         }
 
-        // CR 509.1 — in a Commander game nobody acts before blocks are declared, so the
-        // attacked seat's removal is for the declare attackers step.
+        // CR 509.1 — nobody acts before blocks are declared, so the attacked
+        // seat's removal is for the declare attackers step.
         if state.step == TurnStep::DeclareAttackers
-            && state.declarations_come_first()
             && !is_active
             && state.stack.is_empty()
             && let Some(a) = pick_defensive_removal_any(state, seat, &self.weights)
@@ -4760,16 +4759,6 @@ impl HeuristicBot {
                     && !state.attacking().is_empty()
                     && (state.players.len() == 2 || state.block_declaration_due(seat));
                 if due {
-                    // Kill the biggest attacker BEFORE committing blocks —
-                    // removal cast here shrinks the combat the blocks then
-                    // answer. Validated actions only, so a resolved kill
-                    // falls through to the block declaration next tick.
-                    if !is_active
-                        && !state.declarations_come_first()
-                        && let Some(a) = pick_defensive_removal_any(state, seat, &self.weights)
-                    {
-                        return Some(BotStep::plain(a));
-                    }
                     self.blocks_declared = true;
                     // On our own turn we're choosing the *defender's* blocks
                     // (Master Warcraft, Invasion Plans), so submit only what
@@ -36643,7 +36632,8 @@ mod tests {
         g.players[1].mana_pool.add(crate::mana::Color::Red, 1);
         g.players[1].life = 1;
         g.active_player_idx = 0;
-        g.step = TurnStep::DeclareBlockers;
+        // CR 509.1: removal before the blocks is cast here.
+        g.step = TurnStep::DeclareAttackers;
         g.set_attacking(vec![Attack { attacker: elf, target: AttackTarget::Player(1) }]);
         g.priority.player_with_priority = 1;
         let w = EvalWeights::removal_sim_on();
@@ -36745,7 +36735,8 @@ mod tests {
         let swords = g.add_card_to_hand(1, catalog::swords_to_plowshares());
         g.players[1].mana_pool.add(crate::mana::Color::White, 1);
         g.active_player_idx = 0;
-        g.step = TurnStep::DeclareBlockers;
+        // CR 509.1: removal before the blocks is cast here.
+        g.step = TurnStep::DeclareAttackers;
         g.set_attacking(vec![Attack { attacker: dragon, target: AttackTarget::Player(1) }]);
         g.priority.player_with_priority = 1;
         let w = EvalWeights::removal_sim_on();

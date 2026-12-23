@@ -15,7 +15,7 @@ pub struct Declaring(u8);
 
 impl Declaring {
     const NONE: Self = Self(0);
-    /// The attack. Commander and multiplayer games only.
+    /// The attack.
     const ATTACK: Self = Self(u8::MAX);
 
     /// `seat`'s blocks. Multiplayer games only.
@@ -29,15 +29,9 @@ impl Declaring {
 }
 
 impl GameState {
-    /// Whether a spell or ability has to wait for the step's declaration. Not
-    /// in the duel formats, whose pools and nets were trained acting first.
-    pub(crate) fn declarations_come_first(&self) -> bool {
-        self.players.len() > 2 || self.priority_to_actor
-    }
-
     /// The declare attackers step begins: its declaration comes first.
     pub(crate) fn open_attack_declaration(&mut self) {
-        self.declaring = if self.declarations_come_first() { Declaring::ATTACK } else { Declaring::NONE };
+        self.declaring = Declaring::ATTACK;
     }
 
     pub(crate) fn attack_owed_by(&self, seat: usize) -> bool {
@@ -165,7 +159,7 @@ impl GameState {
     /// CR 508.1 / 509.1 — the priority holder owes a declaration, and `action`
     /// is a spell, a non-mana ability or a special action: it has to wait.
     pub(crate) fn declaration_comes_first(&self, action: &GameAction) -> Option<GameError> {
-        if !matches!(self.step, TurnStep::DeclareAttackers | TurnStep::DeclareBlockers) || !self.declarations_come_first() {
+        if !matches!(self.step, TurnStep::DeclareAttackers | TurnStep::DeclareBlockers) {
             return None;
         }
         let seat = self.priority.player_with_priority;
