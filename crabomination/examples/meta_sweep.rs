@@ -64,6 +64,8 @@
 //!   meta_sweep crowned  a commander does what the card does, unless its text
 //!                       speaks of one or it leaves (CR 903.3)
 //!   meta_sweep agree    the targets offered are the targets taken (CR 601.2c)
+//!   meta_sweep heard    ... and one never offered to a trigger does nothing as it
+//!                       resolves (CR 608.2b)
 //!   meta_sweep astray   nothing aims at a graveyard or exile unless its text
 //!                       names the zone (CR 109.2)
 //!   meta_sweep person   ... and as people, who are asked during actions too
@@ -1276,6 +1278,7 @@ fn main() {
                     "crowned" => leave::crowned(&def, ev),
                     "midway" => if matches!(ev, "attack" | "o-attack") { leave::midway(&def, ev) } else { None },
                     "agree" => aim::agree(&def, ev),
+                    "heard" => if ev == "self" { None } else { aim::heard(&def, ev) },
                     "astray" => leave::astray(&def, ev),
                     "vain" => leave::vain(&def, ev),
                     "asked" | "person" => asked(&def, ev, mode == "person"),
