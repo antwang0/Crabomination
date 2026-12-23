@@ -2941,8 +2941,9 @@ fn report_honest() {
 /// Nets as for a ladder run: `CRAB_NET` (default the champion) for a `net`
 /// profile, `CRAB_POLICY_NET` for a `-menu-` one.
 ///
-/// `--playout GAMES` plays every distinct move there, the pass included, to
-/// the end of the game that many times (`action_gap::playout`), with the
+/// `--playout GAMES` plays every distinct move there, the pass included, and
+/// no move at all (`(play on)`: the pilots just continue), to the end of the
+/// game that many times (`action_gap::playout`), with the
 /// scored `--pilot` (default `fra-fixes+pf:all`) on both seats and the same
 /// shuffles for every move; `--only TEXT` keeps the moves whose line has it.
 fn replay_record(argv: &[String], i: usize) -> Result<(), String> {
@@ -3024,9 +3025,10 @@ fn replay_record(argv: &[String], i: usize) -> Result<(), String> {
         let menu = crabomination::server::decision_menu::menu(&state, seat, &w).ok_or("--playout: nothing to decide there")?;
         let build = || Pilot::Scored(w).build();
         println!("playout: {games} games a move, {profile} on both seats, seat {seat}'s wins");
-        for a in &menu.moves {
-            let name = game_record::describe(&state, a);
-            if !matches!(a, crabomination::game::GameAction::PassPriority) && flag("--only").is_some_and(|t| !name.contains(t.as_str())) {
+        for a in std::iter::once(None).chain(menu.moves.iter().map(Some)) {
+            let name = a.map_or("(play on)".into(), |a| game_record::describe(&state, a));
+            let control = matches!(a, None | Some(crabomination::game::GameAction::PassPriority));
+            if !control && flag("--only").is_some_and(|t| !name.contains(t.as_str())) {
                 continue;
             }
             let won: Option<f64> =

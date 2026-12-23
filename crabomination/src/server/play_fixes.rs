@@ -268,19 +268,6 @@ pub(super) fn boost_misses_its_moment(state: &GameState, seat: usize, a: &GameAc
     !(power < life && power.saturating_add(b.power.max(0).saturating_mul(boosted)) >= life)
 }
 
-/// A cast that leaves a creature or a planeswalker and has no better moment
-/// than its controller's own turn (`MctsConfig::tempo_margin`).
-pub(in crate::server) fn builds_the_board(state: &GameState, seat: usize, a: &GameAction) -> bool {
-    use crate::card::CardType;
-    let GameAction::CastSpell { card_id, .. } = a else { return false };
-    state.players[seat].hand.iter().find(|c| c.id == *card_id).is_some_and(|c| {
-        let d = &c.definition;
-        (d.card_types.contains(&CardType::Creature) || d.card_types.contains(&CardType::Planeswalker))
-            && !d.card_types.contains(&CardType::Instant)
-            && !d.keywords.contains(&Keyword::Flash)
-    })
-}
-
 /// `c` could be declared as an attacker this turn, by its own state.
 fn can_swing(state: &GameState, c: &CardInstance) -> bool {
     !c.tapped

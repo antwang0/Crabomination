@@ -578,13 +578,6 @@ pub struct MctsConfig {
     /// 2/2 read above 2 damage) held a castable {W}{W} 2/2 for the turn
     /// (2026-12-09). 0.0 (default) is off; ladder suffix `-hm<hundredths>`.
     pub hold_margin: f64,
-    /// In the second main phase, passing (plain or held) must read better
-    /// than the best creature or planeswalker cast by more than this, or
-    /// that cast is made ([`super::bot::play_fixes`]`::builds_the_board`).
-    /// The rollouts flatter an empty board: their opponent swings into it
-    /// with everything and is dead to the swing back (ML_NOTES x67). 0.0
-    /// (default) is off; ladder suffix `-tm<hundredths>`.
-    pub tempo_margin: f64,
     /// Once the hold arm has taken a main window's pick, it is priced
     /// through every round of this turn's later main windows and a cast
     /// there must clear it by this much (a land drop is still taken, and
@@ -749,7 +742,6 @@ impl Default for MctsConfig {
             win_discount: 0.0,
             win_discount_wins_only: false,
             hold_margin: 0.0,
-            tempo_margin: 0.0,
             hold_carry: 0.0,
             two_seat_leaf: false,
             menu_no_noise: false,
@@ -885,8 +877,7 @@ impl MctsConfig {
 /// [`MctsConfig::menu_hold_arm`]; `-cs<N>` sets
 /// [`MctsConfig::gumbel_c_scale`] in hundredths; `-wl` is
 /// [`MctsConfig::win_discount_wins_only`] and `-hm<N>`
-/// [`MctsConfig::hold_margin`] in hundredths; `-tm<N>` is
-/// [`MctsConfig::tempo_margin`] in hundredths; `-hk<N>` sets
+/// [`MctsConfig::hold_margin`] in hundredths; `-hk<N>` sets
 /// [`MctsConfig::hold_carry`] in hundredths; `-fp` / `-ea` add
 /// [`RF_FACE_PUMP`](super::bot::RF_FACE_PUMP) /
 /// [`RF_EVADER_AIM`](super::bot::RF_EVADER_AIM) to the pilot's weights; `-lf` adds
@@ -908,7 +899,7 @@ pub fn menu_profile(name: &str) -> Option<MctsConfig> {
     let mut arms = MctsConfig::default().menu_arms;
     let (mut crn, mut declare_fix, mut anchor, mut anchor_material) = (false, false, -1.0f64, false);
     let (mut win_discount, mut two_seat, mut no_noise, mut state_keys) = (0.0f64, false, false, false);
-    let (mut wins_only, mut hold_margin, mut hold_carry, mut tempo_margin) = (false, 0.0f64, 0.0f64, 0.0f64);
+    let (mut wins_only, mut hold_margin, mut hold_carry) = (false, 0.0f64, 0.0f64);
     let (mut heuristic_rollouts, mut hold_arm) = (false, false);
     let (mut rollout_prompts, mut hold_all_casts, mut survivor_pick, mut reseed) = (false, false, false, false);
     let (mut side_keys, mut instant_anchor, mut extra_slots) = (false, false, false);
@@ -983,10 +974,6 @@ pub fn menu_profile(name: &str) -> Option<MctsConfig> {
             && let Ok(n) = n.parse::<u32>()
         {
             hold_margin = n as f64 / 100.0;
-        } else if let Some(n) = p.strip_prefix("tm")
-            && let Ok(n) = n.parse::<u32>()
-        {
-            tempo_margin = n as f64 / 100.0;
         } else if p == "df" {
             declare_fix = true;
         } else if let Some(n) = p.strip_prefix("anm")
@@ -1063,7 +1050,6 @@ pub fn menu_profile(name: &str) -> Option<MctsConfig> {
         win_discount,
         win_discount_wins_only: wins_only,
         hold_margin,
-        tempo_margin,
         hold_carry,
         two_seat_leaf: two_seat,
         menu_no_noise: no_noise,
@@ -2787,20 +2773,6 @@ impl MctsBot {
                 }
                 _ => best,
             };
-            // `tempo_margin`: a pass that hardly beats a creature gives way.
-            let best = if self.cfg.tempo_margin > 0.0
-                && window == MENU_MAIN
-                && state.step == TurnStep::PostCombatMain
-                && matches!(arms[best], GameAction::PassPriority)
-            {
-                (0..arms.len())
-                    .filter(|&i| st.visits[i] > 0 && super::bot::play_fixes::builds_the_board(state, seat, &arms[i]))
-                    .max_by(|&a, &b| q(a).total_cmp(&q(b)))
-                    .filter(|&c| q(best) - q(c) <= self.cfg.tempo_margin)
-                    .unwrap_or(best)
-            } else {
-                best
-            };
             if self.cfg.hold_carry > 0.0 && hold == Some(best) {
                 self.menu_held = Some(state.turn_number);
             }
@@ -3981,8 +3953,6 @@ mod tests {
         assert!(!fixed.menu_anchor_material);
         let ruled = menu_profile("mcts-net67-menu-mc-df-anm5-ar-pf").unwrap();
         assert!(ruled.menu_anchor_rules && (ruled.menu_anchor - 0.05).abs() < 1e-9 && ruled.menu_arms == 8);
-        let tempo = menu_profile("mcts-net67-menu-mc-df-anm5-tm3").unwrap();
-        assert!((tempo.tempo_margin - 0.03).abs() < 1e-9 && ruled.tempo_margin == 0.0, "off unless asked");
         assert_eq!(ruled.weights.play_fixes, super::super::bot::play_fixes::ADOPTED, "the ones gated, not every one there is");
         assert_eq!(menu_profile("mcts-net67-menu-mc-df-pf4").unwrap().weights.play_fixes, 4);
         let all = menu_profile("mcts-net67-menu-mc-df-anm10-wd2-ts-nn-ks").expect("the 2026-11-12 flags");

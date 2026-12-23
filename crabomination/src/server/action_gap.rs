@@ -435,21 +435,25 @@ fn crn_point(
     })
 }
 
-/// `state` with `arm` played by `seat`, then to the end of the game by a pilot
+/// `state` with `arm` played by `seat` (`None`: the pilots just play on, which
+/// is the control for a move that wasn't the turn's last: a pass ends the
+/// phase and everything else in it), then to the end of the game by a pilot
 /// from `build` on each seat: 1 a win for `seat`, 0 a loss, ½ neither within
 /// `max_turns`. Both libraries are reshuffled from `seed`, so nobody profits
 /// from the recorded order; the hands stay. `None` when `arm` is refused.
 ///
 /// What a search's own numbers can't say: they stop at its horizon and play
 /// its rollout bot, not an opponent (`bot_ladder --replay .. --playout`).
-pub fn playout(state: &GameState, seat: usize, arm: &GameAction, build: &dyn Fn() -> Box<dyn Bot>, seed: u64, max_turns: u32) -> Option<f64> {
+pub fn playout(state: &GameState, seat: usize, arm: Option<&GameAction>, build: &dyn Fn() -> Box<dyn Bot>, seed: u64, max_turns: u32) -> Option<f64> {
     let mut g = state.clone();
     let mut rng = StdRng::seed_from_u64(seed);
     for p in g.players.iter_mut() {
         p.library.shuffle(&mut rng);
     }
     g.rng.reseed(seed ^ 0x5EED_600D_C0DE_1234);
-    g.perform_action(arm.clone()).ok()?;
+    if let Some(arm) = arm {
+        g.perform_action(arm.clone()).ok()?;
+    }
     let mut bots: Vec<Box<dyn Bot>> = g.players.iter().map(|_| build()).collect();
     let last = g.turn_number + max_turns;
     let mut fuel = 20_000u32;
