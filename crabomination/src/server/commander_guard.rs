@@ -62,7 +62,7 @@ pub(crate) fn hold_back_for_commanders(state: &GameState, seat: usize, attacks: 
         home.retain(|id| !found.contains(id));
     }
     if kept.len() == attacks.len()
-        || (!kept.is_empty() && !state.would_accept(crate::game::GameAction::DeclareAttackers(kept.clone())))
+        || !state.would_accept(crate::game::GameAction::DeclareAttackers(kept.clone()))
     {
         return attacks;
     }
@@ -180,5 +180,18 @@ mod tests {
         let blade = g.add_card_to_battlefield(1, catalog::bonesplitter());
         g.battlefield_find_mut(blade).unwrap().attached_to = Some(general);
         assert_eq!(hold_back_for_commanders(&g, 0, swing), vec![at(big, 2)]);
+    }
+
+    /// CR 508.1d — under Seeker of Slaanesh somebody attacks: the only attacker
+    /// can't be the one kept home (an empty declaration went unchecked).
+    #[test]
+    fn cr_508_1d_the_last_attacker_goes_when_one_must() {
+        let (mut g, general, [big, small]) = table();
+        g.battlefield_find_mut(big).unwrap().tapped = true;
+        g.commander_damage.insert((0, general), 13);
+        let swing = vec![at(small, 2)];
+        assert!(hold_back_for_commanders(&g, 0, swing.clone()).is_empty());
+        g.add_card_to_battlefield(1, catalog::seeker_of_slaanesh());
+        assert_eq!(hold_back_for_commanders(&g, 0, swing.clone()), swing);
     }
 }
