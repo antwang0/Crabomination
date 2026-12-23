@@ -3853,7 +3853,7 @@ impl GameState {
                     trigger_player,
                     additional_targets,
                     bf_slots,
-                    gone,
+                    gone | if activated { crate::game::new_object::ACTIVATED } else { 0 },
                     false,
                     &mut events,
                 );
