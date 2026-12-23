@@ -1608,7 +1608,7 @@ impl GameState {
             crate::card::dispatch_bits::EQUIP_TRIGGER_GRANT,
             |eq| {
                 let Some(host_id) = eq.attached_to else { return };
-                let Some(bonus) = self.live_trigger_bonus(eq) else { return };
+                let Some(bonus) = self.live_bonus(eq) else { return };
                 let Some(host) = self.battlefield.find_by_id(host_id) else { return };
                 let (source, controller) = bonus.trigger_binding((eq.id, eq.controller), (host_id, host.controller));
                 for t in &bonus.triggered_abilities {
@@ -3853,7 +3853,7 @@ impl GameState {
                     trigger_player,
                     additional_targets,
                     bf_slots,
-                    gone | if activated { crate::game::new_object::ACTIVATED } else { 0 },
+                    if activated { gone | new_object::ACTIVATED } else { gone },
                     false,
                     &mut events,
                 );
@@ -8658,7 +8658,7 @@ impl GameState {
                         continue;
                     }
                     riders.push((eq.id, eq.controller));
-                    let Some(bonus) = self.live_trigger_bonus(eq) else { continue };
+                    let Some(bonus) = self.live_bonus(eq) else { continue };
                     let (src, ctrl) = bonus.trigger_binding((eq.id, eq.controller), (id, controller_idx));
                     for ta in &bonus.triggered_abilities {
                         if ta.event.kind == EventKind::CreatureDied && !dies_suppressed {
@@ -10258,7 +10258,7 @@ impl GameState {
                 if eq.attached_to != Some(id) {
                     continue;
                 }
-                let Some(bonus) = self.live_trigger_bonus(eq) else { continue };
+                let Some(bonus) = self.live_bonus(eq) else { continue };
                 let (src, ctrl) = bonus.trigger_binding((eq.id, eq.controller), (id, controller));
                 for ta in &bonus.triggered_abilities {
                     if ta.event.kind == EventKind::CreatureDied {

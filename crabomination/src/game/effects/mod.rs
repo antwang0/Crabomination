@@ -444,7 +444,8 @@ pub struct EffectContext {
     /// The same of `source`: "return this to its owner's hand" from a
     /// permanent that left in response finds nothing.
     pub source_gone: bool,
-    /// CR 113.8 — the resolving triggered ability's source and its controller: "you", spelled `ControllerOf(This)` where a body runs as
+    /// CR 113.8 — the resolving triggered ability's source and its
+    /// controller: "you", spelled `ControllerOf(This)` where a body runs as
     /// another player (a villainous choice), whoever has the source by now.
     pub ability_controller: Option<(CardId, usize)>,
     /// Modal choice index (for `Effect::ChooseMode`).

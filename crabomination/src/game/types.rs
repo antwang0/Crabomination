@@ -1931,6 +1931,9 @@ pub enum ResumeContext {
         #[serde(default)]
         additional_targets: Vec<Target>,
         x_value: Option<u32>,
+        /// The mode the activation named, which its replay must name again.
+        #[serde(default)]
+        mode: Option<usize>,
         kind: AbilityCostChoice,
     },
     /// CR 514.1 — a `wants_ui` active player discards down to hand size at

@@ -66,14 +66,54 @@ pub(super) fn repair_attacks(state: &GameState, seat: usize, attacks: Vec<Attack
     attacks
 }
 
+/// CR 509.1c — `blocks` with one of `seat`'s creatures sent to the block the
+/// engine named: to the attacker `named`, or `named` itself to any attacker. An
+/// idle one before one that leaves another block; the first the engine takes,
+/// else the first it refuses for something else.
+fn obliged_block(
+    state: &GameState,
+    seat: usize,
+    blocks: &[(CardId, CardId)],
+    named: CardId,
+) -> Option<Vec<(CardId, CardId)>> {
+    let attacks = |id: CardId| state.attacking.iter().any(|a| a.attacker == id);
+    let pairs: Vec<(CardId, CardId)> = if attacks(named) {
+        let mine = state.battlefield.iter().filter(|c| c.controller == seat).map(|c| c.id);
+        let busy = |b: CardId| blocks.iter().any(|&(x, _)| x == b);
+        let (idle, moved): (Vec<_>, Vec<_>) = mine.partition(|&b| !busy(b));
+        idle.into_iter().chain(moved).map(|b| (b, named)).collect()
+    } else {
+        state.attacking.iter().map(|a| (named, a.attacker)).collect()
+    };
+    let mut fallback = None;
+    for (b, a) in pairs {
+        if blocks.contains(&(b, a)) || !state.blocker_can_block_attacker(b, a) {
+            continue;
+        }
+        let mut next: Vec<_> = blocks.iter().copied().filter(|&(x, _)| x != b).collect();
+        next.push((b, a));
+        match refusal(state, GameAction::DeclareBlockers(next.clone())) {
+            None => return Some(next),
+            Some(GameError::MustBeBlockedIfAble(id)) if id == named => {}
+            Some(_) => fallback = fallback.or(Some(next)),
+        }
+    }
+    fallback
+}
+
 /// `blocks`, made ones the engine takes. Unrepairable, they come back as picked.
-pub(super) fn repair_blocks(state: &GameState, blocks: Vec<(CardId, CardId)>) -> Vec<(CardId, CardId)> {
+pub(super) fn repair_blocks(state: &GameState, seat: usize, blocks: Vec<(CardId, CardId)>) -> Vec<(CardId, CardId)> {
     if !state.commander_game() {
         return blocks;
     }
     let mut out = blocks.clone();
     for _ in 0..ROUNDS {
         let Some(e) = refusal(state, GameAction::DeclareBlockers(out.clone())) else { return out };
+        if let GameError::MustBeBlockedIfAble(id) = e {
+            let Some(next) = obliged_block(state, seat, &out, id) else { break };
+            out = next;
+            continue;
+        }
         let before = out.len();
         match e {
             // CR 702.111b — a later stage took one of the pair.
@@ -161,7 +201,32 @@ mod tests {
             g.perform_action(GameAction::PassPriority).expect("pass");
         }
         g.priority.player_with_priority = 1;
-        assert_eq!(repair_blocks(&g, vec![(b1, menace), (b2, plain)]), [(b2, plain)]);
-        assert_eq!(repair_blocks(&g, vec![(b1, menace), (b2, menace)]).len(), 2);
+        assert_eq!(repair_blocks(&g, 1, vec![(b1, menace), (b2, plain)]), [(b2, plain)]);
+        assert_eq!(repair_blocks(&g, 1, vec![(b1, menace), (b2, menace)]).len(), 2);
+    }
+
+    /// CR 509.1c — a creature that must be blocked takes a blocker from the
+    /// pick, and the rest of it stands (4- and 7-seat pods, seed 33325).
+    #[test]
+    fn cr_509_1c_a_must_be_blocked_attacker_takes_a_blocker() {
+        let mut g = combat(TurnStep::DeclareAttackers);
+        let mut add = |seat, def| {
+            let id = g.add_card_to_battlefield(seat, def);
+            g.clear_sickness(id);
+            id
+        };
+        let bully = add(0, catalog::gaeas_protector());
+        let plain = add(0, catalog::hill_giant());
+        let (b1, b2) = (add(1, catalog::grizzly_bears()), add(1, catalog::grizzly_bears()));
+        let at = |id| Attack { attacker: id, target: AttackTarget::Player(1) };
+        g.perform_action(GameAction::DeclareAttackers(vec![at(bully), at(plain)])).expect("attack");
+        while g.step != TurnStep::DeclareBlockers {
+            g.perform_action(GameAction::PassPriority).expect("pass");
+        }
+        g.priority.player_with_priority = 1;
+        let both = repair_blocks(&g, 1, vec![(b1, plain), (b2, plain)]);
+        assert_eq!(both.iter().filter(|&&(_, a)| a == bully).count(), 1);
+        assert_eq!(both.len(), 2);
+        assert_eq!(repair_blocks(&g, 1, vec![]).len(), 1, "nobody blocks is refused too");
     }
 }
