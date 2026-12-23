@@ -151,6 +151,14 @@ impl GameState {
         for b in self.left_while_blocking.iter_mut().filter(|b| **b == id) {
             *b = old;
         }
+        // The new one has blocked nothing and nothing has blocked it this turn.
+        for i in 0..self.blocks_declared_this_turn.len() {
+            let (b, a) = self.blocks_declared_this_turn[i];
+            if b == id || a == id {
+                let now = |c: CardId| if c == id { old } else { c };
+                self.blocks_declared_this_turn[i] = (now(b), now(a));
+            }
+        }
         let turn = |t: &mut Target| {
             if *t == Target::Permanent(id) {
                 *t = Target::Permanent(old);

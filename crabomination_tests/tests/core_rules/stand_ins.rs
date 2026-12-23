@@ -6,7 +6,7 @@ use crabomination::card::{CardDefinition, CardId, CounterType, CreatureType};
 use crabomination::catalog;
 use crabomination::effect::{shortcut, Duration, Effect, PlayerRef, Selector, Value, ZoneDest};
 use crabomination::game::effects::EffectContext;
-use crabomination::game::types::{GameAction, Target, TurnStep};
+use crabomination::game::types::{Attack, AttackTarget, GameAction, Target, TurnStep};
 use crabomination::game::*;
 use crabomination::mana::Color;
 
@@ -268,4 +268,88 @@ fn cr_707_9_a_copy_put_onto_the_battlefield_is_seeded_once() {
     upon(&mut g, id, Effect::Move { what: Selector::Target(0), to });
     let c = g.battlefield_find(id).unwrap();
     assert_eq!(c.counter_count(CounterType::Time), 3, "{}", c.definition.name);
+}
+
+/// CR 601.2b / 601.2f — the X a hand-paying seat is offered is one it can pay:
+/// a tax comes off it, a source that makes two mana counts for two, and with
+/// no X payable the cast is refused rather than asked about.
+#[test]
+fn cr_601_2f_the_offered_x_is_the_largest_that_can_be_paid() {
+    let offered = |rings: usize, taxed: bool, red: bool| {
+        let mut g = two_player_game();
+        g.active_player_idx = 0;
+        g.priority.player_with_priority = 0;
+        g.step = TurnStep::PreCombatMain;
+        g.players[0].wants_ui = true;
+        g.players[0].manual_mana = true;
+        if red {
+            g.add_card_to_battlefield(0, catalog::mountain());
+        }
+        for _ in 0..rings {
+            g.add_card_to_battlefield(0, catalog::sol_ring());
+        }
+        if taxed {
+            g.add_card_to_battlefield(1, catalog::thalia_guardian_of_thraben());
+        }
+        let blaze = g.add_card_to_hand(0, catalog::blaze());
+        let cast = GameAction::CastSpell { card_id: blaze, target: Some(Target::Player(1)), additional_targets: vec![], mode: None, x_value: None };
+        g.perform_action(cast).ok()?;
+        match g.pending_decision.as_deref().map(|p| &p.decision) {
+            Some(crabomination::decision::Decision::ChooseAmount { max, .. }) => Some(*max),
+            other => panic!("asked {other:?}"),
+        }
+    };
+    assert_eq!(offered(2, false, true), Some(4));
+    assert_eq!(offered(1, true, true), Some(1), "Thalia's {{1}} is paid first");
+    assert_eq!(offered(0, true, true), None, "not even X = 0");
+}
+
+/// Seat 0's `def` attacks a Commander table's seat 1 and is blocked by a
+/// Serra Angel; its trigger waits as the attacker is exiled in response.
+fn blocked_then_exiled(def: CardDefinition) -> (GameState, CardId) {
+    let mut g = multi_player_game(3);
+    for s in 0..3 {
+        g.seat_commanders(s, vec![catalog::grizzly_bears()]);
+    }
+    let src = g.add_card_to_battlefield(0, def);
+    let angel = g.add_card_to_battlefield(1, catalog::serra_angel());
+    g.clear_sickness(src);
+    g.active_player_idx = 0;
+    g.priority.player_with_priority = 0;
+    g.step = TurnStep::DeclareAttackers;
+    let attack = Attack { attacker: src, target: AttackTarget::Player(1) };
+    g.perform_action(GameAction::DeclareAttackers(vec![attack])).expect("attack");
+    for _ in 0..12 {
+        if g.step == TurnStep::DeclareBlockers && g.block_declaration_due(1) {
+            break;
+        }
+        g.perform_action(GameAction::PassPriority).expect("pass");
+    }
+    g.perform_action(GameAction::DeclareBlockers(vec![(angel, src)])).expect("block");
+    assert_eq!(g.stack.len(), 1, "the trigger waits");
+    g.resolve_effect(&Effect::Exile { what: Selector::Target(0) }, &EffectContext::for_spell(1, Some(Target::Permanent(src)), 0, 0))
+        .expect("exiled in response");
+    (g, angel)
+}
+
+/// CR 113.7a / 608.2h — "that creature" of a block trigger is the one it was
+/// blocked by, though the source has left: Engulfing Slagwurm still destroys it.
+#[test]
+fn cr_113_7a_a_block_trigger_outlives_its_source() {
+    for def in [catalog::engulfing_slagwurm(), catalog::evil_eye_of_urborg()] {
+        let name = def.name;
+        let (mut g, angel) = blocked_then_exiled(def);
+        drain_stack(&mut g);
+        assert!(g.battlefield_find(angel).is_none(), "{name}");
+    }
+}
+
+/// CR 509.1g — a creature whose attacker left combat is still a blocking
+/// creature: Goblin Swine-Rider's trigger finds it.
+#[test]
+fn cr_509_1g_a_blocker_goes_on_blocking_after_its_attacker_leaves() {
+    let (mut g, angel) = blocked_then_exiled(catalog::goblin_swine_rider());
+    assert!(g.is_blocking(angel) && g.attackers_blocked_by(angel).is_empty());
+    drain_stack(&mut g);
+    assert_eq!(g.battlefield_find(angel).unwrap().damage, 2);
 }

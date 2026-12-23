@@ -257,6 +257,7 @@ mod answer_log;
 pub(crate) mod spell_copy;
 mod trigger_time;
 mod arrival_triggers;
+mod x_prompt;
 mod trigger_slots;
 mod probing_telepathy;
 mod cast_watch;

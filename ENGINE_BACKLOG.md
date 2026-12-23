@@ -931,10 +931,26 @@ Claimed: pod seeds 33160-33199.
 3χ. **Hundred-ninety-seventh (`01WRuXc2ga`): a person's choices during any action, copy keywords on the stack, 17 cards** — `game/rehearsal.rs` is the one place for a question that can't park: an action by or for a person is undone at its first unanswered question, posed, and rerun, so dredge, a Winter Orb's untap, a Gift's opponent, assist, enlist and costs are asked too. Some 40 arms ranked candidates and took the best without asking (`person_picks` and siblings; new gate `scripts/audit_silent_pick.py`). **(CR 702.40a …)** storm, replicate, gravestorm, conspire and casualty are triggers in Commander games (`game/cast_copies.rs`). **⚠ `ask_seat_*` after a `rehearsal.rs` question in one arm asks twice: log both (`ask_opponent`).** **⚠ Take an item off the stack with `lift_stack_item`, never `stack.remove`,** so a trigger can still copy it. 💡 `CRAB_POD_PERSON=<n>` with `CRAB_POD_FUZZ` is the fuzz for all of it. **OPEN:** ENGINE_BACKLOG hundred-ninety-seventh.
 5χ. **Gates (hundred-ninety-seventh, `01WRuXc2ga`, engine at `1a694c3`):** `crabomination_tests` 30,142 / 0 / 1 strict (290 s; precon long pole excluded; goldens and pod digests unchanged), the other crates' (client excluded) 1,874 / 0 / 15; release-fast typecheck clean; clippy (nightly, all targets, client excluded) no errors, only the old `needless_range_loop` family. `--bench` 194,086 and pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical, 0 stalls, `determinism ok`; games/s not compared. Release pods 33080-33098 × 2..8 seats: 30,200 games, **0 panics**. The final engine's 6,300 (33096-33097 with `CRAB_POD_PERSON=8` and FUZZ 1000 / 100, 33098 plain): four undecided, three drawn and one board cap (33097 8 seats, game 2 or 65; unread). The person fuzz lost questions before 33091, so count its coverage from there. ⚠ Read `CRAB_POD_TRACE=0`'s `REJECT` lines, not the panics alone: four of its five bugs crashed nothing. **Next seed: claim past 33159** (33099-33119 released; 33120-33159 the hundred-ninety-eighth's).
 
-## IN PROGRESS 2026-12-23 (Commander run, `modern_decks` two-hundred-fourth, `01WRuXc3ks` routine) — a copy against its model
+## LANDED 2026-12-23 (Commander run, `modern_decks` two-hundred-fourth, `01WRuXc3ks` routine) — stand-ins: stripped, minted, put, blinked together
 
-Claimed: pod seeds 33360-33399; new `meta_sweep` relations (a copy against its model, a face-down card turned up, a card cast again); the two-hundred-second's
-OPEN rows (The Dalek Emperor's "you", Ghostly Flicker's simultaneous return, exile links through a blink with a leaves trigger).
+Claimed: pod seeds 33360-33399.
+
+- ✅ **Engine, CR 613.1f — what a stripped permanent still had** (`meta_sweep textless`: against a card printed with no text; beside the two-hundred-third's
+  `muted`, which landed the triggers): printed indestructible (`destroy_permanent` and lethal damage read the raw keyword beside the computed one), prowess, echo,
+  fading and vanishing, abilities an Equipment or Aura gives its host, "when this becomes unattached" (`forget_host_if_stripped`), Energy Storm's prevention.
+  What is left is right: a layer 4 change goes on into layers 5-7 (CR 613.6), changeling and devoid are set before layer 6, Kozilek triggers from the graveyard.
+- ✅ **Engine, CR 714.3a / 614.12 / 601.2 — a token copy enters as the card would** (`meta_sweep minted`): a Saga token had no lore counter and never told its
+  first chapter; a Myojin token had been "cast from your hand"; Lotus Vale's entry cost and Primeval Spawn's exile weren't asked of a token.
+- ✅ **Engine, CR 702.63a / 614.1c — a land drop is an entry** (`meta_sweep landed`, cast or played against put): an Omenpath had no time counters, a Dryad Arbor no
+  counter from a Metallic Mimic; a Flesh Duplicate put onto the battlefield had its vanishing counters twice.
+- ✅ **Engine, CR 400.7 — the gone subject is named by id** (`EffectContext::trigger_source_gone`): a `ForEach` rebinds `trigger_source` and the flag stayed, so
+  a World Shaper token returned no land. **⚠ A flag about a rebindable slot goes stale; keep the id.**
+- ✅ **Engine, CR 608.2c / 603.6a — a group blink is one exile and one return** (Brago, Displace, Ghostly Flicker), closing the two-hundred-second's row.
+- ✅ **Engine, CR 113.8 — `ControllerOf(This)` in a resolving trigger is who controlled it** (`EffectContext::ability_controller`; The Dalek Emperor), closing another.
+- 💡 **`meta_sweep`'s `arrive` left a Commander game's held arrival triggers in the scratch**, so the `etb` rows of every mode were blind; it runs the check now
+  (`lki` and `swiped` over `etb`: read, all right). `PART=1/4` and `EV=blocked,o-blocks` cut a run to a minute; `blocked` / `o-blocks` are new events.
+- **OPEN:** a token copy of an Eldrazi titan dying doesn't trigger "put into a graveyard from anywhere" (CR 111.7; four cards). A card with a "when this leaves"
+  of its own keeps its exile links through a blink (`drop_old_links`), and so does one recast.
 
 ## IN PROGRESS 2026-12-23 (Commander run, `modern_decks` two-hundred-third, `01WRuXc4Bu` routine) — the two-hundredth's OPEN rows, the last missing cards
 
