@@ -1934,6 +1934,24 @@ fn cr_508_1a_a_duel_pass_declares_nothing() {
     }
     assert_eq!(idle.step, TurnStep::EndCombat, "no blocks without an attack (CR 508.8)");
     let attack = Attack { attacker, target: AttackTarget::Player(1) };
+    // The attack is over for the step, whatever the opponent does next.
+    let mut late = g.clone();
+    let growth = late.add_card_to_hand(1, catalog::giant_growth());
+    let bear = late.battlefield.iter().find(|c| c.controller == 1).expect("theirs").id;
+    late.players[1].mana_pool.add(Color::Green, 1);
+    late.perform_action(GameAction::PassPriority).expect("no attack");
+    late.perform_action(GameAction::CastSpell {
+        card_id: growth,
+        target: Some(Target::Permanent(bear)),
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    })
+    .expect("the opponent acts");
+    late.perform_action(GameAction::PassPriority).expect("and passes");
+    assert_eq!(late.player_with_priority(), 0);
+    let again = late.perform_action(GameAction::DeclareAttackers(vec![attack]));
+    assert!(matches!(again, Err(crabomination::game::GameError::AttackersAlreadyDeclared)));
     g.perform_action(GameAction::DeclareAttackers(vec![attack])).expect("attack");
     while g.step != TurnStep::DeclareBlockers {
         g.perform_action(GameAction::PassPriority).expect("pass");
