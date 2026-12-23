@@ -63,14 +63,16 @@ pub(super) fn pick_from_opponents_hand(
 /// A Commander seat's `Gain` pick over graveyards ("return target card from
 /// your graveyard", "put target creature card from a graveyard onto the
 /// battlefield"): the richest card, and for a return to hand one the seat can
-/// cast within two turns. The fallback named the cheapest.
+/// cast within two turns. The fallback named the cheapest. `duels`: any other
+/// game's pick too (`play_fixes::GRAVE_PICK`).
 pub(super) fn pick_from_graveyards(
     state: &GameState,
     seat: usize,
     candidates: &[(CardId, String)],
     max: u32,
+    duels: bool,
 ) -> Option<DecisionAnswer> {
-    if !state.commander_game() {
+    if !state.commander_game() && !duels {
         return None;
     }
     let find = |id: CardId| state.players.iter().find_map(|p| p.graveyard.iter().find(|c| c.id == id));
@@ -99,33 +101,47 @@ pub(super) fn pick_from_graveyards(
     Some(DecisionAnswer::Cards(ranked.into_iter().take(max as usize).map(|(id, ..)| id).collect()))
 }
 
+/// The effect whose first target is being asked for, and its mode.
+fn asking_effect(state: &GameState) -> Option<(&crate::effect::Effect, Option<usize>)> {
+    use crate::game::types::{GameAction, ResumeContext};
+    match &state.pending_decision.as_ref()?.resume {
+        ResumeContext::TriggerTargetPick { pending, .. } => Some((&pending.effect, pending.mode)),
+        ResumeContext::CastSlot0TargetPick { action, .. } => match &**action {
+            GameAction::ActivateAbility { card_id, ability_index, mode, .. } => {
+                Some((&state.find_card_anywhere(*card_id)?.definition.activated_abilities.get(*ability_index)?.effect, *mode))
+            }
+            GameAction::ActivateLoyaltyAbility { card_id, ability_index, .. } => {
+                Some((&state.find_card_anywhere(*card_id)?.definition.loyalty_abilities.get(*ability_index)?.effect, None))
+            }
+            a => {
+                let mode = match a {
+                    GameAction::CastSpell { mode, .. } | GameAction::CastFlashback { mode, .. } => *mode,
+                    _ => None,
+                };
+                Some((&state.find_card_anywhere(a.cast_card_id()?)?.definition.effect, mode))
+            }
+        },
+        _ => None,
+    }
+}
+
+/// The open ask names a graveyard card to return, not to exile. The engine
+/// labels both a cost in a duel (`GameState::offboard_pick_value`).
+pub(super) fn asks_for_a_return(state: &GameState) -> bool {
+    asking_effect(state).is_some_and(|(e, mode)| !e.graveyard_slot_is_hostile(0, mode))
+}
+
 /// Whether the effect asking puts what it names onto the battlefield.
 fn lands_on_the_battlefield(state: &GameState) -> bool {
     use crate::effect::{Effect, ZoneDest};
-    use crate::game::types::{GameAction, ResumeContext};
-    let onto = |e: &Effect| {
+    asking_effect(state).is_some_and(|(e, _)| {
         e.any_nested(&|e| {
             matches!(
                 e,
                 Effect::Move { to: ZoneDest::Battlefield { .. } | ZoneDest::BattlefieldAttached { .. }, .. }
             )
         })
-    };
-    match state.pending_decision.as_ref().map(|d| &d.resume) {
-        Some(ResumeContext::TriggerTargetPick { pending, .. }) => onto(&pending.effect),
-        Some(ResumeContext::CastSlot0TargetPick { action, .. }) => match &**action {
-            GameAction::ActivateAbility { card_id, ability_index, .. } => state
-                .find_card_anywhere(*card_id)
-                .and_then(|c| c.definition.activated_abilities.get(*ability_index))
-                .is_some_and(|a| onto(&a.effect)),
-            GameAction::ActivateLoyaltyAbility { card_id, ability_index, .. } => state
-                .find_card_anywhere(*card_id)
-                .and_then(|c| c.definition.loyalty_abilities.get(*ability_index))
-                .is_some_and(|a| onto(&a.effect)),
-            a => a.cast_card_id().and_then(|id| state.find_card_anywhere(id)).is_some_and(|c| onto(&c.definition.effect)),
-        },
-        _ => false,
-    }
+    })
 }
 
 #[cfg(test)]

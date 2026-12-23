@@ -847,7 +847,9 @@ impl MctsConfig {
 /// [`RF_EVADER_AIM`](super::bot::RF_EVADER_AIM) to the pilot's weights; `-lf` adds
 /// [`RF_LAND_FIX`](super::bot::RF_LAND_FIX); `-ca<N>` is
 /// [`MctsConfig::rollout_cheap_attacks_from`]; `-xs` is
-/// [`MctsConfig::rollout_extra_slots`].
+/// [`MctsConfig::rollout_extra_slots`]; `-pf` puts the play fixes of
+/// 2026-12-23 on the pilot's weights and `-pf<mask>` some of them
+/// ([`play_fixes`](super::bot::play_fixes)).
 pub fn menu_profile(name: &str) -> Option<MctsConfig> {
     let rest = name.strip_prefix("mcts-net67-menu-")?;
     let mut parts = rest.split('-');
@@ -895,6 +897,10 @@ pub fn menu_profile(name: &str) -> Option<MctsConfig> {
             rollout_prompts = true;
         } else if p == "xs" {
             extra_slots = true;
+        } else if let Some(n) = p.strip_prefix("pf")
+            && let Some(mask) = if n.is_empty() { Some(super::bot::play_fixes::ALL) } else { n.parse::<u32>().ok() }
+        {
+            weights = weights.with_play_fixes(mask);
         } else if p == "hc" {
             hold_all_casts = true;
         } else if p == "sv" {
@@ -1020,6 +1026,49 @@ pub fn menu_profile(name: &str) -> Option<MctsConfig> {
         search_guards,
         ..MctsConfig::default()
     })
+}
+
+/// `play_fixes::MENU_SLOTS`: moves the policy ranked out that the search
+/// looks at anyway, in the places of its last picks: the attack with
+/// everybody (three attackers or more), its favourite attack on a
+/// planeswalker, and, when no arm survives the attack and some block does,
+/// its favourite of those. `kept` (the anchor) is never the one displaced.
+fn hold_menu_slots(
+    state: &GameState,
+    seat: usize,
+    moves: &[&GameAction],
+    rank: &dyn Fn(usize) -> f64,
+    kept: Option<usize>,
+    order: &mut [usize],
+) {
+    use crate::game::AttackTarget;
+    let best = |test: &dyn Fn(usize) -> bool| {
+        (0..moves.len()).filter(|&i| test(i)).max_by(|&a, &b| rank(a).partial_cmp(&rank(b)).unwrap_or(std::cmp::Ordering::Equal))
+    };
+    let sent = |i: usize| if let GameAction::DeclareAttackers(v) = moves[i] { v.as_slice() } else { &[] };
+    let mut want: Vec<usize> = kept.into_iter().collect();
+    let most = (0..moves.len()).map(|i| sent(i).len()).max().unwrap_or(0);
+    if most >= 3 {
+        want.extend(best(&|i| sent(i).len() == most && sent(i).iter().all(|a| matches!(a.target, AttackTarget::Player(_)))));
+    }
+    want.extend(best(&|i| sent(i).iter().any(|a| matches!(a.target, AttackTarget::Planeswalker(_)))));
+    let lives = |i: usize| match moves[i] {
+        GameAction::DeclareBlockers(v) => super::bot::play_fixes::block_survives(state, seat, v),
+        _ => false,
+    };
+    if moves.iter().any(|a| matches!(a, GameAction::DeclareBlockers(_)))
+        && !super::bot::play_fixes::block_survives(state, seat, &[])
+        && !order.iter().any(|&i| lives(i))
+    {
+        want.extend(best(&lives));
+    }
+    for i in want.clone() {
+        if !order.contains(&i)
+            && let Some(slot) = order.iter_mut().rev().find(|o| !want.contains(o))
+        {
+            *slot = i;
+        }
+    }
 }
 
 /// The answer to a pending "choose another target" of a cast or loyalty
@@ -1759,7 +1808,7 @@ impl MctsBot {
                 } else if self.cfg.heuristic_rollouts {
                     Box::new(HeuristicBot::with_weights(self.cfg.weights))
                 } else {
-                    Box::new(HeuristicBot::uniform_baseline())
+                    Box::new(HeuristicBot::rollout_player(&self.cfg.weights))
                 }
             })
             .collect();
@@ -2633,7 +2682,7 @@ impl MctsBot {
         let anchor = anchor_key.as_ref().and_then(|k| arms.iter().position(|a| &key(a) == k));
         // `hold_carry`: this turn's earlier main window chose to hold.
         let carried = hold.filter(|_| self.cfg.hold_carry > 0.0 && self.menu_held == Some(state.turn_number));
-        let pick = if carried.is_none() && (arms.len() == 1 || self.confident(&logits)) {
+        let mut pick = if carried.is_none() && (arms.len() == 1 || self.confident(&logits)) {
             search_census::add(13, u64::from(open));
             arms[0].clone()
         } else {
@@ -2725,6 +2774,12 @@ impl MctsBot {
             }
             arms[best].clone()
         };
+        if window == MENU_MAIN
+            && matches!(pick, GameAction::PassPriority)
+            && let Some(land) = super::bot::play_fixes::land_before_passing(state, seat, &self.cfg.weights)
+        {
+            pick = land;
+        }
         if declaring {
             if !self.cfg.menu_declare_fix {
                 self.menu_declared = Some(here);
@@ -2788,6 +2843,13 @@ impl MctsBot {
         let key = |i: usize| scored[i].1 + noise.as_ref().map_or(0.0, |g| g[i]);
         order.sort_by(|&a, &b| key(b).partial_cmp(&key(a)).unwrap_or(std::cmp::Ordering::Equal));
         order.truncate(k);
+        if self.cfg.weights.fixes(super::bot::play_fixes::MENU_SLOTS) {
+            let moves: Vec<&GameAction> = scored.iter().map(|(a, ..)| a).collect();
+            let kept = keep.and_then(|kk| {
+                moves.iter().position(|a| super::decision_menu::key_with(state, seat, a, self.keying()) == kk)
+            });
+            hold_menu_slots(state, seat, &moves, &|i| key(i), kept, &mut order);
+        }
         // The anchor (`MctsConfig::menu_anchor`) takes the last slot when
         // the policy ranked it out.
         if let Some(keep) = keep
