@@ -19,6 +19,7 @@ use crate::card::{CardId, CardType, CounterType, CreatureType, Keyword};
 use crate::decision::Decision;
 use crate::game::{GameAction, GameEvent, Target, TurnStep};
 use crate::mana::{Color, ManaCost, ManaPool};
+use crate::series::Standing;
 
 /// Sentinel `your_seat` for a read-only spectator. Real seats are
 /// `0..players.len()`, so it never collides; the client keys "am I
@@ -39,7 +40,12 @@ pub const SPECTATOR_SEAT: usize = usize::MAX;
 /// 2: [`ClientMsg::RemoveFromLobby`] and [`ClientMsg::PlayAgain`], your own
 /// deck in a Modern lobby, and the seats and the timer of [`TableSettings`].
 /// Older peers play on without them.
-pub const PROTOCOL: u32 = 2;
+///
+/// 3: matches of best of three ([`TableSettings::best_of_three`]), with
+/// [`ClientMsg::NextGame`] and [`ClientMsg::Sideboard`]. An older client plays
+/// the first game of one, but can't say it is ready for the next unless it
+/// hosts the table.
+pub const PROTOCOL: u32 = 3;
 
 /// The oldest protocol this build can still play with. Raise it to
 /// [`PROTOCOL`] when a change makes older peers misread the game.
@@ -196,6 +202,15 @@ pub enum ClientMsg {
         #[serde(default)]
         name: String,
     },
+    /// Lobby, between two games of a match ([`LobbyInfo::series`]): the sender
+    /// is ready for the next one, or not yet. It starts once every player at
+    /// the table is. `go_first`: if it is the sender's to say, whether they go
+    /// first in it.
+    NextGame { ready: bool, go_first: bool },
+    /// Lobby, between two games of a match: play the rest of it with this
+    /// division of the sender's deck and its sideboard, which are the same
+    /// cards as before.
+    Sideboard { decklist: String },
     /// Lobby: which bot plays bot seat `slot`, and where it runs:
     /// `run_here` puts it on the sender's machine (the server then asks this
     /// client for the seat's moves, [`ServerMsg::BotTurn`]); otherwise the
@@ -303,6 +318,10 @@ pub struct TableSettings {
     /// long as they like, unless the server sets a limit for all its tables.
     #[serde(default)]
     pub move_seconds: u16,
+    /// Play a match rather than a game, until someone has won two. For two:
+    /// not at a Commander table.
+    #[serde(default)]
+    pub best_of_three: bool,
 }
 
 /// A lobby as advertised to clients: enough to render a browser row and to
@@ -354,6 +373,25 @@ pub struct LobbyInfo {
     /// server that has none.
     #[serde(default)]
     pub code: String,
+    /// The match its players are between two games of. It is over if one of
+    /// them leaves.
+    #[serde(default)]
+    pub series: Option<SeriesInfo>,
+}
+
+/// A best-of-three match between two of its games ([`LobbyInfo::series`]). Its
+/// seats are the lobby's.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SeriesInfo {
+    /// As it goes into the next game.
+    pub standing: Standing,
+    /// Who goes first in that, unless whoever chooses changes their mind.
+    pub first: usize,
+    pub ready: [bool; 2],
+    /// The recipient's deck and sideboard, as a decklist. Empty if there is no
+    /// sideboard to trade with.
+    #[serde(default)]
+    pub your_deck: String,
 }
 
 /// A seat of a lobby kept for a player who may come back
@@ -422,10 +460,13 @@ pub enum ServerMsg {
     /// The rules this match is played under, as a seat or spectator joins it.
     /// `play_again`: the server keeps the table when the match is over, and
     /// this player can go back to it with [`ClientMsg::PlayAgain`].
+    /// `series`: the match this is a game of, as it stood before it.
     Table {
         settings: TableSettings,
         #[serde(default)]
         play_again: bool,
+        #[serde(default)]
+        series: Option<Standing>,
     },
     /// The server couldn't read the client's last message, which this
     /// server's build doesn't know.

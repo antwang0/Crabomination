@@ -9,7 +9,7 @@ use crabomination::mana::Color as Mana;
 use super::cards::{self, Card, Cards, Kind, Order, VALUES};
 use super::deck::{self, Deck, Part, Ruling, Stats};
 use super::net;
-use super::{Act, Bench, Do, Field, HAND, Over, Seek, Supply};
+use super::{Act, Bench, Between, Do, Field, HAND, Over, Seek, Supply};
 use crate::mana_text::{ManaText, mana_text};
 use crate::menu::{FormatPick, MatchFormat, MenuFields};
 use crate::scryfall::card_front_asset_path;
@@ -49,7 +49,7 @@ pub(super) struct CurveBar(usize);
 pub(super) struct ColorCounts;
 
 /// A text that follows the bench.
-#[derive(Component, Clone, Copy)]
+#[derive(Component, Clone, Copy, PartialEq)]
 pub(super) enum Says {
     /// The way out, and into a game.
     Back,
@@ -97,6 +97,8 @@ pub(super) enum Sometimes {
     Theirs,
     /// Between two games of a match.
     Between,
+    /// While the deck can be taken into a game. A browser has none but online.
+    Plays,
     /// While there are basic lands for the taking.
     Lands,
 }
@@ -204,9 +206,7 @@ fn header(p: &mut ChildSpawnerCommands, f: &UiFonts) {
         dimming(h, f, "Redo", Look::Quiet, Act::Redo);
         let look = if NATIVE { Look::Plain } else { Look::Primary };
         button(h, f, "Save", look, (Act::Save, Sometimes::Theirs));
-        if NATIVE {
-            button_with(h, f, "", Look::Primary, Act::Play, Says::Play);
-        }
+        button_with(h, f, "", Look::Primary, (Act::Play, Sometimes::Plays), Says::Play);
     });
 }
 
@@ -667,11 +667,15 @@ fn say(says: Says, bench: &Bench, format: MatchFormat, stats: &Stats, cards: Opt
     let opening = bench.opening.is_some();
     let deck = &bench.deck;
     match says {
-        Says::Back if bench.between.is_some() => "Leave Match".into(),
-        Says::Back => "Back".into(),
-        Says::Play if bench.between.is_some() => "Next Game".into(),
-        Says::Play => "Play".into(),
-        Says::Match => bench.between.clone().unwrap_or_default(),
+        Says::Back | Says::Play => {
+            let (back, play) = match bench.between {
+                None => ("Back", "Play"),
+                Some(Between { online: false, .. }) => ("Leave Match", "Next Game"),
+                Some(Between { online: true, .. }) => ("Cancel", "Done"),
+            };
+            if says == Says::Back { back } else { play }.into()
+        }
+        Says::Match => bench.between.as_ref().map(|b| b.line.clone()).unwrap_or_default(),
         Says::Status => bench.said.clone(),
         Says::Hint if !bench.said.is_empty() => String::new(),
         Says::Hint => "Click to add · right-click to take out · hold Alt to read".into(),
@@ -764,6 +768,7 @@ pub(super) fn draw_texts(
             }
             Sometimes::Theirs => !between,
             Sometimes::Between => between,
+            Sometimes::Plays => NATIVE || between,
             Sometimes::Lands => bench.supply(fields.format) != Supply::Sideboard,
         };
         show(&mut node, on);
@@ -1084,6 +1089,7 @@ pub(super) fn draw_over(
         .with_children(|p| match over {
             Over::Hand { library, drawn } => sample_hand(p, &fonts, &assets, library, *drawn),
             Over::Leaving => match &bench.between {
+                Some(Between { online: true, .. }) => leaving_changes(p, &fonts),
                 Some(_) => leaving_match(p, &fonts),
                 None => leaving(p, &fonts, &bench.name),
             },
@@ -1162,6 +1168,18 @@ fn leaving_match(p: &mut ChildSpawnerCommands, f: &UiFonts) {
         p.spawn(Node { margin: UiRect::top(Val::Px(6.0)), ..row(8.0) }).with_children(|r| {
             button(r, f, "Leave Match", Look::Plain, Act::LeaveAnyway);
             button(r, f, "Keep Playing", Look::Quiet, Act::CloseOver);
+        });
+    })
+    .insert(OPAQUE);
+}
+
+fn leaving_changes(p: &mut ChildSpawnerCommands, f: &UiFonts) {
+    panel(p, f, "Save your changes?", |p| {
+        p.spawn(text(f, "You go back to your table either way.", 14.0, theme::TEXT_BODY));
+        p.spawn(Node { margin: UiRect::top(Val::Px(6.0)), ..row(8.0) }).with_children(|r| {
+            button(r, f, "Save Changes", Look::Primary, Act::Play);
+            button(r, f, "Discard", Look::Plain, Act::LeaveAnyway);
+            button(r, f, "Keep Editing", Look::Quiet, Act::CloseOver);
         });
     })
     .insert(OPAQUE);

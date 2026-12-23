@@ -888,7 +888,7 @@ Phases A–N shipped (FEATURE_ROADMAP's "Commander status" is the map). Open:
 ### Sealed
 - Generate 6 booster packs per player
 - Deck construction phase
-- Best-of-3 match support
+- Best-of-3 match support ✅ (2026-12-23)
 
 ### Brawl / Historic Brawl
 - Lighter-weight commander variant (60-card, Standard-legal)

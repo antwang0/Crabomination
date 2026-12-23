@@ -519,6 +519,8 @@ pub struct MatchOptions {
     /// The server keeps the table for its players when the match is over
     /// (`ClientMsg::PlayAgain`), and they are told so.
     pub play_again: bool,
+    /// The match this is a game of, as it stands before it.
+    pub series: Option<crate::series::Standing>,
     /// The actor stores the authoritative state here after every accepted
     /// action, for an in-process client's debug export.
     pub snapshot_sink: Option<SnapshotSink>,
@@ -547,6 +549,7 @@ impl Default for MatchOptions {
         Self {
             table: None,
             play_again: false,
+            series: None,
             snapshot_sink: None,
             reattach_rx: None,
             spectate_rx: None,
@@ -612,6 +615,7 @@ pub fn run_match_with(
     let MatchOptions {
         table,
         play_again,
+        series,
         snapshot_sink,
         reattach_rx,
         spectate_rx,
@@ -623,6 +627,13 @@ pub fn run_match_with(
     } = options;
     let n = occupants.len();
     assert_eq!(n, state.players.len(), "occupant count must match player count");
+    // Tell someone joining a networked table its rules, and a player whether
+    // they can go back to it.
+    let send_table = |tx: &mpsc::Sender<ServerMsg>, plays: bool| {
+        if let Some(settings) = table {
+            let _ = tx.send(ServerMsg::Table { settings, play_again: play_again && plays, series });
+        }
+    };
 
     // Optional replay log (CRAB_REPLAY_DIR): armed for this thread until the
     // guard drops on any return path below.
@@ -686,7 +697,7 @@ pub fn run_match_with(
     for spec in spectators {
         let _ = spec.tx.send(ServerMsg::YourSeat(crate::net::SPECTATOR_SEAT));
         let _ = spec.tx.send(ServerMsg::MatchStarted);
-        send_table(table, false, &spec.tx);
+        send_table(&spec.tx, false);
         let _ = spec.tx.send(ServerMsg::View(Box::new(view::project_spectator(&state))));
         // Drain the spectator's incoming stream into a sentinel forwarder
         // that uses seat = usize::MAX; the actor checks for this and
@@ -716,7 +727,7 @@ pub fn run_match_with(
                 }
                 let _ = seat.tx.send(ServerMsg::YourSeat(i));
                 let _ = seat.tx.send(ServerMsg::MatchStarted);
-                send_table(table, play_again, &seat.tx);
+                send_table(&seat.tx, true);
                 let _ = seat.tx.send(ServerMsg::View(Box::new(view::project(&state, i))));
                 spawn_seat_forwarder(i, seat_epoch[i], seat.rx, merged_tx.clone());
                 seat_tx.push(Some(seat.tx));
@@ -1152,7 +1163,7 @@ pub fn run_match_with(
                     seat_epoch[seat] += 1;
                     let _ = ch.tx.send(ServerMsg::YourSeat(seat));
                     let _ = ch.tx.send(ServerMsg::MatchStarted);
-                    send_table(table, play_again, &ch.tx);
+                    send_table(&ch.tx, true);
                     let _ = ch.tx.send(ServerMsg::View(Box::new(view::project(&state, seat))));
                     // Its take-backs survive the drop, and it hears of one
                     // the table is deciding.
@@ -1190,7 +1201,7 @@ pub fn run_match_with(
                 // sentinel seat, opening handshake, and a hand-hiding view.
                 let _ = ch.tx.send(ServerMsg::YourSeat(crate::net::SPECTATOR_SEAT));
                 let _ = ch.tx.send(ServerMsg::MatchStarted);
-                send_table(table, false, &ch.tx);
+                send_table(&ch.tx, false);
                 let _ = ch.tx.send(ServerMsg::View(Box::new(view::project_spectator(&state))));
                 // Drain its inbound stream into the seat=usize::MAX sentinel so
                 // a spectator that submits doesn't block its own send queue;
@@ -1428,6 +1439,8 @@ pub fn run_match_with(
             | ClientMsg::Resume { .. }
             | ClientMsg::LeaveLobby
             | ClientMsg::SetLobbyDeck { .. }
+            | ClientMsg::NextGame { .. }
+            | ClientMsg::Sideboard { .. }
             | ClientMsg::ListSpectatable
             | ClientMsg::SpectateMatch { .. }
             | ClientMsg::ConfigureBot { .. } => {}
@@ -1812,14 +1825,6 @@ fn handle_action(
 fn send_to_all(msg: ServerMsg, seat_tx: &[Option<mpsc::Sender<ServerMsg>>], spectator_tx: &[mpsc::Sender<ServerMsg>]) {
     for tx in seat_tx.iter().flatten().chain(spectator_tx) {
         let _ = tx.send(msg.clone());
-    }
-}
-
-/// Tell someone joining a networked table its rules, and whether they can
-/// play again at it.
-fn send_table(table: Option<TableSettings>, play_again: bool, tx: &mpsc::Sender<ServerMsg>) {
-    if let Some(settings) = table {
-        let _ = tx.send(ServerMsg::Table { settings, play_again });
     }
 }
 

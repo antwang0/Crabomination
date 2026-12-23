@@ -1,41 +1,60 @@
-//! Best of three against a bot: games between the same two decks until a side
-//! has won two, with cards traded between the deck and its sideboard in
-//! between (`deck_builder`, opened on the match's deck).
-
-use std::sync::{Arc, Mutex};
+//! Best of three (`crabomination::series`), as the client shows it, and the
+//! matches it plays against a bot: cards are traded between the deck and its
+//! sideboard in `deck_builder`, opened on the match's deck. A match online is
+//! kept by its table (`lobby_ui`).
 
 use bevy::prelude::*;
-use crabomination::card::CardDefinition;
 use crabomination::game::GameState;
-use rand::RngExt;
+use crabomination::series::{Cards, Standing};
 
 use crate::deck_builder::ToBuild;
 use crate::menu::{AppState, MatchFormat, NetMode, PendingNetMode};
-use crate::net_plugin::CurrentView;
+use crate::net_plugin::{CurrentView, ServerLink};
 use crate::systems::modal_keys::StartHere;
 use crate::theme::UiFonts;
 use crate::ui_button::Interaction;
 use crate::ui_kit::{Look, Pick, body, button, pick, row, set_text, show};
 
-pub(crate) type Cards = Vec<Arc<CardDefinition>>;
+/// How a match stands, to the player in seat `you`: "You lead 1–0". To anyone
+/// else, by the players' names: "Ann leads 1–0".
+pub(crate) fn score(standing: &Standing, you: usize, names: &[&str]) -> String {
+    let [a, b] = standing.wins;
+    let over = standing.winner().is_some();
+    if a == b {
+        return format!("It's {a}–{b}");
+    }
+    let (ahead, most, least) = if a > b { (0, a, b) } else { (1, b, a) };
+    match (you, over) {
+        (0 | 1, false) if you == ahead => format!("You lead {most}–{least}"),
+        (0 | 1, false) => format!("You trail {least}–{most}"),
+        (0 | 1, true) if you == ahead => format!("You win the match {most}–{least}"),
+        (0 | 1, true) => format!("You lose the match {least}–{most}"),
+        (_, over) => {
+            let name = names.get(ahead).copied().unwrap_or("Someone");
+            format!("{name} {} {most}–{least}", if over { "wins the match" } else { "leads" })
+        }
+    }
+}
 
-/// Games it takes.
-const TO_WIN: u8 = 2;
+/// The game to come, in the same words: "Game 2 · You lead 1–0".
+pub(crate) fn game_line(standing: &Standing, you: usize, names: &[&str]) -> String {
+    match standing.played {
+        0 => "Game 1 · Best of three".into(),
+        played => format!("Game {} · {}", played + 1, score(standing, you, names)),
+    }
+}
 
-/// The match being played. The player has seat 0.
+/// How the match that this game is one of stood before it, if it is one.
+pub(crate) fn before_this_game(against_bot: Option<&Series>, link: &ServerLink) -> Option<Standing> {
+    against_bot.map(|series| series.table.standing).or(link.series)
+}
+
+/// The match being played against a bot. The player has seat 0.
 #[derive(Resource)]
 pub(crate) struct Series {
     pub(crate) format: MatchFormat,
-    /// The two seats before a game, but for what is in their decks.
-    seats: Mutex<GameState>,
-    decks: [Cards; 2],
-    /// What the player can trade cards of theirs for.
-    pub(crate) side: Cards,
-    /// Before this game: the games each won, and all there were.
-    wins: [u8; 2],
-    played: u8,
-    /// Who had the choice of going first in this one.
-    chose: usize,
+    /// As it stood before this game.
+    table: crabomination::series::Series,
     /// This game's winner, once it is over. `Some(None)` is a draw.
     result: Option<Option<usize>>,
     /// What the player does with the choice, when it is theirs.
@@ -45,104 +64,44 @@ pub(crate) struct Series {
 impl Series {
     /// The match that `first`, not begun yet, is the first game of.
     pub(crate) fn new(format: MatchFormat, first: &GameState, side: Cards) -> Series {
-        let deck = |seat: usize| first.players[seat].library.iter().map(|c| Arc::clone(&c.definition)).collect();
-        Series {
-            format,
-            seats: Mutex::new(first.clone()),
-            decks: [deck(0), deck(1)],
-            side,
-            wins: [0, 0],
-            played: 0,
-            chose: first.starting_player,
-            result: None,
-            goes_first: true,
-        }
+        let table = crabomination::series::Series::new(first, [side, Cards::new()], is_constructed(format));
+        Series { format, table, result: None, goes_first: true }
     }
 
-    fn wins(&self) -> [u8; 2] {
-        std::array::from_fn(|seat| self.wins[seat] + u8::from(self.result == Some(Some(seat))))
+    fn now(&self) -> Standing {
+        self.result.map_or(self.table.standing, |winner| self.table.standing.after(winner))
     }
 
-    /// Who has won the match, if someone has.
-    pub(crate) fn winner(&self) -> Option<usize> {
-        self.wins().iter().position(|wins| *wins >= TO_WIN)
-    }
-
-    /// The game being played, or the one that is over: 1 is the first.
-    pub(crate) fn game(&self) -> u8 {
-        self.played + 1
-    }
-
-    /// Whether the player says who goes first next. CR 103.1: the loser does,
-    /// and after a draw whoever did the last time.
-    fn is_theirs_to_choose(&self) -> bool {
-        self.next_to_choose() == 0
-    }
-
-    fn next_to_choose(&self) -> usize {
-        self.result.flatten().map_or(self.chose, |winner| 1 - winner)
-    }
-
-    /// How the match stands: "You lead 1–0".
-    pub(crate) fn score(&self) -> String {
-        let [you, them] = self.wins();
-        match (self.winner(), you.cmp(&them)) {
-            (Some(0), _) => format!("You win the match {you}–{them}"),
-            (Some(_), _) => format!("You lose the match {you}–{them}"),
-            (None, std::cmp::Ordering::Greater) => format!("You lead {you}–{them}"),
-            (None, std::cmp::Ordering::Less) => format!("You trail {you}–{them}"),
-            (None, _) => format!("It's {you}–{them}"),
-        }
+    /// "Game 2 · You lead 1–0", of the game to come.
+    pub(crate) fn coming(&self) -> String {
+        game_line(&self.now(), 0, &[])
     }
 
     /// The player's deck and its sideboard.
-    pub(crate) fn yours(&self) -> (&Cards, &Cards) {
-        (&self.decks[0], &self.side)
+    pub(crate) fn yours(&self) -> &crabomination::series::Deck {
+        &self.table.decks[0]
     }
 
-    /// Play the rest of the match with these.
-    pub(crate) fn play_with(&mut self, main: Cards, side: Cards) {
-        self.decks[0] = main;
-        self.side = side;
+    /// Play the rest of the match with this.
+    pub(crate) fn play_with(&mut self, deck: crabomination::series::Deck) {
+        self.table.decks[0] = deck;
     }
 
     /// Go on to the next game, and deal it.
     pub(crate) fn next_game(&mut self) -> GameState {
-        let choosing = self.next_to_choose();
-        self.wins = self.wins();
-        self.played += u8::from(self.result.take().is_some());
-        self.chose = choosing;
-        let first = if choosing == 0 && !self.goes_first { 1 } else { choosing };
+        self.table.standing = self.now();
+        self.result = None;
+        let chooses = self.table.standing.chooses;
+        let first = if chooses == 0 && !self.goes_first { 1 } else { chooses };
         self.goes_first = true;
-
-        let mut state = self.seats.lock().unwrap_or_else(|p| p.into_inner()).clone();
-        state.rng.reseed(rand::rng().random());
-        for (seat, deck) in self.decks.iter().enumerate() {
-            state.players[seat].library.clear();
-            for card in deck {
-                state.add_card_to_library(seat, card.clone());
-            }
-            state.players[seat].library.shuffle(&mut rand::rng());
-        }
-        seat_sideboard(&mut state, self.format, &self.side);
-        state.set_starting_player(first);
-        state
+        self.table.deal(first)
     }
 }
 
-/// Put the player's own sideboard outside the game, for their companion and
-/// what they wish for. A constructed deck's is all it has; a limited one's
-/// comes on top of the Lessons every deck gets.
-pub(crate) fn seat_sideboard(state: &mut GameState, format: MatchFormat, side: &[Arc<CardDefinition>]) {
-    if side.is_empty() {
-        return;
-    }
-    if format == MatchFormat::Modern {
-        state.players[0].sideboard.clear();
-    }
-    for card in side {
-        state.add_card_to_sideboard(0, (**card).clone());
-    }
+/// Whether a deck of this format has a sideboard of its own, in place of the
+/// Lessons a limited one gets.
+pub(crate) fn is_constructed(format: MatchFormat) -> bool {
+    format == MatchFormat::Modern
 }
 
 // ── Between games ────────────────────────────────────────────────────────────
@@ -157,10 +116,10 @@ pub(crate) struct SideboardButton;
 #[derive(Component)]
 pub(crate) struct GoFirst(bool);
 
-/// What the game-over screen has for a match that goes on: who goes first,
-/// if that is the player's to say, and the way to the next game.
+/// What the game-over screen has for a match against a bot that goes on: who
+/// goes first, if that is the player's to say, and the way to the next game.
 pub(crate) fn go_on(p: &mut ChildSpawnerCommands, f: &UiFonts, series: &Series) {
-    if series.is_theirs_to_choose() {
+    if series.now().chooses == 0 {
         p.spawn(row(8.0)).with_children(|r| {
             r.spawn(body(f, "Next game, you"));
             pick(r, f, "Go First", None, GoFirst(true));
@@ -169,7 +128,7 @@ pub(crate) fn go_on(p: &mut ChildSpawnerCommands, f: &UiFonts, series: &Series) 
     }
     p.spawn(row(14.0)).with_children(|r| {
         button(r, f, "Next Game", Look::Main, (NextGameButton, StartHere));
-        if !series.side.is_empty() {
+        if !series.yours().side.is_empty() {
             button(r, f, "Sideboard", Look::Plain, SideboardButton);
         }
     });
@@ -220,27 +179,19 @@ fn move_on(
 #[derive(Component)]
 pub(crate) struct MatchLine;
 
-fn say_score(series: Option<Res<Series>>, mut lines: Query<(&mut Text, &mut Node), Added<MatchLine>>) {
+fn say_score(
+    series: Option<Res<Series>>,
+    link: Res<ServerLink>,
+    view: Res<CurrentView>,
+    mut lines: Query<(&mut Text, &mut Node), Added<MatchLine>>,
+) {
+    let you = view.0.as_ref().map_or(0, |cv| cv.your_seat);
+    let standing = before_this_game(series.as_deref(), &link);
     for (mut text, mut node) in &mut lines {
-        show(&mut node, series.is_some());
-        if let Some(series) = &series {
-            set_text(&mut text, series.standing());
+        show(&mut node, standing.is_some());
+        if let Some(standing) = &standing {
+            set_text(&mut text, game_line(standing, you, &[]));
         }
-    }
-}
-
-impl Series {
-    /// "Game 2 · You lead 1–0", of a game that isn't over.
-    pub(crate) fn standing(&self) -> String {
-        match self.game() {
-            1 => "Game 1 · Best of three".into(),
-            game => format!("Game {game} · {}", self.score()),
-        }
-    }
-
-    /// The same, of the game to come.
-    pub(crate) fn coming(&self) -> String {
-        format!("Game {} · {}", self.game() + 1, self.score())
     }
 }
 
@@ -261,68 +212,45 @@ impl Plugin for SeriesPlugin {
 mod tests {
     use super::*;
 
-    fn series() -> Series {
+    #[test]
+    fn a_match_goes_on_from_how_it_stands() {
         let mut first = crabomination::demo::build_demo_state_seeded(3);
         first.set_starting_player(1);
         let side = vec![crabomination::cube::card_arc(crabomination::catalog::shock)];
-        Series::new(MatchFormat::Modern, &first, side)
-    }
-
-    /// CR 103.1: the loser says who goes first in the next game, and after a
-    /// draw whoever said it for that one. Two wins are the match.
-    #[test]
-    fn a_match_goes_to_two_wins_and_the_loser_chooses() {
-        let mut m = series();
-        assert_eq!(m.standing(), "Game 1 · Best of three");
-        // The bot chose the first game. It wins it.
+        let mut m = Series::new(MatchFormat::Modern, &first, side);
+        assert_eq!(m.coming(), "Game 1 · Best of three");
+        // The bot wins the first, so who goes first is yours to say.
         m.result = Some(Some(1));
-        assert_eq!((m.score().as_str(), m.winner()), ("You trail 0–1", None));
-        assert!(m.is_theirs_to_choose());
+        assert_eq!((m.coming().as_str(), m.now().chooses), ("Game 2 · You trail 0–1", 0));
         m.goes_first = false;
         assert_eq!(m.next_game().starting_player, 1, "you'd rather draw");
-        assert_eq!(m.standing(), "Game 2 · You trail 0–1");
-        // A draw is nobody's, and leaves you the choice.
+        // A draw leaves you the choice, and the pick isn't kept.
         m.result = Some(None);
-        assert!(m.is_theirs_to_choose());
         assert_eq!(m.next_game().starting_player, 0);
         m.result = Some(Some(0));
-        assert_eq!((m.standing().as_str(), m.coming().as_str()), ("Game 3 · It's 1–1", "Game 4 · It's 1–1"));
-        assert!(!m.is_theirs_to_choose());
+        assert_eq!(m.coming(), "Game 4 · It's 1–1");
         assert_eq!(m.next_game().starting_player, 1, "a bot goes first");
         // Taken back, the end of a game doesn't count.
         m.result = Some(Some(1));
-        assert_eq!(m.winner(), Some(1));
+        assert_eq!(m.now().winner(), Some(1));
         m.result = None;
-        assert_eq!(m.winner(), None);
-        m.result = Some(Some(0));
-        assert_eq!((m.score().as_str(), m.winner()), ("You win the match 2–1", Some(0)));
+        assert_eq!(m.now().winner(), None);
     }
 
-    /// Each game is a new deal of the same decks, but for what was traded.
     #[test]
-    fn the_decks_stay_and_the_sideboard_goes_in() {
-        let mut m = series();
-        let names = |state: &GameState, seat: usize| {
-            let mut names: Vec<_> = state.players[seat].library.iter().map(|c| c.definition.name).collect();
-            let order = names.clone();
-            names.sort_unstable();
-            (names, order)
+    fn the_score_is_told_from_where_you_sit() {
+        let after = |winners: &[usize]| {
+            winners.iter().fold(Standing::new(0), |standing, winner| standing.after(Some(*winner)))
         };
-        m.result = Some(Some(0));
-        let second = m.next_game();
-        let (yours, side) = m.yours();
-        let (mut yours, mut side) = (yours.clone(), side.clone());
-        assert_eq!(yours.len(), 60);
-        assert_eq!(second.players[0].sideboard.len(), 1, "yours, and not the stock Lessons");
-        std::mem::swap(&mut yours[0], &mut side[0]);
-        let out = side[0].name;
-        m.play_with(yours, side);
-        m.result = Some(None);
-        let third = m.next_game();
-        assert_eq!(names(&third, 1).0, names(&second, 1).0, "the bot's deck");
-        assert_ne!(names(&third, 1).1, names(&second, 1).1, "shuffled");
-        assert_eq!(names(&third, 0).0.len(), 60);
-        assert!(names(&third, 0).0.contains(&"Shock"));
-        assert_eq!(third.players[0].sideboard[0].definition.name, out);
+        let names = ["Ann", "Bob"];
+        for (winners, ann, bob, watcher) in [
+            (&[][..], "It's 0–0", "It's 0–0", "It's 0–0"),
+            (&[0], "You lead 1–0", "You trail 0–1", "Ann leads 1–0"),
+            (&[0, 1], "It's 1–1", "It's 1–1", "It's 1–1"),
+            (&[0, 1, 1], "You lose the match 1–2", "You win the match 2–1", "Bob wins the match 2–1"),
+        ] {
+            let seen = [0, 1, crabomination::net::SPECTATOR_SEAT].map(|you| score(&after(winners), you, &names));
+            assert_eq!(seen, [ann, bob, watcher]);
+        }
     }
 }

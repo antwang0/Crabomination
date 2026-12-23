@@ -21,11 +21,13 @@ use bevy::input::keyboard::{Key, KeyboardInput};
 use bevy::prelude::*;
 use crabomination::fra_mode::SealedSet;
 use crabomination::mana::{Color as Mana, ColorSet};
+use crabomination::net::ClientMsg;
 
 use crate::deck_import::import_deck;
-use crate::series::Series;
 use crate::menu::{AppState, MatchFormat, MenuFields, MenuStatus, NetMode, PendingNetMode};
+use crate::net_plugin::{LobbyState, NetOutbox};
 use crate::saved_decks::SavedDeck;
+use crate::series::{Series, game_line};
 use crate::ui_button::Interaction;
 use crate::ui_kit::{FieldEntered, FieldFocus, TextField, TypingSet, count};
 use cards::{Card, Cards, Filter, Kind, Order};
@@ -80,8 +82,8 @@ pub(crate) enum ToBuild {
     List { name: Option<String>, text: String },
     /// A new one, from a pool of cards still to be opened.
     Pool,
-    /// The player's in the match being played, between two games of it
-    /// ([`Series`]).
+    /// The player's in the match being played, between two games of it: at
+    /// their table online, or against a bot ([`Series`]).
     Sideboard,
 }
 
@@ -151,9 +153,9 @@ struct Bench {
     taken: bool,
     /// Leave out what the deck can't have.
     legal: bool,
-    /// It is between two games of a match, and this is the next one: the deck
-    /// and its sideboard are all the cards there are.
-    between: Option<String>,
+    /// It is between two games of a match: the deck and its sideboard are all
+    /// the cards there are.
+    between: Option<Between>,
     /// Keep to the pool of cards the deck is built from, if it has one: they
     /// go from its sideboard to it and back.
     pool: bool,
@@ -175,6 +177,14 @@ struct Bench {
     /// How the last thing done went.
     said: String,
     over: Option<Over>,
+}
+
+struct Between {
+    /// The game to come, and how the match stands.
+    line: String,
+    /// The match is at a table online, where the deck goes back to. One
+    /// against a bot goes on from here.
+    online: bool,
 }
 
 /// What a click on a card is for.
@@ -394,6 +404,7 @@ fn load(
     mut bench: ResMut<Bench>,
     mut fields: ResMut<MenuFields>,
     series: Option<Res<Series>>,
+    lobby: Res<LobbyState>,
     mut waited: Local<u32>,
 ) {
     if bench.opening.is_none() {
@@ -409,12 +420,18 @@ fn load(
     if cards::ready().is_none() {
         return;
     }
-    if let (Some(ToBuild::Sideboard), Some(series)) = (&bench.opening, series) {
-        let (main, side) = series.yours();
-        bench.deck = Deck::of_match(main, side);
-        bench.between = Some(series.coming());
+    if matches!(bench.opening, Some(ToBuild::Sideboard)) {
+        let table = lobby.joined.as_ref().and_then(|(info, me)| Some((info, *me, info.series.as_ref()?)));
+        let (format, deck, line) = match (table, series) {
+            (Some((info, me, now)), _) => {
+                (info.format.into(), Deck::read(&now.your_deck), game_line(&now.standing, me, &[]))
+            }
+            (None, Some(series)) => (series.format, Deck::of_match(series.yours()), series.coming()),
+            (None, None) => Default::default(),
+        };
+        (fields.format, bench.deck) = (format, deck);
+        bench.between = Some(Between { line, online: table.is_some() });
         bench.opening = None;
-        fields.format = series.format;
         return;
     }
     let (name, saved, list) = match bench.opening.take() {
@@ -535,6 +552,15 @@ struct Leaving<'w, 's> {
     pending: ResMut<'w, PendingNetMode>,
     menu: ResMut<'w, MenuStatus>,
     series: Option<ResMut<'w, Series>>,
+    lobby: Res<'w, LobbyState>,
+    outbox: Option<Res<'w, NetOutbox>>,
+}
+
+impl Leaving<'_, '_> {
+    /// Back where the player came from.
+    fn home(&mut self) {
+        self.next.set(if self.lobby.joined.is_some() { AppState::Lobby } else { AppState::Menu });
+    }
 }
 
 #[derive(Component)]
@@ -563,7 +589,7 @@ fn act(
     }
     let Some(cards) = cards::ready().filter(|_| bench.opening.is_none()) else {
         if acts.contains(&Act::Leave) {
-            leaving.next.set(AppState::Menu);
+            leaving.home();
         }
         return;
     };
@@ -581,9 +607,11 @@ fn do_one(
     clipboard: &mut Clipboard,
     leaving: &mut Leaving,
 ) {
-    if bench.between.is_some() {
+    if let Some(between) = &bench.between {
         match act {
-            Act::Play => return next_game(bench, cards, menu, leaving),
+            Act::Play => return play_on(between.online, bench, cards, menu, leaving),
+            // The table is still there: only what was changed is lost.
+            Act::Leave if between.online && bench.past.is_empty() => return leaving.home(),
             Act::Leave => return bench.over = Some(Over::Leaving),
             // There is no other deck to be had, nor another kind of it.
             Act::Save | Act::Paste | Act::ChoosePool | Act::SaveAndLeave => return,
@@ -712,23 +740,36 @@ fn do_one(
         },
         Act::Leave if bench.unsaved() => bench.over = Some(Over::Leaving),
         Act::SaveAndLeave => match bench.save() {
-            Ok(()) => leaving.next.set(AppState::Menu),
+            Ok(()) => leaving.home(),
             Err(why) => (bench.said, bench.over) = (why, None),
         },
-        Act::Leave | Act::LeaveAnyway => leaving.next.set(AppState::Menu),
+        Act::Leave | Act::LeaveAnyway => leaving.home(),
         Act::CloseOver => bench.over = None,
     }
 }
 
 /// Back to the match, with the deck as it is now.
-fn next_game(bench: &mut Bench, cards: &Cards, menu: &MenuFields, leaving: &mut Leaving) {
+fn play_on(online: bool, bench: &mut Bench, cards: &Cards, menu: &MenuFields, leaving: &mut Leaving) {
+    bench.over = None;
     if let Err(why) = import_deck(&bench.deck.list(), menu.format) {
         bench.said = format!("It can't be played yet: {}.", why.summary.trim_end_matches('.'));
         return;
     }
+    if online {
+        // The server would say so too, but the changes would be gone by then.
+        if bench.deck.side_size() > deck::SIDEBOARD {
+            bench.said = format!("It can't be played yet: a sideboard has up to {} cards.", deck::SIDEBOARD);
+        } else {
+            if let Some(outbox) = &leaving.outbox {
+                outbox.submit_msg(ClientMsg::Sideboard { decklist: bench.deck.list() });
+            }
+            leaving.home();
+        }
+        return;
+    }
     let Some(series) = &mut leaving.series else { return };
-    let take = |part| bench.deck.makes(part, cards).into_iter().map(crabomination::cube::card_arc).collect();
-    series.play_with(take(Part::Main), take(Part::Side));
+    let [main, side] = [Part::Main, Part::Side].map(|part| bench.deck.makes(part, cards));
+    series.play_with(crabomination::series::Deck::new(&main, &side));
     leaving.pending.0 = Some((NetMode::NextGame, menu.format));
     leaving.next.set(AppState::InGame);
 }
@@ -858,6 +899,7 @@ mod tests {
                 .init_resource::<FieldFocus>()
                 .init_resource::<MenuStatus>()
                 .init_resource::<PendingNetMode>()
+                .init_resource::<LobbyState>()
                 .init_resource::<Clipboard>()
                 .add_message::<Do>()
                 .add_message::<FieldEntered>()
@@ -1098,9 +1140,57 @@ mod tests {
             b.app.world().resource::<PendingNetMode>().0,
             Some((NetMode::NextGame, MatchFormat::Modern))
         ));
-        let (main, side) = b.app.world().resource::<Series>().yours();
+        let crabomination::series::Deck { main, side } = b.app.world().resource::<Series>().yours();
         assert_eq!((main.len(), side.len()), (60, 3));
         assert_eq!(main.iter().filter(|c| matches!(c.name, "Swamp" | "Duress")).count(), 2);
+    }
+
+    /// The same at a table online, which gets the deck and has the player back.
+    #[test]
+    fn a_deck_is_changed_for_a_match_at_a_table() {
+        let table = serde_json::json!({
+            "id": 1, "name": "", "format": "Modern", "players": 2, "capacity": 2, "series": {
+                "standing": { "wins": [1, 0], "played": 1, "chooses": 1 }, "first": 1, "ready": [false, false],
+                "your_deck": "Deck\n56 Mountain\n4 Shock\n\nSideboard\n14 Swamp\n1 Duress",
+            },
+        });
+        let table: crabomination::net::LobbyInfo = serde_json::from_value(table).unwrap();
+        let sideboarding = || {
+            let mut b = Builder::open(MatchFormat::Cube, ToBuild::New);
+            b.app.world_mut().resource_mut::<LobbyState>().joined = Some((table.clone(), 1));
+            let (tx, sent) = std::sync::mpsc::channel();
+            b.app.insert_resource(NetOutbox::new(tx));
+            b.app.world_mut().resource_mut::<Bench>().opening = Some(ToBuild::Sideboard);
+            b.app.update();
+            (b, sent)
+        };
+        let state = |b: &mut Builder| {
+            b.app.update();
+            b.app.world().resource::<State<AppState>>().get().clone()
+        };
+        let (mut b, sent) = sideboarding();
+        assert_eq!(b.bench().between.as_ref().map(|b| b.line.as_str()), Some("Game 2 · You trail 0–1"));
+        assert_eq!(b.app.world().resource::<MenuFields>().format, MatchFormat::Modern);
+        b.act(Act::Add("Duress"));
+        b.act(Act::Swap(Part::Main, "Shock"));
+        b.act(Act::Swap(Part::Main, "Shock"));
+        b.act(Act::Swap(Part::Main, "Shock"));
+        b.act(Act::Play);
+        assert!(b.bench().said.contains("It can't be played yet"), "{}", b.bench().said);
+        b.act(Act::Add("Swamp"));
+        b.act(Act::Add("Swamp"));
+        b.act(Act::Leave);
+        assert_eq!(b.bench().over, Some(Over::Leaving), "there are changes");
+        b.act(Act::Play);
+        assert_eq!(state(&mut b), AppState::Lobby);
+        let Ok(ClientMsg::Sideboard { decklist }) = sent.try_recv() else { panic!("the table gets the deck") };
+        assert_eq!(decklist, "Deck\n56 Mountain\n1 Shock\n1 Duress\n2 Swamp\n\nSideboard\n12 Swamp\n3 Shock\n");
+
+        // Nothing was changed: there is nothing to say, or to ask.
+        let (mut b, sent) = sideboarding();
+        b.act(Act::Leave);
+        assert_eq!(state(&mut b), AppState::Lobby);
+        assert!(sent.try_recv().is_err());
     }
 
     /// It has nothing to say of decks it never learned from.

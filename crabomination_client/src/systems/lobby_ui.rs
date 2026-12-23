@@ -8,11 +8,16 @@
 //! off to `AppState::InGame`: the connection is already live, so the in-game
 //! setup is a no-op (see `menu::start_net_session_from_menu`).
 
+use std::time::Duration;
+
+use bevy::platform::time::Instant;
 use bevy::prelude::*;
 
 use crabomination::invite::{self, JoinTarget};
 use crabomination::net::{ClientMsg, LobbyInfo, TableSettings};
+use crabomination::server::lobby::HOLD_SEAT_FOR;
 
+use crate::deck_builder::ToBuild;
 use crate::menu::{AppState, Arrival, LobbyConnect, MatchFormat, MenuFields, PendingLobbyServer};
 use crate::net_plugin::{leave_match, LobbyState, NetConnection, NetInbox, NetOutbox, ResumeInfo, ServerLink};
 use crate::online::Dial;
@@ -29,13 +34,12 @@ impl Plugin for LobbyUiPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Visit>()
             .add_systems(OnEnter(AppState::Lobby), connect_to_lobby_server)
-            .add_systems(OnExit(AppState::Lobby), (screen::despawn, |mut visit: ResMut<Visit>| *visit = Visit::default()))
+            .add_systems(OnExit(AppState::Lobby), (screen::despawn, end_visit))
             .add_systems(
                 Update,
                 (
-                    arrive.run_if(|v: Res<Visit>| matches!(v.arriving, Some(Arriving::Dialing(..)))),
+                    arrive.run_if(|v: Res<Visit>| v.dialing()),
                     settle,
-                    watch_connection,
                     watch_matches,
                     act.after(TypingSet),
                     // After the fields have read the "T" that this one is.
@@ -45,11 +49,17 @@ impl Plugin for LobbyUiPlugin {
                     find_invite,
                     screen::show_view,
                     screen::fill_parts,
-                    watch_match_start,
                 )
                     .chain()
                     .run_if(in_state(AppState::Lobby)),
-            );
+            )
+            // Between two games a player may be in the deck builder.
+            .add_systems(
+                Update,
+                (watch_connection, watch_match_start)
+                    .run_if(in_state(AppState::Lobby).or_else(in_state(AppState::DeckBuilder))),
+            )
+            .add_systems(Update, call_back.run_if(in_state(AppState::DeckBuilder)));
     }
 }
 
@@ -71,6 +81,13 @@ struct Visit {
     decks: Vec<SavedDeck>,
     /// What was said at this table, as (who, what).
     chat: Vec<(String, String)>,
+    /// Back at the table of the last match: our name, and what the server knows
+    /// us there by, for when the connection drops between two games.
+    regular: Option<(String, String)>,
+    /// The connection dropped then, and we are getting back.
+    lost: Option<Instant>,
+    /// Off to the menu, once the server has us off the table.
+    leaving: bool,
 }
 
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -84,6 +101,8 @@ struct Invite {
 /// On the way to what the player came for.
 enum Arriving {
     Dialing(Dial, LobbyConnect),
+    /// It didn't work: again at this time.
+    Waiting(Instant, LobbyConnect),
     /// Connected to the server at this address and waiting for its answer.
     Asked(String, Awaited),
 }
@@ -98,47 +117,93 @@ enum Awaited {
 
 #[derive(Clone, PartialEq, Eq, Debug)]
 enum View {
-    Connecting(String),
+    /// To this server, or `None`: back to the table where a match goes on.
+    Connecting(Option<String>),
     Games,
-    Table,
+    /// `between`: two games of a match.
+    Table { between: bool },
 }
 
+/// Seconds between tries to get back to a table.
+const TRY_AGAIN_AFTER: Duration = Duration::from_secs(2);
+
 impl Visit {
+    fn dialing(&self) -> bool {
+        matches!(self.arriving, Some(Arriving::Dialing(..) | Arriving::Waiting(..)))
+    }
+
     fn wants(&self, lobby: &LobbyState) -> View {
+        if self.leaving {
+            return self.view.clone().unwrap_or(View::Games);
+        }
         match &self.arriving {
-            Some(Arriving::Dialing(_, req)) => View::Connecting(req.addr.clone()),
-            Some(Arriving::Asked(addr, _)) => View::Connecting(addr.clone()),
-            None if lobby.joined.is_some() => View::Table,
-            None => View::Games,
+            Some(_) if self.lost.is_some() => View::Connecting(None),
+            Some(Arriving::Dialing(_, req) | Arriving::Waiting(_, req)) => View::Connecting(Some(req.addr.clone())),
+            Some(Arriving::Asked(addr, _)) => View::Connecting(Some(addr.clone())),
+            None => match &lobby.joined {
+                Some((info, _)) => View::Table { between: info.series.is_some() },
+                None => View::Games,
+            },
         }
     }
 }
 
 // ── Coming and going ─────────────────────────────────────────────────────────
 
-/// Start connecting to the queued lobby server.
+/// Start connecting to the queued lobby server. Without one the player is back
+/// from the deck builder, at the table they never left.
 fn connect_to_lobby_server(
     mut pending: ResMut<PendingLobbyServer>,
     mut visit: ResMut<Visit>,
+    lobby: Res<LobbyState>,
     mut next: ResMut<NextState<AppState>>,
 ) {
-    *visit = Visit::default();
     match pending.0.take() {
-        Some(req) => visit.arriving = Some(Arriving::Dialing(Dial::start(&req.addr), req)),
+        Some(req) => {
+            let arriving = Some(Arriving::Dialing(Dial::start(&req.addr), req));
+            *visit = Visit { arriving, ..default() };
+        }
+        None if lobby.joined.is_some() || visit.arriving.is_some() => {}
         None => next.set(AppState::Menu),
+    }
+}
+
+fn end_visit(to: Res<State<AppState>>, mut visit: ResMut<Visit>) {
+    if *to.get() == AppState::DeckBuilder {
+        visit.view = None;
+    } else {
+        *visit = Visit::default();
+    }
+}
+
+/// The match is over, for want of the other player: there is nothing left to
+/// change a deck for, and the table says what happened.
+fn call_back(lobby: Res<LobbyState>, mut next: ResMut<NextState<AppState>>) {
+    if lobby.joined.as_ref().is_some_and(|(info, _)| info.series.is_none()) {
+        next.set(AppState::Lobby);
     }
 }
 
 /// Once connected: greet the server, and make or join the game the player came
 /// for. Back to the menu, with the reason, if it can't be reached.
 fn arrive(world: &mut World) {
-    let Some(Arriving::Dialing(dial, req)) = world.resource_mut::<Visit>().arriving.take() else { return };
+    let (dial, req) = match world.resource_mut::<Visit>().arriving.take() {
+        Some(Arriving::Dialing(dial, req)) => (dial, req),
+        Some(Arriving::Waiting(at, req)) if Instant::now() >= at => (Dial::start(&req.addr), req),
+        other => {
+            world.resource_mut::<Visit>().arriving = other;
+            return;
+        }
+    };
     let next = match dial.poll(world) {
         None => Arriving::Dialing(dial, req),
         Some(Ok(())) => {
             eprintln!("lobby: connected to {} as \"{}\"", req.addr, req.name);
             // Remember the server so a dropped lobby match can reconnect.
             world.resource_mut::<ResumeInfo>().server_addr = Some(req.addr.clone());
+            if let Arrival::PlayAgain(token) = &req.then {
+                world.resource_mut::<Visit>().regular = Some((req.name.clone(), token.clone()));
+            }
             let outbox = world.resource::<NetOutbox>();
             // The server answers this with its games.
             outbox.submit_msg(ClientMsg::JoinMatch { name: req.name });
@@ -168,7 +233,11 @@ fn arrive(world: &mut World) {
             } else {
                 format!("Couldn't connect to {}: {why}.", req.addr)
             };
-            return leave_match(world, message);
+            return if world.resource::<Visit>().lost.is_some() {
+                get_back(world, req, message)
+            } else {
+                leave_match(world, message)
+            };
         }
     };
     world.resource_mut::<Visit>().arriving = Some(next);
@@ -189,6 +258,7 @@ fn settle(mut visit: ResMut<Visit>, lobby: Res<LobbyState>, outbox: Option<Res<N
     };
     if settled || lobby.joined.is_some() || lobby.last_error.is_some() {
         visit.arriving = None;
+        visit.lost = None;
     } else if let (Some(lobby_id), Some(outbox)) = (seat, outbox) {
         outbox.submit_msg(ClientMsg::JoinLobby { lobby_id });
         if let Some(Arriving::Asked(_, awaited)) = &mut visit.arriving {
@@ -207,15 +277,53 @@ fn new_game(format: MatchFormat, settings: TableSettings) -> ClientMsg {
     ClientMsg::CreateLobby { name: format!("{} game", format.label()), format: format.to_lobby_format(), settings }
 }
 
-/// The server hung up, or never picked up: back to the menu, which says so.
-fn watch_connection(link: Res<ServerLink>, lobby: Res<LobbyState>, resume: Res<ResumeInfo>, mut commands: Commands) {
+/// The server hung up, or never picked up: back to the menu, which says so. A
+/// match that goes on at our table is worth getting back to.
+fn watch_connection(
+    link: Res<ServerLink>,
+    lobby: Res<LobbyState>,
+    visit: Res<Visit>,
+    resume: Res<ResumeInfo>,
+    mut commands: Commands,
+) {
     // Once the match has started, `net_plugin` deals with it.
-    if link.remote && link.lost && !lobby.match_started {
-        let why = link.why_lost(resume.server_addr.as_deref().unwrap_or("the server"));
-        commands.queue(move |world: &mut World| {
-            hang_up(world);
-            leave_match(world, why);
-        });
+    let lost = link.remote && link.lost && !lobby.match_started;
+    if visit.leaving {
+        if lost || lobby.joined.is_none() {
+            commands.queue(back_to_menu);
+        }
+        return;
+    }
+    if !lost {
+        return;
+    }
+    let addr = resume.server_addr.clone().unwrap_or_else(|| "the server".into());
+    let why = link.why_lost(&addr);
+    let between = lobby.joined.as_ref().is_some_and(|(info, _)| info.series.is_some());
+    let regular = visit.regular.clone().filter(|_| between || visit.lost.is_some());
+    commands.queue(move |world: &mut World| {
+        hang_up(world);
+        match regular {
+            Some((name, token)) => get_back(world, LobbyConnect { addr, name, then: Arrival::PlayAgain(token) }, why),
+            None => leave_match(world, why),
+        }
+    });
+}
+
+/// Dial our table again, for as long as our seat there is held. Then it is the
+/// menu, which says `why`.
+fn get_back(world: &mut World, req: LobbyConnect, why: String) {
+    let now = Instant::now();
+    let mut visit = world.resource_mut::<Visit>();
+    let wait = if visit.lost.is_some() { TRY_AGAIN_AFTER } else { Duration::ZERO };
+    if now.duration_since(*visit.lost.get_or_insert(now)) >= HOLD_SEAT_FOR {
+        return leave_match(world, why);
+    }
+    eprintln!("lobby: {why} Getting back to the table.");
+    visit.arriving = Some(Arriving::Waiting(now + wait, req));
+    // From the deck builder: the changes made there are lost.
+    if *world.resource::<State<AppState>>().get() != AppState::Lobby {
+        world.resource_mut::<NextState<AppState>>().set(AppState::Lobby);
     }
 }
 
@@ -302,6 +410,7 @@ enum Act {
     /// Of the game about to be made, or the host's own.
     ToggleCheats,
     TogglePrivate,
+    ToggleMatch,
     /// How many seats a Commander table has.
     SetSeats(u8),
     /// How many seconds a player has for each move.
@@ -322,6 +431,12 @@ enum Act {
     /// which can't read a file.
     PlayPasted,
     PlayStock,
+    // Between two games of a match.
+    /// Go first in the next one, or second.
+    GoFirst(bool),
+    Sideboard,
+    /// For the next game, or not yet.
+    Ready(bool),
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -377,11 +492,12 @@ fn act(
         },
         Act::Join(lobby_id) => ClientMsg::JoinLobby { lobby_id },
         Act::Watch(match_id) => ClientMsg::SpectateMatch { match_id },
-        Act::ToggleCheats | Act::TogglePrivate | Act::SetSeats(_) | Act::SetTimer(_) => {
+        Act::ToggleCheats | Act::TogglePrivate | Act::ToggleMatch | Act::SetSeats(_) | Act::SetTimer(_) => {
             let settings = match act {
                 Act::SetSeats(seats) => TableSettings { seats, ..settings },
                 Act::SetTimer(move_seconds) => TableSettings { move_seconds, ..settings },
                 Act::ToggleCheats => TableSettings { allow_cheats: !settings.allow_cheats, ..settings },
+                Act::ToggleMatch => TableSettings { best_of_three: !settings.best_of_three, ..settings },
                 _ => TableSettings { private: !settings.private, ..settings },
             };
             if lobby.joined.is_none() {
@@ -400,6 +516,11 @@ fn act(
             return;
         }
         Act::Leave if visit.seen_games => ClientMsg::LeaveLobby,
+        // Or the server would hold the seat, and the other player wait.
+        Act::Leave if lobby.joined.as_ref().is_some_and(|(info, _)| info.series.is_some()) => {
+            visit.leaving = true;
+            ClientMsg::LeaveLobby
+        }
         Act::Leave => {
             commands.queue(back_to_menu);
             return;
@@ -451,6 +572,25 @@ fn act(
         }
         // No list is a stock deck.
         Act::PlayStock => ClientMsg::SetLobbyDeck { decklist: String::new(), name: String::new() },
+        Act::GoFirst(_) | Act::Ready(_) | Act::Sideboard => {
+            let Some((info, me)) = &lobby.joined else { return };
+            let Some(series) = &info.series else { return };
+            let ready = series.ready.get(*me) == Some(&true);
+            let go_first = series.first == *me;
+            match act {
+                Act::GoFirst(go_first) => ClientMsg::NextGame { ready, go_first },
+                Act::Ready(ready) => ClientMsg::NextGame { ready, go_first },
+                _ => {
+                    commands.insert_resource(ToBuild::Sideboard);
+                    commands.set_state(AppState::DeckBuilder);
+                    if !ready {
+                        return;
+                    }
+                    // Or the game might start without the changes.
+                    ClientMsg::NextGame { ready: false, go_first }
+                }
+            }
+        }
     };
     outbox.submit_msg(msg);
 }
@@ -536,11 +676,14 @@ mod tests {
         let addr = host.local_addr().to_string();
         app.insert_resource(PendingLobbyServer(Some(LobbyConnect { addr, name: name.into(), then })))
             .add_systems(OnEnter(AppState::Lobby), connect_to_lobby_server)
+            .add_systems(OnExit(AppState::Lobby), end_visit)
+            .add_systems(Update, watch_connection.run_if(not(in_state(AppState::InGame))))
+            .add_systems(Update, (crate::net_plugin::poll_net, call_back).run_if(in_state(AppState::DeckBuilder)))
             .add_systems(
                 Update,
                 (
                     crate::net_plugin::poll_net,
-                    arrive.run_if(|v: Res<Visit>| matches!(v.arriving, Some(Arriving::Dialing(..)))),
+                    arrive.run_if(|v: Res<Visit>| v.dialing()),
                     settle,
                     act,
                 )
@@ -556,6 +699,7 @@ mod tests {
     }
 
     /// Run the client until `done`, and list the views it went through.
+    #[track_caller]
     fn until(app: &mut App, done: impl Fn(&World) -> bool) -> Vec<View> {
         let deadline = Instant::now() + Duration::from_secs(20);
         let mut seen = vec![view(app)];
@@ -588,12 +732,12 @@ mod tests {
             .unwrap();
         let mut ann = visitor(&host, "Ann", Arrival::Create(MatchFormat::Commander));
         let seen = until(&mut ann, |w| players(w) == 1 && w.resource::<Visit>().arriving.is_none());
-        assert!(matches!(seen[..], [.., View::Connecting(_), View::Table]), "{seen:?}");
+        assert!(matches!(seen[..], [.., View::Connecting(_), View::Table { .. }]), "{seen:?}");
         assert!(!seen.contains(&View::Games) || seen[0] == View::Games, "{seen:?}");
 
         let mut bob = visitor(&host, "Bob", Arrival::OnlyGame);
         let seen = until(&mut bob, |w| players(w) == 2 && w.resource::<Visit>().arriving.is_none());
-        assert!(matches!(seen[..], [.., View::Connecting(_), View::Table]), "{seen:?}");
+        assert!(matches!(seen[..], [.., View::Connecting(_), View::Table { .. }]), "{seen:?}");
         until(&mut ann, |w| players(w) == 2);
 
         // Bob never saw a list, so it's the menu he leaves for.
@@ -609,7 +753,7 @@ mod tests {
         let id = cleo.world().resource::<LobbyState>().lobbies[0].id;
         press(&mut cleo, Act::Join(id));
         until(&mut cleo, |w| players(w) == 2);
-        assert_eq!(view(&cleo), View::Table);
+        assert_eq!(view(&cleo), View::Table { between: false });
         press(&mut cleo, Act::Leave);
         until(&mut cleo, |w| players(w) == 0);
         assert_eq!(view(&cleo), View::Games);
@@ -622,13 +766,43 @@ mod tests {
         assert!(dan.world().resource::<LobbyState>().last_error.as_ref().is_some_and(|e| e.contains("code")));
     }
 
+    fn table(app: &App) -> (LobbyInfo, usize) {
+        app.world().resource::<LobbyState>().joined.clone().expect("at a table")
+    }
+
+    /// The match the player is between two games of.
+    fn series(world: &World) -> Option<&crabomination::net::SeriesInfo> {
+        world.resource::<LobbyState>().joined.as_ref()?.0.series.as_ref()
+    }
+
+    fn at(state: AppState) -> impl Fn(&World) -> bool {
+        move |w| *w.resource::<State<AppState>>().get() == state
+    }
+
+    fn started(world: &World) -> bool {
+        world.resource::<LobbyState>().match_started && world.resource::<ResumeInfo>().token.is_some()
+    }
+
+    /// The match they are in begins, and Ann gives it up at once: what each
+    /// goes back to the table with.
+    fn concede(mut ann: App, mut bob: App) -> [String; 2] {
+        for app in [&mut ann, &mut bob] {
+            until(app, started);
+            assert_eq!(app.world().resource::<ResumeInfo>().again, None, "it isn't over");
+        }
+        ann.world().resource::<NetOutbox>().submit(crabomination::game::GameAction::Concede);
+        [ann, bob].map(|mut app| {
+            until(&mut app, |w| w.resource::<ResumeInfo>().again.is_some());
+            app.world().resource::<ResumeInfo>().again.clone().unwrap()
+        })
+    }
+
     /// The match is over: both go back to the table they had, whoever is first,
     /// and each to their own seat.
     #[test]
     fn players_play_again_at_the_same_table() {
         let host = LobbyHost::start(HostOptions { port: 0, name: "test".into(), save_dir: None, announce: false })
             .unwrap();
-        let table = |app: &App| app.world().resource::<LobbyState>().joined.clone().expect("at a table");
         let mut ann = visitor(&host, "Ann", Arrival::Create(MatchFormat::Modern));
         until(&mut ann, |w| players(w) == 1);
         let code = table(&ann).0.code;
@@ -636,15 +810,7 @@ mod tests {
         until(&mut bob, |w| players(w) == 2);
         until(&mut ann, |w| players(w) == 2);
         press(&mut ann, Act::Start);
-        for app in [&mut ann, &mut bob] {
-            until(app, |w| w.resource::<LobbyState>().match_started && w.resource::<ResumeInfo>().token.is_some());
-            assert_eq!(app.world().resource::<ResumeInfo>().again, None, "it isn't over");
-        }
-        ann.world().resource::<NetOutbox>().submit(crabomination::game::GameAction::Concede);
-        let [anns, bobs] = [ann, bob].map(|mut app| {
-            until(&mut app, |w| w.resource::<ResumeInfo>().again.is_some());
-            app.world().resource::<ResumeInfo>().again.clone().unwrap()
-        });
+        let [anns, bobs] = concede(ann, bob);
 
         let mut bob = visitor(&host, "Bob", Arrival::PlayAgain(bobs));
         until(&mut bob, |w| players(w) == 1);
@@ -654,5 +820,86 @@ mod tests {
         until(&mut ann, |w| players(w) == 2);
         let (info, me) = table(&ann);
         assert_eq!((me, info.member_names, info.held_seats), (0, vec!["Ann".to_string(), "Bob".into()], vec![]));
+    }
+
+    /// A match goes on at the table: the loser says who goes first, and Bob
+    /// goes off to change his deck and comes back to where he was.
+    #[test]
+    fn a_match_goes_on_at_the_table() {
+        let host = LobbyHost::start(HostOptions { port: 0, name: "test".into(), save_dir: None, announce: false })
+            .unwrap();
+        let mut ann = visitor(&host, "Ann", Arrival::Create(MatchFormat::Modern));
+        until(&mut ann, |w| players(w) == 1);
+        assert!(ann.world().resource::<ServerLink>().has_matches());
+        press(&mut ann, Act::ToggleMatch);
+        let mut bob = visitor(&host, "Bob", Arrival::OnlyGame);
+        until(&mut bob, |w| players(w) == 2);
+        let deck = "Deck\n56 Mountain\n4 Shock\n\nSideboard\n3 Duress\n";
+        let decklist = ClientMsg::SetLobbyDeck { decklist: deck.into(), name: "Burn".into() };
+        bob.world().resource::<NetOutbox>().submit_msg(decklist);
+        until(&mut ann, |w| {
+            let joined = &w.resource::<LobbyState>().joined;
+            joined.as_ref().is_some_and(|(info, _)| info.settings.best_of_three && info.member_decks[1..] != [None])
+        });
+        press(&mut ann, Act::Start);
+        let [anns, bobs] = concede(ann, bob);
+
+        let mut ann = visitor(&host, "Ann", Arrival::PlayAgain(anns));
+        until(&mut ann, |w| players(w) == 1);
+        let mut bob = visitor(&host, "Bob", Arrival::PlayAgain(bobs));
+        until(&mut bob, |w| players(w) == 2);
+        assert_eq!(view(&bob), View::Table { between: true });
+        assert!(series(bob.world()).is_some_and(|s| s.standing.wins == [0, 1] && s.first == 0));
+        press(&mut ann, Act::GoFirst(false));
+        press(&mut bob, Act::Ready(true));
+        until(&mut bob, |w| series(w).is_some_and(|s| s.ready[1]));
+        until(&mut ann, |w| series(w).is_some_and(|s| s.ready[1] && s.first == 1));
+
+        // He isn't ready while he is at his deck.
+        press(&mut bob, Act::Sideboard);
+        until(&mut bob, at(AppState::DeckBuilder));
+        until(&mut ann, |w| series(w).is_some_and(|s| s.ready == [false, false]));
+        press(&mut ann, Act::Ready(true));
+        until(&mut ann, |w| series(w).is_some_and(|s| s.ready == [true, false]));
+        let decklist = "Deck\n56 Mountain\n1 Shock\n3 Duress\n\nSideboard\n3 Shock\n".into();
+        bob.world().resource::<NetOutbox>().submit_msg(ClientMsg::Sideboard { decklist });
+        bob.world_mut().resource_mut::<NextState<AppState>>().set(AppState::Lobby);
+        until(&mut bob, |w| series(w).is_some_and(|s| s.your_deck.contains("3 Shock")) && at(AppState::Lobby)(w));
+        assert_eq!(view(&bob), View::Table { between: true }, "still there");
+
+        // Nor when his connection drops, but he gets back by himself.
+        let socket = bob.world().resource::<NetConnection>().0.as_ref().and_then(|s| s.try_clone().ok());
+        socket.unwrap().shutdown(std::net::Shutdown::Both).unwrap();
+        let seen = until(&mut bob, |w| w.resource::<Visit>().lost.is_some());
+        assert!(!seen.contains(&View::Games), "{seen:?}");
+        until(&mut bob, |w| series(w).is_some_and(|s| s.your_deck.contains("3 Shock")));
+        until(&mut bob, |w| w.resource::<Visit>().arriving.is_none());
+        assert_eq!(view(&bob), View::Table { between: true });
+        press(&mut bob, Act::Ready(true));
+        until(&mut bob, |w| w.resource::<ServerLink>().series.is_some_and(|s| s.played == 1));
+        let [anns, bobs] = concede(ann, bob);
+
+        // That was the match: another can be begun.
+        let mut bob = visitor(&host, "Bob", Arrival::PlayAgain(bobs));
+        until(&mut bob, |w| players(w) == 1);
+        let mut ann = visitor(&host, "Ann", Arrival::PlayAgain(anns));
+        until(&mut ann, |w| players(w) == 2);
+        assert_eq!(view(&ann), View::Table { between: false });
+        press(&mut ann, Act::Start);
+        let [anns, bobs] = concede(ann, bob);
+
+        // Ann leaves in the middle of that one, and Bob, who isn't kept
+        // waiting for her, has nothing to change a deck for.
+        let mut bob = visitor(&host, "Bob", Arrival::PlayAgain(bobs));
+        until(&mut bob, |w| players(w) == 1);
+        let mut ann = visitor(&host, "Ann", Arrival::PlayAgain(anns));
+        until(&mut ann, |w| players(w) == 2);
+        press(&mut bob, Act::Sideboard);
+        until(&mut bob, at(AppState::DeckBuilder));
+        press(&mut ann, Act::Leave);
+        until(&mut ann, at(AppState::Menu));
+        until(&mut bob, at(AppState::Lobby));
+        assert_eq!(view(&bob), View::Table { between: false });
+        assert_eq!(bob.world().resource::<LobbyState>().last_error.as_deref(), Some("Ann left, so the match is over"));
     }
 }

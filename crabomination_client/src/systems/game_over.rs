@@ -115,6 +115,7 @@ pub fn sync_game_over_modal(
         return;
     }
     let Some(cv) = view.0.as_ref() else { return };
+    let standing = crate::series::before_this_game(series.as_deref(), &link).map(|before| before.after(winner));
     let (title, subtitle_color, border_color) = outcome_line(cv, winner);
     // Build a one-line summary of every seat's final life total —
     // surfaced as a sub-subtitle so the player sees "how close" the
@@ -179,10 +180,10 @@ pub fn sync_game_over_modal(
                 BorderColor::all(border_color),
             ))
             .with_children(|p| {
-                let heading = match series.as_deref() {
+                let heading = match &standing {
                     None => "Game Over".to_string(),
-                    Some(series) if series.winner().is_some() => "Match Over".to_string(),
-                    Some(series) => format!("Game {} Over", series.game()),
+                    Some(standing) if standing.winner().is_some() => "Match Over".to_string(),
+                    Some(standing) => format!("Game {} Over", standing.played),
                 };
                 p.spawn((Text::new(heading), tf(36.0), TextColor(theme::ACCENT_GOLD)));
                 p.spawn((
@@ -190,8 +191,10 @@ pub fn sync_game_over_modal(
                     tf(22.0),
                     TextColor(subtitle_color),
                 ));
-                if let Some(series) = &series {
-                    p.spawn((Text::new(format!("{}.", series.score())), tf(18.0), TextColor(theme::TEXT_PRIMARY)));
+                if let Some(standing) = &standing {
+                    let names: Vec<_> = cv.players.iter().map(|p| p.name.as_str()).collect();
+                    let score = crate::series::score(standing, cv.your_seat, &names);
+                    p.spawn((Text::new(format!("{score}.")), tf(18.0), TextColor(theme::TEXT_PRIMARY)));
                 }
                 if let Some(line) = placing {
                     p.spawn((Text::new(line), tf(16.0), TextColor(theme::TEXT_BODY)));
@@ -252,9 +255,13 @@ pub fn sync_game_over_modal(
                     }
                 }
 
-                let goes_on = series.as_deref().filter(|series| series.winner().is_none());
-                if let Some(series) = goes_on {
+                let watching = cv.your_seat == crabomination::net::SPECTATOR_SEAT;
+                let goes_on = !watching && standing.is_some_and(|standing| standing.winner().is_none());
+                if goes_on && let Some(series) = &series {
                     crate::series::go_on(p, &ui_fonts, series);
+                }
+                if goes_on && link.remote {
+                    p.spawn(crate::ui_kit::note(&ui_fonts, "Your seat is kept for a few minutes."));
                 }
                 // Action buttons row: Rematch + New Game. A match on a
                 // server can't be dealt again from here, but the table may
@@ -265,7 +272,7 @@ pub fn sync_game_over_modal(
                     ..default()
                 })
                 .with_children(|row| {
-                    let shown = goes_on.is_none() && (!link.remote || resume.again.is_some());
+                    let shown = if link.remote { resume.again.is_some() } else { !goes_on };
                     let mut again = row.spawn((
                         Button,
                         Node {
@@ -279,7 +286,11 @@ pub fn sync_game_over_modal(
                     ));
                     again.with_children(|b| {
                         b.spawn((
-                            Text::new(if link.remote { "Play Again" } else { "Rematch" }),
+                            Text::new(match (link.remote, goes_on) {
+                                (true, true) => "Next Game",
+                                (true, false) => "Play Again",
+                                (false, _) => "Rematch",
+                            }),
                             tf(18.0),
                             TextColor(theme::TEXT_PRIMARY),
                             Pickable::IGNORE,
@@ -304,9 +315,9 @@ pub fn sync_game_over_modal(
                     .with_children(|b| {
                         b.spawn((
                             Text::new(match goes_on {
-                                Some(_) => "Leave Match",
-                                None if link.remote => "Back to Menu",
-                                None => "New Game",
+                                true => "Leave Match",
+                                false if link.remote => "Back to Menu",
+                                false => "New Game",
                             }),
                             tf(18.0),
                             TextColor(theme::TEXT_PRIMARY),

@@ -813,8 +813,8 @@ Each a small targeted feature; sweep batch by batch.
 
 ## Tier 10 — Formats & match structure
 
-- 🟡 **Best-of-3 + sideboarding** flow — against a bot (`series`, 2026-12-23).
-  ⏳ In a lobby.
+- ✅ **Best-of-3 + sideboarding** flow — against a bot and at a lobby table
+  (`crabomination::series`, 2026-12-23).
 - 🟡 **Deck legality validation** — size/copy/singleton/Commander-identity ✅,
   ban + restricted lists ✅ (`format::validate_deck`), companion deck
   restrictions ✅ (`format::companion_restriction_met`, CR 702.139c). Remaining:
@@ -922,8 +922,8 @@ P/T hole, the feature-occupancy precondition, the next-round candidates).
    open.
 2. **Card-zoom + stops/auto-yield + combat-math preview** (Tier-7 #1–3) — the trio
    that most closes the Arena "feel" gap.
-3. **Best-of-3 online + deck legality** (Tier 10) — makes constructed
-   competitive. (Best of three against a bot ships.)
+3. **Deck legality** (Tier 10) — makes constructed competitive. (Best of three
+   ships, against a bot and online.)
 4. **Static-ability framework** — broad correctness wins. (Mana provenance
    shipped; see "Already shipped".)
 5. **Smarter AI blocking** (Tier 13) — biggest single-player upgrade.

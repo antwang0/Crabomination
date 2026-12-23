@@ -70,7 +70,8 @@ pub fn sync_seat_tints(
         let n = cv.players.len();
         (n, cv.your_seat, crate::card::Spread::of(&cv.battlefield, n))
     });
-    if *built_for == key {
+    // Leaving a match cleared them, whoever sits down to the next one.
+    if *built_for == key && (key.is_none() || !existing.is_empty()) {
         return;
     }
     for e in &existing {
@@ -252,5 +253,32 @@ mod tests {
                 assert!(d > 0.02, "two seats' tints are indistinguishable");
             }
         }
+    }
+
+    /// A second game with the same seats had a bare table: leaving the first
+    /// cleared the mats, and they had been drawn for those seats already.
+    #[test]
+    fn the_next_match_gets_its_mats() {
+        use crate::systems::{eliminated, game_over, game_ui::InGameRoot, table_cloth::ClothTexture};
+        let mut view = crabomination::server::view::project(&crabomination::demo::build_demo_state_seeded(7), 0);
+        view.players[1].eliminated = true;
+        let mut app = App::new();
+        app.insert_resource(CurrentView(Some(view.clone())))
+            .init_resource::<Assets<Mesh>>()
+            .init_resource::<Assets<StandardMaterial>>()
+            .insert_resource(ClothTexture(Handle::default()))
+            .add_systems(Update, (sync_seat_tints, eliminated::sync_eliminated_shrouds));
+        app.update();
+        let mut on_table = app.world_mut().query_filtered::<(), With<InGameRoot>>();
+        let drawn = on_table.iter(app.world()).count();
+        assert!(drawn > 2 * 4, "two mats, and the cover on the one who is out: {drawn}");
+
+        // Both are drawn only during a match: nothing looks while it is over.
+        app.world_mut().resource_mut::<CurrentView>().0 = None;
+        app.world_mut().run_system_cached(game_over::cleanup_in_game_entities).unwrap();
+        assert_eq!(app.world_mut().query::<&Mesh3d>().iter(app.world()).count(), 0, "something was left lying there");
+        app.world_mut().resource_mut::<CurrentView>().0 = Some(view);
+        app.update();
+        assert_eq!(on_table.iter(app.world()).count(), drawn);
     }
 }

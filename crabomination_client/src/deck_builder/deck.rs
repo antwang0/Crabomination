@@ -72,7 +72,7 @@ pub(super) fn basic(color: Color) -> &'static str {
 
 /// CR 100.4a: a constructed deck's sideboard has no more than these. A
 /// limited one's is the rest of its pool (CR 100.4b).
-const SIDEBOARD: usize = 15;
+pub(super) const SIDEBOARD: usize = 15;
 
 pub(super) fn is_basic(name: &str) -> bool {
     BASICS.iter().any(|(_, basic)| *basic == name) || name == COLORLESS_BASIC
@@ -87,13 +87,13 @@ impl Deck {
     }
 
     /// The deck and sideboard of a match.
-    pub(super) fn of_match(main: &[Arc<CardDefinition>], side: &[Arc<CardDefinition>]) -> Deck {
+    pub(super) fn of_match(deck: &crabomination::series::Deck) -> Deck {
         let pile = |cards: &[Arc<CardDefinition>]| {
             let mut pile = Pile::new();
             cards.iter().for_each(|card| put(&mut pile, card.name, 1));
             pile
         };
-        Deck { main: pile(main), side: pile(side), ..Deck::default() }
+        Deck { main: pile(&deck.main), side: pile(&deck.side), ..Deck::default() }
     }
 
     /// Whether it is being built from a pool of cards, which is in it and in

@@ -47,6 +47,7 @@ pub mod player;
 pub mod pod;
 pub mod replacement;
 pub mod selfplay;
+pub mod series;
 pub mod server;
 pub mod snapshot;
 pub mod sos_mode;

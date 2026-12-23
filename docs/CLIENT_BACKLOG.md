@@ -347,7 +347,7 @@ answer lives now; paths are `crabomination_client/src/` unless they start with
 
 ## Playing together, and again (2026-12-22) — shipped, with residuals
 
-The server's half is `server/lobby.rs` (protocol 2); an older server's lobby
+The server's half is `server/lobby.rs` (protocol 2 and later); an older server's lobby
 leaves the new controls out (`ServerLink::has_table_rules`).
 
 - ✅ **Play Again** on the end screen of a server's match goes back to its
@@ -371,7 +371,7 @@ leaves the new controls out (`ServerLink::has_table_rules`).
   tab changes its title.
 - ⏳ A player taken off a table can come back under a new connection. A match
   picked up after a server restart has no Play Again (`TableRecord` doesn't
-  keep the lobby's name, code and decks). A Modern sideboard isn't used. The
+  keep the lobby's name, code and decks). The
   flashing was checked as an X11 hint only, and the browser's title only
   type-checked.
 
@@ -420,12 +420,15 @@ art, which this container can't download.
 
 `--deck-builder [PATH]` opens it from the command line, on the list at PATH.
 
-## Best of three (2026-12-23) — shipped against a bot, with residuals
+## Best of three (2026-12-23) — shipped, with residuals
 
-`series`; the menu's Match row (One Game / Best of Three, kept between
-launches) and every deck played from there: stock, drafted, sealed, your own.
-Checked live under Xvfb at 1024x640 and 1600x900 by surrendering games. Not
-checked: a match played out card by card.
+The rules of a match are the engine's (`crabomination::series`), for both kinds.
+Against a bot it is the client's `series`: the menu's Match row (One Game / Best
+of Three, kept between launches) and every deck played from there: stock,
+drafted, sealed, your own. Online it is a switch among a table's rules, for the
+two-player formats. Checked live under Xvfb at 1024x640 and 1600x900, online
+with two clients, by surrendering games. Not checked: a match played out card by
+card, or one between browsers.
 
 - ✅ **The same two decks until a side has won two.** A draw counts for
   nobody. The game-over screen has the score; the opening hand's prompt too.
@@ -444,10 +447,27 @@ checked: a match played out card by card.
   and `scripts/ui_fallback_fonts.py` read escapes now.
 - ✅ Fixed: a Secrets of Strixhaven or cube decklist met the stock Modern combo
   deck, and a Reality Fracture one a Strixhaven deck (`menu::opponent_of`).
-- ⏳ Online matches are single games. The table keeps its players for another
-  (Play Again), but no score, and takes no sideboard.
+- ✅ **Online, the table is where a match goes on** (`server/lobby.rs`
+  `Between`, protocol 3). After a game both go back to it: the score, who goes
+  first (the loser's to say), Sideboard, Ready. The next game starts once both
+  are ready. The server deals the decks it was brought and takes only the same
+  cards back, divided another way; the other player doesn't see that you did.
+- ✅ **A dropped connection doesn't cost the match.** Between games the seat is
+  held for 3 minutes, as it is after a game, and the client dials back in by
+  itself, every 2 s. A player who leaves, or isn't back in time, ends the match
+  and the other is told; the host needn't wait (End Match).
+- ✅ An illegal sideboard (more than 15 cards, or a fifth copy) is refused at
+  the table, and a Modern game online uses the sideboard you brought.
+- ✅ Fixed: a second game with the same seats had a bare table, without the
+  players' colours and the outlines of their boards; and the dark cover over
+  whoever was out stayed on the table behind the menu.
 - ⏳ The bot doesn't sideboard. History lists games, not matches. Leaving in
   the middle forgets the match.
+- ⏳ After a server restart a match goes on as a single game: `TableRecord`
+  doesn't keep the table. A client from before protocol 3 can host a match and
+  start its next games, but as a guest can't say it's ready. Dropping while in
+  the deck builder loses the changes made there. The list of matches to watch
+  doesn't say the score.
 
 ## Watching a match (2026-12-22) — shipped, with residuals
 
@@ -1803,7 +1823,7 @@ Cross-references the detailed entries below where one exists.
   ("Ana disconnected — 60 s to reconnect before they concede", then
   "reconnected" or "didn't reconnect" + the concession) and the table plays
   on; before, every other seat waited on the empty chair for good.
-- 🟡 **Bo3 + sideboarding UI** — against a bot; see "Best of three" above.
+- ✅ **Bo3 + sideboarding UI** — see "Best of three" above.
 - ⏳ **Replay viewer** — see "Replay scrubber" (Tier 3 below).
 - 🟡 **Accessibility pass** — ✅ rings differ in shape, not only colour
   (`arrows::RingStyle`: solid = a legal target / ping / defender, dashed =

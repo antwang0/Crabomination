@@ -371,6 +371,8 @@ pub struct ServerLink {
     pub lost: bool,
     /// The rules of the lobby match being played (`ServerMsg::Table`).
     pub table: Option<TableSettings>,
+    /// The best-of-three match this is a game of, as it stood before it.
+    pub series: Option<crabomination::series::Standing>,
     /// The server lets us go back to the table when the match is over.
     play_again: bool,
     /// Each seat's round trip (`ServerMsg::Links`).
@@ -393,6 +395,11 @@ impl ServerLink {
     /// (protocol 2).
     pub(crate) fn has_table_rules(&self) -> bool {
         self.version.is_some_and(|v| v.protocol >= 2)
+    }
+
+    /// Whether the server's tables have matches of best of three (protocol 3).
+    pub(crate) fn has_matches(&self) -> bool {
+        self.version.is_some_and(|v| v.protocol >= 3)
     }
 
     /// Whether the debug console works here: always in a local match, in a
@@ -779,9 +786,10 @@ pub fn poll_net(
             }
             // ── The connection itself ───────────────────────────────────────
             ServerMsg::Welcome { version, .. } => link.version = Some(version),
-            ServerMsg::Table { settings, play_again } => {
+            ServerMsg::Table { settings, play_again, series } => {
                 link.table = Some(settings);
                 link.play_again = play_again;
+                link.series = series;
             }
             ServerMsg::Links { rtt_ms } => link.rtt_ms = rtt_ms,
             // The transport answers these.

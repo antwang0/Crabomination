@@ -74,6 +74,9 @@ joining games.
 - The host sets the table's rules in the lobby. **Cheats** (the debug console)
   are off unless the host turns them on, and everyone at the table sees when
   they are. **Invite only** keeps a lobby off the list.
+- **Best of three** makes it a match for two. Between games you're both back at
+  the table: the loser says who goes first, either of you can sideboard, and
+  the next game starts when you're both ready.
 - A dropped connection is retried for five minutes. The server holds the seat
   for one minute, or for five after a restart of the server itself. If the
   hosting client goes down, **Rejoin Last Match** hosts the match again.
@@ -100,7 +103,8 @@ net can sort the pool by what it would add next, finish a deck you started,
 swap in a better card and compare your deck with its own.
 
 **Best of Three** plays a match with the same decks, with a stop at your
-sideboard between games.
+sideboard between games. It's in the menu for a match against a bot, and in the
+lobby's rules for one online.
 
 Decklists are Arena/MTGO text: `4 Lightning Bolt`, `4x Name`, a bare name
 for one copy, `Deck` / `Sideboard` / `SB:` sections and `#` comments. Unknown

@@ -25,8 +25,10 @@ use std::time::{Duration, Instant};
 
 use crate::game::GameState;
 use crate::net::{
-    BotKind, ClientMsg, HeldSeat, LobbyBotInfo, LobbyFormat, LobbyInfo, ServerMsg, SpectatableInfo, TableSettings,
+    BotKind, ClientMsg, HeldSeat, LobbyBotInfo, LobbyFormat, LobbyInfo, SeriesInfo, ServerMsg, SpectatableInfo,
+    TableSettings,
 };
+use crate::series::{self, Series};
 
 use super::game_record::{self, Journal, SeatRecord, TableRecord};
 use super::{
@@ -216,6 +218,8 @@ struct RunningMatch<G> {
 /// Sent by a finished match thread back to the driver ([`Finish`]).
 struct MatchDone {
     match_id: u64,
+    /// [`MatchOutcome::winner`].
+    winner: Option<Option<usize>>,
 }
 
 /// Generate an unguessable resume token. Two freshly-seeded `RandomState`s
@@ -297,6 +301,8 @@ struct LobbyDeck {
     /// Empty but in Commander.
     commanders: Vec<crate::cube::CardFactory>,
     main: Vec<crate::cube::CardFactory>,
+    /// Empty but in Modern.
+    side: Vec<crate::cube::CardFactory>,
     /// The commander name(s), " + "-joined, which everyone in the lobby sees;
     /// or what its player calls it, which only they do.
     label: String,
@@ -330,13 +336,19 @@ fn read_deck(format: LobbyFormat, text: &str, name: &str) -> Result<Option<Lobby
     if format == LobbyFormat::Commander {
         let list = parsed.commander_list().map_err(|errs| crate::format::error_summary(&errs, 3))?;
         let label = list.commanders.iter().map(|f| f().name).collect::<Vec<_>>().join(" + ");
-        return Ok(Some(LobbyDeck { commanders: list.commanders, main: list.main, label }));
+        return Ok(Some(LobbyDeck { commanders: list.commanders, main: list.main, side: Vec::new(), label }));
     }
-    let main: Vec<_> = parsed.main.iter().map(|f| f()).collect();
-    crate::format::validate_deck(&main, crate::format::Format::Modern)
-        .map_err(|errs| crate::format::error_summary(&errs, 3))?;
+    let [main, sideboard] = [&parsed.main, &parsed.sideboard].map(|cards| cards.iter().map(|f| f()).collect());
+    let deck = crate::format::Deck { main, sideboard, ..Default::default() };
+    if let Err(mut errs) = crate::format::validate_full_deck(&deck, crate::format::Format::Modern) {
+        // One the deck doesn't meet may be there as any other card.
+        errs.retain(|e| !matches!(e, crate::format::DeckError::CompanionRestriction { .. }));
+        if !errs.is_empty() {
+            return Err(crate::format::error_summary(&errs, 3));
+        }
+    }
     let label = super::sanitize_name(name, 40).unwrap_or_else(|| "your own deck".into());
-    Ok(Some(LobbyDeck { commanders: Vec::new(), main: parsed.main, label }))
+    Ok(Some(LobbyDeck { commanders: Vec::new(), main: parsed.main, side: parsed.sideboard, label }))
 }
 
 /// Longest decklist `SetLobbyDeck` accepts. A 100-card list with set codes
@@ -359,6 +371,9 @@ struct Lobby {
     regulars: Vec<Regular>,
     /// Who the host took off the table: they don't get back in.
     removed: Vec<ConnId>,
+    /// The match its seats are between two games of. It is over once one of
+    /// them is someone else's, or open.
+    between: Option<Between>,
     /// Pre-built game state; `capacity == state.players.len()`. Moved into
     /// the match when the lobby fills.
     state: GameState,
@@ -367,6 +382,33 @@ struct Lobby {
     /// (`pod::power::balanced_field`), dealt when the lobby opens. Empty in
     /// the other formats.
     field: Vec<crate::pod::PodDeck>,
+}
+
+/// A best-of-three match between two of its games.
+struct Between {
+    series: Series,
+    /// The players who are.
+    ready: [bool; 2],
+    /// What the one who chooses does with it.
+    goes_first: bool,
+    /// The players' (`Regular::token`), for one whose connection drops.
+    tokens: [Option<String>; 2],
+}
+
+impl Between {
+    fn new(series: Series, seats: &[TableSeat]) -> Self {
+        let token = |seat: usize| match seats.get(seat) {
+            Some(TableSeat::Player(who)) => Some(who.token.clone()),
+            _ => None,
+        };
+        Self { series, ready: [false; 2], goes_first: true, tokens: [token(0), token(1)] }
+    }
+
+    /// Who goes first in the next game.
+    fn first(&self) -> usize {
+        let chooses = self.series.standing.chooses;
+        if self.goes_first { chooses } else { 1 - chooses }
+    }
 }
 
 impl Lobby {
@@ -436,6 +478,17 @@ impl Lobby {
             if public { deck.label.clone() } else { THEIR_OWN_DECK.into() }
         };
         let host_name = member_names.first().cloned().unwrap_or_default();
+        let series = self.between.as_ref().map(|b| SeriesInfo {
+            standing: b.series.standing,
+            first: b.first(),
+            ready: b.ready,
+            your_deck: to
+                .and_then(seat_of)
+                .map(|seat| &b.series.decks[seat])
+                .filter(|deck| !deck.side.is_empty())
+                .map(series::Deck::list)
+                .unwrap_or_default(),
+        });
         LobbyInfo {
             id: self.id,
             name: self.name.clone(),
@@ -459,6 +512,7 @@ impl Lobby {
             volunteer_bots: policy.volunteers,
             settings: self.settings,
             code: self.code.clone(),
+            series,
         }
     }
 
@@ -504,7 +558,16 @@ impl Lobby {
             settings: self.settings,
             seats,
             ended: None,
+            series: None,
         }
+    }
+
+    /// The sideboards that go with the first two seats' decks.
+    fn sides(&self) -> [series::Cards; 2] {
+        [0, 1].map(|seat| match self.seats.get(seat) {
+            Some(Slot::Human { deck: Some(d), .. }) => series::Deck::new(&[], &d.side).side,
+            _ => Vec::new(),
+        })
     }
 
     /// The state the match starts from. A table where nobody submitted a list
@@ -596,8 +659,9 @@ pub struct StartMatch {
 /// How long a table is kept after its match for the first of its players to
 /// come back to ([`ClientMsg::PlayAgain`]).
 const KEEP_TABLE_FOR: Duration = Duration::from_secs(10 * 60);
-/// How long the first one back finds the others' seats held for them.
-const HOLD_SEAT_FOR: Duration = Duration::from_secs(3 * 60);
+/// How long the first one back finds the others' seats held for them, and a
+/// player who drops between two games of a match their own.
+pub const HOLD_SEAT_FOR: Duration = Duration::from_secs(3 * 60);
 
 /// A table whose match has started, as it was then.
 struct Table {
@@ -608,6 +672,8 @@ struct Table {
     seats: Vec<TableSeat>,
     /// When its match was over; `None` while it is being played.
     ended: Option<Instant>,
+    /// The best-of-three match it is a game of, unless that is over too.
+    series: Option<Series>,
 }
 
 enum TableSeat {
@@ -718,6 +784,8 @@ impl LobbyManager {
             ClientMsg::StartLobby => self.start_lobby(conn),
             ClientMsg::LeaveLobby => self.leave(conn),
             ClientMsg::SetLobbyDeck { decklist, name } => self.set_deck(conn, &decklist, &name),
+            ClientMsg::NextGame { ready, go_first } => self.next_game(conn, ready, Some(go_first)),
+            ClientMsg::Sideboard { decklist } => self.sideboard(conn, &decklist),
             ClientMsg::ConfigureBot { slot, kind, run_here } => self.configure_bot(conn, slot, kind, run_here),
             // `Resume` / spectate commands are handled by the driver (they need
             // the channel + running-match registry, not lobby state); they
@@ -752,10 +820,13 @@ impl LobbyManager {
     }
 
     /// A connection dropped. Remove it from any lobby (tidying or notifying as
-    /// needed) and forget it.
+    /// needed) and forget it. In the middle of a match the seat is held.
     pub fn disconnect(&mut self, conn: ConnId) -> LobbyOutcome {
         self.conn_cmd_times.remove(&conn);
-        let mut out = self.remove_from_lobby(conn);
+        let mut out = match self.hold_seat(conn, Instant::now()) {
+            Some(out) => out,
+            None => self.remove_from_lobby(conn),
+        };
         self.conns.remove(&conn);
         self.conn_name.remove(&conn);
         self.push_browser_list(&mut out);
@@ -796,8 +867,8 @@ impl LobbyManager {
         let id = self.next_id;
         self.next_id += 1;
         let (state, field) = build_lobby_state(format, settings.seats);
-        let (regulars, removed) = (Vec::new(), Vec::new());
-        self.lobbies.push(Lobby { id, name, format, settings, code, seats, regulars, removed, state, field });
+        let (regulars, removed, between) = (Vec::new(), Vec::new(), None);
+        self.lobbies.push(Lobby { id, name, format, settings, code, seats, regulars, removed, between, state, field });
         id
     }
 
@@ -814,7 +885,8 @@ impl LobbyManager {
             0 => self.move_seconds,
             n => n.clamp(10, 3600),
         };
-        TableSettings { seats, move_seconds, ..asked }
+        let best_of_three = asked.best_of_three && format != LobbyFormat::Commander;
+        TableSettings { seats, move_seconds, best_of_three, ..asked }
     }
 
     /// A lobby code no table has, open or being played at.
@@ -843,6 +915,9 @@ impl LobbyManager {
             return out;
         }
         lobby.settings = settings;
+        if !settings.best_of_three {
+            lobby.between = None;
+        }
         if settings != was {
             self.notify_members(lobby_id, &mut out);
             self.push_browser_list(&mut out);
@@ -929,6 +1004,7 @@ impl LobbyManager {
         let lobby = self.lobbies.iter_mut().find(|l| l.id == lobby_id).unwrap();
         if let Some(pos) = lobby.seats.iter().rposition(|s| matches!(s, Slot::Bot { .. })) {
             lobby.seats.remove(pos);
+            lobby.between = None;
             self.notify_members(lobby_id, &mut out);
             self.push_browser_list(&mut out);
         }
@@ -964,6 +1040,7 @@ impl LobbyManager {
             }
             Slot::Bot { .. } | Slot::Held { .. } => {
                 lobby.seats.remove(slot);
+                lobby.between = None;
                 self.notify_members(lobby_id, &mut out);
                 self.push_browser_list(&mut out);
             }
@@ -983,6 +1060,17 @@ impl LobbyManager {
             refuse(&mut out, "already in a lobby");
             return out;
         }
+        // Whoever comes back may do so before their last connection is missed.
+        let last = self.lobbies.iter().find_map(|l| {
+            let seat = l.between.as_ref()?.tokens.iter().position(|t| t.as_deref() == Some(token))?;
+            match &l.seats[seat] {
+                Slot::Human { conn, .. } => Some(*conn),
+                _ => None,
+            }
+        });
+        if let Some(last) = last {
+            self.hold_seat(last, now);
+        }
         let name = self.name_of(conn);
         let held = |s: &Slot| matches!(s, Slot::Held { who, .. } if who.token == token);
         let lobby_id = if let Some((lobby, slot)) =
@@ -990,6 +1078,15 @@ impl LobbyManager {
         {
             if let Slot::Held { who, .. } = &mut lobby.seats[slot] {
                 lobby.seats[slot] = Slot::Human { conn, name, deck: who.deck.take() };
+            }
+            // The bot a dropped player ran is theirs still.
+            let here = lobby.members();
+            for s in &mut lobby.seats {
+                if let Slot::Bot { runner: Some(runner), .. } = s
+                    && !here.contains(runner)
+                {
+                    *runner = conn;
+                }
             }
             lobby.id
         } else if let Some((lobby, i)) =
@@ -1011,7 +1108,8 @@ impl LobbyManager {
                 refuse(&mut out, "that game is still being played");
                 return out;
             }
-            let table = self.tables.remove(&match_id).expect("just found");
+            let mut table = self.tables.remove(&match_id).expect("just found");
+            let between = table.series.take().map(|series| Between::new(series, &table.seats));
             let mine = table.seats.iter().position(|s| matches!(s, TableSeat::Player(who) if who.token == token));
             let anyone = self.bot_policy.runner_for_new(conn).unwrap_or(None);
             let seats = table
@@ -1030,12 +1128,115 @@ impl LobbyManager {
                     }
                 })
                 .collect();
-            self.open(table.name, table.format, table.settings, table.code, seats)
+            let id = self.open(table.name, table.format, table.settings, table.code, seats);
+            self.lobbies.last_mut().expect("just opened").between = between;
+            id
         };
         self.conn_lobby.insert(conn, lobby_id);
         self.notify_members(lobby_id, &mut out);
         self.push_browser_list(&mut out);
         out
+    }
+
+    /// `conn` dropped at `now`: if they are between two games of a match, keep
+    /// their seat for them to come back to, as they do from a game.
+    fn hold_seat(&mut self, conn: ConnId, now: Instant) -> Option<LobbyOutcome> {
+        let lobby_id = *self.conn_lobby.get(&conn)?;
+        let lobby = self.lobbies.iter_mut().find(|l| l.id == lobby_id)?;
+        let between = lobby.between.as_mut()?;
+        let (seat, name, deck) = lobby.seats.iter_mut().enumerate().find_map(|(seat, s)| match s {
+            Slot::Human { conn: c, name, deck } if *c == conn => Some((seat, name.clone(), deck.take())),
+            _ => None,
+        })?;
+        let token = between.tokens[seat].clone()?;
+        between.ready[seat] = false;
+        lobby.seats[seat] = Slot::Held { who: Regular { token, name, deck }, until: now + HOLD_SEAT_FOR };
+        self.conn_lobby.remove(&conn);
+        let mut out = LobbyOutcome::default();
+        self.notify_members(lobby_id, &mut out);
+        Some(out)
+    }
+
+    /// A game ended at `now`, and its table can be played at again: for the
+    /// next game, if it is one of a match that goes on. A `winner` of `None` is
+    /// a game that broke off, which doesn't count.
+    fn match_over(&mut self, match_id: u64, winner: Option<Option<usize>>, now: Instant) {
+        let Some(table) = self.tables.get_mut(&match_id) else { return };
+        table.ended = Some(now);
+        if let (Some(series), Some(winner)) = (&mut table.series, winner) {
+            series.standing = series.standing.after(winner);
+        }
+        table.series.take_if(|s| s.standing.winner().is_some());
+    }
+
+    /// `NextGame`: whether `conn` is ready for the next game of their match,
+    /// which starts once everyone is.
+    fn next_game(&mut self, conn: ConnId, ready: bool, go_first: Option<bool>) -> LobbyOutcome {
+        let mut out = LobbyOutcome::default();
+        let Some((lobby, seat)) = self.between_games(conn, &mut out) else { return out };
+        let between = lobby.between.as_mut().expect("between_games");
+        between.ready[seat] = ready;
+        if let Some(go_first) = go_first.filter(|_| between.series.standing.chooses == seat) {
+            between.goes_first = go_first;
+        }
+        let all_ready = lobby.seats.iter().zip(between.ready).all(|(s, ready)| match s {
+            Slot::Human { .. } => ready,
+            Slot::Bot { .. } => true,
+            Slot::Held { .. } => false,
+        });
+        let lobby_id = lobby.id;
+        if all_ready {
+            self.maybe_start(lobby_id, &mut out);
+            self.push_browser_list(&mut out);
+        } else {
+            self.notify_members(lobby_id, &mut out);
+        }
+        out
+    }
+
+    /// `Sideboard`: `conn` plays on with the same cards, divided like this.
+    fn sideboard(&mut self, conn: ConnId, text: &str) -> LobbyOutcome {
+        let mut out = LobbyOutcome::default();
+        let Some((lobby, seat)) = self.between_games(conn, &mut out) else { return out };
+        let deck = &mut lobby.between.as_mut().expect("between_games").series.decks[seat];
+        let traded = read_deck(lobby.format, text, "").and_then(|read| {
+            let new = read.map(|d| series::Deck::new(&d.main, &d.side));
+            new.filter(|new| new.same_cards(deck)).ok_or("that isn't the deck and sideboard you began this match with".into())
+        });
+        match traded {
+            Ok(new) => {
+                *deck = new;
+                let lobby_id = lobby.id;
+                self.notify_members(lobby_id, &mut out);
+            }
+            Err(message) => out.send(conn, ServerMsg::LobbyError { message }),
+        }
+        out
+    }
+
+    /// The lobby where `conn` is between two games of a match, and their seat;
+    /// or say that they aren't.
+    fn between_games(&mut self, conn: ConnId, out: &mut LobbyOutcome) -> Option<(&mut Lobby, usize)> {
+        let at = self.conn_lobby.get(&conn).copied();
+        let found = self.lobbies.iter_mut().filter(|l| Some(l.id) == at && l.between.is_some()).find_map(|l| {
+            let seat = l.seats.iter().position(|s| matches!(s, Slot::Human { conn: c, .. } if *c == conn))?;
+            Some((l, seat))
+        });
+        if found.is_none() {
+            out.send(conn, ServerMsg::LobbyError { message: "there is no match going on at your table".into() });
+        }
+        found
+    }
+
+    /// The match at `lobby_id`, if it is between two games of one, is over
+    /// because of `why`: tell whoever is left.
+    fn end_match(&mut self, lobby_id: u64, why: String, out: &mut LobbyOutcome) {
+        let Some(lobby) = self.lobbies.iter_mut().find(|l| l.id == lobby_id) else { return };
+        if lobby.between.take().is_some() {
+            for conn in lobby.members() {
+                out.send(conn, ServerMsg::LobbyError { message: format!("{why}, so the match is over") });
+            }
+        }
     }
 
     /// Open the seats that were held long enough, and forget the tables
@@ -1048,16 +1249,21 @@ impl LobbyManager {
         for lobby in &mut self.lobbies {
             while let Some(slot) = lobby.seats.iter().position(late) {
                 if let Slot::Held { who, .. } = lobby.seats.remove(slot) {
+                    opened.push((lobby.id, who.name.clone()));
                     lobby.regulars.push(who);
                 }
-                opened.push(lobby.id);
             }
         }
-        opened.dedup();
         if !opened.is_empty() {
-            for id in opened {
+            for (id, name) in &opened {
+                self.end_match(*id, format!("{name} didn't come back"), &mut out);
+            }
+            opened.dedup_by_key(|(id, _)| *id);
+            for (id, _) in opened {
                 self.notify_members(id, &mut out);
             }
+            // Those everyone had dropped from.
+            self.lobbies.retain(|l| l.seats.iter().any(|s| !matches!(s, Slot::Bot { .. })));
             self.push_browser_list(&mut out);
         }
         out
@@ -1069,6 +1275,10 @@ impl LobbyManager {
         let mut out = LobbyOutcome::default();
         let Some(lobby_id) = self.host_lobby(conn, &mut out) else { return out };
         let lobby = self.lobbies.iter_mut().find(|l| l.id == lobby_id).unwrap();
+        if lobby.between.is_some() {
+            // An older client's way of saying so.
+            return self.next_game(conn, true, None);
+        }
         let away = lobby.seats.iter().any(|s| matches!(s, Slot::Held { .. }));
         if away || lobby.seats.len() < lobby.capacity() {
             let runner = match self.bot_policy.runner_for_new(conn) {
@@ -1148,6 +1358,11 @@ impl LobbyManager {
         let Some(lobby) = self.lobbies.iter_mut().find(|l| l.id == lobby_id) else {
             return out;
         };
+        if lobby.between.is_some() {
+            let message = "you play the whole match with the deck you began it with".into();
+            out.send(conn, ServerMsg::LobbyError { message });
+            return out;
+        }
         let read = match read_deck(lobby.format, text, name) {
             Ok(read) => read,
             Err(message) => {
@@ -1259,7 +1474,7 @@ impl LobbyManager {
         if self.lobbies[idx].seats.len() < self.lobbies[idx].capacity() {
             return;
         }
-        let lobby = self.lobbies.remove(idx);
+        let mut lobby = self.lobbies.remove(idx);
         for m in lobby.members() {
             self.conn_lobby.remove(&m);
             // The members are leaving the lobby system for a match; the driver
@@ -1279,17 +1494,29 @@ impl LobbyManager {
                 Slot::Held { .. } => SeatSpec::Bot(BotKind::default()),
             })
             .collect();
-        let table = lobby.table();
+        let mut table = lobby.table();
         let seat_labels = seat_names(&lobby);
         let (format, settings) = (lobby.format, lobby.settings);
-        let mut state = lobby.take_state();
+        let mut state = if let Some(between) = lobby.between.take() {
+            let state = between.series.deal(between.first());
+            table.series = Some(between.series);
+            state
+        } else {
+            let sides = lobby.sides();
+            let mut state = lobby.take_state();
+            // The seat was the lobby's first, so its host always went first.
+            state.roll_for_first_turn();
+            table.series = settings.best_of_three.then(|| Series::new(&state, sides.clone(), true));
+            for (seat, side) in sides.iter().enumerate() {
+                series::seat_sideboard(&mut state, seat, side, true);
+            }
+            state
+        };
         // The dealt state names its seats "Player N" (`demo::deal_pod`); the
         // HUD, the log and chat read these, so the lobby's names go in.
         for (p, name) in state.players.iter_mut().zip(&seat_labels) {
             p.name = name.clone();
         }
-        // The seat was the lobby's first, so its host always went first.
-        state.roll_for_first_turn();
         out.start = Some(StartMatch { format, settings, state, seats, seat_labels, bot_policy: self.bot_policy, table });
     }
 
@@ -1300,9 +1527,11 @@ impl LobbyManager {
         let mut out = LobbyOutcome::default();
         let Some(lobby_id) = self.conn_lobby.remove(&conn) else { return out };
         let Some(idx) = self.lobbies.iter().position(|l| l.id == lobby_id) else { return out };
-        self.lobbies[idx]
-            .seats
-            .retain(|s| !matches!(s, Slot::Human { conn: c, .. } if *c == conn));
+        let seat_of = |s: &Slot| matches!(s, Slot::Human { conn: c, .. } if *c == conn);
+        let seats = &mut self.lobbies[idx].seats;
+        if let Some(Slot::Human { name, .. }) = seats.iter().position(seat_of).map(|seat| seats.remove(seat)) {
+            self.end_match(lobby_id, format!("{name} left"), &mut out);
+        }
         if self.lobbies[idx].human_count() == 0 {
             self.lobbies.remove(idx);
         } else {
@@ -1328,7 +1557,7 @@ impl LobbyManager {
             lobbies: self
                 .lobbies
                 .iter()
-                .filter(|l| !l.settings.private)
+                .filter(|l| !l.settings.private && l.human_count() > 0)
                 .map(|l| l.info(self.bot_policy, None))
                 .collect(),
         }
@@ -1515,9 +1744,7 @@ impl<G> Driver<G> {
         while let Ok(done) = self.done_rx.try_recv() {
             self.registry.retain(|_, target| target.match_id != done.match_id);
             self.running.remove(&done.match_id);
-            if let Some(table) = self.mgr.tables.get_mut(&done.match_id) {
-                table.ended = Some(Instant::now());
-            }
+            self.mgr.match_over(done.match_id, done.winner, Instant::now());
         }
     }
 
@@ -1806,12 +2033,14 @@ impl<G> Driver<G> {
         let (path, journal) = m.journal.unzip();
         // Dropped however the match thread ends, or if it never starts.
         let journal_file = path.zip(self.saves.as_ref().map(|dir| Arc::clone(&dir.lock)));
-        let finish = Finish { done_tx: self.done_tx.clone(), match_id, journal: journal_file };
+        let finish = Finish { done_tx: self.done_tx.clone(), match_id, winner: None, journal: journal_file };
         let play_again = m.table.is_some();
+        let series = m.table.as_ref().and_then(|t| t.series.as_ref()).map(|s| s.standing);
         self.mgr.tables.extend(m.table.map(|table| (match_id, table)));
         let options = MatchOptions {
             table: Some(m.settings),
             play_again,
+            series,
             action_timeout: match m.settings.move_seconds {
                 0 => super::action_timeout_from_env(),
                 n => Some(Duration::from_secs(n.into())),
@@ -1833,9 +2062,10 @@ impl<G> Driver<G> {
             .name("crab-match".into())
             .stack_size(crate::server::ENGINE_STACK_BYTES)
             .spawn(move || {
-                let finish = finish;
+                let mut finish = finish;
                 let started = Instant::now();
                 let outcome = run_match_with(state, occupants, vec![], options);
+                finish.winner = outcome.winner;
                 drop(finish);
                 hook(format, started.elapsed(), outcome);
             });
@@ -1852,6 +2082,8 @@ impl<G> Driver<G> {
 struct Finish {
     done_tx: mpsc::Sender<MatchDone>,
     match_id: u64,
+    /// Once the match has come to its end.
+    winner: Option<Option<usize>>,
     /// With the directory's lock: a match that outlives its server
     /// ([`LobbyOptions::stop`]) still owns its file.
     journal: Option<(PathBuf, Arc<std::fs::File>)>,
@@ -1868,7 +2100,7 @@ impl Drop for Finish {
                 let _ = std::fs::remove_file(path);
             }
         }
-        let _ = self.done_tx.send(MatchDone { match_id: self.match_id });
+        let _ = self.done_tx.send(MatchDone { match_id: self.match_id, winner: self.winner });
     }
 }
 
@@ -2474,17 +2706,215 @@ mod tests {
         assert!(refused(&m.handle(ConnId(2), ClientMsg::JoinLobby { lobby_id })));
     }
 
-    /// Start the lobby `host` is in and play it to the end, as the driver
-    /// would: seat `i`'s token is `token i`.
-    fn play_out(m: &mut LobbyManager, host: u64, match_id: u64, ended: Instant) {
-        let mut table = m.handle(ConnId(host), ClientMsg::StartLobby).start.expect("host start").table;
+    /// Start this match as the driver would: seat `i`'s token is `token i`.
+    fn begin(m: &mut LobbyManager, start: Option<StartMatch>, match_id: u64) -> GameState {
+        let StartMatch { mut table, state, .. } = start.expect("a match starts");
         for (i, seat) in table.seats.iter_mut().enumerate() {
             if let TableSeat::Player(who) = seat {
                 who.token = format!("token {i}");
             }
         }
-        table.ended = Some(ended);
         m.tables.insert(match_id, table);
+        state
+    }
+
+    /// Start the lobby `host` is in and play it to the end.
+    fn play_out(m: &mut LobbyManager, host: u64, match_id: u64, ended: Instant) {
+        let start = m.handle(ConnId(host), ClientMsg::StartLobby).start;
+        begin(m, start, match_id);
+        m.match_over(match_id, Some(Some(0)), ended);
+    }
+
+    const BURN: &str = "Deck\n56 Mountain\n4 Shock\n\nSideboard\n3 Duress\n";
+
+    /// Ann and Bob, on connections 1 and 2, at a table for a match, Bob with
+    /// a deck and a sideboard of his own.
+    fn a_match(m: &mut LobbyManager) -> LobbyInfo {
+        for (c, name) in [(1, "Ann"), (2, "Bob")] {
+            m.register(ConnId(c));
+            m.handle(ConnId(c), ClientMsg::JoinMatch { name: name.into() });
+        }
+        let settings = TableSettings { best_of_three: true, ..Default::default() };
+        let lobby_id = create(m, 1, LobbyFormat::Modern, settings).id;
+        m.handle(ConnId(2), ClientMsg::JoinLobby { lobby_id });
+        let out = m.handle(ConnId(2), ClientMsg::SetLobbyDeck { decklist: BURN.into(), name: "Burn".into() });
+        info_for(&out, ConnId(2))
+    }
+
+    /// Ann and Bob go back to the table on new connections: how it looks to
+    /// each.
+    fn both_back(m: &mut LobbyManager, conns: [u64; 2], now: Instant) -> [LobbyInfo; 2] {
+        let mut out = LobbyOutcome::default();
+        for (seat, (c, name)) in conns.into_iter().zip(["Ann", "Bob"]).enumerate() {
+            m.register(ConnId(c));
+            m.handle(ConnId(c), ClientMsg::JoinMatch { name: name.into() });
+            out = m.play_again(ConnId(c), &format!("token {seat}"), now);
+        }
+        conns.map(|c| info_for(&out, ConnId(c)))
+    }
+
+    /// The table keeps the match: who has won what, who goes first, and the
+    /// decks, which only their player changes. It starts the next game once
+    /// both are ready, and after the last is a table like any other.
+    #[test]
+    fn a_match_is_played_at_one_table() {
+        let mut m = LobbyManager::new();
+        let info = a_match(&mut m);
+        assert_eq!((info.settings.best_of_three, info.series), (true, None), "not begun");
+        let start = m.handle(ConnId(1), ClientMsg::StartLobby).start;
+        let first = begin(&mut m, start, 7);
+        let side = |state: &GameState, seat: usize| -> Vec<_> {
+            state.players[seat].sideboard.iter().map(|c| c.definition.name).collect()
+        };
+        assert_eq!(side(&first, 1), ["Duress"; 3]);
+        let now = Instant::now();
+        m.match_over(7, Some(Some(0)), now);
+
+        let [anns, bobs] = both_back(&mut m, [11, 12], now).map(|info| info.series.expect("it goes on"));
+        assert_eq!(anns.standing, crate::series::Standing { wins: [1, 0], played: 1, chooses: 1 });
+        assert_eq!((anns.first, anns.ready, anns.your_deck.as_str()), (1, [false, false], ""), "she was dealt hers");
+        assert_eq!(bobs.your_deck.trim(), BURN.trim());
+
+        let say = |m: &mut LobbyManager, conn, ready, go_first| {
+            m.handle(ConnId(conn), ClientMsg::NextGame { ready, go_first })
+        };
+        let out = say(&mut m, 11, true, false);
+        let now_so = info_for(&out, ConnId(12)).series.unwrap();
+        assert_eq!((now_so.first, now_so.ready), (1, [true, false]), "that isn't hers to say");
+        let trade = |m: &mut LobbyManager, conn, list: &str| {
+            m.handle(ConnId(conn), ClientMsg::Sideboard { decklist: list.into() })
+        };
+        assert!(refused(&trade(&mut m, 12, "Deck\n56 Mountain\n4 Lava Spike\n\nSideboard\n3 Duress")), "other cards");
+        assert!(refused(&trade(&mut m, 12, "Deck\n56 Mountain\n\nSideboard\n3 Duress\n4 Shock")), "too few");
+        assert!(refused(&m.handle(ConnId(12), ClientMsg::SetLobbyDeck { decklist: String::new(), name: String::new() })));
+        let traded = "Deck\n56 Mountain\n1 Shock\n3 Duress\n\nSideboard\n3 Shock";
+        let info = info_for(&trade(&mut m, 12, traded), ConnId(12));
+        assert_eq!(info.series.unwrap().your_deck.trim(), traded);
+        let start = say(&mut m, 12, true, false).start;
+        let second = begin(&mut m, start, 8);
+        assert_eq!((second.starting_player, side(&second, 1)), (0, vec!["Shock"; 3]));
+        assert_eq!(second.players[1].library.iter().filter(|c| c.definition.name == "Duress").count(), 3);
+        assert_eq!((second.players[0].name.as_str(), second.players[1].name.as_str()), ("Ann", "Bob"));
+
+        // A game that broke off doesn't count, and a draw is nobody's.
+        for (match_id, winner, played) in [(8, None, 1), (9, Some(None), 2)] {
+            m.match_over(match_id, winner, now);
+            let [info, _] = both_back(&mut m, [21, 22], now);
+            let standing = info.series.unwrap().standing;
+            assert_eq!((standing.wins, standing.played, standing.chooses), ([1, 0], played, 1));
+            say(&mut m, 21, true, true);
+            let start = say(&mut m, 22, true, true).start;
+            assert_eq!(begin(&mut m, start, match_id + 1).starting_player, 1);
+        }
+        m.match_over(10, Some(Some(0)), now);
+        let [info, _] = both_back(&mut m, [31, 32], now);
+        assert_eq!((info.series, info.settings.best_of_three), (None, true));
+        assert!(refused(&say(&mut m, 31, true, true)));
+        // Another begins with the decks they brought.
+        let start = m.handle(ConnId(31), ClientMsg::StartLobby).start;
+        assert_eq!(side(&begin(&mut m, start, 11), 1), ["Duress"; 3]);
+        assert_eq!(m.tables[&11].series.as_ref().map(|s| s.standing.played), Some(0));
+    }
+
+    /// It takes the two who began it: once one of them is gone the other is at
+    /// a table with an open seat, and told why.
+    #[test]
+    fn a_match_is_over_once_a_player_is_gone() {
+        type Going = fn(&mut LobbyManager, Instant) -> LobbyOutcome;
+        let ways: [(&str, Going, Option<&str>); 4] = [
+            ("leaves", |m, _| m.handle(ConnId(12), ClientMsg::LeaveLobby), Some("Bob left")),
+            ("drops for good", |m, _| {
+                let held = info_for(&m.disconnect(ConnId(12)), ConnId(11));
+                assert_eq!((held.series.is_some(), held.held_seats.len()), (true, 1), "he may be back in a moment");
+                m.expire(Instant::now() + HOLD_SEAT_FOR)
+            }, Some("Bob didn't come back")),
+            ("stays away", |m, now| m.expire(now + HOLD_SEAT_FOR), Some("Bob didn't come back")),
+            ("isn't waited for", |m, _| {
+                m.handle(ConnId(11), ClientMsg::RemoveFromLobby { slot: 1, name: Some("Bob".into()) })
+            }, None),
+        ];
+        for (how, go, why) in ways {
+            let mut m = LobbyManager::new();
+            a_match(&mut m);
+            let now = Instant::now();
+            play_out(&mut m, 1, 7, now);
+            m.register(ConnId(11));
+            m.play_again(ConnId(11), "token 0", now);
+            if how == "leaves" || how == "drops for good" {
+                m.register(ConnId(12));
+                m.handle(ConnId(12), ClientMsg::JoinMatch { name: "Bob".into() });
+                let back = m.play_again(ConnId(12), "token 1", now);
+                assert!(info_for(&back, ConnId(11)).series.is_some());
+            } else {
+                let alone = m.handle(ConnId(11), ClientMsg::NextGame { ready: true, go_first: true });
+                assert!(alone.start.is_none(), "Bob isn't here");
+            }
+            let out = go(&mut m, now);
+            let info = info_for(&out, ConnId(11));
+            assert_eq!((info.series, info.players, info.held_seats.len()), (None, 1, 0), "Bob {how}");
+            let told = why.map(|why| format!("{why}, so the match is over"));
+            assert_eq!(lobby_error(&out), told, "Bob {how}");
+        }
+    }
+
+    /// A connection that drops between two games costs nobody the match: the
+    /// seat waits, and the deck, and whoever is alone at the table can drop too.
+    #[test]
+    fn a_match_outlasts_a_dropped_connection() {
+        let mut m = LobbyManager::new();
+        a_match(&mut m);
+        let now = Instant::now();
+        play_out(&mut m, 1, 7, now);
+        both_back(&mut m, [11, 12], now);
+        let traded = "Deck\n56 Mountain\n1 Shock\n3 Duress\n\nSideboard\n3 Shock";
+        m.handle(ConnId(12), ClientMsg::Sideboard { decklist: traded.into() });
+        m.handle(ConnId(12), ClientMsg::NextGame { ready: true, go_first: true });
+
+        m.disconnect(ConnId(12));
+        let alone = m.handle(ConnId(11), ClientMsg::NextGame { ready: true, go_first: true });
+        assert!(alone.start.is_none(), "nobody is there to play");
+        m.disconnect(ConnId(11));
+        assert!(matches!(m.lobby_list_msg(), ServerMsg::LobbyList { lobbies } if lobbies.is_empty()));
+        let [anns, bobs] = both_back(&mut m, [21, 22], now).map(|info| info.series.expect("it goes on"));
+        assert_eq!((anns.standing.wins, anns.ready, bobs.your_deck.trim()), ([1, 0], [false, false], traded));
+
+        // Back before anyone missed them: the old connection isn't at the
+        // table any more, and doesn't take the seat with it when it goes.
+        m.register(ConnId(32));
+        let info = info_for(&m.play_again(ConnId(32), "token 1", now), ConnId(32));
+        assert_eq!((info.players, info.held_seats.len()), (2, 0));
+        m.disconnect(ConnId(22));
+        m.handle(ConnId(21), ClientMsg::NextGame { ready: true, go_first: true });
+        let start = m.handle(ConnId(32), ClientMsg::NextGame { ready: true, go_first: false }).start;
+        assert_eq!(begin(&mut m, start, 8).starting_player, 0);
+
+        // Nobody comes back at all.
+        m.match_over(8, Some(None), now);
+        both_back(&mut m, [41, 42], now);
+        m.disconnect(ConnId(41));
+        m.disconnect(ConnId(42));
+        m.expire(Instant::now() + HOLD_SEAT_FOR);
+        assert!(m.lobbies.is_empty());
+    }
+
+    /// A bot is always ready, and goes first when it may. Nobody plays a match
+    /// at a Commander table.
+    #[test]
+    fn a_match_against_a_bot_waits_for_the_player() {
+        let mut m = LobbyManager::new();
+        m.register(ConnId(1));
+        let settings = TableSettings { best_of_three: true, ..Default::default() };
+        assert!(!create(&mut m, 1, LobbyFormat::Commander, settings).settings.best_of_three);
+        m.handle(ConnId(1), ClientMsg::LeaveLobby);
+        create(&mut m, 1, LobbyFormat::Cube, settings);
+        let now = Instant::now();
+        play_out(&mut m, 1, 7, now);
+        m.register(ConnId(11));
+        let info = info_for(&m.play_again(ConnId(11), "token 0", now), ConnId(11));
+        assert_eq!(info.series.map(|s| (s.standing.wins, s.first)), Some(([1, 0], 1)));
+        // As an older client says it.
+        let start = m.handle(ConnId(11), ClientMsg::StartLobby).start;
+        assert_eq!(begin(&mut m, start, 8).starting_player, 1);
     }
 
     /// Whoever goes back to the table first finds it as it was, the others'

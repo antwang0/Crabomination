@@ -1096,7 +1096,7 @@ fn spawn_inprocess_bot(world: &mut World, format: MatchFormat) {
         if state.players.len() == 2 && world.get_resource::<MenuFields>().is_some_and(|f| f.best_of_three) {
             world.insert_resource(Series::new(format, &state, side.clone()));
         }
-        crate::series::seat_sideboard(&mut state, format, &side);
+        crabomination::series::seat_sideboard(&mut state, 0, &side, crate::series::is_constructed(format));
     }
     spawn_bot_match(world, format, state);
 }
@@ -1641,13 +1641,13 @@ mod tests {
             world.resource_mut::<PendingNetMode>().0 = Some((mode, MatchFormat::Cube));
             start_net_session_from_menu(&mut world);
             let series = world.resource::<Series>();
-            let mut deck: Vec<_> = series.yours().0.iter().map(|card| card.name).collect();
+            let mut deck: Vec<_> = series.yours().main.iter().map(|card| card.name).collect();
             deck.sort_unstable();
-            (deck, series.game())
+            (deck, series.coming())
         };
         let (deck, game) = start(NetMode::LocalBot);
-        assert_eq!((deck.is_empty(), game), (false, 1));
-        assert_eq!(start(NetMode::NextGame), (deck.clone(), 1), "the first never ended");
+        assert_eq!((deck.is_empty(), game.as_str()), (false, "Game 1 · Best of three"));
+        assert_eq!(start(NetMode::NextGame), (deck.clone(), game), "the first never ended");
         assert_ne!(start(NetMode::LocalBot).0, deck, "another match");
         world.resource_mut::<MenuFields>().best_of_three = false;
         world.remove_resource::<NetOutbox>();
