@@ -1147,7 +1147,8 @@ pub fn magnetic_mountain() -> CardDefinition {
                         R::Creature
                             .and(R::HasColor(Color::Blue))
                             .and(R::Tapped)
-                            
+                            // The body runs as the paying player.
+                            .and(R::ControlledByYou),
                     ),
                     up_to: Some(Value::ONE),
                 }),
