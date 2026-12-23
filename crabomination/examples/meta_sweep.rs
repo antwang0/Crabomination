@@ -44,6 +44,7 @@ impl Decider for Yes {
 }
 
 const N: usize = 4;
+type Card = fn() -> CardDefinition;
 
 struct Board { g: GameState, me: usize, src: CardId, seat: [usize; N] }
 
@@ -63,13 +64,13 @@ fn board_of(n: usize, def: &CardDefinition, rot: usize, on_bf: bool) -> Board {
         }
     }
     for (l, &s) in seat.iter().enumerate().take(n) {
-        for d in [catalog::grizzly_bears(), catalog::sol_ring(), catalog::glorious_anthem(), catalog::serra_angel(), catalog::forest(), catalog::island(), catalog::swamp(), catalog::mountain(), catalog::plains()] {
-            let id = g.add_card_to_battlefield(s, d);
+        for d in [catalog::grizzly_bears, catalog::sol_ring, catalog::glorious_anthem, catalog::serra_angel, catalog::forest, catalog::island, catalog::swamp, catalog::mountain, catalog::plains] as [Card; 9] {
+            let id = g.add_card_to_battlefield(s, d());
             g.clear_sickness(id);
         }
-        for d in [catalog::hill_giant(), catalog::swamp(), catalog::lightning_bolt()] { g.add_card_to_hand(s, d); }
+        for d in [catalog::hill_giant, catalog::swamp, catalog::lightning_bolt] as [Card; 3] { g.add_card_to_hand(s, d()); }
         for _ in 0..l { g.add_card_to_hand(s, catalog::ornithopter()); }
-        for d in [catalog::llanowar_elves(), catalog::mountain(), catalog::giant_growth(), catalog::sol_ring()] { g.add_card_to_graveyard(s, d); }
+        for d in [catalog::llanowar_elves, catalog::mountain, catalog::giant_growth, catalog::sol_ring] as [Card; 4] { g.add_card_to_graveyard(s, d()); }
     }
     let me = seat[0];
     let src = if on_bf { let id = g.add_card_to_battlefield(me, def.clone()); g.clear_sickness(id); id } else { g.add_card_to_hand(me, def.clone()) };

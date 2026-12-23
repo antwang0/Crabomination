@@ -792,7 +792,7 @@ fn upkeep_abilities() {
     let shyft = ready(&mut g, 0, catalog::shyft());
     script(&mut g, [yes(), DecisionAnswer::Color(Color::Red)]);
     upkeep(&mut g, 0);
-    assert!(!g.computed_permanent(shyft).unwrap().colors.contains(&Color::Blue));
+    assert!(!g.computed_permanent(shyft).unwrap().colors.contains(Color::Blue));
 }
 
 /// The depletion duals: tapped for mana, they sit out the next untap step.
