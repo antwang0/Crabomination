@@ -1049,6 +1049,8 @@ pub fn academy_researchers() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![etb(Effect::PutAuraFromHandAttachedTo {
             host: Selector::This,
+            max_mv: None,
+            else_: None,
         })],
         ..creature(
             "Academy Researchers",

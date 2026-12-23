@@ -127,6 +127,7 @@ rest! {
     noted_creature_types: Vec<CreatureType>,
     chosen_planeswalker_type: Option<PlaneswalkerSubtype>,
     attach_on_entry: bool,
+    muted: bool,
     exile_note: Option<(u32, u64, u8)>,
     keyword_counters_ts: u64,
     attacked_this_turn: bool,

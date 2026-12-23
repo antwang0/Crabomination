@@ -498,6 +498,7 @@ fn value_parts(v: &Value) -> ValueParts<'_> {
         | V::DamageTakenThisTurn(w0)
         | V::MostDamageTakenThisTurn(w0)
         | V::DiceRolledThisTurn(w0)
+        | V::PlayersWhoRolledThisTurn(w0, _)
         | V::AttractionsVisitedThisTurn(w0)
         | V::AttachedToPlayerMatching { who: w0, .. }
         | V::NoncombatDamageTakenThisTurn(w0)
@@ -879,6 +880,11 @@ impl Effect {
             Effect::SecretCouncilPermanentVoteMost { on_most, on_none, .. } => {
                 f(on_most);
                 f(on_none);
+            }
+            Effect::PutAuraFromHandAttachedTo { else_, .. } => {
+                if let Some(e) = else_ {
+                    f(e);
+                }
             }
             Effect::TemptingOffer { body, declined } => {
                 f(body);
@@ -1339,6 +1345,12 @@ impl Effect {
             | Effect::NextNoncreatureSpellHasAffinityForArtifacts
             | Effect::JaceLoyaltyAtInstantSpeedThisTurn
             | Effect::LoyaltyAbilitiesTwiceThisTurn
+            | Effect::ReorderGraveyard
+            | Effect::PutHandFaceDownAsConstructs
+            | Effect::NoteTypeForNextSpell
+            | Effect::EachPlayerExilesPermanentsOrHand { .. }
+            | Effect::EachPlayerSecretlyDooms
+            | Effect::RedirectUnblockedCombatDamageToSource
             | Effect::EachPlayerPaysLifeForTokens { .. } => false,
             Effect::PayPerCounterOrSacrifice { then, .. } => then.requires_target(),
             Effect::MayPayRepeatedly { body, .. } => body.requires_target(),
@@ -1763,7 +1775,10 @@ impl Effect {
             }
             Effect::ReturnEachUnlessPays { .. }
             | Effect::CreateTokenReturnSelfWhenItDies { .. } => false,
-            Effect::TopTwoGraveyardOpponentSplits { who } => sel_has_target(who),
+            Effect::TopTwoGraveyardOpponentSplits { who }
+            | Effect::LoreChain { who, .. }
+            | Effect::DrainPower { who }
+            | Effect::RedirectSpellTargetToHost { what: who } => sel_has_target(who),
             Effect::RedirectNextCombatDamageTo { what, to } => {
                 sel_has_target(what) || sel_has_target(to)
             }
@@ -1944,7 +1959,7 @@ impl Effect {
             | Effect::MillAddManaForColoredSymbols { who } => player_has_target(who),
             Effect::GainControlAndReattachAura { what } => sel_has_target(what),
             Effect::AddMusicCounterGrantUpkeepToll { what } => sel_has_target(what),
-            Effect::RemoveBlockerThenReblock { what } => sel_has_target(what),
+            Effect::RemoveBlockerThenReblock { what, .. } => sel_has_target(what),
             Effect::BounceStealAttachmentsReattach { what } => sel_has_target(what),
             Effect::DiscardUnlessKind { who, count, .. } => {
                 player_has_target(who) || value_has_target(count)
@@ -2611,7 +2626,7 @@ impl Effect {
             | Effect::ModularCounters { what }
             | Effect::BecomeBlocked { what }
             | Effect::RememberPermanentOnSource { what }
-            | Effect::PutAuraFromHandAttachedTo { host: what }
+            | Effect::PutAuraFromHandAttachedTo { host: what, .. }
             | Effect::TurnFaceUpFree { what, .. }
             | Effect::Tap { what }
             | Effect::DistributeCountersAmong { what, .. }
@@ -3586,7 +3601,7 @@ impl Effect {
             | Effect::GainControlAndReattachAura { what }
             | Effect::BounceStealAttachmentsReattach { what }
             | Effect::AddMusicCounterGrantUpkeepToll { what }
-            | Effect::RemoveBlockerThenReblock { what } => sel_filter(what),
+            | Effect::RemoveBlockerThenReblock { what, .. } => sel_filter(what),
             Effect::SacrificeEachWhenOtherLeavesThisTurn { a, b } => sel_filter(a).or_else(|| sel_filter(b)),
             Effect::LookExileAnyNumberRestBack { who, .. }
             | Effect::PutTopOnBottom { who }
@@ -6334,6 +6349,8 @@ impl Effect {
                 | Effect::UnlockRoomDoor { what }
                 | Effect::RevealRandomFromHand { who: what, .. }
                 | Effect::TopTwoGraveyardOpponentSplits { who: what }
+                | Effect::LoreChain { who: what, .. }
+                | Effect::DrainPower { who: what }
                 | Effect::CoffinExile { what, .. }
                 | Effect::ReturnSourceWhenTargetLeaves { what }
                 | Effect::GrantSuspendManaValueCounters { what }
@@ -6459,7 +6476,7 @@ impl Effect {
                 | Effect::GainControlAndReattachAura { what }
                 | Effect::BounceStealAttachmentsReattach { what }
                 | Effect::AddMusicCounterGrantUpkeepToll { what }
-                | Effect::RemoveBlockerThenReblock { what } => sel_find(what, slot),
+                | Effect::RemoveBlockerThenReblock { what, .. } => sel_find(what, slot),
                 Effect::ExileFromGraveyardBecomeCopy { what }
                 | Effect::BecomeCopyOfExiledCard { what, .. }
                 | Effect::ReturnSameNameFromAllGraveyards { what } => sel_find(what, slot),
