@@ -3727,3 +3727,4 @@ What is left of "every card whose own comment admits a dropped clause" (some 100
 - 🟡 Stolen Uniform: unattaches at the next end step, not as control ends in cleanup.
 - 🟡 Lava Burst: a redirection of its damage isn't stopped.
 - 🟡 Atzocan Archer / Nessian Wilds Ravager (frozen): narrowed targets, on purpose.
+- 🟡 Pollen Remedy: unkicked, a person may still name more targets than the 3 damage (CR 601.2d is held for headless casts).

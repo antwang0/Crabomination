@@ -631,7 +631,7 @@ fn cabal_therapist_names_a_card() {
     let fodder = ready(&mut g, 0, catalog::llanowar_elves());
     let bears = [hand(&mut g, 1, catalog::grizzly_bears()), hand(&mut g, 1, catalog::grizzly_bears())];
     let giant = hand(&mut g, 1, catalog::hill_giant());
-    script(&mut g, [yes(), DecisionAnswer::Cards(vec![fodder]), DecisionAnswer::NamedCard("Grizzly Bears".into())]);
+    script(&mut g, [yes(), DecisionAnswer::NamedCard("Grizzly Bears".into())]);
     begin(&mut g, 0, TurnStep::PreCombatMain);
     drain_stack(&mut g);
     assert!(on_board(&g, therapist) && !on_board(&g, fodder));

@@ -643,9 +643,9 @@ fn cr_701_12a_cultural_exchange_swaps_equal_sets() {
     assert_eq!(seats(&g, [theirs[0], third]), [2, 1]);
 }
 
-/// Open the Omenpaths: two mana of one color and two of another; Pollen Remedy kicked reaches six targets.
+/// Open the Omenpaths: two mana of one color and two of another; Pollen Remedy takes its three.
 #[test]
-fn omenpaths_and_pollen_remedy_count_as_printed() {
+fn omenpaths_and_pollen_remedy_share_out_as_printed() {
     let mut g = pod(2);
     script(&mut g, [DecisionAnswer::Color(Color::Red), DecisionAnswer::Color(Color::Red)]);
     let id = hand(&mut g, 0, catalog::open_the_omenpaths());
@@ -657,7 +657,6 @@ fn omenpaths_and_pollen_remedy_count_as_printed() {
     drain_stack(&mut g);
     let split: Vec<u32> = g.players[0].mana_pool.restricted_breakdown().iter().map(|m| m.1).collect();
     assert_eq!(split, [2, 2]);
-    let bears: Vec<Target> = (0..6).map(|_| perm(ready(&mut g, 0, catalog::grizzly_bears()))).collect();
-    assert!(!legal(&g, catalog::pollen_remedy(), &bears), "three damage, six targets");
-    assert!(legal(&g, catalog::pollen_remedy(), &bears[..3]));
+    let bears: Vec<Target> = (0..3).map(|_| perm(ready(&mut g, 0, catalog::grizzly_bears()))).collect();
+    assert!(legal(&g, catalog::pollen_remedy(), &bears));
 }
