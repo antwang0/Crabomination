@@ -453,6 +453,17 @@ fn parse_profile(name: &str) -> Option<Pilot> {
             Pilot::Uniform => return None,
         });
     }
+    // `<profile>+pf:<names>`: any profile with those play fixes on
+    // (`pump,gift,...` or `all`); a menu profile has the `-pf` suffix.
+    if let Some((base, names)) = name.rsplit_once("+pf:") {
+        let mask = crabomination::server::bot::play_fixes::mask(names)?;
+        return Some(match parse_profile(base)? {
+            Pilot::Scored(w) => Pilot::Scored(w.with_play_fixes(mask)),
+            Pilot::Policy(w) => Pilot::Policy(w.with_play_fixes(mask)),
+            Pilot::Mcts(c) => Pilot::Mcts(MctsConfig { weights: c.weights.with_play_fixes(mask), ..c }),
+            Pilot::Uniform => return None,
+        });
+    }
     if let Some(base) = name.strip_suffix("+cfix") {
         return Some(match parse_profile(base)? {
             Pilot::Scored(w) => Pilot::Scored(EvalWeights { color_fixing: true, ..w }),
@@ -1633,7 +1644,8 @@ fn parse_args() -> Result<Args, String> {
                      --ledger FILE appends one JSON line per pair (offline replays).\n\
                      --corpus DIR writes --pools N (200) sealed decks and --rounds R (6)\n\
                      rounds of deck-vs-deck games as replayable records and text traces.\n\
-                     --replay FILE lists a record (--at N, --dump OUT, --ask PROFILE);\n\
+                     --replay FILE lists a record (--at N, --dump OUT, --ask PROFILE,\n\
+                     --playout GAMES: each move there played to the game's end);\n\
                      --replay DIR checks that every record in DIR replays on this build.\n\
                      --pin-search seeds each game's search stream from its seed, so\n\
                      search and net-leaf games replay (scored games always did).\n\
@@ -2928,6 +2940,11 @@ fn report_honest() {
 /// seat that acted at line N (`--seat S` when line N isn't an action).
 /// Nets as for a ladder run: `CRAB_NET` (default the champion) for a `net`
 /// profile, `CRAB_POLICY_NET` for a `-menu-` one.
+///
+/// `--playout GAMES` plays every distinct move there, the pass included, to
+/// the end of the game that many times (`action_gap::playout`), with the
+/// scored `--pilot` (default `fra-fixes+pf:all`) on both seats and the same
+/// shuffles for every move; `--only TEXT` keeps the moves whose line has it.
 fn replay_record(argv: &[String], i: usize) -> Result<(), String> {
     use crabomination::server::game_record::{self, Line, Outcome};
     let path = argv.get(i + 1).ok_or("--replay needs a record file")?;
@@ -2994,12 +3011,34 @@ fn replay_record(argv: &[String], i: usize) -> Result<(), String> {
         std::fs::write(out, json).map_err(|e| format!("{out}: {e}"))?;
         println!("state written to {out}");
     }
+    let asked = |what: &str| match (flag("--seat"), next) {
+        (Some(s), _) => s.parse().map_err(|e| format!("--seat: {e}")),
+        (None, Some(Line::Action { seat, .. })) => Ok(*seat),
+        _ => Err(format!("{what}: line --at is not an action; name the seat with --seat")),
+    };
+    if let Some(games) = flag("--playout") {
+        let games: u64 = games.parse().map_err(|e| format!("--playout: {e}"))?;
+        let seat = asked("--playout")?;
+        let profile = flag("--pilot").map_or("fra-fixes+pf:all", |p| p);
+        let Some(Pilot::Scored(w)) = parse_profile(profile) else { return Err(format!("--pilot: {profile} is not a scored profile")) };
+        let menu = crabomination::server::decision_menu::menu(&state, seat, &w).ok_or("--playout: nothing to decide there")?;
+        let build = || Pilot::Scored(w).build();
+        println!("playout: {games} games a move, {profile} on both seats, seat {seat}'s wins");
+        for a in &menu.moves {
+            let name = game_record::describe(&state, a);
+            if !matches!(a, crabomination::game::GameAction::PassPriority) && flag("--only").is_some_and(|t| !name.contains(t.as_str())) {
+                continue;
+            }
+            let won: Option<f64> =
+                (0..games).map(|k| crabomination::server::action_gap::playout(&state, seat, a, &build, 0x9147 + k, 60)).sum();
+            match won {
+                Some(won) => println!("  {:.4}  {name}", won / games as f64),
+                None => println!("  refused  {name}"),
+            }
+        }
+    }
     if let Some(profile) = flag("--ask") {
-        let seat = match (flag("--seat"), next) {
-            (Some(s), _) => s.parse().map_err(|e| format!("--seat: {e}"))?,
-            (None, Some(Line::Action { seat, .. })) => *seat,
-            _ => return Err("--ask: line --at is not an action; name the seat with --seat".into()),
-        };
+        let seat = asked("--ask")?;
         let pilot = parse_profile(profile).ok_or_else(|| format!("unknown profile {profile}"))?;
         if profile.contains("net") {
             use crabomination::server::net_eval::{SLOT_BEST, SLOT_CANDIDATE, load_slot};

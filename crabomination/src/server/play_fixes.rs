@@ -56,6 +56,14 @@ pub const LAND_DROP: u32 = 1 << 13;
 pub const AUTOTAP: u32 = 1 << 14;
 /// 06.5: no removal on an attacker once combat damage is dealt.
 pub const LATE_REMOVAL: u32 = 1 << 15;
+/// ML_NOTES x65: "+1/-1 until end of turn" on its own source is a boost too,
+/// for [`PUMP_HOLD`]. Undulating Witness bought it 119 times in 600 games,
+/// never after blocks, where `lethal_pump` spends the same mana better.
+pub const BOOST_DRAWBACK: u32 = 1 << 16;
+/// ML_NOTES x65: a boost spell held past blocks isn't spent after combat for
+/// its rider: "untap it" on an untapped creature (10 of 13), or one +1/+1
+/// counter (20 casts). It keeps for the next fight.
+pub const RIDER_WAITS: u32 = 1 << 17;
 
 pub const NAMES: &[(&str, u32)] = &[
     ("loyalty", LOYALTY_X),
@@ -74,8 +82,12 @@ pub const NAMES: &[(&str, u32)] = &[
     ("land", LAND_DROP),
     ("autotap", AUTOTAP),
     ("late", LATE_REMOVAL),
+    ("drawback", BOOST_DRAWBACK),
+    ("rider", RIDER_WAITS),
 ];
-pub const ALL: u32 = (1 << 16) - 1;
+pub const ALL: u32 = (1 << 18) - 1;
+/// What the client and the lobby play (ladder `-pf`; ML_NOTES "x63 gate").
+pub const ADOPTED: u32 = (1 << 16) - 1;
 
 /// `"pump,gift"` (or `"all"`, `"none"`) -> the mask.
 pub fn mask(names: &str) -> Option<u32> {
@@ -117,6 +129,9 @@ struct Boost {
     on: Vec<CardId>,
     /// It also does something that lasts: a counter, a card, a Jace.
     lasting: bool,
+    /// A spell whose lasting part can wait for the next fight
+    /// ([`RIDER_WAITS`]).
+    waits: bool,
     evasive: bool,
     /// The fixed power it adds to each recipient.
     power: i32,
@@ -124,20 +139,22 @@ struct Boost {
 
 /// Every leaf of `e` as a boost: `Some((boosts, lasts))`, `None` when it does
 /// anything else.
-fn boost_leaves(e: &Effect) -> Option<(bool, bool)> {
+fn boost_leaves(e: &Effect, drawback: bool) -> Option<(bool, bool)> {
     let eot = |d: &Duration| matches!(d, Duration::EndOfTurn | Duration::EndOfCombat);
     match e {
         Effect::PumpPT { duration, .. } | Effect::GrantKeyword { duration, .. } | Effect::GrantKeywords { duration, .. }
             if eot(duration) =>
         {
-            e.prefers_friendly_target().then_some((true, false))
+            let own = matches!(e, Effect::PumpPT { what: Selector::This, power: Value::Const(p), .. } if *p > 0);
+            (e.prefers_friendly_target() || (drawback && own)).then_some((true, false))
         }
-        Effect::Seq(v) => v.iter().try_fold((false, false), |(b, l), x| boost_leaves(x).map(|(b2, l2)| (b | b2, l | l2))),
+        Effect::Seq(v) => v.iter().try_fold((false, false), |(b, l), x| boost_leaves(x, drawback).map(|(b2, l2)| (b | b2, l | l2))),
         _ => benign_trick_rider(e).then_some((false, true)),
     }
 }
 
-fn boost_of(state: &GameState, seat: usize, a: &GameAction) -> Option<Boost> {
+fn boost_of(state: &GameState, seat: usize, a: &GameAction, w: &EvalWeights) -> Option<Boost> {
+    let drawback = w.fixes(BOOST_DRAWBACK);
     let (card, eff, target, extras) = match a {
         GameAction::CastSpell { card_id, target, additional_targets, mode, .. }
         | GameAction::CastFlashback { card_id, target, additional_targets, mode, .. } => {
@@ -148,7 +165,7 @@ fn boost_of(state: &GameState, seat: usize, a: &GameAction) -> Option<Boost> {
             }
             // The mode left open is asked on resolution: a boost if all are.
             let eff = match (&c.definition.effect, mode) {
-                (Effect::ChooseMode(ms), None) if ms.iter().all(|m| boost_leaves(m).is_some_and(|(b, _)| b)) => ms.first()?,
+                (Effect::ChooseMode(ms), None) if ms.iter().all(|m| boost_leaves(m, drawback).is_some_and(|(b, _)| b)) => ms.first()?,
                 (e, m) => mode_branch(e, *m),
             };
             (c, eff, target, additional_targets.as_slice())
@@ -163,7 +180,7 @@ fn boost_of(state: &GameState, seat: usize, a: &GameAction) -> Option<Boost> {
         }
         _ => return None,
     };
-    let (boosts, lasting) = boost_leaves(eff)?;
+    let (boosts, lasting) = boost_leaves(eff, drawback)?;
     if !boosts {
         return None;
     }
@@ -195,14 +212,26 @@ fn boost_of(state: &GameState, seat: usize, a: &GameAction) -> Option<Boost> {
     }
     on.sort_unstable();
     on.dedup();
-    Some(Boost { on, lasting, evasive: grants_evasion(eff), power })
+    let spell = matches!(a, GameAction::CastSpell { .. });
+    let waits = spell && {
+        let idle = |x: &Effect| match x {
+            Effect::Untap { .. } => !on.iter().any(|&id| state.battlefield_find(id).is_some_and(|c| c.tapped)),
+            Effect::AddCounter { .. } => true,
+            _ => boost_leaves(x, drawback).is_some_and(|(_, lasts)| !lasts),
+        };
+        match eff {
+            Effect::Seq(v) => v.iter().all(idle),
+            e => idle(e),
+        }
+    };
+    Some(Boost { on, lasting, waits, evasive: grants_evasion(eff), power })
 }
 
 /// [`PUMP_HOLD`]: a boost bought when it can't change a fight, or on our own
 /// turn before blocks, when the defender still chooses with it in view. Kept
 /// before blocks: evasion for a creature that can attack, and power that
 /// takes the attack to lethal.
-pub(super) fn boost_misses_its_moment(state: &GameState, seat: usize, a: &GameAction) -> bool {
+pub(super) fn boost_misses_its_moment(state: &GameState, seat: usize, a: &GameAction, w: &EvalWeights) -> bool {
     // With something to answer, a boost may be saving a creature.
     if !state.stack.is_empty() || state.players.len() != 2 {
         return false;
@@ -215,9 +244,10 @@ pub(super) fn boost_misses_its_moment(state: &GameState, seat: usize, a: &GameAc
     if !after && !early {
         return false;
     }
-    let Some(b) = boost_of(state, seat, a) else { return false };
+    let Some(b) = boost_of(state, seat, a, w) else { return false };
     if after {
-        return !b.lasting;
+        // A full hand discards the card anyway.
+        return !b.lasting || (w.fixes(RIDER_WAITS) && b.waits && state.players[seat].hand.len() <= 7);
     }
     let swings = |id: CardId| {
         state.battlefield_find(id).is_some_and(|c| c.controller == seat && can_swing(state, c))
@@ -236,6 +266,19 @@ pub(super) fn boost_misses_its_moment(state: &GameState, seat: usize, a: &GameAc
         .fold((0i32, 0i32), |(p, n), c| (p.saturating_add(attacker_damage_value(state, c.id).max(0)), n + i32::from(b.on.contains(&c.id))));
     let life = state.effective_life(attack_target_player(state, seat, 0));
     !(power < life && power.saturating_add(b.power.max(0).saturating_mul(boosted)) >= life)
+}
+
+/// A cast that leaves a creature or a planeswalker and has no better moment
+/// than its controller's own turn (`MctsConfig::tempo_margin`).
+pub(in crate::server) fn builds_the_board(state: &GameState, seat: usize, a: &GameAction) -> bool {
+    use crate::card::CardType;
+    let GameAction::CastSpell { card_id, .. } = a else { return false };
+    state.players[seat].hand.iter().find(|c| c.id == *card_id).is_some_and(|c| {
+        let d = &c.definition;
+        (d.card_types.contains(&CardType::Creature) || d.card_types.contains(&CardType::Planeswalker))
+            && !d.card_types.contains(&CardType::Instant)
+            && !d.keywords.contains(&Keyword::Flash)
+    })
 }
 
 /// `c` could be declared as an attacker this turn, by its own state.
@@ -500,6 +543,7 @@ mod tests {
         assert_eq!(NAMES.len() as u32, ALL.count_ones());
         assert_eq!(mask("pump,gift"), Some(PUMP_HOLD | GIFT));
         assert_eq!((mask("all"), mask("none"), mask("pumps")), (Some(ALL), Some(0), None));
+        assert_eq!(ADOPTED & !ALL, 0);
         let w = with(ALL);
         assert!(w.rating_fixes & RF_TAP_CASTABLE != 0);
         assert_eq!(w.with_play_fixes(0), EvalWeights::fra_fixes_on(), "off is off");
@@ -536,7 +580,7 @@ mod tests {
                 g.battlefield_find_mut(mine[0]).unwrap().summoning_sick = true;
             }
             let c = g.add_card_to_hand(0, card);
-            boost_misses_its_moment(&g, 0, &cast(c, Some(mine[0]), None))
+            boost_misses_its_moment(&g, 0, &cast(c, Some(mine[0]), None), &with(ADOPTED))
         };
         use TurnStep::*;
         assert!(missed(PreCombatMain, 20, false, catalog::giant_growth()), "the defender hasn't chosen yet");
@@ -547,6 +591,53 @@ mod tests {
         assert!(!missed(PreCombatMain, 20, false, catalog::academic_ascent()), "flying before blocks");
         assert!(!missed(PostCombatMain, 20, false, catalog::academic_ascent()), "the Jace stays");
         assert!(!missed(PreCombatMain, 20, false, catalog::lightning_bolt()), "not a boost");
+    }
+
+    /// ML_NOTES x65: "{2}: +1/-1" is a boost, kept for after blocks
+    /// (`lethal_pump` spends it there) unless it wins the race now.
+    #[test]
+    fn a_boost_with_a_drawback_waits_too() {
+        let missed = |step, life: i32, w: &EvalWeights| {
+            let (mut g, mine, _) = board(step, &[catalog::undulating_witness()], &[]);
+            g.players[1].life = life;
+            let pump = GameAction::ActivateAbility {
+                card_id: mine[0],
+                ability_index: 0,
+                target: None,
+                additional_targets: vec![],
+                x_value: None,
+                mode: None,
+            };
+            boost_misses_its_moment(&g, 0, &pump, w)
+        };
+        use TurnStep::*;
+        let (old, new) = (with(ADOPTED), with(ALL));
+        for step in [PreCombatMain, PostCombatMain] {
+            assert!(!missed(step, 20, &old), "the control doesn't see it");
+            assert!(missed(step, 20, &new), "{step:?}");
+        }
+        assert!(!missed(DeclareBlockers, 20, &new));
+        assert!(!missed(PreCombatMain, 4, &new), "3 + 1 is lethal");
+    }
+
+    /// ML_NOTES x65: after combat, neither "untap it" on an untapped
+    /// creature nor a counter is worth the trick; untapping one that
+    /// attacked gives a blocker.
+    #[test]
+    fn a_trick_is_not_spent_on_its_rider() {
+        let missed = |card: crate::card::CardDefinition, mode, tapped, w: &EvalWeights| {
+            let (mut g, mine, _) = board(TurnStep::PostCombatMain, &[catalog::grizzly_bears()], &[]);
+            g.battlefield_find_mut(mine[0]).unwrap().tapped = tapped;
+            let c = g.add_card_to_hand(0, card);
+            boost_misses_its_moment(&g, 0, &cast(c, Some(mine[0]), mode), w)
+        };
+        let (old, new) = (with(ADOPTED), with(ALL));
+        assert!(!missed(catalog::tethermages_advantage(), None, false, &old));
+        assert!(missed(catalog::tethermages_advantage(), None, false, &new));
+        assert!(!missed(catalog::tethermages_advantage(), None, true, &new), "it can block again");
+        assert!(!missed(catalog::charge_the_sanctum(), Some(1), false, &old));
+        assert!(missed(catalog::charge_the_sanctum(), Some(1), false, &new));
+        assert!(!missed(catalog::academic_ascent(), None, false, &new), "the Jace stays");
     }
 
     /// 08.1: Raise Dead asked for its card takes the angel, not the lion.

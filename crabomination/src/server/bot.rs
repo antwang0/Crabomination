@@ -4599,7 +4599,7 @@ pub(super) fn settle_search_action(state: &GameState, seat: usize, action: &Game
 /// cast that does nothing, and a combat buy that changes nothing
 /// (`RF_GANG`). Each mirrors its builder's rule, flags included.
 fn candidate_filter_rejects(state: &GameState, seat: usize, a: &GameAction, w: &EvalWeights) -> bool {
-    if (w.fixes(play_fixes::PUMP_HOLD) && play_fixes::boost_misses_its_moment(state, seat, a))
+    if (w.fixes(play_fixes::PUMP_HOLD) && play_fixes::boost_misses_its_moment(state, seat, a, w))
         || (w.fixes(play_fixes::FLASH) && play_fixes::flash_creature_too_early(state, seat, a))
     {
         return true;
