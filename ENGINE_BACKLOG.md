@@ -931,7 +931,11 @@ Claimed: pod seeds 33160-33199.
 3χ. **Hundred-ninety-seventh (`01WRuXc2ga`): a person's choices during any action, copy keywords on the stack, 17 cards** — `game/rehearsal.rs` is the one place for a question that can't park: an action by or for a person is undone at its first unanswered question, posed, and rerun, so dredge, a Winter Orb's untap, a Gift's opponent, assist, enlist and costs are asked too. Some 40 arms ranked candidates and took the best without asking (`person_picks` and siblings; new gate `scripts/audit_silent_pick.py`). **(CR 702.40a …)** storm, replicate, gravestorm, conspire and casualty are triggers in Commander games (`game/cast_copies.rs`). **⚠ `ask_seat_*` after a `rehearsal.rs` question in one arm asks twice: log both (`ask_opponent`).** **⚠ Take an item off the stack with `lift_stack_item`, never `stack.remove`,** so a trigger can still copy it. 💡 `CRAB_POD_PERSON=<n>` with `CRAB_POD_FUZZ` is the fuzz for all of it. **OPEN:** ENGINE_BACKLOG hundred-ninety-seventh.
 5χ. **Gates (hundred-ninety-seventh, `01WRuXc2ga`, engine at `1a694c3`):** `crabomination_tests` 30,142 / 0 / 1 strict (290 s; precon long pole excluded; goldens and pod digests unchanged), the other crates' (client excluded) 1,874 / 0 / 15; release-fast typecheck clean; clippy (nightly, all targets, client excluded) no errors, only the old `needless_range_loop` family. `--bench` 194,086 and pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical, 0 stalls, `determinism ok`; games/s not compared. Release pods 33080-33098 × 2..8 seats: 30,200 games, **0 panics**. The final engine's 6,300 (33096-33097 with `CRAB_POD_PERSON=8` and FUZZ 1000 / 100, 33098 plain): four undecided, three drawn and one board cap (33097 8 seats, game 2 or 65; unread). The person fuzz lost questions before 33091, so count its coverage from there. ⚠ Read `CRAB_POD_TRACE=0`'s `REJECT` lines, not the panics alone: four of its five bugs crashed nothing. **Next seed: claim past 33159** (33099-33119 released; 33120-33159 the hundred-ninety-eighth's).
 
-## LANDED 2026-12-23 (Commander run, `modern_decks` two-hundred-sixth, `01WRuXc5NV` routine) — 74 of the last missing cards, copies of copies
+## IN FLIGHT 2026-12-23 (Commander run, `modern_decks` two-hundred-seventh, `01WRuXc4Pb` routine) — a departure mid-combat, offers for later slots, the last missing cards
+
+Claimed: pod seeds 33480-33519; card file `decks::cmdr_dec23_f`; of the two-hundred-sixth's OPEN cards, all of them.
+
+## LANDED 2026-12-23 (Commander run, `modern_decks` two-hundred-sixth, `01WRuXc5NV` routine) — 72 of the last missing cards, copies of copies
 
 Pod seeds 33440-33479; card file `decks::cmdr_dec23_e`.
 
@@ -954,19 +958,19 @@ Pod seeds 33440-33479; card file `decks::cmdr_dec23_e`.
   put on it. `touched` is read and right but for the legend rule: what is left is the original's own effect on its copy, or its death to a stat it was
   given. `recopied` was run over `etb` for a quarter of the catalog only, and most of its rows are the first copy's effect on the second.
 - **Documented, not modelled:** Glass Asp and Quenchable Fire ask for the payment as the step begins, as Nafs Asp does; Snowfall's mana is added without asking.
-- ✅ **16 more** (`decks::cmdr_dec23_f`: Judgment of Alexander, Curse of Leeches, Ascent of the Worthy, Divine Deflection, Back from the Brink ..), with
+- ✅ **14 more** (`decks::cmdr_dec23_g`: Judgment of Alexander, Curse of Leeches, Ascent of the Worthy, Divine Deflection ..), with
   `effects/shields.rs` (`Effect::{ShieldYouThisTurn, ShieldTeamDealing, BearYourCreaturesDamage, NoteCountersBefore, RemoveNewCountersAtNextCleanup}`),
-  `StaticEffect::{GraveyardCreaturesMintCopies, CountersReplaceUntap}`, `Keyword::{UntapsByRemoving, PaidNotKicked}` and `Predicate::SourceSacrificedToEmerge`.
+  `StaticEffect::CountersReplaceUntap`, `Keyword::{UntapsByRemoving, PaidNotKicked}` and `Predicate::SourceSacrificedToEmerge`.
   **⚠ Whether a spell *is kicked* is `CardInstance::is_kicked_spell()`** (CR 702.33d); `.kicked` only says its optional cost was paid.
 - ✅ **Engine, CR 701.21a — a creature sacrificed to emerge, offering, bargain or an alternative cost died unheard** (every format): only `PermanentSacrificed`
   was raised, so no Blood Artist and no "whenever you sacrifice a creature" saw it; nor a creature Saga's end (CR 714.4). Found by Foul Emissary's own test.
   **⚠ Pay a sacrifice through `sacrifice_as_cost`** (`stack.rs`), not a hand-pushed event beside `remove_to_graveyard_as_cost`.
 - ⚠ **The client had stopped compiling again** (`CounterType::{Despair, Paralyzation}`, this run's): a new counter kind needs its two client arms, and the suite
   doesn't build the client.
-- **OPEN (cards, about 38, ticket cards aside):** Celestial Dawn, Paleontologist's Pick-Axe, Cherished Hatchling (a filtered flash grant and a this-turn "whenever you cast"),
-  Raging River, Spark Rupture, the land-mana swappers (Naked Singularity, Reality Twist, Ritual of Subdual: `land_mana_replacement` has to go per land for
-  the auto-tapper), Primitive Justice (two repeatable costs), Merseine (a cost read off the host), Bat Colony (a Cave lane in the mana pool), Soldevi Sentry
-  ("when it regenerates this way"), Taunt, Stromgald Spy, Cunning Giant, the two Wiitigos ("since your last upkeep") and the rest.
+- **OPEN (cards): the two-hundred-seventh has them.** What each wants, as far as this run read it: Celestial Dawn; Paleontologist's Pick-Axe; Cherished Hatchling (a
+  filtered flash grant and a this-turn "whenever you cast"); Raging River; Spark Rupture; Primitive Justice (two repeatable costs); Merseine (a cost read off the
+  host); Bat Colony (a Cave lane in the mana pool); Soldevi Sentry ("when it regenerates this way"); Stromgald Spy; Cunning Giant; the two Wiitigos ("since your last
+  upkeep"). ⚠ Read a card's whole text before calling it plain: Blorbian Buddy's second line makes a ticket counter, and the audit, not the reader, caught it.
 
 **Gates:** suite (`crabomination_tests`, nightly, strict, the precon long pole excluded) 30,610 / 0 / 1 with the goldens unchanged; clippy (nightly, all targets, client aside) no errors, the two known stack-size estimates; `--bench` 194,086 decisions, 0 stalls, `determinism ok`; pools fixed / cube / sos / sealed 499,324 / 752,298 / 463,150 / 1,066,146 (as `d821cb3` had them, so the neighbours' rulings and not this run's). Pods with `CRAB_POD_SALT=45`, 2-8 seats, plain / concede / 2 and 4 persons with fuzz, 33440-33456: 2,410 games, **0 panics**, one draw (Divine Intervention), no `REJECT` line in the traced 880. With only the 58 new cards dealt in (`CRAB_POD_SALT_NAMES`, debug assertions on), 33463-33472: 192 games, all decided, 0 panics, 0 `REJECT`.
 

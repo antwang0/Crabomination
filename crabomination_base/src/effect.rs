@@ -6828,7 +6828,8 @@ pub enum Effect {
     },
     /// CR 614 — "if target land is tapped for mana, it produces colorless mana
     /// instead", indefinitely (Quarum Trench Gnomes).
-    ReplaceTargetLandManaWithColorless { what: Selector },
+    /// Only its `color` mana changes, whatever the amount.
+    ReplaceTargetLandManaWithColorless { what: Selector, color: Color },
     /// CR 615 — Silhouette: this turn, prevent damage to it from a source caused
     /// by a spell or ability that targets it.
     PreventTargetingDamageThisTurn { what: Selector },
@@ -7671,6 +7672,7 @@ pub enum Effect {
     YourLandsProduceColorThisTurn(crate::mana::Color),
     /// Hall of Gemstone: a chosen color for every land tapped for mana this turn,
     /// for every seat — global `YourLandsProduceColorThisTurn`.
+    /// Only colored mana changes ("instead of any other color").
     AllLandsProduceChosenColorThisTurn { chooser: PlayerRef },
     /// "Each player may discard up to `max` cards. This deals damage to each
     /// player equal to `max` minus the number they discarded" (Mind Bomb).
@@ -11795,7 +11797,8 @@ pub enum Effect {
     /// CR 508.1d — "During `who`'s next turn, creatures that player controls
     /// attack [this] if able" (Gideon Jura's +2). Sets each resolved player's
     /// `attack_lure` to the source; the declaration enforces it.
-    LureCreaturesToSourceNextTurn { who: Selector },
+    /// `to_you`: they attack you instead (Taunt).
+    LureCreaturesToSourceNextTurn { who: Selector, #[serde(default)] to_you: bool },
     /// CR 508.1d — "During `who`'s next turn, each creature that player
     /// controls attacks if able" (Rowan Kenrith's +2): a requirement on the
     /// player, so a creature they get later is bound too.

@@ -1882,6 +1882,56 @@ impl ManaPool {
         }
     }
 
+    /// CR 614 — the mana added since `before` whose type `takes` (`None` is colorless) becomes `to` instead,
+    /// amount and spend restriction kept.
+    pub fn retype_since(&mut self, before: &ManaPool, takes: impl Fn(Option<Color>) -> bool, to: Option<Color>) {
+        let mut moved = 0u32;
+        for c in Color::ALL {
+            let new = self.amount(c).saturating_sub(before.amount(c));
+            if new > 0 && takes(Some(c)) {
+                *self.slot_mut(c) -= new;
+                moved = moved.saturating_add(new);
+            }
+        }
+        let new = self.colorless.saturating_sub(before.colorless);
+        if new > 0 && takes(None) {
+            self.colorless -= new;
+            moved = moved.saturating_add(new);
+        }
+        match to {
+            Some(c) => self.add(c, moved),
+            None => self.add_colorless(moved),
+        }
+        let mut bound: Vec<(u32, SpendRestriction)> = Vec::new();
+        for (c, n, r) in &mut self.restricted {
+            let had = before.restricted.iter().find(|(bc, _, br)| bc == c && br == r).map_or(0, |e| e.1);
+            let new = n.saturating_sub(had);
+            if new > 0 && takes(Some(*c)) {
+                *n -= new;
+                bound.push((new, *r));
+            }
+        }
+        for (n, r) in &mut self.restricted_colorless {
+            let had = before.restricted_colorless.iter().find(|(_, br)| br == r).map_or(0, |e| e.0);
+            let new = n.saturating_sub(had);
+            if new > 0 && takes(None) {
+                *n -= new;
+                bound.push((new, *r));
+            }
+        }
+        if bound.is_empty() {
+            return;
+        }
+        self.restricted.retain(|e| e.1 > 0);
+        self.restricted_colorless.retain(|e| e.0 > 0);
+        for (n, r) in bound {
+            match to {
+                Some(c) => self.add_restricted(c, n, r),
+                None => self.add_restricted_colorless(n, r),
+            }
+        }
+    }
+
     /// Colorless sibling of [`add_restricted`] (Powerstone tokens).
     pub fn add_restricted_colorless(&mut self, amount: u32, restriction: SpendRestriction) {
         if amount == 0 {

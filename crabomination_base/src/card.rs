@@ -2140,8 +2140,8 @@ pub enum Keyword {
     /// CR 702.61 — split second only while the spell was kicked (Molten
     /// Disaster). Read by `stack_has_split_second` with `CardInstance.kicked`.
     SplitSecondIfKicked,
-    /// The card's `Kicker` / `Multikicker` is a plain "as an additional cost to cast this spell, you may pay …" (Taste
-    /// of Paradise, Undergrowth): paid the same way, but the spell isn't kicked and has no kicker (CR 702.33d).
+    /// The card's `Kicker` / `Multikicker` is a plain "as an additional cost to cast this spell, you may pay …"
+    /// (Undergrowth): paid the same way, but the spell isn't kicked and has no kicker (CR 702.33d).
     PaidNotKicked,
     /// CR 614 — "If this creature would untap during your untap step, remove a `0` counter from it instead. If you do,
     /// untap it" (Bewitching Leechcraft): with none to remove it stays tapped.

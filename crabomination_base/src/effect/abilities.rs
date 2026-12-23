@@ -1680,9 +1680,9 @@ pub enum StaticEffect {
     /// creature cards.
     GraveyardCreaturesHaveScavenge,
     /// "Exile a creature card from your graveyard and pay its mana cost: Create a token that's a copy of that card.
-    /// Activate only as a sorcery" (Back from the Brink) — carried by each creature card in the controller's graveyard,
-    /// as Varolz's scavenge is.
-    GraveyardCreaturesMintCopies,
+    /// Activate only as a sorcery" (Back from the Brink). Offered on each creature card as a virtual
+    /// `from_graveyard` ability, each at a cost of its own ({X} is 0, its ruling).
+    GraveyardCreaturesMayBecomeTokens,
     /// CR 614 — "If a permanent with a `0` counter on it would untap during its controller's untap step, remove all
     /// `0` counters from it instead" (Freyalise's Winds).
     CountersReplaceUntap(crate::card::CounterType),
@@ -4711,11 +4711,13 @@ pub enum StaticEffect {
     /// deal damage to you, it deals that damage to its controller instead"
     /// (Harsh Judgment). Reads the source's `chosen_color`.
     RedirectChosenColorSpellDamageToController,
-    /// CR 605 — "If a basic land you control is tapped for mana, it produces
-    /// mana of the chosen color instead of any other type" (Pulse of
-    /// Llanowar). The chosen-colour, own-basics-only sibling of
-    /// `LandsProduceColorInstead`.
-    YourBasicLandsProduceChosenColorInstead,
+    /// CR 614 — "If a basic land you control is tapped for mana, it produces mana of a color of your choice instead
+    /// of any other type" (Pulse of Llanowar): chosen at each tap, the amount kept.
+    YourBasicLandsProduceAnyColorInstead,
+    /// CR 614 — "If a [land type] is tapped for mana, it produces [mana] instead of any other type", each row a land
+    /// type (`None` = any land) and what it makes (`None` = {C}). The amount is kept, unlike
+    /// `LandsProduceColorInstead`'s (Infernal Darkness, Ritual of Subdual, Naked Singularity, Reality Twist).
+    LandsProduceTypeInstead(Vec<(Option<crate::card::LandType>, Option<crate::mana::Color>)>),
     /// CR 601.2 — "Players can't cast spells that share a color with the spell
     /// most recently cast this turn" (Mana Maze).
     CantCastSharingColorWithLastCastSpell,

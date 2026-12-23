@@ -171,7 +171,7 @@ pub fn gideon_jura() -> CardDefinition {
         loyalty_abilities: vec![
             LoyaltyAbility {
                 loyalty_cost: 2,
-                effect: Effect::LureCreaturesToSourceNextTurn { who: target_filtered(R::OpponentPlayer) },
+                effect: Effect::LureCreaturesToSourceNextTurn { who: target_filtered(R::OpponentPlayer), to_you: false },
                 ..Default::default()
             },
             LoyaltyAbility {

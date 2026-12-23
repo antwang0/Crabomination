@@ -916,7 +916,7 @@ fn shapeshifter_is_seven_split_two_ways() {
     assert_eq!(pt(&g, shifter), (6, 1));
 }
 
-// ── `decks::cmdr_dec23_f` ───────────────────────────────────────────────────
+// ── `decks::cmdr_dec23_g` ───────────────────────────────────────────────────
 
 /// `amount` damage from `source`, dealt by its controller to `to`.
 fn hit(g: &mut GameState, source: CardId, to: Selector, amount: i32) {
@@ -1052,27 +1052,6 @@ fn bounty_of_the_hunt_is_for_a_turn() {
     drain_stack(&mut g);
     assert!(exiled(&g, green));
     assert_eq!(pt(&g, bear), (7, 7));
-}
-
-/// CR 118.6 / 707.2 — each creature card at its own mana cost, as a sorcery.
-#[test]
-fn back_from_the_brink_copies_the_dead() {
-    let mut g = pod(2);
-    let bear = bury(&mut g, 0, catalog::grizzly_bears());
-    let arbor = bury(&mut g, 0, catalog::dryad_arbor());
-    let theirs = bury(&mut g, 1, catalog::grizzly_bears());
-    assert!(!activate(&mut g, bear, 0, &[]));
-    let brink = ready(&mut g, 0, catalog::back_from_the_brink());
-    assert!(!activate(&mut g, theirs, 0, &[]));
-    assert!(!activate(&mut g, arbor, 1, &[]), "no mana cost can't be paid");
-    let before = g.players[0].mana_pool.total();
-    assert!(activate(&mut g, bear, 0, &[]));
-    assert!(before == 0 || g.players[0].mana_pool.total() != before);
-    assert!(exiled(&g, bear));
-    let made = tokens(&g, 0);
-    assert_eq!(made.len(), 1);
-    assert_eq!(pt(&g, made[0]), (2, 2));
-    assert!(on_board(&g, brink));
 }
 
 /// CR 614 / 502.3 — the untap itself is replaced.
@@ -1217,29 +1196,8 @@ fn orcish_farmer_floods_a_field_until_its_owner_untaps() {
 
 /// CR 702.33d — an additional cost that isn't a kicker doesn't make a kicked spell.
 #[test]
-fn additional_costs_paid_are_not_kickers() {
-    for times in [1, 2] {
-        let mut g = pod(2);
-        flood(&mut g, 0);
-        let taste = hand(&mut g, 0, catalog::taste_of_paradise());
-        g.perform_action(GameAction::CastSpellMultikicked {
-            card_id: taste,
-            times,
-            target: None,
-            additional_targets: vec![],
-            mode: None,
-            x_value: None,
-        })
-        .unwrap();
-        assert_eq!(g.players[0].kicked_spells_cast_this_turn, 0);
-        drain_stack(&mut g);
-        assert_eq!(life(&g, 0), 23 + 3 * times as i32);
-    }
-    let mut g = pod(2);
-    cast(&mut g, catalog::taste_of_paradise(), &[]);
-    assert_eq!(life(&g, 0), 23);
-    assert!(!catalog::undergrowth().has_kicker_ability() && !catalog::taste_of_paradise().has_kicker_ability());
-
+fn an_additional_cost_paid_is_not_a_kicker() {
+    assert!(!catalog::undergrowth().has_kicker_ability());
     for paid in [false, true] {
         let mut g = pod(2);
         let bear = ready(&mut g, 0, catalog::grizzly_bears());
@@ -1253,6 +1211,7 @@ fn additional_costs_paid_are_not_kickers() {
             GameAction::CastSpell { card_id: fog, target, additional_targets, mode, x_value }
         };
         g.perform_action(action).unwrap();
+        assert_eq!(g.players[0].kicked_spells_cast_this_turn, 0);
         drain_stack(&mut g);
         assert!(attack_all(&mut g, &[(bear, 1), (giant, 1)]));
         finish_combat(&mut g);

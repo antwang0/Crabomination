@@ -3672,8 +3672,11 @@ impl GameState {
                 .unwrap_or(0),
             Value::SquadCount => ctx
                 .source
-                .and_then(|s| self.battlefield_find(s))
-                .map(|c| c.squad_count as i32)
+                .and_then(|s| {
+                    let here = self.battlefield_find(s).map(|c| c.squad_count);
+                    here.or_else(|| self.resolving_spell(s).map(|c| c.squad_count))
+                })
+                .map(|n| n as i32)
                 .unwrap_or(0),
             // A permanent reads its own stamped count; a resolving spell
             // (Spell Contortion) reads the count threaded onto the context.

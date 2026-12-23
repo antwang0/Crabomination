@@ -1374,7 +1374,7 @@ impl Effect {
             | Effect::CantAttackNextTurn { what }
             | Effect::CantAttackThisTurn { what }
             | Effect::LicidAttach { host: what, .. }
-            | Effect::ReplaceTargetLandManaWithColorless { what }
+            | Effect::ReplaceTargetLandManaWithColorless { what, .. }
             | Effect::PreventTargetingDamageThisTurn { what } => sel_has_target(what),
             Effect::NameCardRevealRandomDiscardNamed { who, .. } => player_has_target(who),
             Effect::AtYourNextUpkeep { body } | Effect::AtNextTurnsUpkeep { body } => {
@@ -2378,7 +2378,7 @@ impl Effect {
             Effect::DiscardHandDrawThatMany { who } | Effect::DiscardHandDrawThatManyLess { who, .. } => {
                 sel_has_target(who)
             }
-            Effect::LureCreaturesToSourceNextTurn { who }
+            Effect::LureCreaturesToSourceNextTurn { who, .. }
             | Effect::AttackIfAbleDuringTheirNextTurn { who }
             | Effect::AttackIfAbleThisTurn { who } => sel_has_target(who),
             Effect::Draw { who, amount }
@@ -3728,7 +3728,7 @@ impl Effect {
             // Sign in Blood) but can be narrower (Howling Mine-style "you").
             Effect::Discard { who, .. }
             | Effect::PlayerMayStampSourceTurn { who }
-            | Effect::LureCreaturesToSourceNextTurn { who }
+            | Effect::LureCreaturesToSourceNextTurn { who, .. }
             | Effect::AttackIfAbleDuringTheirNextTurn { who }
             | Effect::AttackIfAbleThisTurn { who }
             | Effect::DiscardAnyNumber { who, .. }
@@ -5804,7 +5804,7 @@ impl Effect {
                 // the bare slot falls through to the arms below.
                 Effect::Discard { who, .. }
                 | Effect::PlayerMayStampSourceTurn { who }
-                | Effect::LureCreaturesToSourceNextTurn { who }
+                | Effect::LureCreaturesToSourceNextTurn { who, .. }
                 | Effect::AttackIfAbleDuringTheirNextTurn { who }
                 | Effect::AttackIfAbleThisTurn { who }
                 | Effect::DiscardAnyNumber { who, .. }
@@ -6108,7 +6108,7 @@ impl Effect {
                 Effect::PreventTargetingDamageThisTurn { what }
                 | Effect::RedirectSpellDamageToItsController { what }
                 | Effect::TapAndHoldWhileSourceTapped { what }
-                | Effect::ReplaceTargetLandManaWithColorless { what } => sel_find(what, slot),
+                | Effect::ReplaceTargetLandManaWithColorless { what, .. } => sel_find(what, slot),
                 Effect::DealDamageExcessTo { to, amount, excess_to, .. } => sel_find(to, slot)
                     .or_else(|| val_find(amount, slot))
                     .or_else(|| sel_find(excess_to, slot)),
@@ -6291,7 +6291,7 @@ impl Effect {
                 | Effect::SacrificeHalf { who, .. }
                 | Effect::SacrificeAllButN { who, .. } => sel_find(who, slot),
                 Effect::SetLifeTotal { who, .. } => sel_find(who, slot),
-                Effect::LureCreaturesToSourceNextTurn { who }
+                Effect::LureCreaturesToSourceNextTurn { who, .. }
             | Effect::AttackIfAbleDuringTheirNextTurn { who }
             | Effect::AttackIfAbleThisTurn { who } => sel_find(who, slot),
                 Effect::Drain { from, to, .. } | Effect::DrainLifeLost { from, to, .. } => {
