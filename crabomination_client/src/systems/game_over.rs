@@ -102,6 +102,38 @@ use crate::theme::{
     FIELD_BG_FOCUSED, RADIUS_BUTTON, RADIUS_PANEL,
 };
 
+/// What a match lays on the table: its cards, an opponent's face-down hand
+/// and the decks (neither is a [`Card`], and both stayed on the table for the
+/// next match), and each seat's pile and target marker.
+type OnTable = Or<(
+    With<Card>,
+    With<crate::card::OpponentHandCard>,
+    With<crate::card::DeckPile>,
+    With<crate::card::GraveyardPile>,
+    With<crate::card::PlayerTargetZone>,
+)>;
+
+/// The result line and its text and border colours, tinted so the player
+/// feels the result before they read it. A teammate's win is yours too
+/// (CR 810.8a); a spectator won and lost nothing.
+fn verdict(cv: &crabomination::net::ClientView, winner: Option<usize>) -> (String, Color, Color) {
+    let Some(seat) = winner else {
+        return ("Draw.".to_string(), theme::ACCENT_GOLD, theme::ACCENT_GOLD);
+    };
+    let winner = cv.players.iter().find(|p| p.seat == seat);
+    let name = winner.map_or_else(|| format!("Seat {seat}"), |p| p.name.clone());
+    if !cv.players.iter().any(|p| p.seat == cv.your_seat) {
+        return (format!("{name} wins."), theme::ACCENT_GOLD, theme::ACCENT_GOLD);
+    }
+    if seat == cv.your_seat {
+        (format!("Victory! {name} wins."), theme::TEXT_GOOD, theme::ACCENT_GREEN)
+    } else if winner.is_some_and(|w| !crate::systems::legal_target_filter::is_opponent(cv, w)) {
+        ("Victory! Your team wins.".to_string(), theme::TEXT_GOOD, theme::ACCENT_GREEN)
+    } else {
+        (format!("Defeat. {name} wins."), theme::TEXT_DANGER, theme::BUTTON_DANGER_BG)
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn sync_game_over_modal(
     view: Res<CurrentView>,
@@ -124,37 +156,7 @@ pub fn sync_game_over_modal(
         return;
     }
     let Some(cv) = view.0.as_ref() else { return };
-    // `subtitle_color` tints the win/loss line so the player feels the
-    // result before they read it. Border color picks the same hue at
-    // higher saturation so the modal frame matches.
-    let (title, subtitle_color, border_color) = match winner {
-        Some(seat) => {
-            let name = cv
-                .players
-                .iter()
-                .find(|p| p.seat == seat)
-                .map(|p| p.name.clone())
-                .unwrap_or_else(|| format!("Seat {seat}"));
-            if seat == cv.your_seat {
-                (
-                    format!("Victory! {name} wins."),
-                    theme::TEXT_GOOD,
-                    theme::ACCENT_GREEN,
-                )
-            } else {
-                (
-                    format!("Defeat. {name} wins."),
-                    theme::TEXT_DANGER,
-                    theme::BUTTON_DANGER_BG,
-                )
-            }
-        }
-        None => (
-            "Draw.".to_string(),
-            theme::ACCENT_GOLD,
-            theme::ACCENT_GOLD,
-        ),
-    };
+    let (title, subtitle_color, border_color) = verdict(cv, winner);
     // Build a one-line summary of every seat's final life total —
     // surfaced as a sub-subtitle so the player sees "how close" the
     // result was. Format: "You: 1 life — Opp: -3 life" (your seat
@@ -571,7 +573,7 @@ pub fn handle_new_game_button(
 pub fn handle_rematch_button(
     button_q: Query<&Interaction, (Changed<Interaction>, With<RematchButton>)>,
     modal_q: Query<Entity, With<GameOverModalRoot>>,
-    cards_q: Query<Entity, With<Card>>,
+    table_q: Query<Entity, OnTable>,
     view: ResMut<CurrentView>,
     ended: ResMut<MatchEnded>,
     log: ResMut<GameLog>,
@@ -583,7 +585,7 @@ pub fn handle_rematch_button(
     if !button_q.iter().any(|i| *i == Interaction::Pressed) {
         return;
     }
-    rematch_in_place(commands, modal_q, cards_q, view, ended, log, *format, *kind, match_state);
+    rematch_in_place(commands, modal_q, table_q, view, ended, log, *format, *kind, match_state);
 }
 
 /// When a game ends and `auto_rematch.remaining > 0`, fire a rematch
@@ -592,7 +594,7 @@ pub fn handle_rematch_button(
 pub fn apply_auto_rematch_on_game_over(
     view: ResMut<CurrentView>,
     modal_q: Query<Entity, With<GameOverModalRoot>>,
-    cards_q: Query<Entity, With<Card>>,
+    table_q: Query<Entity, OnTable>,
     ended: ResMut<MatchEnded>,
     log: ResMut<GameLog>,
     format: Res<ActiveMatchFormat>,
@@ -609,14 +611,14 @@ pub fn apply_auto_rematch_on_game_over(
     if !matches!(*kind, ActiveMatchKind::SpectateBotVsBot) { return; }
     if auto.remaining == 0 { return; }
     auto.remaining -= 1;
-    rematch_in_place(commands, modal_q, cards_q, view, ended, log, *format, *kind, match_state);
+    rematch_in_place(commands, modal_q, table_q, view, ended, log, *format, *kind, match_state);
 }
 
 #[allow(clippy::too_many_arguments)]
 fn rematch_in_place(
     mut commands: Commands,
     modal_q: Query<Entity, With<GameOverModalRoot>>,
-    cards_q: Query<Entity, With<Card>>,
+    table_q: Query<Entity, OnTable>,
     mut view: ResMut<CurrentView>,
     mut ended: ResMut<MatchEnded>,
     mut log: ResMut<GameLog>,
@@ -627,7 +629,7 @@ fn rematch_in_place(
     for e in &modal_q {
         commands.entity(e).despawn();
     }
-    for e in &cards_q {
+    for e in &table_q {
         commands.entity(e).despawn();
     }
 
@@ -643,19 +645,19 @@ fn rematch_in_place(
 /// `OnExit(AppState::InGame)` cleanup so a return-to-menu doesn't
 /// leave the HUD floating on top of the menu UI. Despawns every UI
 /// node tagged `InGameRoot` (covers the corner panels, the action
-/// button row, the quality panel, etc.) plus every `Card` entity.
+/// button row, the quality panel, etc.) plus everything lying [`OnTable`].
 /// The game-over modal is included via its own marker.
 pub fn cleanup_in_game_entities(
     mut commands: Commands,
     in_game_roots: Query<Entity, With<crate::systems::game_ui::InGameRoot>>,
-    cards: Query<Entity, With<Card>>,
+    table: Query<Entity, OnTable>,
     modals: Query<Entity, With<GameOverModalRoot>>,
     mut auto: ResMut<AutoRematchState>,
 ) {
     for e in &in_game_roots {
         commands.entity(e).despawn();
     }
-    for e in &cards {
+    for e in &table {
         commands.entity(e).despawn();
     }
     for e in &modals {
@@ -664,4 +666,28 @@ pub fn cleanup_in_game_entities(
     // Reset auto-rematch state; a fresh InGame session shouldn't
     // inherit a queue from a previous one.
     *auto = AutoRematchState::default();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A spectator saw "Defeat." whoever won, and so did a winner's teammate.
+    #[test]
+    fn the_verdict_is_the_viewers() {
+        let state = crabomination::demo::build_commander_state_seeded(7);
+        let mut cv = crabomination::server::view::project(&state, 0);
+        let line = |cv: &crabomination::net::ClientView, winner| verdict(cv, winner).0;
+        let name = cv.players[1].name.clone();
+        assert!(line(&cv, Some(0)).starts_with("Victory!"));
+        assert_eq!(line(&cv, Some(1)), format!("Defeat. {name} wins."));
+        assert_eq!(line(&cv, None), "Draw.");
+        for p in &mut cv.players {
+            p.team = p.seat / 2;
+        }
+        assert_eq!(line(&cv, Some(1)), "Victory! Your team wins.");
+        assert!(line(&cv, Some(2)).starts_with("Defeat."));
+        cv.your_seat = crabomination::net::SPECTATOR_SEAT;
+        assert_eq!(line(&cv, Some(1)), format!("{name} wins."));
+    }
 }

@@ -253,17 +253,17 @@ owner→controller, the combat preview and chips, and the text items below
 
 **Board / panels show the wrong state**
 - [x] (V) Rows, clicks and the abilities menu key on `owner`, not `controller` (stolen permanents).
-- [ ] (V) Pod seats 2+ have no graveyard pile or player target zone.
-- [ ] Animated Vehicles / lands keep their spawn row and never show tapped.
-- [ ] Transform / turn face up never re-skins; back-face MDFC art path wrong.
-- [ ] Exiled cards fly to the library / graveyard pile.
-- [ ] Spectating a duel stacks both boards on the far side.
-- [ ] Opponents' face-down hand cards leak into the next match.
+- [x] (V) Pod seats 2+ have no graveyard pile or player target zone.
+- [x] Animated Vehicles / lands keep their spawn row and never show tapped.
+- [x] Transform / turn face up never re-skins; back-face MDFC art path wrong.
+- [x] Exiled cards fly to the library / graveyard pile.
+- [x] Spectating a duel stacks both boards on the far side.
+- [x] Opponents' face-down hand cards leak into the next match.
 - [x] (V) Combat preview re-projects dealt damage (false LETHAL) — server `combat_preview`.
 - [x] (V) Attackers all read "unblocked" after blocks are declared.
 - [ ] (V) "Zzz" through the opponent's turn on creatures that can block.
 - [ ] Pod threat alarm sums every opponent (on at full life).
-- [ ] (V) Spectators see "Defeat.".
+- [x] (V) Spectators see "Defeat.".
 - [ ] Alt peek and zone browsers don't refresh while open; MDFC back face shown twice.
 - [ ] Rematch carries life history / life ticker; `MatchStats` leaks into puzzles.
 - [ ] Chess clock not reset, ticks after game over, bills humans for bot think; rope toast lost after a manual-mana suspend.

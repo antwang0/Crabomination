@@ -63,7 +63,7 @@ use systems::input_guard::text_input_active;
 use systems::animate::{
     adjust_animation_speed, animate_combat_lurch, animate_draw_card,
     animate_mdfc_flip, animate_hand_slide,
-    animate_hover_lift, animate_play_card, animate_return_to_deck, animate_return_to_hand,
+    animate_hover_lift, animate_play_card, animate_fly_away, animate_return_to_hand,
     animate_reveal_peek, animate_send_to_graveyard, animate_tap, update_combat_lurch_targets,
     AnimationSpeed,
 };
@@ -628,7 +628,10 @@ fn main() {
         // Visual sync (after game logic)
         .add_systems(
             Update,
-            sync_game_visuals.after(GameLogicSet).run_if(in_state(AppState::InGame)),
+            (crate::card::sync_seat_scaffolding, sync_game_visuals, systems::game_ui::sync_permanent_faces)
+                .chain()
+                .after(GameLogicSet)
+                .run_if(in_state(AppState::InGame)),
         )
         // Keyboard selection marker — runs after sync so freshly-spawned
         // hand / bf entities exist; mirrors into `CardHovered` so the
@@ -727,7 +730,7 @@ fn main() {
                 animate_draw_card,
                 animate_hand_slide,
                 animate_play_card,
-                animate_return_to_deck,
+                animate_fly_away,
                 animate_send_to_graveyard,
                 animate_tap,
                 animate_reveal_peek,
@@ -1243,22 +1246,16 @@ fn setup(
     gfx: Res<GraphicsConfig>,
     quality: Res<RenderQuality>,
 ) {
-    // Card meshes are spawned by `sync_game_visuals` from the first ClientView
-    // that arrives. Here we just initialize shared mesh/material assets and
-    // the always-present scaffolding: per-seat graveyard piles and one
-    // click-to-target zone per opponent. The demo state defines the seat
-    // count; for true multiplayer this will eventually come from the lobby.
-    let demo = crabomination::demo::build_demo_state();
-    let n_seats = demo.players.len();
-    let viewer_seat = 0;
+    // Cards are spawned by `sync_game_visuals` from the first ClientView that
+    // arrives, and each seat's pile and target marker by
+    // `sync_seat_scaffolding`. Here we just initialize the shared mesh and
+    // material assets.
     init_shared_assets(
         &mut commands,
         &mut meshes,
         &mut materials,
         &asset_server,
         quality.corner_segments(),
-        n_seats,
-        viewer_seat,
     );
     crate::systems::counter_coins::init_counter_coin_assets(&mut commands, &mut materials);
 

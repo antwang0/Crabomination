@@ -313,16 +313,18 @@ unless they start with `crabomination/`.
   on owner. Layout, spawn, rebalance (moves a permanent that changes hands;
   `CardOwner` now = the seat it sits at), input, chips, piles, threat alarm
   all read `controller`; leaving cards fly to the graveyard that has them.
-- **(V)** Graveyard piles and player target zones are spawned once at startup
+- ✅ 2026-12-23: **(V)** Graveyard piles and player target zones are spawned once at startup
   for the 2-seat demo state (`main.rs:1205`): pod seats 2+ have none, and the
-  keyboard cursor can't select those players.
-- A crewed Vehicle / animated land keeps its spawn-time row and never shows
+  keyboard cursor can't select those players. `card::sync_seat_scaffolding` now
+  follows the view's seats.
+- ✅ 2026-12-23: A crewed Vehicle / animated land keeps its spawn-time row and never shows
   tapped (`visual_sync.rs:1186`).
-- A permanent that transforms or turns face up keeps its old art; a back-face
+- ✅ 2026-12-23: A permanent that transforms or turns face up keeps its old art; a back-face
   MDFC loads `<back>.jpg`, which the prefetch saves as `<back>_back.jpg`.
-- Cards going to exile fly to the library or graveyard pile.
-- Spectating a duel puts both boards on the far side (`layout.rs:168`).
-- Opponents' face-down hand cards leak into the next match.
+- ✅ 2026-12-23: Cards going to exile fly to the library or graveyard pile
+  (`visual_sync::gone_to` now looks the card up).
+- ✅ 2026-12-23: Spectating a duel puts both boards on the far side (`layout.rs:168`).
+- ✅ 2026-12-23: Opponents' face-down hand cards leak into the next match.
 - ✅ Combat preview now stops after regular damage. In the first-strike
   priority window it projects only the remaining regular damage step
   (`f44428c60`); the client batch's regression test
@@ -335,7 +337,7 @@ unless they start with `crabomination/`.
   (`keyword_label.rs:596`; the inspector already checks the active player).
 - Pods: the "threatened" alarm sums every opponent's power, by owner, so it's
   on at 40 life on turn 6 (`player_stats.rs:854`).
-- **(V)** Spectators see "Defeat." for any result (`game_over.rs:123`).
+- ✅ 2026-12-23: **(V)** Spectators see "Defeat." for any result (`game_over.rs:123`).
 - Alt peek never refreshes while held; an MDFC on its back face shows that
   face twice (`ui.rs:738`). Zone browsers don't refresh while open.
 - Rematch carries the life history and life ticker over ("+20" floaters);
