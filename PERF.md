@@ -3183,6 +3183,19 @@ the A/B base. ⚠ **Every reading below this line was taken on 1.95.0** — no
 1.99.0 baseline has been taken yet, so the first perf row on the new pin
 re-takes its own base rather than diffing against one of them.
 
+### 2026-12-23 (Commander run, `modern_decks` two-hundred-first `01WRuXc63J`) — guardrail; one cast pipeline for every zone
+
+```text
+base 5ea6982 against the closing engine (two-hundred-second's CR 400.7 work included), both release-fast, callgrind, --games 4 --seed 30710 --threads 1
+  fixed    878,777,818 ->   881,885,260   +0.35 %   (+0.07 % before that merge)
+  cube   1,668,499,483 -> 1,674,699,957   +0.37 %   (+0.05 %)
+  --bench            194,086 decisions, 0 stalls, determinism ok
+  pools (--games 200 --seed 30710)  fixed / cube 499,324 / 751,646 identical; sos 463,150 -> 463,138, sealed 1,066,512 -> 1,066,464
+```
+
+`sos` and `sealed` moved with the costs of a cast from exile and a flashback, or a later slot's prompt; not bisected. On the tip merged with `6cc7f63`
+(a duel's declarations come first, six more card and rules commits) only `cube` differs: **752,312**. Wall clock x6: 109-144k decisions/s for the base, 122-134k for the tip.
+
 ### 2026-12-23 (Commander run, `modern_decks` two-hundred-second `01WRuXc3mB`) — guardrail; a blinked permanent is a new object
 
 ```text
@@ -16717,6 +16730,27 @@ callgrind release-fast, the pilot -it64 self-mirror, SOS sealed, CRAB_LADDER_ONL
 
 The sweep's 2-4 % estimate assumed more settled finalists than rollouts produce: a rollout's
 steps are mostly passes, declarations and prompts, which carry no dry run.
+
+### `(-393)` a parked view is written where it lies — **fixed -0.103 / cube -0.076 / sealed +0.028 %**; `(-392)` a static's scope is one walk of its filter — **cube -0.486 / sealed -0.028 / fixed +0.009 %**
+
+The two rows `(-380)` and `(-379)` left open, measured one on top of the other (batch 25, 2026-12-23).
+
+- **`(-392)`** `affected_from_requirement` asked `simple_walker_can_handle` and `extract_power_gate` first, a walk of the
+  filter's tree each, and then walked it a third time to build the scope. For a plain conjunction, nearly every filter, the
+  first two only confirm what the third finds. The first pass now skips them (`affected_walk::<false>`) and starts over with
+  them on at the first leaf outside the simple set and at every conflict. `debug_assert_eq!` compares the two on every
+  call. That is about half of the function's 53.4 M on `cube`, without the per-definition cache `(-380)` pointed at.
+- **`(-393)`** `cp_pool::alloc_parked` popped the last box, asked twice whether it was unique, wrote it and pushed it back.
+  It is now asked once and written in place; a box still held is dropped as before.
+
+```text
+callgrind --a dflt --b dflt --threads 1 --seed 1, --games 6 (sealed 1), profiling-fast, system allocator, base = both reverted:
+              base             (-392)           (-392) + (-393)     both
+  fixed   1,457,848,117    1,457,976,472    1,456,478,175      -0.094 %
+  cube    5,168,958,143    5,143,856,266    5,139,924,654      -0.562 %
+  sealed     55,669,736       55,654,330       55,669,864      +0.000 %
+the same games in all three pools; golden traces identical
+```
 
 ### `(-391)` the CR 613.8 second pass returns pass 1 when its gates are moot — **4-seat pod Ir -6.72 %**; fixed -0.101 / cube -0.158 / sealed -0.171 %
 

@@ -2553,10 +2553,16 @@ pub fn lens_of_clarity() -> CardDefinition {
         name: "Lens of Clarity",
         cost: cost(&[generic(1)]),
         card_types: vec![CardType::Artifact],
-        static_abilities: vec![StaticAbility {
-            description: "You may look at the top card of your library and at face-down creatures you don't control any time.",
-            effect: StaticEffect::MayLookAtOwnLibraryTop,
-        }],
+        static_abilities: vec![
+            StaticAbility {
+                description: "You may look at the top card of your library any time.",
+                effect: StaticEffect::MayLookAtOwnLibraryTop,
+            },
+            StaticAbility {
+                description: "You may look at face-down creatures you don't control any time.",
+                effect: StaticEffect::MayLookAtTheirFaceDownCreatures,
+            },
+        ],
         ..Default::default()
     }
 }

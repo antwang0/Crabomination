@@ -1550,7 +1550,7 @@ pub fn reveal_popup(
                 ))
                 .with_children(|p| {
                     p.spawn((
-                        Text::new("Goblin Guide reveals: (click to dismiss)"),
+                        Text::new("Revealed from the top of a library (click to dismiss)"),
                         ui_fonts.tf(14.0),
                         TextColor(theme::ACCENT_ORANGE),
                         Pickable::IGNORE,

@@ -266,6 +266,8 @@ impl GameState {
                     _ => None,
                 })
             })
+            // CR 113.10b — a stripped permanent has no such ability.
+            .filter(|(id, _)| !self.lost_all_abilities(*id))
             .collect()
     }
 
@@ -711,6 +713,7 @@ impl GameState {
                     _ => None,
                 })
             })
+            .filter(|(id, _)| !self.lost_all_abilities(*id))
             .collect()
     }
 

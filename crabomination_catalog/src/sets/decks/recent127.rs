@@ -10,7 +10,7 @@ use crate::card::{
     StaticAbility, StaticEffect, Subtypes, TriggeredAbility, Value, WardCost,
 };
 use crate::effect::shortcut::{drain_target_opponent, etb, target_filtered};
-use crate::effect::{LookPick, Duration, Effect, PlayerRef, ZoneDest};
+use crate::effect::{Duration, Effect, LookPick, PlayerRef, VoteOption, ZoneDest};
 use crate::game::effects::treasure_token;
 use crate::mana::{Color, b, cost, g, generic, r, u, w};
 
@@ -617,32 +617,29 @@ pub fn binding_negotiation() -> CardDefinition {
         effect: {
             let them = || PlayerRef::Target(0);
             let hand = || Selector::CardsInZone { who: them(), zone: crate::card::Zone::Hand, filter: R::Nonland };
-            let exiled = Effect::MayDo {
-                description: "Put a face-up exiled card they own into their graveyard?".into(),
-                body: Box::new(crate::effect::shortcut::choose_one_then(
-                    Selector::CardsInZone {
-                        who: them(),
-                        zone: crate::card::Zone::Exile,
-                        filter: R::FaceDown.negate(),
-                    },
-                    PlayerRef::You,
-                    Effect::Move { what: crate::effect::shortcut::chosen_one(), to: ZoneDest::Graveyard },
-                )),
+            let discard = Effect::DiscardChosen { from: Selector::Player(them()), count: Value::ONE, filter: R::Nonland };
+            let unexile = crate::effect::shortcut::choose_one_then(
+                Selector::CardsInZone { who: them(), zone: crate::card::Zone::Exile, filter: R::FaceDown.negate() },
+                PlayerRef::You,
+                Effect::Move { what: crate::effect::shortcut::chosen_one(), to: ZoneDest::Graveyard },
+            );
+            // Not a `MayDo`: a seat that isn't asked declines those, and this one wants the card.
+            let pick = |first: Vec<VoteOption>| Effect::PlayerChoosesOne {
+                who: PlayerRef::You,
+                options: first
+                    .into_iter()
+                    .chain([
+                        VoteOption::new("Put a face-up exiled card they own into their graveyard", unexile.clone()),
+                        VoteOption::new("Neither", Effect::Noop),
+                    ])
+                    .collect(),
             };
             crate::effect::shortcut::on_target_opponent(Effect::Seq(vec![
                 Effect::RevealHand { who: them() },
                 Effect::If {
                     cond: Predicate::SelectorExists(hand()),
-                    then: Box::new(Effect::MayDoElse {
-                        description: "Choose a nonland card for them to discard?".into(),
-                        body: Box::new(Effect::DiscardChosen {
-                            from: Selector::Player(them()),
-                            count: Value::ONE,
-                            filter: R::Nonland,
-                        }),
-                        else_: Box::new(exiled.clone()),
-                    }),
-                    else_: Box::new(exiled),
+                    then: Box::new(pick(vec![VoteOption::new("They discard a nonland card you choose", discard)])),
+                    else_: Box::new(pick(vec![])),
                 },
             ]))
         },

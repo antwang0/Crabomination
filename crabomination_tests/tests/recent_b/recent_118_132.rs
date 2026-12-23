@@ -1224,6 +1224,10 @@ mod recent127 {
         g.add_card_to_hand(1, catalog::grizzly_bears());
         let land_in_hand = g.add_card_to_hand(1, catalog::plains());
         let spell = g.add_card_to_hand(0, catalog::binding_negotiation());
+        // "You may choose": a headless seat would take the exile half.
+        g.decider = Box::new(crabomination::decision::ScriptedDecider::new([
+            crabomination::decision::DecisionAnswer::Bool(true),
+        ]));
         g.players[0].mana_pool.add(Color::Black, 2);
         g.perform_action(GameAction::CastSpell {
             card_id: spell,

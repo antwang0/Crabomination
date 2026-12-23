@@ -2922,3 +2922,141 @@ pub fn sworn_defender() -> CardDefinition {
         )
     }
 }
+
+/// Keeper of the Lens — {1} 1/2. You may look at face-down creatures you don't control any time.
+pub fn keeper_of_the_lens() -> CardDefinition {
+    CardDefinition {
+        card_types: vec![CardType::Artifact, CardType::Creature],
+        static_abilities: vec![stat(
+            "You may look at face-down creatures you don't control any time.",
+            StaticEffect::MayLookAtTheirFaceDownCreatures,
+        )],
+        ..creature("Keeper of the Lens", cost(&[generic(1)]), vec![CreatureType::Golem], 1, 2)
+    }
+}
+
+/// Flowering Lumberknot — {3}{G} 5/5. This creature can't attack or block unless it's paired with a creature with
+/// soulbond.
+pub fn flowering_lumberknot() -> CardDefinition {
+    let unpaired = || {
+        Predicate::Not(Box::new(Predicate::EntityMatches {
+            what: Selector::SoulbondPartner,
+            filter: R::HasKeyword(Keyword::Soulbond),
+        }))
+    };
+    let text = "This creature can't attack or block unless it's paired with a creature with soulbond.";
+    CardDefinition {
+        static_abilities: [Keyword::CantAttack, Keyword::CantBlock]
+            .map(|keyword| stat(text, StaticEffect::SelfHasKeywordWhilePredicate { keyword, condition: unpaired() }))
+            .to_vec(),
+        ..creature("Flowering Lumberknot", cost(&[generic(3), g()]), vec![CreatureType::Treefolk], 5, 5)
+    }
+}
+
+/// Joint Assault — {G}. Target creature gets +2/+2 until end of turn. If it's paired with a creature, that creature
+/// also gets +2/+2 until end of turn.
+pub fn joint_assault() -> CardDefinition {
+    card(
+        "Joint Assault",
+        cost(&[g()]),
+        CardType::Instant,
+        seq(vec![
+            pump(tgt(R::Creature), 2, 2),
+            pump(Selector::SoulbondPartnerOf(arc(Selector::Target(0))), 2, 2),
+        ]),
+    )
+}
+
+/// Touch of Vitae — {2}{G}. Until end of turn, target creature gains haste and "{0}: Untap this creature. Activate
+/// only once." / Draw a card at the beginning of the next turn's upkeep.
+pub fn touch_of_vitae() -> CardDefinition {
+    card(
+        "Touch of Vitae",
+        cost(&[generic(2), g()]),
+        CardType::Instant,
+        seq(vec![
+            grant_eot(tgt(R::Creature), Keyword::Haste),
+            Effect::GainActivatedAbility {
+                what: Selector::Target(0),
+                ability: Box::new(ActivatedAbility { activate_once: true, ..act(cost(&[]), untap(Selector::This)) }),
+                duration: Duration::EndOfTurn,
+            },
+            Effect::DelayUntil { kind: DelayedTriggerKind::NextUpkeep, body: Box::new(draw(1)) },
+        ]),
+    )
+}
+
+/// Barbarian Guides — {2}{R} 1/2. {2}{R}, {T}: Choose a land type. Target creature you control gains snow landwalk of
+/// the chosen type until end of turn. Return that creature to its owner's hand at the beginning of the next end step.
+pub fn barbarian_guides() -> CardDefinition {
+    // No snow land has a nonbasic land type.
+    let walk = |t: LandType| {
+        let snow = R::IsSnow.and(R::HasLandType(t));
+        VoteOption::new(&format!("Snow {t:?}walk"), grant_eot(Selector::Target(0), Keyword::LandwalkFiltered(arc(snow))))
+    };
+    CardDefinition {
+        activated_abilities: vec![tap_act(
+            cost(&[generic(2), r()]),
+            Effect::ApplyToTargets {
+                max_targets: 1,
+                min_targets: 1,
+                filter: yours(R::Creature),
+                effect: Box::new(seq(vec![
+                    Effect::PlayerChoosesOne { who: PlayerRef::You, options: LandType::BASICS.map(walk).to_vec() },
+                    Effect::DelayUntil {
+                        kind: DelayedTriggerKind::NextEndStep,
+                        body: Box::new(to_hand(Selector::Target(0))),
+                    },
+                ])),
+            },
+        )],
+        ..creature(
+            "Barbarian Guides",
+            cost(&[generic(2), r()]),
+            vec![CreatureType::Human, CreatureType::Barbarian],
+            1,
+            2,
+        )
+    }
+}
+
+/// Baneblade Scoundrel — {3}{B} 4/3. Whenever this creature becomes blocked, each creature blocking it gets -1/-1
+/// until end of turn. / Daybound // Baneclaw Marauder — 5/4. Whenever this creature becomes blocked, each creature
+/// blocking it gets -1/-1 until end of turn. / Whenever a creature blocking this creature dies, that creature's
+/// controller loses 1 life. / Nightbound
+pub fn baneblade_scoundrel() -> CardDefinition {
+    let shrink = || {
+        on_self(
+            EventKind::BecomesBlocked,
+            pump(each(R::Creature.and(R::BlockingOrBlockedBySource)), -1, -1),
+        )
+    };
+    let toll = filtered(
+        on(
+            EventKind::CreatureDied,
+            EventScope::AnyPlayer,
+            lose(Selector::Player(PlayerRef::ControllerOf(arc(Selector::TriggerSource))), 1),
+        ),
+        Predicate::All(vec![
+            subject(R::BlockedSourceThisTurn),
+            Predicate::EntityMatches { what: Selector::This, filter: R::IsAttacking },
+        ]),
+    );
+    CardDefinition {
+        keywords: vec![Keyword::Daybound],
+        triggered_abilities: vec![shrink()],
+        back_face: Some(Box::new(CardDefinition {
+            color_indicator: vec![Color::Black],
+            keywords: vec![Keyword::Nightbound],
+            triggered_abilities: vec![shrink(), toll],
+            ..creature("Baneclaw Marauder", ManaCost::default(), vec![CreatureType::Werewolf], 5, 4)
+        })),
+        ..creature(
+            "Baneblade Scoundrel",
+            cost(&[generic(3), b()]),
+            vec![CreatureType::Human, CreatureType::Rogue, CreatureType::Werewolf],
+            4,
+            3,
+        )
+    }
+}

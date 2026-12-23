@@ -113,7 +113,7 @@ pub(crate) fn prevent_static_scan(state: &GameState) -> u32 {
     }
     let mut m = 0u32;
     for card in state.battlefield.iter() {
-        for sa in &card.definition.static_abilities {
+        for sa in state.live_statics(card) {
             m |= match sa.effect {
                 SE::DamageCantBePrevented => prevent_static::CANT_PREVENT,
                 SE::CombatDamageCantBePrevented
@@ -2662,8 +2662,7 @@ impl GameState {
             .iter()
             .filter(|c| c.controller == seat)
             .flat_map(|c| {
-                c.definition
-                    .triggered_abilities
+                self.live_triggers(c)
                     .iter()
                     .filter(|ta| {
                         ta.event.kind == EventKind::YourInstantOrSorceryDealtDamageToPlayer
@@ -2712,8 +2711,7 @@ impl GameState {
             .iter()
             .filter(|c| c.controller == seat)
             .flat_map(|c| {
-                c.definition
-                    .triggered_abilities
+                self.live_triggers(c)
                     .iter()
                     .filter(|ta| {
                         ta.event.kind == EventKind::YourInstantOrSorceryDealtDamage
@@ -3018,7 +3016,7 @@ impl GameState {
         // CR 400.7 — the trigger's subject left the graveyard it triggered
         // from before the trigger resolved: a new object "it" no longer names
         // (a discarded card back in hand before Tinybones' stash resolved).
-        if ctx.trigger_source_gone && ctx.trigger_source.is_some_and(|e| e.as_card_id() == Some(cid))
+        if ctx.trigger_source_gone == Some(cid)
             || ctx.source_gone && ctx.source == Some(cid)
         {
             return;
@@ -3806,7 +3804,8 @@ impl GameState {
                 // below, which then read the copied card (the token and
                 // land-drop order); the entering counters follow the copy.
                 let ctrl = self.battlefield.find_by_id(cid).map_or(p, |c| c.controller);
-                if self.apply_enters_as_copy(cid, ctrl, events) {
+                let copied = self.apply_enters_as_copy(cid, ctrl, events);
+                if copied {
                     self.reseed_entering_counters_after_copy(cid);
                 }
                 // CR 614.12 — the as-enters replacements apply on EVERY
@@ -3881,7 +3880,10 @@ impl GameState {
                 }
                 self.note_entering_loyalty(cid, events);
                 // CR 702.32 / 702.63 — Fading / Vanishing enter-with-counters.
-                self.apply_fading_vanishing_etb(cid, events);
+                // A copy's were seeded with the copy, above.
+                if !copied {
+                    self.apply_fading_vanishing_etb(cid, events);
+                }
                 // CR 715.2b — a Saga entering from anywhere (reanimated,
                 // blinked, or a Dominant's exile-and-return-transformed) gets
                 // its first lore counter; the cast path does this itself.

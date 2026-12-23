@@ -2,7 +2,7 @@
 //! disguise bodies, and a Goblin engine. Tests in `tests/recent_b/recent252.rs`.
 
 use crate::card::{
-    ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType, DynamicPt, EquipBonus,
+    ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType, DynamicPt, EquipBonus,
     Keyword, LandType, SelectionRequirement as R, Subtypes, TokenDefinition,
 };
 use crate::effect::shortcut::{etb, target_filtered};
@@ -117,9 +117,9 @@ pub fn concealed_weapon() -> CardDefinition {
     }
 }
 
-/// Lumbering Laundry — {5} Artifact Creature — Golem 4/5. Disguise {5}. (Its
-/// "{2}: look at face-down creatures you don't control" is an info-only ability
-/// with no rules-visible effect in this engine and is omitted.)
+/// Lumbering Laundry — {5} Artifact Creature — Golem 4/5. "{2}: Until end of
+/// turn, you may look at face-down creatures you don't control any time."
+/// Disguise {5}.
 pub fn lumbering_laundry() -> CardDefinition {
     CardDefinition {
         name: "Lumbering Laundry",
@@ -132,6 +132,13 @@ pub fn lumbering_laundry() -> CardDefinition {
         power: 4,
         toughness: 5,
         keywords: vec![Keyword::Disguise(cost(&[generic(5)]))],
+        activated_abilities: vec![ActivatedAbility {
+            mana_cost: cost(&[generic(2)]),
+            effect: Effect::LookAtFaceDown {
+                what: Selector::EachPermanent(R::Creature.and(R::FaceDown).and(R::ControlledByYou.negate())),
+            },
+            ..Default::default()
+        }],
         ..Default::default()
     }
 }

@@ -448,7 +448,7 @@ impl GameState {
         }
         !self.players[p].free_exile_cast_used_this_turn
             && self.battlefield.iter().any(|c| {
-                c.controller == p && c.definition.static_abilities.iter().any(|sa| grants(self, &sa.effect, p, card))
+                c.controller == p && self.live_statics(c).iter().any(|sa| grants(self, &sa.effect, p, card))
             })
     }
 
@@ -3409,7 +3409,7 @@ impl crate::game::GameState {
             || self
                 .battlefield
                 .iter()
-                .any(|c| c.controller == player && c.definition.static_abilities.iter().any(grants))
+                .any(|c| c.controller == player && self.live_statics(c).iter().any(grants))
             // CR 114.4 — an emblem's static works from the command zone
             // (Tamiyo, Field Researcher's −7).
             || self.players[player].emblems.iter().any(|em| em.statics.iter().any(grants))
@@ -4092,14 +4092,14 @@ impl crate::game::GameState {
             .battlefield
             .iter()
             .filter(|c| c.controller == seat)
-            .find_map(|c| c.definition.static_abilities.iter().find_map(matching))
+            .find_map(|c| self.live_statics(c).iter().find_map(matching))
         {
             return Some(cost);
         }
         let granted = self
             .battlefield
             .iter()
-            .any(|c| c.controller == seat && c.definition.static_abilities.iter().any(flashback))
+            .any(|c| c.controller == seat && self.live_statics(c).iter().any(flashback))
             // CR 114.4 — an emblem's static works from the command zone (Jaya
             // Ballard's −8).
             || self.players[seat].emblems.iter().any(|em| em.statics.iter().any(flashback));
@@ -5854,6 +5854,20 @@ impl GameState {
         // the entry: before its ETB triggers, like every other entry path.
         let mut out = Vec::new();
         self.apply_printed_etb_counters(card_id, &mut out);
+        // CR 702.63a — a played land with vanishing (the Omenpaths) enters with
+        // its counters too; CR 614.1c — and a land creature with its anthem's.
+        self.apply_fading_vanishing_etb(card_id, &mut out);
+        self.apply_etb_type_riders(card_id, p);
+        self.apply_etb_keyword_counters(card_id, p, &mut out);
+        if !self.counters_locked_on(card_id) {
+            for (kind, n) in self.chosen_type_etb_counter_specs(card_id, p) {
+                let n = self.scaled_counter_count_on(card_id, kind, n);
+                if let Some(c) = self.battlefield_find_mut(card_id) {
+                    c.add_counters(kind, n);
+                }
+                out.push(GameEvent::CounterAdded { card_id, counter_type: kind, count: n, placer: self.resolution_causer });
+            }
+        }
         // Fire self-source ETB triggers for the land (shockland pay-or-tap,
         // surveil-land tap-and-surveil, etc.). The cast path inlines the same
         // logic in `resolve_top_of_stack`; play_land needs an analogous push
@@ -6868,7 +6882,12 @@ impl GameState {
                         (self.players[p].hand.len().saturating_sub(1)) as u32
                     }
                 } else {
-                    self.max_prompt_x(p, &card.definition.cost, None)
+                    // CR 903.8 — the commander tax comes off the top.
+                    let mut cost = card.definition.cost.clone();
+                    if self.casting_hop == Some((card_id, crate::game::HopFrom::CommandZone)) {
+                        cost.add_generic(self.commander_tax_for(card).0);
+                    }
+                    self.max_prompt_x(p, &cost, None)
                 };
                 let source_name = card.definition.name.to_string();
                 self.pending_decision = Some(Box::new(crate::game::types::PendingDecision {
@@ -7406,7 +7425,7 @@ impl GameState {
         if self
             .battlefield
             .iter()
-            .any(|c| c.controller == p && c.definition.static_abilities.iter().any(matching))
+            .any(|c| c.controller == p && self.live_statics(c).iter().any(matching))
             || self.players[p].emblems.iter().any(|em| em.statics.iter().any(matching))
         {
             return Some(None);
@@ -7520,7 +7539,7 @@ impl GameState {
         let used = &self.players[p].graveyard_sac_cast_sources_this_turn;
         self.battlefield
             .iter()
-            .filter(|c| c.controller == p && !used.contains(&c.id))
+            .filter(|c| c.controller == p && !used.contains(&c.id) && self.statics_live(c))
             .find_map(|c| {
                 let charges = c.counter_count(crate::card::CounterType::Charge);
                 c.definition
@@ -11474,7 +11493,7 @@ impl GameState {
         // number of / N target …"), the same object can't be chosen twice.
         // Separate "target" clauses (a Seq of single-target effects) may share
         // a target, so this only fires for the divide/support-style effects.
-        if crate::game::cast_target_fit::names_a_target_twice(&card.definition.effect, target.as_ref(), &additional_targets, mode) {
+        if crate::game::cast_target_fit::names_a_target_twice(&card.definition.effect, target.as_ref(), &additional_targets, mode, &card.spree_modes) {
             cast_census::rollback(line!());
             self.players[p].hand.push(card);
             return Err(GameError::DuplicateTarget);
@@ -14231,8 +14250,9 @@ impl GameState {
                     cast_from_graveyard: false,
                     event_amount: 0,
                     kicked: false,
-                    trigger_source_gone: false,
+                    trigger_source_gone: None,
                     source_gone: false,
+                    ability_controller: None,
                     kicked_options: Vec::new(),
                     kick_count: 0,
                     bargained: false,
@@ -16326,8 +16346,9 @@ impl GameState {
                 cast_from_graveyard: false,
                 event_amount: 0,
                 kicked: false,
-                trigger_source_gone: false,
+                trigger_source_gone: None,
                 source_gone: false,
+                ability_controller: None,
                 kicked_options: Vec::new(),
                 kick_count: 0,
                 bargained: false,
@@ -17130,7 +17151,7 @@ impl GameState {
         p: usize,
         card_id: CardId,
     ) -> bool {
-        if crate::game::cast_target_fit::names_a_target_twice(effect, target, additional_targets, mode) {
+        if crate::game::cast_target_fit::names_a_target_twice(effect, target, additional_targets, mode, &[]) {
             return true;
         }
         self.target_slots_scratch =
@@ -17555,7 +17576,7 @@ impl GameState {
             )
         };
         self.battlefield.iter().any(|c| {
-            c.definition.static_abilities.iter().any(locks) && !self.same_team(c.controller, player)
+            self.live_statics(c).iter().any(locks) && !self.same_team(c.controller, player)
         }) || self.players.iter().enumerate().any(|(q, pl)| {
             !pl.emblems.is_empty()
                 && !self.same_team(q, player)
@@ -18602,8 +18623,9 @@ impl GameState {
                     cast_from_graveyard,
                     event_amount: 0,
                     kicked: false,
-                    trigger_source_gone: false,
+                    trigger_source_gone: None,
                     source_gone: false,
+                    ability_controller: None,
                     kicked_options: Vec::new(),
                     kick_count: 0,
                     bargained: false,
@@ -21744,12 +21766,16 @@ impl GameState {
                     && !bonus.activated_abilities.is_empty()
                     && let Some(partner) = src.soulbond_partner
                     && self.battlefield.find_by_id(partner).is_some()
+                    && !self.lost_all_abilities(src.id)
                 {
                     scan.soulbond.push((src.id, partner, &bonus.activated_abilities));
                 }
                 // CR 702.6e — Equipment/Aura-granted activated abilities,
                 // matched per card by `attached_to`.
-                if src.attached_to.is_some() && src.definition.equipped_bonus.is_some() {
+                if src.attached_to.is_some()
+                    && src.definition.equipped_bonus.is_some()
+                    && !self.lost_all_abilities(src.id)
+                {
                     scan.equipment.push(src);
                 }
             }
@@ -22418,7 +22444,7 @@ impl GameState {
             if eq.attached_to != Some(card_id) {
                 continue;
             }
-            if let Some(bonus) = &eq.definition.equipped_bonus {
+            if let Some(bonus) = self.live_bonus(eq) {
                 out.extend(bonus.activated_abilities.iter());
                 // Host-conditional grants ("as long as enchanted creature is a
                 // Wizard, it has …" — Lavamancer's Skill).
@@ -23744,8 +23770,9 @@ impl GameState {
                 cast_from_graveyard: false,
                 event_amount: 0,
                 kicked: false,
-                trigger_source_gone: false,
+                trigger_source_gone: None,
                 source_gone: false,
+                ability_controller: None,
                 kicked_options: Vec::new(),
                 kick_count: 0,
                 bargained: false,

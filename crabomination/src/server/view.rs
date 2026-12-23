@@ -520,6 +520,17 @@ fn commander_damage_taken(
     entries
 }
 
+/// CR 708.5 — `viewer_seat` controls a Lens of Clarity.
+fn sees_their_face_down(state: &GameState, viewer_seat: usize) -> bool {
+    state.battlefield.iter().any(|c| {
+        c.controller == viewer_seat
+            && state
+                .live_statics(c)
+                .iter()
+                .any(|sa| matches!(sa.effect, crate::effect::StaticEffect::MayLookAtTheirFaceDownCreatures))
+    })
+}
+
 /// CR 401.5/401.6 — the top library card is public while a
 /// `TopOfLibraryRevealed` static is active (Courser of Kruphix), and
 /// owner-visible under a `PlayFromLibraryTop` permission (Mystic Forge) or a
@@ -1835,7 +1846,8 @@ fn project_permanent(
         // "look at target face-down creature" effect (Aven Soulgazer).
         face_down_name: (card.face_down
             && (card.controller == viewer_seat
-                || state.face_down_revealed_to.contains(&(card.id, viewer_seat))))
+                || state.face_down_revealed_to.contains(&(card.id, viewer_seat))
+                || sees_their_face_down(state, viewer_seat)))
         .then(|| card.face_up_def.as_ref().map(|d| d.name.to_string()))
         .flatten(),
         // SOS Prepare — surface the inset spell so the client can offer

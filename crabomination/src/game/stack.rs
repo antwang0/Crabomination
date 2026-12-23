@@ -1608,7 +1608,7 @@ impl GameState {
             crate::card::dispatch_bits::EQUIP_TRIGGER_GRANT,
             |eq| {
                 let Some(host_id) = eq.attached_to else { return };
-                let Some(bonus) = &eq.definition.equipped_bonus else { return };
+                let Some(bonus) = self.live_trigger_bonus(eq) else { return };
                 let Some(host) = self.battlefield.find_by_id(host_id) else { return };
                 let (source, controller) = bonus.trigger_binding((eq.id, eq.controller), (host_id, host.controller));
                 for t in &bonus.triggered_abilities {
@@ -2804,8 +2804,7 @@ impl GameState {
                             .battlefield
                             .find_by_id(host_id)
                             .map(|c| {
-                                c.definition
-                                    .triggered_abilities
+                                self.live_triggers(c)
                                     .iter()
                                     .filter(|t| {
                                         t.event.kind == EventKind::Mutated
@@ -4300,8 +4299,7 @@ impl GameState {
             .filter(|c| c.attached_to.is_some() && (c.attached_to == Some(src) || c.attached_to == to))
             .map(|c| {
                 let on_src = c.attached_to == Some(src);
-                c.definition
-                    .static_abilities
+                self.live_statics(c)
                     .iter()
                     .filter(|sa| match sa.effect {
                         SE::AttachedDealsDoubleCombatDamage => on_src,
@@ -6628,8 +6626,7 @@ impl GameState {
             .flat_map(|c| {
                 let amount: u32 = c.counters.iter().map(|(_, n)| *n).sum();
                 let on_p = c.attached_to_player == Some(p);
-                c.definition
-                    .triggered_abilities
+                self.live_triggers(c)
                     .iter()
                     .filter(move |t| match t.event.kind {
                         EventKind::EnchantedPlayerLeftGame => on_p,
@@ -7513,9 +7510,8 @@ impl GameState {
         // Shielded by Faith) counts, not just the printed keyword +
         // indestructible counter on the instance.
         let indestructible = cp
-            .map(|cp| cp.keywords().has_kw(&crate::card::Keyword::Indestructible))
-            .unwrap_or(false)
-            || c.is_indestructible();
+            .map_or_else(|| c.is_indestructible(), |cp| cp.keywords().has_kw(&crate::card::Keyword::Indestructible))
+            || c.counter_count(crate::card::CounterType::Indestructible) > 0;
         if indestructible {
             return false;
         }
@@ -8665,7 +8661,7 @@ impl GameState {
                         continue;
                     }
                     riders.push((eq.id, eq.controller));
-                    let Some(bonus) = &eq.definition.equipped_bonus else { continue };
+                    let Some(bonus) = self.live_trigger_bonus(eq) else { continue };
                     let (src, ctrl) = bonus.trigger_binding((eq.id, eq.controller), (id, controller_idx));
                     for ta in &bonus.triggered_abilities {
                         if ta.event.kind == EventKind::CreatureDied && !dies_suppressed {
@@ -8985,7 +8981,7 @@ impl GameState {
             let lock_auras: Vec<(CardId, CardId)> = self
                 .battlefield
                 .iter()
-                .filter(|a| a.definition.equipped_bonus.as_ref().is_some_and(|b| b.no_other_auras))
+                .filter(|a| a.definition.equipped_bonus.as_ref().is_some_and(|b| b.no_other_auras) && !self.lost_all_abilities(a.id))
                 .filter_map(|a| Some((a.id, a.attached_to?)))
                 .collect();
             self.battlefield
@@ -9483,6 +9479,7 @@ impl GameState {
         // Chosen) are abilities too, on a card that may have no statics.
         let own_flags_live = !self.lost_all_abilities(id);
         self.note_target_lki(id);
+        self.forget_host_if_stripped(id);
         if let Some(mut card) = self.battlefield.take_by_id(id) {
             self.remove_effects_from_source(id);
             self.remove_from_combat(id);
@@ -9824,6 +9821,7 @@ impl GameState {
         // information): an animated land counts (Tale of Momo).
         let was_creature = self.battlefield.find_by_id(id).is_some_and(|c| self.computed_is_creature(c));
         self.note_target_lki(id);
+        self.forget_host_if_stripped(id);
         let Some(mut card) = self.battlefield.take_by_id(id) else {
             return events;
         };
@@ -9876,6 +9874,7 @@ impl GameState {
         // information): an animated land counts (Tale of Momo).
         let was_creature = self.battlefield.find_by_id(id).is_some_and(|c| self.computed_is_creature(c));
         self.note_target_lki(id);
+        self.forget_host_if_stripped(id);
         if let Some(mut card) = self.battlefield.take_by_id(id) {
             // CR 400.7 / 607 — the permanent's old exile links (a card cast
             // out of an exile pile) are not the new exile's.
@@ -10156,7 +10155,8 @@ impl GameState {
     fn push_soulbond_death_triggers(&self, id: CardId, controller: usize, out: &mut Vec<DeathTrigger>) {
         let Some(partner) = self.battlefield.find_by_id(id).and_then(|c| c.soulbond_partner) else { return };
         for holder in [id, partner] {
-            let Some(bonus) = self.battlefield.find_by_id(holder).and_then(|c| c.definition.soulbond_bonus.as_ref())
+            let Some(bonus) =
+                self.battlefield.find_by_id(holder).and_then(|c| self.live_soulbond_bonus(c))
             else {
                 continue;
             };
@@ -10264,7 +10264,7 @@ impl GameState {
                 if eq.attached_to != Some(id) {
                     continue;
                 }
-                let Some(bonus) = &eq.definition.equipped_bonus else { continue };
+                let Some(bonus) = self.live_trigger_bonus(eq) else { continue };
                 let (src, ctrl) = bonus.trigger_binding((eq.id, eq.controller), (id, controller));
                 for ta in &bonus.triggered_abilities {
                     if ta.event.kind == EventKind::CreatureDied {

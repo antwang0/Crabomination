@@ -27,6 +27,15 @@ kind needs arms in `counter_coins.rs` and `counter_tooltip.rs`.)
 Shipped rows were dropped in the same pass unless they carried an open
 residual; bodies are otherwise verbatim.
 
+## Open, seen while fixing batch 25's client items (2026-12-23)
+
+- `auto_advance_p0` sends a pass every frame while the view still gives you priority, so a slow link can send extras.
+- A debug state that fails to load silently becomes a bot game.
+- The UI font draws Q almost like O: "Hint (Q)" reads as "Hint (O)", which is the game log's key.
+- Opponent strength (Easy / Medium / Hard) is not measured, and a pod's Medium and Hard are the same bot.
+- Not seen on screen, only tested or read: spectator view, lobby, LAN host, reconnect, keymap clash row, legend-rule
+  buttons, chess clock, animated and transformed cards, pad input.
+
 ## Combat and spell feedback (2026-12-17)
 
 - The dark stat badge shows current power and remaining toughness. A gold

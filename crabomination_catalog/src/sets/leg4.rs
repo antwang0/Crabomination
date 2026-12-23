@@ -986,7 +986,7 @@ pub fn forethought_amulet() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "If an instant or sorcery source would deal 3 or more damage to you, it \
                           deals 2 damage to you instead.",
-            effect: StaticEffect::CapLargeDamage { at_least: 3, capped: 2 },
+            effect: StaticEffect::CapSpellDamageToYou { at_least: 3, capped: 2 },
         }],
         ..artifact("Forethought Amulet", cost(&[generic(5)]), vec![])
     }

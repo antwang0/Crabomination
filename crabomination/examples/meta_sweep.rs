@@ -31,9 +31,25 @@
 //!                       source in response (CR 113.8)
 //!   meta_sweep blank    ... or though the source loses its abilities (CR 113.7a)
 //!   meta_sweep phased   a source that phased out is as one that left (CR 702.26d)
+//!   meta_sweep veiled   a face-down permanent is any other face-down permanent
+//!                       (CR 708.2a)
+//!   meta_sweep unveiled  ... and turned back up it is what it was (CR 708.8)
+//!   meta_sweep textless  one that lost all abilities is one with none printed
+//!                       (CR 613.1f)
+//!   meta_sweep landed   cast (X = 0) or played, a permanent enters as one put onto
+//!                       the battlefield does; "if you cast it" differs rightly
+//!   meta_sweep minted   a token copy enters and lives as the card does (CR 707.2)
+//!   meta_sweep theirs   seat 0's permanent changes nothing for seat 1's own
+//!                       board, turn, mana and combat: only a card that says
+//!                       "each", "opponent", "players" .. may (CR 109.5)
+//!   meta_sweep own      ... or for seat 0's own: only one that says "you" may
+//!   meta_sweep muted    a permanent that lost all abilities changes neither turn
+//!                       and hears no event: every row is a bug (CR 613.1f)
+//!   meta_sweep masked   ... nor does one turned face down (CR 708.2a)
+//!   meta_sweep gone     ... nor one that was there and left, its triggers aside
 //!   meta_sweep person   ... and as people, who are asked during actions too
 //!
-//! `meta_sweep MODE ["Name|Name"]`, one row per difference (`-` the first run,
+//! `[PART=1/4] [EV=end,o-attack] meta_sweep MODE ["Name|Name"]`, one row per difference (`-` the first run,
 //! `+` the second); `DBG=1` prints the stack. A row is a lead, not a bug: a
 //! source that counts itself, sacrifices itself or puts a counter on itself
 //! differs rightly. A minute or two in a debug build.
@@ -123,6 +139,10 @@ fn answer(g: &mut GameState) -> Option<()> {
             Decision::ChooseCards { candidates, .. } if candidates.iter().any(|(id, _)| aimed(id)) => {
                 DecisionAnswer::Cards(candidates.iter().map(|c| c.0).filter(aimed).take(1).collect())
             }
+            // A yes to "pay {N}?" pays it.
+            Decision::ChooseCards { candidates, prompt, .. } if prompt.contains("mana sources to tap") => {
+                DecisionAnswer::Cards(candidates.iter().map(|c| c.0).collect())
+            }
             // A gain is taken whole, a cost only as forced, the arm's own pick as offered.
             Decision::ChooseCards { candidates, eligible, min, max, value, .. } => {
                 let n = match value {
@@ -196,6 +216,14 @@ fn bounce(g: &mut GameState, id: CardId) {
 
 /// Puts the card `id` onto the battlefield, its triggers onto the stack.
 fn arrive(g: &mut GameState, me: usize, id: CardId) -> Option<()> {
+    put(g, me, id)?;
+    // A Commander game holds an arrival's own trigger until the check after it.
+    g.check_state_based_actions();
+    g.battlefield_find(id).map(|_| ())
+}
+
+/// `arrive`, the check after it still to come.
+fn put(g: &mut GameState, me: usize, id: CardId) -> Option<()> {
     let to = crabomination::effect::ZoneDest::Battlefield { controller: crabomination::effect::PlayerRef::You, tapped: false };
     let ctx = EffectContext::for_spell(me, Some(Target::Permanent(id)), 0, 0);
     let events = g.resolve_effect(&Effect::Move { what: Selector::Target(0), to }, &ctx).ok()?;
@@ -606,6 +634,143 @@ fn clone(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
     diff(run(false)?, run(true)?)
 }
 
+/// What `src` is now: its characteristics, or gone.
+fn portrait(g: &GameState, src: CardId) -> String {
+    let Some(c) = g.battlefield_find(src) else { return "src gone".into() };
+    let Some(cp) = g.computed_permanent(src) else { return "src out of play".into() };
+    let mut kw: Vec<String> = cp.keywords().iter().map(|k| format!("{k:?}")).collect();
+    kw.sort();
+    let mut ctr: Vec<String> = c.counters.iter().map(|k| format!("{k:?}")).collect();
+    ctr.sort();
+    format!("src p{} {}/{} {:?} {:?} {kw:?} {ctr:?} t{} d{}", c.controller, cp.power, cp.toughness, cp.card_types(), cp.colors, c.tapped as u8, c.damage)
+}
+
+/// The card printed without a word of text.
+fn blank_of(def: &CardDefinition) -> CardDefinition {
+    CardDefinition {
+        name: def.name,
+        cost: def.cost.clone(),
+        supertypes: def.supertypes.clone(),
+        card_types: def.card_types.clone(),
+        subtypes: def.subtypes.clone(),
+        color_indicator: def.color_indicator.clone(),
+        power: def.power,
+        toughness: def.toughness,
+        base_loyalty: def.base_loyalty,
+        defense: def.defense,
+        ..Default::default()
+    }
+}
+
+/// `def` against its stand-in, each made what `how` says, through `ev`.
+fn stands_for(def: &CardDefinition, ev: &str, how: &str) -> Option<Vec<String>> {
+    let bear = catalog::grizzly_bears();
+    let blank = blank_of(def);
+    let run = |real: bool| {
+        let d = match how { "veiled" if !real => &bear, "textless" if !real => &blank, _ => def };
+        let mut b = with(d, ev);
+        let src = b.src;
+        match how {
+            "veiled" | "unveiled" => {
+                b.g.battlefield_find_mut(src)?.attached_to = None;
+                let gear = b.g.battlefield.iter().find(|c| c.definition.name == "Bonesplitter").map(|c| c.id);
+                if let Some(gear) = gear { b.g.remove_from_battlefield_to_exile(gear); b.g.exile.retain(|c| c.id != gear); }
+                if how == "veiled" || real { b.g.battlefield_find_mut(src)?.turn_face_down(); }
+                if how == "unveiled" && real { b.g.battlefield_find_mut(src)?.turn_face_up(); }
+            }
+            _ => upon(&mut b.g, b.me, src, Effect::LoseAllAbilities { what: Selector::Target(0), duration: crabomination::effect::Duration::Permanent }),
+        }
+        while !b.g.stack.is_empty() { b.g.stack.remove(0); }
+        b.g.battlefield_find_mut(src)?.add_counters(CounterType::PlusOnePlusOne, 1);
+        let done = after(&mut b, ev);
+        if !drain(&mut b.g) { return Some(vec!["stuck".into()]); }
+        let mut out = digest(&b.g, &b.seat, &[src]);
+        out.push(portrait(&b.g, src));
+        out.push(format!("done {}", done.is_some()));
+        Some(out)
+    };
+    diff(run(false)?, run(true)?)
+}
+
+/// `fire`, or something done to the source itself.
+fn after(b: &mut Board, ev: &str) -> Option<()> {
+    let (src, foe) = (b.src, b.seat[1]);
+    let effect = match ev {
+        "gone" => Effect::Destroy { what: Selector::Target(0) },
+        "left" => Effect::Exile { what: Selector::Target(0) },
+        "shot" => Effect::DealDamage { to: Selector::Target(0), amount: crabomination::effect::Value::ONE },
+        "tapped" => Effect::Tap { what: Selector::Target(0) },
+        _ => return fire(b, ev).map(|_| ()),
+    };
+    let e = b.g.resolve_effect(&effect, &EffectContext::for_spell(foe, Some(Target::Permanent(src)), 0, 0)).ok()?;
+    b.g.dispatch_triggers_for_events(&e);
+    Some(())
+}
+
+/// The card resolves (or is played), or an effect puts it there.
+fn landed(def: &CardDefinition) -> Option<Vec<String>> {
+    let run = |cast: bool| {
+        let mut b = with(def, "etb");
+        for c in crabomination::mana::Color::ALL { b.g.players[b.me].mana_pool.add(c, 8); }
+        if cast {
+            let play = if def.is_land() { GameAction::PlayLand(b.src) } else {
+                GameAction::CastSpell { card_id: b.src, target: None, additional_targets: vec![], mode: None, x_value: Some(0) }
+            };
+            b.g.perform_action(play).ok()?;
+        } else {
+            arrive(&mut b.g, b.me, b.src);
+        }
+        if !drain(&mut b.g) { return None; }
+        for p in &mut b.g.players { p.mana_pool = Default::default(); }
+        let mut out = digest(&b.g, &b.seat, &[b.src]);
+        out.push(portrait(&b.g, b.src));
+        out.push(format!("tapped {} lands {}", b.g.battlefield.iter().filter(|c| c.tapped).count(), b.g.battlefield.iter().filter(|c| c.definition.is_land()).count()));
+        Some(out)
+    };
+    diff(run(false)?, run(true)?)
+}
+
+/// The card enters, or a token copy of it does; then `ev`.
+fn minted(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
+    let run = |token: bool| {
+        let b = base();
+        let mut g = b.g.clone();
+        g.decider = Box::new(Yes);
+        let model = g.add_card_to_battlefield(b.me, def.clone());
+        let known: Vec<CardId> = g.battlefield.iter().map(|c| c.id).collect();
+        let src = if token {
+            let mint = crabomination::effect::shortcut::token_copy_of(crabomination::effect::PlayerRef::You, crabomination::effect::Value::ONE, Selector::ExactObjects(vec![model]));
+            let e = g.resolve_effect(&mint, &EffectContext::for_spell(b.me, None, 0, 0)).ok()?;
+            g.dispatch_triggers_for_events(&e);
+            g.battlefield.iter().find(|c| !known.contains(&c.id) && c.is_token && c.definition.name == def.name)?.id
+        } else {
+            let c = g.add_card_to_hand(b.me, def.clone());
+            put(&mut g, b.me, c)?;
+            c
+        };
+        g.remove_from_battlefield_to_exile(model);
+        g.exile.retain(|c| c.id != model);
+        g.check_state_based_actions();
+        while let Some(i) = g.stack.iter().position(|i| matches!(i, StackItem::Trigger { source, .. } if *source == model)) { g.stack.remove(i); }
+        let mut b = Board { g, me: b.me, src, seat: b.seat };
+        if !drain(&mut b.g) { return None; }
+        if ev != "etb" {
+            b.g.battlefield_find(src)?;
+            b.g.clear_sickness(src);
+            let _ = after(&mut b, ev);
+            if !drain(&mut b.g) { return None; }
+        }
+        let mut out = digest(&b.g, &b.seat, &[src]);
+        out.push(portrait(&b.g, src));
+        Some(out)
+    };
+    match (run(false), run(true)) {
+        (Some(a), Some(b)) => diff(a, b),
+        (None, None) => None,
+        (a, _) => Some(vec![format!("only {}", if a.is_some() { "card" } else { "token" })]),
+    }
+}
+
 /// The spell cast from the hand, and from exile by "you may cast that card".
 fn zone(def: &CardDefinition, how: &str) -> Option<Vec<String>> {
     if def.is_land() { return None; }
@@ -732,13 +897,162 @@ fn asked(def: &CardDefinition, ev: &str, person: bool) -> Option<Vec<String>> {
     };
     REFUSED.set(None);
     let (still, posed) = (run(false), run(true));
-    if let Some(why) = REFUSED.take() { return Some(vec![why]); }
+    // Refused either way is no lead.
+    if let Some(why) = REFUSED.take() { return still.map(|_| vec![why]); }
     match (still, posed) {
         // Another pick is no lead: the totals are.
         (Some(a), Some(b)) => (totals(&a) != totals(&b)).then(|| diff(a, b)).flatten(),
         (None, None) => None,
         (a, _) => Some(vec![format!("only {}", if a.is_some() { "unasked" } else { "asked" })]),
     }
+}
+
+/// Seat `who`'s own turn and what it does to itself and to seat 2, under seat
+/// 0's `def` or without it: untap, draw, three spells, a land, mana, a sweep of
+/// one-line effects, an attack, the end of the turn.
+fn turn_under(def: Option<&CardDefinition>, who: usize, how: &str) -> Option<Vec<String>> {
+    use crabomination::effect::{Duration, PlayerRef, Value};
+    let mut b = match def {
+        Some(def) => with(def, "combat"),
+        None => { let b = base(); Board { g: b.g.clone(), me: b.me, src: b.src, seat: b.seat } }
+    };
+    // What `with` brought along is no difference.
+    let bare = &base().g;
+    let extra: Vec<CardId> = b.g.battlefield.iter().map(|c| c.id).filter(|&i| bare.battlefield_find(i).is_none()).collect();
+    let (me, foe) = (b.seat[who], b.seat[2]);
+    silence(&mut b, how);
+    let g = &mut b.g;
+    g.decider = Box::new(Yes);
+    let mut out = vec![];
+    let look = |g: &GameState, at: &str, out: &mut Vec<String>| {
+        let mine = digest(g, &[me], &extra);
+        out.extend(mine.into_iter().filter(|l| l.starts_with("p0 ") || l.starts_with("bf p0 ")).map(|l| format!("{at}: {l}")));
+        out.push(format!("{at}: foe {}", g.players[foe].life));
+        let mut kinds: Vec<String> = g.battlefield.iter().filter(|c| c.controller == me && !extra.contains(&c.id)).filter_map(|c| {
+            let cp = g.computed_permanent(c.id)?;
+            let mut lands = format!("{:?}", cp.subtypes().land_types);
+            lands.retain(|c| c != ' ');
+            Some(format!("{at}: is {} {:?} {:?} {lands} {} kw", c.definition.name, cp.card_types(), cp.colors.to_vec(), cp.keywords().to_vec().len()))
+        }).collect();
+        kinds.sort();
+        out.extend(kinds);
+    };
+    let ids: Vec<CardId> = g.battlefield.iter().filter(|c| c.controller == me).map(|c| c.id).collect();
+    for &i in &ids { g.battlefield_find_mut(i)?.tapped = true; }
+    g.active_player_idx = me;
+    g.priority.player_with_priority = me;
+    g.step = TurnStep::Untap;
+    for _ in 0..40 { if g.step == TurnStep::PreCombatMain && g.active_player_idx == me { break; } pass(g)?; }
+    look(g, "turn", &mut out);
+    for (def, target) in [(catalog::craw_wurm as Card, None), (catalog::lightning_bolt, Some(Target::Player(foe))), (catalog::glorious_anthem, None)] {
+        g.players[me].mana_pool.empty();
+        for c in crabomination::mana::Color::ALL { g.players[me].mana_pool.add(c, 8); }
+        let c = g.add_card_to_hand(me, def());
+        let cast = g.perform_action(GameAction::CastSpell { card_id: c, target, additional_targets: vec![], mode: None, x_value: None }).is_ok();
+        out.push(format!("cast {} {cast} left {}", def().name, g.players[me].mana_pool.total()));
+        if !drain(g) { return None; }
+    }
+    let land = g.add_card_to_hand(me, catalog::mountain());
+    out.push(format!("land {}", g.perform_action(GameAction::PlayLand(land)).is_ok()));
+    if !drain(g) { return None; }
+    g.players[me].mana_pool.empty();
+    out.push(format!("tap {}", g.perform_action(GameAction::ActivateAbility { card_id: land, ability_index: 0, target: None, additional_targets: vec![], x_value: None, mode: None }).is_ok()));
+    look(g, "main", &mut out);
+    let bear = g.battlefield.iter().find(|c| c.controller == me && c.definition.name == "Grizzly Bears")?.id;
+    let (you, this, two) = (|| Selector::Player(PlayerRef::You), || Selector::Target(0), || Value::Const(2));
+    let acts = [
+        ("gain", Effect::GainLife { who: you(), amount: two() }),
+        ("lose", Effect::LoseLife { who: you(), amount: two() }),
+        ("draw", Effect::Draw { who: you(), amount: two() }),
+        ("discard", Effect::Discard { who: you(), amount: Value::ONE, random: false }),
+        ("mill", Effect::Mill { who: you(), amount: two() }),
+        ("scry", Effect::Scry { who: PlayerRef::You, amount: two() }),
+        ("counter", Effect::AddCounter { what: this(), kind: CounterType::PlusOnePlusOne, amount: two() }),
+        ("token", crabomination::effect::shortcut::mint_treasures(1)),
+        ("ping", Effect::DealDamageFrom { source: this(), to: Selector::Player(PlayerRef::Seat(foe)), amount: two() }),
+        ("hurt", Effect::DealDamageFrom { source: this(), to: you(), amount: two() }),
+        ("pump", Effect::PumpPT { what: this(), power: two(), toughness: two(), duration: Duration::EndOfTurn }),
+        ("sacrifice", Effect::SacrificeSelected { what: this() }),
+    ];
+    for (at, effect) in acts {
+        let ctx = EffectContext::for_spell(me, Some(Target::Permanent(bear)), 0, 0);
+        if let Ok(ev) = g.resolve_effect(&effect, &ctx) { g.dispatch_triggers_for_events(&ev); }
+        if !drain(g) { return None; }
+        look(g, at, &mut out);
+    }
+    let angel = g.battlefield.iter().find(|c| c.controller == me && c.definition.name == "Serra Angel").map(|c| c.id);
+    g.step = TurnStep::DeclareAttackers;
+    g.priority.player_with_priority = me;
+    if let Some(attacker) = angel {
+        out.push(format!("attack {}", g.perform_action(GameAction::DeclareAttackers(vec![Attack { attacker, target: AttackTarget::Player(foe) }])).is_ok()));
+    }
+    for _ in 0..60 { if g.active_player_idx != me || g.is_game_over() { break; } pass(g)?; }
+    look(g, "over", &mut out);
+    Some(out)
+}
+
+/// Seat `who`'s turn with and without seat 0's `def`, first difference first.
+fn beside(def: &CardDefinition, who: usize, how: &str) -> Option<Vec<String>> {
+    static BARE: [std::sync::OnceLock<Option<Vec<String>>>; 2] = [const { std::sync::OnceLock::new() }; 2];
+    let bare = BARE[who].get_or_init(|| turn_under(None, who, "")).clone()?;
+    let mut d = diff(bare, turn_under(Some(def), who, how)?)?;
+    d.truncate(6);
+    Some(d)
+}
+
+/// Shuts the permanent under test up as `how` says, once the board has seen it.
+fn silence(b: &mut Board, how: &str) {
+    use crabomination::effect::Duration;
+    let (me, src) = (b.me, b.src);
+    let effect = match how {
+        "muted" => Effect::LoseAllAbilities { what: Selector::Target(0), duration: Duration::Permanent },
+        "masked" => Effect::TurnFaceDown { what: Selector::Target(0) },
+        "gone" => Effect::Exile { what: Selector::Target(0) },
+        _ => return,
+    };
+    // A check of state-based actions bakes what statics lend.
+    upon(&mut b.g, me, src, Effect::Noop);
+    let _ = b.g.check_state_based_actions();
+    upon(&mut b.g, me, src, effect);
+    let _ = b.g.check_state_based_actions();
+}
+
+/// `ev` with a silenced `def` in play and with nothing there.
+fn deaf(def: &CardDefinition, ev: &str, how: &str) -> Option<Vec<String>> {
+    if ev.starts_with("act") { return None; }
+    if ev.contains("attack") || ev == "damage" { return if how == "muted" { toothless(def, ev) } else { None }; }
+    let bare = base();
+    let mut a = Board { g: bare.g.clone(), me: bare.me, src: bare.src, seat: bare.seat };
+    a.g.decider = Box::new(Yes);
+    let mut b = with(def, ev);
+    let extra: Vec<CardId> = b.g.battlefield.iter().map(|c| c.id).filter(|&i| bare.g.battlefield_find(i).is_none()).collect();
+    silence(&mut b, how);
+    fire(&mut a, ev)?;
+    if fire(&mut b, ev).is_none() { return Some(vec!["refused".into()]); }
+    if !drain(&mut a.g) || !drain(&mut b.g) { return None; }
+    diff(digest(&a.g, &a.seat, &[]), digest(&b.g, &b.seat, &extra))
+}
+
+/// A muted `def`, or its bearer, attacks as a card printed blank would.
+fn toothless(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
+    if def.dynamic_pt.is_some() { return None; }
+    let mut blank = def.clone();
+    blank.triggered_abilities.clear();
+    blank.activated_abilities.clear();
+    blank.static_abilities.clear();
+    blank.keywords.clear();
+    blank.equipped_bonus = None;
+    blank.soulbond_bonus = None;
+    let mut a = with(&blank, ev);
+    let mut b = with(def, ev);
+    silence(&mut b, "muted");
+    match (fire(&mut a, ev), fire(&mut b, ev)) {
+        (Some(_), Some(_)) => {}
+        (None, None) => return None,
+        (a, _) => return Some(vec![if a.is_some() { "refused" } else { "only muted" }.into()]),
+    }
+    if !drain(&mut a.g) || !drain(&mut b.g) { return None; }
+    diff(digest(&a.g, &a.seat, &[]), digest(&b.g, &b.seat, &[]))
 }
 
 fn diff(a: Vec<String>, b: Vec<String>) -> Option<Vec<String>> {
@@ -759,7 +1073,15 @@ fn cast_me(b: &mut Board) -> Option<()> {
     let ts = g.auto_targets_for_effect_all_slots(&def.effect, me, None);
     let (first, rest) = ts;
     if std::env::var_os("DBG").is_some() { eprintln!("aim {first:?} {rest:?} hostile {:?}", g.default_hostile_opponent(me)); }
-    g.perform_action(GameAction::CastSpell { card_id: b.src, target: first, additional_targets: rest, mode: None, x_value: Some(2) }).ok()?;
+    let cast = |target, additional_targets| GameAction::CastSpell { card_id: b.src, target, additional_targets, mode: None, x_value: Some(2) };
+    // The aim is a guess for a spell that names no target, and refused; tried on
+    // a seat that isn't asked, whose cast fails before a question can hide it.
+    let mut probe = g.clone();
+    for p in &mut probe.players { p.wants_ui = false; p.manual_mana = false; }
+    let aimed = first.is_none() || probe.perform_action(cast(first.clone(), rest.clone())).is_ok();
+    let r = g.perform_action(if aimed { cast(first, rest) } else { cast(None, vec![]) });
+    if let (Err(e), true) = (&r, std::env::var_os("DBG").is_some()) { eprintln!("cast refused: {e:?}"); }
+    r.ok()?;
     Some(())
 }
 
@@ -775,6 +1097,10 @@ fn rotated(def: &CardDefinition, ev: &str, rot: usize) -> Option<Vec<String>> {
     Some(digest(&b.g, &b.seat, &[]))
 }
 
+thread_local! {
+    static EV: Vec<&'static str> = std::env::var("EV").map_or(vec![], |v| v.leak().split(',').collect());
+}
+
 fn main() {
     let a: Vec<String> = std::env::args().collect();
     let mode = a[1].clone();
@@ -783,13 +1109,27 @@ fn main() {
     let defs: Vec<_> = crabomination::catalog::sets::all_factories::all_catalog_card_factories().collect();
     let next = std::sync::atomic::AtomicUsize::new(0);
     let runs = std::sync::atomic::AtomicUsize::new(0);
+    // `PART=1/4`: every fourth card, from the second.
+    let (part, parts) = std::env::var("PART").ok()
+        .and_then(|p| p.split_once('/').and_then(|(a, b)| Some((a.parse().ok()?, b.parse().ok()?))))
+        .unwrap_or((0usize, 1usize));
     std::thread::scope(|s| { for _ in 0..4 {
         std::thread::Builder::new().stack_size(64 << 20).spawn_scoped(s, || loop {
             let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             let Some(f) = defs.get(i) else { break };
+            if i % parts != part { continue; }
             let def = f();
             if only.as_ref().is_some_and(|o| !o.split('|').any(|o| o == def.name)) { continue; }
-            for ev in events() {
+            // The stand-ins differ at once or not at all: few events, one row a card.
+            let once = matches!(mode.as_str(), "veiled" | "unveiled" | "textless" | "minted");
+            let evs = match mode.as_str() {
+                "minted" => vec!["etb", "gone", "upkeep"],
+                _ if once => vec!["gone", "shot", "tapped", "upkeep", "attack", "enter", "die", "cast", "act0"],
+                _ => events(),
+            };
+            // `EV=o-attack,end`: these events instead.
+            let evs = EV.with(|e| if e.is_empty() { evs } else { e.clone() });
+            for ev in evs {
                 let perm = def.is_permanent();
                 if (ev != "self") && !perm { continue; }
                 if matches!(ev, "attack" | "damage") && !def.is_creature() && !def.is_aura() && !def.subtypes.artifact_subtypes.iter().any(|t| format!("{t:?}") == "Equipment") { continue; }
@@ -798,7 +1138,7 @@ fn main() {
                 if matches!(mode.as_str(), "asked" | "person") && ev == "etb" && def.is_aura() { continue; }
                 if ev.starts_with("act") && def.activated_abilities.is_empty() { continue; }
                 if mode == "subject" && !matches!(ev, "enter" | "land") { continue; }
-                if !matches!(mode.as_str(), "rot" | "fizzle" | "left" | "twin" | "asked" | "person" | "zone" | "command" | "flashback" | "free" | "blinktgt" | "shed") && def.triggered_abilities.is_empty() && def.activated_abilities.is_empty() && def.keywords.is_empty() && def.static_abilities.is_empty() { continue; }
+                if !matches!(mode.as_str(), "veiled" | "unveiled" | "textless" | "minted" | "landed" | "rot" | "fizzle" | "left" | "twin" | "asked" | "person" | "zone" | "command" | "flashback" | "free" | "blinktgt" | "shed") && def.triggered_abilities.is_empty() && def.activated_abilities.is_empty() && def.keywords.is_empty() && def.static_abilities.is_empty() { continue; }
                 let r = catch_unwind(AssertUnwindSafe(|| match mode.as_str() {
                     "lki" => lki(&def, ev, false),
                     "subject" => lki(&def, ev, true),
@@ -813,14 +1153,27 @@ fn main() {
                     "blinktgt" => changed(&def, ev, "targets", "blink"),
                     "swiped" | "blank" | "phased" => if ev == "self" { None } else { changed(&def, ev, "source", &mode) },
                     "zone" | "command" | "flashback" | "free" => if ev == "self" { zone(&def, &mode) } else { None },
+                    "theirs" | "own" => if ev == "etb" { beside(&def, usize::from(mode == "theirs"), "") } else { None },
+                    "muted" | "masked" | "gone" => match ev {
+                        "etb" => beside(&def, 0, &mode),
+                        "self" => beside(&def, 1, &mode),
+                        _ => deaf(&def, ev, &mode),
+                    },
                     "asked" | "person" => asked(&def, ev, mode == "person"),
+                    "veiled" | "unveiled" => if matches!(ev, "etb" | "self") || def.keywords.iter().any(|k| matches!(k, crabomination::card::Keyword::Disguise(_))) { None } else { stands_for(&def, ev, &mode) },
+                    "textless" => if matches!(ev, "etb" | "self") { None } else { stands_for(&def, ev, &mode) },
+                    "landed" => if ev == "etb" && !def.is_aura() { landed(&def) } else { None },
+                    "minted" => if ev == "self" || def.is_aura() { None } else { minted(&def, ev) },
                     "stolen" => if ev == "etb" || ev == "self" { None } else { stolen(&def, ev) },
                     _ => { let a = rotated(&def, ev, 0); runs.fetch_add(a.is_some() as usize, std::sync::atomic::Ordering::Relaxed); let b = rotated(&def, ev, 2);
                         match (a, b) { (Some(a), Some(b)) => diff(a, b), (None, None) => None, (a, _) => Some(vec![format!("only {}", if a.is_some() { "0" } else { "2" })]) } }
                 }));
                 match r {
                     Ok(None) => {}
-                    Ok(Some(d)) => println!("{}\t{ev}\t{}", def.name, d.join(" ; ")),
+                    Ok(Some(d)) => {
+                        println!("{}\t{ev}\t{}", def.name, d.join(" ; "));
+                        if once { break; }
+                    }
                     Err(e) => println!("{}\t{ev}\tPANIC {}", def.name, e.downcast_ref::<String>().cloned().or(e.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default()),
                 }
             }

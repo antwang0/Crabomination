@@ -7,6 +7,7 @@ use crabomination::effect::{Effect, PlayerRef, Selector, ZoneDest};
 use crabomination::game::effects::EffectContext;
 use crabomination::game::types::{Target, TurnStep};
 use crabomination::game::*;
+use crabomination::mana::Color;
 
 fn main_phase() -> GameState {
     let mut g = two_player_game();
@@ -2265,4 +2266,43 @@ fn cr_107_3a_the_x_prompt_offers_only_what_can_be_paid_or_named() {
         };
         assert_eq!(*max, forests / 2, "{forests} Forests");
     }
+}
+
+/// CR 115.3 — one instance of "target" names distinct objects, wherever the
+/// effect holds it: behind "unless any player pays {X}" (Soul Strings), beside
+/// an untargeted rider (Loaming Shaman), in a chosen mode (Blessed Alliance).
+#[test]
+fn cr_115_3_a_wrapped_multi_target_instance_names_distinct_objects() {
+    let mut g = multi_player_game(3);
+    g.active_player_idx = 0;
+    g.step = TurnStep::PreCombatMain;
+    g.priority.player_with_priority = 0;
+    let (a, b) = (g.add_card_to_graveyard(0, catalog::grizzly_bears()), g.add_card_to_graveyard(0, catalog::grizzly_bears()));
+    let strings = g.add_card_to_hand(0, catalog::soul_strings());
+    g.players[0].mana_pool.add(Color::Black, 3);
+    let cast = |second| GameAction::CastSpell {
+        card_id: strings,
+        target: Some(Target::Permanent(a)),
+        additional_targets: vec![Target::Permanent(second)],
+        mode: None,
+        x_value: Some(2),
+    };
+    assert!(matches!(g.perform_action(cast(a)), Err(GameError::DuplicateTarget)));
+    g.perform_action(cast(b)).expect("two different cards");
+
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let other = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let alliance = g.add_card_to_hand(0, catalog::blessed_alliance());
+    g.players[0].mana_pool.add(Color::White, 8);
+    let cast = |second| GameAction::CastSpellSpree {
+        card_id: alliance,
+        spree_modes: vec![0, 1],
+        target: Some(Target::Player(0)),
+        additional_targets: vec![Target::Permanent(bear), Target::Permanent(second)],
+        x_value: None,
+    };
+    assert!(matches!(g.perform_action(cast(bear)), Err(GameError::DuplicateTarget)));
+    g.perform_action(cast(other)).expect("two different creatures");
+
+    assert!(catalog::loaming_shaman().triggered_abilities[0].effect.distinct_target_range(None).is_some());
 }
