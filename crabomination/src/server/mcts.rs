@@ -1060,7 +1060,7 @@ impl Bot for HoldCasts {
 fn declaration_due(g: &GameState, seat: usize) -> bool {
     match g.step {
         TurnStep::DeclareAttackers => g.attack_declarer() == seat && g.attacking().is_empty(),
-        TurnStep::DeclareBlockers => g.may_declare_blocks(seat) && !g.attacking().is_empty() && !g.blockers_declared(),
+        TurnStep::DeclareBlockers => g.block_declaration_due(seat),
         _ => false,
     }
 }

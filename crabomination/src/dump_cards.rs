@@ -278,6 +278,7 @@ fn keyword_name(kw: &Keyword) -> Option<String> {
         | Keyword::CantAttackUnlessMoreCreaturesThanDefender
         | Keyword::CantBlockUnlessMoreCreaturesThanAttacker
         | Keyword::DealsNoCombatDamage | Keyword::CombatDamageItDealsPrevented | Keyword::DealsNoDamage | Keyword::AssignsCombatDamageByToughness
+        | Keyword::AssignsCombatDamageByGreaterToughness
         | Keyword::AssignsCombatDamageAsThoughPowerPositive
         | Keyword::DividesCombatDamageAmongDefenders
         | Keyword::PreventDamageFromMatching(_)

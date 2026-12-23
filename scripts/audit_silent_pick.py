@@ -19,7 +19,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GAME = os.path.join(ROOT, "crabomination", "src", "game")
 RANKS = re.compile(r"\b(?:max|min)_by(?:_key)?\(|\bsort(?:_unstable)?_by(?:_key)?\(")
 ASKS = re.compile(
-    r"\bask_|decide_for|person_|poses_|pose_|choose_up_to_cards|suspend_signal = Some|takes_free_cast|decide_or_policy|decide_inline|name_seat|name_opponent|chosen_color_or"
+    r"\bask_|decide_for|person_|poses_|pose_|choose_up_to_cards|choose_exactly_cards|suspend_signal = Some|takes_free_cast|decide_or_policy|decide_inline|name_seat|name_opponent|chosen_color_or"
     r"|choose_opponent_at_once|choose_seat|ask_entering|entering_choice|ask_controller|asks_|_asking"
     r"|choose_one_then|choose_some_then|may_pick_one|\.decide\("
 )

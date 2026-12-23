@@ -51,6 +51,17 @@ fn optional_distinct_slot(eff: &Effect, n: usize) -> bool {
 }
 
 impl GameState {
+    /// What naming a graveyard or exile card for `eff`'s first slot buys: a
+    /// return is the picker's gain, an exile the card's loss. The duel pools
+    /// keep `Cost` for both, as their nets were trained.
+    pub(crate) fn offboard_pick_value(&self, eff: &Effect, mode: Option<usize>) -> crate::decision::PickValue {
+        if self.commander_game() && !eff.graveyard_slot_is_hostile(0, mode) {
+            crate::decision::PickValue::Gain
+        } else {
+            crate::decision::PickValue::Cost
+        }
+    }
+
     /// The ask for the next target of `pending` after `picked` (slot 0 first),
     /// or `None` when the fill is done: no prompting seat, not a same-filter
     /// fan-out, or as many named as the engine's fill would name.

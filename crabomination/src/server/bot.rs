@@ -4741,14 +4741,31 @@ impl HeuristicBot {
             return Some(BotStep::plain(a));
         }
 
+        // CR 509.1 — in a Commander game nobody acts before blocks are declared, so the
+        // attacked seat's removal is for the declare attackers step.
+        if state.step == TurnStep::DeclareAttackers
+            && state.declarations_come_first()
+            && !is_active
+            && state.stack.is_empty()
+            && let Some(a) = pick_defensive_removal_any(state, seat, &self.weights)
+        {
+            return Some(BotStep::plain(a));
+        }
+
         match state.step {
             TurnStep::DeclareBlockers if state.may_declare_blocks(seat) => {
-                if !self.blocks_declared && !state.attacking().is_empty() {
+                // At three or more seats the engine says whose turn it is. Once
+                // a step: a refused declaration is followed by a pass.
+                let due = !self.blocks_declared
+                    && !state.attacking().is_empty()
+                    && (state.players.len() == 2 || state.block_declaration_due(seat));
+                if due {
                     // Kill the biggest attacker BEFORE committing blocks —
                     // removal cast here shrinks the combat the blocks then
                     // answer. Validated actions only, so a resolved kill
                     // falls through to the block declaration next tick.
                     if !is_active
+                        && !state.declarations_come_first()
                         && let Some(a) = pick_defensive_removal_any(state, seat, &self.weights)
                     {
                         return Some(BotStep::plain(a));
@@ -5946,13 +5963,7 @@ fn attacker_damage_value_hinted(
         None => state.computed_permanent(id),
     };
     if let Some(cp) = computed {
-        let mut base = if cp.keywords().has_kw(&Keyword::AssignsCombatDamageByToughness) {
-            cp.toughness
-        } else if cp.power < 0 && cp.keywords().has_kw(&Keyword::AssignsCombatDamageAsThoughPowerPositive) {
-            -cp.power
-        } else {
-            cp.power
-        };
+        let mut base = crate::game::combat::combat_damage_value(&cp);
         // CR 702.121 — Melee grows the attacker +1/+1 per opponent it attacks
         // this combat. In a duel that's a guaranteed +1 the moment it's
         // declared, so the planner should weigh it in.
@@ -10189,6 +10200,9 @@ fn decide_choose_cards(
         }
         return fill_to_min(chosen);
     }
+    if gain && let Some(answer) = super::zone_picks::pick_from_graveyards(state, seat, candidates, max) {
+        return answer;
+    }
     let owner_of = |id: crate::card::CardId| -> Option<usize> {
         state
             .players
@@ -10355,7 +10369,7 @@ const AVERAGE_CARD10: i64 = 70;
 /// builder's own static fallback rebuilt from the definition
 /// (`CardBrief::base_score + quality`, which `draft::score_brief_rated` uses
 /// for an unlisted card). A mana rock is rated like any other spell.
-fn card_value10(def: &CardDefinition) -> i64 {
+pub(super) fn card_value10(def: &CardDefinition) -> i64 {
     let score = crate::card_ratings::rated_score(def.name).unwrap_or_else(|| {
         use crate::card::CardType;
         let pips: u32 = crate::draft::pip_counts(&def.cost).iter().map(|(_, n)| n).sum();
@@ -17511,7 +17525,7 @@ fn add_free_attackers(state: &GameState, seat: usize, mut attacks: Vec<Attack>, 
                     let k = bcp.keywords();
                     deathtouch |= k.has_kw(&Keyword::Deathtouch);
                     // `blocker_damage`'s rule, on the computed body already in hand.
-                    let dealt = if k.has_kw(&Keyword::AssignsCombatDamageByToughness) { bcp.toughness } else { bcp.power };
+                    let dealt = crate::game::combat::combat_damage_value(&bcp);
                     damage = damage.saturating_add(dealt.max(0).saturating_mul(if k.has_kw(&Keyword::DoubleStrike) { 2 } else { 1 }));
                 }
             }
@@ -17878,7 +17892,7 @@ fn blocker_damage(state: &GameState, b: &crate::card::CardInstance) -> i32 {
     if t > p
         && state
             .computed_permanent_on(b)
-            .is_some_and(|cp| cp.keywords().has_kw(&crate::card::Keyword::AssignsCombatDamageByToughness))
+            .is_some_and(|cp| crate::game::combat::assigns_by_toughness(&cp))
     {
         t
     } else {
@@ -20602,8 +20616,14 @@ fn simulate_attack_leaf(
             }
             TurnStep::DeclareBlockers if !declared.contains(&key) && !g.attacking().is_empty() => {
                 let turn = g.turn_number;
-                match (0..g.players.len())
-                    .find(|&s| g.may_declare_blocks(s) && !blocked.contains(&(turn, s)))
+                let next = if g.more_blocks_due() {
+                    g.block_declarer_due()
+                } else {
+                    (0..g.players.len()).find(|&s| g.may_declare_blocks(s))
+                };
+                match next
+                    .filter(|&s| !blocked.contains(&(turn, s)))
+                    .or_else(|| (0..g.players.len()).find(|&s| g.may_declare_blocks(s) && !blocked.contains(&(turn, s))))
                 {
                     Some(defender) => {
                         if each_defender {
@@ -26201,12 +26221,12 @@ fn simulate_through_combat(g: &mut GameState, fuel: &mut u32, w: &EvalWeights) -
                 let declarer = g.attack_declarer();
                 GameAction::DeclareAttackers(pick_attacks_w(g, declarer, w))
             }
-            TurnStep::DeclareBlockers if !blocks_submitted && !g.attacking().is_empty() => {
+            TurnStep::DeclareBlockers if (!blocks_submitted || g.more_blocks_due()) && !g.attacking().is_empty() => {
                 // The defender is not the priority holder at this point, so
                 // ask the engine which seat is actually owed the
                 // declaration. Getting this wrong silently leaves every
                 // attacker unblocked, which flatters the attack.
-                match (0..g.players.len()).find(|&s| g.may_declare_blocks(s)) {
+                match g.block_declarer_due() {
                     Some(defender) => {
                         blocks_submitted = true;
                         GameAction::DeclareBlockers(pick_blocks_with(g, defender, w.rating_fixes & RF_COMBAT != 0))
@@ -27647,12 +27667,11 @@ fn run_combat_window(g: &mut GameState, seat: usize, w: &EvalWeights) -> Option<
             continue;
         }
         let action = if g.step == TurnStep::DeclareBlockers
-            && !blocks_submitted
+            && (g.more_blocks_due() || !blocks_submitted && g.stack.is_empty())
             && !g.blockers_declared()
             && !g.attacking().is_empty()
-            && g.stack.is_empty()
         {
-            match (0..g.players.len()).find(|&s| g.may_declare_blocks(s)) {
+            match g.block_declarer_due() {
                 Some(defender) => {
                     blocks_submitted = true;
                     GameAction::DeclareBlockers(pick_blocks_with(g, defender, w.rating_fixes & RF_COMBAT != 0))

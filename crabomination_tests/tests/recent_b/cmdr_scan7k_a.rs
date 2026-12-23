@@ -974,8 +974,8 @@ fn cr_611_2c_kingpin_of_crime_binds_a_later_wall() {
     g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true)]));
     declare(&mut g, vec![(king, 1)]);
     let wall = ready(&mut g, 0, catalog::wall_of_omens());
-    assert!(g.permanent_has_keyword(king, &Keyword::AssignsCombatDamageByToughness));
-    assert!(g.permanent_has_keyword(wall, &Keyword::AssignsCombatDamageByToughness), "a later 0/4");
+    assert!(g.permanent_has_keyword(king, &Keyword::AssignsCombatDamageByGreaterToughness));
+    assert!(g.permanent_has_keyword(wall, &Keyword::AssignsCombatDamageByGreaterToughness), "a later 0/4");
 }
 
 /// Liliana the Repentant mills two as another creature enters; Dark Matter

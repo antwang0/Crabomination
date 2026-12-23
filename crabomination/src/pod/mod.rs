@@ -49199,14 +49199,14 @@ mod tests {
         // Re-bless history: `git log -L` on `GOLDEN`. ⚠ Three games is a
         // re-bless gate, not a measurement — size a move with a
         // `bot_ladder --commander` aggregate.
-        // Latest: 2026-12-22 — a Commander game's upkeep keywords are triggers
-        // (CR 503.1, `keyword_ticks.rs`): one more round of priority passes,
-        // 0xC0FFEE 2702 -> 2704 and 43 3583 -> 3585 actions; winners and turns
-        // unchanged.
+        // Latest: 2026-12-23 — attacked seats declare blocks before anyone acts
+        // (CR 509.1, `declare_first.rs`; 0xC0FFEE's game unchanged, 2704 -> 2660
+        // actions), removal moves to the declare attackers step, a graveyard
+        // return takes the best card. The three not bisected on 43 and 4242.
         const GOLDEN: [(u64, Option<usize>, u32, usize); 3] = [
-            (0xC0FFEE, Some(1), 59, 2704),
-            (43, Some(0), 64, 3585),
-            (4242, Some(1), 60, 2845),
+            (0xC0FFEE, Some(1), 59, 2660),
+            (43, Some(2), 59, 3326),
+            (4242, Some(0), 65, 3070),
         ];
         let decks = rofellos_pod(4);
         let t = build_pod_template(&decks);
