@@ -13,8 +13,8 @@
 //!   on this network (UDP 7779-7782). `CRAB_SERVER_NAME` is what they see.
 //! - `CRAB_BOT=1` — seat each client against a `HeuristicBot` instead of
 //!   pairing two clients.
-//! - `CRAB_FORMAT=cube` — random two-color cube decks
-//!   (`crabomination::cube::build_cube_state`); anything else → the BRG /
+//! - `CRAB_FORMAT` — what is played without lobbies: `cube`, `sos`, `commander`
+//!   or `sealed`, with decks dealt or built for both; anything else → the BRG /
 //!   Goryo's demo decks.
 //! - `CRAB_PAIRING_TIMEOUT_SECS` — pair mode only: how long an unpaired first
 //!   client waits for an opponent before being dropped (default 300).
@@ -57,6 +57,7 @@ use std::time::{Duration, Instant};
 
 use crabomination::net::{LobbyFormat, TableSettings};
 use crabomination::server::lobby::LobbyActivity;
+use crabomination::server::net_eval;
 use crabomination::server::{
     discovery, run_match_with, spawn_lobbies, tcp_seat, ws_seat, ConnId, HeuristicBot, LobbyOptions,
     MatchOptions, MatchOutcome, SeatOccupant, SnapshotSink,
@@ -92,24 +93,25 @@ fn main() {
     let net_path =
         env::var("CRAB_NET").unwrap_or_else(|_| "nets/champion.safetensors".to_string());
     if std::path::Path::new(&net_path).exists() {
-        crabomination::server::net_eval::load_slot(
-            crabomination::server::net_eval::SLOT_BEST,
-            std::path::Path::new(&net_path),
-        )
-        .unwrap_or_else(|e| panic!("value net {net_path}: {e}"));
+        net_eval::load_slot(net_eval::SLOT_BEST, std::path::Path::new(&net_path))
+            .unwrap_or_else(|e| panic!("value net {net_path}: {e}"));
         println!("value net loaded from {net_path}; lobby bots use MCTS-net");
     }
-    // The policy net, same rule: Cube, Modern and SOS lobby duels search every
+    // The policy net, same rule: lobby duels, but for Commander's, search every
     // legal move on its priors (`lobby::default_bot`).
     let policy_path =
         env::var("CRAB_POLICY_NET").unwrap_or_else(|_| "nets/policy-champion.safetensors".to_string());
     if std::path::Path::new(&policy_path).exists() {
-        crabomination::server::net_eval::load_slot(
-            crabomination::server::net_eval::SLOT_CANDIDATE,
-            std::path::Path::new(&policy_path),
-        )
-        .unwrap_or_else(|e| panic!("policy net {policy_path}: {e}"));
+        net_eval::load_slot(net_eval::SLOT_CANDIDATE, std::path::Path::new(&policy_path))
+            .unwrap_or_else(|e| panic!("policy net {policy_path}: {e}"));
         println!("policy net loaded from {policy_path}; two-seat lobby bots search every legal move");
+    }
+    // The Reality Fracture nets, same rule: a Sealed table can open its packs.
+    let fra_path = env::var("CRAB_FRA_NET").unwrap_or_else(|_| net_eval::FRA_NET.to_string());
+    if fra_path.split(',').all(|p| p.starts_with("kappa=") || std::path::Path::new(p).exists()) {
+        net_eval::load_slot(net_eval::SLOT_FRA, std::path::Path::new(&fra_path))
+            .unwrap_or_else(|e| panic!("Reality Fracture net {fra_path}: {e}"));
+        println!("Reality Fracture net loaded from {fra_path}; bots play that set on it");
     }
     let pairing_timeout = pairing_timeout_from_env();
     // Caps below 1 would refuse every client, so treat them as a misconfig and
@@ -731,6 +733,7 @@ mod tests {
         // Commander maps to its own stats bucket (index 3).
         assert_eq!(format_index(Format::Commander), 3);
         assert_eq!(format_label_for_bucket(3), Some("commander"));
+        assert_eq!(format_label_for_bucket(format_index(Format::Sealed)), Some("sealed"));
     }
 
     #[test]

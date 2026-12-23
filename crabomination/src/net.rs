@@ -53,7 +53,10 @@ pub const SPECTATOR_SEAT: usize = usize::MAX;
 /// 5: tables that draft their decks ([`TableSettings::draft`]), with
 /// [`ServerMsg::Draft`], [`ServerMsg::SeatToken`], [`ClientMsg::DraftPick`]
 /// and [`ClientMsg::NewDraft`]. An older client can't sit in on a draft.
-pub const PROTOCOL: u32 = 5;
+///
+/// 6: Sealed tables ([`LobbyFormat::Sealed`]). An older client isn't shown
+/// them ([`ServerMsg::cut_for`]), and can't join one.
+pub const PROTOCOL: u32 = 6;
 
 /// The oldest protocol this build can still play with. Raise it to
 /// [`PROTOCOL`] when a change makes older peers misread the game.
@@ -144,7 +147,8 @@ pub enum ClientMsg {
     /// a `LobbyError` and is back among the open lobbies.
     RemoveFromLobby { slot: usize, name: Option<String> },
     /// Lobby: host requests to start now, filling every empty seat with a bot:
-    /// the match, or first the draft at a table with one. Host-only.
+    /// the match, or first the draft at a table with one, or the packs in
+    /// Sealed. Host-only.
     StartLobby,
     /// Lobby: leave the lobby you're currently in and return to browsing.
     LeaveLobby,
@@ -216,19 +220,20 @@ pub enum ClientMsg {
     /// Lobby, between two games of a match ([`LobbyInfo::series`]) or after a
     /// draft ([`DraftStage::Built`]): the sender is ready for the next one, or
     /// not yet. It starts once every player at the table is. `go_first`: if it
-    /// is the sender's to say, whether they go first in it.
+    /// is the sender's to say, whether they go first in it. In Sealed they have
+    /// to have built a deck.
     NextGame { ready: bool, go_first: bool },
     /// Lobby, between two games of a match or after a draft: play from now on
     /// with this division of the sender's deck and its sideboard, which are
-    /// the same cards as before. What was drafted goes with any number of
-    /// basic lands.
+    /// the same cards as before. What was drafted or opened goes with any
+    /// number of basic lands.
     Sideboard { decklist: String },
     /// Lobby, in a draft: take the `card`th of the pack in front of the sender
     /// for pick [`DraftView::pick`]. Until the packs move on they can take
     /// another instead.
     DraftPick { pick: u32, card: usize },
     /// Lobby, after a draft: put its decks away, so that the table can draft
-    /// again. Host-only.
+    /// again, or open new packs in Sealed. Host-only.
     NewDraft,
     /// Lobby: which bot plays bot seat `slot`, and where it runs:
     /// `run_here` puts it on the sender's machine (the server then asks this
@@ -291,7 +296,7 @@ pub struct LobbyBotInfo {
 
 /// Gamemode a lobby is built around. Mirrors the deck-pool choices the client
 /// exposes; the server maps each to a `GameState` builder when the lobby fills
-/// (`crate::server::lobby::build_state`).
+/// (`crate::server::lobby`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum LobbyFormat {
     /// BRG / Goryo's demo decklists (`demo::build_demo_state`).
@@ -302,9 +307,21 @@ pub enum LobbyFormat {
     Sos,
     /// Multiplayer Commander (`demo::build_commander_state`).
     Commander,
+    /// Each player opens six packs of [`TableSettings::set`] and builds a deck
+    /// of them ([`LobbyInfo::draft`]).
+    Sealed,
 }
 
 impl LobbyFormat {
+    /// The protocol it first appeared in: an older peer can't read a message
+    /// that has it.
+    pub fn since(self) -> u32 {
+        match self {
+            LobbyFormat::Sealed => 6,
+            LobbyFormat::Modern | LobbyFormat::Cube | LobbyFormat::Sos | LobbyFormat::Commander => 0,
+        }
+    }
+
     /// Short human label for lobby listings.
     pub fn label(self) -> &'static str {
         match self {
@@ -312,6 +329,7 @@ impl LobbyFormat {
             LobbyFormat::Cube => "Cube",
             LobbyFormat::Sos => "SoS",
             LobbyFormat::Commander => "Commander",
+            LobbyFormat::Sealed => "Sealed",
         }
     }
 }
@@ -327,10 +345,10 @@ pub struct TableSettings {
     /// Left out of the lobby list: joined by code only.
     #[serde(default)]
     pub private: bool,
-    /// Seats at a Commander table or one that drafts, 2 to 4; the others have
-    /// no choice. `0` leaves it as it is; a new lobby has 4 in Commander and 2
-    /// in a draft. The server reports the number, or `0` where there is none
-    /// to choose.
+    /// Seats at a Commander or Sealed table or one that drafts, 2 to 4; the
+    /// others have no choice. `0` leaves it as it is; a new lobby has 4 in
+    /// Commander and otherwise 2. The server reports the number, or `0` where
+    /// there is none to choose.
     #[serde(default)]
     pub seats: u8,
     /// How many seconds a player has for each thing they must do; after them
@@ -339,13 +357,16 @@ pub struct TableSettings {
     #[serde(default)]
     pub move_seconds: u16,
     /// Play a match rather than a game, until someone has won two. For two:
-    /// not at a Commander table, nor in a draft with more.
+    /// not at a Commander table, nor in a draft or Sealed with more.
     #[serde(default)]
     pub best_of_three: bool,
     /// Cube and Secrets of Strixhaven: draft the decks first, everyone from
     /// the same packs, rather than be dealt them ([`LobbyInfo::draft`]).
     #[serde(default)]
     pub draft: bool,
+    /// Sealed: the set whose packs everyone opens.
+    #[serde(default)]
+    pub set: crate::fra_mode::SealedSet,
 }
 
 /// A lobby as advertised to clients: enough to render a browser row and to
@@ -401,25 +422,29 @@ pub struct LobbyInfo {
     /// them leaves.
     #[serde(default)]
     pub series: Option<SeriesInfo>,
-    /// How far the draft has come, at a table that has begun one.
+    /// How far the draft has come, at a table that has begun one, or has
+    /// opened the packs of a Sealed game.
     #[serde(default)]
     pub draft: Option<DraftStage>,
 }
 
-/// A table's draft, from its start until the host starts another
-/// ([`LobbyInfo::draft`]). A bot takes the seat of a player who leaves.
+/// A table's draft or its Sealed pools, from the start until the host starts
+/// another ([`LobbyInfo::draft`]). A bot takes the seat of a player who leaves.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum DraftStage {
     /// The players are picking cards ([`ServerMsg::Draft`]).
     Picking,
+    /// Sealed: the packs are being opened. It takes a moment.
+    Opening,
     /// The players have a deck each, to change ([`ClientMsg::Sideboard`]) and
     /// to play as often as they like: the next game starts once everyone is
     /// ready ([`ClientMsg::NextGame`]).
     Built {
         /// By seat. A bot always is.
         ready: Vec<bool>,
-        /// The recipient's deck, and what else they drafted for a sideboard,
-        /// as a decklist.
+        /// The recipient's deck, and what else they drafted or opened for a
+        /// sideboard, as a decklist. In Sealed there is no deck, only a
+        /// sideboard, until they have built one.
         #[serde(default)]
         your_deck: String,
     },
@@ -738,6 +763,21 @@ impl ServerMsg {
             ServerMsg::Absent { .. } => 4,
             ServerMsg::Draft(_) | ServerMsg::SeatToken { .. } => 5,
             _ => 0,
+        }
+    }
+
+    /// This message for a peer at `protocol`, if that isn't the message as it
+    /// is: a list without the games such a peer can't read.
+    pub fn cut_for(&self, protocol: u32) -> Option<ServerMsg> {
+        let known = |format: LobbyFormat| format.since() <= protocol;
+        match self {
+            ServerMsg::LobbyList { lobbies } if !lobbies.iter().all(|l| known(l.format)) => {
+                Some(ServerMsg::LobbyList { lobbies: lobbies.iter().filter(|l| known(l.format)).cloned().collect() })
+            }
+            ServerMsg::SpectatableList { matches } if !matches.iter().all(|m| known(m.format)) => {
+                Some(ServerMsg::SpectatableList { matches: matches.iter().filter(|m| known(m.format)).cloned().collect() })
+            }
+            _ => None,
         }
     }
 }

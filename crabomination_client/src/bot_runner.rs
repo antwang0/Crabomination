@@ -69,6 +69,7 @@ fn run(rx: mpsc::Receiver<BotTurn>) {
     use std::collections::HashMap;
     crate::menu::load_champion_once();
     crate::menu::load_policy_net_once();
+    crate::menu::load_fra_net_once();
     let mut bots: HashMap<usize, (BotKind, Box<dyn crabomination::server::Bot>)> = HashMap::new();
     while let Ok(first) = rx.recv() {
         // The newest request per seat. A skipped request's take-back still
@@ -118,7 +119,7 @@ fn play(
             menu_threads: crate::menu::bots::bot_menu_threads(),
             deadline_ms: crate::menu::bots::bot_deadline_ms(),
         };
-        let bot = crabomination::server::lobby::build_bot_with(turn.kind, state.players.len(), turn.format, budget);
+        let bot = crabomination::server::lobby::build_bot_with(turn.kind, &state, turn.format, budget);
         bots.insert(turn.seat, (turn.kind, bot));
     }
     let (_, bot) = bots.get_mut(&turn.seat).expect("inserted above");

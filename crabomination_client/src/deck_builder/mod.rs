@@ -21,7 +21,7 @@ use bevy::input::keyboard::{Key, KeyboardInput};
 use bevy::prelude::*;
 use crabomination::fra_mode::SealedSet;
 use crabomination::mana::{Color as Mana, ColorSet};
-use crabomination::net::{ClientMsg, DraftStage};
+use crabomination::net::{ClientMsg, DraftStage, LobbyFormat, LobbyInfo};
 
 use crate::deck_import::import_deck;
 use crate::menu::{AppState, MatchFormat, MenuFields, MenuStatus, NetMode, PendingNetMode};
@@ -40,6 +40,7 @@ impl Plugin for DeckBuilderPlugin {
         use crate::systems::ui::{hover_card_preview, peek_popup};
         app.init_resource::<ToBuild>()
             .init_resource::<Bench>()
+            .init_resource::<Unfinished>()
             .init_resource::<net::Net>()
             .add_message::<Do>()
             .add_systems(OnEnter(AppState::DeckBuilder), (enter, screen::spawn))
@@ -186,9 +187,19 @@ struct Between {
     /// The match is at a table online, where the deck goes back to. One
     /// against a bot goes on from here.
     online: bool,
-    /// It was drafted there, and once it is done its player is ready.
+    /// It is of what was drafted or opened there, and once it is done its
+    /// player is ready.
     drafted: bool,
+    /// The pool as the table has it, while it has no deck of it from us: until
+    /// there is one to give it, what there is of it is kept here
+    /// ([`Unfinished`]).
+    pool: Option<String>,
 }
+
+/// A deck begun of the pool that this lists, for when its player is back from
+/// a look at the table.
+#[derive(Resource, Default)]
+struct Unfinished(Option<(String, Deck)>);
 
 /// What a click on a card is for.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -318,15 +329,11 @@ impl Bench {
     fn open_pool(&mut self, set: SealedSet) {
         use crabomination::selfplay::{SEALED_PACKS, sealed_pool_of};
         let pool = Deck::from_pool(&sealed_pool_of(set, rand::random(), SEALED_PACKS));
-        let of = match set {
-            SealedSet::Sos => "Strixhaven",
-            SealedSet::Fra => "Reality Fracture",
-        };
         self.said = format!("You opened {}.", count(pool.side_size(), "card"));
         self.change(|deck| *deck = pool);
         // Another deck than the one that was here.
         (self.name, self.saved, self.clean) =
-            (crate::saved_decks::new_name(&format!("{of} Sealed")), None, Default::default());
+            (crate::saved_decks::new_name(&format!("{} Sealed", crate::menu::packs_of(set))), None, Default::default());
         (self.pool, self.side, self.over) = (true, false, None);
         self.filter = Filter { order: Order::Net, ..default() };
     }
@@ -410,27 +417,41 @@ fn enter(
         // The screen has other buttons then, before there are any cards.
         let (format, between) = match (&lobby.joined, series) {
             (Some((info, me)), _) => {
-                let drafted = matches!(info.draft, Some(DraftStage::Built { .. })) && info.series.is_none();
-                let line = match &info.series {
-                    Some(now) => game_line(&now.standing, *me, &[]),
-                    None if drafted => "Your draft".into(),
+                let line = match (&info.series, &info.draft) {
+                    (Some(now), _) => game_line(&now.standing, *me, &[]),
+                    (None, Some(DraftStage::Built { .. })) if info.format == LobbyFormat::Sealed => "Your packs".into(),
+                    (None, Some(DraftStage::Built { .. })) => "Your draft".into(),
                     // `lobby_ui` is about to say what became of it.
-                    None => String::new(),
+                    (None, _) => String::new(),
                 };
-                (info.format.into(), Between { line, online: true, drafted })
+                let drafted = matches!(info.draft, Some(DraftStage::Built { .. })) && info.series.is_none();
+                let pool = unbuilt_pool(info).map(String::from);
+                (info.format.into(), Between { line, online: true, drafted, pool })
             }
-            (None, Some(series)) => {
-                (series.format, Between { line: series.coming(), online: false, drafted: false })
+            (None, series) => {
+                let (format, line) = series.map_or((fields.format, String::new()), |s| (s.format, s.coming()));
+                (format, Between { line, online: false, drafted: false, pool: None })
             }
-            (None, None) => (fields.format, Between { line: String::new(), online: false, drafted: false }),
         };
         (fields.format, bench.between) = (format, Some(between));
+    }
+}
+
+/// The pool we opened at our table, while the table has no deck of it from us.
+pub(crate) fn unbuilt_pool(info: &LobbyInfo) -> Option<&str> {
+    match &info.draft {
+        Some(DraftStage::Built { your_deck, .. }) if info.series.is_none() => {
+            let list = crabomination::decklist::parse_decklist(your_deck);
+            (list.main.is_empty() && !list.sideboard.is_empty()).then_some(your_deck)
+        }
+        _ => None,
     }
 }
 
 /// Open the deck once there are cards to open it with.
 fn load(
     mut bench: ResMut<Bench>,
+    unfinished: Res<Unfinished>,
     mut fields: ResMut<MenuFields>,
     series: Option<Res<Series>>,
     lobby: Res<LobbyState>,
@@ -459,6 +480,13 @@ fn load(
             (None, Some(series)) => Deck::of_match(series.yours()),
             (None, None) => Deck::default(),
         };
+        if let Some(pool) = bench.between.as_ref().and_then(|b| b.pool.clone()) {
+            bench.filter.order = Order::Net;
+            match &unfinished.0 {
+                Some((of, deck)) if *of == pool => bench.deck = deck.clone(),
+                _ => bench.said = format!("You opened {}.", count(bench.deck.side_size(), "card")),
+            }
+        }
         bench.opening = None;
         return;
     }
@@ -483,7 +511,8 @@ fn load(
 
 /// The format to build `deck` for: the menu's, unless it plainly is another's.
 fn format_for(deck: &Deck, menu: MatchFormat) -> MatchFormat {
-    let menu = if cfg!(target_arch = "wasm32") { menu.online() } else { menu };
+    // A browser plays Sealed only at a table, which has the pool for it.
+    let menu = if cfg!(target_arch = "wasm32") && menu == MatchFormat::Sealed { MatchFormat::Modern } else { menu };
     if !deck.pile(Part::Commander).is_empty() {
         MatchFormat::Commander
     } else if menu == MatchFormat::Commander && deck.ruling(MatchFormat::Modern).is_ready() {
@@ -582,6 +611,7 @@ struct Leaving<'w, 's> {
     series: Option<ResMut<'w, Series>>,
     lobby: Res<'w, LobbyState>,
     outbox: Option<Res<'w, NetOutbox>>,
+    unfinished: ResMut<'w, Unfinished>,
 }
 
 impl Leaving<'_, '_> {
@@ -639,6 +669,14 @@ fn do_one(
         match act {
             Act::Play => return play_on(between.online, between.drafted, bench, cards, menu, leaving),
             Act::SaveAndLeave if between.online => return play_on(true, false, bench, cards, menu, leaving),
+            // Nothing is lost on the way to the table and back.
+            Act::Leave if let Some(pool) = &between.pool => {
+                if import_deck(&bench.deck.list(), menu.format).is_ok() {
+                    return play_on(true, false, bench, cards, menu, leaving);
+                }
+                leaving.unfinished.0 = Some((pool.clone(), bench.deck.clone()));
+                return leaving.home();
+            }
             // The table is still there: only what was changed is lost.
             Act::Leave if between.online && bench.past.is_empty() => return leaving.home(),
             Act::Leave => return bench.over = Some(Over::Leaving),
@@ -927,6 +965,7 @@ mod tests {
                 .init_resource::<MenuFields>()
                 .insert_resource(deck)
                 .init_resource::<Bench>()
+                .init_resource::<Unfinished>()
                 .init_resource::<net::Net>()
                 .init_resource::<FieldFocus>()
                 .init_resource::<MenuStatus>()
@@ -1279,6 +1318,59 @@ mod tests {
         assert_eq!(b.bench().over, Some(Over::Leaving));
         b.act(Act::SaveAndLeave);
         assert!(matches!(&sent.try_iter().collect::<Vec<_>>()[..], [ClientMsg::Sideboard { .. }]));
+    }
+
+    /// A pool opened there starts without a deck. What is begun of one is still
+    /// there after a look at the table, which gets it once it is a deck.
+    #[test]
+    fn a_deck_of_opened_packs_is_built_for_the_table() {
+        cards::read_now();
+        let pool = crabomination::selfplay::sealed_pool_of(SealedSet::Fra, 7, 6);
+        let pool = Deck::from_pool(&pool).list();
+        let table = |your_deck: &str| {
+            let table = serde_json::json!({
+                "id": 1, "name": "", "format": "Sealed", "players": 2, "capacity": 2,
+                "draft": { "Built": { "ready": [false, false], "your_deck": your_deck } },
+            });
+            serde_json::from_value::<LobbyInfo>(table).unwrap()
+        };
+        let mut b = Builder::open(MatchFormat::Modern, ToBuild::New);
+        b.app.world_mut().resource_mut::<LobbyState>().joined = Some((table(&pool), 1));
+        let (tx, sent) = std::sync::mpsc::channel();
+        b.app.insert_resource(NetOutbox::new(tx));
+        b.sideboard();
+        assert_eq!(b.app.world().resource::<MenuFields>().format, MatchFormat::Sealed);
+        assert_eq!((b.bench().deck.size(), b.bench().said.as_str()), (0, "You opened 84 cards."));
+        assert_eq!(b.bench().between.as_ref().map(|b| b.line.as_str()), Some("Your packs"));
+        // The net knows the set, and says what to begin with.
+        assert!(b.bench().advisor.is_some() && b.bench().filter.order == Order::Net);
+        let first = b.bench().found[0].name;
+        b.act(Act::Add(first));
+        b.act(Act::Leave);
+        assert!(b.goes_to(AppState::Lobby) && b.bench().over.is_none() && sent.try_recv().is_err());
+
+        b.sideboard();
+        assert_eq!((b.bench().deck.size(), b.copies(first)), (1, 1));
+        b.act(Act::Play);
+        assert!(b.bench().said.contains("It can't be played yet") && sent.try_recv().is_err());
+        for _ in 0..39 {
+            b.act(Act::More(Part::Main, "Swamp"));
+        }
+        // It is a deck now, and its player may still think about it.
+        b.act(Act::Leave);
+        let sent: Vec<_> = sent.try_iter().collect();
+        let [ClientMsg::Sideboard { decklist }] = &sent[..] else { panic!("{sent:?}") };
+        assert!(decklist.contains("39 Swamp") && b.goes_to(AppState::Lobby));
+
+        // The table has it, or has opened others.
+        b.app.world_mut().resource_mut::<LobbyState>().joined = Some((table(decklist), 1));
+        b.sideboard();
+        assert_eq!((b.bench().deck.size(), b.bench().said.as_str()), (40, ""));
+        assert!(b.bench().between.as_ref().is_some_and(|b| b.pool.is_none() && b.drafted));
+        let other = Deck::from_pool(&crabomination::selfplay::sealed_pool_of(SealedSet::Sos, 7, 6)).list();
+        b.app.world_mut().resource_mut::<LobbyState>().joined = Some((table(&other), 1));
+        b.sideboard();
+        assert_eq!(b.bench().deck.size(), 0);
     }
 
     /// It has nothing to say of decks it never learned from.

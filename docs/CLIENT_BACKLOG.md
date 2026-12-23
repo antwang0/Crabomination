@@ -466,6 +466,34 @@ card, or one between browsers.
   the deck builder loses the changes made there. The list of matches to watch
   doesn't say the score.
 
+## Sealed with friends (2026-12-23) — shipped, with residuals
+
+`server/draft_table.rs` (`Opening`, `Built`), `systems/lobby_ui.rs`,
+`deck_builder/mod.rs` (`Unfinished`), protocol 6. Checked live under Xvfb with two
+clients at 1024x640 and 1600x900: hosting, the rules, a Reality Fracture pool for
+each, a half-built deck kept over a look at the table, the net finishing both and
+the start of a best of three; then one player and three bots at four seats. Not
+checked live: a browser, a gamepad, a whole match, the way back after it (that is
+in `friends_open_packs_and_play_the_decks`).
+
+- ✅ **A format of its own** in the menu and on a server. The host sets the seats
+  (2 to 4), whose packs (Strixhaven or Reality Fracture) and, for two, best of
+  three.
+- ✅ **Open Packs** gives everyone 84 cards of their own, bots too, and the deck
+  builder opens on them, sorted by the net's picks. Nobody is ready before their
+  deck is one. To the Table keeps an unfinished deck in the client, and gives the
+  table a finished one.
+- ✅ **After the game** it is the same decks again, changed ones, or New Packs
+  (the host's), and the set can be another one then.
+- ✅ A bot makes a deck of every pool while the packs are opened, so whoever
+  leaves or doesn't come back is replaced without a wait.
+- ✅ Fixed on the way: bots on a server hosted from the client played without the
+  nets, unlike the ones on the Play page.
+- ⏳ The time to build a deck has no limit; the table's timer is for the moves. An
+  unfinished deck is lost when the game is closed. A server restart loses the
+  pools and the decks. A client from before protocol 6 isn't shown Sealed games,
+  and is told to update when it has an invite to one.
+
 ## Drafting with friends (2026-12-23) — shipped, with residuals
 
 `server/draft_table.rs`, `systems/lobby_ui.rs`, `systems/draft.rs`, protocol 5.
@@ -494,10 +522,9 @@ four players.
 - ✅ Fixed on the way: in a small window the first row of a pack was behind the
   header and couldn't be scrolled to, and the chips of your own row at the top
   of the table were squeezed rather than wrapped.
-- ⏳ There is no chat on the draft screen, nor reactions. Sealed isn't there
-  online. A server restart loses a draft and its decks. Someone with a client
-  from before protocol 5 has to update it before the draft can start, which the
-  table says.
+- ⏳ There is no chat on the draft screen, nor reactions. A server restart loses
+  a draft and its decks. Someone with a client from before protocol 5 has to
+  update it before the draft can start, which the table says.
 
 ## A bot for a player who dropped (2026-12-23) — shipped, with residuals
 

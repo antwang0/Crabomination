@@ -217,16 +217,6 @@ impl MatchFormat {
         }
     }
 
-    fn of_lobby(format: crabomination::net::LobbyFormat) -> Self {
-        use crabomination::net::LobbyFormat;
-        match format {
-            LobbyFormat::Modern => MatchFormat::Modern,
-            LobbyFormat::Cube => MatchFormat::Cube,
-            LobbyFormat::Sos => MatchFormat::Sos,
-            LobbyFormat::Commander => MatchFormat::Commander,
-        }
-    }
-
     /// Parse a `--play <format>` CLI argument. Case-insensitive; returns
     /// `None` for an unrecognised name so the launch falls through to the menu.
     pub fn from_cli(s: &str) -> Option<MatchFormat> {
@@ -308,22 +298,14 @@ impl MatchFormat {
         matches!(self, MatchFormat::Cube | MatchFormat::Sos)
     }
 
-    /// The format to play online: this one, unless a server can't deal it.
-    /// Sealed is the deck file on this machine, which no server sees.
-    pub(crate) fn online(self) -> MatchFormat {
-        match self {
-            MatchFormat::Sealed => MatchFormat::Modern,
-            other => other,
-        }
-    }
-
     /// The gamemode to ask a server for.
     pub(crate) fn to_lobby_format(self) -> LobbyFormat {
-        match self.online() {
+        match self {
+            MatchFormat::Modern => LobbyFormat::Modern,
             MatchFormat::Cube => LobbyFormat::Cube,
             MatchFormat::Sos => LobbyFormat::Sos,
+            MatchFormat::Sealed => LobbyFormat::Sealed,
             MatchFormat::Commander => LobbyFormat::Commander,
-            MatchFormat::Modern | MatchFormat::Sealed => LobbyFormat::Modern,
         }
     }
 }
@@ -334,8 +316,18 @@ impl From<LobbyFormat> for MatchFormat {
             LobbyFormat::Modern => MatchFormat::Modern,
             LobbyFormat::Cube => MatchFormat::Cube,
             LobbyFormat::Sos => MatchFormat::Sos,
+            LobbyFormat::Sealed => MatchFormat::Sealed,
             LobbyFormat::Commander => MatchFormat::Commander,
         }
+    }
+}
+
+/// What to call the packs of a set.
+pub(crate) fn packs_of(set: crabomination::fra_mode::SealedSet) -> &'static str {
+    use crabomination::fra_mode::SealedSet;
+    match set {
+        SealedSet::Sos => "Strixhaven",
+        SealedSet::Fra => "Reality Fracture",
     }
 }
 
@@ -934,7 +926,7 @@ pub fn start_net_session_from_menu(world: &mut World) {
     let format = world
         .get_resource::<crate::net_plugin::LobbyState>()
         .filter(|_| already_connected)
-        .and_then(|lobby| Some(MatchFormat::of_lobby(lobby.joined.as_ref()?.0.format)))
+        .and_then(|lobby| Some(lobby.joined.as_ref()?.0.format.into()))
         .unwrap_or(format);
 
     // Stash the chosen format + mode kind so the game-over modal can

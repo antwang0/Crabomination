@@ -413,6 +413,11 @@ impl ServerLink {
         self.version.is_some_and(|v| v.protocol >= 5)
     }
 
+    /// Whether the server has Sealed (protocol 6).
+    pub(crate) fn has_sealed(&self) -> bool {
+        self.version.is_some_and(|v| v.protocol >= crabomination::net::LobbyFormat::Sealed.since())
+    }
+
     /// Whether someone plays `seat`, not only a bot: also someone who lost the
     /// connection.
     pub(crate) fn has_player(&self, seat: usize) -> bool {

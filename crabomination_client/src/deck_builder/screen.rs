@@ -197,8 +197,8 @@ fn header(p: &mut ChildSpawnerCommands, f: &UiFonts) {
             n.flex_basis = Val::Px(230.0);
         });
         h.spawn((row(4.0), Sometimes::Theirs)).with_children(|formats| {
-            for format in MatchFormat::ALL.into_iter().filter(|m| NATIVE || m.online() == *m) {
-                pick(formats, f, format.label(), None, FormatPick::to_build_for(format));
+            for format in MatchFormat::ALL.into_iter().filter(|m| NATIVE || *m != MatchFormat::Sealed) {
+                pick(formats, f, format.label(), None, FormatPick { format });
             }
         });
         spacer(h);

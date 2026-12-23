@@ -158,6 +158,12 @@ impl Hosting {
             save_dir: hosted_matches(),
             announce: true,
         };
+        // Its bots play with the nets, as the ones you play here do.
+        crate::menu::spawn_match_thread(|| {
+            crate::menu::load_champion_once();
+            crate::menu::load_policy_net_once();
+            crate::menu::load_fra_net_once();
+        });
         let host = LobbyHost::start(options).map_err(|e| match e.kind() {
             std::io::ErrorKind::AddrInUse => {
                 format!("Port {port} is in use, maybe by a server already running here. Join that, or host on another port.")

@@ -890,8 +890,8 @@ Phases A–N shipped (FEATURE_ROADMAP's "Commander status" is the map). Open:
 - ✅ Deck construction phase before play begins
 
 ### Sealed
-- Generate 6 booster packs per player
-- Deck construction phase
+- ✅ Six packs per player and a deck built from them, against bots and online
+  with 2 to 4 players (`server/draft_table.rs`)
 - Best-of-3 match support ✅ (2026-12-23)
 
 ### Brawl / Historic Brawl

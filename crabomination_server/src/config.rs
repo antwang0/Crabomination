@@ -16,6 +16,7 @@ pub(crate) enum Format {
     Cube,
     Sos,
     Commander,
+    Sealed,
 }
 
 impl Format {
@@ -31,11 +32,12 @@ impl Format {
             Some("cube") => Self::Cube,
             Some("sos") | Some("strixhaven") => Self::Sos,
             Some("commander") | Some("edh") => Self::Commander,
+            Some("sealed") => Self::Sealed,
             Some("demo") | Some("") | None => Self::Demo,
             Some(_) => {
                 eprintln!(
                     "warning: CRAB_FORMAT={:?} not recognized — \
-                     falling back to demo. Valid: \"demo\" | \"cube\" | \"sos\" | \"commander\".",
+                     falling back to demo. Valid: \"demo\" | \"cube\" | \"sos\" | \"commander\" | \"sealed\".",
                     raw.unwrap_or_default()
                 );
                 Self::Demo
@@ -93,6 +95,7 @@ impl Format {
             Self::Cube => build_cube_state(),
             Self::Sos => crabomination::sos_mode::build_sos_state(),
             Self::Commander => build_commander_state(),
+            Self::Sealed => crabomination::selfplay::build_sealed_state(),
         }
     }
     pub(crate) fn label(&self) -> &'static str {
@@ -101,6 +104,7 @@ impl Format {
             Self::Cube => "cube",
             Self::Sos => "sos",
             Self::Commander => "commander",
+            Self::Sealed => "sealed",
         }
     }
     /// Map a wire `LobbyFormat` onto the local stats bucket. Modern (the
@@ -111,6 +115,7 @@ impl Format {
             LobbyFormat::Cube => Self::Cube,
             LobbyFormat::Sos => Self::Sos,
             LobbyFormat::Commander => Self::Commander,
+            LobbyFormat::Sealed => Self::Sealed,
         }
     }
 }
@@ -406,6 +411,7 @@ mod tests {
         assert!(matches!(Format::parse(Some("  commander ")), Format::Commander));
         assert!(matches!(Format::parse(Some("EDH")), Format::Commander));
         assert!(matches!(Format::parse(Some("strixhaven")), Format::Sos));
+        assert!(matches!(Format::parse(Some("sealed")), Format::Sealed));
     }
 
     #[test]

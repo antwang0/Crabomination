@@ -1,8 +1,10 @@
 //! A draft at a lobby's table ([`TableSettings::draft`]): everyone there picks
 //! from the same packs at once, in a pod of eight that bots fill up, builds a
-//! deck of their picks, and plays it, as often as the table likes.
+//! deck of their picks, and plays it, as often as the table likes. Or a Sealed
+//! one ([`LobbyFormat::Sealed`]): everyone opens six packs of their own, and it
+//! goes on from there.
 //!
-//! This is the draft; the seats, who is in them and what they are told are the
+//! This is the cards; the seats, who is in them and what they are told are the
 //! lobby's (`server::lobby`).
 //!
 //! [`TableSettings::draft`]: crate::net::TableSettings::draft
@@ -10,10 +12,11 @@
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use crate::cube::card_def;
+use crate::cube::{CardFactory, card_def};
 use crate::draft::{DraftPod, DraftPool, PACK_SIZE, POD_SIZE, PickAction, bot_pick, is_free_land};
+use crate::fra_mode::SealedSet;
 use crate::net::{DraftView, LobbyFormat};
-use crate::selfplay::draft_deck_build;
+use crate::selfplay::{SEALED_PACKS, draft_deck_build, sealed_pool_of};
 use crate::series::Deck;
 
 /// How long a pick waits for a player who has dropped. After that a bot picks
@@ -25,14 +28,60 @@ pub(super) fn pool(format: LobbyFormat) -> Option<DraftPool> {
     match format {
         LobbyFormat::Cube => Some(DraftPool::Cube),
         LobbyFormat::Sos => Some(DraftPool::Sos),
-        LobbyFormat::Modern | LobbyFormat::Commander => None,
+        LobbyFormat::Modern | LobbyFormat::Commander | LobbyFormat::Sealed => None,
     }
 }
 
-/// How far a table's draft has come.
+/// How far a table's draft has come, or its Sealed pools.
 pub(super) enum TableDraft {
     Picking(Picking),
+    Opening(Opening),
     Built(Built),
+}
+
+/// A deck for each seat of the table, in the making. A thread each, because the
+/// deck net takes its time, seconds in a debug build, and the lobby thread has
+/// the other tables to see to.
+struct Making(Vec<JoinHandle<Deck>>);
+
+impl Making {
+    /// `cards`: what each seat's is made of.
+    fn of<F: FnOnce() -> Vec<CardFactory> + Send + 'static>(cards: impl Iterator<Item = F>) -> Self {
+        let make = |cards: F| {
+            let thread = std::thread::Builder::new().name("table-deck".into()).stack_size(super::ENGINE_STACK_BYTES);
+            thread.spawn(move || suggested(&cards())).expect("spawn a thread to build a deck")
+        };
+        Self(cards.map(make).collect())
+    }
+
+    /// The decks, once they are all done.
+    fn done(&mut self) -> Option<Vec<Deck>> {
+        if !self.0.iter().all(JoinHandle::is_finished) {
+            return None;
+        }
+        Some(self.0.drain(..).map(|deck| deck.join().unwrap_or_else(|e| std::panic::resume_unwind(e))).collect())
+    }
+}
+
+/// Everyone opens the packs of their Sealed pool, and a bot builds a deck of
+/// each, for the seats that need one.
+pub(super) struct Opening(Making);
+
+impl Opening {
+    pub(super) fn new(set: SealedSet, seats: usize) -> Self {
+        Self(Making::of((0..seats).map(|_| move || sealed_pool_of(set, super::lobby::random_u64(), SEALED_PACKS))))
+    }
+
+    /// The pools, once they are open: decks with everything still aside.
+    pub(super) fn built(&mut self) -> Option<Built> {
+        let bots = self.0.done()?;
+        let pool = |deck: &Deck| {
+            let mut side: Vec<_> = deck.main.iter().chain(&deck.side).cloned().collect();
+            side.retain(|card| !is_free_land(card.name));
+            Deck { main: Vec::new(), side }
+        };
+        Some(Built { decks: bots.iter().map(pool).collect(), ready: vec![false; bots.len()], bots })
+    }
 }
 
 /// The packs are going round.
@@ -42,15 +91,13 @@ pub(super) struct Picking {
     taking: Vec<Option<usize>>,
     /// When it got that pack.
     since: Instant,
-    /// After the last pick: a deck for each seat of the table, in the making.
-    /// A thread each, because the deck net takes its time, seconds in a debug
-    /// build, and the lobby thread has the other tables to see to.
-    decks: Vec<JoinHandle<Deck>>,
+    /// After the last pick.
+    decks: Option<Making>,
 }
 
 impl Picking {
     pub(super) fn new(pool: DraftPool, seats: usize, now: Instant) -> Self {
-        Self { pod: DraftPod::new(pool), taking: vec![None; seats], since: now, decks: Vec::new() }
+        Self { pod: DraftPod::new(pool), taking: vec![None; seats], since: now, decks: None }
     }
 
     /// Where in the pod a seat of the table sits: as far from the others as it
@@ -90,16 +137,13 @@ impl Picking {
 
     /// Whether every card is taken, and the decks are being built.
     pub(super) fn over(&self) -> bool {
-        !self.decks.is_empty()
+        self.decks.is_some()
     }
 
     /// The decks, once it is [over](Self::over) and they are all done.
     pub(super) fn built(&mut self) -> Option<Built> {
-        if !self.over() || !self.decks.iter().all(JoinHandle::is_finished) {
-            return None;
-        }
-        let decks = self.decks.drain(..).map(|deck| deck.join().unwrap_or_else(|e| std::panic::resume_unwind(e)));
-        Some(Built { decks: decks.collect(), ready: vec![false; self.taking.len()] })
+        let decks = self.decks.as_mut()?.done()?;
+        Some(Built { decks, ready: vec![false; self.taking.len()], bots: Vec::new() })
     }
 
     /// Everyone takes their card, bots for who hasn't said which, and the
@@ -116,12 +160,11 @@ impl Picking {
         let takes: Vec<_> = takes.collect();
         self.since = now;
         if !self.pod.advance_all(takes) {
-            let build = |seat| {
+            let picks = |seat| {
                 let picks = self.pod.picks[self.place(seat)].clone();
-                let thread = std::thread::Builder::new().name("draft-deck".into()).stack_size(super::ENGINE_STACK_BYTES);
-                thread.spawn(move || suggested(&picks)).expect("spawn a thread to build a deck")
+                move || picks
             };
-            self.decks = (0..self.taking.len()).map(build).collect();
+            self.decks = Some(Making::of((0..self.taking.len()).map(picks)));
         } else if self.pod.pack(0).len() == 1 {
             // The last card of a pack is nobody's choice.
             self.pass(now);
@@ -131,7 +174,7 @@ impl Picking {
     /// The draft as `seat` sees it. `waiting`: the seats it is waiting for.
     pub(super) fn view(&self, seat: usize, waiting: Vec<usize>, due: Option<Instant>, now: Instant) -> DraftView {
         let place = self.place(seat);
-        let names = |cards: &[crate::cube::CardFactory]| cards.iter().map(|f| card_def(*f).name.to_string()).collect();
+        let names = |cards: &[CardFactory]| cards.iter().map(|f| card_def(*f).name.to_string()).collect();
         DraftView {
             pick: self.pick(),
             pack: names(self.pod.pack(place)),
@@ -143,26 +186,49 @@ impl Picking {
     }
 }
 
-/// The deck a bot would play of these picks: a player starts from it too.
-fn suggested(picks: &[crate::cube::CardFactory]) -> Deck {
-    let built = draft_deck_build(picks, super::lobby::random_u64());
+/// The deck a bot would play of these cards: after a draft a player starts from
+/// it too.
+fn suggested(cards: &[CardFactory]) -> Deck {
+    let built = draft_deck_build(cards, super::lobby::random_u64());
     Deck::new(&built.deck(), &built.sideboard)
 }
 
-/// The draft is over, and there is a deck for each of the table's seats.
+/// The draft is over, or the packs are open, and there is a deck for each of
+/// the table's seats.
 pub(super) struct Built {
+    /// In Sealed one has no main deck until its player has built it.
     pub(super) decks: Vec<Deck>,
     /// The players who are ready to play theirs.
     pub(super) ready: Vec<bool>,
+    /// Sealed: what a bot plays of each seat's pool.
+    bots: Vec<Deck>,
 }
 
-/// `was`, a drafted deck and the rest of its player's picks, divided as in
-/// the decklist `text`; or why it can't be, in brief. Basic lands come and go.
+impl Built {
+    /// Whether `seat` has a deck to play.
+    pub(super) fn has_deck(&self, seat: usize) -> bool {
+        !self.decks[seat].main.is_empty()
+    }
+
+    /// For the next game: a deck in every seat, a bot's where nobody has built
+    /// one, and nobody ready for the game after it.
+    pub(super) fn into_next_game(mut self) -> Self {
+        self.ready.fill(false);
+        for (deck, bots) in self.decks.iter_mut().zip(&self.bots).filter(|(deck, _)| deck.main.is_empty()) {
+            *deck = bots.clone();
+        }
+        self
+    }
+}
+
+/// `was`, a player's deck and the rest of what they drafted or opened, divided
+/// as in the decklist `text`; or why it can't be, in brief. Basic lands come and
+/// go.
 pub(super) fn rebuilt(was: &Deck, text: &str) -> Result<Deck, String> {
     use crate::format::{Format, error_summary, validate_deck};
     let read = crate::decklist::parse_decklist(text);
     if !read.unknown.is_empty() {
-        return Err(format!("not cards you drafted: {}", error_summary(&read.unknown, 4)));
+        return Err(format!("not cards of yours: {}", error_summary(&read.unknown, 4)));
     }
     let mut new = Deck::new(&read.main, &read.sideboard);
     new.side.retain(|card| !is_free_land(card.name));
@@ -173,7 +239,7 @@ pub(super) fn rebuilt(was: &Deck, text: &str) -> Result<Deck, String> {
         names
     };
     if picks(&new) != picks(was) {
-        return Err("those aren't the cards you drafted".into());
+        return Err("those aren't the cards you have to build with".into());
     }
     let main: Vec<_> = new.main.iter().map(|card| (**card).clone()).collect();
     validate_deck(&main, Format::Draft).map_err(|errs| error_summary(&errs, 3))?;
@@ -273,12 +339,49 @@ mod tests {
         assert_eq!((new.main.len(), names(&new.side)), (40, vec!["Duress", "Duress", "Grizzly Bears"]));
         let why = |list: &str| rebuilt(&was, list).err().unwrap();
         let side = "\nSideboard\n2 Duress\n1 Grizzly Bears";
-        assert!(why(&format!("3 Shock\n37 Mountain{side}")).contains("aren't the cards you drafted"));
-        assert!(why("2 Shock\n38 Mountain").contains("aren't the cards you drafted"), "none are lost");
+        assert!(why(&format!("3 Shock\n37 Mountain{side}")).contains("aren't the cards you have"));
+        assert!(why("2 Shock\n38 Mountain").contains("aren't the cards you have"), "none are lost");
         assert!(why(&format!("2 Shock\n37 Mountain{side}")).contains("40"));
         assert!(why(&format!("2 Shock\n1 Colossal Dreadnaut\n38 Mountain{side}")).contains("Colossal"));
         // As it goes back and forth.
         assert!(rebuilt(&was, &was.list()).is_ok());
+    }
+
+    /// Each seat opens six packs of the table's set. Nothing is built for its
+    /// player, but a bot would have a deck, of the same cards.
+    #[test]
+    fn everyone_opens_a_pool_of_their_own() {
+        for set in [SealedSet::Sos, SealedSet::Fra] {
+            let mut opening = Opening::new(set, 2);
+            let built = loop {
+                match opening.built() {
+                    Some(built) => break built,
+                    None => std::thread::sleep(Duration::from_millis(1)),
+                }
+            };
+            let pools = [0, 1].map(|seat| {
+                assert!(!built.has_deck(seat) && !built.ready[seat]);
+                let mut pool = names(&built.decks[seat].side);
+                pool.sort_unstable();
+                pool
+            });
+            assert_ne!(pools[0], pools[1], "{set:?}");
+            assert!((70..=90).contains(&pools[0].len()), "{set:?}: {} cards", pools[0].len());
+            // As it goes to the client and comes back.
+            let list = built.decks[0].list();
+            let read = crate::decklist::parse_decklist(&list);
+            assert_eq!((read.main.len(), read.sideboard.len()), (0, pools[0].len()), "{list}");
+            assert!(rebuilt(&built.decks[0], &list).is_err(), "no deck yet");
+            let bots = built.bots[0].list();
+            assert!(rebuilt(&built.decks[0], &bots).is_ok_and(|deck| deck.main.len() == 40), "{bots}");
+
+            // One player has built theirs when the game starts.
+            let mut built = built;
+            built.decks[1] = Deck { main: built.bots[1].main[..39].to_vec(), side: Vec::new() };
+            built.ready[1] = true;
+            let built = built.into_next_game();
+            assert_eq!([0, 1].map(|seat| (built.decks[seat].main.len(), built.ready[seat])), [(40, false), (39, false)]);
+        }
     }
 
     /// The two pools have none of the cards that do something in the draft:

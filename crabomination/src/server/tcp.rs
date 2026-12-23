@@ -119,6 +119,14 @@ pub(super) trait Outboxable {
     /// The oldest protocol whose builds can read this message; a peer that
     /// announced an older one doesn't get it.
     fn since(&self) -> u32;
+    /// What a peer at `protocol` gets in place of this message, if part of it
+    /// is newer than that.
+    fn cut_for(&self, _protocol: u32) -> Option<Self>
+    where
+        Self: Sized,
+    {
+        None
+    }
     /// Everything after this message goes to the peer it answers, whose
     /// protocol is now known: compressed (`Some(true)`) or plain.
     fn opens_stream(&self) -> Option<bool>;
@@ -147,6 +155,9 @@ impl Outboxable for ServerMsg {
     }
     fn since(&self) -> u32 {
         ServerMsg::since(self)
+    }
+    fn cut_for(&self, protocol: u32) -> Option<Self> {
+        ServerMsg::cut_for(self, protocol)
     }
     fn opens_stream(&self) -> Option<bool> {
         match self {
@@ -203,7 +214,8 @@ impl OutStream {
         if opens.is_none() && msg.since() > self.protocol {
             return Ok(None);
         }
-        let json = serde_json::to_vec(msg).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
+        let cut = msg.cut_for(self.protocol);
+        let json = serde_json::to_vec(cut.as_ref().unwrap_or(msg)).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
         let payload = match self.compressor.as_mut() {
             Some(c) => c.compress(&json)?,
             None => json,
@@ -616,7 +628,7 @@ mod tests {
 
     use crate::card::CardId;
     use crate::game::GameAction;
-    use crate::net::{ClientMsg, ServerMsg};
+    use crate::net::{ClientMsg, PROTOCOL, ServerMsg, Version};
 
     use super::*;
 
@@ -1005,6 +1017,35 @@ mod tests {
         seat.tx.send(ServerMsg::YourSeat(1)).unwrap();
         let got: ServerMsg = read_frame(&mut near).expect("still connected, still plain");
         assert!(matches!(got, ServerMsg::YourSeat(1)), "{got:?}");
+    }
+
+    /// A build that can't read the name of a format gets the list of the other
+    /// games, rather than one it can't read at all.
+    #[test]
+    fn an_older_client_is_not_sent_what_it_cannot_read() {
+        use crate::net::LobbyFormat;
+        let info = |format| {
+            let info = serde_json::json!({ "id": 1, "name": "", "format": format, "players": 1, "capacity": 2 });
+            serde_json::from_value(info).unwrap()
+        };
+        let lobbies: Vec<_> = [LobbyFormat::Cube, LobbyFormat::Sealed].map(info).into();
+        for (protocol, sent) in [(5, 1), (PROTOCOL, 2)] {
+            let (far, mut near) = stream_pair();
+            let seat = tcp_seat(far).expect("wrap seat");
+            let version = Version { protocol, ..Version::OURS };
+            write_frame(&mut near, &ClientMsg::Hello { version, compression: false }).unwrap();
+            let welcome: ServerMsg = read_frame(&mut near).unwrap();
+            assert!(matches!(welcome, ServerMsg::Welcome { .. }));
+            seat.tx.send(ServerMsg::LobbyList { lobbies: lobbies.clone() }).unwrap();
+            let got = loop {
+                match read_frame(&mut near).unwrap() {
+                    ServerMsg::LobbyList { lobbies } => break lobbies,
+                    ServerMsg::Ping { .. } => {}
+                    other => panic!("{other:?}"),
+                }
+            };
+            assert_eq!(got.len(), sent, "protocol {protocol}");
+        }
     }
 
     /// A client that says hello and then vanishes without closing its socket

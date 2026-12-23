@@ -148,15 +148,7 @@ enum MenuAction {
 /// Picks a format, to play here or online.
 #[derive(Component)]
 pub(crate) struct FormatPick {
-    format: MatchFormat,
-    online: bool,
-}
-
-impl FormatPick {
-    /// Picks what a deck is built for.
-    pub(crate) fn to_build_for(format: MatchFormat) -> Self {
-        FormatPick { format, online: false }
-    }
+    pub(crate) format: MatchFormat,
 }
 
 /// A text about the picked format.
@@ -378,7 +370,7 @@ fn play_page(p: &mut ChildSpawnerCommands, f: &UiFonts, fields: &MenuFields) {
         p.spawn(Node { flex_grow: 1.0, column_gap: Val::Px(22.0), ..default() }).with_children(|p| {
             p.spawn(Node { width: Val::Px(228.0), flex_shrink: 0.0, ..column(6.0) }).with_children(|list| {
                 for format in MatchFormat::ALL {
-                    ui::pick(list, f, format.title(), Some(format.tagline()), FormatPick { format, online: false });
+                    ui::pick(list, f, format.title(), Some(format.tagline()), FormatPick { format });
                 }
             });
             p.spawn(Node { flex_grow: 1.0, flex_basis: Val::Px(0.0), ..column(12.0) }).with_children(|d| {
@@ -507,8 +499,8 @@ fn host_panel(h: &mut ChildSpawnerCommands, f: &UiFonts, fields: &MenuFields) {
 /// the one picked.
 pub(crate) fn format_picks(p: &mut ChildSpawnerCommands, f: &UiFonts) {
     p.spawn(Node { flex_wrap: FlexWrap::Wrap, row_gap: Val::Px(6.0), ..row(6.0) }).with_children(|r| {
-        for format in MatchFormat::ALL.into_iter().filter(|m| m.online() == *m) {
-            ui::pick(r, f, format.title(), None, FormatPick { format, online: true });
+        for format in MatchFormat::ALL {
+            ui::pick(r, f, format.title(), None, FormatPick { format });
         }
     });
     p.spawn((note(f, ""), FormatText::Online));
@@ -793,8 +785,7 @@ fn pick_format(
 
 fn mark_format(fields: Res<MenuFields>, mut picks: Query<(&FormatPick, &mut Pick)>) {
     for (it, mut pick) in &mut picks {
-        let picked = if it.online { fields.format.online() } else { fields.format };
-        pick.set_if_neq(Pick(picked == it.format));
+        pick.set_if_neq(Pick(fields.format == it.format));
     }
 }
 
@@ -837,7 +828,7 @@ fn describe_format(
         match which {
             FormatText::Title => set_text(&mut text, format.title()),
             FormatText::About => set_text(&mut text, format.about()),
-            FormatText::Online => set_text(&mut text, online_note(format.online())),
+            FormatText::Online => set_text(&mut text, online_note(format)),
         }
     }
     for (shown_for, mut node) in &mut parts {
@@ -853,6 +844,7 @@ fn online_note(format: MatchFormat) -> &'static str {
     match format {
         MatchFormat::Commander => "For 2 to 4 players. Bots can fill the empty seats, and you can bring your own deck.",
         MatchFormat::Modern => "For 2 players. You can bring your own deck, or be dealt one.",
+        MatchFormat::Sealed => "For 2 to 4 players. Everyone opens six packs and builds a deck from them, bots too.",
         _ => "For 2 players, each dealt a deck. Or 2 to 4 of you draft your own.",
     }
 }
@@ -971,7 +963,7 @@ impl GoOnline<'_> {
             Ok(port) if port > 0 => self.hosting.start(port, &name),
             _ => Err(format!("{port} isn't a port. Use a number from 1 to 65535.")),
         };
-        self.go(fields, hosted.map(|addr| (addr, Arrival::Create(fields.format.online()))));
+        self.go(fields, hosted.map(|addr| (addr, Arrival::Create(fields.format))));
     }
 
     /// Join by what the player typed: an invite or a server's address.
@@ -1171,6 +1163,7 @@ impl SavedSeat {
         let format = match lines.next().unwrap_or_default() {
             "Cube" => MatchFormat::Cube,
             "Sos" => MatchFormat::Sos,
+            "Sealed" => MatchFormat::Sealed,
             "Commander" => MatchFormat::Commander,
             _ => MatchFormat::Modern,
         };
@@ -1207,15 +1200,11 @@ mod tests {
         assert!(join_target("join my game").unwrap_err().contains("isn't an invite"));
     }
 
-    /// Sealed plays a deck file on this machine, which no server can see: a
-    /// hosted "Sealed" game dealt Strixhaven decks. It isn't offered online,
-    /// and what it stands for there is marked instead.
+    /// A hosted "Sealed" game once dealt Strixhaven decks: what is picked is
+    /// what the server is asked for, and what is played.
     #[test]
-    fn sealed_is_not_offered_online() {
-        let online: Vec<_> = MatchFormat::ALL.into_iter().filter(|f| f.online() == *f).collect();
-        assert!(!online.contains(&MatchFormat::Sealed));
-        assert!(online.contains(&MatchFormat::Sealed.online()));
-        for format in online {
+    fn a_server_plays_the_format_that_is_picked() {
+        for format in MatchFormat::ALL {
             assert_eq!(MatchFormat::from(format.to_lobby_format()), format);
         }
     }

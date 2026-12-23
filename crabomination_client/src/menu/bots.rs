@@ -249,20 +249,14 @@ pub(crate) fn load_champion_once() {
     });
 }
 
-/// The FRA leaf's nets (a comma list loads as an ensemble,
-/// `net_eval::load_slot`). The previous leaf, the four hard-row nets
-/// `fra-hard-s*.safetensors` (encoder v8), is in git at ed8bb9a41.
-const FRA_NET: &str = "nets/fra-v9-s43.safetensors,nets/fra-v9-s97.safetensors,\
-nets/fra-v9-s151.safetensors,nets/fra-v9-s199.safetensors";
-
 /// Load the FRA value net into its slot, once per process; whether it is
 /// there. Missing or bad: announced, and the FRA game keeps the champion.
 /// `CRAB_FRA_NET` overrides it (one path, or a comma list for an ensemble).
-pub(super) fn load_fra_net_once() -> bool {
+pub(crate) fn load_fra_net_once() -> bool {
     use crabomination::server::net_eval;
     static LOADED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *LOADED.get_or_init(|| {
-        let path = std::env::var("CRAB_FRA_NET").unwrap_or_else(|_| FRA_NET.to_string());
+        let path = std::env::var("CRAB_FRA_NET").unwrap_or_else(|_| net_eval::FRA_NET.to_string());
         match net_eval::load_slot(net_eval::SLOT_FRA, std::path::Path::new(&path)) {
             Ok(()) => {
                 eprintln!("FRA value net loaded from {path}; the local bot searches FRA games on its leaf");

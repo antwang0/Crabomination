@@ -5,12 +5,14 @@
 use bevy::platform::time::Instant;
 use bevy::prelude::*;
 
+use crabomination::fra_mode::SealedSet;
 use crabomination::net::{
     BotKind, DraftStage, HeldSeat, LobbyBotInfo, LobbyFormat, LobbyInfo, SeriesInfo, TableSettings,
 };
 
 use super::{Act, Stage, View, Visit};
-use crate::menu::{AppState, MatchFormat, MenuFields};
+use crate::deck_builder::unbuilt_pool;
+use crate::menu::{AppState, MatchFormat, MenuFields, packs_of};
 use crate::net_plugin::{LobbyState, ResumeInfo, ServerLink};
 use crate::systems::reactions::{Muted, mute_label};
 use crate::online::Hosting;
@@ -48,7 +50,7 @@ pub(super) enum Part {
     Start,
     /// Who goes first in the next game of a match, and its deck.
     NextGame,
-    /// The deck you drafted.
+    /// The deck you drafted, or opened the cards for.
     Drafted,
 }
 
@@ -388,7 +390,11 @@ fn about(info: &LobbyInfo) -> String {
         0 => String::new(),
         secs => format!(" · {} a move", timer_label(secs)),
     };
-    let format = if info.settings.draft { kind(info) } else { MatchFormat::from(info.format).title().into() };
+    let format = match info.format {
+        _ if info.settings.draft => kind(info),
+        LobbyFormat::Sealed => format!("Sealed, {}", packs_of(info.settings.set)),
+        format => MatchFormat::from(format).title().into(),
+    };
     let best = if info.settings.best_of_three { " · best of three" } else { "" };
     format!("{format}{best} · {} of {} seats taken{bots}{timer}{cheats}", info.players + info.bots, info.capacity)
 }
@@ -409,6 +415,8 @@ fn timer_label(secs: u16) -> String {
 struct ToSet {
     /// How many seats the table has, where there is a choice.
     seats: Option<u8>,
+    /// Whose packs to open.
+    packs: bool,
     /// Whether to draft the decks.
     draft: bool,
     timer: bool,
@@ -426,6 +434,10 @@ fn rule_switches(p: &mut ChildSpawnerCommands, f: &UiFonts, rules: TableSettings
     }
     if let Some(seats) = to_set.seats {
         ui::choice(p, f, "Seats", (2..=4).map(|n| (n.to_string(), n == seats, Act::SetSeats(n))));
+    }
+    if to_set.packs {
+        let sets = [SealedSet::Sos, SealedSet::Fra];
+        ui::choice(p, f, "Packs", sets.map(|set| (packs_of(set).to_string(), set == rules.set, Act::SetPacks(set))));
     }
     if to_set.matches {
         ui::switch(p, f, "Best of three", "A match: the first to win two games.", rules.best_of_three, Act::ToggleMatch);
@@ -581,6 +593,8 @@ fn seat_rows(p: &mut ChildSpawnerCommands, f: &UiFonts, info: &LobbyInfo, me: us
                         c.spawn(note(f, deck.unwrap_or("Dealt a deck")));
                     } else if ready == Some(false) && info.series.is_none() {
                         c.spawn(note(f, "Building a deck"));
+                    } else if info.draft == Some(DraftStage::Opening) {
+                        c.spawn(note(f, "Opening packs"));
                     }
                 });
                 if !you {
@@ -713,6 +727,9 @@ fn rules(p: &mut ChildSpawnerCommands, f: &UiFonts, info: &LobbyInfo, host: bool
     if rules.draft && info.draft.is_none() {
         p.spawn(body(f, "You draft your decks first: everyone picks cards from the same packs."));
     }
+    if info.format == LobbyFormat::Sealed && info.draft.is_none() {
+        p.spawn(body(f, format!("Everyone opens six packs of {} and builds a deck from them.", packs_of(rules.set))));
+    }
     if rules.best_of_three {
         p.spawn(body(f, "Best of three: the first to win two games wins the match."));
     }
@@ -734,8 +751,10 @@ fn rules(p: &mut ChildSpawnerCommands, f: &UiFonts, info: &LobbyInfo, host: bool
 /// and a match goes on as it began.
 fn to_set(format: LobbyFormat, rules: TableSettings, link: &ServerLink, stage: Stage) -> ToSet {
     let (pod, timer, open) = (format == LobbyFormat::Commander, link.has_table_rules(), stage == Stage::Open);
-    let packs = matches!(format, LobbyFormat::Cube | LobbyFormat::Sos) && link.has_drafts();
-    let drafts = packs && rules.draft;
+    let draft = matches!(format, LobbyFormat::Cube | LobbyFormat::Sos) && link.has_drafts();
+    let packs = format == LobbyFormat::Sealed;
+    // Of decks that are made at the table.
+    let made = draft && rules.draft || packs;
     // Nobody has said anything yet: the server's choice.
     let seats = match rules.seats {
         0 if pod => 4,
@@ -743,10 +762,11 @@ fn to_set(format: LobbyFormat, rules: TableSettings, link: &ServerLink, stage: S
         n => n,
     };
     ToSet {
-        seats: (open && timer && (pod || drafts)).then_some(seats),
-        draft: open && packs,
+        seats: (open && timer && (pod || made)).then_some(seats),
+        packs: open && packs,
+        draft: open && draft,
         timer,
-        matches: link.has_matches() && !pod && stage != Stage::Between && (!drafts || seats == 2),
+        matches: link.has_matches() && !pod && stage != Stage::Between && (!made || seats == 2),
         open,
     }
 }
@@ -771,20 +791,31 @@ fn next_game(p: &mut ChildSpawnerCommands, f: &UiFonts, info: &LobbyInfo, series
     }
 }
 
-/// The deck that `yours` lists, of what the player drafted.
-fn drafted(p: &mut ChildSpawnerCommands, f: &UiFonts, yours: &str, host: bool) {
+/// The deck that `yours` lists, of what the player drafted or opened, or what
+/// there is to build one of.
+fn drafted(p: &mut ChildSpawnerCommands, f: &UiFonts, yours: &str, host: bool, sealed: bool) {
     let deck = crabomination::decklist::parse_decklist(yours);
-    let lands = deck.main.iter().filter(|make| crabomination::cube::card_def(**make).is_land()).count();
-    let cards = ui::count(deck.main.len(), "card");
-    p.spawn(body(f, format!("{cards}, {lands} of them lands. You kept {} aside.", deck.sideboard.len())));
+    let built = !deck.main.is_empty();
+    p.spawn(body(f, if built {
+        let lands = deck.main.iter().filter(|make| crabomination::cube::card_def(**make).is_land()).count();
+        let cards = ui::count(deck.main.len(), "card");
+        format!("{cards}, {lands} of them lands. You kept {} aside.", deck.sideboard.len())
+    } else {
+        let cards = ui::count(deck.sideboard.len(), "card");
+        format!("You opened {cards}. Build a deck of 40 from them, with as many basic lands as you like.")
+    }));
     p.spawn(Node { flex_wrap: FlexWrap::Wrap, row_gap: Val::Px(8.0), ..row(8.0) }).with_children(|r| {
-        button(r, f, "Change Deck", Look::Primary, Act::Sideboard);
+        button(r, f, if built { "Change Deck" } else { "Build Deck" }, Look::Primary, Act::Sideboard);
         if host {
-            button(r, f, "New Draft", Look::Plain, Act::NewDraft);
+            button(r, f, if sealed { "New Packs" } else { "New Draft" }, Look::Plain, Act::NewDraft);
         }
     });
     if host {
-        p.spawn(note(f, "A new draft puts everyone's decks away. Others can join before you start it."));
+        p.spawn(note(f, if sealed {
+            "New packs put everyone's decks away. Others can join before you open them."
+        } else {
+            "A new draft puts everyone's decks away. Others can join before you start it."
+        }));
     }
 }
 
@@ -912,7 +943,9 @@ fn ready_line(info: &LobbyInfo, me: usize) -> String {
         }
     }
     let are = |names: &[&str]| if names.len() == 1 { "is" } else { "are" };
-    if !away.is_empty() {
+    if unbuilt_pool(info).is_some() {
+        "Build your deck to be ready.".into()
+    } else if !away.is_empty() {
         let back = if away.len() == 1 { "isn't" } else { "aren't" };
         format!("{} {back} back yet.", ui::all_of(&away))
     } else if !busy.is_empty() && ready(me) {
@@ -934,15 +967,23 @@ fn ready_bar(p: &mut ChildSpawnerCommands, f: &UiFonts, info: &LobbyInfo, me: us
     p.spawn((body(f, ready_line(info, me)), Node { flex_shrink: 1.0, ..default() }));
     if ready(info).get(me) == Some(&true) {
         button(p, f, "Not Ready", Look::Plain, Act::Ready(false));
-    } else {
+    } else if unbuilt_pool(info).is_none() {
         button(p, f, "Ready", Look::Main, Act::Ready(true));
     }
 }
 
-fn start_bar(p: &mut ChildSpawnerCommands, f: &UiFonts, start: &Start, draft: bool) {
+/// What a table that is all here does first, and the button for it.
+fn begins(info: &LobbyInfo) -> (&'static str, &'static str) {
+    match info.format {
+        _ if info.settings.draft => ("start the draft", "Start Draft"),
+        LobbyFormat::Sealed => ("open the packs", "Open Packs"),
+        _ => ("start the game", "Start Game"),
+    }
+}
+
+fn start_bar(p: &mut ChildSpawnerCommands, f: &UiFonts, start: &Start, (begins, press): (&str, &str)) {
     let line = match start {
-        Start::WaitFor(host) if draft => format!("Waiting for {host} to start the draft."),
-        Start::WaitFor(host) => format!("Waiting for {host} to start the game."),
+        Start::WaitFor(host) => format!("Waiting for {host} to {begins}."),
         Start::NeedPlayers(1) => "One more player has to join before you can start.".into(),
         Start::NeedPlayers(n) => format!("{n} more players have to join before you can start."),
         Start::Ready { bots: 0, .. } => "Everyone is here.".into(),
@@ -960,7 +1001,7 @@ fn start_bar(p: &mut ChildSpawnerCommands, f: &UiFonts, start: &Start, draft: bo
     };
     p.spawn((body(f, line), Node { flex_shrink: 1.0, ..default() }));
     if matches!(start, Start::Ready { .. }) {
-        button(p, f, if draft { "Start Draft" } else { "Start Game" }, Look::Main, Act::Start);
+        button(p, f, press, Look::Main, Act::Start);
     }
 }
 
@@ -1059,17 +1100,21 @@ pub(super) fn fill_parts(
                     fill(e, format!("{info:?}"), &mut |p| next_game(p, f, info, series, *me));
                 }
             }
-            (Part::Drafted, Some((info, me))) => {
-                if let Some(DraftStage::Built { your_deck, .. }) = &info.draft {
-                    let host = hosts(info, *me);
-                    fill(e, format!("{your_deck} {host}"), &mut |p| drafted(p, f, your_deck, host));
+            (Part::Drafted, Some((info, me))) => match &info.draft {
+                Some(DraftStage::Built { your_deck, .. }) => {
+                    let (host, sealed) = (hosts(info, *me), info.format == LobbyFormat::Sealed);
+                    fill(e, format!("{your_deck} {host}"), &mut |p| drafted(p, f, your_deck, host, sealed));
                 }
-            }
+                Some(DraftStage::Opening) => fill(e, "opening".into(), &mut |p| {
+                    p.spawn(body(f, "Your packs are being opened…"));
+                }),
+                _ => {}
+            },
             (Part::Start, Some((info, me))) => match ready(info) {
                 [] if info.draft.is_some() => fill(e, String::new(), &mut |_| {}),
                 [] => {
-                    let (start, draft) = (start(info, *me), info.settings.draft);
-                    fill(e, format!("{start:?} {draft}"), &mut |p| start_bar(p, f, &start, draft));
+                    let (start, begins) = (start(info, *me), begins(info));
+                    fill(e, format!("{start:?} {begins:?}"), &mut |p| start_bar(p, f, &start, begins));
                 }
                 _ => fill(e, format!("{info:?}"), &mut |p| ready_bar(p, f, info, *me)),
             },
@@ -1157,6 +1202,13 @@ mod tests {
         assert_eq!(set(LobbyFormat::Sos, draft, 5, Stage::Drafted), (false, None, true));
         assert_eq!(set(LobbyFormat::Commander, draft, 5, Stage::Open), (false, Some(4), false));
         assert_eq!(set(LobbyFormat::Modern, draft, 5, Stage::Open), (false, None, true));
+        // In Sealed there is no other way, but there is whose packs.
+        assert_eq!(set(LobbyFormat::Sealed, dealt, 6, Stage::Open), (false, Some(2), true));
+        assert_eq!(set(LobbyFormat::Sealed, three, 6, Stage::Open), (false, Some(3), false));
+        assert_eq!(set(LobbyFormat::Sealed, dealt, 6, Stage::Drafted), (false, None, true));
+        let packs = |format, stage| to_set(format, dealt, &link(6), stage).packs;
+        assert!(packs(LobbyFormat::Sealed, Stage::Open) && !packs(LobbyFormat::Sealed, Stage::Drafted));
+        assert!(!packs(LobbyFormat::Cube, Stage::Open));
     }
 
     #[test]
@@ -1172,6 +1224,13 @@ mod tests {
         ready(&mut info, [false, true, false, true]);
         assert_eq!(ready_line(&info, 0), "Bob and Cy are ready.");
         assert_eq!(ready_line(&lobby(&["Ann"], &[1], 2), 0), "The bot is ready.");
+        // Nobody else waits for a deck to be built from a pool.
+        let mut sealed = lobby(&["Ann", "Bob"], &[], 2);
+        let deck = |list: &str| Some(DraftStage::Built { ready: vec![false, true], your_deck: list.into() });
+        sealed.draft = deck("Deck\n\nSideboard\n1 Shock\n");
+        assert_eq!(ready_line(&sealed, 0), "Build your deck to be ready.");
+        sealed.draft = deck("Deck\n40 Swamp\n\nSideboard\n1 Shock\n");
+        assert_eq!(ready_line(&sealed, 0), "Bob is ready.");
 
         // In the draft: seat 1 is Bob's, 3 Cy's.
         info.draft = Some(DraftStage::Picking);
@@ -1221,6 +1280,10 @@ mod tests {
         (info.format, info.settings.draft) = (LobbyFormat::Cube, true);
         assert!(about(&info).starts_with("Cube draft · best of three · "));
         assert_eq!(title(&info, true), "Ann's Cube draft");
+        assert_eq!(begins(&info).1, "Start Draft");
+        (info.format, info.settings.draft, info.settings.set) = (LobbyFormat::Sealed, false, SealedSet::Fra);
+        assert!(about(&info).starts_with("Sealed, Reality Fracture · best of three · "));
+        assert_eq!((title(&info, true).as_str(), begins(&info).1), ("Ann's Sealed game", "Open Packs"));
         assert_eq!(sentence("lobby is full"), "⚠ Lobby is full.");
         let labels = ["Ann", "Bot 1: Zellix (UR)", "Bottle", "Bot 2: Vraan (B)"].map(String::from);
         assert_eq!(versus(&labels), "Ann vs Bottle vs 2 bots");

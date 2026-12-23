@@ -13,11 +13,12 @@ use std::time::Duration;
 use bevy::platform::time::Instant;
 use bevy::prelude::*;
 
+use crabomination::fra_mode::SealedSet;
 use crabomination::invite::{self, JoinTarget};
-use crabomination::net::{ClientMsg, DraftStage, LobbyInfo, TableSettings};
+use crabomination::net::{ClientMsg, DraftStage, LobbyFormat, LobbyInfo, TableSettings};
 use crabomination::server::lobby::HOLD_SEAT_FOR;
 
-use crate::deck_builder::ToBuild;
+use crate::deck_builder::{ToBuild, unbuilt_pool};
 use crate::menu::{AppState, Arrival, LobbyConnect, MatchFormat, MenuFields, PendingLobbyServer};
 use crate::net_plugin::{leave_match, LobbyState, NetConnection, NetInbox, NetOutbox, RESUME_STORAGE_KEY, ResumeInfo, ServerLink};
 use crate::online::Dial;
@@ -94,6 +95,9 @@ struct Visit {
     /// What the server knows us by at the table of the last match, for when the
     /// connection drops between two games.
     token: Option<String>,
+    /// The deck that the table last had of ours, or the pool to build it from:
+    /// a new pool is one to go and build from.
+    our_deck: String,
     /// The connection dropped then or in a draft, and we are getting back.
     lost: Option<Instant>,
     /// The way back to our seat, as saved by [`remember_seat`].
@@ -140,7 +144,7 @@ enum View {
 enum Stage {
     /// Others can join.
     Open,
-    /// It has drafted, and plays the decks, or is about to.
+    /// It has drafted or opened packs, and plays the decks, or is about to.
     Drafted,
     /// It is between two games of a match.
     Between,
@@ -224,7 +228,7 @@ fn call_back(lobby: Res<LobbyState>, link: Res<ServerLink>, mut next: ResMut<Nex
 /// Go where the table goes: to the packs, then to the deck to build of them.
 fn watch_draft(
     lobby: Res<LobbyState>,
-    visit: Res<Visit>,
+    mut visit: ResMut<Visit>,
     state: Res<State<AppState>>,
     mut to_build: ResMut<ToBuild>,
     mut next: ResMut<NextState<AppState>>,
@@ -234,6 +238,16 @@ fn watch_draft(
         return;
     }
     let draft = lobby.joined.as_ref().and_then(|(info, _)| info.draft.as_ref());
+    if let Some(DraftStage::Built { your_deck, .. }) = draft
+        && visit.our_deck != *your_deck
+    {
+        visit.our_deck.clone_from(your_deck);
+        if lobby.joined.as_ref().is_some_and(|(info, _)| unbuilt_pool(info).is_some()) {
+            *to_build = ToBuild::Sideboard;
+            next.set(AppState::DeckBuilder);
+            return;
+        }
+    }
     match (state.get(), draft) {
         (AppState::Lobby, Some(DraftStage::Picking)) if lobby.draft.is_some() => next.set(AppState::Drafting),
         (AppState::Lobby, _) | (_, Some(DraftStage::Picking)) => {}
@@ -242,7 +256,7 @@ fn watch_draft(
             next.set(AppState::DeckBuilder);
         }
         // There is no draft any more, or we aren't in it.
-        (_, None) => next.set(AppState::Lobby),
+        (_, Some(DraftStage::Opening) | None) => next.set(AppState::Lobby),
     }
 }
 
@@ -517,8 +531,10 @@ enum Act {
     TogglePrivate,
     ToggleMatch,
     ToggleDraft,
-    /// How many seats the table has, in Commander or a draft.
+    /// How many seats the table has, in Commander, Sealed or a draft.
     SetSeats(u8),
+    /// Whose packs are opened in Sealed.
+    SetPacks(SealedSet),
     /// How many seconds a player has for each move.
     SetTimer(u16),
     CopyInvite,
@@ -539,8 +555,8 @@ enum Act {
     /// which can't read a file.
     PlayPasted,
     PlayStock,
-    // After a draft.
-    /// Put its decks away, for the next.
+    // After a draft, or packs.
+    /// Put the decks away, for the next.
     NewDraft,
     // Before a game with decks we have, of a match or drafted.
     /// Go first in the next one, or second.
@@ -594,6 +610,10 @@ fn act(
     let settings = lobby.joined.as_ref().map_or(visit.new_table, |(info, _)| info.settings);
     let msg = match act {
         Act::ToMenu => return,
+        Act::Create if fields.format.to_lobby_format() == LobbyFormat::Sealed && !link.has_sealed() => {
+            lobby.last_error = Some("this server runs an older version of the game, which has no Sealed".into());
+            return;
+        }
         Act::Create => new_game(fields.format, visit.new_table),
         Act::JoinCode => match codes.single().ok().and_then(|(_, code)| invite::parse(&code.text)) {
             Some(JoinTarget::Code(code) | JoinTarget::Invite { code, .. }) => ClientMsg::JoinByCode { code },
@@ -609,9 +629,11 @@ fn act(
         | Act::ToggleMatch
         | Act::ToggleDraft
         | Act::SetSeats(_)
+        | Act::SetPacks(_)
         | Act::SetTimer(_) => {
             let settings = match act {
                 Act::SetSeats(seats) => TableSettings { seats, ..settings },
+                Act::SetPacks(set) => TableSettings { set, ..settings },
                 Act::SetTimer(move_seconds) => TableSettings { move_seconds, ..settings },
                 Act::ToggleCheats => TableSettings { allow_cheats: !settings.allow_cheats, ..settings },
                 Act::ToggleMatch => TableSettings { best_of_three: !settings.best_of_three, ..settings },
@@ -836,7 +858,8 @@ mod tests {
     /// Run the client until `done`, and list the views it went through.
     #[track_caller]
     fn until(app: &mut App, done: impl Fn(&World) -> bool) -> Vec<View> {
-        let deadline = Instant::now() + Duration::from_secs(20);
+        // Opening packs, a bot builds decks too.
+        let deadline = Instant::now() + Duration::from_secs(60);
         let mut seen = vec![view(app)];
         while !done(app.world()) {
             assert!(Instant::now() < deadline, "in time; saw {seen:?}");
@@ -1143,5 +1166,63 @@ mod tests {
         let said = ann.world().resource::<LobbyState>().last_error.clone();
         assert_eq!(said.as_deref(), Some("Bob left: a bot has their seat now"));
         assert!(at(AppState::Drafting)(ann.world()));
+    }
+
+    /// Friends open packs of their own, and each is taken to build a deck of
+    /// them once: not again after a look at the table.
+    #[test]
+    fn friends_open_packs_and_play_the_decks() {
+        use crabomination::cube::card_def;
+        let host = LobbyHost::start(HostOptions { port: 0, name: "test".into(), save_dir: None, announce: false })
+            .unwrap();
+        let mut ann = visitor(&host, "Ann", Arrival::Create(MatchFormat::Sealed));
+        until(&mut ann, |w| players(w) == 1);
+        assert!(ann.world().resource::<ServerLink>().has_sealed());
+        press(&mut ann, Act::SetPacks(SealedSet::Fra));
+        until(&mut ann, |w| {
+            w.resource::<LobbyState>().joined.as_ref().is_some_and(|(info, _)| info.settings.set == SealedSet::Fra)
+        });
+        let mut bob = visitor(&host, "Bob", Arrival::OnlyGame);
+        until(&mut bob, |w| players(w) == 2);
+        until(&mut ann, |w| players(w) == 2);
+        press(&mut ann, Act::Start);
+        let mut pools = vec![];
+        for app in [&mut ann, &mut bob] {
+            until(app, at(AppState::DeckBuilder));
+            assert!(matches!(app.world().resource::<ToBuild>(), ToBuild::Sideboard));
+            let (info, _) = table(app);
+            pools.push(unbuilt_pool(&info).expect("no deck yet").to_string());
+        }
+        assert_ne!(pools[0], pools[1]);
+        // Ann looks at the table, and stays there.
+        ann.world_mut().resource_mut::<NextState<AppState>>().set(AppState::Lobby);
+        until(&mut ann, at(AppState::Lobby));
+        for _ in 0..5 {
+            ann.update();
+        }
+        assert!(at(AppState::Lobby)(ann.world()) && view(&ann) == View::Table(Stage::Drafted));
+        for (app, pool) in [&ann, &bob].into_iter().zip(&pools) {
+            let pool = crabomination::decklist::parse_decklist(pool).sideboard;
+            let names: Vec<_> = pool.iter().map(|make| card_def(*make).name).collect();
+            let decklist = format!("Deck\n40 Swamp\n\nSideboard\n1 {}\n", names.join("\n1 "));
+            app.world().resource::<NetOutbox>().submit_msg(ClientMsg::Sideboard { decklist });
+            app.world().resource::<NetOutbox>().submit_msg(ClientMsg::NextGame { ready: true, go_first: true });
+        }
+        let [anns, bobs] = concede(ann, bob);
+
+        // They are at the table with those decks, or open new packs.
+        let mut bob = visitor(&host, "Bob", Arrival::PlayAgain(bobs));
+        until(&mut bob, |w| players(w) == 1);
+        let mut ann = visitor(&host, "Ann", Arrival::PlayAgain(anns));
+        until(&mut ann, |w| players(w) == 2);
+        assert!(at(AppState::Lobby)(ann.world()) && view(&ann) == View::Table(Stage::Drafted));
+        assert_eq!(unbuilt_pool(&table(&ann).0), None);
+        press(&mut ann, Act::NewDraft);
+        until(&mut ann, |w| w.resource::<LobbyState>().joined.as_ref().is_some_and(|(info, _)| info.draft.is_none()));
+        press(&mut ann, Act::Start);
+        for app in [&mut ann, &mut bob] {
+            until(app, at(AppState::DeckBuilder));
+            assert!(unbuilt_pool(&table(app).0).is_some());
+        }
     }
 }

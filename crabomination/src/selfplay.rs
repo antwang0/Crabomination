@@ -428,6 +428,16 @@ pub fn color_identity_name(colors: ColorSet) -> String {
         .unwrap_or_else(|| colors.iter().map(|c| c.short_name()).collect())
 }
 
+/// A Sealed game between two bots' decks, each of its own six packs.
+pub fn build_sealed_state() -> GameState {
+    let mut rng = rand::rng();
+    let mut deck = || {
+        let seed = rng.random();
+        draft_deck_build(&sealed_pool(seed), seed).deck()
+    };
+    crate::draft::build_draft_match_state(deck(), deck(), "Player 1".into(), "Player 2".into())
+}
+
 /// Unshuffled two-seat template with both libraries loaded — clone per
 /// game.
 pub fn sealed_game_template(seat0: &[CardFactory], seat1: &[CardFactory]) -> GameState {
