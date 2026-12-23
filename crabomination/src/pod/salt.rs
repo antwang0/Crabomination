@@ -4,6 +4,9 @@
 //! (2026-12-22) are seated nowhere: they ship on unit tests alone. A sweep tool: the
 //! draw is a pure function of (seed, game, seat), so a salted game replays under
 //! the same variable, and the decks are no format's.
+//!
+//! `CRAB_POD_SALT_NAMES="Yixlid Jailer|Drain Power"` draws from those cards only,
+//! seated or not: a batch of new cards, over and over.
 
 use std::sync::OnceLock;
 
@@ -36,10 +39,15 @@ fn shaker() -> &'static [Grain] {
             .flat_map(|d| d.commanders.iter().chain(d.main))
             .map(|f| *f as usize)
             .collect();
+        let named = std::env::var("CRAB_POD_SALT_NAMES").ok();
+        let wanted = |name: &str| named.as_ref().is_some_and(|l| l.split('|').any(|n| n == name));
         crabomination_catalog::sets::all_factories::all_catalog_card_factories()
-            .filter(|f| !seated.contains(&(*f as usize)))
+            .filter(|f| named.is_some() || !seated.contains(&(*f as usize)))
             .filter_map(|factory| {
                 let d = factory();
+                if named.is_some() && !wanted(d.name) {
+                    return None;
+                }
                 let castable = !d.cost.symbols.is_empty() && !d.ante_only;
                 let deck_card = d.card_types.iter().all(|t| {
                     matches!(

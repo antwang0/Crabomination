@@ -931,10 +931,38 @@ Claimed: pod seeds 33160-33199.
 3χ. **Hundred-ninety-seventh (`01WRuXc2ga`): a person's choices during any action, copy keywords on the stack, 17 cards** — `game/rehearsal.rs` is the one place for a question that can't park: an action by or for a person is undone at its first unanswered question, posed, and rerun, so dredge, a Winter Orb's untap, a Gift's opponent, assist, enlist and costs are asked too. Some 40 arms ranked candidates and took the best without asking (`person_picks` and siblings; new gate `scripts/audit_silent_pick.py`). **(CR 702.40a …)** storm, replicate, gravestorm, conspire and casualty are triggers in Commander games (`game/cast_copies.rs`). **⚠ `ask_seat_*` after a `rehearsal.rs` question in one arm asks twice: log both (`ask_opponent`).** **⚠ Take an item off the stack with `lift_stack_item`, never `stack.remove`,** so a trigger can still copy it. 💡 `CRAB_POD_PERSON=<n>` with `CRAB_POD_FUZZ` is the fuzz for all of it. **OPEN:** ENGINE_BACKLOG hundred-ninety-seventh.
 5χ. **Gates (hundred-ninety-seventh, `01WRuXc2ga`, engine at `1a694c3`):** `crabomination_tests` 30,142 / 0 / 1 strict (290 s; precon long pole excluded; goldens and pod digests unchanged), the other crates' (client excluded) 1,874 / 0 / 15; release-fast typecheck clean; clippy (nightly, all targets, client excluded) no errors, only the old `needless_range_loop` family. `--bench` 194,086 and pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical, 0 stalls, `determinism ok`; games/s not compared. Release pods 33080-33098 × 2..8 seats: 30,200 games, **0 panics**. The final engine's 6,300 (33096-33097 with `CRAB_POD_PERSON=8` and FUZZ 1000 / 100, 33098 plain): four undecided, three drawn and one board cap (33097 8 seats, game 2 or 65; unread). The person fuzz lost questions before 33091, so count its coverage from there. ⚠ Read `CRAB_POD_TRACE=0`'s `REJECT` lines, not the panics alone: four of its five bugs crashed nothing. **Next seed: claim past 33159** (33099-33119 released; 33120-33159 the hundred-ninety-eighth's).
 
-## IN PROGRESS 2026-12-23 (Commander run, `modern_decks` two-hundred-sixth, `01WRuXc5NV` routine) — the last missing cards, copies of copies
+## IN FLIGHT 2026-12-23 (Commander run, `modern_decks` two-hundred-seventh, `01WRuXc4Pb` routine) — a departure mid-combat, offers for later slots, the last missing cards
 
-Claimed: pod seeds 33440-33479; card file `decks::cmdr_dec23_e`; the Commander-legal cards still missing (each its own primitive) and the OPEN rows of
-the two-hundred-third / two-hundred-fourth; `meta_sweep` relations for a copy of a copy and a card cast again.
+Claimed: pod seeds 33480-33519; card file `decks::cmdr_dec23_f`; of the two-hundred-sixth's OPEN cards, all of them.
+
+## LANDED 2026-12-23 (Commander run, `modern_decks` two-hundred-sixth, `01WRuXc5NV` routine) — 58 of the last missing cards, copies of copies
+
+Pod seeds 33440-33479; card file `decks::cmdr_dec23_e`.
+
+- ✅ **58 cards** (`decks::cmdr_dec23_e`), each of the first 42 with a primitive or an odd shape of its own. **⚠ Count what is missing off `dump_cards`, not
+  off the catalog's string literals:** a card whose name another card quotes (Jump, Exile, Stream of Life, Lore Weaver, Dovin, Domri; 16 of them)
+  read as there. By `dump_cards`, 56 Commander-legal cards are left, sticker and attraction cards aside.
+- ✅ **Engine, CR 613.1f — "cards in graveyards lose all abilities"** (`game/graveyard_mute.rs`, Yixlid Jailer): the cards are rewritten as they arrive
+  (`Graveyard::push`) and restored by whatever admits them next (every pile, the battlefield, the stack), so no reader had to be asked. "When this dies" still
+  looks back (CR 603.10a); "from anywhere" doesn't fire. **⚠ A new container for cards calls `card.unmute()` as it admits one.** An effect that casts a
+  spell straight out of a muted graveyard picks its modes and targets off the card with its keywords gone.
+- ✅ **Engine, CR 704.3 — the legend and world rules wait for the resolution to end.** `check_state_based_actions_mid_resolution` ran them, so a copy of a legend
+  that got a counter, or entered with one, met the rule before the effect that made it was done with it. Found by `meta_sweep touched`.
+- ✅ **Engine — `Selector::EachMatching { zone: Stack, filter }` ignored its filter** (one shipped user, with `Any`), and "the next time *this creature* would
+  deal damage" (`PreventNextDamageFromChosenSource { filter: IsSource }`) offered a choice of source and found none.
+- ✅ **Engine, for the cards:** `KeywordAct::CumulativeUpkeepPaid`, `EventScope::YouTargeted`, `Keyword::EchoSacrifice`, `R::{EnteredSinceYourLastTurn,
+  SecondSpellCastThisTurn, PlayerDamagedBySourceThisGame}`, `Value::PlayersWhoRolledThisTurn`, `ExtraManaKind::Restricted`,
+  `SpendRestriction::{CumulativeUpkeepOnly, ThreeColorSpells}`, `StaticEffect::{ExileOtherDyingCreaturesWithThis, ReplaceDrawWithRevealedCreatures,
+  PreventCombatDamageToSelfExilingLibrary}`; resolutions in `effects/chosen_losses.rs` and `effects/single_card_verbs.rs`.
+- 💡 **`meta_sweep recopied` / `touched`** (CR 707.2): a token copy of a token copy, and of an original with counters, grants, a colour, types and stats
+  put on it. `touched` is read and right but for the legend rule: what is left is the original's own effect on its copy, or its death to a stat it was
+  given. `recopied` was run over `etb` for a quarter of the catalog only, and most of its rows are the first copy's effect on the second.
+- **Documented, not modelled:** Glass Asp and Quenchable Fire ask for the payment as the step begins, as Nafs Asp does; Snowfall's mana is added without asking.
+- **OPEN (cards):** Judgment of Alexander, Curse of Leeches, Celestial Dawn, Ascent of the Worthy, Paleontologist's Pick-Axe, Cherished Hatchling, Divine
+  Deflection, Raging River, Back from the Brink (a graveyard grant at each card's own cost), Spark Rupture, the land-mana swappers (Naked Singularity, Reality
+  Twist, Ritual of Subdual), Taste of Paradise / Undergrowth / Primitive Justice (a repeatable cost that is not a kicker), Scarecrow, Merseine and the rest.
+
+**Gates:** suite (`crabomination_tests`, nightly, strict, the precon long pole excluded) 30,610 / 0 / 1 with the goldens unchanged; clippy (nightly, all targets, client aside) no errors, the two known stack-size estimates; `--bench` 194,086 decisions, 0 stalls, `determinism ok`; pools fixed / cube / sos / sealed 499,324 / 752,298 / 463,150 / 1,066,146 (as `d821cb3` had them, so the neighbours' rulings and not this run's). Pods with `CRAB_POD_SALT=45`, 2-8 seats, plain / concede / 2 and 4 persons with fuzz, 33440-33456: 2,410 games, **0 panics**, one draw (Divine Intervention), no `REJECT` line in the traced 880. With only the 58 new cards dealt in (`CRAB_POD_SALT_NAMES`, debug assertions on), 33463-33472: 192 games, all decided, 0 panics, 0 `REJECT`.
 
 ## LANDED 2026-12-23 (Commander run, `modern_decks` two-hundred-fifth, `01WRuXc3bw` routine) — a player leaves, every card; what is offered is what is taken
 

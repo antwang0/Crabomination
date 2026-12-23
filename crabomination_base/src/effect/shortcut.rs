@@ -3009,6 +3009,17 @@ pub fn embalm(cost: crate::mana::ManaCost) -> ActivatedAbility {
 pub fn eternalize(cost: crate::mana::ManaCost) -> ActivatedAbility {
     embalm_like(cost, Some((4, 4)))
 }
+/// Back from the Brink's offer on one creature card: a plain token copy, its mana cost kept.
+pub fn brink_copy(mut cost: crate::mana::ManaCost) -> ActivatedAbility {
+    cost.symbols.retain(|s| !matches!(s, crate::mana::ManaSymbol::X));
+    let mut ability = embalm_like(cost, None);
+    if let Effect::CreateTokenCopyOf { extra_creature_types, override_colors, no_mana_cost, .. } = &mut ability.effect {
+        extra_creature_types.clear();
+        *override_colors = None;
+        *no_mana_cost = false;
+    }
+    ability
+}
 fn embalm_like(
     cost: crate::mana::ManaCost,
     override_pt: Option<(i32, i32)>,

@@ -47,7 +47,7 @@ impl GameState {
     }
 
     /// CR 508.1d — the players `p`'s creatures must attack because a Public
-    /// Enemy enchants a creature each controls: live opponents of `p` only
+    /// Enemy enchants a creature each controls, or a Taunt binds them: live opponents of `p` only
     /// (a requirement that can't be met isn't one), one entry per Aura.
     pub(crate) fn public_enemies(&self, p: usize) -> smallvec::SmallVec<[usize; 2]> {
         let mut out = smallvec::SmallVec::new();
@@ -65,6 +65,16 @@ impl GameState {
             {
                 out.push(q);
             }
+        }
+        // Taunt, on `p`'s first turn after it.
+        if let Some((q, set_on)) = self.players.get(p).and_then(|pl| pl.taunted_by)
+            && self.on_active_team(p)
+            && self.turn_number > set_on
+            && q != p
+            && !self.same_team(p, q)
+            && self.players.get(q).is_some_and(|pl| pl.is_alive())
+        {
+            out.push(q);
         }
         out
     }
@@ -92,6 +102,9 @@ impl GameState {
         }
         if let Some(pl) = self.players.get_mut(ended_active) {
             pl.creature_attack_lures.retain(|&(_, _, set_on)| ended_turn <= set_on);
+            if pl.taunted_by.is_some_and(|(_, set_on)| ended_turn > set_on) {
+                pl.taunted_by = None;
+            }
             if pl.attacks_if_able_next_turn.is_some_and(|set_on| ended_turn > set_on) {
                 pl.attacks_if_able_next_turn = None;
             }

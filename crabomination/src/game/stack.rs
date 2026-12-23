@@ -2772,6 +2772,7 @@ impl GameState {
                         mode,
                         x_value,
                         cast_desert_mana: card.cast_desert_mana,
+                        squad_count: card.squad_count,
                         cast_snow_mana: card.cast_snow_mana,
                         cost_tapped: card.cost_tapped,
                         cast_choices: crate::game::spell_copy::CastChoices::of(&card),
@@ -8328,7 +8329,9 @@ impl GameState {
             // common sealed board) can't fire the rule (PERF `(-260)`). A live
             // supertype grant can make anything legendary, so it keeps the
             // full walk.
-            if !legend_rule_off && (scan.legendary_count >= 2 || supertype_grant_active) {
+            // Nor part-way through a resolution (CR 704.3): "create a token that's
+            // a copy of [a legend] … it …" has both until it is done.
+            if !mid_resolution && !legend_rule_off && (scan.legendary_count >= 2 || supertype_grant_active) {
                 // Walk descending by id so each group's vec is newest-first.
                 let mut by_id: SmallVec<[&CardInstance; 8]> = self
                     .battlefield
@@ -8424,7 +8427,7 @@ impl GameState {
         // owners' graveyards; on a timestamp tie ALL of them go. Unlike the
         // legend rule this is global, not per-controller.
         let world_victims: Vec<CardId> = {
-            let worlds: Vec<(CardId, u64)> = if scan.world {
+            let worlds: Vec<(CardId, u64)> = if scan.world && !mid_resolution {
                 self.battlefield
                     .iter()
                     .filter(|c| c.definition.supertypes.contains(&Supertype::World))
