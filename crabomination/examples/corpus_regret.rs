@@ -7,7 +7,7 @@
 //! not flattered by the picking.
 //!
 //! ```text
-//! corpus_regret --records DIR [--versus-scripted [--rf adopted,landplan]] [--per-class 100] [--classes "a;b"] [--cards "A;B"] [--holding "A;B"] [--one-in 8] [--threads 4] [--from 0] [--to 600] > rows.jsonl
+//! corpus_regret --records DIR [--versus-scripted [--rf adopted,landplan]] [--per-class 100] [--classes "a;b"] [--cards "A;B"] [--holding "A;B"] [--dying] [--one-in 8] [--threads 4] [--from 0] [--to 600] > rows.jsonl
 //! ```
 //!
 //! `--versus-scripted` is the cheap question: only where the scripted bot (`fra-fixes`) would do something else, and against that
@@ -126,6 +126,20 @@ fn could_cast(st: &GameState, seat: usize, names: &[String]) -> bool {
     st.players[seat].hand.iter().any(|c| names.iter().any(|n| n == c.definition.name) && c.definition.cost.cmc() as usize <= lands)
 }
 
+/// `--dying`: blocks are in and the unblocked attackers kill `seat` (first and
+/// double strike, trample over a blocker and poison are not counted).
+fn dying(st: &GameState, seat: usize) -> bool {
+    use crabomination::game::types::AttackTarget;
+    if st.step != TurnStep::DeclareBlockers || !st.blockers_declared() || !st.stack.is_empty() {
+        return false;
+    }
+    let unblocked = st.attacking().iter().filter(|a| {
+        matches!(a.target, AttackTarget::Player(p) if p == seat) && !st.attacker_is_blocked(a.attacker)
+    });
+    let hit: i32 = unblocked.filter_map(|a| st.computed_permanent(a.attacker)).map(|c| c.power.max(0)).sum();
+    hit > 0 && hit >= st.players[seat].life
+}
+
 /// The class of `action` taken by `seat` at `st`, and the card it is about.
 fn class(st: &GameState, seat: usize, action: &GameAction) -> Option<(String, String)> {
     if let Some(p) = &st.pending_decision {
@@ -192,6 +206,7 @@ fn main() {
     let only: Option<Vec<String>> = get("--classes").map(|v| v.split(';').map(str::to_string).collect());
     let cards: Option<Vec<String>> = get("--cards").map(|v| v.split(';').map(str::to_string).collect());
     let holding: Option<Vec<String>> = get("--holding").map(|v| v.split(';').map(str::to_string).collect());
+    let last_chance = args.iter().any(|a| a == "--dying");
     let scripted = args.iter().any(|a| a == "--versus-scripted");
     let pair = get("--a").zip(get("--b")).map(|(a, b)| [search_pilot(&a), search_pilot(&b)]);
     if pair.is_some() {
@@ -235,6 +250,9 @@ fn main() {
                             return;
                         }
                         if holding.as_ref().is_some_and(|h| !could_cast(st, *seat, h)) {
+                            return;
+                        }
+                        if last_chance && !dying(st, *seat) {
                             return;
                         }
                         let tag: u64 = tags.random();

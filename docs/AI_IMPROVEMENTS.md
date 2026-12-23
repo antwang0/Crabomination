@@ -139,7 +139,7 @@ Rules the bot falls back on:
     instead, one seed each: where a change does nothing they agree exactly, so a narrow change is priced without a match.
 48. A puzzle per item in group A that has none, from the positions the findings name. **Done** for seven of them, with
     three more of a menace block, a counterspell and a lone lethal attack (`bot_puzzles --blunders`, version 10, each with a line proven
-    to pass). The client has yet to try them.
+    to pass). Of the eleven, the client before the 2026-12-23 fixes solved 6.0, the app's now 9.6, with x68's bundle 9.8 (ML_NOTES x72).
 49. Record the next corpus with the search's estimates saved, both seats of each matchup, on the fixed engine. **The estimates are saved
     now**: a record holds a `search` line before every searched move, and `scripts/search_estimates.py DIR` prints how far to trust them.
 50. Read the user's own games against the client. The app keeps the newest 100 under `<config dir>/crabomination/games`; they show what
