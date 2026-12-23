@@ -481,6 +481,7 @@ fn main() {
         .init_resource::<systems::keymap_panel::KeymapPanel>()
         .insert_resource(systems::match_history::MatchHistory::load())
         .init_resource::<systems::match_history::HistoryOpen>()
+        .init_resource::<systems::match_history::MatchFiled>()
         .add_systems(
             Update,
             (systems::match_history::handle_history_open, systems::match_history::sync_history_panel)
@@ -1080,10 +1081,14 @@ fn main() {
         .add_systems(
             OnExit(AppState::InGame),
             (
-                systems::game_over::cleanup_in_game_entities,
-                net_plugin::teardown_net_session,
-                systems::match_reset::reset_match_state,
-            ),
+                systems::match_history::file_on_leave,
+                (
+                    systems::game_over::cleanup_in_game_entities,
+                    net_plugin::teardown_net_session,
+                    systems::match_reset::reset_match_state,
+                ),
+            )
+                .chain(),
         )
         // Run after sync_game_visuals so SwapFrontMaterial markers
         // queued during the hand→battlefield transition land before

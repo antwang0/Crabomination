@@ -4,7 +4,8 @@
 //!
 //! Stored as JSON under the client's storage key [`STORAGE_KEY`] (the OS
 //! config dir natively, `localStorage` on the web), the newest
-//! [`KEEP`] games. A spectated bot-vs-bot game isn't yours and isn't kept.
+//! [`KEEP`] games. A spectated game isn't yours and isn't kept, nor is a
+//! puzzle, a restored state or an audit board.
 
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -77,14 +78,23 @@ impl MatchHistory {
     }
 }
 
-/// The viewer's record of a finished game, from its last view.
+/// The viewer's record of a game that is over for them, from its last view:
+/// the game ended, or they are out of a pod that goes on. `None` for a
+/// spectator, and while they are still in it.
 pub fn record_of(cv: &crabomination::net::ClientView, format: &str, ended: u64) -> Option<MatchRecord> {
-    let winner = (*cv.game_over.as_ref()?)?;
-    let won = Some(winner == cv.your_seat);
-    let opponents = cv.players.iter().filter(|p| p.seat != cv.your_seat).map(|p| p.name.clone()).collect();
+    let me = cv.players.iter().find(|p| p.seat == cv.your_seat)?;
+    let friend = |p: &crabomination::net::PlayerView| !crate::systems::legal_target_filter::is_opponent(cv, p);
+    let won = match cv.game_over {
+        // CR 810.8a — a team wins together.
+        Some(Some(winner)) => Some(cv.players.iter().any(|p| p.seat == winner && friend(p))),
+        Some(None) => None,
+        None if me.eliminated => Some(false),
+        None => return None,
+    };
+    let opponents = cv.players.iter().filter(|p| !friend(p)).map(|p| p.name.clone()).collect();
     // CR 800.4 — a pod ranks every seat (`GameState::placement`).
-    let place = (cv.players.len() > 2)
-        .then(|| cv.players.iter().find(|p| p.seat == cv.your_seat)?.placement)
+    let place = (cv.players.len() > 2 && won.is_some())
+        .then_some(me.placement)
         .flatten()
         .map(|at| (at as u8, cv.players.len() as u8));
     Some(MatchRecord { ended, format: format.to_string(), opponents, won, turns: cv.turn, place })
@@ -101,39 +111,61 @@ fn now_secs() -> u64 {
     }
 }
 
-/// Keep the game the moment it ends — once, and only one the viewer played.
-pub fn record_finished_match(
-    view: Res<CurrentView>,
-    kind: Res<crate::systems::game_over::ActiveMatchKind>,
-    format: Res<crate::systems::game_over::ActiveMatchFormat>,
-    mut history: ResMut<MatchHistory>,
-    mut recorded: Local<bool>,
-) {
-    if !view.is_changed() {
+/// Has the running game been filed?
+#[derive(Resource, Default)]
+pub struct MatchFiled(bool);
+
+/// What filing a game reads and writes.
+#[derive(bevy::ecs::system::SystemParam)]
+pub struct Filing<'w> {
+    view: Res<'w, CurrentView>,
+    kind: Res<'w, crate::systems::game_over::ActiveMatchKind>,
+    format: Res<'w, crate::systems::game_over::ActiveMatchFormat>,
+    audit: Res<'w, crate::audit::AuditTarget>,
+    history: ResMut<'w, MatchHistory>,
+    filed: ResMut<'w, MatchFiled>,
+}
+
+impl Filing<'_> {
+    /// File the game if it is over for the viewer, once, and only one they
+    /// played for real.
+    fn file(&mut self) {
+        use crate::systems::game_over::ActiveMatchKind as Kind;
+        if self.filed.0 || !matches!(*self.kind, Kind::HumanVsBot | Kind::Remote) || self.audit.0.is_some() {
+            return;
+        }
+        let Some(record) = self.view.0.as_ref().and_then(|cv| record_of(cv, self.format.0.label(), now_secs()))
+        else {
+            return;
+        };
+        self.filed.0 = true;
+        self.history.push(record);
+        self.history.save();
+    }
+}
+
+/// Keep the game the moment it ends. A viewer knocked out of a pod that goes
+/// on isn't filed yet: staying to watch, they get the finishing place (and a
+/// take-back could still put them back in). Leaving files it
+/// ([`file_on_leave`]).
+pub fn record_finished_match(mut filing: Filing) {
+    if !filing.view.is_changed() {
         return;
     }
-    let Some(cv) = &view.0 else { return };
-    match &cv.game_over {
-        None => *recorded = false,
-        Some(_) if *recorded => {}
-        Some(_) => {
-            *recorded = true;
-            if *kind == crate::systems::game_over::ActiveMatchKind::SpectateBotVsBot {
-                return;
-            }
-            // A draw has no winner seat; record it as one.
-            let record = record_of(cv, format.0.label(), now_secs()).unwrap_or_else(|| MatchRecord {
-                ended: now_secs(),
-                format: format.0.label().to_string(),
-                opponents: cv.players.iter().filter(|p| p.seat != cv.your_seat).map(|p| p.name.clone()).collect(),
-                won: None,
-                turns: cv.turn,
-                place: None,
-            });
-            history.push(record);
-            history.save();
-        }
+    let Some(over) = filing.view.0.as_ref().map(|cv| cv.game_over.is_some()) else { return };
+    if over {
+        filing.file();
+    } else if filing.filed.0 {
+        filing.filed.0 = false;
     }
+}
+
+/// `OnExit(AppState::InGame)`, ahead of the teardown that drops the view:
+/// file a pod the viewer was already out of when they left. It went
+/// unrecorded, so leaving early kept a loss off the books.
+pub fn file_on_leave(mut filing: Filing) {
+    filing.file();
+    filing.filed.0 = false;
 }
 
 // ── The menu panel ───────────────────────────────────────────────────────────
@@ -310,8 +342,66 @@ mod tests {
         let r = record_of(&cv, "Modern", 1).unwrap();
         assert_eq!((r.won, r.place, r.opponents.len()), (Some(false), None, 1));
         assert_eq!(result_text(&r).split(" · ").next(), Some("Lost"));
+        cv.game_over = Some(None);
+        assert_eq!(record_of(&cv, "Modern", 1).unwrap().won, None, "a draw");
+        cv.your_seat = crabomination::net::SPECTATOR_SEAT;
+        assert_eq!(record_of(&cv, "Modern", 1), None, "not the spectator's game");
         assert_eq!(ordinal(1), "1st");
         assert_eq!(ordinal(12), "12th");
         assert_eq!(ordinal(23), "23rd");
+    }
+
+    /// CR 810.8a — a teammate's win is the viewer's too; it was filed as a
+    /// loss, with the teammate among the opponents.
+    #[test]
+    fn a_teammates_win_is_a_win() {
+        let state = crabomination::demo::build_commander_state_seeded(7);
+        let mut cv = crabomination::server::view::project(&state, 0);
+        for p in &mut cv.players {
+            p.team = p.seat / 2;
+        }
+        cv.game_over = Some(Some(1));
+        let r = record_of(&cv, "2HG", 1).unwrap();
+        assert_eq!((r.won, r.opponents.len()), (Some(true), 2));
+    }
+
+    /// Only games the viewer played are filed, each once; a pod they were
+    /// knocked out of is filed when they leave it.
+    #[test]
+    fn only_the_viewers_own_games_are_filed_once() {
+        use crate::systems::game_over::{ActiveMatchFormat, ActiveMatchKind as Kind};
+        let state = crabomination::demo::build_commander_state_seeded(7);
+        let live = crabomination::server::view::project(&state, 0);
+        let mut over = live.clone();
+        over.game_over = Some(Some(1));
+        let mut out = live.clone();
+        out.players[0].eliminated = true;
+
+        let filed = |kind: Kind, audit: Option<&str>, last: &crabomination::net::ClientView| {
+            let mut app = App::new();
+            app.insert_resource(CurrentView(Some(live.clone())))
+                .insert_resource(kind)
+                .insert_resource(ActiveMatchFormat(crate::menu::MatchFormat::Commander))
+                .insert_resource(crate::audit::AuditTarget(audit.map(str::to_string)))
+                .init_resource::<MatchHistory>()
+                .init_resource::<MatchFiled>()
+                .add_systems(Update, record_finished_match);
+            app.update();
+            for _ in 0..2 {
+                app.world_mut().resource_mut::<CurrentView>().0 = Some(last.clone());
+                app.update();
+            }
+            let playing = app.world().resource::<MatchHistory>().0.len();
+            app.world_mut().run_system_cached(file_on_leave).unwrap();
+            (playing, app.world().resource::<MatchHistory>().0.len())
+        };
+        assert_eq!(filed(Kind::HumanVsBot, None, &over), (1, 1));
+        assert_eq!(filed(Kind::Remote, None, &over), (1, 1));
+        assert_eq!(filed(Kind::HumanVsBot, None, &out), (0, 1), "out of a pod that goes on: filed on leaving");
+        assert_eq!(filed(Kind::HumanVsBot, None, &live), (0, 0), "left in the middle");
+        assert_eq!(filed(Kind::HumanVsBot, Some("Bolt"), &over), (0, 0), "an audit board");
+        for kind in [Kind::SpectateBotVsBot, Kind::Puzzle(0), Kind::Restored] {
+            assert_eq!(filed(kind, None, &over), (0, 0), "{kind:?}");
+        }
     }
 }

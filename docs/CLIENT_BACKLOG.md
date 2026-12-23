@@ -350,8 +350,9 @@ unless they start with `crabomination/`.
 - ✅ 2026-12-23: Turn-order strip ignores reversed turn order (now on the wire,
   `ClientView::turn_order_reversed`). Hint button dead for the session if you
   leave while it's thinking.
-- Match history: pod games lost if you leave after elimination; puzzles and
-  lobby games filed as Modern; a spectated lobby game filed as a loss.
+- ✅ 2026-12-23: Match history: pod games lost if you leave after elimination;
+  puzzles and lobby games filed as Modern; a spectated lobby game filed as a
+  loss. Also: a teammate's win was filed as a loss, and audit boards were kept.
 - ✅ 2026-12-23: Draft: moving any card re-splits the basics (a splash is lost);
   no way out of a draft before the deck is built. The basics now stay as they
   are, and every draft screen has a leave button that asks once.
