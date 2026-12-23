@@ -5861,6 +5861,13 @@ impl GameState {
         }
     }
 
+    /// CR 113.10b — what attachment `c` does to its host beyond the layer walk
+    /// (granted triggers and activated abilities), while it has abilities at all.
+    #[inline]
+    pub(crate) fn live_bonus<'a>(&self, c: &'a CardInstance) -> Option<&'a crate::card::EquipBonus> {
+        c.definition.equipped_bonus.as_ref().filter(|_| !self.lost_all_abilities(c.id))
+    }
+
     /// The battlefield attachments that hand their `equipped_bonus` triggers to
     /// their host (CR 702.6e), as `(host, source, abilities)`. The host is the
     /// event subject ("whenever equipped creature blocks"); the source is the
@@ -5921,10 +5928,10 @@ impl GameState {
             && bits & (db::EQUIP_TRIGGER_GRANT | db::STRIP_ATTACHED) != 0
             && let Some(bonus) = card.definition.equipped_bonus.as_ref()
         {
-            // An attachment with no triggered abilities is not a grant. The
-            // `STRIP_ATTACHED` half of the gate above lets one in for its
-            // `remove_abilities`, so the emptiness has to be re-asked here —
-            // see `EQUIP_TRIGGER_GRANT`'s doc and PERF `(-120)`.
+            // The strip bit below is the raw one: it says to look, not what is
+            // lost. An attachment with no triggered abilities is not a grant:
+            // `STRIP_ATTACHED` lets one in for its `remove_abilities`, so the
+            // emptiness is re-asked here (`EQUIP_TRIGGER_GRANT`, PERF `(-120)`).
             if !bonus.triggered_abilities.is_empty() && !self.lost_all_abilities(card.id) {
                 let source = if bonus.triggers_on_equipment { card.id } else { host };
                 scan.equip_grants.push((host, source, bonus.triggered_abilities.as_slice()));
@@ -9348,7 +9355,9 @@ impl GameState {
         if self.counters_locked_on(cid) || self.lost_all_abilities(cid) {
             return;
         }
-        let ctx = crate::game::effects::EffectContext::for_ability(cid, controller, None);
+        // CR 601.2 — "if you cast it from your hand": a token, or a card put here, wasn't.
+        let mut ctx = crate::game::effects::EffectContext::for_ability(cid, controller, None);
+        ctx.cast_from_hand = card.cast_from_hand;
         let base = self.evaluate_value(&value, &ctx);
         if base <= 0 {
             return;
@@ -11669,8 +11678,7 @@ impl GameState {
         }
         // CR 614.1c — a token copy of Mox Diamond pays its entry cost too;
         // refused, it never entered (no events have been pushed for it yet).
-        if copied
-            && let Some(pos) = self.battlefield.iter().position(|c| c.id == id)
+        if let Some(pos) = self.battlefield.iter().position(|c| c.id == id)
             && Self::has_entry_cost(&self.battlefield[pos])
         {
             let probe = self.battlefield[pos].clone();
@@ -11678,6 +11686,11 @@ impl GameState {
                 self.battlefield.retain(|c| c.id != id);
                 return id;
             }
+        }
+        // CR 614.12 — a token of Primeval Spawn wasn't cast: it is exiled instead.
+        if self.battlefield.find_by_id(id).is_some_and(Self::exiled_if_enters_uncast_or_free) {
+            self.battlefield.retain(|c| c.id != id);
+            return id;
         }
         // CR 614.12 — a mint is a battlefield entry, so the as-enters
         // replacements run on it too. *After* `apply_enters_as_copy`, because
@@ -11738,6 +11751,11 @@ impl GameState {
             && let Some(c) = self.battlefield.find_by_id_mut(id)
         {
             c.created_by = Some(src);
+        }
+        // CR 714.3a / 111.10 — a token copy of a Saga enters with its lore
+        // counter, and chapter I triggers off it.
+        if self.battlefield.find_by_id(id).is_some_and(|c| !c.definition.saga_chapters.is_empty()) {
+            self.saga_enter_advance(id);
         }
         self.tally_permanent_entry(id);
         events.push(crate::game::GameEvent::TokenCreated { card_id: id });
@@ -18393,7 +18411,9 @@ impl GameState {
         // CR 113.10b / 603.10a — a stripped permanent looks back with no
         // printed triggers.
         if self.lost_all_abilities(c.id) {
-            snap.definition_make_mut().triggered_abilities.clear();
+            let def = snap.definition_make_mut();
+            def.triggered_abilities.clear();
+            def.equipped_bonus = None;
         }
         // The doc's "only pays the layer cost when a grant is present" was a
         // claim, not code, until the presence gate existed: the read below is
@@ -26859,7 +26879,7 @@ impl GameState {
                 let Some(eq) = self.battlefield_find(*eq_id).or_else(|| self.died_card_snapshots.get(eq_id)) else {
                     continue;
                 };
-                let Some(bonus) = &eq.definition.equipped_bonus else { continue };
+                let Some(bonus) = self.live_bonus(eq) else { continue };
                 let (src, ctrl) = bonus.trigger_binding((eq.id, eq.controller), (snap.id, snap.controller));
                 for ta in &bonus.triggered_abilities {
                     if ta.event.kind != crate::effect::EventKind::DealtDamage
@@ -27349,8 +27369,9 @@ impl GameState {
                     let prowess_ids: Vec<_> = self.battlefield.iter()
                         .filter(|c| {
                             c.controller == *player
-                                && (c.has_keyword(&Keyword::Prowess)
-                                    || (self.prowess_granter_in_play()
+                                // CR 113.10b — a creature that lost its abilities lost this one.
+                                && ((c.has_keyword(&Keyword::Prowess) && !self.lost_all_abilities(c.id))
+                                    || ((self.prowess_granter_in_play() || self.lost_all_abilities(c.id))
                                         && self.permanent_has_keyword(c.id, &Keyword::Prowess)))
                                 && !c.definition.triggered_abilities.iter().any(is_prowess_pump)
                         })
@@ -33213,11 +33234,13 @@ impl GameState {
             ctx.cast_via_madness = src.cast_via_madness;
         }
         ctx.source_gone = gone & new_object::SOURCE_GONE != 0;
-        ctx.trigger_source_gone = gone & new_object::SUBJECT_GONE != 0
+        ctx.ability_controller = ctx.source.map(|s| (s, ctx.controller));
+        let subject_gone = gone & new_object::SUBJECT_GONE != 0
             || (gone & new_object::SUBJECT_IN_GY != 0
                 && trigger_source_ent.and_then(|e| e.as_card_id()).is_some_and(|id| {
                     !self.players.iter().any(|p| p.graveyard.iter().rev().any(|c| c.id == id))
                 }));
+        ctx.trigger_source_gone = trigger_source_ent.and_then(|e| e.as_card_id()).filter(|_| subject_gone);
         if let Some(ts) = trigger_source_ent {
             ctx.trigger_source = Some(ts);
         }

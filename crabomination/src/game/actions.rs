@@ -5854,6 +5854,20 @@ impl GameState {
         // the entry: before its ETB triggers, like every other entry path.
         let mut out = Vec::new();
         self.apply_printed_etb_counters(card_id, &mut out);
+        // CR 702.63a — a played land with vanishing (the Omenpaths) enters with
+        // its counters too; CR 614.1c — and a land creature with its anthem's.
+        self.apply_fading_vanishing_etb(card_id, &mut out);
+        self.apply_etb_type_riders(card_id, p);
+        self.apply_etb_keyword_counters(card_id, p, &mut out);
+        if !self.counters_locked_on(card_id) {
+            for (kind, n) in self.chosen_type_etb_counter_specs(card_id, p) {
+                let n = self.scaled_counter_count_on(card_id, kind, n);
+                if let Some(c) = self.battlefield_find_mut(card_id) {
+                    c.add_counters(kind, n);
+                }
+                out.push(GameEvent::CounterAdded { card_id, counter_type: kind, count: n, placer: self.resolution_causer });
+            }
+        }
         // Fire self-source ETB triggers for the land (shockland pay-or-tap,
         // surveil-land tap-and-surveil, etc.). The cast path inlines the same
         // logic in `resolve_top_of_stack`; play_land needs an analogous push
@@ -14236,8 +14250,9 @@ impl GameState {
                     cast_from_graveyard: false,
                     event_amount: 0,
                     kicked: false,
-                    trigger_source_gone: false,
+                    trigger_source_gone: None,
                     source_gone: false,
+                    ability_controller: None,
                     kicked_options: Vec::new(),
                     kick_count: 0,
                     bargained: false,
@@ -16331,8 +16346,9 @@ impl GameState {
                 cast_from_graveyard: false,
                 event_amount: 0,
                 kicked: false,
-                trigger_source_gone: false,
+                trigger_source_gone: None,
                 source_gone: false,
+                ability_controller: None,
                 kicked_options: Vec::new(),
                 kick_count: 0,
                 bargained: false,
@@ -18607,8 +18623,9 @@ impl GameState {
                     cast_from_graveyard,
                     event_amount: 0,
                     kicked: false,
-                    trigger_source_gone: false,
+                    trigger_source_gone: None,
                     source_gone: false,
+                    ability_controller: None,
                     kicked_options: Vec::new(),
                     kick_count: 0,
                     bargained: false,
@@ -22427,7 +22444,7 @@ impl GameState {
             if eq.attached_to != Some(card_id) {
                 continue;
             }
-            if let Some(bonus) = &eq.definition.equipped_bonus {
+            if let Some(bonus) = self.live_bonus(eq) {
                 out.extend(bonus.activated_abilities.iter());
                 // Host-conditional grants ("as long as enchanted creature is a
                 // Wizard, it has …" — Lavamancer's Skill).
@@ -23753,8 +23770,9 @@ impl GameState {
                 cast_from_graveyard: false,
                 event_amount: 0,
                 kicked: false,
-                trigger_source_gone: false,
+                trigger_source_gone: None,
                 source_gone: false,
+                ability_controller: None,
                 kicked_options: Vec::new(),
                 kick_count: 0,
                 bargained: false,
