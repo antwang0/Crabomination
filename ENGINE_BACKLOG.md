@@ -964,6 +964,12 @@ Claimed: pod seeds 33520-33559; card file `decks::cmdr_dec23_h`.
   Suffocation, "Name Sticker" Goblin; and the sticker cards of Unfinity (some 45, and the sticker sheets), which want CR 123 as a whole.
 - ✅ **Prompt, CR 601.2f / 107.3a — a person's cast that can't be paid is refused before its targets are asked for** (`settle_target_asks`, on the probe): the X offered counted an ask as a payment (Comet
   Storm: X up to 1,022), and an unpayable multikick was found out after every target was named. Seen only with `CRAB_POD_TRACE=1` on a person pod: **⚠ the pod summary prints no `REJECT` without it.**
+  What the nearest ones want: *Suffocation* the last red instant or sorcery spell to damage each player this turn, and who controlled it; *Null Chamber* two namers on one permanent
+  (`RememberNamedCard`), `spell_name_locked` over both names, a land-play lock; *Benthic Explorers* `untap_others_cost` across the table and the land it untapped kept for the mana; *Mirror-Shield
+  Hoplite* a mark on backup triggers; *Fatal Lore* a mode an opponent picks at cast, before targets (Library of Lat-Nam and Misfortune pick on resolution and have none).
+- ✅ **Robustness — a board of a thousand copied tokens** (`game/ability_strip.rs`): Biowaste Blob tokens doubled past 2,300 beside an Imprisoned in the Moon, and every read of a static ran a layer pass for its
+  source: 8,405 actions took 120 s (6 seats 33530 game 131), 25 s now with the same outcome. A strip that names its permanents asks the layers about those alone; what remains is the state-based
+  actions' own whole-board pass. 💡 The pod summary's `slow game` line is the lead: read it.
 - **OPEN (cards):** Veteran Bodyguard takes combat damage only; Titania's Song's last turn; North Star's one spell; Light Up the Night's flashback; Altar of the Lost; Close Encounter's chosen creature;
   Wickerwing Effigy's Bird. Frozen rows still out of the table: Elite Spellbinder's, Blood Seeker's and Revealing Eye's "may", Karn Liberated, Doomsday Excruciator, Fork's red copy, Conflagrate and
   Fireball (20 slots), the SOS "up to" slots.

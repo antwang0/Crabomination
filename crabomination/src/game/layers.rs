@@ -981,6 +981,8 @@ struct Flags {
     /// filtered by a keyword (Favorable Winds): the set reads computed ones.
     keyword_changer: bool,
     keyword_filtered: bool,
+    /// Something here strips abilities (CR 113.10b).
+    strips: bool,
 }
 
 impl SecondPass {
@@ -995,6 +997,7 @@ impl SecondPass {
             f.color_filtered,
             f.keyword_changer,
             f.keyword_filtered,
+            f.strips,
         ];
         SecondPass(bits.iter().enumerate().fold(0, |m, (i, b)| m | (u16::from(*b) << i)))
     }
@@ -1011,7 +1014,13 @@ impl SecondPass {
             color_filtered: b(6),
             keyword_changer: b(7),
             keyword_filtered: b(8),
+            strips: b(9),
         }
+    }
+
+    /// Something in the set strips abilities ([`super::ability_strip`]).
+    pub(crate) fn strips(self) -> bool {
+        self.unpack().strips
     }
 
     pub(crate) fn of(effects: &[ContinuousEffect]) -> Self {
@@ -1042,6 +1051,7 @@ impl SecondPass {
                 AffectedPermanents::AllOpponents { color, .. } => color.is_some(),
                 _ => false,
             };
+            g.strips |= super::ability_strip::is_strip(e);
             match e.modification {
                 Modification::SetCreatureTypes(_)
                 | Modification::AddCreatureType(_)
