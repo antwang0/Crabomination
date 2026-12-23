@@ -7,11 +7,14 @@
 //! not flattered by the picking.
 //!
 //! ```text
-//! corpus_regret --records DIR [--versus-scripted] [--per-class 100] [--classes a,b] [--cards "A;B"] [--threads 4] [--from 0] [--to 600] > rows.jsonl
+//! corpus_regret --records DIR [--versus-scripted [--rf adopted,landplan]] [--per-class 100] [--classes a,b] [--cards "A;B"] [--threads 4] [--from 0] [--to 600] > rows.jsonl
 //! ```
 //!
 //! `--versus-scripted` is the cheap question: only where the scripted bot (`fra-fixes`) would do something else, and against that
 //! one move. A class with a negative mean gain is where the recorded bot's own judgement pays, a positive one where it costs.
+//!
+//! `--rf` asks a scripted bot with other rating fixes (the names after `+rf:` on the ladder) for that move; the playouts keep
+//! `fra-fixes`. That prices a new rule at the spots where it disagrees with the recorded bot.
 //!
 //! One JSON line a spot; the last lines (`"class_count"`) are how often each class came up. ⚠ The judge is the scripted bot: a
 //! play whose follow-up only a better player finds reads low.
@@ -24,7 +27,7 @@ use crabomination::decision::Decision;
 use crabomination::game::types::TurnStep;
 use crabomination::game::{GameAction, GameState};
 use crabomination::recommend::Pilot;
-use crabomination::server::bot::EvalWeights;
+use crabomination::server::bot::{EvalWeights, rating_fix_mask};
 use crabomination::server::decision_menu::{self, Keying};
 use crabomination::server::game_record::{self, Line};
 use rand::rngs::StdRng;
@@ -162,6 +165,8 @@ fn main() {
     let cards: Option<Vec<String>> = get("--cards").map(|v| v.split(';').map(str::to_string).collect());
     let scripted = args.iter().any(|a| a == "--versus-scripted");
     let w = EvalWeights::fra_fixes_on();
+    let fixes = get("--rf").map_or(w.rating_fixes, |v| rating_fix_mask(&v).expect("known fix names"));
+    let asked = EvalWeights { rating_fixes: fixes, ..w };
 
     // Pass 1: count every class, keep a uniform sample of each (the smallest
     // random tags win, so the threads' order does not matter).
@@ -260,7 +265,7 @@ fn main() {
                         Some(())
                     };
                     if scripted {
-                        let theirs = Pilot::Scored(w).build().next_action(&s.state, s.seat).unwrap_or(GameAction::PassPriority);
+                        let theirs = Pilot::Scored(asked).build().next_action(&s.state, s.seat).unwrap_or(GameAction::PassPriority);
                         let key = |a: &GameAction| decision_menu::key_with(&s.state, s.seat, a, KEY);
                         if key(&theirs) == key(&s.action) {
                             row(serde_json::json!({ "class": s.class, "same": true }));

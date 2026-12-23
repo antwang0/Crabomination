@@ -219,6 +219,7 @@ fn generate(g: &GameState, seat: usize, w: &EvalWeights, keying: Option<Keying>)
             moves.push(a);
         }
     };
+    let wide = w.rating_fixes & super::bot::RF_WIDE_LISTS != 0;
     // Pass first: a list cut at the cap must still carry it.
     let mut seeds: Vec<GameAction> = Vec::new();
     if g.player_with_priority() == seat {
@@ -226,12 +227,12 @@ fn generate(g: &GameState, seat: usize, w: &EvalWeights, keying: Option<Keying>)
         seeds.extend(base_moves(g, seat));
     }
     if attack {
-        let (decls, cut) = attack_declarations(g, seat);
+        let (decls, cut) = attack_declarations(g, seat, wide);
         truncated |= cut;
         seeds.extend(decls);
     }
     if block {
-        let (decls, cut) = block_declarations(g, seat);
+        let (decls, cut) = block_declarations(g, seat, wide.then_some(w));
         truncated |= cut;
         seeds.extend(decls);
     }
@@ -459,11 +460,96 @@ fn may_offer(g: &GameState, seat: usize, c: &crate::card::CardInstance, a: &Game
     }
 }
 
+/// A combat list with more plans than this is built plan by plan under
+/// [`RF_WIDE_LISTS`](super::bot::RF_WIDE_LISTS): under it nothing is cut (the
+/// rest of [`MAX_MOVES`] is for the window's other moves).
+const WIDE_FROM: usize = MAX_MOVES / 2;
+/// The most blockers a wide list reads.
+const WIDE_CREATURES: usize = 12;
+
+/// How many plans give each creature nothing or one of its `options`.
+fn plans<T>(options: &[Vec<T>]) -> usize {
+    options.iter().fold(1usize, |n, o| n.saturating_mul(o.len() + 1))
+}
+
+/// `first`, then the plans that use one creature, then two, ..., up to
+/// [`MAX_MOVES`] different ones in all (their order inside does not matter).
+fn plans_by_size<T: Copy + Ord + std::hash::Hash>(first: Vec<Vec<T>>, options: &[Vec<T>]) -> Vec<Vec<T>> {
+    let mut seen = std::collections::HashSet::new();
+    let mut out: Vec<Vec<T>> = Vec::new();
+    let mut add = |mut plan: Vec<T>| {
+        plan.sort_unstable();
+        if out.len() < MAX_MOVES && seen.insert(plan.clone()) {
+            out.push(plan);
+        }
+        out.len() < MAX_MOVES
+    };
+    for plan in first {
+        add(plan);
+    }
+    // Each plan with the index its next creature starts from.
+    let mut level: Vec<(usize, Vec<T>)> = vec![(0, Vec::new())];
+    while !level.is_empty() {
+        let mut next = Vec::new();
+        for (from, plan) in &level {
+            for (i, opts) in options.iter().enumerate().skip(*from) {
+                for &o in opts {
+                    let mut p = plan.clone();
+                    p.push(o);
+                    if !add(p.clone()) {
+                        return out;
+                    }
+                    next.push((i + 1, p));
+                }
+            }
+        }
+        level = next;
+    }
+    out
+}
+
+/// The attacks a wide board is offered: nobody, everyone at one target,
+/// everyone but one, then by the number of attackers.
+fn wide_attacks(options: &[Vec<crate::game::Attack>]) -> Vec<Vec<crate::game::Attack>> {
+    let most = options.iter().map(Vec::len).max().unwrap_or(0);
+    let all = |t: usize, out: Option<usize>| -> Vec<crate::game::Attack> {
+        options.iter().enumerate().filter(|(i, _)| Some(*i) != out).map(|(_, o)| o[t.min(o.len() - 1)]).collect()
+    };
+    let mut first = vec![Vec::new()];
+    first.extend((0..most).map(|t| all(t, None)));
+    first.extend((0..most).flat_map(|t| (0..options.len()).map(move |i| (t, i))).map(|(t, i)| all(t, Some(i))));
+    let key = |a: &crate::game::Attack| (a.attacker, format!("{:?}", a.target));
+    // `Attack` has no order: number the pairs, build on the numbers.
+    let mut flat: Vec<crate::game::Attack> = options.iter().flatten().copied().collect();
+    flat.sort_by_cached_key(key);
+    let id = |a: &crate::game::Attack| flat.iter().position(|x| x == a).expect("one of the options");
+    let ids = |v: &[crate::game::Attack]| v.iter().map(id).collect::<Vec<usize>>();
+    let numbered: Vec<Vec<usize>> = options.iter().map(|o| ids(o)).collect();
+    plans_by_size(first.iter().map(|v| ids(v)).collect(), &numbered)
+        .into_iter()
+        .map(|plan| plan.into_iter().map(|i| flat[i]).collect())
+        .collect()
+}
+
+/// The blocks a wide board is offered: nobody, the rule's block, that block
+/// with one creature moved or added, then by the number of blockers.
+fn wide_blocks(options: &[Vec<(CardId, CardId)>], rule: Vec<(CardId, CardId)>) -> Vec<Vec<(CardId, CardId)>> {
+    let mut first = vec![Vec::new(), rule.clone()];
+    for opts in options {
+        let Some(&(blocker, _)) = opts.first() else { continue };
+        let rest: Vec<(CardId, CardId)> = rule.iter().copied().filter(|&(b, _)| b != blocker).collect();
+        first.push(rest.clone());
+        first.extend(opts.iter().map(|&o| rest.iter().copied().chain([o]).collect()));
+    }
+    plans_by_size(first, options)
+}
+
 /// Every attack declaration: each eligible creature at no target or at any
 /// target it may attack (the player, an opposing planeswalker or battle),
 /// the whole set engine-validated. Capped at eight creatures and
-/// [`MAX_MOVES`] sets.
-fn attack_declarations(g: &GameState, seat: usize) -> (Vec<GameAction>, bool) {
+/// [`MAX_MOVES`] sets; with `wide` ([`RF_WIDE_LISTS`](super::bot::RF_WIDE_LISTS))
+/// a list over that is [`wide_attacks`].
+fn attack_declarations(g: &GameState, seat: usize, wide: bool) -> (Vec<GameAction>, bool) {
     use crate::game::{Attack, AttackTarget};
     let mut targets = vec![AttackTarget::Player(g.next_alive_seat(seat))];
     for c in g.battlefield.iter().filter(|c| c.controller != seat) {
@@ -485,6 +571,10 @@ fn attack_declarations(g: &GameState, seat: usize) -> (Vec<GameAction>, bool) {
         if !mine.is_empty() {
             options.push(mine);
         }
+    }
+    if wide && plans(&options) > WIDE_FROM {
+        let decls = wide_attacks(&options).into_iter().map(GameAction::DeclareAttackers);
+        return (decls.filter(|a| g.would_accept(a.clone())).collect(), true);
     }
     if options.len() > 8 {
         options.truncate(8);
@@ -518,17 +608,20 @@ fn attack_declarations(g: &GameState, seat: usize) -> (Vec<GameAction>, bool) {
 /// Every block declaration: each untapped creature on no attacker or on
 /// any attacker it can block — alone, or with one other blocker (menace) —
 /// the whole set engine-validated. Capped at eight blockers and
-/// [`MAX_MOVES`] sets.
-fn block_declarations(g: &GameState, seat: usize) -> (Vec<GameAction>, bool) {
+/// [`MAX_MOVES`] sets; with `wide` ([`RF_WIDE_LISTS`](super::bot::RF_WIDE_LISTS),
+/// the seat's weights) at [`WIDE_CREATURES`], and a list over [`WIDE_FROM`]
+/// starts from the rule's block ([`wide_blocks`]).
+fn block_declarations(g: &GameState, seat: usize, wide: Option<&EvalWeights>) -> (Vec<GameAction>, bool) {
     let mut truncated = false;
+    let most = if wide.is_some() { WIDE_CREATURES } else { 8 };
     let mut mine: Vec<CardId> = g
         .battlefield
         .iter()
         .filter(|c| c.controller == seat && c.definition.is_creature() && !c.tapped)
         .map(|c| c.id)
         .collect();
-    if mine.len() > 8 {
-        mine.truncate(8);
+    if mine.len() > most {
+        mine.truncate(most);
         truncated = true;
     }
     let attackers: Vec<CardId> = g.attacking().iter().map(|a| a.attacker).collect();
@@ -545,6 +638,18 @@ fn block_declarations(g: &GameState, seat: usize) -> (Vec<GameAction>, bool) {
             v
         })
         .collect();
+    if let Some(w) = wide {
+        let pairs: Vec<Vec<(CardId, CardId)>> =
+            options.iter().zip(&mine).map(|(o, &b)| o.iter().flatten().map(|&a| (b, a)).collect()).collect();
+        if plans(&pairs) > WIDE_FROM {
+            let rule = match super::bot::heuristic_block_declaration(g, seat, w) {
+                GameAction::DeclareBlockers(v) => v,
+                _ => Vec::new(),
+            };
+            let decls = wide_blocks(&pairs, rule).into_iter().filter(|v| ok(v.clone())).map(GameAction::DeclareBlockers);
+            return (decls.collect(), true);
+        }
+    }
     let mut sets: Vec<Vec<(CardId, CardId)>> = vec![Vec::new()];
     for (i, opts) in options.iter().enumerate() {
         let mut next = Vec::new();
@@ -1419,6 +1524,78 @@ mod tests {
         assert!(has(&full, &split) && has(&full, &double), "{:#?}", full.moves);
         assert!(!(has(&flat, &split) && has(&flat, &double)), "the name key drops one of them");
         assert!(full.moves.len() > flat.moves.len());
+    }
+
+    /// `RF_WIDE_LISTS`: past the cap the list dropped the oldest creatures
+    /// from every plan (04.3). With the bit every creature is in one, and
+    /// so are the rule's block and "everyone attacks".
+    #[test]
+    fn a_wide_board_keeps_every_creature_on_the_list() {
+        use crate::game::{Attack, AttackTarget};
+        let on = EvalWeights { rating_fixes: super::super::bot::RF_WIDE_LISTS, ..EvalWeights::default() };
+        let (off, body) = (EvalWeights::default(), |p, t| crate::card::CardDefinition {
+            name: ["One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"][(p * 3 + t) as usize % 10],
+            card_types: vec![crate::card::CardType::Creature],
+            power: p,
+            toughness: t,
+            ..Default::default()
+        });
+        // Nine blockers against three attackers.
+        let mut g = crate::game::two_player_game();
+        g.active_player_idx = 1;
+        g.step = TurnStep::DeclareAttackers;
+        g.priority.player_with_priority = 1;
+        let mine: Vec<CardId> = (0..9).map(|i| g.add_card_to_battlefield(0, body(1 + i % 3, 1 + i / 3))).collect();
+        let theirs: Vec<CardId> = (0..3).map(|_| g.add_card_to_battlefield(1, crate::catalog::grizzly_bears())).collect();
+        for &c in &theirs {
+            g.clear_sickness(c);
+        }
+        let at = |c: &CardId, target| Attack { attacker: *c, target };
+        let swing = theirs.iter().map(|c| at(c, AttackTarget::Player(0))).collect();
+        g.perform_action(GameAction::DeclareAttackers(swing)).expect("three Bears attack");
+        while g.step != TurnStep::DeclareBlockers {
+            g.perform_action(GameAction::PassPriority).expect("on to blocks");
+        }
+        let blocks = |w: &EvalWeights| -> Vec<Vec<(CardId, CardId)>> {
+            let m = menu_with(&g, 0, w, Keying::PLAIN).expect("a block window");
+            let of = |a| if let GameAction::DeclareBlockers(v) = a { Some(v) } else { None };
+            m.moves.into_iter().filter_map(of).collect()
+        };
+        let in_a_plan = |plans: &[Vec<(CardId, CardId)>]| {
+            mine.iter().filter(|b| plans.iter().any(|v| v.iter().any(|(x, _)| x == *b))).count()
+        };
+        assert!(in_a_plan(&blocks(&off)) < 9, "the cut list leaves creatures out");
+        let wide = blocks(&on);
+        assert_eq!(in_a_plan(&wide), 9);
+        let GameAction::DeclareBlockers(mut rule) = super::super::bot::heuristic_block_declaration(&g, 0, &on) else {
+            panic!("a block")
+        };
+        rule.sort_unstable();
+        let sorted = |v: &Vec<(CardId, CardId)>| {
+            let mut v = v.clone();
+            v.sort_unstable();
+            v
+        };
+        assert!(wide.iter().any(|v| sorted(v) == rule), "the rule's block is on the list: {rule:?}");
+        assert!(wide.iter().any(Vec::is_empty));
+
+        // Seven attackers, the player and a planeswalker to attack.
+        let mut g = crate::game::two_player_game();
+        g.step = TurnStep::DeclareAttackers;
+        g.priority.player_with_priority = 0;
+        let mine: Vec<CardId> = (0..7).map(|i| g.add_card_to_battlefield(0, body(1 + i % 3, 1 + i / 3))).collect();
+        for &c in &mine {
+            g.clear_sickness(c);
+        }
+        let walker = g.add_card_to_battlefield(1, crate::catalog::jace_beleren());
+        let everyone = |w: &EvalWeights, t: AttackTarget| {
+            let m = menu_with(&g, 0, w, Keying::PLAIN).expect("an attack window");
+            m.moves.iter().any(|a| matches!(a, GameAction::DeclareAttackers(v) if v.len() == 7 && v.iter().all(|x| x.target == t)))
+        };
+        for target in [AttackTarget::Player(1), AttackTarget::Planeswalker(walker)] {
+            assert!(!everyone(&off, target), "cut off the end of the list");
+            assert!(everyone(&on, target));
+        }
     }
 
     /// A menace attacker can be blocked by two: the brute force tried each

@@ -20678,6 +20678,39 @@ impl GameState {
         })
     }
 
+    /// [`RF_TAP_PLAN`](crate::server::bot::RF_TAP_PLAN): the untapped sources
+    /// a payment about to tap `generic` more should leave alone. Hand cards
+    /// the leftover mana can still pay for each claim a source per coloured
+    /// pip (hybrids by either half), the priciest card first.
+    fn sources_to_spare(&self, player: usize, sources: &[ManaSourceInfo], generic: u32) -> SmallVec<[CardId; 8]> {
+        use crate::game::pip_match::{coloured_pips, match_pips};
+        let open: Vec<&ManaSourceInfo> = sources
+            .iter()
+            .filter(|s| s.x_idx.is_none() && self.source_card(s).is_some_and(|c| !c.tapped))
+            .take(32)
+            .collect();
+        let mut left = (open.len() as u32).saturating_sub(generic);
+        let mut hand: Vec<&CardInstance> = self.players[player]
+            .hand
+            .iter()
+            .filter(|c| !c.definition.is_land() && (1..=left).contains(&c.definition.cost.cmc()))
+            .collect();
+        hand.sort_by_key(|c| std::cmp::Reverse(c.definition.cost.cmc()));
+        let colors: Vec<crate::mana::ColorSet> = open.iter().map(|s| s.colors).collect();
+        let mut free = if open.len() == 32 { u32::MAX } else { (1u32 << open.len()) - 1 };
+        let mut pips = Vec::new();
+        for c in hand {
+            let need = c.definition.cost.cmc();
+            pips.clear();
+            coloured_pips(&c.definition.cost, &mut pips);
+            if need <= left && let Some(used) = match_pips(&pips, &colors, free) {
+                free &= !used;
+                left -= need;
+            }
+        }
+        open.iter().enumerate().filter(|(i, _)| free & (1 << i) == 0).map(|(_, s)| s.id).collect()
+    }
+
     fn auto_tap_for_cost_inner(
         &mut self,
         player: usize,
@@ -20955,9 +20988,13 @@ impl GameState {
         // card's pips need (Memory Trap {2}{W} tapped the lone Swamp and
         // stranded Theorix Metamage {2}{U/B}: 165 turns in 3,000 games).
         // Hybrid pips are flexible and don't count.
-        let hand_need: crate::mana::ColorSet = if generic_to_tap > 0
-            && self.players[player].rating_fixes & crate::server::bot::seat_fixes(crate::server::bot::RF_AUTOTAP) != 0
-        {
+        let seat_has = |bit: u64| self.players[player].rating_fixes & crate::server::bot::seat_fixes(bit) != 0;
+        // `RF_TAP_PLAN` spares the sources of the cards that stay castable
+        // instead, and replaces the colour rule.
+        let plan = generic_to_tap > 0 && seat_has(crate::server::bot::RF_TAP_PLAN);
+        let spare: SmallVec<[CardId; 8]> =
+            if plan { self.sources_to_spare(player, &sources, generic_to_tap) } else { SmallVec::new() };
+        let hand_need: crate::mana::ColorSet = if generic_to_tap > 0 && !plan && seat_has(crate::server::bot::RF_AUTOTAP) {
             let mut need = crate::mana::ColorSet::empty();
             for c in self.players[player].hand.iter().filter(|c| !c.definition.is_land()) {
                 for sym in &c.definition.cost.symbols {
@@ -21019,14 +21056,15 @@ impl GameState {
                         None => s.first_idx,
                     };
                     let unsnowy = snow_short > 0 && !self.source_card(s).is_some_and(|c| c.definition.is_snow());
-                    let last_of_needed = !hand_need.is_empty()
-                        && ManaColor::ALL.into_iter().any(|c| {
-                            hand_need.contains(c)
-                                && s.colors.contains(c)
-                                && !sources.iter().enumerate().any(|(j, o)| {
-                                    j != i && o.colors.contains(c) && self.source_card(o).is_some_and(|c| !c.tapped)
-                                })
-                        });
+                    let last_of_needed = spare.contains(&s.id)
+                        || !hand_need.is_empty()
+                            && ManaColor::ALL.into_iter().any(|c| {
+                                hand_need.contains(c)
+                                    && s.colors.contains(c)
+                                    && !sources.iter().enumerate().any(|(j, o)| {
+                                        j != i && o.colors.contains(c) && self.source_card(o).is_some_and(|c| !c.tapped)
+                                    })
+                            });
                     (unsnowy, fresh.is_none(), rarity, last_of_needed, s.rank, std::cmp::Reverse(keep), s.id, idx, fresh)
                 })
                 .min_by_key(|&(unsnowy, stale, rarity, last, rank, keep, ..)| (unsnowy, stale, rarity, last, rank, keep))

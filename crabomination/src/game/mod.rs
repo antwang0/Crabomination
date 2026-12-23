@@ -206,6 +206,7 @@ mod sba_loss_cover;
 mod strive_slots;
 mod departed_listeners;
 mod rehearsal;
+pub(crate) mod pip_match;
 mod entry_load;
 mod sequential_entry;
 mod attack_apnap;

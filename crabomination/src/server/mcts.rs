@@ -595,6 +595,18 @@ pub struct MctsConfig {
     /// 2/2 read above 2 damage) held a castable {W}{W} 2/2 for the turn
     /// (2026-12-09). 0.0 (default) is off; ladder suffix `-hm<hundredths>`.
     pub hold_margin: f64,
+    /// After combat a pass has to beat the best castable creature or other
+    /// plain permanent by this much, or that card is cast; the hold arm, the
+    /// same line there, isn't searched twice (ladder `-pm<hundredths>`). In
+    /// 46 random spots passing over a castable card led by a median 0.02
+    /// with nothing else wanting the mana (finding 01.3).
+    pub pass_margin: f64,
+    /// Passing the second main phase with a land drop left plays the land
+    /// the picker names (ladder `-lp`; 226 of 8,746 turns, finding 02.1).
+    pub land_on_pass: bool,
+    /// The same for a planeswalker nobody activated (ladder `-wp`; Jace sat
+    /// idle on 40 of 84 turns with Way of the Paradox out, finding 07.2).
+    pub walker_on_pass: bool,
     /// Once the hold arm has taken a main window's pick, it is priced
     /// through every round of this turn's later main windows and a cast
     /// there must clear it by this much (a land drop is still taken, and
@@ -763,6 +775,9 @@ impl Default for MctsConfig {
             reserve_attacks: false,
             rollout_guards: false,
             hold_margin: 0.0,
+            pass_margin: 0.0,
+            land_on_pass: false,
+            walker_on_pass: false,
             hold_carry: 0.0,
             two_seat_leaf: false,
             menu_no_noise: false,
@@ -882,7 +897,11 @@ impl MctsConfig {
 /// are [`MctsConfig::loss_by_turn`], `margin_scaled`, `declare_only`,
 /// `reserve_attacks` and `rollout_guards`, and `-cf` adds
 /// [`RF_LIST_FIXES`](super::bot::RF_LIST_FIXES), `-cr`
-/// [`RF_RULE_FIXES`](super::bot::RF_RULE_FIXES).
+/// [`RF_RULE_FIXES`](super::bot::RF_RULE_FIXES), `-cf2`
+/// [`RF_WIDE_LISTS`](super::bot::RF_WIDE_LISTS), `-cr2`
+/// [`RF_RULE_FIXES_2`](super::bot::RF_RULE_FIXES_2); `-pm<N>`, `-lp` and `-wp`
+/// are [`MctsConfig::pass_margin`] in hundredths, `land_on_pass` and
+/// `walker_on_pass`.
 pub fn menu_profile(name: &str) -> Option<MctsConfig> {
     let rest = name.strip_prefix("mcts-net67-menu-")?;
     let mut parts = rest.split('-');
@@ -896,6 +915,7 @@ pub fn menu_profile(name: &str) -> Option<MctsConfig> {
     let (mut crn, mut declare_fix, mut anchor, mut anchor_material) = (false, false, -1.0f64, false);
     let (mut win_discount, mut two_seat, mut no_noise, mut state_keys) = (0.0f64, false, false, false);
     let (mut wins_only, mut hold_margin, mut hold_carry) = (false, 0.0f64, 0.0f64);
+    let (mut pass_margin, mut land_on_pass, mut walker_on_pass) = (0.0f64, false, false);
     // 2026-12-23, the corpus fixes (`docs/AI_IMPROVEMENTS.md`).
     let (mut loss_by_turn, mut margin_scaled, mut declare_only, mut reserve_attacks, mut rollout_guards) =
         (false, false, false, false, false);
@@ -975,6 +995,18 @@ pub fn menu_profile(name: &str) -> Option<MctsConfig> {
             weights.rating_fixes |= super::bot::RF_RULE_FIXES;
         } else if p == "cf" {
             weights.rating_fixes |= super::bot::RF_LIST_FIXES;
+        } else if p == "cr2" {
+            weights.rating_fixes |= super::bot::RF_RULE_FIXES_2;
+        } else if p == "cf2" {
+            weights.rating_fixes |= super::bot::RF_WIDE_LISTS;
+        } else if p == "lp" {
+            land_on_pass = true;
+        } else if p == "wp" {
+            walker_on_pass = true;
+        } else if let Some(n) = p.strip_prefix("pm")
+            && let Ok(n) = n.parse::<u32>()
+        {
+            pass_margin = n as f64 / 100.0;
         } else if let Some(n) = p.strip_prefix("hm")
             && let Ok(n) = n.parse::<u32>()
         {
@@ -1059,6 +1091,9 @@ pub fn menu_profile(name: &str) -> Option<MctsConfig> {
         reserve_attacks,
         rollout_guards,
         hold_margin,
+        pass_margin,
+        land_on_pass,
+        walker_on_pass,
         hold_carry,
         two_seat_leaf: two_seat,
         menu_no_noise: no_noise,
@@ -1165,6 +1200,19 @@ fn reserve_attack_arms(order: &mut [usize], moves: &[(&GameAction, f64)], keep: 
             *slot = i;
         }
     }
+}
+
+/// [`MctsConfig::pass_margin`]: the `plain` arm that takes the pick from the
+/// passing arm `pass`: the best by mean reward, if it is within `margin` of
+/// the pass and had at least half its rollouts (an arm the halving cut early
+/// has a mean over a handful). `pass` itself when there is none.
+fn over_the_pass(pass: usize, visits: &[u32], total: &[f64], plain: impl Fn(usize) -> bool, margin: f64) -> usize {
+    let q = |i: usize| total[i] / f64::from(visits[i]);
+    (0..visits.len())
+        .filter(|&i| i != pass && visits[i] > 0 && 2 * visits[i] >= visits[pass] && plain(i))
+        .max_by(|&a, &b| q(a).total_cmp(&q(b)))
+        .filter(|&i| q(pass) - q(i) <= margin)
+        .unwrap_or(pass)
 }
 
 /// [`MctsConfig::margin_scaled`]: `margin` cut by the spread of a win rate
@@ -2723,7 +2771,10 @@ impl MctsBot {
         // cast nothing more this turn, beside the plain pass, when some arm
         // casts a spell.
         let mut hold: Option<usize> = None;
+        // After combat the hold arm is the pass arm (`pass_margin`).
+        let after_combat = window == MENU_MAIN && state.step == TurnStep::PostCombatMain;
         if self.cfg.menu_hold_arm
+            && !(self.cfg.pass_margin > 0.0 && after_combat)
             && window == MENU_MAIN
             && arms.iter().any(|a| {
                 if self.cfg.hold_all_casts { a.is_cast() } else { matches!(a, GameAction::CastSpell { .. }) }
@@ -2778,6 +2829,13 @@ impl MctsBot {
                     .filter(|&c| q(h) - q(c) <= self.cfg.hold_margin)
                     .unwrap_or(best),
                 _ => best,
+            };
+            // `pass_margin`: only among arms the last round still priced.
+            let best = if self.cfg.pass_margin > 0.0 && after_combat && matches!(arms[best], GameAction::PassPriority) {
+                let plain = |i: usize| super::bot::casts_plain_permanent(state, seat, &arms[i]);
+                over_the_pass(best, &st.visits, &st.total, plain, self.cfg.pass_margin)
+            } else {
+                best
             };
             // `hold_carry`: the hold stands against a cast that doesn't
             // clear it; a land drop spends nothing the hold keeps. A cast
@@ -2847,6 +2905,11 @@ impl MctsBot {
             }
             arms[best].clone()
         };
+        let pick = if after_combat && matches!(pick, GameAction::PassPriority) {
+            self.instead_of_the_pass(state, seat).unwrap_or(pick)
+        } else {
+            pick
+        };
         if declaring {
             if !self.cfg.menu_declare_fix {
                 self.menu_declared = Some(here);
@@ -2860,6 +2923,15 @@ impl MctsBot {
             }
         }
         Some(pick)
+    }
+
+    /// What a pass of the second main phase would leave unused: the land
+    /// drop ([`MctsConfig::land_on_pass`]), then an idle planeswalker
+    /// ([`MctsConfig::walker_on_pass`]).
+    fn instead_of_the_pass(&self, state: &GameState, seat: usize) -> Option<GameAction> {
+        let w = &self.cfg.weights;
+        let land = self.cfg.land_on_pass.then(|| super::bot::land_drop(state, seat, w)).flatten();
+        land.or_else(|| self.cfg.walker_on_pass.then(|| super::bot::pick_loyalty_ability(state, seat, w)).flatten())
     }
 
     /// A menu window's arms, best-first, with their prior logits; the
@@ -3528,6 +3600,36 @@ mod tests {
         );
     }
 
+    /// `-pm`: a near-tie between passing and casting goes to the cast; a
+    /// clear lead, an arm cut early or a card that can wait does not.
+    #[test]
+    fn a_near_tie_with_the_pass_goes_to_the_cast() {
+        let visits = [40, 40, 6, 40];
+        let total = |cast: f64| [20.0, cast * 40.0, 6.0, 19.9];
+        let plain = |i: usize| i != 3;
+        assert_eq!(over_the_pass(0, &visits, &total(0.48), plain, 0.03), 1, "0.02 behind");
+        assert_eq!(over_the_pass(0, &visits, &total(0.45), plain, 0.03), 0, "0.05 behind");
+        assert_eq!(over_the_pass(0, &visits, &total(0.48), |_| false, 0.03), 0, "an instant can wait");
+    }
+
+    /// `-lp` / `-wp`: what a pass of the second main phase leaves unused.
+    #[test]
+    fn a_pass_after_combat_still_plays_the_land_and_the_walker() {
+        let mut g = crate::game::two_player_game();
+        g.step = TurnStep::PostCombatMain;
+        g.priority.player_with_priority = 0;
+        g.add_card_to_library(0, crate::catalog::island());
+        let walker = g.add_card_to_battlefield(0, crate::catalog::jace_beleren());
+        let land = g.add_card_to_hand(0, crate::catalog::island());
+        let bot = |land_on_pass, walker_on_pass| MctsBot::new(MctsConfig { land_on_pass, walker_on_pass, ..MctsConfig::default() });
+        assert_eq!(bot(false, false).instead_of_the_pass(&g, 0), None, "off by default");
+        assert_eq!(bot(true, true).instead_of_the_pass(&g, 0), Some(GameAction::PlayLand(land)), "the land first");
+        let uses = |a: Option<GameAction>| matches!(a, Some(GameAction::ActivateLoyaltyAbility { card_id, .. }) if card_id == walker);
+        assert!(uses(bot(false, true).instead_of_the_pass(&g, 0)));
+        g.perform_action(GameAction::PlayLand(land)).expect("the drop");
+        assert_eq!(bot(true, false).instead_of_the_pass(&g, 0), None, "one land a turn");
+    }
+
     /// `mcts_land_first`: the land drop is made before the search. Searched,
     /// it tied "pass" (the rollout plays the land later anyway) and lost the
     /// coin flip in 15 % of turns.
@@ -4026,6 +4128,13 @@ mod tests {
         let c = menu_profile("mcts-net67-menu-mc-df-anm10-ll-ms-do-ra-rg-cf").expect("the corpus fixes");
         assert!(c.loss_by_turn && c.margin_scaled && c.declare_only && c.reserve_attacks && c.rollout_guards);
         assert_eq!((c.menu_arms, c.horizon_turns), (8, 3));
+        // The second round of them.
+        assert!(d.pass_margin == 0.0 && !d.land_on_pass && !d.walker_on_pass);
+        let c2 = menu_profile("mcts-net67-menu-mc-df-anm10-cf2-cr2-pm3-lp-wp").expect("the second round");
+        assert!((c2.pass_margin - 0.03).abs() < 1e-9 && c2.land_on_pass && c2.walker_on_pass);
+        let second = crate::server::bot::RF_WIDE_LISTS | crate::server::bot::RF_RULE_FIXES_2;
+        assert_eq!(c2.weights.rating_fixes & second, second);
+        assert_eq!(c.weights.rating_fixes & second, 0, "`-cf` is the set x66 gates");
         assert_eq!(c.weights.rating_fixes & crate::server::bot::RF_LIST_FIXES, crate::server::bot::RF_LIST_FIXES);
         let carried = menu_profile("mcts-net67-menu-mc-ho-hk10-fp-ea").expect("the profile parses");
         assert!((carried.hold_carry - 0.10).abs() < 1e-9 && carried.horizon_turns == 3);

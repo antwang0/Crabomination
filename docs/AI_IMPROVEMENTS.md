@@ -15,7 +15,7 @@ which this list ranks and does not repeat. Everything else is from ML_NOTES x63 
 | 2 | Attack and block margin relative to the position, not a flat 0.10 | Four findings blame it (03.2, 04.1, 04.2, 09.1). When a position is worth 0.05-0.20, no attack or block can beat the rule's by 0.10 | **Built, off** (`-ms`): the margin shrinks with the position, `0.10 * 2 * sqrt(q (1 - q))`, and is dropped for a winning pick or a lost rule pick. Lost playouts also tell a late loss from an early one (`-ll`) | Gate x66, one bundle, "no loss" |
 | 3 | Keep two of the eight attack options for "everyone attacks" and "the best attack on a planeswalker" | With five or more attackers most options are nobody or one creature. 4 of 20 re-asked with 64 options changed to a clearly better attack (09.2) | **Built, off** (`-ra`) | Gate x66, one bundle, "no loss" |
 | 4 | The bot that plays the search's rollouts must not aim removal at its own creatures | Holding removal with no enemy target, the client kept a castable card on 11 of 32 turns, against 0 of 57 when there was a target (01.1) | **Built, off** (`-rg`) | Gate x66, one bundle, "no loss" |
-| 5 | Clean the search's move list (group A) | Junk copies take the eight places searched. 85 of 86 Garruk activations were the +2, and in 7 of 14 re-asked another move read 0.06+ better (07.1) | **Built, off** (`-cf`, `-do`), but for A7 and A8 | Gate x66, one bundle, "no loss" |
+| 5 | Clean the search's move list (group A) | Junk copies take the eight places searched. 85 of 86 Garruk activations were the +2, and in 7 of 14 re-asked another move read 0.06+ better (07.1) | **Built, off** (`-cf`, `-do`; A7 and A8 are in the second round) | Gate x66, one bundle, "no loss" |
 | 6 | Play the one-ply search against the client | The one-ply pilot won 72 % on a five-list field where the evidence-scored bot won 59 % (`FRA_SEARCH.md`). The two searches were never compared | Both built | 200 games each against the same field. They share a net slot, so not head to head |
 | 7 | Finish the deck-value gate x63 | Deck values fitted to the client's own games. The current ones come from the scored bot's games | 28 of 600 pools played | Read at 600 pools |
 | 8 | Let a better bot play the search's rollouts (`-rh`) | They are played by a bot that picks its spells at random. The scored bot there was never gated with today's search and FRA nets | Built, off | Compare at equal time, after 4 |
@@ -25,7 +25,10 @@ which this list ranks and does not repeat. Everything else is from ML_NOTES x63 
 **Built 2026-12-23, off until gate x66 reads** (ML_NOTES x65): 1-6 for the search (`-cf`, `-do`), 10-16 for the rules both bots use
 (`-cr`). Asked again at 90 of the recorded places, the client changes 66 answers (11 when the
 unchanged client is simply asked twice). 9 is built and stays off: it lost a little
-alone, and the set failed its first gate with it. Not built: 7, 8, 17-20.
+alone, and the set failed its first gate with it.
+
+**The second round, built 2026-12-23, off until gates x67 (rules) and x68 (client) read** (ML_NOTES x67): 7 and 17-20 as rules both bots
+use, with 30 (`-cr2`), and 8 for the search (`-cf2`). From group B: 24 (`-pm3`), 25 (`-lp`) and 26 (`-wp`).
 
 Search move list:
 
@@ -40,7 +43,8 @@ Search move list:
    client casts one about once in five games
 6. Flash creatures wait for the opponent's turn (28 of 33 were cast in the own main phase). 06.3
 7. No second answer for a creature Infinite Coursework already holds. 05.3
-8. The list of blocks is cut at 256 newest-creatures-first; start it from the rule's block (106 of 4,293 decisions cut). 04.3
+8. The list of blocks is cut at 256 newest-creatures-first; start it from the rule's block (106 of 4,293 decisions cut). 04.3. The
+   list of attacks was cut the same way, which dropped "everyone attacks" from seven attackers up with a planeswalker to attack
 
 Rules the bot falls back on:
 
@@ -66,14 +70,15 @@ Rules the bot falls back on:
     33 %, on the same decks, but playing out 148 of the disagreements gives +0.1 +- 1.5 points for waiting: no cost to see. It does
     show a human opponent the creature before they block, so a "cast after combat on a tie" rule may be worth having against people.
 24. After combat, "pass" and "hold" are one option, and passing over a playable card needs a lead of about 0.03. 01.3. Worth about 0.4
-    points in all by my playouts, so low.
+    points in all by my playouts, so low. Built for creatures and other permanents only: an instant, a flash card or an Aura may wait.
 25. When the search passes its second main phase with a land in hand, play the land (226 of 8,746 turns). 02.1
 26. Same for an unused planeswalker (Jace unused 40 of 84 turns with Way of the Paradox out). 07.2
 27. Search replies to the opponent's spells. The client made about five replies on the opponent's turn in 600 games and never
     considers one by search. The last try (`-mic..-ia`) read 50.43 against a bar of 50.5, on older nets; FRA cells 51.5 / 49.7.
 28. Search what to hold up: compare "cast now" with "keep the mana" through the opponent's turn. One-ply's `--reserve-main` does this
     for one instant at a time.
-29. Merge creatures into one option only if the pending spell doesn't touch them (seen in `fra_a_body_and_the_trick`).
+29. Merge creatures into one option only if the pending spell doesn't touch them (seen in `fra_a_body_and_the_trick`). Moot with `-do`:
+    no spell of the client's own is pending when it declares.
 30. Mulligans: never bottom a spell with five lands (6 of 16). The wider rule failed at 49.2. 02.4
 
 ## C. A stronger search
