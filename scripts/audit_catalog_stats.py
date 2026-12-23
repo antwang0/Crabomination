@@ -490,7 +490,7 @@ _ADDL_VARIANT = {
     "SacrificePermanent": "sac", "SacrificeAnyNumber": "sac", "SacrificeAll": "sac",
     "SacrificeOrPay": "sac", "SacrificeOrPayLife": "sac",
     "Discard": "discard", "DiscardRandom": "discard", "DiscardXFromCost": "discard",
-    "DiscardXRandomFromCost": "discard",
+    "DiscardXRandomFromCost": "discard", "DiscardHand": "discard",
     "ExileFromGraveyardXFromCost": "exile", "ExileFromGraveyard": "exile",
     "ExileFromGraveyardOrPay": "exile", "ProcessExile": "exile", "ExilePermanent": "exile",
     "RevealFromHandOrPay": "reveal", "RevealFromHand": "reveal", "ChooseOrRevealCreature": "reveal",

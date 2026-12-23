@@ -4374,6 +4374,8 @@ impl Effect {
                 | Effect::ExileTopOfLibrary { .. }
                 | Effect::LookAtHand { .. }
                 | Effect::RevealHandDiscardAllMatching { .. }
+                // Cabal Therapist: the bot stripped its own hand.
+                | Effect::NameCardTargetDiscardsMatching
                 // An Aura attached to a player is a Curse (Curse of
                 // Predation, Curse of Opulence): the bot cursed itself.
                 | Effect::Attach { .. }
@@ -7183,9 +7185,6 @@ impl Effect {
         self.target_slot_optional_x(slot, mode, 0)
     }
 
-    /// True when slot `slot` lies past an "X targets" / "up to X targets"
-    /// wrapper's paid X, so the slot does not exist for this cast (Immoral
-    /// Bargain's X, Pest Infestation's up to X) and no extra target is asked.
     /// The amount a divided split / distribution shares out, at the root or
     /// in a `Seq` (whose members share the slots). Each target takes at least
     /// 1 (CR 601.2d), so a known amount caps the target count.
@@ -7197,6 +7196,9 @@ impl Effect {
         }
     }
 
+    /// True when slot `slot` lies past an "X targets" / "up to X targets"
+    /// wrapper's paid X, so the slot does not exist for this cast (Immoral
+    /// Bargain's X, Pest Infestation's up to X) and no extra target is asked.
     pub fn slot_past_x_cap(&self, slot: u8, x: u32) -> bool {
         match self {
             Effect::TargetsExactlyX { .. } | Effect::CapTargetsAtX { .. } => u32::from(slot) >= x,

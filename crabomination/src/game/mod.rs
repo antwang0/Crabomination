@@ -32768,6 +32768,7 @@ impl GameState {
             return Ok(events);
         }
         if let Some((decision, in_progress, remaining)) = self.suspend_signal.take().map(|b| *b) {
+            let decision = self.without_hidden_names(decision, in_progress.answering_player().unwrap_or(caster));
             self.pending_decision = Some(Box::new(PendingDecision {
                 decision,
                 resume: ResumeContext::Spell {
@@ -33378,6 +33379,7 @@ impl GameState {
             return Ok(());
         }
         if let Some((decision, in_progress, remaining)) = self.suspend_signal.take().map(|b| *b) {
+            let decision = self.without_hidden_names(decision, in_progress.answering_player().unwrap_or(controller));
             self.pending_decision = Some(Box::new(PendingDecision {
                 decision,
                 resume: ResumeContext::Trigger {
@@ -33431,6 +33433,7 @@ impl GameState {
             return Ok(());
         }
         if let Some((decision, in_progress, remaining)) = self.suspend_signal.take().map(|b| *b) {
+            let decision = self.without_hidden_names(decision, in_progress.answering_player().unwrap_or(controller));
             self.pending_decision = Some(Box::new(PendingDecision {
                 decision,
                 resume: ResumeContext::Ability {
