@@ -386,11 +386,13 @@ about 1 point (unexplained; ML_NOTES). Owed: (1) run
 `.ladder/run_hidden_gate.sh` (pre-registered; too big for the container);
 (2) on a PROPOSE verdict, a client toggle.
 
-### The search misjudged a cast that leaves an optional target slot open (2026-12-23, `-xs`, gate running)
+### The search misjudged a cast that leaves an optional target slot open: fixed, ON (2026-12-23, `-xs`)
 
 A rollout answered the leftover slot with `AutoDecider`'s first legal target, so "one or two target creatures" naming one of
 ours was priced with the second counter on whatever came first in play: with one creature of our own, always theirs. `-xs`
-(`MctsConfig::rollout_extra_slots`) answers as the bot does at the table. Off until x62 (`.ladder/x62/run.sh`).
+(`MctsConfig::rollout_extra_slots`) answers as the bot does at the table. Gate x62 (ML_NOTES): 49.5 / 49.8, no loss; the
+client and the lobby play it (`with_extra_slots`). Owed: re-read those positions once flashback refuses a doubled target
+(`corpora/fra-sealed-2026-12-22/findings/10-rules.md`), and run the blunder set in the next bot gate.
 ⚠ The first note here (2026-12-22) was wrong: training actors and rollout casts do **not** lose targets. The scored bot names
 every slot it wants; over 96 client-built FRA decks (11,520 games) the dry run declined 1,172 slots, all with only opposing
 creatures left. The scored bot *without* `target_eval` does aim such a slot at them when it is asked (a server seat): unread
