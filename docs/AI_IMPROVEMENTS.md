@@ -23,7 +23,8 @@ which this list ranks and does not repeat. Everything else is from ML_NOTES x63 
 ## A. Bugs and wrong rules (small, no debate about whether they are wrong)
 
 **Built 2026-12-23, off until gate x66 reads** (ML_NOTES x65): 1-6 for the search (`-cf`, `-do`), 10-16 for the rules both bots use
-(`-cr`). Asked again at 90 of the recorded places, the client changes 66 answers. 9 is built and stays off: it lost a little
+(`-cr`). Asked again at 90 of the recorded places, the client changes 66 answers (11 when the
+unchanged client is simply asked twice). 9 is built and stays off: it lost a little
 alone, and the set failed its first gate with it. Not built: 7, 8, 17-20.
 
 Search move list:

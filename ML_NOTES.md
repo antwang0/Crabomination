@@ -12083,4 +12083,5 @@ changed 0 of 5 recorded positions: with a net leaf `eval_material` is a win chan
 evaluation itself says the hit is worth, and changes 5 of 5. Check a rule on the pilot that made the mistake, not only in a unit test.
 
 **The client bundle, x66** (`.ladder/x66/run.sh`, pre-registered): P + `-ll-ms-do-ra-rg-cf-cr` against P, FRA on EV9, 4 cells of 30 games
-x 12 decks, bar "no loss" (pooled >= 49.5). Blunder set, 3 plays an item: 113.7 of 124 with the bundle, 113.3 without.
+x 12 decks, bar "no loss" (pooled >= 49.5). Blunder set, 3 plays an item: 113.7 of 124 with the bundle, 113.3 without. Asked again at
+90 recorded places the findings name, 66 answers change; the unchanged client asked twice changes 11.
