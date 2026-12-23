@@ -520,51 +520,6 @@ pub(crate) fn drop_unpartnered(state: &GameState, attacks: &mut Vec<Attack>) {
     }
 }
 
-/// The error the engine would refuse `action` with, tried on a copy.
-fn refusal(state: &GameState, action: crate::game::GameAction) -> Option<crate::game::GameError> {
-    state.clone().perform_action_inner(action).err()
-}
-
-/// CR 508.1 — `attacks` less every attacker the engine names as unable: an
-/// attack cost nobody can pay (Floodtide Serpent, Hollow Warrior, Leviathan) or
-/// a restriction the picker didn't read. A refused declaration is refused
-/// whole, so one such creature cost its seat the combat. Commander games.
-pub(crate) fn accepted_attacks(state: &GameState, attacks: Vec<Attack>) -> Vec<Attack> {
-    use crate::game::{GameAction, GameError};
-    if attacks.is_empty() || !state.commander_game() {
-        return attacks;
-    }
-    let mut kept = attacks.clone();
-    while !kept.is_empty() {
-        match refusal(state, GameAction::DeclareAttackers(kept.clone())) {
-            None => return kept,
-            Some(GameError::CannotAttack(id)) if kept.iter().any(|a| a.attacker == id) => {
-                kept.retain(|a| a.attacker != id);
-            }
-            Some(_) => return attacks,
-        }
-    }
-    kept
-}
-
-/// [`accepted_attacks`] for blocks (CR 509.1): Okk without a bigger blocker
-/// beside it, Hollow Warrior with nothing to tap.
-pub(crate) fn drop_refused_blocks(state: &GameState, blocks: &mut Vec<(CardId, CardId)>) {
-    use crate::game::{GameAction, GameError};
-    if !state.commander_game() {
-        return;
-    }
-    let mut kept = blocks.clone();
-    while !kept.is_empty() {
-        match refusal(state, GameAction::DeclareBlockers(kept.clone())) {
-            None => break,
-            Some(GameError::CannotBlock(id)) if kept.iter().any(|b| b.0 == id) => kept.retain(|b| b.0 != id),
-            Some(_) => return,
-        }
-    }
-    *blocks = kept;
-}
-
 /// CR 704.5b / 121.4 — an attacker whose own "whenever this attacks" trigger
 /// would empty `seat`'s library stays home (a stolen Grizzlegom read 33 Islands
 /// over 33 cards, two Overlord attack triggers added Everywhere lands first,
@@ -700,35 +655,6 @@ mod tests {
             }
         }
         n
-    }
-
-    /// CR 508.1 / 509.1 — a creature whose attack or block cost can't be paid
-    /// stays home and the rest still go (pod seeds 33200-33221: Floodtide
-    /// Serpent, Hollow Warrior and Okk sank whole declarations).
-    #[test]
-    fn a_refused_attacker_or_blocker_leaves_the_rest_standing() {
-        let (mut g, bears) = table([20; 4]);
-        let cmdr = g.add_card_to_hand(0, crate::catalog::grizzly_bears());
-        g.players[0].commanders.push(cmdr);
-        let serpent = g.add_card_to_battlefield(0, crate::catalog::floodtide_serpent());
-        for &c in bears.iter().chain([&serpent]) {
-            g.clear_sickness(c);
-        }
-        let at = |attacker| Attack { attacker, target: AttackTarget::Player(1) };
-        g.priority.player_with_priority = 0;
-        let kept = accepted_attacks(&g, vec![at(serpent), at(bears[0]), at(bears[1])]);
-        assert_eq!(kept, vec![at(bears[0]), at(bears[1])]);
-        g.add_card_to_battlefield(0, crate::catalog::glorious_anthem());
-        assert_eq!(accepted_attacks(&g, vec![at(serpent), at(bears[0])]).len(), 2, "an enchantment to return");
-        // Okk (4/4) blocks only beside something bigger.
-        let okk = g.add_card_to_battlefield(1, crate::catalog::okk());
-        let elf = g.add_card_to_battlefield(1, crate::catalog::llanowar_elves());
-        g.perform_action(crate::game::GameAction::DeclareAttackers(kept)).unwrap();
-        g.step = TurnStep::DeclareBlockers;
-        g.priority.player_with_priority = 1;
-        let mut blocks = vec![(okk, bears[0]), (elf, bears[1])];
-        drop_refused_blocks(&g, &mut blocks);
-        assert_eq!(blocks, vec![(elf, bears[1])]);
     }
 
     /// CR 704.5b / 121.4 — bug fix (6-seat pod, seed 31128 game 848): a

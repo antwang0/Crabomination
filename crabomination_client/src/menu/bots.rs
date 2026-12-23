@@ -142,6 +142,9 @@ pub(crate) fn local_bot(n_seats: usize, fra: bool, limited: bool) -> Box<dyn cra
     let evid = std::env::var_os("CRAB_BOT_EVID").is_none_or(|v| v != "0") && !(limited && HONEST.load(std::sync::atomic::Ordering::Relaxed));
     Box::new(crabomination::server::MctsBot::new(if menu {
         let cfg = cfg.with_combat_fix().with_search_fixes().with_hold_arm().with_audit_fixes().with_review_fixes();
+        // 2026-12-23 (ML_NOTES x62): rollouts fill a cast's leftover target
+        // slot as the bot does at the table.
+        let cfg = cfg.with_extra_slots();
         if evid { cfg.with_evidence_redeal() } else { cfg }
     } else {
         cfg
