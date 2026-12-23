@@ -3196,7 +3196,9 @@ pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710:
 ```
 
 `cube` moves in about ten of 1,600 games, by two rulings: a creature sacrificed to Greater Good still explores under Path of
-Discovery (CR 701.44c), and a token copy of a sacrificed Scute Swarm still comes (CR 608.2h). **751,508 is the new `cube` row.**
+Discovery (CR 701.44c), and a token copy of a sacrificed Scute Swarm still comes (CR 608.2h). 751,508 was this run's `cube` row before
+merging; **merged with other sessions' engine commits (likely `b6cc129`, five every-format rules fixes; not bisected) the rows at `a686877` are fixed
+499,324 / cube 751,646 / sos 463,150 / sealed 1,065,920, `--bench` 194,086, `determinism ok`.** Diff against these.
 
 ### 2026-12-22 (Commander run, `modern_decks` hundred-eighty-ninth `01WRuXc4Q6`) — guardrail; CR 805 shared team turns
 
