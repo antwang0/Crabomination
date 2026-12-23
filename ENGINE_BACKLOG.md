@@ -1037,13 +1037,20 @@ Claimed: pod seeds 33320-33359; card file `decks::cmdr_dec23_d`.
   `FirstSpellOnOwnTurnFree`), `Keyword::CantCrew`, `DelayedTriggerKind::WhenYouLoseSource`, `MayPlayDuration::TurnsSourceAttacks`.
 - ✅ **102 cards** (`decks::cmdr_dec23_d`), and of the two-hundredth's OPEN rows: Weftwalking, Lost in Thought, Binding Negotiation, the five Shards
   Heralds, Magnetic Mountain. Winter's Chill and Talruum Piper were there already.
-- ✅ **Bots and persons, pods:** a seat whose pick left a "must be blocked" attacker alone sends it a blocker instead of losing every block
-  (`declaration_repair::obliged_block`, CR 509.1c); a tapped source is refused before its sacrifice or X is asked for (CR 602.2b, Phyrexian Tower).
+- ✅ **Bots and persons, pods — every `REJECT` line of a 7,000-game sweep read and fixed:** a bot whose pick the engine refused for a block or attack
+  *requirement* lost the whole declaration; `declaration_repair` now sends the creature named, a second one where menace or "can't attack alone" needs it,
+  or everyone at a Tromokratis (CR 509.1c / 508.1d). A tapped source is refused before its sacrifice or X is asked for (CR 602.2b), and the engine's own
+  auto-tap asks a hand-paying seat nothing (CR 601.2g: Phyrexian Tower's sacrifice was asked from inside a cast that went on without the answer).
 - ⚠ **`MayDo` around something a seat wants makes a headless seat decline it** (Binding Negotiation's discard): offer the choice as modes with the wanted
   one first.
 - **OPEN:** Light Up the Night's flashback, Scab-Clan Giant's random fight, Titania's Song's last turn, North Star, Altar of the Lost, Close
-  Encounter's warped card, Wickerwing Effigy's Bird; about 100 Commander-legal cards, sticker and attraction cards aside.
-@GATES@
+  Encounter's warped card, Wickerwing Effigy's Bird; the missing cards are the two-hundred-sixth's.
+
+**Gates:** full suite (client excluded) 32,462 / 0 / 16 strict at `d610d99` (precon long pole excluded, 406 s + 360 s; two-player goldens and pod digests
+unchanged). `--bench` 194,086 / 0 stalls / `determinism ok`; pools fixed / cube / sos / sealed 499,324 / 752,312 / 463,138 / 1,066,464 with this run's engine, as
+before it; 752,298 / 463,150 / 1,066,146 for the last three on the merged tip `d821cb3` (neighbours' rulings). Release pods on that tip with `CRAB_POD_SALT=45`,
+2-8 seats, plain / concede / 2-4 persons with fuzz: 6,930 games over 33321-33326 and 33331-33333, **0 panics, no `REJECT` line**, two draws. The client
+compiles. 33334-33359 released.
 
 ### The Commander NEXT's line 5β′ as `01WRuXc4Bu` (two-hundred-third) found it (moved verbatim, 2026-12-23)
 
