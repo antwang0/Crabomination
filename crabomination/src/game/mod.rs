@@ -33163,7 +33163,7 @@ impl GameState {
             // checked against mode 0's filter fizzled every such trigger.
             Some(t) => match effect.target_filter_for_slot_in_mode(0, Some(mode)).map(|f| {
                 self.stamp_trigger_subject(Some(f), trigger_source_ent);
-                f.resolve_x(x_value).resolve_converge(converged_value)
+                f.without_cast_only().resolve_x(x_value).resolve_converge(converged_value)
             }) {
                 // Checked once, as the ability starts to resolve: a resumed
                 // continuation is mid-resolution, and its own first part may

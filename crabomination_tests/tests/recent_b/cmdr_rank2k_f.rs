@@ -68,6 +68,20 @@ fn scrap_welder_returns_a_smaller_artifact() {
     assert!(g.battlefield_find(gateway).is_some(), "the Gateway (4) stays");
 }
 
+/// CR 602.2b — X was settled as the cost was paid: the only larger artifact
+/// being the one sacrificed, the target is still legal as it resolves.
+#[test]
+fn cr_602_2b_scrap_welder_returns_a_card_its_only_payer_outranked() {
+    let mut g = pod(2);
+    let welder = ready(&mut g, 0, catalog::scrap_welder());
+    let small = g.add_card_to_graveyard(0, catalog::sol_ring());
+    let stone = ready(&mut g, 0, catalog::mind_stone());
+    flood(&mut g);
+    activate(&mut g, welder, 0, Some(Target::Permanent(small)));
+    assert!(g.battlefield_find(stone).is_none());
+    assert!(g.battlefield_find(small).is_some());
+}
+
 /// CR 701.43a — Angel of Condemnation's exert is a cost: paid as the ability
 /// is activated, before it resolves, then the creature is exiled.
 #[test]

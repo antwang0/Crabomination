@@ -238,3 +238,34 @@ pub fn astray(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
     }
     (!out.is_empty()).then_some(out)
 }
+
+/// The leaver's card did `ev`: they concede at once, or as the next turn
+/// begins. A turn later the table is the same, whatever lasted "this turn"
+/// gone with it (CR 514.2 / 800.4k).
+pub fn faded(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
+    // What the card's own presence does to that turn is no leftover.
+    if ev.starts_with("o-") || matches!(ev, "upkeep" | "end" | "combat") { return None; }
+    let mut b = leaver(Some(def), ev);
+    go(&mut b, ev)?;
+    if !drain(&mut b.g) { return None; }
+    upon(&mut b.g, b.me, b.src, Effect::Exile { what: Selector::Target(0) });
+    b.g.check_state_based_actions();
+    if !drain(&mut b.g) { return None; }
+    let run = |later: bool| {
+        let mut g = b.g.clone();
+        g.decider = Box::new(Yes);
+        if later && !play_on(&mut g) { return None; }
+        g.concede(b.me);
+        if !later && !play_on(&mut g) { return None; }
+        if !play_on(&mut g) { return None; }
+        let mut out = table(&g, &b.seat[1..], b.me, &[]);
+        for c in g.battlefield.iter() {
+            if let Some(cp) = g.computed_permanent(c.id) {
+                out.push(format!("kw {} p{} {:?} {:?}", c.definition.name, c.controller, cp.keywords(), cp.card_types()));
+            }
+        }
+        out.sort();
+        Some(out)
+    };
+    diff(run(true)?, run(false)?)
+}

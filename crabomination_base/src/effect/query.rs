@@ -4688,9 +4688,21 @@ impl Effect {
 
     /// The target is a graveyard card by the effect's own nature, whatever its
     /// filter leaves unsaid ("target creature card in your graveyard gains
-    /// embalm", an Aura fetched back).
+    /// embalm", an Aura fetched back, a target put into your hand or onto the
+    /// battlefield under your control). A blink's second half names what its
+    /// first exiled (a bare `Target(0)`), and says nothing; a slot that names
+    /// its own zone speaks for itself alone (Cruel Revival).
     fn takes_only_graveyard_cards(&self) -> bool {
         match self {
+            Effect::Move { what: Selector::TargetFiltered { filter, .. }, to } => {
+                !filter.mentions_offboard_zone()
+                    && matches!(
+                        to,
+                        ZoneDest::Hand(PlayerRef::You)
+                            | ZoneDest::Battlefield { controller: PlayerRef::You, .. }
+                            | ZoneDest::BattlefieldAttached { .. }
+                    )
+            }
             Effect::GrantFlashbackThisTurn { .. }
             | Effect::GrantJumpStartThisTurn { .. }
             | Effect::GrantFlashbackWithCostThisTurn { .. }
