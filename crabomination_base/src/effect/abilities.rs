@@ -1122,6 +1122,8 @@ pub enum StaticEffect {
     /// game" (Platinum Angel). Consulted by the SBA loss checks,
     /// `lose_to_empty_draw`, and the win/lose one-shot effects.
     ControllerCantLoseGame,
+    /// "You can't lose the game" and no more (Lich's Mastery): an opponent can still win it (CR 104.2b).
+    ControllerCantLose,
     /// CR 615 — "As long as this is untapped, if a creature would deal combat
     /// damage to you, prevent N of that damage" (Thunderstaff). Shaves N off
     /// each damaging creature's combat damage to the source's controller.
@@ -1350,6 +1352,9 @@ pub enum StaticEffect {
     /// (CR 614.5). Combat damage aimed at the controller's *other creatures*
     /// isn't redirected (blocker damage keeps its normal path).
     RedirectDamageToSelf,
+    /// CR 614.9 — "All damage that would be dealt to you is dealt to this creature instead" (Empyrial Archangel,
+    /// Protector of the Crown): yours only, not your other permanents'.
+    RedirectControllerDamageToSelf,
     /// CR 614.9 — "All damage that would be dealt to you is dealt to equipped
     /// creature instead" (Pariah's Shield). Only player-directed damage is
     /// redirected, and only to the creature this Equipment is attached to.
@@ -1626,13 +1631,13 @@ pub enum StaticEffect {
     /// Before taking mulligans, shuffle all but one of your hands into your
     /// library." (Backup Plan.) Each source grants one extra opening hand.
     ExtraOpeningHand,
-    /// Collector Ouphe / Karn-style lock: "Activated abilities of artifacts
-    /// can't be activated unless they're mana abilities." Checked globally
-    /// in `activate_ability` (affects every player). Mana abilities pass.
+    /// "Activated abilities of artifacts can't be activated unless they're
+    /// mana abilities" (Damping Matrix). Checked globally in
+    /// `activate_ability` (affects every player).
     ArtifactActivatedAbilitiesLocked,
-    /// `ArtifactActivatedAbilitiesLocked` without the mana-ability exception:
-    /// "Activated abilities of artifacts can't be activated" (Clarion
-    /// Conqueror). In `dispatch_bits::MANA_STATIC`, so the mana path's lane sees it.
+    /// `ArtifactActivatedAbilitiesLocked` without the mana-ability exception
+    /// (CR 605.1a): "Activated abilities of artifacts can't be activated"
+    /// (Clarion Conqueror; Null Rod, by `decks::commander_text`). In `dispatch_bits::MANA_STATIC`, so the mana path's lane sees it.
     ArtifactActivatedAbilitiesLockedInclMana,
     /// Teferi, Time Raveler-style: each opponent can cast spells only any
     /// time they could cast a sorcery. Checked at cast time on the
@@ -4217,10 +4222,9 @@ pub enum StaticEffect {
     /// turns" (City of Solitude). Symmetric, and mana abilities are not
     /// exempt. The broader sibling of `PlayersCastOnlyOnOwnTurn` (Dosan).
     PlayersActOnlyOnTheirOwnTurn,
-    /// Cursed Totem / Damping Matrix — "Activated abilities of creatures
-    /// can't be activated unless they're mana abilities." Global lock
-    /// checked in `activate_ability` (sibling of
-    /// `ArtifactActivatedAbilitiesLocked`).
+    /// "Activated abilities of creatures can't be activated unless they're
+    /// mana abilities" (Damping Matrix), the sibling of
+    /// `ArtifactActivatedAbilitiesLocked`.
     CreatureActivatedAbilitiesLocked,
     /// `CreatureActivatedAbilitiesLocked` without the mana-ability exception
     /// (Clarion Conqueror). In `dispatch_bits::MANA_STATIC`.

@@ -1637,6 +1637,9 @@ pub use cmdr_dec23_d::*;
 #[path = "../../../src/sets/decks/cmdr_dec23_e.rs"]
 mod cmdr_dec23_e;
 pub use cmdr_dec23_e::*;
+#[path = "../../../src/sets/decks/commander_texts.rs"]
+mod commander_texts;
+pub use commander_texts::{commander_text, commander_text_rows};
 #[path = "../../../src/sets/decks/cmdr_dec23_f.rs"]
 mod cmdr_dec23_f;
 pub use cmdr_dec23_f::*;

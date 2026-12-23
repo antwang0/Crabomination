@@ -11521,6 +11521,9 @@ pub enum Effect {
         /// simply preventing.
         #[serde(default)]
         reflect: bool,
+        /// Only such a source may be chosen ("a black source of your choice", Pilgrim of Virtue).
+        #[serde(default)]
+        filter: Option<SelectionRequirement>,
     },
     /// "Creatures `what` gain protection from the colors of `of` until
     /// `duration`" (Samite Elder). Reads the live colors of the permanent(s)
@@ -11974,6 +11977,8 @@ pub enum Effect {
     /// CR 615.7 — prevent the next N damage to `target` this turn (Samite
     /// Healer): a per-target shield expiring at cleanup.
     PreventNextDamage { target: Selector, amount: Value },
+    /// `PreventNextDamage` against combat damage alone (Decorated Griffin).
+    PreventNextCombatDamage { target: Selector, amount: Value },
     /// Test of Faith: prevent the next N damage to `target` this turn, a +1/+1
     /// counter per point prevented (`counters_on_target`). `counter` overrides
     /// the kind (Sacred Boon's +0/+1).
@@ -13304,6 +13309,13 @@ pub fn static_effect_grants_activated(effect: &StaticEffect) -> bool {
         SE::GrantActivatedAbility { .. }
         | SE::ControlledHaveAbilitiesOfExiledWithSource { .. }
         | SE::ChosenPermanentAbilitiesCantBeActivated => true,
+        // The locks `grant_scan` notes for the mana walkers.
+        SE::NamedSourcesAbilitiesCantBeActivatedInclMana
+        | SE::ArtifactActivatedAbilitiesLockedInclMana
+        | SE::CreatureActivatedAbilitiesLockedInclMana
+        | SE::OpponentsCantActivateArtifactAbilities
+        | SE::OpponentsCreatureAbilitiesLocked
+        | SE::OpponentsCantActDuringYourTurn => true,
         SE::WhileClassLevelAtLeast { inner, .. }
         | SE::WhileYourTurn { inner }
         | SE::WhileNotYourTurn { inner }

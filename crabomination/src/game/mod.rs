@@ -145,6 +145,7 @@ mod cast_spell_targets;
 mod noncreature_affinity;
 mod jace_instant_loyalty;
 mod explore;
+mod commander_texts;
 mod land_mana_swap;
 mod filter_reads;
 mod same_defender;
@@ -7607,6 +7608,7 @@ impl GameState {
         for def in defs {
             let id = crate::card::CardId(self.next_id);
             self.next_id = self.next_id.saturating_add(1);
+            let def = crate::catalog::commander_text(&def).unwrap_or(def);
             let card = crate::card::CardInstance::new(id, def, seat);
             self.players[seat].command.push(card);
             self.players[seat].commanders.push(id);
@@ -7624,6 +7626,7 @@ impl GameState {
             self.register_commander_redirect(id);
             ids.push(id);
         }
+        self.seat_commander_texts(seat);
         self.choose_commander_colors(seat, &ids);
         self.circle_deck_colors(seat);
         ids
@@ -12349,7 +12352,7 @@ impl GameState {
         }
         self.battlefield.iter().any(|src| {
             self.live_statics(src).iter().any(|sa| match sa.effect {
-                StaticEffect::ControllerCantLoseGame => src.controller == seat,
+                StaticEffect::ControllerCantLoseGame | StaticEffect::ControllerCantLose => src.controller == seat,
                 StaticEffect::ControllerCantWinGame => !self.same_team(src.controller, seat),
                 _ => false,
             })
@@ -12365,7 +12368,7 @@ impl GameState {
         let kw = crate::card::Keyword::ControllerCantLoseGame;
         self.battlefield.iter().filter(move |src| {
             self.live_statics(src).iter().any(|sa| match sa.effect {
-                StaticEffect::ControllerCantLoseGame => src.controller == seat,
+                StaticEffect::ControllerCantLoseGame | StaticEffect::ControllerCantLose => src.controller == seat,
                 StaticEffect::ControllerCantWinGame => !self.same_team(src.controller, seat),
                 _ => false,
             }) || (src.controller == seat && self.permanent_has_keyword(src.id, &kw))
@@ -36870,6 +36873,7 @@ fn static_effect_to_effects(
             | StaticEffect::ProliferateTwice
             | StaticEffect::PoisonCappedAtOnePerTurn
             | StaticEffect::RedirectDamageToSelf
+            | StaticEffect::RedirectControllerDamageToSelf
             | StaticEffect::RedirectControllerDamageToEquippedCreature
             | StaticEffect::ControllerCantCastPermanentSpells
             | StaticEffect::ControllerCantCastNoncreatureSpells
@@ -36899,6 +36903,7 @@ fn static_effect_to_effects(
             | StaticEffect::ReanimateInsteadOfDrawFromEmpty
             // CR 104.3d — consulted at the loss/win sites, no layer effect.
             | StaticEffect::ControllerCantLoseGame
+            | StaticEffect::ControllerCantLose
             | StaticEffect::ControllerCantWinGame
             // CR 615 — read by the combat-damage-to-player path (Thunderstaff).
             | StaticEffect::ReduceCombatDamageToControllerWhileUntapped(_)

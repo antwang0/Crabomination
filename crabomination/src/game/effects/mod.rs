@@ -44074,7 +44074,7 @@ impl GameState {
                 Ok(())
             }
 
-            Effect::PreventNextEventFromChosenSourceAnywhere { what, reflect } => {
+            Effect::PreventNextEventFromChosenSourceAnywhere { what, reflect, filter } => {
                 // CR 615.7 — Martyr's Cause. One floating shield keyed to the
                 // chosen source; the first damage event it deals to anything is
                 // soaked whole.
@@ -44084,7 +44084,7 @@ impl GameState {
                         .into_iter()
                         .find_map(|e| e.as_permanent_id()),
                     None => self.choose_damage_prevention_source(
-                        &crate::card::SelectionRequirement::Any,
+                        filter.as_ref().unwrap_or(&crate::card::SelectionRequirement::Any),
                         ctx,
                         effect,
                     ),
@@ -44456,6 +44456,7 @@ impl GameState {
             }
 
             Effect::PreventNextDamage { target, amount }
+            | Effect::PreventNextCombatDamage { target, amount }
             | Effect::PreventNextDamageWithCounters { target, amount, .. } => {
                 // CR 615.7 — push a "prevent the next N damage to target"
                 // shield consumed by `apply_prevention_shields`.
@@ -44476,6 +44477,7 @@ impl GameState {
                             counters_on_target: counters,
                             counter_kind,
                             counters_at_end_step,
+                            combat_only: matches!(effect, Effect::PreventNextCombatDamage { .. }),
                             ..Default::default()
                         });
                     }

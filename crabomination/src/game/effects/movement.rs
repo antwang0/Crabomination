@@ -447,8 +447,6 @@ impl GameState {
         prevent_static_scan(self) & prevent_static::ALL_WITHER != 0
     }
 
-    /// CR 614.9 — if damage aimed at `ent` (a player, or a permanent that
-    /// player controls) is covered by a `RedirectDamageToSelf` static
     /// CR 614.9 — the standing turn-scoped redirect registered for `cid`
     /// (Karona's Zealot), if its destination is still on the battlefield.
     pub(crate) fn turn_damage_redirect_for(
@@ -474,6 +472,8 @@ impl GameState {
         (bearer != cid && self.battlefield_find(bearer).is_some() && self.computed_is_creature(hit)).then_some(bearer)
     }
 
+    /// CR 614.9 — if damage aimed at `ent` (a player, or a permanent that
+    /// player controls) is covered by a `RedirectDamageToSelf` static
     /// (Palisade Giant), return the redirecting permanent. The redirector
     /// never re-redirects its own damage.
     pub(crate) fn damage_redirect_target(&self, ent: EntityRef) -> Option<crate::card::CardId> {
@@ -519,9 +519,11 @@ impl GameState {
             && let Some(cid) = self.battlefield.iter().find_map(|c| {
                 (c.controller == protected
                     && Some(c.id) != aimed_at
-                    && self.live_statics(c)
-                        .iter()
-                        .any(|sa| matches!(sa.effect, StaticEffect::RedirectDamageToSelf)))
+                    && self.live_statics(c).iter().any(|sa| match sa.effect {
+                        StaticEffect::RedirectDamageToSelf => true,
+                        StaticEffect::RedirectControllerDamageToSelf => aimed_at.is_none(),
+                        _ => false,
+                    }))
                 .then_some(c.id)
             })
         {

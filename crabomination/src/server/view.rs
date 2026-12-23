@@ -3082,7 +3082,7 @@ pub fn ability_effect_label(effect: &Effect) -> &'static str {
         Effect::SetLifeTotal { .. } => "Set life total",
         Effect::ExchangeLifeTotals { .. } => "Exchange life totals",
         Effect::RedistributeLifeTotals => "Redistribute life totals",
-        Effect::PreventNextDamage { .. } => "Prevent damage",
+        Effect::PreventNextDamage { .. } | Effect::PreventNextCombatDamage { .. } => "Prevent damage",
         Effect::RevealHandDiscardAllMatching { .. } => "Reveal hand, discard matching",
         Effect::PreventNextDamageAndGainLife { .. } => "Prevent damage, gain life",
         Effect::PreventAllDamageThisTurn { redirect_to: Some(_), .. } => "Redirect all damage",

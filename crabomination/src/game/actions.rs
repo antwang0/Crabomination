@@ -171,9 +171,10 @@ pub(crate) struct GrantScan<'a> {
     /// ask per card). Sound because the scan borrows `&self`, so the gather
     /// can't change while it lives.
     land_types_rewritten: Option<bool>,
-    /// Permanents whose activated abilities a live
-    /// `ChosenPermanentAbilitiesCantBeActivated` locks (Scheming Fence's
-    /// chosen permanent). Empty on nearly every board.
+    /// Permanents whose activated abilities, mana abilities too, a live static
+    /// locks: Scheming Fence's chosen one, and in a Commander game whatever
+    /// `static_locks_mana_of` says (Null Rod, Karn, Linvala). Empty on nearly
+    /// every board.
     pub(crate) locked: Vec<CardId>,
     /// Does any permanent grant activated abilities to countered creatures
     /// (Agatha's Soul Cauldron)? Off the zone's lane, read lazily — only the
@@ -21436,6 +21437,13 @@ impl GameState {
         if !scan.locked.is_empty() && scan.locked.contains(&card.id) {
             return (true, true);
         }
+        // Detained, or Interdicted this turn.
+        if (card.detained_by.is_some() || !self.abilities_locked_this_turn.is_empty())
+            && self.commander_game()
+            && (card.detained_by.is_some() || self.abilities_locked_this_turn.contains(&card.id))
+        {
+            return (true, true);
+        }
         let (kw_all, kw_tap) = (Keyword::CantActivateAbilities, Keyword::CantActivateTapAbilities);
         let all = self.ability_lock_on_instance(card, &kw_all) || scan.lock_grant(self, 0, &kw_all);
         let tap = self.ability_lock_on_instance(card, &kw_tap) || scan.lock_grant(self, 1, &kw_tap);
@@ -21636,6 +21644,7 @@ impl GameState {
     pub(crate) fn grant_scan<'a>(&'a self) -> GrantScan<'a> {
         use crate::effect::{Selector, StaticEffect};
         let mut scan = GrantScan::default();
+        let commander = self.commander_game();
         // One source's `GrantActivatedAbility` statics, appended to the scan.
         // `found` is the lane's own predicate — the same match without the
         // gate evaluation — computed on the way past so the battlefield walk
@@ -21656,6 +21665,10 @@ impl GameState {
                         scan.locked.push(chosen);
                     }
                     continue;
+                }
+                if commander {
+                    let bf = self.battlefield.iter();
+                    scan.locked.extend(bf.filter(|c| self.static_locks_mana_of(src, inner, c)).map(|c| c.id));
                 }
                 let StaticEffect::GrantActivatedAbility { applies_to, ability, condition } = inner
                 else {
@@ -23489,12 +23502,10 @@ impl GameState {
             return Err(GameError::AbilitySuppressedByNamedCard);
         }
 
-        // Collector Ouphe / Karn lock: non-mana activated abilities of
-        // artifacts can't be activated while a `ArtifactActivatedAbilitiesLocked`
-        // static is in play (global — affects every player). CR 109.2 —
-        // "artifacts" are permanents: an artifact card's graveyard or hand
-        // ability (unearth, channel) is untouched. Clarion Conqueror's lock
-        // takes mana abilities too; it rides the mana-static lane.
+        // Null Rod: activated abilities of artifacts can't be activated, mana
+        // abilities too, `InclMana` in the mana-static lane; Damping Matrix
+        // spares those. CR 109.2 — "artifacts" are permanents: an artifact card's
+        // graveyard or hand ability (unearth, channel) is untouched.
         if !ability.emblem_ability && (!ability_is_mana || self.board_has_mana_static()) {
             let src_is_artifact = !source_in_gy
                 && !source_in_hand
@@ -23617,10 +23628,8 @@ impl GameState {
             return Err(GameError::AbilitySuppressedByNamedCard);
         }
 
-        // Cursed Totem / Damping Matrix lock: non-mana activated abilities of
-        // creatures can't be activated while a
-        // `CreatureActivatedAbilitiesLocked` static is in play (global); the
-        // `InclMana` sibling (Clarion Conqueror) takes mana abilities too.
+        // Cursed Totem: activated abilities of creatures can't be activated,
+        // mana abilities too (Damping Matrix spares those).
         // CR 109.2 — creatures only: Cursed Totem's ruling leaves a creature
         // card's cycling or unearth alone.
         if !ability_is_mana || self.board_has_mana_static() {

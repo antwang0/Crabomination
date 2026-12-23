@@ -183,6 +183,64 @@ fn cr_109_2_type_locks_leave_a_cards_hand_ability_alone() {
     }
 }
 
+/// CR 605.1a — a mana ability is an activated ability: "can't be activated" (Null Rod, Stony Silence, Cursed Totem)
+/// takes it, "unless they're mana abilities" (Damping Matrix) doesn't. The auto-payer passes over what it can't tap
+/// and pays with the lands. In a Commander game (`catalog::commander_text`).
+#[test]
+fn cr_605_1a_a_lock_on_activated_abilities_takes_the_mana_ones() {
+    type Card = fn() -> crabomination::card::CardDefinition;
+    // (lock, whose, the source, whether it still makes mana)
+    let rows: [(Card, usize, Card, bool); 12] = [
+        (catalog::null_rod, 0, catalog::sol_ring, false),
+        (catalog::null_rod, 1, catalog::sol_ring, false),
+        (catalog::stony_silence, 1, catalog::sol_ring, false),
+        (catalog::collector_ouphe, 1, catalog::sol_ring, false),
+        (catalog::collector_ouphe, 1, catalog::llanowar_elves, true),
+        (catalog::cursed_totem, 1, catalog::llanowar_elves, false),
+        (catalog::cursed_totem, 1, catalog::sol_ring, true),
+        (catalog::damping_matrix, 1, catalog::sol_ring, true),
+        (catalog::damping_matrix, 1, catalog::llanowar_elves, true),
+        (catalog::karn_the_great_creator, 1, catalog::sol_ring, false),
+        (catalog::karn_the_great_creator, 0, catalog::sol_ring, true),
+        (catalog::linvala_keeper_of_silence, 1, catalog::llanowar_elves, false),
+    ];
+    for (lock, whose, source, makes) in rows {
+        let lock = catalog::commander_text(&lock()).unwrap_or_else(lock);
+        let label = format!("{} (seat {whose}) over {}", lock.name, source().name);
+        let mut g = two_player_game();
+        for seat in 0..2 {
+            let id = g.add_card_to_exile(seat, catalog::isamaru_hound_of_konda());
+            g.players[seat].commanders.push(id);
+        }
+        g.add_card_to_battlefield(whose, lock);
+        let id = g.add_card_to_battlefield(0, source());
+        g.clear_sickness(id);
+        for _ in 0..2 {
+            g.add_card_to_battlefield(0, catalog::forest());
+        }
+        let bears = g.add_card_to_hand(0, catalog::grizzly_bears());
+        main_phase(&mut g, 0);
+        let mut tapped = g.clone();
+        let mana = GameAction::ActivateAbility {
+            card_id: id,
+            ability_index: 0,
+            target: None,
+            additional_targets: Vec::new(),
+            x_value: None,
+            mode: None,
+        };
+        assert_eq!(tapped.perform_action(mana).is_ok(), makes, "{label}");
+        let cast = GameAction::CastSpell {
+            card_id: bears,
+            target: None,
+            additional_targets: Vec::new(),
+            mode: None,
+            x_value: None,
+        };
+        assert!(g.perform_action(cast).is_ok(), "{label}: two Forests pay for the Bears");
+    }
+}
+
 /// Kopala, Warden of Waves — "abilities your opponents activate that target a
 /// Merfolk you control cost {2} more" reaches loyalty abilities (Tamiyo, the
 /// Moon Sage's +1); a non-Merfolk target pays nothing.
