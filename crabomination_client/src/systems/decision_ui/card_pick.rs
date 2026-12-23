@@ -356,6 +356,8 @@ fn spawn_grid(commands: &mut Commands, asset_server: &AssetServer, ui_fonts: &Ui
                     max_height: Val::Vh(70.0),
                     min_height: Val::Px(0.0),
                     overflow: Overflow::scroll_y(),
+                    // Room inside the clip for a tile's focus ring.
+                    padding: UiRect::all(Val::Px(3.0)),
                     ..default()
                 },
                 Pickable::default(),

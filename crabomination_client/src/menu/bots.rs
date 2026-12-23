@@ -42,7 +42,7 @@ impl BotStrength {
     /// The menu button's text. No bot searches in a pod (see [`local_bot`]),
     /// so there Medium and Hard are one bot, and the button says so.
     pub fn button_text(self, seats: usize) -> String {
-        let same = if seats > 2 && self == BotStrength::Medium { " (same as Hard in a pod)" } else { "" };
+        let same = if seats > 2 && self == BotStrength::Medium { " (as Hard in pods)" } else { "" };
         format!("Opponent: {}{same}", self.label())
     }
 
@@ -403,7 +403,7 @@ mod tests {
         assert_eq!(BotStrength::Hard.rule_based(4), Some(EvalWeights::default()));
         assert_eq!(BotStrength::Medium.rule_based(4), BotStrength::Hard.rule_based(4));
         assert_ne!(BotStrength::Easy.rule_based(4), BotStrength::Hard.rule_based(4));
-        assert!(BotStrength::Medium.button_text(4).contains("same as Hard"));
+        assert!(BotStrength::Medium.button_text(4).contains("as Hard"));
         assert_eq!(BotStrength::Medium.button_text(2), "Opponent: Medium");
     }
 
