@@ -4141,7 +4141,7 @@ impl HeuristicBot {
         // to 1,744 (6 seats 32040 game 716).
         let attacks = super::land_return_gate::trim_attacks_spending_returning_lands(state, seat, attacks);
         let attacks = super::end_step_mint::trim_attacks_outgrowing(state, seat, attacks);
-        board_bound_attacks(state, attacks)
+        super::pod_attack::accepted_attacks(state, board_bound_attacks(state, attacks))
     }
 
     pub fn new() -> Self {
@@ -4784,6 +4784,7 @@ impl HeuristicBot {
                         drop_partial_all_blocks(state, seat, &mut blocks);
                         drop_lone_cant_block_alone(state, &mut blocks);
                         drop_board_bound_blocks(state, &mut blocks);
+                        super::pod_attack::drop_refused_blocks(state, &mut blocks);
                     }
                     Some(BotStep::plain(GameAction::DeclareBlockers(blocks)))
                 } else if state.blockers_declared() && state.stack.is_empty() {
