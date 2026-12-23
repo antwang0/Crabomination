@@ -233,10 +233,9 @@ pub fn handle_keyboard_cursor_input(
     //   S / ↓ : next (lower-on-screen) row
     //   Tab   : same as S (Shift+Tab = W)
     //
-    // `A` is gated to non-DeclareAttackers steps because the gameplay
-    // handler binds it to "Attack with all" during that step.
-    let in_attackers = cv.step == crabomination::game::TurnStep::DeclareAttackers
-        && cv.active_player == cv.your_seat;
+    // `A` isn't "left" while there is an attack to declare: the gameplay
+    // handler reads it as "Attack with all" then.
+    let in_attackers = crate::systems::game_ui::table_awareness::planning_attack(cv);
     let left = keyboard.just_pressed(KeyCode::ArrowLeft)
         || (!in_attackers && keyboard.just_pressed(KeyCode::KeyA));
     let right = keyboard.just_pressed(KeyCode::ArrowRight)
@@ -440,11 +439,7 @@ pub fn mirror_opponent_hand_hover(
         // an attackable player (the plan's defender ring sits there too).
         let seats: Vec<usize> = if targeting.active && legal.enumerated {
             legal.players.iter().copied().collect()
-        } else if cv.step == crabomination::game::TurnStep::DeclareAttackers
-            && cv.declares_attacks(cv.your_seat)
-            && cv.priority == cv.your_seat
-            && attacking.last_added.is_some()
-        {
+        } else if crate::systems::game_ui::table_awareness::planning_attack(cv) && attacking.last_added.is_some() {
             cv.attackable_players.iter().copied().filter(|s| *s != cv.active_player).collect()
         } else {
             return None;

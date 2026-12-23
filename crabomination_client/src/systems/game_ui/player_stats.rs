@@ -6,7 +6,7 @@
 
 use bevy::prelude::*;
 use crate::ui_button::Button;
-use crabomination::game::TurnStep;
+use crabomination::net::ClientView;
 
 use crate::game::TargetingState;
 use crate::net_plugin::CurrentView;
@@ -963,34 +963,9 @@ pub fn update_player_chip_target_outline(
     } else {
         None
     };
-    let attack_pick = cv.step == TurnStep::DeclareAttackers
-        && cv.declares_attacks(your_seat)
-        && cv.priority == your_seat
-        && attacking.last_added.is_some();
+    let attack_pick = super::table_awareness::planning_attack(cv) && attacking.last_added.is_some();
 
-    // Viewer threat — low life or lethal-on-board next combat. Same
-    // computation the crest ring used to drive its red glow; it now
-    // borders the viewer's own panel instead.
-    use crabomination::card::Keyword;
-    let viewer_life = cv
-        .players
-        .iter()
-        .find(|p| p.seat == your_seat)
-        .map(|p| p.life)
-        .unwrap_or(20);
-    let lethal_on_board: i32 = cv
-        .battlefield
-        .iter()
-        .filter(|c| {
-            c.controller != your_seat
-                && c.is_creature()
-                && !c.tapped
-                && (!c.summoning_sick || c.keywords.contains(&Keyword::Haste))
-                && !c.keywords.contains(&Keyword::Defender)
-        })
-        .map(|c| c.power.max(0))
-        .sum();
-    let viewer_threatened = viewer_life <= 5 || lethal_on_board >= viewer_life;
+    let viewer_threatened = viewer_threatened(cv);
 
     for (panel, mut border) in &mut q {
         // Priority: a live targeting/attack pick (pulsing yellow) wins,
@@ -1709,17 +1684,39 @@ pub fn update_mana_pips(
 
 // ── Opponent strip ───────────────────────────────────────────────────────────
 
+/// Whether the viewer is actually in danger: at 5 life or less, or facing a
+/// combat that would kill them — the one going on, by the engine's
+/// `combat_preview` where it projects damage to them, else the biggest swing
+/// the board holds. That is one opponent's untapped creatures that could
+/// attack (awake or hasty, no Defender), or one opposing team's with shared
+/// turns (CR 805.4): opponents who don't share a turn don't attack together,
+/// and summed, a four-player table was "lethal" at 40 life by turn 6.
+fn viewer_threatened(cv: &ClientView) -> bool {
+    use crabomination::card::Keyword;
+    let Some(viewer) = cv.players.iter().find(|p| p.seat == cv.your_seat) else { return false };
+    let mut swings: std::collections::HashMap<usize, i32> = std::collections::HashMap::new();
+    for c in &cv.battlefield {
+        let Some(p) = cv.players.iter().find(|p| p.seat == c.controller) else { continue };
+        if crate::systems::legal_target_filter::is_opponent(cv, p)
+            && c.is_creature()
+            && !c.tapped
+            && (!c.summoning_sick || c.keywords.contains(&Keyword::Haste))
+            && !c.keywords.contains(&Keyword::Defender)
+        {
+            *swings.entry(if cv.shared_team_turns { p.team } else { p.seat }).or_default() += c.power.max(0);
+        }
+    }
+    let projected = cv
+        .combat_preview
+        .as_ref()
+        .and_then(|cp| cp.damage_to_players.iter().find(|(seat, _)| *seat == cv.your_seat))
+        .map_or_else(|| swings.values().copied().max().unwrap_or(0), |(_, damage)| *damage);
+    viewer.life <= 5 || projected >= viewer.life
+}
+
 /// Flip the opponent strip's background between the neutral HUD colour
-/// and the red `HUD_BG_DANGER` variant. Red signals "you are actually
-/// threatened" rather than "an opponent exists":
-///
-/// - Viewer life ≤ 5 → danger (low-life warning).
-/// - Sum of opponent attackers-that-could-swing-now ≥ viewer life → danger
-///   (lethal on board next combat).
-///
-/// "Attackers that could swing now" = controlled by an opponent, not a
-/// land, untapped, and either not summoning-sick or has Haste, and not
-/// a Defender.
+/// and the red `HUD_BG_DANGER` variant while the viewer is in danger
+/// ([`viewer_threatened`]) — not merely while an opponent exists.
 pub fn update_opponent_panel_tint(
     view: Res<CurrentView>,
     mut q: Query<&mut BackgroundColor, With<OpponentStatusPanel>>,
@@ -1729,38 +1726,7 @@ pub fn update_opponent_panel_tint(
     }
     let Ok(mut bg) = q.single_mut() else { return };
     let Some(cv) = &view.0 else { return };
-    let Some(viewer) = cv.players.iter().find(|p| p.seat == cv.your_seat) else { return };
-
-    use crabomination::card::Keyword;
-    let lethal_on_board: i32 = cv
-        .battlefield
-        .iter()
-        .filter(|c| {
-            c.controller != cv.your_seat
-                && c.is_creature()
-                && !c.tapped
-                && (!c.summoning_sick || c.keywords.contains(&Keyword::Haste))
-                && !c.keywords.contains(&Keyword::Defender)
-        })
-        .map(|c| c.power.max(0))
-        .sum();
-
-    // During an actual combat the engine's `combat_preview` projects the
-    // *declared* damage to each player — use that exact figure when present
-    // (more accurate than the all-untapped-power pre-combat estimate).
-    let projected = cv
-        .combat_preview
-        .as_ref()
-        .and_then(|cp| {
-            cp.damage_to_players
-                .iter()
-                .find(|(seat, _)| *seat == cv.your_seat)
-                .map(|(_, d)| *d)
-        })
-        .unwrap_or(lethal_on_board);
-
-    let threatened = viewer.life <= 5 || projected >= viewer.life;
-    *bg = BackgroundColor(if threatened { theme::HUD_BG_DANGER } else { theme::HUD_BG });
+    *bg = BackgroundColor(if viewer_threatened(cv) { theme::HUD_BG_DANGER } else { theme::HUD_BG });
 }
 
 /// Rebuild one chip-row per opponent inside the top-right panel.
@@ -1976,6 +1942,7 @@ mod tests {
         assert_eq!(super::open_mana_label(&cv, 0), None);
     }
 
+    use super::viewer_threatened;
     use super::{ante_chip_body, commander_damage_style, commander_short_name, commander_tax_label, deck_chip_kind, hand_chip_label, land_drop_chip_body, poison_chip_style, revealed_hand_body, storm_chip_visible, StatChipKind};
 
     fn ante_card(name: &str) -> crabomination::net::GraveyardCardView {
@@ -1998,6 +1965,36 @@ mod tests {
             scavenge_cost: None,
             abilities: vec![],
         }
+    }
+
+    /// The alarm is about one opponent's swing, not the table's, and knows
+    /// who could attack at all.
+    #[test]
+    fn the_threat_alarm_counts_one_opponents_swing() {
+        let mut state = crabomination::demo::build_commander_state_seeded(7);
+        for seat in 1..4 {
+            for _ in 0..8 {
+                state.add_card_to_battlefield(seat, crabomination::catalog::grizzly_bears());
+            }
+        }
+        let mut cv = crabomination::server::view::project(&state, 0);
+        for c in &mut cv.battlefield {
+            c.summoning_sick = false;
+        }
+        cv.players[0].life = 40;
+        assert!(!viewer_threatened(&cv), "sixteen power each, 48 between them");
+        cv.players[0].life = 16;
+        assert!(viewer_threatened(&cv), "one of them has lethal");
+        cv.battlefield.iter_mut().for_each(|c| c.summoning_sick = true);
+        assert!(!viewer_threatened(&cv), "none of them can attack");
+        // CR 805.4 — with shared turns a team swings together.
+        cv.battlefield.iter_mut().for_each(|c| c.summoning_sick = false);
+        cv.players[0].life = 30;
+        cv.players.iter_mut().for_each(|p| p.team = p.seat / 2);
+        cv.shared_team_turns = true;
+        assert!(viewer_threatened(&cv));
+        cv.players[0].life = 40;
+        assert!(!viewer_threatened(&cv), "a teammate's creatures don't count");
     }
 
     /// CR 407.2 — the ante zone is open information, so the chip names what's

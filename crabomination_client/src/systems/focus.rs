@@ -56,11 +56,7 @@ pub fn choices(cv: &ClientView, targeting: &TargetingState, legal: &LegalTargets
     let viewer = cv.your_seat;
     // Picking attackers: the creatures that may attack, and the permanents
     // an attack may aim at.
-    if cv.step == TurnStep::DeclareAttackers
-        && cv.declares_attacks(viewer)
-        && cv.priority == viewer
-        && !cv.legal_attackers.is_empty()
-    {
+    if crate::systems::game_ui::table_awareness::planning_attack(cv) && !cv.legal_attackers.is_empty() {
         let aimed_at = cv
             .battlefield
             .iter()
@@ -89,9 +85,7 @@ pub fn choices(cv: &ClientView, targeting: &TargetingState, legal: &LegalTargets
 /// anything for an attack.
 pub fn context(cv: &ClientView, targeting: &TargetingState, focus: Option<&HashSet<CardId>>) -> HashSet<CardId> {
     let Some(lit) = focus else { return HashSet::new() };
-    let picking_attackers =
-        !targeting.active && cv.step == TurnStep::DeclareAttackers && cv.declares_attacks(cv.your_seat);
-    if !picking_attackers {
+    if targeting.active || !crate::systems::game_ui::table_awareness::planning_attack(cv) {
         return HashSet::new();
     }
     cv.battlefield

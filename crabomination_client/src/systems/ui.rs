@@ -24,13 +24,25 @@ pub struct RevealPopupState {
 }
 use crate::scryfall;
 
-/// Alt-held centered card peek. Stores the front-texture path currently
-/// shown so the popup rebuilds when the hovered card changes under a held
-/// Alt (instead of showing the first card until Alt is released).
+/// Alt-held centered card peek. Stores the front-texture path and the notes
+/// currently shown so the popup rebuilds when the hovered card, or what the
+/// permanent is now, changes under a held Alt (instead of showing the first
+/// card until Alt is released).
 #[derive(Component)]
 #[require(crate::systems::game_ui::InGameRoot)]
 pub struct PeekPopup {
     path: String,
+    info: Vec<(String, bool)>,
+    now: Vec<NowLine>,
+}
+
+/// The art path of the face of the double-faced card `name` that isn't
+/// `name`: its back from the front, its front from the back. `None` for a
+/// single-faced card.
+fn other_face_path(name: &str) -> Option<String> {
+    let front = crabomination::catalog::lookup_by_name(name)?;
+    let back = front.back_face.as_ref()?.name;
+    Some(if back == name { scryfall::card_asset_path(front.name) } else { scryfall::card_back_face_asset_path(back) })
 }
 
 #[derive(Component)]
@@ -58,7 +70,7 @@ pub struct GraveyardCardItem {
 }
 
 /// Which graveyard-cast action a browser tile submits on click.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 pub enum GraveyardRecast {
     Flashback,
     Mayhem,
@@ -742,25 +754,24 @@ pub fn peek_popup(
         }
         return;
     };
-    // Same card already showing — nothing to do; a different card under a
-    // still-held Alt rebuilds the popup with the new faces.
-    if let Ok((entity, popup)) = existing_popup.single() {
-        if popup.path == front_path {
+    let shown = existing_popup.single().ok();
+    if shown.is_some_and(|(_, popup)| popup.path == front_path) && !view.is_changed() {
+        return;
+    }
+    // The catalog knows whether this card has another face (MDFC/TDFC) and
+    // supplies the rules-text lines — both keyed by the card's name.
+    let permanent = card_id.zip(view.0.as_ref()).and_then(|(id, cv)| cv.battlefield.iter().find(|p| p.id == id));
+    let info = name.as_deref().map(|n| card_info_lines(n, permanent)).unwrap_or_default();
+    let now = permanent.zip(view.0.as_ref()).map(|(pv, cv)| crate::systems::inspector::now_lines(cv, pv)).unwrap_or_default();
+    // The same card with the same notes — nothing to do; anything new under
+    // a still-held Alt rebuilds the popup.
+    if let Some((entity, popup)) = shown {
+        if popup.path == front_path && popup.info == info && popup.now == now {
             return;
         }
         commands.entity(entity).despawn();
     }
-
-    // The catalog knows whether this card has a back face (MDFC/TDFC) and
-    // supplies the rules-text lines — both keyed by the card's name.
-    let def = name.as_deref().and_then(crabomination::catalog::lookup_by_name);
-    let back_path = def
-        .as_ref()
-        .and_then(|d| d.back_face.as_ref())
-        .map(|b| scryfall::card_back_face_asset_path(b.name));
-    let permanent = card_id.zip(view.0.as_ref()).and_then(|(id, cv)| cv.battlefield.iter().find(|p| p.id == id));
-    let info = name.as_deref().map(|n| card_info_lines(n, permanent)).unwrap_or_default();
-    let now = permanent.zip(view.0.as_ref()).map(|(pv, cv)| crate::systems::inspector::now_lines(cv, pv)).unwrap_or_default();
+    let back_path = name.as_deref().and_then(other_face_path);
 
     let texture: Handle<Image> = asset_server.load(&front_path);
     // Full-screen overlay, flex-centered, with dim background.
@@ -779,7 +790,7 @@ pub fn peek_popup(
             },
             BackgroundColor(theme::OVERLAY_BG_LIGHT),
             Pickable::IGNORE,
-            PeekPopup { path: front_path },
+            PeekPopup { path: front_path, info: info.clone(), now: now.clone() },
             // Above `MODAL`: reading a card has to work from inside a
             // decision prompt (the Alt-peek-in-modals backlog item).
             GlobalZIndex(theme::layer::CARD_PEEK),

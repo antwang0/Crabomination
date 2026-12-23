@@ -356,10 +356,7 @@ pub fn handle_game_input(
         //   • Esc / right-click → clear plan.
         //   • `A` / Attack button (handled below) submits the plan, falling
         //     back to "attack all eligible at next opp" when empty.
-        if cv.step == TurnStep::DeclareAttackers
-            && cv.declares_attacks(your_seat)
-            && cv.priority == your_seat
-        {
+        if super::table_awareness::planning_attack(cv) {
             if mouse.just_pressed(MouseButton::Right)
                 || esc.owns(crate::systems::esc::EscSurface::AttackPlan)
             {
@@ -1285,7 +1282,7 @@ pub fn handle_game_input(
         // otherwise fall back to "attack all eligible at the next opponent"
         // so the one-key shortcut still works for single-opponent games.
         let attack = binds.just_pressed(&keyboard, crate::keybinds::Action::Attack) || btns.attack;
-        if attack && cv.step == TurnStep::DeclareAttackers {
+        if attack && super::table_awareness::planning_attack(cv) {
             use crabomination::game::Attack;
             let mut attacks: Vec<Attack> = if !attacking.plan.is_empty() {
                 attacking

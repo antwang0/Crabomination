@@ -95,10 +95,7 @@ pub fn update_attack_all_visibility(
         show(false);
         return;
     }
-    let your_seat = cv.your_seat;
-    let attacking_step =
-        cv.step == TurnStep::DeclareAttackers && cv.declares_attacks(your_seat);
-    if !attacking_step {
+    if !super::table_awareness::planning_attack(cv) {
         show(false);
         return;
     }

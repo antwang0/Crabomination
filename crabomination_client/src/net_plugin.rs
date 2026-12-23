@@ -499,11 +499,9 @@ pub fn poll_net(
                 got_game_msg = true;
             }
             ServerMsg::View(v) => {
+                rope.seen_view(&v);
                 view.0 = Some(*v);
                 got_game_msg = true;
-                // Any accepted action resets the server's rope; a fresh
-                // `Rope` follows if a clock is still running for us.
-                rope.deadline = None;
             }
             // Appended, not assigned: the server sends one `Update` per
             // action and bots act back-to-back, so a frame can drain several
@@ -514,9 +512,9 @@ pub fn poll_net(
             // and the post-action view together.
             ServerMsg::Update { events: evs, view: v } => {
                 events.0.extend(evs);
+                rope.seen_view(&v);
                 view.0 = Some(*v);
                 got_game_msg = true;
-                rope.deadline = None;
             }
             // The per-action rope armed for this seat — start the local
             // countdown (rendered by `update_rope_banner`).
@@ -610,6 +608,7 @@ pub fn poll_net(
             }
             ServerMsg::MatchOver { winner } => {
                 ended.0 = Some(winner);
+                chess.stop(time.elapsed_secs_f64());
                 // Game's over — don't try to reconnect when the socket closes.
                 resume.token = None;
                 crate::storage::remove(RESUME_STORAGE_KEY);
@@ -1250,6 +1249,23 @@ pub struct RopeClock {
     pub fired_until: Option<f64>,
 }
 
+impl RopeClock {
+    /// The rope runs only while the match waits on this seat. When it still
+    /// does the deadline stands: an accepted action starts the server's rope
+    /// over and a fresh `Rope` follows this view, while a cast suspended to
+    /// tap mana by hand moves neither (clearing it hid the countdown for the
+    /// rest of a rope that was still running).
+    fn seen_view(&mut self, cv: &ClientView) {
+        let ours = match &cv.pending_decision {
+            Some(d) => d.acting_player == cv.your_seat,
+            None => cv.priority == cv.your_seat,
+        };
+        if !ours || cv.game_over.is_some() {
+            self.deadline = None;
+        }
+    }
+}
+
 /// Marker for the rope-countdown banner.
 #[derive(Component)]
 struct RopeBanner;
@@ -1341,6 +1357,16 @@ pub struct ChessClock {
     pub running: Option<usize>,
     /// `Time::elapsed_secs_f64` when `seats` was captured.
     pub armed_at: f64,
+}
+
+impl ChessClock {
+    /// The game is over at `now`: every clock stands where it is.
+    fn stop(&mut self, now: f64) {
+        if let Some(left) = self.running.take().and_then(|seat| self.seats.get_mut(seat)?.as_mut()) {
+            *left = (*left - (now - self.armed_at)).max(0.0);
+        }
+        self.deadline = None;
+    }
 }
 
 /// Marker for the chess-clock chip container.
@@ -1630,6 +1656,33 @@ mod tests {
             assert_eq!(world.resource::<Takeback>().asked.is_some(), want);
             assert!(!world.resource::<SuggestedMove>().waiting);
         }
+    }
+
+    /// A cast suspended to tap mana by hand sends a view and no new rope
+    /// (the server's still runs): the countdown stands while the match waits
+    /// on this seat, and goes when it moves on.
+    #[test]
+    fn a_view_that_still_waits_on_us_keeps_the_rope() {
+        use bevy::ecs::system::RunSystemOnce;
+        let state = crabomination::demo::build_demo_state_seeded(7);
+        let mut cv = crabomination::server::view::project(&state, 0);
+        for (priority, kept) in [(0, true), (1, false)] {
+            cv.priority = priority;
+            let (tx, rx) = mpsc::channel();
+            tx.send(ServerMsg::Rope { seconds: 30 }).unwrap();
+            tx.send(ServerMsg::View(Box::new(cv.clone()))).unwrap();
+            let mut world = poll_world(rx);
+            world.run_system_once(poll_net).unwrap();
+            assert_eq!(world.resource::<RopeClock>().deadline.is_some(), kept, "priority {priority}");
+        }
+    }
+
+    /// Every clock stands once the game is over.
+    #[test]
+    fn the_chess_clock_stops_with_the_game() {
+        let mut chess = ChessClock { deadline: Some(70.0), seats: vec![Some(60.0), Some(45.0)], running: Some(0), armed_at: 10.0 };
+        chess.stop(15.0);
+        assert_eq!((chess.seats, chess.running, chess.deadline), (vec![Some(55.0), Some(45.0)], None, None));
     }
 
     /// The turns of the `TurnStarted` events this frame polled.

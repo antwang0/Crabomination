@@ -182,7 +182,11 @@ pub fn lethal_commander_threats(cv: &ClientView) -> Vec<LethalCommanderThreat> {
                 .find(|e| entry_is_from(e, p.id, &p.name))
                 .map(|e| e.amount)
                 .unwrap_or(0);
-            let total = already + p.power as u32;
+            let total = already + p.power as u32 * hits_to_come(cv.step, &p.keywords);
+            // Nothing more to come: the tally says what it did.
+            if total == already {
+                return None;
+            }
             (total >= COMMANDER_DAMAGE_LETHAL).then(|| LethalCommanderThreat {
                 attacker: p.id,
                 attacker_name: p.name.clone(),
@@ -191,6 +195,19 @@ pub fn lethal_commander_threats(cv: &ClientView) -> Vec<LethalCommanderThreat> {
             })
         })
         .collect()
+}
+
+/// How many of this combat's two damage steps an attacker with `keywords`
+/// still has ahead of it at `step`. In the window after first-strike damage a
+/// first striker is done — its hit is in the tally already — and a double
+/// striker has one left of its two (CR 510.4).
+fn hits_to_come(step: TurnStep, keywords: &[crabomination::card::Keyword]) -> u32 {
+    use crabomination::card::Keyword as K;
+    let double = keywords.contains(&K::DoubleStrike);
+    match step {
+        TurnStep::FirstStrikeDamage => (double || !keywords.contains(&K::FirstStrike)) as u32,
+        _ => 1 + double as u32,
+    }
 }
 
 /// Identity of one HUD commander-damage chip's source: id when the view
@@ -726,6 +743,29 @@ mod tests {
         // A fresh 21-power commander is lethal on its own.
         let (st, _) = attacking_commander(21, 1);
         assert_eq!(lethal_commander_threats(&project(&st, 1)).len(), 1);
+    }
+
+    /// CR 510.4 — once first-strike damage is dealt, a first-striking
+    /// commander's hit is in the tally: adding it again warned of a lethal
+    /// hit that wasn't coming.
+    #[test]
+    fn a_first_strikers_hit_is_counted_once() {
+        use crabomination::card::Keyword;
+        let (mut st, id) = attacking_commander(6, 2);
+        st.commander_damage.insert((2, id), 15);
+        let mut cv = project(&st, 2);
+        let threats = |cv: &ClientView, step, kw: &[Keyword]| {
+            let mut cv = cv.clone();
+            cv.step = step;
+            cv.battlefield.iter_mut().find(|c| c.id == id).unwrap().keywords = kw.to_vec();
+            lethal_commander_threats(&cv).first().map(|t| t.total)
+        };
+        assert_eq!(threats(&cv, TurnStep::DeclareBlockers, &[Keyword::FirstStrike]), Some(21));
+        assert_eq!(threats(&cv, TurnStep::FirstStrikeDamage, &[Keyword::FirstStrike]), None);
+        assert_eq!(threats(&cv, TurnStep::FirstStrikeDamage, &[]), Some(21), "the regular step is still to come");
+        assert_eq!(threats(&cv, TurnStep::FirstStrikeDamage, &[Keyword::DoubleStrike]), Some(21));
+        cv.players[2].commander_damage_taken.clear();
+        assert_eq!(threats(&cv, TurnStep::DeclareBlockers, &[Keyword::DoubleStrike]), None, "12, twice six");
     }
 
     #[test]

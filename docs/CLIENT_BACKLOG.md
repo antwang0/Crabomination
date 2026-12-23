@@ -333,22 +333,22 @@ unless they start with `crabomination/`.
   turns red "unblocked" (`combat_badge.rs:96` ignores `blocking.declared`).
   The picker roles now need `!blocking.declared` (a client cause, not the
   preview's).
-- **(V)** "Zzz" shows through the opponent's turn on creatures that can block
+- ✅ 2026-12-23: **(V)** "Zzz" shows through the opponent's turn on creatures that can block
   (`keyword_label.rs:596`; the inspector already checks the active player).
-- Pods: the "threatened" alarm sums every opponent's power, by owner, so it's
+- ✅ 2026-12-23: Pods: the "threatened" alarm sums every opponent's power, by owner, so it's
   on at 40 life on turn 6 (`player_stats.rs:854`).
 - ✅ 2026-12-23: **(V)** Spectators see "Defeat." for any result (`game_over.rs:123`).
-- Alt peek never refreshes while held; an MDFC on its back face shows that
+- ✅ 2026-12-23: Alt peek never refreshes while held; an MDFC on its back face shows that
   face twice (`ui.rs:738`). Zone browsers don't refresh while open.
-- Rematch carries the life history and life ticker over ("+20" floaters);
+- ✅ 2026-12-23: Rematch carries the life history and life ticker over ("+20" floaters);
   `MatchStats` leaks into a puzzle's game-over screen.
 - ✅ 2026-12-23: Chess clock never reset, ticks on the game-over screen; the
   server bills a human for a bot's think time (`server::stop_clock`). Rope toast
   vanishes after a manual-mana suspend.
-- Stack panel / hint show "→ target" for a spell that targets a spell.
-- Combat hints don't change after attacks / blocks are declared; Attack All
+- ✅ 2026-12-23: Stack panel / hint show "→ target" for a spell that targets a spell.
+- ✅ 2026-12-23: Combat hints don't change after attacks / blocks are declared; Attack All
   reappears for held-back creatures.
-- First-strike commander damage counted twice for the lethal banner.
+- ✅ 2026-12-23: First-strike commander damage counted twice for the lethal banner.
 - ✅ 2026-12-23: Turn-order strip ignores reversed turn order (now on the wire,
   `ClientView::turn_order_reversed`). Hint button dead for the session if you
   leave while it's thinking.

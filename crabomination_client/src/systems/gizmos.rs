@@ -604,13 +604,7 @@ pub fn draw_attack_plan_arrows(
     mut arrows: ResMut<Arrows>,
 ) {
     let Some(cv) = &view.0 else { return };
-    if cv.step != TurnStep::DeclareAttackers
-        || cv.active_player != cv.your_seat
-        || cv.priority != cv.your_seat
-    {
-        return;
-    }
-    if attacking.plan.is_empty() {
+    if attacking.plan.is_empty() || !crate::systems::game_ui::table_awareness::planning_attack(cv) {
         return;
     }
 

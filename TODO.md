@@ -261,14 +261,14 @@ owner→controller, the combat preview and chips, and the text items below
 - [x] Opponents' face-down hand cards leak into the next match.
 - [x] (V) Combat preview re-projects dealt damage (false LETHAL) — server `combat_preview`.
 - [x] (V) Attackers all read "unblocked" after blocks are declared.
-- [ ] (V) "Zzz" through the opponent's turn on creatures that can block.
-- [ ] Pod threat alarm sums every opponent (on at full life).
+- [x] (V) "Zzz" through the opponent's turn on creatures that can block.
+- [x] Pod threat alarm sums every opponent (on at full life).
 - [x] (V) Spectators see "Defeat.".
-- [ ] Alt peek and zone browsers don't refresh while open; MDFC back face shown twice.
-- [ ] Rematch carries life history / life ticker; `MatchStats` leaks into puzzles.
-- [ ] Chess clock not reset, ticks after game over, bills humans for bot think; rope toast lost after a manual-mana suspend.
-- [ ] "→ target" for spells targeting spells; combat hints stale after declarations.
-- [ ] First-strike commander damage double-counted (client display only: the engine counts each damage step once — `cr_903_10a_first_and_double_strike_*`); turn-order strip ignores reversal; Hint dead after leaving mid-think.
+- [x] Alt peek and zone browsers don't refresh while open; MDFC back face shown twice.
+- [x] Rematch carries life history / life ticker; `MatchStats` leaks into puzzles.
+- [x] Chess clock not reset, ticks after game over, bills humans for bot think; rope toast lost after a manual-mana suspend.
+- [x] "→ target" for spells targeting spells; combat hints stale after declarations.
+- [x] First-strike commander damage double-counted (client display only: the engine counts each damage step once — `cr_903_10a_first_and_double_strike_*`); turn-order strip ignores reversal; Hint dead after leaving mid-think.
 - [x] Match history: pod losses lost on early leave; puzzles / lobby filed as Modern; spectated lobby game filed as a loss.
 - [x] Draft: a card move re-splits basics (splash lost); no exit before the deck is built.
 
