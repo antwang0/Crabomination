@@ -2790,6 +2790,16 @@ pub struct PreventionShield {
     /// unbudgeted shield that lets this much through. 0 = prevent it all.
     #[serde(default)]
     pub all_but: u32,
+    /// Soaks only damage dealt by creatures with flying (Scarecrow).
+    #[serde(default)]
+    pub from_flying: bool,
+    /// Judgment of Alexander — for each creature whose damage this shield soaks, the seat's commander creatures each
+    /// deal damage equal to their power to it: a trigger of this card.
+    #[serde(default)]
+    pub commanders_answer: Option<crate::card::CardId>,
+    /// `reflect_by`'s damage goes to this player instead (Divine Deflection aimed at one).
+    #[serde(default)]
+    pub reflect_to_player: Option<usize>,
     /// "The next time it would deal combat damage" (Forcefield): soaks only
     /// combat damage (CR 510.2).
     #[serde(default)]

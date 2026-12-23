@@ -1679,6 +1679,13 @@ pub enum StaticEffect {
     /// ability at index ≥ printed_count on each of the controller's graveyard
     /// creature cards.
     GraveyardCreaturesHaveScavenge,
+    /// "Exile a creature card from your graveyard and pay its mana cost: Create a token that's a copy of that card.
+    /// Activate only as a sorcery" (Back from the Brink) — carried by each creature card in the controller's graveyard,
+    /// as Varolz's scavenge is.
+    GraveyardCreaturesMintCopies,
+    /// CR 614 — "If a permanent with a `0` counter on it would untap during its controller's untap step, remove all
+    /// `0` counters from it instead" (Freyalise's Winds).
+    CountersReplaceUntap(crate::card::CounterType),
     /// CR 702.141 — "Each [filter] card in your graveyard has encore {X},
     /// where X is its mana value." Sliver Gravemother. Surfaced beside the
     /// scavenge grant as a virtual `from_graveyard` ability. With

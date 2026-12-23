@@ -2363,7 +2363,7 @@ pub struct ColdState {
     /// cost was paid … X, the sacrificed creature's toughness"). Written only
     /// by an emerge cast; cleared (guarded) at cleanup.
     #[serde(default)]
-    pub(crate) emerged_this_turn: Vec<(CardId, i32)>,
+    pub(crate) emerged_this_turn: Vec<(CardId, i32, CardId)>,
     /// The natural faces of the most recent `RollDie` resolution, for
     /// `Value::LastRollFaceCount` (Luck Bobblehead's "if you rolled 6 exactly
     /// seven times"). Written only when it changes.
@@ -2739,6 +2739,9 @@ pub struct ResolutionScratch {
     /// Spawning). Cleared at each resolution root (`reset_effect_scratch`).
     #[serde(default)]
     pub(crate) last_created_tokens: Vec<CardId>,
+    /// `Effect::NoteCountersBefore`: the counters each permanent had. Written only by it.
+    #[serde(default)]
+    pub(crate) counters_before: Vec<(CardId, u32)>,
     /// Transient: a one-token `CreateToken` that a doubler (CR 614.13) made
     /// into several — `Selector::LastCreatedToken` ("it") is all of them
     /// (Doubling Season rulings). Empty unless that happened this resolution.
@@ -36854,6 +36857,8 @@ fn static_effect_to_effects(
             | StaticEffect::OpponentExtraDrawsRedirected
             // Varolz — surfaced as granted graveyard abilities, not a layer.
             | StaticEffect::GraveyardCreaturesHaveScavenge
+            | StaticEffect::GraveyardCreaturesMintCopies
+            | StaticEffect::CountersReplaceUntap(_)
             | StaticEffect::GraveyardCardsHaveEncore { .. }
             | StaticEffect::GraveyardCardsHaveUnearth { .. }
             // ProliferateTwice / PoisonCappedAtOnePerTurn — consulted at the

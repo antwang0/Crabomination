@@ -1342,6 +1342,9 @@ impl Effect {
             | Effect::JaceLoyaltyAtInstantSpeedThisTurn
             | Effect::LoyaltyAbilitiesTwiceThisTurn
             | Effect::ReorderGraveyard
+            | Effect::ShieldYouThisTurn { .. }
+            | Effect::NoteCountersBefore { .. }
+            | Effect::RemoveNewCountersAtNextCleanup { .. }
             | Effect::PutHandFaceDownAsConstructs
             | Effect::NoteTypeForNextSpell
             | Effect::EachPlayerExilesPermanentsOrHand { .. }
@@ -2507,6 +2510,7 @@ impl Effect {
             Effect::DoubleDamageFromSourceThisTurn { what }
             | Effect::TripleCombatDamageToYourOpponentsUntilYourNextTurn { what } => sel_has_target(what),
             Effect::RedirectYourDamageToChosen { what, .. }
+            | Effect::BearYourCreaturesDamage { what }
             | Effect::RedirectYourCombatDamageToTarget { what }
             | Effect::PreventAllDamageFromTargetThisTurn { what, .. }
             | Effect::BottomThenRevealUntilCreature { what }
@@ -2657,7 +2661,7 @@ impl Effect {
             | Effect::MustAttackPlayerFor { attacker, defender, .. } => {
                 sel_has_target(attacker) || sel_has_target(defender)
             }
-            Effect::PreventNextFromChosenSourceToTeam { amount, to, .. } => {
+            Effect::PreventNextFromChosenSourceToTeam { amount, to, .. } | Effect::ShieldTeamDealing { amount, to } => {
                 value_has_target(amount) || sel_has_target(to)
             }
             Effect::EnchantmentsBiteControllersAndHosts { .. } => false,
@@ -3472,7 +3476,7 @@ impl Effect {
             Effect::RedirectNextDamage { target, to, .. } => {
                 sel_filter(target).or_else(|| sel_filter(to))
             }
-            Effect::PreventNextFromChosenSourceToTeam { to, .. } => sel_filter(to),
+            Effect::PreventNextFromChosenSourceToTeam { to, .. } | Effect::ShieldTeamDealing { to, .. } => sel_filter(to),
             Effect::ExchangeControlChoosing { with, .. } => sel_filter(with),
             // "Target player creates a … token" (Emeritus of Truce): the
             // only slot is a player, so the UI target picker must offer
@@ -3762,6 +3766,7 @@ impl Effect {
             Effect::CounterSpellDiscardSplicedNames { what } => sel_filter(what),
             Effect::ExchangeCreatureControlWith { who, .. } => sel_filter(who),
             Effect::RedirectYourDamageToChosen { what, .. }
+            | Effect::BearYourCreaturesDamage { what }
             | Effect::RedirectYourCombatDamageToTarget { what }
             | Effect::PreventAllDamageFromTargetThisTurn { what, .. } => sel_filter(what),
             Effect::ManaClash { opponent } => {
@@ -5449,7 +5454,7 @@ impl Effect {
             | Effect::DealDamageDividedEvenly { filter, .. } => filter.can_match_player(),
             Effect::ApplyToTargets { filter, .. } => filter.can_match_player(),
             // Refraction Trap's redirect slot is "any target".
-            Effect::PreventNextFromChosenSourceToTeam { to, .. } => {
+            Effect::PreventNextFromChosenSourceToTeam { to, .. } | Effect::ShieldTeamDealing { to, .. } => {
                 matches!(to, Selector::TargetFiltered { filter, .. } if filter.can_match_player())
             }
             Effect::DeliverUntoEvil { filter, .. } => filter.can_match_player(),
@@ -6270,7 +6275,7 @@ impl Effect {
                 Effect::RedirectNextDamage { target, to, .. } => {
                     sel_find(target, slot).or_else(|| sel_find(to, slot))
                 }
-                Effect::PreventNextFromChosenSourceToTeam { to, .. } => sel_find(to, slot),
+                Effect::PreventNextFromChosenSourceToTeam { to, .. } | Effect::ShieldTeamDealing { to, .. } => sel_find(to, slot),
                 Effect::ExchangeControlChoosing { with, .. } => sel_find(with, slot),
                 // `amount` may read a target's power (Soul's Grace gains life
                 // equal to target creature's power).
@@ -6325,6 +6330,7 @@ impl Effect {
                 Effect::CounterSpellDiscardSplicedNames { what } => sel_find(what, slot),
                 Effect::ExchangeCreatureControlWith { who, .. } => sel_find(who, slot),
                 Effect::RedirectYourDamageToChosen { what, .. }
+                | Effect::BearYourCreaturesDamage { what }
                 | Effect::RedirectYourCombatDamageToTarget { what }
                 | Effect::PreventAllDamageFromTargetThisTurn { what, .. } => sel_find(what, slot),
                 Effect::ExileSpellWithDelayCounters { what, .. } => sel_find(what, slot),

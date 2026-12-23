@@ -460,6 +460,18 @@ impl GameState {
             .find(|(c, _)| *c == cid)
             .and_then(|(_, to)| to.as_permanent_id())
             .filter(|id| self.battlefield_find(*id).is_some())
+            .or_else(|| self.creature_damage_bearer(cid))
+    }
+
+    /// CR 614.9 — the creature that takes damage aimed at `cid`, another of its controller's creatures, until that
+    /// player's next turn (Ascent of the Worthy).
+    fn creature_damage_bearer(&self, cid: crate::card::CardId) -> Option<crate::card::CardId> {
+        if self.players.iter().all(|p| p.creature_damage_bearer.is_none()) {
+            return None;
+        }
+        let hit = self.battlefield_find(cid)?;
+        let bearer = self.players[hit.controller].creature_damage_bearer?;
+        (bearer != cid && self.battlefield_find(bearer).is_some() && self.computed_is_creature(hit)).then_some(bearer)
     }
 
     /// (Palisade Giant), return the redirecting permanent. The redirector
@@ -1455,6 +1467,10 @@ impl GameState {
                 Some(c) => self.computed_is_creature(c),
                 None => self.find_card_anywhere(id).is_some_and(|c| c.definition.is_creature() && self.find_card_zone(id) != Some(crate::card::Zone::Stack)),
             });
+        let src_flying = self.turn.prevention_shields.iter().any(|s| s.from_flying)
+            && source.is_some_and(|id| self.source_is_flying_creature(id));
+        // Judgment of Alexander asks whether the soaked damage came from a creature still here to be answered.
+        let mut answered: Vec<(usize, CardId)> = Vec::new();
         // Comeuppance — the source's controller, read only when a shield
         // filters or reflects on it (almost never).
         let src_ctrl = if self
@@ -1467,7 +1483,7 @@ impl GameState {
         } else {
             None
         };
-        let mut reflected_by: Vec<(crate::card::CardId, u32, Option<crate::card::CardId>)> = Vec::new();
+        let mut reflected_by: Vec<(crate::card::CardId, u32, Option<EntityRef>)> = Vec::new();
         // CR 614.5 — shields already redirecting this event's damage.
         let chain: Option<Vec<RedirectKey>> =
             REDIRECT_CHAIN.with(|c| (!c.borrow().is_empty()).then(|| c.borrow().clone()));
@@ -1484,6 +1500,7 @@ impl GameState {
                     || s.target == PreventionTarget::Anything)
                     && (s.source.is_none() || s.source == source)
                     && (!s.from_creatures || src_creature)
+                    && (!s.from_flying || src_flying)
                     && (!src_known || s.source_color.is_none_or(|c| src_colors.contains(&c)))
                     && s.not_from_controller.is_none_or(|p| src_ctrl.is_some_and(|c| c != p))
                     && (combat || !s.combat_only)
@@ -1546,8 +1563,12 @@ impl GameState {
                 }
             }
             if soak > 0 && let Some(by) = shield.reflect_by {
-                reflected_by.push((by, soak, shield.reflect_to));
+                let aim = shield.reflect_to.map(EntityRef::Permanent);
+                reflected_by.push((by, soak, aim.or(shield.reflect_to_player.map(EntityRef::Player))));
                 redirect_keys.push(redirect_key(shield));
+            }
+            if soak > 0 && let (Some(by), PreventionTarget::Player(seat)) = (shield.commanders_answer, shield.target) {
+                answered.push((seat, by));
             }
             if soak > 0 && let Some(dst) = shield.redirect_to {
                 redirected.push((dst, soak));
@@ -1570,6 +1591,9 @@ impl GameState {
         });
         if prevented > 0 {
             events.push(GameEvent::DamagePrevented { amount: prevented, to_player, to_card });
+        }
+        for (seat, by) in answered {
+            self.queue_commanders_answer(seat, by, source);
         }
         // Brace for Impact — one +1/+1 counter per point the shield soaked.
         if counters_for_target > 0
@@ -1653,11 +1677,13 @@ impl GameState {
         }
         // Comeuppance — back at a creature source, else at its controller.
         for (by, amt, aim) in reflected_by {
-            if let Some(dst) = aim {
-                if self.battlefield_find(dst).is_some() {
-                    self.deal_damage_to_from(EntityRef::Permanent(dst), amt, Some(by), events);
+            match aim {
+                Some(EntityRef::Permanent(dst)) if self.battlefield_find(dst).is_none() => continue,
+                Some(dst) => {
+                    self.deal_damage_to_from(dst, amt, Some(by), events);
+                    continue;
                 }
-                continue;
+                None => {}
             }
             let creature = source.filter(|&src| self.permanent_is_creature(src));
             if let Some(src) = creature {

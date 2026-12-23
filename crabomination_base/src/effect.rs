@@ -2072,6 +2072,8 @@ pub enum Predicate {
     SourceAttackedThisTurn,
     /// The source attacked a battle this turn (War Historian).
     SourceAttackedBattleThisTurn,
+    /// The source was sacrificed to cast a spell for its emerge cost this turn (Foul Emissary; CR 702.119).
+    SourceSacrificedToEmerge,
     /// The top of the stack is an ability with one target, the source (Agrus Kos,
     /// Eternal Soldier), asked as it is announced.
     AbilityOnStackTargetsOnlySource,
@@ -11769,6 +11771,23 @@ pub enum Effect {
     /// CR 615 — prevent all damage to you this turn (Selfless Squire), emitting
     /// `GameEvent::DamagePrevented` per prevention.
     PreventAllDamageToPlayerThisTurn { who: PlayerRef },
+    /// CR 615 — "Prevent all damage that would be dealt to you this turn by creatures with flying" (`from_flying`:
+    /// Scarecrow) or "by sources your opponents control" (`from_opponents`: Judgment of Alexander). `commanders_answer`:
+    /// "whenever damage from a creature is prevented this way, each commander creature you control deals damage equal
+    /// to its power to that creature."
+    ShieldYouThisTurn { from_flying: bool, from_opponents: bool, commanders_answer: bool },
+    /// CR 615.7 — "Prevent the next `amount` damage that would be dealt to you and/or permanents you control this
+    /// turn. If damage is prevented this way, [this] deals that much damage to `to`" (Divine Deflection).
+    ShieldTeamDealing { amount: Value, to: Selector },
+    /// CR 614.9 — "Until your next turn, all damage that would be dealt to creatures you control is dealt to `what`
+    /// instead" (Ascent of the Worthy).
+    BearYourCreaturesDamage { what: Selector },
+    /// The first half of "for each +1/+1 counter you put on a creature this way, …" (Bounty of the Hunt): the counters
+    /// of `kind` on each permanent are noted before they are put.
+    NoteCountersBefore { kind: crate::card::CounterType },
+    /// The second half: "… remove a `kind` counter from that creature at the beginning of the next cleanup step", for
+    /// each one more than [`NoteCountersBefore`](Self::NoteCountersBefore) saw.
+    RemoveNewCountersAtNextCleanup { kind: crate::card::CounterType },
     /// CR 615 — "Until your next turn, prevent all damage that would be dealt
     /// to you" (Morningtide's Light): the player-scoped shield cleared as
     /// that player's next turn begins (`Player.all_damage_prevented_until_next_turn`).

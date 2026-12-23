@@ -4966,14 +4966,16 @@ impl GameState {
                 k,
                 crate::card::Keyword::DoesntUntapWhileCounter(_)
                     | crate::card::Keyword::DoesntUntapIfAttackedLastTurn
+                    | crate::card::Keyword::UntapsByRemoving(_)
             )
         });
-        let (counter_locked, attack_locked) = if !untap_lock_keyword_possible {
-            (Vec::new(), Vec::new())
+        let (counter_locked, attack_locked, counter_paid) = if !untap_lock_keyword_possible {
+            (Vec::new(), Vec::new(), Vec::new())
         } else {
             self.with_frozen_layers(|g| {
             let mut counter_locked: Vec<crate::card::CardId> = Vec::new();
             let mut attack_locked: Vec<crate::card::CardId> = Vec::new();
+            let mut counter_paid: Vec<(crate::card::CardId, crate::card::CounterType)> = Vec::new();
             for (c, cp) in g.battlefield.iter().zip(&g.compute_battlefield()) {
                 if cp.keywords().iter().any(|k| {
                     matches!(k, crate::card::Keyword::DoesntUntapWhileCounter(kind)
@@ -4984,10 +4986,26 @@ impl GameState {
                 if cp.keywords().has_kw(&crate::card::Keyword::DoesntUntapIfAttackedLastTurn) {
                     attack_locked.push(c.id);
                 }
+                if let Some(kind) = cp.keywords().iter().find_map(|k| match k {
+                    crate::card::Keyword::UntapsByRemoving(kind) => Some(*kind),
+                    _ => None,
+                }) {
+                    counter_paid.push((c.id, kind));
+                }
             }
-            (counter_locked, attack_locked)
+            (counter_locked, attack_locked, counter_paid)
             })
         };
+        // Freyalise's Winds — the counter kinds whose removal replaces an untap.
+        let untap_replacing: Vec<crate::card::CounterType> = self
+            .battlefield
+            .iter()
+            .flat_map(|c| self.live_statics(c))
+            .filter_map(|sa| match sa.effect {
+                crate::effect::StaticEffect::CountersReplaceUntap(kind) => Some(kind),
+                _ => None,
+            })
+            .collect();
         // Track which permanents actually flip tapped→untapped so we can
         // fire CR 702.108 Inspired ("becomes untapped") triggers afterward.
         let mut untapped_now: Vec<crate::card::CardId> = Vec::new();
@@ -5076,6 +5094,22 @@ impl GameState {
                     }
                     card.untap_locked_while_present = None;
                     card.untap_lock_controller = None;
+                }
+                // CR 614 — the untap itself is replaced: Freyalise's Winds takes the counters off instead, Bewitching
+                // Leechcraft asks for one.
+                if active && card.tapped {
+                    if let Some(kind) = untap_replacing.iter().copied().find(|k| card.counter_count(*k) > 0) {
+                        let n = card.counter_count(kind);
+                        card.remove_counters(kind, n);
+                        card.clear_summoning_sickness();
+                        continue;
+                    }
+                    if let Some((_, kind)) = counter_paid.iter().find(|(id, _)| *id == card.id)
+                        && card.remove_counters(*kind, 1) == 0
+                    {
+                        card.clear_summoning_sickness();
+                        continue;
+                    }
                 }
                 // CR 502.3 — a tapped permanent beyond the first this player
                 // untaps under any active cap stays tapped.
@@ -5699,6 +5733,9 @@ impl GameState {
         // "Protection from everything until your next turn" expires as that
         // player's turn begins (The One Ring).
         self.players[p].protected_from_everything = false;
+        if self.players[p].creature_damage_bearer.is_some() {
+            self.players[p].creature_damage_bearer = None;
+        }
         if self.players[p].all_damage_prevented_until_next_turn {
             self.players[p].all_damage_prevented_until_next_turn = false;
         }
@@ -8486,10 +8523,16 @@ impl GameState {
             if let Some(c) = self.battlefield.find_by_id(id) {
                 self.died_card_snapshots.insert(id, self.lki_clone(c));
             }
-            events.push(GameEvent::PermanentSacrificed {
-                card_id: id,
-                who: self.battlefield.find_by_id(id).map(|c| c.controller).unwrap_or(0),
-            });
+            let who = self.battlefield.find_by_id(id).map(|c| c.controller).unwrap_or(0);
+            // A creature Saga (Summon: Valefor) dies of its last chapter.
+            if self.permanent_is_creature(id) {
+                events.push(GameEvent::CreatureSacrificed { card_id: id, who });
+                events.push(GameEvent::CreatureDied { card_id: id });
+                events.push(GameEvent::PermanentSacrificed { card_id: id, who });
+                events.append(&mut self.remove_to_graveyard_with_triggers(id));
+                continue;
+            }
+            events.push(GameEvent::PermanentSacrificed { card_id: id, who });
             self.remove_from_battlefield_to_graveyard_raw(id);
         }
 
@@ -10191,6 +10234,22 @@ impl GameState {
         if toughness > 0 {
             self.adjust_life(controller, -toughness);
         }
+    }
+
+    /// CR 701.21a — `who` sacrifices `id` to pay a cost: heard as a sacrifice and, a creature, as a sacrificed creature
+    /// and a death, each looking back at the permanent as it was (CR 603.10a).
+    pub(crate) fn sacrifice_as_cost(&mut self, id: CardId, who: usize, events: &mut Vec<GameEvent>) {
+        let is_creature = self.permanent_is_creature(id);
+        if let Some(snap) = self.dying_snapshot(id) {
+            self.died_card_snapshots.insert(id, snap);
+            self.scratch.death_snapshot_hold = true;
+        }
+        if is_creature {
+            events.push(GameEvent::CreatureSacrificed { card_id: id, who });
+            events.push(GameEvent::CreatureDied { card_id: id });
+        }
+        events.push(GameEvent::PermanentSacrificed { card_id: id, who });
+        events.append(&mut self.remove_to_graveyard_as_cost(id));
     }
 
     /// The death funnel for a permanent leaving as a COST (CR 603.3): its own

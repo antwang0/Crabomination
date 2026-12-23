@@ -14621,6 +14621,7 @@ fn sink_facts(state: &GameState, seat: usize, have: &SweepMana<'_>) -> u32 {
                 matches!(
                     sa.effect,
                     crate::effect::StaticEffect::GraveyardCreaturesHaveScavenge
+                        | crate::effect::StaticEffect::GraveyardCreaturesMintCopies
                         | crate::effect::StaticEffect::GraveyardCardsHaveEncore { .. }
                         | crate::effect::StaticEffect::GraveyardCardsHaveUnearth { .. }
                 )

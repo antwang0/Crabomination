@@ -146,6 +146,7 @@ mod politics;
 mod targeting;
 mod life_rounds;
 mod chosen_losses;
+mod shields;
 mod single_card_verbs;
 /// The target enumerator's call-site census — see
 /// [`targeting::call_site_census`]. Re-exported for `bot_ladder` under the
@@ -35707,6 +35708,13 @@ impl GameState {
             }
             Effect::LoreChain { who, cost } => self.lore_chain(who, cost, ctx, events, effect),
             Effect::ReorderGraveyard => self.reorder_graveyard(ctx, effect),
+            Effect::ShieldYouThisTurn { from_flying, from_opponents, commanders_answer } => {
+                self.shield_you_this_turn(*from_flying, *from_opponents, *commanders_answer, ctx)
+            }
+            Effect::ShieldTeamDealing { amount, to } => self.shield_team_dealing(amount, to, ctx),
+            Effect::BearYourCreaturesDamage { what } => self.bear_your_creatures_damage(what, ctx),
+            Effect::NoteCountersBefore { kind } => self.note_counters_before(*kind),
+            Effect::RemoveNewCountersAtNextCleanup { kind } => self.remove_new_counters_at_next_cleanup(*kind, ctx),
             Effect::EachPlayerExilesPermanentsOrHand { count } => {
                 self.each_player_exiles_permanents_or_hand(count, ctx, events, effect)
             }
