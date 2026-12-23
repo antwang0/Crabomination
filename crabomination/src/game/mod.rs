@@ -24992,7 +24992,7 @@ impl GameState {
         if !self.computed_is_creature(card) {
             return;
         }
-        let partner = self
+        let mut partners: Vec<CardId> = self
             .battlefield
             .iter()
             .filter(|c| {
@@ -25004,7 +25004,18 @@ impl GameState {
                         || c.definition.keywords.has_kw(&Keyword::Soulbond))
             })
             .map(|c| c.id)
-            .min_by_key(|id| id.0);
+            .collect();
+        partners.sort_unstable_by_key(|id| id.0);
+        // CR 702.95a — "you may pair": a person's pick, or nobody.
+        let asked = self.person_picks(
+            controller,
+            Some(entered),
+            "Soulbond: pair it with which creature?",
+            &partners,
+            (0, 1),
+            crate::decision::PickValue::Gain,
+        );
+        let partner = asked.as_ref().unwrap_or(&partners).first().copied();
         let Some(p) = partner else { return };
         if let Some(c) = self.battlefield.find_by_id_mut(entered) {
             c.soulbond_partner = Some(p);

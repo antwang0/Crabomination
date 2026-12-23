@@ -3545,7 +3545,7 @@ Ardenn and Elrond were closed 2026-10-11 late (CR 701.3b host legality;
 | ~~Farmstead~~ ✅ | fixed 2026-12-23: the land has the ability (`EquipBonus::triggered_abilities`), so it is the land's controller's upkeep | — |
 | 🟡 Jester's Scepter | the exiled card paid as the cost is always one that names the target spell (paying with a non-matching card — legal, pointless — isn't offered); the controller can't look at the face-down cards in the client | a free pick of the exiled card as a cost |
 | 🟡 Guardian Angel | the "until end of turn, you may pay {1} any time you could cast an instant: prevent the next 1 damage to that permanent or player" rider is missing — only the prevent-X shield resolves | a player-hosted activated ability (an emblem with `activated`, offered by the action enumerator and the bot) |
-| 🟡 Monitor Monitor | the {1} reroll is never asked: every seat takes the headless rule (a die in the bottom third, one die per turn) inside `roll_one_die` | a seat-routed ask outside an effect |
+| 🟡 Monitor Monitor | a person is asked die by die since 2026-12-23, so several dice of one roll can't be rerolled together | `roll_one_die` does not know its batch |
 | ~~Command Performance~~ ✅ | fixed 2026-12-23: every kind of sticker, paid for in tickets (CR 123.3c) | — |
 | ~~Done for the Day~~ ✅ | fixed 2026-12-23: every kind of sticker, paid for in tickets (CR 123.3c) | — |
 | ~~Snowblind~~ ✅ | fixed 2026-12-13: Y reads `ToughnessOf` the host through the gather's CR 613.8 partial set (every effect but the phase-two pumps, its own -Y among them) — `snowblind_caps_y_at_the_pumped_toughness` | — |

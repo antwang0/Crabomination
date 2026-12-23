@@ -248,3 +248,71 @@ pub fn paid(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
     }
     (!out.is_empty()).then_some(out)
 }
+
+/// What has become of `id`: zone, controller, tapped, damage, counters, body.
+fn fate(g: &GameState, id: CardId) -> String {
+    if let Some(c) = g.battlefield_find(id) {
+        let body = g.computed_permanent(id).map(|c| (c.power, c.toughness, c.keywords().len(), c.card_types().len()));
+        let counters: Vec<_> = c.counters.iter().collect();
+        return format!("bf p{} t{} d{} {counters:?} {body:?} to {:?}", c.controller, c.tapped, c.damage, c.attached_to.is_some());
+    }
+    let zone = |p: &crabomination::player::Player| {
+        if p.hand.iter().any(|c| c.id == id) { "hand" } else if p.graveyard.iter().any(|c| c.id == id) { "gy" } else if p.library.iter().any(|c| c.id == id) { "lib" } else { "" }
+    };
+    if g.exile.iter().any(|c| c.id == id) { return "exile".into(); }
+    g.players.iter().map(zone).find(|z| !z.is_empty()).unwrap_or("gone").into()
+}
+
+/// Everyone is a person and has two of everything; whatever befalls one twin and not the other was a target, or was
+/// offered to somebody (CR 608.2d). A row is a lead: an effect may read the cards' order (the top of a graveyard).
+pub fn singled(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
+    if !matches!(ev, "self" | "etb" | "act0" | "act1" | "act2" | "upkeep" | "combat" | "end" | "o-upkeep" | "o-end") { return None; }
+    let mut b = with(def, if ev == "self" { "etb" } else { ev });
+    let mut twins: Vec<(CardId, CardId, &'static str)> = vec![];
+    for s in 0..b.g.players.len() {
+        let spare = |id: CardId| id != b.src && !b.g.players.iter().any(|p| p.commanders.contains(&id));
+        let board: Vec<_> = b.g.battlefield.iter().filter(|c| c.controller == s && spare(c.id)).map(|c| (c.id, c.definition.arc())).collect();
+        let hand: Vec<_> = b.g.players[s].hand.iter().filter(|c| spare(c.id)).map(|c| (c.id, c.definition.arc())).collect();
+        let buried: Vec<_> = b.g.players[s].graveyard.iter().map(|c| (c.id, c.definition.arc())).collect();
+        for (id, d) in board {
+            let t = b.g.add_card_to_battlefield(s, (*d).clone());
+            b.g.clear_sickness(t);
+            twins.push((id, t, d.name));
+        }
+        for (id, d) in hand { twins.push((id, b.g.add_card_to_hand(s, (*d).clone()), d.name)); }
+        for (id, d) in buried { twins.push((id, b.g.add_card_to_graveyard(s, (*d).clone()), d.name)); }
+    }
+    for p in &mut b.g.players { (p.wants_ui, p.manual_mana) = (true, true); }
+    twins.retain(|(x, y, _)| fate(&b.g, *x) == fate(&b.g, *y));
+    AIMS.with_borrow_mut(Vec::clear);
+    OFFERED.with_borrow_mut(Vec::clear);
+    SINGLED.set(true);
+    REFUSED.set(None);
+    if ev == "self" { cast_me(&mut b)?; } else { fire(&mut b, ev)?; }
+    for _ in 0..200 {
+        for it in b.g.stack.iter() {
+            let (StackItem::Trigger { target, additional_targets, .. } | StackItem::Spell { target, additional_targets, .. }) = it;
+            let ids = target.iter().chain(additional_targets).filter_map(|t| match t { Target::Permanent(id) => Some(*id), _ => None });
+            OFFERED.with_borrow_mut(|o| o.extend(ids));
+        }
+        answer(&mut b.g)?;
+        if b.g.stack.is_empty() || b.g.is_game_over() { break; }
+        pass(&mut b.g)?;
+    }
+    let mut out = vec![];
+    OFFERED.with_borrow(|offered| {
+        for (x, y, name) in &twins {
+            let (a, c) = (fate(&b.g, *x), fate(&b.g, *y));
+            // Tapped for mana: which source pays isn't this sweep's question.
+            let paid = |f: &str| f.replace("ttrue", "tfalse");
+            let mana = matches!(*name, "Sol Ring" | "Forest" | "Island" | "Swamp" | "Mountain" | "Plains") && paid(&a) == paid(&c);
+            // What the card itself is on.
+            let host = b.g.battlefield_find(b.src).and_then(|c| c.attached_to).is_some_and(|h| h == *x || h == *y);
+            if a != c && !mana && !host && !offered.contains(x) && !offered.contains(y) {
+                out.push(format!("{name}: {a} | {c}"));
+            }
+        }
+    });
+    out.truncate(3);
+    (!out.is_empty()).then_some(out)
+}

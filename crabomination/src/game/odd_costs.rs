@@ -12,6 +12,37 @@ use crate::card::{AdditionalCastCost as A, CardId, CardInstance, CardType, Count
 use crate::effect::StaticEffect;
 
 impl GameState {
+    /// CR 508.1g — the `n` permanents matching `filter` that `p` spends on
+    /// `attacker`'s attack cost, added to `spent` (one permanent pays one cost).
+    /// A person picks; any other seat gives the first ones.
+    pub(crate) fn pick_attack_cost(
+        &mut self,
+        p: usize,
+        attacker: CardId,
+        filter: &R,
+        n: u32,
+        prompt: &str,
+        spent: &mut Vec<CardId>,
+    ) -> Result<(), GameError> {
+        let legal: Vec<CardId> = self
+            .battlefield
+            .iter()
+            .filter(|c| {
+                let t = super::types::Target::Permanent(c.id);
+                c.controller == p && !spent.contains(&c.id) && self.evaluate_requirement_static(filter, &t, p, Some(attacker))
+            })
+            .map(|c| c.id)
+            .collect();
+        if legal.len() < n as usize {
+            return Err(GameError::CannotAttack(attacker));
+        }
+        match self.person_pays_with(p, prompt, &legal, n) {
+            Some(picked) => spent.extend(picked),
+            None => spent.extend(&legal[..n as usize]),
+        }
+        Ok(())
+    }
+
     /// CR 601.2b / 601.2h — which `count` of `ids` a person pays a cost with;
     /// `None` for any other seat, and when there is nothing to choose.
     pub(crate) fn person_pays_with(&mut self, p: usize, prompt: &str, ids: &[CardId], count: u32) -> Option<Vec<CardId>> {

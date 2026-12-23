@@ -581,6 +581,124 @@ fn cr_608_2d_a_person_names_the_opponent_who_gains_control() {
     }
 }
 
+/// Monitor Monitor, CR 706.6: a person is asked whether to pay {1} for a reroll, whatever the die shows, once a turn;
+/// the engine paid it on a low roll without asking.
+#[test]
+fn monitor_monitor_asks_before_it_rerolls() {
+    use crabomination::decision::Decision;
+    use crabomination::effect::ActivatedAbility;
+    let gambler = CardDefinition {
+        activated_abilities: vec![ActivatedAbility {
+            effect: Effect::RollDie {
+                sides: 20,
+                count: Value::Const(1),
+                modifier: Value::Const(0),
+                reroll_at_most: 0,
+                ignore_lowest: 0,
+                results: vec![],
+                on_doubles: None,
+            },
+            ..Default::default()
+        }],
+        ..catalog::grizzly_bears()
+    };
+    let mut g = pod(2);
+    ready(&mut g, 0, catalog::monitor_monitor());
+    let bear = ready(&mut g, 0, gambler);
+    g.players[0].manual_mana = true;
+    g.players[0].wants_ui = true;
+    let mut asked = vec![];
+    for says in [false, true, true] {
+        flood(&mut g, 0);
+        let had = g.players[0].mana_pool.total();
+        g.perform_action(GameAction::ActivateAbility {
+            card_id: bear,
+            ability_index: 0,
+            target: None,
+            additional_targets: vec![],
+            x_value: None,
+            mode: None,
+        })
+        .unwrap();
+        let mut posed = false;
+        while !g.stack.is_empty() || g.pending_decision.is_some() {
+            let action = match g.pending_decision.as_ref().map(|d| &d.decision) {
+                Some(Decision::OptionalTrigger { .. }) => {
+                    posed = true;
+                    GameAction::SubmitDecision(DecisionAnswer::Bool(says))
+                }
+                _ => GameAction::PassPriority,
+            };
+            g.perform_action(action).unwrap();
+        }
+        asked.push((posed, had - g.players[0].mana_pool.total()));
+    }
+    assert_eq!(asked, [(true, 0), (true, 1), (false, 0)], "asked, declined; asked, paid; once each turn");
+}
+
+/// CR 608.2d, 702.95a, 508.1g, 118.12 — which card comes back, which creature is paired, which permanent pays:
+/// a person is asked, and the answer isn't the first in line.
+#[test]
+fn a_person_picks_what_the_engine_took_first() {
+    use crabomination::decision::Decision;
+    use crabomination::game::types::{Attack, AttackTarget};
+    /// Seat 0 does `action`; every card pick is answered with `want`. How many were asked.
+    fn play(g: &mut GameState, action: GameAction, want: &[CardId]) -> usize {
+        g.players[0].manual_mana = true;
+        g.players[0].wants_ui = true;
+        flood(g, 0);
+        g.priority.player_with_priority = 0;
+        g.perform_action(action).unwrap();
+        let mut asked = 0;
+        while !g.stack.is_empty() || g.pending_decision.is_some() {
+            let action = match g.pending_decision.as_ref().map(|d| &d.decision) {
+                Some(Decision::ChooseCards { candidates, .. }) => {
+                    assert!(want.iter().all(|w| candidates.iter().any(|(id, _)| id == w)), "{candidates:?}");
+                    asked += 1;
+                    GameAction::SubmitDecision(DecisionAnswer::Cards(want.to_vec()))
+                }
+                Some(Decision::OptionalTrigger { .. }) => GameAction::SubmitDecision(yes()),
+                _ => GameAction::PassPriority,
+            };
+            g.perform_action(action).unwrap();
+        }
+        asked
+    }
+    let spell = |card_id| GameAction::CastSpell { card_id, target: None, additional_targets: vec![], mode: None, x_value: None };
+
+    let mut g = pod(2);
+    let bear = bury(&mut g, 0, catalog::grizzly_bears());
+    let angel = bury(&mut g, 0, catalog::serra_angel());
+    let overlord = hand(&mut g, 0, catalog::overlord_of_the_balemurk());
+    assert_eq!(play(&mut g, spell(overlord), &[angel]), 1);
+    assert!(in_hand(&g, 0, angel) && in_graveyard(&g, 0, bear));
+
+    for want in [1usize, 0] {
+        let mut g = pod(2);
+        let line = [ready(&mut g, 0, catalog::grizzly_bears()), ready(&mut g, 0, catalog::serra_angel())];
+        let crafter = hand(&mut g, 0, catalog::wingcrafter());
+        let picks = &line[1..1 + want];
+        assert_eq!(play(&mut g, spell(crafter), picks), 1);
+        assert_eq!(g.battlefield_find(crafter).unwrap().soulbond_partner, picks.first().copied(), "may pair");
+    }
+
+    let mut g = pod(2);
+    let serpent = ready(&mut g, 0, catalog::floodtide_serpent());
+    let kept = ready(&mut g, 0, catalog::glorious_anthem());
+    let sent = ready(&mut g, 0, catalog::glorious_anthem());
+    g.step = TurnStep::DeclareAttackers;
+    let swing = GameAction::DeclareAttackers(vec![Attack { attacker: serpent, target: AttackTarget::Player(1) }]);
+    assert_eq!(play(&mut g, swing, &[sent]), 1);
+    assert!(on_board(&g, kept) && in_hand(&g, 0, sent));
+
+    let mut g = pod(2);
+    let kept = ready(&mut g, 0, catalog::island());
+    let sent = ready(&mut g, 0, catalog::island());
+    let dig = hand(&mut g, 0, catalog::soldevi_excavations());
+    assert_eq!(play(&mut g, GameAction::PlayLand(dig), &[sent]), 1);
+    assert!(on_board(&g, dig) && on_board(&g, kept) && in_graveyard(&g, 0, sent));
+}
+
 // ── Creatures with an upkeep ────────────────────────────────────────────────
 
 /// Farmstead gives the ability to the land: its controller's upkeep, mana and life.

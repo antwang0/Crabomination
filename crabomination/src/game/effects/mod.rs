@@ -4662,6 +4662,9 @@ impl GameState {
         }
         if self.scratch.rehearsal.is_some() {
             self.name_the_opponent(effect, ctx);
+            if let Some(picked) = self.person_takes(effect, ctx) {
+                return self.run_effect_batched(&picked, ctx, events);
+            }
         }
         let opened = self.open_entry_group(effect);
         let r = self.run_effect_body(effect, ctx, events);
@@ -52243,11 +52246,14 @@ impl GameState {
                                     )
                             })
                             .map(|c| c.id)
-                            .take(*n as usize)
                             .collect();
                         if picks.len() < *n as usize {
                             return false;
                         }
+                        let picks = match self.person_pays_with(payer, "Sacrifice which permanents?", &picks, *n) {
+                            Some(chosen) => chosen,
+                            None => picks.into_iter().take(*n as usize).collect(),
+                        };
                         self.sacrifice_together(picks.into_iter().map(|id| (id, payer)).collect(), ctx, events);
                         true
                     }
@@ -52272,7 +52278,9 @@ impl GameState {
                             return false;
                         }
                         pool.sort_by_key(|(_, cmc)| *cmc);
-                        for (id, _) in pool.into_iter().take(*n as usize) {
+                        let legal: Vec<CardId> = pool.iter().map(|&(id, _)| id).collect();
+                        let picks = self.person_pays_with(payer, "Return which permanents to hand?", &legal, *n);
+                        for id in picks.unwrap_or(legal).into_iter().take(*n as usize) {
                             self.move_card_to(
                                 id,
                                 &crate::effect::ZoneDest::Hand(
@@ -52289,11 +52297,14 @@ impl GameState {
                             .battlefield
                             .iter()
                             .filter(|c| c.controller == payer)
-                            .take(*n as usize)
                             .map(|c| c.id)
                             .collect();
-                        if picks.len() == *n as usize {
-                            self.sacrifice_together(picks.into_iter().map(|id| (id, payer)).collect(), ctx, events);
+                        if picks.len() >= *n as usize {
+                            let picks = match self.person_pays_with(payer, "Sacrifice which permanents?", &picks, *n) {
+                            Some(chosen) => chosen,
+                            None => picks.into_iter().take(*n as usize).collect(),
+                        };
+                        self.sacrifice_together(picks.into_iter().map(|id| (id, payer)).collect(), ctx, events);
                             true
                         } else {
                             false
