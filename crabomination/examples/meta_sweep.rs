@@ -100,7 +100,7 @@ fn answer(g: &mut GameState) -> Option<()> {
     for _ in 0..100 {
         let Some(pd) = &g.pending_decision else { return Some(()) };
         let d = pd.decision.clone();
-        let aimed = |id: &CardId| AIMS.with_borrow(|a| a.iter().any(|t| *t == Target::Permanent(*id)));
+        let aimed = |id: &CardId| AIMS.with_borrow(|a| a.contains(&Target::Permanent(*id)));
         let a = match &d {
             Decision::ChooseTarget { legal, .. } => {
                 match AIMS.with_borrow_mut(|a| a.iter().position(|t| legal.contains(t)).map(|i| a.remove(i))) {
@@ -110,6 +110,10 @@ fn answer(g: &mut GameState) -> Option<()> {
             }
             Decision::ChooseCards { candidates, .. } if candidates.iter().any(|(id, _)| aimed(id)) => {
                 DecisionAnswer::Cards(candidates.iter().map(|c| c.0).filter(aimed).take(1).collect())
+            }
+            // A yes to "pay {N}?" pays it.
+            Decision::ChooseCards { candidates, prompt, .. } if prompt.contains("mana sources to tap") => {
+                DecisionAnswer::Cards(candidates.iter().map(|c| c.0).collect())
             }
             // A gain is taken whole, a cost only as forced, the arm's own pick as offered.
             Decision::ChooseCards { candidates, eligible, min, max, value, .. } => {
@@ -559,7 +563,8 @@ fn asked(def: &CardDefinition, ev: &str, person: bool) -> Option<Vec<String>> {
     };
     REFUSED.set(None);
     let (still, posed) = (run(false), run(true));
-    if let Some(why) = REFUSED.take() { return Some(vec![why]); }
+    // Refused either way is no lead.
+    if let Some(why) = REFUSED.take() { return still.map(|_| vec![why]); }
     match (still, posed) {
         // Another pick is no lead: the totals are.
         (Some(a), Some(b)) => (totals(&a) != totals(&b)).then(|| diff(a, b)).flatten(),
@@ -586,7 +591,15 @@ fn cast_me(b: &mut Board) -> Option<()> {
     let ts = g.auto_targets_for_effect_all_slots(&def.effect, me, None);
     let (first, rest) = ts;
     if std::env::var_os("DBG").is_some() { eprintln!("aim {first:?} {rest:?} hostile {:?}", g.default_hostile_opponent(me)); }
-    g.perform_action(GameAction::CastSpell { card_id: b.src, target: first, additional_targets: rest, mode: None, x_value: Some(2) }).ok()?;
+    let cast = |target, additional_targets| GameAction::CastSpell { card_id: b.src, target, additional_targets, mode: None, x_value: Some(2) };
+    // The aim is a guess for a spell that names no target, and refused; tried on
+    // a seat that isn't asked, whose cast fails before a question can hide it.
+    let mut probe = g.clone();
+    for p in &mut probe.players { p.wants_ui = false; p.manual_mana = false; }
+    let aimed = first.is_none() || probe.perform_action(cast(first.clone(), rest.clone())).is_ok();
+    let r = g.perform_action(if aimed { cast(first, rest) } else { cast(None, vec![]) });
+    if let (Err(e), true) = (&r, std::env::var_os("DBG").is_some()) { eprintln!("cast refused: {e:?}"); }
+    r.ok()?;
     Some(())
 }
 

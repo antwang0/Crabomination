@@ -11441,7 +11441,7 @@ impl GameState {
         // number of / N target …"), the same object can't be chosen twice.
         // Separate "target" clauses (a Seq of single-target effects) may share
         // a target, so this only fires for the divide/support-style effects.
-        if crate::game::cast_target_fit::names_a_target_twice(&card.definition.effect, target.as_ref(), &additional_targets, mode) {
+        if crate::game::cast_target_fit::names_a_target_twice(&card.definition.effect, target.as_ref(), &additional_targets, mode, &card.spree_modes) {
             cast_census::rollback(line!());
             self.players[p].hand.push(card);
             return Err(GameError::DuplicateTarget);
@@ -17095,7 +17095,7 @@ impl GameState {
         p: usize,
         card_id: CardId,
     ) -> bool {
-        if crate::game::cast_target_fit::names_a_target_twice(effect, target, additional_targets, mode) {
+        if crate::game::cast_target_fit::names_a_target_twice(effect, target, additional_targets, mode, &[]) {
             return true;
         }
         self.target_slots_scratch =

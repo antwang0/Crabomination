@@ -975,6 +975,10 @@ hundred-ninety-seventh and hundred-ninety-ninth. Not the bot findings (01-09): t
 - ✅ **CR 903.8 / 118.8 — a commander cast from the command zone is the ordinary cast, on a hop** (`meta_sweep command`: 8 rows, now 5 whose text reads
   the zone). `cast_from_command_zone` was a third copy of the pipeline: Dargo and Torgaar never got to sacrifice, and colors spent weren't counted.
   Geode Golem's cast without paying keeps `cast_from_command_zone_as` and owes the printed costs. `InExile` / `InCommandZone` see a card mid-hop.
+- ✅ **CR 115.3 — one instance of "target" names distinct objects wherever the effect holds it** (`meta_sweep person`: Soul Strings offered its second
+  target the first): `distinct_target_range` looks behind `UnlessPlayerPays` and through a `Seq` beside `SlotGroups` (Loaming Shaman, Magma Opus, Suffer
+  the Past, Thorin, Portal Manipulator, Spinning Wheel Kick), and a multi-mode cast checks each chosen mode (`spree_targets::distinct_slot_ranges`;
+  Blessed Alliance untapped one creature twice). The sweep's other rows are picks: a seat that is asked pays with another creature.
 
 ## LANDED 2026-12-23 (Commander run, `modern_decks` two-hundredth, `01WRuXc3NF` routine) — 579 missing cards, 38 old approximations closed
 
