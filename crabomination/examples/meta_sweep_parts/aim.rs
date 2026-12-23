@@ -87,7 +87,7 @@ pub fn heard(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
     let src = b.src;
     let mine = |i: &StackItem| matches!(i, StackItem::Trigger { source, target: Some(_), additional_targets, .. } if *source == src && additional_targets.is_empty());
     let at = b.g.stack.iter().position(mine)?;
-    let item = b.g.stack.iter().nth(at)?.clone();
+    let item = b.g.stack.get(at)?.clone();
     while !b.g.stack.is_empty() { b.g.stack.remove(0); }
     b.g.stack.push(item);
     let StackItem::Trigger { effect, controller, .. } = b.g.stack.iter().next()? else { return None };

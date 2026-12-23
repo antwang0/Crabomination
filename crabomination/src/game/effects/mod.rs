@@ -148,6 +148,7 @@ mod life_rounds;
 mod chosen_losses;
 mod shields;
 mod raging_river;
+mod raiding_party;
 mod single_card_verbs;
 /// The target enumerator's call-site census — see
 /// [`targeting::call_site_census`]. Re-exported for `bot_ladder` under the
@@ -24377,6 +24378,7 @@ impl GameState {
             }
 
             Effect::RagingRiver => self.raging_river(ctx, effect),
+            Effect::RaidingParty => self.raiding_party(ctx, events, effect),
 
             Effect::RevealHandWhileSourceRemains { who } => {
                 let Some(source) = ctx.source.filter(|s| self.battlefield_find(*s).is_some()) else { return Ok(()) };
@@ -40774,6 +40776,17 @@ impl GameState {
                 Ok(())
             }
 
+            Effect::ChooseSecondBasicLandTypeForSource => {
+                let Some(source) = ctx.source else { return Ok(()) };
+                let want = self.best_color_for_hand_among(ctx.controller, &Color::ALL);
+                let Some(color) = self.pose_color(ctx, &Color::ALL, want, effect) else { return Ok(()) };
+                let land_type = basic_land_type_for(color);
+                if let Some(inst) = self.source_choices_mut(source) {
+                    inst.second_land_type = Some(land_type);
+                }
+                Ok(())
+            }
+
             Effect::CopySpell { what, count } => {
                 // The spell to copy is either `Selector::TriggerSource` (Magecraft /
                 // Storm "whenever you cast X, copy that spell") or `Target(n)` /
@@ -49138,6 +49151,15 @@ impl GameState {
                 .scratch.proliferated_this_resolution
                 .iter()
                 .copied()
+                .filter(|id| self.battlefield.find_by_id(*id).is_some())
+                .map(EntityRef::Permanent)
+                .collect(),
+            Selector::TappedToPayForSourceThisTurn => ctx
+                .source
+                .and_then(|s| self.source_or_last_known(s))
+                .map(|c| c.tapped_to_pay_this_turn.clone())
+                .unwrap_or_default()
+                .into_iter()
                 .filter(|id| self.battlefield.find_by_id(*id).is_some())
                 .map(EntityRef::Permanent)
                 .collect(),

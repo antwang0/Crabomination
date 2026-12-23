@@ -1280,6 +1280,8 @@ pub enum StaticEffect {
     /// battlefield are `color` (CR 613.1e), you may spend `color` mana as though it were mana
     /// of any color, and other mana only as though it were colorless (CR 609.4b).
     YourCardsAndManaAreColor { color: crate::mana::Color },
+    /// CR 609.4b — "You may spend `from` mana as though it were `to` mana" (Sunglasses of Urza).
+    YouMaySpendColorAsColor { from: crate::mana::Color, to: crate::mana::Color },
     /// CR 614 — life-gain replacement: while active, when a targeted player
     /// *would* gain life, they lose that much life instead (Tainted Remedy:
     /// "If an opponent would gain life, that player loses that much life
@@ -1500,6 +1502,9 @@ pub enum StaticEffect {
     /// player pays {`amount`} for each creature they control that's blocking
     /// it" (Awesome Presence): charged per blocker assigned to the host.
     BlockTaxForEnchantedAttacker { amount: u32 },
+    /// "This creature can't block creatures with power N or greater unless you pay {`amount`}"
+    /// (Hipparion): charged with the host taxes, per assignment.
+    BlockTaxAgainstPower { power: i32, amount: u32 },
     /// CR 121.2b — Targeted players can't draw more than `max` cards each
     /// turn. While active, an `Effect::Draw` that would push a player past
     /// `max` (counting `Player.cards_drawn_this_turn`) is truncated. Models
@@ -2591,6 +2596,8 @@ pub enum StaticEffect {
     /// basic land type. Enchanted land is the chosen type."). No-op until
     /// the as-enters choice stamps it.
     LandTypeChangerChosen { applies_to: Selector, replace: bool },
+    /// CR 305.7 — "Basic lands of the first chosen type are the second chosen type" (Illusionary Terrain).
+    ChosenBasicsAreSecondType,
     /// CR 305.7 — "Lands you control are the [chosen] type in addition to
     /// their other types." Reads the source permanent's `chosen_land_type`
     /// (stamped by `Effect::ChooseBasicLandTypeForSource` as it entered) and
@@ -5194,6 +5201,10 @@ pub struct ActivatedAbility {
     /// else matches.
     #[serde(default)]
     pub tap_other_may_be_source: bool,
+    /// What `tap_other_filter` taps is noted on the source for the turn
+    /// (`Selector::TappedToPayForSourceThisTurn`).
+    #[serde(default)]
+    pub remembers_tapped: bool,
     /// Optional cost: tap *N* untapped, different permanents the activator
     /// controls matching this filter (CR 602.5b "Tap N untapped … you
     /// control:" costs — Heritage Druid's "Tap three untapped Elves you

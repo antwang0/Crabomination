@@ -349,7 +349,7 @@ impl GameState {
             {
                 let mut auto = template.clone();
                 auto.players[acting].manual_mana = false;
-                if auto.perform_action_inner(action).is_err() {
+                if auto.perform_action_inner(action).is_err() || auto.settle_target_asks().is_err() {
                     return Probe::Rejected;
                 }
             }
@@ -366,6 +366,38 @@ impl GameState {
             }
             Probe::Accepted(probe)
         })
+    }
+
+    /// On a probe: answer a cast's later target slots, an optional one declined, so its payment is
+    /// reached. An ask on the way reads as payable and is not (Comet Storm offered X = 1,022).
+    pub(crate) fn settle_target_asks(&mut self) -> Result<(), crate::game::GameError> {
+        for _ in 0..32 {
+            if !self.settle_target_ask()? {
+                break;
+            }
+        }
+        Ok(())
+    }
+
+    /// One step of [`Self::settle_target_asks`]; false when no later slot is being asked for.
+    pub(crate) fn settle_target_ask(&mut self) -> Result<bool, crate::game::GameError> {
+        use crate::decision::{Decision, DecisionAnswer};
+        let Some(pd) = self.pending_decision.as_ref() else { return Ok(false) };
+        if !matches!(pd.resume, crate::game::types::ResumeContext::CastExtraTargetPick { .. }) {
+            return Ok(false);
+        }
+        let answer = match &pd.decision {
+            Decision::ChooseTarget { optional: false, legal, .. } if !legal.is_empty() => {
+                DecisionAnswer::Target(legal[0].clone())
+            }
+            Decision::ChooseTarget { .. } => DecisionAnswer::DeclineTarget,
+            Decision::ChooseCards { candidates, min, .. } => {
+                DecisionAnswer::Cards(candidates.iter().take(*min as usize).map(|c| c.0).collect())
+            }
+            _ => return Ok(false),
+        };
+        self.perform_action_inner(GameAction::SubmitDecision(answer))?;
+        Ok(true)
     }
 
     /// CardIds in `caster`'s hand they could begin casting (or play, for

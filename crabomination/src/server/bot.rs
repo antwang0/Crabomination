@@ -22588,7 +22588,7 @@ fn trim_blocks_to_payable_tax(
         if !taxed_board {
             return 0;
         }
-        blocks.iter().filter(|(b, _)| *b == blocker).map(|(_, a)| state.enchanted_attacker_block_tax(*a)).sum()
+        blocks.iter().filter(|(b, _)| *b == blocker).map(|(_, a)| state.assignment_block_tax(blocker, *a)).sum()
     };
     let cost = |blocker: CardId| -> (u32, u32) {
         let (mana, life) = if taxed_board { state.block_tax_for(blocker) } else { (0, 0) };
@@ -23872,7 +23872,9 @@ fn available_mana(state: &GameState, seat: usize) -> AvailableMana {
             fused_relax |= state.live_statics(p).iter().any(|sa| match sa.effect {
                 StaticEffect::PlayersMaySpendManaAsAnyColor => true,
                 StaticEffect::YouMaySpendManaAsAnyColor => mine,
-                StaticEffect::YourCardsAndManaAreColor { .. } => mine && !p.face_down,
+                StaticEffect::YourCardsAndManaAreColor { .. } | StaticEffect::YouMaySpendColorAsColor { .. } => {
+                    mine && !p.face_down
+                }
                 StaticEffect::MaySpendManaAsAnyColorForNamedSpells
                 | StaticEffect::MaySpendManaAsAnyColorForCreaturesWithChosenMv
                 | StaticEffect::MaySpendManaAsAnyColorForPlaneswalkerSpells

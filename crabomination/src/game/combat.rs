@@ -3330,7 +3330,7 @@ impl GameState {
             Default::default();
         for &(blocker_id, attacker_id) in &assignments {
             let (mana, life) = self.block_tax_for(blocker_id);
-            let mana = mana + self.enchanted_attacker_block_tax(attacker_id);
+            let mana = mana + self.assignment_block_tax(blocker_id, attacker_id);
             if mana == 0 && life == 0 {
                 continue;
             }
@@ -6996,11 +6996,27 @@ impl GameState {
 
     /// CR 509.1d — the mana one blocker assigned to `attacker` costs: each
     /// Aura on it with `BlockTaxForEnchantedAttacker` (Awesome Presence).
-    pub(crate) fn enchanted_attacker_block_tax(&self, attacker: CardId) -> u32 {
+    ///
+    /// CR 509.1d — with Hipparion's own "unless you pay {1}" against a strong attacker.
+    pub(crate) fn assignment_block_tax(&self, blocker: CardId, attacker: CardId) -> u32 {
         if !self.battlefield.has_block_tax_static() {
             return 0;
         }
-        self.battlefield
+        let own: u32 = self
+            .battlefield_find(blocker)
+            .into_iter()
+            .flat_map(|b| self.live_statics(b).iter())
+            .map(|sa| match sa.effect {
+                crate::effect::StaticEffect::BlockTaxAgainstPower { power, amount }
+                    if self.battlefield_find(attacker).is_some_and(|a| self.effective_power_on(a) >= power) =>
+                {
+                    amount
+                }
+                _ => 0,
+            })
+            .sum();
+        let host: u32 = self
+            .battlefield
             .iter()
             .filter(|a| a.attached_to == Some(attacker))
             .flat_map(|a| self.live_statics(a).iter())
@@ -7008,7 +7024,8 @@ impl GameState {
                 crate::effect::StaticEffect::BlockTaxForEnchantedAttacker { amount } => amount,
                 _ => 0,
             })
-            .sum()
+            .sum();
+        own + host
     }
 
     /// Does any permanent on this board charge a block tax at all? One walk,

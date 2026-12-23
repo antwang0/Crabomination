@@ -122,6 +122,7 @@ mod etb_keyword_counters;
 #[doc(hidden)]
 pub mod combat;
 mod combat_history;
+mod mana_from;
 mod random_target;
 // CR 508.1d — "attack [this] if able" during a player's next turn.
 mod attack_lure;
@@ -12559,6 +12560,7 @@ impl GameState {
             StaticEffect::PlayersMaySpendManaAsAnyColor => true,
             StaticEffect::YouMaySpendManaAsAnyColor
             | StaticEffect::YourCardsAndManaAreColor { .. }
+            | StaticEffect::YouMaySpendColorAsColor { .. }
             | StaticEffect::MaySpendManaAsAnyColorForNamedSpells
             | StaticEffect::MaySpendManaAsAnyColorForCreaturesWithChosenMv
             | StaticEffect::MaySpendManaAsAnyColorForPlaneswalkerSpells
@@ -12592,6 +12594,9 @@ impl GameState {
         let free = self.spend_mana_as_any_color_for_spell(seat, kind);
         if !free && let Some(color) = seat.and_then(|s| self.only_colored_mana(s)) {
             return std::borrow::Cow::Owned(cost.colored_only_by(color));
+        }
+        if !free && let Some(swapped) = seat.and_then(|s| self.colors_spent_as(s, cost)) {
+            return std::borrow::Cow::Owned(swapped);
         }
         Self::relax_cost_colors_known(free, cost)
     }
@@ -29929,6 +29934,18 @@ impl GameState {
         if self.rehearses() {
             return self.rehearse(GameAction::SubmitDecision(answer), Vec::new());
         }
+        // CR 601.2c — an announcement's target is one of those offered. The modal
+        // casts judge theirs on resolution, so nothing further on refuses it.
+        if let DecisionAnswer::Target(t) = &answer
+            && self.pending_decision.as_ref().is_some_and(|d| {
+                matches!(
+                    d.resume,
+                    ResumeContext::CastExtraTargetPick { .. } | ResumeContext::ActivateAbilityChoice { .. }
+                ) && matches!(&d.decision, Decision::ChooseTarget { legal, .. } if !legal.contains(t))
+            })
+        {
+            return Err(GameError::InvalidTarget);
+        }
         let out = self.submit_decision_inner(answer);
         // Census, not a net: the one-shot resume channels below are each
         // documented as living only across a synchronous resume → cast /
@@ -35478,6 +35495,18 @@ fn static_effect_to_effects(
                     static_effect_to_effects(&fixed, card, timestamp, your_turn, out);
                 }
             }
+            StaticEffect::ChosenBasicsAreSecondType => {
+                use crate::card::{SelectionRequirement as R, Supertype};
+                if let (Some(first), Some(second)) = (card.chosen_land_type, card.second_land_type) {
+                    let basics = R::Land.and(R::HasSupertype(Supertype::Basic)).and(R::HasLandType(first));
+                    let fixed = StaticEffect::LandTypeChanger {
+                        applies_to: crate::effect::Selector::EachPermanent(basics),
+                        land_type: second,
+                        replace: true,
+                    };
+                    static_effect_to_effects(&fixed, card, timestamp, your_turn, out);
+                }
+            }
             StaticEffect::LandsYouControlAreChosenType => {
                 // Realmwright — lands the source's controller controls are the
                 // chosen basic type in addition (layer-4 additive). No-op until
@@ -36305,7 +36334,9 @@ fn static_effect_to_effects(
             | StaticEffect::MayExchangeD6WithSelfBasePt
             | StaticEffect::MayPayToRerollDieOncePerTurn { .. }
             // Read as the attachment moves, as a turn ends, and by the payer and the off-board
-            // colour layer (`as_attached.rs`, `combat_history.rs`, `cast_cost.rs`).
+            // colour layer (`as_attached.rs`, `combat_history.rs`, `cast_cost.rs`), and as blocks are declared.
+            | StaticEffect::YouMaySpendColorAsColor { .. }
+            | StaticEffect::BlockTaxAgainstPower { .. }
             | StaticEffect::AttachedIsCopyOfCraftCard
             | StaticEffect::RemembersCombat
             | StaticEffect::YourCardsAndManaAreColor { .. }

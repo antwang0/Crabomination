@@ -224,6 +224,7 @@ fn selector_parts(s: &Selector) -> SelectorParts<'_> {
         | S::AmassedArmy
         | S::LastRevealedCard
         | S::LastCreatedTokens
+        | S::TappedToPayForSourceThisTurn
         | S::ProliferatedThisResolution
         | S::CreaturesThatConvokedSource
         | S::PlayersControlling(_)
@@ -383,6 +384,7 @@ fn value_parts(v: &Value) -> ValueParts<'_> {
         | V::CreatureManaSpentToCastTriggerSource
         | V::DesertManaSpentToCastSource
         | V::CaveManaSpentToCastSource
+        | V::MostCardsInAnOpponentsGraveyard { .. }
         | V::SnowManaSpentToCastSource
         | V::TreasureManaSpentToCastSource
         | V::SquadCount
@@ -1561,6 +1563,8 @@ impl Effect {
             | Effect::GrantSorcerySpellsFlashThisTurn
             | Effect::GrantMatchingSpellsFlashThisTurn { .. }
             | Effect::RagingRiver
+            | Effect::RaidingParty
+            | Effect::ChooseSecondBasicLandTypeForSource
             | Effect::YourCreaturesUntargetableByOpponentsThisTurn
             | Effect::TargetAttackersNowAttackTargetPlayer
             | Effect::Parade

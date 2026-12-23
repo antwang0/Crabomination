@@ -509,6 +509,75 @@ fn cr_601_2h_repeated_costs_are_mana_spent_on_the_spell() {
     assert_eq!(spent(&g).0, 4);
 }
 
+/// CR 601.2c / 109.2 / 205.4e — what isn't offered isn't taken, "any target" is no graveyard card, and a legendary
+/// sorcery that can't be cast asks nothing. (`meta_sweep nextslot`.)
+#[test]
+fn cr_601_2c_only_an_offered_target_is_taken() {
+    let begin = |g: &mut GameState, def, first| {
+        let id = hand(g, 0, def);
+        flood(g, 0);
+        g.players[0].wants_ui = true;
+        g.perform_action(GameAction::CastSpell {
+            card_id: id,
+            target: Some(first),
+            additional_targets: vec![],
+            mode: None,
+            x_value: None,
+        })
+    };
+    let mut g = pod(2);
+    let dead = bury(&mut g, 0, catalog::grizzly_bears());
+    let other = bury(&mut g, 0, catalog::llanowar_elves());
+    begin(&mut g, catalog::morgue_burst(), perm(dead)).unwrap();
+    assert!(g.submit_decision(DecisionAnswer::Target(perm(other))).is_err());
+    assert!(g.pending_decision.is_some(), "still asked");
+    g.submit_decision(DecisionAnswer::Target(Target::Player(1))).unwrap();
+    drain_stack(&mut g);
+    assert_eq!(life(&g, 1), 18);
+
+    let mut g = pod(2);
+    let dead = bury(&mut g, 0, catalog::grizzly_bears());
+    ready(&mut g, 1, catalog::hill_giant());
+    assert!(begin(&mut g, catalog::yawgmoths_vile_offering(), perm(dead)).is_err());
+    assert!(g.pending_decision.is_none());
+}
+
+/// CR 601.2f / 107.3a — what a person can't pay is refused before the targets are asked for, and no such X is offered.
+#[test]
+fn cr_601_2f_an_unpayable_kick_or_x_asks_for_no_target() {
+    let mut g = pod(2);
+    let bears = ready(&mut g, 0, catalog::grizzly_bears());
+    ready(&mut g, 0, catalog::hill_giant());
+    g.players[0].wants_ui = true;
+    g.players[0].manual_mana = true;
+    g.players[0].mana_pool.add(Color::Green, 4);
+    let spell = hand(&mut g, 0, catalog::strength_of_the_tajuru());
+    let kicked = |g: &mut GameState, times| {
+        g.perform_action(GameAction::CastSpellMultikicked {
+            card_id: spell,
+            times,
+            target: Some(perm(bears)),
+            additional_targets: vec![],
+            mode: None,
+            x_value: Some(1),
+        })
+    };
+    assert!(kicked(&mut g, 3).is_err() && g.pending_decision.is_none());
+    assert!(kicked(&mut g.clone(), 1).is_ok());
+    g.perform_action(GameAction::CastSpell {
+        card_id: spell,
+        target: Some(perm(bears)),
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    })
+    .unwrap();
+    let crabomination::decision::Decision::ChooseAmount { max, .. } = &g.pending_decision.as_ref().unwrap().decision else {
+        panic!("X is asked for");
+    };
+    assert_eq!(*max, 2, "{{X}}{{G}}{{G}} out of four");
+}
+
 /// CR 601.2c / 601.2f — a later target whose own tax can't be paid isn't offered to a person.
 #[test]
 fn cr_601_2f_an_unaffordable_target_is_not_offered() {
@@ -538,4 +607,217 @@ fn cr_601_2f_an_unaffordable_target_is_not_offered() {
         assert!(legal.contains(&perm(elves)));
         assert_eq!(legal.contains(&perm(regent)), offered, "{extra} spare mana");
     }
+}
+
+// ── `decks::cmdr_dec23_i` ───────────────────────────────────────────────────
+
+fn plain_cast(g: &mut GameState, id: CardId, targets: &[Target], x: Option<u32>) -> bool {
+    g.priority.player_with_priority = 0;
+    let ok = g
+        .perform_action(GameAction::CastSpell {
+            card_id: id,
+            target: targets.first().cloned(),
+            additional_targets: targets.iter().skip(1).cloned().collect(),
+            mode: None,
+            x_value: x,
+        })
+        .is_ok();
+    drain_stack(g);
+    ok
+}
+
+/// CR 601.2g — only basic lands' mana casts Imperiosaur, only Treasures' the cheap Security Rhox; the rest stays put.
+#[test]
+fn cr_601_2g_spend_only_mana_produced_by() {
+    for (basics, ok) in [(3, false), (4, true)] {
+        let mut g = pod(2);
+        for _ in 0..basics {
+            ready(&mut g, 0, catalog::forest());
+        }
+        let ring = ready(&mut g, 0, catalog::sol_ring());
+        let elf = ready(&mut g, 0, catalog::llanowar_elves());
+        g.players[0].mana_pool.add(Color::Green, 1);
+        let dino = hand(&mut g, 0, catalog::imperiosaur());
+        assert_eq!(plain_cast(&mut g, dino, &[], None), ok);
+        assert!(!tapped(&g, ring) && !tapped(&g, elf));
+        assert_eq!(g.players[0].mana_pool.total(), 1, "nobody knows where that one came from");
+    }
+    for treasures in [0, 2] {
+        let mut g = pod(2);
+        ready(&mut g, 0, catalog::mountain());
+        ready(&mut g, 0, catalog::forest());
+        let made = crabomination::effect::Effect::CreateToken {
+            who: crabomination::effect::PlayerRef::You,
+            count: crabomination::effect::Value::Const(treasures),
+            definition: std::sync::Arc::new(crabomination::game::effects::treasure_token()),
+        };
+        let rhox = hand(&mut g, 0, catalog::security_rhox());
+        resolve(&mut g, &made, rhox, 0);
+        g.priority.player_with_priority = 0;
+        let cast = g.perform_action(GameAction::CastSpellAlternative {
+            card_id: rhox,
+            pitch_card: None,
+            target: None,
+            additional_targets: vec![],
+            mode: None,
+            x_value: None,
+        });
+        assert_eq!(cast.is_ok(), treasures == 2);
+        assert_eq!(named(&g, "Treasure"), 0);
+    }
+}
+
+/// CR 609.4b — white pays a red pip; a red pip only.
+#[test]
+fn sunglasses_of_urza_see_red() {
+    for (def, ok) in [(catalog::lightning_bolt(), true), (catalog::giant_growth(), false)] {
+        let mut g = pod(2);
+        ready(&mut g, 0, catalog::plains());
+        ready(&mut g, 0, catalog::sunglasses_of_urza());
+        let bears = ready(&mut g, 0, catalog::grizzly_bears());
+        let id = hand(&mut g, 0, def);
+        assert_eq!(plain_cast(&mut g, id, &[perm(bears)], None), ok);
+    }
+}
+
+/// CR 509.1d — {1} for a creature with power 3 or more, nothing for a weaker one.
+#[test]
+fn hipparion_pays_to_block_the_strong() {
+    for (def, lands, ok) in
+        [(catalog::grizzly_bears(), 0, true), (catalog::hill_giant(), 0, false), (catalog::hill_giant(), 1, true)]
+    {
+        let mut g = pod(2);
+        let raider = ready(&mut g, 0, def);
+        let horse = ready(&mut g, 1, catalog::hipparion());
+        for _ in 0..lands {
+            ready(&mut g, 1, catalog::plains());
+        }
+        assert!(attack(&mut g, raider, 1));
+        assert_eq!(block(&mut g, &[(horse, raider)]), ok);
+    }
+}
+
+/// "Not more than the amount of {B} spent on X": the red half of X burns and heals nobody.
+#[test]
+fn soul_burn_heals_for_its_black_mana() {
+    for (black, red, gained) in [(5, 0, 2), (3, 2, 2), (2, 3, 1)] {
+        let mut g = pod(2);
+        g.players[0].mana_pool.add(Color::Black, black);
+        g.players[0].mana_pool.add(Color::Red, red);
+        let id = hand(&mut g, 0, catalog::soul_burn());
+        let before = life(&g, 0);
+        assert!(plain_cast(&mut g, id, &[Target::Player(1)], Some(2)));
+        assert_eq!((life(&g, 1), life(&g, 0) - before), (18, gained), "{black} / {red}");
+    }
+    let mut g = pod(2);
+    g.players[0].mana_pool.add(Color::Black, 1);
+    g.players[0].mana_pool.add(Color::Green, 4);
+    let id = hand(&mut g, 0, catalog::soul_burn());
+    assert!(!plain_cast(&mut g, id, &[Target::Player(1)], Some(2)), "no green on X");
+}
+
+/// CR 107.3c — X is the fullest opposing graveyard's count, paid for, whatever was asked.
+#[test]
+fn spoils_of_war_counts_and_pays_its_own_x() {
+    let mut g = pod(3);
+    for (seat, n) in [(0, 5), (1, 1), (2, 3)] {
+        for _ in 0..n {
+            bury(&mut g, seat, catalog::grizzly_bears());
+        }
+    }
+    bury(&mut g, 2, catalog::shock());
+    let bears = ready(&mut g, 0, catalog::grizzly_bears());
+    let id = hand(&mut g, 0, catalog::spoils_of_war());
+    g.players[0].mana_pool.add(Color::Black, 3);
+    assert!(!g.clone().perform_action(GameAction::CastSpell {
+        card_id: id,
+        target: Some(perm(bears)),
+        additional_targets: vec![],
+        mode: None,
+        x_value: Some(1),
+    }).is_ok_and(|_| true));
+    g.players[0].mana_pool.add(Color::Black, 1);
+    assert!(plain_cast(&mut g, id, &[perm(bears)], None));
+    assert_eq!(count(&g, bears, PLUS), 3);
+}
+
+/// CR 305.7 — basics of the first type are the second, nonbasics are what they were.
+#[test]
+fn illusionary_terrain_swaps_one_basic_for_another() {
+    let mut g = pod(2);
+    let forest = ready(&mut g, 1, catalog::forest());
+    let island = ready(&mut g, 1, catalog::island());
+    let dual = ready(&mut g, 1, catalog::overgrown_tomb());
+    script(&mut g, [DecisionAnswer::Color(Color::Green), DecisionAnswer::Color(Color::Red)]);
+    enters(&mut g, 0, catalog::illusionary_terrain());
+    let types = |id| g.computed_permanent(id).unwrap().subtypes().land_types.to_vec();
+    assert_eq!(types(forest), [LandType::Mountain]);
+    assert_eq!(types(island), [LandType::Island]);
+    assert_eq!(types(dual).len(), 2);
+}
+
+#[test]
+fn illuminated_folio_wants_two_cards_of_a_color() {
+    let mut g = pod(2);
+    let book = ready(&mut g, 0, catalog::illuminated_folio());
+    hand(&mut g, 0, catalog::shock());
+    hand(&mut g, 0, catalog::grizzly_bears());
+    hand(&mut g, 0, catalog::sol_ring());
+    assert!(!activate(&mut g, book, 0, &[]));
+    hand(&mut g, 0, catalog::lightning_bolt());
+    let before = cards(&g, 0);
+    assert!(activate(&mut g, book, 0, &[]));
+    assert_eq!(cards(&g, 0), before + 1);
+}
+
+/// Each player saves two Plains a tapped white creature; one saved by anybody stays. CR 702.11 by color.
+#[test]
+fn raiding_party_burns_the_plains_nobody_saved() {
+    let mut g = pod(3);
+    let party = ready(&mut g, 0, catalog::raiding_party());
+    ready(&mut g, 0, catalog::orcish_lumberjack());
+    let knight = ready(&mut g, 1, catalog::savannah_lions());
+    ready(&mut g, 2, catalog::grizzly_bears());
+    let plains: Vec<_> = [1, 1, 1, 2].iter().map(|s| ready(&mut g, *s, catalog::plains())).collect();
+    let forest = ready(&mut g, 2, catalog::forest());
+    assert!(!legal(&g, catalog::disenchant(), &[perm(party)]));
+    assert!(legal(&g, catalog::naturalize(), &[perm(party)]));
+    script(&mut g, [DecisionAnswer::Cards(vec![knight]), DecisionAnswer::Cards(vec![plains[0], plains[3]])]);
+    assert!(activate(&mut g, party, 0, &[]));
+    let left: Vec<bool> = plains.iter().map(|p| on_board(&g, *p)).collect();
+    assert_eq!(left, [true, false, false, true]);
+    assert!(tapped(&g, knight) && on_board(&g, forest));
+}
+
+/// The crew that rowed this turn drowns with it, and nobody else.
+#[test]
+fn vodalian_war_machine_takes_its_crew_down() {
+    let mut g = pod(2);
+    let machine = ready(&mut g, 0, catalog::vodalian_war_machine());
+    let crew: Vec<_> = (0..3).map(|_| ready(&mut g, 0, catalog::merfolk_of_the_pearl_trident())).collect();
+    assert!(activate(&mut g, machine, 0, &[]) && activate(&mut g, machine, 1, &[]));
+    assert_eq!(pt(&g, machine), (2, 5));
+    destroy(&mut g, machine);
+    let left: Vec<bool> = crew.iter().map(|c| on_board(&g, *c)).collect();
+    assert_eq!(left.iter().filter(|l| **l).count(), 1);
+    assert!(crew.iter().all(|c| !on_board(&g, *c) || !tapped(&g, *c)), "the idle one");
+}
+
+/// CR 603.8 — while the color leads, untied; the first tie ends it.
+#[test]
+fn call_to_arms_stands_while_its_color_leads() {
+    let mut g = pod(2);
+    let lions = ready(&mut g, 0, catalog::savannah_lions());
+    ready(&mut g, 1, catalog::grizzly_bears());
+    script(&mut g, [DecisionAnswer::Color(Color::Green)]);
+    let call = enters(&mut g, 0, catalog::call_to_arms());
+    g.check_state_based_actions();
+    drain_stack(&mut g);
+    assert!(on_board(&g, call));
+    assert_eq!(pt(&g, lions), (3, 2));
+    enters(&mut g, 1, catalog::hill_giant());
+    g.check_state_based_actions();
+    drain_stack(&mut g);
+    assert!(!on_board(&g, call));
+    assert_eq!(pt(&g, lions), (2, 1));
 }

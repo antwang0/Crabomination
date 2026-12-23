@@ -5389,7 +5389,10 @@ impl SelectionRequirement {
             | Self::Enchantment
             | Self::Planeswalker
             | Self::Land
-            | Self::Nonland => true,
+            | Self::Nonland
+            // "Any target" (CR 115.4): a player is no card either.
+            | Self::Player
+            | Self::OpponentPlayer => true,
             Self::HasCardType(t) => !matches!(t, CardType::Instant | CardType::Sorcery | CardType::Kindred),
             Self::And(a, b) => a.names_permanent_kind() || b.names_permanent_kind(),
             Self::Or(a, b) => a.names_permanent_kind() && b.names_permanent_kind(),
@@ -6490,6 +6493,15 @@ pub struct CardDefinition {
     /// `ActivatedAbility::x_mana_color`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub x_mana_color: Option<crate::mana::Color>,
+    /// … "and/or" a second colour (Soul Burn): X is paid as pips of either.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub x_mana_also: Option<crate::mana::Color>,
+    /// "X is [this] as you cast this spell", and it is paid for (Spoils of War): the caster names no X.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub x_exact: Option<Value>,
+    /// CR 601.2g — "Spend only mana produced by [these] to cast this spell" (Imperiosaur).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub only_mana_from: Option<ManaFrom>,
     /// CR 702.95 — Soulbond bonus. When `Some`, this card carries the Soulbond
     /// keyword and, while paired (`CardInstance.soulbond_partner`), confers
     /// this bonus on BOTH itself and its partner. Defaults to `None`.
@@ -8160,6 +8172,13 @@ pub enum DynamicPt {
     GreatestNoncreatureManaValueYoursAndGraveyard { toughness: i32 },
 }
 
+/// The sources whose mana alone may pay a cost (`only_mana_from`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ManaFrom {
+    BasicLands,
+    Treasures,
+}
+
 fn one_i32() -> i32 { 1 }
 
 /// An alternative (pitch) cost. Replaces the normal mana cost when the
@@ -8168,6 +8187,9 @@ fn one_i32() -> i32 { 1 }
 /// sacrifices the resulting permanent on ETB via `evoke_sacrifice`.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 pub struct AlternativeCost {
+    /// CR 601.2g — "Spend only mana produced by Treasures to cast it this way" (Security Rhox).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub only_mana_from: Option<ManaFrom>,
     /// Mana paid for the alternative cast (often empty / `{0}` for pitch
     /// spells, but non-empty for evoke or kicker-style alternatives).
     /// The alternative cost is only for a cast **from the graveyard** ("you
@@ -9796,6 +9818,7 @@ macro_rules! eot_wear_off_cold {
         $m!(none granted_alt_cast_cost_eot);
         $m!(none granted_cast_surcharge_eot);
         $m!(empty regeneration_draws);
+        $m!(empty tapped_to_pay_this_turn);
         $m!(empty saddled_by);
         $m!(empty crewed_by);
     };
@@ -10040,6 +10063,9 @@ pub struct CardCold {
     /// Seats that may draw as a shield of `Effect::RegenerateThenMayDraw` is used, one per
     /// shield; gone with the shields.
     pub regeneration_draws: Vec<u8>,
+    /// Permanents tapped this turn to pay for abilities of this one that say so
+    /// (`ActivatedAbility::remembers_tapped`, Vodalian War Machine).
+    pub tapped_to_pay_this_turn: Vec<CardId>,
     /// CR 702.9 — the creatures that have crewed this Vehicle this turn. Read by
     /// `Value::SourceCrewerCount` for "for each creature that crewed it this
     /// turn" (Luxurious Locomotive). Cleared at end of turn / on leaving play.
@@ -11341,6 +11367,8 @@ pub struct CardData {
     /// `StaticEffect::LandsYouControlAreChosenType` to add that type to the
     /// controller's lands. `None` until the ETB choice resolves.
     pub chosen_land_type: Option<LandType>,
+    /// The second type of a pair chosen as this entered (Illusionary Terrain).
+    pub second_land_type: Option<LandType>,
     /// A number chosen as this permanent entered (Sanctum Prelate — "choose a
     /// number"). Read by `noncreature_spell_cast_locked` for the chosen-MV lock.
     pub chosen_number: Option<u32>,
@@ -12412,6 +12440,7 @@ impl CardInstance {
             may_cast_back_from_graveyard: false,
             chosen_creature_type: None,
             chosen_land_type: None,
+            second_land_type: None,
             chosen_number: None,
             chosen_mode: None,
             chosen_card_type: None,
@@ -13545,6 +13574,9 @@ impl CardInstance {
         }
         if self.chosen_land_type.is_some() {
             self.chosen_land_type = None;
+        }
+        if self.second_land_type.is_some() {
+            self.second_land_type = None;
         }
         if self.chosen_number.is_some() {
             self.chosen_number = None;

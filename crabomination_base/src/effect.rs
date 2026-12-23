@@ -367,6 +367,8 @@ pub enum Selector {
     /// Spawning's "put a +1/+1 counter on each of them"). Reset per resolution
     /// root.
     LastCreatedTokens,
+    /// "… tapped this turn to pay for its abilities" (Vodalian War Machine), the source as it last was.
+    TappedToPayForSourceThisTurn,
     /// The permanents a proliferate in this resolution put a counter on
     /// (CR 701.34a — Ripples of Potential's "permanents you control that had
     /// a counter put on them this way"). Resets between resolution roots.
@@ -1378,6 +1380,9 @@ pub enum Value {
     DesertManaSpentToCastSource,
     /// `DesertManaSpentToCastSource` for Caves (Bat Colony).
     CaveManaSpentToCastSource,
+    /// The most cards matching `filter` in any one opponent's graveyard (Spoils of War's "an
+    /// opponent's graveyard", the caster's pick).
+    MostCardsInAnOpponentsGraveyard { filter: SelectionRequirement },
     /// Mana from snow sources spent to cast the source spell — "the amount of
     /// {S} spent to cast this spell" (Blessing of Frost): the
     /// `CardData::cast_snow_mana` stamp, read off the pool's snow provenance
@@ -2459,6 +2464,11 @@ pub enum Predicate {
     /// CR 601.2 — the card's `as_cast_condition` held as it was cast: the
     /// resolving spell's stamp, or (an ETB trigger) its permanent's.
     CastConditionHeld,
+    /// Two cards in the controller's hand share a color (Illuminated Folio's reveal, the cards unnamed).
+    TwoCardsInHandShareAColor,
+    /// The source's chosen color is the most common, untied, among nontoken permanents its chosen
+    /// player controls (Call to Arms). Printed colors: a static of this reads it mid-layer.
+    ChosenColorLeadsForChosenPlayer,
     /// "If you've cast a spell from a graveyard or activated an ability of a
     /// card in a graveyard this turn" (Laboratory Drudge). Reads
     /// `Player.used_graveyard_this_turn`.
@@ -6450,6 +6460,12 @@ pub enum Effect {
     /// into "left" and "right", then you name a side for each creature you attack with; only
     /// flyers and that side's creatures may block it this combat.
     RagingRiver,
+    /// Raiding Party: each player taps white creatures of theirs and names two Plains for each;
+    /// every Plains nobody named is destroyed.
+    RaidingParty,
+    /// The second of "choose two basic land types" (Illusionary Terrain), after
+    /// `ChooseBasicLandTypeForSource`.
+    ChooseSecondBasicLandTypeForSource,
     /// CR 603.7a — "At the beginning of your next upkeep, `body`." A general
     /// one-shot delayed trigger bound to the resolving source (Giant Slug,
     /// Hazezon Tamar).
@@ -13117,6 +13133,7 @@ pub fn static_effect_changes_land_types(effect: &StaticEffect) -> bool {
         | SE::LandTypeChanger { .. }
         | SE::LandTypeChangerWhileCounters { .. }
         | SE::LandTypeChangerChosen { .. }
+        | SE::ChosenBasicsAreSecondType
         | SE::LandsYouControlAreChosenType
         | SE::SelfIsChosenLandType => true,
         SE::WhileClassLevelAtLeast { inner, .. }
@@ -13174,6 +13191,7 @@ pub fn static_effect_strips_abilities(effect: &StaticEffect) -> bool {
     match effect {
         // Dress Down; Titania's Song; Alpine Moon; Ultima.
         SE::CreaturesLoseAllAbilities
+        | SE::ChosenBasicsAreSecondType
         | SE::LoyalPlaneswalkersAreCreatures
         | SE::MatchingLoseAllAbilities { .. }
         | SE::LandsLoseNonManaAbilities

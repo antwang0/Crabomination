@@ -118,11 +118,24 @@ impl GameState {
     }
 
     /// `action` just ran from `before`: a wrapped cast that stopped to ask is undone.
-    pub(crate) fn hold_wrapped_cast(&mut self, before: GameState, mut action: GameAction) {
-        if self.replay_asked() && wrapper(&mut action).is_some() {
-            self.undo_but_ask(before);
-            self.note_replay(Some(action), Picks::default());
+    /// Refused if it asks for a target of a cast that can't be paid for (CR 601.2f).
+    pub(crate) fn hold_wrapped_cast(&mut self, before: GameState, mut action: GameAction) -> Result<(), GameError> {
+        if !self.replay_asked() || wrapper(&mut action).is_none() {
+            return Ok(());
         }
+        self.undo_but_ask(before);
+        self.note_replay(Some(action), Picks::default());
+        let mut probe = self.clone();
+        for p in &mut probe.players {
+            p.manual_mana = false;
+        }
+        // One answer: its replay is held here in turn, and settles the next.
+        if let Err(e @ GameError::Mana(_)) = probe.settle_target_ask() {
+            self.pending_decision = None;
+            self.scratch.replay = None;
+            return Err(e);
+        }
+        Ok(())
     }
 
     /// `asked` is being answered: the answers before it are back in place, or gone
