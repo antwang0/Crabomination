@@ -60,6 +60,7 @@ pub const SPECTATOR_SEAT: usize = usize::MAX;
 /// 7: a time limit for building the decks ([`TableSettings::build_minutes`]),
 /// with [`ClientMsg::DeckSoFar`]. An older client is told in words, and when
 /// time is up its player gets a bot's deck unless the table has one from them.
+/// The first servers of it forgot such a deck once its player was gone.
 pub const PROTOCOL: u32 = 7;
 
 /// The oldest protocol this build can still play with. Raise it to
@@ -232,11 +233,11 @@ pub enum ClientMsg {
     /// the same cards as before. What was drafted or opened goes with any
     /// number of basic lands.
     Sideboard { decklist: String },
-    /// Lobby, while there is a time limit for the decks
-    /// ([`DraftStage::Built::seconds`]): how far the sender has come with
-    /// theirs, the rest of the pool for a sideboard. When time is up the server
-    /// makes a deck of it. An empty list takes that back, for the deck the table
-    /// has.
+    /// Lobby, after a draft: how far the sender has come with their deck, the
+    /// rest of the pool for a sideboard. The server keeps it for them
+    /// ([`DraftStage::Built::begun`]), and makes a deck of it if there is a time
+    /// limit and it runs out ([`DraftStage::Built::seconds`]). An empty list
+    /// takes that back, for the deck the table has.
     DeckSoFar { decklist: String },
     /// Lobby, in a draft: take the `card`th of the pack in front of the sender
     /// for pick [`DraftView::pick`]. Until the packs move on they can take
@@ -462,6 +463,10 @@ pub enum DraftStage {
         /// sideboard, until they have built one.
         #[serde(default)]
         your_deck: String,
+        /// How far the recipient has come with another
+        /// ([`ClientMsg::DeckSoFar`]): empty if they haven't begun one.
+        #[serde(default)]
+        begun: String,
         /// How long there still is to build the decks, where there is a limit
         /// ([`TableSettings::build_minutes`]). At 0 the server is finishing
         /// those that aren't done.

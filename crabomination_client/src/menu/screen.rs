@@ -1053,6 +1053,7 @@ fn menu_actions(
         }
         MenuAction::Rejoin => match SavedSeat::load() {
             Some(SavedSeat { addr, token, at_table: true, .. }) => {
+                online.hosting.host_again(&addr, &sanitize_name(&fields.player_name));
                 return online.go(&fields, Ok((addr, Arrival::PlayAgain(token))));
             }
             Some(SavedSeat { addr, token, format, .. }) => {

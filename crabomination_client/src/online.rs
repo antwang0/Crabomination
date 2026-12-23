@@ -15,7 +15,7 @@ use std::time::Duration;
 use bevy::prelude::*;
 use crabomination::invite;
 #[cfg(not(target_arch = "wasm32"))]
-use crabomination::server::{discovery, host::{HostOptions, LobbyHost}, tcp_client, ClientChannel};
+use crabomination::server::{discovery, host::{HostOptions, LobbyHost}, lobby::left_a_game, tcp_client, ClientChannel};
 
 use crate::net_plugin::ServerLink;
 #[cfg(not(target_arch = "wasm32"))]
@@ -175,11 +175,11 @@ impl Hosting {
         Ok(addr)
     }
 
-    /// Before rejoining a match at `addr`: if this client was its server and
-    /// went down with it, host again, which picks the match up where it was.
+    /// Before going back to a match or a table at `addr`: if this client was its
+    /// server and went down with it, host again, which picks it up where it was.
     pub(crate) fn host_again(&mut self, addr: &str, player: &str) {
         let Ok(at) = addr.parse::<std::net::SocketAddr>() else { return };
-        if !self.is_on() && at.ip().is_loopback() && hosted_matches().is_some_and(|d| holds_a_match(&d)) {
+        if !self.is_on() && at.ip().is_loopback() && hosted_matches().is_some_and(|d| left_a_game(&d)) {
             // An error is a server already on that port: the one to rejoin.
             if let Err(e) = self.start(at.port(), player) {
                 eprintln!("host: {e}");
@@ -212,17 +212,11 @@ impl Hosting {
     }
 }
 
-/// Where a hosted server keeps its running matches.
+/// Where a hosted server keeps its running matches, and tables where decks are
+/// being built.
 #[cfg(not(target_arch = "wasm32"))]
 fn hosted_matches() -> Option<std::path::PathBuf> {
     Some(dirs::data_dir()?.join("crabomination").join("hosted_matches"))
-}
-
-/// Whether a server that kept its matches in `dir` left one unfinished.
-#[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn holds_a_match(dir: &std::path::Path) -> bool {
-    std::fs::read_dir(dir)
-        .is_ok_and(|files| files.flatten().any(|f| f.path().extension().is_some_and(|e| e == "jsonl")))
 }
 
 /// A browser can't listen for connections.

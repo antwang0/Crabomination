@@ -9,9 +9,13 @@
 //!
 //! [`TableSettings::draft`]: crate::net::TableSettings::draft
 
+use std::sync::Arc;
 use std::thread::JoinHandle;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
+use serde::{Deserialize, Serialize};
+
+use crate::card::CardDefinition;
 use crate::cube::{CardFactory, card_def};
 use crate::deck_helper::finish_deck;
 use crate::draft::{DraftPod, DraftPool, PACK_SIZE, POD_SIZE, PickAction, bot_pick, is_free_land};
@@ -212,8 +216,8 @@ pub(super) struct Built {
     pub(super) ready: Vec<bool>,
     /// Sealed: what a bot plays of each seat's pool.
     bots: Vec<Deck>,
-    /// With a time limit: what each player's deck looks like so far, if they
-    /// have changed it since the table had it.
+    /// What each player's deck looks like so far, if it isn't as the table has
+    /// it: for them to come back to, and for when time is up.
     begun: Vec<Option<Deck>>,
     /// Since when they build them. `None` once they have been played.
     since: Option<Instant>,
@@ -222,6 +226,22 @@ pub(super) struct Built {
     /// It is, and the decks are being finished.
     finishing: Option<Making>,
     over: bool,
+}
+
+/// A table's decks, as they are written down ([`Built::save`]): each as a
+/// decklist, by seat.
+#[derive(Serialize, Deserialize)]
+pub(super) struct Saved {
+    decks: Vec<String>,
+    bots: Vec<String>,
+    begun: Vec<Option<String>>,
+    played: bool,
+    /// When time is up, in seconds since 1970.
+    due: Option<u64>,
+}
+
+fn unix_now() -> f64 {
+    SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64())
 }
 
 /// How a table's time limit for the decks stands.
@@ -286,13 +306,53 @@ impl Built {
     /// This is how far `seat` has come with theirs, finished or not. An empty
     /// list is a change of mind: they play what they had.
     pub(super) fn begin(&mut self, seat: usize, list: &str) -> Result<(), String> {
-        if self.due.is_some() && !self.time_is_up() {
+        if !self.time_is_up() {
+            let had = &self.decks[seat];
             self.begun[seat] = match list.trim() {
                 "" => None,
-                list => Some(divided(&self.decks[seat], list)?),
+                list => Some(divided(had, list)?).filter(|new| names(&new.main) != names(&had.main)),
             };
         }
         Ok(())
+    }
+
+    /// How far `seat` has come with a deck the table doesn't have yet, as a
+    /// decklist.
+    pub(super) fn begun(&self, seat: usize) -> Option<String> {
+        self.begun[seat].as_ref().map(Deck::list)
+    }
+
+    /// To write down, for a server that picks the table up again
+    /// ([`Self::restore`]). Not while decks are being finished: what they are
+    /// made of is what was written before.
+    pub(super) fn save(&self, now: Instant) -> Option<Saved> {
+        let lists = |decks: &[Deck]| decks.iter().map(Deck::list).collect();
+        let due = self.due.map(|due| unix_now() + due.saturating_duration_since(now).as_secs_f64());
+        (!self.time_is_up()).then(|| Saved {
+            decks: lists(&self.decks),
+            bots: lists(&self.bots),
+            begun: (0..self.begun.len()).map(|seat| self.begun(seat)).collect(),
+            played: self.since.is_none(),
+            due: due.map(|due| due.round() as u64),
+        })
+    }
+
+    /// The decks as they were `saved`. `None` if this version of the game
+    /// doesn't have all of their cards.
+    pub(super) fn restore(saved: &Saved, now: Instant) -> Option<Self> {
+        let read = |list: &String| {
+            let read = crate::decklist::parse_decklist(list);
+            read.unknown.is_empty().then(|| Deck::new(&read.main, &read.sideboard))
+        };
+        let read_all = |lists: &[String]| lists.iter().map(read).collect::<Option<Vec<_>>>();
+        let mut built = Self::new(read_all(&saved.decks)?, read_all(&saved.bots)?);
+        for (begun, list) in built.begun.iter_mut().zip(&saved.begun) {
+            *begun = list.as_ref().and_then(read);
+        }
+        let left = |due: u64| Duration::from_secs_f64((due as f64 - unix_now()).max(0.0));
+        built.since = (!saved.played).then_some(now);
+        built.due = saved.due.map(|due| now + left(due));
+        Some(built)
     }
 
     /// See to the limit at `now`: when time is up every seat gets a deck, made
@@ -362,15 +422,21 @@ fn divided(was: &Deck, text: &str) -> Result<Deck, String> {
     let mut new = Deck::new(&read.main, &read.sideboard);
     new.side.retain(|card| !is_free_land(card.name));
     let picks = |deck: &Deck| {
-        let mut names: Vec<_> = deck.main.iter().chain(&deck.side).map(|card| card.name).collect();
-        names.retain(|name| !is_free_land(name));
-        names.sort_unstable();
-        names
+        let mut picks = names(deck.main.iter().chain(&deck.side));
+        picks.retain(|name| !is_free_land(name));
+        picks
     };
     if picks(&new) != picks(was) {
         return Err("those aren't the cards you have to build with".into());
     }
     Ok(new)
+}
+
+/// The names of these cards, in order.
+fn names<'a>(cards: impl IntoIterator<Item = &'a Arc<CardDefinition>>) -> Vec<&'static str> {
+    let mut names: Vec<_> = cards.into_iter().map(|card| card.name).collect();
+    names.sort_unstable();
+    names
 }
 
 /// What becomes of a deck its player had no more time for. As it is, if it can
@@ -555,8 +621,11 @@ mod tests {
         let start = Instant::now();
         let minute = Duration::from_secs(60);
         let one = list(&built, 1, 5, 2);
+        // With a limit or without, it is there for them to come back to.
         built.begin(1, &one).unwrap();
-        assert!(built.begun[1].is_none() && built.seconds(start).is_none(), "nobody needs to know");
+        assert_eq!((built.begun(1).as_ref(), built.seconds(start)), (Some(&one), None));
+        built.begin(1, "").unwrap();
+        assert_eq!(built.begun(1), None);
 
         built.start_clock(Some(10 * minute), start);
         assert_eq!(built.seconds(start + minute), Some(540));
@@ -566,8 +635,22 @@ mod tests {
         built.begin(1, &one).unwrap();
         built.begin(2, &list(&built, 2, 21, 19)).unwrap();
         assert!(built.begin(3, &one).unwrap_err().contains("aren't the cards"));
+        built.begin(3, &list(&built, 3, 0, 0)).unwrap();
+        assert_eq!(built.begun(3), None, "it is as the table has it");
+
+        // The server goes down for a moment, and the next one has it all.
+        let saved = serde_json::to_string(&built.save(start + 4 * minute).unwrap()).unwrap();
+        let back = Built::restore(&serde_json::from_str(&saved).unwrap(), start).unwrap();
+        let lists = |built: &Built| [&built.decks, &built.bots].map(|decks| decks.iter().map(Deck::list).collect::<Vec<_>>());
+        assert_eq!(lists(&back), lists(&built));
+        assert!((0..4).all(|seat| back.begun(seat) == built.begun(seat)) && back.begun(2).is_some());
+        assert!(back.seconds(start).is_some_and(|left| (350..=361).contains(&left)));
+        let unknown = saved.replacen("Swamp", "Card Of Another Version", 1);
+        assert!(Built::restore(&serde_json::from_str(&unknown).unwrap(), start).is_none());
+
         assert_eq!(built.keep_time(start + 10 * minute + LATE_MAIL), Limit::Up);
         assert_eq!((built.time_is_up(), built.seconds(start)), (true, Some(0)));
+        assert!(built.save(start).is_none());
         // Too late.
         built.begin(2, "").unwrap();
         built.limit(None, start);

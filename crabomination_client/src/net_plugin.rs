@@ -438,8 +438,8 @@ impl ServerLink {
         self.version.is_some_and(|v| v.protocol >= crabomination::net::LobbyFormat::Sealed.since())
     }
 
-    /// Whether the server's tables can limit the time for the decks (protocol
-    /// 7).
+    /// Whether the server's tables can limit the time for the decks, and hear
+    /// how far they are (protocol 7).
     pub(crate) fn has_deck_limit(&self) -> bool {
         self.version.is_some_and(|v| v.protocol >= 7)
     }
@@ -1907,11 +1907,11 @@ mod tests {
         fn a_hosted_match_is_there_to_pick_up() {
             let dir = std::env::temp_dir().join(format!("crab-hosted-{}", std::process::id()));
             let _ = std::fs::remove_dir_all(&dir);
-            assert!(!crate::online::holds_a_match(&dir));
+            assert!(!crabomination::server::lobby::left_a_game(&dir));
             let host = host_in(Some(dir.clone()));
             let [mut a, _b] = duel(&host);
             // Written once the seats are set up, just after the first views.
-            until(&mut a, |_| crate::online::holds_a_match(&dir).then_some(()));
+            until(&mut a, |_| crabomination::server::lobby::left_a_game(&dir).then_some(()));
             let _ = std::fs::remove_dir_all(&dir);
         }
 

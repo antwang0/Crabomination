@@ -6,8 +6,9 @@
 //!   `0.0.0.0:7778`). Invites assume the port after `CRAB_BIND`'s. `0` = none.
 //! - `CRAB_LOBBY=0` — pair clients up as they connect, in `CRAB_FORMAT`,
 //!   instead of letting them make and join lobbies.
-//! - `CRAB_SAVE_DIR` — lobby mode: where running matches are kept, so that
-//!   players can reconnect to them after a restart (default `saved_matches`).
+//! - `CRAB_SAVE_DIR` — lobby mode: where running matches are kept, and tables
+//!   where decks are being built, so that players can reconnect to them after a
+//!   restart (default `saved_matches`).
 //!   The files hold every hand and library. `0` = matches end with the server.
 //! - `CRAB_DISCOVERY=0` — lobby mode: don't answer clients looking for servers
 //!   on this network (UDP 7779-7782). `CRAB_SERVER_NAME` is what they see.

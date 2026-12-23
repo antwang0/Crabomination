@@ -322,7 +322,7 @@ pub(super) fn new_name(prefix: &str, suffix: &str) -> String {
 
 /// Create (or empty) a file only this user can read: a journal holds every
 /// hand and the tokens that claim its seats.
-fn private_file(path: &Path) -> std::io::Result<File> {
+pub(super) fn private_file(path: &Path) -> std::io::Result<File> {
     let mut o = std::fs::OpenOptions::new();
     o.write(true).create(true).truncate(true);
     #[cfg(unix)]

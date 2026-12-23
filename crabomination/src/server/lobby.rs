@@ -17,11 +17,14 @@
 //!   to [`run_match`].
 
 use crate::fxhash::{HashMap, HashSet};
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{mpsc, Arc, Weak};
 use std::thread;
 use std::time::{Duration, Instant};
+
+use serde::{Deserialize, Serialize};
 
 use crate::game::GameState;
 use crate::net::{
@@ -571,6 +574,7 @@ impl Lobby {
             TableDraft::Built(built) => DraftStage::Built {
                 ready: built.ready.clone(),
                 your_deck: to.and_then(seat_of).map(|seat| built.decks[seat].list()).unwrap_or_default(),
+                begun: to.and_then(seat_of).and_then(|seat| built.begun(seat)).unwrap_or_default(),
                 seconds: built.seconds(Instant::now()),
             },
         });
@@ -621,7 +625,7 @@ impl Lobby {
     }
 
     /// The table to come back to after the match this lobby starts. The match
-    /// has yet to give out the players' tokens.
+    /// has yet to give out the players' next tokens.
     fn table(&self) -> Table {
         let seat_of = |runner: ConnId| {
             self.seats.iter().position(|s| matches!(s, Slot::Human { conn, .. } if *conn == runner))
@@ -630,9 +634,11 @@ impl Lobby {
             .seats
             .iter()
             .map(|s| match s {
-                Slot::Human { name, deck, .. } => {
-                    TableSeat::Player(Regular { token: String::new(), name: name.clone(), deck: deck.clone() })
-                }
+                Slot::Human { name, deck, token, .. } => TableSeat::Player(Regular {
+                    token: token.clone().unwrap_or_default(),
+                    name: name.clone(),
+                    deck: deck.clone(),
+                }),
                 Slot::Bot { kind, runner, .. } => TableSeat::Bot { kind: *kind, runner: runner.and_then(seat_of) },
                 Slot::Held { who, .. } => TableSeat::Player(who.clone()),
             })
@@ -779,6 +785,60 @@ enum TableSeat {
     Player(Regular),
     /// `runner`: the seat of the player whose client ran it.
     Bot { kind: BotKind, runner: Option<usize> },
+}
+
+/// A [`Table`] whose players are building their decks, as it is written down
+/// for the server's next run ([`LobbyOptions::save_dir`]).
+#[derive(Serialize, Deserialize)]
+struct SavedTable {
+    name: String,
+    code: String,
+    format: LobbyFormat,
+    settings: TableSettings,
+    seats: Vec<SavedSeat>,
+    decks: draft_table::Saved,
+}
+
+#[derive(Serialize, Deserialize)]
+enum SavedSeat {
+    Player { token: String, name: String },
+    Bot { kind: BotKind, runner: Option<usize> },
+}
+
+impl SavedTable {
+    fn new(table: &Table, decks: draft_table::Saved) -> Self {
+        let seats = table.seats.iter().map(|s| match s {
+            TableSeat::Player(who) => SavedSeat::Player { token: who.token.clone(), name: who.name.clone() },
+            TableSeat::Bot { kind, runner } => SavedSeat::Bot { kind: *kind, runner: *runner },
+        });
+        Self {
+            name: table.name.clone(),
+            code: table.code.clone(),
+            format: table.format,
+            settings: table.settings,
+            seats: seats.collect(),
+            decks,
+        }
+    }
+
+    /// The table, for the first of its players to come back to from `now` on.
+    fn restore(self, now: Instant) -> Option<Table> {
+        let draft = Built::restore(&self.decks, now).filter(|built| built.decks.len() == self.seats.len())?;
+        let seats = self.seats.into_iter().map(|s| match s {
+            SavedSeat::Player { token, name } => TableSeat::Player(Regular { token, name, deck: None }),
+            SavedSeat::Bot { kind, runner } => TableSeat::Bot { kind, runner },
+        });
+        Some(Table {
+            name: self.name,
+            code: self.code,
+            format: self.format,
+            settings: self.settings,
+            seats: seats.collect(),
+            ended: Some(now),
+            series: None,
+            draft: Some(draft),
+        })
+    }
 }
 
 impl Table {
@@ -1274,7 +1334,10 @@ impl LobbyManager {
             }
             let mut table = self.tables.remove(&match_id).expect("just found");
             let between = table.series.take().map(Between::new);
-            let draft = table.draft.take().map(TableDraft::Built);
+            let draft = table.draft.take().map(|mut built| {
+                built.wait_for_player(now);
+                TableDraft::Built(built)
+            });
             let mine = table.seats.iter().position(|s| matches!(s, TableSeat::Player(who) if who.token == token));
             let anyone = self.bot_policy.runner_for_new(conn).unwrap_or(None);
             let seats = table
@@ -1402,10 +1465,12 @@ impl LobbyManager {
         out
     }
 
-    /// `DeckSoFar`: what to finish for `conn` when time is up. Nobody is told.
+    /// `DeckSoFar`: what `conn` has to come back to, and what to finish for
+    /// them when time is up. Nobody is told.
     fn deck_so_far(&mut self, conn: ConnId, text: &str) -> LobbyOutcome {
         let mut out = LobbyOutcome::default();
-        let Some((lobby, seat)) = self.before_a_game(conn, &mut out) else { return out };
+        // Sent as the host put the decks away, it is nobody's fault.
+        let Some((lobby, seat)) = self.before_a_game(conn, &mut LobbyOutcome::default()) else { return out };
         if let (None, Some(TableDraft::Built(built))) = (&lobby.between, &mut lobby.draft)
             && let Err(message) = built.begin(seat, text)
         {
@@ -1706,6 +1771,31 @@ impl LobbyManager {
             }
         };
         here.into_iter().for_each(|m| out.send(m, ServerMsg::LobbyError { message: message.clone() }));
+    }
+
+    /// The tables to write down at `now`, by code: those where decks are being
+    /// built or changed, and nothing else goes on. One without its text is to
+    /// stay as it was written before.
+    fn to_save(&self, now: Instant) -> HashMap<String, Option<String>> {
+        let text = |table: &Table, built: &Built| {
+            let saved = SavedTable::new(table, built.save(now)?);
+            Some(serde_json::to_string(&saved).expect("lists and names"))
+        };
+        let open = self.lobbies.iter().filter_map(|l| match &l.draft {
+            Some(TableDraft::Built(built)) if l.between.is_none() => {
+                let mut table = l.table();
+                // Someone may be back for the seat that a bot has now.
+                for (seat, s) in table.seats.iter_mut().zip(&l.seats) {
+                    if let Slot::Bot { instead_of: Some(who), .. } = s {
+                        *seat = TableSeat::Player(who.clone());
+                    }
+                }
+                Some((l.code.clone(), text(&table, built)))
+            }
+            _ => None,
+        });
+        let left = self.tables.values().filter(|t| t.ended.is_some() && t.series.is_none());
+        open.chain(left.filter_map(|t| Some((t.code.clone(), text(t, t.draft.as_ref()?))))).collect()
     }
 
     /// What there is to do as time goes by: see to the seats held for someone,
@@ -2051,9 +2141,10 @@ pub struct LobbyOptions {
     pub bot_policy: BotPolicy,
     /// Keep every running match's record here, and pick up the ones a previous
     /// run left (`game_record::Journal`): a server restart then costs the
-    /// players a reconnect rather than the game. `None`: matches die with the
-    /// process. A directory another server is using is left alone, and this one
-    /// then saves nothing.
+    /// players a reconnect rather than the game. The same goes for the tables
+    /// where decks are being built, after a draft or from Sealed packs. `None`:
+    /// all of it dies with the process. A directory another server is using is
+    /// left alone, and this one then saves nothing.
     pub save_dir: Option<PathBuf>,
     pub activity: Arc<LobbyActivity>,
     /// Set to close every lobby and return. Matches being played go on, but
@@ -2113,7 +2204,9 @@ pub fn spawn_lobbies<G: Send + 'static>(
 pub fn serve_lobbies_with<G>(new_conns: mpsc::Receiver<(ConnId, SeatChannel, G)>, options: LobbyOptions) {
     let mut driver = Driver::new(options);
     driver.restore_saved();
+    driver.restore_tables();
     let mut accepting = true;
+    let mut saved = Instant::now();
     while !driver.options.stop.load(Ordering::Relaxed) {
         driver.prune_finished();
         let outcome = driver.mgr.tick(Instant::now());
@@ -2140,6 +2233,10 @@ pub fn serve_lobbies_with<G>(new_conns: mpsc::Receiver<(ConnId, SeatChannel, G)>
         }
 
         driver.note_activity();
+        if saved.elapsed() >= SAVE_TABLES_EVERY {
+            driver.save_tables();
+            saved = Instant::now();
+        }
         if !accepting && driver.channels.is_empty() {
             return;
         }
@@ -2446,6 +2543,23 @@ impl<G> Driver<G> {
         }
     }
 
+    /// Put up the tables where a previous run of the server had decks being
+    /// built, for whoever comes back to one.
+    fn restore_tables(&mut self) {
+        let Some(dir) = &mut self.saves else { return };
+        for table in dir.tables() {
+            eprintln!("lobby: a {} table waits for its players", table.format.label());
+            self.mgr.tables.insert(self.next_match_id, table);
+            self.next_match_id += 1;
+        }
+    }
+
+    fn save_tables(&mut self) {
+        if let Some(dir) = &mut self.saves {
+            dir.keep_tables(self.mgr.to_save(Instant::now()));
+        }
+    }
+
     fn launch_restored(&mut self, path: PathBuf, r: game_record::Restored) {
         let n = r.table.seats.len();
         let mut tokens = Vec::new();
@@ -2625,12 +2739,17 @@ fn bot_occupant(
 }
 
 const JOURNAL_PREFIX: &str = "match-";
+const TABLE_PREFIX: &str = "table-";
+/// How long a deck may go on being built before the change is written down.
+const SAVE_TABLES_EVERY: Duration = Duration::from_millis(250);
 
 /// [`LobbyOptions::save_dir`], locked for this server: another one starting on
 /// the same directory would pick up matches that are still being played here.
 struct SaveDir {
     path: PathBuf,
     lock: Arc<std::fs::File>,
+    /// The tables written down in it, by code.
+    tables: HashMap<String, String>,
 }
 
 impl SaveDir {
@@ -2639,7 +2758,7 @@ impl SaveDir {
             .and_then(|()| std::fs::File::create(dir.join("lock")))
             .and_then(|f| f.try_lock().map(|()| f).map_err(std::io::Error::from));
         match locked {
-            Ok(f) => Some(Self { path: dir.to_owned(), lock: Arc::new(f) }),
+            Ok(f) => Some(Self { path: dir.to_owned(), lock: Arc::new(f), tables: HashMap::default() }),
             Err(e) => {
                 eprintln!("lobby: matches won't survive a restart, can't use {}: {e}", dir.display());
                 None
@@ -2653,12 +2772,71 @@ impl SaveDir {
         let path = self.path.join(format!("{JOURNAL_PREFIX}{ts}-{:016x}.jsonl", random_u64()));
         (path.clone(), Journal::new(path, table))
     }
+
+    fn table_file(&self, code: &str) -> PathBuf {
+        self.path.join(format!("{TABLE_PREFIX}{code}.json"))
+    }
+
+    /// The tables that a previous run of the server left here.
+    fn tables(&mut self) -> Vec<Table> {
+        let files = std::fs::read_dir(&self.path).into_iter().flatten().flatten().map(|f| f.path());
+        let mut tables = Vec::new();
+        for path in files.filter(|p| is_table(p)) {
+            let text = std::fs::read_to_string(&path).unwrap_or_default();
+            let table = serde_json::from_str(&text).ok().and_then(|saved: SavedTable| saved.restore(Instant::now()));
+            match table {
+                Some(table) if self.table_file(&table.code) == path => {
+                    self.tables.insert(table.code.clone(), text);
+                    tables.push(table);
+                }
+                _ => {
+                    eprintln!("lobby: can't read {}", path.display());
+                    set_aside(&path);
+                }
+            }
+        }
+        tables
+    }
+
+    /// Have these tables here, and no others ([`LobbyManager::to_save`]).
+    fn keep_tables(&mut self, now: HashMap<String, Option<String>>) {
+        let gone: Vec<_> = self.tables.keys().filter(|code| !now.contains_key(*code)).cloned().collect();
+        for code in gone {
+            let _ = std::fs::remove_file(self.table_file(&code));
+            self.tables.remove(&code);
+        }
+        for (code, text) in now {
+            let Some(text) = text.filter(|text| self.tables.get(&code) != Some(text)) else { continue };
+            // Whole, or not at all.
+            let (new, path) = (self.path.join("table.new"), self.table_file(&code));
+            let written = game_record::private_file(&new)
+                .and_then(|mut f| f.write_all(text.as_bytes()))
+                .and_then(|()| std::fs::rename(&new, &path));
+            if let Err(e) = written {
+                eprintln!("lobby: can't write {}: {e}", path.display());
+            }
+            // Not again every time if it fails.
+            self.tables.insert(code, text);
+        }
+    }
+}
+
+/// Whether a server that saved its games in `dir` left any, or a table where
+/// decks were being built.
+pub fn left_a_game(dir: &Path) -> bool {
+    std::fs::read_dir(dir).is_ok_and(|files| files.flatten().any(|f| is_journal(&f.path()) || is_table(&f.path())))
 }
 
 fn is_journal(path: &Path) -> bool {
-    path.file_name()
-        .and_then(|n| n.to_str())
-        .is_some_and(|n| n.starts_with(JOURNAL_PREFIX) && n.ends_with(".jsonl"))
+    is_file(path, JOURNAL_PREFIX, ".jsonl")
+}
+
+fn is_table(path: &Path) -> bool {
+    is_file(path, TABLE_PREFIX, ".json")
+}
+
+fn is_file(path: &Path, start: &str, end: &str) -> bool {
+    path.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with(start) && n.ends_with(end))
 }
 
 /// Rename a journal nothing should pick up again, keeping it to look at.
@@ -3695,7 +3873,7 @@ mod tests {
     }
 
     /// A deck of this pool: its first `spells` cards and Swamps.
-    fn swamps(pool: &[crate::cube::CardFactory], spells: usize) -> ClientMsg {
+    pub(super) fn swamps(pool: &[crate::cube::CardFactory], spells: usize) -> ClientMsg {
         let names: Vec<_> = pool.iter().map(|f| crate::cube::card_def(*f).name).collect();
         let (main, side) = names.split_at(spells);
         let decklist = format!("Deck\n{} Swamp\n1 {}\n\nSideboard\n1 {}\n", 40 - spells, main.join("\n1 "), side.join("\n1 "));
@@ -3776,7 +3954,7 @@ mod tests {
         }
     }
 
-    fn names_of(cards: &[crate::cube::CardFactory]) -> Vec<&'static str> {
+    pub(super) fn names_of(cards: &[crate::cube::CardFactory]) -> Vec<&'static str> {
         cards.iter().map(|f| crate::cube::card_def(*f).name).collect()
     }
 
@@ -3790,13 +3968,24 @@ mod tests {
         assert!(lobby_error(&m.handle(ConnId(1), ClientMsg::RemoveBotFromLobby)).unwrap().contains("open new packs"));
         let (_, pool) = built(&info);
         m.handle(ConnId(1), swamps(&pool.sideboard, 20));
-        // Bob drops and comes back to the same pool, and then is gone.
+        // Bob drops and comes back to the same pool and as much of a deck as he
+        // had, and then is gone.
         let bobs = seat_token(&out, 2).unwrap();
-        let theirs = names_of(&built(&info_for(&out, ConnId(2))).1.sideboard);
-        m.disconnect(ConnId(2));
+        let pool = built(&info_for(&out, ConnId(2))).1.sideboard;
+        let theirs = names_of(&pool);
+        let ClientMsg::Sideboard { decklist } = swamps(&pool, 9) else { unreachable!() };
+        let decklist = decklist.replace("31 Swamp", "3 Swamp");
+        assert!(m.handle(ConnId(2), ClientMsg::DeckSoFar { decklist }).sends.is_empty());
+        let begun = |out: &LobbyOutcome, c: u64| match info_for(out, ConnId(c)).draft {
+            Some(DraftStage::Built { begun, .. }) => crate::decklist::parse_decklist(&begun).main.len(),
+            other => panic!("no pool: {other:?}"),
+        };
+        let out = m.disconnect(ConnId(2));
+        assert_eq!(begun(&out, 1), 0, "what Bob has begun is his own business");
         m.register(ConnId(12));
         let out = m.handle(ConnId(12), ClientMsg::PlayAgain { token: bobs });
         assert_eq!(names_of(&built(&info_for(&out, ConnId(12))).1.sideboard), theirs);
+        assert_eq!((begun(&out, 12), begun(&out, 1)), (12, 0));
         assert!(m.handle(ConnId(1), ClientMsg::NextGame { ready: true, go_first: true }).start.is_none());
         m.handle(ConnId(12), ClientMsg::LeaveLobby);
         let start = m.tick(Instant::now()).start;
@@ -4383,6 +4572,7 @@ mod tests {
 
 #[cfg(test)]
 mod flood_tests {
+    use super::tests::{names_of, swamps};
     use super::*;
 
     /// The flood gate admits a normal command rate and trips past FLOOD_MAX
@@ -4830,6 +5020,73 @@ mod flood_tests {
         }
         drop((old, new));
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// The server goes down while decks are being built, as it does when its
+    /// host closes the game. The next one has the table, its packs, and what
+    /// there was of a deck.
+    #[test]
+    fn a_deck_being_built_survives_its_server() {
+        let dir = std::env::temp_dir().join(format!("crab-table-{}-{:x}", std::process::id(), random_u64()));
+        let sits = |m: ServerMsg| match m {
+            ServerMsg::LobbyJoined { lobby, .. } | ServerMsg::LobbyUpdated { lobby } => match lobby.draft.clone() {
+                Some(DraftStage::Built { your_deck, begun, .. }) => Some((lobby, your_deck, begun)),
+                _ => None,
+            },
+            _ => None,
+        };
+        let mut old = Served::start(Some(dir.clone()));
+        let a = old.connect();
+        let settings = TableSettings { build_minutes: 10, ..Default::default() };
+        a.tx.send(ClientMsg::JoinMatch { name: "Ann".into() }).unwrap();
+        a.tx.send(ClientMsg::CreateLobby { name: "packs".into(), format: LobbyFormat::Sealed, settings }).unwrap();
+        a.tx.send(ClientMsg::StartLobby).unwrap();
+        let token = wait_for(&a, |m| if let ServerMsg::SeatToken { token } = m { Some(token) } else { None });
+        let (table, pool, begun) = wait_for(&a, sits);
+        assert!(begun.is_empty());
+        let deck = crate::decklist::parse_decklist(&pool).sideboard;
+        let ClientMsg::Sideboard { decklist } = swamps(&deck, 7) else { unreachable!() };
+        let decklist = decklist.replace("33 Swamp", "1 Swamp");
+        a.tx.send(ClientMsg::DeckSoFar { decklist }).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(10);
+        let file = dir.join(format!("table-{}.json", table.code));
+        while !std::fs::read_to_string(&file).is_ok_and(|text| text.contains(r#""begun":["Deck"#)) {
+            assert!(Instant::now() < deadline, "it isn't written down");
+            thread::sleep(Duration::from_millis(20));
+        }
+        assert!(left_a_game(&dir));
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = file.metadata().unwrap().permissions().mode();
+            assert_eq!(mode & 0o077, 0, "the players' tokens are in it");
+        }
+        drop((old, a));
+        while SaveDir::open(&dir).is_none() {
+            assert!(Instant::now() < deadline, "the server is still there");
+            thread::sleep(Duration::from_millis(20));
+        }
+
+        let mut new = Served::start(Some(dir.clone()));
+        let a = new.connect();
+        a.tx.send(ClientMsg::JoinMatch { name: "Ann".into() }).unwrap();
+        a.tx.send(ClientMsg::PlayAgain { token }).unwrap();
+        let (back, again, begun) = wait_for(&a, sits);
+        assert_eq!((back.code, back.settings, back.bots, again), (table.code, table.settings, 1, pool));
+        assert!(matches!(back.draft, Some(DraftStage::Built { seconds: Some(1..=600), .. })));
+        let begun = crate::decklist::parse_decklist(&begun);
+        assert!(names_of(&deck)[..7].iter().all(|name| names_of(&begun.main).contains(name)));
+        assert_eq!((begun.main.len(), begun.sideboard.len()), (8, deck.len() - 7));
+
+        // It goes with the table.
+        a.tx.send(ClientMsg::LeaveLobby).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while left_a_game(&dir) {
+            assert!(Instant::now() < deadline, "a table nobody is at leaves its file");
+            thread::sleep(Duration::from_millis(20));
+        }
+        drop(new);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// Two servers on one directory: the second keeps its hands off the

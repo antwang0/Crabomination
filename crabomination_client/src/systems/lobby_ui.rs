@@ -18,7 +18,7 @@ use crabomination::invite::{self, JoinTarget};
 use crabomination::net::{ClientMsg, DraftStage, LobbyFormat, LobbyInfo, TableSettings};
 use crabomination::server::lobby::HOLD_SEAT_FOR;
 
-use crate::deck_builder::{ToBuild, unbuilt_pool};
+use crate::deck_builder::{ToBuild, begun, unbuilt_pool};
 use crate::menu::{AppState, Arrival, LobbyConnect, MatchFormat, MenuFields, PendingLobbyServer};
 use crate::net_plugin::{leave_match, LobbyState, NetConnection, NetInbox, NetOutbox, RESUME_STORAGE_KEY, ResumeInfo, ServerLink};
 use crate::online::Dial;
@@ -239,7 +239,7 @@ fn watch_draft(
         && visit.our_deck != *your_deck
     {
         visit.our_deck.clone_from(your_deck);
-        if lobby.joined.as_ref().is_some_and(|(info, _)| unbuilt_pool(info).is_some()) {
+        if begun(&lobby).is_some() || lobby.joined.as_ref().is_some_and(|(info, _)| unbuilt_pool(info).is_some()) {
             *to_build = ToBuild::Sideboard;
             next.set(AppState::DeckBuilder);
             return;
@@ -434,8 +434,12 @@ fn get_back(world: &mut World, req: LobbyConnect, why: String) {
     }
     eprintln!("lobby: {why} Getting back to the table.");
     visit.arriving = Some(Arriving::Waiting(now + wait, req));
-    // From the deck builder: the changes made there are lost.
-    if *world.resource::<State<AppState>>().get() != AppState::Lobby {
+    let from = world.resource::<State<AppState>>().get().clone();
+    if from == AppState::DeckBuilder {
+        // Back to that too, if there is a deck to finish.
+        world.resource_mut::<Visit>().our_deck.clear();
+    }
+    if from != AppState::Lobby {
         world.resource_mut::<NextState<AppState>>().set(AppState::Lobby);
     }
 }
@@ -1160,6 +1164,26 @@ mod tests {
             ann.update();
         }
         assert!(at(AppState::Lobby)(ann.world()) && view(&ann) == View::Table(Stage::Drafted));
+
+        // Bob is taken back to the deck he is at if his connection drops, and
+        // also if he closes the game and opens it again.
+        let decklist = pools[1].replace("Sideboard\n", "Deck\n3 Swamp\n\nSideboard\n");
+        bob.world().resource::<NetOutbox>().submit_msg(ClientMsg::DeckSoFar { decklist: decklist.clone() });
+        let socket = bob.world().resource::<NetConnection>().0.as_ref().and_then(|s| s.try_clone().ok());
+        bob.world().resource::<NetOutbox>().submit_msg(ClientMsg::Chat { text: "Wait for me.".into() });
+        until(&mut ann, |w| w.resource::<Visit>().talk.said.len() == 2);
+        socket.unwrap().shutdown(std::net::Shutdown::Both).unwrap();
+        until(&mut bob, |w| w.resource::<Visit>().lost.is_some());
+        until(&mut bob, |w| w.resource::<Visit>().arriving.is_none() && at(AppState::DeckBuilder)(w));
+        let had = |app: &App| begun(app.world().resource::<LobbyState>()).map(String::from);
+        assert_eq!(had(&bob).as_ref(), Some(&decklist));
+        let token = bob.world().resource::<Visit>().token.clone().expect("he used it just now");
+        drop(bob);
+        let mut bob = visitor(&host, "Bob", Arrival::PlayAgain(token));
+        until(&mut bob, at(AppState::DeckBuilder));
+        assert_eq!((had(&bob), had(&ann)), (Some(decklist), None));
+        until(&mut ann, |w| players(w) == 2);
+
         for (app, pool) in [&ann, &bob].into_iter().zip(&pools) {
             let pool = crabomination::decklist::parse_decklist(pool).sideboard;
             let names: Vec<_> = pool.iter().map(|make| card_def(*make).name).collect();

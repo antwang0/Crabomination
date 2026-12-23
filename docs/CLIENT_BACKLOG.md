@@ -466,6 +466,30 @@ card, or one between browsers.
   the deck builder loses the changes made there. The list of matches to watch
   doesn't say the score.
 
+## A deck you can come back to (2026-12-23) — shipped, with residuals
+
+`server/draft_table.rs` (`Built::begun`, `save`, `restore`), `server/lobby.rs`
+(`SavedTable`, `SaveDir::keep_tables`), `deck_builder/mod.rs` (`Unfinished`,
+`share`), `systems/lobby_ui.rs` (`watch_draft`, `get_back`). Still protocol 7:
+`DraftStage::Built::begun` is new, and an older peer does without. Checked live under
+Xvfb with two clients at 1024x640 and 1600x900 at a Sealed table, with a limit and
+without: either player closed the game in the middle of a deck and came back to it.
+After a Cube draft too, with the change kept, then discarded, and into the game.
+Not checked live: a browser, a gamepad.
+
+- ✅ **The server keeps every deck in progress**, with a time limit or without, and
+  gives it only to its player. The deck builder sends it as it changes.
+- ✅ **Coming back opens the deck builder** with it, after closing the game (**Back
+  to the Table** in the menu) and after a dropped connection.
+- ✅ **The table outlives its server.** While decks are built it is written to
+  `table-<code>.json` beside the running matches, within a quarter of a second of a
+  change. The host going back to the table hosts it again, with the same invite, and
+  the clock goes on; the others get back by themselves for three minutes. The file
+  is gone once the game starts or nobody has come back for ten minutes.
+- ✅ **Discard** in the deck builder means it: then neither side has it any more.
+- ⏳ A table where players are still picking is lost with its server. So is a match
+  between two games, and the sideboarding there is forgotten when the game is closed.
+
 ## A time limit for building decks (2026-12-23) — shipped, with residuals
 
 `server/draft_table.rs` (`Built::keep_time`), `deck_helper::finish_deck`,
@@ -492,10 +516,9 @@ Not checked live: a browser, a gamepad.
 - ✅ Fixed on the way: of a Cube draft with picks in all colors the suggested deck
   and the bots' could have fewer than 40 cards, which the bots then played with.
 - ⏳ The limit is for the first deck only, not for sideboarding or for changing it
-  between games. Someone who closes the game and comes back starts with an empty
-  builder, although the server still has what they had begun. A client from before
-  protocol 7 shows no clock: it is told in words at the start and the end, and its
-  player gets a bot's deck unless they gave the table one.
+  between games. A client from before protocol 7 shows no clock: it is told in words
+  at the start and the end, and its player gets a bot's deck unless they gave the
+  table one.
 
 ## Talking over a draft and a deck (2026-12-23) — shipped, with residuals
 
@@ -535,17 +558,16 @@ in `friends_open_packs_and_play_the_decks`).
   three.
 - ✅ **Open Packs** gives everyone 84 cards of their own, bots too, and the deck
   builder opens on them, sorted by the net's picks. Nobody is ready before their
-  deck is one. To the Table keeps an unfinished deck in the client, and gives the
-  table a finished one.
+  deck is one. To the Table keeps an unfinished deck, and gives the table a finished
+  one.
 - ✅ **After the game** it is the same decks again, changed ones, or New Packs
   (the host's), and the set can be another one then.
 - ✅ A bot makes a deck of every pool while the packs are opened, so whoever
   leaves or doesn't come back is replaced without a wait.
 - ✅ Fixed on the way: bots on a server hosted from the client played without the
   nets, unlike the ones on the Play page.
-- ⏳ An unfinished deck is lost when the game is closed. A server restart loses the
-  pools and the decks. A client from before protocol 6 isn't shown Sealed games,
-  and is told to update when it has an invite to one.
+- ⏳ A client from before protocol 6 isn't shown Sealed games, and is told to update
+  when it has an invite to one.
 
 ## Drafting with friends (2026-12-23) — shipped, with residuals
 
@@ -575,7 +597,7 @@ four players.
 - ✅ Fixed on the way: in a small window the first row of a pack was behind the
   header and couldn't be scrolled to, and the chips of your own row at the top
   of the table were squeezed rather than wrapped.
-- ⏳ A server restart loses a draft and its decks. Someone with a client from
+- ⏳ A server restart loses a draft that isn't over. Someone with a client from
   before protocol 5 has to update it before the draft can start, which the table
   says.
 

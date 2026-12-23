@@ -26,7 +26,7 @@ use crabomination::net::{ClientMsg, DraftStage, LobbyFormat, LobbyInfo};
 
 use crate::deck_import::import_deck;
 use crate::menu::{AppState, MatchFormat, MenuFields, MenuStatus, NetMode, PendingNetMode};
-use crate::net_plugin::{LobbyState, NetOutbox};
+use crate::net_plugin::{LobbyState, NetOutbox, ServerLink};
 use crate::saved_decks::SavedDeck;
 use crate::series::{Series, game_line};
 use crate::systems::lobby_ui::sentence;
@@ -185,6 +185,7 @@ struct Bench {
     over: Option<Over>,
 }
 
+#[derive(Default)]
 struct Between {
     /// The game to come, and how the match stands.
     line: String,
@@ -194,16 +195,27 @@ struct Between {
     /// It is of what was drafted or opened there, and once it is done its
     /// player is ready.
     drafted: bool,
-    /// The pool as the table has it, while it has no deck of it from us: until
-    /// there is one to give it, what there is of it is kept here
-    /// ([`Unfinished`]).
-    pool: Option<String>,
+    /// The table's code, and our deck as it has it, to change; or the pool to
+    /// build one from.
+    code: String,
+    had: String,
+    /// It is the pool: the table has no deck of ours yet, and there may be none
+    /// to give it for a while.
+    pool: bool,
 }
 
-/// A deck begun of the pool that this lists, for when its player is back from
-/// a look at the table.
+impl Between {
+    fn is_of(&self, code: &str, had: &str) -> bool {
+        self.code == code && self.had == had
+    }
+}
+
+/// A deck for our table as we left it, after the table's code and what it had of
+/// it then ([`Between::had`]): for when we are back from a look at the table, or have the
+/// connection back. The server has one of what was drafted or opened too, for
+/// when the game was closed ([`DraftStage::Built::begun`]).
 #[derive(Resource, Default)]
-struct Unfinished(Option<(String, Deck)>);
+struct Unfinished(Option<(String, String, Deck)>);
 
 /// What a click on a card is for.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -429,12 +441,17 @@ fn enter(
                     (None, _) => String::new(),
                 };
                 let drafted = matches!(info.draft, Some(DraftStage::Built { .. })) && info.series.is_none();
-                let pool = unbuilt_pool(info).map(String::from);
-                (info.format.into(), Between { line, online: true, drafted, pool })
+                let had = match (&info.series, &info.draft) {
+                    (Some(now), _) => now.your_deck.clone(),
+                    (None, Some(DraftStage::Built { your_deck, .. })) => your_deck.clone(),
+                    (None, _) => String::new(),
+                };
+                let (code, pool) = (info.code.clone(), unbuilt_pool(info).is_some());
+                (info.format.into(), Between { line, online: true, drafted, code, had, pool })
             }
             (None, series) => {
                 let (format, line) = series.map_or((fields.format, String::new()), |s| (s.format, s.coming()));
-                (format, Between { line, online: false, drafted: false, pool: None })
+                (format, Between { line, ..Between::default() })
             }
         };
         (fields.format, bench.between) = (format, Some(between));
@@ -448,6 +465,15 @@ pub(crate) fn unbuilt_pool(info: &LobbyInfo) -> Option<&str> {
             let list = crabomination::decklist::parse_decklist(your_deck);
             (list.main.is_empty() && !list.sideboard.is_empty()).then_some(your_deck)
         }
+        _ => None,
+    }
+}
+
+/// How far we had come with a deck when we were last at our table, if the table
+/// doesn't have it yet.
+pub(crate) fn begun(lobby: &LobbyState) -> Option<&str> {
+    match &lobby.joined.as_ref()?.0 {
+        LobbyInfo { series: None, draft: Some(DraftStage::Built { begun, .. }), .. } if !begun.is_empty() => Some(begun),
         _ => None,
     }
 }
@@ -475,22 +501,31 @@ fn load(
         return;
     }
     if matches!(bench.opening, Some(ToBuild::Sideboard)) {
-        bench.deck = match (&lobby.joined, series) {
-            (Some((info, _)), _) => match (&info.series, &info.draft) {
-                (Some(now), _) => Deck::read(&now.your_deck),
-                (None, Some(DraftStage::Built { your_deck, .. })) => Deck::read(your_deck),
-                (None, _) => Deck::default(),
-            },
+        let bench = &mut *bench;
+        let between = bench.between.as_ref().filter(|b| b.online);
+        let (drafted, pool) = between.map_or((false, false), |b| (b.drafted, b.pool));
+        bench.deck = match (between, series) {
+            (Some(between), _) => Deck::read(&between.had),
             (None, Some(series)) => Deck::of_match(series.yours()),
             (None, None) => Deck::default(),
         };
         bench.shared = bench.deck.clone();
-        if let Some(pool) = bench.between.as_ref().and_then(|b| b.pool.clone()) {
+        if pool {
             bench.filter.order = Order::Net;
-            match &unfinished.0 {
-                Some((of, deck)) if *of == pool => bench.deck = deck.clone(),
-                _ => bench.said = format!("You opened {}.", count(bench.deck.side_size(), "card")),
-            }
+        }
+        // What the lobby says of it is from when the table last changed.
+        let ours = unfinished.0.as_ref().filter(|(code, had, _)| between.is_some_and(|b| b.is_of(code, had)));
+        let begun = begun(&lobby).filter(|_| drafted);
+        if let Some(begun) = begun {
+            bench.shared = Deck::read(begun);
+        }
+        if let Some((.., deck)) = ours {
+            bench.deck = deck.clone();
+        } else if begun.is_some() {
+            bench.deck = bench.shared.clone();
+            bench.said = "Here is your deck as you left it.".into();
+        } else if pool {
+            bench.said = format!("You opened {}.", count(bench.deck.side_size(), "card"));
         }
         bench.opening = None;
         return;
@@ -625,23 +660,30 @@ fn hear_server(lobby: Res<LobbyState>, mut bench: ResMut<Bench>, mut last: Local
     }
 }
 
-/// With a time limit, let our table know how far we are with the deck, at most
-/// once a second: it finishes that when time is up.
+/// Keep the deck for our table as it is now, and let the server know, at most
+/// once a second, if it is one of what we drafted or opened: it is there to come
+/// back to, and if there is a time limit it is finished when that is up.
 fn share(
     mut bench: ResMut<Bench>,
+    mut unfinished: ResMut<Unfinished>,
     lobby: Res<LobbyState>,
+    link: Res<ServerLink>,
     outbox: Option<Res<NetOutbox>>,
+    next: Res<NextState<AppState>>,
     time: Res<Time<Real>>,
     mut wait: Local<f32>,
 ) {
     *wait = (*wait - time.delta_secs()).max(0.0);
-    let ours = bench.opening.is_none() && bench.between.as_ref().is_some_and(|b| b.online && b.drafted);
-    let Some(left) = lobby.deck_seconds(Instant::now()).filter(|_| ours) else { return };
-    // The last change counts too.
-    if bench.deck.is_as(&bench.shared) || *wait > 0.0 && left > 0 {
+    let Some(between) = bench.between.as_ref().filter(|b| b.online && bench.opening.is_none()) else { return };
+    if !unfinished.0.as_ref().is_some_and(|(code, had, deck)| between.is_of(code, had) && bench.deck.is_as(deck)) {
+        unfinished.0 = Some((between.code.clone(), between.had.clone(), bench.deck.clone()));
+    }
+    if !between.drafted || !link.has_deck_limit() || bench.deck.is_as(&bench.shared) {
         return;
     }
-    if let Some(outbox) = outbox {
+    // The last change before time is up, or before we leave, doesn't wait.
+    let hurry = lobby.deck_seconds(Instant::now()) == Some(0) || !matches!(*next, NextState::Unchanged);
+    if let Some(outbox) = outbox.filter(|_| hurry || *wait == 0.0) {
         outbox.submit_msg(ClientMsg::DeckSoFar { decklist: bench.deck.list() });
         bench.shared = bench.deck.clone();
         *wait = 1.0;
@@ -658,7 +700,6 @@ struct Leaving<'w, 's> {
     series: Option<ResMut<'w, Series>>,
     lobby: Res<'w, LobbyState>,
     outbox: Option<Res<'w, NetOutbox>>,
-    unfinished: ResMut<'w, Unfinished>,
 }
 
 impl Leaving<'_, '_> {
@@ -716,22 +757,19 @@ fn do_one(
         match act {
             Act::Play => return play_on(between.online, between.drafted, bench, cards, menu, leaving),
             Act::SaveAndLeave if between.online => return play_on(true, false, bench, cards, menu, leaving),
-            // Nothing is lost on the way to the table and back.
-            Act::Leave if let Some(pool) = &between.pool => {
+            // Nothing is lost on the way to the table and back ([`share`]).
+            Act::Leave if between.pool => {
                 if import_deck(&bench.deck.list(), menu.format).is_ok() {
                     return play_on(true, false, bench, cards, menu, leaving);
                 }
-                leaving.unfinished.0 = Some((pool.clone(), bench.deck.clone()));
                 return leaving.home();
             }
             // The table is still there: only what was changed is lost.
-            Act::Leave if between.online && bench.past.is_empty() => return leaving.home(),
+            Act::Leave if between.online && bench.deck.is_as(&Deck::read(&between.had)) => return leaving.home(),
             Act::Leave => return bench.over = Some(Over::Leaving),
-            Act::LeaveAnyway if between.drafted && leaving.lobby.deck_seconds(Instant::now()).is_some() => {
-                // Or it would finish this one.
-                if let Some(outbox) = &leaving.outbox {
-                    outbox.submit_msg(ClientMsg::DeckSoFar { decklist: String::new() });
-                }
+            // Then there is nothing to come back to, nor to finish.
+            Act::LeaveAnyway if between.online => {
+                bench.deck = Deck::read(&between.had);
                 return leaving.home();
             }
             // There is no other deck to be had, nor another kind of it.
@@ -887,6 +925,8 @@ fn play_on(online: bool, ready: bool, bench: &mut Bench, cards: &Cards, menu: &M
                     outbox.submit_msg(ClientMsg::NextGame { ready: true, go_first: true });
                 }
             }
+            // Not begun any more: they have it.
+            bench.shared = bench.deck.clone();
             leaving.home();
         }
         return;
@@ -1025,6 +1065,7 @@ mod tests {
                 .init_resource::<MenuStatus>()
                 .init_resource::<PendingNetMode>()
                 .init_resource::<LobbyState>()
+                .init_resource::<ServerLink>()
                 .init_resource::<Time<Real>>()
                 .init_resource::<Clipboard>()
                 .add_message::<Do>()
@@ -1452,31 +1493,33 @@ mod tests {
         b.app.world_mut().resource_mut::<LobbyState>().joined = Some((table(decklist), 1));
         b.sideboard();
         assert_eq!((b.bench().deck.size(), b.bench().said.as_str()), (40, ""));
-        assert!(b.bench().between.as_ref().is_some_and(|b| b.pool.is_none() && b.drafted));
+        assert!(b.bench().between.as_ref().is_some_and(|b| !b.pool && b.drafted));
         let other = Deck::from_pool(&crabomination::selfplay::sealed_pool_of(SealedSet::Sos, 7, 6)).list();
         b.app.world_mut().resource_mut::<LobbyState>().joined = Some((table(&other), 1));
         b.sideboard();
         assert_eq!(b.bench().deck.size(), 0);
     }
 
-    /// With a time limit the table hears of a deck as it is built, to finish it
-    /// if it must.
+    /// The table hears of a deck as it is built, to finish it if time runs out,
+    /// and to give it back to a player who closed the game.
     #[test]
-    fn a_table_with_a_limit_knows_how_far_a_deck_is() {
+    fn our_table_knows_how_far_a_deck_is() {
         cards::read_now();
-        let table = |seconds: Option<u32>, your_deck: &str| {
+        let table = |seconds: Option<u32>, begun: &str| {
+            let your_deck = "Deck\n17 Mountain\n23 Shock\n\nSideboard\n2 Duress\n";
+            let built = serde_json::json!({
+                "ready": [false, false], "your_deck": your_deck, "begun": begun, "seconds": seconds,
+            });
             let table = serde_json::json!({
-                "id": 1, "name": "", "format": "Cube", "players": 2, "capacity": 2,
-                "draft": { "Built": { "ready": [false, false], "your_deck": your_deck, "seconds": seconds } },
+                "id": 1, "name": "", "format": "Cube", "players": 2, "capacity": 2, "draft": { "Built": built },
             });
             serde_json::from_value::<LobbyInfo>(table).unwrap()
         };
-        let had = "Deck\n17 Mountain\n23 Shock\n\nSideboard\n2 Duress\n";
         let mut b = Builder::open(MatchFormat::Modern, ToBuild::New);
         let (tx, sent) = std::sync::mpsc::channel();
         b.app.insert_resource(NetOutbox::new(tx));
         let sit = |b: &mut Builder, seconds| {
-            b.app.world_mut().resource_mut::<LobbyState>().sit(table(seconds, had), 1);
+            b.app.world_mut().resource_mut::<LobbyState>().sit(table(seconds, ""), 1);
         };
         let shared = || {
             sent.try_iter().map(|msg| match msg {
@@ -1491,10 +1534,8 @@ mod tests {
         sit(&mut b, None);
         b.sideboard();
         b.act(Act::Swap(Part::Main, "Shock"));
-        assert_eq!(shared().count(), 0, "there is no hurry");
-
-        // The host has set a limit.
-        sit(&mut b, Some(600));
+        assert_eq!(shared().count(), 0, "one of an older version wouldn't know what to do with it");
+        b.app.world_mut().resource_mut::<ServerLink>().version = Some(crabomination::net::Version::OURS);
         b.app.update();
         assert_eq!(shared().collect::<Vec<_>>(), ["Deck\n17 Mountain\n22 Shock\n\nSideboard\n2 Duress\n1 Shock\n"]);
         b.act(Act::Swap(Part::Main, "Shock"));
@@ -1518,7 +1559,30 @@ mod tests {
         b.act(Act::Leave);
         assert_eq!(b.bench().over, Some(Over::Leaving));
         b.act(Act::LeaveAnyway);
-        assert!(shared().eq([""]) && b.goes_to(AppState::Lobby));
+        assert!(shared().eq(["Deck\n17 Mountain\n23 Shock\n\nSideboard\n2 Duress\n"]) && b.goes_to(AppState::Lobby));
+        b.sideboard();
+        assert_eq!((b.copies("Shock"), b.bench().said.as_str()), (23, ""));
+
+        // The connection drops in the middle of it, or the game is closed: then
+        // only the server knows.
+        b.act(Act::Swap(Part::Main, "Shock"));
+        b.sideboard();
+        assert_eq!((b.copies("Shock"), b.bench().said.as_str()), (22, ""));
+        let other = LobbyInfo { code: "OTHER".into(), ..table(None, "") };
+        b.app.world_mut().resource_mut::<LobbyState>().sit(other, 1);
+        b.sideboard();
+        assert_eq!(b.copies("Shock"), 23, "it isn't the deck of that table");
+        let begun = "Deck\n3 Mountain\n5 Shock\n\nSideboard\n18 Shock\n2 Duress\n";
+        b.app.world_mut().resource_mut::<LobbyState>().sit(table(None, begun), 1);
+        wait(&mut b, 1.1);
+        shared().count();
+        b.app.insert_resource(Unfinished::default());
+        b.sideboard();
+        assert_eq!((b.copies("Shock"), b.bench().said.as_str()), (5, "Here is your deck as you left it."));
+        wait(&mut b, 1.1);
+        assert_eq!(shared().count(), 0, "it told us");
+        b.act(Act::Leave);
+        assert_eq!(b.bench().over, Some(Over::Leaving), "the table has another");
     }
 
     /// It has nothing to say of decks it never learned from.

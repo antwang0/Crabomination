@@ -813,6 +813,8 @@ Each a small targeted feature; sweep batch by batch.
   chess clock (`CRAB_CHESS_CLOCK_SECS`: per-seat match budget, flag fall
   concedes; `ServerMsg::Clock` + a client m:ss chip). For decks drafted or opened
   at a table, minutes to build them (`TableSettings::build_minutes`).
+- ✅ **Decks in progress** — a table where drafted or Sealed decks are being built
+  survives its server and its players' clients (`server::draft_table::Saved`).
 - ⏳ **Friends / invites / ratings / leaderboards**.
 - ⏳ **Free-for-all politics** UI for 3+ player tables.
 

@@ -1292,7 +1292,7 @@ mod tests {
         });
         let mut shows = |seconds| {
             let mut info = lobby(&["Ann", "Bob"], &[], 2);
-            info.draft = Some(DraftStage::Built { ready: vec![false; 2], your_deck: String::new(), seconds });
+            info.draft = Some(DraftStage::Built { ready: vec![false; 2], your_deck: String::new(), begun: String::new(), seconds });
             app.world_mut().resource_mut::<LobbyState>().sit(info, 0);
             app.update();
             clocks.map(|e| {
@@ -1312,7 +1312,7 @@ mod tests {
     fn a_table_says_whom_it_waits_for() {
         let mut info = lobby(&["Ann", "Bob", "Cy"], &[2], 4);
         let ready = |info: &mut LobbyInfo, ready: [bool; 4]| {
-            info.draft = Some(DraftStage::Built { ready: ready.to_vec(), your_deck: String::new(), seconds: None });
+            info.draft = Some(DraftStage::Built { ready: ready.to_vec(), your_deck: String::new(), begun: String::new(), seconds: None });
         };
         ready(&mut info, [false; 4]);
         assert_eq!(ready_line(&info, 0), "The game starts when everyone is ready.");
@@ -1323,7 +1323,7 @@ mod tests {
         assert_eq!(ready_line(&lobby(&["Ann"], &[1], 2), 0), "The bot is ready.");
         // Nobody else waits for a deck to be built from a pool.
         let mut sealed = lobby(&["Ann", "Bob"], &[], 2);
-        let timed = |list: &str, seconds| Some(DraftStage::Built { ready: vec![false, true], your_deck: list.into(), seconds });
+        let timed = |list: &str, seconds| Some(DraftStage::Built { ready: vec![false, true], your_deck: list.into(), begun: String::new(), seconds });
         let deck = |list: &str| timed(list, None);
         sealed.draft = deck("Deck\n\nSideboard\n1 Shock\n");
         assert_eq!(ready_line(&sealed, 0), "Build your deck to be ready.");
