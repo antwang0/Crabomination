@@ -491,6 +491,10 @@ between the three have not been measured.
 line before each; the game-over screen lists the three biggest falls
 ("Turn 5: 62 % → 35 % after Bot 1 cast Wrath of God"; drops under 8 points
 are noise). Needs the meter's estimate (a duel, a net loaded).
+2026-12-23: above them, the same readings as a line, one point a turn
+(`spawn_win_graph`; hover a turn for its number, the listed turns dotted),
+left out under two turns of data. A take-back across a turn keeps the
+readings before it. `--game-over` stages the screen for a screenshot.
 
 ## Win-chance meter (2026-11-15) — shipped
 

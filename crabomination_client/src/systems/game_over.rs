@@ -274,19 +274,31 @@ pub fn sync_game_over_modal(
                     ));
                 }
 
-                // Post-game review: where the win chance fell furthest
-                // (`win_swings`; a duel with the value net loaded).
-                let review = swings.review_lines();
-                if !review.is_empty() {
-                    p.spawn((
-                        Text::new("Turning points"),
-                        tf(14.0),
-                        TextColor(theme::ACCENT_BLUE),
-                        Node { margin: UiRect::top(Val::Px(6.0)), ..default() },
-                    ));
-                    for line in review {
-                        p.spawn((Text::new(line), tf(13.0), TextColor(theme::TEXT_BODY)));
-                    }
+                // Post-game review: the win chance over the game, and where it
+                // fell furthest (`win_swings`; a duel with the value net
+                // loaded).
+                if !swings.0.is_empty() {
+                    p.spawn(Node {
+                        flex_direction: FlexDirection::Column,
+                        align_items: AlignItems::Center,
+                        row_gap: Val::Px(8.0),
+                        ..default()
+                    })
+                    .with_children(|p| {
+                        crate::systems::win_swings::spawn_win_graph(p, &ui_fonts, &swings);
+                        let review = swings.review_lines();
+                        if !review.is_empty() {
+                            p.spawn((
+                                Text::new("Turning points"),
+                                tf(14.0),
+                                TextColor(theme::ACCENT_BLUE),
+                                Node { margin: UiRect::top(Val::Px(6.0)), ..default() },
+                            ));
+                        }
+                        for line in review {
+                            p.spawn((Text::new(line), tf(13.0), TextColor(theme::TEXT_BODY)));
+                        }
+                    });
                 }
 
                 // Action buttons row: Rematch + New Game.

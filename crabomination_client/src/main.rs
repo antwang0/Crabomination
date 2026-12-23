@@ -423,6 +423,7 @@ fn main() {
                 layout_harness::stage_combat_for_screenshot.run_if(in_state(AppState::InGame)),
                 layout_harness::stage_decision_for_screenshot.run_if(in_state(AppState::InGame)),
                 layout_harness::swing_life_for_screenshot.run_if(in_state(AppState::InGame)),
+                layout_harness::end_game_for_screenshot.run_if(in_state(AppState::InGame)),
                 layout_harness::fire_impacts_for_screenshot.run_if(in_state(AppState::InGame)),
             )
                 .after(crate::net_plugin::poll_net),
