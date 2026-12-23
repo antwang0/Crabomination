@@ -1292,6 +1292,7 @@ impl GameState {
                     pl.multicolored_spells_cast_this_turn = 0;
                     pl.spell_names_cast_this_turn.clear();
                     pl.spell_ids_cast_this_turn.clear();
+                    pl.cast_turns_second_spell = None;
                     pl.forage_graveyard_casts_turn = None;
                     pl.spells_cast_from_hand_this_turn = 0;
                     if pl.spells_cast_from_exile_this_turn != 0 {
@@ -6237,7 +6238,6 @@ impl GameState {
         clear_cold!(self.combat_damage_redirect_this_turn);
         clear_cold!(self.unblocked_damage_redirect_this_turn);
         clear_turn!(self.battle_attackers_this_turn);
-        self.second_spell_this_turn = None;
         clear_cold!(self.doubled_damage_sources_this_turn);
         clear_cold!(self.assigns_no_combat_damage_this_turn);
         self.creature_combat_damage_doublers = 0;

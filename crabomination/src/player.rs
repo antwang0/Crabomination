@@ -1500,6 +1500,11 @@ pub struct PlayerData {
     /// `spell_names_cast_this_turn`.
     #[serde(default)]
     pub spell_ids_cast_this_turn: crate::copyvec::CopyVec<[crate::card::CardId; 4]>,
+    /// The second spell any player cast this turn, if this player cast it
+    /// (Second Guess). Here and not on the size-capped `GameState`: a cast
+    /// writes its caster's record anyway.
+    #[serde(default)]
+    pub cast_turns_second_spell: Option<CardId>,
     /// Turn number through which this player may cast creature spells from
     /// their graveyard by foraging (Osteomancer Adept). Cleared at cleanup.
     #[serde(default)]
@@ -2130,6 +2135,7 @@ impl Player {
             attack_life_tax_until_your_turn: 0,
             spell_names_cast_this_turn: crate::copyvec::CopyVec::new(),
             spell_ids_cast_this_turn: crate::copyvec::CopyVec::new(),
+            cast_turns_second_spell: None,
             forage_graveyard_casts_turn: None,
             power_up_turn: None,
             graveyard_creature_cast_turn: None,

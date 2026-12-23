@@ -3333,9 +3333,6 @@ pub struct GameState {
     /// masks share one word under `GameState`'s size cap.
     #[serde(default)]
     pub(crate) opponent_cast_since_your_turn: u32,
-    /// The second spell any player cast this turn (Second Guess).
-    #[serde(default)]
-    pub(crate) second_spell_this_turn: Option<CardId>,
     /// Seat mask: bit `s` is set once seat `s` has been dealt combat damage
     /// since its last turn ended (`Predicate::CombatDamagedSinceYourTurn`).
     /// Cleared for the active player at cleanup, as the mask above.
@@ -4802,7 +4799,6 @@ impl Clone for GameState {
             priority_to_actor: self.priority_to_actor,
             spells_cast_this_turn: self.spells_cast_this_turn,
             opponent_cast_since_your_turn: self.opponent_cast_since_your_turn,
-            second_spell_this_turn: self.second_spell_this_turn,
             combat_damaged_since_your_turn: self.combat_damaged_since_your_turn,
             last_cast_spell_colors: self.last_cast_spell_colors,
             noncreature_spells_cast_this_turn: self.noncreature_spells_cast_this_turn,
@@ -5031,7 +5027,6 @@ impl GameState {
             priority_to_actor: false,
             spells_cast_this_turn: 0,
             opponent_cast_since_your_turn: 0,
-            second_spell_this_turn: None,
             combat_damaged_since_your_turn: 0,
             last_cast_spell_colors: crate::mana::ColorSet::empty(),
             noncreature_spells_cast_this_turn: 0,

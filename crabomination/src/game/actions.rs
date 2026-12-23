@@ -13630,7 +13630,7 @@ impl GameState {
             me.spell_names_cast_this_turn.push(fdef.name);
             me.spell_ids_cast_this_turn.push(card.id);
             if self.players.iter().map(|q| q.spell_ids_cast_this_turn.len()).sum::<usize>() == 2 {
-                self.second_spell_this_turn = Some(card.id);
+                self.players[p].cast_turns_second_spell = Some(card.id);
             }
         }
         // "First noncreature spell of a turn" tally (Nullstone Gargoyle).
