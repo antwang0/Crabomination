@@ -1558,6 +1558,17 @@ pub(crate) fn counter_placer(state: &GameState, event: &GameEvent) -> Option<usi
     }
 }
 
+/// The seat a trigger's "that player" names: the event's actor, but for "when a
+/// spell or ability an opponent controls causes you to discard this card, that
+/// player …" (Psychic Purge) the seat that did it; the event itself stays the
+/// discarder's for the "you" and "an opponent" watchers.
+pub(crate) fn trigger_that_player(state: &GameState, event: &GameEvent) -> Option<usize> {
+    match event {
+        GameEvent::OpponentCausedYouToDiscard { by, .. } => Some(*by),
+        _ => event_actor(state, event),
+    }
+}
+
 /// The "actor" of an event for `EventScope::YourControl` / `OpponentControl`
 /// checks: the event's `player` for player-keyed events (CardDrawn,
 /// LifeGained, …), else the permanent's controller on the battlefield
@@ -2093,7 +2104,7 @@ mod tests {
             (EventKind::CardMilled, |id| GameEvent::CardMilled { player: 0, card_id: id }),
             (EventKind::CardDiscarded, |id| GameEvent::CardDiscarded { player: 0, card_id: id }),
             (EventKind::OpponentCausedYouToDiscard, |id| {
-                GameEvent::OpponentCausedYouToDiscard { player: 0, card_id: id }
+                GameEvent::OpponentCausedYouToDiscard { player: 0, by: 1, card_id: id }
             }),
             (EventKind::PutIntoGraveyard, |id| GameEvent::CardPutIntoGraveyard {
                 player: 0,
@@ -2151,7 +2162,7 @@ mod tests {
             E::NthCardDrawnThisTurn { player: 0, card_id: c, n: 3 },
             E::CardDiscarded { player: 0, card_id: c },
             E::CardPutIntoGraveyardFromHand { player: 0, card_id: c },
-            E::OpponentCausedYouToDiscard { player: 0, card_id: c },
+            E::OpponentCausedYouToDiscard { player: 0, by: 1, card_id: c },
             E::DiscardedBatch { player: 0, count: 2 },
             E::LandPlayed { player: 0, card_id: c, played: true, from_hand: true },
             E::SpellCast { player: 0, card_id: c, face: CastFace::Front },

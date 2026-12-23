@@ -5229,6 +5229,9 @@ impl GameState {
             if ends(q) && !self.players[q].opponents_cant_cast_named.is_empty() {
                 self.players[q].opponents_cant_cast_named.clear();
             }
+            if ends(q) && !self.players[q].nobody_can_play_named.is_empty() {
+                self.players[q].nobody_can_play_named.clear();
+            }
             if ends(q) && !self.players[q].opponents_cant_cast_mv.is_empty() {
                 self.players[q].opponents_cant_cast_mv.clear();
             }
@@ -7361,7 +7364,14 @@ impl GameState {
         s.other_attached = packed & (1 << SBA_OTHER_ATTACHED) != 0;
         // CR 704.5j — the Ring's emblem grants the supertype without a
         // battlefield source.
-        s.supertype_grant |= self.players.iter().any(|p| p.ring_temptations >= 1);
+        s.supertype_grant |= self.players.iter().any(|p| p.ring_temptations >= 1)
+            // A resolved "becomes legendary" (Awakening of Vitu-Ghazi) has none either.
+            || self.continuous_effects.iter().any(|e| {
+                matches!(
+                    e.modification,
+                    crate::game::layers::Modification::AddSupertype(crate::card::Supertype::Legendary)
+                )
+            });
         s
     }
 
@@ -9949,6 +9959,7 @@ impl GameState {
         let (redirects, void_counter_on_exile, exile_stamped_by) =
             self.graveyard_exile_redirects(&card);
         let exile_on_graveyard = redirects || card.disturb_back_exiles();
+        let bottom_on_graveyard = redirects && self.graveyard_bottomed_for(&card);
         // CR 707 — a temporary copy reverts as it leaves, BEFORE the face
         // reverts below: a copy made after a transform saved the back face
         // as its original (Olag), and restoring it last undid the CR 712.6a
@@ -10005,6 +10016,8 @@ impl GameState {
             Zone::Graveyard if shuffles_instead => {
                 self.shuffle_into_library_instead(card);
             }
+            // Wheel of Sun and Moon.
+            Zone::Graveyard if bottom_on_graveyard => self.players[owner].library.push(card),
             // CR 614.6 — Rest in Peace / Leyline of the Void redirect the
             // graveyard arrival to exile; CR 702.146 — so does a Disturb
             // back face.

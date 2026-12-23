@@ -41916,7 +41916,8 @@ impl GameState {
                 Ok(())
             }
 
-            Effect::NameOpponentCastLock => {
+            Effect::NameOpponentCastLock | Effect::NamePlayLockForAll => {
+                let everyone = matches!(effect, Effect::NamePlayLockForAll);
                 // Academic Probation mode 0 — the controller names a nonland
                 // card; their opponents can't cast spells with that name until
                 // their next turn. Suggestions: the names showing in opponents'
@@ -41933,11 +41934,11 @@ impl GameState {
                 let source_id = ctx.source.unwrap_or(CardId(0));
                 let decision = Decision::NameCard {
                     source: source_id,
-                    source_name: "Academic Probation".to_string(),
+                    source_name: if everyone { "Conjurer's Ban" } else { "Academic Probation" }.to_string(),
                     suggestions,
                     restriction: None,
                 };
-                let pending = PendingEffectState::OpponentNameLockPending { caster };
+                let pending = PendingEffectState::OpponentNameLockPending { caster, everyone };
                 if self.seat_prompts(caster) {
                     self.suspend_signal = Some(Box::new((decision, pending, Effect::Noop)));
                     return Ok(());

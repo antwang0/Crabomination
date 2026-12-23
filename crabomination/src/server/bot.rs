@@ -23785,6 +23785,7 @@ fn available_mana(state: &GameState, seat: usize) -> AvailableMana {
                 StaticEffect::YouMaySpendManaAsAnyColor => mine,
                 StaticEffect::MaySpendManaAsAnyColorForNamedSpells
                 | StaticEffect::MaySpendManaAsAnyColorForCreaturesWithChosenMv
+                | StaticEffect::MaySpendManaAsAnyColorForPlaneswalkerSpells
                 | StaticEffect::MaySpendManaAsAnyColorForCreatureSpells => {
                     mine && !p.face_down
                 }

@@ -344,6 +344,10 @@ pub struct PlayerCold {
     /// player's `do_untap`; consulted by the cast-legality gate.
     #[serde(default)]
     pub opponents_cant_cast_named: Vec<String>,
+    /// Card names nobody can play until this player's next turn (Conjurer's
+    /// Ban). Same lifetime as the lock above.
+    #[serde(default)]
+    pub nobody_can_play_named: Vec<String>,
     /// Mana values this player's opponents can't cast until this player's
     /// next turn (Living Breakthrough). Same lifetime as the name lock above.
     #[serde(default)]

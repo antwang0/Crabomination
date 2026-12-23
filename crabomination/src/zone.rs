@@ -878,6 +878,7 @@ fn card_has_any_color_static(c: &CardInstance) -> bool {
                 | S::MaySpendManaAsAnyColorForNamedSpells
                 | S::MaySpendManaAsAnyColorForCreaturesWithChosenMv
                 | S::MaySpendManaAsAnyColorForCreatureSpells
+                | S::MaySpendManaAsAnyColorForPlaneswalkerSpells
         )
     })
 }
