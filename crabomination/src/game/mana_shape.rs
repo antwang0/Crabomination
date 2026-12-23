@@ -51,6 +51,8 @@ pub(crate) fn accumulate_payload_colors(pool: &ManaPayload, set: &mut crate::man
         | ManaPayload::AnyTypeAGateYouControlCouldProduce
         | ManaPayload::AnyTypeTriggerSourceProduces
         | ManaPayload::AnyTypeSacrificedLandProduces
+        | ManaPayload::AnyTypeUntappedLandCouldProduce
+        | ManaPayload::NotedForLastExiled
         | ManaPayload::DevotionOfChosenColor => *set = crate::mana::ColorSet::all(),
         ManaPayload::Colorless(_) => {}
         // Could produce any single color the rock was set to — treat as
@@ -94,6 +96,7 @@ pub(crate) fn is_countable_mana_ability(a: &ActivatedAbility) -> bool {
         && a.sac_other_each.is_empty()
         && a.bounce_other_filter.is_none()
         && a.tap_other_filter.is_none()
+        && a.untap_others_cost.is_none()
         && a.tap_n_filter.is_none()
         && a.exile_other_filter.is_none()
         && a.discard_cost.is_none()

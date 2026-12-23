@@ -211,7 +211,10 @@ impl GameState {
         } else if self.commander_game() && super::cast_aim::has_later_choices(&card_def.effect) {
             self.auto_cast_aim(&spell, ctx.controller, x_value.unwrap_or(0))
         } else if card_def.effect.requires_target() {
-            Some(CastAim::at(self.auto_target_for_effect_avoiding(&card_def.effect, ctx.controller, Some(card_id))))
+            let bossed = self.commanded_target(ctx.controller, card_id, &card_def.effect);
+            Some(CastAim::at(bossed.or_else(|| {
+                self.auto_target_for_effect_avoiding(&card_def.effect, ctx.controller, Some(card_id))
+            })))
         } else {
             Some(CastAim::default())
         };

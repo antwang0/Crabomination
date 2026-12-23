@@ -148,6 +148,9 @@ mod life_rounds;
 mod chosen_losses;
 mod shields;
 mod raging_river;
+pub(crate) mod ice_cauldron;
+pub(crate) mod word_of_command;
+mod last_verbs;
 mod raiding_party;
 mod single_card_verbs;
 /// The target enumerator's call-site census — see
@@ -15699,6 +15702,24 @@ impl GameState {
                             events.push(GameEvent::ManaAdded { player: p, color, source: ctx.source });
                         }
                     }
+                    ManaPayload::NotedForLastExiled => self.add_noted_mana(p, ctx.source, mult, events),
+                    // Benthic Explorers — the land untapped for the cost, read for its controller.
+                    ManaPayload::AnyTypeUntappedLandCouldProduce => {
+                        let land = self.tapped_for_cost.first().and_then(|id| self.battlefield_find(*id));
+                        let (colors, colorless) = land.map_or_else(Default::default, |c| {
+                            let (id, seat) = (c.id, c.controller);
+                            self.types_lands_could_produce_where(seat, |_, c| c.id == id)
+                        });
+                        let legal: Vec<Color> = colors.iter().collect();
+                        if !legal.is_empty() {
+                            let color = self.chosen_mana_color(p, &legal, ctx.source);
+                            add_one(self, p, color);
+                            events.push(GameEvent::ManaAdded { player: p, color, source: ctx.source });
+                        } else if colorless {
+                            self.players[p].mana_pool.add_colorless(mult);
+                            events.push(GameEvent::ColorlessManaAdded { player: p, source: ctx.source });
+                        }
+                    }
                     // Squandered Resources — the land is already in the
                     // graveyard when the ability resolves, so read its basic
                     // types and mana abilities off the death snapshot.
@@ -22323,7 +22344,12 @@ impl GameState {
 
             Effect::ReflexiveTrigger { body } => {
                 let Some(src) = ctx.source else { return Ok(()) };
-                self.push_reflexive_trigger(body, ctx, EntityRef::Permanent(src), 0);
+                // "Target creatures that player controls", the player being the opponent just chosen (Fatal Lore).
+                let subject = match self.scratch.chosen_opponent_scratch {
+                    Some(seat) if body.primary_target_filter().is_some_and(last_verbs::names_that_player) => EntityRef::Player(seat),
+                    _ => EntityRef::Permanent(src),
+                };
+                self.push_reflexive_trigger(body, ctx, subject, 0);
                 Ok(())
             }
 
@@ -24379,6 +24405,23 @@ impl GameState {
 
             Effect::RagingRiver => self.raging_river(ctx, effect),
             Effect::RaidingParty => self.raiding_party(ctx, events, effect),
+            Effect::NameCardsWithAnOpponent => self.name_cards_with_an_opponent(ctx),
+            Effect::PlayFromOutsideThisTurn => self.play_from_outside_this_turn(ctx, events, effect),
+            Effect::TapAnyLandsThisTurn => {
+                if !self.turn.pirates.contains(&ctx.controller) {
+                    self.turn.pirates.push(ctx.controller);
+                }
+                Ok(())
+            }
+            Effect::BlocksInRandomPiles => {
+                self.turn.blocks_in_piles = true;
+                Ok(())
+            }
+            Effect::WordOfCommand { what } => self.word_of_command(what, ctx, events, effect),
+            Effect::IceASpell => self.ice_a_spell(ctx, events, effect),
+            Effect::CastMaskedCreature => self.cast_masked_creature(ctx, events, effect),
+            Effect::DrainMireCounters => self.drain_mire_counters(ctx, events, effect),
+            Effect::CopyBackupAbilityOn { what } => self.copy_backup_ability_on(what, ctx, events),
 
             Effect::RevealHandWhileSourceRemains { who } => {
                 let Some(source) = ctx.source.filter(|s| self.battlefield_find(*s).is_some()) else { return Ok(()) };
@@ -48596,7 +48639,7 @@ impl GameState {
             .iter()
             .filter_map(|item| match item {
                 crate::game::types::StackItem::Spell { card, .. }
-                    if self.evaluate_requirement_on_card(filter, card, p) =>
+                    if self.evaluate_requirement_on_card(&self.as_damage_source(filter, card.id), card, p) =>
                 {
                     Some((card.id, card.definition.name.to_string()))
                 }
@@ -48606,7 +48649,7 @@ impl GameState {
         candidates.extend(
             self.battlefield
                 .iter()
-                .filter(|c| self.evaluate_requirement_on_card(filter, c, p))
+                .filter(|c| self.evaluate_requirement_on_card(&self.as_damage_source(filter, c.id), c, p))
                 .map(|c| (c.id, c.definition.name.to_string())),
         );
         if candidates.is_empty() {
@@ -50268,6 +50311,9 @@ impl GameState {
                 .and_then(|id| self.find_card_anywhere(*id))
                 .map(|c| c.owner),
             PlayerRef::CounteredSpellController => self.countered_spell_controller,
+            PlayerRef::LastRedSpellDamagerOfYou => {
+                self.turn.last_red_spell_damager.iter().find(|(v, _)| *v == ctx.controller).map(|(_, by)| *by)
+            }
             PlayerRef::AcceptingPlayer => self.accepting_player,
             PlayerRef::AssisterOfTriggerSpell => match ctx.trigger_source {
                 Some(EntityRef::Card(id)) => self.assister_of(id),

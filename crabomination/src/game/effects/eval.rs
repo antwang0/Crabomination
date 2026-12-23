@@ -6166,6 +6166,9 @@ impl GameState {
                 .battlefield
                 .iter()
                 .any(|c| c.controller == ctx.controller && self.is_commander_instance(c)),
+            Predicate::DamagedByRedSpellThisTurn => {
+                self.turn.last_red_spell_damager.iter().any(|(v, _)| *v == ctx.controller)
+            }
             Predicate::ChosenColorLeadsForChosenPlayer => {
                 let Some(me) = ctx.source.and_then(|s| self.source_or_last_known(s)) else { return false };
                 let (Some(color), Some(seat)) = (me.chosen_color, me.chosen_player) else { return false };

@@ -81,6 +81,9 @@ impl GameState {
     /// redirect. Kept through the leave itself: the departed object's
     /// look-back (CR 603.10a) and its own death replacement still read them.
     pub(crate) fn forget_prior_object_turn_state(&mut self, id: CardId) {
+        if self.iced.iter().any(|i| i.source == id) {
+            self.iced.retain(|i| i.source != id);
+        }
         if self.triggered_once_per_turn_used.iter().any(|(c, _)| *c == id) {
             self.triggered_once_per_turn_used.retain(|(c, _)| *c != id);
         }

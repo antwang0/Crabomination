@@ -777,6 +777,10 @@ pub enum SpendRestriction {
     /// "Spend this mana only to cast your commander" (Queen's Diamond):
     /// `SpellKind::commander`, spells only.
     CommanderSpellsOnly,
+    /// "Only to cast spells with flashback from a graveyard" (Altar of the Lost).
+    FlashbackSpellFromGraveyard,
+    /// "Only to cast the last card exiled with this" (Ice Cauldron): `SpellKind::card`.
+    OnlyCard(u32),
     LessonSpellsOnly,
     /// "Spend this mana only to cast a Lesson or Shrine spell" (White Lotus
     /// Hideout).
@@ -1074,6 +1078,8 @@ impl SpendRestriction {
             SpendRestriction::NoNonartifactSpells => "not on nonartifact spells",
             SpendRestriction::AbilitiesOnly => "only activated abilities",
             SpendRestriction::SpellsOnly => "only spells",
+            SpendRestriction::FlashbackSpellFromGraveyard => "only spells with flashback cast from a graveyard",
+            SpendRestriction::OnlyCard(_) => "only the card exiled with it",
             SpendRestriction::LessonSpellsOnly => "only Lesson spells",
             SpendRestriction::CommanderSpellsOnly => "only to cast your commander",
             SpendRestriction::LessonOrShrineSpellsOnly => "only Lesson or Shrine spells",
@@ -1246,6 +1252,8 @@ impl SpendRestriction {
             SpendRestriction::CreatureAbilitiesOnly => kind.creature_ability,
             SpendRestriction::AbilitiesOnly => kind.activating_ability,
             SpendRestriction::SpellsOnly => !kind.activating_ability,
+            SpendRestriction::FlashbackSpellFromGraveyard => kind.from_graveyard && kind.flashback,
+            SpendRestriction::OnlyCard(id) => !kind.activating_ability && kind.card == Some(id),
             SpendRestriction::LessonSpellsOnly => kind.lesson,
             SpendRestriction::CommanderSpellsOnly => kind.commander && !kind.activating_ability,
             SpendRestriction::LessonOrShrineSpellsOnly => kind.lesson || kind.shrine,
@@ -1368,6 +1376,8 @@ impl SpendRestriction {
 /// restricted mana may fund.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SpellKind {
+    /// The card being cast (`GameState::spell_kind_for`), for `SpendRestriction::OnlyCard`.
+    pub card: Option<u32>,
     /// The caster doesn't own the spell being cast (Thieving Varmint's mana;
     /// filled by `GameState::spell_kind_for`).
     pub not_owned: bool,
@@ -1505,6 +1515,8 @@ pub struct SpellKind {
     /// permission: flashback, escape, Muldrotha, …). Set by the cast paths,
     /// never by `CardDefinition::spell_kind`. Read by `SpellFromGraveyard`.
     pub from_graveyard: bool,
+    /// The spell has flashback, printed or granted.
+    pub flashback: bool,
     /// The spell is being cast from exile (CR 601.2a). Set by
     /// `GameState::spell_kind_for`; read by `SpellFromExile`.
     pub from_exile: bool,
@@ -1970,6 +1982,22 @@ impl ManaPool {
                 Some(c) => self.add_restricted(c, n, r),
                 None => self.add_restricted_colorless(n, r),
             }
+        }
+    }
+
+    /// The plain mana added since `before` may be spent only as `restriction` permits (Piracy).
+    pub fn restrict_since(&mut self, before: &ManaPool, restriction: SpendRestriction) {
+        for c in Color::ALL {
+            let new = self.amount(c).saturating_sub(before.amount(c));
+            if new > 0 {
+                *self.slot_mut(c) -= new;
+                self.add_restricted(c, new, restriction);
+            }
+        }
+        let new = self.colorless.saturating_sub(before.colorless);
+        if new > 0 {
+            self.colorless -= new;
+            self.add_restricted_colorless(new, restriction);
         }
     }
 

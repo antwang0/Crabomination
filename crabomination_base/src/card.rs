@@ -932,6 +932,8 @@ pub enum CounterType {
     /// CR 122 — a flood counter (Quicksilver Fountain: a land with one is an
     /// Island).
     Flood,
+    /// Cyclopean Tomb: a land with a mire counter on it is a Swamp.
+    Mire,
     /// Bounty counter — Chevill, Bane of Monsters marks an opponent's
     /// creature/planeswalker; when a bounty-countered creature dies, Chevill's
     /// controller draws and gains a life.
@@ -5103,6 +5105,42 @@ impl SelectionRequirement {
         }
     }
 
+    /// Does this ask the matched object's own color?
+    pub fn reads_own_color(&self) -> bool {
+        match self {
+            Self::And(a, b) | Self::Or(a, b) => a.reads_own_color() || b.reads_own_color(),
+            Self::Not(inner) => inner.reads_own_color(),
+            other => other.colorless_answer().is_some(),
+        }
+    }
+
+    /// This filter as a colorless object answers it (Ghostly Flame).
+    pub fn as_if_colorless(&self) -> Self {
+        let arc = std::sync::Arc::new;
+        match self {
+            Self::And(a, b) => Self::And(arc(a.as_if_colorless()), arc(b.as_if_colorless())),
+            Self::Or(a, b) => Self::Or(arc(a.as_if_colorless()), arc(b.as_if_colorless())),
+            Self::Not(inner) => Self::Not(arc(inner.as_if_colorless())),
+            other => match other.colorless_answer() {
+                Some(true) => Self::Any,
+                Some(false) => Self::Not(arc(Self::Any)),
+                None => other.clone(),
+            },
+        }
+    }
+
+    fn colorless_answer(&self) -> Option<bool> {
+        match self {
+            Self::Colorless => Some(true),
+            Self::HasColor(_)
+            | Self::HasChosenColorOfSource
+            | Self::SharesColorWithManaSpent
+            | Self::Multicolored
+            | Self::Monocolored => Some(false),
+            _ => None,
+        }
+    }
+
     /// Concretize `SharesColorWithSource` against the source's colours: an `Or`
     /// of `HasColor`, "matches nothing" for a colourless source.
     pub fn resolve_source_colors(&self, colors: &[Color]) -> Self {
@@ -8176,6 +8214,8 @@ pub enum DynamicPt {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ManaFrom {
     BasicLands,
+    /// Any land (Word of Command's victim).
+    Lands,
     Treasures,
 }
 
@@ -9129,6 +9169,9 @@ impl CardDefinition {
         let artifact = self.is_artifact();
         let kindred = self.card_types.contains(&CardType::Kindred);
         crate::mana::SpellKind {
+            card: None,
+            flashback: self.keywords.iter().any(|k| matches!(k, Keyword::Flashback(_) | Keyword::FlashbackTap { .. }))
+                || !self.flashback_additional_cost.is_empty(),
             not_owned: false,
             cumulative_upkeep: false,
             not_a_cast_or_activation: false,

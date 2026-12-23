@@ -3536,6 +3536,8 @@ fn payload_yields_multiple(pool: &crate::effect::ManaPayload) -> bool {
         | ManaPayload::AnyTypeAGateYouControlCouldProduce
         | ManaPayload::AnyTypeTriggerSourceProduces
         | ManaPayload::AnyTypeSacrificedLandProduces
+        | ManaPayload::AnyTypeUntappedLandCouldProduce
+        | ManaPayload::NotedForLastExiled
         | ManaPayload::AnyColorAmongLegendaries
         | ManaPayload::AnyColorAmongLegendaryCreatureCardsInYourGraveyard
         | ManaPayload::AnyColorAmongCardsInYourGraveyard
@@ -4067,6 +4069,11 @@ impl crate::game::GameState {
                 self.static_active_is(&sa.effect, src, |e| matches!(e, crate::effect::StaticEffect::GraveyardNonlandHaveMayhem))
             })
         })
+    }
+
+    /// Does `card`, in a graveyard, have flashback for `seat` — printed, granted to it or to the graveyard?
+    pub(crate) fn has_flashback(&self, seat: usize, card: &crate::card::CardInstance) -> bool {
+        card.effective_flashback().is_some() || self.graveyard_flashback_grant(seat, card).is_some()
     }
 
     /// Lier, Disciple of the Drowned: if `seat` controls a permanent granting
@@ -5347,7 +5354,9 @@ pub(crate) fn payload_produced_colors(pool: &ManaPayload) -> crate::mana::ColorS
         | ManaPayload::OneOfEachColorAmongYourMonocoloredPermanents
         | ManaPayload::OneOfEachColorAmongExiledWithSource
         | ManaPayload::AnyTypeTriggerSourceProduces
-        | ManaPayload::AnyTypeSacrificedLandProduces => ColorSet::empty(),
+        | ManaPayload::AnyTypeSacrificedLandProduces
+        | ManaPayload::AnyTypeUntappedLandCouldProduce
+        | ManaPayload::NotedForLastExiled => ColorSet::empty(),
         // Devotion-scaled: it can make `color`, but only the controller
         // should choose to tap it (devotion may be 0). Not auto-tapped.
         ManaPayload::DevotionOfChosenColor => ColorSet::empty(),
@@ -15061,6 +15070,7 @@ impl GameState {
         // opponent's (Shaman's Trance).
         let mut spell_kind = card.definition.spell_kind();
         spell_kind.from_graveyard = card.owner == p;
+        spell_kind.flashback |= self.has_flashback(p, &card);
         // CR 601.2g — float-spend confirmation. Nothing is mutated yet (card
         // still in the graveyard, additional costs unpaid), so suspend and
         // replay the flashback. Keyed on `manual_mana`, not `wants_ui` (bot
@@ -15237,6 +15247,7 @@ impl GameState {
         // opponent's (Shaman's Trance).
         let mut spell_kind = card.definition.spell_kind();
         spell_kind.from_graveyard = card.owner == p;
+        spell_kind.flashback |= self.has_flashback(p, &card);
         let mut receipt = self.try_pay_after_snapshot_mode(
             p, &cost, snapshot, forced_only, &spell_kind, None,
         )?;
@@ -17728,7 +17739,11 @@ impl GameState {
                     &sa.effect,
                     StaticEffect::PlayersCantPlayMatching { filter }
                         if self.evaluate_requirement_on_card(filter, card, player)
-                )
+                ) || (matches!(sa.effect, StaticEffect::ChosenNamesCantBePlayed)
+                    && [c.named_card.as_deref(), c.named_card_2.as_deref()]
+                        .into_iter()
+                        .flatten()
+                        .any(|n| crate::card::name_has(card.definition.name, n)))
             })
         })
     }
@@ -23552,7 +23567,7 @@ impl GameState {
                 if self.same_team(controller, p) {
                     return Err(GameError::NotYourPriority);
                 }
-            } else if !ability.any_player && controller != p {
+            } else if !ability.any_player && controller != p && !self.pirates(p, card_id, ability) {
                 return Err(GameError::NotYourPriority);
             }
         }
@@ -25016,6 +25031,56 @@ impl GameState {
             None
         };
 
+        // "Untap a tapped land an opponent controls" (Benthic Explorers): which one is the
+        // activator's pick. Unasked, the land with the most types to choose from.
+        let untap_theirs_pick: Option<CardId> = if let Some((filter, _)) =
+            ability.untap_others_cost.as_ref().filter(|(f, _)| f.excludes_your_side())
+        {
+            let candidates: Vec<CardId> = self
+                .battlefield
+                .iter()
+                .filter(|c| c.tapped && !self.cant_become_untapped(c.id))
+                .filter(|c| self.evaluate_requirement_static(filter, &Target::Permanent(c.id), p, Some(card_id)))
+                .map(|c| c.id)
+                .collect();
+            if candidates.is_empty() {
+                return Err(GameError::SelectionRequirementViolated);
+            }
+            match chosen_tap_other {
+                Some(id) if candidates.contains(&id) => Some(id),
+                None if candidates.len() > 1 && self.players[p].manual_mana => {
+                    self.pending_decision = Some(Box::new(crate::game::types::PendingDecision {
+                        decision: crate::decision::Decision::ChooseTarget {
+                            optional: false,
+                            source: card_id,
+                            legal: candidates.iter().map(|id| Target::Permanent(*id)).collect(),
+                            source_name: self.battlefield_find(card_id).map_or("", |c| c.definition.name).to_string(),
+                            description: "choose a land to untap (cost)".into(),
+                            extra_cast_slot: false,
+                        },
+                        resume: crate::game::types::ResumeContext::ActivateAbilityChoice {
+                            activator: p,
+                            card_id,
+                            ability_index,
+                            target,
+                            additional_targets: additional_targets.clone(),
+                            x_value,
+                            mode: asked_mode,
+                            kind: crate::game::types::AbilityCostChoice::TapOther,
+                        },
+                    }));
+                    return Ok(());
+                }
+                _ => candidates.into_iter().max_by_key(|id| {
+                    let seat = self.battlefield_find(*id).map_or(p, |c| c.controller);
+                    let (colors, _) = self.types_lands_could_produce_where(seat, |_, c| c.id == *id);
+                    (colors.iter().count(), std::cmp::Reverse(*id))
+                }),
+            }
+        } else {
+            None
+        };
+
         // Pre-flight tap-N gate (CR 602.5b "Tap N untapped … you control:").
         // Confirm `count` untapped matching permanents the activator controls;
         // the source itself may be one of them (Heritage Druid is an Elf).
@@ -26428,7 +26493,12 @@ impl GameState {
         // "Untap N tapped [filter] you control" as a cost (Halo Fountain).
         // Untaps the strongest matches first: they are the ones worth having
         // back as blockers or attackers.
-        if let Some((filter, n)) = &ability.untap_others_cost {
+        if let Some(land) = untap_theirs_pick {
+            if let Some(c) = self.battlefield_find_mut(land) {
+                c.tapped = false;
+            }
+            events.push(GameEvent::PermanentUntapped { card_id: land });
+        } else if let Some((filter, n)) = &ability.untap_others_cost {
             let mut pool: Vec<(CardId, i32)> = self
                 .battlefield
                 .iter()
@@ -27011,7 +27081,11 @@ impl GameState {
         // Tap-N-as-cost (CR 602.5b, Heritage Druid): tap each pre-selected
         // permanent. `tapped_for_cost` is a `ColdState` field, so read first:
         // an unguarded empty-over-empty write deep-copies the cold group.
-        if !tap_n_picks.is_empty() || !self.tapped_for_cost.is_empty() {
+        if let Some(land) = untap_theirs_pick {
+            if self.tapped_for_cost != [land] {
+                self.tapped_for_cost = vec![land];
+            }
+        } else if !tap_n_picks.is_empty() || !self.tapped_for_cost.is_empty() {
             self.tapped_for_cost = tap_n_picks.clone();
         }
         for other_cid in tap_n_picks {
@@ -27271,6 +27345,8 @@ impl GameState {
             // and spliced in at `mark` (allocated only on boards with such a
             // grant); the traced batch order is unchanged.
             let mark = events.len();
+            let pirated = (!self.turn.pirates.is_empty() && self.pirates(p, card_id, ability))
+                .then(|| self.players[p].mana_pool.clone());
             let resolved = self.continue_ability_resolution_x_into(
                 card_id,
                 p,
@@ -27282,6 +27358,9 @@ impl GameState {
             );
             self.mana_production_multiplier = 1;
             resolved?;
+            if let Some(before) = pirated {
+                self.players[p].mana_pool.restrict_since(&before, crate::mana::SpendRestriction::SpellsOnly);
+            }
             // CR 605.1b — triggered mana abilities ("Whenever a land is
             // tapped for mana, … adds …") don't use the stack; they resolve
             // here, right after the tapping ability.
