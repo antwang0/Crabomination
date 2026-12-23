@@ -77,6 +77,12 @@ pub(super) fn pick_from_graveyards(
     let cards: Vec<&CardInstance> = candidates.iter().map(|(id, _)| find(*id)).collect::<Option<_>>()?;
     let to_board = lands_on_the_battlefield(state);
     let lands = state.battlefield.iter().filter(|c| c.controller == seat && c.definition.is_land()).count() as u32;
+    // The trigger's own card comes last: Karmic Guide returning itself under an
+    // opposing Elesh Norn does so without end (CR 104.4b).
+    let own = match state.pending_decision.as_ref().map(|d| &d.resume) {
+        Some(crate::game::types::ResumeContext::TriggerTargetPick { pending, .. }) => Some(pending.source),
+        _ => None,
+    };
     let mut ranked: Vec<(CardId, bool, i64, u32)> = cards
         .iter()
         .map(|c| {
@@ -89,7 +95,7 @@ pub(super) fn pick_from_graveyards(
             }
         })
         .collect();
-    ranked.sort_by(|a, b| (b.1, b.2, b.3).cmp(&(a.1, a.2, a.3)));
+    ranked.sort_by_key(|&(id, first, worth, mv)| std::cmp::Reverse((Some(id) != own, first, worth, mv)));
     Some(DecisionAnswer::Cards(ranked.into_iter().take(max as usize).map(|(id, ..)| id).collect()))
 }
 
