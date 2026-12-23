@@ -1916,3 +1916,33 @@ fn baneblade_scoundrel_shrinks_its_blockers() {
         assert_eq!(life(&g, 1), if night { 19 } else { 20 });
     }
 }
+
+/// CR 602.2b — a tapped source is refused before its costs are asked for: a person was posed Phyrexian Tower's
+/// sacrifice, or an X, and had every answer refused.
+#[test]
+fn cr_602_2b_a_tapped_source_asks_nothing() {
+    for (def, index) in [(catalog::phyrexian_tower as fn() -> CardDefinition, 1), (catalog::berta_wise_extrapolator, 0)] {
+        let mut g = pod(2);
+        for p in &mut g.players {
+            p.wants_ui = true;
+            p.manual_mana = true;
+        }
+        flood(&mut g, 0);
+        let id = ready(&mut g, 0, def());
+        for _ in 0..2 {
+            ready(&mut g, 0, catalog::grizzly_bears());
+        }
+        let act = GameAction::ActivateAbility {
+            card_id: id,
+            ability_index: index,
+            target: None,
+            additional_targets: vec![],
+            x_value: None,
+            mode: None,
+        };
+        let mut untapped = g.clone();
+        assert!(untapped.perform_action(act.clone()).is_ok() && untapped.pending_decision.is_some(), "{}", def().name);
+        g.battlefield_find_mut(id).unwrap().tapped = true;
+        assert!(g.perform_action(act).is_err() && g.pending_decision.is_none(), "{}", def().name);
+    }
+}

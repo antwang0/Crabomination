@@ -23307,6 +23307,9 @@ impl GameState {
             && x_value.is_none()
             && self.players[p].manual_mana
         {
+            if ability.tap_cost && !ability.emblem_ability && self.battlefield_find(card_id).is_some_and(|c| c.tapped) {
+                return Err(GameError::CardIsTapped(card_id));
+            }
             let max = self.max_prompt_x(p, &ability.mana_cost, ability.tap_cost.then_some(card_id));
             let source_name = self
                 .find_card_anywhere(card_id)
@@ -23658,6 +23661,16 @@ impl GameState {
             && bf_src!().is_some_and(|src| self.tap_ability_summoning_sick(src, p))
         {
             return Err(GameError::SummoningSickness(card_id));
+        }
+        // CR 602.2b — a {T} cost a tapped source can't pay is refused before
+        // anything is asked: a person was posed Phyrexian Tower's sacrifice
+        // and had every answer refused (3-seat pod, seed 33326).
+        if ability.tap_cost
+            && !ability.emblem_ability
+            && on_battlefield
+            && bf_src!().is_some_and(|src| src.tapped)
+        {
+            return Err(GameError::CardIsTapped(card_id));
         }
 
         // CR 602.5 — a permanent whose *computed* keyword set carries
