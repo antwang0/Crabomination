@@ -37210,7 +37210,7 @@ impl GameState {
                 Ok(())
             }
 
-            Effect::RevealUntilNonlandDamage { to } => {
+            Effect::RevealUntilNonlandDamage { to } | Effect::RevealUntilNonlandDamageToHand { to } => {
                 let p = ctx.controller;
                 let mut mv = 0u32;
                 let mut revealed: Vec<CardInstance> = Vec::new();
@@ -37224,6 +37224,12 @@ impl GameState {
                     if is_nonland {
                         break;
                     }
+                }
+                if matches!(effect, Effect::RevealUntilNonlandDamageToHand { .. })
+                    && revealed.last().is_some_and(|c| !c.definition.is_land())
+                    && let Some(card) = revealed.pop()
+                {
+                    self.players[p].hand.push(card);
                 }
                 {
                     use rand::seq::SliceRandom;
@@ -45121,6 +45127,7 @@ impl GameState {
                     crate::card::MayPlayDuration::HolderTurnsAfterNontokenSacrifice { .. }
                         | crate::card::MayPlayDuration::HolderTurnsAfterOpponentLostLife { .. }
                         | crate::card::MayPlayDuration::TurnsHolderAttacks { .. }
+                        | crate::card::MayPlayDuration::TurnsSourceAttacks { .. }
                         | crate::card::MayPlayDuration::TurnsLoreCounterPutOnSource { .. }
                         | crate::card::MayPlayDuration::WhileSourceOnBattlefield { .. }
                         | crate::card::MayPlayDuration::WhileHolderControlsSource { .. }
@@ -45168,6 +45175,15 @@ impl GameState {
                             }
                             // Galvanic Relay's waits for the next turn.
                             crate::card::MayPlayDuration::DuringHoldersNextTurn { .. } => crate::card::MAY_PLAY_DORMANT,
+                            // Goblin Researcher's, unless it attacked this turn.
+                            crate::card::MayPlayDuration::TurnsSourceAttacks { .. }
+                                if !ctx
+                                    .source
+                                    .and_then(|s| self.battlefield_find(s))
+                                    .is_some_and(|c| c.attacked_this_turn) =>
+                            {
+                                crate::card::MAY_PLAY_DORMANT
+                            }
                             // Neriv's, likewise, unless a commander attacked.
                             crate::card::MayPlayDuration::TurnsHolderAttacksWithACommander { .. }
                                 if !self.players[ctx.controller].attacked_with_commander_this_turn =>
@@ -49257,7 +49273,7 @@ impl GameState {
                 // Animosity's attacker) reads itself — `lki_snapshot` answers
                 // `None` for anything still on the battlefield.
                 let Some(snap) =
-                    self.lki_snapshot(anchor).or_else(|| self.battlefield_find(anchor))
+                    self.lki_snapshot(anchor).or_else(|| self.find_card_anywhere(anchor))
                 else {
                     return vec![];
                 };
@@ -49343,7 +49359,10 @@ impl GameState {
                 // Concretize `{X}`-from-cost filters against the paid X so
                 // "destroy each artifact with mana value X" (Dauntless
                 // Dismantler) and similar sweeps read the activation's X.
-                let filter = filter.resolve_x(ctx.x_value);
+                let mut filter = filter.resolve_x(ctx.x_value);
+                if filter.mentions_target_slot() {
+                    filter = filter.resolve_target_slots(&self.target_slot_seats(ctx));
+                }
                 let gates = eval::PrintedGates::default();
                 self.battlefield
                     .iter()
@@ -49609,6 +49628,18 @@ impl GameState {
                 // CR 905.2b — the hidden-zone evaluator is source-blind, so
                 // concretize "a name you noted" against the draft notes first
                 // (Arcane Savant's pre-game exile pile).
+                // "… all cards with the same name as that creature from it"
+                // (Hour of Glory, Legion's End): the target's name, last known.
+                if filter.mentions_target_name() {
+                    let name = ctx.targets.iter().find_map(|t| match t {
+                        Target::Permanent(id) => self
+                            .find_card_anywhere(*id)
+                            .or_else(|| self.lki_snapshot(*id))
+                            .map(|c| c.definition.name),
+                        Target::Player(_) => None,
+                    });
+                    filter = filter.resolve_target_name(name);
+                }
                 if filter.mentions_noted_names() {
                     let noted: Vec<String> = ctx
                         .source
@@ -49823,8 +49854,8 @@ impl GameState {
                 // (Summons of Saruman's "mana value X or less from among
                 // them"); the card-level evaluator has no context to read it.
                 let resolved;
-                let filter = if filter.names_x_or_converge() {
-                    resolved = filter.resolve_x(ctx.x_value);
+                let filter = if filter.names_x_or_converge() || filter.mentions_target_slot() {
+                    resolved = filter.resolve_x(ctx.x_value).resolve_target_slots(&self.target_slot_seats(ctx));
                     &resolved
                 } else {
                     filter
@@ -51700,6 +51731,13 @@ impl GameState {
                             .map(|c| c.counter_count(*kind))
                             .unwrap_or(0);
                         self.pay_generic(payer, n)
+                    }
+                    WardCost::GenericPerCounterOnSource(kind, each) => {
+                        let n = ctx
+                            .source
+                            .and_then(|sid| self.battlefield_find(sid))
+                            .map_or(0, |c| c.counter_count(*kind));
+                        self.pay_generic(payer, n.saturating_mul(*each))
                     }
                     // The warded permanent's controller's experience counters
                     // (Minthara, Merciless Soul).

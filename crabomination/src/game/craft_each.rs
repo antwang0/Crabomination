@@ -10,6 +10,7 @@
 
 use crate::card::{CardId, SelectionRequirement};
 use crate::game::GameState;
+use crate::game::types::Target;
 
 impl GameState {
     /// One distinct pick per requirement, `(id, from_graveyard)`, or `None`
@@ -51,21 +52,46 @@ impl GameState {
             })
             .collect();
         let mut chosen: Vec<usize> = Vec::with_capacity(each.len());
-        fn assign(fits: &[Vec<usize>], chosen: &mut Vec<usize>) -> bool {
-            let Some(options) = fits.get(chosen.len()) else { return true };
-            for &i in options {
-                if !chosen.contains(&i) {
-                    chosen.push(i);
-                    if assign(fits, chosen) {
-                        return true;
-                    }
-                    chosen.pop();
-                }
-            }
-            false
-        }
         assign(&fits, &mut chosen).then(|| chosen.iter().map(|&i| (pool[i].0, pool[i].1)).collect())
     }
+
+    /// One distinct creature or other permanent `p` can sacrifice per filter of
+    /// a [`ActivatedAbility::sac_other_each`](crate::effect::ActivatedAbility)
+    /// cost, the weakest first, or `None` when no assignment pays.
+    pub(crate) fn sac_each_picks(&self, p: usize, source: CardId, each: &[SelectionRequirement]) -> Option<Vec<CardId>> {
+        let mut pool: Vec<(i32, CardId)> = self
+            .battlefield
+            .iter()
+            .filter(|c| c.id != source && c.controller == p && self.sacrificeable_for_cost(c))
+            .map(|c| (self.effective_power(c), c.id))
+            .collect();
+        pool.sort_unstable();
+        let fits: Vec<Vec<usize>> = each
+            .iter()
+            .map(|req| {
+                (0..pool.len())
+                    .filter(|&i| self.evaluate_requirement_static(req, &Target::Permanent(pool[i].1), p, Some(source)))
+                    .collect()
+            })
+            .collect();
+        let mut chosen = Vec::with_capacity(each.len());
+        assign(&fits, &mut chosen).then(|| chosen.iter().map(|&i| pool[i].1).collect())
+    }
+}
+
+/// A distinct option per slot, by backtracking; `chosen` holds the picks.
+fn assign(fits: &[Vec<usize>], chosen: &mut Vec<usize>) -> bool {
+    let Some(options) = fits.get(chosen.len()) else { return true };
+    for &i in options {
+        if !chosen.contains(&i) {
+            chosen.push(i);
+            if assign(fits, chosen) {
+                return true;
+            }
+            chosen.pop();
+        }
+    }
+    false
 }
 
 impl GameState {

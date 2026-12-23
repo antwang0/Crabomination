@@ -101,6 +101,7 @@ fn counter_pt(kind: CounterType) -> (i32, i32) {
         CounterType::PlusTwoPlusTwo => (2, 2),
         CounterType::PlusOnePlusTwo => (1, 2),
         CounterType::MinusTwoMinusOne => (-2, -1),
+        CounterType::MinusTwoMinusTwo => (-2, -2),
         _ => (0, 0),
     }
 }

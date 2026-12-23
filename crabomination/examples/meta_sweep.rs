@@ -112,7 +112,7 @@ fn answer(g: &mut GameState) -> Option<()> {
     for _ in 0..100 {
         let Some(pd) = &g.pending_decision else { return Some(()) };
         let d = pd.decision.clone();
-        let aimed = |id: &CardId| AIMS.with_borrow(|a| a.iter().any(|t| *t == Target::Permanent(*id)));
+        let aimed = |id: &CardId| AIMS.with_borrow(|a| a.contains(&Target::Permanent(*id)));
         let a = match &d {
             Decision::ChooseTarget { legal, .. } => {
                 match AIMS.with_borrow_mut(|a| a.iter().position(|t| legal.contains(t)).map(|i| a.remove(i))) {

@@ -2522,6 +2522,9 @@ fn ability_cost_label(ability: &crate::effect::ActivatedAbility) -> String {
             parts.push(format!("Sacrifice {n} {noun}s"));
         }
     }
+    for req in &ability.sac_other_each {
+        parts.push(format!("Sacrifice a {}", requirement_noun(req)));
+    }
     // Tap-another-creature activations (Convoke-style outlets, "Tap an
     // untapped creature you control" costs) — `tap_other_filter`.
     if let Some(req) = ability.tap_other_filter.as_ref() {

@@ -738,6 +738,8 @@ pub enum CounterType {
     PlusOnePlusTwo,
     /// -2/-1 counter (Contagion).
     MinusTwoMinusOne,
+    /// Ebon Praetor.
+    MinusTwoMinusTwo,
     /// Currency counter (Trade Caravan) — pure bookkeeping, no P/T effect.
     Currency,
     /// -0/-2 counter (Spirit Shackle).
@@ -1252,6 +1254,12 @@ pub enum CounterType {
     Mannequin,
     /// Magnanimous Magistrate.
     Reprieve,
+    /// Energy Vortex.
+    Vortex,
+    /// Rogue Skycaptain.
+    Wage,
+    /// Chromatic Armor.
+    Sleight,
 }
 
 /// Every zone a card can occupy.
@@ -1282,6 +1290,8 @@ pub enum WardCost {
     /// Generic mana equal to the number of `CounterType` counters on the
     /// ability's source (Primordial Ooze's escalating upkeep).
     GenericCountersOnSource(CounterType),
+    /// "… pay {N} for each [counter] on it" (Rogue Skycaptain).
+    GenericPerCounterOnSource(CounterType, u32),
     /// Generic mana equal to the experience counters the source's controller
     /// has — "ward {X}, where X is the number of experience counters you
     /// have" (Minthara, Merciless Soul).
@@ -1432,6 +1442,7 @@ impl WardCost {
             W::GenericCountersOnSource(kind) => {
                 format!("Ward—{{X}} (this permanent's {kind:?} counters)")
             }
+            W::GenericPerCounterOnSource(kind, n) => format!("{{{n}}} for each {kind:?} counter on it"),
             W::GenericControllerExperience => "Ward—{X} (your experience counters)".to_string(),
             W::LifeSourcePower => "Ward—pay life equal to this creature's power".to_string(),
             W::DamageSourcePower => "take damage equal to this creature's power".to_string(),
@@ -1507,6 +1518,10 @@ pub enum MayPlayDuration {
     /// declares any attacker, ended as `source` leaves (CR 611.3a). Printed
     /// with holder 0 and `CardId(0)`.
     TurnsHolderAttacks { holder: usize, source: CardId },
+    /// "During any turn you attacked with this creature, you may play that
+    /// card" (Goblin Researcher): dormant until `source` attacks for `holder`,
+    /// and again after that turn. It outlives the creature.
+    TurnsSourceAttacks { holder: usize, source: CardId },
     /// "During any turn you attacked with three or more creatures, you may
     /// play that card" (Boros Strike-Captain's battalion): re-armed as
     /// `holder` declares three or more attackers at once.
@@ -1620,6 +1635,7 @@ impl MayPlayDuration {
                 Self::TurnsHolderAttacksWithType { holder: seat, creature_type }
             }
             Self::TurnsHolderAttacks { source, .. } => Self::TurnsHolderAttacks { holder: seat, source },
+            Self::TurnsSourceAttacks { source, .. } => Self::TurnsSourceAttacks { holder: seat, source },
             Self::TurnsHolderAttacksWithThreeOrMore { .. } => Self::TurnsHolderAttacksWithThreeOrMore { holder: seat },
             Self::HolderTurnsAfterOpponentLostLife { source, .. } => {
                 Self::HolderTurnsAfterOpponentLostLife { holder: seat, source }
@@ -1656,6 +1672,7 @@ impl MayPlayDuration {
                 Self::HolderTurnsAfterNontokenSacrifice { holder, source }
             }
             (Self::TurnsHolderAttacks { holder, .. }, Some(source)) => Self::TurnsHolderAttacks { holder, source },
+            (Self::TurnsSourceAttacks { holder, .. }, Some(source)) => Self::TurnsSourceAttacks { holder, source },
             (Self::HolderTurnsAfterOpponentLostLife { holder, .. }, Some(source)) => {
                 Self::HolderTurnsAfterOpponentLostLife { holder, source }
             }
@@ -3087,6 +3104,8 @@ pub enum Keyword {
     /// CR 701.60 — "can't become suspected" (Airtight Alibi's enchanted
     /// creature): `Effect::Suspect` skips it, read off the layer view.
     CantBeSuspected,
+    /// "… can't crew Vehicles" (Revoke Privileges).
+    CantCrew,
     /// CR 615.1 — "prevent all combat damage it would deal" as a granted
     /// marker (Woolly Razorback while iced): unlike `DealsNoCombatDamage` it
     /// is a prevention, so "damage can't be prevented" (615.12) lets it through.
@@ -4483,6 +4502,26 @@ pub enum SelectionRequirement {
     TurnedFaceUpThisTurn,
     /// CR 716.1 — the card has an Adventure (Frantic Firebolt's count).
     HasAdventure,
+    /// CR 712.18 — a permanent with its back face up: "transformed permanents
+    /// you control" (Mutagen Connoisseur, Oculus Whelp, Invasion of Pyrulea).
+    IsTransformed,
+    /// Exactly `n` colors ("exactly three colors": Threefold Signal, Meeting
+    /// of the Five).
+    ColorCount(u8),
+    /// A permanent card with level up (CR 702.87 — Venerated Teacher).
+    HasLevelUp,
+    /// Power at least the evaluating player's life total (Blazing Hope).
+    PowerAtLeastYourLife,
+    /// Toughness less than the source creature's power (Stone Giant).
+    ToughnessLessThanSourcePower,
+    /// Shares a land type with a land the evaluating player controls
+    /// (Hiveheart Shaman, negated).
+    SharesLandTypeWithLandYouControl,
+    /// Has the name of a spell any player cast this turn (Twinning Glass).
+    SameNameAsSpellCastThisTurn,
+    /// Mana value at least that of every other permanent matching `inner`,
+    /// whoever controls it; ties pass (Favor of the Mighty). Battlefield only.
+    HasGreatestManaValueAmong(std::sync::Arc<SelectionRequirement>),
     /// CR 701.14 — the candidate fought this turn
     /// (`TurnRegistries.fought_this_turn`; Boxing Ring).
     FoughtThisTurn,
@@ -4896,6 +4935,42 @@ impl SelectionRequirement {
                 std::sync::Arc::new(b.resolve_target_card_types(types)),
             ),
             Self::Not(inner) => Self::Not(std::sync::Arc::new(inner.resolve_target_card_types(types))),
+            other => other.clone(),
+        }
+    }
+
+    /// Does this tree compare a permanent with a target slot's controller, or
+    /// with the target itself?
+    pub fn mentions_target_slot(&self) -> bool {
+        match self {
+            Self::SameControllerAsTargetSlot(_)
+            | Self::DifferentControllerFromTargetSlot(_)
+            | Self::OtherThanTargetSlot(_) => true,
+            Self::And(a, b) | Self::Or(a, b) => a.mentions_target_slot() || b.mentions_target_slot(),
+            Self::Not(inner) => inner.mentions_target_slot(),
+            _ => false,
+        }
+    }
+
+    /// Bind those comparisons to what each slot holds, `(object, controller)`:
+    /// an untargeted "another permanent with the same controller" (Glamer
+    /// Spinners) is read as the effect resolves, when no slot is being chosen.
+    pub fn resolve_target_slots(&self, slots: &[(Option<CardId>, u8)]) -> Self {
+        let arc = std::sync::Arc::new;
+        match self {
+            Self::SameControllerAsTargetSlot(n) => {
+                slots.get(usize::from(*n)).map_or(Self::Not(arc(Self::Any)), |&(_, seat)| Self::ControlledBySeat(seat))
+            }
+            Self::DifferentControllerFromTargetSlot(n) => slots
+                .get(usize::from(*n))
+                .map_or(Self::Any, |&(_, seat)| Self::Not(arc(Self::ControlledBySeat(seat)))),
+            Self::OtherThanTargetSlot(n) => slots
+                .get(usize::from(*n))
+                .and_then(|&(id, _)| id)
+                .map_or(Self::Any, |id| Self::Not(arc(Self::IsObject(id)))),
+            Self::And(a, b) => Self::And(arc(a.resolve_target_slots(slots)), arc(b.resolve_target_slots(slots))),
+            Self::Or(a, b) => Self::Or(arc(a.resolve_target_slots(slots)), arc(b.resolve_target_slots(slots))),
+            Self::Not(inner) => Self::Not(arc(inner.resolve_target_slots(slots))),
             other => other.clone(),
         }
     }
@@ -12324,7 +12399,7 @@ impl CardInstance {
                 CounterType::PlusOnePlusOne | CounterType::PlusOnePlusZero | CounterType::PlusOnePlusTwo => n,
                 CounterType::MinusOneMinusOne | CounterType::MinusOneMinusZero => -n,
                 CounterType::PlusTwoPlusZero | CounterType::PlusTwoPlusTwo => 2 * n,
-                CounterType::MinusTwoMinusOne => -2 * n,
+                CounterType::MinusTwoMinusOne | CounterType::MinusTwoMinusTwo => -2 * n,
                 _ => 0,
             });
         }
@@ -12342,7 +12417,7 @@ impl CardInstance {
             t = t.saturating_add(match ct {
                 CounterType::PlusOnePlusOne | CounterType::PlusZeroPlusOne => n,
                 CounterType::MinusOneMinusOne | CounterType::MinusZeroMinusOne | CounterType::MinusTwoMinusOne => -n,
-                CounterType::MinusZeroMinusTwo => -2 * n,
+                CounterType::MinusZeroMinusTwo | CounterType::MinusTwoMinusTwo => -2 * n,
                 CounterType::PlusZeroPlusTwo | CounterType::PlusTwoPlusTwo | CounterType::PlusOnePlusTwo => 2 * n,
                 _ => 0,
             });

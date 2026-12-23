@@ -1132,6 +1132,9 @@ pub enum Value {
     /// The inner value divided by `by`, rounded down ("for each five counters
     /// removed this way" — Sage of Hours). `by == 0` evaluates to 0.
     DivDown(std::sync::Arc<Value>, u32),
+    /// The first value divided by the second, rounded down; 0 over nothing
+    /// (Dwarven Catapult).
+    DivDownBy(std::sync::Arc<Value>, std::sync::Arc<Value>),
     /// Half the inner value, rounded up (Tamiyo -7's "half the number of
     /// cards in your library").
     HalvedRoundUp(std::sync::Arc<Value>),
@@ -9863,6 +9866,8 @@ pub enum Effect {
     /// damage equal to that card's mana value to `to`, and bottom the
     /// reveals in a random order.
     RevealUntilNonlandDamage { to: Selector },
+    /// The same with the nonland card put into your hand (Explosive Revelation).
+    RevealUntilNonlandDamageToHand { to: Selector },
 
     /// Head Games — `who` puts their hand on top of their library, then this
     /// effect's controller searches that library for that many cards and puts
@@ -12609,6 +12614,9 @@ pub enum DelayedTriggerKind {
     /// Berit): watches the registering source; fires once, on whichever
     /// happens first.
     WhenSourceLeavesOrUntaps,
+    /// "When you lose control of [this], …" (Seraph's borrowed creature): the
+    /// source leaves the battlefield or another player gains control of it.
+    WhenYouLoseSource,
     /// "When you cast [target card] this turn, …" (Havengul Lich): fires once,
     /// on that card's `SpellCast` by the registering player; lapses at cleanup
     /// or when the card leaves its zone some other way (CR 400.7).

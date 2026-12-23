@@ -144,6 +144,7 @@ mod cast_spell_targets;
 mod noncreature_affinity;
 mod jace_instant_loyalty;
 mod explore;
+mod filter_reads;
 mod same_defender;
 mod source_scoped_effects;
 mod leave_registries;
@@ -11816,7 +11817,7 @@ impl GameState {
 
     /// [`Self::land_type_granted_to`] over granters the caller already holds
     /// (a whole-board count walks them once, not once per land).
-    fn granted_by(&self, granters: &[&SelectionRequirement], card: &CardInstance) -> bool {
+    fn granted_by(&self, granters: &[(usize, &SelectionRequirement)], card: &CardInstance) -> bool {
         thread_local! {
             static IN_GRANTER_WALK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
         }
@@ -11831,25 +11832,26 @@ impl GameState {
         }
         IN_GRANTER_WALK.with(|w| w.set(true));
         let _reset = Reset;
-        granters.iter().any(|req| self.evaluate_requirement_on_card(req, card, card.controller))
+        // CR 109.5 — "lands you control" are the static's controller's.
+        granters.iter().any(|&(seat, req)| self.evaluate_requirement_on_card(req, card, seat))
     }
 
     /// The `EachPermanent` filters of every battlefield static that adds
     /// `land_type` (Urborg, Yavimaya, Swampbenders). Walked directly rather
     /// than through `computed_permanent`: the callers run *inside* the layer
     /// pass (a CDA's P/T), where re-entering it would recurse.
-    pub(crate) fn land_type_granters(&self, land_type: crate::card::LandType) -> Vec<&SelectionRequirement> {
+    pub(crate) fn land_type_granters(&self, land_type: crate::card::LandType) -> Vec<(usize, &SelectionRequirement)> {
         use crate::effect::{Selector, StaticEffect};
         self.battlefield
             .iter()
-            .flat_map(|src| src.definition.static_abilities.iter())
-            .filter_map(|sa| match &sa.effect {
+            .flat_map(|src| src.definition.static_abilities.iter().map(|sa| (src.controller, sa)))
+            .filter_map(|(seat, sa)| match &sa.effect {
                 StaticEffect::LandTypeChanger { applies_to, land_type: lt, .. }
                 | StaticEffect::LandTypeChangerWhileCounters { applies_to, land_type: lt, .. }
                     if *lt == land_type =>
                 {
                     match applies_to {
-                        Selector::EachPermanent(req) => Some(req),
+                        Selector::EachPermanent(req) => Some((seat, req)),
                         _ => None,
                     }
                 }
@@ -18960,6 +18962,15 @@ impl GameState {
         {
             return false;
         }
+        let barred = self.battlefield_find(source).is_some_and(|src| {
+            self.live_statics(src).iter().any(|sa| {
+                matches!(&sa.effect, crate::effect::StaticEffect::PreventThisDamageToMatching { filter }
+                    if self.evaluate_requirement_static(filter, &Target::Permanent(target), src.controller, Some(source)))
+            })
+        });
+        if barred {
+            return true;
+        }
         let Some(colors) = self.battlefield_find(source).map(|src| {
             self.live_statics(src)
                 .iter()
@@ -19184,6 +19195,9 @@ impl GameState {
         id: CardId,
         events: &mut Vec<GameEvent>,
     ) -> bool {
+        if self.sacrifice_aura_to_save_host(id, events) {
+            return true;
+        }
         // Umbra Mystic: every Aura on a permanent its controller controls.
         let granted = self.battlefield_find(id).is_some_and(|host| {
             self.battlefield.iter().any(|c| {
@@ -24549,7 +24563,10 @@ impl GameState {
             let Some(cp) = computed.iter().find(|c| c.id == cid) else {
                 return Err(GameError::CardNotOnBattlefield(cid));
             };
-            if cp.controller != p || !cp.card_types().contains(&crate::card::CardType::Creature) {
+            if cp.controller != p
+                || !cp.card_types().contains(&crate::card::CardType::Creature)
+                || cp.keywords().contains(&crate::card::Keyword::CantCrew)
+            {
                 return Err(GameError::InvalidTarget);
             }
             let tapped = self
@@ -34748,6 +34765,7 @@ fn static_effect_shields_damage(effect: &crate::effect::StaticEffect) -> bool {
         | SE::PreventAllDamageToCreatures
         | SE::PreventDamageBetweenSharedColorCreatures
         | SE::PreventDamageToYourCreaturesFromYourSources
+        | SE::PreventThisDamageToMatching { .. }
         | SE::PreventThisDamageToColor(_) => true,
         SE::WhileClassLevelAtLeast { inner, .. }
         | SE::WhileYourTurn { inner }
@@ -35666,6 +35684,7 @@ fn static_effect_to_effects(
             | StaticEffect::LinkedExileCastCostReduction { .. }
             | StaticEffect::NonHandCastCostReduction { .. }
             | StaticEffect::AurasOnYourPermanentsHaveUmbraArmor
+            | StaticEffect::SacrificedToSaveAttached
             | StaticEffect::PlotCostReduction { .. }
             | StaticEffect::NinjutsuCostReduction { .. }
             | StaticEffect::CostReductionDuringOpponentsTurn { .. }
@@ -35804,6 +35823,7 @@ fn static_effect_to_effects(
             // Prevention statics read at damage time in
             // `apply_prevention_shields`; no layer effect.
             | StaticEffect::PreventDamageToAttachedPerPermanent { .. }
+            | StaticEffect::PreventDamageToAttached { .. }
             | StaticEffect::PreventAllButOneDamageToYouAndYourPlaneswalkers
             | StaticEffect::PreventAllButOneDamageToYouAndYourHeroes
             | StaticEffect::EnchantedPlayerCantActivateNonManaAbilities
@@ -36599,6 +36619,7 @@ fn static_effect_to_effects(
             | StaticEffect::ExileReturnIsLeaveTrigger
             // Kentaro / Dream Halls — consulted by `effective_alternative_cost`.
             | StaticEffect::GenericAlternativeCostForFilter { .. }
+            | StaticEffect::AlternativeCostForFilter { .. }
             | StaticEffect::GrantWarpToHandCards { .. }
             | StaticEffect::GrantFreerunningToSpells { .. }
             | StaticEffect::GrantWebSlingingToSpells { .. }
@@ -36606,6 +36627,7 @@ fn static_effect_to_effects(
             | StaticEffect::ZeroAlternativeCostOncePerTurn { .. }
             | StaticEffect::ZeroCostOncePerTurnMvAtMostSourceCounters(_)
             | StaticEffect::ZeroAlternativeCostOncePerYourTurn { .. }
+            | StaticEffect::FirstSpellOnOwnTurnFree
             | StaticEffect::DiscardColorSharingCardAlternativeCost
             // Hunting Velociraptor — consulted by `effective_alternative_cost`.
             | StaticEffect::GrantProwlToSpells { .. }
@@ -36828,6 +36850,7 @@ fn static_effect_to_effects(
             | StaticEffect::PreventAllDamageToCreatures
             | StaticEffect::PreventDamageToYourCreaturesFromYourSources
             | StaticEffect::PreventThisDamageToColor(_)
+            | StaticEffect::PreventThisDamageToMatching { .. }
             | StaticEffect::UnspentManaBecomesColorless
             | StaticEffect::UnspentManaBecomesBlack
             | StaticEffect::UnspentManaBecomesRed
@@ -36976,6 +36999,9 @@ fn requirement_live_leaves(req: &SelectionRequirement) -> u8 {
         | R::WithCounterAtLeast(..)
         | R::HasSuspend
         | R::HasAdventure
+        | R::IsTransformed
+        | R::HasLevelUp
+        | R::HasGreatestManaValueAmong(_)
         | R::PairedWithSource
         | R::IsRingBearer
         | R::IsCommander
