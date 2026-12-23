@@ -120,6 +120,7 @@ pub fn helm_of_possession() -> CardDefinition {
         vec![ActivatedAbility {
             mana_cost: cost(&[generic(2)]),
             tap_cost: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Creature, 1)),
             effect: Effect::GainControlWhileYouControlSourceTapped {
                 what: target_filtered(R::Creature),
@@ -586,6 +587,7 @@ pub fn excavator() -> CardDefinition {
         cost(&[generic(2)]),
         vec![ActivatedAbility {
             tap_cost: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Land.and(R::IsBasicLand), 1)),
             effect: Effect::GrantSacrificedLandTypesLandwalk {
                 what: target_filtered(R::Creature),

@@ -234,6 +234,7 @@ pub fn atog() -> CardDefinition {
         power: 1,
         toughness: 2,
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((
                 SelectionRequirement::Artifact.and(SelectionRequirement::ControlledByYou),
                 1,

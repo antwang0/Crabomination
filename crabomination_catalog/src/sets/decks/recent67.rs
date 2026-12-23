@@ -120,6 +120,7 @@ pub fn prosperity_tycoon() -> CardDefinition {
         })],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2)]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::IsToken, 1)),
             effect: Effect::Seq(vec![
                 Effect::GrantKeyword {

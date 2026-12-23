@@ -1304,6 +1304,7 @@ pub fn grim_reapers_scythe() -> CardDefinition {
             mana_cost: cost(&[generic(3), b()]),
             tap_cost: true,
             sorcery_speed: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Creature, 2)),
             effect: Effect::Seq(vec![
                 Effect::SpellEntersWithCounters { what: Selector::Target(0), kind: CounterType::Finality, amount: Value::ONE },

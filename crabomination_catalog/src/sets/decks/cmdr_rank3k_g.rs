@@ -747,6 +747,7 @@ pub fn conquering_manticore() -> CardDefinition {
 pub fn glacial_crevasses() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((
                 R::HasLandType(LandType::Mountain).and(R::HasSupertype(Supertype::Snow)),
                 1,
@@ -772,6 +773,7 @@ pub fn culling_dais() -> CardDefinition {
         activated_abilities: vec![
             ActivatedAbility {
                 tap_cost: true,
+                sac_other_may_be_source: true,
                 sac_other_filter: Some((R::Creature, 1)),
                 effect: Effect::AddCounter {
                     what: Selector::This,

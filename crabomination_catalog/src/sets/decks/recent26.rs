@@ -256,6 +256,7 @@ pub fn ripchain_razorkin() -> CardDefinition {
         keywords: vec![Keyword::Reach],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2), r()]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((crate::card::SelectionRequirement::Land, 1)),
             effect: Effect::Draw {
                 who: Selector::You,

@@ -421,3 +421,140 @@ fn cr_104_2b_lichs_mastery_does_not_stop_an_opponents_win() {
         assert_eq!(g.is_game_over(), wins);
     }
 }
+
+/// CR 602.2b — an activation cost is the printed one: "sacrifice a …" may take
+/// the source itself, X counters and X lands are X, and Meteor Storm discards at random.
+#[test]
+fn cr_602_2b_an_activation_cost_is_the_printed_one() {
+    let act = |id, target: Option<Target>, x| GameAction::ActivateAbility {
+        card_id: id,
+        ability_index: 0,
+        target,
+        additional_targets: vec![],
+        x_value: x,
+        mode: None,
+    };
+    // Alone, the Foundry and the Tribute feed on themselves.
+    for def in [catalog::commander_text(&catalog::thopter_foundry()).unwrap(), catalog::infernal_tribute()] {
+        let mut g = pod(2);
+        g.add_card_to_library(0, catalog::swamp());
+        let id = ready(&mut g, 0, def);
+        g.players[0].mana_pool.add_colorless(2);
+        g.perform_action(act(id, None, None)).expect("the source pays for itself");
+        drain_stack(&mut g);
+        assert!(g.battlefield_find(id).is_none());
+    }
+    let mut g = pod(2);
+    let angel = ready(&mut g, 0, catalog::copper_leaf_angel());
+    let lands: Vec<_> = (0..3).map(|_| ready(&mut g, 0, catalog::forest())).collect();
+    g.perform_action(act(angel, None, Some(2))).unwrap();
+    drain_stack(&mut g);
+    assert_eq!(lands.iter().filter(|&&l| g.battlefield_find(l).is_some()).count(), 1);
+    assert_eq!(g.computed_permanent(angel).unwrap().power, 4);
+
+    let mut g = pod(2);
+    let sadist = ready(&mut g, 0, catalog::cruel_sadist());
+    let wall = ready(&mut g, 1, catalog::wall_of_stone());
+    g.battlefield_find_mut(sadist)
+        .unwrap()
+        .add_counters(crabomination::card::CounterType::PlusOnePlusOne, 3);
+    g.players[0].mana_pool.add(Color::Black, 3);
+    let mut shot = act(sadist, Some(Target::Permanent(wall)), Some(3));
+    if let GameAction::ActivateAbility { ability_index, .. } = &mut shot {
+        *ability_index = 1;
+    }
+    g.perform_action(shot).unwrap();
+    drain_stack(&mut g);
+    assert_eq!(g.battlefield_find(wall).unwrap().damage, 3);
+    assert_eq!(g.computed_permanent(sadist).unwrap().power, 1);
+
+    assert!(catalog::meteor_storm().activated_abilities[0].discard_cost_random);
+}
+
+/// CR 602.5: Lesser Werewolf's ability is held to the declare blockers step, and reads its power as it resolves.
+#[test]
+fn cr_602_5_lesser_werewolf_acts_in_the_declare_blockers_step() {
+    let mut g = pod(2);
+    let wolf = ready(&mut g, 0, catalog::lesser_werewolf());
+    let wall = ready(&mut g, 1, catalog::wall_of_stone());
+    let drain = |g: &mut GameState| {
+        g.players[0].mana_pool.add(Color::Black, 1);
+        g.perform_action(GameAction::ActivateAbility {
+            card_id: wolf,
+            ability_index: 0,
+            target: Some(Target::Permanent(wall)),
+            additional_targets: vec![],
+            x_value: None,
+            mode: None,
+        })
+    };
+    assert!(attack(&mut g, wolf, 1));
+    assert!(block(&mut g, &[(wall, wolf)]));
+    for _ in 0..3 {
+        drain(&mut g).unwrap();
+        drain_stack(&mut g);
+    }
+    assert_eq!(g.computed_permanent(wolf).unwrap().power, 0);
+    assert_eq!(g.computed_permanent(wall).unwrap().toughness, 6, "the third found no power");
+    g.step = TurnStep::CombatDamage;
+    assert!(drain(&mut g).is_err());
+}
+
+/// CR 115.3: "another" / "other target creatures" keep the later slots off the earlier ones.
+#[test]
+fn cr_115_3_another_target_is_another_creature() {
+    for def in [catalog::betrayal_at_the_vault(), catalog::feral_contest(), catalog::fleeting_reflection()] {
+        let slots = if def.name == "Betrayal at the Vault" { 3 } else { 2 };
+        for (reuse, ok) in [(true, false), (false, true)] {
+            let mut g = pod(2);
+            let ids: Vec<_> = (0..3).map(|_| ready(&mut g, 0, catalog::grizzly_bears())).collect();
+            let aim = |i: usize| Target::Permanent(ids[if reuse && i + 1 == slots { i - 1 } else { i }]);
+            let spell = g.add_card_to_hand(0, def.clone());
+            g.players[0].mana_pool.add_colorless(5);
+            g.players[0].mana_pool.add(Color::Green, 2);
+            g.players[0].mana_pool.add(Color::Blue, 1);
+            let cast = GameAction::CastSpell {
+                card_id: spell,
+                target: Some(aim(0)),
+                additional_targets: (1..slots).map(aim).collect(),
+                mode: None,
+                x_value: None,
+            };
+            assert_eq!(g.perform_action(cast).is_ok(), ok, "{} reuse {reuse}", def.name);
+        }
+    }
+}
+
+/// CR 113.7: an ability printed on a permanent is that permanent's alone. Reclusive Taxidermist gave
+/// "{T}: Add one mana of any color" to the whole table; Dark Privilege gave its regeneration to its host.
+#[test]
+fn cr_113_7_an_ability_belongs_to_the_card_that_prints_it() {
+    let mut g = pod(2);
+    let dork = ready(&mut g, 0, catalog::reclusive_taxidermist());
+    let bear = ready(&mut g, 1, catalog::grizzly_bears());
+    assert_eq!(catalog::reclusive_taxidermist().activated_abilities.len(), 1);
+    let tap = |g: &mut GameState, id, seat| {
+        g.priority.player_with_priority = seat;
+        g.perform_action(GameAction::ActivateAbility {
+            card_id: id,
+            ability_index: 0,
+            target: None,
+            additional_targets: vec![],
+            x_value: None,
+            mode: None,
+        })
+    };
+    assert!(tap(&mut g, bear, 1).is_err());
+    assert!(tap(&mut g, dork, 0).is_ok());
+
+    // On an opponent's creature the Aura's controller still sacrifices, and may feed it a creature.
+    let mut g = pod(2);
+    let host = ready(&mut g, 1, catalog::grizzly_bears());
+    let food = ready(&mut g, 0, catalog::grizzly_bears());
+    let aura = ready(&mut g, 0, catalog::dark_privilege());
+    g.battlefield_find_mut(aura).unwrap().attached_to = Some(host);
+    tap(&mut g, aura, 0).unwrap();
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(food).is_none());
+    assert_eq!(g.battlefield_find(host).unwrap().regeneration_shields, 1);
+}

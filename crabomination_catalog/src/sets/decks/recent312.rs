@@ -427,12 +427,14 @@ pub fn wand_of_the_elements() -> CardDefinition {
         activated_abilities: vec![
             ActivatedAbility {
                 tap_cost: true,
+                sac_other_may_be_source: true,
                 sac_other_filter: Some((R::HasLandType(crate::card::LandType::Island), 1)),
                 effect: elemental(2, 2, Color::Blue, vec![Keyword::Flying]),
                 ..Default::default()
             },
             ActivatedAbility {
                 tap_cost: true,
+                sac_other_may_be_source: true,
                 sac_other_filter: Some((R::HasLandType(crate::card::LandType::Mountain), 1)),
                 effect: elemental(3, 3, Color::Red, vec![]),
                 ..Default::default()

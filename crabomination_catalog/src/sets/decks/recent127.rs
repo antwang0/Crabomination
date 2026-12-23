@@ -485,7 +485,7 @@ pub fn betrayal_at_the_vault() -> CardDefinition {
                 source: Selector::Target(0), // the creature deals it
                 to: Selector::TargetFiltered {
                     slot: 1,
-                    filter: R::Creature,
+                    filter: R::Creature.and(R::OtherThanTargetSlot(0)),
                 },
                 amount: power_of_0.clone(),
             },
@@ -493,7 +493,7 @@ pub fn betrayal_at_the_vault() -> CardDefinition {
                 source: Selector::Target(0), // the creature deals it
                 to: Selector::TargetFiltered {
                     slot: 2,
-                    filter: R::Creature,
+                    filter: R::Creature.and(R::OtherThanTargetSlot(0)).and(R::OtherThanTargetSlot(1)),
                 },
                 amount: power_of_0,
             },

@@ -893,6 +893,7 @@ pub fn hardened_tactician() -> CardDefinition {
         toughness: 4,
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1)]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((SelectionRequirement::IsToken, 1)),
             effect: Effect::Draw {
                 who: Selector::You,

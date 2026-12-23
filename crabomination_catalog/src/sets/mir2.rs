@@ -515,6 +515,7 @@ pub fn uktabi_wildcats() -> CardDefinition {
         }],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[g()]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::HasLandType(LandType::Forest), 1)),
             effect: Effect::Regenerate { what: Selector::This },
             ..Default::default()

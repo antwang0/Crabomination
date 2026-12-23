@@ -348,6 +348,7 @@ pub fn springjack_pasture() -> CardDefinition {
             },
             ActivatedAbility {
                 tap_cost: true,
+                sac_other_may_be_source: true,
                 sac_other_filter: Some((R::HasCreatureType(CreatureType::Goat), 0)),
                 sac_other_x: true,
                 effect: Effect::Seq(vec![

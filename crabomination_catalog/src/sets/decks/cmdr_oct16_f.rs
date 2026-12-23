@@ -428,6 +428,7 @@ pub fn ronin_shadow_stalker() -> CardDefinition {
             ActivatedAbility {
                 tap_cost: true,
                 sorcery_speed: true,
+                sac_other_may_be_source: true,
                 sac_other_filter: Some((R::HasArtifactSubtype(ArtifactSubtype::Equipment).and(R::AttachedToSource), 1)),
                 effect: Effect::PumpPT {
                     what: target_filtered(R::Creature),

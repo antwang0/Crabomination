@@ -79,9 +79,9 @@ pub fn rakdos_riteknife() -> CardDefinition {
         activated_abilities: vec![
             // The printed line grants the equipped creature "{T}, Sacrifice a
             // creature: put a blood counter on Rakdos Riteknife"; modeled as an
-            // Equipment ability that taps an equipped creature instead.
+            // Equipment ability that taps its host.
             ActivatedAbility {
-                tap_other_filter: Some(R::Creature.and(R::IsEquipped)),
+                tap_other_filter: Some(R::IsHostOfSource),
                 sac_other_filter: Some((R::Creature, 1)),
                 effect: Effect::AddCounter {
                     what: Selector::This,

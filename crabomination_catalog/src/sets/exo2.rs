@@ -658,6 +658,7 @@ pub fn treasure_trove() -> CardDefinition {
 pub fn elven_palisade() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Land.and(R::HasLandType(LandType::Forest)), 1)),
             effect: Effect::PumpPT {
                 what: target_filtered(R::Creature.and(R::IsAttacking)),

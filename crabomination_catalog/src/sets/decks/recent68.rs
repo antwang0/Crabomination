@@ -196,6 +196,7 @@ pub fn barrage_ogre() -> CardDefinition {
         toughness: 3,
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Artifact, 1)),
             effect: Effect::DealDamage {
                 to: target_any(),

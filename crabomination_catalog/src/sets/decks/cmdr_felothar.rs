@@ -515,6 +515,7 @@ pub fn towering_titan() -> CardDefinition {
     CardDefinition {
         enters_with_counters: Some((CounterType::PlusOnePlusOne, Value::TotalToughnessControlled)),
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Creature.and(defender()), 1)),
             effect: Effect::GrantKeyword {
                 what: Selector::EachPermanent(R::Creature),

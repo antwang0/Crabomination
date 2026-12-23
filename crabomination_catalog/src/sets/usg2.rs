@@ -962,6 +962,7 @@ pub fn wirecat() -> CardDefinition {
 pub fn faith_healer() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Enchantment, 1)),
             effect: Effect::GainLife {
                 who: Selector::You,
@@ -1893,6 +1894,7 @@ pub fn fortitude() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![returns_to_hand()],
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::HasLandType(LandType::Forest), 1)),
             effect: Effect::Regenerate { what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)) },
             ..Default::default()

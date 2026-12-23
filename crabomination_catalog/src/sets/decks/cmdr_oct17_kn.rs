@@ -1780,6 +1780,7 @@ pub fn hostile_hostel() -> CardDefinition {
             ActivatedAbility {
                 tap_cost: true,
                 mana_cost: cost(&[generic(1)]),
+                sac_other_may_be_source: true,
                 sac_other_filter: Some((R::Creature, 1)),
                 sorcery_speed: true,
                 effect: Effect::Seq(vec![

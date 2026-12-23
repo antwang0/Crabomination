@@ -4963,6 +4963,7 @@ pub fn seismic_monstrosaur() -> CardDefinition {
         ],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2), r()]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((SelectionRequirement::Land, 1)),
             effect: Effect::Draw {
                 who: Selector::You,

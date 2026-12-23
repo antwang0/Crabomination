@@ -217,6 +217,7 @@ pub fn angelic_protector() -> CardDefinition {
 pub fn auratog() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Enchantment, 1)),
             effect: Effect::PumpPT {
                 what: Selector::This,
@@ -1337,6 +1338,7 @@ pub fn heartwood_giant() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::HasLandType(LandType::Forest), 1)),
             effect: deal(2, target_filtered(R::Player.or(R::Planeswalker))),
             ..Default::default()
@@ -1355,6 +1357,7 @@ pub fn heartwood_giant() -> CardDefinition {
 pub fn marsh_lurker() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::HasLandType(LandType::Swamp), 1)),
             effect: Effect::GrantKeyword {
                 what: Selector::This,

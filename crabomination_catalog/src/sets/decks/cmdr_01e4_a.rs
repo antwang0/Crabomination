@@ -7984,6 +7984,7 @@ pub fn graven_abomination() -> CardDefinition {
 pub fn maraleaf_rider() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::HasArtifactSubtype(ArtifactSubtype::Food), 1)),
             effect: Effect::MustBlockSource { what: target_filtered(R::Creature), chooser: None },
             ..Default::default()
@@ -10062,6 +10063,7 @@ pub fn sunstone() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2)]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((snow_land().and(R::ControlledByYou), 1)),
             effect: Effect::PreventAllCombatDamageThisTurn,
             ..Default::default()

@@ -182,6 +182,7 @@ pub fn bill_the_pony() -> CardDefinition {
         toughness: 4,
         triggered_abilities: vec![etb(food())],
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((
                 SelectionRequirement::HasArtifactSubtype(ArtifactSubtype::Food),
                 1,

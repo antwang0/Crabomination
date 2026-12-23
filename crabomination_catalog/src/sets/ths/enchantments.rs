@@ -354,6 +354,7 @@ pub fn hammer_of_purphoros() -> CardDefinition {
             tap_cost: true,
             // The printed card carries no "activate only as a sorcery" — that
             // rider was invented, and the doc above repeated it.
+            sac_other_may_be_source: true,
             sac_other_filter: Some((SelectionRequirement::Land, 1)),
             effect: Effect::CreateToken {
                 who: PlayerRef::You,

@@ -103,6 +103,7 @@ pub fn eye_of_yawgmoth() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(3)]),
             tap_cost: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Creature, 1)),
             effect: Effect::LookPickToHand(Box::new(LookPick {
                 who: PlayerRef::You,

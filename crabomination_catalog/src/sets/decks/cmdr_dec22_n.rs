@@ -819,6 +819,7 @@ pub fn ooze_garden() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             sorcery_speed: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Creature.and(creature_of(CreatureType::Ooze).negate()), 1)),
             ..act(
                 cost(&[generic(1), g()]),

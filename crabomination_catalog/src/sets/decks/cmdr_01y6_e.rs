@@ -123,6 +123,7 @@ pub fn dwarven_armory() -> CardDefinition {
         card_types: vec![CardType::Enchantment],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2)]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Land, 1)),
             condition: Some(Predicate::CurrentStepIs(TurnStep::Upkeep)),
             effect: Effect::AddCounter {

@@ -1377,6 +1377,7 @@ pub fn whirlpool_drake() -> CardDefinition {
 pub fn overgrown_estate() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Land, 1)),
             effect: Effect::GainLife { who: Selector::You, amount: Value::Const(3) },
             ..Default::default()
@@ -1617,6 +1618,7 @@ pub fn goblin_trenches() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2)]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Land, 1)),
             effect: Effect::CreateToken {
                 who: PlayerRef::You,

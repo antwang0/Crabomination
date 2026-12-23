@@ -166,6 +166,7 @@ pub fn goblin_warrens() -> CardDefinition {
         card_types: vec![CardType::Enchantment],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2), r()]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::HasCreatureType(CreatureType::Goblin), 2)),
             effect: Effect::CreateToken {
                 who: PlayerRef::You,

@@ -207,6 +207,7 @@ pub fn wicked_wolf() -> CardDefinition {
             effect: Box::new(Effect::Fight { attacker: Selector::This, defender: Selector::Target(0) }),
         })],
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::HasArtifactSubtype(ArtifactSubtype::Food), 1)),
             effect: Effect::Seq(vec![
                 Effect::AddCounter { what: Selector::This, kind: CounterType::PlusOnePlusOne, amount: Value::ONE },

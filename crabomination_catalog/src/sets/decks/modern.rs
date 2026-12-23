@@ -2865,6 +2865,7 @@ pub fn orcish_lumberjack() -> CardDefinition {
             exile_other_filter: None,
             self_counter_cost_reduction: None,
             // Sacrifice a Forest as an activation cost.
+            sac_other_may_be_source: true,
             sac_other_filter: Some((
                 SelectionRequirement::Land.and(SelectionRequirement::HasLandType(
                     crate::card::LandType::Forest,
@@ -36725,6 +36726,7 @@ pub fn sai_master_thopterist() -> CardDefinition {
         }],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1), u()]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((SelectionRequirement::Artifact, 2)),
             effect: Effect::Draw {
                 who: Selector::You,
@@ -37600,6 +37602,7 @@ pub fn witchs_oven() -> CardDefinition {
         card_types: vec![CardType::Artifact],
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((SelectionRequirement::Creature, 1)),
             effect: Effect::If {
                 cond: Predicate::ValueAtLeast(Value::SacrificedToughness, Value::Const(4)),
@@ -56161,6 +56164,7 @@ pub fn goblin_engineer() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
             mana_cost: cost(&[r()]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((SelectionRequirement::Artifact, 1)),
             effect: Effect::Move {
                 what: Selector::TargetFiltered {
@@ -59606,6 +59610,7 @@ pub fn marsh_flitter() -> CardDefinition {
             }),
         })],
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((
                 SelectionRequirement::HasCreatureType(CreatureType::Goblin),
                 1,
@@ -61705,6 +61710,7 @@ pub fn weaponize_the_monsters() -> CardDefinition {
         card_types: vec![CardType::Enchantment],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2)]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((SelectionRequirement::Creature, 1)),
             effect: Effect::DealDamage {
                 to: crate::effect::shortcut::target_any(),

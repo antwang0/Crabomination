@@ -226,6 +226,7 @@ pub fn nemata_grove_guardian() -> CardDefinition {
                 ..Default::default()
             },
             ActivatedAbility {
+                sac_other_may_be_source: true,
                 sac_other_filter: Some((R::HasCreatureType(CreatureType::Saproling), 1)),
                 effect: Effect::PumpPT {
                     what: Selector::EachPermanent(

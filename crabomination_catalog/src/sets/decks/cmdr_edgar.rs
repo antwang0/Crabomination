@@ -1587,6 +1587,7 @@ pub fn etchings_of_the_chosen() -> CardDefinition {
         }],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1)]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Creature.and(R::IsSourceChosenCreatureType), 1)),
             effect: Effect::GrantKeyword {
                 what: target_filtered(R::Creature.and(R::ControlledByYou)),
@@ -1976,6 +1977,7 @@ pub fn westvale_abbey() -> CardDefinition {
                 ..tapper(cost(&[generic(5)]), mint_one(cleric))
             },
             ActivatedAbility {
+                sac_other_may_be_source: true,
                 sac_other_filter: Some((R::Creature, 5)),
                 ..tapper(
                     cost(&[generic(5)]),

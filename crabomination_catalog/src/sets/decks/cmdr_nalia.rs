@@ -328,6 +328,7 @@ pub fn grim_hireling() -> CardDefinition {
         }],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[b()]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::HasArtifactSubtype(ArtifactSubtype::Treasure), 0)),
             sac_other_x: true,
             sorcery_speed: true,

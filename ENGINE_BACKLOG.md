@@ -956,9 +956,16 @@ Claimed: pod seeds 33480-33519; card files `decks::cmdr_dec23_f`, `decks::comman
 - 💡 **`meta_sweep heard`**: a trigger resolving with a target it was never offered does nothing (CR 608.2b); `agree` reads each mode of a "choose one". @SWEEP@
 - **OPEN:** Lithomancer's Focus's "by colorless sources"; Scab-Clan Giant's target "chosen at random"; Wishmonger's color (its target's controller's choice); Veteran Bodyguard takes combat damage only. Frozen rows not
   in the table yet (each needs more than a swap): Restless Spire, Concealing Curtains, Elite Spellbinder's and Blood Seeker's "may", Remand, Nowhere to Run, Solemnity, Damping Sphere's scale, Kaya / Karn Liberated, Doomsday Excruciator (`ExileFaceDown`).
-- **OPEN (cards), 49 left:** Judgment of Alexander, Curse of Leeches, Celestial Dawn, Ascent of the Worthy, Paleontologist's Pick-Axe, Cherished Hatchling, Divine Deflection, Raging River, Camouflage, Spark Rupture,
-  Undergrowth, Primitive Justice, Merseine, Swindler's Scheme, Wiitigo and Shape of the Wiitigo ("since your last upkeep"), Fatal Lore, Orcish Farmer, Soldevi Sentry, Suffocation, Null Chamber, Call to Arms,
-  Freyalise's Winds, Bat Colony (Cave mana), Imperiosaur, Security Rhox and the rest.
+- ✅ **Read since: activation costs, activation conditions and static conditions** (every ability whose printed lines pair off, 8,649 of them): "sacrifice a …" may take its own
+  source (CR 602.2b), and some 280 abilities refused it (`sac_other_may_be_source` is off by default; Infernal Tribute and Krav are the ones that met it). Cruel Sadist and
+  Copper-Leaf Angel paid 1 for X; Meteor Storm let you pick its two; Rag Man works all your turn; Lesser Werewolf only as blockers are declared; Dwarven Sea Clan in the first-strike step
+  too. Static conditions were dry. Later target slots: Betrayal at the Vault, Feral Contest and Fleeting Reflection took one creature twice (CR 115.3). Cards with fewer encoded abilities
+  than printed ones: **Reclusive Taxidermist gave "{T}: Add one mana of any color" to every permanent at the table**, and Dark Privilege gave its regeneration to its host (CR 113.7). ⚠ A new "sacrifice **a**" cost sets the flag, "**another**" doesn't.
+- ✅ **Engine, CR 104.2b — one win path** (`award_win`, `sba_loss_cover.rs`): an opponent's "you win the game" no longer reads a seat's "can't lose": Lich's Mastery doesn't say your opponents
+  can't win, Platinum Angel does. Erithizon's defending player picks; a random reveal is shown to the table (CR 701.20a).
+- **OPEN (cards), as far as this run read them:** Celestial Dawn; Paleontologist's Pick-Axe; Cherished Hatchling; Raging River; Spark Rupture; Primitive Justice; Merseine; Bat Colony; Soldevi
+  Sentry; Stromgald Spy (a list of seats on the permanent, "for as long as"); Cunning Giant (near `free_division_targets`, all to one creature); the two Wiitigos (a turn stamp of the last
+  block and attack against the seat's `last_turn_ended`).
 
 @GATES@
 

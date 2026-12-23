@@ -129,6 +129,7 @@ pub fn asmoranomardicadaistinaculdacar() -> CardDefinition {
             to: ZoneDest::Hand(PlayerRef::You),
         })],
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((
                 SelectionRequirement::HasArtifactSubtype(crate::card::ArtifactSubtype::Food),
                 2,

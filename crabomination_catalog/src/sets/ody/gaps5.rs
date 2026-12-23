@@ -124,6 +124,7 @@ pub fn malevolent_awakening() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1), b(), b()]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Creature, 1)),
             effect: Effect::Move {
                 what: Selector::TargetFiltered {
@@ -419,6 +420,7 @@ pub fn dreamwinder() -> CardDefinition {
         // "{U}, Sacrifice an Island: Target land becomes an Island until end of turn."
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[u()]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::HasLandType(LandType::Island), 1)),
             effect: Effect::BecomeBasicLand {
                 what: target_filtered(R::Land),

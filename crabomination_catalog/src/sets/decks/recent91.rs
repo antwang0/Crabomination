@@ -61,6 +61,7 @@ pub fn kykar_winds_fury() -> CardDefinition {
             },
         }],
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::HasCreatureType(CreatureType::Spirit), 1)),
             effect: Effect::AddMana {
                 who: PlayerRef::You,

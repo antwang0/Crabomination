@@ -1476,6 +1476,7 @@ pub fn drowner_of_hope() -> CardDefinition {
         keywords: vec![Keyword::Devoid],
         triggered_abilities: vec![etb_mint_token(eldrazi_scion_token(), 2)],
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((
                 SelectionRequirement::HasCreatureType(CreatureType::Scion),
                 1,

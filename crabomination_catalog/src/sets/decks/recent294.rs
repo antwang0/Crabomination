@@ -172,11 +172,13 @@ pub fn skeletal_vampire() -> CardDefinition {
         activated_abilities: vec![
             ActivatedAbility {
                 mana_cost: cost(&[generic(3), b(), b()]),
+                sac_other_may_be_source: true,
                 sac_other_filter: Some((R::HasCreatureType(CreatureType::Bat), 1)),
                 effect: make_bats,
                 ..Default::default()
             },
             ActivatedAbility {
+                sac_other_may_be_source: true,
                 sac_other_filter: Some((R::HasCreatureType(CreatureType::Bat), 1)),
                 effect: Effect::Regenerate {
                     what: Selector::This,

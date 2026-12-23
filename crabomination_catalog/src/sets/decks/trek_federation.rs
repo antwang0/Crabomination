@@ -356,6 +356,7 @@ pub fn spot_felis_catus() -> CardDefinition {
         ],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(4)]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::HasArtifactSubtype(ArtifactSubtype::Food), 1)),
             effect: Effect::Destroy { what: target_filtered(R::Artifact) },
             ..Default::default()

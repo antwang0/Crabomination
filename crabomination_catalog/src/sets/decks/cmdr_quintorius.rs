@@ -558,6 +558,7 @@ pub fn quintorius_loremaster() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1), r(), w()]),
             tap_cost: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Creature.and(R::HasCreatureType(CreatureType::Spirit)), 1)),
             effect: Effect::Seq(vec![
                 Effect::GrantMayPlay {

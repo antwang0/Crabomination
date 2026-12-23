@@ -875,6 +875,7 @@ pub fn evolving_door() -> CardDefinition {
             tap_cost: true,
             sorcery_speed: true,
             mana_cost: cost(&[generic(1)]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Creature, 1)),
             effect: Effect::Seq(vec![
                 Effect::Search {

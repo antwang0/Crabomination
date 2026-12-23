@@ -1262,6 +1262,7 @@ pub fn lord_dregg_insect_invader() -> CardDefinition {
         }],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(3), g()]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::IsToken, 1)),
             effect: Effect::Draw { who: Selector::You, amount: Value::ONE },
             ..Default::default()
@@ -1437,6 +1438,7 @@ pub fn ghen_arcanum_weaver() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
             mana_cost: cost(&[r(), w(), b()]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Enchantment, 1)),
             effect: Effect::Move {
                 what: target_filtered(R::Enchantment.from_your_graveyard()),

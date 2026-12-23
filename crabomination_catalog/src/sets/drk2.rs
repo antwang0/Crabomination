@@ -291,17 +291,7 @@ pub fn rag_man() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[b(), b(), b()]),
             tap_cost: true,
-            // "Activate only during your turn, before attackers are declared"
-            // (CR 602.5): the steps up to and including beginning of combat.
-            condition: Some(crate::effect::Predicate::All(vec![
-                crate::effect::Predicate::IsTurnOf(crate::effect::PlayerRef::You),
-                crate::effect::Predicate::Any(vec![
-                    crate::effect::Predicate::CurrentStepIs(crate::game::types::TurnStep::Upkeep),
-                    crate::effect::Predicate::CurrentStepIs(crate::game::types::TurnStep::Draw),
-                    crate::effect::Predicate::CurrentStepIs(crate::game::types::TurnStep::PreCombatMain),
-                    crate::effect::Predicate::CurrentStepIs(crate::game::types::TurnStep::BeginCombat),
-                ]),
-            ])),
+            condition: Some(crate::effect::Predicate::IsTurnOf(PlayerRef::You)),
             effect: crate::effect::shortcut::on_target_opponent(Effect::Seq(vec![
                 Effect::RevealHand { who: PlayerRef::Target(0) },
                 Effect::DiscardMatchingAtRandom {

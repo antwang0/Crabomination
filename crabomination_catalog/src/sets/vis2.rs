@@ -180,6 +180,7 @@ pub fn diamond_kaleidoscope() -> CardDefinition {
                 ..Default::default()
             },
             ActivatedAbility {
+                sac_other_may_be_source: true,
                 sac_other_filter: Some((R::IsToken.and(R::HasCreatureType(crate::card::CreatureType::Prism)), 1)),
                 effect: Effect::AddMana {
                     who: PlayerRef::You,
@@ -198,6 +199,7 @@ pub fn diamond_kaleidoscope() -> CardDefinition {
 pub fn squandered_resources() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Land, 1)),
             effect: Effect::AddMana {
                 who: PlayerRef::You,

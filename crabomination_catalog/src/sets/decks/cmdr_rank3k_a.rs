@@ -274,6 +274,7 @@ pub fn barrage_of_expendables() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[r()]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Creature, 1)),
             effect: Effect::DealDamage { to: target_filtered(R::any_target()), amount: Value::ONE },
             ..Default::default()

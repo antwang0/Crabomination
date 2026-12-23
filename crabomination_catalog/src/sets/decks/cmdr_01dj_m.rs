@@ -195,6 +195,7 @@ pub fn homarid_spawning_bed() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1), u(), u()]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Creature.and(R::HasColor(Color::Blue)), 1)),
             effect: Effect::CreateToken {
                 who: PlayerRef::You,

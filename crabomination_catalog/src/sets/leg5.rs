@@ -237,11 +237,14 @@ pub fn lesser_werewolf() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[b()]),
-            condition: Some(Predicate::ValueAtLeast(
-                Value::PowerOf(std::sync::Arc::new(Selector::This)),
-                Value::ONE,
-            )),
-            effect: Effect::Seq(vec![
+            condition: Some(Predicate::CurrentStepIs(crate::game::types::TurnStep::DeclareBlockers)),
+            // "If this creature's power is 1 or more" is read on resolution.
+            effect: Effect::If {
+                cond: Predicate::ValueAtLeast(
+                    Value::PowerOf(std::sync::Arc::new(Selector::This)),
+                    Value::ONE,
+                ),
+                then: Box::new(Effect::Seq(vec![
                 Effect::PumpPT {
                     what: Selector::This,
                     power: Value::Const(-1),
@@ -253,7 +256,9 @@ pub fn lesser_werewolf() -> CardDefinition {
                     kind: CounterType::MinusZeroMinusOne,
                     amount: Value::ONE,
                 },
-            ]),
+                ])),
+                else_: Box::new(Effect::Noop),
+            },
             ..Default::default()
         }],
         ..creature("Lesser Werewolf", cost(&[generic(3), b()]), vec![CreatureType::Werewolf], 2, 4)

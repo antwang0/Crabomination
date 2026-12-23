@@ -573,6 +573,7 @@ pub fn storm_front() -> CardDefinition {
 pub fn tooth_and_claw() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Creature, 2)),
             effect: Effect::CreateToken {
                 who: PlayerRef::You,

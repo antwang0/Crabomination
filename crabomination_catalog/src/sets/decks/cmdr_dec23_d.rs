@@ -2299,6 +2299,7 @@ pub fn thelons_curse() -> CardDefinition {
 pub fn heroism() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Creature.and(color(Color::White)), 1)),
             ..act(
                 cost(&[]),

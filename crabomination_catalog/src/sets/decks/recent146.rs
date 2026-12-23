@@ -235,6 +235,7 @@ pub fn faunsbane_troll() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1)]),
             sorcery_speed: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((
                 R::HasEnchantmentSubtype(crate::card::EnchantmentSubtype::Aura)
                     .and(R::AttachedToSource),

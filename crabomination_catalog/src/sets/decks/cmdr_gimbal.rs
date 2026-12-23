@@ -198,6 +198,7 @@ pub fn hedron_detonator() -> CardDefinition {
         }],
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Artifact, 2)),
             effect: Effect::ExileTopAndGrantMayPlay {
                 who: PlayerRef::You,

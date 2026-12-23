@@ -82,6 +82,7 @@ pub fn redrock_sentinel() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
             mana_cost: cost(&[generic(2)]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Land, 1)),
             effect: Effect::Seq(vec![
                 Effect::Draw {

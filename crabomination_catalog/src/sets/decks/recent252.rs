@@ -186,6 +186,7 @@ pub fn krenko_baron_of_tin_street() -> CardDefinition {
         keywords: vec![Keyword::Haste],
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Artifact.and(R::ControlledByYou), 1)),
             effect: Effect::AddCounter {
                 what: Selector::EachPermanent(

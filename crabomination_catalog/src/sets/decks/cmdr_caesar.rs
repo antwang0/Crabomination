@@ -479,6 +479,7 @@ pub fn kellogg_dangerous_mind() -> CardDefinition {
         keywords: vec![Keyword::FirstStrike, Keyword::Haste],
         triggered_abilities: vec![on_attack(mint_treasures(1))],
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::HasArtifactSubtype(ArtifactSubtype::Treasure), 5)),
             sorcery_speed: true,
             effect: Effect::GainControlWhileYouControlSource { what: target_filtered(R::Creature) },

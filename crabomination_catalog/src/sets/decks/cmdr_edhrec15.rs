@@ -1118,6 +1118,7 @@ pub fn dreamscape_artist() -> CardDefinition {
             mana_cost: cost(&[generic(2), u()]),
             tap_cost: true,
             discard_cost: Some((R::Any, 1)),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Land, 1)),
             effect: Effect::SearchUpToN {
                 who: PlayerRef::You,
@@ -1486,6 +1487,7 @@ pub fn relic_vial() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2)]),
             tap_cost: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Creature, 1)),
             effect: draw(1),
             ..Default::default()
@@ -1942,6 +1944,7 @@ pub fn krav_the_unredeemed() -> CardDefinition {
         triggered_abilities: vec![crate::effect::shortcut::partner_with_search("Regna, the Redeemer")],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[b()]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Creature, 1)),
             sac_other_x: true,
             effect: Effect::Seq(vec![

@@ -82,6 +82,7 @@ pub fn altar_of_dementia() -> CardDefinition {
             // `abilarms` on `all` seed 23, 2026-09-12). `sac_other_filter`
             // pays it at announcement and gates the activation on a candidate
             // existing.
+            sac_other_may_be_source: true,
             sac_other_filter: Some((
                 SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou),
                 1,

@@ -842,6 +842,7 @@ pub fn tempting_witch() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2)]),
             tap_cost: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::HasArtifactSubtype(ArtifactSubtype::Food), 1)),
             effect: Effect::LoseLife { who: target_filtered(R::Player), amount: Value::Const(3) },
             ..Default::default()

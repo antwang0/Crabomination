@@ -224,6 +224,7 @@ pub fn ravenous_amulet() -> CardDefinition {
             ActivatedAbility {
                 mana_cost: cost(&[generic(1)]),
                 tap_cost: true,
+                sac_other_may_be_source: true,
                 sac_other_filter: Some((R::Creature, 1)),
                 sorcery_speed: true,
                 effect: Effect::Seq(vec![

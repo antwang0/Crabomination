@@ -191,6 +191,7 @@ pub fn marwyn_the_clearcutter() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2)]),
             tap_cost: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Artifact.or(R::Land), 1)),
             effect: Effect::Draw {
                 who: Selector::You,

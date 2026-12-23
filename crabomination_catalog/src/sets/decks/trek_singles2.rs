@@ -592,6 +592,7 @@ pub fn dal_rel_augment_orphan() -> CardDefinition {
         })],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(3)]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Land, 1)),
             effect: draw(Value::ONE),
             ..Default::default()

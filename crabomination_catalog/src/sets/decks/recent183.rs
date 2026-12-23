@@ -106,7 +106,7 @@ pub fn fleeting_reflection() -> CardDefinition {
                     what: Selector::Target(0),
                     source: Selector::TargetFiltered {
                         slot: 1,
-                        filter: R::Creature,
+                        filter: R::Creature.and(R::OtherThanTargetSlot(0)),
                     },
                     duration: Duration::EndOfTurn,
                     non_legendary: false,

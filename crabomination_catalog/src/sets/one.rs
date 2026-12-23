@@ -5926,6 +5926,7 @@ pub fn slobad_iron_goblin() -> CardDefinition {
         toughness: 3,
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((SelectionRequirement::Artifact, 1)),
             effect: Effect::AddMana {
                 who: PlayerRef::You,

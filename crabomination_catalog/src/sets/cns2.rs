@@ -281,6 +281,7 @@ pub fn flamewright() -> CardDefinition {
             },
             ActivatedAbility {
                 tap_cost: true,
+                sac_other_may_be_source: true,
                 sac_other_filter: Some((R::Creature.and(R::HasKeyword(Keyword::Defender)), 1)),
                 effect: Effect::DealDamage {
                     to: crate::effect::shortcut::target_any(),

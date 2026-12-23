@@ -182,6 +182,7 @@ pub fn keldon_arsonist() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1)]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Land, 2)),
             effect: Effect::Destroy { what: target_filtered(R::Land) },
             ..Default::default()
@@ -551,6 +552,7 @@ pub fn jeweled_spirit() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flying],
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Land, 2)),
             effect: Effect::GrantProtectionFromChosenColor {
                 what: Selector::This,

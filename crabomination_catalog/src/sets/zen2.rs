@@ -1205,6 +1205,7 @@ pub fn carnage_altar() -> CardDefinition {
         card_types: vec![CardType::Artifact],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(3)]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Creature, 1)),
             effect: Effect::Draw { who: Selector::You, amount: Value::Const(1) },
             ..Default::default()

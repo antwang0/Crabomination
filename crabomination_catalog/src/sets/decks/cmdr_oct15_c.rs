@@ -1174,6 +1174,7 @@ pub fn thallid_shell_dweller() -> CardDefinition {
 pub fn vitaspore_thallid() -> CardDefinition {
     let mut d = spore_thallid("Vitaspore Thallid", cost(&[generic(1), g()]), 1, 1);
     d.activated_abilities.push(ActivatedAbility {
+        sac_other_may_be_source: true,
         sac_other_filter: Some((R::HasCreatureType(CreatureType::Saproling), 1)),
         effect: Effect::GrantKeyword { what: target_filtered(R::Creature), keyword: Keyword::Haste, duration: Duration::EndOfTurn },
         ..Default::default()

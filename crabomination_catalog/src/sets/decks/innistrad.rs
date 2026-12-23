@@ -1776,6 +1776,7 @@ pub fn restless_bloodseeker() -> CardDefinition {
         triggered_abilities: vec![blood_on_lifegain()],
         activated_abilities: vec![ActivatedAbility {
             sorcery_speed: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((
                 SelectionRequirement::HasArtifactSubtype(ArtifactSubtype::Blood),
                 2,
@@ -2151,7 +2152,6 @@ pub fn packsong_pup() -> CardDefinition {
 /// creature cards are in your graveyard. {T}: add one mana of any color.
 pub fn reclusive_taxidermist() -> CardDefinition {
     use crate::card::{StaticAbility, StaticEffect};
-    use crate::effect::shortcut::grant_tap_for_any_color;
     CardDefinition {
         name: "Reclusive Taxidermist",
         cost: cost(&[generic(1), g()]),
@@ -2179,8 +2179,8 @@ pub fn reclusive_taxidermist() -> CardDefinition {
                     keywords: vec![],
                 },
             },
-            grant_tap_for_any_color(SelectionRequirement::Any),
         ],
+        activated_abilities: vec![super::super::tap_add_any_color()],
         ..Default::default()
     }
 }

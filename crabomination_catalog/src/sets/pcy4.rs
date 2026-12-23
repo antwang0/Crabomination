@@ -406,6 +406,7 @@ pub fn sword_dancer() -> CardDefinition {
 pub fn squirrel_wrangler() -> CardDefinition {
     let squirrels = ActivatedAbility {
         mana_cost: cost(&[generic(1), g()]),
+        sac_other_may_be_source: true,
         sac_other_filter: Some((R::Land, 1)),
         effect: Effect::CreateToken {
             who: PlayerRef::You,
@@ -427,6 +428,7 @@ pub fn squirrel_wrangler() -> CardDefinition {
     };
     let lord = ActivatedAbility {
         mana_cost: cost(&[generic(1), g()]),
+        sac_other_may_be_source: true,
         sac_other_filter: Some((R::Land, 1)),
         effect: Effect::PumpPT {
             what: Selector::EachPermanent(R::HasCreatureType(CreatureType::Squirrel)),

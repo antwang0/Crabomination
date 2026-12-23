@@ -418,6 +418,7 @@ pub fn ragost_deft_gastronaut() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
             mana_cost: cost(&[generic(1)]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::HasArtifactSubtype(ArtifactSubtype::Food), 1)),
             effect: Effect::DealDamage {
                 to: Selector::Player(PlayerRef::EachOpponent),
