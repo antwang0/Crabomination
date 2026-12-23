@@ -1232,7 +1232,7 @@ mod cp_pool {
             let Ok(mut pool) = p.try_borrow_mut() else { return Arc::new(cp) };
             // The usual case: the box parked by the last ask, let go of since.
             // Written where it lies, so no pop, no push and one uniqueness
-            // question. PERF `(-390)`.
+            // question. PERF `(-393)`.
             if let Some(last) = pool.last_mut()
                 && let Some(slot) = Arc::get_mut(last)
             {
@@ -37198,7 +37198,7 @@ pub(crate) fn affected_from_requirement(
 /// questions asked first (`simple_walker_can_handle`, `extract_power_gate`)
 /// only confirm it, a walk of the tree each. So the first pass
 /// (`CHECKED = false`) skips them, and starts over with them on at the first
-/// leaf outside that set and at every conflict. PERF `(-389)`.
+/// leaf outside that set and at every conflict. PERF `(-392)`.
 fn affected_walk<const CHECKED: bool>(
     req: &SelectionRequirement,
     source_controller: usize,
