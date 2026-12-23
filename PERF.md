@@ -3183,6 +3183,19 @@ the A/B base. ⚠ **Every reading below this line was taken on 1.95.0** — no
 1.99.0 baseline has been taken yet, so the first perf row on the new pin
 re-takes its own base rather than diffing against one of them.
 
+### 2026-12-23 (Commander run, `modern_decks` two-hundred-eighth `01WRuXc3N6`) — guardrail; a strip that names its permanents
+
+```text
+release-fast, base c0a800ba -> closing engine (the two-hundred-ninth's cards included)
+  --bench            194,086 decisions, 0 stalls, determinism ok
+  pools (--games 200 --seed 30710)  fixed / cube / sos / sealed 499,324 / 752,298 / 463,150 / 1,066,146, unchanged
+  callgrind Ir, --games 6 --threads 1   fixed 1,235,227,120 -> 1,240,565,428 (+0.43 %)   cube 3,570,172,662 -> 3,588,577,159 (+0.52 %)
+```
+
+`game/ability_strip.rs`: past a thousand copied tokens beside an Imprisoned in the Moon, each read of a static ran a layer pass for its source. A strip that names
+its permanents now asks the layers about those alone: pod 6 seats 33530 game 131, 8,405 actions, 120 s -> 24.8 s, same outcome; `fixed` / `cube` +0.02 / +0.01 % Ir (neither
+has a strip to speak of). What is left there is the state-based actions' whole-board pass.
+
 ### 2026-12-23 (Commander run, `modern_decks` two-hundred-third `01WRuXc4Bu`) — guardrail; a stripped permanent asked for less, "you" from its controller
 
 ```text
