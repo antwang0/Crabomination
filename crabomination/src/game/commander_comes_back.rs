@@ -84,7 +84,7 @@ impl GameState {
             Effect::Move { what, to: ZoneDest::Battlefield { controller, .. } } => {
                 names(what, id, named)
                     && match controller {
-                        PlayerRef::OwnerOf(_) => true,
+                        PlayerRef::OwnerOf(_) | PlayerRef::OwnerOfMoved => true,
                         PlayerRef::You => owners,
                         PlayerRef::Seat(p) => owner == Some(*p),
                         _ => false,

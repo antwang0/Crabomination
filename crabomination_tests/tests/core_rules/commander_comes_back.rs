@@ -47,6 +47,7 @@ fn cr_903_9a_a_commander_that_returns_by_itself_stays_to_do_it() {
         catalog::ojer_axonil_deepest_might(),
         catalog::harold_and_bob_first_numens(),
         catalog::fang_rokus_companion(),
+        catalog::hellcat_undying_vigilante(),
     ] {
         let name = def.name;
         let (mut g, id) = table(def);
