@@ -479,3 +479,36 @@ fn cr_903_8_a_commander_pays_its_additional_cost_from_the_command_zone() {
     let c = g.battlefield_find(dargo).expect("resolved");
     assert!(c.cast_mana_spent_by_color.contains(&(Color::Red, 5)), "five red spent");
 }
+
+/// CR 107.3a / 903.8 — a seat that pays by hand names X for a commander, up to
+/// what the tax leaves.
+#[test]
+fn cr_903_8_the_x_of_a_taxed_commander_is_asked_net_of_the_tax() {
+    let mut g = table();
+    g.players[0].manual_mana = true;
+    let grenzo = g.seat_commanders(0, vec![catalog::grenzo_dungeon_warden()])[0];
+    g.commander_cast_count.insert(grenzo, 1);
+    g.players[0].mana_pool.add(Color::Black, 1);
+    g.players[0].mana_pool.add(Color::Red, 6);
+    g.perform_action(GameAction::CastFromCommandZone {
+        card_id: grenzo,
+        target: None,
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+        alternative: false,
+        pitch_card: None,
+    })
+    .expect("asks for X");
+    let max = match g.pending_decision.as_ref().map(|p| &p.decision) {
+        Some(crabomination::decision::Decision::ChooseAmount { max, .. }) => *max,
+        other => panic!("X expected: {other:?}"),
+    };
+    assert_eq!(max, 3, "seven mana, two pips and a tax of two");
+    g.submit_decision(DecisionAnswer::Amount(max)).expect("payable");
+    while g.pending_decision.is_some() {
+        g.submit_decision(yes()).expect("spend the float");
+    }
+    drain_stack(&mut g);
+    assert_eq!(g.computed_permanent(grenzo).expect("resolved").power, 3 + 2);
+}
