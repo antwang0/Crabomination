@@ -13208,11 +13208,6 @@ impl CardInstance {
         }
         self.echo_paid = false;
         self.pre_effect_controller = None;
-        // "Choose one that hasn't been chosen" (Captive Audience, Garth) starts over.
-        if self.cold_any(|k| !k.modes_chosen.is_empty() || !k.chosen_names.is_empty()) {
-            self.modes_chosen.clear();
-            self.chosen_names.clear();
-        }
         // A flickered or reanimated permanent was not cast: no kicker, X,
         // mana spent or cast zone (its ETB riders read none).
         self.forget_cast_history();
@@ -13365,6 +13360,13 @@ impl CardInstance {
         // back from its own donation with a fresh menu).
         if !self.modes_chosen.is_empty() {
             self.modes_chosen.clear();
+        }
+        if self.cold_any(|k| !k.chosen_names.is_empty() || !k.chosen_numbers.is_empty()) {
+            self.chosen_names.clear();
+            self.chosen_numbers.clear();
+        }
+        if self.name_choices_used != 0 {
+            self.name_choices_used = 0;
         }
         if self.assimilated_by.is_some() {
             self.assimilated_by = None;

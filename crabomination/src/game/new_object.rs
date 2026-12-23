@@ -78,7 +78,9 @@ impl GameState {
             t.event.scope == EventScope::SelfSource
                 && matches!(t.event.kind, EventKind::PermanentLeavesBattlefield | EventKind::CreatureDied | EventKind::PermanentDied)
         };
-        if !linked || self.find_card_in_zones(id).is_none_or(|c| c.definition.triggered_abilities.iter().any(leaves)) {
+        // An ability of the old one still waiting takes them (`part_from_old_object`).
+        let waiting = || self.stack.iter().any(|i| names(i, id).1);
+        if !linked || waiting() || self.find_card_in_zones(id).is_none_or(|c| c.definition.triggered_abilities.iter().any(leaves)) {
             return;
         }
         for i in 0..self.exile.len() {
