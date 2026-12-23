@@ -1156,6 +1156,18 @@ impl PaymentWalk<'_> {
     }
 }
 
+/// Does activating `a` cost permanents its player chooses: sacrificed, exiled,
+/// returned or tapped? A person's payment never makes that choice for them.
+fn spends_another_permanent(a: &crate::effect::ActivatedAbility) -> bool {
+    a.sac_other_filter.is_some()
+        || a.exile_permanent_cost.is_some()
+        || a.return_permanent_cost.is_some()
+        || a.tap_permanents_cost.is_some()
+        || a.tap_others_cost.is_some()
+        || a.tap_other_filter.is_some()
+        || a.tap_n_filter.is_some()
+}
+
 /// What `pool` still lacks to pay `cost`: per-colour pips (WUBRG) and
 /// generic mana. Hybrid pips count against their first colour, Phyrexian
 /// ones are left to life, `{C}` short of colorless is counted as generic.
@@ -13556,21 +13568,22 @@ impl GameState {
                     self.drain_creature_counters(p, *count, &mut events);
                 }
                 A::BlightX => {
-                    // X is the greatest toughness among your creatures; the
-                    // counters go on the cheapest creature (a token first).
-                    let mine: Vec<&crate::card::CardInstance> = self
+                    // X is the greatest toughness among your creatures, or the
+                    // lower number a person names; the counters go on the
+                    // cheapest creature (a token first), or the person's pick.
+                    let mut mine: Vec<&crate::card::CardInstance> = self
                         .battlefield
                         .iter()
                         .filter(|c| c.controller == p && self.computed_is_creature(c))
                         .collect();
-                    let x = mine.iter().map(|c| self.effective_toughness_on(c).max(0) as u32).max().unwrap_or(0);
-                    let victim = mine
-                        .iter()
-                        .min_by_key(|c| (!c.is_token, c.definition.cost.cmc(), c.id))
-                        .map(|c| c.id);
-                    if let Some(id) = victim
-                        && x > 0
-                    {
+                    let most = mine.iter().map(|c| self.effective_toughness_on(c).max(0) as u32).max().unwrap_or(0);
+                    mine.sort_by_key(|c| (!c.is_token, c.definition.cost.cmc(), c.id));
+                    let ids: Vec<CardId> = mine.iter().map(|c| c.id).collect();
+                    let x = self
+                        .person_picks_amount(p, None, "Blight X: how many -1/-1 counters?", most, crate::decision::AmountKind::Upside)
+                        .unwrap_or(most);
+                    let victim = if x > 0 { self.pays_with(p, "Blight which creature?", ids, 1).first().copied() } else { None };
+                    if let Some(id) = victim {
                         let ctx = crate::game::effects::EffectContext::for_spell(p, None, 0, 0);
                         if let Ok(mut evs) = self.resolve_effect(
                             &Effect::AddCounter {
@@ -20598,10 +20611,20 @@ impl GameState {
     /// self-consuming sources (painlands, Lotus Petal, Chromatic Star) are
     /// held back so a generic pip never eats a one-shot artifact or a
     /// chunk of life while an ordinary land sits untapped.
+    ///
+    /// "Sacrifice a creature: Add one mana" is held back with the one-shots:
+    /// ranked with the lands, an altar played before them ate the board to pay
+    /// {2}. Tapping a helper (Jaspera Sentinel) waits like a point of life.
     fn mana_source_cost_rank(a: &crate::effect::ActivatedAbility) -> u8 {
-        if a.sac_cost || a.exile_self_cost || a.discard_cost.is_some() {
+        if a.sac_cost
+            || a.exile_self_cost
+            || a.discard_cost.is_some()
+            || a.sac_other_filter.is_some()
+            || a.exile_permanent_cost.is_some()
+            || a.return_permanent_cost.is_some()
+        {
             2
-        } else if a.life_cost > 0 || a.energy_cost > 0 {
+        } else if a.life_cost > 0 || a.energy_cost > 0 || spends_another_permanent(a) {
             1
         } else {
             0
@@ -20675,6 +20698,8 @@ impl GameState {
         let printed_only = scan.land_types_rewritten == Some(false);
         // Yasharn / Angel of Jubilation: a self-sacrificing source takes the live walk's check.
         let sac_barred = self.cost_payments_restricted();
+        // A person activates an altar themselves (`spends_another_permanent`).
+        let person = self.players[player].wants_ui && self.players[player].manual_mana;
         for (bf_idx, c) in self.battlefield.iter().enumerate() {
             if c.controller != player || c.tapped {
                 continue;
@@ -20700,6 +20725,7 @@ impl GameState {
                 && !sick
                 && !locked_tap
                 && !(sac_barred && c.definition.activated_abilities.iter().any(|a| a.sac_cost))
+                && !(person && c.definition.activated_abilities.iter().any(spends_another_permanent))
                 && self.grants_nothing(c, &scan)
                 && let Some(w) = c.mana_summary(mana_summary_of)
             {
@@ -20716,6 +20742,9 @@ impl GameState {
             self.effective_mana_abilities_into(c, &scan, &mut abilities);
             if sick {
                 abilities.retain(|(_, a)| !(a.tap_cost || a.untap_self_cost));
+            }
+            if person {
+                abilities.retain(|(_, a)| !spends_another_permanent(a));
             }
             // A graveyard-exile cost the graveyard can't pay right now
             // (Rubble Rouser with an empty graveyard): listed, the pip loop
@@ -24645,8 +24674,17 @@ impl GameState {
                         .ok_or(GameError::SelectionRequirementViolated)?,
                     _ => return Err(GameError::SelectionRequirementViolated),
                 };
-                self.cheapest_mana_value_cover(&candidates, need)
-                    .ok_or(GameError::SelectionRequirementViolated)?
+                let cover = self
+                    .cheapest_mana_value_cover(&candidates, need)
+                    .ok_or(GameError::SelectionRequirementViolated)?;
+                let prompt = format!("Exile which? (total mana value {need} or more)");
+                // A pick that falls short of the target is no payment.
+                self.person_picks(p, Some(card_id), prompt, &candidates, (1, candidates.len()), PickValue::Cost)
+                    .filter(|ids| {
+                        let mv = |id: &CardId| self.battlefield_find(*id).map_or(0, |c| c.definition.cost.cmc());
+                        ids.iter().map(mv).sum::<u32>() >= need
+                    })
+                    .unwrap_or(cover)
             } else {
                 if candidates.len() < *count as usize {
                     return Err(GameError::SelectionRequirementViolated);
@@ -25601,7 +25639,8 @@ impl GameState {
                     return Err(GameError::SelectionRequirementViolated);
                 }
                 cands.sort_by_key(|c| (c.definition.is_land(), c.definition.cost.cmc()));
-                cands.iter().take(*count as usize).map(|c| c.id).collect()
+                let ids: Vec<CardId> = cands.iter().map(|c| c.id).collect();
+                self.pays_with(p, "Tap which to pay the cost?", ids, *count as usize)
             }
             None => Vec::new(),
         };

@@ -951,6 +951,14 @@ Pod seeds 33600-33639; card file `decks::cmdr_dec23_k`.
   - 💡 **`meta_sweep paid`** (new relation, 1 minute over the catalog): a person casts or activates every card over a full board; what they gave up, with a twin of it left, must have been offered. 50 cards on its first run, 0 now
     (what it still prints is mana: strive past the floating mana, Imperiosaur; and "at random" costs).
   - It found Kaervek's Spite: "discard your hand" was seven cards, so it couldn't be cast with fewer (`AdditionalCastCost::DiscardHand`).
+- ✅ **Prompt, CR 608.2d — a person picks what a resolution takes** (`person_takes` in `run_effect_batched`: a `Move` / `Untap` / `Destroy` of a `Selector::Take` over their own graveyard, exile or the board; Overlord of the
+  Balemurk): the first in line went. Also a soulbond pair, or none (702.95a), what an attack cost returns or sacrifices (508.1g), what a ward-shaped cost does (Soldevi Excavations, Lake of the Dead), Soul Immolation's X and
+  creature, a mana ability's tapped helper, Fabrication Foundry's exiled artifacts, Monitor Monitor's reroll.
+  - 💡 **`meta_sweep singled`** (new relation, ~70 s): everyone is a person with two of everything; whatever befell one twin and not the other was a target or was offered. ~60 rows on its first run; what is left is shuffles,
+    reads of a zone's order, and casts the harness makes outside an action.
+  - `person_picks` topped a short answer up to its maximum, not its minimum ("one or more" took them all).
+- ✅ **CR 605.3a — a payment never spends a creature somebody would keep.** The auto-tapper ranked "Sacrifice a creature: Add one mana" with the lands: a bot's Ashnod's Altar played before its Forests ate the board for {2}.
+  Such a source is a last resort now (`mana_source_cost_rank`), tapping a helper (Jaspera Sentinel) comes after the lands, and a person's payment uses neither (`spends_another_permanent`): they activate it themselves.
 - ✅ **Prompt, CR 608.2d — "an opponent gains control of it"** and its like (`PlayerRef::HostileOpponent` in a gain of control, fateseal, a hand looked at ..) asks a person which, once a resolution (`name_the_opponent`).
 - ✅ **CR 107.3a — a flashback whose X only an additional cost pays** (Conflagrate, Firecat Blitz) asks a person for X and a pod's bot names one (`flashback_cost_x`); both cast it for X = 0.
 - ✅ **The five OPEN cards of the last two runs:** North Star is one spell (`pay_spell_with_any_type`: a spell that didn't need it doesn't use it up); Veteran Bodyguard takes an unblocked attacker's noncombat damage; Titania's

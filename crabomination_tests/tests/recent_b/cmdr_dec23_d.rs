@@ -699,6 +699,86 @@ fn a_person_picks_what_the_engine_took_first() {
     assert!(on_board(&g, dig) && on_board(&g, kept) && in_graveyard(&g, 0, sent));
 }
 
+/// CR 602.2b, 701.68b, 601.2b — what an activation taps or exiles, and how much blight on whom, is asked too;
+/// {S} the pool can't pay never spends a creature through a mana ability nobody activated.
+#[test]
+fn a_person_picks_what_pays() {
+    use crabomination::decision::Decision;
+    let person = |g: &mut GameState| {
+        flood(g, 0);
+        g.players[0].manual_mana = true;
+        g.players[0].wants_ui = true;
+    };
+    let act = |card_id, ability_index, target| GameAction::ActivateAbility {
+        card_id,
+        ability_index,
+        target,
+        additional_targets: vec![],
+        x_value: None,
+        mode: None,
+    };
+    let answer = |g: &mut GameState, a: DecisionAnswer| g.perform_action(GameAction::SubmitDecision(a)).unwrap();
+
+    let mut g = pod(2);
+    let sentinel = ready(&mut g, 0, catalog::jaspera_sentinel());
+    let bear = ready(&mut g, 0, catalog::grizzly_bears());
+    let angel = ready(&mut g, 0, catalog::serra_angel());
+    person(&mut g);
+    g.perform_action(act(sentinel, 0, None)).unwrap();
+    answer(&mut g, DecisionAnswer::Cards(vec![angel]));
+    assert!(tapped(&g, angel) && !tapped(&g, bear));
+
+    let mut g = pod(2);
+    let foundry = ready(&mut g, 0, catalog::fabrication_foundry());
+    let ring = ready(&mut g, 0, catalog::sol_ring());
+    let juggernaut = ready(&mut g, 0, catalog::juggernaut());
+    let back = bury(&mut g, 0, catalog::sol_ring());
+    person(&mut g);
+    g.perform_action(act(foundry, 1, Some(perm(back)))).unwrap();
+    answer(&mut g, DecisionAnswer::Cards(vec![juggernaut]));
+    drain_stack(&mut g);
+    let ends = (exiled(&g, juggernaut), on_board(&g, ring), on_board(&g, back));
+    assert_eq!(ends, (true, true, true), "{:?}", g.pending_decision.as_ref().map(|d| &d.decision));
+
+    let mut g = pod(2);
+    let bear = ready(&mut g, 0, catalog::grizzly_bears());
+    let angel = ready(&mut g, 0, catalog::serra_angel());
+    person(&mut g);
+    let bolt = hand(&mut g, 0, catalog::soul_immolation());
+    let cast = GameAction::CastSpell { card_id: bolt, target: None, additional_targets: vec![], mode: None, x_value: None };
+    g.perform_action(cast).unwrap();
+    let asked = g.pending_decision.as_ref().map(|d| d.decision.clone());
+    assert!(matches!(asked, Some(Decision::ChooseAmount { max: 4, .. })), "{asked:?}");
+    answer(&mut g, DecisionAnswer::Amount(2));
+    answer(&mut g, DecisionAnswer::Cards(vec![angel]));
+    drain_stack(&mut g);
+    assert_eq!((count(&g, angel, M1), count(&g, bear, M1), life(&g, 1)), (2, 0, 18));
+
+    let mut g = pod(2);
+    let pod_ = ready(&mut g, 0, catalog::thermopod());
+    let bear = ready(&mut g, 0, catalog::grizzly_bears());
+    person(&mut g);
+    let _ = g.perform_action(act(pod_, 0, None));
+    assert!(on_board(&g, bear) && on_board(&g, pod_));
+}
+
+/// CR 605.3a — a payment made for a seat spends lands before an altar's creatures, whichever came first.
+#[test]
+fn lands_pay_before_an_altar_does() {
+    for altar in [catalog::ashnods_altar(), catalog::phyrexian_altar()] {
+        let mut g = pod(2);
+        let name = altar.name;
+        ready(&mut g, 0, altar);
+        let bear = ready(&mut g, 0, catalog::grizzly_bears());
+        let lands = [ready(&mut g, 0, catalog::forest()), ready(&mut g, 0, catalog::forest())];
+        g.players[0].mana_pool.empty();
+        let card_id = hand(&mut g, 0, catalog::grizzly_bears());
+        g.perform_action(GameAction::CastSpell { card_id, target: None, additional_targets: vec![], mode: None, x_value: None })
+            .unwrap();
+        assert!(on_board(&g, bear) && lands.iter().all(|&l| tapped(&g, l)), "{name}");
+    }
+}
+
 // ── Creatures with an upkeep ────────────────────────────────────────────────
 
 /// Farmstead gives the ability to the land: its controller's upkeep, mana and life.
