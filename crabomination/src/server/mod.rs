@@ -3633,11 +3633,11 @@ mod tests {
         });
         // Both the deal and the bot's tie-breaks are pinned above, so this is
         // one fixed game rather than a draw from a distribution whose tail ran
-        // to 15 s. The ceiling was 600 s for that tail and is a loaded-box
-        // margin over one game now; a failure here is a real hang, and it
-        // re-runs identically.
+        // to 15 s. The ceiling is only there to end a real hang: the game is
+        // 23 s alone, and 120 s ran out on a box compiling two other
+        // trees (2026-12-23).
         done_rx
-            .recv_timeout(Duration::from_secs(120))
+            .recv_timeout(Duration::from_secs(600))
             .expect("commander 4-player FFA bot match must terminate");
         handle.join().unwrap();
     }
