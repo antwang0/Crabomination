@@ -142,7 +142,7 @@ fn spawn_panel(commands: &mut Commands, fonts: &UiFonts, waiting: &[Waiting], to
                 border_radius: BorderRadius::all(Val::Px(6.0)),
                 ..default()
             };
-            column.spawn((bar, BackgroundColor(theme::HUD_BG))).with_children(|bar| {
+            column.spawn((bar, BackgroundColor(theme::hud_bg()))).with_children(|bar| {
                 let line = (Text::new(&w.line), AwayLine(w.seat), Pickable::IGNORE);
                 let node = Node { max_width: if narrow { Val::Px(270.0) } else { Val::Auto }, ..default() };
                 bar.spawn((line, node, fonts.tf(15.0), TextColor(theme::TEXT_INFO)));

@@ -170,7 +170,7 @@ pub fn sync_hint_banner(
                             border: UiRect::all(Val::Px(1.0)),
                             ..default()
                         },
-                        BackgroundColor(theme::HUD_BG),
+                        BackgroundColor(theme::hud_bg()),
                         BorderColor::all(theme::ACCENT_GOLD),
                         Pickable::IGNORE,
                     ))

@@ -39,11 +39,11 @@ pub enum Tone {
 impl Tone {
     pub fn color(self) -> Color {
         match self {
-            Tone::Plain => theme::TEXT_BODY,
-            Tone::Up => theme::TEXT_GOOD,
-            Tone::Down => theme::TEXT_DANGER,
+            Tone::Plain => theme::text_body(),
+            Tone::Up => theme::text_good(),
+            Tone::Down => theme::text_danger(),
             Tone::Ready => theme::TEXT_INFO,
-            Tone::Muted => theme::TEXT_MUTED,
+            Tone::Muted => theme::text_muted(),
         }
     }
 }

@@ -182,7 +182,7 @@ pub fn sync_export_prompt_ui(
                         min_width: Val::Px(420.0),
                         ..default()
                     },
-                    BackgroundColor(theme::PANEL_BG),
+                    BackgroundColor(theme::panel_bg()),
                 ))
                 .with_children(|p| {
                     p.spawn((
@@ -205,7 +205,7 @@ pub fn sync_export_prompt_ui(
                     p.spawn((
                         Text::new("Enter to save · Esc to cancel"),
                         ui_fonts.tf(12.0),
-                        TextColor(theme::TEXT_SECONDARY),
+                        TextColor(theme::text_secondary()),
                     ));
                 });
             });

@@ -139,10 +139,10 @@ pub fn update_phase_chart(
                 color.set_if_neq(TextColor(match (active, mode) {
                     (true, _) => theme::ACCENT_YELLOW,
                     (false, StopMode::Always) => theme::ACCENT_ORANGE,
-                    (false, StopMode::Skip) => theme::TEXT_MUTED.with_alpha(0.5),
+                    (false, StopMode::Skip) => theme::text_muted().with_alpha(0.5),
                     // Steps the turn has passed recede.
-                    (false, StopMode::Auto) if progress == StepProgress::Done => theme::TEXT_MUTED.with_alpha(0.6),
-                    (false, StopMode::Auto) => theme::TEXT_MUTED,
+                    (false, StopMode::Auto) if progress == StepProgress::Done => theme::text_muted().with_alpha(0.6),
+                    (false, StopMode::Auto) => theme::text_muted(),
                 }));
             }
         }
@@ -213,7 +213,7 @@ pub fn trigger_phase_banner(
             // Red is for an opponent's; to someone watching each turn is just
             // that seat's.
             let watching = crate::systems::watching::is_watching(cv);
-            let color = if watching { table_awareness::seat_color(cv.active_player) } else { theme::TEXT_DANGER };
+            let color = if watching { table_awareness::seat_color(cv.active_player) } else { theme::text_danger() };
             (format!("{}'s Turn", player_name(cv, cv.active_player)), color)
         })
     } else if prev_step != Some(cv.step) && cv.step == TurnStep::DeclareAttackers {

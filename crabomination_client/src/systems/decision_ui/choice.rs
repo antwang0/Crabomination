@@ -49,7 +49,7 @@ fn spawn_choice(
         ChoiceLook::Primary => (theme::BUTTON_PRIMARY_BG, theme::TEXT_PRIMARY),
         ChoiceLook::Info => (theme::BUTTON_INFO_BG, theme::TEXT_PRIMARY),
         ChoiceLook::Neutral => (theme::BUTTON_NEUTRAL_BG, theme::TEXT_PRIMARY),
-        ChoiceLook::Quiet => (theme::BUTTON_TERTIARY_BG, theme::TEXT_SECONDARY),
+        ChoiceLook::Quiet => (theme::BUTTON_TERTIARY_BG, theme::text_secondary()),
         ChoiceLook::Paint(bg, text) => (bg, text),
     };
     parent
@@ -86,7 +86,7 @@ fn title(p: &mut ChildSpawnerCommands, ui_fonts: &UiFonts, text: &str) {
 }
 
 fn note(p: &mut ChildSpawnerCommands, ui_fonts: &UiFonts, text: &str) {
-    p.spawn((Text::new(text), ui_fonts.tf(13.0), TextColor(theme::TEXT_SECONDARY)));
+    p.spawn((Text::new(text), ui_fonts.tf(13.0), TextColor(theme::text_secondary())));
 }
 
 /// Submit the answer a clicked [`DecisionChoice`] carries, if the decision
@@ -368,7 +368,7 @@ pub(super) fn spawn_optional_modal(
             p.spawn((
                 Text::new("Always = auto-answer this prompt for the rest of the game"),
                 ui_fonts.tf(11.0),
-                TextColor(theme::TEXT_MUTED),
+                TextColor(theme::text_muted()),
             ));
         }
     });

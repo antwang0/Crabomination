@@ -40,6 +40,9 @@ pub enum SettingRow {
     SortHand,
     Takebacks,
     ReducedMotion,
+    /// The color blind friendly set of colors (`crate::colors`).
+    ColorBlind,
+    HighContrast,
     /// Sound-cue volume (`systems::sound`).
     Sound,
     /// The win-chance chip (`ClientView::win_estimate`).
@@ -117,13 +120,14 @@ fn spawn_panel(commands: &mut Commands, ui_fonts: &UiFonts) {
             Node {
                 flex_direction: FlexDirection::Column,
                 padding: UiRect::all(Val::Px(24.0)),
-                row_gap: Val::Px(10.0),
+                // Fourteen rows, in a window 640 px high (`theme::MIN_UI_VIEWPORT`).
+                row_gap: Val::Px(6.0),
                 min_width: Val::Px(420.0),
                 align_items: AlignItems::Stretch,
                 border_radius: BorderRadius::all(theme::RADIUS_PANEL),
                 ..default()
             },
-            BackgroundColor(theme::PANEL_BG),
+            BackgroundColor(theme::panel_bg()),
         ))
         .id();
     commands.entity(root).add_child(panel);
@@ -144,6 +148,8 @@ fn spawn_panel(commands: &mut Commands, ui_fonts: &UiFonts) {
             SettingRow::SortHand,
             SettingRow::Takebacks,
             SettingRow::ReducedMotion,
+            SettingRow::ColorBlind,
+            SettingRow::HighContrast,
             SettingRow::Sound,
             SettingRow::WinMeter,
             SettingRow::Keys,
@@ -151,7 +157,7 @@ fn spawn_panel(commands: &mut Commands, ui_fonts: &UiFonts) {
             p.spawn((
                 Button,
                 Node {
-                    padding: UiRect::axes(Val::Px(14.0), Val::Px(8.0)),
+                    padding: UiRect::axes(Val::Px(14.0), Val::Px(6.0)),
                     border_radius: BorderRadius::all(theme::RADIUS_BUTTON),
                     ..default()
                 },
@@ -171,7 +177,7 @@ fn spawn_panel(commands: &mut Commands, ui_fonts: &UiFonts) {
         p.spawn((
             Text::new("Changes apply immediately and persist to config.toml"),
             tf(11.0),
-            TextColor(theme::TEXT_MUTED),
+            TextColor(theme::text_muted()),
             Node { align_self: AlignSelf::Center, ..default() },
         ));
         p.spawn((
@@ -235,6 +241,8 @@ pub fn update_setting_labels(
                 "Reduced motion:  {}",
                 if store.0.gameplay.reduced_motion { "On" } else { "Off" }
             ),
+            SettingRow::ColorBlind => format!("Color blind friendly:  {}", on_off(store.0.gameplay.color_blind)),
+            SettingRow::HighContrast => format!("High contrast:  {}", on_off(store.0.gameplay.high_contrast)),
             SettingRow::Sound => match store.0.gameplay.sound_volume {
                 v if v <= 0.0 => "Sound:  Off".to_string(),
                 v => format!("Sound:  {:.0} %", v * 100.0),
@@ -253,6 +261,10 @@ pub fn update_setting_labels(
             }
         }
     }
+}
+
+pub(crate) fn on_off(on: bool) -> &'static str {
+    if on { "On" } else { "Off" }
 }
 
 /// The UI size: the chosen size, and the size it comes to in this window
@@ -360,6 +372,16 @@ pub fn handle_setting_rows(
             SettingRow::ReducedMotion => {
                 gameplay.reduced_motion = !gameplay.reduced_motion;
                 store.0.gameplay.reduced_motion = gameplay.reduced_motion;
+                dirty = true;
+            }
+            SettingRow::ColorBlind => {
+                gameplay.color_blind = !gameplay.color_blind;
+                store.0.gameplay.color_blind = gameplay.color_blind;
+                dirty = true;
+            }
+            SettingRow::HighContrast => {
+                gameplay.high_contrast = !gameplay.high_contrast;
+                store.0.gameplay.high_contrast = gameplay.high_contrast;
                 dirty = true;
             }
             SettingRow::Sound => {

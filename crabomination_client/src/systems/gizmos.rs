@@ -14,6 +14,7 @@ use crabomination::card::CardId;
 use crabomination::game::{AttackTarget, Target, TurnStep};
 use crabomination::net::StackItemView;
 
+use crate::colors::Tone;
 use crate::card::{
     BattlefieldCard, CARD_HEIGHT, CARD_WIDTH, CardHovered, GameCardId, HandCard, PlayerTargetZone,
     StackCard,
@@ -363,7 +364,7 @@ pub fn draw_drag_arrow(
         return;
     }
     let colour = match mode {
-        DragMode::Block => Color::srgb(0.0, 0.9, 0.3),
+        DragMode::Block => Tone::BlockPlanArrow.color(),
         _ => Color::srgb(1.0, 0.84, 0.1),
     };
     // Faint until it points at something the release would pick.
@@ -418,7 +419,7 @@ pub fn draw_block_arrows(
     // was assigned to and a gang block shows every arm.
     for perm in &cv.battlefield {
         for &attacker in &perm.blocking_attackers {
-            arrow(Cue::Block, perm.id, attacker, Color::srgb(0.15, 0.85, 1.0), 0.9);
+            arrow(Cue::Block, perm.id, attacker, Tone::BlockArrow.color(), 0.9);
         }
     }
 
@@ -426,7 +427,7 @@ pub fn draw_block_arrows(
         return;
     }
     for &(blocker, attacker) in &blocking.assignments {
-        arrow(Cue::BlockPlan, blocker, attacker, Color::srgb(0.0, 0.9, 0.3), 0.9);
+        arrow(Cue::BlockPlan, blocker, attacker, Tone::BlockPlanArrow.color(), 0.9);
     }
     // The picked-up blocker's options: thin, so a board of attackers
     // doesn't bury the plan under candidates. Not while it's being dragged:

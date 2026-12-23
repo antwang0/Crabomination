@@ -8,6 +8,7 @@
 use bevy::prelude::*;
 use std::collections::HashMap;
 
+use crate::colors::Tone;
 use crate::net_plugin::CurrentView;
 use crate::theme::{self, UiFonts};
 
@@ -136,7 +137,7 @@ pub fn sync_life_graph(
                 border_radius: BorderRadius::all(theme::RADIUS_PANEL),
                 ..default()
             },
-            BackgroundColor(theme::PANEL_BG),
+            BackgroundColor(theme::panel_bg()),
             Pickable::IGNORE,
             InGameRoot,
             LifeGraphPanel,
@@ -145,7 +146,7 @@ pub fn sync_life_graph(
             panel.spawn((
                 crate::keybinds::key_text(crate::keybinds::Action::LifeGraph, "Life history ({})"),
                 ui_fonts.tf(12.0),
-                TextColor(theme::TEXT_MUTED),
+                TextColor(theme::text_muted()),
                 Pickable::IGNORE,
             ));
             for seat in seats {
@@ -160,7 +161,7 @@ pub fn sync_life_graph(
                 panel.spawn((
                     Text::new(label),
                     ui_fonts.tf(12.0),
-                    TextColor(if is_you { theme::TEXT_INFO } else { theme::TEXT_SECONDARY }),
+                    TextColor(if is_you { theme::TEXT_INFO } else { theme::text_secondary() }),
                     Pickable::IGNORE,
                 ));
                 panel
@@ -195,10 +196,11 @@ pub fn sync_life_graph(
 /// life badge uses. The viewer's own bars are brighter.
 fn bar_color(life: i32, is_you: bool) -> Color {
     let base = match life {
-        l if l <= 4 => Color::srgb(0.85, 0.25, 0.25),
-        l if l <= 9 => Color::srgb(0.85, 0.62, 0.22),
-        _ => Color::srgb(0.35, 0.70, 0.42),
-    };
+        l if l <= 4 => Tone::LifeLow,
+        l if l <= 9 => Tone::LifeMid,
+        _ => Tone::LifeHigh,
+    }
+    .color();
     if is_you { base } else { base.with_alpha(0.55) }
 }
 

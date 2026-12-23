@@ -865,7 +865,7 @@ fn spawn_drafting_screen(
                         row.spawn((
                             Text::new(format!("Picked {}", crate::ui_kit::count(user_picks.len(), "card"))),
                             ui_fonts.tf(14.0),
-                            TextColor(theme::TEXT_BODY),
+                            TextColor(theme::text_body()),
                             Pickable::IGNORE,
                         ));
                         if session.table.is_some() {
@@ -906,7 +906,7 @@ fn spawn_drafting_screen(
                         sorts.spawn((
                             Text::new("Sort:"),
                             ui_fonts.tf(12.0),
-                            TextColor(theme::TEXT_BODY),
+                            TextColor(theme::text_body()),
                             Node {
                                 margin: UiRect::right(Val::Px(4.0)),
                                 ..default()
@@ -1052,9 +1052,9 @@ fn spawn_pack_grid(
             let name = factory().name.to_string();
             let rank = ranks.get(i).copied();
             let chip = match rank {
-                _ if taking == Some(i) => Some(("Your pick".to_string(), theme::CHIP_RESOURCE)),
-                Some(0) => Some(("Bot pick".to_string(), theme::CHIP_STATUS)),
-                Some(rank) => Some((format!("#{}", rank + 1), theme::HUD_BG)),
+                _ if taking == Some(i) => Some(("Your pick".to_string(), theme::chip_resource())),
+                Some(0) => Some(("Bot pick".to_string(), theme::chip_status())),
+                Some(rank) => Some((format!("#{}", rank + 1), theme::hud_bg())),
                 None => None,
             };
             let selected = session.pending_pick.or(taking) == Some(i);
@@ -1181,7 +1181,7 @@ fn spawn_picks_grid(
             p.spawn((
                 Text::new("No picks yet — pick a card from the Pack tab to start."),
                 ui_fonts.tf(16.0),
-                TextColor(theme::TEXT_SECONDARY),
+                TextColor(theme::text_secondary()),
                 Pickable::IGNORE,
             ));
         });
@@ -1266,7 +1266,7 @@ fn spawn_tab_button(
                 TextColor(if on {
                     theme::TEXT_PRIMARY
                 } else {
-                    theme::TEXT_BODY
+                    theme::text_body()
                 }),
                 Pickable::IGNORE,
             ));
@@ -1297,7 +1297,7 @@ fn spawn_sort_button(
                 TextColor(if on {
                     theme::TEXT_PRIMARY
                 } else {
-                    theme::TEXT_BODY
+                    theme::text_body()
                 }),
                 Pickable::IGNORE,
             ));
@@ -1364,7 +1364,7 @@ fn spawn_draft_matters_bar(
             column_gap: Val::Px(8.0),
             ..default()
         },
-        BackgroundColor(theme::PANEL_BG),
+        BackgroundColor(theme::panel_bg()),
         Pickable::IGNORE,
     ))
     .with_children(|bar| {
@@ -1382,7 +1382,7 @@ fn spawn_draft_matters_bar(
                 b.spawn((
                     Text::new(label),
                     ui_fonts.tf(12.0),
-                    TextColor(if on { theme::TEXT_PRIMARY } else { theme::TEXT_BODY }),
+                    TextColor(if on { theme::TEXT_PRIMARY } else { theme::text_body() }),
                     Pickable::IGNORE,
                 ));
             });
@@ -1544,7 +1544,7 @@ fn spawn_stats_footer(root: &mut ChildSpawnerCommands, ui_fonts: &UiFonts, picks
                 col.spawn((
                     Text::new("Colors"),
                     ui_fonts.tf(12.0),
-                    TextColor(theme::TEXT_SECONDARY),
+                    TextColor(theme::text_secondary()),
                     Pickable::IGNORE,
                 ));
                 col.spawn((
@@ -1588,7 +1588,7 @@ fn spawn_stats_footer(root: &mut ChildSpawnerCommands, ui_fonts: &UiFonts, picks
                 col.spawn((
                     Text::new("Curve"),
                     ui_fonts.tf(12.0),
-                    TextColor(theme::TEXT_SECONDARY),
+                    TextColor(theme::text_secondary()),
                     Pickable::IGNORE,
                 ));
                 col.spawn((
@@ -1634,7 +1634,7 @@ fn spawn_stats_footer(root: &mut ChildSpawnerCommands, ui_fonts: &UiFonts, picks
                 col.spawn((
                     Text::new("Types"),
                     ui_fonts.tf(12.0),
-                    TextColor(theme::TEXT_SECONDARY),
+                    TextColor(theme::text_secondary()),
                     Pickable::IGNORE,
                 ));
                 col.spawn((
@@ -2048,7 +2048,7 @@ fn spawn_root(commands: &mut Commands) -> Entity {
                 flex_direction: FlexDirection::Column,
                 ..default()
             },
-            BackgroundColor(theme::PANEL_BG),
+            BackgroundColor(theme::panel_bg()),
             DraftRoot,
         ))
         .id()

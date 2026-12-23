@@ -20,6 +20,7 @@ use crabomination::game::TurnStep;
 use crabomination::net::ClientView;
 
 use crate::MainCamera;
+use crate::colors::Tone;
 use crate::card::{BattlefieldCard, CARD_HEIGHT, CARD_WIDTH, GameCardId};
 use crate::game::{AttackingState, BlockingState};
 use crate::net_plugin::CurrentView;
@@ -56,15 +57,16 @@ impl Role {
 
     /// The same colours as the arrows: orange attacks, cyan declared blocks,
     /// green the viewer's planned blocks, gold the pick in hand, red an
-    /// attacker still getting through.
+    /// attacker still getting through (as standard: `colors::Tone`).
     fn colour(self) -> Color {
         match self {
-            Role::Attacking => Color::srgb(1.0, 0.5, 0.2),
-            Role::Unblocked => Color::srgb(1.0, 0.32, 0.3),
-            Role::Blocked | Role::PlannedBlocker => Color::srgb(0.3, 0.92, 0.45),
-            Role::Blocking => Color::srgb(0.3, 0.85, 1.0),
-            Role::SelectedBlocker => Color::srgb(1.0, 0.85, 0.2),
+            Role::Attacking => Tone::Attacking,
+            Role::Unblocked => Tone::Unblocked,
+            Role::Blocked | Role::PlannedBlocker => Tone::BlockPlan,
+            Role::Blocking => Tone::Blocking,
+            Role::SelectedBlocker => Tone::BlockPick,
         }
+        .color()
     }
 }
 

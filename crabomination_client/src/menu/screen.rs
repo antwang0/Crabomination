@@ -237,7 +237,7 @@ fn spawn_menu(
                 overflow: Overflow::scroll_y(),
                 ..default()
             },
-            BackgroundColor(theme::OVERLAY_BG),
+            BackgroundColor(theme::overlay_bg()),
             bevy::ui_widgets::ScrollArea,
             MenuRoot,
         ))
@@ -305,7 +305,7 @@ fn header(p: &mut ChildSpawnerCommands, f: &UiFonts) {
                         },
                         BorderColor::all(Color::NONE),
                         PageTab(page),
-                        children![text(f, label, 18.0, theme::TEXT_SECONDARY)],
+                        children![text(f, label, 18.0, theme::text_secondary())],
                     ));
                 }
             });
@@ -725,8 +725,8 @@ fn show_page(
     for (tab, interaction, children, mut border) in &mut tabs {
         let (edge, color) = match (tab.0 == *page, *interaction) {
             (true, _) => (theme::ACCENT_GOLD, theme::ACCENT_GOLD),
-            (false, Interaction::None) => (Color::NONE, theme::TEXT_SECONDARY),
-            (false, _) => (theme::TEXT_MUTED, theme::TEXT_PRIMARY),
+            (false, Interaction::None) => (Color::NONE, theme::text_secondary()),
+            (false, _) => (theme::text_muted(), theme::TEXT_PRIMARY),
         };
         border.set_if_neq(BorderColor::all(edge));
         for label in children {

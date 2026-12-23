@@ -259,7 +259,7 @@ fn spawn_report(commands: &mut Commands, tf: &impl Fn(f32) -> TextFont, problems
             ))
             .with_children(|p| {
                 p.spawn((Text::new("This deck can't be played"), tf(22.0), TextColor(theme::ACCENT_ORANGE)));
-                p.spawn((Text::new(problems.heading.clone()), tf(14.0), TextColor(theme::TEXT_BODY)));
+                p.spawn((Text::new(problems.heading.clone()), tf(14.0), TextColor(theme::text_body())));
                 p.spawn((
                     Node {
                         flex_direction: FlexDirection::Column,
@@ -292,7 +292,7 @@ fn spawn_report(commands: &mut Commands, tf: &impl Fn(f32) -> TextFont, problems
                     row.spawn((
                         Text::new("Esc closes"),
                         tf(11.0),
-                        TextColor(theme::TEXT_MUTED),
+                        TextColor(theme::text_muted()),
                     ));
                     row.spawn(Node { flex_direction: FlexDirection::Row, column_gap: Val::Px(8.0), ..default() })
                         .with_children(|buttons| {

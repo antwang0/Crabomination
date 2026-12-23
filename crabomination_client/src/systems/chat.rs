@@ -150,7 +150,7 @@ pub fn sync_chat_ui(
                         ChatInputText,
                         fonts.tf(16.0),
                         TextColor(crate::theme::TEXT_INFO),
-                        BackgroundColor(crate::theme::HUD_BG),
+                        BackgroundColor(crate::theme::hud_bg()),
                         Node {
                             padding: UiRect::axes(Val::Px(14.0), Val::Px(6.0)),
                             border_radius: BorderRadius::all(Val::Px(6.0)),

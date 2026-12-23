@@ -38,6 +38,15 @@ use crate::net_plugin::CurrentView;
 const DIMMED: f32 = 0.38;
 /// A dimmed card's overlays are drawn at this share of their opacity.
 const OVERLAY_DIMMED: f32 = 0.35;
+/// Both with high contrast (`crate::colors`), which has to leave the cards
+/// that aren't choices readable: they step back less.
+const CONTRAST_DIMMED: f32 = 0.6;
+
+/// What a full dim leaves of a face's brightness, or of an overlay's
+/// opacity (`standard`).
+fn dimmed(standard: f32) -> f32 {
+    if crate::colors::ColorMode::now().contrast { CONTRAST_DIMMED } else { standard }
+}
 /// Seconds a card takes to dim or come back.
 const FADE_SECS: f32 = 0.18;
 /// How far a [`context`] card dims, as a share of a full dim: its face
@@ -148,7 +157,7 @@ pub type FadePaint = (
 /// The face colour for a card dimmed `level` of the way. Linear, as the
 /// material's own white is, so an undimmed face compares equal to it.
 fn face_tint(level: f32) -> Color {
-    let v = 1.0 + (DIMMED - 1.0) * level.clamp(0.0, 1.0);
+    let v = 1.0 + (dimmed(DIMMED) - 1.0) * level.clamp(0.0, 1.0);
     Color::LinearRgba(Color::srgb(v, v, v).to_linear())
 }
 
@@ -237,7 +246,7 @@ pub fn apply_focus_dim(
 
 /// An overlay's opacity factor for a card dimmed `level` of the way.
 fn overlay_factor(level: f32) -> f32 {
-    1.0 + (OVERLAY_DIMMED - 1.0) * level.clamp(0.0, 1.0)
+    1.0 + (dimmed(OVERLAY_DIMMED) - 1.0) * level.clamp(0.0, 1.0)
 }
 
 /// Bevy system (`PostUpdate`, after every overlay's own system has

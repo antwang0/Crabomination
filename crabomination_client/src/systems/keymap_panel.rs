@@ -145,7 +145,7 @@ pub fn sync_keymap_panel(
                     border_radius: BorderRadius::all(theme::RADIUS_PANEL),
                     ..default()
                 },
-                BackgroundColor(theme::PANEL_BG),
+                BackgroundColor(theme::panel_bg()),
             ))
             .with_children(|outer| {
                 outer.spawn((
@@ -201,7 +201,7 @@ pub fn sync_keymap_panel(
                                     line.spawn((Text::new(b.label), tf(13.0), TextColor(theme::TEXT_PRIMARY), Pickable::IGNORE));
                                 });
                             if let Some(clash) = clash {
-                                row.spawn((Text::new(clash), tf(11.0), TextColor(theme::TEXT_DANGER), Pickable::IGNORE));
+                                row.spawn((Text::new(clash), tf(11.0), TextColor(theme::text_danger()), Pickable::IGNORE));
                             }
                         });
                     }
@@ -210,7 +210,7 @@ pub fn sync_keymap_panel(
                 outer.spawn((
                     Text::new("Click a shortcut, then press its new key (Esc cancels). Saved to config.toml."),
                     tf(11.0),
-                    TextColor(theme::TEXT_MUTED),
+                    TextColor(theme::text_muted()),
                     Node { align_self: AlignSelf::Center, margin: UiRect::top(Val::Px(8.0)), ..default() },
                 ));
                 outer.spawn(Node {

@@ -8,6 +8,7 @@ use bevy::prelude::*;
 use crate::ui_button::Button;
 use crabomination::game::TurnStep;
 
+use crate::colors::Tone;
 use crate::game::TargetingState;
 use crate::net_plugin::{CurrentView, ServerLink};
 use crate::systems::kb_cursor::{KbSelection, KeyboardCursor};
@@ -84,12 +85,12 @@ impl ChipFamily {
 
     pub fn background(self) -> Color {
         match self {
-            ChipFamily::Info => theme::CHIP_INFO,
-            ChipFamily::Resource => theme::CHIP_RESOURCE,
-            ChipFamily::Threat => theme::CHIP_THREAT,
-            ChipFamily::Lock => theme::CHIP_LOCK,
-            ChipFamily::Ward => theme::CHIP_WARD,
-            ChipFamily::Status => theme::CHIP_STATUS,
+            ChipFamily::Info => theme::chip_info(),
+            ChipFamily::Resource => theme::chip_resource(),
+            ChipFamily::Threat => theme::chip_threat(),
+            ChipFamily::Lock => theme::chip_lock(),
+            ChipFamily::Ward => theme::chip_ward(),
+            ChipFamily::Status => theme::chip_status(),
         }
     }
 
@@ -131,8 +132,8 @@ impl StatChipKind {
 fn stat_chip_style(kind: StatChipKind) -> (Color, Color) {
     let text = match kind {
         StatChipKind::Name => theme::TEXT_INFO,
-        StatChipKind::Deck | StatChipKind::RevealedHand | StatChipKind::Team => theme::TEXT_BODY,
-        StatChipKind::Grave | StatChipKind::PhasedOut => theme::TEXT_SECONDARY,
+        StatChipKind::Deck | StatChipKind::RevealedHand | StatChipKind::Team => theme::text_body(),
+        StatChipKind::Grave | StatChipKind::PhasedOut => theme::text_secondary(),
         _ => theme::TEXT_PRIMARY,
     };
     (kind.family().background(), text)
@@ -635,18 +636,10 @@ pub(super) fn spawn_stat_chip(
 
 /// Stable per-seat identity colour. Indexed by seat so each player keeps
 /// the same colour all game (Arena / MTGO-style player colours), wrapping
-/// for more than `PALETTE.len()` seats. This is the player's visual
+/// for more than `Tone::SEATS.len()` seats. This is the player's visual
 /// identity in the HUD now that the 3-D coloured disc is gone.
 pub(crate) fn seat_color(seat: usize) -> Color {
-    const PALETTE: [Color; 6] = [
-        Color::srgb(0.30, 0.55, 0.90), // blue
-        Color::srgb(0.85, 0.32, 0.28), // red
-        Color::srgb(0.35, 0.70, 0.40), // green
-        Color::srgb(0.80, 0.58, 0.22), // amber
-        Color::srgb(0.62, 0.42, 0.82), // purple
-        Color::srgb(0.28, 0.70, 0.72), // teal
-    ];
-    PALETTE[seat % PALETTE.len()]
+    Tone::SEATS[seat % Tone::SEATS.len()].color()
 }
 
 /// Spawn a small square avatar badge — the seat's identity colour with
@@ -687,7 +680,7 @@ fn spawn_avatar(parent: &mut ChildSpawnerCommands, ui_fonts: &UiFonts, seat: usi
 pub(super) fn life_badge_style(life: i32) -> (Color, Color) {
     match life {
         l if l <= 0 => (Color::srgb(0.55, 0.10, 0.10), theme::TEXT_PRIMARY),
-        l if l <= 5 => (Color::srgb(0.45, 0.14, 0.14), theme::TEXT_DANGER),
+        l if l <= 5 => (Color::srgb(0.45, 0.14, 0.14), theme::text_danger()),
         l if l <= 10 => (Color::srgb(0.36, 0.26, 0.10), Color::srgb(1.0, 0.80, 0.42)),
         _ => (Color::srgba(0.30, 0.18, 0.18, 1.0), theme::ACCENT_GOLD),
     }
@@ -934,14 +927,14 @@ pub fn sync_player_hud_seat(
 const PLAYER_CHIP_BORDER_IDLE: Color = Color::NONE;
 /// Active player's panel — soft gold, mirrors the crest ring's
 /// active-player ambient.
-const PLAYER_PANEL_ACTIVE: Color = Color::srgb(0.85, 0.68, 0.32);
+const PLAYER_PANEL_ACTIVE: Tone = Tone::PanelActive;
 /// CR 117 — the seat that actually has priority, i.e. the one the game is
 /// waiting on. Distinct from (and drawn over) the turn-player border,
 /// because the two differ for the whole of every response window.
-const PLAYER_PANEL_PRIORITY: Color = Color::srgb(0.35, 0.85, 1.0);
+const PLAYER_PANEL_PRIORITY: Tone = Tone::PanelPriority;
 /// Viewer's own panel when threatened (low life or lethal-on-board) —
 /// the red warning the crest ring used to glow.
-const PLAYER_PANEL_THREAT: Color = Color::srgb(1.0, 0.30, 0.30);
+const PLAYER_PANEL_THREAT: Tone = Tone::PanelThreat;
 /// Solid (non-pulsing) bright yellow for the seat currently under the
 /// keyboard cursor — replaces the disc's hover-brighten cue, so the user
 /// can see which player the keyboard has selected.
@@ -1031,13 +1024,13 @@ pub fn update_player_chip_target_outline(
         } else if targetable {
             pulsed
         } else if panel.seat == your_seat && viewer_threatened {
-            PLAYER_PANEL_THREAT
+            PLAYER_PANEL_THREAT.color()
         } else if panel.seat == cv.priority {
             // Priority outranks the turn marker: it is the seat everyone
             // else is waiting on, and it moves several times a turn.
-            PLAYER_PANEL_PRIORITY
+            PLAYER_PANEL_PRIORITY.color()
         } else if panel.seat == cv.active_player {
-            PLAYER_PANEL_ACTIVE
+            PLAYER_PANEL_ACTIVE.color()
         } else {
             PLAYER_CHIP_BORDER_IDLE
         };
@@ -1737,7 +1730,7 @@ pub fn update_mana_pips(
             row.spawn((
                 Text::new(format!("🔒{}", p.kept_mana)),
                 ui_fonts.tf(11.0),
-                TextColor(theme::TEXT_MUTED),
+                TextColor(theme::text_muted()),
             ));
         }
         // CR 106.6 — spend-restricted mana is excluded from `mana_pool`, so
@@ -1746,7 +1739,7 @@ pub fn update_mana_pips(
             row.spawn((
                 Text::new(format!("{pip}{n} ({clause})")),
                 ui_fonts.tf(11.0),
-                TextColor(theme::TEXT_MUTED),
+                TextColor(theme::text_muted()),
             ));
         }
     });
@@ -1814,7 +1807,7 @@ pub fn update_opponent_panel_tint(
         .unwrap_or_else(|| worst_attack(cv));
 
     let threatened = viewer.life <= 5 || projected >= viewer.life;
-    *bg = BackgroundColor(if threatened { theme::HUD_BG_DANGER } else { theme::HUD_BG });
+    *bg = BackgroundColor(if threatened { theme::HUD_BG_DANGER } else { theme::hud_bg() });
 }
 
 /// Rebuild one chip-row per opponent inside the top-right panel.

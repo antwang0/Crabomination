@@ -48,12 +48,12 @@ pub(crate) fn text(f: &UiFonts, s: impl Into<String>, size: f32, color: Color) -
 }
 
 pub(crate) fn body(f: &UiFonts, s: impl Into<String>) -> impl Bundle {
-    text(f, s, 14.0, theme::TEXT_BODY)
+    text(f, s, 14.0, theme::text_body())
 }
 
 /// The small print.
 pub(crate) fn note(f: &UiFonts, s: impl Into<String>) -> impl Bundle {
-    text(f, s, 12.0, theme::TEXT_SECONDARY)
+    text(f, s, 12.0, theme::text_secondary())
 }
 
 /// A row of things side by side.
@@ -80,8 +80,8 @@ pub(crate) fn panel<'a>(
             border_radius: BorderRadius::all(RADIUS_PANEL),
             ..column(10.0)
         },
-        BackgroundColor(theme::PANEL_BG),
-        BorderColor::all(HAIRLINE),
+        BackgroundColor(theme::panel_bg()),
+        BorderColor::all(hairline()),
     ));
     panel.with_children(|p| {
         if !title.is_empty() {
@@ -93,7 +93,9 @@ pub(crate) fn panel<'a>(
 }
 
 /// The faint edge around panels and fields.
-const HAIRLINE: Color = Color::srgba(1.0, 1.0, 1.0, 0.08);
+fn hairline() -> Color {
+    crate::colors::Tone::Hairline.color()
+}
 
 /// Set part of a node just spawned.
 pub(crate) fn with_node(mut e: EntityCommands, change: impl FnOnce(Mut<Node>) + Send + Sync + 'static) {
@@ -161,8 +163,8 @@ pub(crate) fn button_with<'a>(
         Look::Quiet | Look::Faint => HoverTint { idle: Color::NONE, hot: theme::BUTTON_NEUTRAL_BG },
     };
     let color = match look {
-        Look::Quiet => theme::TEXT_BODY,
-        Look::Faint => theme::TEXT_SECONDARY,
+        Look::Quiet => theme::text_body(),
+        Look::Faint => theme::text_secondary(),
         _ => theme::TEXT_PRIMARY,
     };
     let mut button = parent.spawn((
@@ -351,7 +353,7 @@ fn draw_switches(
         for part in children {
             if let Ok((mut node, mut bg)) = tracks.get_mut(*part) {
                 node.justify_content = if switch.0 { JustifyContent::FlexEnd } else { JustifyContent::FlexStart };
-                bg.0 = if switch.0 { theme::ACCENT_GREEN } else { theme::BUTTON_NEUTRAL_HOT };
+                bg.0 = if switch.0 { theme::accent_green() } else { theme::BUTTON_NEUTRAL_HOT };
             }
         }
     }
@@ -420,7 +422,7 @@ pub(crate) fn text_field<'a>(
             ..default()
         },
         BackgroundColor(theme::FIELD_BG),
-        BorderColor::all(HAIRLINE),
+        BorderColor::all(hairline()),
         marker,
     ));
     entity.with_child((
@@ -530,15 +532,15 @@ fn draw_fields(
         };
         if field.is_changed() || focus.is_changed() {
             let (shown, tint) = match (focused, field.text.is_empty()) {
-                (false, true) => (field.hint.to_string(), theme::TEXT_PLACEHOLDER),
+                (false, true) => (field.hint.to_string(), theme::text_placeholder()),
                 (false, false) => (field.text.clone(), theme::TEXT_PRIMARY),
-                (true, true) => (format!("|{}", field.hint), theme::TEXT_PLACEHOLDER),
+                (true, true) => (format!("|{}", field.hint), theme::text_placeholder()),
                 (true, false) => (format!("{}|", field.text), theme::TEXT_PRIMARY),
             };
             set_text(&mut text, shown);
             color.0 = tint;
             bg.0 = if focused { theme::FIELD_BG_FOCUSED } else { theme::FIELD_BG };
-            *border = BorderColor::all(if focused { theme::ACCENT_GOLD } else { HAIRLINE });
+            *border = BorderColor::all(if focused { theme::ACCENT_GOLD } else { hairline() });
         }
         // Keep the end in view while typing past the edge.
         let room = outer.size.x - outer.padding.min_inset.x - outer.padding.max_inset.x;

@@ -13,7 +13,7 @@ pub(super) fn event_color(ev: &crabomination::net::GameEventWire) -> Color {
         | E::LifeLost { .. }
         | E::PoisonAdded { .. }
         | E::CreatureDied { .. }
-        | E::PlaneswalkerDied { .. } => theme::TEXT_DANGER,
+        | E::PlaneswalkerDied { .. } => theme::text_danger(),
 
         // A seat going out of a pod is the table's biggest event short of
         // the game ending.
@@ -21,14 +21,14 @@ pub(super) fn event_color(ev: &crabomination::net::GameEventWire) -> Color {
 
         // Prevented damage is a protective/beneficial outcome — colour it
         // like life-gain rather than the red damage events.
-        E::LifeGained { .. } | E::DamagePrevented { .. } => theme::TEXT_GOOD,
+        E::LifeGained { .. } | E::DamagePrevented { .. } => theme::text_good(),
 
-        E::StepChanged(_) | E::TurnStarted { .. } => theme::TEXT_SECONDARY,
+        E::StepChanged(_) | E::TurnStarted { .. } => theme::text_secondary(),
 
         // Phasing — a permanent slips out of (or back into) existence. Read
         // as a transient/secondary board event; the glyph carries the cue
         // since the permanent itself vanishes from the board view.
-        E::PermanentPhasedOut { .. } => theme::TEXT_SECONDARY,
+        E::PermanentPhasedOut { .. } => theme::text_secondary(),
 
         E::CardDrawn { .. }
         | E::CardDiscarded { .. }
@@ -67,7 +67,7 @@ pub(super) fn event_color(ev: &crabomination::net::GameEventWire) -> Color {
         | E::InitiativeTaken { .. }
         | E::EnergyGained { .. } => theme::ACCENT_GOLD,
 
-        _ => theme::TEXT_BODY,
+        _ => theme::text_body(),
     }
 }
 
@@ -154,7 +154,7 @@ pub fn log_lines(
                 } else {
                     format!("{starter} is on the play — you are on the draw.")
                 };
-                lines.push(LogLine::Event { text, color: theme::TEXT_BODY, card: None });
+                lines.push(LogLine::Event { text, color: theme::text_body(), card: None });
             }
             continue;
         }

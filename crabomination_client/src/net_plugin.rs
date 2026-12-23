@@ -765,7 +765,7 @@ pub fn poll_net(
                     }
                     eprintln!("net: server rejected action: {e}");
                     let e = view.0.as_ref().map_or_else(|| e.clone(), |cv| name_cards(&e, cv));
-                    log.push_colored(e, crate::theme::TEXT_DANGER);
+                    log.push_colored(e, crate::theme::text_danger());
                 }
             }
             ServerMsg::MatchOver { winner } => {
@@ -841,7 +841,7 @@ pub fn poll_net(
             ServerMsg::NotUnderstood => {
                 let text = "This server and your game are different versions, and something didn't work.";
                 eprintln!("net: {text}");
-                log.push_colored(text, crate::theme::TEXT_DANGER);
+                log.push_colored(text, crate::theme::text_danger());
                 lobby.last_error = Some(text.into());
             }
             // A bot seat this client volunteered to run must act
@@ -1612,7 +1612,7 @@ fn update_chess_clock_chip(
                     } else {
                         crate::theme::TEXT_PRIMARY
                     }),
-                    BackgroundColor(crate::theme::HUD_BG),
+                    BackgroundColor(crate::theme::hud_bg()),
                     Node {
                         padding: UiRect::axes(Val::Px(10.0), Val::Px(4.0)),
                         border_radius: BorderRadius::all(Val::Px(6.0)),

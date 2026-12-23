@@ -457,7 +457,7 @@ fn spawn_panel(commands: &mut Commands, tf: &impl Fn(f32) -> TextFont, panel: &S
                 } else {
                     "Click a deck to change it. You can play them online, in Modern and Commander.".to_string()
                 };
-                p.spawn((Text::new(note), tf(13.0), TextColor(theme::TEXT_BODY)));
+                p.spawn((Text::new(note), tf(13.0), TextColor(theme::text_body())));
                 p.spawn((
                     Node {
                         flex_direction: FlexDirection::Column,
@@ -486,7 +486,7 @@ fn spawn_panel(commands: &mut Commands, tf: &impl Fn(f32) -> TextFont, panel: &S
                     row.spawn((
                         Text::new(format!("{place} · Esc closes")),
                         tf(11.0),
-                        TextColor(theme::TEXT_MUTED),
+                        TextColor(theme::text_muted()),
                         Node { flex_grow: 1.0, flex_shrink: 1.0, ..default() },
                     ));
                     panel_button(row, tf, "New Deck", BUTTON_PRIMARY_BG, NewDeckButton);
@@ -541,7 +541,7 @@ fn deck_row(l: &mut ChildSpawnerCommands, tf: &impl Fn(f32) -> TextFont, i: usiz
             ))
             .with_children(|b| {
                 b.spawn((Text::new(deck.name.clone()), tf(13.0), TextColor(theme::TEXT_PRIMARY), Pickable::IGNORE));
-                b.spawn((Text::new(deck.summary()), tf(11.0), TextColor(theme::TEXT_MUTED), Pickable::IGNORE));
+                b.spawn((Text::new(deck.summary()), tf(11.0), TextColor(theme::text_muted()), Pickable::IGNORE));
             });
             let mut side = |label: &str, bg: Color, marker: EditOrDelete| {
                 let mut button = row.spawn((

@@ -101,14 +101,14 @@ pub fn sync_thinking_chip(
                             border_radius: BorderRadius::all(Val::Px(12.0)),
                             ..default()
                         },
-                        BackgroundColor(theme::HUD_BG),
+                        BackgroundColor(theme::hud_bg()),
                         Pickable::IGNORE,
                     ))
                     .with_children(|chip| {
                         chip.spawn((
                             Text::new(label),
                             ui_fonts.tf(14.0),
-                            TextColor(theme::TEXT_SECONDARY),
+                            TextColor(theme::text_secondary()),
                             ThinkingChipText,
                             Pickable::IGNORE,
                         ));

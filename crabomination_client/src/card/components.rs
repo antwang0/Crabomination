@@ -1,6 +1,9 @@
 use bevy::prelude::*;
 use crabomination::card::CardId;
 
+use super::mesh::{Frame, frame_mesh};
+use crate::colors::{ColorMode, Tone};
+
 pub const CARD_WIDTH: f32 = 3.0;
 pub const CARD_HEIGHT: f32 = CARD_WIDTH * 88.0 / 63.0;
 pub const CARD_THICKNESS: f32 = 0.02;
@@ -399,6 +402,9 @@ pub struct CardHighlightAssets {
     /// show round a state ring on the same card (`mesh::HOVER_BORDER_WIDTH`).
     pub hover_border_mesh: Handle<Mesh>,
     pub dying_border_mesh: Handle<Mesh>,
+    /// The ring for "castable another way", dashed with color blind
+    /// friendly colors (`mesh::frame_mesh`).
+    pub alt_border_mesh: Handle<Mesh>,
     pub border_material: Handle<StandardMaterial>,
     /// Green border for a hand card castable *for its normal cost* now.
     /// Distinct from the gold `border_material` (hover / valid-target /
@@ -420,6 +426,65 @@ pub struct CardHighlightAssets {
     /// permanent can do something" reads as its own affordance — e.g. a
     /// fetch land crackable on the opponent's end step.
     pub activatable_material: Handle<StandardMaterial>,
+}
+
+impl CardHighlightAssets {
+    pub fn new(meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>, segments: usize) -> Self {
+        let mut ring = |frame| meshes.add(frame_mesh(frame, ColorMode::now(), segments));
+        let mut ink = |tone: Tone| {
+            materials.add(StandardMaterial { base_color: tone.color(), unlit: true, cull_mode: None, ..default() })
+        };
+        Self {
+            border_mesh: ring(Frame::State),
+            hover_border_mesh: ring(Frame::Hover),
+            dying_border_mesh: ring(Frame::Dying),
+            alt_border_mesh: ring(Frame::Alt),
+            border_material: ink(Tone::Hover),
+            castable_material: ink(Tone::Castable),
+            alt_castable_material: ink(Tone::AltCastable),
+            dying_material: ink(Tone::Dying),
+            activatable_material: ink(Tone::Activatable),
+        }
+    }
+
+    fn rings(&self) -> [(&Handle<Mesh>, Frame); 4] {
+        [
+            (&self.border_mesh, Frame::State),
+            (&self.hover_border_mesh, Frame::Hover),
+            (&self.dying_border_mesh, Frame::Dying),
+            (&self.alt_border_mesh, Frame::Alt),
+        ]
+    }
+
+    /// Whether `mesh` is one of the rings.
+    pub fn is_ring(&self, mesh: &Handle<Mesh>) -> bool {
+        self.rings().iter().any(|(ring, _)| *ring == mesh)
+    }
+
+    /// Draw the rings anew: the corners' smoothness or the color settings
+    /// changed.
+    pub fn reshape(&self, meshes: &mut Assets<Mesh>, segments: usize) {
+        for (ring, frame) in self.rings() {
+            if let Some(mut mesh) = meshes.get_mut(ring) {
+                *mesh = frame_mesh(frame, ColorMode::now(), segments);
+            }
+        }
+    }
+
+    /// Take the rings' colors as the color settings are now.
+    pub fn recolor(&self, materials: &mut Assets<StandardMaterial>) {
+        for (material, tone) in [
+            (&self.border_material, Tone::Hover),
+            (&self.castable_material, Tone::Castable),
+            (&self.alt_castable_material, Tone::AltCastable),
+            (&self.dying_material, Tone::Dying),
+            (&self.activatable_material, Tone::Activatable),
+        ] {
+            if let Some(mut m) = materials.get_mut(material) {
+                m.base_color = tone.color();
+            }
+        }
+    }
 }
 
 /// Links a viewer hand card to its spawned "playable now" border meshes

@@ -17,6 +17,7 @@ use bevy::prelude::*;
 use bevy::ui::{ComputedNode, UiGlobalTransform};
 
 use super::PlayerHudPanel;
+use crate::colors::Tone;
 use crate::net_plugin::CurrentView;
 use crate::theme::UiFonts;
 
@@ -29,8 +30,6 @@ const NUMERAL_GAP: f32 = 10.0;
 /// How far (px) a life numeral rises, through its row's level: a creature's
 /// rises further, but the HUD rows sit at the top of the screen.
 const NUMERAL_RISE: f32 = 18.0;
-/// A gain's numeral: a green that holds up inside the dark outline.
-const GAIN_GREEN: Color = Color::srgb(0.36, 0.95, 0.46);
 
 /// A seat's count from one total to another.
 #[derive(Clone, Copy, Debug)]
@@ -143,7 +142,7 @@ pub fn track_life_changes(
     let Some(cv) = &view.0 else { return };
     for (seat, delta) in ticker.observe(cv.players.iter().map(|p| (p.seat, p.life))) {
         let (text, colour) =
-            if delta < 0 { (format!("{delta}"), crate::systems::impact::DMG_NUMERAL_RED) } else { (format!("+{delta}"), GAIN_GREEN) };
+            if delta < 0 { (format!("{delta}"), Tone::LifeLoss.color()) } else { (format!("+{delta}"), Tone::LifeGain.color()) };
         // Parked off screen; `place_life_numerals` puts it beside the row.
         let numeral = crate::systems::impact::spawn_numeral(&mut commands, &fonts, text, colour, Vec2::splat(-1000.0));
         commands.entity(numeral).insert(LifeNumeral { seat });
@@ -165,7 +164,7 @@ pub fn tick_life_readouts(
         let (shown, colour, swell) = match ticker.ticks.get(&readout.seat) {
             Some(tick) => {
                 let left = 1.0 - tick.progress();
-                let lit = if tick.to < tick.from { crate::systems::impact::DMG_NUMERAL_RED } else { GAIN_GREEN };
+                let lit = if tick.to < tick.from { Tone::LifeLoss.color() } else { Tone::LifeGain.color() };
                 (tick.shown(), lit.mix(&readout.ink, 1.0 - left), 1.0 + TICK_SWELL * left * left)
             }
             None => (life, readout.ink, 1.0),

@@ -177,10 +177,10 @@ pub fn sync_puzzle_banner(
     let (line, colour) = match &p.result {
         None => (format!("Puzzle: {question}. Find the right play."), theme::ACCENT_GOLD),
         Some(missed) if missed.is_empty() => match answer {
-            Some(a) => (format!("Solved: {a}."), theme::TEXT_GOOD),
-            None => ("Solved.".to_string(), theme::TEXT_GOOD),
+            Some(a) => (format!("Solved: {a}."), theme::text_good()),
+            None => ("Solved.".to_string(), theme::text_good()),
         },
-        Some(missed) => (format!("Not quite: the right play was to {}.", missed.join(", ")), theme::TEXT_DANGER),
+        Some(missed) => (format!("Not quite: the right play was to {}.", missed.join(", ")), theme::text_danger()),
     };
     if let Ok((mut t, mut c)) = text.single_mut() {
         if t.0 != line {
@@ -212,7 +212,7 @@ pub fn sync_puzzle_banner(
                     border_radius: BorderRadius::all(Val::Px(10.0)),
                     ..default()
                 },
-                BackgroundColor(theme::HUD_BG),
+                BackgroundColor(theme::hud_bg()),
                 Pickable::IGNORE,
             ))
             .with_children(|b| {
@@ -306,14 +306,14 @@ pub fn sync_puzzles_panel(
                     border_radius: BorderRadius::all(theme::RADIUS_PANEL),
                     ..default()
                 },
-                BackgroundColor(theme::PANEL_BG),
+                BackgroundColor(theme::panel_bg()),
             ))
             .with_children(|outer| {
                 outer.spawn((Text::new("Puzzles"), tf(20.0), TextColor(theme::ACCENT_GOLD), Node { align_self: AlignSelf::Center, ..default() }));
                 outer.spawn((
                     Text::new("Boards where the bots once went wrong. Find the right play; the banner judges it when the turn window closes."),
                     tf(12.0),
-                    TextColor(theme::TEXT_SECONDARY),
+                    TextColor(theme::text_secondary()),
                 ));
                 outer
                     .spawn((

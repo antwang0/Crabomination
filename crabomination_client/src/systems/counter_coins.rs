@@ -26,6 +26,7 @@ use crabomination::card::{CardId, CardType, CounterType};
 use crabomination::net::PermanentView;
 
 use crate::card::{BattlefieldCard, CARD_HEIGHT, CARD_THICKNESS, CARD_WIDTH, GameCardId};
+use crate::colors::Tone;
 use crate::net_plugin::CurrentView;
 
 /// The material every chip shares, and each kind's chip
@@ -40,6 +41,13 @@ pub struct CounterCoinAssets {
 }
 
 impl CounterCoinAssets {
+    /// Darken the dimmed chips as the color settings are now.
+    pub fn recolor(&self, materials: &mut Assets<StandardMaterial>) {
+        if let Some(mut m) = materials.get_mut(&self.dimmed) {
+            m.base_color = crate::systems::focus::dimmed_tint();
+        }
+    }
+
     /// The material a chip takes: the shared one, or its darkened twin on a
     /// dimmed card.
     pub fn material(&self, dimmed: bool) -> &Handle<StandardMaterial> {
@@ -540,12 +548,12 @@ fn counter_label_color(kind: CounterType) -> Color {
         | CounterType::PlusTwoPlusZero
         | CounterType::PlusZeroPlusTwo
         | CounterType::PlusTwoPlusTwo
-        | CounterType::PlusOnePlusTwo => Color::srgb(0.45, 0.95, 0.50),
+        | CounterType::PlusOnePlusTwo => Tone::CounterUp.color(),
         CounterType::MinusOneMinusOne
         | CounterType::MinusZeroMinusOne
         | CounterType::MinusOneMinusZero
         | CounterType::MinusZeroMinusTwo
-        | CounterType::MinusTwoMinusOne => Color::srgb(0.98, 0.48, 0.48),
+        | CounterType::MinusTwoMinusOne => Tone::CounterDown.color(),
         CounterType::Loyalty => Color::srgb(0.96, 0.82, 0.32),
         CounterType::Charge => Color::srgb(0.42, 0.85, 0.96),
         CounterType::Stun => Color::srgb(0.82, 0.56, 0.96),

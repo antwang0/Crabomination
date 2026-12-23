@@ -283,7 +283,7 @@ pub fn sync_history_panel(
                 }
             });
             if let Some(failed) = opening.failed {
-                p.spawn(text(f, failed, 13.0, theme::TEXT_DANGER));
+                p.spawn(text(f, failed, 13.0, theme::text_danger()));
             }
             let close = button(p, f, "Close (Esc)", Look::Plain, HistoryCloseButton);
             with_node(close, |mut n| n.align_self = AlignSelf::Center);
@@ -295,9 +295,9 @@ pub fn sync_history_panel(
 /// "Won  Modern · 9 turns  vs Bot 1  [Watch]"
 fn game_row(parent: &mut ChildSpawnerCommands, f: &UiFonts, m: &MatchRecord, replay: Option<&String>, opening: bool) {
     let colour = match m.won {
-        Some(true) => theme::TEXT_GOOD,
-        Some(false) => theme::TEXT_DANGER,
-        None => theme::TEXT_BODY,
+        Some(true) => theme::text_good(),
+        Some(false) => theme::text_danger(),
+        None => theme::text_body(),
     };
     let node = Node {
         min_height: Val::Px(28.0),
@@ -309,7 +309,7 @@ fn game_row(parent: &mut ChildSpawnerCommands, f: &UiFonts, m: &MatchRecord, rep
         let wide = |width: f32| Node { width: Val::Px(width), flex_shrink: 0.0, ..default() };
         r.spawn((text(f, result(m), 13.0, colour), wide(76.0)));
         let length = count(m.turns as usize, "turn");
-        r.spawn((text(f, format!("{} · {length}", m.format), 13.0, theme::TEXT_BODY), wide(180.0)));
+        r.spawn((text(f, format!("{} · {length}", m.format), 13.0, theme::text_body()), wide(180.0)));
         let cell = Node {
             flex_grow: 1.0,
             flex_basis: Val::Px(0.0),
@@ -317,7 +317,7 @@ fn game_row(parent: &mut ChildSpawnerCommands, f: &UiFonts, m: &MatchRecord, rep
             overflow: Overflow::clip(),
             ..default()
         };
-        let names = (text(f, format!("vs {}", opponents(m)), 13.0, theme::TEXT_SECONDARY), TextLayout::no_wrap());
+        let names = (text(f, format!("vs {}", opponents(m)), 13.0, theme::text_secondary()), TextLayout::no_wrap());
         let mut cell = r.spawn(cell);
         cell.with_child(names);
         if m.opponents.len() > 1 {

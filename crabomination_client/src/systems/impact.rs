@@ -144,8 +144,6 @@ const DMG_NUMERAL_RISE: f32 = 40.0;
 const DMG_NUMERAL_PUNCH: f32 = 1.8;
 const DMG_NUMERAL_PUNCH_SECS: f32 = 0.14;
 const DMG_NUMERAL_FONT: f32 = 32.0;
-/// A bright red that holds up over any card art inside its dark outline.
-pub(crate) const DMG_NUMERAL_RED: Color = Color::srgb(1.0, 0.32, 0.26);
 /// The outline: the numeral drawn in near-black at each of these offsets
 /// (px) under the red one. The UI font is a thin Light cut, and a bare red
 /// numeral all but vanished into the card art.
@@ -424,7 +422,7 @@ pub fn spawn_mana_motes(
 }
 
 fn spawn_damage_numeral(commands: &mut Commands, fonts: &UiFonts, amount: u32, screen: Vec2) {
-    spawn_numeral(commands, fonts, format!("-{amount}"), DMG_NUMERAL_RED, screen);
+    spawn_numeral(commands, fonts, format!("-{amount}"), crate::colors::Tone::LifeLoss.color(), screen);
 }
 
 /// A numeral in the damage numerals' style — outlined, landing big, rising

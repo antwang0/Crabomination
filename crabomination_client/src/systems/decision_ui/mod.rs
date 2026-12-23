@@ -475,7 +475,7 @@ pub fn spawn_decision_ui(
                             "Auto-answered \"{description}\": {} (set via Always)",
                             if answer { "Yes" } else { "No" },
                         ),
-                        theme::TEXT_SECONDARY,
+                        theme::text_secondary(),
                     );
                 }
             } else {
@@ -671,7 +671,7 @@ pub fn spawn_decision_ui(
                                 format!("goes to {zone}")
                             },
                         ),
-                        theme::TEXT_SECONDARY,
+                        theme::text_secondary(),
                     );
                 }
             } else {
@@ -805,7 +805,7 @@ fn spawn_damage_assign_modal(
                 align_items: AlignItems::Center,
                 ..default()
             },
-            BackgroundColor(theme::OVERLAY_BG),
+            BackgroundColor(theme::overlay_bg()),
             Button,
             DecisionModal,
             GlobalZIndex(theme::layer::MODAL)
@@ -822,7 +822,7 @@ fn spawn_damage_assign_modal(
                 border_radius: BorderRadius::all(theme::RADIUS_PANEL),
                 ..default()
             },
-            BackgroundColor(theme::PANEL_BG),
+            BackgroundColor(theme::panel_bg()),
             // A hovered card's preview sits beside the panel, not over
             // the next card in the row.
             crate::systems::ui_card_hover::PreviewAnchor,
@@ -889,7 +889,7 @@ fn spawn_damage_assign_modal(
                                 Text::new(format!("{amount} dmg  (lethal {lethal})")),
                                 ui_fonts.tf(14.0),
                                 TextColor(if amount >= *lethal {
-                                    theme::TEXT_GOOD
+                                    theme::text_good()
                                 } else {
                                     theme::TEXT_PRIMARY
                                 }),
@@ -997,7 +997,7 @@ fn spawn_mulligan_modal(
             align_items: AlignItems::Center,
             ..default()
         },
-        BackgroundColor(theme::PANEL_BG),
+        BackgroundColor(theme::panel_bg()),
     )).id();
     commands.entity(root).add_child(panel);
 
@@ -1016,7 +1016,7 @@ fn spawn_mulligan_modal(
     };
 
     commands.entity(panel).with_children(|p| {
-        p.spawn((Text::default(), ui_fonts.tf(14.0), TextColor(theme::TEXT_SECONDARY), crate::series::MatchLine));
+        p.spawn((Text::default(), ui_fonts.tf(14.0), TextColor(theme::text_secondary()), crate::series::MatchLine));
         p.spawn((Text::new(title), ui_fonts.tf(18.0), TextColor(theme::TEXT_PRIMARY)));
         p.spawn((Text::new(play_line), ui_fonts.tf(14.0), TextColor(play_color)));
         p.spawn(Node { flex_direction: FlexDirection::Row, column_gap: Val::Px(16.0), ..default() })
@@ -1502,7 +1502,7 @@ pub fn spawn_mode_pick_ui(
                 align_items: AlignItems::Center,
                 ..default()
             },
-            BackgroundColor(theme::OVERLAY_BG),
+            BackgroundColor(theme::overlay_bg()),
             Button,
             ModalCastModal,
             crate::systems::game_ui::InGameRoot,
@@ -1519,7 +1519,7 @@ pub fn spawn_mode_pick_ui(
                 border_radius: BorderRadius::all(theme::RADIUS_PANEL),
                 ..default()
             },
-            BackgroundColor(theme::PANEL_BG),
+            BackgroundColor(theme::panel_bg()),
         ))
         .id();
     commands.entity(root).add_child(panel);
@@ -1574,7 +1574,7 @@ pub fn spawn_mode_pick_ui(
             b.spawn((
                 Text::new("Cancel"),
                 ui_fonts.tf(12.0),
-                TextColor(theme::TEXT_SECONDARY),
+                TextColor(theme::text_secondary()),
                 Pickable::IGNORE,
             ));
         });
@@ -1769,7 +1769,7 @@ fn spawn_modal_panel(commands: &mut Commands, min_width: f32) -> Entity {
                 border_radius: BorderRadius::all(theme::RADIUS_PANEL),
                 ..default()
             },
-            BackgroundColor(theme::PANEL_BG),
+            BackgroundColor(theme::panel_bg()),
         ))
         .id();
     commands.entity(root).add_child(panel);
@@ -1797,7 +1797,7 @@ fn spawn_cancel_button(panel: &mut ChildSpawnerCommands, ui_fonts: &UiFonts) {
             b.spawn((
                 Text::new("Cancel (Esc)"),
                 ui_fonts.tf(16.0),
-                TextColor(theme::TEXT_SECONDARY),
+                TextColor(theme::text_secondary()),
                 bevy::picking::Pickable::IGNORE,
             ));
         });
@@ -1852,7 +1852,7 @@ fn spawn_choose_modes_modal(
     commands.entity(panel).with_children(|p| {
         crate::mana_text::spawn_text(p, ui_fonts, &title_owned, 18.0, theme::TEXT_PRIMARY);
         for (idx, label, is_on) in rows {
-            let bg = if is_on { theme::BUTTON_SELECTED_BG } else { theme::BUTTON_NEUTRAL_BG };
+            let bg = if is_on { theme::button_selected_bg() } else { theme::BUTTON_NEUTRAL_BG };
             p.spawn((
                 Button,
                 Node {
@@ -1975,7 +1975,7 @@ fn spawn_divide_damage_modal(
                 row.spawn((
                     Text::new(name),
                     fonts14.clone(),
-                    TextColor(theme::TEXT_BODY),
+                    TextColor(theme::text_body()),
                 ));
                 row.spawn(Node {
                     flex_direction: FlexDirection::Row,
@@ -2024,7 +2024,7 @@ fn spawn_divide_damage_modal(
         p.spawn((
             Text::new(format!("Unassigned: {}", total - assigned.min(total))),
             fonts14.clone(),
-            TextColor(theme::TEXT_SECONDARY),
+            TextColor(theme::text_secondary()),
             DivideRemainingText,
         ));
         spawn_confirm_button(p, ui_fonts);
@@ -2123,7 +2123,7 @@ pub fn handle_choose_modes_toggle(
     // matches (`ui_button::Button` requires `Interaction`), so a "choose
     // two" pick of 1, 2, then 3 showed all three lit and sent {2, 3}.
     for (toggle, mut bg) in &mut toggles {
-        let want = if selected.contains(&toggle.0) { theme::BUTTON_SELECTED_BG } else { theme::BUTTON_NEUTRAL_BG };
+        let want = if selected.contains(&toggle.0) { theme::button_selected_bg() } else { theme::BUTTON_NEUTRAL_BG };
         if bg.0 != want {
             bg.0 = want;
         }

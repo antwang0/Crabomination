@@ -56,7 +56,7 @@ pub fn spawn_replay_panel(column: &mut ChildSpawnerCommands) {
             display: Display::None,
             ..default()
         },
-        BackgroundColor(theme::HUD_BG),
+        BackgroundColor(theme::hud_bg()),
         ReplayPanel,
     ));
 }
@@ -244,12 +244,12 @@ fn spawn_strip(parent: &mut ChildSpawnerCommands, replay: &Replay) {
                 s.spawn(block(x, top, BAR - 1.0, height, color));
             }
             if rated {
-                s.spawn(block(0.0, middle, STRIP.x, 1.0, theme::TEXT_MUTED));
+                s.spawn(block(0.0, middle, STRIP.x, 1.0, theme::text_muted()));
             }
             // Every turn of a long game would run together.
             let turns: Vec<usize> = film.turns().collect();
             for &turn in turns.iter().step_by(turns.len() / 30 + 1) {
-                s.spawn(block(place(turn, film.last()), STRIP.y - 4.0, 1.0, 4.0, theme::TEXT_SECONDARY));
+                s.spawn(block(place(turn, film.last()), STRIP.y - 4.0, 1.0, 4.0, theme::text_secondary()));
             }
             s.spawn((block(0.0, 0.0, 2.0, STRIP.y, theme::ACCENT_GOLD), Head));
         });

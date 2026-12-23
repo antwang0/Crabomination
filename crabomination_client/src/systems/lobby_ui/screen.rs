@@ -144,7 +144,7 @@ fn frame(commands: &mut Commands, fill: impl FnOnce(&mut ChildSpawnerCommands)) 
                 align_items: AlignItems::Center,
                 ..default()
             },
-            BackgroundColor(theme::OVERLAY_BG),
+            BackgroundColor(theme::overlay_bg()),
             LobbyRoot,
         ))
         .with_children(|root| {
@@ -343,8 +343,8 @@ fn pips(p: &mut ChildSpawnerCommands, info: &LobbyInfo) {
                 let (fill, edge) = match seat {
                     n if n < info.players => (theme::ACCENT_GOLD, theme::ACCENT_GOLD),
                     n if n < info.players + info.bots => (theme::ACCENT_BLUE, theme::ACCENT_BLUE),
-                    n if n < info.capacity - open_seats(info) => (theme::TEXT_MUTED, theme::TEXT_MUTED),
-                    _ => (Color::NONE, theme::TEXT_MUTED),
+                    n if n < info.capacity - open_seats(info) => (theme::text_muted(), theme::text_muted()),
+                    _ => (Color::NONE, theme::text_muted()),
                 };
                 r.spawn((
                     Node {
@@ -574,7 +574,7 @@ fn seat_rows(p: &mut ChildSpawnerCommands, f: &UiFonts, info: &LobbyInfo, me: us
         p.spawn(raised_row()).with_children(|r| match seat {
             Seat::Player { name, deck, host, you } => {
                 let initial = name.chars().next().map(|c| c.to_uppercase().to_string()).unwrap_or_default();
-                badge(r, f, &initial, theme::ACCENT_GOLD, theme::PANEL_BG);
+                badge(r, f, &initial, theme::ACCENT_GOLD, theme::panel_bg());
                 r.spawn(Node { flex_grow: 1.0, flex_basis: Val::Px(0.0), ..column(2.0) }).with_children(|c| {
                     c.spawn(text(f, name, 15.0, theme::TEXT_PRIMARY));
                     if own_decks {
@@ -590,17 +590,17 @@ fn seat_rows(p: &mut ChildSpawnerCommands, f: &UiFonts, info: &LobbyInfo, me: us
                     button(r, f, "Remove", Look::Quiet, Act::Remove(slot));
                 }
                 if ready == Some(true) {
-                    ui::tag(r, f, "Ready", theme::CHIP_RESOURCE);
+                    ui::tag(r, f, "Ready", theme::chip_resource());
                 }
                 if host {
-                    ui::tag(r, f, "Host", theme::CHIP_STATUS);
+                    ui::tag(r, f, "Host", theme::chip_status());
                 }
                 if you {
-                    ui::tag(r, f, "You", theme::CHIP_LOCK);
+                    ui::tag(r, f, "You", theme::chip_lock());
                 }
             }
             Seat::Bot(bot) => {
-                badge(r, f, "Bot", theme::CHIP_WARD, theme::TEXT_PRIMARY);
+                badge(r, f, "Bot", theme::chip_ward(), theme::TEXT_PRIMARY);
                 bot_seat(r, f, info, bot, me, hosting);
                 // One that drafted a deck stays to play it.
                 if hosting && info.draft.is_none() && (new_server || info.bot_seats.iter().all(|b| b.slot <= slot)) {
@@ -608,9 +608,9 @@ fn seat_rows(p: &mut ChildSpawnerCommands, f: &UiFonts, info: &LobbyInfo, me: us
                 }
             }
             Seat::Held(held) => {
-                badge(r, f, "", Color::NONE, theme::TEXT_MUTED);
+                badge(r, f, "", Color::NONE, theme::text_muted());
                 r.spawn(Node { flex_grow: 1.0, flex_basis: Val::Px(0.0), ..column(2.0) }).with_children(|c| {
-                    c.spawn(text(f, format!("{} isn't back yet", held.name), 15.0, theme::TEXT_MUTED));
+                    c.spawn(text(f, format!("{} isn't back yet", held.name), 15.0, theme::text_muted()));
                     c.spawn(note(f, "Their seat is kept for a few minutes."));
                 });
                 if hosting {
@@ -623,9 +623,9 @@ fn seat_rows(p: &mut ChildSpawnerCommands, f: &UiFonts, info: &LobbyInfo, me: us
                 }
             }
             Seat::Open => {
-                badge(r, f, "", Color::NONE, theme::TEXT_MUTED);
+                badge(r, f, "", Color::NONE, theme::text_muted());
                 r.spawn((
-                    text(f, "Open seat", 15.0, theme::TEXT_MUTED),
+                    text(f, "Open seat", 15.0, theme::text_muted()),
                     Node { flex_grow: 1.0, ..default() },
                 ));
                 if hosting && !offered && (info.server_bots || info.volunteer_bots) {
@@ -872,7 +872,7 @@ fn chat(p: &mut ChildSpawnerCommands, f: &UiFonts, said: &[(String, String)]) {
     }
     for (name, line) in said {
         p.spawn((text(f, format!("{name}: "), 14.0, theme::ACCENT_GOLD), Node { flex_shrink: 0.0, ..default() }))
-            .with_child((TextSpan::new(line.clone()), f.tf(14.0), TextColor(theme::TEXT_BODY)));
+            .with_child((TextSpan::new(line.clone()), f.tf(14.0), TextColor(theme::text_body())));
     }
 }
 

@@ -9,7 +9,7 @@ use super::components::{
     CARD_THICKNESS,
 };
 use super::layout::{back_face_rotation, exile_position, graveyard_position};
-use super::mesh::{card_border_mesh, card_mesh};
+use super::mesh::card_mesh;
 use super::observers::{on_card_out, on_card_over};
 
 use crate::game::GraveyardBrowserState;
@@ -26,12 +26,6 @@ pub fn init_shared_assets(
     segments: usize,
 ) {
     let card_mesh_handle = card_mesh(meshes, segments);
-    let border_mesh_handle = card_border_mesh(meshes, segments);
-    let ring = |width: f32| {
-        super::mesh::create_border_mesh(super::CARD_WIDTH, super::CARD_HEIGHT, super::CORNER_RADIUS, width, segments)
-    };
-    let hover_border_mesh = meshes.add(ring(super::HOVER_BORDER_WIDTH));
-    let dying_border_mesh = meshes.add(ring(super::DYING_BORDER_WIDTH));
 
     // Lives at the asset-dir root rather than under `cards/` because
     // `cards/` is gitignored (downloaded card art).
@@ -46,52 +40,7 @@ pub fn init_shared_assets(
         ..default()
     });
 
-    let border_material = materials.add(StandardMaterial {
-        base_color: Color::srgb(1.0, 0.85, 0.0),
-        unlit: true,
-        cull_mode: None,
-        ..default()
-    });
-    // Green "castable now" border — visually distinct from the gold
-    // hover / targeting border so the two highlights don't read as the
-    // same affordance.
-    let castable_material = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.20, 0.90, 0.35),
-        unlit: true,
-        cull_mode: None,
-        ..default()
-    });
-    // Cyan "playable only via an alternative cost" border (Dash / pitch).
-    let alt_castable_material = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.15, 0.80, 0.95),
-        unlit: true,
-        cull_mode: None,
-        ..default()
-    });
-    // Red "will die in combat" border.
-    let dying_material = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.95, 0.12, 0.12),
-        unlit: true,
-        cull_mode: None,
-        ..default()
-    });
-    // Violet "can activate an ability now" border for battlefield permanents.
-    let activatable_material = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.70, 0.45, 1.0),
-        unlit: true,
-        cull_mode: None,
-        ..default()
-    });
-    commands.insert_resource(CardHighlightAssets {
-        border_mesh: border_mesh_handle,
-        hover_border_mesh,
-        dying_border_mesh,
-        border_material,
-        castable_material,
-        alt_castable_material,
-        dying_material,
-        activatable_material,
-    });
+    commands.insert_resource(CardHighlightAssets::new(meshes, materials, segments));
     commands.insert_resource(CardMeshAssets {
         card_mesh: card_mesh_handle.clone(),
         back_material: back_material.clone(),

@@ -275,7 +275,7 @@ pub fn spawn_ability_menu(
                     theme::BUTTON_NEUTRAL_BG
                 };
                 let fg = if used {
-                    theme::TEXT_MUTED
+                    theme::text_muted()
                 } else {
                     theme::TEXT_PRIMARY
                 };
@@ -314,7 +314,7 @@ pub fn spawn_ability_menu(
             }
             for (ability_index, label, blocked, needs_target) in loyalty {
                 let (bg, fg) = if blocked {
-                    (theme::PANEL_BG_RAISED, theme::TEXT_MUTED)
+                    (theme::PANEL_BG_RAISED, theme::text_muted())
                 } else {
                     (theme::BUTTON_NEUTRAL_BG, theme::TEXT_PRIMARY)
                 };
@@ -338,7 +338,7 @@ pub fn spawn_ability_menu(
                 let (bg, fg) = if payable {
                     (theme::BUTTON_NEUTRAL_BG, theme::TEXT_PRIMARY)
                 } else {
-                    (theme::PANEL_BG_RAISED, theme::TEXT_MUTED)
+                    (theme::PANEL_BG_RAISED, theme::text_muted())
                 };
                 menu.spawn((
                     Button,
@@ -360,7 +360,7 @@ pub fn spawn_ability_menu(
                 let (bg, fg) = if castable {
                     (theme::BUTTON_NEUTRAL_BG, theme::TEXT_PRIMARY)
                 } else {
-                    (theme::PANEL_BG_RAISED, theme::TEXT_MUTED)
+                    (theme::PANEL_BG_RAISED, theme::text_muted())
                 };
                 menu.spawn((
                     Button,
@@ -654,7 +654,7 @@ pub fn spawn_alt_cast_modal(
                     min_width: Val::Px(360.0),
                     ..default()
                 },
-                BackgroundColor(theme::PANEL_BG),
+                BackgroundColor(theme::panel_bg()),
             ))
             .with_children(|panel| {
                 let header = if choice.is_some() && !needs_pitch {
@@ -707,7 +707,7 @@ pub fn spawn_alt_cast_modal(
                     panel.spawn((
                         Text::new("(no other cards in hand to pitch)"),
                         ui_fonts.tf(13.0),
-                        TextColor(theme::TEXT_SECONDARY),
+                        TextColor(theme::text_secondary()),
                     ));
                 }
                 if needs_pitch {
@@ -901,7 +901,7 @@ pub fn spawn_pay_times_modal(
                     min_width: Val::Px(320.0),
                     ..default()
                 },
-                BackgroundColor(theme::PANEL_BG),
+                BackgroundColor(theme::panel_bg()),
             ))
             .with_children(|panel| {
                 panel.spawn((
@@ -1189,7 +1189,7 @@ pub fn spawn_split_cast_modal(
                     min_width: Val::Px(320.0),
                     ..default()
                 },
-                BackgroundColor(theme::PANEL_BG),
+                BackgroundColor(theme::panel_bg()),
             ))
             .with_children(|panel| {
                 panel.spawn((
@@ -1383,7 +1383,7 @@ pub fn spawn_spree_cast_modal(
                     min_width: Val::Px(380.0),
                     ..default()
                 },
-                BackgroundColor(theme::PANEL_BG),
+                BackgroundColor(theme::panel_bg()),
             ))
             .with_children(|panel| {
                 panel.spawn((
@@ -1620,7 +1620,7 @@ pub fn spawn_helper_tap_modal(
                     min_width: Val::Px(380.0),
                     ..default()
                 },
-                BackgroundColor(theme::PANEL_BG),
+                BackgroundColor(theme::panel_bg()),
             ))
             .with_children(|panel| {
                 panel.spawn((

@@ -24,6 +24,7 @@ use bevy::{anti_alias::smaa::Smaa, prelude::*};
 mod audit;
 mod bot_runner;
 mod card;
+mod colors;
 mod config;
 mod debug_export;
 mod deck_builder;
@@ -55,7 +56,7 @@ use net_plugin::SinglePlayerPlugin;
 
 use card::{
     init_shared_assets, CardHighlightAssets, CardMeshAssets, HandZoom,
-    CARD_HEIGHT, CARD_WIDTH, create_border_mesh, create_rounded_rect_mesh, BORDER_WIDTH, CORNER_RADIUS,
+    CARD_HEIGHT, CARD_WIDTH, create_rounded_rect_mesh, CORNER_RADIUS,
 };
 use render_quality::{ChangeQuality, RenderQuality};
 use config::GraphicsConfig;
@@ -211,7 +212,7 @@ fn main() {
     }
 
     let gfx = cfg.graphics;
-    let gameplay = cfg.gameplay;
+    let mut gameplay = cfg.gameplay;
     // Whole-config resource for the persistence systems (settings writes
     // rewrite the file without losing other sections). Cloned before the
     // sections move into their own resources below.
@@ -236,6 +237,11 @@ fn main() {
     if let Some(percent) = harness.ui_size {
         cfg_store.0.graphics.ui_size = percent;
     }
+    // `--color-blind` and `--high-contrast` likewise.
+    gameplay.color_blind |= harness.color_blind;
+    gameplay.high_contrast |= harness.high_contrast;
+    // Before anything is drawn; from here `colors::apply_color_mode` has it.
+    colors::ColorMode::of(&gameplay).set();
     // `--window WxH` pins the size (and skips `maximize_window`) so the
     // layout harness can render one aspect ratio after another.
     let (cfg_window_w, cfg_window_h) = harness.window.unwrap_or((gfx.window_width, gfx.window_height));
@@ -335,6 +341,7 @@ fn main() {
             ui_kit::UiKitPlugin,
             systems::attention::AttentionPlugin,
             theme::UiFontsPlugin,
+            colors::ColorsPlugin,
             ui_button::UiButtonPlugin,
             systems::scroll::ScrollPlugin,
             systems::draft::DraftPlugin,
@@ -1251,7 +1258,7 @@ fn main() {
         // UI size button beside the quality row.
         .add_systems(
             Update,
-            (handle_leave_game_button, handle_ui_size_button, systems::quality::handle_takebacks_button)
+            (handle_leave_game_button, handle_ui_size_button, systems::quality::handle_takebacks_button, systems::quality::handle_color_toggles)
                 .run_if(in_state(AppState::InGame)),
         )
         // Animation-speed slider: drag to set, label/fill mirror state.
@@ -1333,12 +1340,11 @@ fn setup(
     // (lit) cards read as the brightest thing on the table. Felt, under a
     // pool of light over a duel's boards (`table_cloth`); a game's seat
     // tints lie over it with the pool fitted to their table.
-    const TABLE_COLOR: Color = Color::srgb(0.20, 0.20, 0.23);
     let cloth = systems::table_cloth::ClothTexture(images.add(systems::table_cloth::cloth_texture()));
     let ground = Rect::from_center_size(Vec2::ZERO, Vec2::splat(90.0));
     commands.spawn((
         Mesh3d(meshes.add(systems::table_cloth::table_mesh(ground, systems::table_cloth::play_area(0, 2, &Default::default())))),
-        MeshMaterial3d(materials.add(systems::table_cloth::cloth_material(TABLE_COLOR, &cloth))),
+        MeshMaterial3d(materials.add(systems::table_cloth::cloth_material(colors::Tone::Felt.color(), &cloth))),
         GroundPlane,
         // It lies flat under everything; see `systems::shadows`.
         bevy::light::NotShadowCaster,
@@ -1427,15 +1433,7 @@ fn apply_render_quality_change(
         }
 
     if let Some(assets) = &highlight_assets {
-        for (handle, width) in [
-            (&assets.border_mesh, BORDER_WIDTH),
-            (&assets.hover_border_mesh, card::HOVER_BORDER_WIDTH),
-            (&assets.dying_border_mesh, card::DYING_BORDER_WIDTH),
-        ] {
-            if let Some(mut mesh) = meshes.get_mut(handle) {
-                *mesh = create_border_mesh(CARD_WIDTH, CARD_HEIGHT, CORNER_RADIUS, width, segments);
-            }
-        }
+        assets.reshape(&mut meshes, segments);
     }
 
     shadow_map.size = new_quality.shadow_map_size();

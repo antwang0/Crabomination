@@ -885,8 +885,9 @@ P/T hole, the feature-occupancy precondition, the next-round candidates).
 
 ## Tier 15 — Accessibility
 
-- ⏳ **Colorblind-safe** indicators, **text scaling / high-contrast /
-  reduced-motion**, **full keyboard play**, **screen-reader narration**, **"full
+- ✅ **Colorblind-safe** colors and frames, **high contrast**, **UI size** and
+  **reduced motion** (`crabomination_client/src/colors.rs`, Settings).
+- ⏳ **Full keyboard play**, **screen-reader narration**, **"full
   control" mode** (never auto-skip).
 
 ## Tier 16 — Infra, correctness & content tooling

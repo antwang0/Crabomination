@@ -47,7 +47,7 @@ pub(super) fn spawn_deckbuilding_screen(
                 h.spawn((
                     Text::new(label),
                     ui_fonts.tf(14.0),
-                    TextColor(theme::TEXT_BODY),
+                    TextColor(theme::text_body()),
                     Pickable::IGNORE,
                 ));
                 spawn_leave_button(h, ui_fonts, session);
@@ -65,7 +65,7 @@ pub(super) fn spawn_deckbuilding_screen(
                     sorts.spawn((
                         Text::new("Sort:"),
                         ui_fonts.tf(12.0),
-                        TextColor(theme::TEXT_BODY),
+                        TextColor(theme::text_body()),
                         Node { margin: UiRect::right(Val::Px(4.0)), ..default() },
                         Pickable::IGNORE,
                     ));
@@ -106,7 +106,7 @@ pub(super) fn spawn_deckbuilding_screen(
                     main.spawn((
                         Text::new("Main deck — click a card to move it to the sideboard"),
                         ui_fonts.tf(14.0),
-                        TextColor(theme::TEXT_BODY),
+                        TextColor(theme::text_body()),
                         Pickable::IGNORE,
                     ));
                     main.spawn((
@@ -183,7 +183,7 @@ pub(super) fn spawn_deckbuilding_screen(
                         sb.spawn((
                             Text::new("Sideboard — click a card to move it to the main deck"),
                             ui_fonts.tf(13.0),
-                            TextColor(theme::TEXT_BODY),
+                            TextColor(theme::text_body()),
                             Pickable::IGNORE,
                         ));
                         sb.spawn((
@@ -215,7 +215,7 @@ pub(super) fn spawn_deckbuilding_screen(
                         )
                     };
                     let confirm_bg = if confirm_enabled {
-                        theme::ACCENT_GREEN
+                        theme::accent_green()
                     } else {
                         theme::BUTTON_DISABLED_BG
                     };
@@ -269,7 +269,7 @@ pub(super) fn spawn_deckbuilding_screen(
                         right.spawn((
                             Text::new(status.clone()),
                             ui_fonts.tf(12.0),
-                            TextColor(theme::TEXT_BODY),
+                            TextColor(theme::text_body()),
                             Pickable::IGNORE,
                         ));
                     }
@@ -335,7 +335,7 @@ pub(super) fn spawn_basic_row(parent: &mut ChildSpawnerCommands, ui_fonts: &UiFo
             row.spawn((
                 Text::new(format!("{label}:")),
                 ui_fonts.tf(14.0),
-                TextColor(theme::TEXT_BODY),
+                TextColor(theme::text_body()),
                 Node { min_width: Val::Px(70.0), ..default() },
                 Pickable::IGNORE,
             ));
@@ -427,7 +427,7 @@ pub(super) fn spawn_opponent_select_screen(
                 h.spawn((
                     Text::new("Each bot drafted its own deck. Click one to play against them."),
                     ui_fonts.tf(14.0),
-                    TextColor(theme::TEXT_BODY),
+                    TextColor(theme::text_body()),
                     Pickable::IGNORE,
                 ));
             });
@@ -512,7 +512,7 @@ pub(super) fn spawn_opponent_select_screen(
                             padding: UiRect::axes(Val::Px(28.0), Val::Px(12.0)),
                             ..default()
                         },
-                        BackgroundColor(theme::ACCENT_GREEN),
+                        BackgroundColor(theme::accent_green()),
                         PlayMatchButton,
                     ))
                     .with_children(|b| {

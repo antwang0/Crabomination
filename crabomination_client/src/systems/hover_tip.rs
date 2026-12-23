@@ -136,7 +136,7 @@ pub fn show_hover_tips(
             HoverTipPopup,
         ))
         .with_children(|p| {
-            p.spawn((Text::new(tip.0.clone()), ui_fonts.tf(13.0), TextColor(theme::TEXT_BODY), Pickable::IGNORE));
+            p.spawn((Text::new(tip.0.clone()), ui_fonts.tf(13.0), TextColor(theme::text_body()), Pickable::IGNORE));
         });
 }
 

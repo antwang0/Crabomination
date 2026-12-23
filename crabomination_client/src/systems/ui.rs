@@ -12,6 +12,7 @@ use crate::card::{
 use crate::game::GraveyardBrowserState;
 use crate::net_plugin::CurrentView;
 use crate::systems::inspector::NowLine;
+use crate::colors::{ColorMode, Tone};
 use crate::theme::{self, UiFonts};
 
 /// Tracks a pending top-card reveal popup.
@@ -278,10 +279,10 @@ pub fn update_castable_highlights(
                     commands.entity(h.back).despawn();
                     commands.entity(h.front).despawn();
                 }
-                let mat = if is_alt {
-                    assets.alt_castable_material.clone()
+                let (ring, mat) = if is_alt {
+                    (&assets.alt_border_mesh, assets.alt_castable_material.clone())
                 } else {
-                    assets.castable_material.clone()
+                    (&assets.border_mesh, assets.castable_material.clone())
                 };
                 // Sits slightly proud of the hover border (0.001), which is
                 // wider (`HOVER_BORDER_WIDTH`), so a card that is both
@@ -289,7 +290,7 @@ pub fn update_castable_highlights(
                 let offset = CARD_THICKNESS / 2.0 + 0.0018;
                 let back = commands
                     .spawn((
-                        Mesh3d(assets.border_mesh.clone()),
+                        Mesh3d(ring.clone()),
                         MeshMaterial3d(mat.clone()),
                         Transform::from_xyz(0.0, 0.0, -offset),
                         Pickable::IGNORE,
@@ -297,7 +298,7 @@ pub fn update_castable_highlights(
                     .id();
                 let front = commands
                     .spawn((
-                        Mesh3d(assets.border_mesh.clone()),
+                        Mesh3d(ring.clone()),
                         MeshMaterial3d(mat),
                         Transform::from_xyz(0.0, 0.0, offset),
                         Pickable::IGNORE,
@@ -562,7 +563,7 @@ pub(crate) fn spawn_shortcut_help(
                 align_items: AlignItems::Center,
                 ..default()
             },
-            BackgroundColor(theme::OVERLAY_BG),
+            BackgroundColor(theme::overlay_bg()),
             ShortcutHelpPanel,
             GlobalZIndex(theme::layer::MODAL),
             crate::systems::game_ui::InGameRoot,
@@ -576,7 +577,7 @@ pub(crate) fn spawn_shortcut_help(
                     border_radius: BorderRadius::all(theme::RADIUS_PANEL),
                     ..default()
                 },
-                BackgroundColor(theme::PANEL_BG),
+                BackgroundColor(theme::panel_bg()),
             ))
             .with_children(|panel| {
                 panel.spawn((
@@ -630,7 +631,7 @@ pub(crate) fn spawn_shortcut_help(
                                             row.spawn((
                                                 Text::new(desc.clone()),
                                                 tf(13.0),
-                                                TextColor(theme::TEXT_BODY),
+                                                TextColor(theme::text_body()),
                                             ));
                                         });
                                     }
@@ -643,7 +644,7 @@ pub(crate) fn spawn_shortcut_help(
                 // vocabulary, and pairs every colour with a label so it
                 // reads without relying on hue alone. Swatches are hollow
                 // (a coloured border) to mirror the on-card highlight.
-                // Colours match the materials in `card::spawn`.
+                // The frames themselves: `card::mesh`.
                 panel.spawn((Text::new("Card borders"), tf(14.0), TextColor(theme::ACCENT_BLUE)));
                 panel
                     .spawn(Node {
@@ -654,11 +655,12 @@ pub(crate) fn spawn_shortcut_help(
                         ..default()
                     })
                     .with_children(|legend| {
-                        for (color, label) in [
-                            (Color::srgb(0.20, 0.90, 0.35), "Castable now"),
-                            (Color::srgb(0.15, 0.80, 0.95), "Dash / pitch / kicker"),
-                            (Color::srgb(0.95, 0.12, 0.12), "Will die in combat"),
-                            (Color::srgb(1.0, 0.85, 0.0), "Hover / target"),
+                        for (tone, label) in [
+                            (Tone::Castable, "Castable now"),
+                            (Tone::AltCastable, "Dash / pitch / kicker"),
+                            (Tone::Dying, "Will die in combat"),
+                            (Tone::Activatable, "Has an ability to use"),
+                            (Tone::Hover, "Hover / target"),
                         ] {
                             legend
                                 .spawn(Node {
@@ -675,10 +677,12 @@ pub(crate) fn spawn_shortcut_help(
                                             border: UiRect::all(Val::Px(2.5)),
                                             ..default()
                                         },
-                                        BorderColor::all(color),
+                                        BorderColor::all(tone.color()),
                                         BackgroundColor(Color::NONE),
                                     ));
-                                    row.spawn((Text::new(label), tf(13.0), TextColor(theme::TEXT_BODY)));
+                                    let dashed = matches!(tone, Tone::AltCastable | Tone::Dying) && ColorMode::now().friendly;
+                                    let label = if dashed { format!("{label} (dashed)") } else { label.to_string() };
+                                    row.spawn((Text::new(label), tf(13.0), TextColor(theme::text_body())));
                                 });
                         }
                     });
@@ -713,7 +717,7 @@ pub(crate) fn spawn_shortcut_help(
                                         },
                                         BackgroundColor(family.background()),
                                     ));
-                                    row.spawn((Text::new(family.label()), tf(13.0), TextColor(theme::TEXT_BODY)));
+                                    row.spawn((Text::new(family.label()), tf(13.0), TextColor(theme::text_body())));
                                 });
                         }
                     });
@@ -721,7 +725,7 @@ pub(crate) fn spawn_shortcut_help(
                 panel.spawn((
                     Text::new("Press F1, ?, or Esc to close"),
                     tf(12.0),
-                    TextColor(theme::TEXT_MUTED),
+                    TextColor(theme::text_muted()),
                 ));
             });
         });
@@ -1503,7 +1507,7 @@ fn spawn_card_notes(
     if info.is_empty() && now.is_empty() {
         return;
     }
-    parent.spawn((panel, BackgroundColor(theme::PANEL_BG), Pickable::IGNORE)).with_children(|panel| {
+    parent.spawn((panel, BackgroundColor(theme::panel_bg()), Pickable::IGNORE)).with_children(|panel| {
         let mut text_line = |text: String, color: Color| {
             if crate::mana_text::has_pips(&text) {
                 panel.spawn((
@@ -1517,7 +1521,7 @@ fn spawn_card_notes(
         };
         let printed = !info.is_empty();
         for (text, is_reminder) in info {
-            text_line(text, if is_reminder { theme::TEXT_SECONDARY } else { theme::TEXT_PRIMARY });
+            text_line(text, if is_reminder { theme::text_secondary() } else { theme::TEXT_PRIMARY });
         }
         if !now.is_empty() {
             if printed {

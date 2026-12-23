@@ -170,7 +170,7 @@ pub fn sync_game_over_modal(
                 align_items: AlignItems::Center,
                 ..default()
             },
-            BackgroundColor(theme::OVERLAY_BG),
+            BackgroundColor(theme::overlay_bg()),
             GameOverModalRoot,
             GlobalZIndex(theme::layer::MODAL)
         ))
@@ -186,7 +186,7 @@ pub fn sync_game_over_modal(
                     border_radius: BorderRadius::all(RADIUS_PANEL),
                     ..default()
                 },
-                BackgroundColor(theme::PANEL_BG),
+                BackgroundColor(theme::panel_bg()),
                 BorderColor::all(border_color),
             ))
             .with_children(|p| {
@@ -207,7 +207,7 @@ pub fn sync_game_over_modal(
                     p.spawn((Text::new(format!("{score}.")), tf(18.0), TextColor(theme::TEXT_PRIMARY)));
                 }
                 if let Some(line) = placing {
-                    p.spawn((Text::new(line), tf(16.0), TextColor(theme::TEXT_BODY)));
+                    p.spawn((Text::new(line), tf(16.0), TextColor(theme::text_body())));
                 }
                 // Life summary line under the title — softer color so
                 // it doesn't compete with the result. A pod gets the
@@ -217,7 +217,7 @@ pub fn sync_game_over_modal(
                         p.spawn((
                             Text::new(life_summary),
                             tf(14.0),
-                            TextColor(theme::TEXT_BODY),
+                            TextColor(theme::text_body()),
                         ));
                     }
                     Some(lines) => {
@@ -229,7 +229,7 @@ pub fn sync_game_over_modal(
                         })
                         .with_children(|col| {
                             for (line, you) in lines {
-                                let color = if *you { theme::ACCENT_GOLD } else { theme::TEXT_BODY };
+                                let color = if *you { theme::ACCENT_GOLD } else { theme::text_body() };
                                 col.spawn((Text::new(line.clone()), tf(14.0), TextColor(color)));
                             }
                         });
@@ -242,14 +242,14 @@ pub fn sync_game_over_modal(
                     p.spawn((
                         Text::new(format!("Turn {}", stats.turns.max(1))),
                         tf(13.0),
-                        TextColor(theme::TEXT_MUTED),
+                        TextColor(theme::text_muted()),
                     ));
                     for pl in &cv.players {
                         let label = if pl.seat == cv.your_seat { "You" } else { pl.name.as_str() };
                         p.spawn((
                             Text::new(stats.seat_line(pl.seat, label)),
                             tf(13.0),
-                            TextColor(theme::TEXT_MUTED),
+                            TextColor(theme::text_muted()),
                         ));
                     }
                 }
@@ -265,7 +265,7 @@ pub fn sync_game_over_modal(
                         Node { margin: UiRect::top(Val::Px(6.0)), ..default() },
                     ));
                     for line in review {
-                        p.spawn((Text::new(line), tf(13.0), TextColor(theme::TEXT_BODY)));
+                        p.spawn((Text::new(line), tf(13.0), TextColor(theme::text_body())));
                     }
                 }
 
@@ -390,7 +390,7 @@ pub fn sync_game_over_modal(
                     p.spawn((
                         Text::new("Auto-rematch (bot vs bot only)"),
                         tf(13.0),
-                        TextColor(theme::TEXT_BODY),
+                        TextColor(theme::text_body()),
                     ));
                     p.spawn(Node {
                         flex_direction: FlexDirection::Row,
@@ -460,9 +460,9 @@ fn outcome_line(cv: &crabomination::net::ClientView, winner: Option<usize>) -> (
     if crate::systems::watching::is_watching(cv) {
         (format!("{name} wins."), theme::ACCENT_GOLD, theme::ACCENT_GOLD)
     } else if seat == cv.your_seat {
-        (format!("Victory! {name} wins."), theme::TEXT_GOOD, theme::ACCENT_GREEN)
+        (format!("Victory! {name} wins."), theme::text_good(), theme::accent_green())
     } else {
-        (format!("Defeat. {name} wins."), theme::TEXT_DANGER, theme::BUTTON_DANGER_BG)
+        (format!("Defeat. {name} wins."), theme::text_danger(), theme::BUTTON_DANGER_BG)
     }
 }
 

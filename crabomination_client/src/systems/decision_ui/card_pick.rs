@@ -248,7 +248,7 @@ fn spawn_footer(panel: &mut ChildSpawnerCommands, ui_fonts: &UiFonts, pick: &Car
                 b.spawn((
                     Text::new(pick.confirm_label(0)),
                     ui_fonts.tf(16.0),
-                    TextColor(if ready { theme::TEXT_PRIMARY } else { theme::TEXT_MUTED }),
+                    TextColor(if ready { theme::TEXT_PRIMARY } else { theme::text_muted() }),
                     Pickable::IGNORE,
                     CardPickConfirmLabel,
                 ));
@@ -265,7 +265,7 @@ fn spawn_hand_banner(commands: &mut Commands, ui_fonts: &UiFonts, pick: &CardPic
     let panel = spawn_modal_panel(commands, 320.0);
     commands.entity(panel).with_children(|p| {
         p.spawn((Text::new(pick.prompt.clone()), ui_fonts.tf(16.0), TextColor(theme::TEXT_PRIMARY)));
-        p.spawn((Text::new("Click the cards in your hand."), ui_fonts.tf(13.0), TextColor(theme::TEXT_SECONDARY)));
+        p.spawn((Text::new("Click the cards in your hand."), ui_fonts.tf(13.0), TextColor(theme::text_secondary())));
         spawn_footer(p, ui_fonts, pick, cancellable);
     });
 }
@@ -289,7 +289,7 @@ fn spawn_grid(commands: &mut Commands, asset_server: &AssetServer, ui_fonts: &Ui
                 align_items: AlignItems::Center,
                 ..default()
             },
-            BackgroundColor(theme::OVERLAY_BG),
+            BackgroundColor(theme::overlay_bg()),
             Button,
             DecisionModal,
             GlobalZIndex(theme::layer::MODAL),
@@ -307,7 +307,7 @@ fn spawn_grid(commands: &mut Commands, asset_server: &AssetServer, ui_fonts: &Ui
                 border_radius: BorderRadius::all(theme::RADIUS_PANEL),
                 ..default()
             },
-            BackgroundColor(theme::PANEL_BG),
+            BackgroundColor(theme::panel_bg()),
             // A hovered card's preview sits beside the panel, not over the
             // next card in the row.
             crate::systems::ui_card_hover::PreviewAnchor,
@@ -379,7 +379,7 @@ fn spawn_grid(commands: &mut Commands, asset_server: &AssetServer, ui_fonts: &Ui
                         t.spawn((
                             Text::new(if legal { name.clone() } else { format!("{name}  (can't choose)") }),
                             ui_fonts.tf(text),
-                            TextColor(if legal { theme::TEXT_PRIMARY } else { theme::TEXT_MUTED }),
+                            TextColor(if legal { theme::TEXT_PRIMARY } else { theme::text_muted() }),
                             Pickable::IGNORE,
                         ));
                     });
@@ -465,7 +465,7 @@ pub fn update_card_pick_readout(
     let Some((pick, _)) = pending_pick(cv) else { return };
     let n = state.picked.len();
     for (tile, mut bg) in &mut tiles {
-        let want = if state.picked.contains(&tile.card_id) { theme::BUTTON_SELECTED_BG } else { MODAL_TILE_BG };
+        let want = if state.picked.contains(&tile.card_id) { theme::button_selected_bg() } else { MODAL_TILE_BG };
         if bg.0 != want {
             bg.0 = want;
         }
@@ -475,7 +475,7 @@ pub fn update_card_pick_readout(
     }
     for (mut text, mut color) in &mut confirm {
         text.0 = pick.confirm_label(n).to_string();
-        color.0 = if pick.ready(n) { theme::TEXT_PRIMARY } else { theme::TEXT_MUTED };
+        color.0 = if pick.ready(n) { theme::TEXT_PRIMARY } else { theme::text_muted() };
     }
     let want = pick.confirm_bg(n);
     for (mut bg, mut tint) in &mut confirm_button {

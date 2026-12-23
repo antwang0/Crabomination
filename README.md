@@ -19,7 +19,8 @@ duels and four-player Commander pods, and bots trained by self-play.
   for 2 to 4 players.
 - **Client:** a 3D table with targeting arrows, combat planning, stack and
   decision modals, a game log, undo/take-back, a guided first game (menu →
-  Learn to Play), puzzles, and a deck importer.
+  Learn to Play), puzzles, and a deck importer. Settings has color blind
+  friendly colors, high contrast, UI size and reduced motion.
   It runs natively or [in the browser](web/README.md) (WebAssembly, lobby play).
 - **Multiplayer:** lobbies hosted from the client or by a standalone server,
   joined from the local network or by invite. Bots fill empty seats, and a

@@ -5,8 +5,13 @@
 //! materials (gizmos, card materials, counter coins) live in their own
 //! modules — those colors have domain meaning (MTG colors, counter kinds)
 //! and aren't part of the chrome.
+//!
+//! A color that tells states apart, or that high contrast changes, is a
+//! function here and a row in `crate::colors`; the constants look the same
+//! whatever the player's color settings.
 
 use bevy::prelude::*;
+use crate::colors::Tone;
 use crate::ui_button::Interaction;
 use bevy::text::{FontFeatureTag, FontFeatures};
 
@@ -137,32 +142,50 @@ pub fn register_symbol_fallbacks(
 // ── Surfaces ─────────────────────────────────────────────────────────────────
 
 /// Dim full-screen scrim behind modal dialogs.
-pub const OVERLAY_BG: Color = Color::srgba(0.0, 0.0, 0.0, 0.70);
+pub fn overlay_bg() -> Color {
+    Tone::Scrim.color()
+}
 /// Heavier scrim used by tooltips and popups (more opaque).
 pub const OVERLAY_BG_HEAVY: Color = Color::srgba(0.0, 0.0, 0.0, 0.85);
 /// Light overlay (cards-grid backgrounds, less attention-stealing).
 pub const OVERLAY_BG_LIGHT: Color = Color::srgba(0.0, 0.0, 0.0, 0.50);
 
 /// Canonical modal / panel body background.
-pub const PANEL_BG: Color = Color::srgba(0.06, 0.06, 0.12, 0.97);
+pub fn panel_bg() -> Color {
+    Tone::Panel.color()
+}
 /// Slightly lighter panel section (header strips, list rows).
 pub const PANEL_BG_RAISED: Color = Color::srgba(0.10, 0.10, 0.18, 1.0);
 /// Slightly darker panel section (stats strips, sub-panels).
 pub const PANEL_BG_SUNKEN: Color = Color::srgba(0.08, 0.08, 0.14, 1.0);
 
 /// HUD strip background (semi-transparent, no panel border).
-pub const HUD_BG: Color = Color::srgba(0.0, 0.0, 0.0, 0.78);
+pub fn hud_bg() -> Color {
+    Tone::Hud.color()
+}
 
 // Player stat-chip families (`player_stats::ChipFamily`). Six hues a player
 // can learn, each with one meaning; dim enough not to compete with the
 // action buttons. Danger (red) and Resource (green) differ in lightness as
 // well as hue; the F1 overlay's legend names all six.
-pub const CHIP_INFO: Color = Color::srgb(0.19, 0.20, 0.24);
-pub const CHIP_RESOURCE: Color = Color::srgb(0.12, 0.27, 0.17);
-pub const CHIP_THREAT: Color = Color::srgb(0.42, 0.13, 0.12);
-pub const CHIP_LOCK: Color = Color::srgb(0.28, 0.29, 0.36);
-pub const CHIP_WARD: Color = Color::srgb(0.09, 0.25, 0.38);
-pub const CHIP_STATUS: Color = Color::srgb(0.40, 0.29, 0.07);
+pub fn chip_info() -> Color {
+    Tone::ChipInfo.color()
+}
+pub fn chip_resource() -> Color {
+    Tone::ChipResource.color()
+}
+pub fn chip_threat() -> Color {
+    Tone::ChipThreat.color()
+}
+pub fn chip_lock() -> Color {
+    Tone::ChipLock.color()
+}
+pub fn chip_ward() -> Color {
+    Tone::ChipWard.color()
+}
+pub fn chip_status() -> Color {
+    Tone::ChipStatus.color()
+}
 /// HUD background tinted red — error or danger banner.
 pub const HUD_BG_DANGER: Color = Color::srgba(0.25, 0.0, 0.0, 0.82);
 
@@ -201,13 +224,17 @@ pub const BUTTON_URGENT_BG: Color = Color::srgba(0.75, 0.55, 0.05, 1.0);
 pub const BUTTON_DISABLED_BG: Color = Color::srgba(0.08, 0.15, 0.25, 0.5);
 
 /// Used inside modal choice lists to mark a toggle as "selected".
-pub const BUTTON_SELECTED_BG: Color = Color::srgba(0.60, 0.25, 0.25, 0.95);
+pub fn button_selected_bg() -> Color {
+    Tone::Selected.color()
+}
 
 /// Muted-green "selected / verified / active filter" tint used inside
 /// picker rows (audit ✓-rows, active pool filter, on toggle). Less
-/// attention-stealing than `BUTTON_SELECTED_BG` (red) — fits states
+/// attention-stealing than `button_selected_bg` (red) — fits states
 /// that mean "this is good / done" rather than "this is chosen".
-pub const BUTTON_SELECTED_GOOD_BG: Color = Color::srgba(0.18, 0.30, 0.20, 1.0);
+pub fn button_selected_good_bg() -> Color {
+    Tone::SelectedGood.color()
+}
 
 /// Modal "card tile / row" background — un-selected entries in a grid
 /// of cards (scry/search/discard/put-on-library pickers).
@@ -230,25 +257,39 @@ pub const ACCENT_ORANGE: Color = Color::srgb(1.0, 0.65, 0.20);
 /// Sky blue — trigger badge on the stack, info accents.
 pub const ACCENT_BLUE: Color = Color::srgb(0.45, 0.75, 1.0);
 /// Bright green — selectable / available indicator.
-pub const ACCENT_GREEN: Color = Color::srgb(0.30, 0.70, 0.35);
+pub fn accent_green() -> Color {
+    Tone::AccentGood.color()
+}
 
 // ── Text ─────────────────────────────────────────────────────────────────────
 
 pub const TEXT_PRIMARY: Color = Color::WHITE;
 /// Standard body text — slightly off-white to reduce eye strain on dark panels.
-pub const TEXT_BODY: Color = Color::srgba(0.85, 0.85, 0.85, 1.0);
+pub fn text_body() -> Color {
+    Tone::Body.color()
+}
 /// Secondary / label text.
-pub const TEXT_SECONDARY: Color = Color::srgba(0.70, 0.70, 0.70, 1.0);
+pub fn text_secondary() -> Color {
+    Tone::Secondary.color()
+}
 /// Muted / disabled text.
-pub const TEXT_MUTED: Color = Color::srgba(0.55, 0.55, 0.55, 0.80);
+pub fn text_muted() -> Color {
+    Tone::Muted.color()
+}
 /// Placeholder / hint text in input fields.
-pub const TEXT_PLACEHOLDER: Color = Color::srgba(0.65, 0.65, 0.65, 1.0);
+pub fn text_placeholder() -> Color {
+    Tone::Placeholder.color()
+}
 /// Pale blue — used for the viewer's own status line.
 pub const TEXT_INFO: Color = Color::srgb(0.65, 0.88, 1.0);
 /// Pale red — used for opponent status, damage events in the log.
-pub const TEXT_DANGER: Color = Color::srgb(1.0, 0.55, 0.55);
+pub fn text_danger() -> Color {
+    Tone::Danger.color()
+}
 /// Mid-green — used for life-gain events in the log.
-pub const TEXT_GOOD: Color = Color::srgb(0.55, 0.95, 0.55);
+pub fn text_good() -> Color {
+    Tone::Good.color()
+}
 
 // ── Geometry ─────────────────────────────────────────────────────────────────
 

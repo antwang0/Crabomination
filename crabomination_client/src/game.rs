@@ -78,7 +78,7 @@ impl GameLog {
     /// Push a plain log entry (default body color). Used by non-event
     /// surfaces — menu, decision modal, export prompt, rematch banner.
     pub fn push(&mut self, msg: impl Into<String>) {
-        self.push_colored(msg, theme::TEXT_BODY);
+        self.push_colored(msg, theme::text_body());
     }
 
     /// Push a log entry tinted with the given color. Plain push (no
@@ -136,7 +136,7 @@ impl GameLog {
     /// never merge across the boundary.
     pub fn push_divider(&mut self, label: impl Into<String>) {
         let text = label.into();
-        self.append(text, theme::TEXT_SECONDARY, true, true, None);
+        self.append(text, theme::text_secondary(), true, true, None);
     }
 
     /// A fresh entry at the back, the oldest evicted past [`GAME_LOG_CAP`].

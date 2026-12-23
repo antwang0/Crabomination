@@ -32,6 +32,7 @@ use crate::MainCamera;
 use crate::card::{BattlefieldCard, CARD_HEIGHT, CARD_WIDTH, GameCardId};
 use crate::net_plugin::CurrentView;
 use crate::systems::game_ui::InGameRoot;
+use crate::colors::Tone;
 use crate::theme::UiFonts;
 
 /// Renders below default-z (0) UI so popups / tooltips / modals win.
@@ -51,16 +52,14 @@ pub(crate) fn badge_font_size(card_width: f32) -> f32 {
 #[derive(Component)]
 pub struct PtLabel(pub CardId);
 
-const BUFF: Color = Color::srgb(0.10, 0.55, 0.12);
-const DEBUFF: Color = Color::srgb(0.72, 0.10, 0.10);
 const NEUTRAL: Color = Color::BLACK;
 
-/// A stat's colour against its printed value: green above, red below, black
-/// as printed.
+/// A stat's colour against its printed value: green above, red below (as
+/// standard: `colors::Tone`), black as printed.
 fn stat_tone(base: i32, now: i32) -> Color {
     match now.cmp(&base) {
-        std::cmp::Ordering::Greater => BUFF,
-        std::cmp::Ordering::Less => DEBUFF,
+        std::cmp::Ordering::Greater => Tone::Raised.color(),
+        std::cmp::Ordering::Less => Tone::Lowered.color(),
         std::cmp::Ordering::Equal => NEUTRAL,
     }
 }
@@ -76,7 +75,7 @@ fn pt_runs(base_power: i32, base_toughness: i32, power: i32, toughness: i32, dam
         return None;
     }
     let left = toughness - damage as i32;
-    let toughness_tone = if damage > 0 { DEBUFF } else { stat_tone(base_toughness, toughness) };
+    let toughness_tone = if damage > 0 { Tone::Lowered.color() } else { stat_tone(base_toughness, toughness) };
     Some([
         (power.to_string(), stat_tone(base_power, power)),
         ("/".to_string(), NEUTRAL),
@@ -276,12 +275,12 @@ mod tests {
     fn each_stat_is_toned_against_its_printed_value() {
         let text = |r: &BadgeRuns| r.iter().map(|(s, _)| s.as_str()).collect::<String>();
         let pumped = pt_runs(2, 2, 3, 3, 0).unwrap();
-        assert_eq!((text(&pumped).as_str(), tones(&pumped)), ("3/3", (BUFF, BUFF)));
+        assert_eq!((text(&pumped).as_str(), tones(&pumped)), ("3/3", (Tone::Raised.color(), Tone::Raised.color())));
         let shrunk = pt_runs(2, 2, 1, 1, 0).unwrap();
-        assert_eq!(tones(&shrunk), (DEBUFF, DEBUFF));
+        assert_eq!(tones(&shrunk), (Tone::Lowered.color(), Tone::Lowered.color()));
         // A swap says which half went which way.
-        assert_eq!(tones(&pt_runs(2, 2, 3, 1, 0).unwrap()), (BUFF, DEBUFF));
-        assert_eq!(tones(&pt_runs(2, 2, 4, 2, 0).unwrap()), (BUFF, NEUTRAL));
+        assert_eq!(tones(&pt_runs(2, 2, 3, 1, 0).unwrap()), (Tone::Raised.color(), Tone::Lowered.color()));
+        assert_eq!(tones(&pt_runs(2, 2, 4, 2, 0).unwrap()), (Tone::Raised.color(), NEUTRAL));
         // As printed and unhurt: the card's own box says it.
         assert!(pt_runs(2, 2, 2, 2, 0).is_none());
     }
@@ -290,10 +289,10 @@ mod tests {
     fn damage_comes_off_the_toughness_shown_in_red() {
         let hurt = pt_runs(4, 4, 4, 4, 2).unwrap();
         assert_eq!(format!("{}{}{}", hurt[0].0, hurt[1].0, hurt[2].0), "4/2");
-        assert_eq!(tones(&hurt), (NEUTRAL, DEBUFF));
+        assert_eq!(tones(&hurt), (NEUTRAL, Tone::Lowered.color()));
         // Pumped and hurt: the power still reads the pump.
         let both = pt_runs(3, 3, 5, 5, 1).unwrap();
         assert_eq!(both[2].0, "4");
-        assert_eq!(tones(&both), (BUFF, DEBUFF));
+        assert_eq!(tones(&both), (Tone::Raised.color(), Tone::Lowered.color()));
     }
 }

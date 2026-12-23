@@ -67,7 +67,7 @@ pub(super) fn spawn_order_modal(
                 align_items: AlignItems::Center,
                 ..default()
             },
-            BackgroundColor(theme::OVERLAY_BG),
+            BackgroundColor(theme::overlay_bg()),
             Button,
             DecisionModal,
             GlobalZIndex(theme::layer::MODAL),
@@ -83,7 +83,7 @@ pub(super) fn spawn_order_modal(
                 border_radius: BorderRadius::all(theme::RADIUS_PANEL),
                 ..default()
             },
-            BackgroundColor(theme::PANEL_BG),
+            BackgroundColor(theme::panel_bg()),
             // A hovered card's preview sits beside the panel, not over the
             // next card in the row.
             crate::systems::ui_card_hover::PreviewAnchor,
@@ -115,7 +115,7 @@ pub(super) fn spawn_order_modal(
                             align_items: AlignItems::Center,
                             ..default()
                         },
-                        BackgroundColor(if tile.second_pile == Some(true) { theme::BUTTON_SELECTED_BG } else { MODAL_TILE_BG }),
+                        BackgroundColor(if tile.second_pile == Some(true) { theme::button_selected_bg() } else { MODAL_TILE_BG }),
                     ));
                     if tile.second_pile.is_some() {
                         card.insert(ScryToggleButton { card_id: tile.id });
@@ -140,7 +140,7 @@ pub(super) fn spawn_order_modal(
                                 b.spawn((
                                     Text::new(label),
                                     ui_fonts.tf(16.0),
-                                    TextColor(if disabled { theme::TEXT_MUTED } else { theme::TEXT_PRIMARY }),
+                                    TextColor(if disabled { theme::text_muted() } else { theme::TEXT_PRIMARY }),
                                     Pickable::IGNORE,
                                 ));
                             });

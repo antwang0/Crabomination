@@ -279,7 +279,7 @@ pub fn setup_game_hud(mut commands: Commands, ui_fonts: Res<UiFonts>, binds: Res
                 border: UiRect::all(Val::Px(2.0)),
                 ..default()
             },
-            BackgroundColor(theme::HUD_BG),
+            BackgroundColor(theme::hud_bg()),
             BorderColor::all(Color::NONE),
             Button,
             PlayerHudPanel { seat: usize::MAX },
@@ -372,7 +372,7 @@ pub fn setup_game_hud(mut commands: Commands, ui_fonts: Res<UiFonts>, binds: Res
                     min_width: Val::Px(118.0),
                     ..default()
                 },
-                BackgroundColor(theme::HUD_BG),
+                BackgroundColor(theme::hud_bg()),
             ))
             .with_children(|p| {
                 for (step, _) in PHASE_CHART_STEPS {
@@ -406,7 +406,7 @@ pub fn setup_game_hud(mut commands: Commands, ui_fonts: Res<UiFonts>, binds: Res
                         row.spawn((
                             Text::new(format!("   {}", step_short_label(*step))),
                             tf(12.0),
-                            TextColor(theme::TEXT_MUTED),
+                            TextColor(theme::text_muted()),
                             Pickable::IGNORE,
                         ));
                     });
@@ -429,7 +429,7 @@ pub fn setup_game_hud(mut commands: Commands, ui_fonts: Res<UiFonts>, binds: Res
                 row_gap: Val::Px(4.0),
                 ..default()
             },
-            BackgroundColor(theme::HUD_BG),
+            BackgroundColor(theme::hud_bg()),
             OpponentStatusPanel,
             InGameRoot,
         ))
@@ -462,7 +462,7 @@ pub fn setup_game_hud(mut commands: Commands, ui_fonts: Res<UiFonts>, binds: Res
                 overflow: Overflow::scroll_y(),
                 ..default()
             },
-            BackgroundColor(theme::HUD_BG),
+            BackgroundColor(theme::hud_bg()),
             bevy::ui_widgets::ScrollArea,
             GameLogOuterPanel,
             InGameRoot,
@@ -480,7 +480,7 @@ pub fn setup_game_hud(mut commands: Commands, ui_fonts: Res<UiFonts>, binds: Res
                 log.spawn((
                     Text::new("Game log: nothing yet"),
                     ui_fonts.tf(12.0),
-                    TextColor(theme::TEXT_MUTED),
+                    TextColor(theme::text_muted()),
                     Pickable::IGNORE,
                     LogEmptyHint,
                 ));
@@ -500,7 +500,7 @@ pub fn setup_game_hud(mut commands: Commands, ui_fonts: Res<UiFonts>, binds: Res
                 display: Display::None,
                 ..default()
             },
-            BackgroundColor(theme::HUD_BG),
+            BackgroundColor(theme::hud_bg()),
             Button,
             GameLogStub,
             InGameRoot,
@@ -509,7 +509,7 @@ pub fn setup_game_hud(mut commands: Commands, ui_fonts: Res<UiFonts>, binds: Res
             b.spawn((
                 Text::new("▶ Game log"),
                 ui_fonts.tf(12.0),
-                TextColor(theme::TEXT_SECONDARY),
+                TextColor(theme::text_secondary()),
                 Pickable::IGNORE,
             ));
         });
@@ -530,7 +530,7 @@ pub fn setup_game_hud(mut commands: Commands, ui_fonts: Res<UiFonts>, binds: Res
                     min_width: Val::Px(150.0),
                     ..default()
                 },
-                BackgroundColor(theme::HUD_BG),
+                BackgroundColor(theme::hud_bg()),
                 ActionColumn,
             ))
             .with_children(|p| {
@@ -639,13 +639,13 @@ pub fn setup_game_hud(mut commands: Commands, ui_fonts: Res<UiFonts>, binds: Res
                     p.spawn((
                         Text::new(format!("Undo ({})", key(A::TakeBack))),
                         tf(13.0),
-                        TextColor(theme::TEXT_MUTED),
+                        TextColor(theme::text_muted()),
                         crate::systems::takeback::UndoButtonLabel,
                     ));
                     p.spawn((
                         Text::new("nothing to take back"),
                         tf(10.0),
-                        TextColor(theme::TEXT_MUTED),
+                        TextColor(theme::text_muted()),
                         crate::systems::takeback::UndoButtonCaption,
                     ));
                 });
@@ -708,7 +708,7 @@ pub fn setup_game_hud(mut commands: Commands, ui_fonts: Res<UiFonts>, binds: Res
                     border_radius: BorderRadius::all(theme::RADIUS_BUTTON),
                     ..default()
                 },
-                BackgroundColor(theme::HUD_BG),
+                BackgroundColor(theme::hud_bg()),
                 HintChip,
             ))
             .with_children(|chip| {
@@ -785,7 +785,7 @@ pub fn setup_game_hud(mut commands: Commands, ui_fonts: Res<UiFonts>, binds: Res
                     width: Val::Px(crate::card::framing::STACK_PANEL_WIDTH),
                     ..default()
                 },
-                BackgroundColor(theme::PANEL_BG),
+                BackgroundColor(theme::panel_bg()),
                 StackPanel,
             ));
         });
@@ -810,7 +810,7 @@ pub fn setup_game_hud(mut commands: Commands, ui_fonts: Res<UiFonts>, binds: Res
             p.spawn((
                 Text::new("F1 / ?  Shortcuts"),
                 tf(12.0),
-                TextColor(theme::TEXT_MUTED),
+                TextColor(theme::text_muted()),
                 Pickable::IGNORE,
             ));
         });
@@ -842,7 +842,7 @@ pub fn setup_game_hud(mut commands: Commands, ui_fonts: Res<UiFonts>, binds: Res
                     border_radius: BorderRadius::all(theme::RADIUS_BUTTON),
                     ..default()
                 },
-                BackgroundColor(theme::HUD_BG),
+                BackgroundColor(theme::hud_bg()),
                 CombatPreviewPanel,
                 Pickable::IGNORE,
             ));

@@ -121,7 +121,7 @@ pub fn update_hint(
         } else {
             (
                 format!("Waiting for {} to act on the stack.", player_name(cv, cv.priority)),
-                theme::TEXT_SECONDARY,
+                theme::text_secondary(),
                 13.0_f32,
             )
         };

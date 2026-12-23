@@ -381,7 +381,7 @@ fn spawn_zone_chip(
             chip.spawn((
                 Text::new(format!("{glyph} {count}")),
                 ui_fonts.tf(12.0),
-                TextColor(theme::TEXT_SECONDARY),
+                TextColor(theme::text_secondary()),
                 Pickable::IGNORE,
             ));
         });
@@ -412,7 +412,7 @@ pub(super) fn spawn_opponent_summary(
             short_name(&p.name),
             13.0,
             Color::srgba(0.14, 0.14, 0.16, 1.0),
-            theme::TEXT_MUTED,
+            theme::text_muted(),
         );
         spawn_text_chip(
             row,
@@ -420,7 +420,7 @@ pub(super) fn spawn_opponent_summary(
             eliminated_label(p.loss_reason.as_deref()),
             13.0,
             Color::srgba(0.30, 0.08, 0.08, 1.0),
-            theme::TEXT_DANGER,
+            theme::text_danger(),
         );
         return true;
     }
@@ -439,7 +439,7 @@ pub(super) fn spawn_opponent_summary(
         row.commands().entity(chip).insert(crate::systems::hover_tip::HoverTip(p.name.clone()));
     }
     if let Some(team) = team_label(cv, p.seat) {
-        spawn_text_chip(row, ui_fonts, team, 12.0, theme::CHIP_INFO, theme::TEXT_BODY);
+        spawn_text_chip(row, ui_fonts, team, 12.0, theme::chip_info(), theme::text_body());
     }
     let (life_bg, life_fg) = life_badge_style(p.life);
     let readout = super::life_ticker::LifeReadout {
@@ -513,7 +513,7 @@ pub(super) fn spawn_turn_order_strip(
         strip.spawn((
             Text::new("Turn order"),
             ui_fonts.tf(11.0),
-            TextColor(theme::TEXT_MUTED),
+            TextColor(theme::text_muted()),
             Pickable::IGNORE,
         ));
         for (i, e) in entries.iter().enumerate() {
@@ -521,14 +521,14 @@ pub(super) fn spawn_turn_order_strip(
                 strip.spawn((
                     Text::new("→"),
                     ui_fonts.tf(12.0),
-                    TextColor(theme::TEXT_MUTED),
+                    TextColor(theme::text_muted()),
                     Pickable::IGNORE,
                 ));
             }
             let (text, fg, bg) = if e.active {
                 (format!("▶ {}", e.label), theme::TEXT_PRIMARY, Color::srgba(0.42, 0.32, 0.10, 1.0))
             } else if e.eliminated {
-                (format!("☠ {}", e.label), theme::TEXT_MUTED, Color::NONE)
+                (format!("☠ {}", e.label), theme::text_muted(), Color::NONE)
             } else {
                 (e.label.clone(), seat_color(e.seat), Color::NONE)
             };
@@ -612,7 +612,7 @@ pub fn setup_attack_summary_panel(mut commands: Commands) {
                     border_radius: BorderRadius::all(theme::RADIUS_BUTTON),
                     ..default()
                 },
-                BackgroundColor(theme::HUD_BG),
+                BackgroundColor(theme::hud_bg()),
                 AttackSummaryRows,
                 Pickable::IGNORE,
             ));
@@ -665,7 +665,7 @@ pub fn update_attack_summary_panel(
         col.spawn((
             Text::new("Attacking:"),
             ui_fonts.tf(12.0),
-            TextColor(theme::TEXT_SECONDARY),
+            TextColor(theme::text_secondary()),
             Pickable::IGNORE,
         ));
         for g in &groups {
@@ -829,7 +829,7 @@ pub fn sync_attack_target_labels(
                     border_radius: BorderRadius::all(Val::Px(4.0)),
                     ..default()
                 },
-                BackgroundColor(theme::HUD_BG),
+                BackgroundColor(theme::hud_bg()),
                 BorderColor::all(seat_color(seat)),
                 GlobalZIndex(theme::layer::HUD),
                 AttackTargetLabel(seat),

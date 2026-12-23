@@ -130,7 +130,7 @@ pub(super) fn spawn(mut commands: Commands, fonts: Res<UiFonts>, mut focus: ResM
                 padding: UiRect::all(Val::Px(14.0)),
                 ..column(10.0)
             },
-            BackgroundColor(theme::OVERLAY_BG),
+            BackgroundColor(theme::overlay_bg()),
             BuilderRoot,
         ))
         .with_children(|p| {
@@ -290,7 +290,7 @@ fn value_label(value: usize) -> String {
 
 fn grid(p: &mut ChildSpawnerCommands, f: &UiFonts) {
     p.spawn(Node { flex_shrink: 0.0, min_height: Val::Px(30.0), ..row(8.0) }).with_children(|r| {
-        r.spawn((text(f, "", 14.0, theme::TEXT_BODY), Says::Found));
+        r.spawn((text(f, "", 14.0, theme::text_body()), Says::Found));
         with_node(button(r, f, "Cancel", Look::Faint, (Act::Seek(Seek::Cards), Sometimes::Seeking)), |mut n| {
             n.display = Display::None;
         });
@@ -310,7 +310,7 @@ fn grid(p: &mut ChildSpawnerCommands, f: &UiFonts) {
             p.spawn((
                 Node { justify_content: JustifyContent::Center, align_items: AlignItems::Center, ..all.clone() },
                 Pickable::IGNORE,
-                children![(text(f, "", 16.0, theme::TEXT_SECONDARY), Says::Nothing)],
+                children![(text(f, "", 16.0, theme::text_secondary()), Says::Nothing)],
             ));
             p.spawn((
                 Node {
@@ -398,7 +398,7 @@ fn side(p: &mut ChildSpawnerCommands, f: &UiFonts) {
         });
         p.spawn((Node { flex_shrink: 0.0, ..row(8.0) }, Sometimes::Net)).with_children(|r| {
             r.spawn((note(f, "Deck net"), TextLayout::no_wrap()));
-            r.spawn((text(f, "", 13.0, theme::TEXT_BODY), TextLayout::no_wrap(), Says::Rating));
+            r.spawn((text(f, "", 13.0, theme::text_body()), TextLayout::no_wrap(), Says::Rating));
             spacer(r);
             let help = button_with(r, f, "", Look::Plain, Act::Help, (Dims(Act::Help), Says::Help));
             with_node(help, |mut n| n.padding = UiRect::axes(Val::Px(9.0), Val::Px(3.0)));
@@ -427,7 +427,7 @@ fn curve(p: &mut ChildSpawnerCommands, f: &UiFonts) {
         p.spawn(row(8.0)).with_children(|r| {
             // Short, for a deck of five colours to fit beside it.
             r.spawn((note(f, "Curve"), TextLayout::no_wrap()));
-            r.spawn((mana_text("", 12.0, theme::TEXT_BODY), ColorCounts));
+            r.spawn((mana_text("", 12.0, theme::text_body()), ColorCounts));
             spacer(r);
             r.spawn((note(f, ""), TextLayout::no_wrap(), Says::Average));
         });
@@ -437,7 +437,7 @@ fn curve(p: &mut ChildSpawnerCommands, f: &UiFonts) {
             border: UiRect::bottom(Val::Px(1.0)),
             ..default()
         };
-        p.spawn((bars, BorderColor::all(theme::TEXT_MUTED.with_alpha(0.35)))).with_children(|bars| {
+        p.spawn((bars, BorderColor::all(theme::text_muted().with_alpha(0.35)))).with_children(|bars| {
             for value in 0..VALUES {
                 bars.spawn(Node {
                     flex_grow: 1.0,
@@ -446,7 +446,7 @@ fn curve(p: &mut ChildSpawnerCommands, f: &UiFonts) {
                     ..column(2.0)
                 })
                 .with_children(|bar| {
-                    bar.spawn((text(f, "", 11.0, theme::TEXT_BODY), Says::CurveCount(value)));
+                    bar.spawn((text(f, "", 11.0, theme::text_body()), Says::CurveCount(value)));
                     bar.spawn((
                         Node {
                             width: Val::Px(22.0),
@@ -469,7 +469,7 @@ fn curve(p: &mut ChildSpawnerCommands, f: &UiFonts) {
                         justify_content: JustifyContent::Center,
                         ..default()
                     })
-                    .with_child(text(f, value_label(value), 11.0, theme::TEXT_SECONDARY));
+                    .with_child(text(f, value_label(value), 11.0, theme::text_secondary()));
             }
         });
     });
@@ -755,7 +755,7 @@ pub(super) fn draw_texts(
             Act::Help => !bench.thinking,
             _ => true,
         };
-        color.set_if_neq(TextColor(if can { theme::TEXT_BODY } else { theme::TEXT_MUTED.with_alpha(0.4) }));
+        color.set_if_neq(TextColor(if can { theme::text_body() } else { theme::text_muted().with_alpha(0.4) }));
     }
     let between = bench.between.is_some();
     for (when, mut node) in &mut sometimes {
@@ -827,16 +827,16 @@ pub(super) fn draw_verdict(
     let (_, format, ruling) = drawn.insert(now);
     commands.entity(verdict).despawn_related::<Children>().with_children(|p| {
         if ruling.is_ready() {
-            p.spawn(text(&fonts, format!("Ready to play in {}.", format.title()), 13.0, theme::TEXT_GOOD));
+            p.spawn(text(&fonts, format!("Ready to play in {}.", format.title()), 13.0, theme::text_good()));
         }
         for problem in ruling.wrong.iter().take(PROBLEMS) {
-            p.spawn(text(&fonts, problem.as_str(), 13.0, theme::TEXT_DANGER));
+            p.spawn(text(&fonts, problem.as_str(), 13.0, theme::text_danger()));
         }
         if ruling.wrong.len() > PROBLEMS {
             p.spawn(note(&fonts, format!("And {} more.", ruling.wrong.len() - PROBLEMS)));
         }
         if let Some(missing) = &ruling.missing {
-            p.spawn(text(&fonts, missing.as_str(), 13.0, theme::TEXT_BODY));
+            p.spawn(text(&fonts, missing.as_str(), 13.0, theme::text_body()));
         }
     });
 }
@@ -1002,7 +1002,7 @@ fn card_row(
     ))
     .with_children(|r| {
         r.spawn((
-            text(f, "", 13.0, theme::TEXT_SECONDARY),
+            text(f, "", 13.0, theme::text_secondary()),
             Node { width: Val::Px(23.0), flex_shrink: 0.0, ..default() },
             Says::Copies(part, name),
         ));
@@ -1018,7 +1018,7 @@ fn card_row(
         ))
         .with_child((text(f, name, 12.5, theme::TEXT_PRIMARY), TextLayout::no_wrap()));
         if let Some(cost) = card.map(|c| c.cost.as_str()).filter(|c| !c.is_empty()) {
-            r.spawn(mana_text(cost, 11.0, theme::TEXT_BODY));
+            r.spawn(mana_text(cost, 11.0, theme::text_body()));
         }
         r.spawn(row(0.0)).with_children(|r| {
             if !pooled {
@@ -1047,7 +1047,7 @@ fn unknown_row(p: &mut ChildSpawnerCommands, f: &UiFonts, i: usize, line: &str, 
         ..row(6.0)
     })
     .with_children(|r| {
-        r.spawn((text(f, line, 13.0, theme::TEXT_DANGER), Node { flex_grow: 1.0, ..default() }));
+        r.spawn((text(f, line, 13.0, theme::text_danger()), Node { flex_grow: 1.0, ..default() }));
         if let Some(card) = meant {
             small_button(r, f, &format!("Use {}", card.name), (Act::Mend(i, card.name), hover(card.name)));
         }
@@ -1083,7 +1083,7 @@ pub(super) fn draw_over(
                 padding: UiRect::all(Val::Px(20.0)),
                 ..default()
             },
-            BackgroundColor(theme::OVERLAY_BG),
+            BackgroundColor(theme::overlay_bg()),
             GlobalZIndex(theme::layer::MODAL),
             OverRoot(over.clone()),
         ))
@@ -1153,7 +1153,7 @@ fn leaving(p: &mut ChildSpawnerCommands, f: &UiFonts, name: &str) {
         format!("\"{}\" has changes that aren't saved.", name.trim())
     };
     panel(p, f, "Save your deck?", |p| {
-        p.spawn(text(f, about, 14.0, theme::TEXT_BODY));
+        p.spawn(text(f, about, 14.0, theme::text_body()));
         p.spawn(Node { margin: UiRect::top(Val::Px(6.0)), ..row(8.0) }).with_children(|r| {
             button(r, f, "Save", Look::Primary, Act::SaveAndLeave);
             button(r, f, "Don't Save", Look::Plain, Act::LeaveAnyway);
@@ -1165,7 +1165,7 @@ fn leaving(p: &mut ChildSpawnerCommands, f: &UiFonts, name: &str) {
 
 fn leaving_match(p: &mut ChildSpawnerCommands, f: &UiFonts) {
     panel(p, f, "Leave the match?", |p| {
-        p.spawn(text(f, "It ends here, without a winner.", 14.0, theme::TEXT_BODY));
+        p.spawn(text(f, "It ends here, without a winner.", 14.0, theme::text_body()));
         p.spawn(Node { margin: UiRect::top(Val::Px(6.0)), ..row(8.0) }).with_children(|r| {
             button(r, f, "Leave Match", Look::Plain, Act::LeaveAnyway);
             button(r, f, "Keep Playing", Look::Quiet, Act::CloseOver);
@@ -1176,7 +1176,7 @@ fn leaving_match(p: &mut ChildSpawnerCommands, f: &UiFonts) {
 
 fn leaving_changes(p: &mut ChildSpawnerCommands, f: &UiFonts) {
     panel(p, f, "Save your changes?", |p| {
-        p.spawn(text(f, "You go back to your table either way.", 14.0, theme::TEXT_BODY));
+        p.spawn(text(f, "You go back to your table either way.", 14.0, theme::text_body()));
         p.spawn(Node { margin: UiRect::top(Val::Px(6.0)), ..row(8.0) }).with_children(|r| {
             button(r, f, "Save Changes", Look::Primary, Act::SaveAndLeave);
             button(r, f, "Discard", Look::Plain, Act::LeaveAnyway);
@@ -1191,7 +1191,7 @@ fn choose_pool(p: &mut ChildSpawnerCommands, f: &UiFonts) {
     let mut choice = panel(p, f, "Open a sealed pool", |p| {
         let about = "You get six packs to build a 40-card deck from, with as many basic lands as you like. The bot \
                      plays a deck from packs of the same set.";
-        p.spawn(text(f, about, 14.0, theme::TEXT_BODY));
+        p.spawn(text(f, about, 14.0, theme::text_body()));
         p.spawn(Node { margin: UiRect::top(Val::Px(6.0)), ..row(8.0) }).with_children(|r| {
             button(r, f, "Secrets of Strixhaven", Look::Primary, Act::OpenPool(SealedSet::Sos));
             button(r, f, "Reality Fracture", Look::Primary, Act::OpenPool(SealedSet::Fra));

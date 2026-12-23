@@ -109,14 +109,14 @@ pub fn show_intro_once(
                     border_radius: BorderRadius::all(theme::RADIUS_PANEL),
                     ..default()
                 },
-                BackgroundColor(theme::PANEL_BG),
+                BackgroundColor(theme::panel_bg()),
             ))
             .with_children(|p| {
                 p.spawn((Text::new("Welcome to Crabomination"), tf(22.0), TextColor(theme::ACCENT_GOLD), Node { align_self: AlignSelf::Center, ..default() }));
                 for (title, body) in tips(&binds) {
                     p.spawn(Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(2.0), ..default() }).with_children(|t| {
                         t.spawn((Text::new(title), tf(15.0), TextColor(theme::ACCENT_BLUE)));
-                        t.spawn((Text::new(body), tf(13.0), TextColor(theme::TEXT_BODY)));
+                        t.spawn((Text::new(body), tf(13.0), TextColor(theme::text_body())));
                     });
                 }
                 p.spawn((

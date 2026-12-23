@@ -165,6 +165,13 @@ pub struct GameplayConfig {
     /// that carry game state (a card to its zone) and damage numerals stay.
     /// Default: false.
     pub reduced_motion: bool,
+    /// Accessibility: the color blind friendly set of colors, and dashed
+    /// frames where color alone told two apart (`crate::colors`). Default:
+    /// false.
+    pub color_blind: bool,
+    /// Accessibility: brighter small print, solid panels, edges on buttons,
+    /// wider card frames, a darker table (`crate::colors`). Default: false.
+    pub high_contrast: bool,
     /// Sound-cue volume, 0 (off) to 1 (`systems::sound`). Default: 0.6.
     pub sound_volume: f32,
     /// Show the value net's read of your win chance in a duel
@@ -189,6 +196,8 @@ impl Default for GameplayConfig {
             stops_opp: Default::default(),
             takebacks: Default::default(),
             reduced_motion: false,
+            color_blind: false,
+            high_contrast: false,
             sound_volume: 0.6,
             win_meter: true,
             seen_intro: false,

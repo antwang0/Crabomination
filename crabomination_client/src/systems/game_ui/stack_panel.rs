@@ -123,7 +123,7 @@ pub fn update_stack_panel(
         p.spawn((
             Text::new(header),
             tf(12.0),
-            TextColor(theme::TEXT_BODY),
+            TextColor(theme::text_body()),
         ));
         // Divider
         p.spawn(Node {
@@ -176,7 +176,7 @@ pub fn update_stack_panel(
                     }
                     StackItemView::Hidden { controller, .. } => (
                         "?",
-                        theme::TEXT_MUTED,
+                        theme::text_muted(),
                         "Hidden card".to_string(),
                         *controller,
                         String::new(),
@@ -187,7 +187,7 @@ pub fn update_stack_panel(
             let mine = ctrl_seat == cv.your_seat;
             let ctrl_str =
                 if mine { "You".to_string() } else { player_name(cv, ctrl_seat) };
-            let edge = if mine { theme::ACCENT_GREEN } else { theme::ACCENT_ORANGE };
+            let edge = if mine { theme::accent_green() } else { theme::ACCENT_ORANGE };
             let name_color = if is_trigger { theme::ACCENT_BLUE } else { theme::TEXT_PRIMARY };
             // The rows carry no art: the 3-D stack lane beside the panel
             // shows the cards, and a row's hover opens the full one.
@@ -293,7 +293,7 @@ pub fn update_stack_panel(
                     col.spawn((
                         Text::new(sub),
                         tf(if is_top { 11.0 } else { 10.0 }),
-                        TextColor(if is_top { theme::ACCENT_GOLD } else { theme::TEXT_SECONDARY }),
+                        TextColor(if is_top { theme::ACCENT_GOLD } else { theme::text_secondary() }),
                     ));
                 });
             });
@@ -304,7 +304,7 @@ pub fn update_stack_panel(
             p.spawn((
                 Text::new(format!("+ {older} older (in the pile beside)")),
                 tf(11.0),
-                TextColor(theme::TEXT_MUTED),
+                TextColor(theme::text_muted()),
             ));
         }
 
@@ -336,7 +336,7 @@ pub fn update_stack_panel(
             p.spawn((
                 Text::new(format!("Waiting for {}…", player_name(cv, cv.priority))),
                 tf(11.0),
-                TextColor(theme::TEXT_MUTED),
+                TextColor(theme::text_muted()),
             ));
         }
     });

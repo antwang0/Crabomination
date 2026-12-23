@@ -74,7 +74,7 @@ pub fn sync_panel(
                 border_radius: BorderRadius::all(theme::RADIUS_PANEL),
                 ..column(8.0)
             },
-            BackgroundColor(theme::PANEL_BG),
+            BackgroundColor(theme::panel_bg()),
             BorderColor::all(theme::ACCENT_GOLD.with_alpha(0.6)),
         );
         commands.spawn((look, LessonPanel, InGameRoot)).id()
@@ -103,7 +103,7 @@ pub fn sync_panel(
                 ));
             }
         });
-        let title_color = if said.ask == Ask::Wait { theme::TEXT_SECONDARY } else { theme::ACCENT_GOLD };
+        let title_color = if said.ask == Ask::Wait { theme::text_secondary() } else { theme::ACCENT_GOLD };
         p.spawn(text(f, said.title.as_str(), 17.0, title_color));
         for part in said.text.split("\n\n") {
             p.spawn(body(f, part));

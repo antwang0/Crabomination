@@ -81,7 +81,7 @@ pub fn setup_quality_panel(
                 display: Display::None,
                 ..default()
             },
-            BackgroundColor(theme::OVERLAY_BG),
+            BackgroundColor(theme::overlay_bg()),
             // The escape menu is the pause surface — it must always be
             // reachable and on top, so it takes the highest band in
             // `theme::layer`. (This used to be a bare `1000`, chosen
@@ -104,7 +104,7 @@ pub fn setup_quality_panel(
                     border_radius: BorderRadius::all(theme::RADIUS_PANEL),
                     ..default()
                 },
-                BackgroundColor(theme::PANEL_BG),
+                BackgroundColor(theme::panel_bg()),
             ))
             .with_children(|p| {
             // Title.
@@ -117,7 +117,7 @@ pub fn setup_quality_panel(
             p.spawn((
                 Text::new(format_speed(speed.0)),
                 tf(11.0),
-                TextColor(theme::TEXT_SECONDARY),
+                TextColor(theme::text_secondary()),
                 SpeedSliderLabel,
             ));
             // The track itself is a clickable Button so Bevy reports
@@ -151,7 +151,7 @@ pub fn setup_quality_panel(
             p.spawn((
                 Text::new("Quality"),
                 tf(11.0),
-                TextColor(theme::TEXT_SECONDARY),
+                TextColor(theme::text_secondary()),
             ));
             p.spawn(Node {
                 flex_direction: FlexDirection::Row,
@@ -183,7 +183,7 @@ pub fn setup_quality_panel(
             p.spawn((
                 Text::new("UI size"),
                 tf(11.0),
-                TextColor(theme::TEXT_SECONDARY),
+                TextColor(theme::text_secondary()),
             ));
             p.spawn((
                 Button,
@@ -199,13 +199,33 @@ pub fn setup_quality_panel(
                 children![(Text::new(""), tf(12.0), TextColor(theme::TEXT_PRIMARY), Pickable::IGNORE)],
             ));
 
+            // ── Colors ────────────────────────────────────────────────
+            // The main menu's two rows. Labelled by `handle_color_toggles`.
+            p.spawn((Text::new("Colors"), tf(11.0), TextColor(theme::text_secondary())));
+            p.spawn(Node { column_gap: Val::Px(4.0), ..default() }).with_children(|row| {
+                for toggle in [ColorToggle::ColorBlind, ColorToggle::HighContrast] {
+                    row.spawn((
+                        Button,
+                        Node {
+                            padding: UiRect::axes(Val::Px(8.0), Val::Px(5.0)),
+                            border_radius: BorderRadius::all(theme::RADIUS_BUTTON),
+                            ..default()
+                        },
+                        BackgroundColor(theme::BUTTON_NEUTRAL_BG),
+                        HoverTint::new(theme::BUTTON_NEUTRAL_BG),
+                        toggle,
+                        children![(Text::new(""), tf(12.0), TextColor(theme::TEXT_PRIMARY), Pickable::IGNORE)],
+                    ));
+                }
+            });
+
             // ── Take-backs ────────────────────────────────────────────
             // The main menu's Settings row, here too. Labelled by
             // `handle_takebacks_button`.
             p.spawn((
                 Text::new("Take-backs"),
                 tf(11.0),
-                TextColor(theme::TEXT_SECONDARY),
+                TextColor(theme::text_secondary()),
                 PlayersOnly,
             ));
             p.spawn((
@@ -232,7 +252,7 @@ pub fn setup_quality_panel(
             p.spawn((
                 Text::new("Match"),
                 tf(11.0),
-                TextColor(theme::TEXT_SECONDARY),
+                TextColor(theme::text_secondary()),
             ));
             p.spawn(Node {
                 flex_direction: FlexDirection::Row,
@@ -523,6 +543,49 @@ pub fn handle_ui_size_button(
     }
     let label = crate::systems::settings_menu::ui_size_label(store.0.graphics.ui_size, ui_scale.0);
     for children in &labels {
+        for child in children.iter() {
+            if let Ok(mut t) = texts.get_mut(child)
+                && t.0 != label
+            {
+                t.0 = label.clone();
+            }
+        }
+    }
+}
+
+/// The Esc menu's color settings.
+#[derive(Component, Clone, Copy, PartialEq)]
+pub enum ColorToggle {
+    ColorBlind,
+    HighContrast,
+}
+
+/// Turn a color setting over on a click and persist it; keep both buttons'
+/// labels current. `colors::apply_color_mode` repaints.
+pub fn handle_color_toggles(
+    mut store: ResMut<crate::config::ConfigStore>,
+    mut gameplay: ResMut<crate::config::GameplayConfig>,
+    clicks: Query<(&Interaction, &ColorToggle), Changed<Interaction>>,
+    labels: Query<(&ColorToggle, &Children)>,
+    mut texts: Query<&mut Text>,
+) {
+    for (_, toggle) in clicks.iter().filter(|(i, _)| **i == Interaction::Pressed) {
+        let on = match toggle {
+            ColorToggle::ColorBlind => &mut gameplay.color_blind,
+            ColorToggle::HighContrast => &mut gameplay.high_contrast,
+        };
+        *on = !*on;
+        let (color_blind, high_contrast) = (gameplay.color_blind, gameplay.high_contrast);
+        crate::config::update_store(&mut store, |c| {
+            (c.gameplay.color_blind, c.gameplay.high_contrast) = (color_blind, high_contrast);
+        });
+    }
+    let on_off = crate::systems::settings_menu::on_off;
+    for (toggle, children) in &labels {
+        let label = match toggle {
+            ColorToggle::ColorBlind => format!("Color blind friendly: {}", on_off(gameplay.color_blind)),
+            ColorToggle::HighContrast => format!("High contrast: {}", on_off(gameplay.high_contrast)),
+        };
         for child in children.iter() {
             if let Ok(mut t) = texts.get_mut(child)
                 && t.0 != label

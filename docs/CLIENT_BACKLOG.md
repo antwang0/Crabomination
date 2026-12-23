@@ -227,7 +227,7 @@ screenshot, "read" = in the code; nothing here was played by hand.
 
 **E. Polish**
 - **One settings panel.** Seen: the in-game Esc panel has speed, quality,
-  UI size, take-backs; sound volume, reduced motion, the win meter and the
+  UI size, colors, take-backs; sound volume, reduced motion, the win meter and the
   shortcuts list are main-menu only.
 - **Body text.** Seen: Mirano Extended Light at 12-14 px for the log, hints
   and prompts, and inactive phase names in dim grey on dark. A regular-weight
@@ -720,6 +720,31 @@ first game has been played or "Not Now" is pressed
 Native only: it is a local match. Not recorded in History. Harness:
 `--lesson`. ⏳ Keys are named as on a keyboard, also with a pad in hand. ⏳
 Choosing whether to keep an opening hand is only mentioned at the end.
+
+## Color blind friendly colors and high contrast (2026-12-23) — shipped
+
+Two switches, in Settings and in the Esc menu (`GameplayConfig::color_blind`,
+`high_contrast`), which take effect at once.
+
+- `crate::colors`: every color that tells two states apart is a `Tone`, a row
+  with its standard color and, where it differs, its color blind friendly and
+  its high contrast one. The theme's changeable colors are functions over it;
+  its constants look the same in every mode. A new color that means something
+  goes in that table, not in the code that draws it.
+- One friendly set for all three kinds of color blindness: blue is yes, orange
+  careful, yellow the one picked, pale cyan the other way. The tests simulate
+  each kind (Machado 2009) and measure every group of tones that can be on
+  screen together; the standard set's playable green and target gold come out
+  3 apart, where the friendly frames are at least 12. "Will die" and "castable
+  another way" frames are dashed besides (`card::mesh::frame_mesh`).
+- High contrast: words at 7:1 on panels, solid panels, an edge on every button,
+  wider frames, a darker table with stronger mats, and cards that aren't
+  choices dim less (`systems::focus`).
+- Changing a switch repaints what is on screen (`apply_color_mode`).
+
+The standard look is unchanged. Harness: `--color-blind`, `--high-contrast`.
+⏳ P/T badges are colored numbers in the thin UI font, pale at a small size in
+any mode; see "Body text" above.
 
 ## Draft pick help (2026-11-15) — shipped
 
@@ -1985,7 +2010,8 @@ Cross-references the detailed entries below where one exists.
   ✅ Settings → "Reduced motion" (`GameplayConfig::reduced_motion`,
   `animate::ReducedMotion`): no impact bursts, hit flash, card jolt or mana
   motes, and rings / arrow light / the active-seat glow hold still — card
-  moves and damage numerals stay (2026-11-15). ✅ Keyboard in prompts
+  moves and damage numerals stay (2026-11-15). ✅ Color blind friendly colors
+  and high contrast (2026-12-23), see their section above. ✅ Keyboard in prompts
   (`systems::modal_keys`): while a decision prompt, the alt-cost picker or
   the game-over screen is up, Tab / arrows move a focus ring across its
   buttons and Enter / Space presses the focused one (its own
@@ -2037,8 +2063,8 @@ indicator + click target. Slims the 2-D chip strip.
   (`systems::focus`, 2026-09-28); legal targets carry pulsing rings.
 - Card-name → log preview ⏳ — hover region pops Scryfall image. See
   Hover-Dwell Card Preview.
-- Theme variants ⏳ — light / high-contrast / colorblind palette in
-  `theme.rs`.
+- Theme variants 🟡 — ✅ high contrast and color blind friendly (`crate::colors`,
+  2026-12-23); a light one ⏳.
 
 **Tier 3**
 - Replay scrubber ✅ — see "Replays" above.

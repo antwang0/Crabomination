@@ -274,13 +274,13 @@ pub fn update_undo_button(
         }
     };
     for mut color in &mut label {
-        color.0 = if live { theme::TEXT_PRIMARY } else { theme::TEXT_MUTED };
+        color.0 = if live { theme::TEXT_PRIMARY } else { theme::text_muted() };
     }
     for (mut t, mut color) in &mut caption {
         if t.0 != text {
             t.0 = text.clone();
         }
-        color.0 = theme::TEXT_MUTED;
+        color.0 = theme::text_muted();
     }
 }
 
@@ -335,13 +335,13 @@ pub fn sync_undo_history(
                 border_radius: BorderRadius::all(theme::RADIUS_PANEL),
                 ..default()
             },
-            BackgroundColor(theme::PANEL_BG),
+            BackgroundColor(theme::panel_bg()),
             UndoHistoryPanel,
             crate::systems::game_ui::InGameRoot,
             GlobalZIndex(theme::layer::MODAL),
         ))
         .with_children(|panel| {
-            panel.spawn((Text::new("Take back to before…"), fonts.tf(13.0), TextColor(theme::TEXT_SECONDARY)));
+            panel.spawn((Text::new("Take back to before…"), fonts.tf(13.0), TextColor(theme::text_secondary())));
             for point in takeback.points.iter().rev() {
                 panel
                     .spawn((
@@ -364,7 +364,7 @@ pub fn sync_undo_history(
                         ));
                     });
             }
-            panel.spawn((Text::new("Esc to close"), fonts.tf(10.0), TextColor(theme::TEXT_MUTED)));
+            panel.spawn((Text::new("Esc to close"), fonts.tf(10.0), TextColor(theme::text_muted())));
         });
 }
 
@@ -478,7 +478,7 @@ pub fn sync_asked_banner(
                     border_radius: BorderRadius::all(Val::Px(6.0)),
                     ..default()
                 },
-                BackgroundColor(theme::HUD_BG),
+                BackgroundColor(theme::hud_bg()),
             ))
             .with_children(|bar| {
                 bar.spawn((Text::new(line), AskedBannerText, fonts.tf(15.0), TextColor(theme::TEXT_INFO), Pickable::IGNORE));
@@ -756,7 +756,7 @@ mod tests {
         for ev in &kept {
             world.resource_mut::<MatchStats>().fold(ev);
         }
-        world.resource_mut::<crate::game::GameLog>().push_event("P1 lost 2 life", theme::TEXT_BODY);
+        world.resource_mut::<crate::game::GameLog>().push_event("P1 lost 2 life", theme::text_body());
         world.resource_mut::<LifeHistory>().samples.insert(1, vec![(1, 18)]);
         world.resource_mut::<Takeback>().heard.push(Heard::Mark(5));
         app.update();
@@ -768,9 +768,9 @@ mod tests {
         }
         {
             let mut log = world.resource_mut::<crate::game::GameLog>();
-            log.push_event("P1 lost 2 life", theme::TEXT_BODY);
+            log.push_event("P1 lost 2 life", theme::text_body());
             log.push("Bot: good game");
-            log.push_event("You cast Lightning Bolt", theme::TEXT_BODY);
+            log.push_event("You cast Lightning Bolt", theme::text_body());
         }
         world.resource_mut::<LifeHistory>().samples.insert(1, vec![(1, 18), (2, 15)]);
         world.resource_mut::<Takeback>().heard.push(Heard::Mark(6));

@@ -233,11 +233,11 @@ pub fn sync_out_panel(
                 border_radius: BorderRadius::all(RADIUS_PANEL),
                 ..default()
             },
-            BackgroundColor(theme::PANEL_BG),
+            BackgroundColor(theme::panel_bg()),
             BorderColor::all(theme::ACCENT_ORANGE),
             children![
                 (Text::new(title), tf(24.0), TextColor(theme::ACCENT_ORANGE)),
-                (Text::new(detail), tf(14.0), TextColor(theme::TEXT_BODY)),
+                (Text::new(detail), tf(14.0), TextColor(theme::text_body())),
                 (
                     Node { flex_direction: FlexDirection::Row, column_gap: Val::Px(12.0), ..default() },
                     children![

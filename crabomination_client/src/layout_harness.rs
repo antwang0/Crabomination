@@ -102,6 +102,10 @@ pub struct HarnessArgs {
     pub join: Option<String>,
     /// `--ui-size PERCENT` (0 = Auto): the UI size for this run.
     pub ui_size: Option<u16>,
+    /// `--color-blind`, `--high-contrast`: those colors for this run
+    /// (`crate::colors`).
+    pub color_blind: bool,
+    pub high_contrast: bool,
     /// `--zoom-card NAME`: the camera looks down on this card of the
     /// viewer's from close by.
     pub zoom_card: Option<String>,
@@ -210,6 +214,8 @@ impl HarnessArgs {
             online: args.iter().any(|a| a == "--online"),
             join: value("--join"),
             ui_size: value("--ui-size").and_then(|v| v.parse().ok()),
+            color_blind: args.iter().any(|a| a == "--color-blind"),
+            high_contrast: args.iter().any(|a| a == "--high-contrast"),
             zoom_card: value("--zoom-card"),
             demo_damage: args.iter().any(|a| a == "--demo-damage"),
             stack: value("--stack-depth")
@@ -709,7 +715,7 @@ pub fn spawn_mana_gallery(
                 padding: UiRect::all(Val::Px(12.0)),
                 ..default()
             },
-            BackgroundColor(crate::theme::PANEL_BG),
+            BackgroundColor(crate::theme::panel_bg()),
             GlobalZIndex(crate::theme::layer::MODAL),
             crate::systems::game_ui::InGameRoot,
         ))
@@ -736,7 +742,7 @@ pub fn spawn_mana_gallery(
                 align_items: AlignItems::Center,
                 ..default()
             },
-            BackgroundColor(crate::theme::PANEL_BG),
+            BackgroundColor(crate::theme::panel_bg()),
             GlobalZIndex(crate::theme::layer::MODAL),
             crate::systems::game_ui::InGameRoot,
         ))

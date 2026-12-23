@@ -8,10 +8,6 @@ pub(super) const BROWSER_CARD_WIDTH: f32 = 220.0;
 pub(super) const BROWSER_CARD_HEIGHT: f32 = BROWSER_CARD_WIDTH * CARD_ASPECT_RATIO;
 pub(super) const BROWSER_COLS: u32 = 4;
 
-/// The hand's "castable now" green (`card::spawn`'s castable border), for
-/// graveyard cards the server says can be cast right now.
-pub(crate) const CASTABLE_GREEN: Color = Color::srgb(0.20, 0.90, 0.35);
-
 /// How a graveyard card can be cast from there, if at all: its badge text
 /// ("Flashback {2}") and the action a click submits. One precedence for the
 /// browser and the cast strip (`systems::graveyard_casts`), matching the
@@ -149,7 +145,7 @@ pub fn graveyard_browser(
                     align_items: AlignItems::Center,
                     ..default()
                 },
-                BackgroundColor(theme::OVERLAY_BG),
+                BackgroundColor(theme::overlay_bg()),
                 Button,
                 InGameRoot,
                 GlobalZIndex(theme::layer::MODAL),
@@ -167,7 +163,7 @@ pub fn graveyard_browser(
                     overflow: Overflow::scroll_y(),
                     ..default()
                 },
-                BackgroundColor(theme::PANEL_BG),
+                BackgroundColor(theme::panel_bg()),
                 bevy::ui_widgets::ScrollArea,
                 crate::systems::ui_card_hover::PreviewAnchor,
             ))
@@ -204,7 +200,7 @@ pub fn graveyard_browser(
                     panel.spawn((
                         Text::new("Empty"),
                         ui_fonts.tf(14.0),
-                        TextColor(theme::TEXT_SECONDARY),
+                        TextColor(theme::text_secondary()),
                         Pickable::IGNORE,
                     ));
                 } else {
@@ -242,7 +238,7 @@ pub fn graveyard_browser(
                                         border: UiRect::all(Val::Px(if *castable_now { 3.0 } else { 0.0 })),
                                         ..default()
                                     },
-                                    BorderColor::all(CASTABLE_GREEN),
+                                    BorderColor::all(crate::colors::Tone::Castable.color()),
                                     GraveyardCardItem {
                                         name: name.clone(),
                                         recast: *recast,
@@ -273,7 +269,7 @@ pub fn graveyard_browser(
                                                 justify_content: JustifyContent::Center,
                                                 ..default()
                                             },
-                                            BackgroundColor(theme::OVERLAY_BG),
+                                            BackgroundColor(theme::overlay_bg()),
                                             Pickable::IGNORE,
                                         ))
                                         .with_children(|b| {
@@ -294,7 +290,7 @@ pub fn graveyard_browser(
                 panel.spawn((
                     crate::keybinds::key_text(crate::keybinds::Action::Graveyard, "Press {} or Esc, or click outside to close"),
                     ui_fonts.tf(11.0),
-                    TextColor(theme::TEXT_MUTED),
+                    TextColor(theme::text_muted()),
                     Pickable::IGNORE,
                 ));
             });
@@ -478,7 +474,7 @@ pub fn exile_browser(
                 align_items: AlignItems::Center,
                 ..default()
             },
-            BackgroundColor(theme::OVERLAY_BG),
+            BackgroundColor(theme::overlay_bg()),
             Button,
             InGameRoot,
             GlobalZIndex(theme::layer::MODAL),
@@ -496,7 +492,7 @@ pub fn exile_browser(
                 overflow: Overflow::scroll_y(),
                 ..default()
             },
-            BackgroundColor(theme::PANEL_BG),
+            BackgroundColor(theme::panel_bg()),
             bevy::ui_widgets::ScrollArea,
             crate::systems::ui_card_hover::PreviewAnchor,
         ))
@@ -517,7 +513,7 @@ pub fn exile_browser(
             panel.spawn((
                 Text::new("Empty"),
                 ui_fonts.tf(14.0),
-                TextColor(theme::TEXT_SECONDARY),
+                TextColor(theme::text_secondary()),
                 Pickable::IGNORE,
             ));
         } else {
@@ -527,7 +523,7 @@ pub fn exile_browser(
                 panel.spawn((
                     Text::new(format!("{} ({})", owner_label(owner), section.len())),
                     ui_fonts.tf(14.0),
-                    TextColor(theme::TEXT_BODY),
+                    TextColor(theme::text_body()),
                     Pickable::IGNORE,
                 ));
                 panel
@@ -561,7 +557,7 @@ pub fn exile_browser(
                                 tile.spawn((
                                     Text::new(name.clone()),
                                     ui_fonts.tf(12.0),
-                                    TextColor(theme::TEXT_SECONDARY),
+                                    TextColor(theme::text_secondary()),
                                     Pickable::IGNORE,
                                 ));
                             }
@@ -575,7 +571,7 @@ pub fn exile_browser(
                                         justify_content: JustifyContent::Center,
                                         ..default()
                                     },
-                                    BackgroundColor(theme::OVERLAY_BG),
+                                    BackgroundColor(theme::overlay_bg()),
                                     Pickable::IGNORE,
                                 ))
                                 .with_children(|b| {
@@ -621,7 +617,7 @@ pub fn exile_browser(
                     p.attraction_junkyard.len()
                 )),
                 ui_fonts.tf(14.0),
-                TextColor(theme::TEXT_BODY),
+                TextColor(theme::text_body()),
                 Pickable::IGNORE,
             ));
             panel
@@ -666,7 +662,7 @@ pub fn exile_browser(
         panel.spawn((
             crate::keybinds::key_text(crate::keybinds::Action::Exile, "Press {} or Esc, or click outside to close"),
             ui_fonts.tf(11.0),
-            TextColor(theme::TEXT_MUTED),
+            TextColor(theme::text_muted()),
             Pickable::IGNORE,
         ));
     });

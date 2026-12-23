@@ -276,7 +276,7 @@ pub fn sync_reaction_panel(
         // A button itself, so that a click between the others isn't one
         // anywhere else.
         let root = (ReactionPanel, Button, Press::Panel, InGameRoot, GlobalZIndex(theme::layer::CHAT));
-        let look = (BackgroundColor(theme::PANEL_BG), BorderColor::all(theme::BUTTON_NEUTRAL_BG));
+        let look = (BackgroundColor(theme::panel_bg()), BorderColor::all(theme::BUTTON_NEUTRAL_BG));
         commands.spawn((panel, root, look)).with_children(|p| {
             if *corner == Corner::Talk {
                 for pair in [0, 2, 4, 6] {
@@ -423,7 +423,7 @@ pub fn sync_bubbles(
             ..default()
         };
         let color = seat_color(b.seat);
-        let look = (BackgroundColor(theme::PANEL_BG), BorderColor::all(color));
+        let look = (BackgroundColor(theme::panel_bg()), BorderColor::all(color));
         let over_it = UiTransform { translation: Val2::percent(-50.0, -100.0), ..UiTransform::IDENTITY };
         let root = (BubbleNode(b.number), InGameRoot, Pickable::IGNORE, GlobalZIndex(theme::layer::BANNER));
         commands.spawn((place, look, over_it, root)).with_children(|p| {

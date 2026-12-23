@@ -52,7 +52,7 @@ pub fn spawn_watch_panel(column: &mut ChildSpawnerCommands, ui_fonts: &UiFonts) 
                 display: Display::None,
                 ..default()
             },
-            BackgroundColor(theme::HUD_BG),
+            BackgroundColor(theme::hud_bg()),
             WatchPanel,
         ))
         .with_children(|p| {

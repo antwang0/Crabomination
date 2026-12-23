@@ -22,7 +22,7 @@ use crate::ui_button::{Button, Interaction};
 
 use crate::menu::{DeckChoice, MenuFields, MenuRoot, PodDecksButton};
 use crate::theme::{
-    self, HoverTint, UiFonts, BUTTON_INFO_BG, BUTTON_SELECTED_GOOD_BG, FIELD_BG, FIELD_BG_FOCUSED,
+    self, HoverTint, UiFonts, BUTTON_INFO_BG, button_selected_good_bg, FIELD_BG, FIELD_BG_FOCUSED,
     RADIUS_BUTTON, RADIUS_PANEL,
 };
 
@@ -283,7 +283,7 @@ fn spawn_overlay(commands: &mut Commands, tf: &impl Fn(f32) -> TextFont, pod_siz
                         row.spawn((
                             Text::new("Type to search · click a deck for the selected seat · Esc closes"),
                             tf(11.0),
-                            TextColor(theme::TEXT_MUTED),
+                            TextColor(theme::text_muted()),
                         ));
                         row.spawn((
                             Button,
@@ -336,14 +336,14 @@ fn deck_row(
             Pickable::IGNORE,
         ))
         .with_children(|right| {
-            right.spawn((Text::new(detail), tf(11.0), TextColor(theme::TEXT_MUTED), Pickable::IGNORE));
+            right.spawn((Text::new(detail), tf(11.0), TextColor(theme::text_muted()), Pickable::IGNORE));
             // The column is reserved on every row; an empty text would set
             // the Random row's height by itself.
             let column = Node { width: Val::Px(70.0), flex_shrink: 0.0, ..default() };
             if power.is_empty() {
                 right.spawn((column, Pickable::IGNORE));
             } else {
-                right.spawn((Text::new(power), tf(11.0), TextColor(theme::TEXT_SECONDARY), column, Pickable::IGNORE));
+                right.spawn((Text::new(power), tf(11.0), TextColor(theme::text_secondary()), column, Pickable::IGNORE));
             }
         });
     });
@@ -379,7 +379,7 @@ pub(crate) fn refresh_deck_picker(
         let idle = match (on, tab.is_some()) {
             (false, _) => FIELD_BG,
             (true, true) => FIELD_BG_FOCUSED,
-            (true, false) => BUTTON_SELECTED_GOOD_BG,
+            (true, false) => button_selected_good_bg(),
         };
         if tint.idle != idle {
             *tint = HoverTint::new(idle);
