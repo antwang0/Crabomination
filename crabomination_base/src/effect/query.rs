@@ -881,11 +881,7 @@ impl Effect {
                 f(on_most);
                 f(on_none);
             }
-            Effect::PutAuraFromHandAttachedTo { else_, .. } => {
-                if let Some(e) = else_ {
-                    f(e);
-                }
-            }
+            Effect::PutAuraFromHandAttachedTo { else_: Some(e), .. } => f(e),
             Effect::TemptingOffer { body, declined } => {
                 f(body);
                 if let Some(d) = declined {

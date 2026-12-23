@@ -431,7 +431,7 @@ fn sarpadian_empires_makes_the_chosen_people() {
         assert!(activate(&mut g, book, 0, &[]));
         let made = tokens(&g, 0);
         assert_eq!((made.len(), named(&g, name)), (1, 1));
-        assert!(g.computed_permanent(made[0]).unwrap().colors.contains(&color));
+        assert!(g.computed_permanent(made[0]).unwrap().colors.contains(color));
     }
 }
 

@@ -59,6 +59,8 @@
 //!                       nothing (CR 608.2b)
 //!   meta_sweep faded    ... and what it did "this turn" ends though they left
 //!                       (CR 800.4k)
+//!   meta_sweep midway   a seat that leaves in the middle of a combat leaves the
+//!                       rest of it alone (CR 506.4)
 //!   meta_sweep crowned  a commander does what the card does, unless its text
 //!                       speaks of one or it leaves (CR 903.3)
 //!   meta_sweep agree    the targets offered are the targets taken (CR 601.2c)
@@ -840,7 +842,7 @@ fn copied_twice(def: &CardDefinition, ev: &str, how: &str) -> Option<Vec<String>
             for e in [
                 Effect::AddCounter { what: what(), kind: CounterType::PlusOnePlusOne, amount: Value::ONE },
                 Effect::GrantKeyword { what: what(), keyword: Keyword::Shadow, duration: rest },
-                Effect::GainActivatedAbility { what: what(), ability: Box::new(Default::default()), duration: rest },
+                Effect::GainActivatedAbility { what: what(), ability: Box::default(), duration: rest },
                 Effect::GrantTriggeredAbility { what: what(), trigger: Box::new(crabomination::effect::shortcut::etb(Effect::GainLife { who: Selector::You, amount: Value::ONE })), duration: rest },
                 Effect::BecomeColor { what: what(), colors: vec![crabomination::mana::Color::White], duration: rest, additive: false },
                 Effect::BecomeCreatureType { what: what(), creature_types: vec![CreatureType::Homarid], duration: rest },
@@ -1272,6 +1274,7 @@ fn main() {
                     "thinned" => leave::thinned(&def, ev),
                     "faded" => leave::faded(&def, ev),
                     "crowned" => leave::crowned(&def, ev),
+                    "midway" => if matches!(ev, "attack" | "o-attack") { leave::midway(&def, ev) } else { None },
                     "agree" => aim::agree(&def, ev),
                     "astray" => leave::astray(&def, ev),
                     "vain" => leave::vain(&def, ev),
