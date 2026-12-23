@@ -14,7 +14,7 @@
 use super::GameState;
 use super::types::{GameError, GameEvent, PendingDecision, ResumeContext};
 use crate::card::{CardId, Zone};
-use crate::decision::{Decision, DecisionAnswer};
+use crate::decision::{Decision, DecisionAnswer, DeciderKind};
 
 impl GameState {
     /// The SBA sweep's CR 903.9a pass. A prompting owner's commanders are left
@@ -32,7 +32,13 @@ impl GameState {
                 if self.commander_return_declined.contains(&id) || self.seat_suspends(owner) {
                     continue;
                 }
-                let answer = self.decider.decide(&Decision::CommanderRedirect { commander: id, would_be: zone });
+                // A seat nobody asks leaves one that returns by itself; a script
+                // speaks for itself.
+                let answer = if matches!(self.decider.kind(), DeciderKind::Auto) && self.commander_comes_back(id, zone) {
+                    DecisionAnswer::Bool(false)
+                } else {
+                    self.decider.decide(&Decision::CommanderRedirect { commander: id, would_be: zone })
+                };
                 if matches!(answer, DecisionAnswer::Bool(true)) {
                     self.return_commander(owner, id, zone);
                 } else {
