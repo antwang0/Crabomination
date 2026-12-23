@@ -314,6 +314,9 @@ const ALLOWED_MODELLING: &[(&str, &str)] = &[
     // "Cast this from your graveyard … If it would be put into your graveyard, exile it
     // instead": flashback at its own cost, under `flashback_condition`.
     ("Eelectrocute", "flashback"),
+    // "As an additional cost to cast this spell, you may pay …": `Keyword::PaidNotKicked` takes the kicker out of it.
+    ("Taste of Paradise", "kicker"),
+    ("Undergrowth", "kicker"),
     ("There's Coffee in that Nebula", "flashback"),
     ("Final Frontier", "flashback"),
     ("Open Communications", "flashback"),
