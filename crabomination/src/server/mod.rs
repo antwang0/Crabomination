@@ -174,6 +174,7 @@ pub mod puzzle_fra;
 pub mod lobby;
 mod remote_bot;
 pub mod stand_in;
+pub mod talk;
 mod decision_log;
 pub mod game_record;
 pub mod film;
@@ -541,6 +542,8 @@ pub struct MatchOptions {
     /// Bots for the seats of players who dropped, if the others want one
     /// (`stand_in`). Only with `reattach_rx`.
     pub stand_in: Option<StandIn>,
+    /// Let the players go on talking once it is over (`talk`).
+    pub talk_after: Option<talk::After>,
     /// The rope (`TableSettings::move_seconds`, or `CRAB_ACTION_TIMEOUT_SECS`).
     pub action_timeout: Option<Duration>,
     /// The chess clock (`CRAB_CHESS_CLOCK_SECS`).
@@ -563,6 +566,7 @@ impl Default for MatchOptions {
             spectate_rx: None,
             reconnect_grace: RECONNECT_GRACE,
             stand_in: None,
+            talk_after: None,
             action_timeout: action_timeout_from_env(),
             chess_clock: chess_clock_from_env(),
             journal: None,
@@ -616,10 +620,29 @@ pub fn run_match_full(
 
 /// The match actor. See [`MatchOptions`] for what a networked match adds.
 pub fn run_match_with(
+    state: GameState,
+    occupants: Vec<SeatOccupant>,
+    spectators: Vec<SeatChannel>,
+    mut options: MatchOptions,
+) -> MatchOutcome {
+    let after = options.talk_after.take();
+    let (inbox_tx, inbox) = mpsc::channel();
+    let mut room = talk::Room::new(state.players.iter().map(|p| p.name.clone()).collect(), inbox);
+    let outcome = play(state, occupants, spectators, options, inbox_tx, &mut room);
+    if let Some(after) = after.filter(|_| outcome.winner.is_some()) {
+        room.go_on(after);
+    }
+    outcome
+}
+
+/// The match itself, played in `room`, whose inbox `merged_tx` leads to.
+fn play(
     mut state: GameState,
     occupants: Vec<SeatOccupant>,
     spectators: Vec<SeatChannel>,
     options: MatchOptions,
+    merged_tx: mpsc::Sender<Inbox>,
+    room: &mut talk::Room,
 ) -> MatchOutcome {
     let MatchOptions {
         table,
@@ -630,6 +653,7 @@ pub fn run_match_with(
         spectate_rx,
         reconnect_grace,
         stand_in,
+        talk_after: _,
         action_timeout,
         chess_clock,
         journal,
@@ -678,16 +702,10 @@ pub fn run_match_with(
 
     let reconnect_enabled = reattach_rx.is_some();
     let spectate_enabled = spectate_rx.is_some();
-    let (merged_tx, merged_rx) = mpsc::channel::<Inbox>();
-    let mut seat_tx: Vec<Option<mpsc::Sender<ServerMsg>>> = Vec::with_capacity(n);
+    let talk::Room { names: _, seat_tx, spectator_tx, inbox: merged_rx, seat_epoch, connected, pace } = room;
     let mut bots: Vec<Option<Box<dyn Bot>>> = Vec::with_capacity(n);
     // Bot seats a player's client runs: the actor routes their answers in.
     let mut remote: Vec<Option<remote_bot::RemoteBotHandle>> = vec![None; n];
-    // Per-seat connection epoch (bumped on each reattach) and current
-    // connected flag. Bot seats stay at epoch 0 / `connected=false` and are
-    // never tracked for liveness.
-    let mut seat_epoch: Vec<u64> = vec![0; n];
-    let mut connected: Vec<bool> = vec![false; n];
     // The seats still in the game whose player dropped (reconnectable matches
     // only), and what the table last heard of them (`ServerMsg::Absent`).
     let mut chairs = stand_in::Chairs::new(n, stand_in);
@@ -698,14 +716,13 @@ pub fn run_match_with(
     // Each networked seat's connection, for its round trip, and when the
     // table next hears of them (`ServerMsg::Links`).
     let mut links: Vec<Option<Arc<wire::Link>>> = vec![None; n];
-    let mut links_due = Instant::now() + wire::PING_EVERY;
+    let mut links_due = Instant::now();
     let mut links_shown: Vec<Option<u32>> = Vec::new();
 
     // Spectator channels get the Human broadcast stream (with a
     // spectator-safe view) and their messages are discarded. They keep an
     // all-bot match alive so a streamed bot run doesn't return early, but
     // never keep a human match alive past its humans.
-    let mut spectator_tx: Vec<mpsc::Sender<ServerMsg>> = Vec::with_capacity(spectators.len());
     let mut live_spectators = spectators.len();
     for spec in spectators {
         let _ = spec.tx.send(ServerMsg::YourSeat(crate::net::SPECTATOR_SEAT));
@@ -889,13 +906,13 @@ pub fn run_match_with(
             && drive_bots(
                 &mut state,
                 &mut bots,
-                &seat_tx,
-                &spectator_tx,
+                seat_tx,
+                spectator_tx,
                 &snapshot_sink,
                 &mut last_progress_at,
             )
         {
-            broadcast_match_over(&state, &seat_tx, &spectator_tx);
+            broadcast_match_over(&state, seat_tx, spectator_tx);
             return capture_outcome(&state);
         }
         // A bot that plays for someone leaves nobody waiting: not on a choice
@@ -905,11 +922,11 @@ pub fn run_match_with(
             && chairs.has_bot(actor)
         {
             let action = plainest_action(&state);
-            if handle_action(&mut state, actor, action, None, &seat_tx, &spectator_tx).accepted() {
+            if handle_action(&mut state, actor, action, None, seat_tx, spectator_tx).accepted() {
                 last_progress_at = Instant::now();
                 publish_snapshot(&state, &snapshot_sink);
                 if state.is_game_over() {
-                    broadcast_match_over(&state, &seat_tx, &spectator_tx);
+                    broadcast_match_over(&state, seat_tx, spectator_tx);
                     return capture_outcome(&state);
                 }
                 continue;
@@ -926,7 +943,7 @@ pub fn run_match_with(
         // The bots may have moved the game into a new turn: points older
         // than the one before it go.
         if history.evict_before(state.turn_number) {
-            send_undo_points(&history, &seat_tx);
+            send_undo_points(&history, seat_tx);
         }
 
         if human_seats == 0 && live_spectators == 0 {
@@ -934,13 +951,13 @@ pub fn run_match_with(
         }
         // The bots are done: the position a human now waits on is settled.
         hint::cancel_stale(&mut hint_jobs, &state);
-        hint::prefetch(&mut hint_jobs, &state, |s| bots[s].is_none(), &seat_tx);
+        hint::prefetch(&mut hint_jobs, &state, |s| bots[s].is_none(), seat_tx);
 
         // A seat whose reconnect grace ran out concedes, unless the players
         // still at it have had a bot sit down there. Not while every human is
         // gone — that is the whole-match grace below, which ends the match
         // rather than handing it to whoever dropped last.
-        chairs.go_round(&state, &connected, &bots, if reconnect_enabled { reconnect_grace } else { Duration::ZERO });
+        chairs.go_round(&state, connected, &bots, if reconnect_enabled { reconnect_grace } else { Duration::ZERO });
         let voters: Vec<usize> = (0..n).filter(|&i| connected[i] && !state.players[i].eliminated).collect();
         if disconnect_deadline.is_none() {
             let now = Instant::now();
@@ -951,12 +968,12 @@ pub fn run_match_with(
                 paying[seat] = false;
                 ran_out[seat] = 0;
                 let text = format!("A bot plays for {} until they're back", state.players[seat].name);
-                broadcast_notice(&text, &seat_tx, &spectator_tx);
+                broadcast_notice(&text, seat_tx, spectator_tx);
                 continue;
             }
             if let Some(seat) = chairs.time_up(now) {
-                if concede_dropped_seat(&mut state, seat, "didn't reconnect", &seat_tx, &spectator_tx) {
-                    broadcast_match_over(&state, &seat_tx, &spectator_tx);
+                if concede_dropped_seat(&mut state, seat, "didn't reconnect", seat_tx, spectator_tx) {
+                    broadcast_match_over(&state, seat_tx, spectator_tx);
                     return capture_outcome(&state);
                 }
                 publish_snapshot(&state, &snapshot_sink);
@@ -967,7 +984,7 @@ pub fn run_match_with(
             let absent = chairs.absent(&state, &voters, now);
             let news = |seats: &[AbsentSeat]| seats.iter().map(AbsentSeat::without_the_time).collect::<Vec<_>>();
             if std::mem::take(&mut absent_untold) || news(&absent) != news(&absent_shown) {
-                send_to_all(ServerMsg::Absent { seats: absent.clone() }, &seat_tx, &spectator_tx);
+                send_to_all(ServerMsg::Absent { seats: absent.clone() }, seat_tx, spectator_tx);
                 absent_shown = absent;
             }
         }
@@ -980,13 +997,13 @@ pub fn run_match_with(
                 .map(|i| links[i].as_ref().filter(|_| connected[i]).and_then(|l| l.rtt_ms()))
                 .collect();
             if rtt_ms != links_shown {
-                send_to_all(ServerMsg::Links { rtt_ms: rtt_ms.clone() }, &seat_tx, &spectator_tx);
+                send_to_all(ServerMsg::Links { rtt_ms: rtt_ms.clone() }, seat_tx, spectator_tx);
                 links_shown = rtt_ms;
             }
         }
         // Nobody answered in time: the take-back is declined.
         if asked.as_ref().is_some_and(|a| Instant::now() >= a.deadline) {
-            decline_take_back(&mut asked, "no answer in time".into(), &seat_tx, &spectator_tx);
+            decline_take_back(&mut asked, "no answer in time".into(), seat_tx, spectator_tx);
         }
 
         // Pick how long to block waiting for the next message:
@@ -1028,14 +1045,14 @@ pub fn run_match_with(
                 bill_clock(&mut clock_left, &mut clock_since);
                 if let Some((seat, _)) = clock_since.take() {
                     if clock_left[seat].is_some_and(|left| left.is_zero()) {
-                        report_error(seat, "chess clock expired — you concede", &seat_tx);
+                        report_error(seat, "chess clock expired — you concede", seat_tx);
                         let rng = state.rng.position();
                         let events = state.concede(seat);
                         game_record::concede(&state, seat, rng);
                         let wire: Vec<GameEventWire> = crate::net::wire_events(&events);
-                        broadcast_update(&state, &wire, &seat_tx, &spectator_tx);
+                        broadcast_update(&state, &wire, seat_tx, spectator_tx);
                         if state.is_game_over() {
-                            broadcast_match_over(&state, &seat_tx, &spectator_tx);
+                            broadcast_match_over(&state, seat_tx, spectator_tx);
                             return capture_outcome(&state);
                         }
                         continue;
@@ -1048,7 +1065,7 @@ pub fn run_match_with(
                         // Broadcast every seat's remaining time so clients
                         // can render both clocks (and see who's burning
                         // time), not just their own countdown.
-                        send_clocks(&clock_left, Some(actor), &seat_tx);
+                        send_clocks(&clock_left, Some(actor), seat_tx);
                         game_record::clocks(&clock_left);
                     }
                 }
@@ -1118,10 +1135,10 @@ pub fn run_match_with(
                         report_error(
                             actor,
                             "action timeout — the server acted for you",
-                            &seat_tx,
+                            seat_tx,
                         );
                         let accepted =
-                            handle_action(&mut state, actor, action, None, &seat_tx, &spectator_tx).accepted();
+                            handle_action(&mut state, actor, action, None, seat_tx, spectator_tx).accepted();
                         rope = None;
                         ran_out[actor] = ran_out[actor].saturating_add(1);
                         if accepted {
@@ -1129,7 +1146,7 @@ pub fn run_match_with(
                             publish_snapshot(&state, &snapshot_sink);
                         }
                         if state.is_game_over() {
-                            broadcast_match_over(&state, &seat_tx, &spectator_tx);
+                            broadcast_match_over(&state, seat_tx, spectator_tx);
                             return capture_outcome(&state);
                         }
                         continue;
@@ -1159,7 +1176,7 @@ pub fn run_match_with(
                     // A take-back it asked for or must answer can't wait.
                     if asked.as_ref().is_some_and(|a| a.by == seat || a.waiting.contains(&seat)) {
                         let reason = format!("{} left the table", state.players[seat].name);
-                        decline_take_back(&mut asked, reason, &seat_tx, &spectator_tx);
+                        decline_take_back(&mut asked, reason, seat_tx, spectator_tx);
                     }
                     connected[seat] = false;
                     connected_humans = connected_humans.saturating_sub(1);
@@ -1177,12 +1194,12 @@ pub fn run_match_with(
                         let secs = reconnect_grace.as_secs();
                         broadcast_notice(
                             &format!("{name} disconnected — {secs} s to reconnect before they concede"),
-                            &seat_tx,
-                            &spectator_tx,
+                            seat_tx,
+                            spectator_tx,
                         );
                     } else if in_game && connected_humans > 0 {
-                        if concede_dropped_seat(&mut state, seat, "disconnected", &seat_tx, &spectator_tx) {
-                            broadcast_match_over(&state, &seat_tx, &spectator_tx);
+                        if concede_dropped_seat(&mut state, seat, "disconnected", seat_tx, spectator_tx) {
+                            broadcast_match_over(&state, seat_tx, spectator_tx);
                             return capture_outcome(&state);
                         }
                         publish_snapshot(&state, &snapshot_sink);
@@ -1242,12 +1259,12 @@ pub fn run_match_with(
                     }
                     let name = &state.players[seat].name;
                     match chairs.come_back(seat) {
-                        Some(None) => broadcast_notice(&format!("{name} reconnected"), &seat_tx, &spectator_tx),
+                        Some(None) => broadcast_notice(&format!("{name} reconnected"), seat_tx, spectator_tx),
                         Some(Some(turn)) => {
                             // It has more to say to them than to the others.
                             let them = seat_tx[seat].take();
                             let text = format!("{name} is back");
-                            broadcast_notice(&text, &seat_tx, &spectator_tx);
+                            broadcast_notice(&text, seat_tx, spectator_tx);
                             seat_tx[seat] = them;
                             let text = format!("You're back. A bot has played for you since turn {turn}.");
                             broadcast_notice(&text, &seat_tx[seat..=seat], &[]);
@@ -1310,11 +1327,11 @@ pub fn run_match_with(
                 // (CR 104.3a), and ends the request.
                 if asked.is_some() {
                     if !matches!(action, GameAction::Concede) {
-                        report_error(seat, "a take-back is waiting for an answer", &seat_tx);
+                        report_error(seat, "a take-back is waiting for an answer", seat_tx);
                         continue;
                     }
                     let reason = format!("{} conceded", state.players[seat].name);
-                    decline_take_back(&mut asked, reason, &seat_tx, &spectator_tx);
+                    decline_take_back(&mut asked, reason, seat_tx, spectator_tx);
                 }
                 // A human's deliberate action keeps an undo point: the state
                 // just before it. Not a concession, which may end the game,
@@ -1331,7 +1348,7 @@ pub fn run_match_with(
                 }
                 // Marked in every client's stream, ahead of what the action
                 // sends: a take-back cuts each log and its stats back to here.
-                let applied = handle_action(&mut state, seat, action, point, &seat_tx, &spectator_tx);
+                let applied = handle_action(&mut state, seat, action, point, seat_tx, spectator_tx);
                 match applied {
                     Applied::Suspended => {
                         paying[seat] = true;
@@ -1358,7 +1375,7 @@ pub fn run_match_with(
                         history.discard(id);
                     } else {
                         history.evict_before(state.turn_number);
-                        send_undo_points(&history, &seat_tx);
+                        send_undo_points(&history, seat_tx);
                     }
                 }
                 if applied.accepted() {
@@ -1367,17 +1384,17 @@ pub fn run_match_with(
                     publish_snapshot(&state, &snapshot_sink);
                 }
                 if state.is_game_over() {
-                    broadcast_match_over(&state, &seat_tx, &spectator_tx);
+                    broadcast_match_over(&state, seat_tx, spectator_tx);
                     return capture_outcome(&state);
                 }
             }
             ClientMsg::RequestUndo { to } => {
                 if asked.is_some() {
-                    report_error(seat, "a take-back is already waiting for an answer", &seat_tx);
+                    report_error(seat, "a take-back is already waiting for an answer", seat_tx);
                     continue;
                 }
                 let Some((point, before)) = history.peek(seat, to) else {
-                    report_error(seat, "nothing to take back", &seat_tx);
+                    report_error(seat, "nothing to take back", seat_tx);
                     continue;
                 };
                 // The other people at the table must allow it; bots do. A
@@ -1386,7 +1403,7 @@ pub fn run_match_with(
                 let others = (0..n).filter(|&i| i != seat && bots[i].is_none());
                 if let Some(away) = others.clone().find(|&i| chairs.is_empty(i)) {
                     let name = &state.players[away].name;
-                    report_error(seat, &format!("{name} is away — a take-back waits for everyone at the table"), &seat_tx);
+                    report_error(seat, &format!("{name} is away — a take-back waits for everyone at the table"), seat_tx);
                     continue;
                 }
                 // Nor can one a bot plays for, who hasn't seen the bot's part
@@ -1394,13 +1411,13 @@ pub fn run_match_with(
                 if let Some(away) = chairs.whose_moves(point.id) {
                     let name = &state.players[away].name;
                     let why = format!("that is from before a bot played for {name} — it waits until they're back");
-                    report_error(seat, &why, &seat_tx);
+                    report_error(seat, &why, seat_tx);
                     continue;
                 }
                 let waiting: Vec<usize> = others.filter(|&i| connected[i]).collect();
                 if waiting.is_empty() {
                     let to = Some(point.id);
-                    if take_back(&mut state, &mut history, &mut bots, seat, to, &seat_tx, &spectator_tx) {
+                    if take_back(&mut state, &mut history, &mut bots, seat, to, seat_tx, spectator_tx) {
                         chairs.set_up(&mut state, &bots);
                         paying.fill(false);
                         rope = None;
@@ -1417,13 +1434,13 @@ pub fn run_match_with(
                     waiting,
                     deadline: Instant::now() + undo::ASK_FOR,
                 };
-                send_to_all(a.message(), &seat_tx, &spectator_tx);
+                send_to_all(a.message(), seat_tx, spectator_tx);
                 asked = Some(a);
                 rope = None;
                 // Stop the chess clock: bill the running slice; nobody's runs.
                 bill_clock(&mut clock_left, &mut clock_since);
                 if clock_since.take().is_some() {
-                    send_clocks(&clock_left, None, &seat_tx);
+                    send_clocks(&clock_left, None, seat_tx);
                 }
             }
             ClientMsg::RespondUndo { accept } => {
@@ -1432,7 +1449,7 @@ pub fn run_match_with(
                 let name = state.players[seat].name.clone();
                 if seat == a.by {
                     if !accept {
-                        decline_take_back(&mut asked, format!("{name} withdrew it"), &seat_tx, &spectator_tx);
+                        decline_take_back(&mut asked, format!("{name} withdrew it"), seat_tx, spectator_tx);
                     }
                     continue;
                 }
@@ -1440,17 +1457,17 @@ pub fn run_match_with(
                     continue;
                 }
                 if !accept {
-                    decline_take_back(&mut asked, format!("{name} declined"), &seat_tx, &spectator_tx);
+                    decline_take_back(&mut asked, format!("{name} declined"), seat_tx, spectator_tx);
                     continue;
                 }
                 a.waiting.retain(|&s| s != seat);
                 if !a.waiting.is_empty() {
-                    send_to_all(a.message(), &seat_tx, &spectator_tx);
+                    send_to_all(a.message(), seat_tx, spectator_tx);
                     continue;
                 }
                 // Everyone allowed it.
                 let a = asked.take().expect("matched above");
-                if take_back(&mut state, &mut history, &mut bots, a.by, Some(a.to), &seat_tx, &spectator_tx) {
+                if take_back(&mut state, &mut history, &mut bots, a.by, Some(a.to), seat_tx, spectator_tx) {
                     chairs.set_up(&mut state, &bots);
                     paying.fill(false);
                     last_progress_at = Instant::now();
@@ -1460,18 +1477,18 @@ pub fn run_match_with(
             // The host decides whether this table plays with cheats
             // (`TableSettings::allow_cheats`).
             ClientMsg::Debug(_) if table.is_some_and(|t| !t.allow_cheats) => {
-                report_error(seat, "cheats are off at this table", &seat_tx);
+                report_error(seat, "cheats are off at this table", seat_tx);
             }
             ClientMsg::Debug(_) if asked.is_some() => {
-                report_error(seat, "a take-back is waiting for an answer", &seat_tx);
+                report_error(seat, "a take-back is waiting for an answer", seat_tx);
             }
             ClientMsg::Debug(debug) => {
                 let what = describe_debug(&debug);
-                if apply_debug(&mut state, seat, debug, &seat_tx, &spectator_tx) {
+                if apply_debug(&mut state, seat, debug, seat_tx, spectator_tx) {
                     // Allowed, but not in secret.
                     if table.is_some() {
                         let text = format!("{} cheated: {what}", state.players[seat].name);
-                        broadcast_notice(&text, &seat_tx, &spectator_tx);
+                        broadcast_notice(&text, seat_tx, spectator_tx);
                     }
                     last_progress_at = Instant::now();
                     publish_snapshot(&state, &snapshot_sink);
@@ -1482,22 +1499,9 @@ pub fn run_match_with(
                     chairs.vote(seat, absent, yes);
                 }
             }
-            ClientMsg::RequestHint => hint::request(&mut hint_jobs, &state, seat, &seat_tx),
+            ClientMsg::RequestHint => hint::request(&mut hint_jobs, &state, seat, seat_tx),
             ClientMsg::Chat { text } => {
-                if let Some(text) = sanitize_chat(&text) {
-                    let name = state
-                        .players
-                        .get(seat)
-                        .map(|p| p.name.clone())
-                        .unwrap_or_else(|| format!("P{seat}"));
-                    let msg = ServerMsg::Chat { seat, name, text };
-                    for tx in seat_tx.iter().flatten() {
-                        let _ = tx.send(msg.clone());
-                    }
-                    for tx in &spectator_tx {
-                        let _ = tx.send(msg.clone());
-                    }
-                }
+                talk::say(seat, &state.players[seat].name, &text, &mut pace[seat], seat_tx, spectator_tx);
             }
             // Lobby messages are meaningless once a match is under way (the
             // lobby driver consumes them before the match begins), and the
@@ -2158,7 +2162,7 @@ mod tests {
     use crate::player::Player;
     use crate::server::bot::HeuristicBot;
 
-    fn two_player_game() -> GameState {
+    pub(super) fn two_player_game() -> GameState {
         let mut state = GameState::new(vec![Player::new(0, "P0"), Player::new(1, "P1")]);
         // Start in main phase so PlayLand is legal.
         state.step = TurnStep::PreCombatMain;

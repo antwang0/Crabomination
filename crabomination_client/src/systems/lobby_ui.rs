@@ -22,6 +22,7 @@ use crate::menu::{AppState, Arrival, LobbyConnect, MatchFormat, MenuFields, Pend
 use crate::net_plugin::{leave_match, LobbyState, NetConnection, NetInbox, NetOutbox, ResumeInfo, ServerLink};
 use crate::online::Dial;
 use crate::saved_decks::{SavedDeck, suggested_name};
+use crate::systems::reactions::Muted;
 use crate::ui_button::Interaction;
 use crate::ui_kit::{FieldEntered, FieldFocus, TextField, TypingSet, not_typing};
 
@@ -33,6 +34,7 @@ pub struct LobbyUiPlugin;
 impl Plugin for LobbyUiPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Visit>()
+            .init_resource::<Muted>()
             .add_systems(OnEnter(AppState::Lobby), connect_to_lobby_server)
             .add_systems(OnExit(AppState::Lobby), (screen::despawn, end_visit))
             .add_systems(
@@ -421,6 +423,8 @@ enum Act {
     AddBot,
     /// Free this seat: of a player, a bot, or someone who isn't back yet.
     Remove(usize),
+    /// Don't show what this seat's player says, or do again.
+    Mute(usize),
     /// Another kind of bot in this seat, run where this one is.
     NextBot(usize),
     /// Move this seat's bot to this machine or the server.
@@ -451,6 +455,7 @@ fn act(
     mut entered: MessageReader<FieldEntered>,
     codes: Query<(Entity, &TextField), With<CodeField>>,
     mut clipboard: ResMut<bevy::clipboard::Clipboard>,
+    mut muted: ResMut<Muted>,
     // A browser hands the clipboard over some frames later.
     mut pasting: Local<Option<bevy::clipboard::ClipboardRead>>,
 ) {
@@ -539,6 +544,13 @@ fn act(
                 Some(screen::Seat::Open) | None => return,
             };
             ClientMsg::RemoveFromLobby { slot, name }
+        }
+        Act::Mute(slot) => {
+            let Some((info, me)) = &lobby.joined else { return };
+            if let Some(screen::Seat::Player { name, .. }) = screen::seats(info, *me).get(slot) {
+                muted.toggle(slot, name);
+            }
+            return;
         }
         Act::NextBot(slot) | Act::RunBot { slot, .. } => {
             let Some((info, me)) = &lobby.joined else { return };
@@ -631,11 +643,12 @@ fn send_chat(
     }
 }
 
-fn hear_chat(mut inbox: ResMut<crate::net_plugin::ChatInbox>, mut visit: ResMut<Visit>) {
+fn hear_chat(mut inbox: ResMut<crate::net_plugin::ChatInbox>, mut visit: ResMut<Visit>, muted: Res<Muted>) {
     if inbox.0.is_empty() {
         return;
     }
-    let said = inbox.0.drain(..).map(|(_seat, name, text)| (name, text));
+    let said = inbox.0.drain(..).filter(|(seat, name, _)| !muted.is(*seat, name));
+    let said = said.map(|(_seat, name, text)| (name, text));
     visit.chat.extend(said);
     let over = visit.chat.len().saturating_sub(CHAT_LINES);
     visit.chat.drain(..over);
@@ -667,6 +680,7 @@ mod tests {
         app.add_plugins(bevy::state::app::StatesPlugin)
             .init_state::<AppState>()
             .init_resource::<Visit>()
+            .init_resource::<Muted>()
             .init_resource::<Time<Real>>()
             .init_resource::<bevy::clipboard::Clipboard>()
             .init_resource::<MenuFields>()
@@ -686,6 +700,7 @@ mod tests {
                     arrive.run_if(|v: Res<Visit>| v.dialing()),
                     settle,
                     act,
+                    hear_chat,
                 )
                     .chain()
                     .run_if(in_state(AppState::Lobby)),
@@ -809,6 +824,17 @@ mod tests {
         let mut bob = visitor(&host, "Bob", Arrival::OnlyGame);
         until(&mut bob, |w| players(w) == 2);
         until(&mut ann, |w| players(w) == 2);
+        // The muted don't show, and the rest do.
+        let say = |app: &App, text: &str| {
+            app.world().resource::<NetOutbox>().submit_msg(ClientMsg::Chat { text: text.into() });
+        };
+        press(&mut ann, Act::Mute(1));
+        until(&mut ann, |w| w.resource::<Muted>().is(1, "Bob"));
+        say(&bob, "Hello?");
+        until(&mut bob, |w| w.resource::<Visit>().chat.len() == 1);
+        say(&ann, "Quiet here.");
+        until(&mut ann, |w| !w.resource::<Visit>().chat.is_empty());
+        assert_eq!(ann.world().resource::<Visit>().chat, [("Ann".to_string(), "Quiet here.".to_string())]);
         press(&mut ann, Act::Start);
         let [anns, bobs] = concede(ann, bob);
 

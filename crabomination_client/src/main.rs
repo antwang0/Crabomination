@@ -575,7 +575,7 @@ fn main() {
         // act a frame late, or on a press that had already been handled.
         .add_systems(
             PreUpdate,
-            systems::esc::compute_esc_focus.after(bevy::input::InputSystems),
+            (systems::esc::compute_esc_focus.after(bevy::input::InputSystems), systems::reactions::hold_the_keys),
         )
         // The pause menu sits at both ends of the precedence: it closes
         // ahead of everything, and opens only on a press no open surface
@@ -986,12 +986,21 @@ fn main() {
                 .run_if(in_state(AppState::InGame)),
         )
         .init_resource::<systems::chat::ChatInputState>()
+        .init_resource::<systems::reactions::Bubbles>()
+        .init_resource::<systems::reactions::ReactionMenu>()
+        .add_systems(OnEnter(AppState::Menu), systems::reactions::hear_everyone_again)
         .add_systems(
             Update,
             (
                 systems::chat::drain_chat_inbox,
+                // Before the chat's own keys, which it closes for.
+                systems::reactions::use_reaction_menu,
+                systems::reactions::chat_button,
                 systems::chat::handle_chat_input,
                 systems::chat::sync_chat_ui,
+                systems::reactions::sync_talk_corner,
+                systems::reactions::sync_reaction_panel,
+                systems::reactions::sync_bubbles,
             )
                 .chain()
                 .run_if(in_state(AppState::InGame)),

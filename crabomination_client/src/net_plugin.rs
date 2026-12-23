@@ -404,6 +404,12 @@ impl ServerLink {
         self.version.is_some_and(|v| v.protocol >= 3)
     }
 
+    /// Whether someone plays `seat`, not only a bot: also someone who lost the
+    /// connection.
+    pub(crate) fn has_player(&self, seat: usize) -> bool {
+        self.rtt_ms.get(seat).is_some_and(Option::is_some) || self.away.is_away(seat).is_some()
+    }
+
     /// Whether the debug console works here: always in a local match, in a
     /// lobby match if its host allowed it.
     pub fn cheats_allowed(&self) -> bool {

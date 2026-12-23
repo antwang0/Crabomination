@@ -119,7 +119,7 @@ impl StatChipKind {
             K::DrawCap | K::CombatCap | K::SpellLock | K::SkipCombat | K::Fog | K::NoLifegain => F::Lock,
             K::Shield | K::PlayerHexproof | K::Uncounterable | K::Redirect => F::Ward,
             K::Emblem | K::Monarch | K::Initiative | K::Blessing | K::Day | K::Night | K::TurnEffect
-            | K::DamageBonus | K::Cheats | K::StandIn => F::Status,
+            | K::DamageBonus | K::Cheats | K::StandIn | K::Muted => F::Status,
         }
     }
 }
@@ -157,6 +157,8 @@ pub(super) enum StatChipKind {
     Away,
     /// A bot plays for them until they are back.
     StandIn,
+    /// We don't want to hear them (`systems::reactions::Muted`).
+    Muted,
     /// The table's host allows the debug console.
     Cheats,
     Hand,
@@ -255,6 +257,7 @@ pub(super) fn stat_chip_tip(kind: StatChipKind) -> Option<&'static str> {
         K::PingSlow => "This player's ping, the round trip to the server, is high: expect their moves to lag",
         K::Away => "This player lost the connection and can still come back",
         K::StandIn => "This player lost the connection. A bot plays for them until they're back",
+        K::Muted => "You don't see what this player says. They aren't told",
         K::Cheats => "The host allows cheats at this table: any player can use the debug console",
         K::Hand => "Cards in hand / maximum hand size",
         K::Deck => "Cards left in library",
@@ -1046,10 +1049,13 @@ pub fn update_player_chip_target_outline(
 /// its effect.
 const SLOW_PING_MS: u32 = 250;
 
-/// `seat`'s ping, in a match on a server, or that its player is away; nothing
-/// for a bot.
-fn spawn_link_chip(row: &mut ChildSpawnerCommands, ui_fonts: &UiFonts, link: &ServerLink, seat: usize) {
+/// `seat`'s ping, in a match on a server, or that its player is away, and that
+/// we don't listen to them; nothing for a bot.
+fn spawn_link_chips(row: &mut ChildSpawnerCommands, ui_fonts: &UiFonts, link: &ServerLink, muted: bool, seat: usize) {
     use crabomination::net::Absence;
+    if muted {
+        spawn_stat_chip(row, ui_fonts, StatChipKind::Muted, "Muted".to_string());
+    }
     match (link.away.is_away(seat), link.rtt_ms.get(seat).copied().flatten()) {
         (Some(Absence::Bot), _) => spawn_stat_chip(row, ui_fonts, StatChipKind::StandIn, "Bot playing".to_string()),
         (Some(Absence::Gone { .. }), _) => spawn_stat_chip(row, ui_fonts, StatChipKind::Away, "Away".to_string()),
@@ -1097,7 +1103,7 @@ pub fn update_player_stats_chips(
         if let Some(label) = win_chance_label(cv.win_estimate.filter(|_| gameplay.win_meter)) {
             spawn_stat_chip(row, &ui_fonts, StatChipKind::WinChance, label);
         }
-        spawn_link_chip(row, &ui_fonts, &link, p.seat);
+        spawn_link_chips(row, &ui_fonts, &link, false, p.seat);
         if link.table.is_some_and(|t| t.allow_cheats) {
             spawn_stat_chip(row, &ui_fonts, StatChipKind::Cheats, "Cheats on".to_string());
         }
@@ -1818,8 +1824,9 @@ pub fn update_opponent_stats_rows(
     container_q: Query<Entity, With<OpponentStatsContainer>>,
     ticker: Res<super::life_ticker::LifeTicker>,
     link: Res<ServerLink>,
+    muted: Res<crate::systems::reactions::Muted>,
 ) {
-    if !view.is_changed() && !link.is_changed() {
+    if !view.is_changed() && !link.is_changed() && !muted.is_changed() {
         return;
     }
     let Ok(container) = container_q.single() else { return };
@@ -1862,7 +1869,7 @@ pub fn update_opponent_stats_rows(
                 if super::table_awareness::spawn_opponent_summary(row, &ui_fonts, &ticker, p, cv) {
                     return;
                 }
-                spawn_link_chip(row, &ui_fonts, &link, p.seat);
+                spawn_link_chips(row, &ui_fonts, &link, muted.is(p.seat, &p.name), p.seat);
                 if let Some(open) = open_mana_label(cv, p.seat) {
                     spawn_stat_chip(row, &ui_fonts, StatChipKind::OpenMana, open);
                 }

@@ -702,6 +702,7 @@ mod tests {
             .init_resource::<crate::game::PayTimesState>()
             .init_resource::<crate::game::AbilityMenuState>()
             .init_resource::<crate::systems::game_ui::hand_menu::HandMenuState>()
+            .init_resource::<crate::systems::reactions::ReactionMenu>()
             .add_systems(Update, apply_rewinds);
         app
     }

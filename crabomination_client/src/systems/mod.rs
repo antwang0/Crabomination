@@ -50,6 +50,7 @@ pub mod pt_label;
 pub mod agenda_badge;
 pub mod hand_chips;
 pub mod lock_badge;
+pub mod reactions;
 pub mod regen_badge;
 pub mod token_badge;
 pub mod puzzles;

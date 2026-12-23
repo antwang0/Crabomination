@@ -13,6 +13,7 @@
 //! | RB | Attack's key | attack / confirm attackers |
 //! | LB | End Turn's key | end turn |
 //! | Select | Ability menu's key | open the ability menu |
+//! | Right stick, pressed | React's key | the reactions, in an online game |
 //! | Start | F1 / Help's key | the shortcut overlay |
 //!
 //! The press is injected into `ButtonInput<KeyCode>` after Bevy's own input
@@ -38,6 +39,7 @@ pub fn key_for(button: GamepadButton, binds: &Keybinds) -> Option<KeyCode> {
         GamepadButton::RightTrigger => binds.key(Action::Attack),
         GamepadButton::LeftTrigger => binds.key(Action::EndTurn),
         GamepadButton::Select => binds.key(Action::AbilityMenu),
+        GamepadButton::RightThumb => binds.key(Action::React),
         GamepadButton::Start => binds.key(Action::ToggleHelp),
         _ => return None,
     })

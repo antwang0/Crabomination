@@ -15,6 +15,7 @@ use bevy::prelude::*;
 
 use crate::systems::decision_ui::hand_picks;
 use crate::systems::kb_cursor::{KbSelection, KeyboardCursor};
+use crate::systems::reactions::ReactionPanel;
 use crate::ui_button::{Button, Interaction};
 
 /// The focused modal button, and the one a key pressed last frame (to
@@ -42,6 +43,7 @@ pub type ModalRoots = Or<(
     With<crate::systems::game_ui::hand_menu::HandMenu>,
     With<crate::systems::game_over::GameOverModalRoot>,
     With<crate::systems::intro::IntroPanel>,
+    With<ReactionPanel>,
 )>;
 
 /// Whether a keyboard-walkable modal is up — `kb_cursor` yields then.
@@ -84,6 +86,7 @@ pub fn modal_keyboard_nav(
     keyboard: Res<ButtonInput<KeyCode>>,
     text_input: crate::systems::input_guard::TextInputGuard,
     roots: Query<Entity, ModalRoots>,
+    reactions: Query<Entity, With<ReactionPanel>>,
     children: Query<&Children>,
     buttons: Query<(), With<Button>>,
     start: Query<(), With<StartHere>>,
@@ -100,13 +103,16 @@ pub fn modal_keyboard_nav(
     {
         *i = Interaction::None;
     }
-    let picks = view.0.as_ref().filter(|_| !roots.is_empty()).map(hand_picks).unwrap_or_default();
+    // The reactions open over whatever else is up, and have the keys alone.
+    let on_top = reactions.iter().next();
+    let modals = roots.iter().filter(|root| on_top.is_none_or(|top| top == *root));
+    let picks = view.0.as_ref().filter(|_| !roots.is_empty() && on_top.is_none()).map(hand_picks).unwrap_or_default();
     // Left to right as they are fanned, which is not the order the server
     // holds them in.
     let mut fan: Vec<_> = hand.iter().filter(|(_, card, _)| picks.contains(&card.0)).collect();
     fan.sort_by_key(|(_, _, at)| at.slot);
     let mut list: Vec<Entity> = fan.into_iter().map(|(e, ..)| e).collect();
-    for root in &roots {
+    for root in modals {
         buttons_under(root, &children, &buttons, &mut list);
     }
     if list.is_empty() {

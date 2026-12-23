@@ -427,11 +427,13 @@ pub fn handle_card_pick_hand_click(
     mouse: Res<ButtonInput<MouseButton>>,
     keyboard: Res<ButtonInput<KeyCode>>,
     text_input: crate::systems::input_guard::TextInputGuard,
+    reactions: Res<crate::systems::reactions::ReactionMenu>,
     cursor: Res<crate::systems::kb_cursor::KeyboardCursor>,
     hovered_hand: Query<&crate::card::GameCardId, (With<crate::card::CardHovered>, With<crate::card::HandCard>)>,
 ) {
     let clicked = mouse.just_pressed(MouseButton::Left);
     let entered = !text_input.typing()
+        && !reactions.has_keys()
         && keyboard.any_just_pressed([KeyCode::Enter, KeyCode::NumpadEnter, KeyCode::Space]);
     let id = match cursor.selection {
         _ if clicked => hovered_hand.iter().next().map(|g| g.0),

@@ -1843,6 +1843,7 @@ pub struct Pickers<'w> {
     pub modal_cast: ResMut<'w, crate::game::PendingModalCast>,
     pub ability_menu: ResMut<'w, crate::game::AbilityMenuState>,
     pub hand_menu: ResMut<'w, super::hand_menu::HandMenuState>,
+    reactions: Res<'w, crate::systems::reactions::ReactionMenu>,
 }
 
 impl Pickers<'_> {
@@ -1862,6 +1863,12 @@ impl Pickers<'_> {
     /// elsewhere closes it.
     pub fn menu_open(&self) -> bool {
         self.ability_menu.card_id.is_some() || self.hand_menu.card_id.is_some()
+    }
+
+    /// Whether the keyboard is a menu's: one of those, or the reactions, which
+    /// are about no card and stay open whatever the game does.
+    pub fn menu_has_keys(&self) -> bool {
+        self.menu_open() || self.reactions.has_keys()
     }
 
     /// Close whatever is open. Compares before it writes: a changed state

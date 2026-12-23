@@ -72,6 +72,8 @@ pub enum EscSurface {
     ExileBrowser,
     /// The take-back list.
     UndoHistory,
+    /// The reactions.
+    Reactions,
     /// Any cast-flow picker: alt-cast, helper tap, spree, split, pay-times,
     /// ability menu, hand menu, or a held manual-mana payment.
     Picker,
@@ -134,6 +136,7 @@ pub struct EscSurfaceStates<'w, 's> {
     graveyard: Res<'w, crate::game::GraveyardBrowserState>,
     exile: Res<'w, crate::game::ExileBrowserState>,
     undo_history: Res<'w, crate::systems::takeback::UndoHistoryOpen>,
+    reactions: Res<'w, crate::systems::reactions::ReactionMenu>,
     alt_cast: Res<'w, crate::game::AltCastState>,
     helper_tap: Res<'w, crate::game::HelperTapState>,
     spree_cast: Res<'w, crate::game::SpreeCastState>,
@@ -185,6 +188,7 @@ impl EscSurfaceStates<'_, '_> {
             (S::GraveyardBrowser, self.graveyard.open),
             (S::ExileBrowser, self.exile.open),
             (S::UndoHistory, self.undo_history.0),
+            (S::Reactions, self.reactions.open),
             (S::Picker, any_picker),
             (S::ModePick, self.modal_cast.card_id.is_some()),
             (S::DecisionPrompt, cancellable_decision),
@@ -270,6 +274,8 @@ mod tests {
             S::ShortcutHelp,
             S::GraveyardBrowser,
             S::ExileBrowser,
+            S::UndoHistory,
+            S::Reactions,
             S::Picker,
             S::ModePick,
             S::DecisionPrompt,
@@ -283,6 +289,6 @@ mod tests {
         // contract every consumer relies on.
         assert_eq!(declared.first(), Some(&S::PauseMenu), "the pause surface closes first");
         assert_eq!(declared.last(), Some(&S::CameraFocus), "view state yields to everything");
-        assert_eq!(declared.len(), 12, "a new surface needs a precedence position and a test row");
+        assert_eq!(declared.len(), 14, "a new surface needs a precedence position and a test row");
     }
 }

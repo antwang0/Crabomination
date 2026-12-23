@@ -366,7 +366,7 @@ pub fn press_turn_buttons(
     mut ff: ResMut<FastForward>,
 ) {
     use crate::keybinds::Action;
-    let keys = !text_input.typing() && !pickers.menu_open();
+    let keys = !text_input.typing() && !pickers.menu_has_keys();
     let end_turn = btns.end_turn
         || (keys && !btns.equip_took_key && binds.just_pressed(&keyboard, Action::EndTurn));
     let next_turn = btns.next_turn || (keys && binds.just_pressed(&keyboard, Action::NextTurn));

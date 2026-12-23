@@ -9,6 +9,7 @@ use crabomination::net::{BotKind, HeldSeat, LobbyBotInfo, LobbyFormat, LobbyInfo
 use super::{Act, View, Visit};
 use crate::menu::{AppState, MatchFormat, MenuFields};
 use crate::net_plugin::{LobbyState, ResumeInfo, ServerLink};
+use crate::systems::reactions::{Muted, mute_label};
 use crate::online::Hosting;
 use crate::theme::{self, UiFonts};
 use crate::ui_kit::{self as ui, Look, TextField, body, button, column, note, panel, row, text, with_node};
@@ -530,7 +531,7 @@ pub(super) fn hosts(info: &LobbyInfo, me: usize) -> bool {
 }
 
 /// `new_server`: it lets the host free any seat, not just the last bot's.
-fn seat_rows(p: &mut ChildSpawnerCommands, f: &UiFonts, info: &LobbyInfo, me: usize, new_server: bool) {
+fn seat_rows(p: &mut ChildSpawnerCommands, f: &UiFonts, info: &LobbyInfo, me: usize, new_server: bool, muted: &Muted) {
     let hosting = hosts(info, me);
     let own_decks = brings_decks(Some(info.format), new_server);
     let mut offered = false;
@@ -546,6 +547,9 @@ fn seat_rows(p: &mut ChildSpawnerCommands, f: &UiFonts, info: &LobbyInfo, me: us
                         c.spawn(note(f, deck.unwrap_or("Dealt a deck")));
                     }
                 });
+                if !you {
+                    button(r, f, mute_label(muted.is(slot, name)), Look::Quiet, Act::Mute(slot));
+                }
                 if hosting && !you && new_server {
                     button(r, f, "Remove", Look::Quiet, Act::Remove(slot));
                 }
@@ -847,6 +851,7 @@ pub(super) fn fill_parts(
     link: Res<ServerLink>,
     visit: Res<Visit>,
     fields: Res<MenuFields>,
+    muted: Res<Muted>,
     parts: Query<(Entity, &Part)>,
     mut drawn: Local<bevy::platform::collections::HashMap<Entity, String>>,
 ) {
@@ -897,7 +902,7 @@ pub(super) fn fill_parts(
                 });
             }
             (Part::Seats, Some((info, me))) => {
-                fill(e, format!("{info:?} {me}"), &mut |p| seat_rows(p, f, info, *me, new_server));
+                fill(e, format!("{info:?} {me} {muted:?}"), &mut |p| seat_rows(p, f, info, *me, new_server, &muted));
             }
             (Part::Invite, Some((info, _))) => {
                 if let Some(invite) = &visit.invite {

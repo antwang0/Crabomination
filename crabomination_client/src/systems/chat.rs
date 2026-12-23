@@ -1,7 +1,8 @@
 //! In-match chat. `T` opens an input bar above the hand; Enter sends the
 //! line as [`ClientMsg::Chat`] (the server relays it to every seat and
 //! spectator), Escape cancels. Incoming [`ServerMsg::Chat`] lines land in
-//! the game log tinted with the info color.
+//! the game log tinted with the info color, and in a bubble at the speaker's
+//! seat (`systems::reactions`, which also has what is said without typing).
 
 use bevy::input::keyboard::{Key, KeyboardInput};
 use bevy::prelude::*;
@@ -10,6 +11,7 @@ use crabomination::net::ClientMsg;
 
 use crate::game::GameLog;
 use crate::net_plugin::{ChatInbox, NetOutbox};
+use crate::systems::reactions::{Bubbles, Muted};
 
 const MAX_CHAT_LEN: usize = 200;
 
@@ -28,9 +30,20 @@ pub struct ChatInputBar;
 #[derive(Component)]
 pub struct ChatInputText;
 
-/// Drain relayed chat lines into the game log.
-pub fn drain_chat_inbox(mut inbox: ResMut<ChatInbox>, mut log: ResMut<GameLog>) {
-    for (_seat, name, text) in inbox.0.drain(..) {
+/// Drain relayed chat lines into the game log and the bubbles, but for those
+/// of a muted player.
+pub fn drain_chat_inbox(
+    mut inbox: ResMut<ChatInbox>,
+    mut log: ResMut<GameLog>,
+    mut bubbles: ResMut<Bubbles>,
+    muted: Res<Muted>,
+    time: Res<Time>,
+) {
+    if inbox.0.is_empty() {
+        return;
+    }
+    for (seat, name, text) in inbox.0.drain(..).filter(|(seat, name, _)| !muted.is(*seat, name)) {
+        bubbles.say(seat, &text, time.elapsed_secs_f64());
         log.push_colored(format!("💬 {name}: {text}"), crate::theme::TEXT_INFO);
     }
 }

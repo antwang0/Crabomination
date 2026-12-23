@@ -804,8 +804,9 @@ Each a small targeted feature; sweep batch by batch.
 - ✅ **Spectator mode** (read-only `ClientView` stream).
 - ✅ **Player identity** — editable display name reaches every seat + log lines,
   persisted across launches.
-- 🟡 **Chat** — free in-match chat ships (`T`), and lobby-phase chat relays
-  to lobby members (same `T` input + a lobby panel). Remaining ⏳: emotes, mute.
+- ✅ **Chat** — in a match (`T`), at a lobby table and for two minutes after a
+  match (`server::talk`), with quick reactions (`Y`), bubbles at the seats and
+  a mute per player (`systems::reactions`).
 - ✅ **Timers** — per-action rope, the host's to set
   (`TableSettings::move_seconds`, else `CRAB_ACTION_TIMEOUT_SECS`) + per-game
   chess clock (`CRAB_CHESS_CLOCK_SECS`: per-seat match budget, flag fall

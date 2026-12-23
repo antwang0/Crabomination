@@ -27,6 +27,7 @@ pub enum Action {
     Exile,
     LifeGraph,
     Chat,
+    React,
     AnimSlower,
     AnimFaster,
     AnimReset,
@@ -105,6 +106,7 @@ pub const BINDINGS: &[Binding] = {
     &[
         b(ToggleHelp, General, KeyCode::F1, "Toggle this help (also ?)"),
         b(Chat, General, KeyCode::KeyT, "Chat"),
+        b(React, General, KeyCode::KeyY, "Say something quick (1 – 8), or mute a player"),
         b(Graveyard, General, KeyCode::KeyG, "Browse your graveyard (click a pile for others')"),
         b(Exile, General, KeyCode::KeyV, "Browse the exile zone"),
         b(LifeGraph, General, KeyCode::KeyI, "Per-turn life history graph"),
@@ -362,7 +364,7 @@ mod tests {
     fn all_actions() -> Vec<Action> {
         use Action::*;
         let all = [
-            ToggleHelp, ToggleLog, DebugConsole, ExportState, Graveyard, Exile, LifeGraph, Chat, AnimSlower,
+            ToggleHelp, ToggleLog, DebugConsole, ExportState, Graveyard, Exile, LifeGraph, Chat, React, AnimSlower,
             AnimFaster, AnimReset, Pass, EndTurn, NextTurn, Attack, HoldPriority, TakeBack, Hint, Flip,
             AltCost, AbilityMenu, Cycle, Equip, Keep, Mulligan, SerumPowder, PlanarDie,
             RevealAgenda, PeekBoard,
@@ -370,7 +372,7 @@ mod tests {
         for a in all {
             match a {
                 ToggleHelp | ToggleLog | DebugConsole | ExportState | Graveyard | Exile | LifeGraph | Chat
-                | AnimSlower | AnimFaster | AnimReset | Pass | EndTurn | NextTurn | Attack
+                | React | AnimSlower | AnimFaster | AnimReset | Pass | EndTurn | NextTurn | Attack
                 | HoldPriority | TakeBack | Hint | Flip | AltCost | AbilityMenu | Cycle | Equip | Keep
                 | Mulligan | SerumPowder | PlanarDie | RevealAgenda | PeekBoard => {}
             }

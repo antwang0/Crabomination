@@ -19,7 +19,7 @@
 use crate::fxhash::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{mpsc, Arc};
+use std::sync::{mpsc, Arc, Weak};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -31,6 +31,7 @@ use crate::net::{
 use crate::series::{self, Series};
 
 use super::game_record::{self, Journal, SeatRecord, TableRecord};
+use super::talk;
 use super::{
     run_match_with, MatchOptions, MatchOutcome, MctsBot, MctsConfig, Resumed, SeatChannel, SeatOccupant,
     StandIn, RECONNECT_GRACE, RESTART_GRACE,
@@ -209,6 +210,8 @@ struct RunningMatch<G> {
     /// The guard of each seat's latest connection; `None` for a bot, or a
     /// player who hasn't come back since a server restart.
     seat_guards: Vec<Option<G>>,
+    /// Which of those connections go on after the match ([`Driver::talking`]).
+    seats_here: Vec<Weak<()>>,
     spectator_guards: Vec<G>,
     /// The listing advertised to browsers; a private table isn't listed.
     info: SpectatableInfo,
@@ -723,6 +726,8 @@ pub struct LobbyManager {
     /// Connection → recent command timestamps inside [`FLOOD_WINDOW`]
     /// (the sliding-window flood gate behind [`Self::note_command`]).
     conn_cmd_times: HashMap<ConnId, Vec<Instant>>,
+    /// Connection → how much it has said at its table lately.
+    conn_pace: HashMap<ConnId, talk::Pace>,
     next_id: u64,
     /// The tables of the matches being played or just over, by match.
     tables: HashMap<u64, Table>,
@@ -824,6 +829,7 @@ impl LobbyManager {
     /// needed) and forget it. In the middle of a match the seat is held.
     pub fn disconnect(&mut self, conn: ConnId) -> LobbyOutcome {
         self.conn_cmd_times.remove(&conn);
+        self.conn_pace.remove(&conn);
         let mut out = match self.hold_seat(conn, Instant::now()) {
             Some(out) => out,
             None => self.remove_from_lobby(conn),
@@ -982,6 +988,10 @@ impl LobbyManager {
             return out;
         };
         let Some(text) = super::sanitize_chat(text) else { return out };
+        if !self.conn_pace.entry(conn).or_default().allows(Instant::now()) {
+            out.send(conn, ServerMsg::LobbyError { message: talk::TOO_FAST.into() });
+            return out;
+        }
         let Some(lobby) = self.lobbies.iter().find(|l| l.id == lobby_id) else { return out };
         let Some((seat, name)) = lobby.seats.iter().enumerate().find_map(|(i, s)| match s {
             Slot::Human { conn: c, name, .. } if *c == conn => Some((i, name.clone())),
@@ -1702,6 +1712,9 @@ struct Driver<G> {
     registry: HashMap<String, ResumeTarget>,
     /// Live matches, keyed by match id.
     running: HashMap<u64, RunningMatch<G>>,
+    /// The guards of players who may still be talking after their match, each
+    /// with what is gone once their connection is (`talk::After::here`).
+    talking: Vec<(Weak<()>, G)>,
     next_match_id: u64,
     /// A finished match reports here so the driver can prune its resume tokens
     /// (otherwise a stale token would only be cleared on a failed resume) and
@@ -1740,6 +1753,7 @@ impl<G> Driver<G> {
             channels: HashMap::default(),
             registry: HashMap::default(),
             running: HashMap::default(),
+            talking: Vec::new(),
             next_match_id: 0,
             done_tx,
             done_rx,
@@ -1754,13 +1768,17 @@ impl<G> Driver<G> {
     }
 
     /// Forget the matches that have ended: their tokens, and the slot guards
-    /// of everyone who was in them.
+    /// of everyone who was in them and has left.
     fn prune_finished(&mut self) {
         while let Ok(done) = self.done_rx.try_recv() {
             self.registry.retain(|_, target| target.match_id != done.match_id);
-            self.running.remove(&done.match_id);
+            if let Some(was) = self.running.remove(&done.match_id) {
+                let guards = was.seats_here.into_iter().zip(was.seat_guards);
+                self.talking.extend(guards.filter_map(|(here, guard)| Some((here, guard?))));
+            }
             self.mgr.match_over(done.match_id, done.winner, Instant::now());
         }
+        self.talking.retain(|(here, _)| here.strong_count() > 0);
     }
 
     fn connected(&mut self, id: ConnId, ch: SeatChannel, guard: G) {
@@ -2038,9 +2056,11 @@ impl<G> Driver<G> {
         }
         let (spectate_tx, spectate_rx) = mpsc::channel::<SeatChannel>();
         let (humans, seats) = (m.tokens.len(), m.occupants.len());
+        let here: Vec<Arc<()>> = (0..seats).map(|_| Arc::default()).collect();
         self.running.insert(match_id, RunningMatch {
             spectate_tx,
             seat_guards: m.seat_guards,
+            seats_here: here.iter().map(Arc::downgrade).collect(),
             spectator_guards: Vec::new(),
             info: SpectatableInfo {
                 match_id,
@@ -2071,6 +2091,7 @@ impl<G> Driver<G> {
             spectate_rx: Some(spectate_rx),
             reconnect_grace: if m.resumed.is_some() { RESTART_GRACE } else { RECONNECT_GRACE },
             stand_in: Some(self.stand_in(m.format, seats)),
+            talk_after: Some(talk::After { lasts: talk::TALK_FOR, here }),
             journal,
             resumed: m.resumed,
             ..MatchOptions::default()
@@ -3545,7 +3566,9 @@ mod flood_tests {
 
     /// A lobby server on a thread, and clients in this process.
     struct Served {
-        conns: mpsc::Sender<(ConnId, SeatChannel, ())>,
+        conns: mpsc::Sender<(ConnId, SeatChannel, Arc<()>)>,
+        /// Every connection's guard is one more of this.
+        guard: Arc<()>,
         stop: Arc<AtomicBool>,
         next: u64,
     }
@@ -3562,14 +3585,23 @@ mod flood_tests {
             let stop: Arc<AtomicBool> = Arc::default();
             let options = LobbyOptions { save_dir, stop: Arc::clone(&stop), ..LobbyOptions::default() };
             thread::spawn(move || serve_lobbies_with(new_conns, options));
-            Self { conns, stop, next: 0 }
+            Self { conns, guard: Arc::default(), stop, next: 0 }
         }
 
         fn connect(&mut self) -> crate::server::ClientChannel {
             let (seat, client) = crate::server::seat_pair();
-            self.conns.send((ConnId(self.next), seat, ())).unwrap();
+            self.conns.send((ConnId(self.next), seat, Arc::clone(&self.guard))).unwrap();
             self.next += 1;
             client
+        }
+
+        /// Wait until the server counts `n` connections.
+        fn holds(&self, n: usize) {
+            let deadline = Instant::now() + Duration::from_secs(20);
+            while Arc::strong_count(&self.guard) - 1 != n {
+                assert!(Instant::now() < deadline, "{} connections, not {n}", Arc::strong_count(&self.guard) - 1);
+                thread::sleep(Duration::from_millis(5));
+            }
         }
 
         /// A Modern lobby with two players in it, and their resume tokens.
@@ -3653,6 +3685,38 @@ mod flood_tests {
                 assert_eq!(why, "cheats are off at this table");
             }
         }
+    }
+
+    /// Whoever stays to talk after a match keeps their place among the
+    /// server's connections, and is no longer counted once they are gone.
+    #[test]
+    fn talking_after_a_match_still_counts_as_connected() {
+        let mut server = Served::start(None);
+        let [(a, _), (b, b_token)] = server.duel(TableSettings::default());
+        a.tx.send(ClientMsg::SubmitAction(crate::game::GameAction::Concede)).unwrap();
+        for c in [&a, &b] {
+            wait_for(c, |m| matches!(m, ServerMsg::MatchOver { .. }).then_some(()));
+        }
+        // The server knows that it is over: the seat's token is worth a table.
+        let again = server.connect();
+        loop {
+            again.tx.send(ClientMsg::PlayAgain { token: b_token.clone() }).unwrap();
+            let back = wait_for(&again, |m| match m {
+                ServerMsg::LobbyJoined { .. } => Some(true),
+                ServerMsg::LobbyError { .. } => Some(false),
+                _ => None,
+            });
+            if back {
+                break;
+            }
+            thread::sleep(Duration::from_millis(100));
+        }
+        server.holds(3);
+        a.tx.send(ClientMsg::Chat { text: "Good game!".into() }).unwrap();
+        let said = wait_for(&b, |m| if let ServerMsg::Chat { seat, text, .. } = m { Some((seat, text)) } else { None });
+        assert_eq!(said, (0, "Good game!".into()));
+        drop(a);
+        server.holds(1);
     }
 
     /// The match is over: both players go back to their table on new

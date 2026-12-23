@@ -159,6 +159,7 @@ pub fn camera_focus_hotkeys(
     text_input: crate::systems::input_guard::TextInputGuard,
     binds: Res<crate::keybinds::Keybinds>,
     esc: Res<crate::systems::esc::EscFocus>,
+    reactions: Res<crate::systems::reactions::ReactionMenu>,
     mut focus: ResMut<CameraFocusSeat>,
 ) {
     let Some(cv) = &view.0 else {
@@ -170,7 +171,8 @@ pub fn camera_focus_hotkeys(
     if focus.0.is_some_and(|s| s >= n) {
         focus.0 = None;
     }
-    if text_input.typing() {
+    // The reactions are on the same digits.
+    if text_input.typing() || reactions.has_keys() {
         return;
     }
     const DIGITS: [KeyCode; 6] = [

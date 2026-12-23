@@ -498,6 +498,31 @@ card, or one between browsers.
 - ⏳ A player who is there but doesn't move can't be voted out; the host's turn
   timer is for that.
 
+## Reactions and mute (2026-12-23) — shipped, with residuals
+
+`systems/reactions.rs`, `server/talk.rs`. No new protocol: a reaction is a chat
+line, so an older client or server takes part. Checked live under Xvfb with
+three clients, at 1024x640 and 1600x900, one of them watching. Not checked live:
+a browser, a gamepad.
+
+- ✅ **Reactions**: `Y` or React in the bottom right corner, then `1` to `8`, a
+  click, or the arrows and Enter (the right stick on a gamepad). The corner is
+  there only in a game online with other people in it.
+- ✅ **Bubbles**: what a player says, typed or not, shows over their deck for 4
+  to 7 seconds, and still goes in the log.
+- ✅ **Mute** for each player, in the same menu and beside them in the lobby,
+  with a Muted tag on their row. By seat and name, until you are back in the
+  menu. The muted player isn't told. A watcher's menu has only this.
+- ✅ **Talking after a match**: the connection used to close with the last
+  action, so nobody could say "Good game!". The players now have two minutes,
+  or until only one is left. They still count toward the server's limit on
+  connections.
+- ✅ **A limit on how fast**: six lines in ten seconds, in a match and at a
+  lobby's table; past it nobody gets the line and the sender is told.
+- ⏳ The eight reactions are fixed, and in English. Those watching can't talk,
+  and don't hear what is said after the match. In a small window a bubble can
+  cover the title of the end screen while it is up.
+
 ## Replays (2026-12-23) — shipped, with residuals
 
 `replay/`: a finished game, played again on the table it was played on. History

@@ -84,6 +84,10 @@ joining games.
   than half of them have, and the player has been gone for ten seconds, a bot
   takes the seat instead of it conceding when the minute is up. The player gets
   it back whenever they return.
+- **React** (`Y`) says something without typing: `1` to `8` for "Nice!", "Good
+  game!" and so on. It shows at your seat, as what you type does (`T`). You can
+  talk for two minutes after the game too. **Mute**, in the same menu and beside
+  each player in the lobby, hides what a player says.
 - **Over the internet** the host must forward TCP port 7777 (and 7778 for
   browsers) to their machine, and start the client with their public address
   in `CRAB_PUBLIC_ADDR`, such as `CRAB_PUBLIC_ADDR=203.0.113.7`, so the invite

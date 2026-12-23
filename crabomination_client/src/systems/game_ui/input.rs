@@ -162,7 +162,7 @@ pub fn handle_game_input(
         return;
     }
     let no_keys = ButtonInput::<KeyCode>::default();
-    let keyboard: &ButtonInput<KeyCode> = if r.pickers.menu_open() { &no_keys } else { &keyboard };
+    let keyboard: &ButtonInput<KeyCode> = if r.pickers.menu_has_keys() { &no_keys } else { &keyboard };
 
     {
         // Click-or-Enter: a single boolean that captures either a
