@@ -163,13 +163,14 @@ pub fn depth_defiler() -> CardDefinition {
         what: target_filtered(R::Creature),
         to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
     };
-    let draw_discard = Effect::Seq(vec![
+    // "Target player draws two cards, then discards a card": the second slot when both modes are chosen.
+    let draw_discard = |slot: u8| Effect::Seq(vec![
         Effect::Draw {
-            who: Selector::You,
+            who: Selector::TargetFiltered { slot, filter: R::Player },
             amount: Value::Const(2),
         },
         Effect::Discard {
-            who: Selector::You,
+            who: Selector::Player(PlayerRef::Target(slot)),
             amount: Value::Const(1),
             random: false,
         },
@@ -187,8 +188,8 @@ pub fn depth_defiler() -> CardDefinition {
         keywords: vec![Keyword::Devoid, Keyword::Kicker(cost(&[colorless(1)]))],
         triggered_abilities: vec![on_cast(Effect::If {
             cond: Predicate::CastSpellWasKicked,
-            then: Box::new(Effect::Seq(vec![bounce.clone(), draw_discard.clone()])),
-            else_: Box::new(Effect::ChooseMode(vec![bounce, draw_discard])),
+            then: Box::new(Effect::Seq(vec![bounce.clone(), draw_discard(1)])),
+            else_: Box::new(Effect::ChooseMode(vec![bounce, draw_discard(0)])),
         })],
         ..Default::default()
     }

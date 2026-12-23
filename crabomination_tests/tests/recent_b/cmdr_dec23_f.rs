@@ -558,3 +558,40 @@ fn cr_113_7_an_ability_belongs_to_the_card_that_prints_it() {
     assert!(g.battlefield_find(food).is_none());
     assert_eq!(g.battlefield_find(host).unwrap().regeneration_shields, 1);
 }
+
+/// CR 700.2: a mode does what its bullet prints. Wail of War names one opponent; Orzhov Charm takes your
+/// Auras on the creature along, not an opponent's.
+#[test]
+fn cr_700_2_a_mode_is_the_printed_one() {
+    let mut g = pod(3);
+    let bears: Vec<_> = (1..3).map(|p| ready(&mut g, p, catalog::grizzly_bears())).collect();
+    let wail = g.add_card_to_hand(0, catalog::wail_of_war());
+    g.players[0].mana_pool.add(Color::Black, 3);
+    let cast = |id, target| GameAction::CastSpell {
+        card_id: id,
+        target: Some(target),
+        additional_targets: vec![],
+        mode: Some(0),
+        x_value: None,
+    };
+    g.perform_action(cast(wail, Target::Player(2))).unwrap();
+    drain_stack(&mut g);
+    let power = |g: &GameState, id| g.computed_permanent(id).unwrap().power;
+    assert_eq!((power(&g, bears[0]), power(&g, bears[1])), (2, 1));
+
+    let mut g = pod(2);
+    let host = ready(&mut g, 0, catalog::grizzly_bears());
+    let [mine, theirs] = [0, 1].map(|p| {
+        let aura = ready(&mut g, p, catalog::dark_privilege());
+        g.battlefield_find_mut(aura).unwrap().attached_to = Some(host);
+        aura
+    });
+    let charm = g.add_card_to_hand(0, catalog::orzhov_charm());
+    g.players[0].mana_pool.add(Color::White, 1);
+    g.players[0].mana_pool.add(Color::Black, 1);
+    g.perform_action(cast(charm, Target::Permanent(host))).unwrap();
+    drain_stack(&mut g);
+    let held = |id| g.players[0].hand.iter().any(|c| c.id == id);
+    assert!(held(host) && held(mine));
+    assert!(g.players[1].graveyard.iter().any(|c| c.id == theirs));
+}

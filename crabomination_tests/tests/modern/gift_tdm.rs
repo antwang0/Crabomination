@@ -2551,7 +2551,7 @@ fn wail_of_war_shrinks_opponents() {
     g.players[0].mana_pool.add(Color::Black, 1);
     g.players[0].mana_pool.add_colorless(2);
     g.perform_action(GameAction::CastSpell {
-        card_id: id, target: None, additional_targets: vec![], mode: Some(0), x_value: None,
+        card_id: id, target: Some(Target::Player(1)), additional_targets: vec![], mode: Some(0), x_value: None,
     }).expect("cast Wail of War mode 0");
     drain_stack(&mut g);
     assert!(g.battlefield_find(a).is_none(), "-1/-1 kills the 1/1");
