@@ -169,12 +169,15 @@ fn cr_608_2_a_look_that_shrinks_to_nothing_spends_its_pick() {
     g.players[0].wants_ui = true;
     let top = g.add_card_to_library(0, catalog::grizzly_bears());
     g.add_card_to_library(0, catalog::island());
-    g.players[1].life_lost_this_turn = 2;
+    // The count is read off seat 1's board, which leaves with it (CR 800.4a).
+    for _ in 0..2 {
+        g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    }
     let look = g.add_card_to_hand(0, CardDefinition {
         name: "Florian's Look",
         card_types: vec![CardType::Sorcery],
         effect: Effect::LookTopExileOneMayPlay {
-            count: Value::TotalLifeLostThisTurn(PlayerRef::EachOpponent),
+            count: Value::count(Selector::EachPermanent(SelectionRequirement::Creature)),
             who: PlayerRef::You,
             grant: LookExileGrant::PlayThisTurn,
         },

@@ -839,14 +839,23 @@ pub fn rust() -> CardDefinition {
     )
 }
 
-/// Psychic Purge — {U}. A one-point ping. (Its discard punisher needs a
-/// "made you discard this card" trigger the engine has no hook for.)
+/// Psychic Purge — {U}. A one-point ping; an opponent who makes you discard it loses 5 life.
 pub fn psychic_purge() -> CardDefinition {
-    sorcery(
-        "Psychic Purge",
-        cost(&[u()]),
-        Effect::DealDamage { to: target_any(), amount: Value::ONE },
-    )
+    CardDefinition {
+        triggered_abilities: vec![TriggeredAbility {
+            event: EventSpec::new(EventKind::OpponentCausedYouToDiscard, EventScope::SelfSource),
+            // "that player" — the opponent whose spell or ability it was.
+            effect: Effect::LoseLife {
+                who: Selector::Player(PlayerRef::TriggerEventPlayer),
+                amount: Value::Const(5),
+            },
+        }],
+        ..sorcery(
+            "Psychic Purge",
+            cost(&[u()]),
+            Effect::DealDamage { to: target_any(), amount: Value::ONE },
+        )
+    }
 }
 
 // ── Enchantments ───────────────────────────────────────────────────────────

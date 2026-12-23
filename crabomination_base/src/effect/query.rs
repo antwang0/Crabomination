@@ -3067,7 +3067,7 @@ impl Effect {
             | Effect::NameCardAmongOpponentsHands { what, .. }
             | Effect::RememberNamedCard { what } => sel_has_target(what),
             Effect::LockTargetNameUntilYourNextTurn { what } => sel_has_target(what),
-            Effect::NameOpponentCastLock => false,
+            Effect::NameOpponentCastLock | Effect::NamePlayLockForAll => false,
             Effect::WinGame { who } | Effect::LoseGame { who } => player_has_target(who),
             Effect::ControlPlayerNextTurn { who }
             | Effect::ControlPlayerNextCombat { who }
@@ -5123,6 +5123,9 @@ impl Effect {
             // CreateToken, GrantKeyword]) returned the GrantKeyword text
             // alone (CreateToken had no arm), dropping the headline create
             // action.
+            Effect::NamePlayLockForAll => {
+                "nobody can play cards with the named name until your next turn".into()
+            }
             Effect::NameOpponentCastLock => {
                 "opponents can't cast the named card until your next turn".into()
             }

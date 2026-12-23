@@ -1582,6 +1582,14 @@ pub enum StaticEffect {
     /// "You may spend mana as though it were mana of any type to cast
     /// creature spells" (Vizier of the Menagerie) — read as any color.
     MaySpendManaAsAnyColorForCreatureSpells,
+    /// The planeswalker-spell half of the same (Oath of Nissa).
+    MaySpendManaAsAnyColorForPlaneswalkerSpells,
+    /// "As long as this is on the stack, spells that target it cost {N} more
+    /// to cast" (Kaervek's Torch). Read off the stack in `extra_cost_for_spell`.
+    SpellsTargetingThisCostMore { amount: u32 },
+    /// "Permanents your opponents control can't be turned face up during your
+    /// turn" (Karlov Watchdog).
+    OpponentsCantTurnFaceUpOnYourTurn,
     /// CR 100.2 — "Your minimum deck size is reduced by N" (Advantageous
     /// Proclamation). Read by `format::validate_full_deck`, not the game loop.
     ReduceMinimumDeckSize(u32),
@@ -4218,6 +4226,10 @@ pub enum StaticEffect {
     /// ("until your next upkeep"), each 1 damage that would be dealt to its
     /// controller removes a `kind` counter from it instead (Soul Echo).
     ReplaceDamageToYouRemovingStampedCounters { kind: crate::card::CounterType },
+    /// CR 614.6 — "if a card would be put into enchanted player's graveyard
+    /// from anywhere, instead put it on the bottom of that player's library"
+    /// (Wheel of Sun and Moon). Read by `graveyard_bottomed_for`.
+    EnchantedPlayersGraveyardCardsGoToLibraryBottom,
     /// CR 614.6 — "If a card would be put into a graveyard from anywhere, exile
     /// it instead" (Rest in Peace). `opponents_only` limits it to graveyards of
     /// the static controller's opponents (Leyline of the Void); `colors:

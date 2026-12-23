@@ -139,11 +139,6 @@ pub(super) fn tgt(filter: R) -> Selector {
     target_filtered(filter)
 }
 
-/// Target opponent, or target planeswalker.
-pub(super) fn opponent_or_walker() -> Selector {
-    target_filtered(R::OpponentPlayer.or(R::Planeswalker))
-}
-
 pub(super) fn each(filter: R) -> Selector {
     Selector::EachPermanent(filter)
 }

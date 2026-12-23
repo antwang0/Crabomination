@@ -2140,7 +2140,7 @@ fn every_block_filter_leaf_is_read_by_the_block_walker() {
         &["CantBeBlockedBy", "CantBeBlockedExceptBy", "CantBeBlockedExceptByWhilePowerAtMost"];
     const READ: &[&str] = &[
         "And", "Any", "Artifact", "Colorless", "ControlledByMonarch", "ControlledBySeat", "Creature",
-        "Enchantment", "HasArtifactSubtype", "HasCardType", "HasColor", "HasCreatureType", "HasKeyword",
+        "Enchantment", "FaceDown", "HasArtifactSubtype", "HasCardType", "HasColor", "HasCreatureType", "HasKeyword",
         "HasModular", "HasMutate", "HasNoAbilities", "HasSupertype", "HasToxic", "IsEnchanted", "IsToken", "Land", "Monocolored", "Not",
         "NotToken", "Or", "Permanent", "PowerAtLeast", "PowerAtMost", "ToughnessAtLeast",
         "ToughnessAtMost", "ToughnessGreaterThanPower", "PowerToughnessUnequal",

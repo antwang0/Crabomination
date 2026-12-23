@@ -2543,7 +2543,7 @@ pub enum PendingEffectState {
     /// Suspended on a `NameCard` decision for `Effect::NameOpponentCastLock`
     /// (Academic Probation). The chooser names a card and the engine records
     /// it in `players[caster].opponents_cant_cast_named`.
-    OpponentNameLockPending { caster: usize },
+    OpponentNameLockPending { caster: usize, everyone: bool },
     /// Suspended on the `NameCard` decision of
     /// `Effect::NameCardThenNamedCreatureCombatDamageThisTurn`; the answer arms
     /// a `NamedCreatureDealsCombatDamageToPlayerThisTurn` watcher running `body`.
@@ -2891,7 +2891,7 @@ pub enum GameEvent {
     CardDiscarded { player: usize, card_id: CardId },
     /// A spell or ability an opponent of `player` controls caused that
     /// discard (`GameState.resolution_causer`). Spiritual Focus.
-    OpponentCausedYouToDiscard { player: usize, card_id: CardId },
+    OpponentCausedYouToDiscard { player: usize, by: usize, card_id: CardId },
     /// CR 701.9 — one or more discards in a single resolution, fired once
     /// beside the per-card `CardDiscarded`s with the count as event amount
     /// (Magmakin Artillerist).

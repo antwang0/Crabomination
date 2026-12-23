@@ -7859,9 +7859,8 @@ pub fn mirran_safehouse() -> CardDefinition {
     }
 }
 
-/// Monument to Perfection — {2}. {3}, {T}: tutor a basic, Sphere, or Locus to
-/// hand. {3}: becomes an indestructible 9/9 toxic 9 Construct at nine
-/// differently named lands (approximated: any nine land names).
+/// Monument to Perfection — {2}. {3}, {T}: tutor a basic, Sphere, or Locus to hand. {3}: becomes an
+/// indestructible 9/9 toxic 9 Construct at nine differently named basic, Sphere, and Locus lands.
 pub fn monument_to_perfection() -> CardDefinition {
     CardDefinition {
         name: "Monument to Perfection",
@@ -7887,7 +7886,11 @@ pub fn monument_to_perfection() -> CardDefinition {
             ActivatedAbility {
                 mana_cost: cost(&[generic(3)]),
                 condition: Some(Predicate::ValueAtLeast(
-                    Value::DistinctNamesControlledMatching(SelectionRequirement::Land),
+                    Value::DistinctNamesControlledMatching(
+                        SelectionRequirement::IsBasicLand
+                            .or(SelectionRequirement::HasLandType(crate::card::LandType::Sphere))
+                            .or(SelectionRequirement::HasLandType(crate::card::LandType::Locus)),
+                    ),
                     Value::Const(9),
                 )),
                 effect: Effect::Seq(vec![

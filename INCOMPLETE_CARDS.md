@@ -736,7 +736,7 @@ block) and beside each card. Fixed:
 | Forbidden Ritual | sacrifice or lose 2 | sacrifice, discard, or lose 2 (`Punisher`) |
 | Graceful Restoration | mode 2 reached any creature | creature cards from your graveyard |
 | Gelid Shackles | {T} abilities only | every activated ability |
-| Genju of the Realm | enchant Plains, a white Spirit | enchant land, uncoloured (legendary not modelled) |
+| Genju of the Realm | enchant Plains, a white Spirit | enchant land, uncoloured, legendary (2026-12-23) |
 | Extract | the target picked | you search |
 | Elspeth, Undaunted Hero −2 | library only | library and/or graveyard |
 | Haktos the Unscarred | protection by ETB trigger | as it enters |
@@ -3404,7 +3404,7 @@ library-exile event.
 | Jace, Vryn's Prodigy | the −9 emblem mills EACH opponent five, not one target opponent | an emblem trigger with a player target is untested ground; the ultimate is rarely reached |
 | ~~Rayne, Academy Chancellor~~ ✅ | fixed 2026-10-25: `EventScope::YouOrYourPermanentTargetedByOpponent` hears `GameEvent::PlayerBecameTarget` (once per target, the 2004-10-04 ruling), and the enchanted second draw is read on resolution; the same scope fixed Leovold, which drew only when Leovold itself was targeted — `leovold_draws_when_you_or_your_permanents_are_targeted_by_an_opponent`, `rayne_draws_off_its_controller_and_twice_when_enchanted` | — |
 | ~~Witchbane Orb~~ ✅ | fixed 2026-10-25: the ETB destroys `Curse` + `R::AttachedToYou` (CR 303.4) — `witchbane_orb_destroys_only_the_curses_attached_to_you` | — |
-| Psychic Purge | "when a spell or ability an opponent controls causes you to discard this, that player loses 5 life" is absent | `GameEvent::OpponentCausedYouToDiscard` doesn't carry the causing seat, and no `PlayerRef` names it |
+| ~~Psychic Purge~~ ✅ | fixed 2026-12-23: `GameEvent::OpponentCausedYouToDiscard` carries `by`, the seat `TriggerEventPlayer` names — `psychic_purge_punishes_the_one_who_did_it` | — |
 | The Raven's Warning | III "you may put a card you own from outside the game on top of your library" does nothing | no wish-to-library-top effect (`WishToLibrary` shuffles in); a Commander game has no sideboard, so the gap only shows in sideboarded play |
 | ~~Dawnhand Dissident~~ ✅ | fixed 2026-11-28: a prompting caster names the creature each of the three counters comes off (`ResumeContext::ActionCounterPick`) — `dawnhand_dissident_asks_a_prompting_seat_which_counters_to_remove` | — |
 | ~~Sacred Boon~~ ✅ | fixed 2026-12-17: the payout is bound to the creature's entry stamp (`TargetIsCapturedObject`), and a soak merges only into a payout with the same stamp — `cr_400_7_sacred_boon_payout_skips_a_blinked_creature` | — |
@@ -3581,7 +3581,7 @@ trigger as the reflexive one;
 **Open:** Guide
 of Souls 46 (the reflexive shape; its flying counter and indefinite Angel type are fixed, 2026-11-28), Earth Rumble and Curse of the Werefox are done (the Werefox's "that creature" is the Role's host — `AttachedTo(LastCreatedToken)`
 through the carry); Earth Rumble's "up to one" creature of yours is modelled as one. Kappa Tech-Wrecker done (`Predicate::SourceHasKeywordCounter`). Open: Savai Thundermane and Awaken the Honored Dead (cube — frozen), Miasma Demon (its "up to that many" cap on a
-reflexive's slots is untested). Anthropede's "discard a card or pay {2}" still offers only the payment. The bot declines a "may [cost]. When you do" whose payoff has no legal target
+reflexive's slots is untested). Anthropede's "discard a card or pay {2}" offers both (2026-12-23). The bot declines a "may [cost]. When you do" whose payoff has no legal target
 (`reflexive_payoff_untargetable`). ⚠ A "may [cost]. When you do" wrapper
 changes what `optional_trigger_beneficial` / the may-discard ask can see of the payoff — check the bot's
 decline still holds when no target exists before converting one (Armix's discard).

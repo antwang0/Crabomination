@@ -1248,6 +1248,10 @@ pub enum CounterType {
     Velocity,
     /// Living Artifact's vitality counters.
     Vitality,
+    /// Makeshift Mannequin.
+    Mannequin,
+    /// Magnanimous Magistrate.
+    Reprieve,
 }
 
 /// Every zone a card can occupy.
@@ -4639,6 +4643,9 @@ pub enum SelectionRequirement {
     /// graveyard (Drown in the Loch). Works on stack spells and permanents
     /// alike, since both carry a `controller`.
     ManaValueAtMostControllerGraveyard,
+    /// "…whose controller has N or more cards in their graveyard" (Lullmage's
+    /// Domination).
+    ControllerGraveyardAtLeast(u32),
     /// A double-faced card (CR 712.1): one carrying a back-face
     /// `CardDefinition`, or a permanent showing its back face (transformed —
     /// Tetzin's "double-faced artifact", The Golden-Gear Colossus's target).

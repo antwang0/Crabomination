@@ -181,7 +181,7 @@ impl GameState {
                         },
                         damaged_creature_controller: None,
                         from_mana_ability: false,
-                        actor: events::event_actor(self, ev),
+                        actor: events::trigger_that_player(self, ev),
                     });
                     if single {
                         if ta.event.once_per_turn {

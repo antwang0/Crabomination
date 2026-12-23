@@ -473,14 +473,18 @@ pub fn rhonas_the_indomitable() -> CardDefinition {
     }
 }
 
-/// Oath of Nissa — {G} Legendary Enchantment; ETB digs 3 for a creature,
-/// land, or planeswalker. The planeswalker any-color rider is unmodeled.
+/// Oath of Nissa — {G} Legendary Enchantment; ETB digs 3 for a creature, land, or planeswalker, and
+/// planeswalker spells may be paid for with mana of any color.
 pub fn oath_of_nissa() -> CardDefinition {
     CardDefinition {
         name: "Oath of Nissa",
         cost: cost(&[g()]),
         card_types: vec![CardType::Enchantment],
         supertypes: vec![Supertype::Legendary],
+        static_abilities: vec![StaticAbility {
+            description: "You may spend mana as though it were mana of any color to cast planeswalker spells.",
+            effect: StaticEffect::MaySpendManaAsAnyColorForPlaneswalkerSpells,
+        }],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
             effect: Effect::LookPickToHand(Box::new(LookPick {

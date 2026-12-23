@@ -337,6 +337,9 @@ const ALLOWED_MODELLING: &[(&str, &str)] = &[
     // costs" is Escape 1 at its mana cost, with the exiled card filtered
     // (`CardDefinition::escape_exile_filter`).
     ("Helbrute", "escape"),
+    // "By exiling four instant and/or sorcery cards from your graveyard in
+    // addition to paying its other costs", the same shape.
+    ("Demilich", "escape"),
     // Pit Scorpion predates the keyword: "whenever this deals damage to a
     // player, that player gets a poison counter". Poisonous is combat-only,
     // so this is an approximation and not an equivalence.
@@ -1019,6 +1022,7 @@ const FREE_ACTIVATION_ALLOWED: &[(&str, &str)] = &[
     // is correctly costed. Primitive job: a self-regenerating static.
     ("Clergy of the Holy Nimbus", "static regeneration modelled as a free activation"),
     ("Primordial Mist", "cost: exile a face-down permanent you control (modeled as the ability's target), so each activation spends one"),
+    ("Varchild's Crusader", "printed `{0}: … can't be blocked this turn except by Walls. Sacrifice it at the beginning of the next end step.`"),
 ];
 
 /// **A `condition` is not a cost, and a sacrifice in the EFFECT is not one

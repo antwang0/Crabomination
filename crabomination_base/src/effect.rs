@@ -11268,6 +11268,10 @@ pub enum Effect {
     /// CR 201.3 — Academic Probation: name a nonland card; opponents can't cast
     /// it until your next turn (`opponents_cant_cast_named`).
     NameOpponentCastLock,
+    /// "Choose a card name. Until your next turn, spells with the chosen name
+    /// can't be cast and lands with the chosen name can't be played"
+    /// (Conjurer's Ban) — every player, the chooser included.
+    NamePlayLockForAll,
 
     /// Reflector Mage: the name of `what` (usually the bounced `Target(0)`) goes
     /// in the controller's `opponents_cant_cast_named` lock until their next turn
