@@ -141,7 +141,9 @@ impl GameState {
                 }
                 let n = self.counters_on(id, CounterType::Age);
                 let paid = self.pay_cumulative_upkeep(id, seat, cost, n, &[], events);
-                if !paid {
+                if paid {
+                    events.push(GameEvent::CumulativeUpkeepPaid { card_id: id, controller: seat });
+                } else {
                     self.cumulative_upkeep_unpaid(id, seat, events, true);
                 }
             }
@@ -366,7 +368,9 @@ impl GameState {
                 continue;
             }
             let n = self.battlefield_find(id).map_or(1, |c| c.counter_count(CounterType::Age));
-            if !self.pay_cumulative_upkeep(id, active, &cost, n, &[], &mut events) {
+            if self.pay_cumulative_upkeep(id, active, &cost, n, &[], &mut events) {
+                events.push(GameEvent::CumulativeUpkeepPaid { card_id: id, controller: active });
+            } else {
                 self.cumulative_upkeep_unpaid(id, active, &mut events, false);
             }
         }
@@ -467,9 +471,8 @@ impl GameState {
                 }
                 // Auto-tap: an upkeep step starts with an empty pool, so a
                 // pool-only payment would sacrifice everything.
-                match self
-                    .try_pay_with_auto_tap(seat, &crate::mana::ManaCost::new(symbols))
-                {
+                let kind = crate::mana::SpellKind { cumulative_upkeep: true, ..Default::default() };
+                match self.try_pay_with_auto_tap_kind(seat, &crate::mana::ManaCost::new(symbols), false, &kind) {
                     Ok(receipt) => {
                         events.extend(receipt.auto_events);
                         true
@@ -701,7 +704,12 @@ impl GameState {
             .filter(|c| c.controller == active && !c.echo_paid)
             .filter_map(|c| {
                 c.definition.keywords.iter().find_map(|k| match k {
-                    Keyword::Echo(_) | Keyword::EchoLifeTotal | Keyword::EchoDiscard if waived() => {
+                    Keyword::Echo(_)
+                    | Keyword::EchoLifeTotal
+                    | Keyword::EchoDiscard
+                    | Keyword::EchoSacrifice { .. }
+                        if waived() =>
+                    {
                         Some((c.id, Some(crate::mana::ManaCost::default())))
                     }
                     Keyword::Echo(cost) => Some((c.id, Some(cost.clone()))),
@@ -709,12 +717,23 @@ impl GameState {
                         c.id,
                         Some(crate::mana::cost(&[crate::mana::generic(self.effective_life(active).max(0) as u32)])),
                     )),
-                    Keyword::EchoDiscard => Some((c.id, None)),
+                    Keyword::EchoDiscard | Keyword::EchoSacrifice { .. } => Some((c.id, None)),
                     _ => None,
                 })
             })
             .filter(|(id, _)| !self.lost_all_abilities(*id))
             .collect()
+    }
+
+    /// What a permanent's echo has its controller sacrifice (Skizzik Surger).
+    pub(crate) fn echo_sacrifice_cost(
+        &self,
+        id: CardId,
+    ) -> Option<(std::sync::Arc<crate::card::SelectionRequirement>, u32)> {
+        self.battlefield_find(id)?.definition.keywords.iter().find_map(|k| match k {
+            Keyword::EchoSacrifice { filter, count } => Some((filter.clone(), *count)),
+            _ => None,
+        })
     }
 
     /// CR 702.30a — echo in place: each permanent whose echo is due is sacrificed
@@ -749,6 +768,15 @@ impl GameState {
                 }
                 Err(_) => false,
             },
+            None if let Some((filter, count)) = self.echo_sacrifice_cost(id) => {
+                let cands = self.sacrifice_candidates(seat, &filter, Some(id));
+                let picks = self.auto_pick_sacrifices(&cands, count as usize, Some(id), false, false);
+                let enough = picks.len() == count as usize;
+                if enough {
+                    self.sacrifice_group(picks, seat, events);
+                }
+                enough
+            }
             None => {
                 // Echo—Discard a card: auto-discard the lowest-MV hand
                 // card if the hand isn't empty.

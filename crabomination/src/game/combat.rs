@@ -2284,6 +2284,9 @@ impl GameState {
                 self.players[p].attacked_with_spacecraft_this_turn = true;
             }
             self.note_attack_defender(atk.target);
+            if matches!(atk.target, AttackTarget::Battle(_)) {
+                self.turn.battle_attackers_this_turn.push(id);
+            }
             if exerted_now && !self.exerted_this_turn.contains(&id) {
                 self.exerted_this_turn.push(id);
             }
@@ -5941,10 +5944,10 @@ impl GameState {
         // One walk of one card's `static_abilities` answers Sekki's trade,
         // Ironscale's grow and the replace-with-counters family; this runs per
         // damage assignment to a creature.
-        let (sekki, grows, replace_kind, own) = match self.battlefield_find(recipient) {
+        let (sekki, grows, exiles, replace_kind, own) = match self.battlefield_find(recipient) {
             Some(c) => {
                 use crate::effect::StaticEffect as SE;
-                let (mut sekki, mut grows, mut kind) = (false, false, None);
+                let (mut sekki, mut grows, mut exiles, mut kind) = (false, false, false, None);
                 for sa in &c.definition.static_abilities {
                     // A gated replacement (Jared Carthalion's "while you're
                     // the monarch") counts while its gate is open.
@@ -5956,6 +5959,7 @@ impl GameState {
                         | SE::PreventDamageToSelfSourceControllerDraws
                         | SE::ReplaceDamageToSelfWithSacrifices => sekki = true,
                         SE::PreventCombatDamageToSelfAndGrow => grows = true,
+                        SE::PreventCombatDamageToSelfExilingLibrary => exiles = true,
                         SE::ReplaceDamageToSelfWithCounters { kind: k, how } => {
                             kind.get_or_insert((k, how, c.controller));
                         }
@@ -5965,6 +5969,7 @@ impl GameState {
                 (
                     sekki,
                     grows,
+                    exiles,
                     kind.or_else(|| self.attached_replaces_damage_with_counters(recipient))
                         .or_else(|| self.teammate_replaces_damage_with_counters(recipient)),
                     c.controller,
@@ -5976,6 +5981,18 @@ impl GameState {
         // gate is exactly `trade_counters_for_damage`'s own: without the
         // static it returns `false`, and `dealt > 0` is checked above.
         if sekki && self.trade_counters_for_damage(recipient, dealt as u32, Some(source), events) {
+            return 0;
+        }
+        // Gloom Surgeon — a prevention, so unpreventable damage stands (CR 615.12).
+        if exiles && !self.damage_is_unpreventable_now(Some(source)) && !self.prevention_off() {
+            let ctx = crate::game::effects::EffectContext::for_ability(recipient, own, None);
+            let exile = crate::effect::Effect::ExileTopOfLibrary {
+                who: crate::effect::Selector::You,
+                amount: crate::effect::Value::Const(dealt),
+                link_to_source: false,
+                face_down: false,
+            };
+            let _ = self.run_effect(&exile, &ctx, events);
             return 0;
         }
         // Ironscale Hydra ("prevent that damage and put a +1/+1 counter")
@@ -6440,6 +6457,13 @@ impl GameState {
     fn unblocked_combat_damage_absorber(&self, p: usize, attacker: CardId) -> Option<CardId> {
         if self.attacker_is_blocked(attacker) {
             return None;
+        }
+        if let Some(&(_, to)) = self
+            .unblocked_damage_redirect_this_turn
+            .iter()
+            .find(|(seat, to)| *seat == p && self.battlefield_find(*to).is_some())
+        {
+            return Some(to);
         }
         self.battlefield
             .iter()
