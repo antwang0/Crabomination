@@ -16,6 +16,7 @@
 //!                       them, play as seats that aren't (CR 608.2d)
 //!   meta_sweep zone     cast from exile for its cost, a spell does what it does
 //!                       from the hand (CR 601.3e)
+//!   meta_sweep command  ... or a commander from the command zone (CR 903.8)
 //!   meta_sweep flashback, free  ... or from the graveyard with flashback, or
 //!                       without paying its mana cost as an effect resolves
 //!   meta_sweep person   ... and as people, who are asked during actions too
@@ -437,9 +438,23 @@ fn zone(def: &CardDefinition, how: &str) -> Option<Vec<String>> {
     if def.is_land() { return None; }
     // An X is 0 without paying, and a permanent has no flashback.
     if how == "free" && def.cost.has_x() || how == "flashback" && def.is_permanent() { return None; }
+    let legend = def.supertypes.contains(&crabomination::card::Supertype::Legendary) && def.is_creature();
+    if how == "command" && !legend { return None; }
     let run = |exiled: bool| {
         let mut b = with(def, "etb");
-        if exiled && how == "flashback" {
+        if how == "command" {
+            // Its owner's commander either way: "if you control your commander".
+            b.g.players[b.me].commanders.push(b.src);
+        }
+        if exiled && how == "command" {
+            let i = b.g.players[b.me].hand.iter().position(|c| c.id == b.src)?;
+            let card = b.g.players[b.me].hand.remove(i);
+            b.g.players[b.me].command.push(card);
+            for c in crabomination::mana::Color::ALL { b.g.players[b.me].mana_pool.add(c, 8); }
+            let (target, additional_targets) = b.g.auto_targets_for_effect_all_slots(&def.effect, b.me, None);
+            let cast = GameAction::CastFromCommandZone { card_id: b.src, target, additional_targets, mode: None, x_value: Some(2), alternative: false, pitch_card: None };
+            if let Err(e) = b.g.perform_action(cast) { return Some(vec![format!("refused {e:?}")]); }
+        } else if exiled && how == "flashback" {
             let ctx = EffectContext::for_spell(b.me, None, 0, 0);
             let what = || Selector::ExactObjects(vec![b.src]);
             let to = crabomination::effect::ZoneDest::Graveyard;
@@ -610,7 +625,7 @@ fn main() {
                 if matches!(mode.as_str(), "asked" | "person") && ev == "etb" && def.is_aura() { continue; }
                 if ev.starts_with("act") && def.activated_abilities.is_empty() { continue; }
                 if mode == "subject" && !matches!(ev, "enter" | "land") { continue; }
-                if !matches!(mode.as_str(), "rot" | "fizzle" | "left" | "twin" | "asked" | "person" | "zone" | "flashback" | "free") && def.triggered_abilities.is_empty() && def.activated_abilities.is_empty() && def.keywords.is_empty() && def.static_abilities.is_empty() { continue; }
+                if !matches!(mode.as_str(), "rot" | "fizzle" | "left" | "twin" | "asked" | "person" | "zone" | "command" | "flashback" | "free") && def.triggered_abilities.is_empty() && def.activated_abilities.is_empty() && def.keywords.is_empty() && def.static_abilities.is_empty() { continue; }
                 let r = catch_unwind(AssertUnwindSafe(|| match mode.as_str() {
                     "lki" => lki(&def, ev, false),
                     "subject" => lki(&def, ev, true),
@@ -618,7 +633,7 @@ fn main() {
                     "clone" => if ev == "etb" || ev == "self" || !def.is_creature() { None } else { clone(&def, ev) },
                     "twin" => if ev == "self" { twin(&def) } else { None },
                     "left" => if ev == "etb" { None } else { left(&def, ev) },
-                    "zone" | "flashback" | "free" => if ev == "self" { zone(&def, &mode) } else { None },
+                    "zone" | "command" | "flashback" | "free" => if ev == "self" { zone(&def, &mode) } else { None },
                     "asked" | "person" => asked(&def, ev, mode == "person"),
                     "stolen" => if ev == "etb" || ev == "self" { None } else { stolen(&def, ev) },
                     _ => { let a = rotated(&def, ev, 0); runs.fetch_add(a.is_some() as usize, std::sync::atomic::Ordering::Relaxed); let b = rotated(&def, ev, 2);

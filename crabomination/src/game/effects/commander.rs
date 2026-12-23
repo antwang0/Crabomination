@@ -30,7 +30,7 @@ impl GameState {
         let Some(id) = self.choose_commander_in_command_zone(seat, source, "Cast which commander?") else {
             return;
         };
-        if let Ok(mut evs) = self.cast_from_command_zone_as(seat, id, None, vec![], None, None, true) {
+        if let Ok(mut evs) = self.cast_from_command_zone_as(seat, id, None, vec![]) {
             events.append(&mut evs);
         }
     }

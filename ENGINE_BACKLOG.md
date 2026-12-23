@@ -953,6 +953,17 @@ hundred-ninety-seventh and hundred-ninety-ninth. Not the bot findings (01-09): t
   - **CR 608.2c** — a mandatory pick asked as "up to": Hidetsugu and Kairi, Agonizing Memories, Doomsday, Memory Leak, Psychic Intrusion, an
     exiled-with return (`choose_exactly_cards`). **⚠ `choose_up_to_cards` is for text that says "may" or "up to".**
   - **CR 603.2c** — `DiscardedBatch` went out again at every question a resolution stopped for: Tinybones dealt 6, not 3.
+- ✅ **Engine, CR 601.2 / 107.3 / 118.8 / 118.9d — a card cast from exile is cast like any other** (`meta_sweep zone`: 456 spells did something else when
+  "you may cast that card" let them out; every impulse draw, Hostage Taker, Gonti). {X} was announced and not paid (284 cards), additional costs were
+  skipped (Fling kept its creature), converge / adamant / "if {B} was spent" read nothing, a kicker couldn't be paid. The card hops through the hand
+  pipeline now, as a commander does: `game/exile_cast.rs`, `HopFrom::Exile`; the permission says only what stands in for the mana cost, and X is 0
+  when nothing does (CR 107.3b). What is left in the sweep (38) says "from your hand".
+  Casts an effect makes (cascade, discover, Etali) and flashbacks owe their additional costs too (`game/additional_costs.rs`:
+  `settle_additional_costs`, `printed_costs_payable`, `pay_cast_costs`, shared by every path); a flashback and a harmonize count colors and mana spent
+  (`CastSpend`), a flashback its waterbend. **⚠ A new way to cast goes through the hop or calls those three; `finalize_cast` pays nothing.**
+- ✅ **CR 903.8 / 118.8 — a commander cast from the command zone is the ordinary cast, on a hop** (`meta_sweep command`: 8 rows, now 5 whose text reads
+  the zone). `cast_from_command_zone` was a third copy of the pipeline: Dargo and Torgaar never got to sacrifice, and colors spent weren't counted.
+  Geode Golem's cast without paying keeps `cast_from_command_zone_as` and owes the printed costs. `InExile` / `InCommandZone` see a card mid-hop.
 
 ## IN PROGRESS 2026-12-23 (Commander run, `modern_decks` two-hundredth, `01WRuXc3NF` routine)
 

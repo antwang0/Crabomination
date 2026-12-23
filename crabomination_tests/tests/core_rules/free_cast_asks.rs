@@ -450,3 +450,32 @@ fn cr_702_33a_a_card_cast_from_exile_can_be_kicked() {
     assert_eq!(g.battlefield_find(titan).unwrap().power(), 5);
     assert!(g.exile.iter().all(|c| c.id != titan));
 }
+
+/// CR 903.8 / 118.8 — a commander cast from the command zone owes its printed
+/// additional cost and gets what it buys (Dargo's {2} less per sacrifice), and
+/// the colors spent on it are counted. It hops through the hand cast pipeline.
+#[test]
+fn cr_903_8_a_commander_pays_its_additional_cost_from_the_command_zone() {
+    let mut g = table();
+    g.players[0].wants_ui = false;
+    let dargo = g.seat_commanders(0, vec![catalog::dargo_the_shipwrecker()])[0];
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.players[0].mana_pool.add(Color::Red, 5);
+    let cast = |x| GameAction::CastFromCommandZone {
+        card_id: dargo,
+        target: None,
+        additional_targets: vec![],
+        mode: None,
+        x_value: Some(x),
+        alternative: false,
+        pitch_card: None,
+    };
+    g.perform_action(cast(0)).expect_err("{6}{R} with five mana");
+    assert!(g.players[0].command.iter().any(|c| c.id == dargo), "a refused cast leaves it there");
+    g.perform_action(cast(1)).expect("{4}{R} for one sacrifice");
+    assert!(g.battlefield_find(bear).is_none(), "sacrificed as a cost");
+    assert_eq!(g.commander_cast_count.get(&dargo), Some(&1));
+    drain_stack(&mut g);
+    let c = g.battlefield_find(dargo).expect("resolved");
+    assert!(c.cast_mana_spent_by_color.contains(&(Color::Red, 5)), "five red spent");
+}

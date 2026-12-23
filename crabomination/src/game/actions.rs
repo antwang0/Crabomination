@@ -16046,12 +16046,9 @@ impl GameState {
         Ok(events)
     }
 
-    /// Cast a commander from your command zone (Phase L). Unlike `cast_spell`:
-    /// sourced from `players[p].command`; cost = printed + `{2}` ×
-    /// `commander_cast_count[card_id]` (CR 903.8 tax), bumped on success; the
-    /// Phase J zone-change replacement returns it to the command zone later.
-    /// Timing/target checks share `cast_spell_with_convoke`'s helpers; X, mode
-    /// and targets pass through verbatim.
+    /// Cast a commander from your command zone (CR 903.8): the ordinary cast,
+    /// on a hop. The pipeline adds the tax and counts the cast
+    /// (`HopFrom::CommandZone`), and pays what else the card asks.
     pub(crate) fn cast_from_command_zone(
         &mut self,
         card_id: CardId,
@@ -16061,28 +16058,19 @@ impl GameState {
         x_value: Option<u32>,
     ) -> Result<Vec<GameEvent>, GameError> {
         let p = self.priority.player_with_priority;
-        self.cast_from_command_zone_as(p, card_id, target, additional_targets, mode, x_value, false)
+        self.cast_hopped_from_command_zone(p, card_id, |g| g.cast_spell(card_id, target, additional_targets, mode, x_value))
     }
 
-    /// [`cast_from_command_zone`](Self::cast_from_command_zone) for seat `p`.
-    /// With `without_paying` (Geode Golem): no printed cost, X = 0, no timing
-    /// check (cast while an ability resolves, CR 608.2g), but the commander
-    /// tax and other additional costs are still owed (CR 903.8). Hand-pipeline
-    /// variants (kicker, convoke, delve, …) go through
-    /// `GameState::cast_hopped_from_command_zone`.
-    #[allow(clippy::too_many_arguments)]
+    /// Cast `p`'s commander as an effect resolves (Geode Golem, CR 608.2g): no
+    /// mana cost, X = 0, no timing check, but the commander tax and other
+    /// additional costs are still owed (CR 903.8 / 118.9d).
     pub(crate) fn cast_from_command_zone_as(
         &mut self,
         p: usize,
         card_id: CardId,
         target: Option<Target>,
         additional_targets: Vec<Target>,
-        mode: Option<usize>,
-        x_value: Option<u32>,
-        without_paying: bool,
     ) -> Result<Vec<GameEvent>, GameError> {
-        let x_value = if without_paying { None } else { x_value };
-
         // Locate + remove the commander from the caster's command zone.
         let mut card = Self::take_card(&mut self.players[p].command, card_id)
             .ok_or(GameError::CardNotInHand(card_id))?;
@@ -16103,29 +16091,10 @@ impl GameState {
             return Err(e);
         }
 
-        // Sorcery-speed gate (commanders are creatures by definition,
-        // which are sorcery-speed unless flash). We rebuild the same
-        // gate `cast_spell` uses so timing matches.
-        // Sigarda's Aid — a battlefield static can grant flash timing to
-        // matching spells (Auras + Equipment). Serpent of the Pass — a
-        // card-intrinsic `SelfFlashIf` condition on the spell being cast.
-        let flash_granted = self.flash_granted_for(p, &card);
-        let must_be_sorcery_speed = !(card.definition.is_instant_speed() || flash_granted)
-            || self.player_locked_to_sorcery_timing(p);
-        if must_be_sorcery_speed
-            && !without_paying
-            && !self.can_cast_sorcery_speed(p)
-            && !self.players[p].sorceries_as_flash
-        {
-            self.players[p].command.push(card);
-            self.offboard_keyword_grants = true;
-            return Err(GameError::SorcerySpeedOnly);
-        }
-
         // CR 601.2c — the spell target gate (an Aura commander, a targeted
         // instant or sorcery planeswalker-commander's spell).
         if let Err(e) = self
-            .announced_required_target(&card, &card.definition.effect, target.as_ref(), mode, false, x_value)
+            .announced_required_target(&card, &card.definition.effect, target.as_ref(), None, false, None)
             .and_then(|()| self.spell_targets_legal(&card, p, target.as_ref(), &additional_targets))
         {
             self.players[p].command.push(card);
@@ -16133,22 +16102,19 @@ impl GameState {
             return Err(e);
         }
 
-        // Build the cost: printed + commander tax. The tax is
-        // `{2}` × prior casts; it stacks on top of any X / generic
-        // tax / cost reduction the spell would normally see.
-        let base_cost = if without_paying {
-            crate::mana::ManaCost::default()
-        } else {
-            card.definition.cost.clone()
-        };
-        let mut cost = if base_cost.has_x() {
-            match card.definition.x_mana_color {
-                Some(c) => base_cost.with_x_value_colored(x_value.unwrap_or(0), c),
-                None => base_cost.with_x_value(x_value.unwrap_or(0)),
+        // CR 118.9d — the printed additional costs are owed too.
+        let mut additional = card.definition.additional_cast_cost.clone();
+        if !additional.is_empty() {
+            self.settle_additional_costs(p, &mut additional, None, target.iter().count() + additional_targets.len());
+            if !self.additional_costs_payable(p, &additional) {
+                self.players[p].command.push(card);
+                self.offboard_keyword_grants = true;
+                return Err(GameError::SelectionRequirementViolated);
             }
-        } else {
-            base_cost
-        };
+        }
+
+        // No printed cost: the tax, and whatever else is laid on the cast.
+        let mut cost = crate::mana::ManaCost::default();
         let (commander_tax, tax_life) = self.commander_tax_for(&card);
         let tax_life = tax_life + life_tax_for_spell(self, p, target.as_ref(), &additional_targets);
         if commander_tax > 0 {
@@ -16209,7 +16175,7 @@ impl GameState {
             }
         };
         self.record_assist(card_id, assist);
-                self.pay_life_cost(p, receipt.side_effects.life_lost + tax_life);
+        self.pay_life_cost(p, receipt.side_effects.life_lost + tax_life);
         self.note_cast_payment_riders(&receipt, &spell_kind);
         let converged_value = converge_count(&receipt.pool_before, &self.players[p].mana_pool);
         let mana_spent = receipt
@@ -16233,22 +16199,23 @@ impl GameState {
             card_id,
             face: self.pending_cast_face,
         });
-        let events = auto_events;
+        let sac_x = self.pay_cast_costs(p, &mut card, &additional, (None, None), &mut auto_events);
+        card.cast_mana_spent_by_color = spent_by_color(&receipt.pool_before, &self.players[p].mana_pool);
 
         self.finalize_cast(
             p,
             card,
             target,
             additional_targets,
-            mode,
-            x_value.unwrap_or(0),
+            None,
+            sac_x.unwrap_or(0),
             converged_value,
             mana_spent,
             false,
         );
         self.push_commander_mana_scry(p, &spell_kind, provenance_scry);
 
-        Ok(events)
+        Ok(auto_events)
     }
 
     /// Cast a spell using its `alternative_cost` (a "pitch" cost): pays the

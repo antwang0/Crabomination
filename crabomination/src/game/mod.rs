@@ -21226,7 +21226,7 @@ impl GameState {
         .then(|| self.stack.len());
         // CR 903.8 — a hand-pipeline cast variant of a commander still in the
         // command zone runs that pipeline on a hop (`game/helper_cast.rs`).
-        if let Some(id) = action.command_zone_hop_card() {
+        if let Some(id) = Self::hand_cast_card(&action) {
             let p = self.priority.player_with_priority;
             if !self.players[p].has_in_hand(id) && self.players[p].command.iter().any(|c| c.id == id) {
                 return self.cast_hopped_from_command_zone(p, id, |g| g.perform_action_dispatch(action));

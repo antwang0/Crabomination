@@ -36,16 +36,22 @@ impl GameState {
             && card.granted_alt_cast_cost_eot.as_ref().is_none_or(|c| !c.has_x())
     }
 
+    /// The card a hand-pipeline cast names, wherever it is.
+    pub(crate) fn hand_cast_card(action: &GameAction) -> Option<CardId> {
+        match action {
+            GameAction::CastSpell { card_id, .. }
+            | GameAction::CastSpellBuyback { card_id, .. }
+            | GameAction::CastSpellEntwine { card_id, .. } => Some(*card_id),
+            a => a.command_zone_hop_card(),
+        }
+    }
+
     /// The exiled card a hand-pipeline cast names: a kicker paid from exile, or
     /// the replay of a cast that stopped to ask.
     pub(crate) fn exile_hop_card(&self, p: usize, action: &GameAction) -> Option<CardId> {
-        let id = match action {
-            GameAction::CastSpell { card_id, .. }
-            | GameAction::CastSpellBuyback { card_id, .. }
-            | GameAction::CastSpellEntwine { card_id, .. } => *card_id,
-            a => a.command_zone_hop_card()?,
-        };
-        (!self.exile.is_empty() && !self.players[p].has_in_hand(id) && self.exile_hop_permission(p, id).is_some())
+        let id = Self::hand_cast_card(action)?;
+        (!self.exile.is_empty()
+            && !self.players[p].has_in_hand(id) && self.exile_hop_permission(p, id).is_some())
             .then_some(id)
     }
 
