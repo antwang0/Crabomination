@@ -875,10 +875,43 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 
 5ι. **Gates (hundred-eighty-fourth, `01WRuXc43T`):** full suite 31,284 / 0 / 16 strict (518 s; precon long pole excluded; golden traces identical); workspace clippy (`--exclude crabomination_client --all-targets`, 80 min cold) 0; release-fast typecheck clean; `--bench` 194,086 / 0 stalls byte-identical, `determinism ok`; pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical; release pods 32750-32758 (52,400 games incl. CONCEDE=20 and FUZZ=100): **1 abort (fixed), 0 panics**, 19 undecided (0.036 %; 12 Descent draws). Residual-free decks 6,221 / 6,374. **Next seed: claim past 32789** (32759 released).
 
-## IN PROGRESS 2026-12-22 (Commander run, `modern_decks` hundred-ninety-ninth, `01WRuXc64S` routine)
+## LANDED 2026-12-22 (Commander run, `modern_decks` hundred-ninety-ninth, `01WRuXc64S` routine) — each card is its own oracle: metamorphic sweeps over the catalog
 
-Claimed: metamorphic sweeps over the whole catalog (a trigger whose source or subject left in response reads last known information; the
-same board with the seats rotated plays the same) and the Scryfall-rulings census of cards seated 20 times or more; pod seeds 33160-33199.
+Claimed: pod seeds 33160-33199.
+
+- 💡 **`crabomination/examples/meta_sweep.rs`** runs every card in the catalog through a dozen events (its own turn and the next seat's) twice,
+  in two ways that must come out the same, and prints what differs. No oracle text is needed, a debug build takes one to five minutes a relation,
+  and a row is a lead to read against the card. Relations: `lki` (the source left in response), `subject` (what entered did), `fizzle` (every target
+  left), `stolen` (seat 1 owns the source), `clone` (a creature that became a copy), `left` (four seats, one conceded, against three), `rot` (another chair).
+- ✅ **Engine, CR 508.5 — an attacker that left keeps its defending player** (`game/departed_attacks.rs`). "Defending player loses 2 life" hit the
+  weakest opponent once the attacker was killed in response; "tapped and attacking" tokens and myriad copies never came (CR 508.4, 702.116a).
+  `attack_or_last_known(id)` is the read. **⚠ A new arm asks it, never `self.attacking.iter().find(..)`,** and gates on `combat_has_attackers()`.
+- ✅ **Engine, CR 608.2h — what entered and left in response is read as it left.** Warstorm Surge, Terror of the Peaks, Pandemonium and some twenty
+  others read the *printed* power, without counters or anthems. `note_stacked_source_lki` keeps a waiting trigger's subject, and a
+  `WithTriggerBatch`'s members, too. A Clone gone in response is copied as what it was (`departed_as_something_else`).
+- ✅ **Engine, CR 113.7a — a choice made as the ability resolves is kept though its source is gone** (`source_choices` / `source_choices_mut`): Rith,
+  Treva, Dromar, Alrund, Echo Chamber chose a color, type or creature and read back nothing. ⚠ `battlefield_find_mut(source)` before a `chosen_…` write drops it.
+- ✅ **Engine, CR 701.44a / 701.44c — explore offers the graveyard** ("may put the revealed card into their graveyard" was never asked, 43 card files) and
+  happens for a permanent that left first. A pod's bot bins what it can't cast soon while short of lands; a duel's bots keep the card.
+- ✅ **Engine, CR 701.48a — learn in a Commander game is "you may discard a card. If you do, draw a card"**, not a free card.
+- ✅ **Engine, CR 608.2b — every target illegal, nothing happens:** slots past the eighth were unchecked (`bf_slots` / `cast_bf_slots` are `u32` now) and a
+  target inside a `RepeatWhileMay` was invisible to the slot walkers (Delina copied an exiled creature).
+- ✅ **Engine, rulings — "an opponent lost life / was dealt damage / drew this turn" counts one who has left the game** (`seats_over_turn`: spectacle,
+  Spinerock Knoll, Sygg, Notorious Throng, Thought Sponge); "for each opponent who …" doesn't (Gnoll War Band).
+- ✅ **Targeting: a headless pick doesn't depend on the chair.** The multi-slot picker named the lowest seat for a hostile slot, so seat 0 took every
+  Lightning Bolt in a pod (312 cards differed when the seats were turned; the ranked `default_hostile_opponent` is what the single-slot picker used
+  already). A graveyard target went by seat too, and a seat-0 Wreck Remover named its own graveyard, declined, and exiled nothing.
+- ✅ **Cards:** Soaring Lightbringer triggers once per player attacked; Witch-king, Sky Scourge counts the Wraiths that attacked; Cyclops Gladiator,
+  Tahngarth, Vein Drinker and Predatory Urge trade damage and don't fight (`shortcut::trade_damage`; the ruling: a Gladiator gone first still deals it).
+- 🔎 **Clean:** `stolen` (14 rows, all "its owner"), `clone` (3 rows, double-faced cards a copy can't turn over), `subject` and the opponents'-turn half of
+  `lki` after the fixes. `rot` has 28 left: random picks, and second or graveyard slots with nothing to rank them.
+- **OPEN:** `Effect::ExileUpToNFromGraveyards` takes graveyards in seat order. Breath of Fury gone in response still owes the sacrifice.
+- **Not shown red first:** the "a player who left still counts", learn and explore-to-graveyard tests were written after their fixes; every other row was seen failing in a sweep.
+
+### The Commander NEXT's lines 3χ and 5χ as `01WRuXc64S` (hundred-ninety-ninth) found them (moved verbatim, 2026-12-22)
+
+3χ. **Hundred-ninety-seventh (`01WRuXc2ga`): a person's choices during any action, copy keywords on the stack, 17 cards** — `game/rehearsal.rs` is the one place for a question that can't park: an action by or for a person is undone at its first unanswered question, posed, and rerun, so dredge, a Winter Orb's untap, a Gift's opponent, assist, enlist and costs are asked too. Some 40 arms ranked candidates and took the best without asking (`person_picks` and siblings; new gate `scripts/audit_silent_pick.py`). **(CR 702.40a …)** storm, replicate, gravestorm, conspire and casualty are triggers in Commander games (`game/cast_copies.rs`). **⚠ `ask_seat_*` after a `rehearsal.rs` question in one arm asks twice: log both (`ask_opponent`).** **⚠ Take an item off the stack with `lift_stack_item`, never `stack.remove`,** so a trigger can still copy it. 💡 `CRAB_POD_PERSON=<n>` with `CRAB_POD_FUZZ` is the fuzz for all of it. **OPEN:** ENGINE_BACKLOG hundred-ninety-seventh.
+5χ. **Gates (hundred-ninety-seventh, `01WRuXc2ga`, engine at `1a694c3`):** `crabomination_tests` 30,142 / 0 / 1 strict (290 s; precon long pole excluded; goldens and pod digests unchanged), the other crates' (client excluded) 1,874 / 0 / 15; release-fast typecheck clean; clippy (nightly, all targets, client excluded) no errors, only the old `needless_range_loop` family. `--bench` 194,086 and pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical, 0 stalls, `determinism ok`; games/s not compared. Release pods 33080-33098 × 2..8 seats: 30,200 games, **0 panics**. The final engine's 6,300 (33096-33097 with `CRAB_POD_PERSON=8` and FUZZ 1000 / 100, 33098 plain): four undecided, three drawn and one board cap (33097 8 seats, game 2 or 65; unread). The person fuzz lost questions before 33091, so count its coverage from there. ⚠ Read `CRAB_POD_TRACE=0`'s `REJECT` lines, not the panics alone: four of its five bugs crashed nothing. **Next seed: claim past 33159** (33099-33119 released; 33120-33159 the hundred-ninety-eighth's).
 
 ## LANDED 2026-12-22 (Commander run, `modern_decks` hundred-ninety-eighth, `01WRuXc5Ho` routine) — the 197th's OPEN row, picks for persons, 327 cards
 
