@@ -2202,7 +2202,14 @@ impl GameState {
         // Strike-Captain's "attacked with three or more creatures" grants wake
         // for this seat (CR 508.1: declared attackers).
         if !attacks.is_empty() {
-            self.wake_may_play_where(|d| matches!(d, crate::card::MayPlayDuration::TurnsHolderAttacks { holder, .. } if holder == p), p);
+            let wakes = |d: crate::card::MayPlayDuration| match d {
+                crate::card::MayPlayDuration::TurnsHolderAttacks { holder, .. } => holder == p,
+                crate::card::MayPlayDuration::TurnsSourceAttacks { holder, source } => {
+                    holder == p && attacks.iter().any(|a| a.attacker == source)
+                }
+                _ => false,
+            };
+            self.wake_may_play_where(wakes, p);
             if attacks.len() >= 3 {
                 self.wake_may_play(crate::card::MayPlayDuration::TurnsHolderAttacksWithThreeOrMore { holder: p }, p);
             }

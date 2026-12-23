@@ -44,10 +44,13 @@ impl GameState {
         }
         for ev in events {
             let GameEvent::ControlChanged { card_id, from, .. } = *ev else { continue };
-            let lost = DelayedKind::WhenPlayerLosesControlOf { card: card_id, player: from };
+            let lost = [
+                DelayedKind::WhenPlayerLosesControlOf { card: card_id, player: from },
+                DelayedKind::WhenPlayerLosesSource { card: card_id, player: from },
+            ];
             let mut i = 0;
             while i < self.delayed_triggers.len() {
-                if self.delayed_triggers[i].kind != lost {
+                if !lost.contains(&self.delayed_triggers[i].kind) {
                     i += 1;
                     continue;
                 }

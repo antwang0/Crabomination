@@ -91,6 +91,7 @@ pub(crate) fn is_countable_mana_ability(a: &ActivatedAbility) -> bool {
         && !a.sac_cost
         && a.sac_other_filter.is_none()
         && a.sac_other_second.is_none()
+        && a.sac_other_each.is_empty()
         && a.bounce_other_filter.is_none()
         && a.tap_other_filter.is_none()
         && a.tap_n_filter.is_none()

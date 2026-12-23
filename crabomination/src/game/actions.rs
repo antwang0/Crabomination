@@ -322,7 +322,10 @@ pub(crate) fn ward_cost_is_trivial(cost: &crate::card::WardCost) -> bool {
         WardCost::SacrificeMatchingN(_, n) => *n == 0,
         // "{X}" is only free when the declared X was 0, which the caller
         // can't see here.
-        WardCost::GenericXFromCost | WardCost::GenericCountersOnSource(_) | WardCost::GenericControllerExperience => false,
+        WardCost::GenericXFromCost
+        | WardCost::GenericCountersOnSource(_)
+        | WardCost::GenericPerCounterOnSource(..)
+        | WardCost::GenericControllerExperience => false,
         WardCost::SacrificePermanents(n) => *n == 0,
         // Dynamic — the source's power can change before payment.
         WardCost::GenericSourcePower
@@ -738,6 +741,19 @@ impl GameState {
                 ..Default::default()
             });
         }
+        let fixed_alt = self.battlefield.iter().filter(|c| c.controller == p).find_map(|c| {
+            self.live_statics(c).iter().find_map(|sa| match &sa.effect {
+                crate::effect::StaticEffect::AlternativeCostForFilter { filter, cost }
+                    if self.evaluate_requirement_on_card(filter, card, p) =>
+                {
+                    Some(cost.clone())
+                }
+                _ => None,
+            })
+        });
+        if let Some(mana_cost) = fixed_alt {
+            return Some(crate::card::AlternativeCost { mana_cost, ..Default::default() });
+        }
         // Tannuk, Steadfast Second — "[filter] cards in your hand have warp
         // [cost]".
         if zone == AltCastZone::Hand
@@ -850,6 +866,17 @@ impl GameState {
             })
         {
             return Some(crate::card::AlternativeCost { once_per_turn_zero: true, ..Default::default() });
+        }
+        // Weftwalking — anyone's first spell on their own turn, whoever controls it.
+        if self.on_active_team(p)
+            && self.players[p].spells_cast_this_game_turn == 0
+            && self.battlefield.iter().any(|c| {
+                self.live_statics(c)
+                    .iter()
+                    .any(|sa| matches!(sa.effect, crate::effect::StaticEffect::FirstSpellOnOwnTurnFree))
+            })
+        {
+            return Some(crate::card::AlternativeCost::default());
         }
         // Dream Halls — every seat may discard a card sharing a colour with
         // the spell instead of paying for it. Colourless spells share no
@@ -8401,6 +8428,11 @@ impl GameState {
             .or_else(|| self.granted_replicate_cost(p, card));
         let energy_per = def.replicate_energy_cost();
         let tap_filter = def.replicate_tap_filter().cloned();
+        // CR 702.56a — only a spell with replicate can be replicated: with no
+        // cost to pay, the copies were free.
+        if times > 0 && mana_replicate.is_none() && energy_per.is_none() && tap_filter.is_none() {
+            return Err(GameError::SelectionRequirementViolated);
+        }
         // Energy-paid replicate (Reiterating Bolt) must have the energy up front.
         if let Some(n) = energy_per
             && self.players[p].energy < n.saturating_mul(times)
@@ -24508,6 +24540,13 @@ impl GameState {
             sac_other_picks.extend(picks);
         }
 
+        if !ability.sac_other_each.is_empty() {
+            let picks = self
+                .sac_each_picks(p, card_id, &ability.sac_other_each)
+                .ok_or(GameError::SelectionRequirementViolated)?;
+            sac_other_picks.extend(picks);
+        }
+
         // CR 602.2b — Drought's "Sacrifice a Swamp" per black symbol in the
         // activation cost, disjoint from the printed sacrifices.
         if let Some(crate::card::AdditionalCastCost::SacrificePermanent { filter, count }) =
@@ -25889,6 +25928,7 @@ impl GameState {
                     || ability.sac_attachment_cost
                     || ability.sac_other_filter.is_some()
                     || ability.sac_other_second.is_some()
+                    || !ability.sac_other_each.is_empty()
                     || ability.sac_all_matching_cost.is_some()
                     || ability.sac_any_number_filter.is_some(),
                 paid: life_spent,

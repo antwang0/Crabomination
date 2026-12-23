@@ -132,6 +132,7 @@ pub(crate) fn prevent_static_scan(state: &GameState) -> u32 {
                 SE::PreventDamageToAttachedPerPermanent { .. } => {
                     prevent_static::ATTACHED_PER_PERM
                 }
+                SE::PreventDamageToAttached { .. } => prevent_static::ATTACHED_PER_PERM,
                 SE::PreventDamageByRemovingCounters { .. } => prevent_static::REMOVE_COUNTERS,
                 SE::PreventDamageToThisRedirect => prevent_static::THIS_REDIRECT,
                 SE::PreventAllDamageToControllerFromOthersSources => prevent_static::FROM_OTHERS,
@@ -1174,6 +1175,7 @@ impl GameState {
                         .count() as u32
                 })
                 .sum();
+            let soak = soak.saturating_add(self.attached_damage_soak(cid, source));
             let soaked = soak.min(amount);
             if soaked > 0 {
                 events.push(GameEvent::DamagePrevented {
@@ -4060,6 +4062,7 @@ impl GameState {
             if dt.kind == DelayedKind::WhenCardLeavesBattlefield(id)
                 || dt.kind == DelayedKind::WhenCardLeavesBattlefieldThisTurn(id)
                 || dt.kind == DelayedKind::WhenCardLeavesOrUntaps(id)
+                || matches!(dt.kind, DelayedKind::WhenPlayerLosesSource { card, .. } if card == id)
             {
                 fire.push(dt.clone());
                 false
