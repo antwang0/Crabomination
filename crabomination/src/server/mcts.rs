@@ -797,6 +797,15 @@ impl MctsConfig {
         Self { weights: EvalWeights { rating_fixes: self.weights.rating_fixes | both, ..self.weights }, ..self }
     }
 
+    /// How a FRA duel's search settles a nearly lost position and a near-tie
+    /// with holding (ladder `-wl-hm1`): [`Self::win_discount_wins_only`], and
+    /// a [`Self::hold_margin`] of 0.01. Adopted 2026-12-23 for the client's
+    /// FRA duels (the user's call; ML_NOTES x37c / x37d: FRA 51.1 / 50.6 /
+    /// 51.8 / 50.5). Not for SOS, which read 50.0 / 48.1.
+    pub fn with_fra_endgame(self) -> Self {
+        Self { win_discount_wins_only: true, hold_margin: 0.01, ..self }
+    }
+
     /// The honest redeal (ladder `+evid`, [`EvalWeights::evidence`]): the
     /// opponent's hidden cards dealt from the deck posterior with the hand
     /// evidence, known cards pinned, never from the real unseen cards.
@@ -3854,6 +3863,10 @@ mod tests {
         let reviewed = MctsConfig { weights: reviewed.weights.evidence(), ..reviewed };
         let client = built.with_hold_arm().with_audit_fixes().with_review_fixes().with_evidence_redeal();
         assert_eq!(format!("{reviewed:?}"), format!("{client:?}"), "the builder is the profiles gated");
+        // 2026-12-23: the client's FRA duels add `-wl-hm1`.
+        let fra = menu_profile("mcts-net67-menu-mc-df-anm10-wd2-wl-hm1-nn-ks-hr-ho-hc-sv-rs-kx-fp-ea").expect("the FRA client");
+        let fra = MctsConfig { weights: fra.weights.evidence(), ..fra };
+        assert_eq!(format!("{fra:?}"), format!("{:?}", client.with_fra_endgame()), "the FRA client is its ladder name");
         // 2026-12-23: the extra-slot answer, opt-in and nothing else.
         let xs = menu_profile("mcts-net67-menu-mc-df-anm10-wd2-nn-ks-hr-ho-hc-sv-rs-kx-xs").expect("parses");
         assert!(xs.rollout_extra_slots && !audited.rollout_extra_slots);

@@ -91,6 +91,12 @@ use super::*;
 /// with the hold arm (`MctsConfig::with_hold_arm`: NO LOSS on SOS sealed
 /// 50.4 / 50.1, FRA sealed 49.7 / 50.8 and cube 52.0 / 50.5, fresh seeds
 /// 5 / 61; the real-board counter items 10 / 10, `.ladder/ho2`).
+///
+/// Since 2026-12-23 FRA duels also play `MctsConfig::with_fra_endgame`
+/// (ladder `-wl-hm1`): a loss next turn never reads above a poor position
+/// that survives, and holding a card must beat casting it by 0.01. FRA
+/// sealed 51.1 / 50.6 / 51.8 / 50.5 (`.ladder/x37`); SOS keeps the plain
+/// search.
 pub(crate) fn local_bot(n_seats: usize, fra: bool, limited: bool) -> Box<dyn crabomination::server::Bot> {
     if n_seats > 2 {
         return Box::new(HeuristicBot::new());
@@ -142,6 +148,7 @@ pub(crate) fn local_bot(n_seats: usize, fra: bool, limited: bool) -> Box<dyn cra
     let evid = std::env::var_os("CRAB_BOT_EVID").is_none_or(|v| v != "0") && !(limited && HONEST.load(std::sync::atomic::Ordering::Relaxed));
     Box::new(crabomination::server::MctsBot::new(if menu {
         let cfg = cfg.with_combat_fix().with_search_fixes().with_hold_arm().with_audit_fixes().with_review_fixes();
+        let cfg = if fra { cfg.with_fra_endgame() } else { cfg };
         if evid { cfg.with_evidence_redeal() } else { cfg }
     } else {
         cfg

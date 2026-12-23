@@ -11,7 +11,7 @@ which this list ranks and does not repeat. Everything else is from ML_NOTES x63 
 
 | # | Change | Why | State | Next step |
 |---|---|---|---|---|
-| 1 | Turn on `-wl-hm1` for the client's FRA duels | Four FRA gates read 51.1 / 50.6 / 51.8 / 50.5. It stops the client preferring to die next turn (finding 01.2, 09.3) | Built, gated, off | The user's yes or no |
+| 1 | Turn on `-wl-hm1` for the client's FRA duels | Four FRA gates read 51.1 / 50.6 / 51.8 / 50.5. It stops the client preferring to die next turn (finding 01.2, 09.3) | **On since 2026-12-23**, at the user's word | Nothing |
 | 2 | Attack and block margin relative to the position, not a flat 0.10 | Four findings blame it (03.2, 04.1, 04.2, 09.1). When a position is worth 0.05-0.20, no attack or block can beat the rule's by 0.10 | A flag to write | Gate against the client; the two deathtouch and chump puzzles must hold |
 | 3 | Keep two of the eight attack options for "everyone attacks" and "the best attack on a planeswalker" | With five or more attackers most options are nobody or one creature. 4 of 20 re-asked with 64 options changed to a clearly better attack (09.2) | To write. Replace options, don't add: 12 at the same budget lost 1.0 before | Same gate as 2 |
 | 4 | The bot that plays the search's rollouts must not aim removal at its own creatures | Holding removal with no enemy target, the client kept a castable card on 11 of 32 turns, against 0 of 57 when there was a target (01.1) | Two existing guards to switch on there | Re-ask the recorded turns, then gate |

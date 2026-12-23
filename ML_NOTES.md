@@ -11393,6 +11393,11 @@ x37c's two FRA seeds that is four cells at 51.1 / 50.6 / 51.8 / 50.5, all
 above 50. Adoption for the FRA client pilot only is the user's call; SOS
 stays on P.
 
+**ADOPTED for the client's FRA duels, on the user's word (2026-12-23):**
+`MctsConfig::with_fra_endgame`, built by `local_bot`. New FRA gates of the
+client pilot are played from
+`mcts-net67-menu-mc-df-anm10-wd2-wl-hm1-nn-ks-hr-ho-hc-sv-rs-kx-fp-ea+evid`.
+
 **x38 stage 1 (2026-12-10): neither flag alone is the SOS cost.** SOS on
 the champion, seed 4801, same decks: P-wl vs P 50.6 [49.0, 52.2], P-hm1
 vs P 49.8 [48.2, 51.4]. The pre-registered bar (a cell < 49.0 names the
