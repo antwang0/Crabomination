@@ -12205,6 +12205,10 @@ shares, both seats, half the builds dropped a stage, the value's forecast counte
 `fra_card_eval --ab --trial raced-vs-adopted [--finalists --per-pair --stages --prior]`; gate `.ladder/x71/run.sh`: A the scored bot in
 both seats, 240 pools x 16 pairs, B the client's pilot if A's lower bound is above 50. Nothing in the app calls it.
 
+**x71 A: FAILED**, 49.92 % over every pool, 95 % 48.87-50.98 (5,568 games on 174 pools; the other 66 gave the same deck both ways). So B
+is not played. The builds that reach the race are too alike for 224 games each to rank them better than the value already had: the
+builder's forecast is as good a judge as a short tournament. The module stays as a tool.
+
 ## x72: puzzles from the recorded mistakes, and the tricks the playouts never cast (2026-12-23)
 
 **Blunder set version 10**, eleven items, the four FRA nets, 5 repeats a pilot (`bot_puzzles --blunders --only ...`):
@@ -12223,6 +12227,14 @@ teach the scored bot that a pump may also untap, grant or empower, had never bee
 Charge the Sanctum all have such riders, and 134 of the 200 recorded decks play at least one: attacks and blocks that count on one were
 valued as if nobody would cast it, for either player.
 
-`-rx` (`MctsConfig::rollout_tricks`, off) gives the playouts both, and the pump for lethal. Set beforehand: price it at the recorded
-decisions (`corpus_regret --a`, one spot in eight, class `play`); if the gain's lower bound is above 0 it joins x68's bundle, else it is
-screened by itself under x69's rule.
+`-rx` (`MctsConfig::rollout_tricks`, off) gives the playouts both, and the pump for lethal; with it the puzzle passes 5 times in 5. Set
+beforehand: price it at the recorded decisions; if the gain's lower bound is above 0 it joins x68's bundle, else it is screened by itself
+under x69's rule. The spots were first one in eight of all play. Stopped after 125, 4 of them different (mean 0.0): at 3 % different even
+all 12,383 would read a game's worth to +-3 points. Now every attack and block where the seat holds one of the three tricks and the lands
+for it (`corpus_regret --classes "attack;block" --holding "..." --one-in 1`), the same bar.
+
+The whole set (135 items, 3 repeats): 119.0 before the day's fixes, 123.7 in the app now, 124.3 with x68's bundle. Worse than before the
+fixes: the trick above, and holding a counterspell up over a two- or three-drop (0.67 and 1.00 to 0). The second is `-wl-hm1` (alone 0.2
+of 2, no switch 1.5, every other fix alone 1.0-1.5): the FRA nets read those two positions, of other sets' cards, at 0.03-0.06, where a
+hold at 0.057 against the cast's 0.050 is inside the flat 0.01. `hold_margin` is not cut near a lost game as `-ms` cuts the combat margin;
+from 0.2 to 0.8, where games are decided, cutting it would change it by a fifth at most, so it stays as gated.

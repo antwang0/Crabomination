@@ -7,7 +7,7 @@
 //! not flattered by the picking.
 //!
 //! ```text
-//! corpus_regret --records DIR [--versus-scripted [--rf adopted,landplan]] [--per-class 100] [--classes "a;b"] [--cards "A;B"] [--one-in 8] [--threads 4] [--from 0] [--to 600] > rows.jsonl
+//! corpus_regret --records DIR [--versus-scripted [--rf adopted,landplan]] [--per-class 100] [--classes "a;b"] [--cards "A;B"] [--holding "A;B"] [--one-in 8] [--threads 4] [--from 0] [--to 600] > rows.jsonl
 //! ```
 //!
 //! `--versus-scripted` is the cheap question: only where the scripted bot (`fra-fixes`) would do something else, and against that
@@ -119,6 +119,13 @@ fn search_pilot(name: &str) -> MctsConfig {
     if evid { cfg.with_evidence_redeal() } else { cfg }
 }
 
+/// `--holding`: `seat` has one of `names` in hand and the untapped lands for
+/// its mana value (colours not checked).
+fn could_cast(st: &GameState, seat: usize, names: &[String]) -> bool {
+    let lands = st.battlefield.iter().filter(|c| c.controller == seat && !c.tapped && c.definition.is_land()).count();
+    st.players[seat].hand.iter().any(|c| names.iter().any(|n| n == c.definition.name) && c.definition.cost.cmc() as usize <= lands)
+}
+
 /// The class of `action` taken by `seat` at `st`, and the card it is about.
 fn class(st: &GameState, seat: usize, action: &GameAction) -> Option<(String, String)> {
     if let Some(p) = &st.pending_decision {
@@ -184,6 +191,7 @@ fn main() {
     let (lo, hi) = (num("--from", 0), num("--to", 600));
     let only: Option<Vec<String>> = get("--classes").map(|v| v.split(';').map(str::to_string).collect());
     let cards: Option<Vec<String>> = get("--cards").map(|v| v.split(';').map(str::to_string).collect());
+    let holding: Option<Vec<String>> = get("--holding").map(|v| v.split(';').map(str::to_string).collect());
     let scripted = args.iter().any(|a| a == "--versus-scripted");
     let pair = get("--a").zip(get("--b")).map(|(a, b)| [search_pilot(&a), search_pilot(&b)]);
     if pair.is_some() {
@@ -224,6 +232,9 @@ fn main() {
                         let Some((class, card)) = class(st, *seat, action) else { return };
                         let known = |o: &Vec<String>| o.contains(&class) || (whole && !class.starts_with("ask:"));
                         if only.as_ref().is_some_and(|o| !known(o)) || cards.as_ref().is_some_and(|o| !o.contains(&card)) {
+                            return;
+                        }
+                        if holding.as_ref().is_some_and(|h| !could_cast(st, *seat, h)) {
                             return;
                         }
                         let tag: u64 = tags.random();
