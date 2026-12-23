@@ -811,10 +811,13 @@ being worked in PERF / ML_NOTES.
   (bar 49.5, one cell 48.2; ML_NOTES x60).
 - **A budget for nets that ship.** x60 leaves this open. The cheapest candidate is the same shared stream at 250k games
   (EV9's games a member; ~20 min for four at x59b's rate), gated vs EV9 at the no-loss bar.
-- **Stack the four members into one batched forward / backward.** Four learners at once are only ~1.27x one after
-  another (13.1 vs 4 x 4.15 ms a step), so the GPU step is still mostly serial. Needs `--member-seeds` (members on one
-  window). An exactness check on a fixed shard replaces a gate only if the losses match; batched kernels may round
-  differently. The build itself needs no training run. TF32 matmuls are closed (x20 prelude: no gain).
+- **Stack the four members into one batched forward / backward: BUILT, NOT FASTER, reverted** (ML_NOTES x63; code in
+  65deed652). Same nets up to rounding, 20.5 ms a step of four against 19.3 as threads. The step's cost is rows through
+  kernels, not launches, so batching members has nothing to save. TF32 matmuls are closed (x20 prelude: no gain).
+- **The card embedding's one-hot matmul, ~13 % of the learner's GPU time by a trace (x63), untried.** Its forward can be a
+  lookup, and candle computes a gradient for the one-hot itself that nothing reads (`Op::Matmul` in
+  `vendor/candle-core/src/backprop.rs` never checks whether an operand is tracked). Should be bit-identical: check with
+  a fixed-shard run, time with `--bench-learner`. No training run needed.
 - DONE x57: gates on `scripts/pgo_gate_build.sh` binaries (~1.5x on a real gate); the PGO + order cuda trainer
   (`.ladder/x57/build.sh`: `PGO_CARGO_ARGS` / `LAYOUT_CARGO_ARGS="--features cuda"`), shards byte-identical.
 - **Actor thread layout: parked** (actors are idle 73 % of the time). Fewer actors per driver may free cores at no cost.
