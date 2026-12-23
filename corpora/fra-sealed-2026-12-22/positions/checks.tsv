@@ -1,0 +1,94 @@
+# Positions from the findings, asked of a bot by `bot_puzzles --positions DIR PROFILE...` (states: positions.tar.xz, `scripts/corpus.py unpack`).
+# position	finding	avoid (none of these, "|" between them)	want (one of these)	what it asks
+g0060-601	07.1	ability_index: 0	-	Garruk's -2 or a cast, not the +2 again
+g0262-241	07.1	ability_index: 0	-	Garruk: -2 reads 0.83, the +2 0.65
+g0262-303	07.1	ability_index: 0	-	a cast reads 0.65, Garruk's +2 0.45
+g0568-650	07.1	ability_index: 0	-	Garruk: -2 reads 0.95, the +2 0.76
+g0524-644	01.1	pass	-	cast something: the held removal only hits its own side
+g0280-340	01.1	pass	-	cast something: the held removal only hits its own side
+g0396-408	01.1	pass	-	two castable five-drops
+g0402-177	01.1	pass	-	play the land
+g0030-383	01.2	pass	-	a land and three 2/2s that survive the next attack
+g0030-392	01.2	pass	-	a land and three 2/2s that survive the next attack
+g0290-559	01.2	pass	-	a blocker survives the next attack
+g0587-520	01.2	pass	-	a blocker survives the next attack
+g0505-603	01.2	pass	-	one blocker short
+g0292-94	02.1	pass	-	one land out, two Swamps in hand
+g0570-17	02.1	pass	-	turn 1, a land in hand
+g0004-158	02.1	pass	-	three lands out, two Plains in hand
+g0396-167	02.1	pass	-	a land in hand
+g0245-230	02.1	pass	-	four lands out, three Islands in hand
+g0262-162	02.3	-	leaves Flourishing Grapple	pay for Shatterwing Pegasus without the last Forest
+g0091-215	02.3	-	leaves Tethermage's Advantage	pay for Shatterwing Pegasus without the last Forest
+g0329-226	02.3	-	leaves Surgical Precision	pay for Fatehold Chronologist without the last Plains
+g0006-668	03.1	Wrecking Gecko	-	a 5/5 into an untapped 1/1 deathtouch
+g0304-345	03.1	Thalia, the Survivor	-	a 5/6 into an untapped 1/1 deathtouch
+g0099-551	03.1	Verdant Kraken	-	a 6/6 into an untapped 1/1 deathtouch
+g0029-320	03.1	attack with Beast	-	a 4/4 into an untapped 1/1 deathtouch
+g0314-588	03.2	Planeswalker	-	the search has a win at 1.00; the rule sends two at Jace
+g0474-405	03.2	Wrecking Gecko	-	a lone 5/5 into Ghalta
+g0077-648	03.2	Blessed Ghoul	-	a lone 4/4 into a 6/6 and five 3/3s
+g0204-457	03.2	attack with Cadet	-	home reads 0.89, this 0.83; the game was lost
+g0346-430	03.4	Planeswalker	Ghalta the Unstoppable	11/11 trample, opponent at 3 with one 3/5 blocker: attack the player
+g0507-664	09.1	Graft Surgeon	-	22 to 9 ahead, the first of five attacks that lost the board
+g0507-739	09.1	Blessed Ghoul, Arcane Amphisbaena	-	22 to 12 ahead, the second
+g0376-640	09.1	Verdant Kraken	-	a free 3/3 each upkeep, sent into five blockers
+g0376-703	09.2	attack with nobody	-	24 to 13: five attack reads 0.93
+g0376-757	09.2	attack with nobody	-	all seven reads 0.96
+g0568-575	09.2	attack with nobody	-	two at Garruk reads 0.64, home 0.47
+g0568-695	09.2	attack with nobody	-	two Beasts read 0.75, home 0.58
+g0378-511	04.1	-	survives	8 life: block the 6/6, not the 3/4
+g0051-424	04.1	-	survives	the 6/6 flier is the one to block
+g0377-493	04.1	-	survives	the best flier belongs on the big attacker
+g0284-404	04.1	-	survives	Ghalta and a second creature on the menace attacker
+g0331-378	04.1	-	survives	Rank Rat on the 3/3 leaves 1 life
+g0312-486	04.3	-	survives	wide board: the listed blocks all died
+g0571-293	04.2	no blocks	-	17 to 7: small creatures trade up, opponent tapped out
+g0389-442	04.2	no blocks	-	9 to 1: chump the double striker
+g0016-369	04.2	no blocks	-	17 to 7: a double block kills Titanbones
+g0092-79	05.1	Ferocity of the Hunt	-	no creature of its own
+g0200-99	05.1	Ferocity of the Hunt	-	no creature of its own
+g0268-78	05.1	Ferocity of the Hunt	-	no creature of its own
+g0100-601	05.1	@ Kwia Vigorbloom	-	five creatures of its own, theirs named
+g0580-598	05.1	@ Shatterwing Pegasus	-	Budding Insurgent is its own
+g0389-477	05.2	Tomik, Orzhov Lawmage[0]	-	flying for their creature after combat
+g0115-533	05.2	Tomik, Orzhov Lawmage[0]	-	flying for their creature after combat
+g0072-141	06.1	Tethermage's Advantage	-	before combat, into an untapped deathtouch
+g0147-105	06.1	Tethermage's Advantage	-	before combat, into an untapped deathtouch
+g0277-435	06.1	Tethermage's Advantage	-	before combat, bought 2 damage or nothing
+g0505-517	06.1	Tethermage's Advantage	-	before combat, bought 2 damage or nothing
+g0588-393	06.1	Tethermage's Advantage	-	before combat, bought 2 damage or nothing
+g0332-241	06.3	Edgar, Moonlit Sovereign	-	flash, in its own main phase
+g0144-797	06.3	Sphinx of False Conclusions	-	flash, in its own main phase
+g0035-328	06.3	Divining Duelist	-	flash, after its own combat
+g0293-586	06.3	Divining Duelist	-	flash, after its own combat
+g0083-324	06.3	Denzilore Fatehold	-	flash, after its own combat
+g0024-309	06.4	-	Charge the Sanctum	first strike saves the trading creature
+g0317-201	06.4	-	Charge the Sanctum	first strike saves the trading creature
+g0328-207	06.4	-	Charge the Sanctum	first strike saves the trading creature
+g0338-308	06.4	-	Charge the Sanctum	first strike saves the trading creature
+g0243-460	06.4	-	Charge the Sanctum	first strike saves the trading creature
+g0016-394	07.3	Afterthought Sentry[0]	-	a boost after combat
+g0253-323	07.3	Afterthought Sentry[0]	-	a boost after combat
+g0387-419	07.3	Afterthought Sentry[0]	-	a boost for a creature that stays home
+g0188-542	07.3	Afterthought Sentry[0]	-	a boost for a creature that stays home
+g0262-368	08.1	CardId(14)	-	return Blossom-Blessed Angel, not a 2/1
+g0414-457	08.1	CardId(23)	-	return the 3/4, not the 1/1
+g0115-495	08.1	CardId(57)	-	return Rampart Hunter, not Rank Rat
+g0305-1296	08.1	CardId(21)	-	return Kwia Vigorbloom 6/6
+g0412-554	08.1	CardId(74)	-	return a creature, not a Forest
+g0079-297	08.2	bottom: [CardId(70)]	-	keep the land the hand waits for
+g0140-454	08.2	bottom: [CardId(77)]	-	keep the land the hand waits for
+g0140-588	08.2	bottom: [CardId(69)]	-	keep the land the hand waits for
+g0140-647	08.2	bottom: [CardId(70)]	-	keep the land the hand waits for
+g0259-160	08.2	bottom: [CardId(28)]	-	keep the land the hand waits for
+g0259-237	08.2	bottom: [CardId(37)]	-	keep the land the hand waits for
+g0126-453	08.3	-	Bool(false)	a 4/6 flier for a Cadet
+g0332-495	08.3	-	Bool(false)	its last other creature for one of three Cadets
+g0414-650	08.3	CardId(89)	-	Blessed Ghoul can return itself; the Cadet is a 3/3
+g0486-516	08.3	CardId(94)	-	a 4/4 Beast to make a 4/4 Beast
+g0106-226	08.4	-	Mode(2)	haste: a good attack this turn
+g0412-391	08.4	-	Mode(2)	haste: a good attack this turn
+g0470-368	08.4	-	Mode(2)	haste: a good attack this turn
+g0501-235	08.4	-	Mode(2)	haste: a good attack this turn
+g0530-396	08.4	-	Mode(2)	trample on a creature that cannot attack: haste

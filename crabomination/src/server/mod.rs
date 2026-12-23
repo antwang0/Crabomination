@@ -174,6 +174,7 @@ pub mod leaf_capture;
 pub mod net_eval;
 pub mod honest;
 pub mod known;
+pub mod positions;
 pub mod posterior;
 pub mod action_gap;
 pub mod blunder;

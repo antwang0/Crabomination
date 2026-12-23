@@ -377,16 +377,16 @@ The plan (snapshot ring, `SubmitAuto`, consent, view rewind) is in
 ### IN PROGRESS 2026-12-23 (ML session): the 25-item batch, approved by the user
 From `corpora/fra-sealed-2026-12-22/findings`. No training run in it. Order: 13-15, 1-11 + one gate (x63), 12 + its own gate (x64), 16, 17;
 client and upkeep items while the gates run. Tick a line here when it lands.
-- Bot, duels: [ ] 1 loyalty X copies · [ ] 2 targeting rules for the rollout bot · [ ] 3 pumps held until blocks, none that can't matter · [ ] 4 best
+- Bot, duels (1-10 are written, off, as `EvalWeights::play_fixes`, ladder suffix `-pf`; ticked when the gate passes): [ ] 1 loyalty X copies · [ ] 2 targeting rules for the rollout bot · [ ] 3 pumps held until blocks, none that can't matter · [ ] 4 best
   graveyard card · [ ] 5 own buffs on opposing creatures · [ ] 6 big attackers into small deathtouch · [ ] 7 trample in the lethal-over-walkers
   read · [ ] 8 all-out / walker attacks and every blocker offered · [ ] 9 first strike, haste, token sacrifices, surveilled lands · [ ] 10 flash
   timing, unplayed lands, auto-tap · [ ] 11 `-wl`, FRA only · [ ] 12 anchor margin 0.05 with exceptions
 - Rules: [x] 13 declarations first in duels (CR 508.1 / 509.1; duel records from before it stop at the first action it refuses)
-- Measuring: [ ] 14 corpus positions in the blunder set · [x] 15 a mistake counter over any corpus (`scripts/corpus.py mistakes`) · [ ] 16 same 200 decks, fixed bot · [ ] 17
+- Measuring: [x] 14 the corpus's 92 worst positions (`bot_puzzles --positions corpora/fra-sealed-2026-12-22/positions PROFILE`) · [x] 15 a mistake counter over any corpus (`scripts/corpus.py mistakes`) · [ ] 16 same 200 decks, fixed bot · [ ] 17
   re-rate the FRA cards (proposal only)
 - Client: [ ] 18 wrong / blocked actions · [ ] 19 wrong state shown · [ ] 20 keyboard and text · [ ] 21 opponent strength · [ ] 22 win chance on the
   game-over screen
-- Upkeep: [ ] 23 four learners in one batched step · [ ] 24 two open PERF candidates · [ ] 25 suite on a full /tmp or a busy box
+- Upkeep: [ ] 23 four learners in one batched step · [ ] 24 two open PERF candidates · [x] 25 suite on a full /tmp or a busy box
 
 ### The hidden-information model: the ladder gate is owed (2026-12-09)
 

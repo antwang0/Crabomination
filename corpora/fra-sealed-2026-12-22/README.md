@@ -9,6 +9,7 @@ those decks. For analysis on any machine: decks and text logs need nothing but t
 | `games.tsv` | One line a game: `game`, `deck0`, `deck1`, `winner_seat`, `winner_deck`, `turns`, `actions`, `stop`, `seed` |
 | `traces.tar.xz` | `traces/gNNNN.txt`, a readable log of every game (81 MB unpacked) |
 | `records.tar.xz` | `records/gNNNN.jsonl`, a replayable record of every game (194 MB unpacked) |
+| `positions/` | the positions the findings name, with what the move there must or must not be; `bot_puzzles --positions` asks any bot |
 
 **Looking for play mistakes? `ANALYSIS.md` is the brief.** `scripts/corpus.py` unpacks and reads the games (`--help`).
 

@@ -79,8 +79,9 @@ class Game:
 
 def unpack(corpus):
     out = f"{ROOT}/target/corpus/{os.path.basename(corpus)}"
-    for part in ('traces', 'records'):
-        if not os.path.isdir(f"{out}/{part}"):
+    for part in ('traces', 'records', 'positions/positions'):
+        name = part.split('/')[-1]
+        if os.path.exists(f"{corpus}/{part}.tar.xz") and not os.path.isdir(f"{out}/{name}"):
             os.makedirs(out, exist_ok=True)
             with tarfile.open(f"{corpus}/{part}.tar.xz") as t:
                 t.extractall(out, filter='data')
