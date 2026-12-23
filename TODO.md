@@ -384,8 +384,8 @@ client and upkeep items while the gates run. Tick a line here when it lands.
 - Rules: [x] 13 declarations first in duels, and one attack a step (CR 508.1 / 509.1; duel records from before it stop at the first action it refuses)
 - Measuring: [x] 14 the corpus's 92 worst positions (`bot_puzzles --positions corpora/fra-sealed-2026-12-22/positions PROFILE`) · [x] 15 a mistake counter over any corpus (`scripts/corpus.py mistakes`) · [ ] 16 same 200 decks, fixed bot · [ ] 17
   re-rate the FRA cards (proposal only)
-- Client: [ ] 18 wrong / blocked actions · [ ] 19 wrong state shown · [ ] 20 keyboard and text · [ ] 21 opponent strength · [ ] 22 win chance on the
-  game-over screen
+- Client: [x] 18 wrong / blocked actions · [x] 19 wrong state shown · [x] 20 keyboard and text · [x] 21 opponent strength (Easy / Medium / Hard;
+  the gaps are not measured) · [x] 22 win chance on the game-over screen
 - Upkeep: [x] 23 four learners in one batched step (built: the same nets, not faster, taken out; ML_NOTES "x63: four members stacked") · [ ] 24 two open PERF candidates · [x] 25 suite on a full /tmp or a busy box
 
 ### The hidden-information model: the ladder gate is owed (2026-12-09)
