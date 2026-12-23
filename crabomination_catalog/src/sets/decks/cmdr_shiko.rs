@@ -268,7 +268,7 @@ pub fn curse_of_opulence() -> CardDefinition {
             effect: Effect::Seq(vec![
                 Effect::CreateToken { who: PlayerRef::You, count: Value::ONE, definition: gold() },
                 Effect::If {
-                    cond: Predicate::PlayerIsOpponent { who: PlayerRef::ActivePlayer },
+                    cond: crate::effect::shortcut::opponent_attacking_enchanted_player(),
                     then: Box::new(Effect::CreateToken {
                         who: PlayerRef::ActivePlayer,
                         count: Value::ONE,

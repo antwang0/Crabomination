@@ -6380,12 +6380,16 @@ impl GameState {
             } => {
                 let Some(p) = self.resolve_player(who, ctx) else { return false };
                 let Some(d) = self.resolve_player(defender, ctx) else { return false };
+                // One that has left the battlefield since still attacked them
+                // (Mangara, the Diplomat, 2020-06-23).
+                let left = self.on_active_team(p).then_some(&self.left_while_attacking);
                 let count = self
                     .attacking
                     .iter()
                     .filter(|a| {
                         self.battlefield_find(a.attacker).is_some_and(|c| c.controller == p)
                     })
+                    .chain(left.into_iter().flat_map(|l| l.iter()))
                     .filter(|a| match a.target {
                         crate::game::types::AttackTarget::Player(seat) => seat == d,
                         crate::game::types::AttackTarget::Planeswalker(pw) => {

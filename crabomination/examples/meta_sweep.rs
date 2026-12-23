@@ -8,6 +8,8 @@
 //!   meta_sweep stolen   seat 0's trigger, ability or permanent does the same
 //!                       though seat 1 owns the source (CR 109.5)
 //!   meta_sweep clone   a creature that became a copy of it does the same (CR 707.2)
+//!   meta_sweep twin    an instant or sorcery copied on the stack does what casting
+//!                       it twice at the same targets does (CR 707.10)
 //!   meta_sweep left    four seats, one of which conceded, play as three (CR 800.4)
 //!   meta_sweep rot      a pod plays the same from another chair
 //!   meta_sweep asked    seats that are asked, and answer as the engine would for
@@ -44,6 +46,7 @@ impl Decider for Yes {
 }
 
 const N: usize = 4;
+type Card = fn() -> CardDefinition;
 
 struct Board { g: GameState, me: usize, src: CardId, seat: [usize; N] }
 
@@ -63,13 +66,13 @@ fn board_of(n: usize, def: &CardDefinition, rot: usize, on_bf: bool) -> Board {
         }
     }
     for (l, &s) in seat.iter().enumerate().take(n) {
-        for d in [catalog::grizzly_bears(), catalog::sol_ring(), catalog::glorious_anthem(), catalog::serra_angel(), catalog::forest(), catalog::island(), catalog::swamp(), catalog::mountain(), catalog::plains()] {
-            let id = g.add_card_to_battlefield(s, d);
+        for d in [catalog::grizzly_bears, catalog::sol_ring, catalog::glorious_anthem, catalog::serra_angel, catalog::forest, catalog::island, catalog::swamp, catalog::mountain, catalog::plains] as [Card; 9] {
+            let id = g.add_card_to_battlefield(s, d());
             g.clear_sickness(id);
         }
-        for d in [catalog::hill_giant(), catalog::swamp(), catalog::lightning_bolt()] { g.add_card_to_hand(s, d); }
+        for d in [catalog::hill_giant, catalog::swamp, catalog::lightning_bolt] as [Card; 3] { g.add_card_to_hand(s, d()); }
         for _ in 0..l { g.add_card_to_hand(s, catalog::ornithopter()); }
-        for d in [catalog::llanowar_elves(), catalog::mountain(), catalog::giant_growth(), catalog::sol_ring()] { g.add_card_to_graveyard(s, d); }
+        for d in [catalog::llanowar_elves, catalog::mountain, catalog::giant_growth, catalog::sol_ring] as [Card; 4] { g.add_card_to_graveyard(s, d()); }
     }
     let me = seat[0];
     let src = if on_bf { let id = g.add_card_to_battlefield(me, def.clone()); g.clear_sickness(id); id } else { g.add_card_to_hand(me, def.clone()) };
@@ -337,6 +340,33 @@ fn stolen(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
     diff(run(0)?, run(1)?)
 }
 
+fn twin(def: &CardDefinition) -> Option<Vec<String>> {
+    if !(def.is_instant() || def.is_sorcery()) { return None; }
+    let aim = |g: &GameState| match g.stack.first() {
+        Some(StackItem::Spell { target, additional_targets, mode, x_value, .. }) => Some((target.clone(), additional_targets.clone(), *mode, *x_value)),
+        _ => None,
+    };
+    let mut a = with(def, "etb");
+    cast_me(&mut a)?;
+    let (target, additional_targets, mode, x) = aim(&a.g)?;
+    let copy = Effect::CopySpell { what: Selector::Target(0), count: crabomination::effect::Value::ONE };
+    a.g.resolve_effect(&copy, &EffectContext::for_spell(a.me, Some(Target::Permanent(a.src)), 0, 0)).ok()?;
+    if a.g.stack.len() != 2 || !drain(&mut a.g) { return None; }
+    let mut b = with(def, "etb");
+    let again = b.g.add_card_to_hand(b.me, def.clone());
+    // The copy is of a card already gone from hand; this one waits in exile.
+    let spare = b.g.players[b.me].hand.iter().position(|c| c.id == again)?;
+    let spare = b.g.players[b.me].hand.remove(spare);
+    cast_me(&mut b)?;
+    if !drain(&mut b.g) { return None; }
+    b.g.players[b.me].hand.push(spare);
+    for c in crabomination::mana::Color::ALL { b.g.players[b.me].mana_pool.add(c, 8); }
+    let cast = GameAction::CastSpell { card_id: again, target, additional_targets, mode, x_value: Some(x) };
+    if b.g.is_game_over() || a.g.is_game_over() || b.g.perform_action(cast).is_err() || !drain(&mut b.g) { return None; }
+    let strip = |v: Vec<String>| -> Vec<String> { v.into_iter().map(|l| l.split(" mana ").next().unwrap().to_string()).collect() };
+    diff(strip(digest(&a.g, &a.seat, &[a.src])), strip(digest(&b.g, &b.seat, &[b.src, again])))
+}
+
 fn left(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
     static B: [std::sync::OnceLock<Board>; 2] = [const { std::sync::OnceLock::new() }; 2];
     let run = |conceded: bool| {
@@ -496,12 +526,13 @@ fn main() {
                 if mode == "asked" && ev == "etb" && def.is_aura() { continue; }
                 if ev.starts_with("act") && def.activated_abilities.is_empty() { continue; }
                 if mode == "subject" && !matches!(ev, "enter" | "land") { continue; }
-                if !matches!(mode.as_str(), "rot" | "fizzle" | "left" | "asked") && def.triggered_abilities.is_empty() && def.activated_abilities.is_empty() && def.keywords.is_empty() && def.static_abilities.is_empty() { continue; }
+                if !matches!(mode.as_str(), "rot" | "fizzle" | "left" | "twin" | "asked") && def.triggered_abilities.is_empty() && def.activated_abilities.is_empty() && def.keywords.is_empty() && def.static_abilities.is_empty() { continue; }
                 let r = catch_unwind(AssertUnwindSafe(|| match mode.as_str() {
                     "lki" => lki(&def, ev, false),
                     "subject" => lki(&def, ev, true),
                     "fizzle" => fizzle(&def, ev),
                     "clone" => if ev == "etb" || ev == "self" || !def.is_creature() { None } else { clone(&def, ev) },
+                    "twin" => if ev == "self" { twin(&def) } else { None },
                     "left" => if ev == "etb" { None } else { left(&def, ev) },
                     "asked" => asked(&def, ev),
                     "stolen" => if ev == "etb" || ev == "self" { None } else { stolen(&def, ev) },

@@ -160,7 +160,7 @@ pub fn curse_of_verbosity() -> CardDefinition {
             effect: Effect::Seq(vec![
                 draw(PlayerRef::You),
                 Effect::If {
-                    cond: Predicate::PlayerIsOpponent { who: PlayerRef::ActivePlayer },
+                    cond: crate::effect::shortcut::opponent_attacking_enchanted_player(),
                     then: Box::new(draw(PlayerRef::ActivePlayer)),
                     else_: Box::new(Effect::Noop),
                 },

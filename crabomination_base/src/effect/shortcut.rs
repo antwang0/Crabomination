@@ -3444,3 +3444,13 @@ pub fn trade_damage(target: Selector) -> Effect {
         Effect::DealDamageEqualToPower { source: Selector::Target(0), target: Selector::This },
     ])
 }
+
+/// "Each opponent attacking that player does the same" (the Curse of Opulence
+/// cycle): the active player, if an opponent with a creature still attacking the
+/// enchanted player as the trigger resolves (2017-08-25 ruling).
+pub fn opponent_attacking_enchanted_player() -> Predicate {
+    Predicate::All(vec![
+        Predicate::PlayerIsOpponent { who: PlayerRef::ActivePlayer },
+        Predicate::ValueAtLeast(Value::CreaturesAttackingPlayer(PlayerRef::EnchantedPlayer), Value::ONE),
+    ])
+}

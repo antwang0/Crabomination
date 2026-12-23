@@ -1271,8 +1271,7 @@ impl GameState {
         let mut picked_controllers: Vec<usize> = Vec::new();
         let mut slot: u8 = if slot0_filter.is_some() { 0 } else { 1 };
         // Loop-invariant: the seat does not change between slots. Ranked as in
-        // the single-slot picker: the first seat took every Lightning Bolt cast
-        // at a pod.
+        // the single-slot picker, or a hostile slot names the lowest seat.
         let opp = self
             .default_hostile_opponent(controller)
             .or_else(|| self.first_opponent_of(controller))

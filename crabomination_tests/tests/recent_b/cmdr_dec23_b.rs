@@ -969,7 +969,7 @@ fn auras_and_statics() {
     cast(&mut g, catalog::ghoulflesh(), &[perm(giant)]);
     let cp = g.computed_permanent(giant).unwrap();
     assert_eq!((cp.power, cp.toughness), (2, 2));
-    assert!(cp.colors.contains(&Color::Black) && cp.colors.contains(&Color::Red));
+    assert!(cp.colors.contains(Color::Black) && cp.colors.contains(Color::Red));
     assert_eq!(types(&g, giant), [CreatureType::Giant, CreatureType::Zombie]);
     // Spectral Shield: no spells, though an ability still finds it.
     cast(&mut g, catalog::spectral_shield(), &[perm(giant)]);
