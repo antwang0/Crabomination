@@ -11959,3 +11959,51 @@ x58's gate binary.
   client needs a bigger budget. EV9 stays the client leaf; no swap is proposed. No extra seeds.
 - **Late-AUC proxy, prospective pair 3 of ~6: right.** SH2 0.9743 < EV9 0.9771 called pooled < 50 before the gate. Plain
   AUC (0.8364 < 0.8514) called it too. 3 of 3 for both, every one within noise of 50, so it is still weak evidence.
+
+## x63: 26 FRA puzzles from the recorded games; the deck value refitted to the client's pilot, gate RUNNING (2026-12-23)
+
+Both come out of the 2026-12-22 corpus (`corpora/fra-sealed-2026-12-22`, 600 games by the client's pilot).
+
+**Blunder set version 9 (124 items, 27 pairs):** 26 items on real FRA cards (`server::blunder`, `fra_*`), several of them plays
+the corpus games got wrong. The client's Puzzles menu lists them. `the_fra_corpus_items_are_passable` plays a scripted line through each one.
+
+| pilot | v9 items /26 | pairs /6 | fails |
+|---|---|---|---|
+| `dflt` | 20 | 4 | burn on the flier, Pegasus's pump for lethal, and the four of `fixes` |
+| scored with the FRA fixes (`fixes`) | 22 | 5 | the Ghoul surveil, Ascent for lethal, the untapped land, the Charm save |
+| client (`...-fp-ea+evid`, EV9 leaf, 10 reps) | 21.9 | 5 | the four below, 0 of 10 each |
+
+- `fra_play_the_untapped_land`: **a bot bug.** `land_enters_tapped` (`bot.rs`) reads only `StaticEffect::EntersTapped`, so the
+  FRA duals ("enters tapped unless you control a planeswalker", `EntersTappedUnless`) count as untapped lands. In the corpus, of
+  513 drops with a dual and a basic in hand, 73 played the dual tapped with a spell of exactly lands + 1 mana in hand (43 of
+  those turns cast nothing after it) and 55 played the basic on a turn with nothing to cast. **Not fixed here.**
+- `fra_surveil_bins_the_ghoul`: `decide_scry` keeps Blessed Ghoul on top; in the graveyard it is an extra card.
+- `fra_a_body_and_the_trick`: at 4 life facing 8 power it ends its turn with Keeper of the Quiet Hour and Icy Reception castable, casts
+  neither and dies (the corpus's g0423 turn 22, on a small board).
+- `fra_charm_saves_the_frog`: with the exile on the stack it casts Vigorbloom Charm for the card and 3 life, not for hexproof.
+  Causes of these two are not traced.
+- A trap for the next author: the first `fra_warlord_for_the_last_two` had ward {2} blockers. The engine fills a loyalty
+  ability's optional second target itself, took one of them, and ward countered the winning -4. The scripted line caught it.
+
+**The builder.** On the corpus's 200 decks the compiled FRA value (trained on scored-pilot games) misses what the client's pilot
+does with them (`scripts/deck_value_pilot.py`; the ridge picked on decks unseen by the fit):
+
+| games on the same 200 decks | value alone, held-out log-loss | + colour and creature offsets |
+|---|---|---|
+| client's pilot, 600 | 0.6801 | **0.6682** |
+| `fra-fixes`, 9,995 | 0.6839 | 0.6838 (colour x creature) |
+
+Per card in logits: black -0.037, green -0.017, white +0.003, blue +0.019, red +0.023 (+-0.01 each), creature -0.023, other
+spells +0.021. The client wins less with black and green creature decks than the value expects, more with red, blue and spells.
+
+*The full offsets change too much.* Built with them, 97 % of decks change (12 cards on average) and they score 43.2 [38.9, 47.4]
+under `fra-fixes` (117 pools x 4 games), whose value they give up. Half of them change about 7 cards for a quarter of that loss
+in value, with the client's predicted gain +2.9 points (bootstrap sd 1.2) against +4.5 (sd 2.7) at full strength. Half it is.
+
+*Gate, pre-registered (`.ladder/x63/run.sh`), running:* production builder with the new value against itself with the compiled
+one, the client's pilot in both seats, 2 games a pool, seed 7211. Look at 600 pools: under 50.5 stops it. Pass at 1,250 pools:
+pool-level 95 % lower bound above 50. `nets/deck-value-fra.json` is unchanged until then, and a swap is the user's call: it moves
+every FRA sealed opponent and is expected to cost the scored pilot.
+
+*Tools:* `fra_card_eval --pilot mcts-net67-menu-...+evid`, `--ab --skip-same --rows FILE --decks FILE`, `--deck-rr`;
+`bot_puzzles` takes `+evid`.

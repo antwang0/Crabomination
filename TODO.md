@@ -429,7 +429,9 @@ search", "The blunder set"):
 4. **An ability arm in the menu search's main window** — adopted as `-wd2`
    (the miss was a sooner-win preference, not a missing arm).
 5. **Held removal** — adopted as `-hr`.
-6. **Harder blunder items** — the set is at 65; the crack-back item (an attack
+6. **Harder blunder items** — the set is at 124 (version 9: 26 FRA items from the recorded games, ML_NOTES x63); the client
+   fails four of the new ones every time, one of them a bot bug (`land_enters_tapped` misses `EntersTappedUnless`, so FRA duals
+   count as untapped), open. The crack-back item (an attack
    that loses to the crack-back two turns out) is not built — no position
    isolates it.
 7. **The FRA and lobby pilots on the set** — read (ML_NOTES).

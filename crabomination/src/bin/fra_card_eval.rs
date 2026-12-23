@@ -76,6 +76,9 @@
 //! pilot. The unit is the pool — one deck pair, one draw from each builder —
 //! so the verdict is the pool-level t interval, not a game-level one
 //! (round "builder v3": 12 pools carried ±6.5 however many games each got).
+//! `--pilot` takes bot_ladder's `mcts-net67-menu-...[+evid]` names (about 75
+//! CPU-seconds a game); `--skip-same --rows FILE` make such a race affordable
+//! and restartable.
 
 // Same allocator swap as `bot_ladder` (on by default, `--no-default-features`
 // restores the system allocator): this tool's time is engine simulation, and
@@ -288,6 +291,30 @@ fn race_builders(pilot: Pilot, pools: usize, pairs: usize, seed: u64, threads: u
         eprintln!("aivat: draws scored by {path}");
     }
     let luck_rows = std::sync::Mutex::new(Vec::<(f64, f64)>::new());
+    // `--skip-same`: a pool both arms build alike is counted, not played (its
+    // expected share is 50 whatever the pilot); a search pilot's games are
+    // too dear to spend on it. `--rows FILE`: each finished pool appended as
+    // it ends, and the pools already in the file not played again, so a long
+    // race survives a restart.
+    let skip_same = std::env::args().any(|a| a == "--skip-same");
+    let rows_file = arg("--rows").map(std::path::PathBuf::from);
+    let mut resumed: HashMap<usize, (u32, u32, bool)> = HashMap::new();
+    if let Some(text) = rows_file.as_ref().and_then(|p| std::fs::read_to_string(p).ok()) {
+        for l in text.lines() {
+            let v: Vec<u32> = l.split('\t').filter_map(|x| x.parse().ok()).collect();
+            if let [i, a, b, same] = v[..] {
+                resumed.insert(i as usize, (a, b, same == 1));
+            }
+        }
+        eprintln!("{} pools read from --rows", resumed.len());
+    }
+    // `--decks FILE`: each pool's two decks and their compiled FRA values, a
+    // JSON line a pool (`--pairs 0` builds and plays nothing).
+    let decks_out = arg("--decks").map(|p| std::sync::Mutex::new(std::fs::File::create(&p).unwrap_or_else(|e| panic!("{p}: {e}"))));
+    let resumed = resumed;
+    let rows_out = rows_file.map(|p| {
+        std::sync::Mutex::new(std::fs::OpenOptions::new().create(true).append(true).open(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display())))
+    });
     let next = AtomicUsize::new(0);
     let rows = std::sync::Mutex::new(Vec::with_capacity(pools));
     let start = std::time::Instant::now();
@@ -297,6 +324,10 @@ fn race_builders(pilot: Pilot, pools: usize, pairs: usize, seed: u64, threads: u
                 let i = next.fetch_add(1, Ordering::Relaxed);
                 if i >= pools {
                     break;
+                }
+                if let Some(&row) = resumed.get(&i) {
+                    done_count(&rows, row);
+                    continue;
                 }
                 let salt = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ (i as u64).wrapping_mul(0xD6E8_FEB8_6659_FD93);
                 let mut rng = StdRng::seed_from_u64(salt);
@@ -398,12 +429,22 @@ fn race_builders(pilot: Pilot, pools: usize, pairs: usize, seed: u64, threads: u
                     };
                     key(&old) == key(&new)
                 };
-                let t = simulate_match_pairs_piloted(&new, &old, pairs, [pilot, pilot], 50_000, salt ^ 2);
+                if let Some(f) = &decks_out {
+                    let names = |d: &[Factory]| d.iter().map(|f| crabomination::cube::card_def(*f).name).collect::<Vec<_>>();
+                    let v = crabomination::selfplay::fra_deck_value();
+                    let row = serde_json::json!({"pool": i, "old": names(&old), "new": names(&new), "v_old": v.value(&old), "v_new": v.value(&new)});
+                    writeln!(f.lock().unwrap(), "{row}").expect("--decks: write");
+                }
+                let played = if skip_same && same { 0 } else { pairs };
+                let t = simulate_match_pairs_piloted(&new, &old, played, [pilot, pilot], 50_000, salt ^ 2);
                 if aivat && !t.pairs.is_empty() {
                     let k = t.pairs.len() as f64;
                     let raw: f64 = t.pairs.iter().map(|&s| (f64::from(s) + 1.0) / 2.0).sum::<f64>() / k;
                     let luck: f64 = t.pair_luck.iter().sum::<f64>() / (2.0 * k);
                     luck_rows.lock().unwrap().push((100.0 * raw, 100.0 * (raw - luck)));
+                }
+                if let Some(f) = &rows_out {
+                    writeln!(f.lock().unwrap(), "{i}\t{}\t{}\t{}", t.wins_a, t.wins_b, u8::from(same)).expect("--rows: append");
                 }
                 let n = done_count(&rows, (t.wins_a, t.wins_b, same));
                 if n % 250 == 0 {
@@ -455,6 +496,15 @@ fn race_builders(pilot: Pilot, pools: usize, pairs: usize, seed: u64, threads: u
     let mean = shares.iter().sum::<f64>() / n;
     let sd = (shares.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / (n - 1.0)).sqrt();
     let half = 1.96 * sd / n.sqrt();
+    if skip_same && rows.len() > identical {
+        let share = shares.len() as f64 / (shares.len() + identical) as f64;
+        println!(
+            "over every pool ({identical} built alike and not played): {:.2}% [{:.2}, {:.2}]",
+            50.0 + share * (mean - 50.0),
+            50.0 + share * (mean - half - 50.0),
+            50.0 + share * (mean + half - 50.0),
+        );
+    }
     let (wa, wb): (u32, u32) = rows.iter().fold((0, 0), |a, r| (a.0 + r.0, a.1 + r.1));
     println!(
         "{}: {mean:.2}% [{:.2}, {:.2}] pool-level 95% (n={} pools, {identical} identical decks); games {wa}-{wb} ({:.2}%)",
@@ -480,6 +530,59 @@ fn race_builders(pilot: Pilot, pools: usize, pairs: usize, seed: u64, threads: u
         shares.len(),
         100.0 * wa as f64 / (wa + wb) as f64
     );
+}
+
+/// `--deck-rr DECKS.jsonl --out DIR [--rounds 10] [--pairs 1] [--pilot P]`:
+/// a corpus's decks (`bot_ladder --corpus`'s `decks.jsonl`) against each other
+/// under one pilot, `--rounds` random pairings. `DIR/values.tsv` is each
+/// deck's compiled FRA value and `DIR/cards.tsv` the cards it prices
+/// (`--rounds 0` writes these alone); `DIR/games.tsv` is the games as
+/// `deck a, deck b, a's wins, b's wins`. `scripts/deck_value_pilot.py` reads
+/// all three.
+fn deck_round_robin(path: &str, out: &std::path::Path, pilot: Pilot, rounds: usize, pairs: usize, seed: u64, threads: usize) {
+    let text = std::fs::read_to_string(path).unwrap_or_else(|e| panic!("{path}: {e}"));
+    let mut by_name: HashMap<&str, Factory> = HashMap::new();
+    for f in all_catalog_card_factories() {
+        by_name.entry(crabomination::cube::card_def(f).name).or_insert(f);
+    }
+    let decks: Vec<Vec<Factory>> = text
+        .lines()
+        .map(|l| {
+            let v: serde_json::Value = serde_json::from_str(l).unwrap_or_else(|e| panic!("{path}: {e}"));
+            let main = v["main"].as_array().expect("a deck line has `main`");
+            main.iter().map(|n| by_name[n.as_str().expect("card names are strings")]).collect()
+        })
+        .collect();
+    std::fs::create_dir_all(out).expect("--out");
+    let value = crabomination::selfplay::fra_deck_value();
+    let values: String = decks.iter().enumerate().map(|(i, d)| format!("{i}\t{:.5}\n", value.value(d))).collect();
+    std::fs::write(out.join("values.tsv"), values).expect("write values.tsv");
+    // The FRA sheet as the fit reads it: name, types, mana value, colours.
+    let sheet: String = value
+        .cards
+        .iter()
+        .filter_map(|n| by_name.get(n.as_str()))
+        .map(|&f| {
+            let d = crabomination::cube::card_def(f);
+            let types: Vec<String> = d.card_types.iter().map(|t| format!("{t:?}")).collect();
+            let colours: String = d.cost.colors().iter().map(|c| format!("{c:?}")).collect::<Vec<_>>().join(",");
+            format!("{}\t{}\t{}\t{}\n", d.name, types.join(","), d.cost.cmc(), colours)
+        })
+        .collect();
+    std::fs::write(out.join("cards.tsv"), sheet).expect("write cards.tsv");
+    let mut rng = StdRng::seed_from_u64(seed);
+    let mut jobs = Vec::new();
+    for _ in 0..rounds {
+        let mut order: Vec<usize> = (0..decks.len()).collect();
+        order.shuffle(&mut rng);
+        jobs.extend(order.chunks_exact(2).map(|c| (c[0], c[1])));
+    }
+    let file = std::sync::Mutex::new(std::fs::File::create(out.join("games.tsv")).expect("write games.tsv"));
+    par_map(jobs.len(), threads, &|k| {
+        let (a, b) = jobs[k];
+        let t = simulate_match_pairs_piloted(&decks[a], &decks[b], pairs, [pilot, pilot], 50_000, seed ^ ((k as u64) << 20));
+        writeln!(file.lock().unwrap(), "{a}\t{b}\t{}\t{}", t.wins_a, t.wins_b).expect("write games.tsv");
+    });
 }
 
 /// `deck` with all but one of its second colour's basics turned into basics
@@ -2080,6 +2183,29 @@ fn pilot_named(name: &str) -> Pilot {
             other => other,
         };
     }
+    // `<pilot>+evid`: the honest redeal, hidden cards dealt from FRA sealed
+    // decks weighted by what the seat has seen (bot_ladder's name).
+    if let Some(base) = name.strip_suffix("+evid") {
+        crabomination::server::posterior::pin_universe(Some(if sos() {
+            crabomination::table_selfplay::Mode::SealedSos
+        } else {
+            crabomination::table_selfplay::Mode::SealedFra
+        }));
+        return match pilot_named(base) {
+            Pilot::Scored(w) => Pilot::Scored(w.evidence()),
+            Pilot::Mcts(c) => Pilot::Mcts(crabomination::server::MctsConfig { weights: c.weights.evidence(), ..c }),
+            other => other,
+        };
+    }
+    // `mcts-net67-menu-<windows>[-suffix..]`: the client's search, as
+    // bot_ladder names it (`CRAB_NET` the leaf, `CRAB_POLICY_NET` the priors).
+    if name.starts_with("mcts-net67-menu-") {
+        load_net();
+        let priors = std::env::var("CRAB_POLICY_NET").expect("a `-menu-` pilot needs CRAB_POLICY_NET=<policy-headed weights>");
+        crabomination::server::net_eval::load_slot(crabomination::server::net_eval::SLOT_CANDIDATE, std::path::Path::new(&priors))
+            .expect("load policy net");
+        return Pilot::Mcts(crabomination::server::mcts::menu_profile(name).unwrap_or_else(|| panic!("unknown pilot {name}")));
+    }
     match name {
         "dflt" => Pilot::Scored(EvalWeights::default()),
         "net67" => {
@@ -2344,6 +2470,12 @@ fn main() {
     if std::env::args().any(|a| a == "--draft-ab") {
         let pilot = pilot_named(arg("--pilot").as_deref().unwrap_or("dflt"));
         race_draft_builders(pilot, num("--pods", 250), num("--pairs", 8), num("--seed", 43) as u64, threads);
+        return;
+    }
+    if let Some(decks) = arg("--deck-rr") {
+        let out = std::path::PathBuf::from(arg("--out").expect("--deck-rr needs --out DIR"));
+        let pilot = pilot_named(arg("--pilot").as_deref().unwrap_or("fra-fixes"));
+        deck_round_robin(&decks, &out, pilot, num("--rounds", 10), num("--pairs", 1), num("--seed", 1) as u64, threads);
         return;
     }
     if std::env::args().any(|a| a == "--ab") {

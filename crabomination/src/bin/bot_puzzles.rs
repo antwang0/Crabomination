@@ -136,7 +136,12 @@ fn heuristic_weights(profile: &str) -> Option<EvalWeights> {
 /// `mcts-net67-menu-mc-df-anm10` is the client's limited pilot since
 /// 2026-11-10, `mcts-net67-menu-mc` the previous one (`-mc-fixes` its old
 /// name here).
+/// `+evid` deals the hidden cards from sealed decks weighted by what the seat
+/// has seen, as the client does.
 fn mcts_cfg(profile: &str) -> Option<MctsConfig> {
+    if let Some(base) = profile.strip_suffix("+evid") {
+        return mcts_cfg(base).map(|c| MctsConfig { weights: c.weights.evidence(), ..c });
+    }
     if profile.starts_with("mcts-net67-menu-") {
         assert!(
             std::env::var_os("CRAB_POLICY_NET").is_some(),
@@ -877,6 +882,7 @@ fn run_blunders(profiles: &[String]) {
             Area::Fixing,
             Area::Library,
             Area::Colours,
+            Area::Surveil,
         ];
         for area in areas {
             let idx: Vec<usize> = (0..all.len()).filter(|&i| all[i].area == area).collect();
