@@ -112,14 +112,14 @@ impl StatChipKind {
         use StatChipKind as K;
         match self {
             K::Name | K::Team | K::WinChance | K::Hand | K::Deck | K::Grave | K::Devotion | K::TopCard | K::RevealedHand
-            | K::PhasedOut | K::Ante | K::Planar | K::Dungeon | K::AbilityWord => F::Info,
+            | K::PhasedOut | K::Ante | K::Planar | K::Dungeon | K::AbilityWord | K::Seat => F::Info,
             K::Energy | K::Experience | K::Storm | K::Speed | K::Coven | K::Void | K::Descend
             | K::MazesEnd | K::LandDrop | K::Loyalty | K::AnyColorMana | K::Summon | K::Ring | K::OpenMana => F::Resource,
             K::DeckLow | K::Rad | K::Controlled | K::Cursed | K::Crime => F::Threat,
             K::DrawCap | K::CombatCap | K::SpellLock | K::SkipCombat | K::Fog | K::NoLifegain => F::Lock,
             K::Shield | K::PlayerHexproof | K::Uncounterable | K::Redirect => F::Ward,
             K::Emblem | K::Monarch | K::Initiative | K::Blessing | K::Day | K::Night | K::TurnEffect
-            | K::DamageBonus => F::Status,
+            | K::DamageBonus | K::Priority => F::Status,
         }
     }
 }
@@ -218,6 +218,10 @@ pub(super) enum StatChipKind {
     /// CR 609.4b — mana is spendable as any colour (Mycosynth Lattice,
     /// North Star).
     AnyColorMana,
+    /// Whose play it is: on the play or the draw, a shared team turn.
+    Seat,
+    /// The game is waiting on this seat (CR 117.1).
+    Priority,
     /// CR 407 — cards this seat owns in the ante zone. Open information, and
     /// the only place the zone shows up.
     Ante,
@@ -281,6 +285,8 @@ pub(super) fn stat_chip_tip(kind: StatChipKind) -> Option<&'static str> {
         K::Loyalty => "Extra loyalty activations available this turn",
         K::Redirect => "Damage to this player is dealt to a permanent instead",
         K::AnyColorMana => "Mana can be spent as though it were mana of any colour",
+        K::Seat => "Who took the first turn (and skipped its draw), or shares this one",
+        K::Priority => "The game is waiting on this player",
         K::Ante => "Cards this player has in the ante",
         K::OpenMana => "Untapped mana sources and the colours they can make (\"+any\" = a source of any colour): what this player holds up",
     })
@@ -1056,7 +1062,7 @@ pub fn update_player_stats_chips(
             spawn_stat_chip(row, &ui_fonts, StatChipKind::OpenMana, open);
         }
         if let Some(by) = p.controlled_by {
-            spawn_stat_chip(row, &ui_fonts, StatChipKind::Controlled, format!("⛓ seat {by}"));
+            spawn_stat_chip(row, &ui_fonts, StatChipKind::Controlled, format!("⛓ {}", super::table_awareness::seat_label(&cv.players, cv.your_seat, by)));
         }
         spawn_stat_chip(row, &ui_fonts, deck_chip_kind(p.library.size), format!("▤ {}", p.library.size));
         // CR 401.5 — a revealed (or owner-peekable) library top is public
@@ -1116,8 +1122,11 @@ pub fn update_player_stats_chips(
             };
             spawn_stat_chip(row, &ui_fonts, StatChipKind::PhasedOut, label);
         }
-        // CR 305.2 — the land drop, only when it's off-baseline.
-        if let Some(label) = land_drop_chip_body(p.land_plays_remaining, p.lands_played_this_turn) {
+        // CR 305.2 — the land drop, only when it's off-baseline and this
+        // seat's turn: on anyone else's nobody expects one.
+        if let Some(label) = land_drop_chip_body(p.land_plays_remaining, p.lands_played_this_turn)
+            .filter(|_| p.seat == cv.active_player)
+        {
             spawn_stat_chip(row, &ui_fonts, StatChipKind::LandDrop, label);
         }
         // CR 606.3 — loyalty activations The Chain Veil banked for this turn.
@@ -1411,7 +1420,7 @@ pub fn update_player_stats_chips(
         }
         // CR 805 — the shared team turns option: teammates act on this turn.
         if cv.shared_team_turns && p.seat == cv.active_player {
-            spawn_stat_chip(row, &ui_fonts, StatChipKind::Controlled, "👥 team turn".to_string());
+            spawn_stat_chip(row, &ui_fonts, StatChipKind::Seat, "👥 team turn".to_string());
         }
         // CR 506.2 / 509.1b — a global combat cap; surface it once, on the
         // active player's row, so neither seat plans an illegal declaration.
@@ -1422,7 +1431,7 @@ pub fn update_player_stats_chips(
         spawn_stat_chip(
             row,
             &ui_fonts,
-            StatChipKind::Controlled,
+            StatChipKind::Seat,
             if p.seat == cv.starting_player {
                 "\u{25b6} on the play".to_string()
             } else {
@@ -1436,7 +1445,7 @@ pub fn update_player_stats_chips(
             spawn_stat_chip(
                 row,
                 &ui_fonts,
-                StatChipKind::Controlled,
+                StatChipKind::Priority,
                 if p.seat == cv.your_seat { "→ your priority".to_string() } else { "→ priority".to_string() },
             );
         }
@@ -1495,7 +1504,7 @@ pub fn update_player_stats_chips(
                 row,
                 &ui_fonts,
                 StatChipKind::Redirect,
-                format!("↪ draws → P{}", thief + 1),
+                format!("↪ draws → {}", super::table_awareness::seat_label(&cv.players, cv.your_seat, thief)),
             );
         }
         // CR 702.11 — player-level hexproof (Aegis, Leyline of Sanctity).
@@ -1793,7 +1802,7 @@ pub fn update_opponent_stats_rows(
                 // CR 903.8 - opponents' commander tax is public info too.
                 spawn_commander_tax_chips(row, &ui_fonts, &p.commander_casts);
                 if let Some(by) = p.controlled_by {
-                    spawn_stat_chip(row, &ui_fonts, StatChipKind::Controlled, format!("⛓ seat {by}"));
+                    spawn_stat_chip(row, &ui_fonts, StatChipKind::Controlled, format!("⛓ {}", super::table_awareness::seat_label(&cv.players, cv.your_seat, by)));
                 }
                 // CR 401.5 — an opponent's revealed library top is public.
                 if let Some(top) = p.library.known_top.first() {

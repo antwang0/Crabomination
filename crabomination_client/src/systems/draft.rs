@@ -333,7 +333,7 @@ impl DraftSession {
         self.draft_status = match self.pod.peek_pack(self.user_seat, at) {
             Some(pack) => {
                 let names: Vec<&str> = pack.iter().map(|f| f().name).collect();
-                Some(format!("Peeked at P{}: {}", at + 1, names.join(", ")))
+                Some(format!("Peeked at Bot {at}'s pack: {}", names.join(", ")))
             }
             None => Some("No unused Whispergear Sneak".into()),
         };

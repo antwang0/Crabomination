@@ -434,6 +434,7 @@ fn main() {
         // tooltip closing), and before the UI lays the new rows out.
         .init_resource::<mana_text::PipImages>()
         .add_systems(PostUpdate, mana_text::sync_mana_text.before(bevy::ui::UiSystems::Prepare))
+        .add_systems(PostUpdate, keybinds::sync_key_hints.before(bevy::ui::UiSystems::Prepare))
         // A card focus dims fades its overlays with it, after their own
         // systems have painted them (`systems::focus`).
         .add_systems(PostUpdate, systems::focus::fade_card_overlays.before(bevy::ui::UiSystems::Prepare))

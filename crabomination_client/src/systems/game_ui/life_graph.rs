@@ -149,7 +149,7 @@ pub fn sync_life_graph(
         ))
         .with_children(|panel| {
             panel.spawn((
-                Text::new("Life history (I)"),
+                crate::keybinds::KeyHint(crate::keybinds::Action::LifeGraph, "Life history ({key})"),
                 ui_fonts.tf(12.0),
                 TextColor(theme::TEXT_MUTED),
                 Pickable::IGNORE,

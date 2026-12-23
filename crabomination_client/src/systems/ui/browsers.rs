@@ -18,15 +18,15 @@ pub(crate) const CASTABLE_GREEN: Color = Color::srgb(0.20, 0.90, 0.35);
 /// route the server probes for `castable_graveyard`.
 pub(crate) fn graveyard_recast_of(c: &crabomination::net::GraveyardCardView) -> Option<(String, GraveyardRecast)> {
     Some(if let Some(fb) = &c.flashback_cost {
-        (format!("Flashback {{{}}}", fb.cmc()), GraveyardRecast::Flashback)
+        (format!("Flashback {}", fb.summary()), GraveyardRecast::Flashback)
     } else if let Some(mh) = &c.mayhem_cost {
-        (format!("Mayhem {{{}}}", mh.cmc()), GraveyardRecast::Mayhem)
+        (format!("Mayhem {}", mh.summary()), GraveyardRecast::Mayhem)
     } else if let Some(hm) = &c.harmonize_cost {
-        (format!("Harmonize {{{}}}", hm.cmc()), GraveyardRecast::Harmonize)
+        (format!("Harmonize {}", hm.summary()), GraveyardRecast::Harmonize)
     } else if let Some(db) = &c.disturb_cost {
-        (format!("Disturb {{{}}}", db.cmc()), GraveyardRecast::Disturb)
+        (format!("Disturb {}", db.summary()), GraveyardRecast::Disturb)
     } else if let Some((esc, n)) = &c.escape {
-        (format!("Escape {{{}}} +{n} exile", esc.cmc()), GraveyardRecast::Escape(*n))
+        (format!("Escape {} +{n} exile", esc.summary()), GraveyardRecast::Escape(*n))
     } else if c.retrace {
         ("Retrace".to_string(), GraveyardRecast::Retrace)
     } else {
@@ -290,9 +290,7 @@ pub fn graveyard_browser(
                                         ))
                                         .with_children(|b| {
                                             b.spawn((
-                                                Text::new(label.clone()),
-                                                ui_fonts.tf(10.0),
-                                                TextColor(theme::TEXT_PRIMARY),
+                                                crate::mana_text::mana_text(label.clone(), 10.0, theme::TEXT_PRIMARY),
                                                 Pickable::IGNORE,
                                             ));
                                         });
@@ -679,7 +677,7 @@ pub fn exile_browser(
                 });
         }
         panel.spawn((
-            Text::new("Press V or Esc, or click outside to close"),
+            crate::keybinds::KeyHint(crate::keybinds::Action::Exile, "Press {key} or Esc, or click outside to close"),
             ui_fonts.tf(11.0),
             TextColor(theme::TEXT_MUTED),
             Pickable::IGNORE,

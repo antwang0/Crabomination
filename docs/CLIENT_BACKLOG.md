@@ -388,8 +388,9 @@ unless they start with `crabomination/`.
   lines already used `step_name`.
 - ✅ 2026-12-20: Brainstorm's prompt says "bottom" (it's top; told apart from
   the mulligan by `source_name`); OrderBottom tiles captioned "Top" (now
-  "Bottom"). Open: search wording reused for hand / graveyard / top-N picks.
-- Seat placeholders: "May play (P1)", "⛓ seat 1", "draws → P2",
+  "Bottom"). ✅ 2026-12-23: search wording reused for hand / graveyard /
+  top-N picks (`card_pick::search_wording`, from where the cards are).
+- ✅ 2026-12-23: Seat placeholders: "May play (P1)", "⛓ seat 1", "draws → P2",
   "Enchanting: player 2", "(blocking #7)".
 - ✅ 2026-12-20: **(V)** Draft and sealed matches name seat 0 "You"
   (`menu.rs:435`): "You loses 3 life", "You's graveyard", "Victory! You
@@ -398,22 +399,23 @@ unless they start with `crabomination/`.
   now "Player" anyway.
 - ✅ 2026-12-20: Plurals: **(V)** "1 land drops", **(V)** "Picked 1 cards",
   "1 picks", "(1 cards)", "1 spells · 1 lands", "+ 2 bot" (`crate::text`
-  helpers). Open: land-drop chip shows on opponents' turns.
-- Lobby: counts bots twice ("3/4 + 2 bot"), ignores the menu's format, offers a
+  helpers). ✅ 2026-12-23: land-drop chip shows on opponents' turns.
+- ✅ 2026-12-23: Lobby: counts bots twice ("3/4 + 2 bot"), ignores the menu's format, offers a
   Sealed that is SOS.
-- Labels that don't follow a rebind: "Space" in two hints, "Keep (K)",
+- ✅ 2026-12-23: Labels that don't follow a rebind (`keybinds::KeyHint`): "Space" in two hints, "Keep (K)",
   "Mulligan (M)", "Press V", "Export State (X)", "Life history (I)".
-- "▶ on the play" / "→ your priority" chips use the Danger colour.
-- Alt tooltip lists activated abilities twice, the equip-token block twice,
+- ✅ 2026-12-23: "▶ on the play" / "→ your priority" chips use the Danger colour.
+- ✅ 2026-12-23: Alt tooltip lists activated abilities twice, the equip-token block twice,
   ward twice with the mana value ("Ward {2}" for {1}{U}). Recast badges
   print "Flashback {3}" for {1}{R}{R}.
-- Legend-rule choice buttons are indistinguishable ("#1 — Thalia").
+- ✅ 2026-12-23: Legend-rule choice buttons are indistinguishable ("#1 — Thalia").
+  Each names its size, counters, attachments and whether it is tapped or new.
 - ✅ 2026-12-23: Draft opponent colours differ between the picker and the match;
   "Pick 17/15" after a Lore Seeker. The bots' decks are built once, on the way
   to the picker.
-- Host LAN on a busy port silently becomes a bot game; port 0 accepted.
+- ✅ 2026-12-23: Host LAN on a busy port silently becomes a bot game; port 0 accepted.
   In-game render-quality changes aren't saved. Spectator chat is dropped
-  silently.
+  silently. Also: leaving before an opponent joined kept the port busy.
 
 ## Seven bugs from a screenshot audit (2026-11-23) — shipped
 

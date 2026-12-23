@@ -282,17 +282,17 @@ owner→controller, the combat preview and chips, and the text items below
 **Text**
 - [x] (V) Raw engine errors in the log ("CardId(42)"); (V) Debug enums ("Step → PreCombatMain", "PlusOnePlusOne", "TimeLord", "Now a Elf").
 - [x] Brainstorm prompt says bottom (it's top); OrderBottom captioned "Top".
-- [ ] Search wording reused for hand / graveyard / top-N picks.
-- [ ] Seat placeholders ("May play (P1)", "seat 1", "→ P2", "player 2", "#7").
+- [x] Search wording reused for hand / graveyard / top-N picks.
+- [x] Seat placeholders ("May play (P1)", "seat 1", "→ P2", "player 2", "#7").
 - [x] (V) Draft / sealed seat named "You" ("You loses", "You's", "You wins").
 - [x] Plurals ((V) "1 land drops", (V) "Picked 1 cards", "1 picks", "(1 cards)", "1 spells", "2 bot").
-- [ ] Land-drop chip on opponents' turns.
-- [ ] Lobby: bots counted twice, menu format ignored, fake Sealed.
-- [ ] Labels that ignore rebinds (Space, Keep (K), Mulligan (M), V, X, I).
-- [ ] Danger-coloured "on the play" / "your priority" chips.
-- [ ] Alt tooltip duplicates abilities / equip / ward ("Ward {2}"); recast badges as mana value ("Flashback {3}").
-- [ ] Legend-rule buttons indistinguishable; draft opponent colours mismatch; "Pick 17/15".
-- [ ] Host LAN busy port → silent bot game, port 0 accepted; in-game render quality not saved; spectator chat silently dropped.
+- [x] Land-drop chip on opponents' turns.
+- [x] Lobby: bots counted twice, menu format ignored, fake Sealed.
+- [x] Labels that ignore rebinds (Space, Keep (K), Mulligan (M), V, X, I).
+- [x] Danger-coloured "on the play" / "your priority" chips.
+- [x] Alt tooltip duplicates abilities / equip / ward ("Ward {2}"); recast badges as mana value ("Flashback {3}").
+- [x] Legend-rule buttons indistinguishable; draft opponent colours mismatch; "Pick 17/15".
+- [x] Host LAN busy port → silent bot game, port 0 accepted; in-game render quality not saved; spectator chat silently dropped.
 
 ## Engine — Robustness / defects
 

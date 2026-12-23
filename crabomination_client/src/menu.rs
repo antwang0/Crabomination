@@ -239,17 +239,6 @@ impl MatchFormat {
         }
     }
 
-    /// Cycle to the next gamemode, for the lobby's format picker.
-    pub fn next(self) -> MatchFormat {
-        match self {
-            MatchFormat::Modern => MatchFormat::Cube,
-            MatchFormat::Cube => MatchFormat::Sos,
-            MatchFormat::Sos => MatchFormat::Sealed,
-            MatchFormat::Sealed => MatchFormat::Commander,
-            MatchFormat::Commander => MatchFormat::Modern,
-        }
-    }
-
     /// Map to the wire gamemode for a `CreateLobby` request.
     pub fn to_lobby_format(self) -> crabomination::net::LobbyFormat {
         use crabomination::net::LobbyFormat as LF;
@@ -754,6 +743,10 @@ impl MenuFields {
     /// the keyboard itself (the deck picker) takes over typing.
     pub(crate) fn blur(&mut self) {
         self.focused = FocusedField::None;
+    }
+
+    pub(crate) fn format(&self) -> MatchFormat {
+        self.format
     }
 
     /// Select `format` as the menu's format toggle does (the layout harness).
@@ -1717,6 +1710,7 @@ fn handle_pod_toggles(
 /// changed) but writes only on a difference, so change detection stays quiet.
 fn refresh_pod_options(
     fields: Res<MenuFields>,
+    store: Res<crate::config::ConfigStore>,
     mut rows: Query<&mut Node, With<PodOptionsRow>>,
     mut labels: Query<(&PodLabel, &mut Text)>,
 ) {
@@ -1838,11 +1832,12 @@ fn handle_action_buttons(
         return;
     }
     if host_q.iter().any(|i| *i == Interaction::Pressed) {
-        if let Ok(port) = fields.host_port.parse::<u16>() {
-            pending.0 = Some((NetMode::HostLan { port }, format));
-            next_state.set(AppState::InGame);
-        } else {
-            status.0 = format!("Invalid host port `{}` — use 1-65535.", fields.host_port);
+        match host_port(&fields.host_port) {
+            Some(port) => {
+                pending.0 = Some((NetMode::HostLan { port }, format));
+                next_state.set(AppState::InGame);
+            }
+            None => status.0 = format!("Invalid host port `{}` — use 1-65535.", fields.host_port),
         }
         return;
     }
@@ -1938,9 +1933,16 @@ pub fn start_net_session_from_menu(world: &mut World) {
                 "net: hosting {fmt:?} on 0.0.0.0:{port} — waiting for opponent",
                 fmt = format
             ),
+            // Back to the menu with the reason: a bot game in its place looked
+            // like an opponent had joined.
             Err(e) => {
-                eprintln!("net: host failed ({e}); falling back to local bot");
-                spawn_inprocess_bot(world, format);
+                eprintln!("net: host failed ({e})");
+                if let Some(mut status) = world.get_resource_mut::<MenuStatus>() {
+                    status.0 = format!("Can't host on port {port}: {e}");
+                }
+                if let Some(mut next) = world.get_resource_mut::<NextState<AppState>>() {
+                    next.set(AppState::Menu);
+                }
             }
         },
         // Browsers can't listen for TCP connections; the button is native-only
@@ -2301,16 +2303,49 @@ pub(crate) fn host_lan_seats(
         .collect()
 }
 
+/// The menu's host-port field as a port one can be joined on. 0 parses, and
+/// means "any free port" — which nobody would know to join.
+fn host_port(text: &str) -> Option<u16> {
+    text.trim().parse().ok().filter(|port| *port != 0)
+}
+
+/// Held while this client hosts: once it is dropped (the match was left),
+/// the wait for an opponent ends and the port is free to host on again.
+#[cfg(not(target_arch = "wasm32"))]
+#[derive(Resource)]
+pub(crate) struct Hosting(#[expect(dead_code, reason = "held, not read")] Arc<()>);
+
+/// Wait for an opponent, or `None` once the host has left.
+#[cfg(not(target_arch = "wasm32"))]
+fn accept_while(listener: &TcpListener, hosting: &std::sync::Weak<()>) -> std::io::Result<Option<(std::net::TcpStream, std::net::SocketAddr)>> {
+    listener.set_nonblocking(true)?;
+    while hosting.strong_count() > 0 {
+        match listener.accept() {
+            Ok((stream, peer)) => {
+                stream.set_nonblocking(false)?;
+                return Ok(Some((stream, peer)));
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => std::thread::sleep(std::time::Duration::from_millis(50)),
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(None)
+}
+
 #[cfg(not(target_arch = "wasm32"))]
 fn spawn_host_lan(world: &mut World, port: u16, format: MatchFormat) -> std::io::Result<()> {
     let bind = format!("0.0.0.0:{port}");
     let listener = TcpListener::bind(&bind)?;
+    let hosting = Arc::new(());
+    let waiting = Arc::downgrade(&hosting);
+    world.insert_resource(Hosting(hosting));
     let (server_seat0, ClientChannel { tx, rx }) = seat_pair();
     let host_name = menu_player_name(world);
 
     spawn_match_thread(move || {
-        let (stream, peer) = match listener.accept() {
-            Ok(p) => p,
+        let (stream, peer) = match accept_while(&listener, &waiting) {
+            Ok(Some(p)) => p,
+            Ok(None) => return,
             Err(e) => {
                 eprintln!("host: accept failed: {e}");
                 return;
@@ -2712,6 +2747,73 @@ mod tests {
     /// crate made `decks/foo.txt` resolve to
     /// `crabomination_client/decks/foo.txt` — nonexistent — and the mode
     /// quietly played a generated deck instead of the requested one.
+    /// Hosting fails out loud on a taken port, and leaving before anyone
+    /// joined frees it to host on again.
+    #[test]
+    fn a_left_host_frees_its_port() {
+        assert_eq!((host_port("7777"), host_port("0"), host_port("70000"), host_port("")), (Some(7777), None, None, None));
+        let taken = TcpListener::bind("0.0.0.0:0").unwrap();
+        let port = taken.local_addr().unwrap().port();
+        let mut world = World::new();
+        assert!(spawn_host_lan(&mut world, port, MatchFormat::Modern).is_err(), "the port is taken");
+        assert!(world.get_resource::<NetOutbox>().is_none());
+        drop(taken);
+        spawn_host_lan(&mut world, port, MatchFormat::Modern).unwrap();
+        world.remove_resource::<Hosting>();
+        let freed = (0..100).any(|_| {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            TcpListener::bind(("0.0.0.0", port)).is_ok()
+        });
+        assert!(freed, "the port is still held after the host left");
+    }
+
+    /// `~` opens the home directory, as in a shell.
+    #[test]
+    fn a_deck_path_expands_the_home_directory() {
+        let home = dirs::home_dir().expect("a home directory");
+        assert_eq!(resolve_deck_path("~/no-such-deck-xyz.txt".into()), home.join("no-such-deck-xyz.txt"));
+        assert_eq!(resolve_deck_path("no~such-deck".into()), std::path::PathBuf::from("no~such-deck"));
+    }
+
+    /// A menu field takes the space bar and what a file can be called, and
+    /// loses the keyboard to a click anywhere else (an overlay's button).
+    #[test]
+    fn a_menu_field_types_spaces_and_lets_go() {
+        let mut app = App::new();
+        app.add_message::<KeyboardInput>()
+            .init_resource::<ButtonInput<KeyCode>>()
+            .init_resource::<ButtonInput<MouseButton>>()
+            .init_resource::<bevy::clipboard::Clipboard>()
+            .init_resource::<MenuStatus>()
+            .insert_resource(crate::config::ConfigStore(Default::default()))
+            .init_resource::<MenuFields>()
+            .add_systems(Update, (handle_field_focus, handle_text_input).chain());
+        app.world_mut().resource_mut::<MenuFields>().deck_path.clear();
+        let field = app.world_mut().spawn((FieldButton(FocusedField::DeckPath), Interaction::Pressed, BackgroundColor(FIELD_BG))).id();
+        app.update();
+        app.world_mut().entity_mut(field).insert(Interaction::None);
+        let window = app.world_mut().spawn_empty().id();
+        let type_in = |app: &mut App, text: &str| {
+            for ch in text.chars() {
+                let logical_key = if ch == ' ' { Key::Space } else { Key::Character(ch.to_string().into()) };
+                app.world_mut().write_message(KeyboardInput {
+                    key_code: KeyCode::KeyA,
+                    logical_key,
+                    state: bevy::input::ButtonState::Pressed,
+                    text: None,
+                    repeat: false,
+                    window,
+                });
+            }
+            app.update();
+        };
+        type_in(&mut app, "C:/My decks/a (v2).txt");
+        assert_eq!(app.world().resource::<MenuFields>().deck_path, "C:/My decks/a (v2).txt");
+        app.world_mut().resource_mut::<ButtonInput<MouseButton>>().press(MouseButton::Left);
+        type_in(&mut app, "x");
+        assert_eq!(app.world().resource::<MenuFields>().deck_path, "C:/My decks/a (v2).txt", "the click took the keyboard away");
+    }
+
     #[test]
     fn sealed_deck_path_follows_the_env_override() {
         // SAFETY: single-threaded within this test, and the value is

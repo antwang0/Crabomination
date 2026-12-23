@@ -24,6 +24,7 @@ pub use choice::*;
 pub use order::*;
 use crate::net_plugin::{cast_action_card_id, CurrentView, NetOutbox, PendingManaCast};
 use crate::scryfall;
+use crate::keybinds::{Action, KeyHint};
 use crate::theme::{self, HoverTint, UiFonts};
 
 #[derive(Component)]
@@ -686,7 +687,7 @@ pub fn spawn_decision_ui(
             }
         }
         DecisionWire::ChooseLegendToKeep { name, duplicates, .. } => {
-            spawn_legend_keep_modal(&mut commands, &ui_fonts, &key, name, duplicates);
+            spawn_legend_keep_modal(&mut commands, &ui_fonts, &key, cv, name, duplicates);
             state.spawned_for = Some(key);
         }
         DecisionWire::ChooseTarget { legal, source_name, description, optional, .. } => {
@@ -1032,7 +1033,7 @@ fn spawn_mulligan_modal(
                 HoverTint::new(theme::BUTTON_PRIMARY_BG),
                 MulliganKeepButton,
             ))
-            .with_children(|b| { b.spawn((Text::new("Keep (K)"), ui_fonts.tf(16.0), TextColor(theme::TEXT_PRIMARY))); });
+            .with_children(|b| { b.spawn((KeyHint(Action::Keep, "Keep ({key})"), ui_fonts.tf(16.0), TextColor(theme::TEXT_PRIMARY))); });
 
             btns.spawn((
                 Button,
@@ -1045,7 +1046,7 @@ fn spawn_mulligan_modal(
                 HoverTint::new(theme::BUTTON_DANGER_BG),
                 MulliganTakeButton,
             ))
-            .with_children(|b| { b.spawn((Text::new("Mulligan (M)"), ui_fonts.tf(16.0), TextColor(theme::TEXT_PRIMARY))); });
+            .with_children(|b| { b.spawn((KeyHint(Action::Mulligan, "Mulligan ({key})"), ui_fonts.tf(16.0), TextColor(theme::TEXT_PRIMARY))); });
 
             // One button per Serum-Powder-style helper currently in hand.
             // Clicking submits DecisionAnswer::SerumPowder(id) — exiles the
@@ -1309,8 +1310,8 @@ pub fn handle_mulligan_buttons(
     // K / M / P shortcuts are suppressed, so typing "keep my black bird"
     // into chat can't mulligan the hand out from under the player.
     let key = |a: crate::keybinds::Action| !text_input.typing() && binds.just_pressed(&keyboard, a);
-    let keep = keep_q.iter().any(|i| *i == Interaction::Pressed) || key(crate::keybinds::Action::Keep);
-    let mull = mull_q.iter().any(|i| *i == Interaction::Pressed) || key(crate::keybinds::Action::Mulligan);
+    let keep = keep_q.iter().any(|i| *i == Interaction::Pressed) || key(Action::Keep);
+    let mull = mull_q.iter().any(|i| *i == Interaction::Pressed) || key(Action::Mulligan);
     let pressed_powder = powder_q
         .iter()
         .find_map(|(int, btn)| (*int == Interaction::Pressed).then_some(btn.0))

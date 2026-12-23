@@ -215,12 +215,41 @@ pub(crate) fn fill_option_ballot(
     });
 }
 
+/// What tells one copy of a legend from another on the board: its size,
+/// counters, what is attached, tapped, new this turn, a token.
+fn legend_traits(cv: &crabomination::net::ClientView, id: CardId) -> String {
+    let Some(p) = cv.battlefield.iter().find(|p| p.id == id) else { return String::new() };
+    let mut traits = Vec::new();
+    if p.is_creature() {
+        let damage = if p.damage > 0 { format!(", {} damage", p.damage) } else { String::new() };
+        traits.push(format!("{}/{}{damage}", p.power, p.toughness));
+    }
+    let mut counters: Vec<String> = p
+        .counters
+        .iter()
+        .filter(|(_, n)| *n > 0)
+        .map(|(k, n)| format!("{n}× {}", crate::systems::counter_tooltip::counter_label(*k)))
+        .collect();
+    counters.sort();
+    traits.extend(counters);
+    if !p.attachments.is_empty() {
+        traits.push(format!("with {}", p.attachments.join(", ")));
+    }
+    for (on, word) in [(p.is_token, "token"), (p.tapped, "tapped"), (p.summoning_sick, "new")] {
+        if on {
+            traits.push(word.to_string());
+        }
+    }
+    traits.join(" · ")
+}
+
 /// CR 704.5j — which of several same-named legends survives the legend
-/// rule: a button per duplicate.
+/// rule: a button per duplicate, told apart by how it stands.
 pub(super) fn spawn_legend_keep_modal(
     commands: &mut Commands,
     ui_fonts: &UiFonts,
     key: &DecisionKey,
+    cv: &crabomination::net::ClientView,
     name: &str,
     duplicates: &[(CardId, String)],
 ) {
@@ -230,7 +259,9 @@ pub(super) fn spawn_legend_keep_modal(
         note(p, ui_fonts, "The others will be put into your graveyard.");
         column(p, |c| {
             for (i, (id, label)) in duplicates.iter().enumerate() {
-                spawn_choice(c, ui_fonts, key, &format!("#{} — {label}", i + 1), DecisionAnswer::KeptLegend(*id), ChoiceLook::Neutral);
+                let traits = legend_traits(cv, *id);
+                let traits = if traits.is_empty() { label } else { &traits };
+                spawn_choice(c, ui_fonts, key, &format!("#{} — {traits}", i + 1), DecisionAnswer::KeptLegend(*id), ChoiceLook::Neutral);
             }
         });
     });
@@ -365,6 +396,22 @@ mod tests {
             .insert_resource(NetOutbox::new(tx))
             .add_systems(Update, handle_decision_choices);
         (app, rx)
+    }
+
+    /// Two copies of a legend are told apart by what is on them.
+    #[test]
+    fn copies_of_a_legend_are_told_apart() {
+        use crabomination::card::CounterType;
+        let mut g = crabomination::game::two_player_game();
+        let ids = [0; 2].map(|seat| g.add_card_to_battlefield(seat, crabomination::catalog::grizzly_bears()));
+        let old = g.battlefield.iter_mut().find(|c| c.id == ids[0]).unwrap();
+        old.tapped = true;
+        old.add_counters(CounterType::PlusOnePlusOne, 2);
+        let cv = crabomination::server::view::project(&g, 0);
+        let traits = ids.map(|id| legend_traits(&cv, id));
+        assert!(traits[0].contains("4/4") && traits[0].contains("tapped") && traits[0].contains("2× "), "{traits:?}");
+        assert!(traits[1].contains("2/2") && !traits[1].contains("tapped"), "{traits:?}");
+        assert_eq!(legend_traits(&cv, CardId(9999)), "");
     }
 
     /// A clicked choice submits the answer it carries — and only for the

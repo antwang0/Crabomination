@@ -721,6 +721,8 @@ pub fn teardown_net_session(
     commands.remove_resource::<NetOutbox>();
     commands.remove_resource::<NetInbox>();
     commands.remove_resource::<crate::menu::LatestSnapshot>();
+    #[cfg(not(target_arch = "wasm32"))]
+    commands.remove_resource::<crate::menu::Hosting>();
     view.0 = None;
     ended.0 = None;
     pending_cast.0 = None;
@@ -1410,15 +1412,7 @@ fn update_chess_clock_chip(
                     0.0
                 };
                 let rem = (left - elapsed).max(0.0);
-                let name = if seat == cv.your_seat {
-                    "You".to_string()
-                } else {
-                    cv.players
-                        .iter()
-                        .find(|p| p.seat == seat)
-                        .map(|p| p.name.clone())
-                        .unwrap_or_else(|| format!("P{seat}"))
-                };
+                let name = crate::systems::game_ui::table_awareness::seat_label(&cv.players, cv.your_seat, seat);
                 let running = if chess.running == Some(seat) { "♟ " } else { "" };
                 lines.push((seat, format!("{running}{name} {}", fmt(rem)), rem <= 30.0));
             }

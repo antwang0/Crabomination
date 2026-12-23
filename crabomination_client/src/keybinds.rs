@@ -342,8 +342,35 @@ pub fn help_rows(binds: &Keybinds, section: Section) -> Vec<(String, String)> {
         .collect()
 }
 
+/// A label that names the key its action is on: `{key}` in the text, filled
+/// in by [`sync_key_hints`] and again after a remap.
+#[derive(Component)]
+#[require(Text)]
+pub struct KeyHint(pub Action, pub &'static str);
+
+pub fn sync_key_hints(binds: Res<Keybinds>, mut hints: Query<(Ref<KeyHint>, &mut Text)>) {
+    for (hint, mut text) in &mut hints {
+        if hint.is_added() || binds.is_changed() {
+            text.0 = hint.1.replace("{key}", &binds.label(hint.0));
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    /// A button's label follows its key when it is remapped.
+    #[test]
+    fn a_key_hint_names_the_live_key() {
+        let mut app = App::new();
+        app.init_resource::<Keybinds>().add_systems(Update, sync_key_hints);
+        let hint = app.world_mut().spawn(KeyHint(Action::Keep, "Keep ({key})")).id();
+        app.update();
+        assert_eq!(app.world().get::<Text>(hint).unwrap().0, "Keep (K)");
+        app.world_mut().resource_mut::<Keybinds>().set(Action::Keep, KeyCode::KeyY);
+        app.update();
+        assert_eq!(app.world().get::<Text>(hint).unwrap().0, "Keep (Y)");
+    }
+
     use super::*;
 
 

@@ -76,6 +76,34 @@ impl CardPick {
     }
 }
 
+/// The prompt and the "none" label of a [`DecisionWire::SearchLibrary`],
+/// which also asks for a card off the top of a library, or out of a hand and
+/// a graveyard. A real search lists just the cards that fit and may come up
+/// short; a look at the top lists every card seen, with `eligible` the ones
+/// that may be taken (`None`: any). Whose library it is isn't on the wire.
+fn search_wording(cv: &ClientView, candidates: &[(CardId, String)], eligible: Option<&[CardId]>) -> (String, &'static str) {
+    let n = cards(candidates.len());
+    let me = cv.players.iter().find(|p| p.seat == cv.your_seat);
+    let in_hand = |id: &CardId| me.is_some_and(|p| p.hand.iter().any(|h| h.id() == *id));
+    let in_graveyard = |id: &CardId| cv.players.iter().any(|p| p.graveyard.iter().any(|c| c.id == *id));
+    let mut zones = [false; 3];
+    for (id, _) in candidates {
+        zones[if in_hand(id) { 0 } else if in_graveyard(id) { 1 } else { 2 }] = true;
+    }
+    match zones {
+        [true, false, false] => (format!("Choose a card from your hand ({n})"), "Choose none"),
+        [false, true, false] => (format!("Choose a card from the graveyard ({n})"), "Choose none"),
+        [true, true, false] => (format!("Choose a card from your hand or graveyard ({n})"), "Choose none"),
+        [_, _, true] if eligible.is_none_or(|e| e.len() < candidates.len()) => {
+            let top = if candidates.len() == 1 { "Take the top card of the library?".to_string() } else { format!("Choose one of the top {n} of the library") };
+            (top, "Choose none")
+        }
+        // Not "Search": a look at the top where every card fits reads the same.
+        [false, false, _] => (format!("Choose a card from the library ({n})"), "Find nothing"),
+        _ => (format!("Choose a card from the library or another zone ({n})"), "Find nothing"),
+    }
+}
+
 /// The card pick `wire` asks for, or `None` when it asks for something else.
 pub fn card_pick(cv: &ClientView, wire: &DecisionWire) -> Option<CardPick> {
     let hand: Vec<CardId> = cv
@@ -86,16 +114,19 @@ pub fn card_pick(cv: &ClientView, wire: &DecisionWire) -> Option<CardPick> {
         .unwrap_or_default();
     let in_hand = |cards: &[(CardId, String)]| !cards.is_empty() && cards.iter().all(|(id, _)| hand.contains(id));
     Some(match wire {
-        DecisionWire::SearchLibrary { candidates, eligible, .. } => CardPick {
-            prompt: format!("Search your library: choose a card ({})", cards(candidates.len())),
-            candidates: candidates.clone(),
-            eligible: eligible.clone(),
-            min: 0,
-            max: 1,
-            in_hand: false,
-            verb: "Take",
-            none: "Find nothing",
-        },
+        DecisionWire::SearchLibrary { candidates, eligible, .. } => {
+            let (prompt, none) = search_wording(cv, candidates, eligible.as_deref());
+            CardPick {
+                prompt,
+                candidates: candidates.clone(),
+                eligible: eligible.clone(),
+                min: 0,
+                max: 1,
+                in_hand: false,
+                verb: "Take",
+                none,
+            }
+        }
         // One decision, two ends of the library: the London mulligan
         // bottoms (a turn's own ask, no source card), a resolving effect
         // (Brainstorm, Scroll Rack) puts the cards on top. The prompt said
@@ -548,12 +579,20 @@ mod tests {
     /// an ineligible candidate can't be picked.
     #[test]
     fn a_search_may_find_nothing() {
-        let (cv, ..) = table();
+        let (cv, mine, _) = table();
         let ids = [CardId(901), CardId(902)];
-        let search = DecisionWire::SearchLibrary { player: 0, candidates: named(&ids), eligible: Some(vec![ids[1]]) };
+        let search = |cards: &[CardId], eligible| DecisionWire::SearchLibrary { player: 0, candidates: named(cards), eligible };
+        let found = card_pick(&cv, &search(&ids, Some(ids.to_vec()))).unwrap();
+        assert_eq!((found.confirm_label(0), found.confirm_label(1)), ("Find nothing", "Take"));
+        assert_eq!(found.prompt, "Choose a card from the library (2 cards)");
+        // The same wire off the top of the library, and out of a hand.
+        let top = card_pick(&cv, &search(&ids, None)).unwrap();
+        assert_eq!((top.prompt.as_str(), top.confirm_label(0)), ("Choose one of the top 2 cards of the library", "Choose none"));
+        assert_eq!(card_pick(&cv, &search(&mine[..1], None)).unwrap().prompt, "Choose a card from your hand (1 card)");
+
+        let search = search(&ids, Some(vec![ids[1]]));
         let pick = card_pick(&cv, &search).unwrap();
         assert!(pick.ready(0) && pick.ready(1) && !pick.ready(2));
-        assert_eq!((pick.confirm_label(0), pick.confirm_label(1)), ("Find nothing", "Take"));
         assert_eq!((pick.confirm_bg(0), pick.confirm_bg(1)), (theme::BUTTON_NEUTRAL_BG, theme::BUTTON_PRIMARY_BG));
         assert_eq!(pick.count_line(0), "0 chosen (up to 1)");
         assert!(!pick.can_pick(ids[0]) && pick.can_pick(ids[1]));
