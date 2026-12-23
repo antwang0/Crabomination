@@ -12086,6 +12086,15 @@ evaluation itself says the hit is worth, and changes 5 of 5. Check a rule on the
 x 12 decks, bar "no loss" (pooled >= 49.5). Blunder set, 3 plays an item: 113.7 of 124 with the bundle, 113.3 without. Asked again at
 90 recorded places the findings name, 66 answers change; the unchanged client asked twice changes 11.
 
+*Read, 1,440 games in twelve cells (amended before any read):* **PASS, 50.97 +- 1.98** (113 pairs won twice, 99 lost twice, 508 split),
+groups of three 51.4 / 50.3 / 50.6 / 51.7 (bar 46.0), 50.8 at the look after six. No loss is what it shows; a gain is not, the interval
+holds 49. Turning it on is the user's call: the seven bits go into `RF_ADOPTED`, and the client's FRA config takes `loss_by_turn`,
+`margin_scaled`, `declare_only`, `reserve_attacks`, `rollout_guards` and `RF_LIST_FIXES`.
+
+*Playing a client gate here.* The switches cost no time (47.5 CPU-s a game without, 47.7 with, 12 games), but games have a long tail (one
+of 35 turns with 20 permanents a side took over 15 CPU-minutes, both seats alike): a cell of 120 games took 95 to over 210 CPU-minutes,
+and one cell at a time leaves three cores idle behind its last game. `.ladder/x66/drive.sh` plays three side by side.
+
 ## x67 / x68: the second round of corpus fixes; the six rules PASS on the scored bot (2026-12-23)
 
 What `docs/AI_IMPROVEMENTS.md` still had as small fixes. All off by default; names as in x65.
