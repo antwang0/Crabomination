@@ -349,6 +349,8 @@ fn play_page(p: &mut ChildSpawnerCommands, f: &UiFonts, fields: &MenuFields) {
                 });
                 d.spawn(Node { flex_wrap: FlexWrap::Wrap, row_gap: Val::Px(8.0), ..row(8.0) }).with_children(|r| {
                     button(r, f, "Draft a Deck First", Look::Plain, (MenuAction::Draft, ShownFor(MatchFormat::has_draft)));
+                    let sealed = ShownFor(|format| format == MatchFormat::Sealed);
+                    button(r, f, "Open a Sealed Pool", Look::Plain, (crate::deck_builder::NewDeck::Pool, sealed));
                     button(r, f, "Watch Bots Play", Look::Plain, MenuAction::WatchBots);
                 });
                 // Down at the bottom, whatever the format has above it.
@@ -384,7 +386,7 @@ fn own_deck(d: &mut ChildSpawnerCommands, f: &UiFonts, fields: &MenuFields) {
     d.spawn(text(f, "Or play a deck of your own", 14.0, theme::ACCENT_GOLD));
     d.spawn(row(8.0)).with_children(|r| {
         button(r, f, "Your Decks", Look::Plain, crate::saved_decks::SavedDecksButton);
-        button(r, f, "Build a Deck", Look::Plain, crate::deck_builder::NewDeck);
+        button(r, f, "Build a Deck", Look::Plain, crate::deck_builder::NewDeck::Empty);
         button(r, f, "Paste a Decklist", Look::Plain, crate::deck_import::PasteDeckButton);
     });
     d.spawn(row(8.0)).with_children(|r| {

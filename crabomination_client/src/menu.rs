@@ -17,7 +17,7 @@ use std::sync::{Arc, Mutex};
 use bevy::prelude::*;
 use crate::ui_button::{Button, Interaction};
 
-use crabomination::cube::build_cube_state;
+use crabomination::cube::{CardFactory, build_cube_state};
 use crabomination::sos_mode::build_sos_state;
 use crabomination::demo::{build_commander_state, build_demo_state};
 use crabomination::game::GameState;
@@ -1159,9 +1159,33 @@ impl MatchStart {
     }
 }
 
+/// The deck a decklist of `format` meets, and its name: a forty of the same
+/// kind for a limited one, from packs of its own set if it is of one that has
+/// them, and else the stock Modern deck, which was what every list but a
+/// Sealed one met.
+fn opponent_of(format: MatchFormat, main: &[CardFactory], seed: u64) -> (Vec<CardFactory>, String) {
+    use crabomination::fra_mode::SealedSet;
+    use rand::SeedableRng;
+    use rand::seq::SliceRandom;
+    let set = crabomination::deck_helper::DeckHelper::for_cards(main).map(|helper| helper.set);
+    let sealed = |set| crabomination::selfplay::random_sealed_opponent_of(set, seed);
+    match format {
+        MatchFormat::Sealed => sealed(set.unwrap_or_else(SealedSet::current)),
+        MatchFormat::Sos => sealed(set.unwrap_or(SealedSet::Sos)),
+        MatchFormat::Cube => {
+            // Six packs of the cube.
+            let mut packs = crabomination::draft::DraftPool::Cube.factories();
+            packs.shuffle(&mut rand::rngs::StdRng::seed_from_u64(seed));
+            packs.truncate(6 * 15);
+            (crabomination::selfplay::draft_deck_build(&packs, seed).deck(), "Bot".into())
+        }
+        _ => (crabomination::demo::brg_combo_deck().to_vec(), "Bot".into()),
+    }
+}
+
 /// A human-vs-bots state for `format`: an imported deck (a Commander list
-/// seats a 2-4 player pod; any other list meets the format's stock
-/// opponent), or the format's stock decks.
+/// seats a 2-4 player pod; any other list meets [`opponent_of`] it), or the
+/// format's stock decks.
 fn build_local_match_state(
     format: MatchFormat,
     imported: Option<ImportedDeck>,
@@ -1186,18 +1210,8 @@ fn build_local_match_state(
         return commander_pod_state(&commanders, &main, pod_size, &pod_decks, anchor, human_name);
     }
     if let Some(deck) = imported {
-        // Imported decklist vs. an opponent chosen by the selected
-        // format: Sealed rolls a fresh random sealed build (the same
-        // generator the recommender's gauntlet uses — this is "how does
-        // my deck do against the field", played by hand); everything
-        // else keeps the stock Modern bot deck.
-        let (opp_deck, opp_label) = if format == MatchFormat::Sealed {
-            use rand::RngExt;
-            let seed: u64 = rand::rng().random();
-            crabomination::selfplay::random_sealed_opponent(seed)
-        } else {
-            (crabomination::demo::brg_combo_deck().to_vec(), "Bot".to_string())
-        };
+        use rand::RngExt;
+        let (opp_deck, opp_label) = opponent_of(format, &deck.main, rand::rng().random());
         return crabomination::draft::build_draft_match_state(
             deck.main,
             opp_deck,
@@ -1584,6 +1598,25 @@ mod tests {
         if let Some(v) = prev {
             unsafe { std::env::set_var("CRAB_SEALED_DECK", v) }
         }
+    }
+
+    /// A forty meets a forty of its own kind: a Reality Fracture list met
+    /// Strixhaven decks, and a Strixhaven or cube one the Modern combo deck.
+    #[test]
+    fn a_decklist_meets_a_deck_like_it() {
+        use crabomination::deck_helper::DeckHelper;
+        use crabomination::fra_mode::SealedSet;
+        let pool = |set| crabomination::selfplay::sealed_pool_of(set, 4, 2);
+        for (format, main, set) in [
+            (MatchFormat::Sealed, pool(SealedSet::Fra), Some(SealedSet::Fra)),
+            (MatchFormat::Sos, pool(SealedSet::Sos), Some(SealedSet::Sos)),
+            (MatchFormat::Cube, pool(SealedSet::Sos), None),
+        ] {
+            let (deck, _) = opponent_of(format, &main, 8);
+            assert_eq!(deck.len(), 40, "{format:?}");
+            assert_eq!(DeckHelper::for_cards(&deck).map(|h| h.set), set, "{format:?}");
+        }
+        assert_eq!(opponent_of(MatchFormat::Modern, &pool(SealedSet::Sos), 8).0.len(), 60);
     }
 
     /// The random sealed opponent is a real, legal-sized limited deck —

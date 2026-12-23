@@ -13,11 +13,13 @@
 
 mod cards;
 mod deck;
+mod net;
 mod screen;
 
 use bevy::clipboard::{Clipboard, ClipboardRead};
 use bevy::input::keyboard::{Key, KeyboardInput};
 use bevy::prelude::*;
+use crabomination::fra_mode::SealedSet;
 use crabomination::mana::{Color as Mana, ColorSet};
 
 use crate::deck_import::import_deck;
@@ -35,6 +37,7 @@ impl Plugin for DeckBuilderPlugin {
         use crate::systems::ui::{hover_card_preview, peek_popup};
         app.init_resource::<ToBuild>()
             .init_resource::<Bench>()
+            .init_resource::<net::Net>()
             .add_message::<Do>()
             .add_systems(OnEnter(AppState::DeckBuilder), (enter, screen::spawn))
             .add_systems(OnExit(AppState::DeckBuilder), screen::despawn)
@@ -44,7 +47,7 @@ impl Plugin for DeckBuilderPlugin {
                 (
                     keys.before(TypingSet),
                     (
-                        (typed, load, press, act, paste, search, judge).chain(),
+                        (typed, load, press, act, paste, judge, net::think, search).chain(),
                         (
                             screen::fill_fields,
                             screen::draw_cards,
@@ -74,19 +77,28 @@ pub(crate) enum ToBuild {
     Saved(SavedDeck),
     /// A list that isn't saved, such as one that wouldn't import.
     List { name: Option<String>, text: String },
+    /// A new one, from a pool of cards still to be opened.
+    Pool,
 }
 
-/// "Build a Deck" in the menu.
+/// A menu button that starts a deck.
 #[derive(Component)]
-pub(crate) struct NewDeck;
+pub(crate) enum NewDeck {
+    Empty,
+    /// For a sealed game.
+    Pool,
+}
 
 fn start_new_deck(
-    pressed: Query<&Interaction, (Changed<Interaction>, With<NewDeck>)>,
+    pressed: Query<(&Interaction, &NewDeck), Changed<Interaction>>,
     mut to_build: ResMut<ToBuild>,
     mut next: ResMut<NextState<AppState>>,
 ) {
-    if pressed.iter().any(|i| *i == Interaction::Pressed) {
-        *to_build = ToBuild::New;
+    if let Some((_, new)) = pressed.iter().find(|(i, _)| **i == Interaction::Pressed) {
+        *to_build = match new {
+            NewDeck::Empty => ToBuild::New,
+            NewDeck::Pool => ToBuild::Pool,
+        };
         next.set(AppState::DeckBuilder);
     }
 }
@@ -113,6 +125,15 @@ struct Bench {
     taken: bool,
     /// Leave out what the deck can't have.
     legal: bool,
+    /// Keep to the pool of cards the deck is built from, if it has one: they
+    /// go from its sideboard to it and back.
+    pool: bool,
+    /// The deck net, where it knows the cards.
+    advisor: Option<net::Advisor>,
+    /// Its help has been asked for, and it is thinking of some.
+    help: bool,
+    thinking: bool,
+    rating: Option<net::Rating>,
     /// What was last looked for, and what there is of it.
     asked: Option<Asked>,
     found: Vec<&'static Card>,
@@ -120,7 +141,8 @@ struct Bench {
     /// How many there is room for.
     per_page: usize,
     ruling: Ruling,
-    judged: Option<(Deck, MatchFormat)>,
+    /// What that, and the net's advice, is of.
+    judged: Option<(Deck, MatchFormat, bool)>,
     /// How the last thing done went.
     said: String,
     over: Option<Over>,
@@ -142,6 +164,8 @@ enum Over {
     Hand { library: Vec<&'static str>, drawn: usize },
     /// Leaving, with something unsaved.
     Leaving,
+    /// Which set to open a pool of.
+    Pool,
 }
 
 const HAND: usize = 7;
@@ -155,6 +179,10 @@ struct Asked {
     /// Whose partner, if it is one that is looked for.
     leader: Option<&'static str>,
     identity: Option<ColorSet>,
+    /// The pool to keep to.
+    pool: Option<Vec<&'static str>>,
+    /// What the net has to go by, when they are in its order.
+    advised: Option<Deck>,
 }
 
 /// How far back Undo goes.
@@ -178,8 +206,34 @@ impl Bench {
         }
     }
 
+    /// The pool is the only place the deck's cards come from.
+    fn pooled(&self, format: MatchFormat) -> bool {
+        self.pool && self.deck.has_pool(format)
+    }
+
+    /// One less of a card. A pool gets it back.
+    fn take_out(&mut self, parts: &[Part], name: &'static str, format: MatchFormat) {
+        let pooled = self.pooled(format) && !deck::is_basic(name);
+        let parts = if pooled { &[Part::Main] } else { parts };
+        self.change(|deck| {
+            if parts.iter().any(|part| deck.remove(*part, name)) && pooled {
+                deck.add(Part::Side, name);
+            }
+        });
+    }
+
     /// One more of a card, if the deck may have it.
     fn add(&mut self, part: Part, card: &Card, format: MatchFormat) {
+        if self.pooled(format) && !card.basic {
+            if self.deck.copies(Part::Side, card.name) == 0 {
+                self.said = format!("Your pool has no more of {}.", card.name);
+            }
+            return self.change(|deck| {
+                if deck.remove(Part::Side, card.name) {
+                    deck.add(Part::Main, card.name);
+                }
+            });
+        }
         let copies = self.deck.copies_in_all(card.name);
         if self.legal && !card.may_have(copies + 1, format) {
             let already = if copies == 1 { "has one".into() } else { format!("already has {copies}") };
@@ -205,6 +259,23 @@ impl Bench {
         self.saved = Some(name.clone());
         self.name = name;
         Ok(())
+    }
+
+    /// Six packs of `set`, to build a deck from.
+    fn open_pool(&mut self, set: SealedSet) {
+        use crabomination::selfplay::{SEALED_PACKS, sealed_pool_of};
+        let pool = Deck::from_pool(&sealed_pool_of(set, rand::random(), SEALED_PACKS));
+        let of = match set {
+            SealedSet::Sos => "Strixhaven",
+            SealedSet::Fra => "Reality Fracture",
+        };
+        self.said = format!("You opened {}.", count(pool.side_size(), "card"));
+        self.change(|deck| *deck = pool);
+        // Another deck than the one that was here.
+        (self.name, self.saved, self.clean) =
+            (crate::saved_decks::new_name(&format!("{of} Sealed")), None, Default::default());
+        (self.pool, self.side, self.over) = (true, false, None);
+        self.filter = Filter { order: Order::Net, ..default() };
     }
 
     fn pages(&self) -> usize {
@@ -239,9 +310,15 @@ enum Act {
     Value(usize),
     Order(Order),
     Legal,
+    Pool,
     ClearFilter,
     Turn(i32),
     SuggestLands,
+    /// Have the net finish the deck, or improve on it.
+    Help,
+    /// Choose a pool to open, and open it.
+    ChoosePool,
+    OpenPool(SealedSet),
     Undo,
     Redo,
     Copy,
@@ -269,7 +346,7 @@ enum Field {
 fn enter(mut bench: ResMut<Bench>, mut to_build: ResMut<ToBuild>) {
     #[cfg(not(target_arch = "wasm32"))]
     cards::start();
-    *bench = Bench { opening: Some(std::mem::take(&mut to_build)), legal: true, ..default() };
+    *bench = Bench { opening: Some(std::mem::take(&mut to_build)), legal: true, pool: true, ..default() };
 }
 
 /// Open the deck once there are cards to open it with.
@@ -290,6 +367,10 @@ fn load(mut bench: ResMut<Bench>, mut fields: ResMut<MenuFields>, mut waited: Lo
     let (name, saved, list) = match bench.opening.take() {
         Some(ToBuild::Saved(deck)) => (deck.name.clone(), Some(deck.name), deck.text),
         Some(ToBuild::List { name, text }) => (name.unwrap_or_default(), None, text),
+        Some(ToBuild::Pool) => {
+            bench.over = Some(Over::Pool);
+            Default::default()
+        }
         Some(ToBuild::New) | None => Default::default(),
     };
     let deck = Deck::read(&list);
@@ -462,14 +543,14 @@ fn do_one(
         }
         Act::TakeBack(name) => {
             let parts = [bench.part(), Part::Main, Part::Side, Part::Commander];
-            bench.change(|deck| _ = parts.into_iter().any(|part| deck.remove(part, name)));
+            bench.take_out(&parts, name, menu.format);
         }
         Act::More(part, name) => {
             if let Some(card) = cards.get(name) {
                 bench.add(part, card, menu.format);
             }
         }
-        Act::Less(part, name) => bench.change(|deck| _ = deck.remove(part, name)),
+        Act::Less(part, name) => bench.take_out(&[part], name, menu.format),
         Act::Swap(from, name) => {
             let to = if from == Part::Side { Part::Main } else { Part::Side };
             bench.change(|deck| {
@@ -506,12 +587,16 @@ fn do_one(
         Act::Value(v) => bench.filter.values ^= 1 << v,
         Act::Order(order) => bench.filter.order = order,
         Act::Legal => bench.legal ^= true,
+        Act::Pool => bench.pool ^= true,
         Act::ClearFilter => bench.filter = Filter { order: bench.filter.order, ..default() },
         Act::Turn(by) => {
             let last = bench.pages() - 1;
             bench.page = bench.page.saturating_add_signed(by as isize).min(last);
         }
         Act::SuggestLands => bench.change(|deck| deck.suggest_lands(cards, menu.format)),
+        Act::Help => bench.help = !bench.thinking,
+        Act::ChoosePool => bench.over = Some(Over::Pool),
+        Act::OpenPool(set) => bench.open_pool(set),
         Act::Undo => {
             if let Some(before) = bench.past.pop() {
                 let now = std::mem::replace(&mut bench.deck, before);
@@ -622,6 +707,8 @@ fn search(mut bench: ResMut<Bench>, fields: Res<MenuFields>) {
         format,
         leader: leaders.first().map(|(name, _)| *name).filter(|_| bench.seek == Seek::Partner),
         identity: bench.deck.identity(cards).filter(|_| pod && bench.legal && bench.seek == Seek::Cards),
+        pool: bench.pooled(format).then(|| bench.deck.pool()),
+        advised: (bench.filter.order == Order::Net && bench.advisor.is_some()).then(|| bench.deck.clone()),
     };
     if bench.asked.as_ref() == Some(&asked) {
         return;
@@ -634,8 +721,10 @@ fn search(mut bench: ResMut<Bench>, fields: Res<MenuFields>) {
             Seek::Commander => card.leads,
             Seek::Partner => leader.is_some_and(|leader| cards::may_partner(leader, card)),
         };
-        fits && !banned.contains(&card.name)
+        let there = asked.pool.as_ref().is_none_or(|pool| pool.binary_search(&card.name).is_ok());
+        fits && there && !banned.contains(&card.name)
     });
+    net::rank(&bench, cards, &mut found);
     if asked.seek != Seek::Cards {
         // Of a list that doesn't say who leads it, it is likely one of those.
         found.sort_by_key(|card| bench.deck.copies_in_all(card.name) == 0);
@@ -648,17 +737,24 @@ fn search(mut bench: ResMut<Bench>, fields: Res<MenuFields>) {
     bench.asked = Some(asked);
 }
 
-/// Hold the deck to its format's rules, when either changes.
+/// Hold the deck to its format's rules, and see whether the net can help with
+/// it, when either changes.
 fn judge(mut bench: ResMut<Bench>, fields: Res<MenuFields>) {
     if !bench.is_changed() && !fields.is_changed() || bench.opening.is_some() {
         return;
     }
     let format = fields.format;
-    if bench.judged.as_ref().is_some_and(|(deck, was)| *deck == bench.deck && *was == format) {
+    let Some(cards) = cards::ready() else { return };
+    let pooled = bench.pooled(format);
+    if bench.judged.as_ref().is_some_and(|(deck, was, from)| *deck == bench.deck && (*was, *from) == (format, pooled)) {
         return;
     }
     bench.ruling = bench.deck.ruling(format);
-    bench.judged = Some((bench.deck.clone(), format));
+    bench.advisor = net::Advisor::of(&bench.deck, format, pooled, cards);
+    if bench.advisor.is_none() && bench.filter.order == Order::Net {
+        bench.filter.order = Order::Value;
+    }
+    bench.judged = Some((bench.deck.clone(), format, pooled));
 }
 
 #[cfg(test)]
@@ -681,6 +777,7 @@ mod tests {
                 .init_resource::<MenuFields>()
                 .insert_resource(deck)
                 .init_resource::<Bench>()
+                .init_resource::<net::Net>()
                 .init_resource::<FieldFocus>()
                 .init_resource::<MenuStatus>()
                 .init_resource::<PendingNetMode>()
@@ -688,7 +785,7 @@ mod tests {
                 .add_message::<Do>()
                 .add_message::<FieldEntered>()
                 .add_systems(Startup, enter)
-                .add_systems(Update, (typed, load, act, paste, search, judge, screen::fill_fields).chain());
+                .add_systems(Update, (typed, load, act, paste, judge, net::think, search, screen::fill_fields).chain());
             app.world_mut().resource_mut::<MenuFields>().format = format;
             let field = || TextField { text: String::new(), hint: "", max: 60, accepts: |_| true };
             app.world_mut().spawn((field(), Field::Name));
@@ -711,6 +808,21 @@ mod tests {
             self.app.world_mut().write_message(FieldEntered(self.search));
             self.app.update();
             self.app.update();
+        }
+
+        /// Wait for what the net is thinking of.
+        fn help(&mut self) {
+            self.act(Act::Help);
+            for _ in 0..6000 {
+                if !self.bench().thinking {
+                    // For the ruling on what it came to.
+                    self.app.update();
+                    return;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(10));
+                self.app.update();
+            }
+            panic!("it is still thinking");
         }
 
         fn bench(&self) -> &Bench {
@@ -805,5 +917,76 @@ mod tests {
         assert_eq!((b.bench().seek, b.bench().found[0].name), (Seek::Commander, "Krenko, Mob Boss"));
         b.act(Act::Add("Krenko, Mob Boss"));
         assert_eq!((b.copies("Krenko, Mob Boss"), b.bench().deck.size()), (0, 31));
+    }
+
+    /// A sealed pool is the deck's sideboard: cards go from it to the deck
+    /// and back, and there are no others. The net says which is next, and
+    /// builds the rest around those that are in.
+    #[test]
+    fn a_deck_from_a_sealed_pool_with_the_nets_help() {
+        let _shelf = TestShelf::take();
+        let mut b = Builder::open(MatchFormat::Sealed, ToBuild::Pool);
+        assert_eq!(b.bench().over, Some(Over::Pool));
+        b.act(Act::OpenPool(SealedSet::Fra));
+        assert_eq!((b.bench().over.clone(), b.bench().name.as_str()), (None, "Reality Fracture Sealed"));
+        let pool = b.bench().deck.clone();
+        assert_eq!((pool.size(), pool.side_size()), (0, 84));
+        assert_eq!(b.bench().found.len(), pool.pool().len(), "the pool, and nothing else");
+
+        // In, out, and no more than there are.
+        let first = b.bench().found[0].name;
+        let has = pool.copies(Part::Side, first);
+        for _ in 0..=has {
+            b.act(Act::Add(first));
+        }
+        assert_eq!((b.copies(first), b.bench().deck.copies(Part::Side, first)), (has, 0));
+        assert!(b.bench().said.contains("no more"), "{}", b.bench().said);
+        assert_ne!(b.bench().found[0].name, first, "the next one is first now");
+        b.act(Act::TakeBack(first));
+        assert_eq!((b.copies(first), b.bench().deck.copies(Part::Side, first)), (has - 1, 1));
+        b.act(Act::Add(first));
+
+        // What it would play last stays, if that is what one wants.
+        let last = b.bench().found.iter().rev().find(|c| !c.is(Kind::Land)).unwrap().name;
+        b.act(Act::Add(last));
+        b.help();
+        let deck = &b.bench().deck;
+        assert_eq!((deck.size(), deck.copies_in_all(last)), (40, pool.copies(Part::Side, last)));
+        assert!(b.copies(first) == has && b.copies(last) > 0);
+        assert!(b.bench().ruling.is_ready(), "{:?}", b.bench().ruling);
+        assert_eq!(deck.pool(), pool.pool(), "nothing is lost");
+
+        // It goes on rating the deck once it has built its own.
+        while b.bench().rating.is_none() {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+            b.app.update();
+        }
+        let deck = b.bench().deck.clone();
+        b.help();
+        assert_eq!(b.bench().deck.size(), 40);
+        if b.bench().deck != deck {
+            assert!(b.bench().said.contains(" is in for "), "{}", b.bench().said);
+        }
+        // Opened again, it is still a pool.
+        b.act(Act::Save);
+        let deck = b.bench().deck.clone();
+        let saved = ToBuild::Saved(saved_decks::find("Reality Fracture Sealed").unwrap());
+        let again = Builder::open(MatchFormat::Sealed, saved);
+        assert!(again.bench().deck.is_as(&deck) && again.bench().pooled(MatchFormat::Sealed));
+    }
+
+    /// It has nothing to say of decks it never learned from.
+    #[test]
+    fn the_net_is_there_for_its_own_sets() {
+        for (format, list, there) in [
+            (MatchFormat::Sealed, "4 Shock\n4 Grizzly Bears", false),
+            (MatchFormat::Sealed, "1 Memory Trap\n10 Island", true),
+            (MatchFormat::Sos, "", true),
+            (MatchFormat::Cube, "", false),
+            (MatchFormat::Modern, "1 Memory Trap", false),
+        ] {
+            let b = Builder::open(format, ToBuild::List { name: None, text: list.into() });
+            assert_eq!(b.bench().advisor.is_some(), there, "{format:?} {list}");
+        }
     }
 }

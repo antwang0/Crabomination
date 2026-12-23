@@ -29,6 +29,7 @@ pub mod cow;
 pub mod crossplay;
 pub mod cube;
 pub mod decklist;
+pub mod deck_helper;
 pub mod deck_value;
 pub mod deck_policy;
 pub mod decision;

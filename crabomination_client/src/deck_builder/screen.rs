@@ -8,6 +8,7 @@ use crabomination::mana::Color as Mana;
 
 use super::cards::{self, Card, Cards, Kind, Order, VALUES};
 use super::deck::{self, Deck, Part, Ruling, Stats};
+use super::net;
 use super::{Act, Bench, Do, Field, HAND, Over, Seek};
 use crate::mana_text::{ManaText, mana_text};
 use crate::menu::{FormatPick, MatchFormat, MenuFields};
@@ -51,6 +52,8 @@ pub(super) struct ColorCounts;
 #[derive(Component, Clone, Copy)]
 pub(super) enum Says {
     Status,
+    /// What the mouse does, while there is no status in its way.
+    Hint,
     /// What the grid shows, and how much of it.
     Found,
     /// In its place while there is nothing in it.
@@ -60,6 +63,9 @@ pub(super) enum Says {
     SideTab,
     Average,
     CurveCount(usize),
+    /// What the deck net makes of the deck, and what it can do for it.
+    Rating,
+    Help,
     /// A row of the list's.
     Copies(Part, &'static str),
     Section(Part, Option<Kind>),
@@ -76,6 +82,12 @@ pub(super) enum Sometimes {
     Seeking,
     /// While the deck can have a sideboard.
     Side,
+    /// While the deck net knows the cards.
+    Net,
+    /// While the deck has a pool to be built from.
+    Pool,
+    /// While it could open one.
+    NoPool,
 }
 
 /// How many of a card the deck has, on the card in the grid.
@@ -184,7 +196,7 @@ fn header(p: &mut ChildSpawnerCommands, f: &UiFonts) {
 }
 
 /// A small [`Pick`] that stands for an act.
-fn toggle(p: &mut ChildSpawnerCommands, f: &UiFonts, label: &str, act: Act) {
+fn toggle(p: &mut ChildSpawnerCommands, f: &UiFonts, label: &str, act: impl Bundle) {
     with_node(pick(p, f, label, None, act), |mut n| n.padding = UiRect::axes(Val::Px(9.0), Val::Px(4.0)));
 }
 
@@ -225,7 +237,10 @@ fn filters(p: &mut ChildSpawnerCommands, f: &UiFonts) -> Entity {
         r.spawn(row(4.0)).with_children(|r| {
             r.spawn(note(f, "By"));
             for order in Order::ALL {
-                toggle(r, f, order.label(), Act::Order(order));
+                match order {
+                    Order::Net => toggle(r, f, order.label(), (Act::Order(order), Sometimes::Net)),
+                    _ => toggle(r, f, order.label(), Act::Order(order)),
+                }
             }
         });
     });
@@ -242,6 +257,9 @@ fn filters(p: &mut ChildSpawnerCommands, f: &UiFonts) -> Entity {
         }
         gap(r);
         toggle(r, f, "Legal only", Act::Legal);
+        toggle(r, f, "My pool only", (Act::Pool, Sometimes::Pool));
+        let open = button(r, f, "Open a Sealed Pool", Look::Plain, (Act::ChoosePool, Sometimes::NoPool));
+        with_node(open, |mut n| n.padding = UiRect::axes(Val::Px(9.0), Val::Px(4.0)));
     });
     p.spawn(line()).with_children(|r| {
         for kind in Kind::ALL {
@@ -316,7 +334,7 @@ fn footer(p: &mut ChildSpawnerCommands, f: &UiFonts) {
     p.spawn(Node { flex_shrink: 0.0, min_height: Val::Px(18.0), ..row(12.0) }).with_children(|r| {
         r.spawn((text(f, "", 14.0, theme::ACCENT_ORANGE), Says::Status));
         spacer(r);
-        r.spawn(note(f, "Click to add · right-click to take out · hold Alt to read"));
+        r.spawn((note(f, ""), Says::Hint));
     });
 }
 
@@ -362,6 +380,13 @@ fn side(p: &mut ChildSpawnerCommands, f: &UiFonts) {
             }
             spacer(r);
             button(r, f, "Suggest", Look::Faint, Act::SuggestLands);
+        });
+        p.spawn((Node { flex_shrink: 0.0, ..row(8.0) }, Sometimes::Net)).with_children(|r| {
+            r.spawn((note(f, "Deck net"), TextLayout::no_wrap()));
+            r.spawn((text(f, "", 13.0, theme::TEXT_BODY), TextLayout::no_wrap(), Says::Rating));
+            spacer(r);
+            let help = button_with(r, f, "", Look::Plain, Act::Help, (Dims(Act::Help), Says::Help));
+            with_node(help, |mut n| n.padding = UiRect::axes(Val::Px(9.0), Val::Px(3.0)));
         });
         curve(p, f);
         // Two lines high, so that what is above it seldom moves.
@@ -556,17 +581,27 @@ fn picture(p: &mut ChildSpawnerCommands, f: &UiFonts, assets: &AssetServer, name
 
 pub(super) fn draw_badges(
     bench: Res<Bench>,
+    fields: Res<MenuFields>,
     mut badges: Query<(Ref<Badge>, &mut Node)>,
     mut counts: Query<(&BadgeCount, &mut Text)>,
 ) {
-    if !bench.is_changed() && !badges.iter().any(|(b, _)| b.is_added()) {
+    if !bench.is_changed() && !fields.is_changed() && !badges.iter().any(|(b, _)| b.is_added()) {
         return;
     }
+    // Of a pool the deck has some and not others.
+    let pooled = bench.pooled(fields.format);
+    let count = |name| {
+        let all = bench.deck.copies_in_all(name);
+        let has = if pooled { bench.deck.copies(Part::Main, name) } else { all };
+        (has, all)
+    };
     for (badge, mut node) in &mut badges {
-        show(&mut node, bench.deck.copies_in_all(badge.0) > 0);
+        let (has, all) = count(badge.0);
+        show(&mut node, has > 0 || pooled && all > 1);
     }
     for (badge, mut text) in &mut counts {
-        set_text(&mut text, bench.deck.copies_in_all(badge.0).to_string());
+        let (has, all) = count(badge.0);
+        set_text(&mut text, if pooled && all > 1 { format!("{has}/{all}") } else { has.to_string() });
     }
 }
 
@@ -585,6 +620,7 @@ pub(super) fn draw_choices(bench: Res<Bench>, mut picks: Query<(&Act, &mut Pick)
             Act::Value(value) => filter.values & 1 << value != 0,
             Act::Order(order) => filter.order == order,
             Act::Legal => bench.legal,
+            Act::Pool => bench.pool,
             Act::ShowSide(side) => bench.side == side,
             _ => false,
         }));
@@ -617,12 +653,15 @@ fn say(says: Says, bench: &Bench, format: MatchFormat, stats: &Stats, cards: Opt
     let deck = &bench.deck;
     match says {
         Says::Status => bench.said.clone(),
+        Says::Hint if !bench.said.is_empty() => String::new(),
+        Says::Hint => "Click to add · right-click to take out · hold Alt to read".into(),
         Says::Found if opening => String::new(),
         Says::Found => {
             let n = bench.found.len();
             let found = if n == 1 { "1 card".into() } else { format!("{} cards", thousands(n)) };
             match (bench.seek, deck.pile(Part::Commander).first()) {
                 (Seek::Partner, Some((leader, _))) => format!("Choose a partner for {leader}: {found}"),
+                (Seek::Cards, _) if bench.pooled(format) => format!("Your pool: {}", found.replace("card", "different card")),
                 (Seek::Cards, _) => found,
                 _ => format!("Choose your commander: {found}"),
             }
@@ -642,6 +681,11 @@ fn say(says: Says, bench: &Bench, format: MatchFormat, stats: &Stats, cards: Opt
         }
         Says::CurveCount(value) if stats.curve[value] == 0 => String::new(),
         Says::CurveCount(value) => stats.curve[value].to_string(),
+        Says::Rating if bench.thinking => "Thinking…".into(),
+        Says::Rating => bench.rating.map_or_else(String::new, |rating| rating.words().into()),
+        Says::Help if net::is_whole(deck) => "Improve".into(),
+        Says::Help if deck.size() == 0 => "Build".into(),
+        Says::Help => "Finish".into(),
         Says::Copies(part, name) => deck.copies(part, name).to_string(),
         Says::Section(part, kind) => {
             let Some(cards) = cards else { return String::new() };
@@ -680,6 +724,7 @@ pub(super) fn draw_texts(
             Act::Turn(by) if by < 0 => bench.page > 0,
             Act::Turn(_) => bench.page + 1 < bench.pages(),
             Act::ClearFilter => !bench.filter.is_empty(),
+            Act::Help => !bench.thinking,
             _ => true,
         };
         color.set_if_neq(TextColor(if can { theme::TEXT_BODY } else { theme::TEXT_MUTED.with_alpha(0.4) }));
@@ -688,6 +733,9 @@ pub(super) fn draw_texts(
         let on = match when {
             Sometimes::Seeking => bench.seek != Seek::Cards,
             Sometimes::Side => has_side(&bench.deck, fields.format),
+            Sometimes::Net => bench.advisor.is_some(),
+            Sometimes::Pool => bench.deck.has_pool(fields.format),
+            Sometimes::NoPool => fields.format == MatchFormat::Sealed && !bench.deck.has_pool(fields.format),
         };
         show(&mut node, on);
     }
@@ -783,6 +831,8 @@ pub(super) struct Rows {
     unknown: Vec<(u32, String)>,
     /// A card can go to the other pile.
     swaps: bool,
+    /// And that is all it can do: there are no more than the pool has.
+    pooled: bool,
     /// Its commander is still to be chosen.
     leaderless: bool,
     /// Its commander can have a partner, and has none.
@@ -790,7 +840,7 @@ pub(super) struct Rows {
 }
 
 impl Rows {
-    fn of(deck: &Deck, side: bool, format: MatchFormat, cards: &Cards) -> Rows {
+    fn of(deck: &Deck, side: bool, format: MatchFormat, pooled: bool, cards: &Cards) -> Rows {
         let parts: &[Part] = if side { &[Part::Side] } else { &[Part::Commander, Part::Main, Part::Attractions] };
         let mut sections = Vec::new();
         for part in parts {
@@ -810,6 +860,7 @@ impl Rows {
             sections,
             unknown: deck.unknown.iter().filter(|_| !side).map(|u| (u.count, u.name.clone())).collect(),
             swaps: has_side(deck, format),
+            pooled,
             leaderless: pod && leaders.is_empty(),
             alone: pod
                 && matches!(leaders.as_slice(), [(leader, 1)] if cards.get(leader).is_some_and(|l| cards.has_partner(l))),
@@ -830,7 +881,7 @@ pub(super) fn draw_list(
         return;
     }
     let Some(cards) = cards::ready() else { return };
-    let now = (list, Rows::of(&bench.deck, bench.side, fields.format, cards));
+    let now = (list, Rows::of(&bench.deck, bench.side, fields.format, bench.pooled(fields.format), cards));
     if drawn.as_ref() == Some(&now) {
         return;
     }
@@ -851,17 +902,17 @@ pub(super) fn draw_list(
         for (part, kind, names) in &rows.sections {
             heading(p, f).insert(Says::Section(*part, *kind));
             for name in names {
-                card_row(p, f, *part, name, cards.get(name), rows.swaps);
+                card_row(p, f, *part, name, cards.get(name), rows);
             }
             if *part == Part::Commander && rows.alone {
                 offer(p, f, "Add a Partner", Look::Faint, Seek::Partner);
             }
         }
         if rows.sections.is_empty() && !rows.leaderless && rows.unknown.is_empty() {
-            let empty = if bench.side {
-                "Cards you click go in the sideboard while this is open."
-            } else {
-                "Click a card to put it in the deck."
+            let empty = match (bench.side, rows.pooled) {
+                (true, _) => "Cards you click go in the sideboard while this is open.",
+                (_, true) => "Click a card to put it in the deck, or have the deck net build one from your pool.",
+                _ => "Click a card to put it in the deck.",
             };
             p.spawn((note(f, empty), Node { margin: UiRect::all(Val::Px(8.0)), ..default() }));
         }
@@ -897,8 +948,10 @@ fn card_row(
     part: Part,
     name: &'static str,
     card: Option<&Card>,
-    swaps: bool,
+    rows: &Rows,
 ) {
+    // A pool's cards are in the deck or not.
+    let pooled = rows.pooled && !card.is_some_and(|c| c.basic);
     let click = if part == Part::Commander { Act::Seek(Seek::Commander) } else { Act::More(part, name) };
     p.spawn((
         Button,
@@ -934,10 +987,14 @@ fn card_row(
             r.spawn(mana_text(cost, 11.0, theme::TEXT_BODY));
         }
         r.spawn(row(0.0)).with_children(|r| {
-            small_button(r, f, "−", (Act::Less(part, name), hover(name)));
+            if !(pooled && part == Part::Side) {
+                small_button(r, f, "−", (Act::Less(part, name), hover(name)));
+            }
             if matches!(part, Part::Main | Part::Side) {
-                small_button(r, f, "+", (Act::More(part, name), hover(name)));
-                if swaps {
+                if !pooled {
+                    small_button(r, f, "+", (Act::More(part, name), hover(name)));
+                }
+                if rows.swaps {
                     let to = if part == Part::Side { "Deck" } else { "Side" };
                     small_button(r, f, to, (Act::Swap(part, name), hover(name)));
                 }
@@ -998,6 +1055,7 @@ pub(super) fn draw_over(
         .with_children(|p| match over {
             Over::Hand { library, drawn } => sample_hand(p, &fonts, &assets, library, *drawn),
             Over::Leaving => leaving(p, &fonts, &bench.name),
+            Over::Pool => choose_pool(p, &fonts),
         });
 }
 
@@ -1066,6 +1124,22 @@ fn leaving(p: &mut ChildSpawnerCommands, f: &UiFonts, name: &str) {
     .insert(OPAQUE);
 }
 
+fn choose_pool(p: &mut ChildSpawnerCommands, f: &UiFonts) {
+    use crabomination::fra_mode::SealedSet;
+    let mut choice = panel(p, f, "Open a sealed pool", |p| {
+        let about = "You get six packs to build a 40-card deck from, with as many basic lands as you like. The bot \
+                     plays a deck from packs of the same set.";
+        p.spawn(text(f, about, 14.0, theme::TEXT_BODY));
+        p.spawn(Node { margin: UiRect::top(Val::Px(6.0)), ..row(8.0) }).with_children(|r| {
+            button(r, f, "Secrets of Strixhaven", Look::Primary, Act::OpenPool(SealedSet::Sos));
+            button(r, f, "Reality Fracture", Look::Primary, Act::OpenPool(SealedSet::Fra));
+            button(r, f, "Cancel", Look::Quiet, Act::CloseOver);
+        });
+    });
+    choice.insert(OPAQUE);
+    with_node(choice, |mut n| n.max_width = Val::Px(520.0));
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1091,7 +1165,7 @@ mod tests {
         let cards = Cards::named(&["Forest", "Llanowar Elves", "Tarmogoyf", "Lightning Bolt", "Stomping Ground"]);
         let list = "4 Tarmogoyf\n4 Llanowar Elves\n4 Lightning Bolt\n8 Forest\n1 Stomping Ground\n";
         let mut deck = Deck::read(list);
-        let rows = |deck: &Deck, side| Rows::of(deck, side, MatchFormat::Modern, &cards);
+        let rows = |deck: &Deck, side| Rows::of(deck, side, MatchFormat::Modern, false, &cards);
         let main = rows(&deck, false);
         let names: Vec<_> = main.sections.iter().map(|(_, kind, names)| (kind.unwrap(), names.clone())).collect();
         assert_eq!(names, [
@@ -1104,6 +1178,6 @@ mod tests {
         deck.add(Part::Side, "Forest");
         assert!(rows(&deck, false) == main && rows(&deck, true).sections.len() == 1);
         // In Commander it wants a commander.
-        assert!(Rows::of(&deck, false, MatchFormat::Commander, &cards).leaderless);
+        assert!(Rows::of(&deck, false, MatchFormat::Commander, false, &cards).leaderless);
     }
 }

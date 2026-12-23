@@ -234,6 +234,11 @@ fn unused(base: &str, existing: &[SavedDeck]) -> String {
         .expect("an unused name")
 }
 
+/// `name`, or it and a number, for a deck that isn't saved yet.
+pub(crate) fn new_name(name: &str) -> String {
+    unused(&file_safe(name), &load_all())
+}
+
 /// Some file systems tell "Burn" from "burn", and some don't.
 fn taken(name: &str, existing: &[SavedDeck]) -> bool {
     existing.iter().any(|d| d.name.to_lowercase() == name.to_lowercase())

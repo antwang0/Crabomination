@@ -359,6 +359,13 @@ pub fn random_sealed_opponent(seed: u64) -> (Vec<CardFactory>, String) {
     random_sealed_opponent_packs(seed, SEALED_PACKS)
 }
 
+/// [`random_sealed_opponent`] from packs of `set`, whatever the process's is.
+pub fn random_sealed_opponent_of(set: crate::fra_mode::SealedSet, seed: u64) -> (Vec<CardFactory>, String) {
+    let pool = sealed_pool_of(set, seed, SEALED_PACKS);
+    let deck = sealed_opponent_build(&pool, 16, seed ^ 0x005E_A1ED, ColorSet::empty());
+    (deck, sealed_opponent_label(seed, SEALED_PACKS, ColorSet::empty()))
+}
+
 /// [`random_sealed_opponent`] opening `packs` boosters: the same builder
 /// choosing 40 from a deeper pool, a smooth difficulty dial. The label names
 /// the handicap.

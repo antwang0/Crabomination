@@ -67,7 +67,70 @@ pub(super) fn basic(color: Color) -> &'static str {
     BASICS[color as usize].1
 }
 
+/// CR 100.4a: a constructed deck's sideboard has no more than these. A
+/// limited one's is the rest of its pool (CR 100.4b).
+const SIDEBOARD: usize = 15;
+
+pub(super) fn is_basic(name: &str) -> bool {
+    BASICS.iter().any(|(_, basic)| *basic == name) || name == COLORLESS_BASIC
+}
+
 impl Deck {
+    /// Nothing yet, and a pool of cards to build it from. Basics are free.
+    pub(super) fn from_pool(pool: &[CardFactory]) -> Deck {
+        let mut side = pile(pool);
+        side.retain(|(name, _)| !is_basic(name));
+        Deck { side, ..Deck::default() }
+    }
+
+    /// Whether it is being built from a pool of cards, which is in it and in
+    /// its sideboard.
+    pub(super) fn has_pool(&self, format: MatchFormat) -> bool {
+        rules(format) == format::Format::Draft && self.side_size() > SIDEBOARD
+    }
+
+    /// The names of the cards of it and its sideboard, in order.
+    pub(super) fn pool(&self) -> Vec<&'static str> {
+        let mut names: Vec<_> = self.main.iter().chain(&self.side).map(|(name, _)| *name).collect();
+        names.sort_unstable();
+        names.dedup();
+        names.retain(|name| !is_basic(name));
+        names
+    }
+
+    /// The cards of a part, to make.
+    pub(super) fn makes(&self, part: Part, cards: &Cards) -> Vec<CardFactory> {
+        let known = self.pile(part).iter().filter_map(|(name, n)| Some((cards.get(name)?.make, *n as usize)));
+        known.flat_map(|(make, n)| std::iter::repeat_n(make, n)).collect()
+    }
+
+    /// Have these for a main deck. If they are from its pool, the rest of
+    /// that is its sideboard.
+    pub(super) fn rebuild(&mut self, main: &[CardFactory], pooled: bool) {
+        if pooled {
+            for (name, n) in std::mem::take(&mut self.main) {
+                put(&mut self.side, name, n);
+            }
+            self.side.retain(|(name, _)| !is_basic(name));
+            for make in main {
+                self.remove(Part::Side, make().name);
+            }
+        }
+        self.main = pile(main);
+    }
+
+    /// One card of the main deck for another, by way of the pool if it has
+    /// one.
+    pub(super) fn trade(&mut self, out: &'static str, into: &'static str, pooled: bool) {
+        if self.remove(Part::Main, out) {
+            self.add(Part::Main, into);
+            if pooled {
+                self.remove(Part::Side, into);
+                self.add(Part::Side, out);
+            }
+        }
+    }
+
     pub(super) fn read(list: &str) -> Deck {
         let mut parsed = parse_decklist(list);
         // The ways a list can have a commander, a sideboard of just them
@@ -221,7 +284,6 @@ impl Deck {
     /// mana of each its spells ask for.
     pub(super) fn suggest_lands(&mut self, cards: &Cards, format: MatchFormat) {
         let (size, lands) = usual(format);
-        let is_basic = |name: &str| BASICS.iter().any(|(_, b)| *b == name) || name == COLORLESS_BASIC;
         self.main.retain(|(name, _)| !is_basic(name));
         let has: usize = self
             .main

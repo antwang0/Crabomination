@@ -290,7 +290,7 @@ impl Cards {
         // Stable, over a list that is by name already.
         match filter.order {
             Order::Name => found.sort_by_key(|(close, _)| *close),
-            Order::Value => found.sort_by_key(|(close, c)| (*close, c.is(Kind::Land), c.value)),
+            Order::Value | Order::Net => found.sort_by_key(|(close, c)| (*close, c.is(Kind::Land), c.value)),
             Order::Color => found.sort_by_key(|(close, c)| (*close, color_place(c), c.value)),
         }
         found.into_iter().map(|(_, c)| c).collect()
@@ -354,16 +354,19 @@ pub(super) enum Order {
     Value,
     Color,
     Name,
+    /// What the deck net would add first ([`super::net::rank`]).
+    Net,
 }
 
 impl Order {
-    pub(super) const ALL: [Order; 3] = [Order::Value, Order::Color, Order::Name];
+    pub(super) const ALL: [Order; 4] = [Order::Value, Order::Color, Order::Name, Order::Net];
 
     pub(super) fn label(self) -> &'static str {
         match self {
             Order::Value => "Mana value",
             Order::Color => "Color",
             Order::Name => "Name",
+            Order::Net => "Net's picks",
         }
     }
 }
