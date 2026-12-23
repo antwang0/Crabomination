@@ -49,7 +49,11 @@ pub const SPECTATOR_SEAT: usize = usize::MAX;
 /// 4: a bot in the seat of a player who dropped ([`ServerMsg::Absent`],
 /// [`ClientMsg::VoteForBot`]). An older client hears of it in the log, and has
 /// no say.
-pub const PROTOCOL: u32 = 4;
+///
+/// 5: tables that draft their decks ([`TableSettings::draft`]), with
+/// [`ServerMsg::Draft`], [`ServerMsg::SeatToken`], [`ClientMsg::DraftPick`]
+/// and [`ClientMsg::NewDraft`]. An older client can't sit in on a draft.
+pub const PROTOCOL: u32 = 5;
 
 /// The oldest protocol this build can still play with. Raise it to
 /// [`PROTOCOL`] when a change makes older peers misread the game.
@@ -139,8 +143,8 @@ pub enum ClientMsg {
     /// up when someone leaves; `None` for a bot. A removed player is told by
     /// a `LobbyError` and is back among the open lobbies.
     RemoveFromLobby { slot: usize, name: Option<String> },
-    /// Lobby: host requests to start now, filling every empty seat with a bot.
-    /// Host-only.
+    /// Lobby: host requests to start now, filling every empty seat with a bot:
+    /// the match, or first the draft at a table with one. Host-only.
     StartLobby,
     /// Lobby: leave the lobby you're currently in and return to browsing.
     LeaveLobby,
@@ -209,15 +213,23 @@ pub enum ClientMsg {
         #[serde(default)]
         name: String,
     },
-    /// Lobby, between two games of a match ([`LobbyInfo::series`]): the sender
-    /// is ready for the next one, or not yet. It starts once every player at
-    /// the table is. `go_first`: if it is the sender's to say, whether they go
-    /// first in it.
+    /// Lobby, between two games of a match ([`LobbyInfo::series`]) or after a
+    /// draft ([`DraftStage::Built`]): the sender is ready for the next one, or
+    /// not yet. It starts once every player at the table is. `go_first`: if it
+    /// is the sender's to say, whether they go first in it.
     NextGame { ready: bool, go_first: bool },
-    /// Lobby, between two games of a match: play the rest of it with this
-    /// division of the sender's deck and its sideboard, which are the same
-    /// cards as before.
+    /// Lobby, between two games of a match or after a draft: play from now on
+    /// with this division of the sender's deck and its sideboard, which are
+    /// the same cards as before. What was drafted goes with any number of
+    /// basic lands.
     Sideboard { decklist: String },
+    /// Lobby, in a draft: take the `card`th of the pack in front of the sender
+    /// for pick [`DraftView::pick`]. Until the packs move on they can take
+    /// another instead.
+    DraftPick { pick: u32, card: usize },
+    /// Lobby, after a draft: put its decks away, so that the table can draft
+    /// again. Host-only.
+    NewDraft,
     /// Lobby: which bot plays bot seat `slot`, and where it runs:
     /// `run_here` puts it on the sender's machine (the server then asks this
     /// client for the seat's moves, [`ServerMsg::BotTurn`]); otherwise the
@@ -315,9 +327,10 @@ pub struct TableSettings {
     /// Left out of the lobby list: joined by code only.
     #[serde(default)]
     pub private: bool,
-    /// Seats at a Commander table, 2 to 4; the other formats have no choice.
-    /// `0` leaves it as it is, 4 in a new lobby. The server reports the
-    /// number, or `0` where there is none to choose.
+    /// Seats at a Commander table or one that drafts, 2 to 4; the others have
+    /// no choice. `0` leaves it as it is; a new lobby has 4 in Commander and 2
+    /// in a draft. The server reports the number, or `0` where there is none
+    /// to choose.
     #[serde(default)]
     pub seats: u8,
     /// How many seconds a player has for each thing they must do; after them
@@ -326,9 +339,13 @@ pub struct TableSettings {
     #[serde(default)]
     pub move_seconds: u16,
     /// Play a match rather than a game, until someone has won two. For two:
-    /// not at a Commander table.
+    /// not at a Commander table, nor in a draft with more.
     #[serde(default)]
     pub best_of_three: bool,
+    /// Cube and Secrets of Strixhaven: draft the decks first, everyone from
+    /// the same packs, rather than be dealt them ([`LobbyInfo::draft`]).
+    #[serde(default)]
+    pub draft: bool,
 }
 
 /// A lobby as advertised to clients: enough to render a browser row and to
@@ -384,6 +401,55 @@ pub struct LobbyInfo {
     /// them leaves.
     #[serde(default)]
     pub series: Option<SeriesInfo>,
+    /// How far the draft has come, at a table that has begun one.
+    #[serde(default)]
+    pub draft: Option<DraftStage>,
+}
+
+/// A table's draft, from its start until the host starts another
+/// ([`LobbyInfo::draft`]). A bot takes the seat of a player who leaves.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum DraftStage {
+    /// The players are picking cards ([`ServerMsg::Draft`]).
+    Picking,
+    /// The players have a deck each, to change ([`ClientMsg::Sideboard`]) and
+    /// to play as often as they like: the next game starts once everyone is
+    /// ready ([`ClientMsg::NextGame`]).
+    Built {
+        /// By seat. A bot always is.
+        ready: Vec<bool>,
+        /// The recipient's deck, and what else they drafted for a sideboard,
+        /// as a decklist.
+        #[serde(default)]
+        your_deck: String,
+    },
+}
+
+/// A draft from one of its seats ([`ServerMsg::Draft`]).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DraftView {
+    /// Which pick of the draft it is, from 1 and through all its packs.
+    pub pick: u32,
+    /// The pack in front of this player, by name.
+    pub pack: Vec<String>,
+    /// Which of its cards they take, so far.
+    pub taking: Option<usize>,
+    /// What they took before.
+    pub picks: Vec<String>,
+    /// The seats whose players have yet to say what they take.
+    pub waiting: Vec<usize>,
+    /// How long there is for this pick, where there is a timer
+    /// ([`TableSettings::move_seconds`]). After that the server picks.
+    pub seconds: Option<u32>,
+}
+
+impl DraftView {
+    /// The round of packs this pick is in, and which pick of that it is: each
+    /// from 1.
+    pub fn round_and_pick(&self) -> (u32, u32) {
+        let (before, size) = (self.pick.saturating_sub(1), crate::draft::PACK_SIZE as u32);
+        (before / size + 1, before % size + 1)
+    }
 }
 
 /// A best-of-three match between two of its games ([`LobbyInfo::series`]). Its
@@ -549,6 +615,11 @@ pub enum ServerMsg {
     LobbyUpdated { lobby: LobbyInfo },
     /// Lobby: an operation failed (lobby full, gone, or an illegal request).
     LobbyError { message: String },
+    /// Lobby: the draft as this player sees it, whenever that changes.
+    Draft(Box<DraftView>),
+    /// Lobby: what this player gets their seat back with if the connection
+    /// drops during a draft ([`ClientMsg::PlayAgain`]).
+    SeatToken { token: String },
     /// In a match: bot seat `seat`, which this client runs, must act. Answer
     /// with [`ClientMsg::BotAnswer`] carrying `request`. `state` is a JSON
     /// [`GameState`](crate::game::GameState) as the seat may know it: the
@@ -665,6 +736,7 @@ impl ServerMsg {
             | ServerMsg::Table { .. }
             | ServerMsg::NotUnderstood => 1,
             ServerMsg::Absent { .. } => 4,
+            ServerMsg::Draft(_) | ServerMsg::SeatToken { .. } => 5,
             _ => 0,
         }
     }

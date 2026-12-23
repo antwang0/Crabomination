@@ -139,6 +139,7 @@ mod generic_sink;
 mod copy_key;
 mod tap_maker;
 mod donate_draw;
+mod draft_table;
 mod upkeep_recursion;
 mod graveyard_to_top;
 mod regrowth_sink;
@@ -1523,6 +1524,8 @@ fn play(
             | ClientMsg::SetLobbyDeck { .. }
             | ClientMsg::NextGame { .. }
             | ClientMsg::Sideboard { .. }
+            | ClientMsg::DraftPick { .. }
+            | ClientMsg::NewDraft
             | ClientMsg::ListSpectatable
             | ClientMsg::SpectateMatch { .. }
             | ClientMsg::ConfigureBot { .. } => {}
