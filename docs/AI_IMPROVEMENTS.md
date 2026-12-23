@@ -16,8 +16,8 @@ which this list ranks and does not repeat. Everything else is from ML_NOTES x63 
 | 3 | Keep two of the eight attack options for "everyone attacks" and "the best attack on a planeswalker" | With five or more attackers most options are nobody or one creature. 4 of 20 re-asked with 64 options changed to a clearly better attack (09.2) | **On since 2026-12-23** (`-ra`) | Nothing. Passed x66 in one bundle (50.97 +- 1.98, no loss) |
 | 4 | The bot that plays the search's rollouts must not aim removal at its own creatures | Holding removal with no enemy target, the client kept a castable card on 11 of 32 turns, against 0 of 57 when there was a target (01.1) | **On since 2026-12-23** (`-rg`) | Nothing. Passed x66 in one bundle (50.97 +- 1.98, no loss) |
 | 5 | Clean the search's move list (group A) | Junk copies take the eight places searched. 85 of 86 Garruk activations were the +2, and in 7 of 14 re-asked another move read 0.06+ better (07.1) | **On since 2026-12-23** (`-cf`, `-do`; A7 and A8 are in the second round) | Nothing. Passed x66 in one bundle (50.97 +- 1.98, no loss) |
-| 6 | Play the one-ply search against the client | The one-ply pilot won 72 % on a five-list field where the evidence-scored bot won 59 % (`FRA_SEARCH.md`). The two searches were never compared | Both built | 200 games each against the same field. They share a net slot, so not head to head |
-| 7 | Finish the deck-value gate x63 | Deck values fitted to the client's own games. The current ones come from the scored bot's games | 28 of 600 pools played | Read at 600 pools |
+| 6 | Play the one-ply search against the client | The one-ply pilot won 72 % on a five-list field where the evidence-scored bot won 59 % (`FRA_SEARCH.md`). The two searches were never compared | Both built | Registered as x70 (`.ladder/x70/run.sh`): 400 games each against the same field, after x63. They share a net slot, so not head to head |
+| 7 | Finish the deck-value gate x63 | Deck values fitted to the client's own games. The current ones come from the scored bot's games | Playing, a third of 600 pools at 2026-12-23 20:00 UTC | Read at 600 pools |
 | 8 | Let a better bot play the search's rollouts (`-rh`) | They are played by a bot that picks its spells at random. The scored bot there was never gated with today's search and FRA nets | Built, off | Compare at equal time, after 4 |
 
 ## A. Bugs and wrong rules (small, no debate about whether they are wrong)
@@ -79,7 +79,8 @@ Rules the bot falls back on:
 24. After combat, "pass" and "hold" are one option, and passing over a playable card needs a lead of about 0.03. 01.3. Worth about 0.4
     points in all by my playouts, so low. Built for creatures and other permanents only: an instant, a flash card or an Aura may wait.
 25. When the search passes its second main phase with a land in hand, play the land (226 of 8,746 turns). 02.1
-26. Same for an unused planeswalker (Jace unused 40 of 84 turns with Way of the Paradox out). 07.2
+26. Same for an unused planeswalker (Jace unused 40 of 84 turns with Way of the Paradox out). 07.2. Played out at 41 such passes it is
+    worth -0.7 +- 1.2 points a time: it looks bad and costs nothing.
 27. Search replies to the opponent's spells. The client made about five replies on the opponent's turn in 600 games and never
     considers one by search. The last try (`-mic..-ia`) read 50.43 against a bar of 50.5, on older nets; FRA cells 51.5 / 49.7.
 28. Search what to hold up: compare "cast now" with "keep the mana" through the opponent's turn. One-ply's `--reserve-main` does this
@@ -97,7 +98,8 @@ Rules the bot falls back on:
     512 beat 256 by only 0.6 (within noise).
 34. Longer rollouts late in the game: 14 turns fixed a hold that 3 turns got wrong (01.3), and late games are cheap to finish.
 35. Correct the net's optimism inside the search. At the client's decisions it reads about 7 points high, and 64 full playouts
-    predicted the result better (Brier 0.161 against 0.188).
+    predicted the result better (Brier 0.161 against 0.188). Low: averaging both seats' reads (`-ts`) cancels a uniform optimism
+    exactly, and it gated flat (49.3 / 50.8). Only a bias that differs by position could still matter (C34, D39).
 36. A cheaper attack picker that gives the same answer: attacks are 40-47 % of the rollouts' work. Faster rollouts buy more of them.
 
 ## D. Nets and training (each run needs the user's go-ahead)
