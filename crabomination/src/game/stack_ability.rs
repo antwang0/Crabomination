@@ -39,13 +39,13 @@ impl GameState {
     }
 
     /// CR 400.7 — mark a trigger whose subject is a card in a graveyard right
-    /// now (`StackItem::Trigger::ts_in_gy`). Graveyards are push-only, so
+    /// now (`new_object::SUBJECT_IN_GY`). Graveyards are push-only, so
     /// the back-to-front scan hits a card that just arrived first.
     fn stamp_trigger_source_in_graveyard(&self, item: &mut StackItem) {
-        let StackItem::Trigger { trigger_source: Some(ts), ts_in_gy, .. } = item else { return };
+        let StackItem::Trigger { trigger_source: Some(ts), gone, .. } = item else { return };
         let Some(id) = ts.as_card_id() else { return };
         if self.players.iter().any(|p| p.graveyard.iter().rev().any(|c| c.id == id)) {
-            *ts_in_gy = true;
+            *gone |= super::new_object::SUBJECT_IN_GY;
         }
     }
 

@@ -3016,7 +3016,9 @@ impl GameState {
         // CR 400.7 — the trigger's subject left the graveyard it triggered
         // from before the trigger resolved: a new object "it" no longer names
         // (a discarded card back in hand before Tinybones' stash resolved).
-        if ctx.trigger_source_left_gy && ctx.trigger_source.is_some_and(|e| e.as_card_id() == Some(cid)) {
+        if ctx.trigger_source_gone && ctx.trigger_source.is_some_and(|e| e.as_card_id() == Some(cid))
+            || ctx.source_gone && ctx.source == Some(cid)
+        {
             return;
         }
         // A permanent already on the battlefield can't be put onto it: the
@@ -3116,7 +3118,6 @@ impl GameState {
         }
         // Try battlefield first.
         if let Some(pos) = self.battlefield.iter().position(|c| c.id == cid) {
-            let stripped = self.lost_all_abilities(cid);
             // CR 603.10a — a "returned to your hand" listener sees its own
             // return; the departed-listener pass reads this snapshot.
             if matches!(resolved_dest, ZoneDest::Hand(_)) {
@@ -3136,6 +3137,8 @@ impl GameState {
                 self.note_permanent_left_battlefield(controller, was_creature);
             }
             self.note_target_lki(cid);
+            let was = (!matches!(resolved_dest, ZoneDest::Graveyard | ZoneDest::Battlefield { .. }))
+                .then(|| self.lki_clone(&self.battlefield[pos]));
             let mut card = self.battlefield.remove(pos);
             self.remove_effects_from_source(cid);
             self.collect_leaver_counters(&card);
@@ -3183,8 +3186,8 @@ impl GameState {
             // (bounce / exile / library) *without dying* before it's consumed.
             let leaver = (was_creature && !matches!(resolved_dest, ZoneDest::Graveyard))
                 .then_some((card.id, card.controller));
-            if !matches!(resolved_dest, ZoneDest::Graveyard | ZoneDest::Battlefield { .. }) {
-                self.note_left_without_dying(&card, stripped, events);
+            if let Some(was) = was {
+                self.note_left_without_dying(was, events);
             }
             // EOE Void — any nonland permanent leaving the battlefield (bounce,
             // sacrifice, exile, …) latches the turn-wide flag.
@@ -3726,6 +3729,7 @@ impl GameState {
                 // readable mid-resolution — Emergent Sequence counts the land
                 // it just put in). Same for the CR 613.7d object timestamp.
                 card.entered_turn = Some(self.turn_number);
+                self.part_from_old_object(&card);
                 card.battlefield_timestamp = self.next_timestamp();
                 // A permanent entering the battlefield from another zone is
                 // a brand-new object (rule 400.7): `enter_as_new_object` is
@@ -3909,24 +3913,15 @@ impl GameState {
     /// dispatch — the death path collects that trigger before removal
     /// instead) and reports the leave to every other listener. Every
     /// non-graveyard exit calls this beside `on_left_battlefield`.
-    /// `stripped` is [`GameState::lost_all_abilities`] read before the card
-    /// left: a stripped leaver's snapshot carries no printed triggers (CR
-    /// 113.10b), so its own "when this leaves" doesn't fire.
-    pub(crate) fn note_left_without_dying(
-        &mut self,
-        card: &crate::card::CardInstance,
-        stripped: bool,
-        events: &mut Vec<GameEvent>,
-    ) {
-        let mut snap = card.clone();
-        if stripped {
-            snap.definition_make_mut().triggered_abilities.clear();
-        }
-        self.died_card_snapshots.insert(card.id, snap);
+    /// `was` is [`GameState::lki_clone`] taken before the card left: its counters
+    /// and computed P/T (CR 608.2h), and no printed triggers if it was stripped
+    /// (CR 113.10b), so its own "when this leaves" doesn't fire.
+    pub(crate) fn note_left_without_dying(&mut self, was: crate::card::CardInstance, events: &mut Vec<GameEvent>) {
         events.push(GameEvent::PermanentLeftBattlefield {
-            card_id: card.id,
-            controller: card.controller,
+            card_id: was.id,
+            controller: was.controller,
         });
+        self.died_card_snapshots.insert(was.id, was);
     }
 
     /// CR 614 — [`Effect::ExileIfLeavesBattlefield`]: a replacement bound

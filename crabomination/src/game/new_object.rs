@@ -1,0 +1,137 @@
+//! CR 400.7 — an object that changes zones is a new object with no relation to
+//! its previous self. A card keeps its `CardId` through every zone, so an id on
+//! the stack also named what had left and come back: Cloudshift saved nothing
+//! from a Murder, and a blinked creature got the counters meant for the old one.
+//!
+//! As a card enters the battlefield, whatever on the stack still names what it
+//! was (a target, a source, a trigger's subject or batch) is handed an id
+//! nothing else has. Every read of it then finds no object, as if it had never
+//! come back, and its last known information moves along.
+
+use super::GameState;
+use super::effects::EntityRef;
+use super::types::{StackItem, Target};
+use crate::card::{CardId, CardInstance};
+use crate::effect::Effect;
+
+/// `StackItem::Trigger::gone`: the subject was in a graveyard at push (one no
+/// longer there as the trigger resolves has left it).
+pub(crate) const SUBJECT_IN_GY: u8 = 1;
+/// ... the source left the battlefield since the push.
+pub(crate) const SOURCE_GONE: u8 = 2;
+/// ... the subject did.
+pub(crate) const SUBJECT_GONE: u8 = 4;
+
+/// Which references `item` holds to `id`: as a target, and as an object whose
+/// last known information it may read.
+fn names(item: &StackItem, id: CardId) -> (bool, bool) {
+    let aimed = |target: &Option<Target>, more: &[Target]| {
+        target.iter().chain(more).any(|t| *t == Target::Permanent(id))
+    };
+    match item {
+        StackItem::Spell { target, additional_targets, .. } => (aimed(target, additional_targets), false),
+        StackItem::Trigger { source, trigger_source, effect, target, additional_targets, .. } => (
+            aimed(target, additional_targets),
+            *source == id
+                || trigger_source.as_ref().and_then(EntityRef::as_card_id) == Some(id)
+                || matches!(&**effect, Effect::WithTriggerBatch { ids, .. } | Effect::OverTriggerBatch { ids, .. } if ids.contains(&id)),
+        ),
+    }
+}
+
+impl GameState {
+    /// The permanent `id` is leaving the battlefield: abilities waiting on the
+    /// stack don't follow it into its next zone (Viashino Sandstalker, exiled
+    /// in response, stays in exile). CR 400.7f — but an Aura going the way of the
+    /// permanent it enchanted is found by the trigger that saw that leave (a Genju).
+    pub(crate) fn mark_gone_on_stack(&mut self, id: CardId) {
+        let host = self.battlefield_find(id).and_then(|c| c.attached_to).filter(|h| self.battlefield_find(*h).is_none());
+        for i in 0..self.stack.len() {
+            let StackItem::Trigger { source, trigger_source, .. } = &self.stack[i] else { continue };
+            let subject = trigger_source.as_ref().and_then(EntityRef::as_card_id);
+            let bits = if *source == id && (host.is_none() || subject != host) { SOURCE_GONE } else { 0 }
+                | if trigger_source.as_ref().and_then(EntityRef::as_permanent_id) == Some(id) { SUBJECT_GONE } else { 0 };
+            if bits != 0 && let StackItem::Trigger { gone, .. } = &mut self.stack[i] {
+                *gone |= bits;
+            }
+        }
+    }
+
+    /// `card` is about to enter the battlefield; every entry route calls this
+    /// before the push. A token is minted with an id of its own.
+    #[inline]
+    pub(crate) fn part_from_old_object(&mut self, card: &CardInstance) {
+        if !self.stack.is_empty() {
+            self.part_from_old_object_slow(card);
+        }
+    }
+
+    fn part_from_old_object_slow(&mut self, card: &CardInstance) {
+        let id = card.id;
+        let (mut aimed, mut read) = (false, false);
+        for item in self.stack.iter() {
+            let (a, r) = names(item, id);
+            aimed |= a;
+            read |= r;
+        }
+        if !aimed && !read {
+            return;
+        }
+        let old = self.next_id();
+        let kept = self.leaves_bf_lki.remove(&id);
+        if read {
+            let mut was = kept
+                .or_else(|| self.died_card_snapshots.get(&id).cloned())
+                .unwrap_or_else(|| card.clone());
+            was.id = old;
+            self.leaves_bf_lki.insert(old, was);
+        }
+        // Cards exiled with the old one are its own (CR 607.2a).
+        for i in 0..self.exile.len() {
+            let c = &self.exile[i];
+            if c.exiled_with == Some(id) {
+                self.exile[i].exiled_with = Some(old);
+            }
+            if self.exile[i].exiled_by.as_ref().is_some_and(|l| l.source == id)
+                && let Some(l) = &mut self.exile[i].exiled_by
+            {
+                l.source = old;
+            }
+        }
+        // What the old one was attacking or blocking as it left (CR 508.5).
+        for a in self.left_while_attacking.iter_mut().filter(|a| a.attacker == id) {
+            a.attacker = old;
+        }
+        for b in self.left_while_blocking.iter_mut().filter(|b| **b == id) {
+            *b = old;
+        }
+        let turn = |t: &mut Target| {
+            if *t == Target::Permanent(id) {
+                *t = Target::Permanent(old);
+            }
+        };
+        for i in 0..self.stack.len() {
+            if names(&self.stack[i], id) == (false, false) {
+                continue;
+            }
+            match &mut self.stack[i] {
+                StackItem::Spell { target, additional_targets, .. } => {
+                    target.iter_mut().chain(additional_targets).for_each(turn);
+                }
+                StackItem::Trigger { source, trigger_source, effect, target, additional_targets, .. } => {
+                    target.iter_mut().chain(additional_targets).for_each(turn);
+                    if *source == id {
+                        *source = old;
+                    }
+                    match trigger_source {
+                        Some(EntityRef::Permanent(c) | EntityRef::Card(c)) if *c == id => *c = old,
+                        _ => {}
+                    }
+                    if let Effect::WithTriggerBatch { ids, .. } | Effect::OverTriggerBatch { ids, .. } = &mut **effect {
+                        ids.iter_mut().filter(|c| **c == id).for_each(|c| *c = old);
+                    }
+                }
+            }
+        }
+    }
+}

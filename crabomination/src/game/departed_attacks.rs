@@ -42,7 +42,7 @@ impl GameState {
     /// the card itself, whose values no other effect touched.
     pub(crate) fn departed_as_something_else(&self, id: CardId) -> Option<&CardInstance> {
         self.lki_snapshot(id)
-            .filter(|l| self.find_card_anywhere(id).is_none_or(|c| c.definition.name != l.definition.name))
+            .filter(|l| self.find_card_in_zones(id).is_none_or(|c| c.definition.name != l.definition.name))
     }
 
     /// Where the resolving ability's choices ("choose a color", "choose a card

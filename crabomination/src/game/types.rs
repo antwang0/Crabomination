@@ -1818,9 +1818,9 @@ pub enum ResumeContext {
         /// preserved across a mid-resolution suspend.
         #[serde(default)]
         additional_targets: Vec<Target>,
-        /// `StackItem::Trigger::ts_in_gy`, kept across the suspend (CR 400.7).
+        /// `StackItem::Trigger::gone`, kept across the suspend (CR 400.7).
         #[serde(default)]
-        ts_in_gy: bool,
+        gone: u8,
     },
     Ability {
         source: CardId,
@@ -3443,10 +3443,10 @@ pub enum StackItem {
         /// zone" from a graveyard target. Slots past 31 are unchecked.
         #[serde(default)]
         bf_slots: u32,
-        /// CR 400.7 — `trigger_source` was in a graveyard at push. If it left
-        /// by resolution it is a new object and "it" finds nothing (Tinybones).
+        /// CR 400.7 — which objects this names are no longer the card with their
+        /// id (`new_object::{SUBJECT_IN_GY, SOURCE_GONE, SUBJECT_GONE}`).
         #[serde(default)]
-        ts_in_gy: bool,
+        gone: u8,
         /// Slot 0 holds a referent bound as the ability went on the stack —
         /// the spell or ability a Ward trigger counters (CR 702.21a), the
         /// attacking player, a delayed trigger's captured object — not a
@@ -3605,7 +3605,7 @@ impl TriggerPush {
             source_transformed_since_push: false,
             ability_id: 0,
             bf_slots: 0,
-            ts_in_gy: false,
+            gone: 0,
             target_bound: self.target_bound,
         }
     }
