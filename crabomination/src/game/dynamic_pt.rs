@@ -99,6 +99,12 @@ impl GameState {
                 }).count() as i32;
                 (n, n)
             }
+            crate::card::DynamicPt::Stickered { kinds, base_t } => {
+                let mine = self.battlefield.iter().filter(|c| c.controller == card.controller);
+                let buried = self.players[card.controller].graveyard.iter();
+                let n = mine.chain(buried).filter(|c| c.has_sticker_of(kinds)).count() as i32;
+                (n, base_t)
+            }
             crate::card::DynamicPt::CreaturesYouControl { base_t } => {
                 let n = self.battlefield.iter().filter(|c| {
                     c.controller == card.controller && self.computed_is_creature(c)

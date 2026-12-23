@@ -1880,6 +1880,8 @@ pub(crate) mod tests {
             base_power: 2,
             base_toughness: 2,
             pt_shares: Vec::new(),
+            stickers: Vec::new(),
+            unstickered_name: None,
             keywords: vec![],
             counters: vec![],
             attached_to: None,

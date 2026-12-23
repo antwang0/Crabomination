@@ -83,7 +83,7 @@ impl GameState {
         if let Some(t) = creature_type {
             def.subtypes.creature_types = vec![t];
         }
-        h.set_copiable_definition(std::sync::Arc::new(def));
+        h.set_definition(std::sync::Arc::new(def));
         self.temporary_copies.push(TempCopy {
             card: host,
             original_name: original.name.to_string(),

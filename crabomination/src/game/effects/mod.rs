@@ -5588,96 +5588,8 @@ impl GameState {
                 Ok(())
             }
 
-            Effect::PutNameSticker { what, optional } => {
-                if self.last_name_sticker_vowels != 0 {
-                    self.last_name_sticker_vowels = 0;
-                }
-                let seat = ctx.controller;
-                // CR 123.3b — only on an object the player owns.
-                let Some(obj) = self
-                    .resolve_selector(what, ctx)
-                    .into_iter()
-                    .find_map(|e| e.as_permanent_id().or_else(|| e.as_card_id()))
-                    .filter(|id| self.find_card_anywhere(*id).is_some_and(|c| c.owner == seat))
-                else {
-                    return Ok(());
-                };
-                // Best payoff first, so a first-option decider takes the
-                // sticker with the most unique vowels (the one payoff name
-                // stickers are printed with so far).
-                let mut stickers = self.available_name_stickers(seat);
-                stickers.sort_by_key(|id| {
-                    std::cmp::Reverse(crate::sticker::unique_vowels(
-                        crate::sticker::name_sticker_text(*id),
-                    ))
-                });
-                if stickers.is_empty() {
-                    return Ok(());
-                }
-                let mut ballot: Vec<String> = stickers
-                    .iter()
-                    .map(|id| crate::sticker::name_sticker_text(*id).to_string())
-                    .collect();
-                if *optional {
-                    ballot.push("No sticker".to_string());
-                }
-                let mut cursor = 0;
-                let Some(idx) = self.ask_seat_option(
-                    &mut cursor,
-                    seat,
-                    "Put a name sticker on it?".to_string(),
-                    ctx.source.unwrap_or(obj),
-                    ballot,
-                    effect,
-                ) else {
-                    return Ok(());
-                };
-                let Some(&sticker) = stickers.get(idx) else {
-                    self.clear_answer_log();
-                    return Ok(());
-                };
-                // CR 123.6b — the controller picks where the word goes: the
-                // start or after any number of the name's words. The blank (or
-                // the end) is offered first, so a first-option decider fills it.
-                let Some(name) = self.find_card_anywhere(obj).map(|c| c.definition.name) else {
-                    self.clear_answer_log();
-                    return Ok(());
-                };
-                let default = crate::sticker::default_name_sticker_position(name);
-                let words = name.split_whitespace().filter(|w| !w.chars().all(|c| c == '_')).count() as u8;
-                let mut spots: Vec<u8> = std::iter::once(default).chain((0..=words).filter(|&p| p != default)).collect();
-                if spots.len() > 1 {
-                    let base: Vec<(crate::sticker::NameStickerId, u8)> =
-                        self.find_card_anywhere(obj).map(|c| c.name_stickers.clone()).unwrap_or_default();
-                    let printed = self
-                        .find_card_anywhere(obj)
-                        .and_then(|c| c.definition.unstickered_name)
-                        .unwrap_or(name);
-                    let labels: Vec<String> = spots
-                        .iter()
-                        .map(|&p| {
-                            let mut all = base.clone();
-                            all.push((sticker, p));
-                            crate::sticker::stickered_name(printed, &all)
-                        })
-                        .collect();
-                    let Some(pick) =
-                        self.ask_seat_option(&mut cursor, seat, "Where does the sticker go?".to_string(), ctx.source.unwrap_or(obj), labels, effect)
-                    else {
-                        return Ok(());
-                    };
-                    spots = vec![spots.get(pick).copied().unwrap_or(default)];
-                }
-                self.clear_answer_log();
-                if let Some(c) = self.find_card_anywhere_mut(obj) {
-                    c.put_name_sticker(sticker, spots[0]);
-                    self.last_name_sticker_vowels = crate::sticker::unique_vowels(
-                        crate::sticker::name_sticker_text(sticker),
-                    ) as u8;
-                    events.push(GameEvent::StickerPlaced { card_id: obj, player: seat });
-                }
-                Ok(())
-            }
+            Effect::PutSticker(put) => self.put_stickers(put, effect, ctx, events),
+            Effect::PumpPerStickerLetter { what } => self.pump_per_sticker_letter(what, effect, ctx, events),
 
             Effect::MoveChosenKeyword { options, from, to } => {
                 let Some(loser) =
@@ -14515,7 +14427,7 @@ impl GameState {
                             effect: Effect::GainLife { who: Selector::You, amount: crate::effect::Value::Const(3) },
                             ..Default::default()
                         });
-                        c.set_copiable_definition(std::sync::Arc::new(def));
+                        c.set_definition(std::sync::Arc::new(def));
                     }
                 }
                 Ok(())
@@ -14559,7 +14471,7 @@ impl GameState {
                                 def.subtypes.creature_types.clear();
                             }
                         }
-                        c.set_copiable_definition(std::sync::Arc::new(def));
+                        c.set_definition(std::sync::Arc::new(def));
                     }
                 }
                 Ok(())
@@ -14570,7 +14482,7 @@ impl GameState {
                     if let Some(c) = self.battlefield_find_mut(id) {
                         let mut def = (*c.definition.arc()).clone();
                         def.static_abilities.extend(statics.iter().cloned());
-                        c.set_copiable_definition(std::sync::Arc::new(def));
+                        c.set_definition(std::sync::Arc::new(def));
                     }
                 }
                 Ok(())
@@ -40561,7 +40473,7 @@ impl GameState {
                             d.subtypes.creature_types.push(*t);
                         }
                     }
-                    c.set_copiable_definition(std::sync::Arc::new(d));
+                    c.set_definition(std::sync::Arc::new(d));
                 }
                 Ok(())
             }
@@ -40601,7 +40513,7 @@ impl GameState {
                         continue;
                     };
                     let original = c.copiable_definition();
-                    c.set_copiable_definition(copy_def.clone());
+                    c.set_definition(copy_def.clone());
                     let until_turn_of = matches!(
                         duration,
                         crate::effect::Duration::UntilNextTurn
@@ -42255,6 +42167,12 @@ impl GameState {
 
             Effect::ChooseAttackDirection => {
                 self.choose_attack_direction(ctx);
+                Ok(())
+            }
+            Effect::SourceBecomesAura => {
+                if let Some(src) = ctx.source {
+                    self.become_aura(src);
+                }
                 Ok(())
             }
             Effect::ManifestTopAttachSource => self.manifest_top_attach_source(ctx, events),

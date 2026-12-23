@@ -2941,6 +2941,42 @@ impl GameState {
             Value::TriggerEventAmount => ctx.event_amount as i32,
             Value::TriggerManaProduced => (ctx.event_amount >> 8) as i32,
             Value::LastDieRoll => self.last_die_roll as i32,
+            Value::StickersOn(what, measure) => self
+                .resolve_selector(what, ctx)
+                .into_iter()
+                .filter_map(|e| e.as_permanent_id().or_else(|| e.as_card_id()))
+                .filter_map(|id| self.find_card_anywhere(id).or_else(|| self.leaves_bf_lki.get(&id)))
+                .flat_map(|c| c.stickers.iter())
+                .map(|(id, _)| crate::game::stickers::measure_sticker(*id, *measure))
+                .sum(),
+            Value::GenericManaIn(what) => {
+                let id = self
+                    .resolve_selector(what, ctx)
+                    .into_iter()
+                    .find_map(|e| e.as_permanent_id().or_else(|| e.as_card_id()));
+                let x = |id| {
+                    self.stack.iter().find_map(|si| match si {
+                        StackItem::Spell { card, x_value, .. } if card.id == id => Some(*x_value as i32),
+                        _ => None,
+                    })
+                };
+                id.and_then(|id| self.find_card_anywhere(id)).map_or(0, |c| {
+                    c.definition
+                        .cost
+                        .symbols
+                        .iter()
+                        .map(|m| match m {
+                            crate::mana::ManaSymbol::Generic(n) => *n as i32,
+                            crate::mana::ManaSymbol::X => x(c.id).unwrap_or(0),
+                            _ => 0,
+                        })
+                        .sum()
+                })
+            }
+            Value::TypeLineWords(what) => {
+                let id = self.resolve_selector(what, ctx).into_iter().find_map(|e| e.as_permanent_id());
+                id.map_or(0, |id| self.type_line_words(id))
+            }
             Value::NameStickerUniqueVowels => self.last_name_sticker_vowels as i32,
             Value::StormCount => self.spells_cast_this_turn.saturating_sub(1) as i32,
             Value::DungeonsCompleted => {
@@ -8734,6 +8770,19 @@ impl GameState {
                     R::ControlledSinceYourTurnBegan => !card.summoning_sick,
                     R::StartedTurnUntapped => self.started_turn_untapped(card),
                     R::PaidGrantedOffspring => card.paid_granted_offspring(),
+                    R::HasSticker(kinds) => card.has_sticker_of(*kinds),
+                    R::PowerOrToughnessOfSource => source.and_then(|s| self.battlefield_find(s)).is_some_and(|src| {
+                        self.computed_is_creature(card)
+                            && (self.effective_power(card) == self.effective_power(src)
+                                || self.effective_toughness(card) == self.effective_toughness(src))
+                    }),
+                    R::CreatureTypesAtLeast(n) => {
+                        self.permanent_is_changeling(card)
+                            || self.computed_permanent(card.id).map_or_else(
+                                || card.definition.subtypes.creature_types.len(),
+                                |c| c.subtypes().creature_types.len(),
+                            ) >= *n as usize
+                    }
                     R::EnteredFromGraveyardThisTurn => {
                         self.entered_from_graveyard_this_turn.contains(cid)
                     }
@@ -9958,6 +10007,12 @@ impl GameState {
             }
             R::ControlledSinceYourTurnBegan => !card.summoning_sick,
             R::StartedTurnUntapped => self.started_turn_untapped(card),
+            R::HasSticker(kinds) => card.has_sticker_of(*kinds),
+            R::PowerOrToughnessOfSource => false,
+            R::CreatureTypesAtLeast(n) => {
+                card.has_keyword(&crate::card::Keyword::Changeling)
+                    || card.definition.subtypes.creature_types.len() >= *n as usize
+            }
             R::PaidGrantedOffspring => card.paid_granted_offspring(),
             R::EnteredFromGraveyardThisTurn => {
                 self.entered_from_graveyard_this_turn.contains(&card.id)

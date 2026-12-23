@@ -185,7 +185,7 @@ impl GameState {
             // CR 123.6c — the copier's own name stickers stay
             // on over its new copiable values.
             let original = c.copiable_definition();
-            c.set_copiable_definition(std::sync::Arc::new(new_def));
+            c.set_definition(std::sync::Arc::new(new_def));
             // CR 400.7 — in its next zone the object is its
             // printed card again; `revert_copy_on_leave`
             // restores this (a dead Clone is a Clone in the

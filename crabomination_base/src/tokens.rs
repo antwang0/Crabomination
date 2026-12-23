@@ -683,3 +683,19 @@ pub fn lander_token() -> TokenDefinition {
         ..Default::default()
     }
 }
+
+/// 1/1 white Clown Robot artifact creature (Unfinity).
+pub fn clown_robot_token() -> TokenDefinition {
+    TokenDefinition {
+        name: "Clown Robot".into(),
+        power: 1,
+        toughness: 1,
+        colors: vec![Color::White],
+        card_types: vec![CardType::Artifact, CardType::Creature],
+        subtypes: Subtypes {
+            creature_types: vec![CreatureType::Clown, CreatureType::Robot],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}

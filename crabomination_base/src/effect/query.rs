@@ -444,6 +444,9 @@ fn value_parts(v: &Value) -> ValueParts<'_> {
         | V::PowerOf(s0)
         | V::BasePowerOf(s0)
         | V::BlockersOf(s0)
+        | V::StickersOn(s0, _)
+        | V::GenericManaIn(s0)
+        | V::TypeLineWords(s0)
         | V::CreaturesBlockedBy(s0)
         | V::ToughnessOf(s0)
         | V::BaseToughnessOf(s0)
@@ -1829,7 +1832,8 @@ impl Effect {
             Effect::MoveChosenKeyword { from, to, .. } => {
                 sel_has_target(from) || sel_has_target(to)
             }
-            Effect::PutNameSticker { what, .. } => sel_has_target(what),
+            Effect::PutSticker(put) => sel_has_target(&put.on) || put.free_up_to.as_ref().is_some_and(value_has_target),
+            Effect::PumpPerStickerLetter { what } => sel_has_target(what),
             Effect::LockActivatedAbilitiesThisTurn { what } => sel_has_target(what),
             Effect::RevealFiveDraftAgainstOpponent => false,
             Effect::EncoreTokens => false,
@@ -3198,6 +3202,7 @@ impl Effect {
             | Effect::ChooseAttackDirectionUntilYourNextTurn
             | Effect::EachPlayerChoosesColorExileOthers
             | Effect::ManifestTopAttachSource
+            | Effect::SourceBecomesAura
             | Effect::ExileSourceAndTopThenManifest
             | Effect::ChooseTwoPlayersForSource { .. }
             | Effect::OtherChosenPlayerLosesLife { .. }

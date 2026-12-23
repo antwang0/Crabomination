@@ -1077,7 +1077,7 @@ pub fn monitor_monitor() -> CardDefinition {
 
 /// Command Performance — {1}{U} sorcery, choose two: open an Attraction; roll
 /// to visit your Attractions; you get {TK}{TK}; you may put a sticker on a
-/// nonland permanent you own (name stickers only, CR 123).
+/// nonland permanent you own (CR 123).
 pub fn command_performance() -> CardDefinition {
     CardDefinition {
         name: "Command Performance",
@@ -1088,15 +1088,7 @@ pub fn command_performance() -> CardDefinition {
                 Effect::OpenAnAttraction,
                 Effect::RollToVisitAttractions,
                 Effect::GainTickets { who: PlayerRef::You, amount: 2 },
-                Effect::ChooseOneAmong {
-                    what: Selector::EachPermanent(R::Land.negate().and(R::OwnedByYou)),
-                    chooser: PlayerRef::You,
-                    chosen: Box::new(Effect::PutNameSticker {
-                        what: Selector::SeparatedPile { chosen: true },
-                        optional: true,
-                    }),
-                    other: Box::new(Effect::Noop),
-                },
+                Effect::PutSticker(Default::default()),
             ],
             min: 2,
             max: 2,

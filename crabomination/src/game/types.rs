@@ -3024,8 +3024,8 @@ pub enum GameEvent {
     EchoPaid { card_id: CardId, controller: usize },
     /// CR 702.24a — `controller` paid `card_id`'s cumulative upkeep.
     CumulativeUpkeepPaid { card_id: CardId, controller: usize },
-    /// CR 123.3 — `player` put a sticker on `card_id`.
-    StickerPlaced { card_id: CardId, player: usize },
+    /// CR 123.3 — `player` put a sticker of `kind` on `card_id`.
+    StickerPlaced { card_id: CardId, player: usize, kind: crate::sticker::StickerKinds },
     /// `count` cards were put into libraries from other zones since the last
     /// dispatch; `player` owns the first library. Synthesized at dispatch from
     /// the library piles' arrival tallies.

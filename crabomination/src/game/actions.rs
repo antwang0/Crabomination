@@ -11305,11 +11305,13 @@ impl GameState {
             Vec::new()
         } else {
             let beside = self.granted_offspring_beside_own(p, &card.definition).is_some();
+            let sticker = self.granted_sticker_kicker(p, &card.definition).is_some();
             std::mem::take(&mut self.cast_kicker_options)
                 .into_iter()
                 .filter(|i| {
                     (*i as usize) < card.definition.kicker_options.len()
                         || (beside && *i == crate::card::GRANTED_OFFSPRING_OPTION)
+                        || (sticker && *i == crate::card::GRANTED_STICKER_KICKER_OPTION)
                 })
                 .collect()
         };
@@ -11962,6 +11964,11 @@ impl GameState {
             && let Some(off) = self.granted_offspring_beside_own(p, &card.definition)
         {
             cost.symbols.extend(off.symbols);
+        }
+        if card.kicked_options.contains(&crate::card::GRANTED_STICKER_KICKER_OPTION)
+            && let Some(k) = self.granted_sticker_kicker(p, &card.definition)
+        {
+            cost.symbols.extend(k.symbols);
         }
         // …and each chosen "and/or" kicker option (the Volver cycle).
         for i in &card.kicked_options {
