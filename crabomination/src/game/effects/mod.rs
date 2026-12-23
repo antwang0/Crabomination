@@ -439,7 +439,8 @@ pub struct EffectContext {
     /// (`StackItem::Trigger::gone`): a new object, which a move of "it" doesn't
     /// find. Read once at the start, so the resolution's own "exile it, then
     /// return it" still moves the card twice.
-    pub trigger_source_gone: bool,
+    /// Named by id: a `ForEach` rebinds `trigger_source` and not this.
+    pub trigger_source_gone: Option<CardId>,
     /// The same of `source`: "return this to its owner's hand" from a
     /// permanent that left in response finds nothing.
     pub source_gone: bool,
@@ -546,7 +547,7 @@ impl EffectContext {
             cast_from_graveyard: false,
             event_amount: 0,
             kicked: false,
-            trigger_source_gone: false,
+            trigger_source_gone: None,
             source_gone: false,
             kicked_options: Vec::new(),
             kick_count: 0,
@@ -631,7 +632,7 @@ impl EffectContext {
             cast_from_graveyard: false,
             event_amount: 0,
             kicked: false,
-            trigger_source_gone: false,
+            trigger_source_gone: None,
             source_gone: false,
             kicked_options: Vec::new(),
             kick_count: 0,
@@ -668,7 +669,7 @@ impl EffectContext {
             cast_from_graveyard: false,
             event_amount: 0,
             kicked: false,
-            trigger_source_gone: false,
+            trigger_source_gone: None,
             source_gone: false,
             kicked_options: Vec::new(),
             kick_count: 0,
@@ -704,7 +705,7 @@ impl EffectContext {
             cast_from_graveyard: false,
             event_amount: 0,
             kicked: false,
-            trigger_source_gone: false,
+            trigger_source_gone: None,
             source_gone: false,
             kicked_options: Vec::new(),
             kick_count: 0,
@@ -815,7 +816,7 @@ impl EffectContext {
             cast_from_graveyard: false,
             event_amount,
             kicked: false,
-            trigger_source_gone: false,
+            trigger_source_gone: None,
             source_gone: false,
             kicked_options: Vec::new(),
             kick_count: 0,
@@ -4128,9 +4129,13 @@ impl GameState {
         // the printed keyword / Indestructible counter on the raw instance.
         let indestructible = self
             .computed_permanent(cid)
-            .map(|cp| cp.keywords().has_kw(&crate::card::Keyword::Indestructible))
-            .unwrap_or(false)
-            || self.battlefield_find(cid).map(|c| c.is_indestructible()).unwrap_or(true);
+            .map(|cp| cp.keywords().has_kw(&crate::card::Keyword::Indestructible));
+        // The printed keyword only when there is no computed one to ask: a
+        // stripped Darksteel Ingot is destroyed (CR 113.10b).
+        let indestructible = self.battlefield_find(cid).is_none_or(|c| {
+            indestructible.unwrap_or_else(|| c.is_indestructible())
+                || c.counter_count(crate::card::CounterType::Indestructible) > 0
+        });
         if indestructible {
             return false;
         }

@@ -14231,7 +14231,7 @@ impl GameState {
                     cast_from_graveyard: false,
                     event_amount: 0,
                     kicked: false,
-                    trigger_source_gone: false,
+                    trigger_source_gone: None,
                     source_gone: false,
                     kicked_options: Vec::new(),
                     kick_count: 0,
@@ -16326,7 +16326,7 @@ impl GameState {
                 cast_from_graveyard: false,
                 event_amount: 0,
                 kicked: false,
-                trigger_source_gone: false,
+                trigger_source_gone: None,
                 source_gone: false,
                 kicked_options: Vec::new(),
                 kick_count: 0,
@@ -18602,7 +18602,7 @@ impl GameState {
                     cast_from_graveyard,
                     event_amount: 0,
                     kicked: false,
-                    trigger_source_gone: false,
+                    trigger_source_gone: None,
                     source_gone: false,
                     kicked_options: Vec::new(),
                     kick_count: 0,
@@ -22418,7 +22418,7 @@ impl GameState {
             if eq.attached_to != Some(card_id) {
                 continue;
             }
-            if let Some(bonus) = &eq.definition.equipped_bonus {
+            if let Some(bonus) = self.live_bonus(eq) {
                 out.extend(bonus.activated_abilities.iter());
                 // Host-conditional grants ("as long as enchanted creature is a
                 // Wizard, it has …" — Lavamancer's Skill).
@@ -23744,7 +23744,7 @@ impl GameState {
                 cast_from_graveyard: false,
                 event_amount: 0,
                 kicked: false,
-                trigger_source_gone: false,
+                trigger_source_gone: None,
                 source_gone: false,
                 kicked_options: Vec::new(),
                 kick_count: 0,

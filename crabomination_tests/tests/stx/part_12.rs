@@ -845,7 +845,7 @@ fn until_end_of_combat_expires_when_combat_phase_ends() {
         source: Some(bear),
         targets: vec![Target::Permanent(bear)],
         trigger_source: None,
-        trigger_source_gone: false,
+        trigger_source_gone: None,
         source_gone: false,
         mode: 0,
         x_value: 0,

@@ -1676,7 +1676,7 @@ impl GameState {
             self.battlefield
                 .iter()
                 .filter(|e| e.attached_to == Some(attacker))
-                .filter_map(|e| e.definition.equipped_bonus.as_ref())
+                .filter_map(|e| self.live_bonus(e))
                 .flat_map(|b| b.triggered_abilities.iter().cloned()),
         );
         // CR 510.2 / 603.2 — a combat-damage mint's "that many" is the damage,

@@ -2742,7 +2742,7 @@ impl GameState {
         for &ex in &exerted {
             let p = self.active_player_idx;
             for c in self.battlefield.iter().filter(|c| c.controller == p) {
-                for (i, t) in c.definition.triggered_abilities.iter().enumerate() {
+                for (i, t) in self.live_triggers(c).iter().enumerate() {
                     if t.event.kind == EventKind::Exerted && t.event.scope == crate::effect::EventScope::YourControl {
                         triggers.push((c.id, t.effect.clone(), p, t.event.filter.clone(), once_key(Some(i), t), Some(ex)));
                     }
@@ -2797,7 +2797,7 @@ impl GameState {
                     cast_from_graveyard: false,
                     event_amount: 0,
                     kicked: false,
-                    trigger_source_gone: false,
+                    trigger_source_gone: None,
                     source_gone: false,
                     kicked_options: Vec::new(),
                     kick_count: 0,
@@ -8123,7 +8123,7 @@ impl GameState {
                 if eq.attached_to != Some(source) {
                     continue;
                 }
-                let Some(bonus) = &eq.definition.equipped_bonus else { continue };
+                let Some(bonus) = self.live_bonus(eq) else { continue };
                 // CR 702.6e — the granted ability fires off the creature, unless
                 // the Equipment opts to fire off itself (Umezawa's Jitte puts the
                 // counters on the Equipment, so `Selector::This` must read it).
@@ -8153,7 +8153,7 @@ impl GameState {
                 if aura.attached_to != Some(source) {
                     continue;
                 }
-                let printed = aura.definition.triggered_abilities.iter().enumerate().map(|(i, t)| (Some(i), t));
+                let printed = self.live_triggers(aura).iter().enumerate().map(|(i, t)| (Some(i), t));
                 for (idx, t) in printed.chain(self.granted_triggers(aura.id).map(|t| (None, t))) {
                     if t.event.scope == crate::effect::EventScope::EnchantedBySource
                         && let Some(i) = slot(&t.event)

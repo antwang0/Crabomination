@@ -113,7 +113,7 @@ pub(crate) fn prevent_static_scan(state: &GameState) -> u32 {
     }
     let mut m = 0u32;
     for card in state.battlefield.iter() {
-        for sa in &card.definition.static_abilities {
+        for sa in state.live_statics(card) {
             m |= match sa.effect {
                 SE::DamageCantBePrevented => prevent_static::CANT_PREVENT,
                 SE::CombatDamageCantBePrevented
@@ -2662,8 +2662,7 @@ impl GameState {
             .iter()
             .filter(|c| c.controller == seat)
             .flat_map(|c| {
-                c.definition
-                    .triggered_abilities
+                self.live_triggers(c)
                     .iter()
                     .filter(|ta| {
                         ta.event.kind == EventKind::YourInstantOrSorceryDealtDamageToPlayer
@@ -2712,8 +2711,7 @@ impl GameState {
             .iter()
             .filter(|c| c.controller == seat)
             .flat_map(|c| {
-                c.definition
-                    .triggered_abilities
+                self.live_triggers(c)
                     .iter()
                     .filter(|ta| {
                         ta.event.kind == EventKind::YourInstantOrSorceryDealtDamage
@@ -3018,7 +3016,7 @@ impl GameState {
         // CR 400.7 — the trigger's subject left the graveyard it triggered
         // from before the trigger resolved: a new object "it" no longer names
         // (a discarded card back in hand before Tinybones' stash resolved).
-        if ctx.trigger_source_gone && ctx.trigger_source.is_some_and(|e| e.as_card_id() == Some(cid))
+        if ctx.trigger_source_gone == Some(cid)
             || ctx.source_gone && ctx.source == Some(cid)
         {
             return;
