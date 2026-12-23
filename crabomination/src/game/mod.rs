@@ -1229,31 +1229,27 @@ mod cp_pool {
     pub(super) fn alloc_parked(cp: ComputedPermanent) -> Arc<ComputedPermanent> {
         POOL.with(|p| {
             let Ok(mut pool) = p.try_borrow_mut() else { return Arc::new(cp) };
-            let reuse = loop {
-                match pool.pop() {
-                    Some(mut h) => {
-                        if Arc::get_mut(&mut h).is_some() {
-                            break Some(h);
-                        }
-                    }
-                    None => break None,
-                }
-            };
-            let h = match reuse {
-                Some(mut h) => {
-                    if let Some(slot) = Arc::get_mut(&mut h) {
-                        *slot = cp;
-                        h
-                    } else {
-                        // Unreachable: unique a moment ago, nothing cloned it.
-                        Arc::new(cp)
-                    }
-                }
-                None => Arc::new(cp),
-            };
-            if pool.len() < CAP {
-                pool.push(Arc::clone(&h));
+            // The usual case: the box parked by the last ask, let go of since.
+            // Written where it lies, so no pop, no push and one uniqueness
+            // question. PERF `(-390)`.
+            if let Some(last) = pool.last_mut()
+                && let Some(slot) = Arc::get_mut(last)
+            {
+                *slot = cp;
+                return Arc::clone(last);
             }
+            // A caller still holds the last one: drop the shared handles down
+            // to a box that is free, as [`alloc`] does.
+            pool.pop();
+            while let Some(last) = pool.last_mut() {
+                if let Some(slot) = Arc::get_mut(last) {
+                    *slot = cp;
+                    return Arc::clone(last);
+                }
+                pool.pop();
+            }
+            let h = Arc::new(cp);
+            pool.push(Arc::clone(&h));
             h
         })
     }
@@ -37166,6 +37162,21 @@ pub(crate) fn affected_from_requirement(
     req: &SelectionRequirement,
     source_controller: usize,
 ) -> Option<AffectedPermanents> {
+    let out = affected_walk::<false>(req, source_controller);
+    debug_assert_eq!(out, affected_walk::<true>(req, source_controller), "the short walk disagrees on {req:?}");
+    out
+}
+
+/// [`affected_from_requirement`]'s one walk. Nearly every filter is a plain
+/// conjunction of leaves the walk below carries, and for those the two
+/// questions asked first (`simple_walker_can_handle`, `extract_power_gate`)
+/// only confirm it, a walk of the tree each. So the first pass
+/// (`CHECKED = false`) skips them, and starts over with them on at the first
+/// leaf outside that set and at every conflict. PERF `(-389)`.
+fn affected_walk<const CHECKED: bool>(
+    req: &SelectionRequirement,
+    source_controller: usize,
+) -> Option<AffectedPermanents> {
     use SelectionRequirement as R;
     // Disjunctive / nonbasic-land filters can't be flattened into the simple
     // controller+type decomposition below (`card_types` is conjunctive, and
@@ -37173,7 +37184,7 @@ pub(crate) fn affected_from_requirement(
     // computable from a card's printed characteristics, route the whole filter
     // through the card-local matcher instead of dropping the static (CR 614.13
     // Thalia, Heretic Cathar). Only used when the simple walker can't.
-    if !simple_walker_can_handle(req) && crate::game::layers::requirement_is_card_only(req) {
+    if CHECKED && !simple_walker_can_handle(req) && crate::game::layers::requirement_is_card_only(req) {
         return Some(AffectedPermanents::CardMatch {
             source_controller,
             requirement: std::sync::Arc::new(req.clone()),
@@ -37182,7 +37193,8 @@ pub(crate) fn affected_from_requirement(
     // Power-gated lord scope (CR 613.8 — Temur Ascendancy's "creatures you
     // control with power 4 or greater have haste"): split the PowerAtLeast
     // leaves off the And-tree; the residual must be card-only.
-    if let Some((gate, residual)) = extract_power_gate(req)
+    if CHECKED
+        && let Some((gate, residual)) = extract_power_gate(req)
         && crate::game::layers::requirement_is_card_only(&residual)
     {
         return Some(AffectedPermanents::CardMatchPowerGated {
@@ -37253,39 +37265,41 @@ pub(crate) fn affected_from_requirement(
             // expressible here, so hand the whole tree to the card-local matcher.
             R::HasCreatureType(ct) => {
                 if creature_type.is_some_and(|prev| prev != *ct) {
-                    return card_match_fallback(req, source_controller);
+                    return if CHECKED { card_match_fallback(req, source_controller) } else { affected_walk::<true>(req, source_controller) };
                 }
                 creature_type = Some(*ct);
             }
             R::WithCounter(ct) => {
                 if counter_filter.is_some_and(|prev| prev != *ct) {
-                    return card_match_fallback(req, source_controller);
+                    return if CHECKED { card_match_fallback(req, source_controller) } else { affected_walk::<true>(req, source_controller) };
                 }
                 counter_filter = Some(*ct);
             }
             R::HasColor(c) => {
                 if color_filter.is_some_and(|prev| prev != *c) {
-                    return card_match_fallback(req, source_controller);
+                    return if CHECKED { card_match_fallback(req, source_controller) } else { affected_walk::<true>(req, source_controller) };
                 }
                 color_filter = Some(*c);
             }
             R::Colorless => colorless_filter = true,
             R::IsToken => {
                 if token_filter == Some(false) {
-                    return card_match_fallback(req, source_controller);
+                    return if CHECKED { card_match_fallback(req, source_controller) } else { affected_walk::<true>(req, source_controller) };
                 }
                 token_filter = Some(true);
             }
             R::NotToken => {
                 if token_filter == Some(true) {
-                    return card_match_fallback(req, source_controller);
+                    return if CHECKED { card_match_fallback(req, source_controller) } else { affected_walk::<true>(req, source_controller) };
                 }
                 token_filter = Some(false);
             }
             R::OtherThanSource => other_than_source = true,
+            R::Any | R::Permanent => {}
+            // Outside `simple_walker_can_handle`: the questions above decide.
+            _ if !CHECKED => return affected_walk::<true>(req, source_controller),
             R::OwnedByYou => owned_by_controller = Some(true),
             R::Not(inner) if matches!(**inner, R::OwnedByYou) => owned_by_controller = Some(false),
-            R::Any | R::Permanent => {}
             _ => return None,
         }
     }

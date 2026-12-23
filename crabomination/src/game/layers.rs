@@ -495,7 +495,7 @@ const _: () = assert!(
 );
 
 /// Describes which permanents a continuous effect affects.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum AffectedPermanents {
     /// Only the source permanent itself.
     Source,
