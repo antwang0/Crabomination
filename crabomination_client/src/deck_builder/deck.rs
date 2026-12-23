@@ -1,6 +1,9 @@
 //! The deck being built: its cards, the list they are saved as, and what can
 //! be said of them.
 
+use std::sync::Arc;
+
+use crabomination::card::CardDefinition;
 use crabomination::cube::CardFactory;
 use crabomination::decklist::{UnknownCard, parse_decklist};
 use crabomination::format;
@@ -83,18 +86,29 @@ impl Deck {
         Deck { side, ..Deck::default() }
     }
 
+    /// The deck and sideboard of a match.
+    pub(super) fn of_match(main: &[Arc<CardDefinition>], side: &[Arc<CardDefinition>]) -> Deck {
+        let pile = |cards: &[Arc<CardDefinition>]| {
+            let mut pile = Pile::new();
+            cards.iter().for_each(|card| put(&mut pile, card.name, 1));
+            pile
+        };
+        Deck { main: pile(main), side: pile(side), ..Deck::default() }
+    }
+
     /// Whether it is being built from a pool of cards, which is in it and in
     /// its sideboard.
     pub(super) fn has_pool(&self, format: MatchFormat) -> bool {
         rules(format) == format::Format::Draft && self.side_size() > SIDEBOARD
     }
 
-    /// The names of the cards of it and its sideboard, in order.
-    pub(super) fn pool(&self) -> Vec<&'static str> {
+    /// The names of the cards of it and its sideboard, in order. `basics`
+    /// too, where they aren't there for the taking.
+    pub(super) fn pool(&self, basics: bool) -> Vec<&'static str> {
         let mut names: Vec<_> = self.main.iter().chain(&self.side).map(|(name, _)| *name).collect();
         names.sort_unstable();
         names.dedup();
-        names.retain(|name| !is_basic(name));
+        names.retain(|name| basics || !is_basic(name));
         names
     }
 

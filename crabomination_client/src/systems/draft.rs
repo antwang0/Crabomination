@@ -1839,6 +1839,7 @@ fn handle_play_match(
             );
             commands.insert_resource(DraftedDecks {
                 player_deck,
+                player_side: session.sideboard.clone(),
                 opponent_deck: opp_deck,
                 opponent_label,
                 notes: [

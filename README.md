@@ -94,6 +94,14 @@ anyone who can read them can cheat. The other options are at the top of
 deck's mana curve, whether it is legal, and sample hands. It saves to **Your
 Decks**, where any deck can be played or changed again.
 
+**Open a Sealed Pool** (under Sealed) deals you six packs of Secrets of
+Strixhaven or Reality Fracture to build from. For those two sets a trained deck
+net can sort the pool by what it would add next, finish a deck you started,
+swap in a better card and compare your deck with its own.
+
+**Best of Three** plays a match with the same decks, with a stop at your
+sideboard between games.
+
 Decklists are Arena/MTGO text: `4 Lightning Bolt`, `4x Name`, a bare name
 for one copy, `Deck` / `Sideboard` / `SB:` sections and `#` comments. Unknown
 card names are reported, not silently dropped. Load one with **Paste a

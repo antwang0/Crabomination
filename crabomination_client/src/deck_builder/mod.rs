@@ -23,6 +23,7 @@ use crabomination::fra_mode::SealedSet;
 use crabomination::mana::{Color as Mana, ColorSet};
 
 use crate::deck_import::import_deck;
+use crate::series::Series;
 use crate::menu::{AppState, MatchFormat, MenuFields, MenuStatus, NetMode, PendingNetMode};
 use crate::saved_decks::SavedDeck;
 use crate::ui_button::Interaction;
@@ -79,6 +80,31 @@ pub(crate) enum ToBuild {
     List { name: Option<String>, text: String },
     /// A new one, from a pool of cards still to be opened.
     Pool,
+    /// The player's in the match being played, between two games of it
+    /// ([`Series`]).
+    Sideboard,
+}
+
+/// Where a deck's cards come from.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+enum Supply {
+    #[default]
+    Any,
+    /// What it has and its sideboard has, and basic lands: a limited deck.
+    Pool,
+    /// Those alone: a constructed deck between two games.
+    Sideboard,
+}
+
+impl Supply {
+    /// Whether a card, a basic land or not, goes back and forth.
+    fn holds(self, basic: bool) -> bool {
+        match self {
+            Supply::Any => false,
+            Supply::Pool => !basic,
+            Supply::Sideboard => true,
+        }
+    }
 }
 
 /// A menu button that starts a deck.
@@ -125,6 +151,9 @@ struct Bench {
     taken: bool,
     /// Leave out what the deck can't have.
     legal: bool,
+    /// It is between two games of a match, and this is the next one: the deck
+    /// and its sideboard are all the cards there are.
+    between: Option<String>,
     /// Keep to the pool of cards the deck is built from, if it has one: they
     /// go from its sideboard to it and back.
     pool: bool,
@@ -206,14 +235,23 @@ impl Bench {
         }
     }
 
-    /// The pool is the only place the deck's cards come from.
+    /// Where the deck's cards come from.
+    fn supply(&self, format: MatchFormat) -> Supply {
+        let limited = crate::deck_import::rules(format) == crabomination::format::Format::Draft;
+        match self.between.is_some() || self.pool && self.deck.has_pool(format) {
+            false => Supply::Any,
+            true if limited => Supply::Pool,
+            true => Supply::Sideboard,
+        }
+    }
+
     fn pooled(&self, format: MatchFormat) -> bool {
-        self.pool && self.deck.has_pool(format)
+        self.supply(format) != Supply::Any
     }
 
     /// One less of a card. A pool gets it back.
     fn take_out(&mut self, parts: &[Part], name: &'static str, format: MatchFormat) {
-        let pooled = self.pooled(format) && !deck::is_basic(name);
+        let pooled = self.supply(format).holds(deck::is_basic(name));
         let parts = if pooled { &[Part::Main] } else { parts };
         self.change(|deck| {
             if parts.iter().any(|part| deck.remove(*part, name)) && pooled {
@@ -224,9 +262,11 @@ impl Bench {
 
     /// One more of a card, if the deck may have it.
     fn add(&mut self, part: Part, card: &Card, format: MatchFormat) {
-        if self.pooled(format) && !card.basic {
+        let supply = self.supply(format);
+        if supply.holds(card.basic) {
             if self.deck.copies(Part::Side, card.name) == 0 {
-                self.said = format!("Your pool has no more of {}.", card.name);
+                let what = if supply == Supply::Pool { "pool" } else { "sideboard" };
+                self.said = format!("Your {what} has no more of {}.", card.name);
             }
             return self.change(|deck| {
                 if deck.remove(Part::Side, card.name) {
@@ -350,7 +390,12 @@ fn enter(mut bench: ResMut<Bench>, mut to_build: ResMut<ToBuild>) {
 }
 
 /// Open the deck once there are cards to open it with.
-fn load(mut bench: ResMut<Bench>, mut fields: ResMut<MenuFields>, mut waited: Local<u32>) {
+fn load(
+    mut bench: ResMut<Bench>,
+    mut fields: ResMut<MenuFields>,
+    series: Option<Res<Series>>,
+    mut waited: Local<u32>,
+) {
     if bench.opening.is_none() {
         *waited = 0;
         return;
@@ -364,6 +409,14 @@ fn load(mut bench: ResMut<Bench>, mut fields: ResMut<MenuFields>, mut waited: Lo
     if cards::ready().is_none() {
         return;
     }
+    if let (Some(ToBuild::Sideboard), Some(series)) = (&bench.opening, series) {
+        let (main, side) = series.yours();
+        bench.deck = Deck::of_match(main, side);
+        bench.between = Some(series.coming());
+        bench.opening = None;
+        fields.format = series.format;
+        return;
+    }
     let (name, saved, list) = match bench.opening.take() {
         Some(ToBuild::Saved(deck)) => (deck.name.clone(), Some(deck.name), deck.text),
         Some(ToBuild::List { name, text }) => (name.unwrap_or_default(), None, text),
@@ -371,7 +424,7 @@ fn load(mut bench: ResMut<Bench>, mut fields: ResMut<MenuFields>, mut waited: Lo
             bench.over = Some(Over::Pool);
             Default::default()
         }
-        Some(ToBuild::New) | None => Default::default(),
+        Some(ToBuild::New | ToBuild::Sideboard) | None => Default::default(),
     };
     let deck = Deck::read(&list);
     // What isn't saved is there to lose from the start.
@@ -481,6 +534,7 @@ struct Leaving<'w, 's> {
     next: ResMut<'w, NextState<AppState>>,
     pending: ResMut<'w, PendingNetMode>,
     menu: ResMut<'w, MenuStatus>,
+    series: Option<ResMut<'w, Series>>,
 }
 
 #[derive(Component)]
@@ -527,6 +581,15 @@ fn do_one(
     clipboard: &mut Clipboard,
     leaving: &mut Leaving,
 ) {
+    if bench.between.is_some() {
+        match act {
+            Act::Play => return next_game(bench, cards, menu, leaving),
+            Act::Leave => return bench.over = Some(Over::Leaving),
+            // There is no other deck to be had, nor another kind of it.
+            Act::Save | Act::Paste | Act::ChoosePool | Act::SaveAndLeave => return,
+            _ => {}
+        }
+    }
     match act {
         Act::Add(name) => {
             let Some(card) = cards.get(name) else { return };
@@ -633,6 +696,7 @@ fn do_one(
                 bench.said = why;
             }
         }
+        Act::Play if bench.deck.is_empty() => bench.said = "There is nothing to play yet.".into(),
         Act::Play => match import_deck(&bench.deck.list(), menu.format) {
             Err(why) => bench.said = format!("It can't be played yet: {}.", why.summary.trim_end_matches('.')),
             // It would be gone after the game otherwise.
@@ -654,6 +718,19 @@ fn do_one(
         Act::Leave | Act::LeaveAnyway => leaving.next.set(AppState::Menu),
         Act::CloseOver => bench.over = None,
     }
+}
+
+/// Back to the match, with the deck as it is now.
+fn next_game(bench: &mut Bench, cards: &Cards, menu: &MenuFields, leaving: &mut Leaving) {
+    if let Err(why) = import_deck(&bench.deck.list(), menu.format) {
+        bench.said = format!("It can't be played yet: {}.", why.summary.trim_end_matches('.'));
+        return;
+    }
+    let Some(series) = &mut leaving.series else { return };
+    let take = |part| bench.deck.makes(part, cards).into_iter().map(crabomination::cube::card_arc).collect();
+    series.play_with(take(Part::Main), take(Part::Side));
+    leaving.pending.0 = Some((NetMode::NextGame, menu.format));
+    leaving.next.set(AppState::InGame);
 }
 
 /// A pasted list takes the place of the deck. A browser hands it over some
@@ -707,7 +784,7 @@ fn search(mut bench: ResMut<Bench>, fields: Res<MenuFields>) {
         format,
         leader: leaders.first().map(|(name, _)| *name).filter(|_| bench.seek == Seek::Partner),
         identity: bench.deck.identity(cards).filter(|_| pod && bench.legal && bench.seek == Seek::Cards),
-        pool: bench.pooled(format).then(|| bench.deck.pool()),
+        pool: bench.pooled(format).then(|| bench.deck.pool(bench.supply(format) == Supply::Sideboard)),
         advised: (bench.filter.order == Order::Net && bench.advisor.is_some()).then(|| bench.deck.clone()),
     };
     if bench.asked.as_ref() == Some(&asked) {
@@ -931,7 +1008,7 @@ mod tests {
         assert_eq!((b.bench().over.clone(), b.bench().name.as_str()), (None, "Reality Fracture Sealed"));
         let pool = b.bench().deck.clone();
         assert_eq!((pool.size(), pool.side_size()), (0, 84));
-        assert_eq!(b.bench().found.len(), pool.pool().len(), "the pool, and nothing else");
+        assert_eq!(b.bench().found.len(), pool.pool(false).len(), "the pool, and nothing else");
 
         // In, out, and no more than there are.
         let first = b.bench().found[0].name;
@@ -954,7 +1031,7 @@ mod tests {
         assert_eq!((deck.size(), deck.copies_in_all(last)), (40, pool.copies(Part::Side, last)));
         assert!(b.copies(first) == has && b.copies(last) > 0);
         assert!(b.bench().ruling.is_ready(), "{:?}", b.bench().ruling);
-        assert_eq!(deck.pool(), pool.pool(), "nothing is lost");
+        assert_eq!(deck.pool(false), pool.pool(false), "nothing is lost");
 
         // It goes on rating the deck once it has built its own.
         while b.bench().rating.is_none() {
@@ -973,6 +1050,57 @@ mod tests {
         let saved = ToBuild::Saved(saved_decks::find("Reality Fracture Sealed").unwrap());
         let again = Builder::open(MatchFormat::Sealed, saved);
         assert!(again.bench().deck.is_as(&deck) && again.bench().pooled(MatchFormat::Sealed));
+    }
+
+    /// Between two games there is the deck and its sideboard, and nothing
+    /// else; the deck it comes to plays on.
+    #[test]
+    fn a_deck_is_changed_between_games() {
+        cards::read_now();
+        let deck = "4 Shock\n56 Mountain\nSideboard\n2 Duress\n1 Swamp";
+        let parsed = crabomination::decklist::parse_decklist(deck);
+        let first = crabomination::draft::build_draft_match_state(
+            parsed.main.clone(),
+            parsed.main,
+            "Ann".into(),
+            "Bot".into(),
+        );
+        let side = parsed.sideboard.into_iter().map(crabomination::cube::card_arc).collect();
+        let mut b = Builder::open(MatchFormat::Cube, ToBuild::New);
+        b.app.insert_resource(Series::new(MatchFormat::Modern, &first, side));
+        b.app.world_mut().resource_mut::<Bench>().opening = Some(ToBuild::Sideboard);
+        b.app.update();
+        assert_eq!((b.bench().deck.size(), b.bench().deck.side_size()), (60, 3));
+        assert_eq!(b.app.world().resource::<MenuFields>().format, MatchFormat::Modern);
+        let found: Vec<_> = b.bench().found.iter().map(|card| card.name).collect();
+        assert_eq!(found, ["Duress", "Shock", "Mountain", "Swamp"]);
+
+        // Even basic lands have to be there.
+        b.act(Act::More(Part::Main, "Swamp"));
+        b.act(Act::More(Part::Main, "Swamp"));
+        assert_eq!((b.copies("Swamp"), b.bench().said.as_str()), (1, "Your sideboard has no more of Swamp."));
+        b.act(Act::Swap(Part::Side, "Duress"));
+        b.act(Act::TakeBack("Shock"));
+        b.act(Act::Less(Part::Main, "Mountain"));
+        b.act(Act::Less(Part::Main, "Mountain"));
+        b.act(Act::Less(Part::Main, "Mountain"));
+        assert_eq!((b.bench().deck.size(), b.bench().deck.side_size()), (58, 5));
+        b.act(Act::Play);
+        assert!(b.bench().said.starts_with("It can't be played yet"), "{}", b.bench().said);
+        b.act(Act::Add("Mountain"));
+        b.act(Act::Add("Mountain"));
+        // Leaving asks, and there is nothing to save.
+        b.act(Act::Leave);
+        assert_eq!(b.bench().over, Some(Over::Leaving));
+        b.act(Act::CloseOver);
+        b.act(Act::Play);
+        assert!(matches!(
+            b.app.world().resource::<PendingNetMode>().0,
+            Some((NetMode::NextGame, MatchFormat::Modern))
+        ));
+        let (main, side) = b.app.world().resource::<Series>().yours();
+        assert_eq!((main.len(), side.len()), (60, 3));
+        assert_eq!(main.iter().filter(|c| matches!(c.name, "Swamp" | "Duress")).count(), 2);
     }
 
     /// It has nothing to say of decks it never learned from.

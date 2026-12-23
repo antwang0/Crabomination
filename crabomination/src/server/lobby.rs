@@ -1288,6 +1288,8 @@ impl LobbyManager {
         for (p, name) in state.players.iter_mut().zip(&seat_labels) {
             p.name = name.clone();
         }
+        // The seat was the lobby's first, so its host always went first.
+        state.roll_for_first_turn();
         out.start = Some(StartMatch { format, settings, state, seats, seat_labels, bot_policy: self.bot_policy, table });
     }
 
@@ -2570,6 +2572,25 @@ mod tests {
         assert_eq!(m.tables.len(), 1);
         m.expire(now + KEEP_TABLE_FOR);
         assert!(m.tables.is_empty());
+    }
+
+    /// CR 103.1: chance says who goes first. The first seat always did, and
+    /// that is the host's.
+    #[test]
+    fn the_host_does_not_always_go_first() {
+        let mut hosts = [false; 2];
+        for _ in 0..64 {
+            let mut m = LobbyManager::new();
+            m.register(ConnId(1));
+            create(&mut m, 1, LobbyFormat::Modern, TableSettings::default());
+            let state = m.handle(ConnId(1), ClientMsg::StartLobby).start.expect("host start").state;
+            assert_eq!(state.active_player_idx, state.starting_player);
+            hosts[state.starting_player] = true;
+            if hosts == [true; 2] {
+                return;
+            }
+        }
+        panic!("64 games began with the same seat: {hosts:?}");
     }
 
     #[test]

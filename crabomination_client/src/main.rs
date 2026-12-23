@@ -39,6 +39,7 @@ mod online;
 mod render_quality;
 mod saved_decks;
 mod scryfall;
+mod series;
 mod storage;
 #[cfg(target_arch = "wasm32")]
 mod ws_client;
@@ -335,6 +336,7 @@ fn main() {
             systems::scroll::ScrollPlugin,
             systems::draft::DraftPlugin,
             deck_builder::DeckBuilderPlugin,
+            series::SeriesPlugin,
             systems::lobby_ui::LobbyUiPlugin,
             systems::game_ui::TableAwarenessPlugin,
         ))
@@ -1077,7 +1079,7 @@ fn main() {
                 systems::match_history::record_finished_match,
                 systems::win_swings::record_win_swings,
                 game::clear_attack_plan_on_step_change,
-                systems::game_over::sync_game_over_modal,
+                (series::follow_game, systems::game_over::sync_game_over_modal).chain(),
                 systems::game_over::handle_auto_rematch_focus,
                 systems::game_over::handle_auto_rematch_keys,
                 systems::game_over::handle_auto_rematch_set,

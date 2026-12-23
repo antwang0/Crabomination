@@ -54,17 +54,20 @@ SOURCES = [
 ]
 
 STRING = re.compile(r'"(?:[^"\\]|\\.)*"')
+ESCAPE = re.compile(r"\\u\{([0-9a-fA-F]+)\}")
 
 
 def used_symbols():
-    """Non-ASCII characters in string literals of the client's source,
-    comments skipped. Variation selectors are formatting, not glyphs."""
+    """Non-ASCII characters in string literals of the client's source, as they
+    are or as `\\u{25c0}`, comments skipped. Variation selectors are
+    formatting, not glyphs."""
     chars = set()
     for path in CLIENT_SRC.rglob("*.rs"):
         for line in path.read_text(encoding="utf-8").splitlines():
             if line.lstrip().startswith("//"):
                 continue
             for lit in STRING.findall(line):
+                lit = ESCAPE.sub(lambda m: chr(int(m[1], 16)), lit)
                 chars.update(c for c in lit if ord(c) > 127 and not 0xFE00 <= ord(c) <= 0xFE0F)
     return chars
 

@@ -95,6 +95,7 @@ pub fn sync_game_over_modal(
     swings: Res<crate::systems::win_swings::WinSwings>,
     link: Res<crate::net_plugin::ServerLink>,
     resume: Res<crate::net_plugin::ResumeInfo>,
+    series: Option<Res<crate::series::Series>>,
     mut commands: Commands,
 ) {
     let game_over = view.0.as_ref().and_then(|cv| cv.game_over);
@@ -178,16 +179,20 @@ pub fn sync_game_over_modal(
                 BorderColor::all(border_color),
             ))
             .with_children(|p| {
-                p.spawn((
-                    Text::new("Game Over"),
-                    tf(36.0),
-                    TextColor(theme::ACCENT_GOLD),
-                ));
+                let heading = match series.as_deref() {
+                    None => "Game Over".to_string(),
+                    Some(series) if series.winner().is_some() => "Match Over".to_string(),
+                    Some(series) => format!("Game {} Over", series.game()),
+                };
+                p.spawn((Text::new(heading), tf(36.0), TextColor(theme::ACCENT_GOLD)));
                 p.spawn((
                     Text::new(title),
                     tf(22.0),
                     TextColor(subtitle_color),
                 ));
+                if let Some(series) = &series {
+                    p.spawn((Text::new(format!("{}.", series.score())), tf(18.0), TextColor(theme::TEXT_PRIMARY)));
+                }
                 if let Some(line) = placing {
                     p.spawn((Text::new(line), tf(16.0), TextColor(theme::TEXT_BODY)));
                 }
@@ -247,6 +252,10 @@ pub fn sync_game_over_modal(
                     }
                 }
 
+                let goes_on = series.as_deref().filter(|series| series.winner().is_none());
+                if let Some(series) = goes_on {
+                    crate::series::go_on(p, &ui_fonts, series);
+                }
                 // Action buttons row: Rematch + New Game. A match on a
                 // server can't be dealt again from here, but the table may
                 // be there to go back to.
@@ -256,7 +265,7 @@ pub fn sync_game_over_modal(
                     ..default()
                 })
                 .with_children(|row| {
-                    let shown = !link.remote || resume.again.is_some();
+                    let shown = goes_on.is_none() && (!link.remote || resume.again.is_some());
                     let mut again = row.spawn((
                         Button,
                         Node {
@@ -294,7 +303,11 @@ pub fn sync_game_over_modal(
                     ))
                     .with_children(|b| {
                         b.spawn((
-                            Text::new(if link.remote { "Back to Menu" } else { "New Game" }),
+                            Text::new(match goes_on {
+                                Some(_) => "Leave Match",
+                                None if link.remote => "Back to Menu",
+                                None => "New Game",
+                            }),
                             tf(18.0),
                             TextColor(theme::TEXT_PRIMARY),
                             Pickable::IGNORE,

@@ -25,6 +25,10 @@ pub struct ModalFocus {
     pressed: Option<Entity>,
 }
 
+/// The button the ring starts on, where that isn't a modal's first.
+#[derive(Component)]
+pub struct StartHere;
+
 /// The modal roots keyboard focus walks.
 pub type ModalRoots = Or<(
     With<crate::systems::decision_ui::DecisionModal>,
@@ -82,6 +86,7 @@ pub fn modal_keyboard_nav(
     roots: Query<Entity, ModalRoots>,
     children: Query<&Children>,
     buttons: Query<(), With<Button>>,
+    start: Query<(), With<StartHere>>,
     mut interactions: Query<&mut Interaction>,
     mut focus: ResMut<ModalFocus>,
     view: Res<crate::net_plugin::CurrentView>,
@@ -126,7 +131,7 @@ pub fn modal_keyboard_nav(
     let stale = focus.focused.is_none_or(|f| !list.contains(&f));
     let next = match (delta, stale) {
         (Some(d), _) => step(&list, focus.focused.filter(|_| !stale), d),
-        (None, true) => step(&list, None, 0),
+        (None, true) => list.iter().copied().find(|e| start.contains(*e)).or_else(|| step(&list, None, 0)),
         (None, false) => focus.focused,
     };
     if next != focus.focused {
@@ -184,6 +189,16 @@ mod tests {
             .add_systems(Update, modal_keyboard_nav);
         let root = app.world_mut().spawn((crate::systems::decision_ui::DecisionModal, Button, Interaction::None)).id();
         let ok = app.world_mut().spawn((Button, Interaction::None, ChildOf(root))).id();
+        app.update();
+        assert_eq!(app.world().resource::<ModalFocus>().focused, Some(ok));
+        // Or on the one that says so, in the next one to open.
+        app.world_mut().entity_mut(root).despawn();
+        let root = app.world_mut().spawn((crate::systems::decision_ui::DecisionModal, Button, Interaction::None)).id();
+        let ok = app.world_mut().spawn((Button, Interaction::None, ChildOf(root))).id();
+        let main = app.world_mut().spawn((Button, Interaction::None, StartHere, ChildOf(root))).id();
+        app.update();
+        assert_eq!(app.world().resource::<ModalFocus>().focused, Some(main));
+        app.world_mut().entity_mut(main).despawn();
         app.update();
         assert_eq!(app.world().resource::<ModalFocus>().focused, Some(ok));
 

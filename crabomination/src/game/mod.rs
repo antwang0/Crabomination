@@ -7693,6 +7693,14 @@ impl GameState {
         self.skip_first_draw = self.players.len() <= 2;
     }
 
+    /// CR 103.1 — a random seat takes the first turn: the winner of the die
+    /// roll, going first. As [`Self::set_starting_player`].
+    pub fn roll_for_first_turn(&mut self) {
+        use rand::RngExt;
+        let seat = self.rng.draw().random_range(0..self.players.len());
+        self.set_starting_player(seat);
+    }
+
     /// CR 315.5a — "You are the starting player" (Power Play). Call before
     /// the first turn: the seat claiming it becomes the active player, and a
     /// random one wins if several claim it. Also re-seats the CR 103.8a

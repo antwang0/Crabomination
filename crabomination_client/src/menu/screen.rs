@@ -63,7 +63,7 @@ impl Plugin for MenuPlugin {
                     keep_fields.after(TypingSet),
                     menu_actions.after(keep_fields),
                     join_lan_game,
-                    pick_pod_size,
+                    (pick_pod_size, pick_best_of_three),
                     refresh_hosting,
                     refresh_lan_games,
                     refresh_status,
@@ -170,6 +170,9 @@ struct ShownFor(fn(MatchFormat) -> bool);
 
 #[derive(Component)]
 struct PodSizePick(usize);
+/// Play best of three, or one game.
+#[derive(Component)]
+struct BestOfThree(bool);
 /// Opens the deck picker (`deck_picker`), where each seat's deck is chosen.
 #[derive(Component)]
 pub(crate) struct PodDecksButton;
@@ -344,6 +347,7 @@ fn play_page(p: &mut ChildSpawnerCommands, f: &UiFonts, fields: &MenuFields) {
                 d.spawn((text(f, "", 22.0, theme::ACCENT_GOLD), FormatText::Title));
                 d.spawn((body(f, ""), FormatText::About));
                 pod_options(d, f);
+                match_options(d, f);
                 with_node(button(d, f, "Play vs Bots", Look::Main, MenuAction::Play), |mut n| {
                     n.margin.top = Val::Px(4.0);
                 });
@@ -376,6 +380,15 @@ fn pod_options(d: &mut ChildSpawnerCommands, f: &UiFonts) {
             r.spawn((body(f, "Decks"), Node { width: Val::Px(70.0), ..default() }));
             ui::button_with(r, f, "", Look::Plain, PodDecksButton, PodDecksLabel);
         });
+    });
+}
+
+/// A duel's: one game, or a match of them.
+fn match_options(d: &mut ChildSpawnerCommands, f: &UiFonts) {
+    d.spawn((row(8.0), ShownFor(|format| format != MatchFormat::Commander))).with_children(|r| {
+        r.spawn((body(f, "Match"), Node { width: Val::Px(70.0), ..default() }));
+        ui::pick(r, f, "One Game", None, BestOfThree(false));
+        ui::pick(r, f, "Best of Three", None, BestOfThree(true));
     });
 }
 
@@ -744,6 +757,21 @@ fn mark_format(fields: Res<MenuFields>, mut picks: Query<(&FormatPick, &mut Pick
     for (it, mut pick) in &mut picks {
         let picked = if it.online { fields.format.online() } else { fields.format };
         pick.set_if_neq(Pick(picked == it.format));
+    }
+}
+
+fn pick_best_of_three(
+    pressed: Query<(&Interaction, &BestOfThree), Changed<Interaction>>,
+    mut picks: Query<(&BestOfThree, &mut Pick)>,
+    mut fields: ResMut<MenuFields>,
+    mut config: ResMut<crate::config::ConfigStore>,
+) {
+    if let Some((_, it)) = pressed.iter().find(|(i, it)| **i == Interaction::Pressed && it.0 != fields.best_of_three) {
+        fields.best_of_three = it.0;
+        crate::config::update_store(&mut config, |c| c.gameplay.best_of_three = it.0);
+    }
+    for (it, mut pick) in &mut picks {
+        pick.set_if_neq(Pick(it.0 == fields.best_of_three));
     }
 }
 

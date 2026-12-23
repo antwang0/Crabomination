@@ -66,13 +66,13 @@ pub(crate) fn import_deck(text: &str, format: MatchFormat) -> Result<ImportedDec
         // CR 903 — the commander section, pair, identity and 100-card
         // singleton rules, all checked by the engine.
         return match parsed.commander_list() {
-            Ok(list) => Ok(ImportedDeck { main: list.main, commanders: list.commanders }),
+            Ok(list) => Ok(ImportedDeck { main: list.main, commanders: list.commanders, side: Vec::new() }),
             Err(errs) => Err(ImportProblems::listed(illegal(format), &errs)),
         };
     }
     let main: Vec<_> = parsed.main.iter().map(|f| f()).collect();
     match crabomination::format::validate_deck(&main, rules(format)) {
-        Ok(()) => Ok(ImportedDeck { main: parsed.main, commanders: Vec::new() }),
+        Ok(()) => Ok(ImportedDeck { main: parsed.main, commanders: Vec::new(), side: parsed.sideboard }),
         Err(errs) => Err(ImportProblems::listed(illegal(format), &errs)),
     }
 }

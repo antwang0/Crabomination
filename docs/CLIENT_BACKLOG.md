@@ -404,10 +404,50 @@ art, which this container can't download.
   The hover text shows for those cards everywhere.
 - ⏳ **Modern is a ban list.** `Format::Modern` doesn't know what sets a card is
   in, so the builder offers Black Lotus.
-- ⏳ Sideboards are kept and checked, but no match uses them (best of three).
+- ✅ **Sealed pools and the deck net** (2026-12-23, `net.rs`,
+  `crabomination::deck_helper`). Open a Sealed Pool (menu or builder) deals six
+  packs of Secrets of Strixhaven or Reality Fracture as the deck's sideboard;
+  a limited deck with more than 15 cards there is built from that pool alone.
+  The net knows those two sets, and is there for SoS and Sealed decks of them:
+  "Net's picks" sorts by what it would add next, Finish builds the rest around
+  the cards that are in, Improve makes its best single swap. With a pool it
+  also rates the deck against its own build of the same pool, in words: its
+  percentages are too sure of themselves (ML_NOTES 2026-12-23).
+- ⏳ The net has no say in cube or constructed decks, nor in a draft's own
+  deckbuilding screen beyond its suggestion. It thinks on a thread (about 6 s
+  for a pool in a debug build); in a browser it stalls the page instead.
 - ⏳ No query syntax, no sets or rarities, no printing choice, no drag and drop.
 
 `--deck-builder [PATH]` opens it from the command line, on the list at PATH.
+
+## Best of three (2026-12-23) — shipped against a bot, with residuals
+
+`series`; the menu's Match row (One Game / Best of Three, kept between
+launches) and every deck played from there: stock, drafted, sealed, your own.
+Checked live under Xvfb at 1024x640 and 1600x900 by surrendering games. Not
+checked: a match played out card by card.
+
+- ✅ **The same two decks until a side has won two.** A draw counts for
+  nobody. The game-over screen has the score; the opening hand's prompt too.
+- ✅ **The loser chooses who goes first** (CR 103.1); a bot always goes first.
+- ✅ **Sideboarding** is the deck builder with nothing but the deck and its
+  sideboard: a limited deck's is the rest of its pool, with basic lands for
+  the taking, a drafted deck's what was left out. A rematch starts from the
+  deck as it was registered.
+- ✅ A decklist's sideboard is outside the game in single games too, for a
+  companion and what a wish finds. In Modern it takes the place of the stock
+  Lessons.
+- ✅ **Fixed: the first seat always went first**, in local games and in a
+  lobby's (its host). `GameState::roll_for_first_turn`.
+- ✅ Fixed: ten symbols written as `\u{…}` had no glyph and drew as boxes (the
+  ◀ of "on the draw", which showed up once a player could be). The font test
+  and `scripts/ui_fallback_fonts.py` read escapes now.
+- ✅ Fixed: a Secrets of Strixhaven or cube decklist met the stock Modern combo
+  deck, and a Reality Fracture one a Strixhaven deck (`menu::opponent_of`).
+- ⏳ Online matches are single games. The table keeps its players for another
+  (Play Again), but no score, and takes no sideboard.
+- ⏳ The bot doesn't sideboard. History lists games, not matches. Leaving in
+  the middle forgets the match.
 
 ## Watching a match (2026-12-22) — shipped, with residuals
 
@@ -1763,8 +1803,7 @@ Cross-references the detailed entries below where one exists.
   ("Ana disconnected — 60 s to reconnect before they concede", then
   "reconnected" or "didn't reconnect" + the concession) and the table plays
   on; before, every other seat waited on the empty chair for good.
-- ⏳ **Bo3 + sideboarding UI** — Learn/Lessons sideboard plumbing exists
-  engine-side.
+- 🟡 **Bo3 + sideboarding UI** — against a bot; see "Best of three" above.
 - ⏳ **Replay viewer** — see "Replay scrubber" (Tier 3 below).
 - 🟡 **Accessibility pass** — ✅ rings differ in shape, not only colour
   (`arrows::RingStyle`: solid = a legal target / ping / defender, dashed =

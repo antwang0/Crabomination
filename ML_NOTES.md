@@ -11758,3 +11758,28 @@ rollout cost is on the table.
   into an untapped 3/3): the eval prices the drain and counter but not
   Liliana's exhaust reanimation. An eval gap (activated-ability value), not
   a rules bug; not fixed.
+
+## The deck value in the deck builder: good for order, too sure of itself (2026-12-23)
+
+The client's deck builder uses the sealed decks' value net
+(`crabomination::deck_helper`: finish a deck, best swap, rate a deck against
+the net's own build of the same pool). Before showing anyone a win percentage
+the prediction was checked against bot games: worse builds of a pool against
+the net's build, 49 matches, 208 games, SOS and FRA.
+
+| set | predicted % | won % |
+|---|---|---|
+| SOS | 30.2 | 41.1 |
+| SOS | 39.3 | 46.4 |
+| SOS | 45.5 | 44.6 |
+| SOS | 50.6 | 53.1 |
+| FRA | 24.2 | 33.3 |
+| FRA | 33.9 | 41.7 |
+| FRA | 38.9 | 41.7 |
+| FRA | 48.0 | 50.0 |
+
+The order is right and the spread is too wide: builds it gave about 32 % won
+about 41 %. The buckets are small (a few dozen games each), so read the
+direction, not the slope. The builder therefore says "a bit behind its build"
+and never a percentage. Open: a temperature on the value head's output, fitted
+on held-out races, would make the number itself usable.

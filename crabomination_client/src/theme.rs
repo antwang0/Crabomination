@@ -561,6 +561,7 @@ mod tests {
             .collect();
         let fonts: Vec<FontRef<'_>> =
             bytes.iter().map(|b| FontRef::try_from_slice(b).expect("a font")).collect();
+        let is_selector = |c: char| ('\u{FE00}'..='\u{FE0F}').contains(&c);
         let mut symbols = std::collections::BTreeSet::new();
         let mut stack = vec![root.join("src")];
         while let Some(dir) = stack.pop() {
@@ -577,18 +578,22 @@ mod tests {
                     if line.trim_start().starts_with("//") {
                         continue;
                     }
-                    // The quoted spans of the line (escapes skipped).
-                    let (mut in_str, mut escaped) = (false, false);
+                    // The quoted spans of the line.
+                    let (mut quoted, mut in_str, mut escaped) = (String::new(), false, false);
                     for ch in line.chars() {
-                        match (in_str, escaped, ch) {
-                            (true, true, _) => escaped = false,
-                            (true, false, '\\') => escaped = true,
-                            (_, false, '"') => in_str = !in_str,
-                            (true, false, c) if !c.is_ascii() && !('\u{FE00}'..='\u{FE0F}').contains(&c) => {
-                                symbols.insert((c, path.file_name().unwrap().to_string_lossy().into_owned()));
-                            }
-                            _ => {}
+                        if ch == '"' && !escaped {
+                            in_str = !in_str;
+                        } else if in_str {
+                            quoted.push(ch);
                         }
+                        escaped = in_str && ch == '\\' && !escaped;
+                    }
+                    // A symbol written as an escape counts: the ◀ of "on the
+                    // draw" was, and drew as a box.
+                    let codes = quoted.split("\\u{").skip(1).filter_map(|rest| rest.split_once('}'));
+                    let codes = codes.filter_map(|(code, _)| char::from_u32(u32::from_str_radix(code, 16).ok()?));
+                    for c in quoted.chars().chain(codes).filter(|c| !c.is_ascii() && !is_selector(*c)) {
+                        symbols.insert((c, path.file_name().unwrap().to_string_lossy().into_owned()));
                     }
                 }
             }

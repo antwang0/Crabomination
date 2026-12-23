@@ -813,7 +813,8 @@ Each a small targeted feature; sweep batch by batch.
 
 ## Tier 10 — Formats & match structure
 
-- ⏳ **Best-of-3 + sideboarding** flow.
+- 🟡 **Best-of-3 + sideboarding** flow — against a bot (`series`, 2026-12-23).
+  ⏳ In a lobby.
 - 🟡 **Deck legality validation** — size/copy/singleton/Commander-identity ✅,
   ban + restricted lists ✅ (`format::validate_deck`), companion deck
   restrictions ✅ (`format::companion_restriction_met`, CR 702.139c). Remaining:
@@ -837,7 +838,7 @@ Each a small targeted feature; sweep batch by batch.
 
 - ✅ **In-app deck builder** (`crabomination_client/src/deck_builder/`): search,
   filters, curve, legality, suggested lands, sample hands, commanders and
-  partners. Residuals in `docs/CLIENT_BACKLOG.md`.
+  partners, sealed pools with the deck net's help. Residuals in `docs/CLIENT_BACKLOG.md`.
 - 🟡 **Import / export** — import ships (`decklist::parse_decklist`, Arena/MTGO
   text; the menu's decklist "From File" / "From Clipboard" load and validate, and a
   Commander lobby takes a pasted list — the web build's only way in). Names
@@ -921,8 +922,8 @@ P/T hole, the feature-occupancy precondition, the next-round candidates).
    open.
 2. **Card-zoom + stops/auto-yield + combat-math preview** (Tier-7 #1–3) — the trio
    that most closes the Arena "feel" gap.
-3. **Best-of-3 + sideboard + deck legality** (Tier 10) — makes constructed
-   competitive.
+3. **Best-of-3 online + deck legality** (Tier 10) — makes constructed
+   competitive. (Best of three against a bot ships.)
 4. **Static-ability framework** — broad correctness wins. (Mana provenance
    shipped; see "Already shipped".)
 5. **Smarter AI blocking** (Tier 13) — biggest single-player upgrade.

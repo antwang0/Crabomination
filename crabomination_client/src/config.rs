@@ -145,6 +145,8 @@ pub struct GameplayConfig {
     pub join_addr: String,
     /// Last-used decklist path for the menu's "Open File". Empty = default.
     pub deck_path: String,
+    /// Play best of three against a bot, not single games. Default: false.
+    pub best_of_three: bool,
     /// Animation playback speed multiplier (the in-game `[` / `]` keys and
     /// slider persist here). Default: 1.0.
     pub animation_speed: f32,
@@ -179,6 +181,7 @@ impl Default for GameplayConfig {
             player_name: String::new(),
             join_addr: String::new(),
             deck_path: String::new(),
+            best_of_three: false,
             animation_speed: 1.0,
             stops_my: Default::default(),
             stops_opp: Default::default(),

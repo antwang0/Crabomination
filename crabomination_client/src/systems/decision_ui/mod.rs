@@ -1016,6 +1016,7 @@ fn spawn_mulligan_modal(
     };
 
     commands.entity(panel).with_children(|p| {
+        p.spawn((Text::default(), ui_fonts.tf(14.0), TextColor(theme::TEXT_SECONDARY), crate::series::MatchLine));
         p.spawn((Text::new(title), ui_fonts.tf(18.0), TextColor(theme::TEXT_PRIMARY)));
         p.spawn((Text::new(play_line), ui_fonts.tf(14.0), TextColor(play_color)));
         p.spawn(Node { flex_direction: FlexDirection::Row, column_gap: Val::Px(16.0), ..default() })
