@@ -899,6 +899,7 @@ fn card_has_any_color_static(c: &CardInstance) -> bool {
             sa.effect,
             S::PlayersMaySpendManaAsAnyColor
                 | S::YouMaySpendManaAsAnyColor
+                | S::YourCardsAndManaAreColor { .. }
                 | S::MaySpendManaAsAnyColorForNamedSpells
                 | S::MaySpendManaAsAnyColorForCreaturesWithChosenMv
                 | S::MaySpendManaAsAnyColorForCreatureSpells
@@ -1088,6 +1089,7 @@ fn static_effect_touches_life(e: &crate::effect::StaticEffect) -> bool {
         | S::ChosenColorEverywhere
         // Mycosynth Lattice's off-battlefield half, read beside Painter's.
         | S::OffBattlefieldColorless
+        | S::YourCardsAndManaAreColor { .. }
         | S::OpponentLifeLossDoubledDuringYourTurn
         | S::PayLifeExilesLibraryTopInstead
         | S::LifeToZeroTransformsSelf { .. } => true,

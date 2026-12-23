@@ -281,6 +281,7 @@ fn keyword_name(kw: &Keyword) -> Option<String> {
         | Keyword::AssignsCombatDamageByGreaterToughness
         | Keyword::AssignsCombatDamageAsThoughPowerPositive
         | Keyword::DividesCombatDamageAmongDefenders
+        | Keyword::AssignsUnblockedDamageToOneDefender
         | Keyword::PreventDamageFromMatching(_)
         | Keyword::CantBeTargetedByAbilitiesFromMatching(_)
         | Keyword::CantBeTargetedBySpellsMatching(_)

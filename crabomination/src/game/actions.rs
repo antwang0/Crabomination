@@ -1468,6 +1468,7 @@ fn mana_summary_of(def: &crate::card::CardDefinition) -> Option<u64> {
             | SE::ExileOwnCyclingCardsUnlessCycled => flags |= mana_summary::DEATH_REDIRECT,
             SE::LandsProduceColorInstead(_)
             | SE::LandsProduceTypeInstead(_)
+            | SE::LandsTappedForTwoOrMoreMakeOneColorless
             | SE::YourBasicLandsProduceAnyColorInstead => {
                 flags |= mana_summary::LAND_MANA_REPLACER
             }
@@ -1693,6 +1694,11 @@ fn converge_count(before: &crate::mana::ManaPool, after: &crate::mana::ManaPool)
 /// Per-color breakdown of the mana drained between two pool snapshots
 /// (CR 601 — stamped onto `CardInstance.cast_mana_spent_by_color` for
 /// Adamant / Void Mirror reads). Colorless is not a color and is omitted.
+/// `cost`, `times` times over.
+fn repeated(cost: &crate::mana::ManaCost, times: u32) -> crate::mana::ManaCost {
+    crate::mana::ManaCost { symbols: (0..times).flat_map(|_| cost.symbols.iter().copied()).collect() }
+}
+
 fn spent_by_color(
     before: &crate::mana::ManaPool,
     after: &crate::mana::ManaPool,
@@ -2085,6 +2091,7 @@ pub(crate) fn extra_cost_for_spell_over<'a>(
                 {
                     tax += amount;
                 }
+                StaticEffect::AdditionalCostPerEarlierSpell { amount } => tax += amount * already_cast,
                 StaticEffect::AdditionalCost { filter, amount }
                     if state.evaluate_requirement_on_card(filter, card, caster) =>
                 {
@@ -4327,6 +4334,10 @@ impl crate::game::GameState {
         let spent = receipt.pool_before.desert_amount().saturating_sub(self.players[p].mana_pool.desert_amount());
         if spent > 0 {
             self.players[p].cast_paid_desert_mana = spent;
+        }
+        let spent = receipt.pool_before.cave_amount().saturating_sub(self.players[p].mana_pool.cave_amount());
+        if spent > 0 {
+            self.players[p].cast_paid_cave_mana = spent;
         }
         // Blessing of Frost — how much snow mana this payment spent.
         let spent = receipt.pool_before.snow_amount().saturating_sub(self.players[p].mana_pool.snow_amount());
@@ -8211,6 +8222,22 @@ impl GameState {
         f(self)
     }
 
+    /// CR 601.2f — `cast` with `extra` mana in its total cost.
+    fn cast_with_extra_mana(
+        &mut self,
+        extra: crate::mana::ManaCost,
+        cast: impl FnOnce(&mut Self) -> Result<Vec<GameEvent>, GameError>,
+    ) -> Result<Vec<GameEvent>, GameError> {
+        if extra.symbols.is_empty() {
+            return cast(self);
+        }
+        self.scratch.cast_extra_mana = Some(extra);
+        let out = cast(self);
+        // A cast that stopped to ask, or failed, before it paid.
+        self.scratch.cast_extra_mana = None;
+        out
+    }
+
     /// CR 702.153 — cast a spell paying its optional Casualty cost. The named
     /// creature (controlled by the caster, power ≥ the casualty number) is
     /// sacrificed as an additional cost before the spell is put on the stack;
@@ -8324,24 +8351,18 @@ impl GameState {
             .find(|c| c.id == card_id)
             .and_then(|c| c.definition.squad_cost().cloned())
             .ok_or(GameError::CardNotInHand(card_id))?;
-        // Pay the base cost first (pip-aware, so the colored pips aren't
-        // stranded by the generic squad payment), then charge the squad cost
-        // `times` times as an additional cost (CR 601.2f).
+        // The squad cost is part of the total cost, `times` times (CR 601.2f).
         let extra = self
             .players[p]
             .hand
             .iter()
             .find(|c| c.id == card_id)
             .and_then(|c| c.definition.squad_extra_cost.clone());
-        let mut events = self.cast_spell(card_id, target, additional_targets, mode, x_value)?;
+        let mut events =
+            self.cast_with_extra_mana(repeated(&squad, times), |g| {
+                g.cast_spell(card_id, target, additional_targets, mode, x_value)
+            })?;
         if times > 0 {
-            let mut combined = crate::mana::ManaCost { symbols: Vec::new() };
-            for _ in 0..times {
-                combined.symbols.extend(squad.symbols.iter().cloned());
-            }
-            if !combined.symbols.is_empty() {
-                self.try_pay_with_auto_tap_queued(p, &combined)?;
-            }
             // The non-mana half, `times` times (CR 601.2h): checked whole
             // first, so an unaffordable count fails the cast (it runs inside
             // `cast_atomically`) rather than paying part of it.
@@ -8424,18 +8445,13 @@ impl GameState {
             .find(|c| c.id == card_id)
             .and_then(|c| c.definition.has_multikicker().cloned())
             .ok_or(GameError::CardNotInHand(card_id))?;
-        // CR 601.2f/h — the kicker cost is paid as part of casting, so pay it
-        // and stamp the count BEFORE the cast pipeline fires its spell-cast
+        // CR 601.2f/h — the kicker cost is part of the one payment, and the
+        // count is stamped BEFORE the cast pipeline fires its spell-cast
         // triggers (Rumbling Aftershocks reads the kick count off the stack).
-        if times > 0 {
-            let mut combined = crate::mana::ManaCost { symbols: Vec::new() };
-            for _ in 0..times {
-                combined.symbols.extend(kick.symbols.iter().cloned());
-            }
-            self.try_pay_with_auto_tap_queued(p, &combined)?;
-        }
         self.cast_kick_count = times;
-        let events = self.cast_spell(card_id, target, additional_targets, mode, x_value);
+        let events = self.cast_with_extra_mana(repeated(&kick, times), |g| {
+            g.cast_spell(card_id, target, additional_targets, mode, x_value)
+        });
         self.cast_kick_count = 0;
         events
     }
@@ -8526,19 +8542,20 @@ impl GameState {
             }
         }
         // Base cost first (pip-aware), then the replicate cost `times` times.
-        let mut events = self.cast_spell(card_id, target, additional_targets, mode, x_value)?;
+        // CR 601.2f — a mana replicate cost is part of the one payment.
+        let extra = match &mana_replicate {
+            Some(m) if tap_filter.is_none() && energy_per.is_none() => repeated(m, times),
+            _ => crate::mana::ManaCost { symbols: Vec::new() },
+        };
+        let mut events = self.cast_with_extra_mana(extra, |g| {
+            g.cast_spell(card_id, target, additional_targets, mode, x_value)
+        })?;
         events.splice(0..0, tap_events);
         if times > 0 {
             if tap_filter.is_some() {
                 // Tap-paid: the taps went ahead of the base cost.
             } else if let Some(n) = energy_per {
                 self.spend_energy(p, n.saturating_mul(times));
-            } else if let Some(replicate) = mana_replicate {
-                let mut combined = crate::mana::ManaCost { symbols: Vec::new() };
-                for _ in 0..times {
-                    combined.symbols.extend(replicate.symbols.iter().cloned());
-                }
-                self.try_pay_with_auto_tap_queued(p, &combined)?;
             }
             // CR 702.107a — copy the spell once per replicate payment; copies
             // may choose new targets.
@@ -8777,6 +8794,7 @@ impl GameState {
         let mut spliced_effects = Vec::new();
         let mut spliced_names = Vec::new();
         let mut cost_events = Vec::new();
+        let mut spliced_mana = crate::mana::ManaCost { symbols: Vec::new() };
         for &sid in splice_cards {
             // CR 702.47b — no card spliced onto the same spell twice.
             if !seen.insert(sid) {
@@ -8811,11 +8829,11 @@ impl GameState {
                 if !self.additional_costs_payable(p, &costs) {
                     return Err(GameError::InvalidTarget);
                 }
-                self.try_pay_with_auto_tap_queued(p, &cost)?;
+                spliced_mana.symbols.extend(cost.symbols);
                 let (mut ev, _) = self.pay_additional_costs(p, &costs, None, None);
                 cost_events.append(&mut ev);
             } else {
-                self.try_pay_with_auto_tap_queued(p, &cost)?;
+                spliced_mana.symbols.extend(cost.symbols);
             }
         }
         // CR 702.47b — spliced effect `i` reads its target from
@@ -8839,7 +8857,9 @@ impl GameState {
             c.spliced_effects = spliced_effects;
             c.spliced_names = spliced_names;
         }
-        let mut events = self.cast_spell(card_id, target, additional_targets, mode, x_value)?;
+        let mut events = self.cast_with_extra_mana(spliced_mana, |g| {
+            g.cast_spell(card_id, target, additional_targets, mode, x_value)
+        })?;
         cost_events.append(&mut events);
         Ok(cost_events)
     }
@@ -11901,6 +11921,11 @@ impl GameState {
             // CR 702.175 — a granted offspring cost (Zinnia).
             cost.symbols.extend(off.symbols);
         }
+        if self.scratch.cast_extra_mana.is_some()
+            && let Some(extra) = self.scratch.cast_extra_mana.take()
+        {
+            cost.symbols.extend(extra.symbols);
+        }
         // …or one paid beside the card's own kicker / offspring.
         if card.kicked_options.contains(&crate::card::GRANTED_OFFSPRING_OPTION)
             && let Some(off) = self.granted_offspring_beside_own(p, &card.definition)
@@ -13730,6 +13755,9 @@ impl GameState {
         if self.players[p].cast_paid_desert_mana > 0 {
             card.cast_desert_mana = std::mem::take(&mut self.players[p].cast_paid_desert_mana).min(255) as u8;
         }
+        if self.players[p].cast_paid_cave_mana > 0 {
+            card.cast_cave_mana = std::mem::take(&mut self.players[p].cast_paid_cave_mana).min(255) as u8;
+        }
         if self.players[p].cast_paid_snow_mana > 0 {
             card.cast_snow_mana = std::mem::take(&mut self.players[p].cast_paid_snow_mana).min(255) as u8;
         }
@@ -14074,7 +14102,14 @@ impl GameState {
                             _ => None,
                         })
                         .collect();
-                    if costs.is_empty() {
+                    // Nowhere to Run.
+                    if costs.is_empty()
+                        || self.battlefield.iter().any(|s| {
+                            self.live_statics(s).iter().any(|sa| {
+                                matches!(sa.effect, crate::effect::StaticEffect::OpponentsCreaturesWardDoesntTrigger)
+                            }) && !self.same_team(s.controller, c.controller)
+                        }) && self.computed_is_creature(c)
+                    {
                         continue;
                     }
                     (costs, c.controller)
@@ -14615,6 +14650,33 @@ impl GameState {
                     .collect()
             });
             self.target_slots_scratch.clear();
+            // CR 601.2f — nor is a target whose own tax can't be (Icefall Regent's "spells
+            // that target this cost {2} more"): naming one refused the whole cast.
+            let candidates: Vec<Target> = match spell.as_ref() {
+                Some(sp) if self.battlefield.iter().any(|c| {
+                    self.live_statics(c).iter().any(|sa| crate::effect::static_affects_spell_cost(&sa.effect))
+                }) =>
+                {
+                    let cost = |more: &[Target]| extra_cost_for_spell_targets(self, p, sp, target.as_ref(), more);
+                    let base = cost(additional_targets);
+                    candidates
+                        .into_iter()
+                        .filter(|t| {
+                            let with: Vec<Target> = additional_targets.iter().chain([t]).cloned().collect();
+                            cost(&with) <= base
+                                || self.surcharged_slot_affordable(
+                                    card_id,
+                                    target,
+                                    additional_targets,
+                                    t.clone(),
+                                    mode,
+                                    x_value,
+                                )
+                        })
+                        .collect()
+                }
+                _ => candidates,
+            };
             // CR 601.2f — a slot whose surcharge can't be paid isn't offered.
             let surcharged = optional
                 && self.find_card_anywhere(card_id).is_some_and(|c| c.definition.cost_per_extra_target.is_some());
@@ -18990,6 +19052,7 @@ impl GameState {
             || self.players[p].next_spell_flash_this_turn
             || (self.players[p].next_creature_spell_flash_this_turn && self.computed_is_creature(card))
             || self.players[p].next_matching_spell_flash.iter().any(|f| self.evaluate_requirement_on_card(f, card, p))
+            || self.players[p].matching_spells_flash_this_turn.iter().any(|f| self.evaluate_requirement_on_card(f, card, p))
             || self.players[p]
                 .next_typed_spell_flash_this_turn
                 .iter()
@@ -22810,6 +22873,10 @@ impl GameState {
         let desert_before = source
             .filter(|c| self.permanent_has_land_type(c, crate::card::LandType::Desert))
             .map(|_| self.players[p].mana_pool.total());
+        // Bat Colony — a Cave's.
+        let cave_before = source
+            .filter(|c| self.permanent_has_land_type(c, crate::card::LandType::Cave))
+            .map(|_| self.players[p].mana_pool.total());
         // CR 106.3 / 107.4h — mana from a snow source is snow mana (Blessing
         // of Frost's "{S} spent", the {S} pip).
         let snow_before = source
@@ -22891,6 +22958,13 @@ impl GameState {
             let d = pool.total().saturating_sub(total);
             if d > 0 {
                 pool.mark_from_desert(d);
+            }
+        }
+        if let Some(total) = cave_before {
+            let pool = &mut self.players[p].mana_pool;
+            let d = pool.total().saturating_sub(total);
+            if d > 0 {
+                pool.mark_from_cave(d);
             }
         }
         if let Some((total, b)) = snow_before {
@@ -23293,6 +23367,12 @@ impl GameState {
         // every activation on the bot path is a land tapping for mana, which
         // reaches most of them.
         let ability_is_mana = is_mana_ability(&ability.effect);
+        // "Any target chosen at random" (Goblin Test Pilot): drawn, not named.
+        let target = if Self::targets_at_random(&ability.effect) {
+            self.draw_random_target(&ability.effect, p, card_id)
+        } else {
+            target
+        };
 
         // CR 733.3 — before any cost is paid, so a rejected announcement
         // leaves no trace. Not for a mana ability: the auto-tapper announces
@@ -25521,6 +25601,16 @@ impl GameState {
             if count > 0 {
                 effective_mana_cost.add_generic(count);
             }
+        }
+        // "Pay enchanted creature's mana cost" (Merseine); no host, no cost to pay.
+        if ability.host_mana_cost {
+            let host = self
+                .battlefield_find(card_id)
+                .and_then(|c| c.attached_to)
+                .and_then(|h| self.battlefield_find(h))
+                .filter(|h| !h.definition.no_mana_cost && !h.face_down)
+                .ok_or(GameError::SelectionRequirementViolated)?;
+            effective_mana_cost.symbols.extend(host.definition.cost.symbols.iter().filter(|s| !matches!(s, crate::mana::ManaSymbol::X)));
         }
         // "Costs {1} more to activate for each [value]" (Loreseeker's Stone).
         if let Some(v) = &ability.mana_cost_increase {

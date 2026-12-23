@@ -336,3 +336,161 @@ fn cr_701_6a_remand_leaves_an_uncounterable_spell_alone() {
         assert_eq!(on_board(&g, id), !back);
     }
 }
+
+/// CR 614 — Damping Sphere: one {C} for a land that makes two or more, a dual land untouched; {1} for *each* earlier spell.
+#[test]
+fn damping_sphere_damps_ancient_tomb_and_not_a_dual() {
+    let mut g = pod();
+    let tomb = ready(&mut g, 1, catalog::ancient_tomb());
+    let dual = ready(&mut g, 1, catalog::watery_grave());
+    let rock = ready(&mut g, 1, catalog::sol_ring());
+    ready(&mut g, 0, printed(catalog::damping_sphere));
+    g.priority.player_with_priority = 1;
+    let mut made = Vec::new();
+    for (id, ability) in [(tomb, 0), (dual, 0), (rock, 0)] {
+        let before = g.players[1].mana_pool.total();
+        g.perform_action(GameAction::ActivateAbility {
+            card_id: id,
+            ability_index: ability,
+            target: None,
+            additional_targets: vec![],
+            x_value: None,
+            mode: None,
+        })
+        .unwrap();
+        made.push(g.players[1].mana_pool.total() - before);
+    }
+    assert_eq!(made, [1, 1, 2]);
+    assert_eq!(g.players[1].mana_pool.colorless_amount(), 3, "the Tomb's and the Ring's; the dual kept its color");
+    let bears = g.add_card_to_hand(0, catalog::grizzly_bears());
+    for earlier in 0..4 {
+        g.players[0].spells_cast_this_game_turn = earlier;
+        let card = g.players[0].hand.iter().find(|c| c.id == bears).unwrap();
+        assert_eq!(crabomination::game::actions::extra_cost_for_spell(&g, 0, card, None), earlier);
+    }
+}
+
+/// CR 702.21a — ward on an opponent's creature is silent under Nowhere to Run; shroud still is shroud.
+#[test]
+fn nowhere_to_run_silences_ward_and_leaves_shroud() {
+    let mut g = pod();
+    enters(&mut g, 0, printed(catalog::nowhere_to_run));
+    let shrouded = ready(&mut g, 1, catalog::troll_ascetic());
+    let silhana = ready(&mut g, 1, catalog::argothian_enchantress());
+    assert!(cast(&mut g, catalog::murder(), &[Target::Permanent(shrouded)], None, None).is_some());
+    assert!(!on_board(&g, shrouded), "hexproof is no shield");
+    assert!(cast(&mut g, catalog::murder(), &[Target::Permanent(silhana)], None, None).is_none(), "shroud is");
+    for ours in [false, true] {
+        let warded = ready(&mut g, usize::from(!ours), catalog::sedgemoor_witch());
+        let life = g.players[0].life;
+        g.priority.player_with_priority = 0;
+        assert!(cast(&mut g, catalog::murder(), &[Target::Permanent(warded)], None, None).is_some());
+        assert!(!on_board(&g, warded));
+        assert_eq!(g.players[0].life, life);
+    }
+}
+
+/// CR 603.4 — Faerie Miscreant needs *another*, now and as it resolves; Balefire Dragon's fire is what it dealt.
+#[test]
+fn another_miscreant_and_that_much_damage() {
+    let mut g = pod();
+    let hand = |g: &GameState| g.players[0].hand.len();
+    enters(&mut g, 0, printed(catalog::faerie_miscreant));
+    assert_eq!(hand(&g), 0);
+    enters(&mut g, 0, printed(catalog::faerie_miscreant));
+    assert_eq!(hand(&g), 1);
+    let dragon = ready(&mut g, 0, printed(catalog::balefire_dragon));
+    let wall = ready(&mut g, 1, catalog::wall_of_stone());
+    let shield = Effect::PreventNextDamage {
+        target: Selector::Player(PlayerRef::Seat(1)),
+        amount: crabomination::effect::Value::Const(4),
+    };
+    let ctx = EffectContext::for_ability(wall, 1, None);
+    g.resolve_effect(&shield, &ctx).unwrap();
+    attack(&mut g, dragon, AttackTarget::Player(1));
+    until(&mut g, 0, TurnStep::PostCombatMain);
+    assert_eq!(g.battlefield_find(wall).unwrap().damage, 2, "six, less the four prevented");
+}
+
+/// "Up to X target cards", "target creature you control with the greatest power", "target opponent or planeswalker".
+#[test]
+fn printed_targets_are_targets() {
+    let mut g = pod();
+    let spells: Vec<CardId> = (0..3).map(|_| g.add_card_to_graveyard(0, catalog::shock())).collect();
+    let at: Vec<Target> = spells.iter().map(|s| Target::Permanent(*s)).collect();
+    assert!(cast(&mut g, printed(catalog::divergent_equation), &at[1..], None, Some(2)).is_some());
+    let back: Vec<bool> = spells.iter().map(|s| g.players[0].hand.iter().any(|c| c.id == *s)).collect();
+    assert_eq!(back, [false, true, true], "those named");
+
+    let small = ready(&mut g, 0, catalog::llanowar_elves());
+    let large = ready(&mut g, 0, catalog::hill_giant());
+    let triumph = printed(catalog::triumph_of_gerrard);
+    let filter = triumph.saga_chapters[0].1.primary_target_filter().unwrap();
+    for (id, ok) in [(small, false), (large, true)] {
+        assert_eq!(g.evaluate_requirement_static(filter, &Target::Permanent(id), 0, None), ok);
+    }
+    let spitter = printed(catalog::frilled_deathspitter);
+    let filter = spitter.triggered_abilities[0].effect.primary_target_filter().unwrap();
+    let walker = ready(&mut g, 2, catalog::jace_beleren());
+    for (t, ok) in [(Target::Player(0), false), (Target::Player(2), true), (Target::Permanent(walker), true)] {
+        assert_eq!(g.evaluate_requirement_static(filter, &t, 0, None), ok);
+    }
+}
+
+/// CR 611.2c — Sundering Eruption's "can't block this turn" binds a creature that comes later; Restless Spire strikes
+/// first on your turn alone; Dauthi Voidwalker's card is chosen.
+#[test]
+fn eruption_spire_and_voidwalker() {
+    let mut g = pod();
+    let land = ready(&mut g, 1, catalog::forest());
+    let raider = ready(&mut g, 0, catalog::hill_giant());
+    cast(&mut g, printed(catalog::sundering_eruption), &[Target::Permanent(land)], None, None).unwrap();
+    let late = ready(&mut g, 1, catalog::hill_giant());
+    assert!(!g.blocker_can_block_attacker(late, raider));
+
+    for turn in [0, 1] {
+        let mut g = pod();
+        let spire = ready(&mut g, 0, printed(catalog::restless_spire));
+        g.active_player_idx = turn;
+        flood(&mut g);
+        g.priority.player_with_priority = 0;
+        g.perform_action(GameAction::ActivateAbility {
+            card_id: spire,
+            ability_index: 2,
+            target: None,
+            additional_targets: vec![],
+            x_value: None,
+            mode: None,
+        })
+        .unwrap();
+        drain_stack(&mut g);
+        let cp = g.computed_permanent(spire).unwrap();
+        assert_eq!((cp.power, cp.toughness), (2, 1));
+        assert_eq!(cp.keywords().contains(&crabomination::card::Keyword::FirstStrike), turn == 0);
+    }
+
+    let mut g = pod();
+    let dauthi = ready(&mut g, 0, printed(catalog::dauthi_voidwalker));
+    let ids = [catalog::shock(), catalog::serra_angel()].map(|d| {
+        let id = g.add_card_to_exile(1, d);
+        let c = g.exile.iter_mut().find(|c| c.id == id).unwrap();
+        c.counters.insert(crabomination::card::CounterType::Void, 1);
+        id
+    });
+    g.decider = Box::new(crabomination::decision::ScriptedDecider::new([crabomination::decision::DecisionAnswer::Cards(
+        vec![ids[0]],
+    )]));
+    g.perform_action(GameAction::ActivateAbility {
+        card_id: dauthi,
+        ability_index: 0,
+        target: None,
+        additional_targets: vec![],
+        x_value: None,
+        mode: None,
+    })
+    .unwrap();
+    drain_stack(&mut g);
+    let playable: Vec<bool> =
+        ids.iter().map(|id| g.exile.iter().find(|c| c.id == *id).unwrap().may_play_until.is_some()).collect();
+    assert_eq!(playable, [true, false]);
+}

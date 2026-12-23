@@ -221,13 +221,17 @@ impl GameState {
     /// Mycosynth Lattice made every card colorless, and the colors Painter's
     /// Servant adds (CR 105.3) after it — all of them without a Lattice. Gated
     /// on the life lane the statics share, so a board without one is a bit test.
-    fn off_battlefield_color_layer(&self) -> (bool, crate::mana::ColorSet) {
+    fn off_battlefield_color_layer(&self, card: &CardInstance) -> (bool, crate::mana::ColorSet) {
         use crate::effect::StaticEffect;
         let mut set = crate::mana::ColorSet::empty();
         if !self.battlefield.has_life_static() {
             return (false, set);
         }
-        let mut layer: Vec<(u64, Option<crate::mana::Color>)> = Vec::new();
+        // Celestial Dawn: spells you control and nonland cards you own.
+        let seat = self.stack_spell_caster(card.id).unwrap_or(card.owner);
+        let nonland = !card.definition.is_land();
+        // `Some((color, true))` sets the colour, `(color, false)` adds it.
+        let mut layer: Vec<(u64, Option<(crate::mana::Color, bool)>)> = Vec::new();
         for c in self.battlefield.iter() {
             for sa in &c.definition.static_abilities {
                 if self.static_active_is(&sa.effect, c, |e| matches!(e, StaticEffect::OffBattlefieldColorless)) {
@@ -235,7 +239,13 @@ impl GameState {
                 } else if let Some(color) = c.chosen_color
                     && self.static_active_is(&sa.effect, c, |e| matches!(e, StaticEffect::ChosenColorEverywhere))
                 {
-                    layer.push((c.battlefield_timestamp, Some(color)));
+                    layer.push((c.battlefield_timestamp, Some((color, false))));
+                } else if nonland
+                    && c.controller == seat
+                    && let Some(StaticEffect::YourCardsAndManaAreColor { color }) = self
+                        .active_static_where(&sa.effect, c, |e| matches!(e, StaticEffect::YourCardsAndManaAreColor { .. }))
+                {
+                    layer.push((c.battlefield_timestamp, Some((*color, true))));
                 }
             }
         }
@@ -247,16 +257,35 @@ impl GameState {
                     colorless = true;
                     set = crate::mana::ColorSet::empty();
                 }
-                Some(color) => set.insert(color),
+                Some((color, sets)) => {
+                    if sets {
+                        colorless = true;
+                        set = crate::mana::ColorSet::empty();
+                    }
+                    set.insert(color);
+                }
             }
         }
         (colorless, set)
     }
 
+    /// CR 609.4b — the one colour `seat` may pay coloured pips with, any of them (Celestial Dawn).
+    pub(crate) fn only_colored_mana(&self, seat: usize) -> Option<crate::mana::Color> {
+        if !self.battlefield.has_any_color_static() {
+            return None;
+        }
+        self.battlefield.iter().filter(|c| c.controller == seat).find_map(|c| {
+            self.live_statics(c).iter().find_map(|sa| match sa.effect {
+                crate::effect::StaticEffect::YourCardsAndManaAreColor { color } => Some(color),
+                _ => None,
+            })
+        })
+    }
+
     /// A card's colors off the battlefield (hand, graveyard, exile, library, the
     /// stack): printed, then layer 5 — Mycosynth Lattice, Painter's Servant.
     pub(crate) fn off_battlefield_colors(&self, card: &CardInstance) -> crate::mana::ColorSet {
-        let (colorless, painted) = self.off_battlefield_color_layer();
+        let (colorless, painted) = self.off_battlefield_color_layer(card);
         if colorless { painted } else { card.definition.printed_color_set().union(painted) }
     }
 }

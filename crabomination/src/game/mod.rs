@@ -121,6 +121,8 @@ mod deification;
 mod etb_keyword_counters;
 #[doc(hidden)]
 pub mod combat;
+mod combat_history;
+mod random_target;
 // CR 508.1d — "attack [this] if able" during a player's next turn.
 mod attack_lure;
 mod graveyard_mute;
@@ -2303,6 +2305,16 @@ pub struct ColdState {
     /// Prison). Surfaced through the server view so a UI seat renders it.
     #[serde(default)]
     pub hands_revealed_to: Vec<(usize, usize)>,
+    /// `(source, seat)`: that seat plays with their hand revealed for as long as the source
+    /// stays on the battlefield (Stromgald Spy). Dropped as either leaves.
+    #[serde(default)]
+    pub(crate) hands_shown_while: Vec<(CardId, usize)>,
+    /// Earlier turns' combat, while something asks (`game/combat_history.rs`).
+    #[serde(default)]
+    pub(crate) combat_history: Vec<combat_history::CombatNote>,
+    /// The creatures blocked in the turn now ending, for `combat_history`.
+    #[serde(default)]
+    pub(crate) blocks_noted_at_cleanup: Vec<CardId>,
     /// CR 708.2 — `(face-down permanent, seat)` pairs a "look at target
     /// face-down creature" effect has revealed (Aven Soulgazer, Spy Network).
     /// The peek persists while the permanent stays face down.
@@ -2665,6 +2677,9 @@ pub struct ResolutionScratch {
     /// the targets (`resolve_top_of_stack` drains it). Empty in bot play.
     #[serde(default)]
     pub(crate) prompt_trigger_backlog: Vec<crate::game::types::PendingTriggerPush>,
+    /// CR 601.2f — mana the cast in progress pays on top of its printed cost: multikicker, squad,
+    /// replicate, splice. Taken by the pipeline's one payment, so it is mana spent on the spell.
+    pub(crate) cast_extra_mana: Option<crate::mana::ManaCost>,
     /// CR 603.3 — enters triggers of permanents that entered mid-resolution in
     /// a Commander game, put on the stack after the resolution's state-based
     /// sweep (`arrival_triggers.rs`).
@@ -4953,6 +4968,8 @@ pub(crate) struct ResolvingSpell {
     /// `CardData::cast_desert_mana` — the card itself is out of every zone
     /// while it resolves.
     pub cast_desert_mana: u8,
+    #[serde(default)]
+    pub cast_cave_mana: u8,
     /// CR 702.157 — times its squad cost was paid (Taste of Paradise reads it as it resolves).
     #[serde(default)]
     pub squad_count: u32,
@@ -11201,7 +11218,9 @@ impl GameState {
     /// those carry `viewer`'s bit in `CardInstance::known_to`.)
     pub fn hand_revealed_by_effect(&self, viewer: usize, owner: usize) -> bool {
         // Sen Triplets — "plays with their hand revealed" this turn.
-        if self.players.iter().any(|p| p.may_play_hand_of.contains(&owner)) {
+        if self.players.iter().any(|p| p.may_play_hand_of.contains(&owner))
+            || self.hands_shown_while.iter().any(|(_, q)| *q == owner)
+        {
             return true;
         }
         if self.battlefield.iter().any(|c| {
@@ -12539,6 +12558,7 @@ impl GameState {
         self.live_statics(c).iter().any(|sa| match sa.effect {
             StaticEffect::PlayersMaySpendManaAsAnyColor => true,
             StaticEffect::YouMaySpendManaAsAnyColor
+            | StaticEffect::YourCardsAndManaAreColor { .. }
             | StaticEffect::MaySpendManaAsAnyColorForNamedSpells
             | StaticEffect::MaySpendManaAsAnyColorForCreaturesWithChosenMv
             | StaticEffect::MaySpendManaAsAnyColorForPlaneswalkerSpells
@@ -12569,7 +12589,11 @@ impl GameState {
         cost: &'a crate::mana::ManaCost,
         kind: &crate::mana::SpellKind,
     ) -> std::borrow::Cow<'a, crate::mana::ManaCost> {
-        Self::relax_cost_colors_known(self.spend_mana_as_any_color_for_spell(seat, kind), cost)
+        let free = self.spend_mana_as_any_color_for_spell(seat, kind);
+        if !free && let Some(color) = seat.and_then(|s| self.only_colored_mana(s)) {
+            return std::borrow::Cow::Owned(cost.colored_only_by(color));
+        }
+        Self::relax_cost_colors_known(free, cost)
     }
 
     /// The relaxation itself with the permission already answered — the body
@@ -19714,6 +19738,9 @@ impl GameState {
             n.lki = Some(card.copiable_definition());
         }
         retain_cold!(self.attached_copy_models, |(aura, _)| *aura != card.id);
+        // "For as long as this creature remains on the battlefield".
+        retain_cold!(self.hands_shown_while, |(source, _)| *source != card.id);
+        retain_cold!(self.combat_history, |n| n.card != card.id);
         // The oldest entry holds the original printed definition.
         if let Some(pos) = self.temporary_copies.iter().position(|tc| tc.card == card.id) {
             if let Some(def) = self.temporary_copies[pos].original_def() {
@@ -28306,6 +28333,12 @@ impl GameState {
                     pending.subject,
                 );
             }
+            if needs && Self::targets_at_random(pending.effect.targeting_view(pending.mode)) {
+                let view = pending.effect.targeting_view(pending.mode);
+                let drawn = self.draw_random_target(view, pending.controller, pending.source);
+                self.push_pending_trigger(pending, drawn);
+                continue;
+            }
             let chooser = self.trigger_target_chooser(&pending.effect, pending.controller);
             let wants_ui = !force_auto && self.seat_prompts(chooser);
             if needs && wants_ui {
@@ -34574,6 +34607,7 @@ fn card_can_change_colors(card: &CardInstance) -> bool {
         match effect {
             SE::GrantColorless { .. }
             | SE::ChosenColorEverywhere
+            | SE::YourCardsAndManaAreColor { .. }
             | SE::SetColorOfMatching { .. }
             | SE::SetColorOfMatchingToChosen { .. }
             | SE::GrantAllColors { .. } => true,
@@ -34598,6 +34632,7 @@ pub(crate) fn modification_reduces_toughness(m: &Modification) -> bool {
     match m {
         Modification::SetPowerToughness(..)
         | Modification::SetPowerToughnessToManaValue
+        | Modification::SetPowerToughnessToLoyalty
         | Modification::SetPowerToughnessLive(_)
         | Modification::SetToughness(_)
         | Modification::SwitchPowerToughness => true,
@@ -34637,6 +34672,7 @@ fn static_effect_reduces_toughness(effect: &crate::effect::StaticEffect) -> bool
         | SE::SetBaseToughnessForMatching { .. }
         | SE::SetBasePowerForMatching { .. }
         | SE::MatchingLandsAreCreatures { .. }
+        | SE::LoyalPlaneswalkersAreCreatures
         | SE::PumpPTByValue { .. }
         | SE::PumpSelfByExiledWithStats => true,
         // CR 613.4c — a toughness bonus whose filter reads tap state is lost
@@ -35543,6 +35579,25 @@ fn static_effect_to_effects(
                     out.push(mk(Layer::L5Color, None, Modification::SetColors(colors.clone())));
                 }
             }
+            StaticEffect::LoyalPlaneswalkersAreCreatures => {
+                use crate::card::{CounterType, SelectionRequirement as R};
+                let requirement = std::sync::Arc::new(R::And(
+                    std::sync::Arc::new(R::Planeswalker),
+                    std::sync::Arc::new(R::WithCounterAtLeast(CounterType::Loyalty, 1)),
+                ));
+                let mk = |layer, sublayer, modification| ContinuousEffect {
+                    timestamp,
+                    source,
+                    affected: AffectedPermanents::CardMatch { source_controller: card.controller, requirement: requirement.clone() },
+                    layer,
+                    sublayer,
+                    duration: EffectDuration::WhileSourceOnBattlefield,
+                    modification,
+                };
+                out.push(mk(Layer::L4Type, None, Modification::SetCardTypes(vec![CardType::Creature])));
+                out.push(mk(Layer::L6Ability, None, Modification::RemoveAllAbilities));
+                out.push(mk(Layer::L7PowerTough, Some(PtSublayer::SetValue), Modification::SetPowerToughnessToLoyalty));
+            }
             StaticEffect::ChosenColorEverywhere => {
                 let every = crate::effect::Selector::EachPermanent(crate::card::SelectionRequirement::Permanent);
                 if let (Some(affected), Some(color)) = (selector_to_affected(&every, card), card.chosen_color) {
@@ -35782,6 +35837,8 @@ fn static_effect_to_effects(
             | StaticEffect::CostReductionTargetingFilter { .. }
             | StaticEffect::CostReductionForYourSpellsTargetingThis { .. }
             | StaticEffect::AdditionalCostAfterFirstSpell { .. }
+            | StaticEffect::AdditionalCostPerEarlierSpell { .. }
+            | StaticEffect::OpponentsCreaturesWardDoesntTrigger
             | StaticEffect::AdditionalCost { .. }
             | StaticEffect::SacrificeSwampPerBlackSymbolToCast
             | StaticEffect::OpponentSpellsCostMore { .. }
@@ -35939,6 +35996,7 @@ fn static_effect_to_effects(
             | StaticEffect::LandsProduceColorInstead(_)
             | StaticEffect::YourBasicLandsProduceAnyColorInstead
             | StaticEffect::LandsProduceTypeInstead(_)
+            | StaticEffect::LandsTappedForTwoOrMoreMakeOneColorless
             | StaticEffect::PreventDamageBetweenSharedColorCreatures
             | StaticEffect::RedirectChosenColorSpellDamageToController
             | StaticEffect::CantCastSharingColorWithLastCastSpell
@@ -36246,6 +36304,11 @@ fn static_effect_to_effects(
             | StaticEffect::PermanentsCantPhaseIn
             | StaticEffect::MayExchangeD6WithSelfBasePt
             | StaticEffect::MayPayToRerollDieOncePerTurn { .. }
+            // Read as the attachment moves, as a turn ends, and by the payer and the off-board
+            // colour layer (`as_attached.rs`, `combat_history.rs`, `cast_cost.rs`).
+            | StaticEffect::AttachedIsCopyOfCraftCard
+            | StaticEffect::RemembersCombat
+            | StaticEffect::YourCardsAndManaAreColor { .. }
             | StaticEffect::ReplaceDamageToYouRemovingStampedCounters { .. }
             // SpellCostFloor (Trinisphere) — read at cast time by
             // `apply_spell_cost_floor`; no layer effect.
@@ -37118,7 +37181,8 @@ fn requirement_live_leaves(req: &SelectionRequirement) -> u8 {
         // this turn") — not a printed characteristic either.
         | R::AttackedThisTurn
         | R::AttackedYouThisTurn
-        | R::BlockedThisTurn => 8,
+        | R::BlockedThisTurn
+        | R::InCombatSinceYourLastUpkeep { .. } => 8,
         R::And(a, b) | R::Or(a, b) => requirement_live_leaves(a) | requirement_live_leaves(b),
         R::Not(inner) => requirement_live_leaves(inner),
         _ => 0,
@@ -38021,6 +38085,8 @@ fn blocker_matches_block_filter(
         // A resolved "can't be blocked by creatures [that player] controls"
         // (The Black Gate, `Effect::CantBeBlockedByPlayer`).
         R::ControlledBySeat(q) => blocker.controller == *q as usize,
+        // Raging River's banks.
+        R::IsObject(id) => blocker.id == *id,
         R::PowerAtMost(n) => computed.power <= *n,
         R::PowerAtLeast(n) => computed.power >= *n,
         R::ToughnessAtMost(n) => computed.toughness <= *n,

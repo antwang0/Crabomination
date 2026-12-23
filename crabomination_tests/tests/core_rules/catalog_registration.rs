@@ -1301,7 +1301,7 @@ fn a_land_type_setting_aura_takes_the_lands_abilities() {
 #[test]
 fn a_card_that_prints_losing_all_abilities_strips_them() {
     /// Everything that reaches `Modification::RemoveAllAbilities`.
-    const STRIPPERS: [&str; 10] = [
+    const STRIPPERS: [&str; 11] = [
         "remove_abilities: true",
         "RemoveAllAbilities",
         "LoseAllAbilities",
@@ -1310,6 +1310,8 @@ fn a_card_that_prints_losing_all_abilities_strips_them() {
         "CreaturesLoseAllAbilities",
         // Titania's Song's own static, which strips the whole artifact class.
         "NoncreatureArtifactsLoseAbilities",
+        // Spark Rupture: each planeswalker with loyalty.
+        "LoyalPlaneswalkersAreCreatures",
         // CR 613's full rewrite: "becomes a 3/3 Elk with no abilities".
         "ResetCreature",
         "BecomeCreatureType",
@@ -3607,9 +3609,10 @@ fn every_granted_trigger_kind_reaches_a_walk_that_reads_its_bucket() {
     const READS: &[(&str, &str, &str)] = &[
         // `dispatch_triggers_for_events` skips these; the self-ETB pushes in
         // `finalize_cast` / `play_land` read printed + statics (Lavabelly
-        // Sliver); an attachment or an instance grant cannot exist before
-        // the permanent enters.
-        ("EntersBattlefield", "SelfSource", "ps"),
+        // Sliver); an instance grant is one made to the spell, which the
+        // resolution adds as it bakes it (Cherished Hatchling). An attachment
+        // cannot exist before the permanent enters.
+        ("EntersBattlefield", "SelfSource", "pis"),
         // The per-attacker walk in `declare_attackers_banded`.
         ("Attacks", "SelfSource", "pise"),
         // `remove_to_graveyard_with_triggers` (printed, instance, equip) plus

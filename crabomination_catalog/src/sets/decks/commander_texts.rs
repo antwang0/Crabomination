@@ -7,9 +7,9 @@
 //! (`every_commander_text_corrects_a_frozen_card`); any other card is fixed where it is
 //! defined. At the retrain each row moves there and leaves this table.
 
-use super::cmdr_kit::{arc, dmg, each, kind, tgt, yours};
+use super::cmdr_kit::{arc, dmg, each, etb_if, kind, tgt, yours};
 use crate::card::{
-    CardDefinition, CounterType, CreatureType, DynamicPt, EventKind, EventScope, EventSpec, ExileReturnZone, Keyword,
+    CardDefinition, CardType, CounterType, CreatureType, DynamicPt, EventKind, EventScope, EventSpec, ExileReturnZone, Keyword,
     LandType, SelectionRequirement as R, StaticAbility, StaticEffect, TriggeredAbility, Zone,
 };
 use crate::effect::shortcut::{cascade, choose_one_then, chosen_one, on_attack, target_any};
@@ -88,6 +88,14 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
             d.as_enters_effect = Some(etb.effect);
         }),
         ("Ardent Plea", |d| d.triggered_abilities[1] = cascade(3)),
+        ("Balefire Dragon", |d| {
+            // "That much damage", not its power.
+            if let Effect::ForEach { body, .. } = &mut d.triggered_abilities[0].effect
+                && let Effect::DealDamage { amount, .. } = &mut **body
+            {
+                *amount = Value::TriggerEventAmount;
+            }
+        }),
         ("Baloth Prime", |d| {
             d.triggered_abilities.remove(0);
             d.enters_with_counters = Some((CounterType::Stun, Value::Const(6)));
@@ -134,6 +142,15 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
         }),
         ("Collected Company", may_look),
         ("Collector Ouphe", no_artifact_abilities),
+        ("Concealing Curtains", |d| {
+            // "If you do, that player discards that card, then draws a card."
+            if let Some(eye) = &mut d.back_face
+                && let Effect::Seq(steps) = &mut eye.triggered_abilities[0].effect
+                && let Some(Effect::Draw { amount, .. }) = steps.last_mut()
+            {
+                *amount = Value::CardsDiscardedThisEffect;
+            }
+        }),
         ("Consign to Memory", |d| {
             d.effect = Effect::ChooseMode(vec![
                 Effect::CounterAbility { what: tgt(R::HasTriggeredAbilityOnStack) },
@@ -173,6 +190,45 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
             ])
         }),
         ("Cursed Totem", |d| d.static_abilities[0].effect = StaticEffect::CreatureActivatedAbilitiesLockedInclMana),
+        ("Damping Sphere", |d| {
+            d.static_abilities = vec![
+                StaticAbility {
+                    description: "If a land is tapped for two or more mana, it produces {C} instead of any other type and amount.",
+                    effect: StaticEffect::LandsTappedForTwoOrMoreMakeOneColorless,
+                },
+                StaticAbility {
+                    description: "Each spell a player casts costs {1} more to cast for each other spell that player has cast this turn.",
+                    effect: StaticEffect::AdditionalCostPerEarlierSpell { amount: 1 },
+                },
+            ];
+        }),
+        ("Dauthi Voidwalker", |d| {
+            // "Choose an exiled card": theirs to weigh, not the priciest.
+            if let Effect::GrantMayPlay { what, .. } = &mut d.activated_abilities[0].effect
+                && let Selector::TakeGreatestManaValue { inner, .. } = &*what
+            {
+                let among = (**inner).clone();
+                *what = chosen_one();
+                let play = d.activated_abilities[0].effect.clone();
+                d.activated_abilities[0].effect = choose_one_then(among, PlayerRef::You, play);
+            }
+        }),
+        ("Divergent Equation", |d| {
+            // "Up to X target instant and/or sorcery cards from your graveyard."
+            let card = R::HasCardType(CardType::Instant).or(R::HasCardType(CardType::Sorcery));
+            d.effect = Effect::CapTargetsAt {
+                amount: Value::XFromCost,
+                body: Box::new(Effect::ApplyToTargets {
+                    max_targets: 20,
+                    min_targets: 0,
+                    filter: card.from_your_graveyard(),
+                    effect: Box::new(Effect::Move {
+                        what: Selector::Target(0),
+                        to: ZoneDest::Hand(PlayerRef::You),
+                    }),
+                }),
+            };
+        }),
         ("Eldrazi Confluence", |d| {
             if let Effect::ChooseModesCast { modes, .. } = &mut d.effect {
                 modes[2] = Effect::Seq(vec![
@@ -202,7 +258,20 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
             }
         }),
         ("Enlisted Wurm", |d| d.triggered_abilities[0] = cascade(6)),
+        ("Faerie Miscreant", |d| {
+            // CR 603.4 — "if you control another", asked as it triggers and again as it resolves.
+            let another = R::HasName(d.name.into()).and(R::ControlledByYou).and(R::OtherThanSource);
+            d.triggered_abilities[0] = etb_if(
+                Predicate::SelectorExists(each(another)),
+                Effect::Draw { who: Selector::You, amount: Value::ONE },
+            );
+        }),
         ("Faerie Vandal", on_second_draw),
+        ("Frilled Deathspitter", |d| {
+            if let Effect::DealDamage { to, .. } = &mut d.triggered_abilities[0].effect {
+                *to = tgt(R::OpponentPlayer.or(R::Planeswalker));
+            }
+        }),
         ("Frogmite", own_affinity),
         ("Gatekeeper of Malakir", |d| {
             let t = &mut d.triggered_abilities[0];
@@ -288,6 +357,13 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
                     .expect("five types");
             }
         }),
+        ("Nowhere to Run", |d| {
+            // Hexproof alone, and "ward abilities of those creatures don't trigger".
+            d.static_abilities[1] = StaticAbility {
+                description: "Ward abilities of creatures your opponents control don't trigger.",
+                effect: StaticEffect::OpponentsCreaturesWardDoesntTrigger,
+            };
+        }),
         ("Null Rod", no_artifact_abilities),
         ("Overlord of the Balemurk", |d| {
             let back = R::Creature.and(kind(CreatureType::Avatar).negate()).or(R::Planeswalker);
@@ -370,6 +446,24 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
                 };
             }
         }),
+        ("Restless Spire", |d| {
+            // "During your turn, this creature has first strike."
+            for a in &mut d.activated_abilities {
+                if let Effect::BecomeCreature { keywords, .. } = &mut a.effect {
+                    keywords.clear();
+                    let strikes = Effect::If {
+                        cond: Predicate::IsTurnOf(PlayerRef::You),
+                        then: Box::new(Effect::GrantKeyword {
+                            what: Selector::This,
+                            keyword: Keyword::FirstStrike,
+                            duration: Duration::EndOfTurn,
+                        }),
+                        else_: Box::new(Effect::Noop),
+                    };
+                    a.effect = Effect::Seq(vec![a.effect.clone(), strikes]);
+                }
+            }
+        }),
         ("Rootwater Hunter", |d| d.activated_abilities[0].effect = one_damage(target_any())),
         ("Sab-Sunen, Luxa Embodied", |d| {
             if let Effect::Seq(steps) = &mut d.triggered_abilities[0].effect
@@ -412,6 +506,14 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
                 **then = Effect::CounterSpell { what: tgt(R::IsSpellOnStack.and(R::Noncreature)) };
             }
         }),
+        ("Sundering Eruption", |d| {
+            // CR 611.2c — a rule for the turn, so it binds creatures that come later too.
+            if let Effect::Seq(steps) = &mut d.effect
+                && let Some(Effect::MatchingCantBlockThisTurn { live, .. }) = steps.last_mut()
+            {
+                *live = true;
+            }
+        }),
         ("Territorial Hammerskull", |d| {
             d.triggered_abilities[0].effect = Effect::Tap { what: tgt(R::Creature.and(R::ControlledByOpponent)) }
         }),
@@ -426,6 +528,22 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
                 rest_bottom_random: true,
                 ..Default::default()
             }))
+        }),
+        ("Triumph of Gerrard", |d| {
+            // "Target creature you control with the greatest power."
+            let best = || tgt(yours(R::Creature).and(R::HasGreatestPowerAmongControlled(arc(R::Creature))));
+            for (i, (_, chapter)) in d.saga_chapters.iter_mut().enumerate() {
+                *chapter = if i < 2 {
+                    Effect::AddCounter { what: best(), kind: CounterType::PlusOnePlusOne, amount: Value::ONE }
+                } else {
+                    let grant = |what, keyword| Effect::GrantKeyword { what, keyword, duration: Duration::EndOfTurn };
+                    Effect::Seq(vec![
+                        grant(best(), Keyword::Flying),
+                        grant(Selector::Target(0), Keyword::FirstStrike),
+                        grant(Selector::Target(0), Keyword::Lifelink),
+                    ])
+                };
+            }
         }),
         ("Umezawa's Jitte", |d| {
             if let Some(bonus) = d.equipped_bonus.as_mut() {

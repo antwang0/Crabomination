@@ -249,7 +249,7 @@ impl GameState {
 
     /// A choice made as a permanent enters, which has nowhere to park: a pod
     /// seat's policy answers it (`ask_entering`).
-    pub(super) fn as_enters_answer(&mut self, seat: usize, decision: &Decision) -> DecisionAnswer {
+    pub(crate) fn as_enters_answer(&mut self, seat: usize, decision: &Decision) -> DecisionAnswer {
         if self.commander_game() { self.ask_entering(seat, decision) } else { self.decider.decide(decision) }
     }
 }

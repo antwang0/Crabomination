@@ -221,6 +221,9 @@ pub struct PlayerCold {
     /// consumed into `CardData::cast_desert_mana`.
     #[serde(default)]
     pub cast_paid_desert_mana: u32,
+    /// Transient: its Cave twin, consumed into `CardData::cast_cave_mana`.
+    #[serde(default)]
+    pub cast_paid_cave_mana: u32,
     /// Transient: the snow-produced twin, consumed into
     /// `CardData::cast_snow_mana`.
     #[serde(default)]
@@ -441,6 +444,11 @@ pub struct PlayerCold {
     /// per grant, spent by the first matching cast, cleared at the turn boundary.
     #[serde(default)]
     pub next_matching_spell_flash: crate::oftenempty::OftenEmpty<crate::card::SelectionRequirement>,
+    /// "You may cast [filter] spells this turn as though they had flash"
+    /// (`Effect::GrantMatchingSpellsFlashThisTurn`, Cherished Hatchling): spent by none of them,
+    /// cleared at the turn boundary.
+    #[serde(default)]
+    pub matching_spells_flash_this_turn: crate::oftenempty::OftenEmpty<crate::card::SelectionRequirement>,
     /// CR 702.131b — a permanent with ascend has entered under this player's
     /// control, so permanent entries check for the city's blessing.
     #[serde(default)]

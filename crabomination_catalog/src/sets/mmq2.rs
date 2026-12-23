@@ -346,9 +346,13 @@ pub fn squallmonger() -> CardDefinition {
 /// Wishmonger — {3}{W} 3/3. Anyone can buy a colour of protection.
 pub fn wishmonger() -> CardDefinition {
     CardDefinition {
-        activated_abilities: vec![monger_ability(Effect::GrantProtectionFromChosenColor {
-            what: target_filtered(R::Creature),
-            duration: Duration::EndOfTurn,
+        activated_abilities: vec![monger_ability(Effect::AsPlayer {
+            // "The color of its controller's choice".
+            who: crate::effect::PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
+            body: Box::new(Effect::GrantProtectionFromChosenColor {
+                what: target_filtered(R::Creature),
+                duration: Duration::EndOfTurn,
+            }),
         })],
         ..creature(
             "Wishmonger",
