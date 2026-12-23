@@ -4741,10 +4741,10 @@ impl HeuristicBot {
             return Some(BotStep::plain(a));
         }
 
-        // CR 509.1 — in a pod nobody acts before blocks are declared, so the
+        // CR 509.1 — in a Commander game nobody acts before blocks are declared, so the
         // attacked seat's removal is for the declare attackers step.
         if state.step == TurnStep::DeclareAttackers
-            && state.players.len() > 2
+            && state.declarations_come_first()
             && !is_active
             && state.stack.is_empty()
             && let Some(a) = pick_defensive_removal_any(state, seat, &self.weights)
@@ -4766,7 +4766,7 @@ impl HeuristicBot {
                     // answer. Validated actions only, so a resolved kill
                     // falls through to the block declaration next tick.
                     if !is_active
-                        && state.players.len() == 2
+                        && !state.declarations_come_first()
                         && let Some(a) = pick_defensive_removal_any(state, seat, &self.weights)
                     {
                         return Some(BotStep::plain(a));

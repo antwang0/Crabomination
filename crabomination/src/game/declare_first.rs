@@ -22,9 +22,15 @@ fn bit(seat: usize) -> u32 {
 }
 
 impl GameState {
+    /// Whether a spell or ability has to wait for the step's declaration. Not
+    /// in the duel formats, whose pools and nets were trained acting first.
+    pub(crate) fn declarations_come_first(&self) -> bool {
+        self.players.len() > 2 || self.priority_to_actor
+    }
+
     /// The declare attackers step begins: its declaration comes first.
     pub(crate) fn open_attack_declaration(&mut self) {
-        self.declaring.attack = self.players.len() > 2 || self.priority_to_actor;
+        self.declaring.attack = self.declarations_come_first();
     }
 
     /// The declare blockers step of a multiplayer game begins: the first
@@ -150,7 +156,7 @@ impl GameState {
     /// CR 508.1 / 509.1 — the priority holder owes a declaration, and `action`
     /// is a spell, a non-mana ability or a special action: it has to wait.
     pub(crate) fn declaration_comes_first(&self, action: &GameAction) -> Option<GameError> {
-        if self.declaring == Declaring::default() {
+        if !matches!(self.step, TurnStep::DeclareAttackers | TurnStep::DeclareBlockers) || !self.declarations_come_first() {
             return None;
         }
         let seat = self.priority.player_with_priority;
@@ -158,7 +164,7 @@ impl GameState {
             TurnStep::DeclareAttackers => {
                 self.declaring.attack && self.attacking.is_empty() && self.may_declare_attack(seat)
             }
-            TurnStep::DeclareBlockers => self.declaring.blocks & bit(seat) != 0 && self.block_declaration_due(seat),
+            TurnStep::DeclareBlockers => self.defender_declares_first(),
             _ => false,
         };
         (owed && (action.is_special_action() || self.split_second_blocks(action))).then_some(GameError::DeclareFirst)
