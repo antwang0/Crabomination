@@ -3028,7 +3028,7 @@ pub fn baneblade_scoundrel() -> CardDefinition {
     let shrink = || {
         on_self(
             EventKind::BecomesBlocked,
-            pump(each(R::Creature.and(R::BlockingOrBlockedBySource)), -1, -1),
+            pump(Selector::BlockingCreatures, -1, -1),
         )
     };
     let toll = filtered(

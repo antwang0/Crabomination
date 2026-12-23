@@ -5,6 +5,7 @@
 use super::GameState;
 use super::types::{AttackTarget, TurnStep};
 use crate::card::{CardId, CardInstance};
+use smallvec::SmallVec;
 
 impl GameState {
     /// What `attacker` is attacking, or was as it left combat.
@@ -15,6 +16,35 @@ impl GameState {
             .find_map(of)
             .or_else(|| self.left_while_attacking.iter().rev().find_map(of))
             .or_else(|| self.removed_attacks.iter().rev().find_map(of))
+    }
+
+    /// What `id` is blocking (`as_blocker`) or being blocked by, or, once it has
+    /// left combat, was (CR 113.7a): "destroy that creature" of a block trigger
+    /// whose source was bounced in response.
+    pub(crate) fn blocks_or_last_known(&self, id: CardId, as_blocker: bool) -> SmallVec<[CardId; 4]> {
+        let mut out: SmallVec<[CardId; 4]> = if as_blocker {
+            self.attackers_blocked_by(id).into()
+        } else {
+            self.blockers_of(id).into_iter().collect()
+        };
+        if out.is_empty() && !self.is_blocking(id) && !self.attacking.iter().any(|a| a.attacker == id) {
+            out.extend(self.blocks_declared_this_turn.iter().filter_map(|&(b, a)| {
+                if as_blocker { (b == id).then_some(a) } else { (a == id).then_some(b) }
+            }));
+        }
+        out
+    }
+
+    /// `attacker` left combat: nothing blocks it any more. CR 509.1g — what did
+    /// is a blocking creature still, until combat ends or it leaves too (Hezrou,
+    /// Goblin Swine-Rider). Commander games only; a duel forgets it, as its nets
+    /// and traces were recorded.
+    pub(crate) fn release_blockers_of(&mut self, attacker: CardId) {
+        let stays = self.commander_game();
+        self.block_map.retain(|_, atks| {
+            atks.retain(|a| *a != attacker);
+            stays || !atks.is_empty()
+        });
     }
 
     /// Whether attackers were declared this combat, some of them perhaps gone

@@ -21,6 +21,8 @@ pub(crate) const SUBJECT_IN_GY: u8 = 1;
 pub(crate) const SOURCE_GONE: u8 = 2;
 /// ... the subject did.
 pub(crate) const SUBJECT_GONE: u8 = 4;
+/// Not stored: the resolving ability was activated.
+pub(crate) const ACTIVATED: u8 = 8;
 
 /// Which references `item` holds to `id`: as a target, and as an object whose
 /// last known information it may read.
@@ -150,6 +152,14 @@ impl GameState {
         }
         for b in self.left_while_blocking.iter_mut().filter(|b| **b == id) {
             *b = old;
+        }
+        // The new one has blocked nothing and nothing has blocked it this turn.
+        for i in 0..self.blocks_declared_this_turn.len() {
+            let (b, a) = self.blocks_declared_this_turn[i];
+            if b == id || a == id {
+                let now = |c: CardId| if c == id { old } else { c };
+                self.blocks_declared_this_turn[i] = (now(b), now(a));
+            }
         }
         let turn = |t: &mut Target| {
             if *t == Target::Permanent(id) {

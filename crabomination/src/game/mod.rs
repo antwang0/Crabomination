@@ -257,6 +257,7 @@ mod answer_log;
 pub(crate) mod spell_copy;
 mod trigger_time;
 mod arrival_triggers;
+mod x_prompt;
 mod trigger_slots;
 mod probing_telepathy;
 mod cast_watch;
@@ -5887,7 +5888,7 @@ impl GameState {
             let Some(host) = eq.attached_to else { return };
             // Same rule as `dispatch_board_scan`'s leg, which this function is
             // the `debug_assert!` cross-check for.
-            let Some(bonus) = self.live_trigger_bonus(eq) else { return };
+            let Some(bonus) = self.live_bonus(eq).filter(|b| !b.triggered_abilities.is_empty()) else { return };
             out.push((
                 host,
                 if bonus.triggers_on_equipment { eq.id } else { host },
@@ -8503,15 +8504,7 @@ impl GameState {
         if t.is_empty() || self.lost_all_abilities(c.id) { &[] } else { t }
     }
 
-    /// CR 113.10b — the bonus an attachment hands its host, when it carries
-    /// triggers and the attachment hasn't lost its abilities.
-    #[inline]
-    pub(crate) fn live_trigger_bonus<'a>(&self, c: &'a CardInstance) -> Option<&'a crate::card::EquipBonus> {
-        let bonus = c.definition.equipped_bonus.as_ref()?;
-        (!bonus.triggered_abilities.is_empty() && !self.lost_all_abilities(c.id)).then_some(bonus)
-    }
-
-    /// [`live_trigger_bonus`](Self::live_trigger_bonus) for a soulbond half.
+    /// CR 113.10b — [`live_bonus`](Self::live_bonus) for the triggers of a soulbond half.
     #[inline]
     pub(crate) fn live_soulbond_bonus<'a>(&self, c: &'a CardInstance) -> Option<&'a crate::card::SoulbondBonus> {
         let bonus = c.definition.soulbond_bonus.as_ref()?;
@@ -30580,6 +30573,7 @@ impl GameState {
                 target,
                 additional_targets,
                 x_value,
+                mode,
                 kind,
             } => {
                 // CR 602.5 — the activator picked how to pay one of the
@@ -30669,7 +30663,7 @@ impl GameState {
                             return Err(GameError::DecisionAnswerMismatch);
                         };
                         return self.replay_activation(
-                            card_id, ability_index, target, additional_targets, Some(n),
+                            card_id, ability_index, target, additional_targets, Some(n), mode,
                         );
                     }
                     K::GraveyardTarget => {
@@ -30683,11 +30677,11 @@ impl GameState {
                             return Err(GameError::DecisionAnswerMismatch);
                         };
                         return self.replay_activation(
-                            card_id, ability_index, Some(Target::Permanent(id)), additional_targets, x_value,
+                            card_id, ability_index, Some(Target::Permanent(id)), additional_targets, x_value, mode,
                         );
                     }
                 }
-                return self.replay_activation(card_id, ability_index, target, additional_targets, x_value);
+                return self.replay_activation(card_id, ability_index, target, additional_targets, x_value, mode);
             }
         };
         // CR 704.3 — not while the resolution this answer resumed is paused
@@ -30719,6 +30713,7 @@ impl GameState {
         target: Option<Target>,
         additional_targets: Vec<Target>,
         x_value: Option<u32>,
+        mode: Option<usize>,
     ) -> Result<Vec<GameEvent>, GameError> {
         self.replay_action(GameAction::ActivateAbility {
             card_id,
@@ -30726,7 +30721,7 @@ impl GameState {
             target,
             additional_targets,
             x_value,
-            mode: None,
+            mode,
         })
     }
 
@@ -33234,7 +33229,10 @@ impl GameState {
             ctx.cast_via_madness = src.cast_via_madness;
         }
         ctx.source_gone = gone & new_object::SOURCE_GONE != 0;
-        ctx.ability_controller = ctx.source.map(|s| (s, ctx.controller));
+        // Not an activated ability's: any player may activate a Xantcha or a
+        // Soul Ransom, and its controller is whoever has it.
+        ctx.ability_controller =
+            ctx.source.filter(|_| gone & new_object::ACTIVATED == 0).map(|s| (s, ctx.controller));
         let subject_gone = gone & new_object::SUBJECT_GONE != 0
             || (gone & new_object::SUBJECT_IN_GY != 0
                 && trigger_source_ent.and_then(|e| e.as_card_id()).is_some_and(|id| {

@@ -444,7 +444,7 @@ pub struct EffectContext {
     /// The same of `source`: "return this to its owner's hand" from a
     /// permanent that left in response finds nothing.
     pub source_gone: bool,
-    /// CR 113.8 — the resolving triggered or activated ability's source and its
+    /// CR 113.8 — the resolving triggered ability's source and its
     /// controller: "you", spelled `ControllerOf(This)` where a body runs as
     /// another player (a villainous choice), whoever has the source by now.
     pub ability_controller: Option<(CardId, usize)>,
@@ -42694,6 +42694,8 @@ impl GameState {
                         EntityRef::Permanent(c) => Some(c),
                         _ => None,
                     })
+                    // CR 113.7a — it still deals the damage if it has left.
+                    .or(ctx.source.filter(|_| matches!(dealer, Selector::This)))
                 else {
                     return Ok(());
                 };
@@ -42723,7 +42725,7 @@ impl GameState {
                 if !yes {
                     return Ok(());
                 }
-                let power = self.computed_permanent(src).map_or(0, |cp| cp.power).max(0) as u32;
+                let power = self.evaluate_value(&crate::effect::Value::PowerOf(std::sync::Arc::new(dealer.clone())), ctx).max(0) as u32;
                 for v in victims {
                     self.deal_damage_to_from(EntityRef::Permanent(v), power, Some(src), events);
                 }
@@ -48805,10 +48807,10 @@ impl GameState {
                 .collect(),
             Selector::BlockedAttacker => {
                 let blocked_by = |blocker: CardId| -> Vec<EntityRef> {
-                    self.attackers_blocked_by(blocker)
-                        .iter()
-                        .filter(|aid| self.battlefield.find_by_id(**aid).is_some())
-                        .map(|aid| EntityRef::Permanent(*aid))
+                    self.blocks_or_last_known(blocker, true)
+                        .into_iter()
+                        .filter(|aid| self.battlefield.find_by_id(*aid).is_some())
+                        .map(EntityRef::Permanent)
                         .collect()
                 };
                 let own = ctx.source.map(blocked_by).unwrap_or_default();
@@ -48890,7 +48892,7 @@ impl GameState {
             // The mirror of `BlockedAttacker`, with the same watcher fallback.
             Selector::CreaturesBlockingTriggerSource => match ctx.trigger_source {
                 Some(EntityRef::Permanent(subject)) => self
-                    .blockers_of(subject)
+                    .blocks_or_last_known(subject, false)
                     .into_iter()
                     .filter(|bid| self.battlefield.find_by_id(*bid).is_some())
                     .map(EntityRef::Permanent)
@@ -48899,7 +48901,7 @@ impl GameState {
             },
             Selector::BlockingCreatures => {
                 let blocking = |attacker: CardId| -> Vec<EntityRef> {
-                    self.blockers_of(attacker)
+                    self.blocks_or_last_known(attacker, false)
                         .into_iter()
                         .filter(|bid| self.battlefield.find_by_id(*bid).is_some())
                         .map(EntityRef::Permanent)
