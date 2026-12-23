@@ -1948,8 +1948,10 @@ fn cr_508_1a_a_duel_pass_declares_nothing() {
         x_value: None,
     })
     .expect("the opponent acts");
-    late.perform_action(GameAction::PassPriority).expect("and passes");
-    assert_eq!(late.player_with_priority(), 0);
+    while late.player_with_priority() != 0 {
+        late.perform_action(GameAction::PassPriority).expect("and passes");
+    }
+    assert_eq!(late.step, TurnStep::DeclareAttackers);
     let again = late.perform_action(GameAction::DeclareAttackers(vec![attack]));
     assert!(matches!(again, Err(crabomination::game::GameError::AttackersAlreadyDeclared)));
     g.perform_action(GameAction::DeclareAttackers(vec![attack])).expect("attack");
