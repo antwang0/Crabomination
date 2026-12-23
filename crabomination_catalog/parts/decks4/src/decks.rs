@@ -1620,3 +1620,8 @@ pub use cmdr_dec22_zf::*;
 #[path = "../../../src/sets/decks/cmdr_dec22_zg.rs"]
 mod cmdr_dec22_zg;
 pub use cmdr_dec22_zg::*;
+#[path = "../../../src/sets/decks/cmdr_kit.rs"]
+mod cmdr_kit;
+#[path = "../../../src/sets/decks/cmdr_dec23_a.rs"]
+mod cmdr_dec23_a;
+pub use cmdr_dec23_a::*;
