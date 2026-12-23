@@ -37,6 +37,8 @@ pub struct SnapshotSinkState {
     /// Latest published authoritative state, or `None` before the first
     /// publish. Shared via `Arc`, so cloning the sink state is cheap.
     pub state: Option<Arc<GameState>>,
+    /// The match's replayable record ([`game_record`]), if it is kept.
+    pub record: Option<std::path::PathBuf>,
 }
 
 // `GameState` isn't `Debug`, so report only whether a state is present.
@@ -173,6 +175,7 @@ pub mod lobby;
 mod remote_bot;
 mod decision_log;
 pub mod game_record;
+pub mod film;
 mod replay;
 pub mod undo;
 pub mod hint;
@@ -779,7 +782,10 @@ pub fn run_match_with(
     // Optional replayable record (`game_record`): from here, once the seats
     // are set up, since manual mana and bot seat flags change what an
     // action does.
-    let _record = game_record::GameRecord::begin(&state, &record_seats, journal);
+    let record = game_record::GameRecord::begin(&state, &record_seats, journal);
+    if let Some(mut sink) = snapshot_sink.as_ref().and_then(|s| s.lock().ok()) {
+        sink.record = record.path.clone();
+    }
 
     // Reattach drain: forwards reconnecting `SeatChannel`s into the actor as
     // `Inbox::Attach`. Holding a `merged_tx` clone keeps the merged channel

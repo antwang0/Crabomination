@@ -306,8 +306,12 @@ pub fn handle_auto_pass_toggle(
     mut ff: ResMut<FastForward>,
     btn: Query<&Interaction, (Changed<Interaction>, With<AutoPassButton>)>,
     mut label_q: Query<&mut Text, With<AutoPassButtonLabel>>,
+    replay: Option<Res<crate::replay::Replay>>,
 ) {
-    let key = !text_input.typing() && binds.just_pressed(&keyboard, crate::keybinds::Action::HoldPriority);
+    // `H` is for the hands in a replay.
+    let key = replay.is_none()
+        && !text_input.typing()
+        && binds.just_pressed(&keyboard, crate::keybinds::Action::HoldPriority);
     let pressed = btn.iter().any(|i| *i == Interaction::Pressed);
     if key || pressed {
         ff.manual_priority = !ff.manual_priority;

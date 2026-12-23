@@ -120,6 +120,59 @@ pub(super) fn event_primary_card(ev: &crabomination::net::GameEventWire) -> Opti
     }
 }
 
+/// A line the log gets for something that happened.
+#[derive(Clone, Debug)]
+pub enum LogLine {
+    /// The rule a turn begins with.
+    Turn(String),
+    Event { text: String, color: Color, card: Option<crate::systems::ui_card_hover::UiCardHover> },
+}
+
+/// What `events` say in the log, in order. `view` is what they led to.
+pub fn log_lines(
+    events: &[crabomination::net::GameEventWire],
+    names: &crate::game::CardNames,
+    view: Option<&crabomination::net::ClientView>,
+) -> Vec<LogLine> {
+    use crabomination::net::GameEventWire as E;
+    let mut lines = Vec::new();
+    for ev in events {
+        if let E::TurnStarted { player, turn } = ev {
+            let who = view.map(|cv| player_name(cv, *player)).unwrap_or_else(|| format!("P{player}"));
+            lines.push(LogLine::Turn(format!("──  Turn {turn} · {who}  ──")));
+            // CR 103.5 — name the die-roll winner once, at the top of the
+            // log, where the player is already looking. A game line, like the
+            // divider above it: a take-back of the mulligan takes both out.
+            if *turn == 1
+                && let Some(cv) = view
+            {
+                let starter = player_name(cv, cv.starting_player);
+                let text = if cv.starting_player == cv.your_seat {
+                    "You are on the play.".to_string()
+                } else if cv.your_seat == crabomination::net::SPECTATOR_SEAT {
+                    format!("{starter} is on the play.")
+                } else {
+                    format!("{starter} is on the play — you are on the draw.")
+                };
+                lines.push(LogLine::Event { text, color: theme::TEXT_BODY, card: None });
+            }
+            continue;
+        }
+        // Internal/no-display events format to an empty body — skip them
+        // rather than emitting a blank log row.
+        let body = format_event(ev, names, view);
+        if body.is_empty() {
+            continue;
+        }
+        let card = event_primary_card(ev)
+            // No name: a card in a hidden zone, with nothing to preview.
+            .and_then(|id| Some((id, names.by_id.get(&id)?)))
+            .map(|(id, n)| crate::systems::ui_card_hover::UiCardHover::card(n, Some(id)));
+        lines.push(LogLine::Event { text: format!("{}{}", event_glyph(ev), body), color: event_color(ev), card });
+    }
+    lines
+}
+
 /// Pretty-print a `GameEventWire` for the in-game log, resolving any
 /// CardId via the running `CardNames` map (so the player sees real card
 /// names instead of `CardId(N)` debug strings) and seats via the view's

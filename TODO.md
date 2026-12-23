@@ -302,8 +302,8 @@ rejected `GameAction` restores the exact pre-action state, structurally killing
 the audit-P0 partial-mutation family (Squad/Casualty under-pay,
 `declare_attackers` mid-loop corruption, back-face land corruption, madness
 mana loss); (b) player-facing undo/take-back — instant vs the bot,
-consent-gated in multiplayer. The same checkpoint recorder later feeds the
-replay scrubber and crash recovery.
+consent-gated in multiplayer. (The replay viewer plays the game's record
+instead: `server::film`.)
 
 **Approach: whole-state snapshots, not inverse commands.** `GameState` has a
 hand-written `Clone` (`game/mod.rs:859`) and full serde, and bot dry-runs
@@ -856,8 +856,11 @@ files carry first-appearance card names, since wire events hold only ids), and
 `CRAB_DECISION_LOG` (`server/decision_log.rs`) logs every human action beside
 what the heuristic bot would have done — one JSONL line per decision with an
 `agree` flag and a disagreement tally; sort by `agree:false` to debug the bot.
-Still open: an in-client replay mode driving the real renderer with step/seek,
-and state-hash checkpoints for deterministic reproduction.
+The client's replay viewer (2026-12-23, `docs/CLIENT_BACKLOG.md` "Replays")
+plays `server::game_record`'s action records, or the views it saw of a server's
+match. Still open: state-hash checkpoints for deterministic reproduction. A
+record from another version of the engine is played as far as its actions still
+apply, and the viewer says so.
 
 ### Scryfall Art Pre-fetch CLI
 `all_cube_cards()` drives the in-game prefetch, but there is no standalone CLI

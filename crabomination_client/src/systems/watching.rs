@@ -25,9 +25,10 @@ use crate::systems::animate::AnimationSpeed;
 use crate::theme::{self, HoverTint, UiFonts};
 use crate::ui_button::Button;
 
-/// Whether `cv` is a watcher's view: nobody at the table is its viewer.
+/// Whether `cv` is only watched: nobody at the table is its viewer, or it is
+/// a replay (`crate::replay`), seen from the side of someone who was.
 pub fn is_watching(cv: &ClientView) -> bool {
-    cv.your_seat == SPECTATOR_SEAT
+    cv.your_seat == SPECTATOR_SEAT || cv.read_only
 }
 
 /// A node only for someone in the match, shown unless they are watching.
@@ -93,6 +94,8 @@ pub fn sync_watching(
     mut players_only: Query<&mut Node, (With<PlayersOnly>, Without<WatchPanel>)>,
 ) {
     let watching = view.0.as_ref().is_some_and(is_watching);
+    // It has controls of its own there.
+    let replay = view.0.as_ref().is_some_and(|cv| cv.read_only);
     let show = |node: &mut Mut<Node>, on: bool| {
         let want = if on { Display::Flex } else { Display::None };
         if node.display != want {
@@ -100,7 +103,7 @@ pub fn sync_watching(
         }
     };
     for mut node in &mut panel {
-        show(&mut node, watching);
+        show(&mut node, watching && !replay);
     }
     for mut node in &mut players_only {
         show(&mut node, !watching);

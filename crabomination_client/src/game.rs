@@ -121,6 +121,16 @@ impl GameLog {
         self.append(text, color, false, true, card);
     }
 
+    /// Push what something that happened says: a turn's divider (#5), or a
+    /// line that coalesces with its like (#7).
+    pub fn push_line(&mut self, line: crate::systems::game_ui::LogLine) {
+        use crate::systems::game_ui::LogLine;
+        match line {
+            LogLine::Turn(label) => self.push_divider(label),
+            LogLine::Event { text, color, card } => self.push_event_with_card(text, color, card),
+        }
+    }
+
     /// Insert a turn-divider row (#5). Always a fresh entry — it breaks
     /// any in-progress coalescing run, so events from different turns
     /// never merge across the boundary.
@@ -606,6 +616,33 @@ pub struct CardNames {
 }
 
 impl CardNames {
+    /// Take in every card `cv` names: hands, battlefield, graveyards and
+    /// spells on the stack. An opponent's face-down hand stays anonymous.
+    pub fn learn(&mut self, cv: &crabomination::net::ClientView) {
+        use crabomination::net::{HandCardView, StackItemKind, StackItemView};
+        for player in &cv.players {
+            for h in &player.hand {
+                if let HandCardView::Known(k) = h {
+                    self.by_id.insert(k.id, k.name.clone());
+                }
+            }
+            for g in &player.graveyard {
+                self.by_id.insert(g.id, g.name.clone());
+            }
+        }
+        for c in &cv.battlefield {
+            self.by_id.insert(c.id, c.name.clone());
+        }
+        for item in &cv.stack {
+            // An ability's source is somewhere else, under its own name.
+            if let StackItemView::Known(k) = item
+                && k.kind == StackItemKind::Spell
+            {
+                self.by_id.insert(k.source, k.name.clone());
+            }
+        }
+    }
+
     /// Look up a card's name. One the viewer hasn't seen (the card an
     /// opponent drew) is "a card".
     pub fn get(&self, id: CardId) -> String {

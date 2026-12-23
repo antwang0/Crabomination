@@ -52,7 +52,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde::{Deserialize, Serialize};
 
-use crate::game::{GameAction, GameError, GameState};
+use crate::game::{GameAction, GameError, GameEvent, GameState};
 use crate::net::{BotKind, LobbyFormat, TableSettings};
 
 use super::Resumed;
@@ -225,6 +225,8 @@ impl Journal {
 /// [`super::replay::MatchReplay`]; dropping it disarms the sink.
 pub(crate) struct GameRecord {
     active: bool,
+    /// The record directory's file.
+    pub(crate) path: Option<PathBuf>,
 }
 
 impl GameRecord {
@@ -234,7 +236,7 @@ impl GameRecord {
     pub(crate) fn begin(state: &GameState, human_seats: &[usize], journal: Option<Journal>) -> Self {
         let in_dir = record_dir().filter(|(_, _, every)| !human_seats.is_empty() || *every);
         if in_dir.is_none() && journal.is_none() {
-            return Self { active: false };
+            return Self { active: false, path: None };
         }
         let start_line = |table: Option<&TableRecord>| {
             let mut start = serde_json::json!({
@@ -251,30 +253,34 @@ impl GameRecord {
         };
         let mut files = Vec::new();
         let mut written = 0;
-        if let Some((dir, keep, _)) = in_dir {
-            files.extend(start_line(None).and_then(|line| create_in(&dir, keep, &line)));
+        let mut path = None;
+        if let Some((dir, keep, _)) = in_dir
+            && let Some((file, at)) = start_line(None).and_then(|line| create_in(&dir, keep, &line))
+        {
+            files.push(file);
+            path = Some(at);
         }
-        if let Some(Journal { path, start }) = journal {
+        if let Some(Journal { path: at, start }) = journal {
             let file = match start {
                 JournalStart::New(table) => start_line(Some(&table)).ok_or_else(|| "state doesn't serialize".into()).and_then(
                     |line| {
-                        let mut f = private_file(&path).map_err(|e| e.to_string())?;
+                        let mut f = private_file(&at).map_err(|e| e.to_string())?;
                         writeln!(f, "{line}").map_err(|e| e.to_string())?;
                         Ok(f)
                     },
                 ),
                 JournalStart::Continue { lines } => {
                     written = lines;
-                    keep_lines(&path, 1 + lines).map_err(|e| e.to_string())
+                    keep_lines(&at, 1 + lines).map_err(|e| e.to_string())
                 }
             };
             match file {
                 Ok(f) => files.push(BufWriter::new(f)),
-                Err(e) => eprintln!("match journal {}: {e}; this match won't survive a server restart", path.display()),
+                Err(e) => eprintln!("match journal {}: {e}; this match won't survive a server restart", at.display()),
             }
         }
         if files.is_empty() {
-            return Self { active: false };
+            return Self { active: false, path: None };
         }
         for f in &mut files {
             let _ = f.flush();
@@ -282,27 +288,32 @@ impl GameRecord {
         SINK.with(|s| {
             *s.borrow_mut() = Some(Sink { files, turn: state.turn_number, written, points: Vec::new() });
         });
-        Self { active: true }
+        Self { active: true, path }
     }
 }
 
 /// A new `game-*.jsonl` in `dir` holding `start_line`, the newest `keep` of
 /// them left standing.
-fn create_in(dir: &Path, keep: usize, start_line: &str) -> Option<BufWriter<File>> {
+fn create_in(dir: &Path, keep: usize, start_line: &str) -> Option<(BufWriter<File>, PathBuf)> {
     std::fs::create_dir_all(dir).ok()?;
     if keep != usize::MAX {
-        prune(dir, keep - 1);
+        prune(dir, keep - 1, "game-", ".jsonl");
     }
+    let path = dir.join(new_name("game-", ".jsonl"));
+    let mut f = BufWriter::new(File::create(&path).ok()?);
+    writeln!(f, "{start_line}").ok()?;
+    Some((f, path))
+}
+
+/// A file name nothing has had: names sort by the time they were given.
+pub(super) fn new_name(prefix: &str, suffix: &str) -> String {
     static SEQ: AtomicU64 = AtomicU64::new(0);
     let ts = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs())
         .unwrap_or(0);
     let seq = SEQ.fetch_add(1, Ordering::Relaxed);
-    let path = dir.join(format!("game-{ts}-{}-{seq}.jsonl", std::process::id()));
-    let mut f = BufWriter::new(File::create(&path).ok()?);
-    writeln!(f, "{start_line}").ok()?;
-    Some(f)
+    format!("{prefix}{ts}-{}-{seq}{suffix}", std::process::id())
 }
 
 /// Create (or empty) a file only this user can read: a journal holds every
@@ -342,14 +353,14 @@ impl Drop for GameRecord {
     }
 }
 
-/// Keep the newest `keep` `game-*.jsonl` files in `dir` (names start with
-/// the unix time, so name order is age order).
-fn prune(dir: &Path, keep: usize) {
+/// Keep the newest `keep` of `dir`'s files whose names start and end like
+/// this ([`new_name`], so name order is age order).
+pub(super) fn prune(dir: &Path, keep: usize, prefix: &str, suffix: &str) {
     let Ok(rd) = std::fs::read_dir(dir) else { return };
     let mut files: Vec<PathBuf> = rd
         .filter_map(|e| e.ok().map(|e| e.path()))
         .filter(|p| {
-            p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("game-") && n.ends_with(".jsonl"))
+            p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with(prefix) && n.ends_with(suffix))
         })
         .collect();
     files.sort();
@@ -536,15 +547,21 @@ pub fn replay(
     Ok(state)
 }
 
-/// Apply line `i` to `state`, the state it was recorded in.
-fn apply_line(rec: &Recording, i: usize, line: &Line, state: &mut GameState) -> Result<(), String> {
+/// Apply line `i` to `state`, the state it was recorded in. Returns what
+/// happened in it.
+pub(super) fn apply_line(rec: &Recording, i: usize, line: &Line, state: &mut GameState) -> Result<Vec<GameEvent>, String> {
+    let mut events = Vec::new();
     match line {
         Line::Action { seat, rng, action, outcome } => {
             state.rng.reseed(*rng);
             let got = if matches!(action, GameAction::Concede) {
-                if state.concede(*seat).is_empty() { Outcome::Rejected } else { Outcome::Accepted }
+                events = state.concede(*seat);
+                if events.is_empty() { Outcome::Rejected } else { Outcome::Accepted }
             } else {
-                Outcome::of(&state.perform_action(action.clone()))
+                let result = state.perform_action(action.clone());
+                let outcome = Outcome::of(&result);
+                events = result.unwrap_or_default();
+                outcome
             };
             if got != *outcome {
                 return Err(format!("line {i}: seat {seat} {action:?} was {outcome:?}, replays {got:?}"));
@@ -552,7 +569,7 @@ fn apply_line(rec: &Recording, i: usize, line: &Line, state: &mut GameState) -> 
         }
         Line::Concede { seat, rng } => {
             state.rng.reseed(*rng);
-            state.concede(*seat);
+            events = state.concede(*seat);
         }
         Line::Rewind { to, rng } => {
             if *to >= i {
@@ -576,7 +593,7 @@ fn apply_line(rec: &Recording, i: usize, line: &Line, state: &mut GameState) -> 
         }
         Line::Clocks { .. } | Line::Restored {} => {}
     }
-    Ok(())
+    Ok(events)
 }
 
 // ── After a server restart ──────────────────────────────────────────────
@@ -667,18 +684,14 @@ pub fn restore(path: &Path) -> Result<Restored, String> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::server::{HeuristicBot, SeatOccupant, run_match};
 
-    /// A whole bot-vs-bot match, recorded, replays from its file to the
-    /// same end: every action's outcome and every turn's fingerprint
-    /// match, and so does the final position. Then the same game with a
-    /// take-back spliced in (played on to line m, taken back to before line
-    /// k, replayed from there) still reaches the same end.
-    #[test]
-    fn a_recorded_match_replays_to_the_same_end() {
-        let dir = std::env::temp_dir().join(format!("crab-game-record-{}", std::process::id()));
+    /// A whole bot-vs-bot match as its file has it, and the sizes of the
+    /// libraries and graveyards it ended with.
+    pub(crate) fn a_recorded_match(name: &str) -> (Recording, (Vec<usize>, Vec<usize>)) {
+        let dir = std::env::temp_dir().join(format!("crab-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let d2 = dir.clone();
         let final_print = std::thread::Builder::new()
@@ -701,9 +714,38 @@ mod tests {
             .unwrap();
         let file = std::fs::read_dir(&dir).unwrap().next().expect("a record").unwrap().path();
         let rec = load(&file).unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
         let actions = rec.lines.iter().filter(|l| matches!(l, Line::Action { .. })).count();
         let turns = rec.lines.iter().filter(|l| matches!(l, Line::Turn(_))).count();
         assert!(actions > 20 && turns > 3, "a real game: {actions} actions, {turns} turns");
+        (rec, final_print)
+    }
+
+    impl Recording {
+        /// The same game, had it been played on to line `m`, taken back to
+        /// before the first action from line `k` on, and played again.
+        pub(crate) fn taken_back(&self, k: usize, m: usize) -> Recording {
+            let k = (k..self.lines.len()).find(|&i| matches!(self.lines[i], Line::Action { .. })).unwrap();
+            let Line::Action { rng, .. } = self.lines[k] else { unreachable!() };
+            let mut lines = self.lines[..m.max(k + 1)].to_vec();
+            lines.push(Line::Rewind { to: k, rng });
+            lines.extend_from_slice(&self.lines[k..]);
+            Recording {
+                players: self.players.clone(),
+                human_seats: vec![],
+                table: None,
+                start: self.start.clone(),
+                lines,
+            }
+        }
+    }
+
+    /// A match replays from its file to the same end: every action's outcome
+    /// and every turn's fingerprint match, and so does the final position.
+    /// So does the same game with a take-back in it.
+    #[test]
+    fn a_recorded_match_replays_to_the_same_end() {
+        let (rec, final_print) = a_recorded_match("game-record");
         let end = replay(&rec, rec.lines.len(), |_, _, _| {}).unwrap();
         assert!(end.is_game_over(), "the replay reaches the recorded end");
         assert_eq!(Fingerprint::of(&end).library, final_print.0);
@@ -711,24 +753,11 @@ mod tests {
 
         let n = rec.lines.len();
         for (k, m) in [(n / 4, n / 2), (n / 2, n / 2 + 1), (n / 3, n * 3 / 4)] {
-            let k = (k..n).find(|&i| matches!(rec.lines[i], Line::Action { .. })).unwrap();
-            let Line::Action { rng, .. } = rec.lines[k] else { unreachable!() };
-            let m = m.max(k + 1);
-            let mut lines = rec.lines[..m].to_vec();
-            lines.push(Line::Rewind { to: k, rng });
-            lines.extend_from_slice(&rec.lines[k..]);
-            let took_back = Recording {
-                players: rec.players.clone(),
-                human_seats: vec![],
-                table: None,
-                start: rec.start.clone(),
-                lines,
-            };
+            let took_back = rec.taken_back(k, m);
             let end2 = replay(&took_back, took_back.lines.len(), |_, _, _| {})
                 .unwrap_or_else(|e| panic!("taken back from {m} to {k}: {e}"));
             assert_eq!(Fingerprint::of(&end2), Fingerprint::of(&end), "taken back from {m} to {k}");
         }
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// Records are pruned to the newest `keep`, oldest names first.
@@ -741,7 +770,7 @@ mod tests {
             std::fs::write(dir.join(format!("game-{ts}-1-0.jsonl")), "").unwrap();
         }
         std::fs::write(dir.join("notes.txt"), "").unwrap();
-        prune(&dir, 1);
+        prune(&dir, 1, "game-", ".jsonl");
         let mut left: Vec<String> =
             std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
         left.sort();

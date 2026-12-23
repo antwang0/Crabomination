@@ -87,77 +87,16 @@ pub fn handle_game_input(
     let binds = &*r.binds;
     btns.equip_took_key = false;
 
-    // Refresh the card-name lookup from the current view so the event
-    // formatter can resolve any CardId it sees. Hand / battlefield /
-    // graveyard / stack are all included; opponent face-down hand
-    // entries stay anonymous.
-    if let Some(cv) = view.0.as_ref() {
-        for player in &cv.players {
-            for h in &player.hand {
-                if let crabomination::net::HandCardView::Known(k) = h {
-                    card_names.by_id.insert(k.id, k.name.clone());
-                }
-            }
-            for g in &player.graveyard {
-                card_names.by_id.insert(g.id, g.name.clone());
-            }
+    // The log and the reveal popup follow the server's events. A replay's
+    // log is the film's (`replay::player`).
+    if !view.0.as_ref().is_some_and(|cv| cv.read_only) {
+        if let Some(cv) = view.0.as_ref() {
+            card_names.learn(cv);
         }
-        for c in &cv.battlefield {
-            card_names.by_id.insert(c.id, c.name.clone());
+        check_reveal_wire(&server_events.0, reveal);
+        for line in log_lines(&server_events.0, card_names, view.0.as_ref()) {
+            log.push_line(line);
         }
-        for item in &cv.stack {
-            if let crabomination::net::StackItemView::Known(k) = item {
-                card_names.by_id.insert(k.source, k.name.clone());
-            }
-        }
-    }
-
-    // Update game log from server events. A `TurnStarted` becomes a
-    // turn-divider row (#5); every other event coalesces consecutive
-    // duplicates via `push_event` (#7).
-    let view_ref = view.0.as_ref();
-    for ev in &server_events.0 {
-        check_reveal_wire(std::slice::from_ref(ev), reveal);
-        if let crabomination::net::GameEventWire::TurnStarted { player, turn } = ev {
-            let who = view_ref
-                .map(|cv| player_name(cv, *player))
-                .unwrap_or_else(|| format!("P{player}"));
-            log.push_divider(format!("──  Turn {turn} · {who}  ──"));
-            // CR 103.5 — name the die-roll winner once, at the top of the
-            // log, where the player is already looking.
-            if *turn == 1
-                && let Some(cv) = view_ref
-            {
-                let starter = player_name(cv, cv.starting_player);
-                let you = cv.starting_player == cv.your_seat;
-                // A game line, like the divider above it: a take-back of the
-                // mulligan takes both out.
-                log.push_event(
-                    if you {
-                        "You are on the play.".to_string()
-                    } else {
-                        format!("{starter} is on the play — you are on the draw.")
-                    },
-                    crate::theme::TEXT_BODY,
-                );
-            }
-            continue;
-        }
-        // Internal/no-display events format to an empty body — skip them
-        // rather than emitting a blank log row.
-        let body = format_event(ev, card_names, view_ref);
-        if body.is_empty() {
-            continue;
-        }
-        let card = event_primary_card(ev)
-            // No name: a card in a hidden zone, with nothing to preview.
-            .and_then(|id| Some((id, card_names.by_id.get(&id)?)))
-            .map(|(id, n)| crate::systems::ui_card_hover::UiCardHover::card(n, Some(id)));
-        log.push_event_with_card(
-            format!("{}{}", event_glyph(ev), body),
-            event_color(ev),
-            card,
-        );
     }
 
     let Some(cv) = &view.0 else { return };

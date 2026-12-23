@@ -216,11 +216,10 @@ screenshot, "read" = in the code; nothing here was played by hand.
 - **Puzzles keep score.** Read: nothing is stored; seen: the banner is the
   benchmark's id ("vanilla 0/4 vs a 2/2"). Solved ticks, Next / Retry,
   written titles, groups by theme (lethal, hold the answer, blocks).
-- **Win chance over the game.** The game-over screen lists turning points as
-  text; `life_graph` draws life. The same graph for `win_estimate`, each
-  turning point a dot — and the way into the Replay scrubber ⏳.
+- ✅ **Win chance over the game** is the strip in a replay's panel (see
+  "Replays"), with the turning points under it.
 - **Spectate controls.** A bots-only match follows the Settings speed slider
-  (`systems::watching`); it still has no pause or step.
+  (`systems::watching`); it still has no pause or step. Its replay has both.
 - **Log: copy / save / search.** None; with the event filter ⏳.
 - **Draft.** Seen: pick help is a "#12" in small type at the card's foot,
   picks live on another tab, the footer is "0:0 1:0 2:0" text. A grade
@@ -469,6 +468,43 @@ card, or one between browsers.
   the deck builder loses the changes made there. The list of matches to watch
   doesn't say the score.
 
+## Replays (2026-12-23) — shipped, with residuals
+
+`replay/`: a finished game, played again on the table it was played on. History
+has Watch beside each game that was kept, the end screen Watch Replay. It is an
+`InGame` with no match behind it: `player` puts one moment of the `film` after
+another where `net_plugin::poll_net` puts what a server sends, and its views are
+`ClientView::read_only`. Checked live under Xvfb at 1024x640 and 1600x900: a
+32-turn Cube game, a four-player Commander game, and an online game from both
+seats. Not checked live: a browser, a draft's games.
+
+- ✅ **Two sources.** A match against bots on this machine has an action record
+  (`server::game_record`, `<config dir>/games/game-*.jsonl`), which
+  `server::film::develop` plays again: every hand can be shown, and Play From
+  Here starts a match from any moment. Everything else is what this client saw
+  (`replay::seen`, `seen-*.jsonl.zst`), where hidden cards stay hidden. The
+  newest 100 of each are on disk; a browser keeps four in memory until the
+  page closes.
+- ✅ **A step is something worth stopping at**: a spell, an ability, a land, an
+  attack, a new turn. Passes and mana go with the next one, and what was taken
+  back is left out.
+- ✅ **Panel** in the left column: turn, win-chance strip (click to jump) with
+  turn ticks, first / back / play / forward / last, speed, Show Hands, up to
+  three turning points. Keys: Space, arrows, Shift+arrows by turns, Home, End,
+  H. F1 lists only the keys that work where you are.
+- ✅ Leaving goes back to where it was opened: History, the menu, or the table
+  in the lobby, where the other player's seat is as they left it.
+- ✅ Fixed on the way, in live games too: the log and the stack called an
+  ability whose source had left the battlefield "Triggered ability".
+- ⏳ A record from another version of the engine stops where an action no longer
+  applies; the panel says the game was played in another version. A server's
+  match has a win chance only if the server found the value net, and no Play
+  From Here. A best of three is a replay per game. No sharing a replay as a
+  file. A bots-only match can be watched again from its end screen, but isn't
+  in History.
+- ⏳ In a four-player game at 1024x640 the other players' rows cover the end of
+  your own status line, in a replay as in a match.
+
 ## Watching a match (2026-12-22) — shipped, with residuals
 
 `systems::watching`; a lobby's Watch and the menu's Watch Bots Play. Checked
@@ -627,7 +663,7 @@ per-move win rates beside the pick (the menu search has them).
 is kept — format, opponents, result, turns, finishing place in a pod — in
 client storage (`match_history`, the newest 200). Main menu → **History**
 shows your record per format (won / lost / drawn, win %) and the latest 15
-games.
+games, with Watch on those that were kept ("Replays").
 
 ## Sound (2026-11-15) — shipped, not yet heard
 
@@ -1824,7 +1860,7 @@ Cross-references the detailed entries below where one exists.
   "reconnected" or "didn't reconnect" + the concession) and the table plays
   on; before, every other seat waited on the empty chair for good.
 - ✅ **Bo3 + sideboarding UI** — see "Best of three" above.
-- ⏳ **Replay viewer** — see "Replay scrubber" (Tier 3 below).
+- ✅ **Replay viewer** — see "Replays" above.
 - 🟡 **Accessibility pass** — ✅ rings differ in shape, not only colour
   (`arrows::RingStyle`: solid = a legal target / ping / defender, dashed =
   the auto-tap preview, double = the permanent a decision waits on);
@@ -1887,7 +1923,7 @@ indicator + click target. Slims the 2-D chip strip.
   `theme.rs`.
 
 **Tier 3**
-- Replay scrubber ⏳ — `GameSnapshot` recorder + Menu→Replay scrub UI.
+- Replay scrubber ✅ — see "Replays" above.
 - Controller ✅ (2026-11-15) — `systems::gamepad`: each pad button
   presses the key it stands for (D-pad arrows, A Enter, B Esc, X pass,
   Y hint, RB attack, LB end turn, Select ability menu, Start help — the

@@ -68,6 +68,7 @@ fn right_click_plays(cv: &ClientView, targeting: &TargetingState, blocking: &Blo
         cv.step == TurnStep::DeclareBlockers && cv.declares_blocks(seat) && cv.priority == seat && !blocking.declared;
     let picking_attacks = cv.step == TurnStep::DeclareAttackers && cv.declares_attacks(seat) && cv.priority == seat;
     cv.game_over.is_none()
+        && !cv.read_only
         && cv.priority == seat
         && cv.pending_decision.is_none()
         && !targeting.active

@@ -332,7 +332,7 @@ pub fn update_stack_panel(
                     Pickable::IGNORE,
                 ));
             });
-        } else {
+        } else if !cv.read_only {
             p.spawn((
                 Text::new(format!("Waiting for {}…", player_name(cv, cv.priority))),
                 tf(11.0),

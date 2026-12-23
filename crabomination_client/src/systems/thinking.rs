@@ -53,7 +53,7 @@ pub fn sync_thinking_chip(
     if view.is_changed() {
         *since = now;
     }
-    let waiting = view.0.as_ref().and_then(|cv| {
+    let waiting = view.0.as_ref().filter(|cv| !cv.read_only).and_then(|cv| {
         let seat = waiting_on(cv)?;
         Some(cv.players.get(seat).map_or_else(|| format!("Seat {}", seat + 1), |p| short_name(&p.name)))
     });

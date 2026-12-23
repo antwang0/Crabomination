@@ -53,7 +53,7 @@ impl Waiting {
 }
 
 fn your_move(cv: &crabomination::net::ClientView) -> bool {
-    cv.game_over.is_none() && crate::systems::thinking::waiting_on(cv).is_none()
+    cv.game_over.is_none() && !cv.read_only && crate::systems::thinking::waiting_on(cv).is_none()
 }
 
 fn title(why: Option<&str>) -> String {

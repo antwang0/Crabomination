@@ -651,6 +651,10 @@ pub struct PlanarView {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ClientView {
     pub your_seat: usize,
+    /// The game is only being looked back at: nobody at this client plays in
+    /// it, whoever's side it is seen from ([`Self::to_look_back_at`]).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub read_only: bool,
     pub active_player: usize,
     /// CR 103.5 — the seat that took the first turn ("on the play"). Fixed
     /// for the game, so the HUD can say who won the die roll at any point.
@@ -1043,6 +1047,28 @@ pub struct ClientView {
 }
 
 impl ClientView {
+    /// The same position with nothing in it for the viewer to do: no prompt,
+    /// and nothing to cast, activate, attack or block with.
+    pub fn to_look_back_at(mut self) -> Self {
+        macro_rules! clear {
+            ($($field:ident),* $(,)?) => { $(self.$field = Default::default();)* };
+        }
+        clear!(
+            pending_decision, attackable_players, castable_hand, auto_tap_preview, back_castable_hand,
+            prepare_castable, spliceable_hand, pitchable_hand, kickable_hand, kicker_option_sets, buyback_hand,
+            bestowable_hand, miracle_hand, free_castable_hand, may_play_castable, may_play_lands, bargainable_hand,
+            squadable_hand, spreeable_hand, replicatable_hand, conspirable_hand, multikickable_hand,
+            convokable_hand, dashable_hand, blitzable_hand, warpable_hand, suspendable_hand, foretellable_hand,
+            plottable_hand, castable_plotted, adventurable_hand, adventure_exile, omenable_hand,
+            prototypable_hand, splittable_right_hand, room_castable_hand, room_unlockable, activatable_permanents,
+            activatable_abilities, activatable_loyalty, activatable_graveyard, hand_activatable, morphable_hand,
+            turn_up_able, reinforceable_hand, discard_activatable_hand, legal_attackers, legal_blockers,
+            legal_block_targets, castable_command, castable_graveyard,
+        );
+        self.read_only = true;
+        self
+    }
+
     /// The name of card `id`, wherever this viewer can see it.
     pub fn name_of(&self, id: CardId) -> Option<String> {
         let known = |cards: &[HandCardView]| {

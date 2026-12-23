@@ -37,23 +37,26 @@ const VIEW_DIRECTION: Vec3 = Vec3::new(0.0, 32.0, 14.0);
 
 /// The table the camera frames: how many sit at it, and whether the camera is
 /// one of them. Someone watching has no hand along the bottom and no buttons
-/// down the side, and a row for every player in the top panel. A plain number
-/// is a player's table.
+/// down the side, and a row for every player in the top panel. A replay has
+/// controls where the buttons are, whoever's side it is seen from. A plain
+/// number is a player's table.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Seating {
     pub seats: usize,
     pub watching: bool,
+    pub replay: bool,
 }
 
 impl From<usize> for Seating {
     fn from(seats: usize) -> Self {
-        Seating { seats, watching: false }
+        Seating { seats, watching: false, replay: false }
     }
 }
 
 impl Seating {
     pub fn of(cv: &crabomination::net::ClientView) -> Self {
-        Seating { seats: cv.players.len(), watching: crate::systems::watching::is_watching(cv) }
+        let watching = cv.your_seat == crabomination::net::SPECTATOR_SEAT;
+        Seating { seats: cv.players.len(), watching, replay: cv.read_only }
     }
 
     /// The viewer the layout functions are asked for.
@@ -103,7 +106,7 @@ const WATCHER_TURN_WIDTH: f32 = 420.0;
 /// placed in a viewport `ui_scale` times smaller and the rects scaled back
 /// up: a UI at 150 % reserves panels half as large again.
 pub fn hud_rects(viewport: Vec2, seating: impl Into<Seating>, ui_scale: f32) -> [Rect; 6] {
-    let Seating { seats, watching } = seating.into();
+    let Seating { seats, watching, replay } = seating.into();
     let w = viewport.x / ui_scale;
     // One 45 px row per opponent (per player, for someone watching) under a
     // turn-order strip in a pod.
@@ -111,8 +114,12 @@ pub fn hud_rects(viewport: Vec2, seating: impl Into<Seating>, ui_scale: f32) -> 
     let opp_panel_h = if seats > 2 { 30.0 + 45.0 * rows } else { 25.0 + 45.0 * rows };
     // Watching: the turn line alone, and under the phase chart what
     // `systems::watching` puts there in place of the buttons and the prompt.
-    let (player_panel_w, actions_bottom, prompt_bottom) =
-        if watching { (WATCHER_TURN_WIDTH, 440.0, 440.0) } else { (player_panel_width(w), 562.0, 646.0) };
+    let player_panel_w = if watching { WATCHER_TURN_WIDTH } else { player_panel_width(w) };
+    let (actions_bottom, prompt_bottom) = match (replay, watching) {
+        (true, _) => (562.0, 660.0),
+        (false, true) => (440.0, 440.0),
+        (false, false) => (562.0, 646.0),
+    };
     [
         // Player panel: the turn line and a row of stat chips, wrapping to a
         // second row at `player_panel_width`.
@@ -838,9 +845,9 @@ mod tests {
     fn a_watchers_table_is_no_smaller_than_a_players() {
         println!("near card / far card px, playing -> watching");
         for seats in [2, 3, 4] {
-            for (w, h) in VIEWPORTS {
+            for ((w, h), replay) in VIEWPORTS.into_iter().flat_map(|size| [(size, false), (size, true)]) {
                 let vp = Vec2::new(w, h);
-                let watching = Seating { seats, watching: true };
+                let watching = Seating { seats, watching: true, replay };
                 let spread = Spread::default();
                 let cam = home_pose(watching, vp, auto(vp), &spread);
                 let cards = fit_cards(&sample_board(watching, hand_zoom_for(h), &spread));
@@ -848,12 +855,17 @@ mod tests {
                 let seen = measure(watching, vp, &cam);
                 let played = measure(seats, vp, &home_pose(seats, vp, auto(vp), &spread));
                 println!(
-                    "{seats} seats {w:>4}x{h:<4}  {:.0}/{:.0} -> {:.0}/{:.0}",
+                    "{seats} seats {w:>4}x{h:<4} {replay:<5} {:.0}/{:.0} -> {:.0}/{:.0}",
                     played.viewer_card_px, played.opp_card_px, seen.viewer_card_px, seen.opp_card_px,
                 );
                 assert_eq!(seen.off_screen, 0, "{seats} seats at {vp}");
                 let smallest = |b: &Budget| b.viewer_card_px.min(b.opp_card_px);
-                assert!(smallest(&seen) >= smallest(&played) - 1.0, "{seats} seats at {vp}: {seen:?} / {played:?}");
+                // A replay's controls stand as far down the side as a player's.
+                let given_up = if replay { 3.0 } else { 1.0 };
+                assert!(
+                    smallest(&seen) >= smallest(&played) - given_up,
+                    "{seats} seats at {vp}: {seen:?} / {played:?}"
+                );
             }
         }
     }

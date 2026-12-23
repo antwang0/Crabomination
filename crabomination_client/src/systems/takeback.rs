@@ -57,6 +57,9 @@ pub enum Heard {
     /// `ServerMsg::Rewound`: `by` took back `label`, to point `to`, having
     /// seen `saw`.
     Rewound { by: usize, label: String, to: u64, saw: Vec<String> },
+    /// The view is of another moment of the game than the table (a replay
+    /// jumped there): only lay it out afresh.
+    Moved,
 }
 
 /// Where the client was at an undo point's mark.
@@ -569,7 +572,8 @@ pub fn apply_rewinds(
     mut commands: Commands,
     mut takeback: ResMut<Takeback>,
     mut view: ResMut<CurrentView>,
-    cards: Query<Entity, With<Card>>,
+    // And the banner of a turn that is no longer the one.
+    cards: Query<Entity, Or<(With<Card>, With<crate::systems::game_ui::PhaseBanner>)>>,
     outbox: Option<Res<NetOutbox>>,
     mut resets: RewindResets,
     mut pickers: crate::systems::game_ui::Pickers,
@@ -590,6 +594,7 @@ pub fn apply_rewinds(
                     takeback.marks.pop_front();
                 }
             }
+            Heard::Moved => rewound = true,
             Heard::Rewound { by, label, to, saw } => {
                 rewound = true;
                 // The point's mark, and every later one, go with it. A

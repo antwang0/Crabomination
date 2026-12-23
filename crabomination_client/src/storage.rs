@@ -23,6 +23,12 @@ mod imp {
         Some(dirs::config_dir()?.join("crabomination"))
     }
 
+    /// Where the games to replay are (`server::game_record`,
+    /// `replay::seen`).
+    pub fn games() -> Option<PathBuf> {
+        Some(dir()?.join("games"))
+    }
+
     fn key_path(key: &str) -> Option<PathBuf> {
         let dir = dir()?;
         Some(dir.join(format!("{key}.storage")))
@@ -89,4 +95,6 @@ mod imp {
 
 #[cfg(target_arch = "wasm32")]
 pub use imp::keys;
+#[cfg(not(target_arch = "wasm32"))]
+pub use imp::games;
 pub use imp::{load, remove, save};

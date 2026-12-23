@@ -37,6 +37,7 @@ mod menu;
 mod net_plugin;
 mod online;
 mod render_quality;
+mod replay;
 mod saved_decks;
 mod scryfall;
 mod series;
@@ -174,10 +175,11 @@ fn main() {
     // Every game you play is kept, replayable action by action, under
     // `<config dir>/crabomination/games` (the newest 100, ~0.5 MB each):
     // attach one to a bug report and it replays exactly
-    // (`bot_ladder --replay`, `server::game_record`).
+    // (`bot_ladder --replay`, `server::game_record`). The client replays them
+    // too (`replay`).
     #[cfg(not(target_arch = "wasm32"))]
-    if let Some(dir) = dirs::config_dir() {
-        crabomination::server::game_record::record_games_in(dir.join("crabomination").join("games"), 100);
+    if let Some(dir) = storage::games() {
+        crabomination::server::game_record::record_games_in(dir, 100);
     }
     #[cfg(not(target_arch = "wasm32"))]
     {
@@ -400,6 +402,7 @@ fn main() {
             systems::shadows::ShadowsPlugin,
             systems::AudioCuesPlugin,
             systems::gamepad::GamepadKeysPlugin,
+            replay::ReplayPlugin,
         ))
         .init_resource::<layout_harness::ScreenshotClock>()
         .add_systems(
@@ -496,7 +499,11 @@ fn main() {
         .init_resource::<systems::match_history::HistoryOpen>()
         .add_systems(
             Update,
-            (systems::match_history::handle_history_open, systems::match_history::sync_history_panel)
+            (
+                systems::match_history::handle_history_open,
+                systems::match_history::watch_game,
+                systems::match_history::sync_history_panel,
+            )
                 .chain()
                 .run_if(in_state(AppState::Menu)),
         )
@@ -1037,19 +1044,24 @@ fn main() {
             Update,
             (systems::intro::show_intro_once, systems::intro::close_intro).run_if(in_state(AppState::InGame)),
         )
-        // One-line tips on HUD chips (`systems::hover_tip`); none outlives
-        // the match. Holding J hides a decision prompt to show the board; a
+        // One-line tips on HUD chips and in the menu's History
+        // (`systems::hover_tip`); none outlives its screen. Holding J hides a decision prompt to show the board; a
         // prompt names the card that asks.
         .add_systems(
             Update,
             (
-                systems::hover_tip::show_hover_tips,
-                systems::modal_keys::peek_under_decision_modals,
-                systems::decision_ui::add_decision_source_header,
-            )
-                .run_if(in_state(AppState::InGame)),
+                systems::hover_tip::show_hover_tips.run_if(|state: Res<State<AppState>>| {
+                    matches!(state.get(), AppState::InGame | AppState::Menu)
+                }),
+                (
+                    systems::modal_keys::peek_under_decision_modals,
+                    systems::decision_ui::add_decision_source_header,
+                )
+                    .run_if(in_state(AppState::InGame)),
+            ),
         )
         .add_systems(OnExit(AppState::InGame), systems::hover_tip::clear_hover_tips)
+        .add_systems(OnExit(AppState::Menu), systems::hover_tip::clear_hover_tips)
         .add_systems(
             Update,
             (
@@ -1085,7 +1097,11 @@ fn main() {
                 systems::game_over::handle_auto_rematch_set,
                 systems::game_over::refresh_auto_rematch_text,
                 systems::game_over::handle_rematch_button,
-                (systems::game_over::handle_new_game_button, systems::game_over::handle_play_again_button),
+                (
+                    systems::game_over::handle_new_game_button,
+                    systems::game_over::handle_play_again_button,
+                    systems::game_over::handle_watch_replay_button,
+                ),
                 systems::game_over::handle_export_state_button,
                 systems::game_over::apply_auto_rematch_on_game_over,
             )

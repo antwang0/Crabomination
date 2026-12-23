@@ -94,7 +94,7 @@ use crate::theme::{self, HoverTint, UiFonts};
 pub struct GameLogicSet;
 
 /// `seat`'s name as the HUD shows it.
-fn player_name(cv: &crabomination::net::ClientView, seat: usize) -> String {
+pub(crate) fn player_name(cv: &crabomination::net::ClientView, seat: usize) -> String {
     cv.players
         .iter()
         .find(|p| p.seat == seat)

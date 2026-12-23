@@ -1868,7 +1868,9 @@ pub fn update_opponent_stats_rows(
                 }
                 // CR 701.19 — a hand we've looked at comes across as Known
                 // cards; list them so the knowledge is actually usable.
-                if let Some(label) = revealed_hand_label(&p.hand, p.hand_revealed_to_viewer) {
+                // A replay that shows every hand has a panel for them.
+                let open = cv.read_only && p.hand.iter().all(|c| matches!(c, crabomination::net::HandCardView::Known(_)));
+                if let Some(label) = revealed_hand_label(&p.hand, p.hand_revealed_to_viewer).filter(|_| !open) {
                     spawn_stat_chip(row, &ui_fonts, StatChipKind::RevealedHand, label);
                 }
                 if p.poison_counters > 0 {

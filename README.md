@@ -91,6 +91,19 @@ rejoin them after a restart. The files hold every player's hand and library:
 anyone who can read them can cheat. The other options are at the top of
 [`crabomination_server/src/main.rs`](crabomination_server/src/main.rs).
 
+## Watching a game again
+
+**History** in the menu lists the games you finished, with **Watch** on those
+that were kept (the newest 100 against bots, and as many online), and the end of a game offers **Watch Replay**.
+Play it through or step from one play to the next, by turns or to any point of
+the win-chance strip, which marks where the game swung. The keys are Space, the
+arrows, Shift with an arrow for a whole turn, Home and End.
+
+A game against bots on your own machine can also show every hand, and **Play
+From Here** takes it up again from the moment you're looking at. A game on a
+server shows what you could see at the time. In a browser, replays last until
+the page is closed.
+
 ## Playing your own deck
 
 **Build a Deck** in the menu has every card in the game to search, with the

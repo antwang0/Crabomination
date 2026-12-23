@@ -170,7 +170,7 @@ pub fn sync_out_panel(
     existing: Query<Entity, With<OutPanel>>,
 ) {
     use crate::theme::{self, HoverTint, RADIUS_BUTTON, RADIUS_PANEL};
-    let me = view.0.as_ref().and_then(|cv| {
+    let me = view.0.as_ref().filter(|cv| !cv.read_only).and_then(|cv| {
         cv.players.iter().find(|p| p.seat == cv.your_seat).filter(|p| p.eliminated && cv.game_over.is_none())
     });
     let Some(me) = me else {

@@ -11,6 +11,7 @@
 use bevy::prelude::*;
 
 use crate::game;
+use crate::replay::seen::{Seen, Shelf};
 use crate::systems::{self, game_ui};
 
 /// Put `T` back to its default, where the app has one.
@@ -28,9 +29,14 @@ pub fn forget_match(world: &mut World) {
     // Two hold a setting beside the match's state: keep the setting.
     let hold_priority = world.get_resource::<game_ui::FastForward>().is_some_and(|ff| ff.manual_priority);
     let life_shown = world.get_resource::<game_ui::LifeHistory>().is_some_and(|h| h.shown);
+    // What came after History had it.
+    if world.contains_resource::<Seen>() {
+        world.resource_scope(|world, mut seen: Mut<Seen>| seen.keep_up(&mut world.resource_mut::<Shelf>()));
+    }
 
     for reset in [
         // The record of play.
+        fresh::<Seen>,
         fresh::<game::GameLog>,
         fresh::<game::CardNames>,
         fresh::<game_ui::LifeHistory>,

@@ -39,6 +39,13 @@ pub struct NewGameButton;
 #[derive(Component)]
 pub struct ExportStateButton;
 
+/// "Watch Replay" on the game-over modal: the game just played, again.
+#[derive(Component)]
+pub struct WatchReplayButton;
+
+#[derive(Component)]
+pub struct WatchReplayLabel;
+
 #[derive(Component)]
 pub struct AutoRematchSetButton;
 
@@ -98,7 +105,8 @@ pub fn sync_game_over_modal(
     series: Option<Res<crate::series::Series>>,
     mut commands: Commands,
 ) {
-    let game_over = view.0.as_ref().and_then(|cv| cv.game_over);
+    // A replay that comes to the end is at one more moment to look at.
+    let game_over = view.0.as_ref().filter(|cv| !cv.read_only).and_then(|cv| cv.game_over);
     let Some(winner) = game_over else {
         for e in &existing {
             commands.entity(e).despawn();
@@ -324,6 +332,28 @@ pub fn sync_game_over_modal(
                             Pickable::IGNORE,
                         ));
                     });
+                    // Between the games of a match it would lose the seat at
+                    // the next one: History has the game by then.
+                    if !goes_on {
+                        row.spawn((
+                            Button,
+                            Node {
+                                padding: UiRect::axes(Val::Px(24.0), Val::Px(11.0)),
+                                border_radius: BorderRadius::all(RADIUS_BUTTON),
+                                ..default()
+                            },
+                            BackgroundColor(theme::BUTTON_TERTIARY_BG),
+                            HoverTint::new(theme::BUTTON_TERTIARY_BG),
+                            WatchReplayButton,
+                        ))
+                        .with_child((
+                            Text::new("Watch Replay"),
+                            tf(18.0),
+                            TextColor(theme::TEXT_PRIMARY),
+                            Pickable::IGNORE,
+                            WatchReplayLabel,
+                        ));
+                    }
                     // Export the final state — game over is exactly when a
                     // player wants to file a bug or archive the game, and
                     // the mid-game X-key flow was never offered here.
@@ -588,14 +618,51 @@ pub fn handle_play_again_button(
     if !button_q.iter().any(|i| *i == Interaction::Pressed) {
         return;
     }
-    if let (Some(addr), Some(token)) = (&resume.server_addr, &resume.again) {
-        lobby_server.0 = Some(crate::menu::LobbyConnect {
-            addr: addr.clone(),
-            name: crate::menu::sanitize_name(&fields.player_name),
-            then: crate::menu::Arrival::PlayAgain(token.clone()),
-        });
+    if let Some(table) = back_to_table(&resume, &fields) {
+        lobby_server.0 = Some(table);
         next_state.set(AppState::Lobby);
     }
+}
+
+/// "Watch Replay" button: show the game just played again. Closing it goes
+/// back to the lobby table, if there is one, and else to the menu.
+pub fn handle_watch_replay_button(
+    button_q: Query<&Interaction, (Changed<Interaction>, With<WatchReplayButton>)>,
+    mut label: Query<&mut Text, With<WatchReplayLabel>>,
+    seen: Res<crate::replay::seen::Seen>,
+    snapshot: Option<Res<crate::menu::LatestSnapshot>>,
+    resume: Res<crate::net_plugin::ResumeInfo>,
+    fields: Res<crate::menu::MenuFields>,
+    state: Res<State<AppState>>,
+    mut opening: ResMut<crate::replay::Opening>,
+) {
+    if opening.is_changed() {
+        let says = match (opening.busy(), opening.failed) {
+            (true, _) => "Opening…",
+            (false, Some(_)) => "No Replay",
+            (false, None) => "Watch Replay",
+        };
+        label.iter_mut().for_each(|mut text| crate::ui_kit::set_text(&mut text, says));
+    }
+    if !button_q.iter().any(|i| *i == Interaction::Pressed) {
+        return;
+    }
+    let back = back_to_table(&resume, &fields).map(crate::replay::Back::Table).unwrap_or_default();
+    if let Some(game) = crate::replay::seen::this_match(&seen, snapshot.as_deref()) {
+        opening.watch(game, back, state.get());
+    }
+}
+
+/// The way back to the table of the match just played, if it is there.
+fn back_to_table(
+    resume: &crate::net_plugin::ResumeInfo,
+    fields: &crate::menu::MenuFields,
+) -> Option<crate::menu::LobbyConnect> {
+    Some(crate::menu::LobbyConnect {
+        addr: resume.server_addr.clone()?,
+        name: crate::menu::sanitize_name(&fields.player_name),
+        then: crate::menu::Arrival::PlayAgain(resume.again.clone()?),
+    })
 }
 
 /// "Rematch" button: start the same match again (`menu::MatchStart`).

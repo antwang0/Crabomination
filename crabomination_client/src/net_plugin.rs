@@ -558,11 +558,13 @@ pub fn poll_net(
     mut rope: ResMut<RopeClock>,
     mut chess: ResMut<ChessClock>,
     // Paired: a system takes at most sixteen parameters.
-    (mut chat, mut takeback, mut hint, mut link): (
+    (mut chat, mut takeback, mut hint, mut link, mut seen, snapshot): (
         ResMut<ChatInbox>,
         ResMut<crate::systems::takeback::Takeback>,
         ResMut<crate::systems::hint_button::SuggestedMove>,
         ResMut<ServerLink>,
+        ResMut<crate::replay::seen::Seen>,
+        Option<Res<crate::menu::LatestSnapshot>>,
     ),
     active_format: Option<Res<crate::systems::game_over::ActiveMatchFormat>>,
     time: Res<Time>,
@@ -576,6 +578,8 @@ pub fn poll_net(
     queue.extend(drained);
     // Set when a game-state message arrives: the seat is ours (again).
     let mut got_game_msg = false;
+    // A replay is made of what is seen here, unless the match has a record.
+    let film = !queue.is_empty() && crate::replay::seen::record(snapshot.as_deref()).is_none();
     while let Some(msg) = queue.pop_front() {
         // A take-back's mark or rewind is applied before this frame's events
         // are folded into the log and stats (`takeback::apply_rewinds`): one
@@ -601,6 +605,9 @@ pub fn poll_net(
                 takeback.asked = None;
             }
             ServerMsg::View(v) => {
+                if film {
+                    seen.see(&v);
+                }
                 view.0 = Some(*v);
                 got_game_msg = true;
                 // Any accepted action resets the server's rope; a fresh
@@ -613,12 +620,19 @@ pub fn poll_net(
             // batch, and the log, match stats and impact effects lost the rest.
             ServerMsg::Events(evs) => {
                 pending_cast.0.take_if(|pc| pc.went_through(&evs));
+                if film {
+                    seen.hear(&evs);
+                }
                 events.0.extend(evs);
             }
             // Combined per-action frame: apply the events (for animation)
             // and the post-action view together.
             ServerMsg::Update { events: evs, view: v } => {
                 pending_cast.0.take_if(|pc| pc.went_through(&evs));
+                if film {
+                    seen.hear(&evs);
+                    seen.see(&v);
+                }
                 events.0.extend(evs);
                 view.0 = Some(*v);
                 got_game_msg = true;
@@ -644,6 +658,7 @@ pub fn poll_net(
             // restored view (which follows) is in.
             ServerMsg::Rewound { by, label, to, saw } => {
                 takeback.asked = None;
+                seen.take_back(to);
                 takeback.heard.push(crate::systems::takeback::Heard::Rewound { by, label, to, saw })
             }
             // Another player's consent: the match pauses — the rope with it —
@@ -655,7 +670,12 @@ pub fn poll_net(
                 takeback.ask(asked, &view, &mut log);
             }
             ServerMsg::UndoDeclined { by, reason } => takeback.declined(by, &reason, &view, &mut log),
-            ServerMsg::UndoMark { id } => takeback.heard.push(crate::systems::takeback::Heard::Mark(id)),
+            ServerMsg::UndoMark { id } => {
+                if film {
+                    seen.mark(id);
+                }
+                takeback.heard.push(crate::systems::takeback::Heard::Mark(id))
+            }
             ServerMsg::UndoPoints(points) => takeback.points = points,
             ServerMsg::Hint { label, card, note } => hint.receive(label, card, note, time.elapsed_secs()),
             ServerMsg::HintProgress { label, card, win, runner_up, done, budget } => {
@@ -1651,6 +1671,7 @@ pub(crate) fn init_poll_resources(world: &mut World) {
     world.init_resource::<ChatInbox>();
     world.init_resource::<crate::systems::takeback::Takeback>();
     world.init_resource::<crate::systems::hint_button::SuggestedMove>();
+    world.init_resource::<crate::replay::seen::Seen>();
     world.init_resource::<Time>();
     world.init_resource::<crate::game::BlockingState>();
     world.init_resource::<crate::game::GameLog>();

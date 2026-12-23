@@ -37,7 +37,7 @@ pub struct LifeHistory {
 impl LifeHistory {
     /// Record `life` for `seat` on `turn`, overwriting the turn's existing
     /// sample. Returns true when something actually changed.
-    fn record(&mut self, seat: usize, turn: u32, life: i32) -> bool {
+    pub fn record(&mut self, seat: usize, turn: u32, life: i32) -> bool {
         let row = self.samples.entry(seat).or_default();
         match row.last_mut() {
             Some((t, l)) if *t == turn => {

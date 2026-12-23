@@ -693,6 +693,7 @@ pub fn setup_game_hud(mut commands: Commands, ui_fonts: Res<UiFonts>, binds: Res
                 });
             });
             crate::systems::watching::spawn_watch_panel(wrap, &ui_fonts);
+            crate::replay::spawn_replay_panel(wrap);
             // The prompt line ("Your priority — respond, or P to pass",
             // "Choose a target", a trigger to answer) under the buttons it
             // names, as MTGO and XMage place theirs. It sat bottom-centre,
@@ -862,9 +863,10 @@ pub fn update_turn_text(
         return;
     }
     let Some(cv) = &view.0 else { return };
-    // The dedicated centered Game Over modal owns the end-game UI; the
-    // corner HUD just holds a placeholder so it isn't visually empty.
-    t.0 = if cv.game_over.is_some() {
+    // The dedicated centered Game Over modal owns the end-game UI, which a
+    // replay doesn't have; the corner HUD just holds a placeholder so it
+    // isn't visually empty.
+    t.0 = if cv.game_over.is_some() && !cv.read_only {
         String::new()
     } else {
         let whose = if cv.active_player == cv.your_seat {

@@ -70,6 +70,7 @@ pub enum AppState {
 pub struct PendingLobbyServer(pub Option<LobbyConnect>);
 
 /// A queued lobby connection request.
+#[derive(Clone)]
 pub struct LobbyConnect {
     pub addr: String,
     pub name: String,
@@ -157,6 +158,10 @@ pub enum NetMode {
     LayoutFixture { seats: usize },
     /// The next game of the best-of-three match being played ([`Series`]).
     NextGame,
+    /// No match: a finished game shown again (`crate::replay`).
+    Replay,
+    /// A replay's game played on from a moment of it (`replay::PlayOn`).
+    PlayOn,
     /// Menu → Puzzles: a local match from benchmark item `index`'s position
     /// (`server::blunder::items`), judged by `systems::puzzles`.
     Puzzle { index: usize },
@@ -942,6 +947,7 @@ pub fn start_net_session_from_menu(world: &mut World) {
     world.insert_resource(crate::systems::game_over::ActiveMatchFormat(format));
     // A match is started again from its first game.
     if !matches!(mode, NetMode::NextGame) {
+        world.remove_resource::<Series>();
         let start = MatchStart {
             mode: mode.clone(),
             format,
@@ -949,7 +955,6 @@ pub fn start_net_session_from_menu(world: &mut World) {
             drafted: world.get_resource::<DraftedDecks>().cloned(),
         };
         world.insert_resource(start);
-        world.remove_resource::<Series>();
     }
     let kind = match &mode {
         NetMode::SpectateBots => crate::systems::game_over::ActiveMatchKind::SpectateBotVsBot,
@@ -970,6 +975,16 @@ pub fn start_net_session_from_menu(world: &mut World) {
             Some(state) => spawn_bot_match(world, format, state),
             None => spawn_inprocess_bot(world, format),
         },
+        NetMode::Replay => {
+            if let Some(replay) = world.resource_mut::<crate::replay::Opening>().begin() {
+                world.insert_resource(replay);
+            }
+        }
+        NetMode::PlayOn => {
+            if let Some(from) = world.get_resource::<crate::replay::PlayOn>().cloned() {
+                spawn_restored_state(world, from.state, from.seat);
+            }
+        }
         NetMode::SpectateBots => spawn_spectate_bots(world, format),
         NetMode::LayoutFixture { seats } => spawn_layout_fixture(world, seats),
         NetMode::Puzzle { index } => {

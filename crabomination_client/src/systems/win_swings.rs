@@ -15,7 +15,7 @@ use crate::net_plugin::CurrentView;
 /// Drops shown on the game-over screen.
 pub const SHOWN: usize = 3;
 /// A drop smaller than this (win-chance points) is noise, not a moment.
-const MIN_DROP: f32 = 0.08;
+pub const MIN_DROP: f32 = 0.08;
 
 /// One reading: the turn, the estimate, and the log line just before it.
 #[derive(Clone, Debug, PartialEq)]

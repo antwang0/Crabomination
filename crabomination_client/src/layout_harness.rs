@@ -532,7 +532,7 @@ pub fn open_shortcut_help_for_screenshot(
     mut done: Local<bool>,
 ) {
     if args.shortcut_help && !*done && view.0.is_some() {
-        crate::systems::ui::spawn_shortcut_help(&mut commands, &ui_fonts, &binds);
+        crate::systems::ui::spawn_shortcut_help(&mut commands, &ui_fonts, &binds, false);
         *done = true;
     }
 }

@@ -483,10 +483,17 @@ pub struct ShortcutHelpPanel;
 
 /// The overlay's sections, drawn from `crate::keybinds` at the keys the
 /// shortcuts are on now (it was a hand-kept list that had drifted from the
-/// handlers), split into two columns of about equal height.
-fn help_columns(binds: &crate::keybinds::Keybinds) -> [Vec<(&'static str, Vec<(String, String)>)>; 2] {
+/// handlers), split into two columns of about equal height. A replay has keys
+/// of its own, and nothing in it to play.
+fn help_columns(binds: &crate::keybinds::Keybinds, replay: bool) -> [Vec<(&'static str, Vec<(String, String)>)>; 2] {
     use crate::keybinds::{help_rows, Section};
-    let sections: Vec<_> = Section::ALL.iter().map(|s| (s.title(), help_rows(binds, *s))).collect();
+    let applies = |s: &Section| match s {
+        Section::General => true,
+        Section::Replay => replay,
+        _ => !replay,
+    };
+    let sections: Vec<_> =
+        Section::ALL.into_iter().filter(applies).map(|s| (s.title(), help_rows(binds, s))).collect();
     // A section costs its rows plus a header line.
     let total: usize = sections.iter().map(|(_, r)| r.len() + 1).sum();
     let mut left = Vec::new();
@@ -513,6 +520,7 @@ pub fn toggle_shortcut_help(
     binds: Res<crate::keybinds::Keybinds>,
     ui_fonts: Res<UiFonts>,
     esc: Res<crate::systems::esc::EscFocus>,
+    replay: Option<Res<crate::replay::Replay>>,
     existing: Query<Entity, With<ShortcutHelpPanel>>,
 ) {
     let shift = keyboard.pressed(KeyCode::ShiftLeft) || keyboard.pressed(KeyCode::ShiftRight);
@@ -526,16 +534,21 @@ pub fn toggle_shortcut_help(
             commands.entity(panel).despawn();
         }
     } else if open_key {
-        spawn_shortcut_help(&mut commands, &ui_fonts, &binds);
+        spawn_shortcut_help(&mut commands, &ui_fonts, &binds, replay.is_some());
     }
 }
 
 /// Build the centered shortcut panel: a dimmed scrim over a two-column
 /// reference grid. Tagged `InGameRoot` so it's cleaned up on exit even if
 /// left open.
-pub(crate) fn spawn_shortcut_help(commands: &mut Commands, ui_fonts: &UiFonts, binds: &crate::keybinds::Keybinds) {
+pub(crate) fn spawn_shortcut_help(
+    commands: &mut Commands,
+    ui_fonts: &UiFonts,
+    binds: &crate::keybinds::Keybinds,
+    replay: bool,
+) {
     let tf = |s: f32| ui_fonts.tf(s);
-    let columns = help_columns(binds);
+    let columns = help_columns(binds, replay);
 
     commands
         .spawn((
@@ -582,7 +595,8 @@ pub(crate) fn spawn_shortcut_help(commands: &mut Commands, ui_fonts: &UiFonts, b
                         for chunk in &columns {
                             cols.spawn(Node {
                                 flex_direction: FlexDirection::Column,
-                                row_gap: Val::Px(12.0),
+                                // At 12 the longer column ran off a window 900 high.
+                                row_gap: Val::Px(8.0),
                                 min_width: Val::Px(360.0),
                                 ..default()
                             })

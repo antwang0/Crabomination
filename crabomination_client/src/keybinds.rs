@@ -59,16 +59,18 @@ pub enum Section {
     Choices,
     OpeningHand,
     Variants,
+    Replay,
 }
 
 impl Section {
-    pub const ALL: [Section; 6] = [
+    pub const ALL: [Section; 7] = [
         Section::General,
         Section::YourTurn,
         Section::Cards,
         Section::Choices,
         Section::OpeningHand,
         Section::Variants,
+        Section::Replay,
     ];
 
     pub fn title(self) -> &'static str {
@@ -79,6 +81,7 @@ impl Section {
             Section::Choices => "Choices",
             Section::OpeningHand => "Mulligan",
             Section::Variants => "Planechase & conspiracies",
+            Section::Replay => "Replays",
         }
     }
 }
@@ -147,6 +150,10 @@ pub const FIXED: &[(Section, &str, &str)] = &[
     (Section::Choices, "Tab · arrows", "Move between a prompt's buttons"),
     (Section::Choices, "Enter · Space", "Press the highlighted button"),
     (Section::Choices, "W U B R G", "Choose that colour"),
+    (Section::Replay, "Space", "Play / pause"),
+    (Section::Replay, "← →", "A step back / on (Shift: a turn)"),
+    (Section::Replay, "Home · End", "To the start / the end"),
+    (Section::Replay, "H", "Show every hand"),
 ];
 
 /// Pairs that share a default key on purpose: they never both fire, because

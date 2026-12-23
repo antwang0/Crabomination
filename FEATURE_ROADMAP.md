@@ -867,9 +867,11 @@ P/T hole, the feature-occupancy precondition, the next-round candidates).
 
 ## Tier 14 — Replays, analysis & observability
 
-- 🟡 **Action-log replay viewer** — the capture side ships: `CRAB_REPLAY_DIR`
-  appends one JSONL replay per match (header/players, one line per broadcast
-  event batch, footer). Remaining: the viewer.
+- ✅ **Replay viewer** (2026-12-23) — a finished game on the table it was
+  played on, from History or the end screen: play, step, jump by turns or along
+  the win-chance strip, every hand, play on from any moment (`server::film`,
+  `crabomination_client/src/replay/`; residuals in `docs/CLIENT_BACKLOG.md`
+  "Replays"). `CRAB_REPLAY_DIR` is a separate event log for scripts.
 - ✅ **Game history / match results persistence** — `CRAB_MATCH_LOG` appends
   one JSON line per finished match (lobby/bot/pair paths;
   `crabomination_server::history`); `CRAB_MATCH_LOG_MAX_BYTES` caps the live
@@ -929,7 +931,8 @@ P/T hole, the feature-occupancy precondition, the next-round candidates).
 5. **Smarter AI blocking** (Tier 13) — biggest single-player upgrade.
 6. Then the **Tier-4 mechanic sweep** and **Tier-3 object-model** features, batch
    by batch.
-7. **Replays, spectator, social, accessibility** as the product matures.
+7. **Social, accessibility** as the product matures. (Replays and watching a
+   match shipped.)
 
 ## Recently closed — index
 

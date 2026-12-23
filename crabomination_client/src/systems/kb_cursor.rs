@@ -242,8 +242,10 @@ pub fn handle_keyboard_cursor_input(
         keyboard.just_pressed(key)
             && binds.on_key(key).all(|a| a == crate::keybinds::Action::Attack && !in_attackers)
     };
-    let left = keyboard.just_pressed(KeyCode::ArrowLeft) || letter(KeyCode::KeyA);
-    let right = keyboard.just_pressed(KeyCode::ArrowRight) || letter(KeyCode::KeyD);
+    // A replay's own (`replay::controls`) are ← and →.
+    let arrow = |key: KeyCode| !cv.read_only && keyboard.just_pressed(key);
+    let left = arrow(KeyCode::ArrowLeft) || letter(KeyCode::KeyA);
+    let right = arrow(KeyCode::ArrowRight) || letter(KeyCode::KeyD);
     let down_arrow = keyboard.just_pressed(KeyCode::ArrowDown);
     let up_arrow = keyboard.just_pressed(KeyCode::ArrowUp);
     let s_key = letter(KeyCode::KeyS);
