@@ -969,12 +969,14 @@ Pod seeds 33440-33479; card file `decks::cmdr_dec23_e`.
   **⚠ Pay a sacrifice through `sacrifice_as_cost`** (`stack.rs`), not a hand-pushed event beside `remove_to_graveyard_as_cost`.
 - ⚠ **The client had stopped compiling again** (`CounterType::{Despair, Paralyzation}`, this run's): a new counter kind needs its two client arms, and the suite
   doesn't build the client.
+- **OPEN:** a person is offered a later target whose tax they can't pay ("spells that target .. cost {3} more"), and the cast is refused as they name it
+  (Bounty of the Hunt at three creatures, seed 33458, 21 `REJECT` lines); the first slot's own check doesn't reach the rest.
 - **OPEN (cards): the two-hundred-seventh has them.** What each wants, as far as this run read it: Celestial Dawn; Paleontologist's Pick-Axe; Cherished Hatchling (a
   filtered flash grant and a this-turn "whenever you cast"); Raging River; Spark Rupture; Primitive Justice (two repeatable costs); Merseine (a cost read off the
   host); Bat Colony (a Cave lane in the mana pool); Soldevi Sentry ("when it regenerates this way"); Stromgald Spy; Cunning Giant; the two Wiitigos ("since your last
   upkeep"). ⚠ Read a card's whole text before calling it plain: Blorbian Buddy's second line makes a ticket counter, and the audit, not the reader, caught it.
 
-**Gates:** suite (`crabomination_tests`, nightly, strict, the precon long pole excluded) 30,610 / 0 / 1 with the goldens unchanged; clippy (nightly, all targets, client aside) no errors, the two known stack-size estimates; `--bench` 194,086 decisions, 0 stalls, `determinism ok`; pools fixed / cube / sos / sealed 499,324 / 752,298 / 463,150 / 1,066,146 (as `d821cb3` had them, so the neighbours' rulings and not this run's). Pods with `CRAB_POD_SALT=45`, 2-8 seats, plain / concede / 2 and 4 persons with fuzz, 33440-33456: 2,410 games, **0 panics**, one draw (Divine Intervention), no `REJECT` line in the traced 880. With only the 58 new cards dealt in (`CRAB_POD_SALT_NAMES`, debug assertions on), 33463-33472: 192 games, all decided, 0 panics, 0 `REJECT`.
+**Gates:** suite (`crabomination_tests`, nightly, strict, the precon long pole excluded) 30,637 / 0 / 1 with the goldens unchanged, and the other crates 1,903 / 0 / 15; the client compiles; clippy (nightly, all targets, client aside) the two known stack-size estimates; release-fast (stable) `--bench` 194,086 decisions, 0 stalls, `determinism ok`; pools fixed / cube / sos / sealed 499,324 / 752,298 / 463,150 / 1,066,146, as `d821cb3` had them. Pods with `CRAB_POD_SALT=45`, 2-8 seats, plain / concede / 2 and 4 persons with fuzz: 33440-33456, 2,410 games, 0 panics, one draw (Divine Intervention). With only the new cards dealt in (`CRAB_POD_SALT_NAMES`): the first 58, 33463-33472, 192 debug games clean; the last 14, 33473-33479, 143 debug games, one panic, fixed and replayed (the 0/0 above), and 33457-33459 + 33461, 310 release games, 0 panics.
 
 ## LANDED 2026-12-23 (Commander run, `modern_decks` two-hundred-fifth, `01WRuXc3bw` routine) — a player leaves, every card; what is offered is what is taken
 
