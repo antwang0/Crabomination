@@ -144,3 +144,33 @@ fn cr_109_2_a_target_card_is_still_found_in_a_graveyard() {
         assert_eq!(g.auto_targets_for_effect_all_slots(&def.effect, 0, None).0, Some(Target::Permanent(dead)), "{}", def.name);
     }
 }
+
+/// CR 115.1 — "target permanent" is no player, though the effect would shrug
+/// at one (`meta_sweep agree`: what is offered is what is taken).
+#[test]
+fn cr_115_1_target_permanent_is_not_a_player() {
+    for def in [catalog::rescue(), catalog::rescind(), catalog::temporal_spring()] {
+        let mut g = multi_player_game(3);
+        let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+        let spell = g.add_card_to_hand(0, def.clone());
+        main_phase(&mut g, 0);
+        for c in crabomination::mana::Color::ALL { g.players[0].mana_pool.add(c, 3); }
+        let at = |t| GameAction::CastSpell { card_id: spell, target: Some(t), additional_targets: vec![], mode: None, x_value: None };
+        assert!(g.perform_action(at(Target::Player(0))).is_err(), "{} at a player", def.name);
+        g.perform_action(at(Target::Permanent(bear))).unwrap_or_else(|e| panic!("{}: {e:?}", def.name));
+    }
+}
+
+/// CR 109.2 — nor is the "any target" of a wrapped effect a creature card in a
+/// graveyard (Words of War's next draw).
+#[test]
+fn cr_109_2_a_wrapped_any_target_is_on_the_battlefield() {
+    let mut g = multi_player_game(3);
+    let words = g.add_card_to_battlefield(0, catalog::words_of_war());
+    let dead = g.add_card_to_graveyard(1, catalog::grizzly_bears());
+    main_phase(&mut g, 0);
+    g.players[0].mana_pool.add_colorless(1);
+    let at = |t| GameAction::ActivateAbility { card_id: words, ability_index: 0, target: Some(t), additional_targets: vec![], x_value: None, mode: None };
+    assert!(g.perform_action(at(Target::Permanent(dead))).is_err());
+    g.perform_action(at(Target::Player(1))).expect("a player is any target");
+}

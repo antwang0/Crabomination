@@ -958,16 +958,46 @@ Pod seeds 33440-33479; card file `decks::cmdr_dec23_e`.
   Deflection, Raging River, Back from the Brink (a graveyard grant at each card's own cost), Spark Rupture, the land-mana swappers (Naked Singularity, Reality
   Twist, Ritual of Subdual), Taste of Paradise / Undergrowth / Primitive Justice (a repeatable cost that is not a kicker), Scarecrow, Merseine and the rest.
 
-**Gates:** suite (`crabomination_tests`, nightly, strict, the precon long pole excluded) 30,610 / 0 / 1 with the goldens unchanged; clippy (nightly, all targets, client aside) no errors, the two known stack-size estimates; `--bench` 194,086 decisions, 0 stalls, `determinism ok`; pools fixed / cube / sos / sealed 499,324 / 752,298 / 463,150 / 1,066,146 (the last three moved < 0.1 % with every-format rulings, the legend rule's timing among them; not bisected). Pods with `CRAB_POD_SALT=45`, 2-8 seats, plain / concede / 2 and 4 persons with fuzz, 33440-33456: 2,410 games, **0 panics**, one draw (Divine Intervention), no `REJECT` line in the traced 880. With only the 58 new cards dealt in (`CRAB_POD_SALT_NAMES`, debug assertions on), 33463-33472: 192 games, all decided, 0 panics, 0 `REJECT`.
+**Gates:** suite (`crabomination_tests`, nightly, strict, the precon long pole excluded) 30,610 / 0 / 1 with the goldens unchanged; clippy (nightly, all targets, client aside) no errors, the two known stack-size estimates; `--bench` 194,086 decisions, 0 stalls, `determinism ok`; pools fixed / cube / sos / sealed 499,324 / 752,298 / 463,150 / 1,066,146 (as `d821cb3` had them, so the neighbours' rulings and not this run's). Pods with `CRAB_POD_SALT=45`, 2-8 seats, plain / concede / 2 and 4 persons with fuzz, 33440-33456: 2,410 games, **0 panics**, one draw (Divine Intervention), no `REJECT` line in the traced 880. With only the 58 new cards dealt in (`CRAB_POD_SALT_NAMES`, debug assertions on), 33463-33472: 192 games, all decided, 0 panics, 0 `REJECT`.
 
-### The Commander NEXT's lines 3β′ and 5δ′ (moved verbatim, 2026-12-23)
+## LANDED 2026-12-23 (Commander run, `modern_decks` two-hundred-fifth, `01WRuXc3bw` routine) — a player leaves, every card; what is offered is what is taken
+
+Claimed: pod seeds 33400-33439.
+
+- 💡 **`meta_sweep` relations for a departure** (`examples/meta_sweep_parts/leave.rs`): `quit` (concede with it on the stack: as if the card had never been), `parted`
+  (it resolved, then they left: as if the card had left first), `returned` (a permanent a departed seat had taken), `willed` (your ability, their source), `thinned` (a
+  seat gone in response counts as one gone before), `vain` (every target left with its seat), `faded` (what lasted "this turn" ends). All seven read clean now.
+- ✅ **Engine, CR 800.4a / 113.7a / 608.2h — what leaves with its owner is remembered as any other exit is.** `objects_leave_with_player` took cards off the board
+  with none of the leave funnel's notes: an ability another seat controls lost its source's counters, power and host (Blade of the Bloodchief, Jenova, Teferi's
+  Realm), "for as long as this remains" went on, revolt / void and "left without dying" heard nothing, a Stitcher's Graft never let go, an Oubliette's prisoner came
+  back untapped. It calls `note_target_lki` for all of them before the first goes, and `on_left_battlefield` for each after.
+- ✅ **Engine, CR 109.2 — "target creature" never takes a graveyard card, whatever the spell does with it** (every format). Some 60 cards that move or exile their target
+  (Final Death, Revoke Existence, Ashes to Ashes, Cruel Revival, Riverwheel Sweep) *preferred* a card in a graveyard, and a cast that named one was accepted.
+  `SelectionRequirement::is_board_only` is the question; `Effect::offboard_target_scope` / `graveyard_first` the one place it is asked. **⚠ A filter that means a card says its zone**
+  (`from_your_graveyard()`); `meta_sweep astray` lists what aims off the board without naming one.
+- 💡 **`meta_sweep agree` (`aim.rs`): the targets offered against the targets a cast takes.** 30 rows, the second-slot ones right. It found **CR 115.1** — "target permanent" written
+  `R::Any` or a bare `R::ControlledByYou` accepted a player (Rescue, Rescind, Temporal Spring, Felidar Guardian, Merrow Reejerey ..) — and an any-target behind a wrapper
+  (Words of War) that took a creature card in a graveyard.
+- ✅ **Engine, CR 602.2b — a mana value held against what the cost sacrifices** (`SacOtherMv`, `R::ManaValueOneAboveOneAmong`): Sidisi, Regent of the Mire could name only a
+  mana value 1 card; Scrap Welder did nothing once its only payer was gone. `without_cast_only` drops the relation at resolution.
+- ✅ **CR 903.9a is a "may": a commander that comes back by itself waits to** (`game/commander_comes_back.rs`; bots and headless seats): persist, undying, the Ojers, Edgar, Princess
+  Yue, Harold and Bob, Hellcat, a flicker's delayed return (Nezahal; anyone's Flickerwisp). It went home and the return found nothing. `meta_sweep crowned` (a commander / the
+  same card not one) lists the rest: Auras, Flickerform, "you may pay". ⚠ A scripted answer still rules.
+- ✅ **Prompt, CR 107.3a — the X offered can be paid, again:** a source that makes nothing (a Gyre Sage with no counters) had `ManualTapRequired` say yes to any X, and a person was asked
+  for a commander's X up to 64 times running. `payable_x` taps everything to see.
+- 💡 **Sweeps in a minute each:** `cargo +nightly --config 'profile.dev.opt-level=1' build --example meta_sweep` in its own `CARGO_TARGET_DIR` (15-20 min once, seconds for the example
+  alone) runs a relation over the catalog in 20-190 s, against 5-20 minutes in debug.
+- 🔎 **Clean:** `returned` (0 rows), `quit`, `thinned`, `faded` (every row a delayed trigger of the departed, an initiative, an extra turn, a tax already paid). The 33403 draw (8 seats, game 122) is
+  Descent into Avernus.
+- **OPEN:** a declined commander whose return then fails (the trigger countered) stays where it lies; a person's own prompt says nothing of a pending return. `crowned` covers only the
+  card's own text: a Gift of Immortality or Cauldron of Souls on a commander still loses to the command zone.
+- **Not shown red first:** the Oubliette, Stitcher's Graft, "target permanent" and commander tests were written after their fixes; each class was seen failing in a sweep.
+
+@GATES205@
+
+### The Commander NEXT's line 3β′ as `01WRuXc3bw` (two-hundred-fifth) found it (moved verbatim, 2026-12-23)
 
 3β′. **Two-hundred-second (`01WRuXc3mB`): what left and came back is a new object (CR 400.7)** — a card keeps its `CardId`, so a Cloudshift saved nothing from a Murder and a blinked creature stayed goaded (5,900 catalog rows for targets, 3,700 for sources). `game/new_object.rs`: as a card enters the battlefield, whatever on the stack names its last self gets an id nothing else has. **⚠ A new entry route calls `part_from_old_object` before its push. ⚠ Ask `find_card_in_zones` whether a card exists; `find_card_anywhere` answers with last known information. ⚠ A new this-turn registry keyed on a permanent goes in `leave_registries.rs`.** 💡 **The method: hold a permanent against *another card of the same name in its place*** (`meta_sweep blink / blinktgt / blinksubj / reborn / shed`): nearly every row is a bug, and `meta_sweep MODE "Name|Name"` re-checks in seconds. Untried in that shape: a copy against its model, a face-down card turned up, a card cast again from its new zone. **OPEN:** ENGINE_BACKLOG two-hundred-second.
-
-## IN PROGRESS 2026-12-23 (Commander run, `modern_decks` two-hundred-fifth, `01WRuXc3bw` routine) — a player leaves (CR 800.4), every card
-
-Claimed: pod seeds 33400-33439; new `meta_sweep` relations that hold a seat's leaving (with things on the stack, as a thief, as an owner, with
-lasting effects) against the same table without what left; the two-hundred-first's action cap (Animation Module) and `meta_sweep free` rows.
 
 ## LANDED 2026-12-23 (Commander run, `modern_decks` two-hundred-fourth, `01WRuXc3ks` routine) — stand-ins: stripped, minted, put, blinked together
 
@@ -1031,13 +1061,20 @@ Claimed: pod seeds 33320-33359; card file `decks::cmdr_dec23_d`.
   `FirstSpellOnOwnTurnFree`), `Keyword::CantCrew`, `DelayedTriggerKind::WhenYouLoseSource`, `MayPlayDuration::TurnsSourceAttacks`.
 - ✅ **102 cards** (`decks::cmdr_dec23_d`), and of the two-hundredth's OPEN rows: Weftwalking, Lost in Thought, Binding Negotiation, the five Shards
   Heralds, Magnetic Mountain. Winter's Chill and Talruum Piper were there already.
-- ✅ **Bots and persons, pods:** a seat whose pick left a "must be blocked" attacker alone sends it a blocker instead of losing every block
-  (`declaration_repair::obliged_block`, CR 509.1c); a tapped source is refused before its sacrifice or X is asked for (CR 602.2b, Phyrexian Tower).
+- ✅ **Bots and persons, pods — every `REJECT` line of a 7,000-game sweep read and fixed:** a bot whose pick the engine refused for a block or attack
+  *requirement* lost the whole declaration; `declaration_repair` now sends the creature named, a second one where menace or "can't attack alone" needs it,
+  or everyone at a Tromokratis (CR 509.1c / 508.1d). A tapped source is refused before its sacrifice or X is asked for (CR 602.2b), and the engine's own
+  auto-tap asks a hand-paying seat nothing (CR 601.2g: Phyrexian Tower's sacrifice was asked from inside a cast that went on without the answer).
 - ⚠ **`MayDo` around something a seat wants makes a headless seat decline it** (Binding Negotiation's discard): offer the choice as modes with the wanted
   one first.
 - **OPEN:** Light Up the Night's flashback, Scab-Clan Giant's random fight, Titania's Song's last turn, North Star, Altar of the Lost, Close
-  Encounter's warped card, Wickerwing Effigy's Bird; about 100 Commander-legal cards, sticker and attraction cards aside.
-**Gates:** not recorded; the session landed with the placeholder unfilled (noted by the two-hundred-sixth). The next session's merged tip was gated.
+  Encounter's warped card, Wickerwing Effigy's Bird; the missing cards are the two-hundred-sixth's.
+
+**Gates:** full suite (client excluded) 32,462 / 0 / 16 strict at `d610d99` (precon long pole excluded, 406 s + 360 s; two-player goldens and pod digests
+unchanged). `--bench` 194,086 / 0 stalls / `determinism ok`; pools fixed / cube / sos / sealed 499,324 / 752,312 / 463,138 / 1,066,464 with this run's engine, as
+before it; 752,298 / 463,150 / 1,066,146 for the last three on the merged tip `d821cb3` (neighbours' rulings). Release pods on that tip with `CRAB_POD_SALT=45`,
+2-8 seats, plain / concede / 2-4 persons with fuzz: 6,930 games over 33321-33326 and 33331-33333, **0 panics, no `REJECT` line**, two draws. The client
+compiles. 33334-33359 released.
 
 ### The Commander NEXT's line 5β′ as `01WRuXc4Bu` (two-hundred-third) found it (moved verbatim, 2026-12-23)
 

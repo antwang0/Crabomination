@@ -1253,7 +1253,7 @@ pub fn temporal_spring() -> CardDefinition {
         "Temporal Spring",
         cost(&[generic(1), g(), u()]),
         Effect::Move {
-            what: target_filtered(R::Any),
+            what: target_filtered(R::Permanent),
             to: ZoneDest::Library {
                 who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                 pos: crate::effect::LibraryPosition::Top,

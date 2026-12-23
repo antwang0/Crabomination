@@ -217,7 +217,7 @@ pub fn rescind() -> CardDefinition {
             "Rescind",
             cost(&[generic(1), u(), u()]),
             Effect::Move {
-                what: target_filtered(R::Any),
+                what: target_filtered(R::Permanent),
                 to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
             },
         )

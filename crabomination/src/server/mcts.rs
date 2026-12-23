@@ -815,6 +815,23 @@ impl MctsConfig {
         Self { rollout_extra_slots: true, ..self }
     }
 
+    /// The sixteen play fixes of the FRA corpus reading (ladder `-pf`,
+    /// [`super::bot::play_fixes`]), adopted 2026-12-23 on top of
+    /// [`Self::with_extra_slots`] (ML_NOTES "x63 gate": SOS sealed 54.4;
+    /// FRA, with [`Self::with_wins_only_discount`], 54.4 / 52.6; blunders
+    /// 93.8 / 98 vs 90.4).
+    pub fn with_play_fixes(self) -> Self {
+        Self { weights: self.weights.with_play_fixes(super::bot::play_fixes::ALL), ..self }
+    }
+
+    /// The sooner-win preference counts wins only, so a lost position is
+    /// played on instead of given up a turn early (ladder `-wl`,
+    /// [`Self::win_discount_wins_only`]). FRA only: gated there with
+    /// [`Self::with_play_fixes`] (ML_NOTES "x63 gate").
+    pub fn with_wins_only_discount(self) -> Self {
+        Self { win_discount_wins_only: true, ..self }
+    }
+
     /// The honest redeal (ladder `+evid`, [`EvalWeights::evidence`]): the
     /// opponent's hidden cards dealt from the deck posterior with the hand
     /// evidence, known cards pinned, never from the real unseen cards.
@@ -3982,6 +3999,13 @@ mod tests {
         let gated = menu_profile("mcts-net67-menu-mc-df-anm10-wd2-nn-ks-hr-ho-hc-sv-rs-kx-fp-ea-xs").expect("x62's A");
         let gated = MctsConfig { weights: gated.weights.evidence(), ..gated };
         assert_eq!(format!("{gated:?}"), format!("{:?}", client.with_extra_slots()), "the builder is the profile gated");
+        // x63's A sides: the lobby's (SOS) and the client's FRA one.
+        let client = client.with_extra_slots();
+        for (suffix, built) in [("-pf", client.with_play_fixes()), ("-pf-wl", client.with_play_fixes().with_wins_only_discount())] {
+            let gated = menu_profile(&format!("mcts-net67-menu-mc-df-anm10-wd2-nn-ks-hr-ho-hc-sv-rs-kx-fp-ea-xs{suffix}")).expect("x63's A");
+            let gated = MctsConfig { weights: gated.weights.evidence(), ..gated };
+            assert_eq!(format!("{gated:?}"), format!("{built:?}"), "the builder is the profile gated");
+        }
         assert!(menu_profile("mcts-net67-menu-mc-bogus").is_none());
         assert!(menu_profile("mcts-net67-256").is_none());
     }

@@ -37715,7 +37715,7 @@ pub fn felidar_guardian() -> CardDefinition {
             body: Box::new(Effect::Seq(vec![
                 Effect::Exile {
                     what: target_filtered(
-                        SelectionRequirement::ControlledByYou
+                        SelectionRequirement::Permanent.and(SelectionRequirement::ControlledByYou)
                             .and(SelectionRequirement::OtherThanSource),
                     ),
                 },
@@ -37773,11 +37773,11 @@ pub fn deceiver_exarch() -> CardDefinition {
         keywords: vec![Keyword::Flash],
         triggered_abilities: vec![etb(Effect::ChooseMode(vec![
                 Effect::Untap {
-                    what: target_filtered(SelectionRequirement::ControlledByYou),
+                    what: target_filtered(SelectionRequirement::Permanent.and(SelectionRequirement::ControlledByYou)),
                     up_to: None,
                 },
                 Effect::Tap {
-                    what: target_filtered(SelectionRequirement::ControlledByOpponent),
+                    what: target_filtered(SelectionRequirement::Permanent.and(SelectionRequirement::ControlledByOpponent)),
                 },
             ]))],
         ..Default::default()
@@ -41361,10 +41361,10 @@ pub fn merrow_reejerey() -> CardDefinition {
                 description: "Tap or untap target permanent?".to_string(),
                 body: Box::new(Effect::ChooseMode(vec![
                     Effect::Tap {
-                        what: target_filtered(SelectionRequirement::Any),
+                        what: target_filtered(SelectionRequirement::Permanent),
                     },
                     Effect::Untap {
-                        what: target_filtered(SelectionRequirement::Any),
+                        what: target_filtered(SelectionRequirement::Permanent),
                         up_to: None,
                     },
                 ])),

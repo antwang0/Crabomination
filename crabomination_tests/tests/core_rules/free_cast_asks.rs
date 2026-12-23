@@ -512,3 +512,31 @@ fn cr_903_8_the_x_of_a_taxed_commander_is_asked_net_of_the_tax() {
     drain_stack(&mut g);
     assert_eq!(g.computed_permanent(grenzo).expect("resolved").power, 3 + 2);
 }
+
+/// CR 107.3a / 601.2f — a source that makes no mana (Gyre Sage, no counters)
+/// is none: X stops at what the lands pay, and the offer is honoured.
+#[test]
+fn cr_107_3a_a_source_that_makes_nothing_raises_no_x() {
+    let mut g = table();
+    g.players[0].manual_mana = true;
+    let dyadrine = g.seat_commanders(0, vec![catalog::dyadrine_synthesis_amalgam()])[0];
+    for def in [catalog::forest(), catalog::forest(), catalog::plains(), catalog::gyre_sage()] {
+        let id = g.add_card_to_battlefield(0, def);
+        g.clear_sickness(id);
+    }
+    g.perform_action(GameAction::CastFromCommandZone {
+        card_id: dyadrine,
+        target: None,
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+        alternative: false,
+        pitch_card: None,
+    })
+    .expect("asks for X");
+    let max = match g.pending_decision.as_ref().map(|p| &p.decision) {
+        Some(crabomination::decision::Decision::ChooseAmount { max, .. }) => *max,
+        other => panic!("X expected: {other:?}"),
+    };
+    assert_eq!(max, 1, "three lands, two pips");
+}

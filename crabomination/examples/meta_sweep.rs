@@ -59,8 +59,11 @@
 //!                       nothing (CR 608.2b)
 //!   meta_sweep faded    ... and what it did "this turn" ends though they left
 //!                       (CR 800.4k)
+//!   meta_sweep midway   a seat that leaves in the middle of a combat leaves the
+//!                       rest of it alone (CR 506.4)
 //!   meta_sweep crowned  a commander does what the card does, unless its text
 //!                       speaks of one or it leaves (CR 903.3)
+//!   meta_sweep agree    the targets offered are the targets taken (CR 601.2c)
 //!   meta_sweep astray   nothing aims at a graveyard or exile unless its text
 //!                       names the zone (CR 109.2)
 //!   meta_sweep person   ... and as people, who are asked during actions too
@@ -86,6 +89,8 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 
 #[path = "meta_sweep_parts/leave.rs"]
 mod leave;
+#[path = "meta_sweep_parts/aim.rs"]
+mod aim;
 
 #[derive(Clone)]
 struct Yes;
@@ -1241,7 +1246,7 @@ fn main() {
                 if matches!(mode.as_str(), "asked" | "person") && ev == "etb" && def.is_aura() { continue; }
                 if ev.starts_with("act") && def.activated_abilities.is_empty() { continue; }
                 if mode == "subject" && !matches!(ev, "enter" | "land") { continue; }
-                if !matches!(mode.as_str(), "veiled" | "unveiled" | "textless" | "minted" | "recopied" | "touched" | "landed" | "rot" | "fizzle" | "left" | "twin" | "asked" | "person" | "zone" | "command" | "flashback" | "free" | "blinktgt" | "shed" | "returned" | "thinned" | "vain" | "astray" | "faded" | "crowned") && def.triggered_abilities.is_empty() && def.activated_abilities.is_empty() && def.keywords.is_empty() && def.static_abilities.is_empty() { continue; }
+                if !matches!(mode.as_str(), "veiled" | "unveiled" | "textless" | "minted" | "recopied" | "touched" | "landed" | "rot" | "fizzle" | "left" | "twin" | "asked" | "person" | "zone" | "command" | "flashback" | "free" | "blinktgt" | "shed" | "returned" | "thinned" | "vain" | "astray" | "faded" | "crowned" | "agree") && def.triggered_abilities.is_empty() && def.activated_abilities.is_empty() && def.keywords.is_empty() && def.static_abilities.is_empty() { continue; }
                 let r = catch_unwind(AssertUnwindSafe(|| match mode.as_str() {
                     "lki" => lki(&def, ev, false),
                     "subject" => lki(&def, ev, true),
@@ -1269,6 +1274,8 @@ fn main() {
                     "thinned" => leave::thinned(&def, ev),
                     "faded" => leave::faded(&def, ev),
                     "crowned" => leave::crowned(&def, ev),
+                    "midway" => if matches!(ev, "attack" | "o-attack") { leave::midway(&def, ev) } else { None },
+                    "agree" => aim::agree(&def, ev),
                     "astray" => leave::astray(&def, ev),
                     "vain" => leave::vain(&def, ev),
                     "asked" | "person" => asked(&def, ev, mode == "person"),

@@ -11990,6 +11990,30 @@ seeds of 6601-6640 with the most decks (7 of 12) holding a card that leaves such
   removes the doubled arms, so the leftover slot will come up more often: re-read those positions then.
 - Not run: the blunder set (not in the rule). It belongs in the next bot gate.
 
+## x63 gate: the sixteen play fixes and playing on in lost positions: STRONGER, on for the client and the lobby (2026-12-23)
+
+No training. `-pf` turns on all sixteen fixes of `server/bot/play_fixes.rs`, each written against a mistake counted in
+`corpora/fra-sealed-2026-12-22/findings`; `-wl` counts the sooner-win preference for wins only, so a lost position is played on
+(FRA only). Pre-registered in `.ladder/x63/run.sh`: `P-fp-ea-xs-pf-wl+evid` vs `P-fp-ea-xs+evid`, EV9 leaf, FRA sealed 120 x 12
+paired on fresh seeds; on SOS sealed (champion net) `-pf` alone, since the lobby's Modern / SOS / Cube duels play the fixes too.
+
+| cell | A win % | sweeps A : B | pairs |
+|---|---|---|---|
+| FRA 6701 | **54.4** [52.1, 56.6] | 109 : 60 | 559 (stopped at 50.0 cleared) |
+| FRA 6702 | **52.6** [50.6, 54.5] | 119 : 82 | 720 |
+| SOS 6703 (`-pf`) | **54.4** [52.0, 56.8] | 48 : 19 | stopped early |
+
+- **FRA pooled 53.50 -> KEEP** (bar: pooled >= 49.5, no cell < 48.5). Two of the three cells stopped as soon as their interval
+  cleared 50, which flatters the size of a gain, not its sign; the full-length cell says +2.6.
+- **Blunders 93.8 / 98 against 90.4** (5 reps; plain 65.2 vs 62.2 of 69, SOS 16.6 vs 16.2 of 17, FRA 12 of 12 both): the clause holds.
+- **The corpus's own worst positions: 77.7 / 92 against 19.7** (3 reps). The fixes were written against them, so this says the
+  fixes fire, not how much they are worth.
+- **Adopted** as `MctsConfig::with_play_fixes` (client and lobby duels) and `with_wins_only_discount` (the client's FRA games);
+  a test pins both to the gated profiles. The client's FRA pilot is now `P-fp-ea-xs-pf-wl+evid`, elsewhere `P-fp-ea-xs-pf+evid`.
+- **Not separated:** which of the sixteen pay, and what `-wl` adds. The bundle passed, so the bits were not split.
+- **Limits.** Pods were not in it (they play the rule bot, without the fixes). Cube was not gated: it follows the SOS cell. The
+  gate binary predates "one attack a step" (CR 508.1); both arms played the same rules. Seconds a decision were not measured.
+
 ## x63: four members stacked into one learner step: the same nets, NOT faster, reverted (2026-12-23)
 
 No training. x58 read "four learners at once are only ~1.27x one after another" as a serial GPU step that batching the

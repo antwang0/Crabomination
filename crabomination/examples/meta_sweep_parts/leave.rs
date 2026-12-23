@@ -286,3 +286,35 @@ pub fn crowned(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
     };
     diff(run(false)?, run(true)?)
 }
+
+/// Mid-combat (CR 506.4 / 800.4a): the card (or its bearer) attacks the next
+/// seat, and seat 3 leaves once blockers may be declared, a Serra Angel on it
+/// (`attack`) or not. Or (`o-attack`) seat 3 is who attacked, and leaves.
+pub fn midway(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
+    let run = |both: bool| {
+        let mut b = with(def, ev);
+        let (me, foe, gone) = (b.me, b.seat[1], b.seat[3]);
+        let angel = |g: &GameState, s: usize| g.battlefield.iter().find(|c| c.controller == s && c.definition.name == "Serra Angel").map(|c| c.id);
+        let g = &mut b.g;
+        let mut attacks = vec![];
+        if ev == "attack" {
+            let body = if g.battlefield_find(b.src)?.definition.is_creature() { b.src } else { g.battlefield_find(b.src)?.attached_to? };
+            attacks.push(Attack { attacker: body, target: AttackTarget::Player(foe) });
+            if both { attacks.push(Attack { attacker: angel(g, me)?, target: AttackTarget::Player(gone) }); }
+        } else {
+            g.active_player_idx = gone;
+            g.priority.player_with_priority = gone;
+            if both { attacks.push(Attack { attacker: angel(g, gone)?, target: AttackTarget::Player(me) }); }
+        }
+        g.step = TurnStep::DeclareAttackers;
+        g.perform_action(GameAction::DeclareAttackers(attacks)).ok()?;
+        if !drain(g) { return None; }
+        for _ in 0..10 { if g.step != TurnStep::DeclareAttackers { break; } pass(g)?; }
+        g.concede(gone);
+        if !play_on(g) { return Some(vec!["stuck".into()]); }
+        let mut out = table(g, &b.seat[..3], gone, &[]);
+        out.push(portrait(g, b.src));
+        Some(out)
+    };
+    diff(run(false)?, run(true)?)
+}

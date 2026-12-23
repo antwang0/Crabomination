@@ -3183,6 +3183,17 @@ the A/B base. ⚠ **Every reading below this line was taken on 1.95.0** — no
 1.99.0 baseline has been taken yet, so the first perf row on the new pin
 re-takes its own base rather than diffing against one of them.
 
+### 2026-12-23 (Commander run, `modern_decks` two-hundred-third `01WRuXc4Bu`) — guardrail; a stripped permanent asked for less, "you" from its controller
+
+```text
+closing engine, release, one run each
+  --bench            194,086 decisions, 0 stalls, determinism ok, 155k decisions/s
+  pools (--games 200 --seed 30710)  fixed / cube / sos / sealed 499,324 / 752,312 / 463,138 / 1,066,464, unchanged by this run
+```
+
+No instruction A/B was taken. The reads added are behind `lost_all_abilities`' presence gate and an emptiness test. ⚠ One
+wall-clock run in another profile than the entry below, so it proves no regression on its own: take the callgrind row if a later base looks slow.
+
 ### 2026-12-23 (Commander run, `modern_decks` two-hundred-first `01WRuXc63J`) — guardrail; one cast pipeline for every zone
 
 ```text
