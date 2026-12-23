@@ -33226,7 +33226,10 @@ impl GameState {
             ctx.cast_via_madness = src.cast_via_madness;
         }
         ctx.source_gone = gone & new_object::SOURCE_GONE != 0;
-        ctx.ability_controller = ctx.source.map(|s| (s, ctx.controller));
+        // Not an activated ability's: any player may activate a Xantcha or a
+        // Soul Ransom, and its controller is whoever has it.
+        ctx.ability_controller =
+            ctx.source.filter(|_| gone & new_object::ACTIVATED == 0).map(|s| (s, ctx.controller));
         let subject_gone = gone & new_object::SUBJECT_GONE != 0
             || (gone & new_object::SUBJECT_IN_GY != 0
                 && trigger_source_ent.and_then(|e| e.as_card_id()).is_some_and(|id| {

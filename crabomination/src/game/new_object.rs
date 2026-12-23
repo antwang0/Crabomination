@@ -21,6 +21,8 @@ pub(crate) const SUBJECT_IN_GY: u8 = 1;
 pub(crate) const SOURCE_GONE: u8 = 2;
 /// ... the subject did.
 pub(crate) const SUBJECT_GONE: u8 = 4;
+/// Not stored: the resolving ability was activated.
+pub(crate) const ACTIVATED: u8 = 8;
 
 /// Which references `item` holds to `id`: as a target, and as an object whose
 /// last known information it may read.

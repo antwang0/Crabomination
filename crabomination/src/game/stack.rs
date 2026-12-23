@@ -3853,7 +3853,7 @@ impl GameState {
                     trigger_player,
                     additional_targets,
                     bf_slots,
-                    gone,
+                    if activated { gone | new_object::ACTIVATED } else { gone },
                     false,
                     &mut events,
                 );
