@@ -3804,7 +3804,8 @@ impl GameState {
                 // below, which then read the copied card (the token and
                 // land-drop order); the entering counters follow the copy.
                 let ctrl = self.battlefield.find_by_id(cid).map_or(p, |c| c.controller);
-                if self.apply_enters_as_copy(cid, ctrl, events) {
+                let copied = self.apply_enters_as_copy(cid, ctrl, events);
+                if copied {
                     self.reseed_entering_counters_after_copy(cid);
                 }
                 // CR 614.12 — the as-enters replacements apply on EVERY
@@ -3879,7 +3880,10 @@ impl GameState {
                 }
                 self.note_entering_loyalty(cid, events);
                 // CR 702.32 / 702.63 — Fading / Vanishing enter-with-counters.
-                self.apply_fading_vanishing_etb(cid, events);
+                // A copy's were seeded with the copy, above.
+                if !copied {
+                    self.apply_fading_vanishing_etb(cid, events);
+                }
                 // CR 715.2b — a Saga entering from anywhere (reanimated,
                 // blinked, or a Dominant's exile-and-return-transformed) gets
                 // its first lore counter; the cast path does this itself.

@@ -5889,12 +5889,9 @@ impl GameState {
         // (the bit's "attachment-gated").
         self.for_each_board_scan_source(crate::card::dispatch_bits::EQUIP_TRIGGER_GRANT, |eq| {
             let Some(host) = eq.attached_to else { return };
-            let Some(bonus) = self.live_bonus(eq) else { return };
-            // Same emptiness rule as `dispatch_board_scan`'s leg, which this
-            // function is the `debug_assert!` cross-check for.
-            if bonus.triggered_abilities.is_empty() {
-                return;
-            }
+            // Same rule as `dispatch_board_scan`'s leg, which this function is
+            // the `debug_assert!` cross-check for.
+            let Some(bonus) = self.live_trigger_bonus(eq) else { return };
             out.push((
                 host,
                 if bonus.triggers_on_equipment { eq.id } else { host },
@@ -5935,10 +5932,10 @@ impl GameState {
             && bits & (db::EQUIP_TRIGGER_GRANT | db::STRIP_ATTACHED) != 0
             && let Some(bonus) = card.definition.equipped_bonus.as_ref()
         {
-            // The strip bit is the raw one: it says to look, not what is lost. An attachment with no triggered abilities is not a grant. The
-            // `STRIP_ATTACHED` half of the gate above lets one in for its
-            // `remove_abilities`, so the emptiness has to be re-asked here —
-            // see `EQUIP_TRIGGER_GRANT`'s doc and PERF `(-120)`.
+            // The strip bit below is the raw one: it says to look, not what is
+            // lost. An attachment with no triggered abilities is not a grant:
+            // `STRIP_ATTACHED` lets one in for its `remove_abilities`, so the
+            // emptiness is re-asked here (`EQUIP_TRIGGER_GRANT`, PERF `(-120)`).
             if !bonus.triggered_abilities.is_empty() && !self.lost_all_abilities(card.id) {
                 let source = if bonus.triggers_on_equipment { card.id } else { host };
                 scan.equip_grants.push((host, source, bonus.triggered_abilities.as_slice()));
@@ -8503,12 +8500,26 @@ impl GameState {
         if self.statics_live(c) { &c.definition.static_abilities } else { &[] }
     }
 
-    /// [`Self::live_statics`] for triggered abilities: what a hand-written
-    /// board walk that fires triggers reads.
+    /// CR 113.10b — [`live_statics`](Self::live_statics) for printed triggers.
     #[inline]
     pub(crate) fn live_triggers<'a>(&self, c: &'a CardInstance) -> &'a [crate::card::TriggeredAbility] {
-        let printed = &c.definition.triggered_abilities[..];
-        if printed.is_empty() || !self.lost_all_abilities(c.id) { printed } else { &[] }
+        let t = &c.definition.triggered_abilities;
+        if t.is_empty() || self.lost_all_abilities(c.id) { &[] } else { t }
+    }
+
+    /// CR 113.10b — the bonus an attachment hands its host, when it carries
+    /// triggers and the attachment hasn't lost its abilities.
+    #[inline]
+    pub(crate) fn live_trigger_bonus<'a>(&self, c: &'a CardInstance) -> Option<&'a crate::card::EquipBonus> {
+        let bonus = c.definition.equipped_bonus.as_ref()?;
+        (!bonus.triggered_abilities.is_empty() && !self.lost_all_abilities(c.id)).then_some(bonus)
+    }
+
+    /// [`live_trigger_bonus`](Self::live_trigger_bonus) for a soulbond half.
+    #[inline]
+    pub(crate) fn live_soulbond_bonus<'a>(&self, c: &'a CardInstance) -> Option<&'a crate::card::SoulbondBonus> {
+        let bonus = c.definition.soulbond_bonus.as_ref()?;
+        (!bonus.triggered_abilities.is_empty() && !self.lost_all_abilities(c.id)).then_some(bonus)
     }
 
     /// [`Self::active_static_where`] as a yes/no.
@@ -10120,7 +10131,7 @@ impl GameState {
         }
         let me = self.battlefield_find(tgt);
         if let Some(c) = me
-            && c.definition.static_abilities.iter().any(|sa| {
+            && self.live_statics(c).iter().any(|sa| {
                 matches!(sa.effect, SE::PreventAllCombatDamageToThis)
                     || self.self_static_prevents_all_damage_active(&sa.effect, c)
                     || self.static_active_is(&sa.effect, c, |e| matches!(e, SE::PreventAllDamageToThisFromCreatures))
@@ -10139,7 +10150,7 @@ impl GameState {
         let seat = me.filter(|c| self.computed_is_creature(c)).map(|c| c.controller);
         self.battlefield.iter().any(|s| {
             if s.attached_to == Some(tgt)
-                && s.definition.static_abilities.iter().any(|sa| {
+                && self.live_statics(s).iter().any(|sa| {
                     matches!(
                         sa.effect,
                         // General's Kabuto, and the three aura seals that
@@ -10154,7 +10165,7 @@ impl GameState {
                 return true;
             }
             if Some(s.controller) == seat
-                && s.definition.static_abilities.iter().any(|sa| {
+                && self.live_statics(s).iter().any(|sa| {
                     matches!(sa.effect, SE::PreventAllCombatDamageToAndFromYourCreatures)
                 })
             {
@@ -10163,7 +10174,7 @@ impl GameState {
             // Losheel — a filtered shield, read against the damaged permanent
             // with the shield's controller as "you".
             me.is_some_and(|c| {
-                s.definition.static_abilities.iter().any(|sa| match &sa.effect {
+                self.live_statics(s).iter().any(|sa| match &sa.effect {
                     SE::PreventAllCombatDamageToMatching { filter } => {
                         self.evaluate_requirement_static_on(filter, c, s.controller, Some(s.id))
                     }
@@ -10293,7 +10304,7 @@ impl GameState {
             .map(|c| c.controller);
         self.battlefield.iter().any(|s| {
             if s.attached_to == Some(dealer)
-                && s.definition.static_abilities.iter().any(|sa| {
+                && self.live_statics(s).iter().any(|sa| {
                     matches!(
                         sa.effect,
                         // The three aura seals that cover *outgoing* damage.
@@ -10306,7 +10317,7 @@ impl GameState {
                 return true;
             }
             Some(s.controller) == seat
-                && s.definition.static_abilities.iter().any(|sa| {
+                && self.live_statics(s).iter().any(|sa| {
                     matches!(sa.effect, SE::PreventAllCombatDamageToAndFromYourCreatures)
                 })
         })
@@ -10892,11 +10903,21 @@ impl GameState {
         };
         // Divine Presence — a big event is replaced by a small one (CR 614).
         // Applied last so it caps the doubled/halved result.
+        // An instant or sorcery is in no zone the finders read as it resolves.
+        let from_spell = || {
+            source_cp.is_none()
+                && source.is_some_and(|s| matches!(&self.scratch.resolving_source, Some((id, ..)) if *id == s))
+        };
         self.battlefield
             .iter()
-            .flat_map(|c| self.live_statics(c))
-            .filter_map(|sa| match sa.effect {
+            .flat_map(|c| self.live_statics(c).iter().map(|sa| (c.controller, sa)))
+            .filter_map(|(seat, sa)| match sa.effect {
                 StaticEffect::CapLargeDamage { at_least, capped } if amount >= at_least => {
+                    Some(capped)
+                }
+                StaticEffect::CapSpellDamageToYou { at_least, capped }
+                    if amount >= at_least && ent == EntityRef::Player(seat) && from_spell() =>
+                {
                     Some(capped)
                 }
                 _ => None,
@@ -27631,7 +27652,7 @@ impl GameState {
             .battlefield
             .iter()
             .filter(|c| c.controller == controller)
-            .flat_map(|c| &c.definition.static_abilities)
+            .flat_map(|c| self.live_statics(c))
             .filter_map(|sa| match &sa.effect {
                 SE::DoubleControllerLeaveTriggers { leaving } => Some(leaving),
                 _ => None,
@@ -33217,12 +33238,13 @@ impl GameState {
             ctx.cast_via_madness = src.cast_via_madness;
         }
         ctx.source_gone = gone & new_object::SOURCE_GONE != 0;
+        ctx.ability_controller = ctx.source.map(|s| (s, ctx.controller));
         let subject_gone = gone & new_object::SUBJECT_GONE != 0
             || (gone & new_object::SUBJECT_IN_GY != 0
                 && trigger_source_ent.and_then(|e| e.as_card_id()).is_some_and(|id| {
                     !self.players.iter().any(|p| p.graveyard.iter().rev().any(|c| c.id == id))
                 }));
-        ctx.trigger_source_gone = ctx.trigger_source.and_then(|e| e.as_card_id()).filter(|_| subject_gone);
+        ctx.trigger_source_gone = trigger_source_ent.and_then(|e| e.as_card_id()).filter(|_| subject_gone);
         if let Some(ts) = trigger_source_ent {
             ctx.trigger_source = Some(ts);
         }
@@ -34856,6 +34878,7 @@ fn static_effect_scales_damage(effect: &crate::effect::StaticEffect) -> bool {
         | SE::MultiplyDamageFromYourSources { .. }
         | SE::ControlledCreatureTypesDealExtraDamage { .. }
         // Applied last, over the doubled/halved result.
+        | SE::CapSpellDamageToYou { .. }
         | SE::CapLargeDamage { .. } => true,
         SE::WhileClassLevelAtLeast { inner, .. }
         | SE::WhileYourTurn { inner }
@@ -35847,6 +35870,7 @@ fn static_effect_to_effects(
             | StaticEffect::MorphCostsMore { .. }
             | StaticEffect::PreventSmallDamageToThis { .. }
             | StaticEffect::CapLargeDamage { .. }
+            | StaticEffect::CapSpellDamageToYou { .. }
             | StaticEffect::PreventAllCombatDamageToThisFromBlockers
             | StaticEffect::PreventAllDamageToThisFromBlocked
             | StaticEffect::PreventCombatDamageToThisFromMatching { .. }
@@ -36075,6 +36099,7 @@ fn static_effect_to_effects(
             | StaticEffect::PlayFromLibraryTopByRemovingCounter { .. }
             | StaticEffect::TopOfLibraryRevealed
             | StaticEffect::MayLookAtOwnLibraryTop
+            | StaticEffect::MayLookAtTheirFaceDownCreatures
             | StaticEffect::YouWinWhenChosenPlayerLoses
             | StaticEffect::AllLibraryTopsRevealed
             // NamedSpellCantBeCast — consulted in cast_spell_with_convoke

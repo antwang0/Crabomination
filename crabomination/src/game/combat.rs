@@ -1131,10 +1131,23 @@ impl GameState {
         power_caps: &[usize],
         statics: u32,
     ) -> bool {
-        if self.attacker_self_block(p, card, cp, power_caps).is_some() {
+        // Peace Talks: nobody attacks, so nobody is required to.
+        if self.truce_active() || self.attacker_self_block(p, card, cp, power_caps).is_some() {
             return false;
         }
         let kws: &[Keyword] = cp.map(|c| c.keywords()).unwrap_or(&[]);
+        // CR 508.1d — a cost that isn't mana binds no more than a mana tax
+        // does (`attack_is_untaxed`): a goaded Leviathan needn't sacrifice.
+        if kws.iter().any(|k| {
+            matches!(
+                k,
+                Keyword::AttackCostSacrifice(..)
+                    | Keyword::AttackCostBounce(_)
+                    | Keyword::AttackBlockCostTapAnother(_)
+            )
+        }) {
+            return false;
+        }
         let taxed = self.attack_tax_possible(statics);
         // Fast path: nothing about which defender matters. A goad, a "can't
         // attack you" lock or an Island Sanctuary shield can bar every seat,
@@ -2162,7 +2175,7 @@ impl GameState {
                                     let Some(bonus) = self
                                         .battlefield
                                         .find_by_id(holder)
-                                        .and_then(|h| h.definition.soulbond_bonus.as_ref())
+                                        .and_then(|h| self.live_soulbond_bonus(h))
                                     else {
                                         continue;
                                     };
@@ -2799,6 +2812,7 @@ impl GameState {
                     kicked: false,
                     trigger_source_gone: None,
                     source_gone: false,
+                    ability_controller: None,
                     kicked_options: Vec::new(),
                     kick_count: 0,
                     bargained: false,
@@ -4359,11 +4373,11 @@ impl GameState {
     /// `OpponentsSkipExtraTurns` (Trouble in Pairs) on a permanent another
     /// seat controls ("if an opponent would begin an extra turn"), or
     /// `PlayersSkipExtraTurns` (Gerrard's Hourglass Pendant), which binds
-    /// every seat. Printed statics only.
+    /// every seat.
     pub fn extra_turn_denied_for(&self, seat: usize) -> bool {
         use crate::effect::StaticEffect as SE;
         self.battlefield.iter().any(|c| {
-            c.definition.static_abilities.iter().any(|sa| match sa.effect {
+            self.live_statics(c).iter().any(|sa| match sa.effect {
                 SE::OpponentsSkipExtraTurns => !self.same_team(c.controller, seat),
                 SE::PlayersSkipExtraTurns => true,
                 _ => false,
@@ -8123,7 +8137,7 @@ impl GameState {
                 if eq.attached_to != Some(source) {
                     continue;
                 }
-                let Some(bonus) = self.live_bonus(eq) else { continue };
+                let Some(bonus) = self.live_trigger_bonus(eq) else { continue };
                 // CR 702.6e — the granted ability fires off the creature, unless
                 // the Equipment opts to fire off itself (Umezawa's Jitte puts the
                 // counters on the Equipment, so `Selector::This` must read it).
@@ -8176,7 +8190,7 @@ impl GameState {
         // dealer walk's `soulbond_pair`.
         if let Some(atk_ctrl) = attacker_controller.filter(|_| soulbond_pair) {
             for src in &self.battlefield {
-                let Some(bonus) = &src.definition.soulbond_bonus else { continue };
+                let Some(bonus) = self.live_soulbond_bonus(src) else { continue };
                 let Some(partner) = src.soulbond_partner else { continue };
                 if src.id != source && partner != source {
                     continue;

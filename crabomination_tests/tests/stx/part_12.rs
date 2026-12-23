@@ -847,6 +847,7 @@ fn until_end_of_combat_expires_when_combat_phase_ends() {
         trigger_source: None,
         trigger_source_gone: None,
         source_gone: false,
+        ability_controller: None,
         mode: 0,
         x_value: 0,
         converged_value: 0,

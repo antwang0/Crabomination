@@ -444,6 +444,10 @@ pub struct EffectContext {
     /// The same of `source`: "return this to its owner's hand" from a
     /// permanent that left in response finds nothing.
     pub source_gone: bool,
+    /// CR 113.8 — the resolving triggered or activated ability's source and its
+    /// controller: "you", spelled `ControllerOf(This)` where a body runs as
+    /// another player (a villainous choice), whoever has the source by now.
+    pub ability_controller: Option<(CardId, usize)>,
     /// Modal choice index (for `Effect::ChooseMode`).
     pub mode: usize,
     pub x_value: u32,
@@ -549,6 +553,7 @@ impl EffectContext {
             kicked: false,
             trigger_source_gone: None,
             source_gone: false,
+            ability_controller: None,
             kicked_options: Vec::new(),
             kick_count: 0,
             bargained: false,
@@ -634,6 +639,7 @@ impl EffectContext {
             kicked: false,
             trigger_source_gone: None,
             source_gone: false,
+            ability_controller: None,
             kicked_options: Vec::new(),
             kick_count: 0,
             bargained: false,
@@ -671,6 +677,7 @@ impl EffectContext {
             kicked: false,
             trigger_source_gone: None,
             source_gone: false,
+            ability_controller: None,
             kicked_options: Vec::new(),
             kick_count: 0,
             bargained: false,
@@ -707,6 +714,7 @@ impl EffectContext {
             kicked: false,
             trigger_source_gone: None,
             source_gone: false,
+            ability_controller: None,
             kicked_options: Vec::new(),
             kick_count: 0,
             bargained: false,
@@ -818,6 +826,7 @@ impl EffectContext {
             kicked: false,
             trigger_source_gone: None,
             source_gone: false,
+            ability_controller: None,
             kicked_options: Vec::new(),
             kick_count: 0,
             bargained: false,
@@ -10002,6 +10011,20 @@ impl GameState {
                     })
                     .map(|(i, t)| (i, t.clone()))
                     .collect();
+                // CR 608.2c — a group blink exiles every target before it
+                // returns any (Brago, Ghostly Flicker).
+                if targets.len() > 1
+                    && let Effect::ExileAndReturnToOwner { what: Selector::Target(0) }
+                    | Effect::ExileAndReturnUnderYourControl { what: Selector::Target(0) } = &**inner
+                {
+                    let ids = targets.iter().filter_map(|(_, t)| if let Target::Permanent(id) = t { Some(*id) } else { None });
+                    let what = Selector::ExactObjects(ids.collect());
+                    let group = match &**inner {
+                        Effect::ExileAndReturnToOwner { .. } => Effect::ExileAndReturnToOwner { what },
+                        _ => Effect::ExileAndReturnUnderYourControl { what },
+                    };
+                    return self.run_effect(&group, ctx, events);
+                }
                 for (k, (slot, t)) in targets.iter().cloned().enumerate() {
                     let mut sub = ctx.clone();
                     sub.targets = vec![t];
@@ -44014,15 +44037,19 @@ impl GameState {
                 // a card can read (the move resets tapped/counters/attachments
                 // /sickness) but keeps its `CardId`: this moves the same
                 // instance out and back. See the variant's doc for what that
-                // costs.
+                // costs. "Exile them, then return them": all leave, then all
+                // enter as one event (CR 608.2c / 603.6a).
+                let mut gone: SmallVec<[(CardId, usize); 4]> = SmallVec::new();
                 for ent in self.resolve_selector(what, ctx) {
                     let Some(cid) = ent.as_permanent_id() else { continue };
                     let Some(card) = self.battlefield_find(cid) else { continue };
                     let (is_token, owner) = (card.is_token, card.owner);
                     self.move_card_to(cid, &ZoneDest::Exile, ctx, events);
-                    if is_token {
-                        continue;
+                    if !is_token {
+                        gone.push((cid, owner));
                     }
+                }
+                for (cid, owner) in gone {
                     self.move_card_to(
                         cid,
                         &ZoneDest::Battlefield {
@@ -48998,6 +49025,13 @@ impl GameState {
                 .filter(|&partner| self.battlefield.find_by_id(partner).is_some())
                 .map(|partner| vec![EntityRef::Permanent(partner)])
                 .unwrap_or_default(),
+            Selector::SoulbondPartnerOf(of) => self
+                .resolve_selector(of, ctx)
+                .into_iter()
+                .filter_map(|e| self.battlefield.find_by_id(e.as_card_id()?)?.soulbond_partner)
+                .filter(|&partner| self.battlefield.find_by_id(partner).is_some())
+                .map(EntityRef::Permanent)
+                .collect(),
             Selector::AmassedArmy => self
                 .scratch
                 .amassed_army
@@ -50424,6 +50458,13 @@ impl GameState {
                     }
                     _ => None,
                 }),
+            PlayerRef::ControllerOf(sel)
+                if matches!(**sel, Selector::This)
+                    && let Some((source, you)) = ctx.ability_controller
+                    && ctx.source == Some(source) =>
+            {
+                Some(you)
+            }
             PlayerRef::ControllerOf(sel) => self
                 .resolve_selector(sel, ctx)
                 .into_iter()

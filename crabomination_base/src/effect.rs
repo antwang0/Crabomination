@@ -343,6 +343,8 @@ pub enum Selector {
     /// CR 702.95 — the source's soulbond partner (`CardInstance.soulbond_partner`)
     /// while both are on the battlefield; empty when unpaired. Mirage Phalanx.
     SoulbondPartner,
+    /// CR 702.95 — the creature the permanent `.0` picks is paired with (Joint Assault's target).
+    SoulbondPartnerOf(std::sync::Arc<Selector>),
 
     /// The last card the effect's controller drew this turn, if it's still in
     /// their hand (`Player.last_drawn_card`). Sindbad's "discard it if it isn't

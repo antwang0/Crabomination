@@ -2,9 +2,9 @@
 //! permanent that lost all abilities is one with none printed, and a token copy
 //! enters and dies as the card would.
 
-use crabomination::card::{CardDefinition, CardId, CounterType};
+use crabomination::card::{CardDefinition, CardId, CounterType, CreatureType};
 use crabomination::catalog;
-use crabomination::effect::{shortcut, Duration, Effect, PlayerRef, Selector, Value};
+use crabomination::effect::{shortcut, Duration, Effect, PlayerRef, Selector, Value, ZoneDest};
 use crabomination::game::effects::EffectContext;
 use crabomination::game::types::{GameAction, Target, TurnStep};
 use crabomination::game::*;
@@ -188,4 +188,84 @@ fn cr_400_7_a_departed_subject_is_not_the_card_a_loop_names() {
     let land = g.add_card_to_graveyard(0, catalog::mountain());
     destroy(&mut g, shaper);
     assert!(g.battlefield_find(land).is_some_and(|c| c.tapped));
+}
+
+/// CR 608.2c / 603.6a — "exile those, then return them" is one exile and one
+/// return: neither a watcher that left with the others nor one that comes back
+/// with them misses an arrival.
+#[test]
+fn cr_608_2c_a_group_blink_returns_together() {
+    let mut g = two_player_game();
+    let warden = g.add_card_to_battlefield(0, catalog::soul_warden());
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let life = g.players[0].life;
+    for order in [[warden, bear], [bear, warden]] {
+        let before = g.players[0].life;
+        let def = catalog::ghostly_flicker();
+        let mut ctx = EffectContext::for_spell(0, Some(Target::Permanent(order[0])), 0, 0);
+        ctx.targets.push(Target::Permanent(order[1]));
+        let events = g.resolve_effect(&def.effect, &ctx).expect("blinks");
+        g.dispatch_triggers_for_events(&events);
+        drain_stack(&mut g);
+        assert_eq!(g.players[0].life - before, 1, "{order:?}");
+    }
+    assert_eq!(g.players[0].life - life, 2);
+}
+
+/// CR 113.8 — "you" is who controlled the trigger, though an opponent has taken
+/// its source by the time a villainous choice is made.
+#[test]
+fn cr_113_8_a_stolen_source_leaves_you_the_ability() {
+    let mut g = two_player_game();
+    let emperor = g.add_card_to_battlefield(0, catalog::the_dalek_emperor());
+    g.active_player_idx = 0;
+    g.priority.player_with_priority = 0;
+    g.step = TurnStep::PreCombatMain;
+    for _ in 0..4 {
+        if !g.stack.is_empty() {
+            break;
+        }
+        g.perform_action(GameAction::PassPriority).expect("pass");
+    }
+    assert_eq!(g.stack.len(), 1, "the beginning of combat trigger");
+    let steal = Effect::GainControl { what: Selector::Target(0), to: None, duration: Duration::Permanent };
+    g.resolve_effect(&steal, &EffectContext::for_spell(1, Some(Target::Permanent(emperor)), 0, 0)).expect("stolen");
+    drain_stack(&mut g);
+    let mine: Vec<usize> = g.battlefield.iter().filter(|c| c.is_token).map(|c| c.controller).collect();
+    // The chooser has only the stolen Emperor to sacrifice, or gives seat 0 a Dalek.
+    assert!(mine.iter().all(|&s| s == 0), "{mine:?}");
+    assert!(!mine.is_empty() || g.battlefield_find(emperor).is_none());
+}
+
+/// CR 702.63a / 614.1c — a land drop is a battlefield entry like any other:
+/// vanishing's time counters, and a Metallic Mimic's counter on a Dryad Arbor.
+#[test]
+fn cr_702_63a_a_played_land_enters_with_its_counters() {
+    let mut g = two_player_game();
+    let mimic = g.add_card_to_battlefield(0, catalog::metallic_mimic());
+    g.battlefield_find_mut(mimic).unwrap().chosen_creature_type = Some(CreatureType::Dryad);
+    for (land, kind, n) in [
+        (catalog::omenpath_to_naya(), CounterType::Time, 4),
+        (catalog::dryad_arbor(), CounterType::PlusOnePlusOne, 1),
+    ] {
+        g.step = TurnStep::PreCombatMain;
+        g.players[0].lands_played_this_turn = 0;
+        let id = g.add_card_to_hand(0, land);
+        g.perform_action(GameAction::PlayLand(id)).expect("land drop");
+        assert_eq!(g.battlefield_find(id).unwrap().counter_count(kind), n, "{kind:?}");
+    }
+}
+
+/// CR 707.9 / 702.63a — a copy put onto the battlefield is given its vanishing
+/// counters once, as one that was cast is.
+#[test]
+fn cr_707_9_a_copy_put_onto_the_battlefield_is_seeded_once() {
+    let mut g = two_player_game();
+    g.add_card_to_battlefield(1, catalog::serra_angel());
+    let id = g.add_card_to_hand(0, catalog::flesh_duplicate());
+    let to = ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false };
+    g.decider = Box::new(crabomination::decision::AutoDecider);
+    upon(&mut g, id, Effect::Move { what: Selector::Target(0), to });
+    let c = g.battlefield_find(id).unwrap();
+    assert_eq!(c.counter_count(CounterType::Time), 3, "{}", c.definition.name);
 }
