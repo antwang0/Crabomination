@@ -1640,10 +1640,144 @@ fn binding_negotiation_reaches_into_exile() {
     let held = hand(&mut g, 1, catalog::craw_wurm());
     let gone = g.add_card_to_exile(1, catalog::grizzly_bears());
     let mut other = g.clone();
-    script(&mut g, [yes(), DecisionAnswer::Discard(vec![held])]);
+    script(&mut g, [DecisionAnswer::Amount(0), DecisionAnswer::Discard(vec![held])]);
     cast(&mut g, catalog::binding_negotiation(), &[Target::Player(1)]);
     assert!(in_graveyard(&g, 1, held) && exiled(&g, gone));
-    script(&mut other, [DecisionAnswer::Bool(false), yes(), DecisionAnswer::Cards(vec![gone])]);
+    script(&mut other, [DecisionAnswer::Amount(1), DecisionAnswer::Cards(vec![gone])]);
     cast(&mut other, catalog::binding_negotiation(), &[Target::Player(1)]);
     assert!(in_hand(&other, 1, held) && in_graveyard(&other, 1, gone));
+}
+
+/// CR 109.5 — "you" on a permanent is its controller: these four bound or fed every seat at the table.
+#[test]
+fn cr_109_5_you_is_the_permanents_controller() {
+    for (def, seat, spells) in [
+        (catalog::moderation as fn() -> CardDefinition, 0, 1),
+        (catalog::moderation, 1, 2),
+        (catalog::yawgmoths_agenda, 0, 1),
+        (catalog::yawgmoths_agenda, 1, 2),
+    ] {
+        let mut g = pod(2);
+        ready(&mut g, seat, def());
+        let cast = (0..2)
+            .filter(|_| {
+                let id = hand(&mut g, 0, catalog::grizzly_bears());
+                cast_x(&mut g, id, &[], None, None)
+            })
+            .count();
+        assert_eq!(cast, spells, "{} under seat {seat}", def().name);
+    }
+    for (seat, mana) in [(0, 2), (1, 1)] {
+        let mut g = pod(2);
+        ready(&mut g, seat, catalog::nikya_of_the_old_ways());
+        let land = ready(&mut g, 0, catalog::forest());
+        g.perform_action(GameAction::ActivateAbility {
+            card_id: land,
+            ability_index: 0,
+            target: None,
+            additional_targets: vec![],
+            x_value: None,
+            mode: None,
+        })
+        .unwrap();
+        assert_eq!(g.players[0].mana_pool.total(), mana, "Nikya under seat {seat}");
+    }
+    let mut g = pod(2);
+    ready(&mut g, 0, catalog::forethought_amulet());
+    for seat in [0, 1] {
+        cast(&mut g, catalog::lightning_bolt(), &[Target::Player(seat)]);
+    }
+    assert_eq!((life(&g, 0), life(&g, 1)), (18, 17));
+    let wurm = ready(&mut g, 1, catalog::craw_wurm());
+    let hit =
+        Effect::DealDamageFrom { source: Selector::This, to: Selector::Player(PlayerRef::Seat(0)), amount: Value::Const(3) };
+    resolve(&mut g, &hit, wurm, 1);
+    assert_eq!(life(&g, 0), 15, "a creature is no instant or sorcery");
+}
+
+/// Yawgmoth's Agenda lets you cast any spell from your graveyard, and each is exiled after.
+#[test]
+fn yawgmoths_agenda_casts_a_sorcery_from_the_graveyard() {
+    let mut g = pod(2);
+    ready(&mut g, 0, catalog::yawgmoths_agenda());
+    let bolt = bury(&mut g, 0, catalog::lightning_bolt());
+    flood(&mut g, 0);
+    g.perform_action(GameAction::CastSpell {
+        card_id: bolt,
+        target: Some(Target::Player(1)),
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    })
+    .unwrap();
+    drain_stack(&mut g);
+    assert!(life(&g, 1) == 17 && exiled(&g, bolt));
+}
+
+/// CR 113.10b — a permanent that lost all abilities does nothing: these fields of the definition were read
+/// off a stripped permanent as if it still had them.
+#[test]
+fn cr_113_10b_a_permanent_without_abilities_does_nothing() {
+    type Row = (fn() -> CardDefinition, fn(&mut GameState, CardId) -> i32);
+    let rows: [Row; 7] = [
+        // "Whenever an instant or sorcery spell you control deals damage to an opponent": their Wurm is hit.
+        (catalog::satyr_firedancer, |g, _| {
+            let wurm = ready(g, 1, catalog::craw_wurm());
+            cast(g, catalog::lightning_bolt(), &[Target::Player(1)]);
+            g.battlefield_find(wurm).unwrap().damage as i32
+        }),
+        // An Equipment's own trigger off its host's damage.
+        (catalog::neko_te, |g, neko| {
+            let bear = ready(g, 0, catalog::grizzly_bears());
+            g.battlefield_find_mut(neko).unwrap().attached_to = Some(bear);
+            begin(g, 0, TurnStep::BeginCombat);
+            attack(g, bear, 1);
+            combat(g);
+            18 - life(g, 1)
+        }),
+        // A shield over your creatures' combat.
+        (catalog::statecraft, |g, _| {
+            let bear = ready(g, 0, catalog::grizzly_bears());
+            begin(g, 0, TurnStep::BeginCombat);
+            attack(g, bear, 1);
+            combat(g);
+            life(g, 1) - 18
+        }),
+        (catalog::dolmen_gate, |g, _| {
+            let bear = ready(g, 0, catalog::grizzly_bears());
+            let wall = ready(g, 1, catalog::hill_giant());
+            begin(g, 0, TurnStep::BeginCombat);
+            attack(g, bear, 1);
+            block(g, &[(wall, bear)]);
+            combat(g);
+            i32::from(on_board(g, bear))
+        }),
+        // Spells castable from the graveyard.
+        (catalog::yawgmoths_agenda, |g, _| {
+            let bolt = bury(g, 0, catalog::lightning_bolt());
+            i32::from(cast_x(g, bolt, &[Target::Player(1)], None, None))
+        }),
+        (catalog::topography_tracker, |g, _| {
+            for _ in 0..3 {
+                g.add_card_to_library(0, catalog::island());
+            }
+            let bear = ready(g, 0, catalog::grizzly_bears());
+            let had = cards(g, 0);
+            resolve(g, &Effect::Explore { who: Selector::This }, bear, 0);
+            (cards(g, 0) - had) as i32 - 1
+        }),
+        (catalog::rod_of_absorption, |g, _| {
+            let bolt = cast(g, catalog::lightning_bolt(), &[Target::Player(1)]);
+            i32::from(exiled(g, bolt))
+        }),
+    ];
+    for (def, did) in rows {
+        let mut g = pod(2);
+        let id = ready(&mut g, 0, def());
+        let mut stripped = g.clone();
+        assert!(did(&mut g, id) > 0, "{} does its thing", def().name);
+        let lose = Effect::LoseAllAbilities { what: Selector::This, duration: Duration::Permanent };
+        resolve(&mut stripped, &lose, id, 1);
+        assert!(did(&mut stripped, id) <= 0, "{} without abilities", def().name);
+    }
 }

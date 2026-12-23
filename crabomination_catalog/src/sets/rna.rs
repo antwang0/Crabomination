@@ -5333,7 +5333,8 @@ pub fn nikya_of_the_old_ways() -> CardDefinition {
                 description: "Whenever you tap a land for mana, add one mana of any type that land produced.",
                 effect: StaticEffect::ExtraManaOnLandTap {
                     enchanted_only: false,
-                    filter: crate::card::SelectionRequirement::Land,
+                    filter: crate::card::SelectionRequirement::Land
+                        .and(crate::card::SelectionRequirement::ControlledByYou),
                     extra: ExtraManaKind::Mirror,
                     while_monarch: false,
                 },

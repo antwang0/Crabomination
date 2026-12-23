@@ -448,7 +448,7 @@ impl GameState {
         }
         !self.players[p].free_exile_cast_used_this_turn
             && self.battlefield.iter().any(|c| {
-                c.controller == p && c.definition.static_abilities.iter().any(|sa| grants(self, &sa.effect, p, card))
+                c.controller == p && self.live_statics(c).iter().any(|sa| grants(self, &sa.effect, p, card))
             })
     }
 
@@ -4092,14 +4092,14 @@ impl crate::game::GameState {
             .battlefield
             .iter()
             .filter(|c| c.controller == seat)
-            .find_map(|c| c.definition.static_abilities.iter().find_map(matching))
+            .find_map(|c| self.live_statics(c).iter().find_map(matching))
         {
             return Some(cost);
         }
         let granted = self
             .battlefield
             .iter()
-            .any(|c| c.controller == seat && c.definition.static_abilities.iter().any(flashback))
+            .any(|c| c.controller == seat && self.live_statics(c).iter().any(flashback))
             // CR 114.4 — an emblem's static works from the command zone (Jaya
             // Ballard's −8).
             || self.players[seat].emblems.iter().any(|em| em.statics.iter().any(flashback));
@@ -7406,7 +7406,7 @@ impl GameState {
         if self
             .battlefield
             .iter()
-            .any(|c| c.controller == p && c.definition.static_abilities.iter().any(matching))
+            .any(|c| c.controller == p && self.live_statics(c).iter().any(matching))
             || self.players[p].emblems.iter().any(|em| em.statics.iter().any(matching))
         {
             return Some(None);

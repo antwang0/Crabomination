@@ -478,15 +478,15 @@ pub fn yawgmoths_agenda() -> CardDefinition {
         static_abilities: vec![
             StaticAbility {
                 description: "You can't cast more than one spell each turn.",
-                effect: StaticEffect::OneSpellPerTurn,
+                effect: StaticEffect::ControllerOneSpellPerTurn,
             },
             StaticAbility {
                 description: "You may play lands from your graveyard.",
                 effect: StaticEffect::MayPlayLandsFromGraveyard,
             },
             StaticAbility {
-                description: "You may cast permanent spells from your graveyard.",
-                effect: StaticEffect::MayCastPermanentsFromGraveyard,
+                description: "You may cast spells from your graveyard.",
+                effect: StaticEffect::CastFromGraveyardMatching { filter: R::Nonland },
             },
             StaticAbility {
                 description: "If a card would be put into your graveyard from anywhere, exile it \

@@ -587,7 +587,7 @@ pub fn moderation() -> CardDefinition {
         card_types: vec![CardType::Enchantment],
         static_abilities: vec![StaticAbility {
             description: "You can't cast more than one spell each turn.",
-            effect: StaticEffect::OneSpellPerTurn,
+            effect: StaticEffect::ControllerOneSpellPerTurn,
         }],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl),

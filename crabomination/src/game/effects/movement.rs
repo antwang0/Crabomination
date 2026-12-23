@@ -2662,8 +2662,7 @@ impl GameState {
             .iter()
             .filter(|c| c.controller == seat)
             .flat_map(|c| {
-                c.definition
-                    .triggered_abilities
+                self.live_triggers(c)
                     .iter()
                     .filter(|ta| {
                         ta.event.kind == EventKind::YourInstantOrSorceryDealtDamageToPlayer
@@ -2712,8 +2711,7 @@ impl GameState {
             .iter()
             .filter(|c| c.controller == seat)
             .flat_map(|c| {
-                c.definition
-                    .triggered_abilities
+                self.live_triggers(c)
                     .iter()
                     .filter(|ta| {
                         ta.event.kind == EventKind::YourInstantOrSorceryDealtDamage

@@ -1871,6 +1871,9 @@ pub enum StaticEffect {
     /// CR 614 — "If a source would deal `at_least` or more damage to a
     /// permanent or player, that source deals `capped` damage instead"
     /// (Divine Presence). Global; applied after doubling/halving.
+    /// CR 614 — "If an instant or sorcery source would deal N or more damage to
+    /// you, it deals M damage to you instead" (Forethought Amulet).
+    CapSpellDamageToYou { at_least: u32, capped: u32 },
     CapLargeDamage { at_least: u32, capped: u32 },
     /// "Prevent all damage that would be dealt to and dealt by enchanted
     /// creature" (Heart of Light) — both directions, any damage type. Read
