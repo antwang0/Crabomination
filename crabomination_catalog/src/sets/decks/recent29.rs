@@ -474,21 +474,32 @@ pub fn rainveil_rejuvenator() -> CardDefinition {
     }
 }
 
-/// Synchronized Charge — {1}{G} Sorcery. Distribute two +1/+1 counters among
-/// one or two target creatures you control. (The until-EOT vigilance/trample
-/// rider on counter-bearing creatures is dropped.) Harmonize {4}{G}.
+/// Synchronized Charge — {1}{G} Sorcery. Distribute two +1/+1 counters among one or two target
+/// creatures you control; then those with counters gain vigilance and trample until end of turn.
+/// Harmonize {4}{G}.
 pub fn synchronized_charge() -> CardDefinition {
+    let countered = || {
+        Selector::EachPermanent(
+            SelectionRequirement::Creature
+                .and(SelectionRequirement::ControlledByYou)
+                .and(SelectionRequirement::WithAnyCounter),
+        )
+    };
     CardDefinition {
         name: "Synchronized Charge",
         cost: cost(&[generic(1), g()]),
         card_types: vec![CardType::Sorcery],
         keywords: vec![Keyword::Harmonize(cost(&[generic(4), g()]))],
-        effect: Effect::DistributeCounters {
-            total: Value::Const(2),
-            counter: CounterType::PlusOnePlusOne,
-            filter: SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou),
-            max_targets: 2,
-        },
+        effect: Effect::Seq(vec![
+            Effect::DistributeCounters {
+                total: Value::Const(2),
+                counter: CounterType::PlusOnePlusOne,
+                filter: SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou),
+                max_targets: 2,
+            },
+            Effect::GrantKeyword { what: countered(), keyword: Keyword::Vigilance, duration: Duration::EndOfTurn },
+            Effect::GrantKeyword { what: countered(), keyword: Keyword::Trample, duration: Duration::EndOfTurn },
+        ]),
         ..Default::default()
     }
 }

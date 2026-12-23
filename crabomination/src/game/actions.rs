@@ -1424,6 +1424,7 @@ fn mana_summary_of(def: &crate::card::CardDefinition) -> Option<u64> {
             | SE::DiesToOwnersHandInstead { .. }
             | SE::DiesToExileInstead { .. }
             | SE::ExileCardsBoundForGraveyard { .. }
+            | SE::EnchantedPlayersGraveyardCardsGoToLibraryBottom
             | SE::ExileOwnCyclingCardsUnlessCycled => flags |= mana_summary::DEATH_REDIRECT,
             SE::LandsProduceColorInstead(_) | SE::YourBasicLandsProduceChosenColorInstead => {
                 flags |= mana_summary::LAND_MANA_REPLACER
@@ -1887,6 +1888,26 @@ pub fn extra_cost_for_spell_targets(
     extra_cost_for_spell_over(state, caster, card, target, additional, state.battlefield.iter())
 }
 
+/// CR 601.2f — what the spells among `targets` charge for being targeted
+/// (`SpellsTargetingThisCostMore`, Kaervek's Torch). Their sources are on the
+/// stack, so the battlefield's cost-static filter has no part in it.
+fn targeted_spells_tax<'a>(
+    state: &crate::game::GameState,
+    targets: impl Iterator<Item = &'a crate::game::Target>,
+) -> u32 {
+    let mut tax = 0;
+    for t in targets {
+        let crate::game::Target::Permanent(id) = t else { continue };
+        let Some(c) = state.stack_spell_card(*id) else { continue };
+        for sa in state.live_statics(c) {
+            if let crate::effect::StaticEffect::SpellsTargetingThisCostMore { amount } = sa.effect {
+                tax += amount;
+            }
+        }
+    }
+    tax
+}
+
 /// [`extra_cost_for_spell`] over a caller-supplied source list — see
 /// [`CostStaticSources`]. `srcs` must cover every battlefield permanent whose
 /// `static_abilities` is non-empty.
@@ -1907,6 +1928,10 @@ pub(crate) fn extra_cost_for_spell_over<'a>(
         && state.evaluate_requirement_static(filter, t, caster, None)
     {
         tax += n;
+    }
+    // Kaervek's Torch — a spell on the stack that taxes what targets it.
+    if !state.stack.is_empty() {
+        tax += targeted_spells_tax(state, target.into_iter().chain(additional));
     }
     // "[Condition], this spell costs {N} more" (Hurkyl's Final Meditation).
     for sa in state.live_statics(card) {
@@ -5940,6 +5965,17 @@ impl GameState {
                         should_tap = true;
                         break;
                     }
+                    // "Creatures enchanted player controls" (Radiant Restraints).
+                    if let crate::effect::Selector::ControlledBy {
+                        who: crate::effect::PlayerRef::EnchantedPlayer,
+                        filter,
+                    } = applies_to
+                        && src.attached_to_player == Some(self_seat)
+                        && self.evaluate_requirement_on_card(filter, &self.battlefield[idx], src.controller)
+                    {
+                        should_tap = true;
+                        break;
+                    }
                     continue;
                 };
                 // Team-aware: fill `friendly_seats` like gather_continuous_effects.
@@ -9318,6 +9354,17 @@ impl GameState {
             .iter()
             .find(|c| c.id == card_id && c.controller == seat && c.face_down)?;
         let real = c.face_up_def.as_ref()?;
+        // Karlov Watchdog — not on an opponent's turn with one in play.
+        if !self.same_team(self.active_player_idx, seat)
+            && self.battlefield.iter().any(|w| {
+                w.controller == self.active_player_idx
+                    && self.live_statics(w).iter().any(|sa| {
+                        matches!(sa.effect, crate::effect::StaticEffect::OpponentsCantTurnFaceUpOnYourTurn)
+                    })
+            })
+        {
+            return None;
+        }
         // Morph / Megamorph / Disguise takes precedence; otherwise a
         // manifested creature card turns up for its mana cost.
         let morph_cost = real.keywords.iter().find_map(|kw| match kw {
@@ -17599,6 +17646,12 @@ impl GameState {
     /// whose filter matches `card`. Binds every seat, its controller included.
     pub(crate) fn play_locked_for_all(&self, player: usize, card: &crate::card::CardInstance) -> bool {
         use crate::effect::StaticEffect;
+        // Conjurer's Ban — a chosen name, for every player.
+        if self.players.iter().any(|pl| {
+            pl.nobody_can_play_named.iter().any(|n| crate::card::name_has(card.definition.name, n))
+        }) {
+            return true;
+        }
         self.battlefield.iter().any(|c| {
             self.live_statics(c).iter().any(|sa| {
                 matches!(

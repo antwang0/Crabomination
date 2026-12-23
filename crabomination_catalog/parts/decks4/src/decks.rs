@@ -1628,3 +1628,6 @@ pub use cmdr_dec23_a::*;
 #[path = "../../../src/sets/decks/cmdr_dec23_b.rs"]
 mod cmdr_dec23_b;
 pub use cmdr_dec23_b::*;
+#[path = "../../../src/sets/decks/cmdr_dec23_c.rs"]
+mod cmdr_dec23_c;
+pub use cmdr_dec23_c::*;

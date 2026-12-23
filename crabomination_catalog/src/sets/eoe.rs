@@ -6429,9 +6429,9 @@ pub fn scour_for_scrap() -> CardDefinition {
     }
 }
 
-/// Terminal Velocity — {4}{R}{R} Sorcery. Put an artifact or creature card from
-/// your hand onto the battlefield with haste; sacrifice it at your end step.
-/// (The "deals MV damage to each creature when it leaves" rider is dropped.)
+/// Terminal Velocity — {4}{R}{R} Sorcery. Put an artifact or creature card from your hand onto the
+/// battlefield with haste; it deals its mana value to each creature when it leaves, and is
+/// sacrificed at your end step.
 pub fn terminal_velocity() -> CardDefinition {
     CardDefinition {
         name: "Terminal Velocity",
@@ -6445,7 +6445,17 @@ pub fn terminal_velocity() -> CardDefinition {
             haste: true,
             sacrifice_eot: true,
                 return_eot: false,
-                then: None,
+                then: Some(Box::new(Effect::GrantTriggeredAbility {
+                what: Selector::LastMoved,
+                trigger: Box::new(TriggeredAbility {
+                    event: EventSpec::new(EventKind::PermanentLeavesBattlefield, EventScope::SelfSource),
+                    effect: Effect::DealDamage {
+                        to: Selector::EachPermanent(SelectionRequirement::Creature),
+                        amount: Value::ManaValueOf(std::sync::Arc::new(Selector::This)),
+                    },
+                }),
+                duration: Duration::Permanent,
+            })),
         },
         ..Default::default()
     }
@@ -7352,9 +7362,9 @@ pub fn the_seriema() -> CardDefinition {
     }
 }
 
-/// Survey Mechan — {4} 1/3 Robot, flying, hexproof. {10}, Sacrifice this: it
-/// deals 3 damage to any target and you draw three cards. (The distinct-land-
-/// name activation discount and the "target player" routing are approximated.)
+/// Survey Mechan — {4} 1/3 Robot, flying, hexproof. {10}, Sacrifice this: 3 damage to any target;
+/// target player draws three cards and gains 3 life. {X} less, X = differently named lands you
+/// control.
 pub fn survey_mechan() -> CardDefinition {
     CardDefinition {
         name: "Survey Mechan",
@@ -7367,24 +7377,21 @@ pub fn survey_mechan() -> CardDefinition {
         power: 1,
         toughness: 3,
         keywords: vec![Keyword::Flying, Keyword::Hexproof],
-        // "Target player draws three cards and gains 3 life" is collapsed to
-        // you (1v1 worklist); "costs {X} less, where X is the number of
-        // differently named lands you control" counts every land.
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(10)]),
             sac_cost: true,
-            cost_reduction_per: Some(SelectionRequirement::Land),
+            cost_reduction_value: Some(Value::DistinctNamesControlledMatching(SelectionRequirement::Land)),
             effect: Effect::Seq(vec![
                 Effect::DealDamage {
                     to: target_any(),
                     amount: Value::Const(3),
                 },
                 Effect::Draw {
-                    who: Selector::You,
+                    who: Selector::TargetFiltered { slot: 1, filter: SelectionRequirement::Player },
                     amount: Value::Const(3),
                 },
                 Effect::GainLife {
-                    who: Selector::You,
+                    who: Selector::Target(1),
                     amount: Value::Const(3),
                 },
             ]),

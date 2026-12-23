@@ -6683,6 +6683,13 @@ impl GameState {
         })
     }
 
+    pub(crate) fn stack_spell_card(&self, cid: CardId) -> Option<&crate::card::CardInstance> {
+        self.stack.iter().find_map(|si| match si {
+            StackItem::Spell { card, .. } if card.id == cid => Some(&**card),
+            _ => None,
+        })
+    }
+
     pub(crate) fn stack_spell_caster(&self, cid: CardId) -> Option<usize> {
         self.stack.iter().find_map(|si| match si {
             StackItem::Spell { card, caster, .. } if card.id == cid => Some(*caster),
@@ -9311,6 +9318,9 @@ impl GameState {
                             .count() as u32;
                         card.definition.cost.cmc() <= count
                     }
+                    R::ControllerGraveyardAtLeast(n) => {
+                        self.players[card.controller].graveyard_card_count() as u32 >= *n
+                    }
                     R::ManaValueAtMostControllerGraveyard => {
                         let count = self.players[card.controller].graveyard_card_count() as u32;
                         card.definition.cost.cmc() <= count
@@ -10259,6 +10269,9 @@ impl GameState {
                     })
                     .count() as u32;
                 card.definition.cost.cmc() <= count
+            }
+            R::ControllerGraveyardAtLeast(n) => {
+                self.players[card.controller].graveyard_card_count() as u32 >= *n
             }
             R::ManaValueAtMostControllerGraveyard => {
                 let count = self.players[card.controller].graveyard_card_count() as u32;

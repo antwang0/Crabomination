@@ -205,7 +205,8 @@ pub fn beck_call() -> CardDefinition {
         name: "Beck // Call",
         cost: cost(&[g(), u()]),
         card_types: vec![CardType::Sorcery],
-        effect: Effect::CreaturesYouControlEnteringThisTurn {
+        effect: Effect::WheneverCreatureEntersThisTurn {
+            filter: R::Creature,
             body: Box::new(Effect::MayDo {
                 description: "Draw a card".into(),
                 body: Box::new(Effect::Draw {

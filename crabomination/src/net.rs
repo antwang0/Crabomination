@@ -3219,7 +3219,7 @@ impl From<&GameEvent> for GameEventWire {
                 player: *player,
                 card_id: *card_id,
             },
-            GameEvent::OpponentCausedYouToDiscard { player, card_id } => {
+            GameEvent::OpponentCausedYouToDiscard { player, card_id, .. } => {
                 GameEventWire::OpponentCausedYouToDiscard {
                     player: *player,
                     card_id: *card_id,

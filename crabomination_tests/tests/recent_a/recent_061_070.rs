@@ -974,7 +974,7 @@ mod recent66 {
 
     /// "Then you may return any number of creatures that saddled it this turn
     /// to their owner's hand" — the rider it shipped without (oracle-verb
-    /// audit, `return_to_hand` class); all-or-none here.
+    /// audit, `return_to_hand` class).
     #[test]
     fn rambling_possum_bounces_its_saddlers() {
         let mut g = two_player_game();
@@ -987,7 +987,7 @@ mod recent66 {
         g.priority.player_with_priority = 0;
         g.perform_action(GameAction::Saddle { mount: possum, creatures: vec![rider] }).expect("saddle");
         drain_stack(&mut g);
-        g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true)]));
+        g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Cards(vec![rider])]));
         attack_saddled(&mut g, possum);
         assert!(g.players[0].hand.iter().any(|c| c.id == rider), "the saddler went back to hand");
         assert_eq!(g.computed_permanent(possum).unwrap().power, 4, "still pumped");

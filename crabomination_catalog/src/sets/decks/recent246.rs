@@ -195,10 +195,8 @@ pub fn curious_inquiry() -> CardDefinition {
     }
 }
 
-/// Due Diligence — {2}{W} Aura. Enchant creature. ETB target creature you control
-/// gets +2/+2 and vigilance until end of turn. Enchanted creature gets +2/+2 and
-/// has vigilance. (The ETB "other than enchanted creature" exclusion is
-/// approximated by any creature you control.)
+/// Due Diligence — {2}{W} Aura. Enchant creature. ETB: another creature you control gets +2/+2 and
+/// vigilance until end of turn. Enchanted creature gets +2/+2 and has vigilance.
 pub fn due_diligence() -> CardDefinition {
     CardDefinition {
         name: "Due Diligence",
@@ -220,7 +218,7 @@ pub fn due_diligence() -> CardDefinition {
         }),
         triggered_abilities: vec![etb(Effect::Seq(vec![
             Effect::PumpPT {
-                what: target_filtered(R::Creature.and(R::ControlledByYou)),
+                what: target_filtered(R::Creature.and(R::ControlledByYou).and(R::IsHostOfSource.negate())),
                 power: Value::Const(2),
                 toughness: Value::Const(2),
                 duration: Duration::EndOfTurn,

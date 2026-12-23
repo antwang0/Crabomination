@@ -261,15 +261,31 @@ pub fn tears_of_valakut() -> CardDefinition {
     }
 }
 
-/// Sweep Away — {2}{U} Instant. Return target creature to its owner's hand.
-/// (The attacking-only "put it on top of its library instead" rider is
-/// dropped — modal post-bounce choice not modeled.)
+/// Sweep Away — {2}{U} Instant. Return target creature to its owner's hand; an attacking one may go
+/// on top of its owner's library instead.
 pub fn sweep_away() -> CardDefinition {
     CardDefinition {
         name: "Sweep Away",
         cost: cost(&[generic(2), u()]),
         card_types: vec![CardType::Instant],
-        effect: return_target_creature_to_hand(),
+        effect: Effect::If {
+            cond: crate::effect::Predicate::EntityMatches {
+                what: crate::effect::Selector::Target(0),
+                filter: SelectionRequirement::IsAttacking,
+            },
+            then: Box::new(Effect::MayDoElse {
+                description: "Put it on top of its owner's library instead?".into(),
+                body: Box::new(Effect::Move {
+                    what: crate::effect::Selector::Target(0),
+                    to: crate::effect::ZoneDest::Library {
+                        who: PlayerRef::OwnerOfMoved,
+                        pos: crate::effect::LibraryPosition::Top,
+                    },
+                }),
+                else_: Box::new(return_target_creature_to_hand()),
+            }),
+            else_: Box::new(return_target_creature_to_hand()),
+        },
         ..Default::default()
     }
 }
@@ -492,15 +508,18 @@ pub fn reality_hemorrhage() -> CardDefinition {
     }
 }
 
-/// Touch of the Void — {2}{R} Devoid Sorcery. Deals 3 damage to any target.
-/// (The "if a creature dies this turn, exile it" rider is dropped.)
+/// Touch of the Void — {2}{R} Devoid Sorcery. Deals 3 damage to any target; a creature dealt damage
+/// this way is exiled if it would die this turn.
 pub fn touch_of_the_void() -> CardDefinition {
     CardDefinition {
         name: "Touch of the Void",
         cost: cost(&[generic(2), r()]),
         card_types: vec![CardType::Sorcery],
         keywords: vec![Keyword::Devoid],
-        effect: deal(3, crate::effect::shortcut::target_any()),
+        effect: Effect::Seq(vec![
+            Effect::ExileIfWouldDieThisTurn { what: crate::effect::Selector::Target(0) },
+            deal(3, crate::effect::shortcut::target_any()),
+        ]),
         ..Default::default()
     }
 }

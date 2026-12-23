@@ -60200,9 +60200,8 @@ pub fn familiars_ruse() -> CardDefinition {
     }
 }
 
-/// Thieving Sprite — {2}{B} Faerie Rogue 1/1. Flying; ETB: you pick a card
-/// from target player's hand, they discard it. (The printed "they reveal X
-/// = your Faerie count first" reveal-cap is dropped — you see the hand.)
+/// Thieving Sprite — {2}{B} Faerie Rogue 1/1. Flying; ETB: target player reveals X cards from their
+/// hand, X = Faeries you control; you choose one and they discard it.
 pub fn thieving_sprite() -> CardDefinition {
     CardDefinition {
         name: "Thieving Sprite",
@@ -60217,10 +60216,13 @@ pub fn thieving_sprite() -> CardDefinition {
         keywords: vec![Keyword::Flying],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
-            effect: Effect::DiscardChosen {
-                from: Selector::Player(PlayerRef::Target(0)),
-                count: Value::ONE,
-                filter: SelectionRequirement::Any,
+            effect: Effect::DiscardChosenFromRevealed {
+                from: target_filtered(SelectionRequirement::Player),
+                reveal: Value::count(Selector::EachPermanent(
+                    SelectionRequirement::HasCreatureType(CreatureType::Faerie)
+                        .and(SelectionRequirement::ControlledByYou),
+                )),
+                pick: Value::ONE,
             },
         }],
         ..Default::default()
@@ -63840,14 +63842,18 @@ pub fn cunning_nightbonder() -> CardDefinition {
     }
 }
 
-/// Lullmage's Domination — {X}{U}{U}{U} Sorcery. Gain control of target
-/// creature with mana value X. (The {3} graveyard discount is dropped.)
+/// Lullmage's Domination — {X}{U}{U}{U} Sorcery. Gain control of target creature with mana value X;
+/// {3} less if its controller has eight or more cards in their graveyard.
 pub fn lullmages_domination() -> CardDefinition {
     use crate::mana::x;
     CardDefinition {
         name: "Lullmage's Domination",
         cost: cost(&[x(), u(), u(), u()]),
         card_types: vec![CardType::Sorcery],
+        self_cost_reduction_if_target: Some((
+            SelectionRequirement::Creature.and(SelectionRequirement::ControllerGraveyardAtLeast(8)),
+            3,
+        )),
         effect: Effect::GainControl {
             what: target_filtered(
                 SelectionRequirement::Creature.and(SelectionRequirement::ManaValueExactlyXFromCost),
@@ -67399,13 +67405,17 @@ pub fn fissure() -> CardDefinition {
     }
 }
 
-/// Kaervek's Torch — {X}{R} sorcery. Deal X damage to any target. (The
-/// "spells targeting it cost {2} more" clause is cosmetic and omitted.)
+/// Kaervek's Torch — {X}{R} sorcery. Deal X damage to any target; spells that target it cost {2}
+/// more.
 pub fn kaerveks_torch() -> CardDefinition {
     CardDefinition {
         name: "Kaervek's Torch",
         cost: cost(&[x(), r()]),
         card_types: vec![CardType::Sorcery],
+        static_abilities: vec![crate::card::StaticAbility {
+            description: "As long as this is on the stack, spells that target it cost {2} more to cast.",
+            effect: crate::effect::StaticEffect::SpellsTargetingThisCostMore { amount: 2 },
+        }],
         effect: Effect::DealDamage {
             to: target_filtered(
                 SelectionRequirement::any_target(),

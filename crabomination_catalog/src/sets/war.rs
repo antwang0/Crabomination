@@ -4434,10 +4434,8 @@ pub fn davriel_rogue_shadowmage() -> CardDefinition {
     }
 }
 
-/// Awakening of Vitu-Ghazi — {3}{G}{G} Instant. Put nine +1/+1 counters on
-/// target land you control; it becomes a 0/0 Elemental creature with haste
-/// (a 9/9 with the counters), still a land. (The legendary + name riders are
-/// cosmetic and dropped.)
+/// Awakening of Vitu-Ghazi — {3}{G}{G} Instant. Nine +1/+1 counters on target land you control; it
+/// becomes a legendary 0/0 Elemental creature with haste named Vitu-Ghazi, still a land.
 pub fn awakening_of_vitu_ghazi() -> CardDefinition {
     CardDefinition {
         name: "Awakening of Vitu-Ghazi",
@@ -4457,6 +4455,8 @@ pub fn awakening_of_vitu_ghazi() -> CardDefinition {
                 keywords: vec![Keyword::Haste],
                 duration: Duration::Permanent,
             },
+            Effect::BecomeLegendary { what: Selector::Target(0), duration: Duration::Permanent },
+            Effect::BecomeNamed { what: Selector::Target(0), name: "Vitu-Ghazi" },
         ]),
         ..Default::default()
     }

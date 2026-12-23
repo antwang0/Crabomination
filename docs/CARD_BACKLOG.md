@@ -1388,7 +1388,6 @@ lives inside `StaticEffect::ControllerMaySkipDrawStepForLife`'s handler.
   found.
 * **Search for Glory**'s "gain 1 life for each {S} spent" — the pool does
   not remember which mana came from a snow source.
-* **Survey Mechan**'s "differently named lands" — counted as lands.
 * **`if_paid: None` grepped, as the token section asked (161 sites, 7 with
   an "if they do / don't" clause in the oracle):** every one of the seven
   is the *don't* shape (Shrouded Serpent, Crush Dissent, Primordial Ooze,
@@ -1781,10 +1780,6 @@ wrong abilities, not missing riders:**
   other target creature or planeswalker." Blocked on a `Corruption`
   `CounterType` (and the card's protection-from-corrupted static and its −7
   need it too), so it is a primitive job, not a rewrite.
-- **Survey Mechan's sac ability** ships "you draw 3"; prints "target player
-  draws three cards and gains 3 life", plus "costs {X} less to activate where
-  X is the number of differently named lands you control". Two targets on one
-  activated ability and a new cost-reduction shape.
 - **Circle of Confinement** drops its whole second ability (a name-match
   against the card it exiled), **Search for Glory** drops "gain 1 life for
   each {S} spent" (no snow-mana-spent tally exists), **Earth Kingdom
@@ -4337,13 +4332,6 @@ engines (see the Avatar card-backlog note below).
     control* is a live, board-derived keyword set.
   - Fumiko the Lowblood — bushido X (scaled off attacker count) and a
     "creatures your opponents control attack each combat if able" static.
-- **Genju's return trigger is modeled as the Aura's own LTB.** The printed
-  wording is "when enchanted land is put into a graveyard"; the Aura's
-  `PermanentDied`/`EnchantedBySource` listener doesn't fire because the
-  dispatcher only walks battlefield sources and the orphaned Aura is already in
-  the graveyard by then. Over-triggers if the Aura alone is destroyed.
-- **Genju of the Fens drops its granted "{B}: +1/+1".** `Effect::BecomeCreature`
-  grants keywords, not activated abilities.
 - **Forked-Branch Garami's two soulshifts share one target.** The auto-targeter
   reuses the first legal Spirit, so the second trigger fizzles; a live seat
   would pick the other.

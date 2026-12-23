@@ -10896,6 +10896,19 @@ impl GameState {
         self.graveyard_exile_redirects(card).0
     }
 
+    /// CR 614.6 — does Wheel of Sun and Moon send `card` to the bottom of its
+    /// owner's library instead? A subset of [`Self::graveyard_exiled_for`], so
+    /// every "it never died" reader covers it. CR 616.1e — the owner orders it
+    /// against an exile redirect; keeping the card is always their pick.
+    pub(crate) fn graveyard_bottomed_for(&self, card: &crate::card::CardInstance) -> bool {
+        self.death_replacers(card.id).any(|c| {
+            c.attached_to_player == Some(card.owner)
+                && self.live_statics(c).iter().any(|sa| {
+                    matches!(sa.effect, crate::effect::StaticEffect::EnchantedPlayersGraveyardCardsGoToLibraryBottom)
+                })
+        })
+    }
+
     /// `(redirects, void_counter, stamped_by)` for `card`: whether some
     /// `ExileCardsBoundForGraveyard` static redirects it to exile, whether any
     /// applicable redirect stamps a void counter on it (Dauthi Voidwalker), and
@@ -10941,6 +10954,11 @@ impl GameState {
                             stamped_by = Some(c.id);
                         }
                     }
+                }
+                if matches!(sa.effect, StaticEffect::EnchantedPlayersGraveyardCardsGoToLibraryBottom)
+                    && c.attached_to_player == Some(owner)
+                {
+                    redirects = true;
                 }
                 // Abandoned Sarcophagus — the owner's cycling cards, unless
                 // this move is the cycle's own discard.
@@ -12109,6 +12127,11 @@ impl GameState {
         if self.graveyard_exiled_for(&card) || card.disturb_back_exiles() {
             let cid = card.id;
             let mut card = card;
+            if self.graveyard_bottomed_for(&card) {
+                card.revert_transform();
+                self.players[owner].library.push(card);
+                return true;
+            }
             let (_, void, stamped_by) = self.graveyard_exile_redirects(&card);
             if void {
                 card.add_counters(crate::card::CounterType::Void, 1);
@@ -12376,6 +12399,7 @@ impl GameState {
                         kind.creature && c.chosen_number == Some(kind.mana_value)
                     }
                     StaticEffect::MaySpendManaAsAnyColorForCreatureSpells => kind.creature,
+                    StaticEffect::MaySpendManaAsAnyColorForPlaneswalkerSpells => kind.planeswalker,
                     _ => false,
                 })
         };
@@ -12397,6 +12421,7 @@ impl GameState {
                     mine && kind.creature && c.chosen_number == Some(kind.mana_value)
                 }
                 StaticEffect::MaySpendManaAsAnyColorForCreatureSpells => mine && kind.creature,
+                StaticEffect::MaySpendManaAsAnyColorForPlaneswalkerSpells => mine && kind.planeswalker,
                 _ => false,
             })
         });
@@ -12441,6 +12466,7 @@ impl GameState {
             StaticEffect::YouMaySpendManaAsAnyColor
             | StaticEffect::MaySpendManaAsAnyColorForNamedSpells
             | StaticEffect::MaySpendManaAsAnyColorForCreaturesWithChosenMv
+            | StaticEffect::MaySpendManaAsAnyColorForPlaneswalkerSpells
             | StaticEffect::MaySpendManaAsAnyColorForCreatureSpells => mine,
             _ => false,
         })
@@ -21834,8 +21860,8 @@ impl GameState {
         // "Whenever a spell or ability an opponent controls causes you to
         // discard a card" (Spiritual Focus) — the causing seat is stamped on
         // `resolution_causer` for the duration of the resolution.
-        if self.resolution_causer.is_some_and(|c| self.opponents_of(p).contains(&c)) {
-            events.push(GameEvent::OpponentCausedYouToDiscard { player: p, card_id });
+        if let Some(by) = self.resolution_causer.filter(|c| self.opponents_of(p).contains(c)) {
+            events.push(GameEvent::OpponentCausedYouToDiscard { player: p, by, card_id });
         }
         self.players[p].cards_discarded_this_turn =
             self.players[p].cards_discarded_this_turn.saturating_add(1);
@@ -26438,7 +26464,7 @@ impl GameState {
                             subject,
                             self.event_amount_in(ev, events),
                         )
-                        .with_event_player(subject, crate::game::effects::events::event_actor(self, ev));
+                        .with_event_player(subject, crate::game::effects::events::trigger_that_player(self, ev));
                         // "One or more …" asks whether ANY event of the batch
                         // matches: a miss on this one (a non-token attacker
                         // declared ahead of the tokens — Neyali) is not the
@@ -26513,7 +26539,7 @@ impl GameState {
                                 subject,
                                 event_amount,
                             )
-                            .with_event_player(subject, crate::game::effects::events::event_actor(self, ev)),
+                            .with_event_player(subject, crate::game::effects::events::trigger_that_player(self, ev)),
                         )
                     {
                         continue;
@@ -26560,7 +26586,7 @@ impl GameState {
                                 | GameEvent::ManaAdded { .. }
                                 | GameEvent::ColorlessManaAdded { .. }
                         ),
-                        actor: crate::game::effects::events::event_actor(self, ev),
+                        actor: crate::game::effects::events::trigger_that_player(self, ev),
                     });
                     if ta.event.per_counter
                         && let GameEvent::CounterAdded { count, .. } | GameEvent::KeywordCounterAdded { count, .. } = ev
@@ -26930,7 +26956,7 @@ impl GameState {
                             }
                         }
                         candidates.push(TriggerCandidate {
-                            actor: crate::game::effects::events::event_actor(self, ev),
+                            actor: crate::game::effects::events::trigger_that_player(self, ev),
                             source: card.id,
                             effect: self.trigger_effect_for(&ta.effect, &ta.event, card, ev, all_events),
                             controller: card.owner,
@@ -27167,7 +27193,7 @@ impl GameState {
                         if crate::game::effects::emblem_event_matches(self, ev, &ta.event, seat_idx) {
                             candidates.push(TriggerCandidate {
                                 from_mana_ability: false,
-                            actor: crate::game::effects::events::event_actor(self, ev),
+                            actor: crate::game::effects::events::trigger_that_player(self, ev),
                                 source: em_source,
                                 effect: crate::game::effects::for_trigger_event(self, &ta.effect, ev),
                                 controller: seat_idx,
@@ -31831,15 +31857,19 @@ impl GameState {
             PendingEffectState::NamedCreatureCombatDamagePending { controller, source, body } => {
                 self.apply_named_creature_combat_damage(controller, source, *body, answer)
             }
-            PendingEffectState::OpponentNameLockPending { caster } => {
+            PendingEffectState::OpponentNameLockPending { caster, everyone } => {
                 let DecisionAnswer::NamedCard(name) = answer else {
                     return Err(GameError::DecisionAnswerMismatch);
                 };
                 if !name.is_empty()
                     && let Some(pl) = self.players.get_mut(caster)
-                    && !pl.opponents_cant_cast_named.contains(name)
                 {
-                    pl.opponents_cant_cast_named.push(name.clone());
+                    let lock = if everyone { &pl.nobody_can_play_named } else { &pl.opponents_cant_cast_named };
+                    if !lock.contains(name) {
+                        let lock =
+                            if everyone { &mut pl.nobody_can_play_named } else { &mut pl.opponents_cant_cast_named };
+                        lock.push(name.clone());
+                    }
                 }
                 Ok(Vec::new())
             }
@@ -35611,6 +35641,9 @@ fn static_effect_to_effects(
             | StaticEffect::MaySpendManaAsAnyColorForNamedSpells
             | StaticEffect::MaySpendManaAsAnyColorForCreaturesWithChosenMv
             | StaticEffect::MaySpendManaAsAnyColorForCreatureSpells
+            | StaticEffect::MaySpendManaAsAnyColorForPlaneswalkerSpells
+            | StaticEffect::SpellsTargetingThisCostMore { .. }
+            | StaticEffect::OpponentsCantTurnFaceUpOnYourTurn
             | StaticEffect::GrantsAllNonlegendaryCreatureNames
             | StaticEffect::StartingHandSizeReduced(_)
             | StaticEffect::StartingDeckCantHaveBasicLands
@@ -36398,6 +36431,7 @@ fn static_effect_to_effects(
             // Void) — consulted at graveyard-placement time via
             // `graveyard_exiled_for`; no layer effect.
             | StaticEffect::ExileCardsBoundForGraveyard { .. }
+            | StaticEffect::EnchantedPlayersGraveyardCardsGoToLibraryBottom
             // DiesToLibraryTopInstead (Pulmonic Sliver) — consulted in
             // `remove_from_battlefield_to_graveyard_raw`; no layer effect.
             | StaticEffect::DiesToLibraryTopInstead { .. }
@@ -37752,6 +37786,8 @@ fn blocker_matches_block_filter(
         R::HasProtection => computed.keywords().iter().any(Keyword::is_protection),
         R::HasPartner => computed.keywords().iter().any(Keyword::is_partner),
         R::HasMutate => blocker.definition.mutate.is_some(),
+        // CR 708.2a — the nameless (Pompous Gadabout).
+        R::FaceDown => blocker.face_down,
         R::AuraWithEnchantCreature => blocker.definition.is_aura_with_enchant_creature(),
         // Jasmine Boreal of the Seven's "creatures with abilities": a granted
         // keyword counts, and so does losing them all.

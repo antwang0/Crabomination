@@ -257,9 +257,15 @@ pub fn irreverent_gremlin() -> CardDefinition {
     }
 }
 
-/// Anthropede — {3}{G} 3/4 Insect. Reach; ETB you may pay {2}, destroy target
-/// Room. (The "discard a card" alternative cost is dropped.)
+/// Anthropede — {3}{G} 3/4 Insect. Reach; ETB you may discard a card or pay {2}. When you do, destroy target Room.
 pub fn anthropede() -> CardDefinition {
+    let destroy_room = || {
+        Box::new(Effect::ReflexiveTrigger {
+            body: Box::new(Effect::Destroy {
+                what: target_filtered(SelectionRequirement::HasEnchantmentSubtype(EnchantmentSubtype::Room)),
+            }),
+        })
+    };
     CardDefinition {
         name: "Anthropede",
         cost: cost(&[generic(3), g()]),
@@ -271,19 +277,25 @@ pub fn anthropede() -> CardDefinition {
         power: 3,
         toughness: 4,
         keywords: vec![Keyword::Reach],
-        triggered_abilities: vec![etb(Effect::MayPay {
-            description: "Pay {2} to destroy a Room".into(),
-            mana_cost: cost(&[generic(2)]),
-            // CR 603.12 — "When you do": the target is chosen after the cost.
-            body: Box::new(Effect::ReflexiveTrigger {
-                body: Box::new(Effect::Destroy {
-                    what: target_filtered(SelectionRequirement::HasEnchantmentSubtype(
-                        EnchantmentSubtype::Room,
-                    )),
+        // CR 603.12 — "When you do": the target is chosen after the cost.
+        triggered_abilities: vec![etb(Effect::Seq(vec![
+            Effect::MayDiscard {
+                description: "Discard a card to destroy a Room?".into(),
+                count: Value::ONE,
+                then: destroy_room(),
+                else_: None,
+            },
+            Effect::If {
+                cond: Predicate::ValueAtLeast(Value::CardsDiscardedThisEffect, Value::ONE),
+                then: Box::new(Effect::Noop),
+                else_: Box::new(Effect::MayPay {
+                    description: "Pay {2} to destroy a Room".into(),
+                    mana_cost: cost(&[generic(2)]),
+                    body: destroy_room(),
+                    else_: None,
                 }),
-            }),
-            else_: None,
-        })],
+            },
+        ]))],
         ..Default::default()
     }
 }
