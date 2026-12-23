@@ -472,6 +472,14 @@ pub const RF_FACE_PUMP: u32 = 1 << 27;
 /// the 2/2 flier to kill a seat at 2). Blunder set's `kill_the_flier`
 /// (2026-12-10).
 pub const RF_EVADER_AIM: u32 = 1 << 28;
+/// [`EvalWeights::rating_fixes`] bit: the land picker reads whether a land
+/// enters tapped off the engine's own dry run of the drop, not off a printed
+/// "enters tapped". The check, slow, battle and "unless you control a
+/// planeswalker" lands all counted as untapped, so a dual that entered
+/// tapped was played over the basic that cast the spell in hand
+/// (`fra_play_the_untapped_land`). The menu search weighs its own land
+/// drops and does not ask this picker (ML_NOTES x64).
+pub const RF_ENTRY_TAPPED: u32 = 1 << 29;
 
 /// `CRAB_AUDIT46_OFF=<mask>`: turns off the x46 deck audit's fixes, for an
 /// A/B (all on by default; read once). [`A46_SELF_KILL`] a cast whose fixed
@@ -495,8 +503,9 @@ pub(crate) const A46_FIGHT_HOLD: u32 = 16;
 /// its gate (FRA s43 49.2, 2026-12-02). `combat`, `mana`, `lands` and
 /// `autotap` joined 2026-12-02 (`.ladder/x20/rf7g`: each alone passes every
 /// cell; the four on the seventeen vs the seventeen FRA 53.0 / 54.1 / 52.7 /
-/// 53.1, SOS 53.0 / 52.2, cube 50.3 / 50.5). `+rf:<names>` still sets an
-/// exact mask; `+rf:none` is the pre-adoption profile.
+/// 53.1, SOS 53.0 / 52.2, cube 50.3 / 50.5). `entry` joined 2026-12-23
+/// (`.ladder/x64`). `+rf:<names>` still sets an exact mask; `+rf:none` is
+/// the pre-adoption profile.
 pub const RF_ADOPTED: u32 = RF_DISCARD
     | RF_AIM
     | RF_LOYALTY_AIM
@@ -517,7 +526,8 @@ pub const RF_ADOPTED: u32 = RF_DISCARD
     | RF_COMBAT
     | RF_MANA
     | RF_LANDS
-    | RF_AUTOTAP;
+    | RF_AUTOTAP
+    | RF_ENTRY_TAPPED;
 /// Every [`EvalWeights::rating_fixes`] bit by ladder name.
 pub const RATING_FIX_NAMES: &[(&str, u32)] = &[
     ("discard", RF_DISCARD),
@@ -548,6 +558,7 @@ pub const RATING_FIX_NAMES: &[(&str, u32)] = &[
     ("fetchfix", RF_LAND_FIX),
     ("facepump", RF_FACE_PUMP),
     ("evader", RF_EVADER_AIM),
+    ("entry", RF_ENTRY_TAPPED),
 ];
 
 /// `"discard,aim"` (or `"all"`) -> the [`EvalWeights::rating_fixes`] mask;
@@ -7262,12 +7273,21 @@ pub(crate) fn land_covers(card: &CardDefinition, missing: crate::mana::ColorSet)
     card.is_land() && land_color_output(card).intersects(missing)
 }
 
-/// Choose which land to play this turn. Among the lands the engine would
-/// accept, prefer the one that covers the most colors the bot's hand wants
-/// but can't yet produce from the lands it already controls — basic
-/// mana-fixing so a green hand doesn't strand its spells behind a Mountain.
-/// Falls back to the first playable land when nothing improves color
-/// coverage (or no land needs fixing).
+/// Does `c`, a land in hand, enter tapped if it is dropped now? `after` is
+/// the engine's dry run of that drop. With [`RF_ENTRY_TAPPED`] the board it
+/// left answers, so "enters tapped unless ..." is judged by its condition and
+/// Amulet-style statics count; an entry still asking its controller something
+/// (pay 2 life, reveal a card) keeps the printed answer.
+fn drop_enters_tapped(after: &GameState, c: &crate::card::CardInstance, w: &EvalWeights) -> bool {
+    if w.rating_fixes & RF_ENTRY_TAPPED != 0
+        && after.pending_decision.is_none()
+        && let Some(land) = after.battlefield_find(c.id)
+    {
+        return land.tapped;
+    }
+    land_enters_tapped(&c.definition)
+}
+
 /// Does this land's own printed static say it enters tapped? (A
 /// `StaticEffect::EntersTapped` on the card itself — school lands, guild
 /// gates. Statics granted by *other* permanents aren't the land's
@@ -7328,6 +7348,12 @@ fn holds_land_for_etb_discard(state: &GameState, seat: usize) -> bool {
         })
 }
 
+/// Choose which land to play this turn. Among the lands the engine would
+/// accept, prefer the one that covers the most colors the bot's hand wants
+/// but can't yet produce from the lands it already controls — basic
+/// mana-fixing so a green hand doesn't strand its spells behind a Mountain.
+/// Falls back to the first playable land when nothing improves color
+/// coverage (or no land needs fixing).
 fn pick_land_to_play(state: &GameState, seat: usize, w: &EvalWeights) -> Option<CardId> {
     use crate::mana::{Color, ColorSet};
     const WUBRG: [Color; 5] =
@@ -7431,13 +7457,13 @@ fn pick_land_to_play(state: &GameState, seat: usize, w: &EvalWeights) -> Option<
             if no_land_yet && bounces_a_land_on_entry(&c.definition) {
                 continue;
             }
-            if !state.would_accept(GameAction::PlayLand(c.id)) {
+            let Some(after) = state.accept(GameAction::PlayLand(c.id)) else {
                 continue;
-            }
+            };
             let out = land_color_output(&c.definition);
             let coverage = 2 * needed.iter().filter(|&&col| out.contains(col)).count()
                 + usize::from(converge_want && fresh_color(out));
-            let tapped = land_enters_tapped(&c.definition);
+            let tapped = drop_enters_tapped(&after, c, w);
             cands.push((c.id, coverage, enables(out, tapped), tapped));
         }
         let any_enables = cands.iter().any(|c| c.2);
@@ -7512,9 +7538,9 @@ fn pick_land_to_play(state: &GameState, seat: usize, w: &EvalWeights) -> Option<
         if no_land_yet && bounces_a_land_on_entry(&c.definition) {
             continue;
         }
-        if !state.would_accept(GameAction::PlayLand(c.id)) {
+        let Some(after) = state.accept(GameAction::PlayLand(c.id)) else {
             continue;
-        }
+        };
         let out = land_color_output(&c.definition);
         let mut score: i32 =
             needed.iter().filter(|&&col| out.contains(col)).map(|&col| urgency(col) as i32).sum();
@@ -7529,7 +7555,7 @@ fn pick_land_to_play(state: &GameState, seat: usize, w: &EvalWeights) -> Option<
         if !needed.is_empty() || out != ColorSet::empty() {
             score += 1;
         }
-        let tapped = land_enters_tapped(&c.definition);
+        let tapped = drop_enters_tapped(&after, c, w);
         // A land that turns on a spell this turn is worth more than the
         // fixing it promises for later; a tapland that promises fixing
         // costs almost nothing on a turn with no play.
@@ -39403,6 +39429,51 @@ mod stack_response_tests {
         g2.add_card_to_hand(0, catalog::savannah_lions()); // {W}, castable off one Plains
         assert_eq!(pick_land_to_play(&g2, 0, &w), Some(plains2),
             "the untapped source buys a play this turn; the tapland doesn't");
+    }
+
+    /// `RF_ENTRY_TAPPED` — "enters tapped unless ..." is judged on the board:
+    /// a check, slow or planeswalker land that would enter tapped gives way to
+    /// the basic that casts the spell in hand, and is played when its
+    /// condition holds. Without the bit all three count as untapped.
+    #[test]
+    fn the_land_drop_reads_a_conditional_tapland_off_the_board() {
+        let on = EvalWeights::fra_fixes_on();
+        let off = EvalWeights { rating_fixes: on.rating_fixes & !RF_ENTRY_TAPPED, ..on };
+        type Land = fn() -> CardDefinition;
+        // (the land, a permanent that turns its condition on)
+        let lands: [(Land, Land); 3] = [
+            (catalog::theorix_annex, catalog::jace_beleren),
+            (catalog::drowned_catacomb, catalog::swamp),
+            (catalog::shipwreck_marsh, catalog::island),
+        ];
+        for (land, enabler) in lands {
+            let board = |met: bool| {
+                let mut g = two_player_game();
+                g.priority.player_with_priority = 0;
+                g.active_player_idx = 0;
+                if met {
+                    // Two of it: the slow land counts to two.
+                    g.add_card_to_battlefield(0, enabler());
+                    g.add_card_to_battlefield(0, enabler());
+                }
+                let dual = g.add_card_to_hand(0, land());
+                let basic = g.add_card_to_hand(0, catalog::island());
+                (g, dual, basic)
+            };
+            let name = land().name;
+            let (mut g, dual, basic) = board(false);
+            g.add_card_to_hand(0, catalog::flying_men()); // {U}
+            assert_eq!(pick_land_to_play(&g, 0, &on), Some(basic), "{name} enters tapped: the Island casts the one-drop");
+            assert_eq!(pick_land_to_play(&g, 0, &off), Some(dual), "{name} read as untapped");
+            // Nothing castable: the tapped land's turn is free.
+            let (mut g, dual, _) = board(false);
+            g.add_card_to_hand(0, catalog::air_elemental());
+            assert_eq!(pick_land_to_play(&g, 0, &on), Some(dual), "{name} costs nothing now");
+            let (g, dual, _) = board(true);
+            let after = g.accept(GameAction::PlayLand(dual)).expect("a legal drop");
+            let c = g.players[0].hand.iter().find(|c| c.id == dual).unwrap();
+            assert!(!drop_enters_tapped(&after, c, &on), "{name}: its condition holds");
+        }
     }
 
     /// A creature-only `{X}: deal X damage to target creature` spell caps X at

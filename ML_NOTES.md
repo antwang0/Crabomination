@@ -11973,10 +11973,11 @@ the corpus games got wrong. The client's Puzzles menu lists them. `the_fra_corpu
 | scored with the FRA fixes (`fixes`) | 22 | 5 | the Ghoul surveil, Ascent for lethal, the untapped land, the Charm save |
 | client (`...-fp-ea+evid`, EV9 leaf, 10 reps) | 21.9 | 5 | the four below, 0 of 10 each |
 
-- `fra_play_the_untapped_land`: **a bot bug.** `land_enters_tapped` (`bot.rs`) reads only `StaticEffect::EntersTapped`, so the
-  FRA duals ("enters tapped unless you control a planeswalker", `EntersTappedUnless`) count as untapped lands. In the corpus, of
-  513 drops with a dual and a basic in hand, 73 played the dual tapped with a spell of exactly lands + 1 mana in hand (43 of
-  those turns cast nothing after it) and 55 played the basic on a turn with nothing to cast. **Not fixed here.**
+- `fra_play_the_untapped_land`: the scored bot's miss was a bug (`land_enters_tapped` in `bot.rs` read only
+  `StaticEffect::EntersTapped`, so the FRA duals, "enters tapped unless you control a planeswalker", counted as untapped lands),
+  fixed in x64. The client's miss is not: its menu search weighs the land drops itself and reads the tapped Annex at 0.69 against
+  0.64 for the Island. In the corpus, of 513 drops with a dual and a basic in hand, it played the dual tapped with a spell of
+  exactly lands + 1 mana in hand 73 times; x64 plays those spots out and finds no loss.
 - `fra_surveil_bins_the_ghoul`: `decide_scry` keeps Blessed Ghoul on top; in the graveyard it is an extra card.
 - `fra_a_body_and_the_trick`: at 4 life facing 8 power it ends its turn with Keeper of the Quiet Hour and Icy Reception castable, casts
   neither and dies (the corpus's g0423 turn 22, on a small board).
@@ -12007,3 +12008,36 @@ every FRA sealed opponent and is expected to cost the scored pilot.
 
 *Tools:* `fra_card_eval --pilot mcts-net67-menu-...+evid`, `--ab --skip-same --rows FILE --decks FILE`, `--deck-rr`;
 `bot_puzzles` takes `+evid`.
+
+## x64: the land picker reads "enters tapped unless ..." off the board; ADOPTED for the scored bot (2026-12-23)
+
+The bug x63's `fra_play_the_untapped_land` found. `pick_land_to_play` called a land tapped only if it always enters tapped, so
+check, slow, battle and "unless you control a planeswalker" lands counted as untapped. With `RF_ENTRY_TAPPED` (`entry`) it reads
+the answer off the engine's dry run of the drop, which it already made to test legality; an entry that asks its controller
+something keeps the printed answer.
+
+*Gate, pre-registered (`.ladder/x64/run.sh`):* `fixes+rf:adopted,entry` against `fra-fixes`, 125 games x 48 decks, paired. Bar:
+every cell >= 49.8 and FRA pooled >= 50.0.
+
+| FRA 43 / 97 / 11 / 29 | FRA pooled | cube 43 / 97 | SOS 43 |
+|---|---|---|---|
+| 50.3 / 50.5 / 49.9 / 50.3 | **50.24** (192 pairs won twice against 135) | 50.0 / 50.0 | 50.0 |
+
+PASS. Only FRA plays such lands in those fields: every cube and SOS pair split. Blunder set, scored: 109 -> 110 of 124, pairs
+24 -> 25 of 27, the one item gained being this one. The bit is in `RF_ADOPTED`, so everything that plays `fra-fixes` has it: the
+scored FRA opponents and the recommender's pilot (the net recipe's actors play the default pilot and don't).
+
+**The client's search is not moved by it, and does not need to be.** The menu search never asks the picker which land to play. A
+flag that gave it the picker's land (one land arm, not one a name) was built and taken out again before any game: at the
+corpus's drops where the picker names another land, 64 paired playouts each (`corpus_regret --versus-scripted`), the picker's
+land is no better:
+
+| the client played -> the picker's | spots | picker's land, points of win chance |
+|---|---|---|
+| a dual -> a basic, a spell of lands + 1 mana in hand | 42 | -0.4 +- 2.6 |
+| a dual -> a basic, none | 53 | **-2.1 +- 1.6** |
+| a basic -> another basic | 74 | -0.2 +- 0.6 |
+
+The picker takes any land that casts something now; playing the tapped dual and casting the bigger spell next turn often spends as
+much mana. A picker that compares two turns of mana is the better version of the rule (`docs/AI_IMPROVEMENTS.md`, which also has
+the same playouts for creatures and tricks cast before combat).
