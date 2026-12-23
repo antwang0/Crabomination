@@ -12239,6 +12239,10 @@ of 2, no switch 1.5, every other fix alone 1.0-1.5): the FRA nets read those two
 hold at 0.057 against the cast's 0.050 is inside the flat 0.01. `hold_margin` is not cut near a lost game as `-ms` cuts the combat margin;
 from 0.2 to 0.8, where games are decided, cutting it would change it by a fifth at most, so it stays as gated.
 
+*Cost of the playouts' bots* (CPU of the 42 FRA puzzles, 2 repeats at 256 rollouts): base 23.3 s, `-rx` 23.5, `-rh` 65.2, `-rh-rx` 67.1;
+37, 38, 38 and 38 of 42 solved. So the scored bot in the playouts is 2.8 times the CPU on these small boards, not the old 33 times. `-rx` and
+`-rh` are registered as x69 screens; `-rh` has to read 52.0 at equal rollouts to be worth a match at equal time.
+
 `fra_a_body_and_the_trick` traced: the client casts the Keeper and blocks one attacker, and nothing asks about Icy Reception after blocks.
 Not worth a rule: over the 600 recorded games a seat was dead to the unblocked attackers after blocks 561 times (`corpus_regret --dying`),
 434 of them with no move but to pass, and in the other 127 no move raised the 64 playouts by more than 0.03.

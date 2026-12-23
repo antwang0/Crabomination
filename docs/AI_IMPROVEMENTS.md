@@ -18,7 +18,7 @@ which this list ranks and does not repeat. Everything else is from ML_NOTES x63 
 | 5 | Clean the search's move list (group A) | Junk copies take the eight places searched. 85 of 86 Garruk activations were the +2, and in 7 of 14 re-asked another move read 0.06+ better (07.1) | **On since 2026-12-23** (`-cf`, `-do`; A7 and A8 are in the second round) | Nothing. Passed x66 in one bundle (50.97 +- 1.98, no loss) |
 | 6 | Play the one-ply search against the client | The one-ply pilot won 72 % on a five-list field where the evidence-scored bot won 59 % (`FRA_SEARCH.md`). The two searches were never compared | Both built | Registered as x70 (`.ladder/x70/run.sh`): 400 games each against the same field, after x63. They share a net slot, so not head to head |
 | 7 | Finish the deck-value gate x63 | Deck values fitted to the client's own games. The current ones come from the scored bot's games | Playing, a third of 600 pools at 2026-12-23 20:00 UTC | Read at 600 pools |
-| 8 | Let a better bot play the search's rollouts (`-rh`) | They are played by a bot that picks its spells at random. The scored bot there was never gated with today's search and FRA nets | Built, off | Compare at equal time, after 4 |
+| 8 | Let a better bot play the search's rollouts (`-rh`) | They are played by a bot that picks its spells at random. The scored bot there was never gated with today's search and FRA nets | Built, off; 2.8 times the CPU | Registered as an x69 screen at equal rollouts: 52.0 or it is dropped |
 
 ## A. Bugs and wrong rules (small, no debate about whether they are wrong)
 
