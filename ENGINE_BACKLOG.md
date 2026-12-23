@@ -911,6 +911,17 @@ Claimed: pod seeds 33160-33199.
 - 🔎 **Clean:** `left` (Rampant Frogantua alone, rightly), `stolen` (14 rows, all "its owner"), `clone` (3 rows, double-faced cards a copy can't turn
   over), `twin` (storm, "cards named …", mana spent: a copy has none), `subject` and the opponents'-turn half of
   `lki` after the fixes. `rot` has 28 left: random picks, and second or graveyard slots with nothing to rank them.
+- ✅ **Bots, CR 508.1 / 509.1 — a Commander seat's declaration is dry-run before it is made** (`server/declaration_repair.rs`): the engine refuses it
+  whole, so the card its error names goes home, or in, and the rest stands. Hollow Warrior swung with everything and nothing was left to tap: the seat
+  lost three combats running (33169, 6 seats). `hold_back_for_commanders` never checked an attack it had emptied (Seeker of Slaanesh).
+- ✅ **Prompts a person couldn't answer:** a cast's later slot was offered the target already in an earlier one ("another target creature you control":
+  Common Goal, Tandem Takedown; the only answer refused, then asked again); a target "with mana value X" names X, so X isn't asked (Plaguebearer);
+  Treasure Vault doesn't count as mana for its own {X}{X}, {T}.
+- 💡 **Read the `REJECT` lines:** `CRAB_POD_TRACE=0` with `CRAB_POD_PERSON=4 CRAB_POD_FUZZ=100`, `CRAB_SIM_REJECTS=names` for the engine line. 100 games a
+  seat count found all of the above with no panic among them. The fuzzer now keeps its promise and skips a declaration the engine refuses, so a
+  combat `REJECT` is a bug again.
+- **OPEN (this run's `REJECT`s, all payment):** a slot offers a target whose tax can't be paid (Esior under Hearts on Fire), and `max_prompt_x` counts
+  sources that can't pay (Hail of Arrows, Meteor Shower).
 - **OPEN:** `Effect::ExileUpToNFromGraveyards` takes graveyards in seat order. Breath of Fury gone in response still owes the sacrifice.
 - **Not shown red first:** the "a player who left still counts", learn, explore-to-graveyard, Mangara / Curse / Windbrisk and card-in-hand tests were written after
   their fixes, and the indestructible-target rulings were right already; the rest were seen failing in a sweep.

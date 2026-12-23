@@ -1,0 +1,167 @@
+//! The last word on a Commander seat's attack and block declarations. The
+//! engine refuses a declaration **whole** (CR 508.1 / 509.1), and any stage of
+//! the pick can leave one it refuses, so the finished list is dry-run and the
+//! card the engine names is sent home, or sent in, until the rest stands.
+
+use crate::card::{CardId, Keyword};
+use crate::game::types::{Attack, AttackTarget, GameAction};
+use crate::game::{GameError, GameState};
+
+/// Rounds of repair before the pick is left as it was.
+const ROUNDS: usize = 16;
+
+fn refusal(state: &GameState, action: GameAction) -> Option<GameError> {
+    state.clone().perform_action(action).err()
+}
+
+/// Where a creature the rules oblige to attack (CR 508.1d) goes: an open seat
+/// obeying the most requirements, else any open one.
+pub(super) fn obliged_aim(state: &GameState, seat: usize, id: CardId, statics: u32) -> Option<Attack> {
+    let cp = state.computed_permanent(id)?;
+    let defenders = state.attackable_players_for(seat);
+    let at = |q: usize| Attack { attacker: id, target: AttackTarget::Player(q) };
+    let open = |q: &usize| {
+        state.attacker_target_block(seat, id, cp.keywords(), Some(*q)).is_none()
+            && state.attack_target_prohibited(&at(*q), statics).is_none()
+    };
+    let obeys = |q: &usize| state.attack_target_obeys_most(seat, id, AttackTarget::Player(*q));
+    defenders.iter().copied().find(|q| open(q) && obeys(q)).or_else(|| defenders.iter().copied().find(open)).map(at)
+}
+
+/// `attacks`, made one the engine takes. Unrepairable, they come back as picked.
+pub(super) fn repair_attacks(state: &GameState, seat: usize, attacks: Vec<Attack>) -> Vec<Attack> {
+    if !state.commander_game() {
+        return attacks;
+    }
+    let power = |id: CardId| state.computed_permanent(id).map_or(0, |cp| cp.power);
+    let mut out = attacks.clone();
+    let mut home: Vec<CardId> = Vec::new();
+    for _ in 0..ROUNDS {
+        let Some(e) = refusal(state, GameAction::DeclareAttackers(out.clone())) else { return out };
+        let GameError::CannotAttack(id) = e else { break };
+        if out.iter().any(|a| a.attacker == id) {
+            // CR 508.1g — Hollow Warrior taps a creature that stays home: a
+            // smaller attacker, or it stays home itself.
+            let taps = state.computed_permanent(id).is_some_and(|cp| {
+                cp.keywords().iter().any(|k| matches!(k, Keyword::AttackBlockCostTapAnother(_)))
+            });
+            let helper = out
+                .iter()
+                .map(|a| a.attacker)
+                .filter(|&o| taps && o != id && power(o) < power(id))
+                .min_by_key(|&o| (power(o), o));
+            let drop = helper.unwrap_or(id);
+            out.retain(|a| a.attacker != drop);
+            home.push(drop);
+        } else {
+            // CR 508.1d — one the pick left home and the rules don't.
+            if home.contains(&id) {
+                break;
+            }
+            let statics = crate::game::combat::attack_static_scan(state);
+            let Some(a) = obliged_aim(state, seat, id, statics) else { break };
+            out.push(a);
+        }
+    }
+    attacks
+}
+
+/// `blocks`, made ones the engine takes. Unrepairable, they come back as picked.
+pub(super) fn repair_blocks(state: &GameState, blocks: Vec<(CardId, CardId)>) -> Vec<(CardId, CardId)> {
+    if !state.commander_game() {
+        return blocks;
+    }
+    let mut out = blocks.clone();
+    for _ in 0..ROUNDS {
+        let Some(e) = refusal(state, GameAction::DeclareBlockers(out.clone())) else { return out };
+        let before = out.len();
+        match e {
+            // CR 702.111b — a later stage took one of the pair.
+            GameError::MenaceRequiresTwoBlockers(id) => out.retain(|&(_, a)| a != id),
+            GameError::CannotBlock(id) => out.retain(|&(b, _)| b != id),
+            _ => break,
+        }
+        if out.len() == before {
+            break;
+        }
+    }
+    blocks
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::catalog;
+    use crate::game::multi_player_game;
+    use crate::game::types::TurnStep;
+    use crate::server::bot::{Bot, HeuristicBot};
+
+    fn combat(step: TurnStep) -> GameState {
+        let mut g = multi_player_game(3);
+        for seat in 0..3 {
+            g.seat_commanders(seat, vec![catalog::sigarda_host_of_herons()]);
+        }
+        g.active_player_idx = 0;
+        g.step = step;
+        g.priority.player_with_priority = 0;
+        g
+    }
+
+    /// CR 508.1g — Hollow Warrior taps a creature that isn't attacking. The bot
+    /// swung with everything, the engine refused, and the seat never attacked
+    /// (6-seat pod, seed 33169: three turns running). The smaller one taps.
+    #[test]
+    fn cr_508_1g_hollow_warrior_leaves_a_creature_to_tap() {
+        let mut g = combat(TurnStep::DeclareAttackers);
+        let mut ready = |def| {
+            let id = g.add_card_to_battlefield(0, def);
+            g.clear_sickness(id);
+            id
+        };
+        let warrior = ready(catalog::hollow_warrior());
+        let bears = ready(catalog::grizzly_bears());
+        let wurm = ready(catalog::craw_wurm());
+        let action = HeuristicBot::new().next_action(&g, 0).expect("a declaration");
+        let GameAction::DeclareAttackers(a) = &action else { panic!("{action:?}") };
+        let mut ids: Vec<CardId> = a.iter().map(|a| a.attacker).collect();
+        ids.sort();
+        assert_eq!(ids, [warrior, wurm]);
+        g.perform_action(action).expect("the engine takes it");
+        assert!(g.battlefield_find(bears).unwrap().tapped);
+    }
+
+    /// CR 508.1d — a creature the rules oblige, dropped by some stage, is put
+    /// back; an attack the engine takes is left alone.
+    #[test]
+    fn cr_508_1d_an_obliged_creature_left_home_goes() {
+        let mut g = combat(TurnStep::DeclareAttackers);
+        let jugg = g.add_card_to_battlefield(0, catalog::juggernaut());
+        g.clear_sickness(jugg);
+        let out = repair_attacks(&g, 0, vec![]);
+        assert_eq!(out.iter().map(|a| a.attacker).collect::<Vec<_>>(), [jugg]);
+        assert_eq!(repair_attacks(&g, 0, out.clone()), out);
+    }
+
+    /// CR 702.111b — one blocker left on a menace attacker goes home and the
+    /// other blocks stand.
+    #[test]
+    fn cr_702_111b_a_lone_blocker_on_menace_doesnt_sink_the_rest() {
+        let mut g = combat(TurnStep::DeclareAttackers);
+        let mut add = |seat, def| {
+            let id = g.add_card_to_battlefield(seat, def);
+            g.clear_sickness(id);
+            id
+        };
+        let menace = add(0, catalog::boggart_brute());
+        let plain = add(0, catalog::hill_giant());
+        let (b1, b2) = (add(1, catalog::grizzly_bears()), add(1, catalog::grizzly_bears()));
+        let at = |id| Attack { attacker: id, target: AttackTarget::Player(1) };
+        g.perform_action(GameAction::DeclareAttackers(vec![at(menace), at(plain)])).expect("attack");
+        while g.step != TurnStep::DeclareBlockers {
+            g.perform_action(GameAction::PassPriority).expect("pass");
+        }
+        g.priority.player_with_priority = 1;
+        assert_eq!(repair_blocks(&g, vec![(b1, menace), (b2, plain)]), [(b2, plain)]);
+        assert_eq!(repair_blocks(&g, vec![(b1, menace), (b2, menace)]).len(), 2);
+    }
+}
