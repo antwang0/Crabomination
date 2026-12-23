@@ -244,7 +244,7 @@ pub fn astray(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
 /// gone with it (CR 514.2 / 800.4k).
 pub fn faded(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
     // What the card's own presence does to that turn is no leftover.
-    if ev.starts_with("o-") || matches!(ev, "upkeep" | "end" | "combat") { return None; }
+    if ev.starts_with("o-") || matches!(ev, "upkeep" | "end" | "combat" | "attack" | "blocked" | "damage") { return None; }
     let mut b = leaver(Some(def), ev);
     go(&mut b, ev)?;
     if !drain(&mut b.g) { return None; }
@@ -268,4 +268,21 @@ pub fn faded(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
         Some(out)
     };
     diff(run(true)?, run(false)?)
+}
+
+/// Seat 0's permanent is its commander or isn't: the same unless its text
+/// speaks of one, or it dies or is exiled (CR 903.3).
+pub fn crowned(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
+    let run = |crown: bool| {
+        let mut b = with(def, if ev == "self" { "etb" } else { ev });
+        if crown { b.g.players[b.me].commanders.push(b.src); }
+        let done = go(&mut b, ev).is_some();
+        if !play_on(&mut b.g) { return None; }
+        // It goes home where the card would lie in a graveyard or exile.
+        let mut out = table(&b.g, &b.seat, usize::MAX, &[b.src]);
+        out.push(portrait(&b.g, b.src));
+        out.push(format!("done {done}"));
+        Some(out)
+    };
+    diff(run(false)?, run(true)?)
 }

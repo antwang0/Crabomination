@@ -203,6 +203,7 @@ mod empty_draw;
 pub(crate) mod token_scale_memo;
 // CR 702.63a — vanishing's last-counter sacrifice trigger.
 mod vanishing;
+mod commander_comes_back;
 mod commander_return;
 mod legend_rule;
 mod simultaneous_deaths;
