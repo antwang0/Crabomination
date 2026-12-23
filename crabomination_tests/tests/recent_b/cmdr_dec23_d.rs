@@ -337,7 +337,7 @@ fn ebon_praetor_feeds_on_thralls() {
     ready(&mut g, 0, thrull);
     upkeep(&mut g, 0);
     assert_eq!(pt(&g, praetor), (3, 3));
-    assert!(activate(&mut g, praetor, 0, &[]));
+    assert!(activate(&mut g, praetor, 0, &[]), "the weakest creature pays, not the Praetor");
     assert_eq!(pt(&g, praetor), (6, 5));
     ready(&mut g, 0, catalog::grizzly_bears());
     assert!(!activate(&mut g, praetor, 0, &[]), "only once each turn");
@@ -1521,4 +1521,129 @@ fn lost_in_thought_can_be_bought_off() {
     assert!(activate(&mut g, aura, 0, &[]));
     assert_eq!(g.exile.len(), 3);
     assert!(attack(&mut g, bear, 1));
+}
+
+// ── Seven more ──────────────────────────────────────────────────────────────
+
+/// Borrowed for the turn; at the end step a land, targeted then, deals it 3.
+#[test]
+fn swooping_pteranodon_drops_what_it_carries() {
+    for (def, dies) in [(catalog::grizzly_bears as fn() -> CardDefinition, true), (catalog::craw_wurm, false)] {
+        let mut g = pod(2);
+        let prey = ready(&mut g, 1, def());
+        g.battlefield_find_mut(prey).unwrap().tapped = true;
+        ready(&mut g, 0, catalog::island());
+        enters(&mut g, 0, catalog::swooping_pteranodon());
+        assert_eq!(g.battlefield_find(prey).unwrap().controller, 0);
+        assert!(!tapped(&g, prey) && has(&g, prey, Keyword::Flying));
+        end_step(&mut g, 0);
+        assert_eq!(on_board(&g, prey), !dies);
+        assert!(dies || g.battlefield_find(prey).unwrap().damage == 3);
+    }
+}
+
+/// One of five; a cheap instant may be cast on the spot, anything else goes to hand.
+#[test]
+fn discover_the_impossible_casts_or_keeps() {
+    for (def, cast_it) in [(catalog::shock as fn() -> CardDefinition, true), (catalog::craw_wurm, false)] {
+        let mut g = pod(2);
+        let id = g.add_card_to_library(0, def());
+        g.players[0].library.rotate_right(1);
+        let lib = g.players[0].library.len();
+        script(&mut g, [DecisionAnswer::Cards(vec![id]), yes(), DecisionAnswer::Target(Target::Player(1))]);
+        cast(&mut g, catalog::discover_the_impossible(), &[]);
+        assert_eq!((in_graveyard(&g, 0, id), in_hand(&g, 0, id)), (cast_it, !cast_it), "{}", def().name);
+        assert_eq!(g.players[0].library.len(), lib - 1);
+    }
+}
+
+/// The opponent takes one of the two, or neither.
+#[test]
+fn dubious_challenge_splits_two_creatures() {
+    for takes in [true, false] {
+        let mut g = pod(3);
+        let (a, b) = (g.add_card_to_library(0, catalog::craw_wurm()), g.add_card_to_library(0, catalog::grizzly_bears()));
+        g.players[0].library.rotate_right(2);
+        let taken = if takes { vec![a] } else { vec![] };
+        script(&mut g, [DecisionAnswer::Cards(vec![a, b]), DecisionAnswer::Cards(taken)]);
+        cast(&mut g, catalog::dubious_challenge(), &[Target::Player(2)]);
+        let seat = |id| g.battlefield_find(id).map(|c| c.controller);
+        assert_eq!((seat(a), seat(b)), (Some(if takes { 2 } else { 0 }), Some(0)));
+    }
+}
+
+/// A copy of each of the five from the library, tapped.
+#[test]
+fn clarion_ultimatum_finds_five_names() {
+    let mut g = pod(2);
+    let defs: [fn() -> CardDefinition; 5] =
+        [catalog::craw_wurm, catalog::grizzly_bears, catalog::sol_ring, catalog::forest, catalog::swamp];
+    let five = defs.map(|d| ready(&mut g, 0, d()));
+    let found = defs.map(|d| g.add_card_to_library(0, d()));
+    script(&mut g, [DecisionAnswer::Cards(five.to_vec())]);
+    cast(&mut g, catalog::clarion_ultimatum(), &[]);
+    assert!(found.iter().all(|&f| on_board(&g, f) && tapped(&g, f)));
+}
+
+/// Two Swamps, or an opponent borrows one of your creatures until the Demon goes.
+#[test]
+fn infernal_denizen_is_fed_or_robbed() {
+    let mut g = pod(2);
+    let demon = ready(&mut g, 0, catalog::infernal_denizen());
+    let wurm = ready(&mut g, 0, catalog::craw_wurm());
+    for _ in 0..2 {
+        ready(&mut g, 0, catalog::swamp());
+    }
+    upkeep(&mut g, 0);
+    assert!(named(&g, "Swamp") == 0 && !tapped(&g, demon));
+    script(&mut g, [DecisionAnswer::Cards(vec![wurm])]);
+    upkeep(&mut g, 0);
+    assert!(tapped(&g, demon));
+    assert_eq!(g.battlefield_find(wurm).unwrap().controller, 1);
+    let theirs = ready(&mut g, 1, catalog::grizzly_bears());
+    g.battlefield_find_mut(demon).unwrap().tapped = false;
+    assert!(activate(&mut g, demon, 0, &[perm(theirs)]));
+    assert_eq!(g.battlefield_find(theirs).unwrap().controller, 0);
+    destroy(&mut g, demon);
+    assert_eq!([wurm, theirs].map(|c| g.battlefield_find(c).unwrap().controller), [0, 1]);
+}
+
+#[test]
+fn goblin_flotilla_arms_its_blockers_unless_paid() {
+    for paid in [true, false] {
+        let mut g = pod(2);
+        let gob = ready(&mut g, 0, catalog::goblin_flotilla());
+        let wall = ready(&mut g, 1, catalog::grizzly_bears());
+        g.players[0].mana_pool.add(Color::Red, 1);
+        script(&mut g, [DecisionAnswer::Bool(paid)]);
+        begin(&mut g, 0, TurnStep::BeginCombat);
+        assert!(attack(&mut g, gob, 1) && block(&mut g, &[(wall, gob)]));
+        assert_eq!(has(&g, wall, Keyword::FirstStrike), !paid);
+    }
+}
+
+#[test]
+fn sworn_defender_mirrors_its_opponent() {
+    let mut g = pod(2);
+    let d = ready(&mut g, 0, catalog::sworn_defender());
+    let wurm = ready(&mut g, 1, catalog::craw_wurm());
+    assert!(!activate(&mut g, d, 0, &[perm(wurm)]), "not in combat with it");
+    assert!(attack(&mut g, d, 1) && block(&mut g, &[(wurm, d)]));
+    assert!(activate(&mut g, d, 0, &[perm(wurm)]));
+    assert_eq!(pt(&g, d), (3, 7));
+}
+
+/// Nothing chosen from the hand: a face-up card they own in exile goes to their graveyard instead.
+#[test]
+fn binding_negotiation_reaches_into_exile() {
+    let mut g = pod(2);
+    let held = hand(&mut g, 1, catalog::craw_wurm());
+    let gone = g.add_card_to_exile(1, catalog::grizzly_bears());
+    let mut other = g.clone();
+    script(&mut g, [yes(), DecisionAnswer::Discard(vec![held])]);
+    cast(&mut g, catalog::binding_negotiation(), &[Target::Player(1)]);
+    assert!(in_graveyard(&g, 1, held) && exiled(&g, gone));
+    script(&mut other, [DecisionAnswer::Bool(false), yes(), DecisionAnswer::Cards(vec![gone])]);
+    cast(&mut other, catalog::binding_negotiation(), &[Target::Player(1)]);
+    assert!(in_hand(&other, 1, held) && in_graveyard(&other, 1, gone));
 }

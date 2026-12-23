@@ -23242,6 +23242,13 @@ static DECKS: &[Factory] = &[
     super::decks::goblin_researcher,
     super::decks::power_leak,
     super::decks::errant_minion,
+    super::decks::swooping_pteranodon,
+    super::decks::discover_the_impossible,
+    super::decks::dubious_challenge,
+    super::decks::clarion_ultimatum,
+    super::decks::infernal_denizen,
+    super::decks::goblin_flotilla,
+    super::decks::sworn_defender,
 ];
 static DGM: &[Factory] = &[
     super::dgm::azorius_cluestone,

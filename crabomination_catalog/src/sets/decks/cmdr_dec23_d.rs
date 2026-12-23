@@ -7,13 +7,13 @@ use super::cmdr_kit::{
     act, arc, aura, card, color, control, control_n, counters_on, creature, destroy, discards, dmg, each, equipment,
     filtered, gain, gain_by, grant_eot, grow, host_upkeep, how_many, kind, lose, may, may_pay, mint, n, named, not, on,
     on_self, only_if, player, pump, pump_by, put, sac_act, seq, shed, stat, subject, tap_act, target_player, tgt,
-    theirs, to_hand, token, transforms, turned_up, up_to, upkeep, upkeep_toll, when, when_attacked, your_turn, yours,
+    theirs, to_hand, token, transforms, turned_up, untap, up_to, upkeep, upkeep_toll, when, when_attacked, your_turn,
+    yours,
 };
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType, CumulativeUpkeepCost,
     EnchantmentSubtype, EntersChoiceMode, EquipBonus, EventKind, EventScope, Keyword, LandType, MayPlayDuration,
-    SelectionRequirement as R, SplitCard, SplitHalf, StaticAbility, Subtypes, TokenDefinition, WardCost,
-    Zone,
+    SelectionRequirement as R, SplitCard, SplitHalf, StaticAbility, Subtypes, TokenDefinition, WardCost, Zone,
 };
 use crate::effect::shortcut::{
     blocks, choose_one_then, chosen_one, draw, etb, intervening_if, on_attack, on_dies, on_target_opponent,
@@ -892,6 +892,7 @@ pub fn ebon_praetor() -> CardDefinition {
             Predicate::All(vec![your_turn(), Predicate::CurrentStepIs(TurnStep::Upkeep)]),
             ActivatedAbility {
                 sac_other_filter: Some((R::Creature, 1)),
+                sac_other_may_be_source: true,
                 once_per_turn: true,
                 ..act(
                     cost(&[]),
@@ -1038,11 +1039,10 @@ pub fn glamer_spinners() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flash, Keyword::Flying],
         triggered_abilities: vec![etb(choose_one_then(
-            each(
-                R::Permanent
-                    .and(R::SameControllerAsTargetSlot(0))
-                    .and(R::OtherThanTargetSlot(0)),
-            ),
+            Selector::MatchingAmong {
+                inner: arc(Selector::EachPermanentExceptTargets(R::Permanent)),
+                filter: R::SameControllerAsTargetSlot(0),
+            },
             PlayerRef::You,
             Effect::Attach {
                 what: Selector::MatchingAmong {
@@ -1360,8 +1360,14 @@ pub fn foraging_wickermaw() -> CardDefinition {
             ..act(
                 cost(&[generic(1)]),
                 seq(vec![
-                    Effect::BecomeChosenColor { what: Selector::This, duration: Duration::EndOfTurn },
-                    Effect::AddMana { who: PlayerRef::You, pool: ManaPayload::AnyColorOfSource },
+                    Effect::BecomeChosenColor {
+                        what: Selector::This,
+                        duration: Duration::EndOfTurn,
+                    },
+                    Effect::AddMana {
+                        who: PlayerRef::You,
+                        pool: ManaPayload::AnyColorOfSource,
+                    },
                 ]),
             )
         }],
@@ -2466,7 +2472,7 @@ pub fn bison_whistle() -> CardDefinition {
 /// puts those cards into their hand, then shuffles.
 pub fn jesters_mask() -> CardDefinition {
     CardDefinition {
-        as_enters_effect: Some(Effect::SourceEntersTapped),
+        static_abilities: vec![crate::sets::enters_tapped()],
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
             ..sac_act(
@@ -2607,6 +2613,312 @@ pub fn errant_minion() -> CardDefinition {
             cost(&[generic(2), u()]),
             R::Creature,
             EquipBonus::default(),
+        )
+    }
+}
+
+/// Swooping Pteranodon — {3}{R}{W} 3/3. Flying, haste / Whenever this creature or another Dinosaur you control with
+/// flying enters, gain control of target creature an opponent controls until end of turn. Untap that creature. It
+/// gains flying and haste until end of turn. At the beginning of the next end step, target land deals 3 damage to
+/// that creature.
+pub fn swooping_pteranodon() -> CardDefinition {
+    CardDefinition {
+        keywords: vec![Keyword::Flying, Keyword::Haste],
+        triggered_abilities: vec![filtered(
+            on(
+                EventKind::EntersBattlefield,
+                EventScope::YourControl,
+                seq(vec![
+                    Effect::GainControl {
+                        what: tgt(theirs(R::Creature)),
+                        to: None,
+                        duration: Duration::EndOfTurn,
+                    },
+                    untap(Selector::Target(0)),
+                    Effect::GrantKeywords {
+                        what: Selector::Target(0),
+                        keywords: vec![Keyword::Flying, Keyword::Haste],
+                        duration: Duration::EndOfTurn,
+                    },
+                    // The land is a target of the delayed trigger, not of this one.
+                    Effect::DelayUntil {
+                        kind: DelayedTriggerKind::NextEndStep,
+                        body: Box::new(Effect::ForEach {
+                            selector: Selector::Target(0),
+                            body: Box::new(Effect::Reflexive {
+                                body: Box::new(Effect::DealDamageFrom {
+                                    source: tgt(R::Land),
+                                    to: Selector::TriggerSource,
+                                    amount: n(3),
+                                }),
+                            }),
+                        }),
+                    },
+                ]),
+            ),
+            subject(
+                kind(CreatureType::Dinosaur)
+                    .and(R::HasKeyword(Keyword::Flying))
+                    .or(R::IsSource),
+            ),
+        )],
+        ..creature(
+            "Swooping Pteranodon",
+            cost(&[generic(3), r(), w()]),
+            vec![CreatureType::Dinosaur],
+            3,
+            3,
+        )
+    }
+}
+
+/// Discover the Impossible — {2}{U}. Look at the top five cards of your library. Exile one of them face down and
+/// put the rest on the bottom of your library in a random order. You may cast the exiled card without paying its
+/// mana cost if it's an instant spell with mana value 2 or less. If you don't, put that card into your hand.
+pub fn discover_the_impossible() -> CardDefinition {
+    card(
+        "Discover the Impossible",
+        cost(&[generic(2), u()]),
+        CardType::Instant,
+        {
+            let picked = || Selector::SeparatedPile { chosen: true };
+            let castable = R::HasCardType(CardType::Instant).and(R::ManaValueAtMost(2));
+            Effect::ChooseOneAmong {
+                what: Selector::TopOfLibrary {
+                    who: PlayerRef::You,
+                    count: n(5),
+                },
+                chooser: PlayerRef::You,
+                chosen: Box::new(seq(vec![
+                    Effect::Move {
+                        what: picked(),
+                        to: ZoneDest::Exile,
+                    },
+                    when(
+                        Predicate::EntityMatches {
+                            what: picked(),
+                            filter: castable,
+                        },
+                        Effect::CastWithoutPayingImmediate {
+                            what: picked(),
+                            source_zone: Zone::Exile,
+                            exile_after: false,
+                            copy: false,
+                            reduce_generic: 0,
+                            pay_own_cost: false,
+                        },
+                    ),
+                    Effect::Move {
+                        what: Selector::MatchingAmong {
+                            inner: arc(picked()),
+                            filter: R::InExile,
+                        },
+                        to: ZoneDest::Hand(PlayerRef::You),
+                    },
+                ])),
+                other: Box::new(Effect::BottomInRandomOrder {
+                    what: Selector::SeparatedPile { chosen: false },
+                }),
+            }
+        },
+    )
+}
+
+/// Dubious Challenge — {3}{G}. Look at the top ten cards of your library, exile up to two creature cards from among
+/// them, then shuffle. Target opponent may choose one of the exiled cards and put it onto the battlefield under
+/// their control. Put the rest onto the battlefield under your control.
+pub fn dubious_challenge() -> CardDefinition {
+    card(
+        "Dubious Challenge",
+        cost(&[generic(3), g()]),
+        CardType::Sorcery,
+        on_target_opponent({
+            let pile = |chosen: bool| Selector::SeparatedPile { chosen };
+            let deploy = |chosen: bool, who: PlayerRef| {
+                Box::new(Effect::Move {
+                    what: pile(chosen),
+                    to: ZoneDest::Battlefield {
+                        controller: who,
+                        tapped: false,
+                    },
+                })
+            };
+            seq(vec![
+                Effect::ChooseSomeAmong {
+                    what: Selector::MatchingAmong {
+                        inner: arc(Selector::TopOfLibrary {
+                            who: PlayerRef::You,
+                            count: n(10),
+                        }),
+                        filter: R::Creature,
+                    },
+                    chooser: PlayerRef::You,
+                    count: n(2),
+                    up_to: true,
+                    chosen: Box::new(Effect::Move {
+                        what: pile(true),
+                        to: ZoneDest::Exile,
+                    }),
+                    other: Box::new(Effect::Noop),
+                },
+                Effect::ShuffleLibrary { who: PlayerRef::You },
+                Effect::ChooseSomeAmong {
+                    what: Selector::ExiledThisResolution { filter: R::Any },
+                    chooser: PlayerRef::Target(0),
+                    count: Value::ONE,
+                    up_to: true,
+                    chosen: deploy(true, PlayerRef::Target(0)),
+                    other: deploy(false, PlayerRef::You),
+                },
+            ])
+        }),
+    )
+}
+
+/// Clarion Ultimatum — {G}{G}{W}{W}{W}{U}{U}. Choose five permanents you control. For each of those permanents, you
+/// may search your library for a card with the same name as that permanent. Put those cards onto the battlefield
+/// tapped, then shuffle.
+pub fn clarion_ultimatum() -> CardDefinition {
+    card(
+        "Clarion Ultimatum",
+        cost(&[g(), g(), w(), w(), w(), u(), u()]),
+        CardType::Sorcery,
+        Effect::ChooseSomeAmong {
+            what: each(yours(R::Permanent)),
+            chooser: PlayerRef::You,
+            count: n(5),
+            up_to: false,
+            chosen: Box::new(Effect::OneSearch {
+                body: Box::new(Effect::ForEach {
+                    selector: Selector::SeparatedPile { chosen: true },
+                    body: Box::new(Effect::SearchSameNameAs {
+                        who: PlayerRef::You,
+                        subject: Selector::TriggerSource,
+                        to: ZoneDest::Battlefield {
+                            controller: PlayerRef::You,
+                            tapped: true,
+                        },
+                        count: Some(Value::ONE),
+                    }),
+                }),
+            }),
+            other: Box::new(Effect::Noop),
+        },
+    )
+}
+
+/// Infernal Denizen — {7}{B} 5/7. At the beginning of your upkeep, sacrifice two Swamps. If you can't, tap this
+/// creature, and an opponent may gain control of a creature you control of their choice for as long as this
+/// creature remains on the battlefield. / {T}: Gain control of target creature for as long as this creature remains
+/// on the battlefield.
+pub fn infernal_denizen() -> CardDefinition {
+    CardDefinition {
+        triggered_abilities: vec![{
+            let swamp = || R::HasLandType(LandType::Swamp);
+            upkeep(Effect::If {
+                cond: control_n(swamp(), 2),
+                then: Box::new(Effect::Sacrifice {
+                    who: Selector::You,
+                    count: n(2),
+                    filter: swamp(),
+                }),
+                else_: Box::new(seq(vec![
+                    Effect::Tap { what: Selector::This },
+                    Effect::ChooseOpponentThen {
+                        then: Box::new(Effect::ChooseSomeAmong {
+                            what: each(yours(R::Creature)),
+                            chooser: PlayerRef::ChosenPlayerOfSource,
+                            count: Value::ONE,
+                            up_to: true,
+                            chosen: Box::new(Effect::AsPlayer {
+                                who: PlayerRef::ChosenPlayerOfSource,
+                                body: Box::new(Effect::GainControlWhileSourceRemains {
+                                    what: Selector::SeparatedPile { chosen: true },
+                                }),
+                            }),
+                            other: Box::new(Effect::Noop),
+                        }),
+                    },
+                ])),
+            })
+        }],
+        activated_abilities: vec![tap_act(
+            cost(&[]),
+            Effect::GainControlWhileSourceRemains { what: tgt(R::Creature) },
+        )],
+        ..creature(
+            "Infernal Denizen",
+            cost(&[generic(7), b()]),
+            vec![CreatureType::Demon],
+            5,
+            7,
+        )
+    }
+}
+
+/// Goblin Flotilla — {2}{R} 2/2. Islandwalk / At the beginning of each combat, unless you pay {R}, whenever this
+/// creature blocks or becomes blocked by a creature this combat, that creature gains first strike until end of
+/// turn.
+pub fn goblin_flotilla() -> CardDefinition {
+    CardDefinition {
+        keywords: vec![Keyword::Landwalk(LandType::Island)],
+        triggered_abilities: vec![on(
+            EventKind::StepBegins(TurnStep::BeginCombat),
+            EventScope::AnyPlayer,
+            Effect::MayPay {
+                description: "Pay {R} for Goblin Flotilla?".into(),
+                mana_cost: cost(&[r()]),
+                body: Box::new(Effect::Noop),
+                else_: Some(Box::new(seq(vec![
+                    Effect::GrantTriggeredAbility {
+                        what: Selector::This,
+                        trigger: Box::new(blocks(grant_eot(Selector::BlockedAttacker, Keyword::FirstStrike))),
+                        duration: Duration::EndOfTurn,
+                    },
+                    Effect::GrantTriggeredAbility {
+                        what: Selector::This,
+                        trigger: Box::new(on_self(
+                            EventKind::BecomesBlocked,
+                            grant_eot(Selector::BlockingCreatures, Keyword::FirstStrike),
+                        )),
+                        duration: Duration::EndOfTurn,
+                    },
+                ]))),
+            },
+        )],
+        ..creature(
+            "Goblin Flotilla",
+            cost(&[generic(2), r()]),
+            vec![CreatureType::Goblin],
+            2,
+            2,
+        )
+    }
+}
+
+/// Sworn Defender — {2}{W}{W} 1/3. {1}: This creature's power becomes the toughness of target creature blocking or
+/// being blocked by this creature minus 1 until end of turn, and its toughness becomes 1 plus the power of that
+/// creature until end of turn.
+pub fn sworn_defender() -> CardDefinition {
+    CardDefinition {
+        activated_abilities: vec![act(
+            cost(&[generic(1)]),
+            Effect::SetBasePT {
+                what: Selector::This,
+                power: Value::Diff(
+                    arc(Value::ToughnessOf(arc(tgt(R::Creature.and(R::InCombatWithSource))))),
+                    arc(n(1)),
+                ),
+                toughness: Value::Sum(vec![n(1), Value::PowerOf(arc(Selector::Target(0)))]),
+                duration: Duration::EndOfTurn,
+            },
+        )],
+        ..creature(
+            "Sworn Defender",
+            cost(&[generic(2), w(), w()]),
+            vec![CreatureType::Human, CreatureType::Knight],
+            1,
+            3,
         )
     }
 }
