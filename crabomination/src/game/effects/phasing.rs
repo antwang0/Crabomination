@@ -12,6 +12,9 @@ impl GameState {
     /// one way back for every phase-in path.
     pub(crate) fn phase_in_card(&mut self, mut c: crate::card::CardInstance) {
         self.board_instance_keywords |= !c.keyword_counters.is_empty();
+        if self.leaves_bf_lki.contains_key(&c.id) {
+            self.leaves_bf_lki.remove(&c.id);
+        }
         // Phased in, it is held by nothing any more.
         c.phased_out_by = None;
         // CR 702.26i — an Aura / Equipment that phased out directly phases in
@@ -54,6 +57,7 @@ impl GameState {
         let mut idx = 0;
         while idx < self.battlefield.len() {
             if ids.contains(&self.battlefield[idx].id) {
+                self.keep_stacked_lki(self.battlefield[idx].id);
                 let mut c = self.battlefield.remove(idx);
                 // CR 702.26e — a phased-out permanent is treated as though it
                 // doesn't exist, so it leaves combat (a cast / ETB phase-out

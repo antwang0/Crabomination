@@ -5778,6 +5778,7 @@ impl GameState {
             return Ok(paid_events);
         }
         // CR 613.7d — its timestamp is its entry time; the dispatch restamps it.
+        self.part_from_old_object(&card);
         card.battlefield_timestamp = self.next_timestamp();
         self.battlefield.push(card);
         // CR 707.2 — "enter as a copy of any land" (Vesuva) is chosen as it
@@ -14198,7 +14199,8 @@ impl GameState {
                     cast_from_graveyard: false,
                     event_amount: 0,
                     kicked: false,
-                    trigger_source_left_gy: false,
+                    trigger_source_gone: false,
+                    source_gone: false,
                     kicked_options: Vec::new(),
                     kick_count: 0,
                     bargained: false,
@@ -16292,7 +16294,8 @@ impl GameState {
                 cast_from_graveyard: false,
                 event_amount: 0,
                 kicked: false,
-                trigger_source_left_gy: false,
+                trigger_source_gone: false,
+                source_gone: false,
                 kicked_options: Vec::new(),
                 kick_count: 0,
                 bargained: false,
@@ -18567,7 +18570,8 @@ impl GameState {
                     cast_from_graveyard,
                     event_amount: 0,
                     kicked: false,
-                    trigger_source_left_gy: false,
+                    trigger_source_gone: false,
+                    source_gone: false,
                     kicked_options: Vec::new(),
                     kick_count: 0,
                     bargained: false,
@@ -23674,7 +23678,8 @@ impl GameState {
                 cast_from_graveyard: false,
                 event_amount: 0,
                 kicked: false,
-                trigger_source_left_gy: false,
+                trigger_source_gone: false,
+                source_gone: false,
                 kicked_options: Vec::new(),
                 kick_count: 0,
                 bargained: false,

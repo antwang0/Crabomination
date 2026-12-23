@@ -94,7 +94,7 @@ impl GameState {
             // "Exile this [from your graveyard]" — it's gone, or already exiled.
             Effect::Exile { what: Selector::This } => ctx
                 .source
-                .is_none_or(|id| self.find_card_anywhere(id).is_none() || self.exile.iter().any(|c| c.id == id)),
+                .is_none_or(|id| self.find_card_in_zones(id).is_none() || self.exile.iter().any(|c| c.id == id)),
             // "Exile / sacrifice / return this (or that card)" spelled as a
             // move: it's gone, or already where the move would put it
             // (Angelic Renewal's second trigger after the first sacrificed it).

@@ -19,6 +19,18 @@
 //!   meta_sweep command  ... or a commander from the command zone (CR 903.8)
 //!   meta_sweep flashback, free  ... or from the graveyard with flashback, or
 //!                       without paying its mana cost as an effect resolves
+//!   meta_sweep blink    a source that left and came back in response is a new
+//!                       object: the same as one back afterwards (CR 400.7)
+//!   meta_sweep blinksubj  ... so is the permanent that entered
+//!   meta_sweep blinktgt  ... and every permanent it targets (CR 608.2b)
+//!   meta_sweep reborn   a permanent that did it once and then blinked does it
+//!                       again as another card of its name would (CR 400.7)
+//!   meta_sweep shed     ... and what an ability did to its targets is gone from
+//!                       them once they blink, this turn and the next
+//!   meta_sweep swiped   seat 0's ability stays theirs though seat 1 takes the
+//!                       source in response (CR 113.8)
+//!   meta_sweep blank    ... or though the source loses its abilities (CR 113.7a)
+//!   meta_sweep phased   a source that phased out is as one that left (CR 702.26d)
 //!   meta_sweep person   ... and as people, who are asked during actions too
 //!
 //! `meta_sweep MODE ["Name|Name"]`, one row per difference (`-` the first run,
@@ -315,6 +327,167 @@ fn lki(def: &CardDefinition, ev: &str, subject: bool) -> Option<Vec<String>> {
     if !drain(&mut a) || !drain(&mut c) { return None; }
     let (da, dc) = (digest(&a, &b.seat, &[gone]), digest(&c, &b.seat, &[gone]));
     diff(da, dc)
+}
+
+/// Does `effect` to the permanent `id`, on the quiet.
+fn upon(g: &mut GameState, seat: usize, id: CardId, effect: Effect) {
+    let _ = g.resolve_effect(&effect, &EffectContext::for_spell(seat, Some(Target::Permanent(id)), 0, 0));
+}
+
+/// The exiled `id` comes back under its owner, or with `fresh` another card
+/// printed the same does. Its triggers go on the stack.
+fn back(g: &mut GameState, id: CardId, fresh: bool) {
+    let Some(card) = g.exile.iter().find(|c| c.id == id).cloned() else { return };
+    let id = if fresh {
+        let new = g.add_card_to_hand(card.owner, CardDefinition::clone(&card.definition));
+        upon(g, card.owner, new, Effect::Exile { what: Selector::Target(0) });
+        new
+    } else { id };
+    let _ = arrive(g, card.owner, id);
+}
+
+/// Seat 0's trigger, ability or (`self`) spell on the stack, then `who` changes
+/// as `how` says: before it resolves in one copy, after in the other. A blink
+/// is held against another card of its name taking its place (`+` the blink).
+fn changed(def: &CardDefinition, ev: &str, who: &str, how: &str) -> Option<Vec<String>> {
+    let mut b = with(def, if ev == "self" { "etb" } else { ev });
+    if ev != "etb" && ev != "self" && let Some(c) = b.g.battlefield_find_mut(b.src) { c.add_counters(CounterType::PlusOnePlusOne, 3); }
+    let subj = if ev == "self" { cast_me(&mut b)?; None } else { fire(&mut b, ev)? };
+    let src = b.src;
+    let mut ids = vec![];
+    let mut hit = false;
+    for it in b.g.stack.iter() {
+        let (from, target, more) = match it {
+            StackItem::Trigger { source, target, additional_targets, .. } => (*source, target, additional_targets),
+            StackItem::Spell { card, target, additional_targets, .. } => (card.id, target, additional_targets),
+        };
+        if from != src { continue; }
+        hit = true;
+        for t in target.iter().chain(more) {
+            if let Target::Permanent(id) = t && b.g.battlefield_find(*id).is_some() && !ids.contains(id) { ids.push(*id); }
+        }
+    }
+    if !hit { return None; }
+    match who {
+        "source" => ids = vec![src],
+        "subject" => { if ids.contains(&subj?) { return None; } ids = vec![subj?]; }
+        _ => {}
+    }
+    if ids.is_empty() || ids.iter().any(|i| b.g.battlefield_find(*i).is_none()) { return None; }
+    if std::env::var_os("DBG").is_some() { for it in b.g.stack.iter() { eprintln!("{it:?}"); } }
+    let (me, foe) = (b.me, b.seat[1]);
+    let change = |g: &mut GameState| for &i in &ids { match how {
+        "swiped" => upon(g, foe, i, Effect::GainControl { what: Selector::Target(0), to: None, duration: crabomination::effect::Duration::Permanent }),
+        "blank" => upon(g, me, i, Effect::LoseAllAbilities { what: Selector::Target(0), duration: crabomination::effect::Duration::Permanent }),
+        "phased" => upon(g, me, i, Effect::PhaseOut { what: Selector::Target(0), until_source_leaves: false }),
+        _ => {}
+    } };
+    let mut a = b.g.clone();
+    a.decider = Box::new(Yes);
+    let mut c = b.g;
+    let mut skip = vec![];
+    match how {
+        "blink" => {
+            for &i in &ids { bounce(&mut a, i); bounce(&mut c, i); }
+            a.check_state_based_actions();
+            c.check_state_based_actions();
+            for &i in &ids { back(&mut a, i, true); back(&mut c, i, false); }
+            skip.clone_from(&ids);
+        }
+        "phased" => {
+            for &i in &ids { bounce(&mut a, i); }
+            change(&mut c);
+            skip.clone_from(&ids);
+        }
+        _ => change(&mut c),
+    }
+    if !drain(&mut a) || !drain(&mut c) { return None; }
+    if matches!(how, "swiped" | "blank") { change(&mut a); if !drain(&mut a) { return None; } }
+    let keep: &[CardId] = if how == "blink" { &[] } else { &skip };
+    // The exiled originals are the one difference a blink may show.
+    let mut da = digest(&a, &b.seat, &skip);
+    if how != "blink" { return diff(da, digest(&c, &b.seat, keep)); }
+    let left: Vec<CardId> = skip.iter().copied().filter(|i| !a.exile.iter().any(|c| c.id == *i)).collect();
+    if !left.is_empty() { da.push(format!("{} taken from exile", left.len())); }
+    diff(da, digest(&c, &b.seat, keep))
+}
+
+/// `ev`, then the source blinks (or another card takes its place), then `ev`.
+fn reborn(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
+    let run = |fresh: bool| {
+        let mut b = with(def, ev);
+        let src = b.src;
+        fire(&mut b, ev)?;
+        if !drain(&mut b.g) { return None; }
+        b.g.battlefield_find(src)?;
+        bounce(&mut b.g, src);
+        b.g.check_state_based_actions();
+        let known: Vec<CardId> = b.g.battlefield.iter().map(|c| c.id).collect();
+        back(&mut b.g, src, fresh);
+        if fresh { b.src = b.g.battlefield.iter().find(|c| !known.contains(&c.id) && c.definition.name == def.name)?.id; }
+        if !drain(&mut b.g) { return None; }
+        b.g.clear_sickness(b.src);
+        b.g.step = TurnStep::PreCombatMain;
+        b.g.active_player_idx = b.me;
+        b.g.priority.player_with_priority = b.me;
+        let again = fire(&mut b, ev).is_some();
+        if again && !drain(&mut b.g) { return None; }
+        let mut d = digest(&b.g, &b.seat, if fresh { std::slice::from_ref(&src) } else { &[] });
+        d.push(format!("again {again}"));
+        Some(d)
+    };
+    diff(run(true)?, run(false)?)
+}
+
+/// `ev` done, its targets blink (or other cards take their places), then attack,
+/// are shot at, and see the turn out.
+fn shed(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
+    let run = |fresh: bool| {
+        let mut b = with(def, if ev == "self" { "etb" } else { ev });
+        if ev == "self" { cast_me(&mut b)?; } else { fire(&mut b, ev)?; }
+        let mut ids: Vec<CardId> = vec![];
+        for it in b.g.stack.iter() {
+            let (StackItem::Trigger { target, additional_targets, .. } | StackItem::Spell { target, additional_targets, .. }) = it;
+            for t in target.iter().chain(additional_targets) {
+                if let Target::Permanent(id) = t && *id != b.src && !ids.contains(id) { ids.push(*id); }
+            }
+        }
+        if !drain(&mut b.g) { return None; }
+        ids.retain(|i| b.g.battlefield_find(*i).is_some_and(|c| !c.is_token && c.owner == c.controller));
+        if ids.is_empty() { return None; }
+        let mut now = vec![];
+        for &i in &ids {
+            bounce(&mut b.g, i);
+            b.g.check_state_based_actions();
+            let known: Vec<CardId> = b.g.battlefield.iter().map(|c| c.id).collect();
+            back(&mut b.g, i, fresh);
+            now.extend(b.g.battlefield.iter().map(|c| c.id).find(|c| !known.contains(c)));
+            if !drain(&mut b.g) { return None; }
+        }
+        let g = &mut b.g;
+        let mut out = vec![];
+        for &i in &now {
+            let Some(c) = g.battlefield_find(i) else { continue };
+            let seat = c.controller;
+            g.clear_sickness(i);
+            g.active_player_idx = seat;
+            g.priority.player_with_priority = seat;
+            g.step = TurnStep::DeclareAttackers;
+            let foe = (seat + 1) % N;
+            let went = g.perform_action(GameAction::DeclareAttackers(vec![Attack { attacker: i, target: AttackTarget::Player(foe) }])).is_ok();
+            out.push(format!("attacks {went}"));
+            if !drain(g) { return None; }
+            for _ in 0..40 { if g.step == TurnStep::PostCombatMain { break; } pass(g)?; }
+            let _ = g.resolve_effect(&Effect::DealDamage { to: Selector::Target(0), amount: crabomination::effect::Value::ONE }, &EffectContext::for_spell(foe, Some(Target::Permanent(i)), 0, 0));
+            out.push(format!("then {:?}", g.battlefield_find(i).map(|c| (c.damage, c.tapped))));
+            if !drain(g) { return None; }
+        }
+        for _ in 0..60 { if g.step == TurnStep::Upkeep { break; } pass(g)?; }
+        let mut d = digest(g, &b.seat, if fresh { &ids } else { &[] });
+        d.extend(out);
+        Some(d)
+    };
+    diff(run(true)?, run(false)?)
 }
 
 /// `def` cast, or its trigger / ability put on the stack; every permanent it
@@ -638,7 +811,7 @@ fn main() {
                 if matches!(mode.as_str(), "asked" | "person") && ev == "etb" && def.is_aura() { continue; }
                 if ev.starts_with("act") && def.activated_abilities.is_empty() { continue; }
                 if mode == "subject" && !matches!(ev, "enter" | "land") { continue; }
-                if !matches!(mode.as_str(), "rot" | "fizzle" | "left" | "twin" | "asked" | "person" | "zone" | "command" | "flashback" | "free") && def.triggered_abilities.is_empty() && def.activated_abilities.is_empty() && def.keywords.is_empty() && def.static_abilities.is_empty() { continue; }
+                if !matches!(mode.as_str(), "rot" | "fizzle" | "left" | "twin" | "asked" | "person" | "zone" | "command" | "flashback" | "free" | "blinktgt" | "shed") && def.triggered_abilities.is_empty() && def.activated_abilities.is_empty() && def.keywords.is_empty() && def.static_abilities.is_empty() { continue; }
                 let r = catch_unwind(AssertUnwindSafe(|| match mode.as_str() {
                     "lki" => lki(&def, ev, false),
                     "subject" => lki(&def, ev, true),
@@ -646,6 +819,12 @@ fn main() {
                     "clone" => if ev == "etb" || ev == "self" || !def.is_creature() { None } else { clone(&def, ev) },
                     "twin" => if ev == "self" { twin(&def) } else { None },
                     "left" => if ev == "etb" { None } else { left(&def, ev) },
+                    "blink" => if ev == "self" { None } else { changed(&def, ev, "source", "blink") },
+                    "blinksubj" => if matches!(ev, "enter" | "land" | "o-enter" | "o-land") { changed(&def, ev, "subject", "blink") } else { None },
+                    "reborn" => if matches!(ev, "etb" | "self") { None } else { reborn(&def, ev) },
+                    "shed" => shed(&def, ev),
+                    "blinktgt" => changed(&def, ev, "targets", "blink"),
+                    "swiped" | "blank" | "phased" => if ev == "self" { None } else { changed(&def, ev, "source", &mode) },
                     "zone" | "command" | "flashback" | "free" => if ev == "self" { zone(&def, &mode) } else { None },
                     "asked" | "person" => asked(&def, ev, mode == "person"),
                     "stolen" => if ev == "etb" || ev == "self" { None } else { stolen(&def, ev) },

@@ -26299,7 +26299,8 @@ pub fn the_endstone() -> CardDefinition {
         card_types: vec![CardType::Artifact],
         triggered_abilities: vec![
             TriggeredAbility {
-                event: EventSpec::new(EventKind::LandPlayed, EventScope::YourControl),
+                event: EventSpec::new(EventKind::LandPlayed, EventScope::YourControl)
+                    .with_filter(crate::effect::shortcut::land_was_played()),
                 effect: draw(),
             },
             TriggeredAbility {
@@ -52255,7 +52256,9 @@ pub fn burgeoning() -> CardDefinition {
         cost: cost(&[g()]),
         card_types: vec![CardType::Enchantment],
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::LandPlayed, EventScope::OpponentControl),
+            // Played, not put onto the battlefield: a Burgeoning doesn't answer one.
+            event: EventSpec::new(EventKind::LandPlayed, EventScope::OpponentControl)
+                .with_filter(crate::effect::shortcut::land_was_played()),
             // Hand only; the pick itself is optional ("you may").
             effect: Effect::PutFromHandOntoBattlefield {
                 who: PlayerRef::You,

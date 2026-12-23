@@ -931,10 +931,52 @@ Claimed: pod seeds 33160-33199.
 3χ. **Hundred-ninety-seventh (`01WRuXc2ga`): a person's choices during any action, copy keywords on the stack, 17 cards** — `game/rehearsal.rs` is the one place for a question that can't park: an action by or for a person is undone at its first unanswered question, posed, and rerun, so dredge, a Winter Orb's untap, a Gift's opponent, assist, enlist and costs are asked too. Some 40 arms ranked candidates and took the best without asking (`person_picks` and siblings; new gate `scripts/audit_silent_pick.py`). **(CR 702.40a …)** storm, replicate, gravestorm, conspire and casualty are triggers in Commander games (`game/cast_copies.rs`). **⚠ `ask_seat_*` after a `rehearsal.rs` question in one arm asks twice: log both (`ask_opponent`).** **⚠ Take an item off the stack with `lift_stack_item`, never `stack.remove`,** so a trigger can still copy it. 💡 `CRAB_POD_PERSON=<n>` with `CRAB_POD_FUZZ` is the fuzz for all of it. **OPEN:** ENGINE_BACKLOG hundred-ninety-seventh.
 5χ. **Gates (hundred-ninety-seventh, `01WRuXc2ga`, engine at `1a694c3`):** `crabomination_tests` 30,142 / 0 / 1 strict (290 s; precon long pole excluded; goldens and pod digests unchanged), the other crates' (client excluded) 1,874 / 0 / 15; release-fast typecheck clean; clippy (nightly, all targets, client excluded) no errors, only the old `needless_range_loop` family. `--bench` 194,086 and pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical, 0 stalls, `determinism ok`; games/s not compared. Release pods 33080-33098 × 2..8 seats: 30,200 games, **0 panics**. The final engine's 6,300 (33096-33097 with `CRAB_POD_PERSON=8` and FUZZ 1000 / 100, 33098 plain): four undecided, three drawn and one board cap (33097 8 seats, game 2 or 65; unread). The person fuzz lost questions before 33091, so count its coverage from there. ⚠ Read `CRAB_POD_TRACE=0`'s `REJECT` lines, not the panics alone: four of its five bugs crashed nothing. **Next seed: claim past 33159** (33099-33119 released; 33120-33159 the hundred-ninety-eighth's).
 
-## IN PROGRESS 2026-12-23 (Commander run, `modern_decks` two-hundred-second, `01WRuXc3mB` routine) — the source changes while its ability waits
+## IN PROGRESS 2026-12-23 (Commander run, `modern_decks` two-hundred-third, `01WRuXc4Bu` routine) — the two-hundredth's OPEN rows, the last missing cards
 
-Claimed: pod seeds 33280-33319; new `meta_sweep` relations `blink`, `retarget` (CR 400.7), `swiped` (CR 113.8), `blank` (CR 113.7a), `phased`
-(CR 702.26) and the engine bugs they show.
+Claimed: pod seeds 33320-33359; every OPEN row of the two-hundredth (Weftwalking .. Binding Negotiation, the Shards Heralds, Winter's Chill, Talruum
+Piper); card files `decks::cmdr_dec23_d` ..
+
+## LANDED 2026-12-23 (Commander run, `modern_decks` two-hundred-second, `01WRuXc3mB` routine) — what left and came back is a new object
+
+Claimed: pod seeds 33280-33319.
+
+- ✅ **Engine, CR 400.7 / 608.2b — a blinked permanent is not the one a spell or ability names** (`game/new_object.rs`, every format). A card keeps its
+  `CardId` through every zone and a target was only marked "was on the battlefield", so Cloudshift saved nothing from a Murder and a returned creature
+  got the counters meant for the old one: 5,900 rows of the catalog for targets, 3,700 for sources. **As a card enters the battlefield, whatever on the
+  stack still names its last self (target, source, subject, batch, the host in an Aura's snapshot) is handed a fresh id nothing else has**, its
+  last known information, combat record and exile links with it. No arm has to ask: `battlefield_find` of the old one finds nothing.
+  **⚠ A new entry route calls `part_from_old_object` before its push.** `find_card_anywhere` answers with last known information for an object in no
+  zone; to ask whether a card exists, use `find_card_in_zones`.
+- ✅ **Engine, CR 400.7 / 113.7a — an ability can't move its source out of the zone it left to:** some 110 cards ("return this to its owner's hand",
+  Viashino Sandstalker) came back from exile. `StackItem::Trigger::gone` says which of source and subject left while it waited. CR 400.7f's Aura (a Genju) is found.
+- ✅ **Engine, CR 603.10a / 608.2h — what is exiled, bounced or tucked is remembered as it left** (`note_left_without_dying` takes the `lki_clone` made
+  before): its counters, pumps and damage were wiped first, so "when this leaves, draw a card for each counter" (Thought Gorger) drew none.
+- ✅ **Engine, CR 702.26b / 608.2h — a phased-out source or subject has last known information** (myriad, Echo Chamber, Warstorm Surge).
+- ✅ **Engine, CR 400.7 — what was done to or by the old object ends:** goad, detain, a frozen untap, "can't attack", "prevent all damage it would deal",
+  cipher, "other than that creature"; "the second time this resolved this turn", "one that hasn't been chosen", "already attacked that player", the times it
+  attacked, and (CR 607.2a) the cards it exiled and tokens it made (Mimic Vat, Narset). A delayed "destroy / sacrifice that creature" is bound to the
+  object in every step of its body (`bind_delayed_objects`; Berserk, Goblin Sappers, Junkyo Bell).
+- 💡 **Eight `meta_sweep` relations**, each under two minutes: `blink`, `blinktgt`, `blinksubj`, `reborn`, `shed` hold a blink against *another card of the same
+  name taking its place*, which makes nearly every row a bug; `swiped` (control changes in response), `blank`, `phased`. `meta_sweep MODE "Name|Name"`
+  over an earlier run's names takes seconds. What is left is right: cards that keep counters, "you lose the game", picks by id.
+- 🔎 **Clean:** `blank`; `swiped` bar the row below.
+- ✅ **Cards, CR 305.4 — Burgeoning and The Endstone heard a land put onto the battlefield as one played** (`EventKind::LandPlayed` is landfall's
+  event; the filter is `shortcut::land_was_played()`). New gate `scripts/audit_land_played.py`. Shiny Impetus pays its controller, not a thief.
+- **OPEN:** The Dalek Emperor stolen in response makes the thief its Daleks ("you" is who controlled the trigger, CR 113.8;
+  `ControllerOf(This)` inside a villainous choice reads the board, 33 cards spell "you" that way). A card
+  with a "when this leaves" of its own keeps its exile links through a blink, that trigger being yet to come (`drop_old_links`), and so does one
+  recast. "Exile them, then return them" (Ghostly Flicker) flickers one after the other.
+- **Not shown red first:** the leaves-trigger, phasing, goad and delayed-body tests were written after their fixes; the sweeps showed each class failing.
+
+**Gates:** full suite (client excluded) 32,303 / 0 / 16 strict (1,226 s beside a release build; precon long pole excluded; two-player goldens and pod digests
+unchanged). `--bench` 194,086 / 0 stalls / `determinism ok`; pools fixed / cube / sos 499,324 / 751,646 / 463,150 identical to the merged tip, **`sealed` 1,066,512**
+(was 1,065,920: an every-format ruling above, not bisected). Release-fast pods with `CRAB_POD_SALT=45`, 2-8 seats, plain / concede / 2 and 4 persons with fuzz:
+33280-33285, 3,780 games, all decided, **0 panics**, no `REJECT` line. 33286-33319 released.
+
+### The Commander NEXT's lines 3ω and 5ω as `01WRuXc3mB` (two-hundred-second) found them (moved verbatim, 2026-12-23)
+
+3ω. **Hundred-ninety-ninth (`01WRuXc64S`): what left in response, read from every card at once** — `crabomination/examples/meta_sweep.rs` runs the whole catalog twice in two ways that must agree (source gone or not, stolen, cloned, spell copied against cast twice, one seat conceded, chairs turned) and prints what differs: no oracle text, one to five minutes a relation. **Fixed (CR 508.4 / 508.5 / 608.2h / 113.7a / 701.44c / 109.2):** an attacker that left keeps its defending player, a source that left keeps its choices, tokens and copies of it still come, what enters attacking never "attacked", a card in a hand is no target, an explorer's graveyard option, learn is a choice in Commander, "an opponent lost life this turn" counts one who left. **⚠ Read a combat through `attack_or_last_known(id)`, never `self.attacking.iter().find(..)`;** a source's choices through `source_choices(id)`. 💡 A pod's `REJECT` lines are bugs that crash nothing (`CRAB_POD_TRACE=0`). **OPEN:** ENGINE_BACKLOG hundred-ninety-ninth (its two engine rows are the two-hundred-first's).
+5ω. **Gates (hundred-ninety-ninth, `01WRuXc64S`):** full suite (client excluded) 32,279 / 0 / 16 strict on the closing engine (611 s; precon long pole excluded; two-player goldens unchanged, the 4-seat pod digest moved with its reason in `golden_trace.rs`). `--bench` 194,086 and pools fixed / sos / sealed 499,324 / 463,388 / 1,065,888 identical; **`cube` is 751,508 now** (was 751,390: two rulings, PERF). 0 stalls, `determinism ok`; throughput A/B +1.16 % (sd 1.84). Release-fast pods with `CRAB_POD_SALT=45`, 2-8 seats: 33160-33162, 1,880 games on the engine before its last fixes, and 33163-33166 (plain / concede / 2 and 4 persons with fuzz), 2,600 on the closing one: all decided, 0 panics. Merged tip `b3fae2b`: the same `--bench` and pool counts, 33167-33168 (plain; concede, 4 persons, fuzz) 1,400 games, **0 panics, one draw** (33167 4 seats, game 86: Leyline of Singularity makes each Spirit token of the synthesised Lorehold Spiritcaller (b187) legendary, so one dies and makes the next: a mandatory loop, CR 104.4b). Closing engine (`declaration_repair.rs`, prompt fixes): same `--bench` and pool counts; 33169-33173 x 2-8 seats, 4 persons, fuzz, 3,500 games **all decided, 0 panics, no combat `REJECT`**. **Merged tip `a686877`:** suite 32,291 / 0 / 16; cube 751,646 / sos 463,150 / sealed 1,065,920 now (merged engine commits, likely `b6cc129`; not bisected, PERF); 33174-33175, 1,400 games, all decided, 0 panics, one `REJECT` (a lone blocker short of a must-be-blocked). `meta_sweep` over the merged catalog, `_dec23_a` / `_b` included: no new rows. Clippy (nightly, all targets, client included, 6 min): two stack-size estimates. Next seed: claim past 33239 (33176-33199 released).
 
 ## IN PROGRESS 2026-12-23 (Commander run, `modern_decks` two-hundred-first, `01WRuXc63J` routine) — declarations come first, the corpus's rules bugs, asked against unasked
 

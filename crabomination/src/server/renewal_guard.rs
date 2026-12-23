@@ -427,7 +427,7 @@ mod tests {
                     event_amount: 0,
                     trigger_player: None,
                     additional_targets: vec![],
-                    ts_in_gy: false,
+                    gone: 0,
                 },
             }));
             decide_optional_trigger(g, 0, calix, &OptionalKind::MayBody, ask, &EvalWeights::default(), true)
