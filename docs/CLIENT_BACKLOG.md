@@ -340,14 +340,16 @@ unless they start with `crabomination/`.
   face twice (`ui.rs:738`). Zone browsers don't refresh while open.
 - Rematch carries the life history and life ticker over ("+20" floaters);
   `MatchStats` leaks into a puzzle's game-over screen.
-- Chess clock never reset, ticks on the game-over screen; the server bills a
-  human for a bot's think time. Rope toast vanishes after a manual-mana suspend.
+- ✅ 2026-12-23: Chess clock never reset, ticks on the game-over screen; the
+  server bills a human for a bot's think time (`server::stop_clock`). Rope toast
+  vanishes after a manual-mana suspend.
 - Stack panel / hint show "→ target" for a spell that targets a spell.
 - Combat hints don't change after attacks / blocks are declared; Attack All
   reappears for held-back creatures.
 - First-strike commander damage counted twice for the lethal banner.
-- Turn-order strip ignores reversed turn order. Hint button dead for the
-  session if you leave while it's thinking.
+- ✅ 2026-12-23: Turn-order strip ignores reversed turn order (now on the wire,
+  `ClientView::turn_order_reversed`). Hint button dead for the session if you
+  leave while it's thinking.
 - Match history: pod games lost if you leave after elimination; puzzles and
   lobby games filed as Modern; a spectated lobby game filed as a loss.
 - ✅ 2026-12-23: Draft: moving any card re-splits the basics (a splash is lost);
