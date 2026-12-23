@@ -368,7 +368,7 @@ pub fn shiny_impetus() -> CardDefinition {
             triggered_abilities: vec![TriggeredAbility {
                 event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource),
                 effect: Effect::CreateToken {
-                    who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::This)),
+                    who: PlayerRef::You,
                     count: Value::ONE,
                     definition: Arc::new(crabomination_base::tokens::treasure_token()),
                 },

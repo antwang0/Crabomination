@@ -13361,8 +13361,38 @@ impl CardInstance {
         if !self.modes_chosen.is_empty() {
             self.modes_chosen.clear();
         }
+        if self.cold_any(|k| !k.chosen_names.is_empty() || !k.chosen_numbers.is_empty()) {
+            self.chosen_names.clear();
+            self.chosen_numbers.clear();
+        }
+        if self.name_choices_used != 0 {
+            self.name_choices_used = 0;
+        }
         if self.assimilated_by.is_some() {
             self.assimilated_by = None;
+        }
+        // CR 400.7 — a goad, a detain, an untap lock and a provocation were
+        // put on the creature that left.
+        if self.cold_any(|k| !k.goaded_by.is_empty() || !k.goad_holds.is_empty()) {
+            self.goaded_by.clear();
+            self.goad_holds.clear();
+        }
+        if self.detained_by.is_some() {
+            self.detained_by = None;
+        }
+        if self.skip_next_untap {
+            self.skip_next_untap = false;
+        }
+        if self.untap_locked_by.is_some() || self.untap_locked_while_present.is_some() || self.untap_lock_controller.is_some() {
+            self.untap_locked_by = None;
+            self.untap_locked_while_present = None;
+            self.untap_lock_controller = None;
+        }
+        if self.must_block.is_some() {
+            self.must_block = None;
+        }
+        if self.attack_ban != AttackBan::default() {
+            self.attack_ban = AttackBan::default();
         }
     }
 

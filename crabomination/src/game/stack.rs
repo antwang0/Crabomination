@@ -3029,6 +3029,7 @@ impl GameState {
                     // sweep runs first: unstamped, an Aura read as older than
                     // every effect already there (Imprisoned in the Moon lost
                     // to the Minimus Containment it should have shed).
+                    self.part_from_old_object(&card);
                     card.battlefield_timestamp = self.next_timestamp();
                     self.battlefield.push(card);
                     if let Some((grant_haste, sacrifice_eot)) = resolve_riders {
@@ -3772,7 +3773,7 @@ impl GameState {
                 source_transformed_since_push,
                 ability_id: _,
                 bf_slots,
-                ts_in_gy,
+                gone,
                 // View-only (`server::view::project_stack`): a bound slot
                 // resolves exactly as a chosen one.
                 target_bound: _,
@@ -3853,7 +3854,7 @@ impl GameState {
                     trigger_player,
                     additional_targets,
                     bf_slots,
-                    ts_in_gy,
+                    gone,
                     false,
                     &mut events,
                 );
@@ -6761,8 +6762,7 @@ impl GameState {
         let leavers: Vec<crate::card::CardInstance> =
             self.battlefield.iter().filter(|c| c.owner == p).cloned().collect();
         for c in &leavers {
-            let stripped = self.lost_all_abilities(c.id);
-            self.note_left_without_dying(c, stripped, events);
+            self.note_left_without_dying(self.lki_clone(c), events);
         }
         self.battlefield.retain(|c| c.owner != p);
         // The departed seat's phased-out permanents first (CR 702.26a — still
@@ -9814,7 +9814,7 @@ impl GameState {
     /// emitting the leave-the-battlefield events. Used by cost lines that bounce
     /// the source (`ActivatedAbility::bounce_self_cost` — Magosi).
     pub fn remove_from_battlefield_to_hand(&mut self, id: CardId) -> Vec<GameEvent> {
-        let stripped = self.lost_all_abilities(id);
+        let was = self.dying_snapshot(id);
         let mut events = Vec::new();
         // A creature leaving, read before it goes (CR 608.2h last-known
         // information): an animated land counts (Tale of Momo).
@@ -9830,7 +9830,9 @@ impl GameState {
         let leaver = was_creature.then_some((card.id, card.controller));
         // CR 603.10 — the leaver's snapshot is its last form on the
         // battlefield, counters included (Reyhan's command-zone half).
-        self.note_left_without_dying(&card, stripped, &mut events);
+        if let Some(was) = was {
+            self.note_left_without_dying(was, &mut events);
+        }
         // CR 122.2 / 702.139 — counters vanish on the zone change, and the
         // "a permanent left the battlefield this turn" watchers latch.
         card.counters.clear();
@@ -9865,7 +9867,7 @@ impl GameState {
     }
 
     pub fn remove_from_battlefield_to_exile(&mut self, id: CardId) {
-        let stripped = self.lost_all_abilities(id);
+        let was = self.dying_snapshot(id);
         // A creature leaving, read before it goes (CR 608.2h last-known
         // information): an animated land counts (Tale of Momo).
         let was_creature = self.battlefield.find_by_id(id).is_some_and(|c| self.computed_is_creature(c));
@@ -9898,7 +9900,9 @@ impl GameState {
             // without dying (Dour Port-Mage / Three Tree Scribe watchers).
             let leaver = was_creature.then_some((card.id, card.controller));
             let mut events = Vec::new();
-            self.note_left_without_dying(&card, stripped, &mut events);
+            if let Some(was) = was {
+                self.note_left_without_dying(was, &mut events);
+            }
             // Record for `Selector::ExiledThisResolution` ("if you exiled a
             // land card this way"). Library/graveyard exits record in
             // `place_card_in_dest` / `ExilePlayerGraveyard`; this is the
@@ -10517,6 +10521,7 @@ impl GameState {
             let rid = returned.id;
             events.push(GameEvent::CardLeftGraveyard { player: owner, card_id: rid });
             // CR 613.7d — its timestamp is its entry time; the dispatch restamps it.
+            self.part_from_old_object(&returned);
             returned.battlefield_timestamp = self.next_timestamp();
             self.battlefield.push(returned);
             // CR 702.79a / 702.93a — it returns "with" the counter: an

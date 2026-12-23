@@ -249,6 +249,7 @@ mod activation_locks;
 mod keyword_stack;
 mod exiled_ticks;
 mod keyword_ticks;
+mod new_object;
 mod madness;
 mod exile_return;
 mod answer_log;
@@ -18303,6 +18304,17 @@ impl GameState {
     /// that trigger resolves with their last-known information (Pain for
     /// All's "enchanted creature deals damage equal to its power").
     fn note_stacked_source_lki(&mut self, id: CardId) {
+        if self.stack.is_empty() {
+            return;
+        }
+        self.mark_gone_on_stack(id);
+        self.keep_stacked_lki(id);
+    }
+
+    /// The snapshot half of [`Self::note_stacked_source_lki`], all a permanent
+    /// that phases out needs: it isn't there, and will be the same object when
+    /// it is again (CR 702.26b / 702.26d).
+    pub(crate) fn keep_stacked_lki(&mut self, id: CardId) {
         if self.stack.is_empty() || self.leaves_bf_lki.contains_key(&id) {
             return;
         }
@@ -28521,7 +28533,13 @@ impl GameState {
         // so a "deals damage equal to its power" body reads the
         // counter/pump-boosted P/T rather than the graveyard's printed
         // value. Removed when the trigger resolves (`resolve_stack_item`).
-        if let Some(snap) = self.died_card_snapshots.get(&source) {
+        // CR 400.7 — not for a permanent that is back: "enters" (its subject a
+        // `Permanent`, a leaver's a `Card`) is the new object's.
+        let back = |id: CardId| {
+            matches!(subject, Some(crate::game::effects::EntityRef::Permanent(_))) && self.battlefield_find(id).is_some()
+        };
+        let (source_back, subject_back) = (back(source), subject.and_then(|s| s.as_permanent_id()).is_some_and(back));
+        if !source_back && let Some(snap) = self.died_card_snapshots.get(&source) {
             self.leaves_bf_lki.insert(source, snap.clone());
         }
         // CR 603.10 — likewise stash the dead *subject* (Jenova's dying Mutant)
@@ -28530,6 +28548,7 @@ impl GameState {
         if let Some(crate::game::effects::EntityRef::Card(sid))
         | Some(crate::game::effects::EntityRef::Permanent(sid)) = subject
             && sid != source
+            && !subject_back
             && let Some(snap) = self.died_card_snapshots.get(&sid)
         {
             self.leaves_bf_lki.insert(sid, snap.clone());
@@ -29922,7 +29941,7 @@ impl GameState {
                 event_amount,
                 trigger_player,
                 additional_targets,
-                ts_in_gy,
+                gone,
             } => {
                 let mut evs = self.apply_pending_effect_answer(in_progress, &answer)?;
                 // CR 603.10 — re-arm the dying object's LKI scope for the continuation.
@@ -29947,7 +29966,7 @@ impl GameState {
                 self.continue_trigger_resolution_with_source_into(
                     source, controller, remaining, target, mode, x_value, converged_value,
                     mana_spent, trigger_source_ent, event_amount, trigger_player,
-                    additional_targets, 0, ts_in_gy, true, &mut evs,
+                    additional_targets, 0, gone, true, &mut evs,
                 )?;
                 let suspended_again = self.pending_decision.is_some();
                 // The Master, Multiplied's shield, armed by the first pass.
@@ -32980,7 +32999,7 @@ impl GameState {
             trigger_player,
             additional_targets,
             bf_slots,
-            false,
+            0,
             false,
             &mut events,
         )?;
@@ -33024,8 +33043,8 @@ impl GameState {
         mut additional_targets: Vec<Target>,
         // `StackItem::Trigger::bf_slots` (CR 608.2b).
         bf_slots: u32,
-        // `StackItem::Trigger::ts_in_gy` (CR 400.7).
-        ts_in_gy: bool,
+        // `StackItem::Trigger::gone` (CR 400.7).
+        gone: u8,
         // True when this is the continuation of a trigger resolution that
         // suspended: the per-resolution scratch the first pass built is kept.
         resuming: bool,
@@ -33151,10 +33170,12 @@ impl GameState {
             // as the trigger resolves (CR 603.4).
             ctx.cast_via_madness = src.cast_via_madness;
         }
-        ctx.trigger_source_left_gy = ts_in_gy
-            && trigger_source_ent.and_then(|e| e.as_card_id()).is_some_and(|id| {
-                !self.players.iter().any(|p| p.graveyard.iter().rev().any(|c| c.id == id))
-            });
+        ctx.source_gone = gone & new_object::SOURCE_GONE != 0;
+        ctx.trigger_source_gone = gone & new_object::SUBJECT_GONE != 0
+            || (gone & new_object::SUBJECT_IN_GY != 0
+                && trigger_source_ent.and_then(|e| e.as_card_id()).is_some_and(|id| {
+                    !self.players.iter().any(|p| p.graveyard.iter().rev().any(|c| c.id == id))
+                }));
         if let Some(ts) = trigger_source_ent {
             ctx.trigger_source = Some(ts);
         }
@@ -33197,7 +33218,7 @@ impl GameState {
                     event_amount,
                     trigger_player,
                     additional_targets,
-                    ts_in_gy,
+                    gone,
                 },
             }));
         }
@@ -33919,7 +33940,15 @@ impl GameState {
         types.len() as u32
     }
 
+    /// The card `id` in whatever zone it is in; one that is in none (a token
+    /// that left, a blinked permanent's previous self — `new_object`) as it
+    /// last existed, while an ability still waiting reads it (CR 608.2h). To ask
+    /// whether it exists, [`Self::find_card_in_zones`].
     pub fn find_card_anywhere(&self, id: CardId) -> Option<&CardInstance> {
+        self.find_card_in_zones(id).or_else(|| self.leaves_bf_lki.get(&id))
+    }
+
+    pub fn find_card_in_zones(&self, id: CardId) -> Option<&CardInstance> {
         if let Some(c) = self.battlefield_find(id) {
             return Some(c);
         }
@@ -34131,7 +34160,7 @@ impl GameState {
                 return Some(i);
             }
         }
-        None
+        self.leaves_bf_lki.get(&id).map(|c| c.owner)
     }
 
     /// Look up the caster (current controller) of a stack-resident spell

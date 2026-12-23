@@ -434,12 +434,15 @@ pub struct EffectContext {
     pub targets: Vec<Target>,
     /// The entity that caused the current trigger to fire (`Selector::TriggerSource`).
     pub trigger_source: Option<EntityRef>,
-    /// CR 400.7 — the trigger source sat in a graveyard as the trigger went on
-    /// the stack (`StackItem::Trigger::ts_in_gy`) and had left every graveyard
-    /// by the time it resolved: a new object, which a move of "it" doesn't
+    /// CR 400.7 — the trigger source left its zone (the battlefield, or the
+    /// graveyard it triggered from) while the trigger waited
+    /// (`StackItem::Trigger::gone`): a new object, which a move of "it" doesn't
     /// find. Read once at the start, so the resolution's own "exile it, then
     /// return it" still moves the card twice.
-    pub trigger_source_left_gy: bool,
+    pub trigger_source_gone: bool,
+    /// The same of `source`: "return this to its owner's hand" from a
+    /// permanent that left in response finds nothing.
+    pub source_gone: bool,
     /// Modal choice index (for `Effect::ChooseMode`).
     pub mode: usize,
     pub x_value: u32,
@@ -543,7 +546,8 @@ impl EffectContext {
             cast_from_graveyard: false,
             event_amount: 0,
             kicked: false,
-            trigger_source_left_gy: false,
+            trigger_source_gone: false,
+            source_gone: false,
             kicked_options: Vec::new(),
             kick_count: 0,
             bargained: false,
@@ -627,7 +631,8 @@ impl EffectContext {
             cast_from_graveyard: false,
             event_amount: 0,
             kicked: false,
-            trigger_source_left_gy: false,
+            trigger_source_gone: false,
+            source_gone: false,
             kicked_options: Vec::new(),
             kick_count: 0,
             bargained: false,
@@ -663,7 +668,8 @@ impl EffectContext {
             cast_from_graveyard: false,
             event_amount: 0,
             kicked: false,
-            trigger_source_left_gy: false,
+            trigger_source_gone: false,
+            source_gone: false,
             kicked_options: Vec::new(),
             kick_count: 0,
             bargained: false,
@@ -698,7 +704,8 @@ impl EffectContext {
             cast_from_graveyard: false,
             event_amount: 0,
             kicked: false,
-            trigger_source_left_gy: false,
+            trigger_source_gone: false,
+            source_gone: false,
             kicked_options: Vec::new(),
             kick_count: 0,
             bargained: false,
@@ -808,7 +815,8 @@ impl EffectContext {
             cast_from_graveyard: false,
             event_amount,
             kicked: false,
-            trigger_source_left_gy: false,
+            trigger_source_gone: false,
+            source_gone: false,
             kicked_options: Vec::new(),
             kick_count: 0,
             bargained: false,
@@ -9981,7 +9989,7 @@ impl GameState {
                         // a targeted graveyard/exile card (Monastery Messenger's
                         // "put a card from your graveyard on top of your library").
                         Target::Permanent(id) => {
-                            self.find_card_anywhere(*id).is_some()
+                            self.find_card_in_zones(*id).is_some()
                                 && (!offboard
                                     || self.battlefield_find(*id).is_some()
                                     || self.evaluate_requirement_static(&zone_free, t, ctx.controller, ctx.source))
@@ -20446,7 +20454,7 @@ impl GameState {
                 // then stash them inside the new melded object.
                 let mut parts = Vec::new();
                 for id in [source, partner_id] {
-                    let stripped = self.lost_all_abilities(id);
+                    let was = self.dying_snapshot(id);
                     let leaver = self.battlefield.find_by_id(id).map(|c| (c.controller, self.computed_is_creature(c)));
                     if let Some((seat, was_creature)) = leaver {
                         self.note_permanent_left_battlefield(seat, was_creature);
@@ -20457,7 +20465,9 @@ impl GameState {
                     self.remove_effects_from_source(id);
                     self.remove_from_combat(id);
                     events.push(GameEvent::PermanentExiled { card_id: id });
-                    self.note_left_without_dying(&card, stripped, events);
+                    if let Some(was) = was {
+                        self.note_left_without_dying(was, events);
+                    }
                     self.on_left_battlefield(id, events);
                     // CR 603.6 — exiled to meld, a creature leaves without dying (Dour Port-Mage).
                     if let Some((controller, true)) = leaver {
@@ -24109,8 +24119,7 @@ impl GameState {
                         self.battlefield.iter().filter(|c| c.owner == p && c.is_token).cloned().collect();
                     for t in &tokens {
                         self.remove_permanent_from_combat(t.id);
-                        let stripped = self.lost_all_abilities(t.id);
-                        self.note_left_without_dying(t, stripped, events);
+                        self.note_left_without_dying(self.lki_clone(t), events);
                     }
                     self.battlefield.retain(|c| c.owner != p || !c.is_token);
                     for t in &tokens {
@@ -28076,6 +28085,11 @@ impl GameState {
                     }
                     let before = self.find_card_zone(cid);
                     self.move_card_to(cid, to, ctx, events);
+                    // CR 400.7 — an object in no zone (a blinked permanent's
+                    // previous self) can't move; "if you do" is false.
+                    if before.is_none() && self.find_card_zone(cid).is_none() && self.leaves_bf_lki.contains_key(&cid) {
+                        continue;
+                    }
                     if let Some(Some(host)) = aura {
                         self.attach_moved_aura(cid, host, events);
                     }
@@ -37819,24 +37833,16 @@ impl GameState {
                         })
                 });
                 let source = ctx.source.unwrap_or(crate::card::CardId(0));
-                // CR 400.7 — "if it's still on the battlefield" means that object:
-                // a blinked one is new (Thawing Glaciers, Postmortem Lunge).
-                let effect = match (delayed::object_bound_body(body), &target) {
-                    (Some(true), _) if self.battlefield_find(source).is_some() => {
-                        self.only_while_same_object(source, (**body).clone())
-                    }
-                    (Some(false), Some(Target::Permanent(cid))) if self.battlefield_find(*cid).is_some() => {
-                        self.only_while_captured_object(*cid, (**body).clone())
-                    }
+                let effect = match (&**body, &target) {
                     // "Return that card" from exile or a graveyard (Flickerwisp): a
                     // card that left that zone meanwhile (a commander gone home,
                     // CR 903.9a) is a new object.
-                    (_, Some(Target::Permanent(cid)))
-                        if matches!(&**body, Effect::Move { what: Selector::Target(0), .. }) =>
+                    (Effect::Move { what: Selector::Target(0), .. }, Some(Target::Permanent(cid)))
+                        if delayed::object_bound_body(body).is_none() || self.battlefield_find(*cid).is_none() =>
                     {
                         self.zone_bound_move(*cid, (**body).clone())
                     }
-                    _ => (**body).clone(),
+                    _ => self.bind_delayed_objects(body, source, target.as_ref()),
                 };
                 self.delayed_triggers.push(DelayedTrigger {
                     controller: ctx.controller,
@@ -37936,7 +37942,7 @@ impl GameState {
                         }
                         // Off the battlefield (a dies trigger's graveyard card): only
                         // until it next enters the battlefield.
-                        Some(Target::Permanent(cid)) => match self.find_card_anywhere(cid) {
+                        Some(Target::Permanent(cid)) => match self.find_card_in_zones(cid) {
                             Some(c) => Effect::If {
                                 // An object whose entry is still undispatched in
                                 // this resolution gets its entry stamp later: wait
@@ -43736,7 +43742,7 @@ impl GameState {
                     return Ok(());
                 };
                 self.clear_answer_log();
-                if !yes || self.find_card_anywhere(src).is_none() {
+                if !yes || self.find_card_in_zones(src).is_none() {
                     return Ok(());
                 }
                 self.move_card_to(src, &ZoneDest::Exile, ctx, events);
@@ -45559,11 +45565,12 @@ impl GameState {
                         .flatten()
                         .map(Target::Player)
                 });
+                let effect = self.bind_delayed_objects(body, ctx.source.unwrap_or(CardId(0)), defender.as_ref());
                 self.delayed_triggers.push(crate::game::types::DelayedTrigger {
                     controller: ctx.controller,
                     source: ctx.source.unwrap_or(CardId(0)),
                     kind: DelayedKind::EndOfCombat,
-                    effect: (**body).clone(),
+                    effect,
                     target: defender,
                     bound_token: None,
                     // Carry the triggering object so a body that reads
@@ -45581,7 +45588,8 @@ impl GameState {
                 // body re-resolves at fire time. DelayedTrigger carries one
                 // captured target; rewrite slot references to slot 0.
                 let captured = ctx.targets.get(1).or_else(|| ctx.targets.first()).cloned();
-                let mut effect = (**body).clone();
+                let slot0 = captured.as_ref().filter(|_| ctx.targets.len() < 2);
+                let mut effect = self.bind_delayed_objects(body, ctx.source.unwrap_or(CardId(0)), slot0);
                 // X is fixed as the delayed trigger is created (CR 603.7c): the
                 // fire-time context has none (Synthetic Destiny's "that many").
                 if ctx.x_value > 0 {

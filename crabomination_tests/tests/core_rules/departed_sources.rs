@@ -5,7 +5,7 @@
 use crabomination::card::{CardDefinition, CardId, CounterType, CreatureType};
 use crabomination::catalog;
 use crabomination::decision::{DecisionAnswer, ScriptedDecider};
-use crabomination::effect::{Effect, PlayerRef, Selector};
+use crabomination::effect::{Effect, PlayerRef, Selector, ZoneDest};
 use crabomination::game::effects::EffectContext;
 use crabomination::game::types::{Attack, AttackTarget, GameAction, Target, TurnStep};
 use crabomination::game::*;
@@ -566,4 +566,218 @@ fn cr_109_2_a_card_in_hand_is_no_target() {
     };
     assert!(g.perform_action(at_bear).is_err());
     assert!(g.players[0].hand.iter().any(|c| c.id == drag));
+}
+
+// ── CR 400.7 — what left and came back is a new object (`game/new_object.rs`) ──
+
+/// Exiled and back on the battlefield, as by a flicker in response.
+fn blink(g: &mut GameState, id: CardId) {
+    exile(g, id);
+    let owner = g.exile.iter().find(|c| c.id == id).expect("in exile").owner;
+    let ctx = EffectContext::for_spell(owner, Some(Target::Permanent(id)), 0, 0);
+    let to = ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false };
+    let events = g.resolve_effect(&Effect::Move { what: Selector::Target(0), to }, &ctx).expect("return");
+    g.dispatch_triggers_for_events(&events);
+    assert!(g.battlefield_find(id).is_some());
+}
+
+fn cast_from(g: &mut GameState, seat: usize, def: CardDefinition, targets: &[CardId]) {
+    let card_id = g.add_card_to_hand(seat, def);
+    for c in Color::ALL {
+        g.players[seat].mana_pool.add(c, 5);
+    }
+    g.priority.player_with_priority = seat;
+    let mut t = targets.iter().map(|id| Target::Permanent(*id));
+    let target = t.next();
+    g.perform_action(GameAction::CastSpell { card_id, target, additional_targets: t.collect(), mode: None, x_value: None }).expect("cast");
+}
+
+/// CR 400.7 / 608.2b — a Cloudshift in response saves a creature from Murder:
+/// the one that comes back isn't the one it targeted.
+#[test]
+fn cr_400_7_a_blinked_target_is_not_the_one_the_spell_named() {
+    let mut g = pod(2);
+    let bear = ready(&mut g, 0, catalog::grizzly_bears());
+    cast_from(&mut g, 1, catalog::murder(), &[bear]);
+    cast_from(&mut g, 0, catalog::cloudshift(), &[bear]);
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(bear).is_some(), "Murder has no legal target left");
+    assert!(g.players[1].graveyard.iter().any(|c| c.definition.name == "Murder"));
+}
+
+/// CR 608.2b — with several targets, only the blinked one is spared.
+#[test]
+fn cr_608_2b_a_blinked_target_among_several_is_skipped() {
+    let mut g = pod(2);
+    let bears = [(); 3].map(|()| ready(&mut g, 0, catalog::grizzly_bears()));
+    cast_from(&mut g, 0, catalog::seeds_of_strength(), &bears);
+    blink(&mut g, bears[1]);
+    drain_stack(&mut g);
+    let power = bears.map(|b| g.computed_permanent(b).unwrap().power);
+    assert_eq!(power, [3, 2, 3]);
+}
+
+/// CR 400.7 — "this creature gets a counter" means the one that made the ability.
+#[test]
+fn cr_400_7_a_blinked_source_is_not_this_creature() {
+    let mut g = pod(2);
+    let krenko = ready(&mut g, 0, catalog::sets::decks::thraximundar());
+    ready(&mut g, 1, catalog::grizzly_bears());
+    attack(&mut g, krenko);
+    blink(&mut g, krenko);
+    drain_stack(&mut g);
+    assert_eq!(g.battlefield_find(krenko).unwrap().counter_count(CounterType::PlusOnePlusOne), 0);
+    assert!(!named(&g, "Thraximundar").is_empty());
+}
+
+/// CR 508.5 / 400.7 — a blinked attacker's trigger still names its defender.
+#[test]
+fn cr_508_5_a_blinked_attacker_keeps_its_defending_player() {
+    let mut g = pod(3);
+    g.players[2].life = 5;
+    let skimmer = ready(&mut g, 0, catalog::silent_skimmer());
+    let life = g.players[1].life;
+    attack(&mut g, skimmer);
+    blink(&mut g, skimmer);
+    drain_stack(&mut g);
+    assert_eq!((g.players[1].life, g.players[2].life), (life - 2, 5));
+}
+
+/// CR 400.7 / 608.2h — under Warstorm Surge the trigger of the creature that
+/// left deals its last power, that of the one that came back its own.
+#[test]
+fn cr_608_2h_a_blinked_subject_is_read_as_it_left_and_the_new_one_as_it_is() {
+    let mut g = pod(2);
+    ready(&mut g, 0, catalog::sets::decks::warstorm_surge());
+    let bear = g.add_card_to_hand(0, catalog::grizzly_bears());
+    let to = ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false };
+    let ctx = EffectContext::for_spell(0, Some(Target::Permanent(bear)), 0, 0);
+    let events = g.resolve_effect(&Effect::Move { what: Selector::Target(0), to }, &ctx).unwrap();
+    g.dispatch_triggers_for_events(&events);
+    g.battlefield_find_mut(bear).unwrap().add_counters(CounterType::PlusOnePlusOne, 3);
+    let life = g.players[1].life;
+    blink(&mut g, bear);
+    drain_stack(&mut g);
+    assert_eq!(g.players[1].life, life - 5 - 2);
+}
+
+/// CR 400.7 — an ability whose source left can't move it out of its new zone.
+#[test]
+fn cr_400_7_a_departed_source_is_not_returned_from_exile() {
+    let mut g = pod(2);
+    let viashino = ready(&mut g, 0, catalog::viashino_sandstalker());
+    g.step = TurnStep::PostCombatMain;
+    while g.stack.is_empty() {
+        g.perform_action(GameAction::PassPriority).expect("pass");
+    }
+    exile(&mut g, viashino);
+    drain_stack(&mut g);
+    assert!(g.exile.iter().any(|c| c.id == viashino), "not in its owner's hand");
+}
+
+/// CR 608.2h / 603.10a — what is exiled or bounced leaves as it was: its
+/// counters are part of "its power" and "counters on it".
+#[test]
+fn cr_603_10_a_leaves_trigger_reads_the_counters_of_an_exiled_permanent() {
+    for def in [catalog::sets::decks::thought_gorger(), catalog::sets::decks::rapacious_guest()] {
+        let mut g = pod(2);
+        let id = ready(&mut g, 0, def);
+        g.battlefield_find_mut(id).unwrap().add_counters(CounterType::PlusOnePlusOne, 3);
+        let (hand, life) = (g.players[0].hand.len(), g.players[1].life);
+        let ctx = EffectContext::for_spell(1, Some(Target::Permanent(id)), 0, 0);
+        let events = g.resolve_effect(&Effect::Exile { what: Selector::Target(0) }, &ctx).unwrap();
+        g.dispatch_triggers_for_events(&events);
+        drain_stack(&mut g);
+        let got = (g.players[0].hand.len() - hand, life - g.players[1].life);
+        assert!(got == (3, 0) || got == (0, 5), "{got:?}");
+    }
+}
+
+/// CR 608.2h / 702.26b — a creature that phased out isn't there either: its
+/// last power is what Warstorm Surge deals.
+#[test]
+fn cr_702_26_a_phased_out_subject_is_read_as_it_was() {
+    let mut g = pod(2);
+    ready(&mut g, 0, catalog::sets::decks::warstorm_surge());
+    let bear = g.add_card_to_hand(0, catalog::grizzly_bears());
+    let to = ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false };
+    let ctx = EffectContext::for_spell(0, Some(Target::Permanent(bear)), 0, 0);
+    let events = g.resolve_effect(&Effect::Move { what: Selector::Target(0), to }, &ctx).unwrap();
+    g.dispatch_triggers_for_events(&events);
+    g.battlefield_find_mut(bear).unwrap().add_counters(CounterType::PlusOnePlusOne, 3);
+    let life = g.players[1].life;
+    g.resolve_effect(&Effect::PhaseOut { what: Selector::Target(0), until_source_leaves: false }, &ctx).unwrap();
+    assert!(g.battlefield_find(bear).is_none());
+    drain_stack(&mut g);
+    assert_eq!(g.players[1].life, life - 5);
+}
+
+/// CR 400.7 / 701.15a / 701.35a — a goad, a detain, a frozen untap and a
+/// "can't attack this turn" were put on the creature that left.
+#[test]
+fn cr_400_7_what_was_put_on_a_creature_leaves_with_it() {
+    let it = || Selector::Target(0);
+    for effect in [
+        Effect::Goad { what: it() },
+        Effect::Detain { what: it() },
+        Effect::SkipNextUntap { what: it() },
+        Effect::CantAttackThisTurn { what: it() },
+    ] {
+        let mut g = pod(3);
+        let bear = ready(&mut g, 1, catalog::grizzly_bears());
+        let ctx = EffectContext::for_spell(0, Some(Target::Permanent(bear)), 0, 0);
+        g.resolve_effect(&effect, &ctx).unwrap();
+        blink(&mut g, bear);
+        let c = g.battlefield_find(bear).unwrap();
+        assert!(c.goaded_by.is_empty() && c.detained_by.is_none() && !c.skip_next_untap, "{effect:?}");
+        g.clear_sickness(bear);
+        g.active_player_idx = 1;
+        g.priority.player_with_priority = 1;
+        g.step = TurnStep::DeclareAttackers;
+        // Goaded by seat 0, it could not attack that player while seat 2 is there.
+        g.perform_action(GameAction::DeclareAttackers(vec![Attack { attacker: bear, target: AttackTarget::Player(0) }]))
+            .unwrap_or_else(|e| panic!("{effect:?}: {e:?}"));
+    }
+}
+
+/// CR 400.7 / 603.7c — a delayed "sacrifice / destroy that creature" means the
+/// one it was made for.
+#[test]
+fn cr_603_7_a_delayed_destruction_spares_a_blinked_creature() {
+    let mut g = pod(2);
+    let bear = ready(&mut g, 0, catalog::grizzly_bears());
+    let ctx = EffectContext::for_spell(0, Some(Target::Permanent(bear)), 0, 0);
+    let doom = || Box::new(Effect::Seq(vec![Effect::Destroy { what: Selector::Target(0) }]));
+    g.resolve_effect(&Effect::AtNextEndStep { body: doom() }, &ctx).unwrap();
+    g.resolve_effect(&Effect::AtEndOfCombat { body: doom() }, &ctx).unwrap();
+    blink(&mut g, bear);
+    for _ in 0..40 {
+        if g.active_player_idx == 1 {
+            break;
+        }
+        g.perform_action(GameAction::PassPriority).unwrap();
+    }
+    assert!(g.battlefield_find(bear).is_some());
+}
+
+/// CR 400.7 / 607.2a — a blinked permanent starts over: the cards the old one
+/// exiled aren't its own, and it has resolved nothing this turn.
+#[test]
+fn cr_607_2_a_blinked_permanent_has_no_exiled_cards_or_resolutions() {
+    let mut g = pod(2);
+    let hearse = ready(&mut g, 0, catalog::sets::decks::unlicensed_hearse());
+    let bolt = g.add_card_to_graveyard(1, catalog::lightning_bolt());
+    g.perform_action(GameAction::ActivateAbility {
+        card_id: hearse,
+        ability_index: 0,
+        target: Some(Target::Permanent(bolt)),
+        additional_targets: vec![],
+        x_value: None,
+        mode: None,
+    })
+    .expect("exile a card");
+    drain_stack(&mut g);
+    assert_eq!(g.exile.iter().find(|c| c.id == bolt).unwrap().exiled_with, Some(hearse));
+    blink(&mut g, hearse);
+    assert_eq!(g.exile.iter().find(|c| c.id == bolt).unwrap().exiled_with, None);
 }

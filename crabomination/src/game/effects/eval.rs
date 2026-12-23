@@ -3798,6 +3798,7 @@ impl GameState {
                             _ => None,
                         }))
                         .or_else(|| self.players.iter().find_map(|p| p.command.iter().find(|c| c.id == cid)))
+                        .or_else(|| self.leaves_bf_lki.get(&cid))
                         .map(|c| self.zone_mana_value(c) as i32),
                     EntityRef::Player(_) => None,
                 })
@@ -7576,6 +7577,13 @@ impl GameState {
         if let Some(c) = self.players.iter().find_map(|p| p.graveyard.iter().find(|c| c.id == cid)) {
             return Some(c);
         }
+        // CR 608.2h — a subject that left as its trigger waited; one in a graveyard is
+        // the card a dies trigger asks about ("if it's an instant card" — Cryptic Pursuit).
+        if self.resolving_lki_subject == Some(cid)
+            && let Some(c) = self.leaves_bf_lki.get(&cid)
+        {
+            return Some(c);
+        }
         if let Some(c) = self.exile.iter().find(|c| c.id == cid) {
             return Some(c);
         }
@@ -7593,7 +7601,7 @@ impl GameState {
         }
         // CR 608.2h — a token sacrificed as a cost has ceased to exist by the
         // time the ability resolves (Falkenrath Aristocrat's "if it was a Human").
-        self.scratch.sacrificed_token_lki.as_deref().filter(|c| c.id == cid)
+        self.scratch.sacrificed_token_lki.as_deref().filter(|c| c.id == cid).or_else(|| self.leaves_bf_lki.get(&cid))
     }
 
     /// The controller the controller leaves (`ControlledByYou` / `…Opponent` /
@@ -7606,7 +7614,8 @@ impl GameState {
             None => self
                 .stack_spell_caster(cid)
                 .or_else(|| self.died_card_snapshots.get(&cid).map(|c| c.controller))
-                .or_else(|| self.stack_ability_controller(cid)),
+                .or_else(|| self.stack_ability_controller(cid))
+                .or_else(|| self.leaves_bf_lki.get(&cid).map(|c| c.controller)),
         }
     }
 

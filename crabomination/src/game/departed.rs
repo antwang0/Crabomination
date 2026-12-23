@@ -116,7 +116,7 @@ impl GameState {
                     self.pending_decision = None;
                     self.clear_answer_log();
                     if let Some(mut card) = paused
-                        && self.find_card_anywhere(card.id).is_none()
+                        && self.find_card_in_zones(card.id).is_none()
                     {
                         card.controller = card.owner;
                         if let Some(card) = self.bottom_instead_of_graveyard(card) {

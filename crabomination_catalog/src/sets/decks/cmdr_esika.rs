@@ -1006,7 +1006,7 @@ pub fn liliana_heretical_healer() -> CardDefinition {
             // "If you do": only the trigger that still finds the creature
             // Liliana flips her and makes a Zombie (ruling: one of several).
             effect: Effect::If {
-                cond: Predicate::EntityMatches { what: Selector::This, filter: R::Creature },
+                cond: Predicate::EntityMatches { what: Selector::This, filter: R::Creature.and(R::OnBattlefield) },
                 then: Box::new(Effect::Seq(vec![
                     Effect::ExileSelfReturnTransformedToOwner,
                     make(PlayerRef::You, 1, token("Zombie", vec![Color::Black], vec![CreatureType::Zombie], 2, 2, vec![])),
