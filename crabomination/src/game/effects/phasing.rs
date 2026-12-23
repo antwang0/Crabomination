@@ -108,7 +108,10 @@ impl GameState {
                 // not the Auras that came along.
                 if self.battlefield_find(id).is_some_and(|c| self.computed_is_creature(c))
                     && *tapped.get_or_insert_with(|| {
-                        self.find_card_anywhere(source).is_some_and(|s| s.definition.held_creatures_phase_in_tapped)
+                        // Gone with its owner, it is only remembered.
+                        self.find_card_anywhere(source)
+                            .or_else(|| self.died_card_snapshots.get(&source))
+                            .is_some_and(|s| s.definition.held_creatures_phase_in_tapped)
                     })
                     && let Some(c) = self.battlefield_find_mut(id)
                 {

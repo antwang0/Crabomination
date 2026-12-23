@@ -5214,6 +5214,12 @@ fn decide_pending_policy_inner(
         {
             crate::decision::DecisionAnswer::Bool(false)
         }
+        // ... as does one that comes back by itself (undying, an Ojer, a flicker).
+        crate::decision::Decision::CommanderRedirect { commander, would_be }
+            if state.commander_comes_back(*commander, *would_be) =>
+        {
+            crate::decision::DecisionAnswer::Bool(false)
+        }
         // Smarter mulligan than AutoDecider's blanket Keep:
         // ship hands that are flooded or screwed on lands.
         crate::decision::Decision::Mulligan { mulligans_taken, .. } => {

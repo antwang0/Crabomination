@@ -424,13 +424,13 @@ pub fn rune_of_speed() -> CardDefinition {
 /// Scrap Welder — {2}{R} 3/3 Goblin Artificer. {T}, sacrifice an artifact
 /// with mana value X: target artifact card with mana value less than X returns
 /// from your graveyard with haste. The target needs an artifact of yours above
-/// its mana value, and only such an artifact pays (`sac_other_mv_above_target`).
+/// its mana value, and only such an artifact pays (`sac_other_mv`).
 pub fn scrap_welder() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
             sac_other_filter: Some((R::Artifact, 1)),
-            sac_other_mv_above_target: true,
+            sac_other_mv: crate::effect::SacOtherMv::AboveTarget,
             effect: Effect::Seq(vec![
                 Effect::Move {
                     what: target_filtered(

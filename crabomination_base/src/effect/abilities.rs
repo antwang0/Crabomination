@@ -4804,6 +4804,20 @@ pub struct StateTriggeredAbility {
     pub effect: Effect,
 }
 
+/// "Sacrifice a [filter] with mana value X: … target …" — which permanents pay
+/// for a chosen target ([`ActivatedAbility::sac_other_mv`]). The slot's filter
+/// says the same of the board (`ManaValueLessThanOneAmong`,
+/// `ManaValueOneAboveOneAmong`), so only a payable target can be named.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SacOtherMv {
+    #[default]
+    Any,
+    /// "… with mana value less than X" (Scrap Welder).
+    AboveTarget,
+    /// "… with mana value X plus 1" (Sidisi, Regent of the Mire).
+    OneBelowTarget,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub struct ActivatedAbility {
     pub tap_cost: bool,
@@ -5063,12 +5077,10 @@ pub struct ActivatedAbility {
     /// picks must carry distinct names (Transmutation Font's artifact tokens).
     #[serde(default)]
     pub sac_other_distinct_names: bool,
-    /// "Sacrifice an artifact with mana value X: … target … with mana value
-    /// less than X" (Scrap Welder): only a permanent whose mana value exceeds
-    /// the slot-0 target's pays `sac_other_filter`; the auto-pick takes the
-    /// cheapest such.
+    /// How the mana value of what pays `sac_other_filter` stands to the slot-0
+    /// target's; the auto-pick takes the cheapest that fits.
     #[serde(default)]
-    pub sac_other_mv_above_target: bool,
+    pub sac_other_mv: SacOtherMv,
     /// "Sacrifice **a** creature:" printed on a creature, not "another" (Viscera
     /// Seer, Carrion Feeder): the source itself may pay `sac_other_filter`.
     /// The auto-pick takes it only when nothing else matches.
