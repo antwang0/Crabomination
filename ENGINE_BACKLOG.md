@@ -945,12 +945,17 @@ Pod seeds 33600-33639; card file `decks::cmdr_dec23_k`.
   - `R::HasSticker`, `Value::StickersOn`, `KeywordAct::StickerPlaced(kinds)`, `DynamicPt::Stickered`; also `R::CreatureTypesAtLeast`, `R::PowerOrToughnessOfSource`, `Value::GenericManaIn`, `Value::TypeLineWords`.
 - ✅ **42 cards:** every sticker card of Unfinity Scryfall calls Commander-legal, Costume Shop in the pods' Attraction deck. Wee Champion, Command Performance and Done for the Day are exact now.
 - ✅ **Client:** a ticket chip, the stickers in the inspector, and a stickered permanent's art is looked up by the name under its stickers.
-- ✅ **Prompt, CR 601.2b / 601.2h — a person picks what pays a cost** (`person_pays_with`, `pays_with`, over `rehearsal.rs`): sacrifices, discards, returned permanents and exiled graveyard cards of an additional cost
-  outside the plain hand cast (flashback, jump-start, aftermath ..) or for more than one permanent, an alternative cost's (Fireblast, Gush, Orim's Cure), blight, processed cards, "tap N untapped" and "return N" activations.
-  The engine took the cheapest without a word. **⚠ A new cost that picks objects ends in `pays_with`.**
+- ✅ **Prompt, CR 601.2b / 601.2h / 602.2b — a person picks what pays a cost** (`person_pays_with`, `pays_with`, over `rehearsal.rs`): sacrifices, discards, returned permanents and exiled graveyard cards of an additional
+  cost outside the plain hand cast (flashback, jump-start, aftermath ..) or for more than one permanent, an alternative cost's (Fireblast, Gush, Orim's Cure, Foil), blight, behold, evidence, processed cards, and an activation's tapped,
+  untapped, returned, exiled and second sacrificed objects, and what a craft exiles. The engine took the cheapest without a word. **⚠ A new cost that picks objects ends in `pays_with`.**
+  - 💡 **`meta_sweep paid`** (new relation, 1 minute over the catalog): a person casts or activates every card over a full board; what they gave up, with a twin of it left, must have been offered. 50 cards on its first run, 0 now
+    (what it still prints is mana: strive past the floating mana, Imperiosaur; and "at random" costs).
+  - It found Kaervek's Spite: "discard your hand" was seven cards, so it couldn't be cast with fewer (`AdditionalCastCost::DiscardHand`).
+- ✅ **Prompt, CR 608.2d — "an opponent gains control of it"** and its like (`PlayerRef::HostileOpponent` in a gain of control, fateseal, a hand looked at ..) asks a person which, once a resolution (`name_the_opponent`).
 - ✅ **CR 107.3a — a flashback whose X only an additional cost pays** (Conflagrate, Firecat Blitz) asks a person for X and a pod's bot names one (`flashback_cost_x`); both cast it for X = 0.
 - ✅ **The five OPEN cards of the last two runs:** North Star is one spell (`pay_spell_with_any_type`: a spell that didn't need it doesn't use it up); Veteran Bodyguard takes an unblocked attacker's noncombat damage; Titania's
-  Song lasts until end of turn once it leaves; Light Up the Night flashes back for X loyalty; Close Encounter is refused without a creature or a warped card. Also Start // Finish: the sacrifice is a cost.
+  Song lasts until end of turn once it leaves; Light Up the Night flashes back for X loyalty; Close Encounter is refused without a creature or a warped card. Also Start // Finish (the sacrifice is a cost), Farmstead
+  (the land has the ability) and Illusory Gains (the layer-2 static).
 - **OPEN (stickers):** a loses-all-abilities effect strips an ability sticker put on after it (the ability is in the definition; CR 613.7k would keep it). A melded or merged permanent keeps the stickers of the card it is
   built on only (123.5a-c). Borrowed stickers that shrink rebuild the definition, dropping a permanent grant baked beside them. The sticker kicker's ticket and sticker come as a trigger over the spell, not as the cost is
   paid. One sticker kicker however many Wicker Pickers.

@@ -500,6 +500,53 @@ fn cr_601_2h_a_person_picks_what_pays_an_additional_cost() {
     };
     pick(&mut g, tap, elves[1..].to_vec());
     assert!(!tapped(&g, druid) && !tapped(&g, elves[0]) && tapped(&g, elves[3]));
+
+    // Two lands returned, a card put on the library, and what a craft exiles (CR 702.167a), from play over the graveyard.
+    let act = |id, index, target| GameAction::ActivateAbility {
+        card_id: id,
+        ability_index: index,
+        target,
+        additional_targets: vec![],
+        x_value: None,
+        mode: None,
+    };
+    let mut g = pod(2);
+    let seer = ready(&mut g, 0, catalog::soratami_seer());
+    let lands: Vec<CardId> = (0..4).map(|_| ready(&mut g, 0, catalog::island())).collect();
+    person(&mut g);
+    pick(&mut g, act(seer, 0, None), lands[2..].to_vec());
+    assert!(on_board(&g, lands[0]) && in_hand(&g, 0, lands[3]));
+
+    let mut g = pod(2);
+    let penance = ready(&mut g, 0, catalog::penance());
+    let held = [catalog::memnite(), catalog::serra_angel()].map(|d| hand(&mut g, 0, d));
+    person(&mut g);
+    pick(&mut g, act(penance, 0, None), vec![held[1]]);
+    assert_eq!(g.players[0].library.first().map(|c| c.id), Some(held[1]));
+
+    let mut g = pod(2);
+    let tablet = ready(&mut g, 0, catalog::spring_loaded_sawblades());
+    let ring = ready(&mut g, 0, catalog::sol_ring());
+    let dead = bury(&mut g, 0, catalog::sol_ring());
+    person(&mut g);
+    let craft = catalog::spring_loaded_sawblades().activated_abilities.iter().position(|a| a.craft_exile_cost.is_some());
+    pick(&mut g, act(tablet, craft.unwrap(), None), vec![ring]);
+    assert!(exiled(&g, ring) && in_graveyard(&g, 0, dead));
+}
+
+/// Kaervek's Spite: "discard your hand", two cards or nine. It took exactly seven, and couldn't be cast with fewer.
+#[test]
+fn kaerveks_spite_discards_the_whole_hand() {
+    for held in [0, 2, 9] {
+        let mut g = pod(2);
+        ready(&mut g, 0, catalog::grizzly_bears());
+        for _ in 0..held {
+            hand(&mut g, 0, catalog::island());
+        }
+        cast(&mut g, catalog::kaerveks_spite(), &[Target::Player(1)]);
+        assert_eq!((life(&g, 1), cards(&g, 0)), (15, 0), "{held} cards");
+        assert!(g.battlefield.iter().all(|c| c.controller != 0));
+    }
 }
 
 /// CR 608.2d — "an opponent gains control of it": which one is a person's choice (Rainbow Vale). It went to the engine's

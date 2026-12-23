@@ -5,7 +5,7 @@ use crate::card::{
     ActivatedAbility, CardDefinition, CardType, EnchantmentSubtype, EquipBonus, EventKind, EventScope, EventSpec,
     Keyword, SelectionRequirement as R, Subtypes, TriggeredAbility,
 };
-use crate::effect::shortcut::{etb, target_filtered};
+use crate::effect::shortcut::target_filtered;
 use crate::effect::{Effect, Predicate, Selector};
 use crate::mana::{cost, generic, u};
 

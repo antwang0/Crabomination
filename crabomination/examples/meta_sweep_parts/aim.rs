@@ -158,3 +158,93 @@ pub fn next_slot(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
     out.dedup();
     (!out.is_empty()).then_some(out)
 }
+
+/// Where `me`'s things are: `(id, zone, tapped)`, the stack and the spell aside.
+fn holdings(g: &GameState, me: usize) -> Vec<(CardId, char, bool)> {
+    let board = g.battlefield.iter().filter(|c| c.controller == me).map(|c| (c.id, 'b', c.tapped));
+    let hand = g.players[me].hand.iter().map(|c| (c.id, 'h', false));
+    let buried = g.players[me].graveyard.iter().map(|c| (c.id, 'g', false));
+    board.chain(hand).chain(buried).collect()
+}
+
+/// A person casts or activates the card on a full board: an object of theirs that left its zone or was tapped for it
+/// was offered to them, or no twin of it was left to choose instead (CR 601.2h, 602.2b).
+pub fn paid(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
+    let act = match ev { "self" => None, "act0" => Some(0), "act1" => Some(1), "act2" => Some(2), _ => return None };
+    if act.is_none() && def.is_land() { return None; }
+    let mut b = with(def, if act.is_none() { "etb" } else { ev });
+    let me = b.me;
+    for d in [catalog::llanowar_elves, catalog::hill_giant, catalog::ornithopter, catalog::memnite, catalog::sol_ring, catalog::glorious_anthem, catalog::forest, catalog::island, catalog::swamp, catalog::mountain, catalog::plains, catalog::kird_ape] {
+        let id = b.g.add_card_to_battlefield(me, d());
+        b.g.clear_sickness(id);
+        b.g.add_card_to_hand(me, d());
+        b.g.add_card_to_graveyard(me, d());
+    }
+    for c in crabomination::mana::Color::ALL { b.g.players[me].mana_pool.add(c, 12); }
+    b.g.players[me].mana_pool.add_colorless(12);
+    let (src, x) = (b.src, Some(2));
+    let effect = match act {
+        Some(i) => b.g.battlefield_find(src)?.definition.activated_abilities.get(i)?.effect.clone(),
+        None => def.effect.clone(),
+    };
+    let (target, additional_targets) = b.g.auto_targets_for_effect_all_slots(&effect, me, None);
+    let (t, a) = (|| target.clone(), || additional_targets.clone());
+    let mut buried = b.g.clone();
+    if act.is_none() && let Some(i) = buried.players[me].hand.iter().position(|c| c.id == src) {
+        let card = buried.players[me].hand.remove(i);
+        buried.players[me].graveyard.push(card);
+    }
+    let runs: Vec<(&str, &GameState, GameAction)> = match act {
+        Some(i) => vec![("", &b.g, GameAction::ActivateAbility { card_id: src, ability_index: i, target: t(), additional_targets: a(), x_value: x, mode: None })],
+        None => vec![
+            ("cast", &b.g, GameAction::CastSpell { card_id: src, target: t(), additional_targets: a(), mode: None, x_value: x }),
+            ("kicked", &b.g, GameAction::CastSpellKicked { card_id: src, target: t(), additional_targets: a(), mode: None, x_value: x }),
+            ("alternative", &b.g, GameAction::CastSpellAlternative { card_id: src, pitch_card: None, target: t(), additional_targets: a(), mode: None, x_value: x }),
+            ("flashback", &buried, GameAction::CastFlashback { card_id: src, target: t(), additional_targets: a(), mode: None, x_value: x }),
+            ("aftermath", &buried, GameAction::CastAftermath { card_id: src, target: t(), additional_targets: a(), mode: None, x_value: x }),
+        ],
+    };
+    let mut out = vec![];
+    for (how, from, action) in runs {
+        let mut g = from.clone();
+        (g.players[me].wants_ui, g.players[me].manual_mana) = (true, true);
+        g.decider = Box::new(AutoDecider);
+        let before = holdings(&g, me);
+        let mut offered: Vec<CardId> = vec![];
+        let mut ok = g.perform_action(action).is_ok();
+        for _ in 0..12 {
+            let Some(d) = g.pending_decision.as_ref().map(|p| p.decision.clone()).filter(|_| ok) else { break };
+            let reply = match &d {
+                Decision::ChooseCards { candidates, min, .. } => {
+                    offered.extend(candidates.iter().map(|c| c.0));
+                    DecisionAnswer::Cards(candidates.iter().map(|c| c.0).take(*min as usize).collect())
+                }
+                Decision::ChooseTarget { legal, .. } => {
+                    offered.extend(legal.iter().filter_map(|t| match t { Target::Permanent(id) => Some(*id), _ => None }));
+                    legal.first().map_or(DecisionAnswer::DeclineTarget, |t| DecisionAnswer::Target(t.clone()))
+                }
+                Decision::Discard { hand, .. } => {
+                    offered.extend(hand.iter().map(|c| c.0));
+                    Yes.decide(&d)
+                }
+                _ => Yes.decide(&d),
+            };
+            ok = g.submit_decision(reply).is_ok();
+        }
+        // Refused, or resolved already (a mana ability): nothing to say.
+        if !ok || g.stack.is_empty() { continue; }
+        let after = holdings(&g, me);
+        let name = |id: CardId| from.find_card_anywhere(id).map_or("", |c| c.definition.name);
+        for &(id, zone, tapped) in before.iter().filter(|(id, ..)| *id != src) {
+            if offered.contains(&id) || after.contains(&(id, zone, tapped)) { continue; }
+            let other = before.iter().find(|(o, z, t)| {
+                *o != id && *o != src && (*z, *t) == (zone, tapped) && after.contains(&(*o, *z, *t)) && name(*o) == name(id)
+            });
+            if other.is_some() {
+                out.push(format!("{how} gave up {} ({zone}) unasked", name(id)));
+                break;
+            }
+        }
+    }
+    (!out.is_empty()).then_some(out)
+}

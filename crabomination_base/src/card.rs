@@ -7464,6 +7464,8 @@ pub enum AdditionalCastCost {
     /// or a warped creature card you own in exile" (Close Encounter): the
     /// highest power becomes the spell's X, as [`Self::ChooseOrRevealCreature`]'s.
     ChooseCreatureOrWarped,
+    /// "Discard your hand" (Kaervek's Spite), however many cards that is.
+    DiscardHand,
     /// "Remove X loyalty counters from among planeswalkers you control … X
     /// can't be 0" (Light Up the Night's flashback), X the cast's; concretized
     /// into [`Self::RemoveLoyaltyAmong`].
