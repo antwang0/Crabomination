@@ -254,13 +254,30 @@ fn race_builders(pilot: Pilot, pools: usize, pairs: usize, seed: u64, threads: u
         eprintln!("new deck value {} (mana {}) from {path}", dv.arm, dv.mana);
         dv
     });
+    // `--trial raced-vs-adopted [--finalists 8] [--per-pair 3] [--stages
+    // 16,32,64] [--prior 40]`: the production builder's best builds raced by
+    // the fast scored bot (`deck_race`) against its own pick.
+    let raced: Option<crabomination::deck_race::RaceOpts> = (arg("--trial").as_deref() == Some("raced-vs-adopted")).then(|| {
+        let d = crabomination::deck_race::RaceOpts::default();
+        let stages = arg("--stages").map_or(d.stages, |s| {
+            let v: Vec<usize> = s.split(',').map(|x| x.parse().expect("--stages A,B,C")).collect();
+            v.try_into().expect("--stages A,B,C")
+        });
+        crabomination::deck_race::RaceOpts {
+            finalists: num("--finalists", d.finalists),
+            per_pair: num("--per-pair", d.per_pair),
+            stages,
+            prior: num("--prior", d.prior as usize) as f64,
+            ..d
+        }
+    });
     let starve = std::sync::Mutex::new([0usize; 3]);
     let policy_value: Option<crabomination::deck_value::DeckValue> = policy.as_ref().filter(|p| p.1).map(|_| {
         let path = std::env::var("CRAB_DECK_VALUE").expect("--trial policy-value needs CRAB_DECK_VALUE");
         crabomination::deck_value::DeckValue::load(std::path::Path::new(&path)).unwrap_or_else(|e| panic!("{e}"))
     });
     let trial: Option<(bool, bool)> =
-        arg("--trial").filter(|t| !t.starts_with("deckvalue") && !t.starts_with("policy") && t != "value-vs-adopted").map(|t| match t.as_str() {
+        arg("--trial").filter(|t| !t.starts_with("deckvalue") && !t.starts_with("policy") && !t.ends_with("-vs-adopted")).map(|t| match t.as_str() {
         "polish" => (true, false),
         "floor" => (false, true),
         "both" => (true, true),
@@ -339,7 +356,14 @@ fn race_builders(pilot: Pilot, pools: usize, pairs: usize, seed: u64, threads: u
                         crabomination::selfplay::heuristic_sealed_build_rated(pool, salt ^ 1)
                     }
                 };
-                let (old, new) = if let Some(nv) = &value_ab {
+                let (old, new) = if let Some(opts) = &raced {
+                    use crabomination::fra_mode::SealedSet;
+                    let set = if crabomination::card_ratings::sos_pool(&pool) { SealedSet::Sos } else { SealedSet::Fra };
+                    (
+                        crabomination::selfplay::sealed_opponent_build(&pool, 16, salt, ColorSet::empty()),
+                        crabomination::deck_race::raced_sealed_build(&pool, set, salt, opts),
+                    )
+                } else if let Some(nv) = &value_ab {
                     use crabomination::selfplay as sp;
                     let sos_pool = crabomination::card_ratings::sos_pool(&pool);
                     let adopted_v = if sos_pool { sp::sos_deck_value() } else { sp::fra_deck_value() };
@@ -508,7 +532,9 @@ fn race_builders(pilot: Pilot, pools: usize, pairs: usize, seed: u64, threads: u
     let (wa, wb): (u32, u32) = rows.iter().fold((0, 0), |a, r| (a.0 + r.0, a.1 + r.1));
     println!(
         "{}: {mean:.2}% [{:.2}, {:.2}] pool-level 95% (n={} pools, {identical} identical decks); games {wa}-{wb} ({:.2}%)",
-        if value_ab.is_some() {
+        if raced.is_some() {
+            "raced vs adopted builder"
+        } else if value_ab.is_some() {
             "new value vs adopted value"
         } else if castable_ab {
             "castable vs unchecked"
@@ -1703,20 +1729,7 @@ fn color_pairs() -> Vec<(String, ColorSet)> {
     out
 }
 
-/// Two-colour decks per pair in FRA Sealed on 17lands (`color_ratings/data`,
-/// `.ladder/l17/color_Sealed.json`, fetched 2026-11-16).
-const FRA_SEALED_PAIR_GAMES: [(&str, f64); 10] = [
-    ("WU", 6476.0),
-    ("WB", 2728.0),
-    ("WR", 2652.0),
-    ("WG", 5323.0),
-    ("UB", 6815.0),
-    ("UR", 4329.0),
-    ("UG", 2753.0),
-    ("BR", 4295.0),
-    ("BG", 4127.0),
-    ("RG", 6042.0),
-];
+use crabomination::deck_race::FRA_SEALED_PAIR_GAMES;
 
 /// `--field-mix`: how the field's opponents choose colours. Unset: every
 /// opponent builds its pool's best deck (`rated_sealed_build`) — which on

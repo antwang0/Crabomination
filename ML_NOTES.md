@@ -12173,3 +12173,16 @@ rough). An even screen for either is therefore a loss at equal time.
 price; it only touches modal spells and spells aimed at a graveyard. `-rw5` differs at 19 of 1,272 reply windows, never in their end step
 (0 of 400 passes with an empty stack) nor in our own main phase (0 of 391): +2.84 +- 8.00 a differing spot, single spots from -52 (a pump
 spent before combat) to +45. `corpus_regret --one-in 1` looks at every spot instead, for the full count.
+
+## x70 / x71: registered; the one-ply search against the client, and a deck chosen by play (2026-12-23)
+
+**x70** (`.ladder/x70/run.sh`, after x63): one-ply search (every concrete menu move, three sampled worlds, the scored bot finishing the
+turn; with and without `--reserve-main`) and the client's pilot, each on five corpus decks against one field of 40 opponents, both on the
+four FRA nets. It cost 12 CPU-s a game on a first try, against 20-45 for the client.
+
+**x71, `deck_race`** (list item E44). The production builder makes about 59 builds of a pool and the deck value picks one on paper.
+`deck_race::raced_sealed_build` takes the best eight by value (at most three a colour pair, each with the value-guided swaps the one pick
+gets, so that pick is the first) and races them with the scored bot: 16, 32, then 64 opponents in colour pairs drawn by real Sealed
+shares, both seats, half the builds dropped a stage, the value's forecast counted as 40 games. 768 games, about 40 CPU-seconds.
+`fra_card_eval --ab --trial raced-vs-adopted [--finalists --per-pair --stages --prior]`; gate `.ladder/x71/run.sh`: A the scored bot in
+both seats, 240 pools x 16 pairs, B the client's pilot if A's lower bound is above 50. Nothing in the app calls it.

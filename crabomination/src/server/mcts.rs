@@ -2792,6 +2792,9 @@ impl MctsBot {
             }
             m.moves = kept;
         }
+        if replying {
+            m.moves.retain(|a| !super::bot::fight_buff_before_the_fight(state, seat, a));
+        }
         let window = match m.kind {
             Kind::Attack | Kind::Block => MENU_COMBAT,
             Kind::Prompt(_) => MENU_PROMPT,

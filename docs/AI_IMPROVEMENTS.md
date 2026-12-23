@@ -100,7 +100,8 @@ Rules the bot falls back on:
 35. Correct the net's optimism inside the search. At the client's decisions it reads about 7 points high, and 64 full playouts
     predicted the result better (Brier 0.161 against 0.188). Low: averaging both seats' reads (`-ts`) cancels a uniform optimism
     exactly, and it gated flat (49.3 / 50.8). Only a bias that differs by position could still matter (C34, D39).
-36. A cheaper attack picker that gives the same answer: attacks are 40-47 % of the rollouts' work. Faster rollouts buy more of them.
+36. A cheaper attack picker that gives the same answer: attacks are 40-53 % of the rollouts' work. Low: cheaper picks deep in a rollout
+    were gated and lost (x53, 48.2 and 49.1), and twice the rollouts is worth only about 0.6 points (33).
 
 ## D. Nets and training (each run needs the user's go-ahead)
 
@@ -117,7 +118,8 @@ Rules the bot falls back on:
 42. If x63 passes, refit card values on a second, larger set of client games (each side of each matchup once).
 43. Colours: the client's edge over the scored bot is not even. Black decks won 42.8 % with the client and 52.2 % with the scored bot;
     blue 55.6 % and 48.4 %. Each field played itself, so this is a lead, not proof. Test: client against scored bot, by colour.
-44. Search a few final deck choices by playing them, at the client's level, rather than by the deck score alone.
+44. Search a few final deck choices by playing them, at the client's level, rather than by the deck score alone. **Built, off**
+    (`deck_race`, ML_NOTES x71): the builder's best eight builds play about 770 quick games and the winner is used. Being gated.
 45. Rate cards by the client's results: tricks and instants are the cards the two bots use most differently.
 
 ## F. Measuring
