@@ -1086,7 +1086,7 @@ pub fn zealot_of_the_god_pharaoh() -> CardDefinition {
             effect: deal(
                 2,
                 target_filtered(
-                    SelectionRequirement::Player.or(SelectionRequirement::Planeswalker),
+                    SelectionRequirement::OpponentPlayer.or(SelectionRequirement::Planeswalker),
                 ),
             ),
             ..Default::default()

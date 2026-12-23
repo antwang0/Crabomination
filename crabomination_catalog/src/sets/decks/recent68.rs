@@ -60,7 +60,9 @@ pub fn vulshok_replica() -> CardDefinition {
             mana_cost: cost(&[generic(1), r()]),
             sac_cost: true,
             effect: Effect::DealDamage {
-                to: target_any(),
+                to: crate::effect::shortcut::target_filtered(
+                    crate::card::SelectionRequirement::Player.or(crate::card::SelectionRequirement::Planeswalker),
+                ),
                 amount: Value::Const(3),
             },
             ..Default::default()

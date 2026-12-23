@@ -887,7 +887,7 @@ pub fn decorated_griffin() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1), w()]),
-            effect: Effect::PreventNextDamage {
+            effect: Effect::PreventNextCombatDamage {
                 target: Selector::You,
                 amount: Value::ONE,
             },

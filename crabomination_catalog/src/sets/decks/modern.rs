@@ -17654,7 +17654,7 @@ pub fn yavimaya_granger() -> CardDefinition {
         triggered_abilities: vec![etb(Effect::Search {
             who: PlayerRef::You,
             filter: SelectionRequirement::IsBasicLand,
-            to: ZoneDest::Hand(PlayerRef::You),
+            to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: true },
         })],
         ..Default::default()
     }

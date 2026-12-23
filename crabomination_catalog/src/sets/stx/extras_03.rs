@@ -1306,9 +1306,7 @@ pub fn final_payment() -> CardDefinition {
             life: 5,
         }],
         effect: Effect::Destroy {
-            what: target_filtered(
-                SelectionRequirement::Creature.or(SelectionRequirement::Planeswalker),
-            ),
+            what: target_filtered(SelectionRequirement::Creature),
         },
         ..Default::default()
     }

@@ -115,7 +115,7 @@ pub fn catch_release() -> CardDefinition {
         card_types: vec![CardType::Sorcery],
         effect: Effect::Seq(vec![
             Effect::GainControl {
-                what: target_filtered(R::Creature),
+                what: target_filtered(R::Permanent),
                 to: None,
                 duration: Duration::EndOfTurn,
             },

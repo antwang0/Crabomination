@@ -256,7 +256,7 @@ pub fn sunhome_enforcer() -> CardDefinition {
         power: 2,
         toughness: 4,
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource),
+            event: EventSpec::new(EventKind::DealsCombatDamage, EventScope::SelfSource),
             effect: Effect::GainLife {
                 who: Selector::You,
                 amount: Value::TriggerEventAmount,

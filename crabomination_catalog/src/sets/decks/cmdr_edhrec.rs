@@ -1538,7 +1538,7 @@ pub fn lichs_mastery() -> CardDefinition {
         keywords: vec![Keyword::Hexproof],
         static_abilities: vec![StaticAbility {
             description: "You can't lose the game.",
-            effect: StaticEffect::ControllerCantLoseGame,
+            effect: StaticEffect::ControllerCantLose,
         }],
         triggered_abilities: vec![
             TriggeredAbility {

@@ -1196,10 +1196,24 @@ pub fn verdant_force() -> CardDefinition {
     }
 }
 
+/// "... during combat."
+fn during_combat(mut t: crate::card::TriggeredAbility) -> crate::card::TriggeredAbility {
+    use crate::game::types::TurnStep as S;
+    t.event = t.event.with_filter(crate::effect::shortcut::cast_in_steps(&[
+        S::BeginCombat,
+        S::DeclareAttackers,
+        S::DeclareBlockers,
+        S::FirstStrikeDamage,
+        S::CombatDamage,
+        S::EndCombat,
+    ]));
+    t
+}
+
 /// Mongrel Pack — {3}{G} 4/1 that leaves a litter behind.
 pub fn mongrel_pack() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![on_dies(Effect::CreateToken {
+        triggered_abilities: vec![during_combat(on_dies(Effect::CreateToken {
             who: PlayerRef::You,
             count: Value::Const(4),
             definition: std::sync::Arc::new(crate::card::TokenDefinition {
@@ -1214,7 +1228,7 @@ pub fn mongrel_pack() -> CardDefinition {
                 },
                 ..Default::default()
             }),
-        })],
+        }))],
         ..creature("Mongrel Pack", cost(&[generic(3), g()]), vec![CreatureType::Dog], 4, 1)
     }
 }

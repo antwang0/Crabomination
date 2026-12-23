@@ -570,13 +570,13 @@ pub fn leonin_battlemage() -> CardDefinition {
             },
             ..Default::default()
         }],
-        triggered_abilities: vec![crate::effect::shortcut::on_cast(Effect::MayDo {
-            description: "Untap Leonin Battlemage".into(),
-            body: Box::new(Effect::Untap {
-                what: Selector::This,
-                up_to: None,
-            }),
-        })],
+        triggered_abilities: vec![crate::card::TriggeredAbility {
+            event: crate::card::EventSpec::new(crate::card::EventKind::SpellCast, crate::card::EventScope::YourControl),
+            effect: Effect::MayDo {
+                description: "Untap Leonin Battlemage".into(),
+                body: Box::new(Effect::Untap { what: Selector::This, up_to: None }),
+            },
+        }],
         ..creature(
             "Leonin Battlemage",
             cost(&[generic(3), w()]),

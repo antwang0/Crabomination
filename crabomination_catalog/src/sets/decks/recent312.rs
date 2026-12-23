@@ -483,7 +483,7 @@ pub fn lichs_tomb() -> CardDefinition {
     CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "You don't lose the game for having 0 or less life.",
-            effect: StaticEffect::ControllerCantLoseGame,
+            effect: StaticEffect::ControllerDoesntLoseForZeroLife,
         }],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::LifeLost, EventScope::YourControl),

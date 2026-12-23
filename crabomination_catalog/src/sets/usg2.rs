@@ -1446,16 +1446,12 @@ pub fn oppression() -> CardDefinition {
 /// Planar Void — {B}. Nothing rests in a graveyard.
 pub fn planar_void() -> CardDefinition {
     CardDefinition {
-        static_abilities: vec![StaticAbility {
-            description: "Whenever another card is put into a graveyard from anywhere, exile it.",
-            effect: StaticEffect::ExileCardsBoundForGraveyard {
-                opponents_only: false,
-                own_only: false,
-                colors: None,
-                card_types: None,
-                void_counter: false,
-                stamp_source: false,
-            },
+        // A trigger, not Rest in Peace: creatures die, and the card can be taken in response.
+        triggered_abilities: vec![TriggeredAbility {
+            event: EventSpec::new(EventKind::PutIntoGraveyard, EventScope::AnyPlayer).with_filter(
+                Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::OtherThanSource },
+            ),
+            effect: Effect::Exile { what: Selector::TriggerSource },
         }],
         ..enchantment("Planar Void", cost(&[b()]))
     }

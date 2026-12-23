@@ -1060,7 +1060,7 @@ pub fn empyrial_archangel() -> CardDefinition {
         keywords: vec![Keyword::Flying, Keyword::Shroud],
         static_abilities: vec![static_ab(
             "All damage that would be dealt to you is dealt to this creature instead.",
-            StaticEffect::RedirectDamageToSelf,
+            StaticEffect::RedirectControllerDamageToSelf,
         )],
         ..creature(
             "Empyrial Archangel",

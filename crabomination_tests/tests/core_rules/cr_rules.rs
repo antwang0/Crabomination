@@ -7416,19 +7416,18 @@ fn cr_702_23_rampage_pumps_per_extra_blocker() {
 fn cr_601_2h_sac_cost_paid_before_effect_resolves() {
     let mut g = two_player_game();
     let replica = g.add_card_to_battlefield(0, catalog::vulshok_replica());
-    let foe = g.add_card_to_battlefield(1, catalog::grizzly_bears());
     g.players[0].mana_pool.add(Color::Red, 1);
     g.players[0].mana_pool.add_colorless(1);
     g.priority.player_with_priority = 0;
     g.step = TurnStep::PreCombatMain;
     g.perform_action(GameAction::ActivateAbility {
-        card_id: replica, ability_index: 0, target: Some(Target::Permanent(foe)),
+        card_id: replica, ability_index: 0, target: Some(Target::Player(1)),
         additional_targets: Vec::new(), x_value: None, mode: None,
     }).expect("activate");
     // The source is already sacrificed while the ability is on the stack.
     assert!(g.battlefield_find(replica).is_none(), "sacrificed as a cost, before resolution");
     drain_stack(&mut g);
-    assert!(g.battlefield_find(foe).is_none(), "the 3 damage still resolves from the stack");
+    assert_eq!(g.players[1].life, 17, "the 3 damage still resolves from the stack");
 }
 
 // ── CR 701.34 — Proliferate over player resource counters ──────────────────────

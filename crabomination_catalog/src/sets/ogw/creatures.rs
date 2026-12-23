@@ -1099,7 +1099,7 @@ pub fn cinder_hellion() -> CardDefinition {
         keywords: vec![Keyword::Trample],
         triggered_abilities: vec![etb(Effect::DealDamage {
             to: target_filtered(
-                SelectionRequirement::Player.or(SelectionRequirement::Planeswalker),
+                SelectionRequirement::OpponentPlayer.or(SelectionRequirement::Planeswalker),
             ),
             amount: Value::Const(2),
         })],
