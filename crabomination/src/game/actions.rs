@@ -6780,6 +6780,12 @@ impl GameState {
         // ~14 % of cube games — the suspend returns `Ok`, so `would_accept`
         // called an unaffordable X spell castable, the replay failed, and the
         // rollback restored the same decision forever.
+        let x_value = x_value.or_else(|| {
+            let p = self.priority.player_with_priority;
+            let card = self.find_card_anywhere(card_id).filter(|_| self.players[p].manual_mana)?;
+            let filter = card.definition.effect.target_filter_for_slot_in_mode(0, mode).filter(|_| card.definition.cost.has_x());
+            self.x_named_by_target(filter, target.as_ref(), p, card_id)
+        });
         {
             let p = self.priority.player_with_priority;
             if x_value.is_none()
@@ -6815,7 +6821,7 @@ impl GameState {
                         (self.players[p].hand.len().saturating_sub(1)) as u32
                     }
                 } else {
-                    self.max_prompt_x(p, &card.definition.cost)
+                    self.max_prompt_x(p, &card.definition.cost, None)
                 };
                 let source_name = card.definition.name.to_string();
                 self.pending_decision = Some(Box::new(crate::game::types::PendingDecision {
@@ -14672,6 +14678,10 @@ impl GameState {
             // whose answer always fails, and a bot recast forever (Arc
             // Lightning at Kor Firewalker, 2026-10-27).
             let spell = self.find_card_anywhere(card_id).cloned();
+            // CR 601.2c — "another target" reads the slots already named, as
+            // the cast's own check will: Common Goal offered its third slot the
+            // creature in its second, and refused it.
+            self.target_slots_scratch = chosen.iter().map(|t| Some((*t).clone())).collect();
             let candidates: Vec<Target> = self.with_frozen_layers(|s| {
                 s.battlefield
                     .iter()
@@ -14690,6 +14700,7 @@ impl GameState {
                     })
                     .collect()
             });
+            self.target_slots_scratch.clear();
             // CR 601.2f — a slot whose surcharge can't be paid isn't offered.
             let surcharged = optional
                 && self.find_card_anywhere(card_id).is_some_and(|c| c.definition.cost_per_extra_target.is_some());
@@ -14897,7 +14908,7 @@ impl GameState {
         // has been paid yet). Mirrors the cast_spell X prompt, including its
         // [`manual_mana`] gate and the reason for it.
         if flashback_cost.has_x() && x_value.is_none() && self.players[p].manual_mana {
-            let max = self.max_prompt_x(p, &flashback_cost);
+            let max = self.max_prompt_x(p, &flashback_cost, None);
             let source_name = card.definition.name.to_string();
             self.pending_decision = Some(Box::new(crate::game::types::PendingDecision {
                 decision: crate::decision::Decision::ChooseAmount {
@@ -20251,8 +20262,9 @@ impl GameState {
     /// one per untapped mana source, minus the fixed part, divided by the
     /// number of `{X}` pips (`with_x_value` substitutes every X, so
     /// Divergent Equation's `{X}{X}{U}` costs `2X + 1`). Guidance only — the
-    /// payment path decides affordability.
-    fn max_prompt_x(&self, player: usize, cost: &crate::mana::ManaCost) -> u32 {
+    /// payment path decides affordability. `spent` is a source the cost itself
+    /// taps, which makes no mana for it (Treasure Vault's {X}{X}, {T}).
+    fn max_prompt_x(&self, player: usize, cost: &crate::mana::ManaCost, spent: Option<CardId>) -> u32 {
         let pool = self.players[player].mana_pool.total();
         let sources = self
             .battlefield
@@ -20260,6 +20272,7 @@ impl GameState {
             .filter(|c| {
                 c.controller == player
                     && !c.tapped
+                    && Some(c.id) != spent
                     && (c.definition
                         .activated_abilities
                         .iter()
@@ -23352,11 +23365,18 @@ impl GameState {
         // paid yet). The auto path keeps `x_value` as-is (unwrapped to 0
         // downstream, the historical behavior). [`manual_mana`] rather than
         // `wants_ui` for the same reason as the cast_spell X prompt.
+        let x_value = x_value.or_else(|| {
+            let asks = ability.mana_cost.has_x() && self.players[p].manual_mana;
+            asks.then(|| {
+                let filter = ability.effect.target_filter_for_slot_in_mode(0, chosen_mode);
+                self.x_named_by_target(filter, target.as_ref(), p, card_id)
+            })?
+        });
         if ability.mana_cost.has_x()
             && x_value.is_none()
             && self.players[p].manual_mana
         {
-            let max = self.max_prompt_x(p, &ability.mana_cost);
+            let max = self.max_prompt_x(p, &ability.mana_cost, ability.tap_cost.then_some(card_id));
             let source_name = self
                 .find_card_anywhere(card_id)
                 .map(|c| c.definition.name.to_string())

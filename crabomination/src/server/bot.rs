@@ -4141,7 +4141,7 @@ impl HeuristicBot {
         // to 1,744 (6 seats 32040 game 716).
         let attacks = super::land_return_gate::trim_attacks_spending_returning_lands(state, seat, attacks);
         let attacks = super::end_step_mint::trim_attacks_outgrowing(state, seat, attacks);
-        board_bound_attacks(state, attacks)
+        super::declaration_repair::repair_attacks(state, seat, board_bound_attacks(state, attacks))
     }
 
     pub fn new() -> Self {
@@ -4801,6 +4801,7 @@ impl HeuristicBot {
                         drop_partial_all_blocks(state, seat, &mut blocks);
                         drop_lone_cant_block_alone(state, &mut blocks);
                         drop_board_bound_blocks(state, &mut blocks);
+                        blocks = super::declaration_repair::repair_blocks(state, blocks);
                     }
                     Some(BotStep::plain(GameAction::DeclareBlockers(blocks)))
                 } else if state.blockers_declared() && state.stack.is_empty() {
@@ -5818,7 +5819,6 @@ pub(super) fn forced_attacks(state: &GameState) -> Vec<Attack> {
     let active = state.active_player_idx;
     let statics = crate::game::combat::attack_static_scan(state);
     let caps = state.attack_power_caps(statics);
-    let defenders = state.attackable_players_for(active);
     let mut out = Vec::new();
     let mut if_another = Vec::new();
     // CR 508.1d — the engine's own requirement set and ability test: a
@@ -5841,17 +5841,7 @@ pub(super) fn forced_attacks(state: &GameState) -> Vec<Attack> {
         if !state.attacker_is_able(active, c, Some(&cp), &caps, statics) {
             continue;
         }
-        let open = |q: usize| {
-            let atk = Attack { attacker: c.id, target: AttackTarget::Player(q) };
-            state.attacker_target_block(active, c.id, kws, Some(q)).is_none()
-                && state.attack_target_prohibited(&atk, statics).is_none()
-        };
-        let obeys = |q: usize| state.attack_target_obeys_most(active, c.id, AttackTarget::Player(q));
-        let Some(q) = defenders.iter().copied().find(|&q| open(q) && obeys(q)).or_else(|| defenders.iter().copied().find(|&q| open(q)))
-        else {
-            continue;
-        };
-        let atk = Attack { attacker: c.id, target: AttackTarget::Player(q) };
+        let Some(atk) = super::declaration_repair::obliged_aim(state, active, c.id, statics) else { continue };
         if must { out.push(atk) } else { if_another.push(atk) }
     }
     // Ekundu Cyclops joins only an attack someone else started.

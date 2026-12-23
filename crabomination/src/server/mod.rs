@@ -121,6 +121,7 @@ mod cycling;
 mod channel;
 mod grant_cast;
 mod commander_guard;
+mod declaration_repair;
 mod command_zone;
 mod keyword_shield;
 mod lethal_pump;
