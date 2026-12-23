@@ -15,7 +15,8 @@ duels and four-player Commander pods, and bots trained by self-play.
 - **Card catalog:** 32,867 card definitions, each a Rust factory function,
   checked against Scryfall's oracle data by audit scripts and about 30,000 tests.
 - **Formats:** Modern, a Modern-style Cube, Sealed (Secrets of Strixhaven and
-  Reality Fracture), Draft, and Commander for 2 to 4 players.
+  Reality Fracture), Draft (against bots, or online with friends), and Commander
+  for 2 to 4 players.
 - **Client:** a 3D table with targeting arrows, combat planning, stack and
   decision modals, a game log, undo/take-back, puzzles, and a deck importer.
   It runs natively or [in the browser](web/README.md) (WebAssembly, lobby play).
@@ -77,6 +78,11 @@ joining games.
 - **Best of three** makes it a match for two. Between games you're both back at
   the table: the loser says who goes first, either of you can sideboard, and
   the next game starts when you're both ready.
+- **Draft** (Cube and Secrets of Strixhaven) has 2 to 4 of you draft first, from
+  the same packs, with bots in the other places of a pod of eight. Everyone picks
+  at the same time, then builds a deck in the deck builder, and the game starts
+  when you're all ready. Afterwards you can play the same decks again, change
+  them, or have a new draft.
 - A dropped connection is retried for five minutes. The server holds the seat
   for one minute, or for five after a restart of the server itself. If the
   hosting client goes down, **Rejoin Last Match** hosts the match again.

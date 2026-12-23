@@ -122,6 +122,9 @@ impl Picking {
                 thread.spawn(move || suggested(&picks)).expect("spawn a thread to build a deck")
             };
             self.decks = (0..self.taking.len()).map(build).collect();
+        } else if self.pod.pack(0).len() == 1 {
+            // The last card of a pack is nobody's choice.
+            self.pass(now);
         }
     }
 
@@ -197,7 +200,12 @@ mod tests {
         let built = loop {
             let views = [0, 1].map(|seat| draft.view(seat, vec![], None, start));
             let pick = views[0].pick;
-            assert_eq!(views[0].picks, took[0]);
+            for (view, took) in views.iter().zip(&mut took) {
+                // And the last card of each pack, which they aren't asked for.
+                assert!(view.picks.starts_with(took) && view.pack.len() > 1);
+                assert_eq!(view.picks.len() as u32, pick - 1);
+                *took = view.picks.clone();
+            }
             assert_eq!(views[0].round_and_pick(), ((pick - 1) / 15 + 1, (pick - 1) % 15 + 1));
             assert_eq!(views[0].pack.len() as u32, 16 - views[0].round_and_pick().1);
             // The first round goes to the left: what seat 1 passes on now is
@@ -225,8 +233,10 @@ mod tests {
                 };
             }
         };
-        for (deck, took) in built.decks.iter().zip(&mut took) {
+        for (seat, (deck, took)) in built.decks.iter().zip(&mut took).enumerate() {
             assert!(deck.main.len() >= 40);
+            let last = &draft.pod.picks[draft.place(seat)][44];
+            took.push(card_def(*last).name.to_string());
             let mut has = names(&deck.main);
             has.extend(names(&deck.side));
             has.retain(|name| !is_free_land(name));

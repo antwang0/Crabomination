@@ -830,8 +830,9 @@ Each a small targeted feature; sweep batch by batch.
 
 ## Tier 11 — Limited (draft / sealed)
 
-- ✅/🟡 **Draft + cube** exist. Extend with:
-- ⏳ **Sealed**, ⏳ **bot drafters** (signal/pick heuristics), ⏳ **draft variants**
+- ✅/🟡 **Draft + cube** exist, against bots and at an online table for 2 to 4
+  (`server/draft_table.rs`). Extend with:
+- ⏳ **Sealed** online, ⏳ **bot drafters** (signal/pick heuristics), ⏳ **draft variants**
   (Winston/Rochester/Grid/…), ⏳ **set-based draft**, ⏳ **draft replay / pick
   history**. ✅ **Deck export** — the deckbuilding screen's "Save Deck" writes
   the staged main+sideboard as importable decklist text to

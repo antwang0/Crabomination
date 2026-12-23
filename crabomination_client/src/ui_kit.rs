@@ -34,6 +34,15 @@ pub(crate) fn count(n: usize, noun: &str) -> String {
 // ── Text and panels ──────────────────────────────────────────────────────────
 
 /// Text that leaves the pointer to what it sits on.
+/// "Ann", "Ann and Bob", "Ann, Bob and Cy".
+pub(crate) fn all_of(names: &[&str]) -> String {
+    match names {
+        [] => String::new(),
+        [one] => one.to_string(),
+        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
+    }
+}
+
 pub(crate) fn text(f: &UiFonts, s: impl Into<String>, size: f32, color: Color) -> impl Bundle {
     (Text::new(s), f.tf(size), TextColor(color), Pickable::IGNORE)
 }

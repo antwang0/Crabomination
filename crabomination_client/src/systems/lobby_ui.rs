@@ -14,19 +14,21 @@ use bevy::platform::time::Instant;
 use bevy::prelude::*;
 
 use crabomination::invite::{self, JoinTarget};
-use crabomination::net::{ClientMsg, LobbyInfo, TableSettings};
+use crabomination::net::{ClientMsg, DraftStage, LobbyInfo, TableSettings};
 use crabomination::server::lobby::HOLD_SEAT_FOR;
 
 use crate::deck_builder::ToBuild;
 use crate::menu::{AppState, Arrival, LobbyConnect, MatchFormat, MenuFields, PendingLobbyServer};
-use crate::net_plugin::{leave_match, LobbyState, NetConnection, NetInbox, NetOutbox, ResumeInfo, ServerLink};
+use crate::net_plugin::{leave_match, LobbyState, NetConnection, NetInbox, NetOutbox, RESUME_STORAGE_KEY, ResumeInfo, ServerLink};
 use crate::online::Dial;
 use crate::saved_decks::{SavedDeck, suggested_name};
+use crate::systems::draft::draft_is_online;
 use crate::systems::reactions::Muted;
 use crate::ui_button::Interaction;
 use crate::ui_kit::{FieldEntered, FieldFocus, TextField, TypingSet, not_typing};
 
 mod screen;
+pub(crate) use screen::draft_line;
 use screen::{ChatField, CodeField};
 
 pub struct LobbyUiPlugin;
@@ -55,12 +57,16 @@ impl Plugin for LobbyUiPlugin {
                     .chain()
                     .run_if(in_state(AppState::Lobby)),
             )
-            // Between two games a player may be in the deck builder.
+            // At the table a player may be in the deck builder, or in a draft.
             .add_systems(
                 Update,
-                (watch_connection, watch_match_start)
-                    .run_if(in_state(AppState::Lobby).or_else(in_state(AppState::DeckBuilder))),
+                (watch_connection, remember_seat, watch_match_start).chain().run_if(
+                    in_state(AppState::Lobby)
+                        .or_else(in_state(AppState::DeckBuilder))
+                        .or_else(in_state(AppState::Drafting)),
+                ),
             )
+            .add_systems(Update, watch_draft.before(screen::show_view).run_if(in_state(AppState::Lobby).or_else(draft_is_online)))
             .add_systems(Update, call_back.run_if(in_state(AppState::DeckBuilder)));
     }
 }
@@ -83,11 +89,15 @@ struct Visit {
     decks: Vec<SavedDeck>,
     /// What was said at this table, as (who, what).
     chat: Vec<(String, String)>,
-    /// Back at the table of the last match: our name, and what the server knows
-    /// us there by, for when the connection drops between two games.
-    regular: Option<(String, String)>,
-    /// The connection dropped then, and we are getting back.
+    /// Our name.
+    name: String,
+    /// What the server knows us by at the table of the last match, for when the
+    /// connection drops between two games.
+    token: Option<String>,
+    /// The connection dropped then or in a draft, and we are getting back.
     lost: Option<Instant>,
+    /// The way back to our seat, as saved by [`remember_seat`].
+    saved: Option<String>,
     /// Off to the menu, once the server has us off the table.
     leaving: bool,
 }
@@ -122,8 +132,28 @@ enum View {
     /// To this server, or `None`: back to the table where a match goes on.
     Connecting(Option<String>),
     Games,
-    /// `between`: two games of a match.
-    Table { between: bool },
+    Table(Stage),
+}
+
+/// What goes on at a table.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Stage {
+    /// Others can join.
+    Open,
+    /// It has drafted, and plays the decks, or is about to.
+    Drafted,
+    /// It is between two games of a match.
+    Between,
+}
+
+impl Stage {
+    fn of(info: &LobbyInfo) -> Stage {
+        match (&info.series, &info.draft) {
+            (Some(_), _) => Stage::Between,
+            (None, Some(_)) => Stage::Drafted,
+            (None, None) => Stage::Open,
+        }
+    }
 }
 
 /// Seconds between tries to get back to a table.
@@ -143,7 +173,7 @@ impl Visit {
             Some(Arriving::Dialing(_, req) | Arriving::Waiting(_, req)) => View::Connecting(Some(req.addr.clone())),
             Some(Arriving::Asked(addr, _)) => View::Connecting(Some(addr.clone())),
             None => match &lobby.joined {
-                Some((info, _)) => View::Table { between: info.series.is_some() },
+                Some((info, _)) => View::Table(Stage::of(info)),
                 None => View::Games,
             },
         }
@@ -153,11 +183,11 @@ impl Visit {
 // ── Coming and going ─────────────────────────────────────────────────────────
 
 /// Start connecting to the queued lobby server. Without one the player is back
-/// from the deck builder, at the table they never left.
+/// from the deck builder or a draft, on the server they never left.
 fn connect_to_lobby_server(
     mut pending: ResMut<PendingLobbyServer>,
     mut visit: ResMut<Visit>,
-    lobby: Res<LobbyState>,
+    link: Res<ServerLink>,
     mut next: ResMut<NextState<AppState>>,
 ) {
     match pending.0.take() {
@@ -165,25 +195,65 @@ fn connect_to_lobby_server(
             let arriving = Some(Arriving::Dialing(Dial::start(&req.addr), req));
             *visit = Visit { arriving, ..default() };
         }
-        None if lobby.joined.is_some() || visit.arriving.is_some() => {}
+        None if link.remote && !link.lost || visit.arriving.is_some() => {}
         None => next.set(AppState::Menu),
     }
 }
 
 fn end_visit(to: Res<State<AppState>>, mut visit: ResMut<Visit>) {
-    if *to.get() == AppState::DeckBuilder {
+    if matches!(to.get(), AppState::DeckBuilder | AppState::Drafting) {
         visit.view = None;
     } else {
         *visit = Visit::default();
     }
 }
 
-/// The match is over, for want of the other player: there is nothing left to
-/// change a deck for, and the table says what happened.
-fn call_back(lobby: Res<LobbyState>, mut next: ResMut<NextState<AppState>>) {
-    if lobby.joined.as_ref().is_some_and(|(info, _)| info.series.is_none()) {
+/// The match is over for want of the other player, or the host has put the
+/// decks away, or taken us off the table: there is nothing left to change a
+/// deck for, and the lobby says what happened.
+fn call_back(lobby: Res<LobbyState>, link: Res<ServerLink>, mut next: ResMut<NextState<AppState>>) {
+    let gone = match &lobby.joined {
+        Some((info, _)) => !matches!((&info.series, &info.draft), (Some(_), _) | (_, Some(DraftStage::Built { .. }))),
+        None => link.remote,
+    };
+    if gone {
         next.set(AppState::Lobby);
     }
+}
+
+/// Go where the table goes: to the packs, then to the deck to build of them.
+fn watch_draft(
+    lobby: Res<LobbyState>,
+    visit: Res<Visit>,
+    state: Res<State<AppState>>,
+    mut to_build: ResMut<ToBuild>,
+    mut next: ResMut<NextState<AppState>>,
+) {
+    // `watch_connection` sees to the way out.
+    if visit.leaving || visit.arriving.is_some() {
+        return;
+    }
+    let draft = lobby.joined.as_ref().and_then(|(info, _)| info.draft.as_ref());
+    match (state.get(), draft) {
+        (AppState::Lobby, Some(DraftStage::Picking)) if lobby.draft.is_some() => next.set(AppState::Drafting),
+        (AppState::Lobby, _) | (_, Some(DraftStage::Picking)) => {}
+        (_, Some(DraftStage::Built { .. })) => {
+            *to_build = ToBuild::Sideboard;
+            next.set(AppState::DeckBuilder);
+        }
+        // There is no draft any more, or we aren't in it.
+        (_, None) => next.set(AppState::Lobby),
+    }
+}
+
+/// Give up our seat in the draft going on, from its screen.
+pub(crate) fn leave_draft(world: &mut World) {
+    if let Some(outbox) = world.get_resource::<NetOutbox>() {
+        outbox.submit_msg(ClientMsg::LeaveLobby);
+    }
+    let mut visit = world.resource_mut::<Visit>();
+    // Then to the list, where we came from there.
+    visit.leaving = !visit.seen_games;
 }
 
 /// Once connected: greet the server, and make or join the game the player came
@@ -203,8 +273,12 @@ fn arrive(world: &mut World) {
             eprintln!("lobby: connected to {} as \"{}\"", req.addr, req.name);
             // Remember the server so a dropped lobby match can reconnect.
             world.resource_mut::<ResumeInfo>().server_addr = Some(req.addr.clone());
+            let mut visit = world.resource_mut::<Visit>();
+            visit.name = req.name.clone();
             if let Arrival::PlayAgain(token) = &req.then {
-                world.resource_mut::<Visit>().regular = Some((req.name.clone(), token.clone()));
+                visit.token = Some(token.clone());
+                // Not to be offered again if the answer is no.
+                visit.saved = crate::storage::load(RESUME_STORAGE_KEY).filter(|s| s.lines().nth(1) == Some(token));
             }
             let outbox = world.resource::<NetOutbox>();
             // The server answers this with its games.
@@ -280,7 +354,7 @@ fn new_game(format: MatchFormat, settings: TableSettings) -> ClientMsg {
 }
 
 /// The server hung up, or never picked up: back to the menu, which says so. A
-/// match that goes on at our table is worth getting back to.
+/// match or a draft that goes on at our table is worth getting back to.
 fn watch_connection(
     link: Res<ServerLink>,
     lobby: Res<LobbyState>,
@@ -301,15 +375,41 @@ fn watch_connection(
     }
     let addr = resume.server_addr.clone().unwrap_or_else(|| "the server".into());
     let why = link.why_lost(&addr);
-    let between = lobby.joined.as_ref().is_some_and(|(info, _)| info.series.is_some());
-    let regular = visit.regular.clone().filter(|_| between || visit.lost.is_some());
+    let held = visit.lost.is_some() || lobby.joined.as_ref().is_some_and(|(info, _)| Stage::of(info) != Stage::Open);
+    // A draft at it gave us a new one.
+    let token = lobby.seat_token.clone().or_else(|| visit.token.clone()).filter(|_| held);
+    let name = visit.name.clone();
     commands.queue(move |world: &mut World| {
         hang_up(world);
-        match regular {
-            Some((name, token)) => get_back(world, LobbyConnect { addr, name, then: Arrival::PlayAgain(token) }, why),
+        match token {
+            Some(token) => get_back(world, LobbyConnect { addr, name, then: Arrival::PlayAgain(token) }, why),
             None => leave_match(world, why),
         }
     });
+}
+
+/// Save the way back to our seat (`net_plugin::RESUME_STORAGE_KEY`) while the
+/// table has more in store for us, so that the menu can offer it if the game is
+/// closed.
+fn remember_seat(mut visit: ResMut<Visit>, lobby: Res<LobbyState>, resume: Res<ResumeInfo>) {
+    // On the way there it is what we have; a match saves its own.
+    if visit.arriving.is_some() || lobby.match_started {
+        return;
+    }
+    let table = lobby.joined.as_ref().map(|(info, _)| info).filter(|info| Stage::of(info) != Stage::Open);
+    let token = lobby.seat_token.as_ref().or(visit.token.as_ref());
+    let seat = match (table, token, &resume.server_addr) {
+        (Some(info), Some(token), Some(addr)) => Some(format!("{addr}\n{token}\n{:?}\ntable", info.format)),
+        _ => None,
+    };
+    if visit.saved == seat {
+        return;
+    }
+    match &seat {
+        Some(seat) => _ = crate::storage::save(RESUME_STORAGE_KEY, seat),
+        None => crate::storage::remove(RESUME_STORAGE_KEY),
+    }
+    visit.saved = seat;
 }
 
 /// Dial our table again, for as long as our seat there is held. Then it is the
@@ -348,6 +448,9 @@ fn hang_up(world: &mut World) {
 
 fn back_to_menu(world: &mut World) {
     hang_up(world);
+    if std::mem::take(&mut *world.resource_mut::<Visit>()).saved.is_some() {
+        crate::storage::remove(RESUME_STORAGE_KEY);
+    }
     world.resource_mut::<NextState<AppState>>().set(AppState::Menu);
 }
 
@@ -413,7 +516,8 @@ enum Act {
     ToggleCheats,
     TogglePrivate,
     ToggleMatch,
-    /// How many seats a Commander table has.
+    ToggleDraft,
+    /// How many seats the table has, in Commander or a draft.
     SetSeats(u8),
     /// How many seconds a player has for each move.
     SetTimer(u16),
@@ -435,7 +539,10 @@ enum Act {
     /// which can't read a file.
     PlayPasted,
     PlayStock,
-    // Between two games of a match.
+    // After a draft.
+    /// Put its decks away, for the next.
+    NewDraft,
+    // Before a game with decks we have, of a match or drafted.
     /// Go first in the next one, or second.
     GoFirst(bool),
     Sideboard,
@@ -497,12 +604,18 @@ fn act(
         },
         Act::Join(lobby_id) => ClientMsg::JoinLobby { lobby_id },
         Act::Watch(match_id) => ClientMsg::SpectateMatch { match_id },
-        Act::ToggleCheats | Act::TogglePrivate | Act::ToggleMatch | Act::SetSeats(_) | Act::SetTimer(_) => {
+        Act::ToggleCheats
+        | Act::TogglePrivate
+        | Act::ToggleMatch
+        | Act::ToggleDraft
+        | Act::SetSeats(_)
+        | Act::SetTimer(_) => {
             let settings = match act {
                 Act::SetSeats(seats) => TableSettings { seats, ..settings },
                 Act::SetTimer(move_seconds) => TableSettings { move_seconds, ..settings },
                 Act::ToggleCheats => TableSettings { allow_cheats: !settings.allow_cheats, ..settings },
                 Act::ToggleMatch => TableSettings { best_of_three: !settings.best_of_three, ..settings },
+                Act::ToggleDraft => TableSettings { draft: !settings.draft, ..settings },
                 _ => TableSettings { private: !settings.private, ..settings },
             };
             if lobby.joined.is_none() {
@@ -522,7 +635,7 @@ fn act(
         }
         Act::Leave if visit.seen_games => ClientMsg::LeaveLobby,
         // Or the server would hold the seat, and the other player wait.
-        Act::Leave if lobby.joined.as_ref().is_some_and(|(info, _)| info.series.is_some()) => {
+        Act::Leave if lobby.joined.as_ref().is_some_and(|(info, _)| Stage::of(info) != Stage::Open) => {
             visit.leaving = true;
             ClientMsg::LeaveLobby
         }
@@ -531,6 +644,7 @@ fn act(
             return;
         }
         Act::Start => ClientMsg::StartLobby,
+        Act::NewDraft => ClientMsg::NewDraft,
         Act::AddBot => ClientMsg::AddBotToLobby,
         // An older server takes away the last bot, which is then the only one
         // offered.
@@ -586,9 +700,8 @@ fn act(
         Act::PlayStock => ClientMsg::SetLobbyDeck { decklist: String::new(), name: String::new() },
         Act::GoFirst(_) | Act::Ready(_) | Act::Sideboard => {
             let Some((info, me)) = &lobby.joined else { return };
-            let Some(series) = &info.series else { return };
-            let ready = series.ready.get(*me) == Some(&true);
-            let go_first = series.first == *me;
+            let ready = screen::ready(info).get(*me) == Some(&true);
+            let go_first = info.series.as_ref().is_none_or(|series| series.first == *me);
             match act {
                 Act::GoFirst(go_first) => ClientMsg::NextGame { ready, go_first },
                 Act::Ready(ready) => ClientMsg::NextGame { ready, go_first },
@@ -685,14 +798,19 @@ mod tests {
             .init_resource::<bevy::clipboard::Clipboard>()
             .init_resource::<MenuFields>()
             .init_resource::<crate::menu::MenuStatus>()
+            .init_resource::<crate::menu::PendingDraftFormat>()
+            .init_resource::<ToBuild>()
             .add_message::<FieldEntered>();
         crate::net_plugin::init_poll_resources(app.world_mut());
         let addr = host.local_addr().to_string();
         app.insert_resource(PendingLobbyServer(Some(LobbyConnect { addr, name: name.into(), then })))
             .add_systems(OnEnter(AppState::Lobby), connect_to_lobby_server)
             .add_systems(OnExit(AppState::Lobby), end_visit)
-            .add_systems(Update, watch_connection.run_if(not(in_state(AppState::InGame))))
+            .add_systems(Update, (watch_connection, remember_seat).chain().run_if(not(in_state(AppState::InGame))))
             .add_systems(Update, (crate::net_plugin::poll_net, call_back).run_if(in_state(AppState::DeckBuilder)))
+            .add_systems(OnEnter(AppState::Drafting), crate::systems::draft::begin)
+            .add_systems(Update, crate::net_plugin::poll_net.run_if(in_state(AppState::Drafting)))
+            .add_systems(Update, watch_draft.run_if(in_state(AppState::Lobby).or_else(draft_is_online)))
             .add_systems(
                 Update,
                 (
@@ -705,6 +823,8 @@ mod tests {
                     .chain()
                     .run_if(in_state(AppState::Lobby)),
             );
+        // Each thread has its own place to save things here.
+        app.edit_schedule(Update, |s| _ = s.set_executor(bevy::ecs::schedule::SingleThreadedExecutor::new()));
         app.world_mut().resource_mut::<NextState<AppState>>().set(AppState::Lobby);
         app
     }
@@ -747,12 +867,12 @@ mod tests {
             .unwrap();
         let mut ann = visitor(&host, "Ann", Arrival::Create(MatchFormat::Commander));
         let seen = until(&mut ann, |w| players(w) == 1 && w.resource::<Visit>().arriving.is_none());
-        assert!(matches!(seen[..], [.., View::Connecting(_), View::Table { .. }]), "{seen:?}");
+        assert!(matches!(seen[..], [.., View::Connecting(_), View::Table(_)]), "{seen:?}");
         assert!(!seen.contains(&View::Games) || seen[0] == View::Games, "{seen:?}");
 
         let mut bob = visitor(&host, "Bob", Arrival::OnlyGame);
         let seen = until(&mut bob, |w| players(w) == 2 && w.resource::<Visit>().arriving.is_none());
-        assert!(matches!(seen[..], [.., View::Connecting(_), View::Table { .. }]), "{seen:?}");
+        assert!(matches!(seen[..], [.., View::Connecting(_), View::Table(_)]), "{seen:?}");
         until(&mut ann, |w| players(w) == 2);
 
         // Bob never saw a list, so it's the menu he leaves for.
@@ -768,7 +888,7 @@ mod tests {
         let id = cleo.world().resource::<LobbyState>().lobbies[0].id;
         press(&mut cleo, Act::Join(id));
         until(&mut cleo, |w| players(w) == 2);
-        assert_eq!(view(&cleo), View::Table { between: false });
+        assert_eq!(view(&cleo), View::Table(Stage::Open));
         press(&mut cleo, Act::Leave);
         until(&mut cleo, |w| players(w) == 0);
         assert_eq!(view(&cleo), View::Games);
@@ -874,7 +994,7 @@ mod tests {
         until(&mut ann, |w| players(w) == 1);
         let mut bob = visitor(&host, "Bob", Arrival::PlayAgain(bobs));
         until(&mut bob, |w| players(w) == 2);
-        assert_eq!(view(&bob), View::Table { between: true });
+        assert_eq!(view(&bob), View::Table(Stage::Between));
         assert!(series(bob.world()).is_some_and(|s| s.standing.wins == [0, 1] && s.first == 0));
         press(&mut ann, Act::GoFirst(false));
         press(&mut bob, Act::Ready(true));
@@ -891,7 +1011,7 @@ mod tests {
         bob.world().resource::<NetOutbox>().submit_msg(ClientMsg::Sideboard { decklist });
         bob.world_mut().resource_mut::<NextState<AppState>>().set(AppState::Lobby);
         until(&mut bob, |w| series(w).is_some_and(|s| s.your_deck.contains("3 Shock")) && at(AppState::Lobby)(w));
-        assert_eq!(view(&bob), View::Table { between: true }, "still there");
+        assert_eq!(view(&bob), View::Table(Stage::Between), "still there");
 
         // Nor when his connection drops, but he gets back by himself.
         let socket = bob.world().resource::<NetConnection>().0.as_ref().and_then(|s| s.try_clone().ok());
@@ -900,7 +1020,7 @@ mod tests {
         assert!(!seen.contains(&View::Games), "{seen:?}");
         until(&mut bob, |w| series(w).is_some_and(|s| s.your_deck.contains("3 Shock")));
         until(&mut bob, |w| w.resource::<Visit>().arriving.is_none());
-        assert_eq!(view(&bob), View::Table { between: true });
+        assert_eq!(view(&bob), View::Table(Stage::Between));
         press(&mut bob, Act::Ready(true));
         until(&mut bob, |w| w.resource::<ServerLink>().series.is_some_and(|s| s.played == 1));
         let [anns, bobs] = concede(ann, bob);
@@ -910,7 +1030,7 @@ mod tests {
         until(&mut bob, |w| players(w) == 1);
         let mut ann = visitor(&host, "Ann", Arrival::PlayAgain(anns));
         until(&mut ann, |w| players(w) == 2);
-        assert_eq!(view(&ann), View::Table { between: false });
+        assert_eq!(view(&ann), View::Table(Stage::Open));
         press(&mut ann, Act::Start);
         let [anns, bobs] = concede(ann, bob);
 
@@ -925,7 +1045,103 @@ mod tests {
         press(&mut ann, Act::Leave);
         until(&mut ann, at(AppState::Menu));
         until(&mut bob, at(AppState::Lobby));
-        assert_eq!(view(&bob), View::Table { between: false });
+        assert_eq!(view(&bob), View::Table(Stage::Open));
         assert_eq!(bob.world().resource::<LobbyState>().last_error.as_deref(), Some("Ann left, so the match is over"));
+    }
+
+    /// The pick the draft is at.
+    fn pick(world: &World) -> u32 {
+        world.resource::<LobbyState>().draft.as_ref().map_or(0, |(view, _)| view.pick)
+    }
+
+    /// Friends pick from the same packs, build, and play: the table takes them
+    /// from screen to screen, and back if a connection drops.
+    #[test]
+    fn friends_draft_and_play_the_decks() {
+        let host = LobbyHost::start(HostOptions { port: 0, name: "test".into(), save_dir: None, announce: false })
+            .unwrap();
+        let mut ann = visitor(&host, "Ann", Arrival::Create(MatchFormat::Cube));
+        until(&mut ann, |w| players(w) == 1);
+        assert!(ann.world().resource::<ServerLink>().has_drafts());
+        press(&mut ann, Act::ToggleDraft);
+        until(&mut ann, |w| w.resource::<LobbyState>().joined.as_ref().is_some_and(|(info, _)| info.settings.draft));
+        let mut bob = visitor(&host, "Bob", Arrival::OnlyGame);
+        until(&mut bob, |w| players(w) == 2);
+        until(&mut ann, |w| players(w) == 2);
+        press(&mut ann, Act::Start);
+        for app in [&mut ann, &mut bob] {
+            until(app, |w| at(AppState::Drafting)(w) && w.get_resource::<crate::systems::draft::DraftSession>().is_some());
+        }
+        // Bob's game is closed, and he opens it again. (The two of them have
+        // one place to save things here, and his was saved last.)
+        let saved = crate::storage::load(RESUME_STORAGE_KEY).expect("a way back");
+        let [addr, token, "Cube", "table"] = saved.lines().collect::<Vec<_>>()[..] else { panic!("{saved}") };
+        assert_eq!(addr, host.local_addr().to_string());
+        drop(bob);
+        let mut bob = visitor(&host, "Bob", Arrival::PlayAgain(token.into()));
+        until(&mut bob, |w| at(AppState::Drafting)(w) && w.get_resource::<crate::systems::draft::DraftSession>().is_some());
+        assert_eq!(crate::storage::load(RESUME_STORAGE_KEY).as_ref(), Some(&saved));
+        let mut dropped = false;
+        while !at(AppState::DeckBuilder)(ann.world()) {
+            let now = pick(ann.world());
+            if now == 5 {
+                let socket = bob.world().resource::<NetConnection>().0.as_ref().and_then(|s| s.try_clone().ok());
+                socket.unwrap().shutdown(std::net::Shutdown::Both).unwrap();
+                let seen = until(&mut bob, |w| w.resource::<Visit>().lost.is_some());
+                assert!(!seen.contains(&View::Games), "{seen:?}");
+                until(&mut bob, |w| w.resource::<Visit>().arriving.is_none() && at(AppState::Drafting)(w));
+                dropped = pick(bob.world()) == 5;
+            }
+            for app in [&ann, &bob] {
+                app.world().resource::<NetOutbox>().submit_msg(ClientMsg::DraftPick { pick: now, card: 0 });
+            }
+            for app in [&mut ann, &mut bob] {
+                until(app, |w| pick(w) > now || at(AppState::DeckBuilder)(w));
+            }
+            // The server hangs up on anyone who sends forty things in five
+            // seconds.
+            std::thread::sleep(Duration::from_millis(120));
+        }
+        assert!(dropped, "back at the pick that was waiting");
+        for app in [&mut ann, &mut bob] {
+            until(app, at(AppState::DeckBuilder));
+            assert!(matches!(app.world().resource::<ToBuild>(), ToBuild::Sideboard));
+        }
+        // Ann goes to look at the table, and Bob is done with his deck there.
+        ann.world_mut().resource_mut::<NextState<AppState>>().set(AppState::Lobby);
+        until(&mut ann, at(AppState::Lobby));
+        assert_eq!(view(&ann), View::Table(Stage::Drafted));
+        press(&mut ann, Act::Ready(true));
+        let anns_ready = |w: &World| screen::ready(&w.resource::<LobbyState>().joined.as_ref().unwrap().0) == [true, false];
+        until(&mut ann, anns_ready);
+        until(&mut bob, anns_ready);
+        bob.world().resource::<NetOutbox>().submit_msg(ClientMsg::NextGame { ready: true, go_first: true });
+        let [anns, bobs] = concede(ann, bob);
+
+        // The same decks again, or others.
+        let mut bob = visitor(&host, "Bob", Arrival::PlayAgain(bobs));
+        until(&mut bob, |w| players(w) == 1);
+        let mut ann = visitor(&host, "Ann", Arrival::PlayAgain(anns));
+        until(&mut ann, |w| players(w) == 2);
+        assert_eq!(view(&ann), View::Table(Stage::Drafted));
+        press(&mut bob, Act::Sideboard);
+        until(&mut bob, at(AppState::DeckBuilder));
+        press(&mut ann, Act::NewDraft);
+        until(&mut ann, |w| w.resource::<LobbyState>().joined.as_ref().is_some_and(|(info, _)| info.draft.is_none()));
+        until(&mut bob, at(AppState::Lobby));
+        assert_eq!(view(&bob), View::Table(Stage::Open));
+
+        // Bob leaves in the middle of that one: for the menu, as he came.
+        press(&mut ann, Act::Start);
+        until(&mut ann, at(AppState::Drafting));
+        until(&mut bob, at(AppState::Drafting));
+        assert!(crate::storage::load(RESUME_STORAGE_KEY).is_some());
+        leave_draft(bob.world_mut());
+        until(&mut bob, at(AppState::Menu));
+        assert!(crate::storage::load(RESUME_STORAGE_KEY).is_none(), "nothing to go back to");
+        until(&mut ann, |w| w.resource::<LobbyState>().last_error.is_some());
+        let said = ann.world().resource::<LobbyState>().last_error.clone();
+        assert_eq!(said.as_deref(), Some("Bob left: a bot has their seat now"));
+        assert!(at(AppState::Drafting)(ann.world()));
     }
 }

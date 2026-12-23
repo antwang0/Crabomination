@@ -2,11 +2,14 @@
 //! filled again when what they show has changed, so that what doesn't (a line
 //! being typed, a button under the pointer) is left alone.
 
+use bevy::platform::time::Instant;
 use bevy::prelude::*;
 
-use crabomination::net::{BotKind, HeldSeat, LobbyBotInfo, LobbyFormat, LobbyInfo, SeriesInfo, TableSettings};
+use crabomination::net::{
+    BotKind, DraftStage, HeldSeat, LobbyBotInfo, LobbyFormat, LobbyInfo, SeriesInfo, TableSettings,
+};
 
-use super::{Act, View, Visit};
+use super::{Act, Stage, View, Visit};
 use crate::menu::{AppState, MatchFormat, MenuFields};
 use crate::net_plugin::{LobbyState, ResumeInfo, ServerLink};
 use crate::systems::reactions::{Muted, mute_label};
@@ -45,6 +48,8 @@ pub(super) enum Part {
     Start,
     /// Who goes first in the next game of a match, and its deck.
     NextGame,
+    /// The deck you drafted.
+    Drafted,
 }
 
 /// The lobby at its widest.
@@ -93,7 +98,7 @@ pub(super) fn show_view(
             visit.chat.clear();
             frame(&mut commands, |p| games(p, f, &games_on(server, hosting.summary().is_some())));
         }
-        View::Table { between } => {
+        View::Table(stage) => {
             let format = lobby.joined.as_ref().map(|(info, _)| info.format);
             let own_decks = brings_decks(format, link.has_table_rules());
             if let (Some(format), true) = (format, own_decks) {
@@ -104,7 +109,7 @@ pub(super) fn show_view(
                     _ => d.commander_seat().is_none() && crate::deck_import::import_deck(&d.text, format.into()).is_ok(),
                 });
             }
-            frame(&mut commands, |p| table(p, f, own_decks, *between));
+            frame(&mut commands, |p| table(p, f, own_decks, *stage));
         }
     }
     visit.view = Some(view);
@@ -361,8 +366,14 @@ fn title(info: &LobbyInfo, in_full: bool) -> String {
     match (info.host_name.as_str(), in_full) {
         ("", _) => info.name.clone(),
         (host, false) => format!("{host}'s game"),
-        (host, true) => format!("{host}'s {} game", MatchFormat::from(info.format).title()),
+        (host, true) => format!("{host}'s {}", kind(info)),
     }
+}
+
+/// "Commander game", "Cube draft".
+fn kind(info: &LobbyInfo) -> String {
+    let what = if info.settings.draft { "draft" } else { "game" };
+    format!("{} {what}", MatchFormat::from(info.format).title())
 }
 
 /// "Commander · 2 of 4 seats taken, 1 by a bot · cheats on".
@@ -377,7 +388,7 @@ fn about(info: &LobbyInfo) -> String {
         0 => String::new(),
         secs => format!(" · {} a move", timer_label(secs)),
     };
-    let format = MatchFormat::from(info.format).title();
+    let format = if info.settings.draft { kind(info) } else { MatchFormat::from(info.format).title().into() };
     let best = if info.settings.best_of_three { " · best of three" } else { "" };
     format!("{format}{best} · {} of {} seats taken{bots}{timer}{cheats}", info.players + info.bots, info.capacity)
 }
@@ -398,6 +409,8 @@ fn timer_label(secs: u16) -> String {
 struct ToSet {
     /// How many seats the table has, where there is a choice.
     seats: Option<u8>,
+    /// Whether to draft the decks.
+    draft: bool,
     timer: bool,
     /// Best of three.
     matches: bool,
@@ -407,6 +420,10 @@ struct ToSet {
 
 /// The rules the host sets.
 fn rule_switches(p: &mut ChildSpawnerCommands, f: &UiFonts, rules: TableSettings, to_set: &ToSet) {
+    if to_set.draft {
+        let about = "Everyone picks cards from the same packs, then builds a deck of them.";
+        ui::switch(p, f, "Draft", about, rules.draft, Act::ToggleDraft);
+    }
     if let Some(seats) = to_set.seats {
         ui::choice(p, f, "Seats", (2..=4).map(|n| (n.to_string(), n == seats, Act::SetSeats(n))));
     }
@@ -419,7 +436,11 @@ fn rule_switches(p: &mut ChildSpawnerCommands, f: &UiFonts, rules: TableSettings
         let options = TIMERS.into_iter().chain(own);
         ui::choice(p, f, "Timer", options.map(|s| (timer_label(s).replace(" min", " m"), s == rules.move_seconds, Act::SetTimer(s))));
         if rules.move_seconds > 0 {
-            p.spawn(note(f, "For each move. When it runs out, the server passes for that player."));
+            p.spawn(note(f, if rules.draft {
+                "For each pick and each move. When it runs out, the server picks or passes for that player."
+            } else {
+                "For each move. When it runs out, the server passes for that player."
+            }));
         }
     }
     if to_set.open {
@@ -430,7 +451,8 @@ fn rule_switches(p: &mut ChildSpawnerCommands, f: &UiFonts, rules: TableSettings
 
 // ── A table ──────────────────────────────────────────────────────────────────
 
-fn table(p: &mut ChildSpawnerCommands, f: &UiFonts, own_decks: bool, between: bool) {
+fn table(p: &mut ChildSpawnerCommands, f: &UiFonts, own_decks: bool, stage: Stage) {
+    let between = stage == Stage::Between;
     p.spawn(Node { justify_content: JustifyContent::SpaceBetween, flex_shrink: 0.0, ..row(12.0) }).with_children(|h| {
         h.spawn(part(Part::Title, Node { flex_shrink: 1.0, ..row(10.0) }));
         button(h, f, if between { "Leave Match" } else { "Leave" }, Look::Plain, Act::Leave);
@@ -465,20 +487,22 @@ fn table(p: &mut ChildSpawnerCommands, f: &UiFonts, own_decks: bool, between: bo
             with_node(chat, |mut n| n.flex_grow = 1.0);
         },
         |side| {
-            // Nobody else can come into a match.
-            if between {
-                panel(side, f, "Next game", |p| {
+            // Nobody else can come into a match, or play without a deck.
+            match stage {
+                Stage::Between => panel(side, f, "Next game", |p| {
                     p.spawn(part(Part::NextGame, column(10.0)));
-                });
-            } else {
-                panel(side, f, "Invite others", |p| {
+                }),
+                Stage::Drafted => panel(side, f, "Your deck", |p| {
+                    p.spawn(part(Part::Drafted, column(10.0)));
+                }),
+                Stage::Open => panel(side, f, "Invite others", |p| {
                     p.spawn(part(Part::Invite, column(8.0)));
-                });
-            }
+                }),
+            };
             panel(side, f, "Rules", |p| {
                 p.spawn(part(Part::Rules, column(6.0)));
             });
-            if own_decks && !between {
+            if own_decks && stage == Stage::Open {
                 panel(side, f, "Your deck", |p| {
                     p.spawn(part(Part::Deck, column(8.0)));
                 });
@@ -530,13 +554,23 @@ pub(super) fn hosts(info: &LobbyInfo, me: usize) -> bool {
     seats(info, me).iter().any(|s| matches!(s, Seat::Player { host: true, you: true, .. }))
 }
 
+/// Who is ready for the next game, by seat, at a table where that is what
+/// starts it.
+pub(super) fn ready(info: &LobbyInfo) -> &[bool] {
+    match (&info.series, &info.draft) {
+        (Some(series), _) => &series.ready,
+        (None, Some(DraftStage::Built { ready, .. })) => ready,
+        _ => &[],
+    }
+}
+
 /// `new_server`: it lets the host free any seat, not just the last bot's.
 fn seat_rows(p: &mut ChildSpawnerCommands, f: &UiFonts, info: &LobbyInfo, me: usize, new_server: bool, muted: &Muted) {
     let hosting = hosts(info, me);
     let own_decks = brings_decks(Some(info.format), new_server);
     let mut offered = false;
     for (slot, seat) in seats(info, me).into_iter().enumerate() {
-        let ready = info.series.as_ref().is_some_and(|s| s.ready.get(slot) == Some(&true));
+        let ready = ready(info).get(slot).copied();
         p.spawn(raised_row()).with_children(|r| match seat {
             Seat::Player { name, deck, host, you } => {
                 let initial = name.chars().next().map(|c| c.to_uppercase().to_string()).unwrap_or_default();
@@ -545,6 +579,8 @@ fn seat_rows(p: &mut ChildSpawnerCommands, f: &UiFonts, info: &LobbyInfo, me: us
                     c.spawn(text(f, name, 15.0, theme::TEXT_PRIMARY));
                     if own_decks {
                         c.spawn(note(f, deck.unwrap_or("Dealt a deck")));
+                    } else if ready == Some(false) && info.series.is_none() {
+                        c.spawn(note(f, "Building a deck"));
                     }
                 });
                 if !you {
@@ -553,7 +589,7 @@ fn seat_rows(p: &mut ChildSpawnerCommands, f: &UiFonts, info: &LobbyInfo, me: us
                 if hosting && !you && new_server {
                     button(r, f, "Remove", Look::Quiet, Act::Remove(slot));
                 }
-                if ready {
+                if ready == Some(true) {
                     ui::tag(r, f, "Ready", theme::CHIP_RESOURCE);
                 }
                 if host {
@@ -566,7 +602,8 @@ fn seat_rows(p: &mut ChildSpawnerCommands, f: &UiFonts, info: &LobbyInfo, me: us
             Seat::Bot(bot) => {
                 badge(r, f, "Bot", theme::CHIP_WARD, theme::TEXT_PRIMARY);
                 bot_seat(r, f, info, bot, me, hosting);
-                if hosting && (new_server || info.bot_seats.iter().all(|b| b.slot <= slot)) {
+                // One that drafted a deck stays to play it.
+                if hosting && info.draft.is_none() && (new_server || info.bot_seats.iter().all(|b| b.slot <= slot)) {
                     button(r, f, "Remove", Look::Quiet, Act::Remove(slot));
                 }
             }
@@ -577,7 +614,11 @@ fn seat_rows(p: &mut ChildSpawnerCommands, f: &UiFonts, info: &LobbyInfo, me: us
                     c.spawn(note(f, "Their seat is kept for a few minutes."));
                 });
                 if hosting {
-                    let label = if info.series.is_some() { "End Match" } else { "Open Seat" };
+                    let label = match Stage::of(info) {
+                        Stage::Between => "End Match",
+                        Stage::Drafted => "Seat a Bot",
+                        Stage::Open => "Open Seat",
+                    };
                     button(r, f, label, Look::Plain, Act::Remove(slot));
                 }
             }
@@ -667,26 +708,47 @@ fn invite_box(p: &mut ChildSpawnerCommands, f: &UiFonts, code: &str, invite: &su
 fn rules(p: &mut ChildSpawnerCommands, f: &UiFonts, info: &LobbyInfo, host: bool, link: &ServerLink) {
     let rules = info.settings;
     if host {
-        return rule_switches(p, f, rules, &to_set(info.format, rules.seats, link, info.series.is_none()));
+        return rule_switches(p, f, rules, &to_set(info.format, rules, link, Stage::of(info)));
+    }
+    if rules.draft && info.draft.is_none() {
+        p.spawn(body(f, "You draft your decks first: everyone picks cards from the same packs."));
     }
     if rules.best_of_three {
         p.spawn(body(f, "Best of three: the first to win two games wins the match."));
     }
     if rules.move_seconds > 0 {
         let time = timer_label(rules.move_seconds);
-        p.spawn(body(f, format!("You have {time} for each move. Then the server passes for you.")));
+        p.spawn(body(f, if rules.draft {
+            format!("You have {time} for each pick and each move. Then the server picks or passes for you.")
+        } else {
+            format!("You have {time} for each move. Then the server passes for you.")
+        }));
     }
-    if info.series.is_none() {
+    if Stage::of(info) == Stage::Open {
         p.spawn(body(f, if rules.private { "Invite only." } else { "Anyone on this server can join." }));
     }
     p.spawn(body(f, if rules.allow_cheats { "Cheats are on: everyone may use the debug console." } else { "No cheats." }));
 }
 
-/// `seats`: what there are now. `new`: they aren't in the middle of a match,
-/// which nobody joins and which goes on as it began.
-fn to_set(format: LobbyFormat, seats: u8, link: &ServerLink, new: bool) -> ToSet {
-    let (pod, timer) = (format == LobbyFormat::Commander, link.has_table_rules());
-    ToSet { seats: (pod && timer).then_some(seats), timer, matches: !pod && new && link.has_matches(), open: new }
+/// What there is to set of these `rules`. Nobody joins a match or a draft,
+/// and a match goes on as it began.
+fn to_set(format: LobbyFormat, rules: TableSettings, link: &ServerLink, stage: Stage) -> ToSet {
+    let (pod, timer, open) = (format == LobbyFormat::Commander, link.has_table_rules(), stage == Stage::Open);
+    let packs = matches!(format, LobbyFormat::Cube | LobbyFormat::Sos) && link.has_drafts();
+    let drafts = packs && rules.draft;
+    // Nobody has said anything yet: the server's choice.
+    let seats = match rules.seats {
+        0 if pod => 4,
+        0 => 2,
+        n => n,
+    };
+    ToSet {
+        seats: (open && timer && (pod || drafts)).then_some(seats),
+        draft: open && packs,
+        timer,
+        matches: link.has_matches() && !pod && stage != Stage::Between && (!drafts || seats == 2),
+        open,
+    }
 }
 
 /// The next game of the match, for the player in seat `me`.
@@ -707,6 +769,54 @@ fn next_game(p: &mut ChildSpawnerCommands, f: &UiFonts, info: &LobbyInfo, series
             r.spawn((note(f, "Trade cards of your deck for ones you kept aside."), Node { flex_shrink: 1.0, ..default() }));
         });
     }
+}
+
+/// The deck that `yours` lists, of what the player drafted.
+fn drafted(p: &mut ChildSpawnerCommands, f: &UiFonts, yours: &str, host: bool) {
+    let deck = crabomination::decklist::parse_decklist(yours);
+    let lands = deck.main.iter().filter(|make| crabomination::cube::card_def(**make).is_land()).count();
+    let cards = ui::count(deck.main.len(), "card");
+    p.spawn(body(f, format!("{cards}, {lands} of them lands. You kept {} aside.", deck.sideboard.len())));
+    p.spawn(Node { flex_wrap: FlexWrap::Wrap, row_gap: Val::Px(8.0), ..row(8.0) }).with_children(|r| {
+        button(r, f, "Change Deck", Look::Primary, Act::Sideboard);
+        if host {
+            button(r, f, "New Draft", Look::Plain, Act::NewDraft);
+        }
+    });
+    if host {
+        p.spawn(note(f, "A new draft puts everyone's decks away. Others can join before you start it."));
+    }
+}
+
+/// How the draft at our table stands, in a line, for the player who is
+/// picking; and whether they had better hurry.
+pub(crate) fn draft_line(lobby: &LobbyState, now: Instant) -> (String, bool) {
+    let (Some((info, me)), Some((view, heard))) = (&lobby.joined, &lobby.draft) else { return Default::default() };
+    if view.pack.is_empty() {
+        return ("That was the last pick. Building the decks…".into(), false);
+    }
+    let left = view.seconds.map(|s| s.saturating_sub(now.saturating_duration_since(*heard).as_secs() as u32));
+    let clock = left.map(|s| format!("{}:{:02}", s / 60, s % 60));
+    let mine = view.waiting.contains(me);
+    let line = if mine {
+        match (clock, &view.waiting[..]) {
+            (Some(clock), _) => format!("{clock} to pick"),
+            (None, [_]) if info.players + info.held_seats.len() > 1 => "Everyone else has picked".into(),
+            (None, _) => String::new(),
+        }
+    } else {
+        let seats = seats(info, *me);
+        let names = view.waiting.iter().filter_map(|seat| match seats.get(*seat)? {
+            Seat::Player { name, .. } => Some(*name),
+            Seat::Held(held) => Some(held.name.as_str()),
+            _ => None,
+        });
+        let gone = view.waiting.iter().all(|seat| matches!(seats.get(*seat), Some(Seat::Held(_))));
+        let to = if gone { " to come back" } else { "" };
+        let line = format!("Waiting for {}{to}", ui::all_of(&names.collect::<Vec<_>>()));
+        clock.map_or(line.clone(), |clock| format!("{line}: {clock}"))
+    };
+    (line, mine && left.is_some_and(|s| s <= 10))
 }
 
 /// What to call who the player in seat `me` of two plays against.
@@ -789,27 +899,49 @@ pub(super) fn start(info: &LobbyInfo, me: usize) -> Start {
     }
 }
 
-/// The bar between two games of a match: they start once everyone is ready.
-fn ready_bar(p: &mut ChildSpawnerCommands, f: &UiFonts, info: &LobbyInfo, series: &SeriesInfo, me: usize) {
-    let ready = |seat: usize| series.ready.get(seat) == Some(&true);
-    let (them, seat) = (opponent(info, me), 1 - me.min(1));
-    let line = match seats(info, me).get(seat) {
-        Some(Seat::Held(_)) => format!("{them} isn't back yet."),
-        Some(Seat::Player { .. }) if ready(seat) => format!("{them} is ready."),
-        Some(Seat::Player { .. }) if ready(me) => format!("Waiting for {them} to be ready."),
-        Some(Seat::Player { .. }) => "The game starts when you're both ready.".into(),
-        _ => "The bot is ready.".into(),
-    };
-    p.spawn((body(f, line), Node { flex_shrink: 1.0, ..default() }));
-    if ready(me) {
+/// What a game that starts once everyone is ready is waiting for.
+fn ready_line(info: &LobbyInfo, me: usize) -> String {
+    let ready = |seat: usize| ready(info).get(seat) == Some(&true);
+    let (mut away, mut set, mut busy) = (vec![], vec![], vec![]);
+    for (seat, s) in seats(info, me).into_iter().enumerate() {
+        match s {
+            Seat::Held(held) => away.push(held.name.as_str()),
+            Seat::Player { name, you: false, .. } if ready(seat) => set.push(name),
+            Seat::Player { name, you: false, .. } => busy.push(name),
+            _ => {}
+        }
+    }
+    let are = |names: &[&str]| if names.len() == 1 { "is" } else { "are" };
+    if !away.is_empty() {
+        let back = if away.len() == 1 { "isn't" } else { "aren't" };
+        format!("{} {back} back yet.", ui::all_of(&away))
+    } else if !busy.is_empty() && ready(me) {
+        format!("Waiting for {} to be ready.", ui::all_of(&busy))
+    } else if !busy.is_empty() {
+        let all = if info.players == 2 { "you're both" } else { "everyone is" };
+        format!("The game starts when {all} ready.")
+    } else if !set.is_empty() {
+        format!("{} {} ready.", ui::all_of(&set), are(&set))
+    } else if info.bots == 1 {
+        "The bot is ready.".into()
+    } else {
+        "The bots are ready.".into()
+    }
+}
+
+/// The bar before a game that starts once everyone is ready.
+fn ready_bar(p: &mut ChildSpawnerCommands, f: &UiFonts, info: &LobbyInfo, me: usize) {
+    p.spawn((body(f, ready_line(info, me)), Node { flex_shrink: 1.0, ..default() }));
+    if ready(info).get(me) == Some(&true) {
         button(p, f, "Not Ready", Look::Plain, Act::Ready(false));
     } else {
         button(p, f, "Ready", Look::Main, Act::Ready(true));
     }
 }
 
-fn start_bar(p: &mut ChildSpawnerCommands, f: &UiFonts, start: &Start) {
+fn start_bar(p: &mut ChildSpawnerCommands, f: &UiFonts, start: &Start, draft: bool) {
     let line = match start {
+        Start::WaitFor(host) if draft => format!("Waiting for {host} to start the draft."),
         Start::WaitFor(host) => format!("Waiting for {host} to start the game."),
         Start::NeedPlayers(1) => "One more player has to join before you can start.".into(),
         Start::NeedPlayers(n) => format!("{n} more players have to join before you can start."),
@@ -818,7 +950,7 @@ fn start_bar(p: &mut ChildSpawnerCommands, f: &UiFonts, start: &Start) {
             let wait = match &away[..] {
                 [] => String::new(),
                 [one] => format!("{one} isn't back yet. "),
-                [rest @ .., last] => format!("{} and {last} aren't back yet. ", rest.join(", ")),
+                all => format!("{} aren't back yet. ", ui::all_of(&all.iter().map(String::as_str).collect::<Vec<_>>())),
             };
             match bots {
                 1 => format!("{wait}Start now, and a bot takes the open seat."),
@@ -828,7 +960,7 @@ fn start_bar(p: &mut ChildSpawnerCommands, f: &UiFonts, start: &Start) {
     };
     p.spawn((body(f, line), Node { flex_shrink: 1.0, ..default() }));
     if matches!(start, Start::Ready { .. }) {
-        button(p, f, "Start Game", Look::Main, Act::Start);
+        button(p, f, if draft { "Start Draft" } else { "Start Game" }, Look::Main, Act::Start);
     }
 }
 
@@ -885,9 +1017,7 @@ pub(super) fn fill_parts(
             }
             (Part::NewRules, _) => {
                 let rules = visit.new_table;
-                // Nobody has said anything yet: four.
-                let seats = if rules.seats == 0 { 4 } else { rules.seats };
-                let to_set = to_set(fields.format.to_lobby_format(), seats, &link, true);
+                let to_set = to_set(fields.format.to_lobby_format(), rules, &link, Stage::Open);
                 fill(e, format!("{rules:?} {to_set:?}"), &mut |p| rule_switches(p, f, rules, &to_set));
             }
             (Part::Chat, _) => fill(e, format!("{:?}", visit.chat), &mut |p| chat(p, f, &visit.chat)),
@@ -912,7 +1042,7 @@ pub(super) fn fill_parts(
             }
             (Part::Rules, Some((info, me))) => {
                 let host = hosts(info, *me);
-                let shows = format!("{:?} {host} {:?}", info.settings, link.version);
+                let shows = format!("{:?} {host} {:?} {:?}", info.settings, link.version, Stage::of(info));
                 fill(e, shows, &mut |p| rules(p, f, info, host, &link));
             }
             (Part::Deck, Some((info, me))) => {
@@ -929,12 +1059,19 @@ pub(super) fn fill_parts(
                     fill(e, format!("{info:?}"), &mut |p| next_game(p, f, info, series, *me));
                 }
             }
-            (Part::Start, Some((info, me))) => match &info.series {
-                Some(series) => fill(e, format!("{info:?}"), &mut |p| ready_bar(p, f, info, series, *me)),
-                None => {
-                    let start = start(info, *me);
-                    fill(e, format!("{start:?}"), &mut |p| start_bar(p, f, &start));
+            (Part::Drafted, Some((info, me))) => {
+                if let Some(DraftStage::Built { your_deck, .. }) = &info.draft {
+                    let host = hosts(info, *me);
+                    fill(e, format!("{your_deck} {host}"), &mut |p| drafted(p, f, your_deck, host));
                 }
+            }
+            (Part::Start, Some((info, me))) => match ready(info) {
+                [] if info.draft.is_some() => fill(e, String::new(), &mut |_| {}),
+                [] => {
+                    let (start, draft) = (start(info, *me), info.settings.draft);
+                    fill(e, format!("{start:?} {draft}"), &mut |p| start_bar(p, f, &start, draft));
+                }
+                _ => fill(e, format!("{info:?}"), &mut |p| ready_bar(p, f, info, *me)),
             },
         }
     }
@@ -997,6 +1134,77 @@ mod tests {
         assert_eq!(start(&handed_on, 1), Start::Ready { bots: 2, away: vec![] });
     }
 
+    /// Where there are packs a host can have a draft, and then says how many
+    /// play: two of them may play a match. None of that changes later on.
+    #[test]
+    fn a_draft_is_for_the_formats_with_packs() {
+        let link = |protocol| {
+            let mut link = ServerLink::default();
+            link.version = Some(crabomination::net::Version { protocol, oldest: 1 });
+            link
+        };
+        let set = |format, rules, protocol, stage| {
+            let to_set = to_set(format, rules, &link(protocol), stage);
+            (to_set.draft, to_set.seats, to_set.matches)
+        };
+        let dealt = TableSettings::default();
+        let draft = TableSettings { draft: true, ..dealt };
+        assert_eq!(set(LobbyFormat::Cube, dealt, 5, Stage::Open), (true, None, true));
+        assert_eq!(set(LobbyFormat::Cube, dealt, 4, Stage::Open), (false, None, true), "an older server");
+        assert_eq!(set(LobbyFormat::Sos, draft, 5, Stage::Open), (true, Some(2), true));
+        let three = TableSettings { seats: 3, ..draft };
+        assert_eq!(set(LobbyFormat::Sos, three, 5, Stage::Open), (true, Some(3), false));
+        assert_eq!(set(LobbyFormat::Sos, draft, 5, Stage::Drafted), (false, None, true));
+        assert_eq!(set(LobbyFormat::Commander, draft, 5, Stage::Open), (false, Some(4), false));
+        assert_eq!(set(LobbyFormat::Modern, draft, 5, Stage::Open), (false, None, true));
+    }
+
+    #[test]
+    fn a_table_says_whom_it_waits_for() {
+        let mut info = lobby(&["Ann", "Bob", "Cy"], &[2], 4);
+        let ready = |info: &mut LobbyInfo, ready: [bool; 4]| {
+            info.draft = Some(DraftStage::Built { ready: ready.to_vec(), your_deck: String::new() });
+        };
+        ready(&mut info, [false; 4]);
+        assert_eq!(ready_line(&info, 0), "The game starts when everyone is ready.");
+        ready(&mut info, [true, false, false, false]);
+        assert_eq!(ready_line(&info, 0), "Waiting for Bob and Cy to be ready.");
+        ready(&mut info, [false, true, false, true]);
+        assert_eq!(ready_line(&info, 0), "Bob and Cy are ready.");
+        assert_eq!(ready_line(&lobby(&["Ann"], &[1], 2), 0), "The bot is ready.");
+
+        // In the draft: seat 1 is Bob's, 3 Cy's.
+        info.draft = Some(DraftStage::Picking);
+        let now = Instant::now();
+        let line = |info: &LobbyInfo, waiting: &[usize], seconds, me| {
+            let pack = vec!["Shock".to_string()];
+            let view = crabomination::net::DraftView { pack, seconds, waiting: waiting.to_vec(), ..seen() };
+            let state = LobbyState { joined: Some((info.clone(), me)), draft: Some((view, now)), ..default() };
+            draft_line(&state, now + std::time::Duration::from_secs(5))
+        };
+        assert_eq!(line(&info, &[0, 1, 3], Some(65), 0), ("1:00 to pick".into(), false));
+        assert_eq!(line(&info, &[0, 1, 3], Some(15), 0), ("0:10 to pick".into(), true));
+        assert_eq!(line(&info, &[0, 1], None, 0), (String::new(), false));
+        assert_eq!(line(&info, &[0], None, 0).0, "Everyone else has picked");
+        assert_eq!(line(&info, &[1, 3], Some(12), 0), ("Waiting for Bob and Cy: 0:07".into(), false));
+        info.held_seats = vec![HeldSeat { slot: 0, name: "Ann".into() }];
+        info.member_names.remove(0);
+        assert_eq!(line(&info, &[0], None, 1).0, "Waiting for Ann to come back");
+        // Alone with bots there is nobody to say it of.
+        assert_eq!(line(&lobby(&["Ann"], &[1], 2), &[0], None, 0).0, "");
+    }
+
+    fn seen() -> crabomination::net::DraftView {
+        crabomination::net::DraftView {
+            pick: 1,
+            pack: vec![],
+            taking: None,
+            picks: vec![],
+            waiting: vec![],
+            seconds: None,
+        }
+    }
+
     #[test]
     fn a_listed_game_says_what_joining_gets_you() {
         let mut info = lobby(&["Ann"], &[1], 4);
@@ -1010,6 +1218,9 @@ mod tests {
         assert!(about(&info).contains(" · 2 min a move"));
         info.settings.best_of_three = true;
         assert!(about(&info).starts_with("Commander · best of three · 2 of 4"));
+        (info.format, info.settings.draft) = (LobbyFormat::Cube, true);
+        assert!(about(&info).starts_with("Cube draft · best of three · "));
+        assert_eq!(title(&info, true), "Ann's Cube draft");
         assert_eq!(sentence("lobby is full"), "⚠ Lobby is full.");
         let labels = ["Ann", "Bot 1: Zellix (UR)", "Bottle", "Bot 2: Vraan (B)"].map(String::from);
         assert_eq!(versus(&labels), "Ann vs Bottle vs 2 bots");

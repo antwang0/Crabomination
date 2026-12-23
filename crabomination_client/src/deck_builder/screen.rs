@@ -671,6 +671,7 @@ fn say(says: Says, bench: &Bench, format: MatchFormat, stats: &Stats, cards: Opt
             let (back, play) = match bench.between {
                 None => ("Back", "Play"),
                 Some(Between { online: false, .. }) => ("Leave Match", "Next Game"),
+                Some(Between { drafted: true, .. }) => ("To the Table", "Ready"),
                 Some(Between { online: true, .. }) => ("Cancel", "Done"),
             };
             if says == Says::Back { back } else { play }.into()
@@ -1177,7 +1178,7 @@ fn leaving_changes(p: &mut ChildSpawnerCommands, f: &UiFonts) {
     panel(p, f, "Save your changes?", |p| {
         p.spawn(text(f, "You go back to your table either way.", 14.0, theme::TEXT_BODY));
         p.spawn(Node { margin: UiRect::top(Val::Px(6.0)), ..row(8.0) }).with_children(|r| {
-            button(r, f, "Save Changes", Look::Primary, Act::Play);
+            button(r, f, "Save Changes", Look::Primary, Act::SaveAndLeave);
             button(r, f, "Discard", Look::Plain, Act::LeaveAnyway);
             button(r, f, "Keep Editing", Look::Quiet, Act::CloseOver);
         });

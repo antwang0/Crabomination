@@ -605,6 +605,8 @@ pub(super) fn spawn_stat_chip(
             padding: UiRect::axes(Val::Px(6.0), Val::Px(2.0)),
             align_items: AlignItems::Center,
             justify_content: JustifyContent::Center,
+            // The row wraps by the chips' own widths (`fit_player_hud_width`).
+            flex_shrink: 0.0,
             border_radius: BorderRadius::all(Val::Px(3.0)),
             ..default()
         },
@@ -661,6 +663,7 @@ fn spawn_avatar(parent: &mut ChildSpawnerCommands, ui_fonts: &UiFonts, seat: usi
             Node {
                 width: Val::Px(24.0),
                 height: Val::Px(24.0),
+                flex_shrink: 0.0,
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
                 border_radius: BorderRadius::all(Val::Px(5.0)),
@@ -714,6 +717,7 @@ fn spawn_life_badge(
                 padding: UiRect::axes(Val::Px(8.0), Val::Px(2.0)),
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
+                flex_shrink: 0.0,
                 border_radius: BorderRadius::all(Val::Px(4.0)),
                 ..default()
             },

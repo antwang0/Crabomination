@@ -245,8 +245,8 @@ fn spawn_menu(
             })
             .with_children(|p| {
                 header(p, f);
-                if let Some((addr, ..)) = load_persisted_resume() {
-                    rejoin_banner(p, f, &addr);
+                if let Some(seat) = SavedSeat::load() {
+                    rejoin_banner(p, f, &seat);
                 }
                 p.spawn(Node { align_items: AlignItems::Stretch, column_gap: Val::Px(20.0), ..default() })
                     .with_children(|main| {
@@ -314,9 +314,9 @@ fn header(p: &mut ChildSpawnerCommands, f: &UiFonts) {
     });
 }
 
-/// Offered when the last match on a server didn't end: the game crashed, or
-/// gave up on the connection.
-fn rejoin_banner(p: &mut ChildSpawnerCommands, f: &UiFonts, addr: &str) {
+/// Offered when the last match on a server didn't end, or a draft at a table
+/// there: the game crashed, or gave up on the connection.
+fn rejoin_banner(p: &mut ChildSpawnerCommands, f: &UiFonts, seat: &SavedSeat) {
     p.spawn((
         Node {
             padding: UiRect::axes(Val::Px(16.0), Val::Px(8.0)),
@@ -327,9 +327,14 @@ fn rejoin_banner(p: &mut ChildSpawnerCommands, f: &UiFonts, addr: &str) {
         RejoinBanner,
     ))
     .with_children(|b| {
-        let place = if crate::online::is_here(addr) { "this computer" } else { addr };
-        b.spawn((body(f, format!("Your last match, on {place}, didn't finish.")), Node { flex_grow: 1.0, ..default() }));
-        button(b, f, "Rejoin Last Match", Look::Primary, MenuAction::Rejoin);
+        let place = if crate::online::is_here(&seat.addr) { "this computer" } else { &seat.addr };
+        let (what, way_back) = if seat.at_table {
+            (format!("You were at a table on {place}, with a game to come."), "Back to the Table")
+        } else {
+            (format!("Your last match, on {place}, didn't finish."), "Rejoin Last Match")
+        };
+        b.spawn((body(f, what), Node { flex_grow: 1.0, ..default() }));
+        button(b, f, way_back, Look::Primary, MenuAction::Rejoin);
         button(b, f, "Dismiss", Look::Quiet, MenuAction::ForgetMatch);
     });
 }
@@ -815,7 +820,7 @@ fn online_note(format: MatchFormat) -> &'static str {
     match format {
         MatchFormat::Commander => "For 2 to 4 players. Bots can fill the empty seats, and you can bring your own deck.",
         MatchFormat::Modern => "For 2 players. You can bring your own deck, or be dealt one.",
-        _ => "For 2 players, each dealt a deck.",
+        _ => "For 2 players, each dealt a deck. Or 2 to 4 of you draft your own.",
     }
 }
 
@@ -1011,8 +1016,11 @@ fn menu_actions(
             online.next_state.set(AppState::Drafting);
             return;
         }
-        MenuAction::Rejoin => match load_persisted_resume() {
-            Some((addr, token, format)) => {
+        MenuAction::Rejoin => match SavedSeat::load() {
+            Some(SavedSeat { addr, token, at_table: true, .. }) => {
+                return online.go(&fields, Ok((addr, Arrival::PlayAgain(token))));
+            }
+            Some(SavedSeat { addr, token, format, .. }) => {
                 pending.0 = Some((NetMode::Rejoin { addr, token }, format));
                 online.next_state.set(AppState::InGame);
                 return;
@@ -1098,23 +1106,31 @@ fn apply_cli_boot_hint(
     next_state.set(AppState::InGame);
 }
 
-/// The match a crash left behind, as `(server, token, format)`: persisted as
-/// `addr\ntoken\nformat` (see `net_plugin::RESUME_STORAGE_KEY`).
-fn load_persisted_resume() -> Option<(String, String, MatchFormat)> {
-    let raw = crate::storage::load(crate::net_plugin::RESUME_STORAGE_KEY)?;
-    let mut lines = raw.lines();
-    let addr = lines.next()?.trim().to_string();
-    let token = lines.next()?.trim().to_string();
-    if addr.is_empty() || token.is_empty() {
-        return None;
+/// The seat a crash left behind (`net_plugin::RESUME_STORAGE_KEY`).
+struct SavedSeat {
+    addr: String,
+    token: String,
+    format: MatchFormat,
+    /// At a table in the lobby, rather than in a match.
+    at_table: bool,
+}
+
+impl SavedSeat {
+    fn load() -> Option<SavedSeat> {
+        let raw = crate::storage::load(crate::net_plugin::RESUME_STORAGE_KEY)?;
+        let mut lines = raw.lines().map(str::trim);
+        let [addr, token] = [lines.next()?.to_string(), lines.next()?.to_string()];
+        if addr.is_empty() || token.is_empty() {
+            return None;
+        }
+        let format = match lines.next().unwrap_or_default() {
+            "Cube" => MatchFormat::Cube,
+            "Sos" => MatchFormat::Sos,
+            "Commander" => MatchFormat::Commander,
+            _ => MatchFormat::Modern,
+        };
+        Some(SavedSeat { addr, token, format, at_table: lines.next() == Some("table") })
     }
-    let format = match lines.next().unwrap_or_default().trim() {
-        "Cube" => MatchFormat::Cube,
-        "Sos" => MatchFormat::Sos,
-        "Commander" => MatchFormat::Commander,
-        _ => MatchFormat::Modern,
-    };
-    Some((addr, token, format))
 }
 
 #[cfg(test)]

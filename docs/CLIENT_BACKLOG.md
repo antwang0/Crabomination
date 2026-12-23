@@ -468,6 +468,39 @@ card, or one between browsers.
   the deck builder loses the changes made there. The list of matches to watch
   doesn't say the score.
 
+## Drafting with friends (2026-12-23) — shipped, with residuals
+
+`server/draft_table.rs`, `systems/lobby_ui.rs`, `systems/draft.rs`, protocol 5.
+A switch among the rules of a Cube or Strixhaven table. Checked live under Xvfb
+with three clients at 1024x640 and 1600x900: a whole draft for two, the decks,
+a game and the way back; then three players, of whom one left and one's game was
+killed. Not checked live: a browser, a gamepad, a match of three drafted games,
+four players.
+
+- ✅ **A pod of eight** for 2 to 4 players, who sit apart, and bots. The server
+  has the packs and shows each player only their own. Everyone picks at the
+  same time, and until all have, you can take another card. Pick help and the
+  sorting are the ones from a draft against bots; a pack's last card is yours
+  without asking.
+- ✅ **The table's timer** is for each pick too. When it runs out you get the
+  card you had marked, or else the bots' choice.
+- ✅ **The deck builder** opens on your picks with the deck a bot would play of
+  them. Ready sends it; To the Table keeps it for later. The server takes only
+  the cards you drafted, and basic lands.
+- ✅ **After the game** it is the same decks again, changed ones, or New Draft
+  (the host's). For two it can be best of three.
+- ✅ **A player who drops** has a bot pick for them after 30 s, and their seat is
+  a bot's after three minutes, theirs whenever they are back. If their game was
+  closed, the menu has Back to the Table (also between two games of a match).
+  Who leaves is replaced for good.
+- ✅ Fixed on the way: in a small window the first row of a pack was behind the
+  header and couldn't be scrolled to, and the chips of your own row at the top
+  of the table were squeezed rather than wrapped.
+- ⏳ There is no chat on the draft screen, nor reactions. Sealed isn't there
+  online. A server restart loses a draft and its decks. Someone with a client
+  from before protocol 5 has to update it before the draft can start, which the
+  table says.
+
 ## A bot for a player who dropped (2026-12-23) — shipped, with residuals
 
 `server/stand_in.rs`, `systems/stand_in.rs`, protocol 4.

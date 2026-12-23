@@ -1158,16 +1158,15 @@ impl DraftPod {
     /// The pod as the player in seat 0 knows it, with only their own pack and
     /// picks: what a client at a table online has to show. The server passes
     /// the packs, so it never [advances](Self::advance).
-    pub fn seen(
-        kind: DraftPool,
-        (round, pick): (u32, u32),
-        pack: Vec<CardFactory>,
-        picks: Vec<CardFactory>,
-    ) -> Self {
+    pub fn seen(kind: DraftPool, view: &crate::net::DraftView) -> Self {
+        // One this build doesn't know shows as a card nobody would take, so
+        // that the others keep their places in the pack.
+        let plains = basic_land_factory(crate::mana::Color::White);
+        let known = |name: &String| crate::card_registry::factory_by_name(name).unwrap_or(plains);
         let mut pod = Self::empty(kind, Vec::new());
-        (pod.pack_round, pod.pick_in_round) = (round, pick);
-        pod.packs[0].push(pack);
-        pod.picks[0] = picks;
+        (pod.pack_round, pod.pick_in_round) = view.round_and_pick();
+        pod.packs[0].push(view.pack.iter().map(known).collect());
+        pod.picks[0] = view.picks.iter().map(known).collect();
         pod
     }
 

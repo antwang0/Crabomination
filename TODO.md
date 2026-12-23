@@ -884,9 +884,10 @@ Phases A–N shipped (FEATURE_ROADMAP's "Commander status" is the map). Open:
   priority inside the passes-to-advance loop, so this is cosmetic.
 
 ### Draft
-- 8-player booster draft simulation
+- ✅ 8-player pods, against bots and online with 2 to 4 players (`draft.rs`,
+  `server/draft_table.rs`)
 - Bot drafters with a basic pick-order heuristic
-- Deck construction phase before play begins
+- ✅ Deck construction phase before play begins
 
 ### Sealed
 - Generate 6 booster packs per player

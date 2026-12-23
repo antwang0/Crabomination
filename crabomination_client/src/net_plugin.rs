@@ -349,6 +349,10 @@ pub struct LobbyState {
     pub spectatable: Vec<crabomination::net::SpectatableInfo>,
     /// The lobby we've created/joined and are waiting in, with our slot.
     pub joined: Option<(crabomination::net::LobbyInfo, usize)>,
+    /// The draft there, and when we heard of it.
+    pub draft: Option<(crabomination::net::DraftView, Instant)>,
+    /// What gets our seat in it back (`ServerMsg::SeatToken`).
+    pub seat_token: Option<String>,
     /// Most recent lobby error, for display until the player's next move.
     pub last_error: Option<String>,
     /// Set once `MatchStarted` arrives so the browser can hand off to InGame.
@@ -404,6 +408,11 @@ impl ServerLink {
         self.version.is_some_and(|v| v.protocol >= 3)
     }
 
+    /// Whether the server's tables can draft their decks (protocol 5).
+    pub(crate) fn has_drafts(&self) -> bool {
+        self.version.is_some_and(|v| v.protocol >= 5)
+    }
+
     /// Whether someone plays `seat`, not only a bot: also someone who lost the
     /// connection.
     pub(crate) fn has_player(&self, seat: usize) -> bool {
@@ -444,7 +453,8 @@ impl ServerLink {
 
 /// Storage key holding the last reconnectable match as
 /// `addr\ntoken\nformat` — written when the server issues a `ResumeToken`,
-/// cleared on match end / intentional leave. Survives a crash, a force-quit
+/// cleared on match end / intentional leave. A fourth line, `table`, is for a
+/// seat at a table with a draft or between two games (`lobby_ui`). Survives a crash, a force-quit
 /// or a reconnect that got nowhere, so the menu can offer "Rejoin Last Match".
 pub const RESUME_STORAGE_KEY: &str = "resume_last";
 
@@ -789,7 +799,7 @@ pub fn poll_net(
             //    browser UI) ────────────────────────────────────────────────
             ServerMsg::LobbyList { lobbies } => {
                 // The server sends this only to those not in a lobby.
-                lobby.joined = None;
+                (lobby.joined, lobby.draft, lobby.seat_token) = (None, None, None);
                 lobby.lobbies = lobbies;
                 lobby.listed = true;
             }
@@ -810,6 +820,8 @@ pub fn poll_net(
                 }
                 lobby.last_error = Some(message);
             }
+            ServerMsg::Draft(view) => lobby.draft = Some((*view, Instant::now())),
+            ServerMsg::SeatToken { token } => lobby.seat_token = Some(token),
             ServerMsg::SpectatableList { matches } => {
                 lobby.spectatable = matches;
             }
