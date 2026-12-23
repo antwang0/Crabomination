@@ -589,6 +589,28 @@ pub struct MctsConfig {
     /// removal with no enemy target, every line that plays on ended with
     /// it on its own creature, and the client passed (finding 01.1).
     pub rollout_guards: bool,
+    /// The playouts' bot takes its best-ranked castable card, not a random
+    /// one ([`super::bot::RF_RANKED_PICK`]; ladder `-rk`).
+    pub ranked_rollouts: bool,
+    /// The playouts' bot keeps flash creatures and attack-window instants
+    /// for the opponent's turn, as the scored bot that plays those turns
+    /// does ([`super::bot::RF_TIMING`]; ladder `-rt`). Needs
+    /// [`Self::ranked_rollouts`] to hold them on its own turn.
+    pub rollout_timing: bool,
+    /// Search the reply to an opponent's spell or ability on the stack, and
+    /// the last chance at instant speed (their end step, empty stack). The
+    /// scored bot's answer stands unless the pick beats it by this margin,
+    /// scaled as in combat under [`Self::margin_scaled`]. Negative (the
+    /// default) is off; ladder `-rw<hundredths>`. `MENU_INSTANT` searches
+    /// every instant window instead, some hundred a game with nothing to do.
+    pub reply_margin: f64,
+    /// From turn [`LATE_TURN`] on, rollouts run this many turns instead of
+    /// [`Self::horizon_turns`]; a win past the usual horizon is discounted no
+    /// further. Late in a game the net leaf is at its worst against the
+    /// result and a game played out is short (2026-12-23: from turn 20 on,
+    /// Brier 0.131 for the search's value, 0.090 for 64 full playouts). 0
+    /// (default) is off; ladder `-lh<N>`.
+    pub late_horizon: u32,
     /// The hold arm ([`Self::menu_hold_arm`]) takes the pick only when its
     /// mean clears the best cast arm's by this much; otherwise that cast
     /// arm stands. Without it a 0.003 tie from the rollout cut (an untapped
@@ -714,6 +736,10 @@ impl Drop for DeadlineGuard {
     }
 }
 
+/// Where [`MctsConfig::late_horizon`] starts (both players' turns counted;
+/// the median FRA sealed game has 20).
+const LATE_TURN: u32 = 14;
+
 /// Most picks that are not a declaration a combat window takes before it
 /// is narrowed to declarations ([`MctsConfig::menu_declare_fix`]).
 const MENU_PREDECLARE_CAP: u8 = 6;
@@ -774,6 +800,10 @@ impl Default for MctsConfig {
             declare_only: false,
             reserve_attacks: false,
             rollout_guards: false,
+            ranked_rollouts: false,
+            rollout_timing: false,
+            reply_margin: -1.0,
+            late_horizon: 0,
             hold_margin: 0.0,
             pass_margin: 0.0,
             land_on_pass: false,
@@ -920,7 +950,11 @@ impl MctsConfig {
 /// [`RF_WIDE_LISTS`](super::bot::RF_WIDE_LISTS), `-cr2`
 /// [`RF_RULE_FIXES_2`](super::bot::RF_RULE_FIXES_2); `-pm<N>`, `-lp` and `-wp`
 /// are [`MctsConfig::pass_margin`] in hundredths, `land_on_pass` and
-/// `walker_on_pass`.
+/// `walker_on_pass`; `-rk`, `-rt`, `-rw<N>` and `-lh<N>` are
+/// [`MctsConfig::ranked_rollouts`], `rollout_timing`, `reply_margin` in
+/// hundredths and `late_horizon`, `-cf3` adds
+/// [`RF_NAMED_ONLY`](super::bot::RF_NAMED_ONLY) and `-cr3`
+/// [`RF_DIG_LAND`](super::bot::RF_DIG_LAND).
 pub fn menu_profile(name: &str) -> Option<MctsConfig> {
     let rest = name.strip_prefix("mcts-net67-menu-")?;
     let mut parts = rest.split('-');
@@ -935,6 +969,7 @@ pub fn menu_profile(name: &str) -> Option<MctsConfig> {
     let (mut win_discount, mut two_seat, mut no_noise, mut state_keys) = (0.0f64, false, false, false);
     let (mut wins_only, mut hold_margin, mut hold_carry) = (false, 0.0f64, 0.0f64);
     let (mut pass_margin, mut land_on_pass, mut walker_on_pass) = (0.0f64, false, false);
+    let (mut ranked_rollouts, mut rollout_timing, mut reply_margin, mut late_horizon) = (false, false, -1.0f64, 0u32);
     // 2026-12-23, the corpus fixes (`docs/AI_IMPROVEMENTS.md`).
     let (mut loss_by_turn, mut margin_scaled, mut declare_only, mut reserve_attacks, mut rollout_guards) =
         (false, false, false, false, false);
@@ -1010,6 +1045,18 @@ pub fn menu_profile(name: &str) -> Option<MctsConfig> {
             reserve_attacks = true;
         } else if p == "rg" {
             rollout_guards = true;
+        } else if p == "rk" {
+            ranked_rollouts = true;
+        } else if p == "rt" {
+            rollout_timing = true;
+        } else if let Some(n) = p.strip_prefix("rw")
+            && let Ok(n) = n.parse::<u32>()
+        {
+            reply_margin = n as f64 / 100.0;
+        } else if let Some(n) = p.strip_prefix("lh")
+            && let Ok(n) = n.parse::<u32>()
+        {
+            late_horizon = n;
         } else if p == "cr" {
             weights.rating_fixes |= super::bot::RF_RULE_FIXES;
         } else if p == "cf" {
@@ -1018,6 +1065,10 @@ pub fn menu_profile(name: &str) -> Option<MctsConfig> {
             weights.rating_fixes |= super::bot::RF_RULE_FIXES_2;
         } else if p == "cf2" {
             weights.rating_fixes |= super::bot::RF_WIDE_LISTS;
+        } else if p == "cf3" {
+            weights.rating_fixes |= super::bot::RF_NAMED_ONLY;
+        } else if p == "cr3" {
+            weights.rating_fixes |= super::bot::RF_DIG_LAND;
         } else if p == "lp" {
             land_on_pass = true;
         } else if p == "wp" {
@@ -1109,6 +1160,10 @@ pub fn menu_profile(name: &str) -> Option<MctsConfig> {
         declare_only,
         reserve_attacks,
         rollout_guards,
+        ranked_rollouts,
+        rollout_timing,
+        reply_margin,
+        late_horizon,
         hold_margin,
         pass_margin,
         land_on_pass,
@@ -1182,6 +1237,18 @@ fn declaration_due(g: &GameState, seat: usize) -> bool {
         TurnStep::DeclareAttackers => g.attack_declarer() == seat && g.attacking().is_empty(),
         TurnStep::DeclareBlockers => g.may_declare_blocks(seat) && !g.attacking().is_empty() && !g.blockers_declared(),
         _ => false,
+    }
+}
+
+/// An instant-speed window worth a search ([`MctsConfig::reply_margin`]): an
+/// opponent's spell or ability is the next to resolve, or it is their end
+/// step with nothing on the stack.
+fn reply_due(g: &GameState, seat: usize) -> bool {
+    match g.stack.last() {
+        Some(crate::game::StackItem::Spell { caster: by, .. } | crate::game::StackItem::Trigger { controller: by, .. }) => {
+            !g.same_team(*by, seat)
+        }
+        None => g.step == TurnStep::End && !g.on_active_team(seat),
     }
 }
 
@@ -1885,7 +1952,13 @@ impl MctsBot {
 
     /// The bot that plays both seats of a uniform rollout.
     fn uniform_rollout_bot(&self) -> HeuristicBot {
-        if self.cfg.rollout_guards { HeuristicBot::uniform_guarded() } else { HeuristicBot::uniform_baseline() }
+        use super::bot::{RF_RANKED_PICK, RF_ROLLOUT_GUARDS, RF_TIMING};
+        let bit = |on: bool, bits: u64| if on { bits } else { 0 };
+        HeuristicBot::unscored_with(
+            bit(self.cfg.rollout_guards, RF_ROLLOUT_GUARDS)
+                | bit(self.cfg.ranked_rollouts, RF_RANKED_PICK)
+                | bit(self.cfg.rollout_timing, RF_TIMING),
+        )
     }
 
     /// Play `g` forward to the horizon and score it.
@@ -1909,6 +1982,8 @@ impl MctsBot {
         let horizon = if self.cfg.pod_lap_horizon {
             let living = g.players.iter().filter(|p| p.is_alive()).count() as u32;
             self.cfg.horizon_turns.max(living)
+        } else if self.cfg.late_horizon > 0 && g.turn_number >= LATE_TURN {
+            self.cfg.late_horizon
         } else {
             self.cfg.horizon_turns
         };
@@ -2048,7 +2123,9 @@ impl MctsBot {
             eprintln!("rollout-end r {r:.3} {}", rollout_board(&g));
         }
         if self.cfg.win_discount > 0.0 && g.is_game_over() {
-            let k = (self.cfg.win_discount * g.turn_number.saturating_sub(start_turn) as f64).min(0.5);
+            let ran = g.turn_number.saturating_sub(start_turn);
+            let ran = if self.cfg.late_horizon > 0 { ran.min(self.cfg.horizon_turns) } else { ran };
+            let k = (self.cfg.win_discount * ran as f64).min(0.5);
             if self.cfg.win_discount_wins_only {
                 return if r > 0.5 {
                     (r - k).max(0.5)
@@ -2656,11 +2733,16 @@ impl MctsBot {
                 }
                 _ => MENU_INSTANT,
             };
-            if self.cfg.menu_windows & window == 0 && !(self.cfg.policy_prompts && window == MENU_PROMPT) {
+            if self.cfg.menu_windows & window == 0
+                && !(self.cfg.policy_prompts && window == MENU_PROMPT)
+                && !(window == MENU_INSTANT && self.cfg.reply_margin >= 0.0 && reply_due(state, seat))
+            {
                 return None;
             }
             window
         };
+        // A reply window ([`MctsConfig::reply_margin`]), searched on its own.
+        let replying = early_window == MENU_INSTANT && self.cfg.menu_windows & MENU_INSTANT == 0;
         let keying = self.keying();
         let key = |a: &GameAction| super::decision_menu::key_with(state, seat, a, keying);
         let mut m = super::decision_menu::menu_with(state, seat, &self.cfg.weights, keying)?;
@@ -2742,16 +2824,19 @@ impl MctsBot {
             }
             return Some(a);
         }
-        if self.cfg.menu_windows & window == 0 || m.moves.len() < 2 {
+        if (self.cfg.menu_windows & window == 0 && !replying) || m.moves.len() < 2 {
             return None;
         }
         // The anchor: what the heuristic would declare here, asked of a
         // fresh bot so the fallback's own step latches are untouched.
         // A defender asked before priority reaches it gets its block
         // straight from the picker; a pass is not an anchor.
+        // A reply is measured against what this pilot plays without the
+        // search, the scored bot on the net leaf.
         let anchor_weights =
-            if self.cfg.menu_anchor_material { EvalWeights { net_slot: 0, ..self.cfg.weights } } else { self.cfg.weights };
-        let instant_anchor = self.cfg.menu_instant_anchor && window == MENU_INSTANT;
+            if self.cfg.menu_anchor_material && !replying { EvalWeights { net_slot: 0, ..self.cfg.weights } } else { self.cfg.weights };
+        let instant_anchor = replying || (self.cfg.menu_instant_anchor && window == MENU_INSTANT);
+        let full_margin = if replying { self.cfg.reply_margin } else { self.cfg.menu_anchor };
         let anchor_key: Option<String> = (self.cfg.menu_anchor >= 0.0 && (open || instant_anchor))
             .then(|| match HeuristicBot::with_weights(anchor_weights).next_action(state, seat) {
                 // `declare_only`: the rule's block, not the spell it would
@@ -2829,11 +2914,11 @@ impl MctsBot {
                 Some(a) if a != st.best && st.visits[a] > 0 => {
                     let gap = q(st.best) - q(a);
                     let margin = if !self.cfg.margin_scaled {
-                        self.cfg.menu_anchor
+                        full_margin
                     } else if q(st.best) >= CARRY_WIN_NOW || q(a) <= LOSS_BY_TURN_CAP {
                         0.0
                     } else {
-                        scaled_margin(self.cfg.menu_anchor, q(a), q(st.best))
+                        scaled_margin(full_margin, q(a), q(st.best))
                     };
                     if gap.is_nan() || gap <= margin { a } else { st.best }
                 }
@@ -3631,6 +3716,42 @@ mod tests {
         assert_eq!(over_the_pass(0, &visits, &total(0.48), |_| false, 0.03), 0, "an instant can wait");
     }
 
+    /// `-rw`: the windows it opens, and that the search answers there. The
+    /// Counterspell is the only reply; with the default windows the scored
+    /// bot decides, so `menu_window` hands the decision on.
+    #[test]
+    fn a_reply_to_their_spell_is_searched() {
+        let mut g = crate::game::two_player_game();
+        for seat in 0..2 {
+            for _ in 0..10 {
+                g.add_card_to_library(seat, crate::catalog::island());
+            }
+            for _ in 0..6 {
+                g.add_card_to_battlefield(seat, if seat == 0 { crate::catalog::island() } else { crate::catalog::forest() });
+            }
+        }
+        let counter = g.add_card_to_hand(0, crate::catalog::counterspell());
+        let wurm = g.add_card_to_hand(1, crate::catalog::craw_wurm());
+        g.active_player_idx = 1;
+        g.step = TurnStep::PreCombatMain;
+        g.priority.player_with_priority = 1;
+        assert!(!reply_due(&g, 0), "an empty stack in their main phase");
+        let cast = GameAction::CastSpell { card_id: wurm, target: None, additional_targets: vec![], mode: None, x_value: None };
+        g.perform_action(cast).expect("the Wurm");
+        assert!(!reply_due(&g, 1), "their own spell");
+        g.perform_action(GameAction::PassPriority).expect("they pass priority");
+        assert!(reply_due(&g, 0));
+        let bot = |reply_margin| MctsBot::new(MctsConfig { iterations: 32, menu_windows: MENU_MAIN | MENU_COMBAT, reply_margin, ..MctsConfig::default() });
+        assert_eq!(bot(-1.0).menu_window(&g, 0), None, "off by default");
+        let answer = bot(0.0).menu_window(&g, 0);
+        assert!(matches!(answer, Some(GameAction::CastSpell { card_id, .. }) if card_id == counter), "{answer:?}");
+        let mut end = g.clone();
+        end.stack.clear();
+        assert!(!reply_due(&end, 0));
+        end.step = TurnStep::End;
+        assert!(reply_due(&end, 0) && !reply_due(&end, 1), "their end step, not ours");
+    }
+
     /// `-lp` / `-wp`: what a pass of the second main phase leaves unused.
     #[test]
     fn a_pass_after_combat_still_plays_the_land_and_the_walker() {
@@ -4155,6 +4276,13 @@ mod tests {
         assert_eq!(c2.weights.rating_fixes & second, second);
         assert_eq!(c.weights.rating_fixes & second, 0, "`-cf` is the set x66 gates");
         assert_eq!(c.weights.rating_fixes & crate::server::bot::RF_LIST_FIXES, crate::server::bot::RF_LIST_FIXES);
+        // The third: how the playouts pick their spells, and the reply search.
+        assert!(!d.ranked_rollouts && !d.rollout_timing && d.reply_margin < 0.0);
+        assert_eq!(d.late_horizon, 0);
+        let c3 = menu_profile("mcts-net67-menu-mc-df-anm10-rk-rt-rw5-lh8").expect("the third round");
+        assert_eq!((c3.late_horizon, c3.horizon_turns), (8, 3));
+        assert!(c3.ranked_rollouts && c3.rollout_timing && (c3.reply_margin - 0.05).abs() < 1e-9);
+        assert_eq!(c3.menu_windows, MENU_MAIN | MENU_COMBAT);
         let carried = menu_profile("mcts-net67-menu-mc-ho-hk10-fp-ea").expect("the profile parses");
         assert!((carried.hold_carry - 0.10).abs() < 1e-9 && carried.horizon_turns == 3);
         let both = crate::server::bot::RF_FACE_PUMP | crate::server::bot::RF_EVADER_AIM;

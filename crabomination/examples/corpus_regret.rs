@@ -7,11 +7,16 @@
 //! not flattered by the picking.
 //!
 //! ```text
-//! corpus_regret --records DIR [--versus-scripted [--rf adopted,landplan]] [--per-class 100] [--classes a,b] [--cards "A;B"] [--threads 4] [--from 0] [--to 600] > rows.jsonl
+//! corpus_regret --records DIR [--versus-scripted [--rf adopted,landplan]] [--per-class 100] [--classes "a;b"] [--cards "A;B"] [--threads 4] [--from 0] [--to 600] > rows.jsonl
 //! ```
 //!
 //! `--versus-scripted` is the cheap question: only where the scripted bot (`fra-fixes`) would do something else, and against that
 //! one move. A class with a negative mean gain is where the recorded bot's own judgement pays, a positive one where it costs.
+//!
+//! `--a PROFILE --b PROFILE` asks two search bots (`mcts-net67-menu-...`, as on the ladder) at every sampled spot and plays out
+//! only the spots where they differ: `gain` is what A's move wins over B's. Both searches run on one seed a spot, so a rerun gives
+//! the same rows. `CRAB_NET` and `CRAB_POLICY_NET` as for a ladder run. Spots with a single move are skipped, and the class
+//! `play` stands for every class at once (sampled as they come up in games).
 //!
 //! `--rf` asks a scripted bot with other rating fixes (the names after `+rf:` on the ladder) for that move; the playouts keep
 //! `fra-fixes`. That prices a new rule at the spots where it disagrees with the recorded bot.
@@ -30,12 +35,18 @@ use crabomination::recommend::Pilot;
 use crabomination::server::bot::{EvalWeights, rating_fix_mask};
 use crabomination::server::decision_menu::{self, Keying};
 use crabomination::server::game_record::{self, Line};
+use crabomination::server::mcts::{MctsConfig, PinnedStreams, menu_profile};
 use rand::rngs::StdRng;
 use rand::seq::SliceRandom;
 use rand::{RngExt, SeedableRng};
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
+
+/// Whether the seat has more than one move here (a declaration window counts its declarations).
+fn live(st: &GameState, seat: usize, w: &EvalWeights) -> bool {
+    decision_menu::menu_with(st, seat, w, KEY).is_some_and(|m| m.moves.len() > 1)
+}
 
 const KEY: Keying = Keying { structural: false, state: true, side: true };
 
@@ -100,6 +111,13 @@ fn playout(st: &GameState, seat: usize, arm: &GameAction, seed: u64, w: EvalWeig
     })
 }
 
+/// A search bot by its ladder name; `+evid` deals the hidden cards by evidence.
+fn search_pilot(name: &str) -> MctsConfig {
+    let (base, evid) = name.strip_suffix("+evid").map_or((name, false), |b| (b, true));
+    let cfg = menu_profile(base).unwrap_or_else(|| panic!("unknown profile {name}"));
+    if evid { cfg.with_evidence_redeal() } else { cfg }
+}
+
 /// The class of `action` taken by `seat` at `st`, and the card it is about.
 fn class(st: &GameState, seat: usize, action: &GameAction) -> Option<(String, String)> {
     if let Some(p) = &st.pending_decision {
@@ -152,6 +170,8 @@ struct Spot {
     action: GameAction,
     class: String,
     card: String,
+    /// The class it was sampled for (`play` holds them all).
+    group: String,
 }
 
 fn main() {
@@ -161,9 +181,19 @@ fn main() {
     let dir = get("--records").expect("--records DIR");
     let (per, threads) = (num("--per-class", 100), num("--threads", 4));
     let (lo, hi) = (num("--from", 0), num("--to", 600));
-    let only: Option<Vec<String>> = get("--classes").map(|v| v.split(',').map(str::to_string).collect());
+    let only: Option<Vec<String>> = get("--classes").map(|v| v.split(';').map(str::to_string).collect());
     let cards: Option<Vec<String>> = get("--cards").map(|v| v.split(';').map(str::to_string).collect());
     let scripted = args.iter().any(|a| a == "--versus-scripted");
+    let pair = get("--a").zip(get("--b")).map(|(a, b)| [search_pilot(&a), search_pilot(&b)]);
+    if pair.is_some() {
+        use crabomination::server::net_eval::{SLOT_BEST, SLOT_CANDIDATE, load_slot};
+        for (slot, var) in [(SLOT_BEST, "CRAB_NET"), (SLOT_CANDIDATE, "CRAB_POLICY_NET")] {
+            let net = std::env::var(var).unwrap_or_else(|_| panic!("--a / --b need {var}"));
+            load_slot(slot, std::path::Path::new(&net)).expect("a net");
+        }
+    }
+    // One class of everything, for the two-bot question.
+    let whole = pair.is_some() && only.as_ref().is_some_and(|o| o.iter().any(|c| c == "play"));
     let w = EvalWeights::fra_fixes_on();
     let fixes = get("--rf").map_or(w.rating_fixes, |v| rating_fix_mask(&v).expect("known fix names"));
     let asked = EvalWeights { rating_fixes: fixes, ..w };
@@ -173,6 +203,8 @@ fn main() {
     let next = AtomicUsize::new(lo);
     type Kept = BTreeMap<String, (usize, Vec<(u64, Spot)>)>;
     let all: Mutex<Kept> = Mutex::new(BTreeMap::new());
+    // The two-bot question: spots looked at, and those with a choice.
+    let (looked, chances) = (AtomicUsize::new(0), AtomicUsize::new(0));
     // A spot with one legal move is dropped in pass 2: oversample for it.
     let keep = per * 5;
     std::thread::scope(|sc| {
@@ -189,15 +221,28 @@ fn main() {
                     let done = game_record::replay(&rec, rec.lines.len(), |i, st, line| {
                         let Line::Action { seat, action, .. } = line else { return };
                         let Some((class, card)) = class(st, *seat, action) else { return };
-                        if only.as_ref().is_some_and(|o| !o.contains(&class)) || cards.as_ref().is_some_and(|o| !o.contains(&card)) {
+                        let known = |o: &Vec<String>| o.contains(&class) || (whole && !class.starts_with("ask:"));
+                        if only.as_ref().is_some_and(|o| !known(o)) || cards.as_ref().is_some_and(|o| !o.contains(&card)) {
                             return;
                         }
                         let tag: u64 = tags.random();
-                        let (n, kept) = mine.entry(class.clone()).or_default();
+                        let group = if whole { "play".to_string() } else { class.clone() };
+                        let (n, kept) = mine.entry(group.clone()).or_default();
                         *n += 1;
                         // Thin early: a game cannot fill a class alone.
-                        if tag < u64::MAX / 8 || *n <= 2 {
-                            kept.push((tag, Spot { game: k, line: i, state: st.clone(), seat: *seat, action: action.clone(), class, card }));
+                        let thin = tag < u64::MAX / 8;
+                        if pair.is_some() {
+                            if !thin {
+                                return;
+                            }
+                            looked.fetch_add(1, Ordering::Relaxed);
+                            if !live(st, *seat, &w) {
+                                return;
+                            }
+                            chances.fetch_add(1, Ordering::Relaxed);
+                        }
+                        if thin || *n <= 2 {
+                            kept.push((tag, Spot { game: k, line: i, state: st.clone(), seat: *seat, action: action.clone(), class, card, group }));
                         }
                     });
                     if let Err(e) = done {
@@ -226,6 +271,11 @@ fn main() {
     }
     jobs.sort_by_key(|j| j.0);
     eprintln!("{} classes, {} sampled spots", counts.len(), jobs.len());
+    if pair.is_some() {
+        // One spot in eight was looked at.
+        let (l, c) = (looked.into_inner(), chances.into_inner());
+        println!("{}", serde_json::json!({ "looked": l, "chances": c, "chances_a_game": 8.0 * c as f64 / (hi - lo) as f64 }));
+    }
     for (c, n) in &counts {
         println!("{}", serde_json::json!({ "class_count": c, "n": n }));
     }
@@ -238,7 +288,7 @@ fn main() {
             let work = || {
                 loop {
                     let Some((_, s)) = jobs.get(next.fetch_add(1, Ordering::Relaxed)) else { return };
-                    if state.lock().unwrap().get(&s.class).is_some_and(|n| *n >= per) {
+                    if state.lock().unwrap().get(&s.group).is_some_and(|n| *n >= per) {
                         continue;
                     }
                     let row = |v: serde_json::Value| println!("{v}");
@@ -249,21 +299,39 @@ fn main() {
                             .collect()
                     };
                     let mean = |v: &[f64]| v.iter().sum::<f64>() / v.len() as f64;
-                    let report = |best: &GameAction, legal: usize, screen: Option<f64>| -> Option<()> {
-                        let (c0, c1) = (play(&s.action, 1_000_000, 64)?, play(best, 1_000_000, 64)?);
+                    let versus = |own: &GameAction, best: &GameAction, legal: usize, screen: Option<f64>| -> Option<()> {
+                        let (c0, c1) = (play(own, 1_000_000, 64)?, play(best, 1_000_000, 64)?);
                         let d: Vec<f64> = c1.iter().zip(&c0).map(|(b, a)| b - a).collect();
                         let var = mean(&d.iter().map(|x| x * x).collect::<Vec<_>>()) - mean(&d) * mean(&d);
                         row(serde_json::json!({
                             "class": s.class, "card": s.card, "game": format!("g{:04}", s.game), "line": s.line, "seat": s.seat,
                             "turn": s.state.turn_number, "step": format!("{:?}", s.state.step), "alts": legal,
                             "life": [s.state.players[s.seat].life, s.state.players[1 - s.seat].life],
-                            "chosen": game_record::describe(&s.state, &s.action), "best": game_record::describe(&s.state, best),
+                            "chosen": game_record::describe(&s.state, own), "best": game_record::describe(&s.state, best),
                             "to": class(&s.state, s.seat, best).map(|c| c.0),
                             "screen_gain": screen, "q": mean(&c0), "gain": mean(&d), "se": (var.max(0.0) / 64.0).sqrt(),
                         }));
-                        *state.lock().unwrap().entry(s.class.clone()).or_default() += 1;
+                        *state.lock().unwrap().entry(s.group.clone()).or_default() += 1;
                         Some(())
                     };
+                    let report = |best: &GameAction, legal: usize, screen: Option<f64>| versus(&s.action, best, legal, screen);
+                    if let Some([a, b]) = &pair {
+                        let ask = |cfg: &MctsConfig| {
+                            let _pin = PinnedStreams::install(base ^ 0xA5C);
+                            Pilot::Mcts(*cfg).build().next_action(&s.state, s.seat).unwrap_or(GameAction::PassPriority)
+                        };
+                        let (a, b) = (ask(a), ask(b));
+                        let key = |x: &GameAction| decision_menu::key_with(&s.state, s.seat, x, KEY);
+                        // A fresh bot does not know a declaration was already made this step.
+                        let again = !is_decl(&s.action) && (is_decl(&a) || is_decl(&b));
+                        if again || key(&a) == key(&b) {
+                            row(serde_json::json!({ "class": s.class, "turn": s.state.turn_number, "step": format!("{:?}", s.state.step), "same": true }));
+                            *state.lock().unwrap().entry(s.group.clone()).or_default() += 1;
+                        } else {
+                            versus(&b, &a, 1, None);
+                        }
+                        continue;
+                    }
                     if scripted {
                         let theirs = Pilot::Scored(asked).build().next_action(&s.state, s.seat).unwrap_or(GameAction::PassPriority);
                         let key = |a: &GameAction| decision_menu::key_with(&s.state, s.seat, a, KEY);

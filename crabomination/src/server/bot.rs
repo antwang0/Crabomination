@@ -579,6 +579,22 @@ pub const RF_LAND_PLAN: u64 = 1 << 48;
 /// while the hand holds five (6 of 16 bottomed a spell). [`RF_BOTTOM`], the
 /// wider rule, failed its gate.
 pub const RF_FIVE_LANDS: u64 = 1 << 49;
+/// The search's playouts only (`MctsConfig::ranked_rollouts`): the unscored
+/// pilot takes its best-ranked castable card ([`score_candidate`], ties at
+/// random) instead of a random one, and holds what [`waits_for_their_turn`]
+/// under [`RF_TIMING`].
+pub const RF_RANKED_PICK: u64 = 1 << 50;
+/// The search's move list drops a copy of a move that leaves its target or
+/// mode open beside the ones that name it: the same play, aimed by the
+/// engine, taking one of the eight places searched (finding 08.1). A mode is
+/// chosen as the spell is cast anyway (CR 601.2b).
+pub const RF_NAMED_ONLY: u64 = 1 << 51;
+/// Short of lands (three or fewer, none in hand) with two hand spells out of
+/// reach, scry and surveil put away a spell the lands can't cast yet: the
+/// next card may be the land (finding 08.2; kept 47 of 55 times).
+pub const RF_DIG_LAND: u64 = 1 << 52;
+/// What `MctsConfig::rollout_guards` gives the playouts' bot.
+pub(crate) const RF_ROLLOUT_GUARDS: u64 = RF_AIM | RF_POLARITY | RF_CAST_AIM;
 /// The second round of rule fixes from the 2026-12-22 corpus (ladder suffix
 /// `-cr2`).
 pub const RF_RULE_FIXES_2: u64 =
@@ -690,6 +706,8 @@ pub const RATING_FIX_NAMES: &[(&str, u64)] = &[
     ("killprice", RF_KILL_PRICE),
     ("landplan", RF_LAND_PLAN),
     ("fivelands", RF_FIVE_LANDS),
+    ("namedonly", RF_NAMED_ONLY),
+    ("digland", RF_DIG_LAND),
 ];
 
 /// `"discard,aim"` (or `"all"`) -> the [`EvalWeights::rating_fixes`] mask;
@@ -4316,12 +4334,13 @@ impl HeuristicBot {
         Self { scored: false, ..Self::new() }
     }
 
-    /// [`uniform_baseline`](Self::uniform_baseline) with the own-goal guards
-    /// (`MctsConfig::rollout_guards`): a cast that harms our own creature or
-    /// helps theirs is not among the ones it draws from.
-    pub(crate) fn uniform_guarded() -> Self {
+    /// [`uniform_baseline`](Self::uniform_baseline) with rating fixes `fixes`:
+    /// the search's playouts add the own-goal guards
+    /// (`MctsConfig::rollout_guards`: a cast that harms our own creature or
+    /// helps theirs is not among the ones it draws from) and the ranked pick.
+    pub(crate) fn unscored_with(fixes: u64) -> Self {
         let mut bot = Self::uniform_baseline();
-        bot.weights.rating_fixes |= RF_AIM | RF_POLARITY | RF_CAST_AIM;
+        bot.weights.rating_fixes |= fixes;
         bot
     }
 
@@ -5964,7 +5983,7 @@ fn decide_pending_policy_inner(
         // that wastes every scry and surveil under bot play.
         // Bottom flood and unplayable spells, draw wants first.
         crate::decision::Decision::Scry { player, cards, mode } if *player == seat => {
-            decide_scry_with(state, seat, cards, *mode, w.rating_fixes & RF_KEEP_LAND != 0)
+            decide_scry_with(state, seat, cards, *mode, w.rating_fixes)
         }
         // Prismatic Strands names the color hitting the bot hardest. The ask
         // comes while it resolves, off every zone: the paused resume holds it
@@ -11191,18 +11210,18 @@ fn decide_scry(
     cards: &[(crate::card::CardId, String)],
     mode: crate::decision::ScryMode,
 ) -> crate::decision::DecisionAnswer {
-    decide_scry_with(state, seat, cards, mode, false)
+    decide_scry_with(state, seat, cards, mode, 0)
 }
 
-/// [`decide_scry`]; `keep_needed` ([`RF_KEEP_LAND`]) wants lands past the
-/// five-source buffer for a hand spell of up to seven mana that is one or
-/// two sources away.
+/// [`decide_scry`] under rating fixes `fixes`: [`RF_KEEP_LAND`] wants lands
+/// past the five-source buffer for a hand spell of up to seven mana that is
+/// one or two sources away, [`RF_DIG_LAND`] digs for one when short.
 fn decide_scry_with(
     state: &GameState,
     seat: usize,
     cards: &[(crate::card::CardId, String)],
     mode: crate::decision::ScryMode,
-    keep_needed: bool,
+    fixes: u64,
 ) -> crate::decision::DecisionAnswer {
     use crate::decision::ScryMode;
     // Another player's library (Portent, Ransack): score for its owner, and
@@ -11221,8 +11240,13 @@ fn decide_scry_with(
     let lands_in_hand =
         state.players[seat].hand.iter().filter(|c| c.definition.is_land()).count();
     let sources = lands_in_play + lands_in_hand;
+    let digs = fixes & RF_DIG_LAND != 0
+        && chooser == seat
+        && lands_in_play <= 3
+        && lands_in_hand == 0
+        && state.players[seat].hand.iter().filter(|c| c.definition.cost.cmc() as usize > lands_in_play).count() >= 2;
     let wants_land = sources < 5
-        || (keep_needed
+        || (fixes & RF_KEEP_LAND != 0
             && chooser == seat
             && state.players[seat].hand.iter().any(|c| {
                 let cmc = c.definition.cost.cmc() as usize;
@@ -11253,7 +11277,8 @@ fn decide_scry_with(
                 }
                 Some(d) => {
                     let cmc = d.cost.cmc() as i64;
-                    if cmc > sources as i64 + 2 { -50 } else { 100 - cmc }
+                    let reach = if digs { 0 } else { 2 };
+                    if cmc > sources as i64 + reach { -50 } else { 100 - cmc }
                 }
             };
             (score, *id)
@@ -15500,7 +15525,20 @@ fn main_phase_action_with(
         let is_is_spell = |a: &GameAction| {
             matches!(a, GameAction::CastSpell { card_id, .. } if is_instant_or_sorcery_in_hand(state, seat, *card_id))
         };
-        if !scored {
+        if !scored && w.rating_fixes & RF_RANKED_PICK != 0 {
+            let wait = w.rating_fixes & RF_TIMING != 0 && state.on_active_team(seat);
+            let mut ranked: Vec<(i32, GameAction)> = pool
+                .into_iter()
+                .filter(|(a, _)| !(wait && waits_for_their_turn(state, seat, a)))
+                .map(|(a, _)| (score_candidate(state, seat, &a, w) * 4 + jitter_below(8) as i32, a))
+                .collect();
+            ranked.sort_by_key(|&(s, _)| std::cmp::Reverse(s));
+            for (_, action) in ranked {
+                if let Some(g) = GameState::accept_on(state, action.clone()) {
+                    return BotStep { action, settled: Some(Box::new(g)) };
+                }
+            }
+        } else if !scored {
             // Uniform baseline: validate everything (the historical
             // behavior) and sample.
             let valid: Vec<GameAction> = pool
@@ -38940,7 +38978,7 @@ mod tests {
         }
         let land = g.add_card_to_library(0, catalog::forest());
         let kept = |g: &crate::game::GameState, on: bool| {
-            match decide_scry_with(g, 0, &[(land, "Forest".into())], ScryMode::Surveil, on) {
+            match decide_scry_with(g, 0, &[(land, "Forest".into())], ScryMode::Surveil, if on { RF_KEEP_LAND } else { 0 }) {
                 DecisionAnswer::ScryOrder { kept_top, .. } => !kept_top.is_empty(),
                 a => panic!("{a:?}"),
             }
@@ -38949,6 +38987,31 @@ mod tests {
         g.add_card_to_hand(0, weights_test_creature("Six", 6, 6, 6, &[]));
         assert!(!kept(&g, false), "the five-source rule");
         assert!(kept(&g, true));
+    }
+
+    /// `RF_DIG_LAND` (08.2): on three lands with a hand of four- and
+    /// five-drops, a four-drop on top goes away; a two-drop, or any spell
+    /// with a land in hand, stays.
+    #[test]
+    fn surveil_digs_for_a_land_when_short() {
+        use crate::decision::{DecisionAnswer, ScryMode};
+        let mut g = two_player_game();
+        for _ in 0..3 {
+            g.add_card_to_battlefield(0, catalog::forest());
+        }
+        let spell = |cmc| weights_test_creature("Spell", cmc, 2, 2, &[]);
+        let (four, two) = (g.add_card_to_library(0, spell(4)), g.add_card_to_library(0, spell(2)));
+        g.add_card_to_hand(0, spell(4));
+        let kept = |g: &crate::game::GameState, id, fixes| match decide_scry_with(g, 0, &[(id, "Spell".into())], ScryMode::Surveil, fixes) {
+            DecisionAnswer::ScryOrder { kept_top, .. } => !kept_top.is_empty(),
+            a => panic!("{a:?}"),
+        };
+        assert!(kept(&g, four, RF_DIG_LAND), "one card out of reach");
+        g.add_card_to_hand(0, spell(5));
+        assert!(kept(&g, four, 0), "the rule before");
+        assert!(!kept(&g, four, RF_DIG_LAND) && kept(&g, two, RF_DIG_LAND));
+        g.add_card_to_hand(0, catalog::forest());
+        assert!(kept(&g, four, RF_DIG_LAND), "the next land is in hand");
     }
 
     /// `RF_TOKEN_BODY` (08.3): a 4/4 token is given up after a 1/1 card, a
@@ -39064,7 +39127,7 @@ mod tests {
                 .collect()
         };
         assert!(casts(&HeuristicBot::uniform_baseline()).contains(&kill), "the plain one offers it");
-        assert_eq!(casts(&HeuristicBot::uniform_guarded()), vec![bear]);
+        assert_eq!(casts(&HeuristicBot::unscored_with(RF_ROLLOUT_GUARDS)), vec![bear]);
     }
 
     /// Blunder set v7's decking items as final guards: Divination at one
@@ -40965,6 +41028,35 @@ mod stack_response_tests {
             matches!(next, GameAction::CastSpell { card_id, .. } if card_id == removal),
             "the runner-up that improves this turn is played: {next:?}"
         );
+    }
+
+    /// `RF_RANKED_PICK`: a playout's bot casts its best card, not a random
+    /// one, and under `RF_TIMING` keeps the flash creature for their turn.
+    #[test]
+    fn a_playout_casts_the_big_creature_first() {
+        let mut g = crate::game::two_player_game();
+        for _ in 0..4 {
+            g.add_card_to_battlefield(0, catalog::forest());
+        }
+        let small = g.add_card_to_hand(0, catalog::llanowar_elves());
+        let big = g.add_card_to_hand(0, catalog::giant_spider());
+        g.step = TurnStep::PreCombatMain;
+        g.priority.player_with_priority = 0;
+        let first = |g: &GameState, fixes: u64| -> Vec<CardId> {
+            (0..24)
+                .filter_map(|_| match HeuristicBot::unscored_with(fixes).next_action(g, 0) {
+                    Some(GameAction::CastSpell { card_id, .. }) => Some(card_id),
+                    _ => None,
+                })
+                .collect()
+        };
+        assert_eq!(first(&g, RF_RANKED_PICK), vec![big; 24]);
+        let random = first(&g, 0);
+        assert!(random.contains(&small) && random.contains(&big), "the uniform pilot still draws");
+        g.players[0].hand.clear();
+        let flash = g.add_card_to_hand(0, catalog::briarpack_alpha());
+        assert_eq!(first(&g, RF_RANKED_PICK), vec![flash; 24]);
+        assert!(first(&g, RF_RANKED_PICK | RF_TIMING).is_empty(), "it waits");
     }
 
     /// `RF_TIMING`: a flash creature is not cast in our own main phase

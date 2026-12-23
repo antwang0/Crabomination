@@ -12141,3 +12141,27 @@ proposed, after x66 and x63.
 
 *The suite beside a gate.* `bot_vs_bot_commander_demo_terminates` hit its 120 s limit with two gates on the machine (load 9-15). It is one
 pinned game, 39 s alone, and `baseline` in both seats costs 0.04 % more instructions than before this round (callgrind).
+
+## x69: the third round, replies and better playouts; two search bots compared at recorded positions (2026-12-23)
+
+**The two-bot question.** `corpus_regret --a PROFILE --b PROFILE [--classes "pass main2" | play]` asks two search pilots the same
+recorded decisions on one seed each and plays out only the spots where they differ, 64 deals a move, the scored bot in both seats.
+Where a switch does nothing the pinned searches agree exactly, so a narrow change is priced without the noise of whole games: the
+second round's bundle changes 1 of 41 random decisions. `scripts/regret_pair.py`'s summary is mean gain a differing spot; times differing spots a
+game a seat it is points of win chance. ⚠ It does not replace a gate for a change that moves most decisions (the rollouts, the
+horizon): the errors add up over some 80 decisions a game, and it then costs as much as the games.
+
+| suffix | what it does | list |
+|---|---|---|
+| `-rw<N>` | search the reply to an opponent's spell or ability, and their end step; the scored bot's answer stands unless beaten by N hundredths (scaled as in combat) | B27 |
+| `-rk` | the playouts' bot casts its best-ranked card (`score_candidate`), not a random one | C32 |
+| `-rt` | with it, the playouts hold flash creatures and attack-window instants for the opponent's turn, so a hold is priced by what it is held for | B28 |
+| `-lh<N>` | from turn 14 on, playouts run N turns instead of 3 | C34 |
+| `-cf3` (`namedonly`) | no copy of a move that leaves its target or mode open beside the moves that name it: it took one of the eight places searched | 08.1 |
+| `-cr3` (`digland`) | three lands or fewer, none in hand, two spells out of reach: scry and surveil put a spell away and dig for the land | 08.2 |
+
+All off by default. Why `-lh`: at 317 recorded decisions the search's own value has Brier 0.131 from turn 20 on, 64 full playouts 0.090.
+
+*The second round after combat, priced* (class `pass main2`, 2.0 such decisions a game a seat): `-pm3-lp-wp` answers differently at 88 of
+307 (29 %), -0.08 +- 0.91 points a differing spot, so -0.05 +- 0.53 a game: no loss, nothing to see. `-wp` alone, 41 of 307, -0.71 +-
+1.24: the idle planeswalker (07.2) looks bad in a replay and is worth nothing, as that finding's own values said.

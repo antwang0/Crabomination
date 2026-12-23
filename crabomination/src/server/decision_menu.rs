@@ -220,6 +220,7 @@ fn generate(g: &GameState, seat: usize, w: &EvalWeights, keying: Option<Keying>)
         }
     };
     let wide = w.rating_fixes & super::bot::RF_WIDE_LISTS != 0;
+    let named_only = keying.is_some() && w.rating_fixes & super::bot::RF_NAMED_ONLY != 0;
     // Pass first: a list cut at the cap must still carry it.
     let mut seeds: Vec<GameAction> = Vec::new();
     if g.player_with_priority() == seat {
@@ -263,9 +264,10 @@ fn generate(g: &GameState, seat: usize, w: &EvalWeights, keying: Option<Keying>)
         // a generator's own pick stays even where the fan-out's filters
         // would not reach it.
         let mut cut = false;
-        let fanned = fan_out(g, seat, &a, keying.is_none(), &mut cut);
+        let mut fanned = fan_out(g, seat, &a, keying.is_none(), &mut cut);
         truncated |= keying.is_none() && cut;
-        if accepts(g, seat, &a) {
+        let open = named_only && drop_open_copies(&a, &mut fanned);
+        if !open && accepts(g, seat, &a) {
             push(a, &mut moves, &mut keys);
         }
         for f in fanned {
@@ -844,6 +846,30 @@ fn clear_targets(a: &mut GameAction) {
     }
 }
 
+/// Whether a cast or activation names its first target and its mode.
+fn names(a: &GameAction) -> Option<(bool, bool)> {
+    match a {
+        GameAction::CastSpell { target, mode, .. }
+        | GameAction::CastFlashback { target, mode, .. }
+        | GameAction::ActivateAbility { target, mode, .. } => Some((target.is_some(), mode.is_some())),
+        GameAction::ActivateLoyaltyAbility { target, .. } => Some((target.is_some(), true)),
+        _ => None,
+    }
+}
+
+/// [`RF_NAMED_ONLY`](super::bot::RF_NAMED_ONLY): drop from `fanned` the moves
+/// with an open mode when another names one, and say whether `a` itself is a
+/// copy that leaves open what every (legal) move in `fanned` names. An
+/// optional target left empty is in `fanned` too, so it stays.
+fn drop_open_copies(a: &GameAction, fanned: &mut Vec<GameAction>) -> bool {
+    let Some((aimed, moded)) = names(a) else { return false };
+    if fanned.iter().any(|f| names(f).is_some_and(|n| n.1)) {
+        fanned.retain(|f| names(f).is_some_and(|n| n.1));
+    }
+    let all = |by: fn((bool, bool)) -> bool| !fanned.is_empty() && fanned.iter().all(|f| names(f).is_some_and(by));
+    (!aimed && all(|n| n.0)) || (!moded && all(|n| n.1))
+}
+
 /// A cast or activation over every target combination, X value and mode
 /// its effect allows, each one the engine accepts. Empty when `a` has none
 /// of those fields to vary (the caller keeps `a` itself).
@@ -1410,6 +1436,50 @@ mod tests {
         for v in ["Cycle", "Landcycle", "ActivateDiscardAbility", "Foretell", "Plot", "CastFaceDown", "PlayLandBack"] {
             assert!(taken.get(v).copied().unwrap_or(0) > 0, "no cube card took {v}: {taken:?}");
         }
+    }
+
+    /// `RF_NAMED_ONLY`: one move per target and mode, none that leaves them
+    /// to the engine. The Regrowth without a target (the engine asks for one
+    /// off the battlefield) and the modeless Charm go; a spell with nothing
+    /// to name stays.
+    #[test]
+    fn a_named_list_has_no_open_copies() {
+        let mut g = crate::game::two_player_game();
+        g.step = TurnStep::PreCombatMain;
+        g.priority.player_with_priority = 0;
+        for land in [crate::catalog::swamp, crate::catalog::plains, crate::catalog::forest] {
+            for _ in 0..3 {
+                g.add_card_to_battlefield(0, land());
+            }
+        }
+        g.add_card_to_battlefield(1, crate::catalog::grizzly_bears());
+        g.add_card_to_battlefield(1, crate::catalog::serra_angel());
+        for def in [crate::catalog::grizzly_bears(), crate::catalog::serra_angel()] {
+            g.add_card_to_graveyard(0, def);
+        }
+        let regrowth = g.add_card_to_hand(0, crate::catalog::regrowth());
+        g.players[0].wants_ui = true; // the app's seats are asked
+        let charm = g.add_card_to_hand(0, crate::catalog::vigorbloom_charm());
+        let elves = g.add_card_to_hand(0, crate::catalog::llanowar_elves());
+        let keying = Keying { structural: false, state: true, side: true };
+        let list = |fixes: u64| {
+            let w = EvalWeights { rating_fixes: fixes, ..EvalWeights::default() };
+            menu_with(&g, 0, &w, keying).expect("a menu").moves
+        };
+        let of = |moves: &[GameAction], id: CardId| -> Vec<(bool, bool)> {
+            moves
+                .iter()
+                .filter(|a| matches!(a, GameAction::CastSpell { card_id, .. } if *card_id == id))
+                .filter_map(names)
+                .collect()
+        };
+        let (old, new) = (list(0), list(super::super::bot::RF_NAMED_ONLY));
+        assert!(of(&old, regrowth).contains(&(false, false)), "the open Regrowth: {old:?}");
+        assert_eq!(of(&new, regrowth), vec![(true, false); 2], "one a card");
+        assert!(of(&old, charm).iter().any(|n| !n.1) && of(&new, charm).iter().all(|n| n.1), "{new:?}");
+        assert!(!of(&new, charm).is_empty());
+        assert_eq!(of(&old, elves), of(&new, elves));
+        assert!(new.len() < old.len() && new.contains(&GameAction::PassPriority));
     }
 
     /// A two-slot spell fans out over its second slot: Burrog Barrage

@@ -31,6 +31,10 @@ alone, and the set failed its first gate with it.
 search (`-cf2`). From group B: 24 (`-pm3`), 25 (`-lp`) and 26 (`-wp`). The six rules together **passed** their gate on the scored bot
 (x67: FRA 50.30 +- 0.24, cube 50.88, SOS 50.55). The client has yet to play them (x68, after x63).
 
+**The third round, built 2026-12-23, off** (ML_NOTES x69): from group B, 27 (`-rw5`) and 28 (`-rk-rt`: playouts that hold cards for the
+other player's turn, so holding is priced by what it is for); from group C, 32 (`-rk`) and 34 (`-lh8`); and two small ones the findings
+named that this list had missed, 7a (`-cf3`) and 20a (`-cr3`).
+
 Search move list:
 
 1. One copy of a loyalty ability, not one per X (`decision_menu.rs:base_moves` ignores `x_cost`; 67 % of 3,204 activations). 07.1
@@ -44,6 +48,7 @@ Search move list:
    client casts one about once in five games
 6. Flash creatures wait for the opponent's turn (28 of 33 were cast in the own main phase). 06.3
 7. No second answer for a creature Infinite Coursework already holds. 05.3
+   - 7a. No copy of a move that leaves its target or mode to the engine beside the ones that name it: it takes one of the eight places. 08.1
 8. The list of blocks is cut at 256 newest-creatures-first; start it from the rule's block (106 of 4,293 decisions cut). 04.3. The
    list of attacks was cut the same way, which dropped "everyone attacks" from seven attackers up with a planeswalker to attack
 
@@ -62,6 +67,7 @@ Rules the bot falls back on:
 19. Tether Technician doesn't discard a real card for a 1/1. 08.5
 20. The land picker compares this turn and next turn together. Today it takes any land that casts something now; x64 played out its
     disagreements with the client and the client's land was as good or better.
+    - 20a. Short of lands with a hand it can't cast, scry and surveil put away a spell and dig for the land (kept 47 of 55 times). 08.2
 21. The engine's own rules bugs (finding 10) are claimed by the Commander run in `ENGINE_BACKLOG.md`. Re-record the corpus after they land.
 
 ## B. How the client decides (each needs its own gate)
@@ -117,7 +123,8 @@ Rules the bot falls back on:
 46. **Bundle the small fixes.** A 1,440-game client gate takes about 30 CPU-hours (7.5 hours on four cores) and reads to +-2 points. Most
     items in group A are worth a fraction of a point. Check each on its recorded positions, then gate the bundle for "no loss".
 47. `corpus_regret --versus-scripted` plays out the recorded decisions where the two bots disagree: a first price for a rule in minutes.
-    The scored bot plays both sides of the playouts, so it favours lines that bot can carry out.
+    The scored bot plays both sides of the playouts, so it favours lines that bot can carry out. `--a BOT --b BOT` asks two search bots
+    instead, one seed each: where a change does nothing they agree exactly, so a narrow change is priced without a match.
 48. A puzzle per item in group A that has none, from the positions the findings name.
 49. Record the next corpus with the search's estimates saved, both seats of each matchup, on the fixed engine.
 50. Read the user's own games against the client. The app keeps the newest 100 under `<config dir>/crabomination/games`; they show what
