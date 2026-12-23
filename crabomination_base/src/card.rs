@@ -4412,6 +4412,10 @@ pub enum SelectionRequirement {
     /// matching the inner filter, from the evaluating controller's side —
     /// Scrap Welder's target, payable by some artifact it could sacrifice.
     ManaValueLessThanOneAmong(std::sync::Arc<SelectionRequirement>),
+    /// The card's mana value is one more than that of some permanent matching
+    /// the filter ("sacrifice a creature with mana value X: … target creature
+    /// card with mana value X plus 1").
+    ManaValueOneAboveOneAmong(std::sync::Arc<SelectionRequirement>),
     /// A land whose activated abilities include at least one that isn't a mana
     /// ability (CR 605.1a) — Tsabo's Web's untap lock.
     HasNonManaActivatedAbility,
@@ -4719,10 +4723,16 @@ pub enum SelectionRequirement {
 impl SelectionRequirement {
     /// The filter less a trailing cast-only leaf (`And(f, TappedAsCastTarget)`
     /// → `f`): what the target must still satisfy at resolution (CR 601.2c,
-    /// 608.2b) and what "enchant ___" means (CR 303.4a).
+    /// 608.2b) and what "enchant ___" means (CR 303.4a). A mana value held
+    /// against what the cost sacrificed is settled once that is paid.
     pub fn without_cast_only(&self) -> &SelectionRequirement {
         match self {
-            SelectionRequirement::And(f, cast) if matches!(**cast, SelectionRequirement::TappedAsCastTarget) => f,
+            SelectionRequirement::And(f, cast) if matches!(
+                **cast,
+                SelectionRequirement::TappedAsCastTarget
+                    | SelectionRequirement::ManaValueLessThanOneAmong(_)
+                    | SelectionRequirement::ManaValueOneAboveOneAmong(_)
+            ) => f,
             f => f,
         }
     }
@@ -5320,14 +5330,27 @@ impl SelectionRequirement {
         }
     }
 
-    /// CR 109.2 / 110.1 — the filter says "permanent" (not "permanent card"):
-    /// every branch of it requires `Permanent`, so off the battlefield it
-    /// names nothing ("return up to one other target nonland permanent").
-    pub fn names_permanent(&self) -> bool {
+    /// CR 109.2 — "target creature", "target artifact", "target nonland …":
+    /// the filter names a kind of permanent and no zone, so it is a permanent.
+    /// "Target creature card from your graveyard" names its zone
+    /// (`scripts/audit_target_zone.py`); a bare `Any` or "instant or sorcery"
+    /// could be a card anywhere, and is not.
+    pub fn is_board_only(&self) -> bool {
+        !self.mentions_offboard_zone() && self.names_permanent_kind()
+    }
+
+    fn names_permanent_kind(&self) -> bool {
         match self {
-            Self::Permanent => true,
-            Self::And(a, b) => a.names_permanent() || b.names_permanent(),
-            Self::Or(a, b) => a.names_permanent() && b.names_permanent(),
+            Self::Permanent
+            | Self::Creature
+            | Self::Artifact
+            | Self::Enchantment
+            | Self::Planeswalker
+            | Self::Land
+            | Self::Nonland => true,
+            Self::HasCardType(t) => !matches!(t, CardType::Instant | CardType::Sorcery | CardType::Kindred),
+            Self::And(a, b) => a.names_permanent_kind() || b.names_permanent_kind(),
+            Self::Or(a, b) => a.names_permanent_kind() && b.names_permanent_kind(),
             _ => false,
         }
     }
