@@ -2773,6 +2773,7 @@ impl GameState {
                         mode,
                         x_value,
                         cast_desert_mana: card.cast_desert_mana,
+                        cast_cave_mana: card.cast_cave_mana,
                         squad_count: card.squad_count,
                         cast_snow_mana: card.cast_snow_mana,
                         cost_tapped: card.cost_tapped,
@@ -3213,6 +3214,15 @@ impl GameState {
                             .into_iter()
                             .partition(|(id, _)| *id == card_id);
                         self.pending_spell_trigger_grants = rest;
+                        // One that hears this very entry (Cherished Hatchling's Dinosaurs).
+                        etb_triggers.extend(
+                            mine.iter()
+                                .filter(|(_, t)| {
+                                    t.event.kind == EventKind::EntersBattlefield
+                                        && matches!(t.event.scope, EventScope::SelfSource)
+                                })
+                                .map(|(_, t)| (t.effect.clone(), t.event.filter.clone())),
+                        );
                         if let Some(c) = self.battlefield.find_by_id_mut(card_id) {
                             c.bake_grant().triggered_abilities.extend(mine.into_iter().map(|(_, t)| t));
                         }
@@ -4409,7 +4419,7 @@ impl GameState {
             return true;
         }
         self.battlefield.iter().any(|c| {
-            self.live_statics(c).iter().any(|sa| match &sa.effect {
+            self.live_statics(c).iter().filter_map(|sa| self.active_static(&sa.effect, c)).any(|effect| match effect {
                 StaticEffect::PreventUntap { applies_to: Selector::This } => c.id == card_id,
                 StaticEffect::PreventUntap { applies_to: Selector::AttachedTo(inner) }
                     if matches!(**inner, Selector::This) =>
@@ -4754,8 +4764,9 @@ impl GameState {
             let prevent_scan: &[crate::card::CardInstance] =
                 if any_static { &self.battlefield } else { &[] };
             for c in prevent_scan {
-                for sa in self.live_statics(c) {
-                    match &sa.effect {
+                // Behind any gate the static wears ("if this Aura has a net counter on it").
+                for effect in self.live_statics(c).iter().filter_map(|sa| self.active_static(&sa.effect, c)) {
+                    match effect {
                         StaticEffect::PreventUntap {
                             applies_to: crate::effect::Selector::This,
                         } => {
@@ -5241,6 +5252,7 @@ impl GameState {
         // Every write below is gated on the field not already holding the
         // value: each is a `DerefMut` on a CoW `CardData`, i.e. a deep copy
         // of the permanent, and on a quiet board none of these flags is set.
+        self.note_combat_history();
         for card in self.battlefield.iter_mut() {
             if card.cold_any(|k| k.goaded_by.iter().any(|&g| ends(g))) {
                 card.goaded_by.retain(|&g| !ends(g));
@@ -5400,6 +5412,9 @@ impl GameState {
             }
             if !pl.next_matching_spell_flash.is_empty() {
                 pl.next_matching_spell_flash.clear();
+            }
+            if !pl.matching_spells_flash_this_turn.is_empty() {
+                pl.matching_spells_flash_this_turn.clear();
             }
             pl.token_doublings_this_turn = 0;
             pl.steals_opponent_tokens_this_turn = false;
@@ -6242,7 +6257,10 @@ impl GameState {
         retain_cold!(self.land_mana_replacements_this_turn, |r| r.indefinite);
         clear_cold!(self.targeting_damage_prevented_this_turn);
         clear_cold!(self.colored_mana_becomes_this_turn);
-        self.blocks_declared_this_turn.clear();
+        if !self.blocks_declared_this_turn.is_empty() {
+            self.keep_blocked_for_history();
+            self.blocks_declared_this_turn.clear();
+        }
         clear_turn!(self.turn_granted_triggers);
         clear_cold!(self.cant_block_pairs);
         clear_turn!(self.cant_block_this_turn);
@@ -6604,8 +6622,13 @@ impl GameState {
     /// heal all marked damage. The permanent stays on the battlefield.
     pub(crate) fn apply_regeneration(&mut self, id: CardId, events: &mut Vec<GameEvent>) {
         let mut grant = None;
+        let mut drawer = None;
         if let Some(c) = self.battlefield_find_mut(id) {
             c.regeneration_shields = c.regeneration_shields.saturating_sub(1);
+            // Soldevi Sentry — a shield with no rider goes first; its controller picks (CR 616.1).
+            if c.cold_any(|k| k.regeneration_draws.len() > c.regeneration_shields as usize) {
+                drawer = c.regeneration_draws.pop().map(|q| (usize::from(q), c.controller));
+            }
             c.tapped = true;
             c.damage = 0;
             c.dealt_deathtouch_damage = false;
@@ -6619,6 +6642,34 @@ impl GameState {
         // Remove from combat: drop it as a declared attacker and as a blocker.
         self.remove_permanent_from_combat(id);
         events.push(GameEvent::Regenerated { card_id: id });
+        // "When it regenerates this way, that player may draw a card."
+        if let Some((q, controller)) = drawer {
+            let effect = Effect::MayDoBy {
+                who: crate::effect::PlayerRef::Seat(q),
+                description: "Draw a card?".into(),
+                body: Box::new(Effect::Draw {
+                    who: crate::effect::Selector::You,
+                    amount: crate::effect::Value::ONE,
+                }),
+            };
+            self.push_pending_trigger(
+                crate::game::types::PendingTriggerPush {
+                    source: id,
+                    controller,
+                    effect,
+                    subject: None,
+                    event_amount: 0,
+                    mode: None,
+                    intervening_if: None,
+                    actor: None,
+                    from_mana_ability: false,
+                    x_value: 0,
+                    converged_value: 0,
+                    mana_spent: 0,
+                },
+                None,
+            );
+        }
     }
 
     /// CR 506.4 — remove a permanent from combat: it stops being a declared
@@ -6940,6 +6991,7 @@ impl GameState {
         // half means anything once one of them has left (and their hand has
         // left with them).
         retain_cold!(self.hands_revealed_to, |(a, b)| *a != p && *b != p);
+        retain_cold!(self.hands_shown_while, |(_, q)| *q != p);
         self.exile.retain(|c| c.owner != p);
         // CR 800.4a — "all objects OWNED by that player leave": also their
         // cards in another seat's hand, library or graveyard (a stolen card

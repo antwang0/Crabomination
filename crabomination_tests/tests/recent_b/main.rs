@@ -435,6 +435,7 @@ mod cmdr_dec23_c;
 mod cmdr_dec23_d;
 mod cmdr_dec23_e;
 mod cmdr_dec23_f;
+mod cmdr_dec23_h;
 mod dropped_clauses;
 mod cmdr_nov26;
 mod cmdr_dune;

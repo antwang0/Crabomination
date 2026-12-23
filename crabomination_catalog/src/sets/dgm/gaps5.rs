@@ -97,7 +97,7 @@ pub fn goblin_test_pilot() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
             effect: Effect::DealDamage {
-                to: Selector::RandomAmong(R::any_target()),
+                to: target_filtered(R::any_target().and(R::TargetChosenAtRandom)),
                 amount: Value::Const(2),
             },
             ..Default::default()

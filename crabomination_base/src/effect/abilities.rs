@@ -386,6 +386,12 @@ pub enum StaticEffect {
     /// `apply_as_attached_choices`, from the chosen creature's copiable values
     /// as the effect first began to apply; ends with the attachment (CR 611.2c).
     AttachedIsCopyOfChosen,
+    /// "As this becomes attached to a creature, choose an exiled creature card used to craft
+    /// this. Equipped creature is a copy of the last chosen card" (Dinosaur Headdress).
+    AttachedIsCopyOfCraftCard,
+    /// Marker: `GameState::combat_history` is kept while this is out
+    /// (`R::InCombatSinceYourLastUpkeep`).
+    RemembersCombat,
     /// "Triggered abilities you control can't cause you to sacrifice or
     /// exile creature tokens you control" (The Master, Multiplied). Read by
     /// `game/token_shield.rs` while one of its controller's triggered
@@ -874,6 +880,9 @@ pub enum StaticEffect {
     /// are taxed; the cost increase is applied at cast time when the
     /// caster's `Player.spells_cast_this_game_turn >= 1`.
     AdditionalCostAfterFirstSpell { filter: SelectionRequirement, amount: u32 },
+    /// "Each spell a player casts costs {1} more to cast for each other spell that player has
+    /// cast this turn" (Damping Sphere).
+    AdditionalCostPerEarlierSpell { amount: u32 },
     /// Thalia-style unconditional tax: spells matching `filter` cost
     /// `amount` more to cast, every time (no first-spell gate). Applied at
     /// cast time alongside `AdditionalCostAfterFirstSpell` in
@@ -1203,6 +1212,8 @@ pub enum StaticEffect {
     /// have hexproof." The source's controller ignores plain `Hexproof` on
     /// opponents' creatures when checking target legality.
     IgnoreOpponentsCreatureHexproof,
+    /// "Ward abilities of [creatures your opponents control] don't trigger" (Nowhere to Run).
+    OpponentsCreaturesWardDoesntTrigger,
     /// Kaya, Bane of the Dead — "Your opponents and permanents your opponents
     /// control with hexproof can be the targets of spells and abilities you
     /// control as though they didn't have hexproof." The broad sibling of
@@ -1265,6 +1276,10 @@ pub enum StaticEffect {
     /// (Painter's Servant). Permanents through a layer-5 `AddColor`; cards in
     /// every other zone (stack included) through `GameState::painted_colors`.
     ChosenColorEverywhere,
+    /// Celestial Dawn's other half: spells you control and nonland cards you own off the
+    /// battlefield are `color` (CR 613.1e), you may spend `color` mana as though it were mana
+    /// of any color, and other mana only as though it were colorless (CR 609.4b).
+    YourCardsAndManaAreColor { color: crate::mana::Color },
     /// CR 614 — life-gain replacement: while active, when a targeted player
     /// *would* gain life, they lose that much life instead (Tainted Remedy:
     /// "If an opponent would gain life, that player loses that much life
@@ -4403,6 +4418,10 @@ pub enum StaticEffect {
     /// Titania's Song — each noncreature artifact loses all abilities. Pairs
     /// with `NoncreatureArtifactsAreCreatures` for the animation half.
     NoncreatureArtifactsLoseAbilities,
+    /// "Each planeswalker with one or more loyalty counters on it loses all abilities and is a
+    /// creature with power and toughness each equal to the number of loyalty counters on it"
+    /// (Spark Rupture; no longer a planeswalker, by its ruling).
+    LoyalPlaneswalkersAreCreatures,
     /// Power Artifact — the enchanted permanent's activated abilities cost
     /// `amount` less to activate, never below one mana.
     AttachedActivatedAbilitiesCostLess { amount: u32 },
@@ -4718,6 +4737,9 @@ pub enum StaticEffect {
     /// CR 614 — "If a basic land you control is tapped for mana, it produces mana of a color of your choice instead
     /// of any other type" (Pulse of Llanowar): chosen at each tap, the amount kept.
     YourBasicLandsProduceAnyColorInstead,
+    /// CR 614 — "If a land is tapped for two or more mana, it produces {C} instead of any other type and amount"
+    /// (Damping Sphere): read off what the tap made, so a dual land is untouched.
+    LandsTappedForTwoOrMoreMakeOneColorless,
     /// CR 614 — "If a [land type] is tapped for mana, it produces [mana] instead of any other type", each row a land
     /// type (`None` = any land) and what it makes (`None` = {C}). The amount is kept, unlike
     /// `LandsProduceColorInstead`'s (Infernal Darkness, Ritual of Subdual, Naked Singularity, Reality Twist).
@@ -5058,6 +5080,10 @@ pub struct ActivatedAbility {
     /// your hand). Defaults to None.
     #[serde(default)]
     pub mana_cost_increase: Option<Value>,
+    /// "Pay enchanted creature's mana cost:" (Merseine) — the host's printed cost is added
+    /// to this one as the ability is activated (CR 602.2b).
+    #[serde(default)]
+    pub host_mana_cost: bool,
     /// "This ability costs {1} less to activate for each [filter] you
     /// control" — generic-only reduction counted off the activator's
     /// battlefield at payment time (the Kamigawa channel lands' legendary

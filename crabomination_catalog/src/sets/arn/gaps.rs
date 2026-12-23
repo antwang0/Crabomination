@@ -986,7 +986,7 @@ pub fn pyramids() -> CardDefinition {
             effect: Effect::ChooseMode(vec![
                 Effect::Destroy {
                     what: target_filtered(
-                        R::HasEnchantmentSubtype(crate::card::EnchantmentSubtype::Aura),
+                        R::HasEnchantmentSubtype(crate::card::EnchantmentSubtype::Aura).and(R::AttachedToLand),
                     ),
                 },
                 Effect::Regenerate { what: target_filtered(R::Land) },

@@ -97,6 +97,10 @@ impl GameState {
         converge: u32,
         source: CardId,
     ) -> Option<Target> {
+        // "Chosen at random": whatever path puts it on the stack (`game/random_target.rs`).
+        if Self::targets_at_random(eff) {
+            return self.draw_random_target(eff, controller, source);
+        }
         let mut avoid: smallvec::SmallVec<[CardId; 8]> = avoid.iter().copied().collect();
         let mut skip = 0u64;
         loop {

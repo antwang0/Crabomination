@@ -3974,7 +3974,9 @@ impl GameState {
             }
         }
         let subset = self.compute_permanents(&ids);
-        if subset.iter().any(|c| c.keywords().has_kw(&Keyword::DividesCombatDamageAmongDefenders)) {
+        if subset.iter().any(|c| c.keywords().has_kw(&Keyword::DividesCombatDamageAmongDefenders)
+            || c.keywords().has_kw(&Keyword::AssignsUnblockedDamageToOneDefender))
+        {
             return self.compute_battlefield();
         }
         subset
@@ -4744,8 +4746,15 @@ impl GameState {
                     return true;
                 }
                 let answer = self.decider.decide(&decision);
-                let split =
+                let mut split =
                     self.resolve_damage_assignment(total_power, &lethals, trample, &answer);
+                if free_divider
+                    && computed.iter().any(|c| {
+                        c.id == atk.id && c.keywords().has_kw(&Keyword::AssignsUnblockedDamageToOneDefender)
+                    })
+                {
+                    all_to_one(&mut split, total_power);
+                }
                 self.combat_damage_assignment.insert(atk.id, split);
             }
         }
@@ -4855,6 +4864,15 @@ impl GameState {
     /// view. Empty when nothing banded.
     pub fn attack_bands_view(&self) -> Vec<Vec<CardId>> {
         self.attack_bands.clone()
+    }
+
+    /// Does this attacker's damage go where its controller likes among the defenders: Butcher
+    /// Orgg's always, Cunning Giant's while unblocked (CR 509.1h).
+    fn divides_freely(&self, attacker: CardId, kws: &[Keyword]) -> bool {
+        kws.has_kw(&Keyword::DividesCombatDamageAmongDefenders)
+            || (kws.has_kw(&Keyword::AssignsUnblockedDamageToOneDefender)
+                && !self.blocked_attackers.contains(&attacker)
+                && self.blockers_of(attacker).is_empty())
     }
 
     /// Butcher Orgg — "you may assign this creature's combat damage divided as
@@ -4992,9 +5010,7 @@ impl GameState {
                 // A multi-block blocker (CR 510.1e) has no trample outlet.
                 let trample = self.attackers_blocked_by(attacker).len() <= 1
                     && atk_cp.is_some_and(|c| c.keywords().has_kw(&Keyword::Trample));
-                let free_divider = atk_cp.is_some_and(|c| {
-                    c.keywords().has_kw(&Keyword::DividesCombatDamageAmongDefenders)
-                });
+                let free_divider = atk_cp.is_some_and(|c| self.divides_freely(attacker, c.keywords()));
                 let (lethals, trample) = self.combat_assignment_plan(
                     attacker,
                     deathtouch,
@@ -5003,7 +5019,10 @@ impl GameState {
                     &order,
                     &computed,
                 );
-                let split = self.resolve_damage_assignment(total_power, &lethals, trample, answer);
+                let mut split = self.resolve_damage_assignment(total_power, &lethals, trample, answer);
+                if atk_cp.is_some_and(|c| c.keywords().has_kw(&Keyword::AssignsUnblockedDamageToOneDefender)) {
+                    all_to_one(&mut split, total_power);
+                }
                 self.combat_damage_assignment.insert(attacker, split);
             }
         }
@@ -5071,8 +5090,7 @@ impl GameState {
                         .has_kw(&Keyword::AssignsDamageAsThoughUnblocked),
                     must_assign_as_unblocked: kws
                         .has_kw(&Keyword::MustAssignDamageAsThoughUnblocked),
-                    free_divider: kws
-                        .has_kw(&Keyword::DividesCombatDamageAmongDefenders),
+                    free_divider: self.divides_freely(cp.id, kws),
                     // CR 510.1 — "deals no combat damage this turn" (Master of
                     // Cruelties) skips both steps; CR 614.9 — so does a
                     // Maze-of-Ith'd attacker.
@@ -8841,6 +8859,13 @@ pub(crate) fn assigns_by_toughness(cp: &ComputedPermanent) -> bool {
         Keyword::AssignsCombatDamageByGreaterToughness => cp.toughness > cp.power,
         _ => false,
     })
+}
+
+/// "Assign its combat damage to **a** creature": whatever part of it was assigned to creatures,
+/// the one given the most takes it all (Cunning Giant).
+fn all_to_one(split: &mut [(CardId, u32)], total: u32) {
+    let Some(at) = (0..split.len()).rev().max_by_key(|&i| split[i].1).filter(|&i| split[i].1 > 0) else { return };
+    split.iter_mut().enumerate().for_each(|(i, s)| s.1 = if i == at { total } else { 0 });
 }
 
 /// Resolution-time snapshot of one attacker's combat-relevant data. Captures

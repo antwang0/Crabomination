@@ -3476,6 +3476,10 @@ impl GameState {
                 }
                 seen.len() as i32
             }
+            Value::CaveManaSpentToCastSource => ctx.source.map_or(0, |id| {
+                let n = self.find_card_anywhere(id).map(|c| c.cast_cave_mana);
+                i32::from(n.or_else(|| self.resolving_spell(id).map(|s| s.cast_cave_mana)).unwrap_or(0))
+            }),
             Value::DesertManaSpentToCastSource => ctx.source.map_or(0, |id| {
                 let n = self.find_card_anywhere(id).map(|c| c.cast_desert_mana);
                 i32::from(n.or_else(|| self.resolving_spell(id).map(|s| s.cast_desert_mana)).unwrap_or(0))
@@ -3691,11 +3695,16 @@ impl GameState {
                         .count() as i32
                 })
                 .unwrap_or(0),
-            Value::SourceCastManaOfColor(color) => ctx
-                .source
-                .and_then(|s| self.find_card_anywhere(s))
-                .and_then(|c| c.cast_mana_spent_by_color.iter().find(|(c, _)| c == color).map(|(_, n)| *n as i32))
-                .unwrap_or(0),
+            Value::SourceCastManaOfColor(color) => {
+                let of = |spent: &[(crate::mana::Color, u32)]| {
+                    spent.iter().find(|(c, _)| c == color).map_or(0, |(_, n)| *n as i32)
+                };
+                match ctx.source.and_then(|s| self.find_card_anywhere(s)) {
+                    Some(c) => of(&c.cast_mana_spent_by_color),
+                    // A resolving spell is out of every zone (Primitive Justice).
+                    None => of(&ctx.mana_spent_by_color),
+                }
+            }
             Value::TimesKicked => ctx
                 .source
                 .and_then(|s| self.battlefield_find(s))
@@ -7886,6 +7895,7 @@ impl GameState {
                 }
             }
             R::IsObject(id) => *target == Target::Permanent(*id),
+            R::TargetChosenAtRandom => true,
             R::ControlledBySeat(q) => match target {
                 Target::Permanent(cid) => self.last_known_controller(*cid, hint) == Some(*q as usize),
                 Target::Player(p) => *p == *q as usize,
@@ -8666,6 +8676,9 @@ impl GameState {
                     R::AttackedThisTurn => card.attacked_this_turn,
                     R::AttackedYouThisTurn => 1u16.checked_shl(controller as u32).is_some_and(|b| card.attacked_players & b != 0),
                     R::BlockedThisTurn => card.blocked_this_turn,
+                    &R::InCombatSinceYourLastUpkeep { attacked, blocked, was_blocked } => {
+                        self.in_combat_since_last_upkeep(card, controller, (attacked, blocked, was_blocked))
+                    }
                     R::WasBlockedThisTurn => {
                         self.blocks_declared_this_turn.iter().any(|(_, a)| *a == card.id)
                     }
@@ -10390,6 +10403,9 @@ impl GameState {
             // permanent must be attached to *this* source) happens in the
             // sac-cost path, which knows the source id.
             R::AttachedToSource => card.attached_to.is_some(),
+            R::AttachedToLand => {
+                card.attached_to.and_then(|h| self.battlefield_find(h)).is_some_and(|h| self.is_land_now(h))
+            }
             R::AttachedToCreature => card
                 .attached_to
                 .and_then(|h| self.battlefield_find(h))
@@ -10429,6 +10445,10 @@ impl GameState {
             R::AttackedThisTurn => card.attacked_this_turn,
             R::AttackedYouThisTurn => 1u16.checked_shl(controller as u32).is_some_and(|b| card.attacked_players & b != 0),
             R::BlockedThisTurn => card.blocked_this_turn,
+            &R::InCombatSinceYourLastUpkeep { attacked, blocked, was_blocked } => {
+                self.in_combat_since_last_upkeep(card, controller, (attacked, blocked, was_blocked))
+            }
+            R::TargetChosenAtRandom => true,
             R::WasBlockedThisTurn => {
                 self.blocks_declared_this_turn.iter().any(|(_, a)| *a == card.id)
             }

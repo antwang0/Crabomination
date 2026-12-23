@@ -382,6 +382,7 @@ fn value_parts(v: &Value) -> ValueParts<'_> {
         | V::ArtifactManaSpentToCastSource
         | V::CreatureManaSpentToCastTriggerSource
         | V::DesertManaSpentToCastSource
+        | V::CaveManaSpentToCastSource
         | V::SnowManaSpentToCastSource
         | V::TreasureManaSpentToCastSource
         | V::SquadCount
@@ -1558,6 +1559,8 @@ impl Effect {
             | Effect::PlaysAmongGranted { .. }
             | Effect::CreaturesCantAttackYouUntilYourNextTurn
             | Effect::GrantSorcerySpellsFlashThisTurn
+            | Effect::GrantMatchingSpellsFlashThisTurn { .. }
+            | Effect::RagingRiver
             | Effect::YourCreaturesUntargetableByOpponentsThisTurn
             | Effect::TargetAttackersNowAttackTargetPlayer
             | Effect::Parade
@@ -1615,6 +1618,8 @@ impl Effect {
             // Turn-scoped registrations whose "target" is a player slot or
             // nothing at all.
             Effect::RememberPlayerOnSource { who }
+            | Effect::RevealHandWhileSourceRemains { who }
+            | Effect::RegenerateThenMayDraw { who }
             | Effect::MustAttackPlayerThisCombat { who }
             | Effect::RedirectDrawsThisTurn { from: who } => {
                 matches!(who, PlayerRef::Target(_))
