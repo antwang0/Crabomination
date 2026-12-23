@@ -5887,7 +5887,7 @@ impl GameState {
             let Some(host) = eq.attached_to else { return };
             // Same rule as `dispatch_board_scan`'s leg, which this function is
             // the `debug_assert!` cross-check for.
-            let Some(bonus) = self.live_trigger_bonus(eq) else { return };
+            let Some(bonus) = self.live_bonus(eq).filter(|b| !b.triggered_abilities.is_empty()) else { return };
             out.push((
                 host,
                 if bonus.triggers_on_equipment { eq.id } else { host },
@@ -8503,15 +8503,7 @@ impl GameState {
         if t.is_empty() || self.lost_all_abilities(c.id) { &[] } else { t }
     }
 
-    /// CR 113.10b — the bonus an attachment hands its host, when it carries
-    /// triggers and the attachment hasn't lost its abilities.
-    #[inline]
-    pub(crate) fn live_trigger_bonus<'a>(&self, c: &'a CardInstance) -> Option<&'a crate::card::EquipBonus> {
-        let bonus = c.definition.equipped_bonus.as_ref()?;
-        (!bonus.triggered_abilities.is_empty() && !self.lost_all_abilities(c.id)).then_some(bonus)
-    }
-
-    /// [`live_trigger_bonus`](Self::live_trigger_bonus) for a soulbond half.
+    /// CR 113.10b — [`live_bonus`](Self::live_bonus) for the triggers of a soulbond half.
     #[inline]
     pub(crate) fn live_soulbond_bonus<'a>(&self, c: &'a CardInstance) -> Option<&'a crate::card::SoulbondBonus> {
         let bonus = c.definition.soulbond_bonus.as_ref()?;

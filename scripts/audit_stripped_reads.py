@@ -5,14 +5,14 @@ never ask whether it lost its abilities (CR 113.10b / 613.1f).
 A row is a function in `crabomination/src/game` that names
 `.definition.static_abilities`, or an attachment's / soulbond half's
 `triggered_abilities`, with no strip check in its body. Read them through
-`live_statics` / `active_static*` / `live_triggers` / `live_trigger_bonus` /
+`live_statics` / `active_static*` / `live_triggers` / `live_bonus` /
 `live_soulbond_bonus`, or list the function in REVIEWED with the reason.
 The layer gather is exempt: it drops a stripped source itself, and an effect
 that starts in an earlier layer outlives the strip (CR 613.6).
 
     python3 scripts/audit_stripped_reads.py [--gate]
 
-The runtime half is `meta_sweep muted`.
+The runtime half is `meta_sweep muted` and `textless`.
 """
 
 import re
