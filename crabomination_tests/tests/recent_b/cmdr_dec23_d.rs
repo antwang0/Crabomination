@@ -4,7 +4,7 @@
 use crabomination::card::{CardDefinition, CardId, CounterType, CreatureType, Keyword};
 use crabomination::catalog;
 use crabomination::decision::DecisionAnswer;
-use crabomination::effect::{Duration, Effect, PlayerRef, Selector, Value, ZoneDest};
+use crabomination::effect::{Duration, Effect, PlayerRef, Selector, Value};
 use crabomination::game::drain_stack;
 use crabomination::game::effects::EffectContext;
 use crabomination::game::types::{GameAction, Target, TurnStep};
@@ -15,38 +15,6 @@ use super::cmdr_kit::*;
 
 const P1: CounterType = CounterType::PlusOnePlusOne;
 const M1: CounterType = CounterType::MinusOneMinusOne;
-
-/// Everyone passes until `seat`'s `step`.
-fn until(g: &mut GameState, seat: usize, step: TurnStep) {
-    for _ in 0..400 {
-        if g.active_player_idx == seat && g.step == step && g.stack.is_empty() {
-            return;
-        }
-        g.perform_action(GameAction::PassPriority).unwrap();
-    }
-    panic!("never reached seat {seat}'s {step:?}");
-}
-
-fn enters(g: &mut GameState, seat: usize, def: CardDefinition) -> CardId {
-    let id = bury(g, seat, def);
-    let enter = Effect::Move {
-        what: Selector::This,
-        to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
-    };
-    resolve(g, &enter, id, seat);
-    id
-}
-
-/// `effect` resolves with `source` as its source and `seat` as its controller.
-fn resolve(g: &mut GameState, effect: &Effect, source: CardId, seat: usize) {
-    let ev = g.resolve_effect(effect, &EffectContext::for_ability(source, seat, None)).unwrap();
-    g.dispatch_triggers_for_events(&ev);
-    drain_stack(g);
-}
-
-fn named(g: &GameState, name: &str) -> usize {
-    g.battlefield.iter().filter(|c| c.definition.name == name).count()
-}
 
 /// `seat` takes `what` for good.
 fn steal(g: &mut GameState, what: CardId, seat: usize) {
