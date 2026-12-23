@@ -446,7 +446,7 @@ fn zone(def: &CardDefinition, how: &str) -> Option<Vec<String>> {
             b.g.resolve_effect(&Effect::Move { what: what(), to }, &ctx).ok()?;
             b.g.resolve_effect(&Effect::GrantFlashbackThisTurn { what: what() }, &ctx).ok()?;
             for c in crabomination::mana::Color::ALL { b.g.players[b.me].mana_pool.add(c, 8); }
-            let (target, additional_targets) = b.g.auto_targets_for_effect_all_slots(&def.effect, b.me, Some(b.src));
+            let (target, additional_targets) = b.g.auto_targets_for_effect_all_slots(&def.effect, b.me, None);
             let cast = GameAction::CastFlashback { card_id: b.src, target, additional_targets, mode: None, x_value: Some(2) };
             if let Err(e) = b.g.perform_action(cast) { return Some(vec![format!("refused {e:?}")]); }
         } else if exiled && how == "free" {
