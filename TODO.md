@@ -381,8 +381,8 @@ client and upkeep items while the gates run. Tick a line here when it lands.
   graveyard card · [ ] 5 own buffs on opposing creatures · [ ] 6 big attackers into small deathtouch · [ ] 7 trample in the lethal-over-walkers
   read · [ ] 8 all-out / walker attacks and every blocker offered · [ ] 9 first strike, haste, token sacrifices, surveilled lands · [ ] 10 flash
   timing, unplayed lands, auto-tap · [ ] 11 `-wl`, FRA only · [ ] 12 anchor margin 0.05 with exceptions
-- Rules: [ ] 13 declarations first in duels (`declarations_come_first()`, CR 508.1 / 509.1)
-- Measuring: [ ] 14 corpus positions in the blunder set · [ ] 15 a mistake counter over any corpus · [ ] 16 same 200 decks, fixed bot · [ ] 17
+- Rules: [x] 13 declarations first in duels (CR 508.1 / 509.1; duel records from before it stop at the first action it refuses)
+- Measuring: [ ] 14 corpus positions in the blunder set · [x] 15 a mistake counter over any corpus (`scripts/corpus.py mistakes`) · [ ] 16 same 200 decks, fixed bot · [ ] 17
   re-rate the FRA cards (proposal only)
 - Client: [ ] 18 wrong / blocked actions · [ ] 19 wrong state shown · [ ] 20 keyboard and text · [ ] 21 opponent strength · [ ] 22 win chance on the
   game-over screen
