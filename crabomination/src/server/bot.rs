@@ -4814,7 +4814,7 @@ impl HeuristicBot {
                         drop_partial_all_blocks(state, seat, &mut blocks);
                         drop_lone_cant_block_alone(state, &mut blocks);
                         drop_board_bound_blocks(state, &mut blocks);
-                        blocks = super::declaration_repair::repair_blocks(state, blocks);
+                        blocks = super::declaration_repair::repair_blocks(state, seat, blocks);
                     }
                     Some(BotStep::plain(GameAction::DeclareBlockers(blocks)))
                 } else if state.blockers_declared() && state.stack.is_empty() {
