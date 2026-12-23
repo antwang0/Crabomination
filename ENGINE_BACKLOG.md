@@ -1038,7 +1038,7 @@ Two-player goldens unchanged; the pod digests were re-blessed for declarations f
 cube 499,324 / 751,646 unchanged, **`sos` 463,138 and `sealed` 1,066,464 now** (were 463,150 / 1,066,512). Instructions against the base: +0.35 %
 `fixed`, +0.37 % `cube`, other sessions' merges included. Release-fast pods 33243-33250, 2-8 seats, plain / concede / 2 and 4 persons with fuzz, half
 with `CRAB_POD_SALT=45`: 11,340 games, **0 panics**, one draw, one action cap (ENGINE_BACKLOG). Clippy (nightly, all targets, client included): two
-stack-size estimates. 33251-33279 released.
+stack-size estimates. 33253-33279 released.
 
 ### The Commander NEXT's lines 3α′ and 5α′ as `01WRuXc63J` (two-hundred-first) found them (moved verbatim, 2026-12-23)
 

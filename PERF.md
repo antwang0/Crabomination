@@ -3193,8 +3193,8 @@ base 5ea6982 against the closing engine (two-hundred-second's CR 400.7 work incl
   pools (--games 200 --seed 30710)  fixed / cube 499,324 / 751,646 identical; sos 463,150 -> 463,138, sealed 1,066,512 -> 1,066,464
 ```
 
-`sos` and `sealed` moved with the costs of a cast from exile and a flashback, or a later slot's prompt; not bisected. Measured before `4476f0f`
-(a duel's declarations come first), which moves every pool. Wall clock x6: 109-144k decisions/s for the base, 122-134k for the tip.
+`sos` and `sealed` moved with the costs of a cast from exile and a flashback, or a later slot's prompt; not bisected. On the tip merged with `6cc7f63`
+(a duel's declarations come first, six more card and rules commits) only `cube` differs: **752,312**. Wall clock x6: 109-144k decisions/s for the base, 122-134k for the tip.
 
 ### 2026-12-23 (Commander run, `modern_decks` two-hundred-second `01WRuXc3mB`) — guardrail; a blinked permanent is a new object
 
