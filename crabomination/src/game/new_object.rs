@@ -12,7 +12,7 @@ use super::GameState;
 use super::effects::EntityRef;
 use super::types::{StackItem, Target};
 use crate::card::{CardId, CardInstance};
-use crate::effect::Effect;
+use crate::effect::{Effect, EventKind, EventScope};
 
 /// `StackItem::Trigger::gone`: the subject was in a graveyard at push (one no
 /// longer there as the trigger resolves has left it).
@@ -66,6 +66,34 @@ impl GameState {
         }
     }
 
+    /// CR 607.2a — cards exiled with the last object of `card`, and the tokens
+    /// it created, are not the new one's (Mimic Vat, Moonring Mirror). Asked
+    /// where an effect other than its own puts it onto the battlefield: a craft
+    /// finds its materials (CR 400.7j). One with a "when this leaves" of its own keeps
+    /// them, for that trigger may be yet to come.
+    pub(crate) fn drop_old_links(&mut self, id: CardId) {
+        let linked = self.exile.iter().any(|c| c.exiled_with == Some(id))
+            || self.battlefield.iter().any(|c| c.created_by == Some(id));
+        let leaves = |t: &crate::card::TriggeredAbility| {
+            t.event.scope == EventScope::SelfSource
+                && matches!(t.event.kind, EventKind::PermanentLeavesBattlefield | EventKind::CreatureDied | EventKind::PermanentDied)
+        };
+        if !linked || self.find_card_in_zones(id).is_none_or(|c| c.definition.triggered_abilities.iter().any(leaves)) {
+            return;
+        }
+        for i in 0..self.exile.len() {
+            if self.exile[i].exiled_with == Some(id) {
+                self.exile[i].exiled_with = None;
+            }
+        }
+        let made: Vec<CardId> = self.battlefield.iter().filter(|c| c.created_by == Some(id)).map(|c| c.id).collect();
+        for t in made {
+            if let Some(c) = self.battlefield_find_mut(t) {
+                c.created_by = None;
+            }
+        }
+    }
+
     fn part_from_old_object_slow(&mut self, card: &CardInstance) {
         let id = card.id;
         let (mut aimed, mut read) = (false, false);
@@ -74,7 +102,18 @@ impl GameState {
             aimed |= a;
             read |= r;
         }
-        if !aimed && !read {
+        // An Aura that fell off it, its "when this leaves" still to resolve, reads
+        // the permanent it was attached to (Parallax Dementia, Reality Acid).
+        let hosted: Vec<CardId> = self
+            .stack
+            .iter()
+            .filter_map(|i| match i {
+                StackItem::Trigger { source, .. } => Some(*source),
+                _ => None,
+            })
+            .filter(|s| self.leaves_bf_lki.get(s).is_some_and(|a| a.attached_to == Some(id)))
+            .collect();
+        if !aimed && !read && hosted.is_empty() {
             return;
         }
         let old = self.next_id();
@@ -85,6 +124,11 @@ impl GameState {
                 .unwrap_or_else(|| card.clone());
             was.id = old;
             self.leaves_bf_lki.insert(old, was);
+        }
+        for s in hosted {
+            if let Some(a) = self.leaves_bf_lki.get_mut(&s) {
+                a.attached_to = Some(old);
+            }
         }
         // Cards exiled with the old one are its own (CR 607.2a).
         for i in 0..self.exile.len() {

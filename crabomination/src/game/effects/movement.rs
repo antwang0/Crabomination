@@ -3029,6 +3029,9 @@ impl GameState {
         if matches!(dest, ZoneDest::Battlefield { .. }) && self.battlefield.find_by_id(cid).is_some() {
             return;
         }
+        if matches!(dest, ZoneDest::Battlefield { .. }) && ctx.source != Some(cid) {
+            self.drop_old_links(cid);
+        }
         // CR 400.4a — a nonpermanent card that would enter the battlefield
         // remains in its previous zone. Face-down cards are exempt: they enter
         // as 2/2 creatures (CR 708.2a), whatever the real card's types are.

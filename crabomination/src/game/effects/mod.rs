@@ -37833,24 +37833,16 @@ impl GameState {
                         })
                 });
                 let source = ctx.source.unwrap_or(crate::card::CardId(0));
-                // CR 400.7 — "if it's still on the battlefield" means that object:
-                // a blinked one is new (Thawing Glaciers, Postmortem Lunge).
-                let effect = match (delayed::object_bound_body(body), &target) {
-                    (Some(true), _) if self.battlefield_find(source).is_some() => {
-                        self.only_while_same_object(source, (**body).clone())
-                    }
-                    (Some(false), Some(Target::Permanent(cid))) if self.battlefield_find(*cid).is_some() => {
-                        self.only_while_captured_object(*cid, (**body).clone())
-                    }
+                let effect = match (&**body, &target) {
                     // "Return that card" from exile or a graveyard (Flickerwisp): a
                     // card that left that zone meanwhile (a commander gone home,
                     // CR 903.9a) is a new object.
-                    (_, Some(Target::Permanent(cid)))
-                        if matches!(&**body, Effect::Move { what: Selector::Target(0), .. }) =>
+                    (Effect::Move { what: Selector::Target(0), .. }, Some(Target::Permanent(cid)))
+                        if delayed::object_bound_body(body).is_none() || self.battlefield_find(*cid).is_none() =>
                     {
                         self.zone_bound_move(*cid, (**body).clone())
                     }
-                    _ => (**body).clone(),
+                    _ => self.bind_delayed_objects(body, source, target.as_ref()),
                 };
                 self.delayed_triggers.push(DelayedTrigger {
                     controller: ctx.controller,
@@ -45573,11 +45565,12 @@ impl GameState {
                         .flatten()
                         .map(Target::Player)
                 });
+                let effect = self.bind_delayed_objects(body, ctx.source.unwrap_or(CardId(0)), defender.as_ref());
                 self.delayed_triggers.push(crate::game::types::DelayedTrigger {
                     controller: ctx.controller,
                     source: ctx.source.unwrap_or(CardId(0)),
                     kind: DelayedKind::EndOfCombat,
-                    effect: (**body).clone(),
+                    effect,
                     target: defender,
                     bound_token: None,
                     // Carry the triggering object so a body that reads
@@ -45595,7 +45588,8 @@ impl GameState {
                 // body re-resolves at fire time. DelayedTrigger carries one
                 // captured target; rewrite slot references to slot 0.
                 let captured = ctx.targets.get(1).or_else(|| ctx.targets.first()).cloned();
-                let mut effect = (**body).clone();
+                let slot0 = captured.as_ref().filter(|_| ctx.targets.len() < 2);
+                let mut effect = self.bind_delayed_objects(body, ctx.source.unwrap_or(CardId(0)), slot0);
                 // X is fixed as the delayed trigger is created (CR 603.7c): the
                 // fire-time context has none (Synthetic Destiny's "that many").
                 if ctx.x_value > 0 {

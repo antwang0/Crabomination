@@ -13208,6 +13208,11 @@ impl CardInstance {
         }
         self.echo_paid = false;
         self.pre_effect_controller = None;
+        // "Choose one that hasn't been chosen" (Captive Audience, Garth) starts over.
+        if self.cold_any(|k| !k.modes_chosen.is_empty() || !k.chosen_names.is_empty()) {
+            self.modes_chosen.clear();
+            self.chosen_names.clear();
+        }
         // A flickered or reanimated permanent was not cast: no kicker, X,
         // mana spent or cast zone (its ETB riders read none).
         self.forget_cast_history();
@@ -13363,6 +13368,29 @@ impl CardInstance {
         }
         if self.assimilated_by.is_some() {
             self.assimilated_by = None;
+        }
+        // CR 400.7 — a goad, a detain, an untap lock and a provocation were
+        // put on the creature that left.
+        if self.cold_any(|k| !k.goaded_by.is_empty() || !k.goad_holds.is_empty()) {
+            self.goaded_by.clear();
+            self.goad_holds.clear();
+        }
+        if self.detained_by.is_some() {
+            self.detained_by = None;
+        }
+        if self.skip_next_untap {
+            self.skip_next_untap = false;
+        }
+        if self.untap_locked_by.is_some() || self.untap_locked_while_present.is_some() || self.untap_lock_controller.is_some() {
+            self.untap_locked_by = None;
+            self.untap_locked_while_present = None;
+            self.untap_lock_controller = None;
+        }
+        if self.must_block.is_some() {
+            self.must_block = None;
+        }
+        if self.attack_ban != AttackBan::default() {
+            self.attack_ban = AttackBan::default();
         }
     }
 

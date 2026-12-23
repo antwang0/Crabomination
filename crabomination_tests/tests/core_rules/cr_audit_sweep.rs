@@ -213,3 +213,29 @@ fn cr_702_82_an_unanswered_prompting_seat_still_devours() {
     let cp = g.computed_permanent(plasm).expect("Dracoplasm survives");
     assert_eq!((cp.power, cp.toughness), (2, 2), "both 1/1 Soldiers eaten");
 }
+
+/// CR 305.4 — a land an effect puts onto the battlefield isn't played: "whenever
+/// [a player] plays a land" doesn't hear it (Burgeoning, The Endstone).
+#[test]
+fn cr_305_4_a_land_put_onto_the_battlefield_is_not_played() {
+    use crabomination::effect::{Effect, PlayerRef, Selector, ZoneDest};
+    use crabomination::game::effects::EffectContext;
+    use crabomination::game::types::{GameAction, Target, TurnStep};
+    // (the card, the seat whose land it hears)
+    for (def, seat) in [(catalog::burgeoning as fn() -> _, 1usize), (catalog::the_endstone, 0)] {
+        let mut g = two_player_game();
+        g.add_card_to_battlefield(0, def());
+        g.active_player_idx = seat;
+        g.priority.player_with_priority = seat;
+        g.step = TurnStep::PreCombatMain;
+        let put = g.add_card_to_hand(seat, catalog::forest());
+        let ctx = EffectContext::for_spell(seat, Some(Target::Permanent(put)), 0, 0);
+        let to = ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false };
+        let events = g.resolve_effect(&Effect::Move { what: Selector::Target(0), to }, &ctx).unwrap();
+        g.dispatch_triggers_for_events(&events);
+        assert!(g.stack.is_empty(), "{}: put, not played", def().name);
+        let played = g.add_card_to_hand(seat, catalog::forest());
+        g.perform_action(GameAction::PlayLand(played)).expect("play a land");
+        assert_eq!(g.stack.len(), 1, "{}: played", def().name);
+    }
+}

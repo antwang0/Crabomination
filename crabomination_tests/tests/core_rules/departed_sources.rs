@@ -711,3 +711,73 @@ fn cr_702_26_a_phased_out_subject_is_read_as_it_was() {
     drain_stack(&mut g);
     assert_eq!(g.players[1].life, life - 5);
 }
+
+/// CR 400.7 / 701.15a / 701.35a — a goad, a detain, a frozen untap and a
+/// "can't attack this turn" were put on the creature that left.
+#[test]
+fn cr_400_7_what_was_put_on_a_creature_leaves_with_it() {
+    let it = || Selector::Target(0);
+    for effect in [
+        Effect::Goad { what: it() },
+        Effect::Detain { what: it() },
+        Effect::SkipNextUntap { what: it() },
+        Effect::CantAttackThisTurn { what: it() },
+    ] {
+        let mut g = pod(3);
+        let bear = ready(&mut g, 1, catalog::grizzly_bears());
+        let ctx = EffectContext::for_spell(0, Some(Target::Permanent(bear)), 0, 0);
+        g.resolve_effect(&effect, &ctx).unwrap();
+        blink(&mut g, bear);
+        let c = g.battlefield_find(bear).unwrap();
+        assert!(c.goaded_by.is_empty() && c.detained_by.is_none() && !c.skip_next_untap, "{effect:?}");
+        g.clear_sickness(bear);
+        g.active_player_idx = 1;
+        g.priority.player_with_priority = 1;
+        g.step = TurnStep::DeclareAttackers;
+        // Goaded by seat 0, it could not attack that player while seat 2 is there.
+        g.perform_action(GameAction::DeclareAttackers(vec![Attack { attacker: bear, target: AttackTarget::Player(0) }]))
+            .unwrap_or_else(|e| panic!("{effect:?}: {e:?}"));
+    }
+}
+
+/// CR 400.7 / 603.7c — a delayed "sacrifice / destroy that creature" means the
+/// one it was made for.
+#[test]
+fn cr_603_7_a_delayed_destruction_spares_a_blinked_creature() {
+    let mut g = pod(2);
+    let bear = ready(&mut g, 0, catalog::grizzly_bears());
+    let ctx = EffectContext::for_spell(0, Some(Target::Permanent(bear)), 0, 0);
+    let doom = || Box::new(Effect::Seq(vec![Effect::Destroy { what: Selector::Target(0) }]));
+    g.resolve_effect(&Effect::AtNextEndStep { body: doom() }, &ctx).unwrap();
+    g.resolve_effect(&Effect::AtEndOfCombat { body: doom() }, &ctx).unwrap();
+    blink(&mut g, bear);
+    for _ in 0..40 {
+        if g.active_player_idx == 1 {
+            break;
+        }
+        g.perform_action(GameAction::PassPriority).unwrap();
+    }
+    assert!(g.battlefield_find(bear).is_some());
+}
+
+/// CR 400.7 / 607.2a — a blinked permanent starts over: the cards the old one
+/// exiled aren't its own, and it has resolved nothing this turn.
+#[test]
+fn cr_607_2_a_blinked_permanent_has_no_exiled_cards_or_resolutions() {
+    let mut g = pod(2);
+    let hearse = ready(&mut g, 0, catalog::sets::decks::unlicensed_hearse());
+    let bolt = g.add_card_to_graveyard(1, catalog::lightning_bolt());
+    g.perform_action(GameAction::ActivateAbility {
+        card_id: hearse,
+        ability_index: 0,
+        target: Some(Target::Permanent(bolt)),
+        additional_targets: vec![],
+        x_value: None,
+        mode: None,
+    })
+    .expect("exile a card");
+    drain_stack(&mut g);
+    assert_eq!(g.exile.iter().find(|c| c.id == bolt).unwrap().exiled_with, Some(hearse));
+    blink(&mut g, hearse);
+    assert_eq!(g.exile.iter().find(|c| c.id == bolt).unwrap().exiled_with, None);
+}
