@@ -27,8 +27,9 @@ which this list ranks and does not repeat. Everything else is from ML_NOTES x63 
 unchanged client is simply asked twice). 9 is built and stays off: it lost a little
 alone, and the set failed its first gate with it.
 
-**The second round, built 2026-12-23, off until gates x67 (rules) and x68 (client) read** (ML_NOTES x67): 7 and 17-20 as rules both bots
-use, with 30 (`-cr2`), and 8 for the search (`-cf2`). From group B: 24 (`-pm3`), 25 (`-lp`) and 26 (`-wp`).
+**The second round, built 2026-12-23, off** (ML_NOTES x67): 7 and 17-20 as rules both bots use, with 30 (`-cr2`), and 8 for the
+search (`-cf2`). From group B: 24 (`-pm3`), 25 (`-lp`) and 26 (`-wp`). The six rules together **passed** their gate on the scored bot
+(x67: FRA 50.30 +- 0.24, cube 50.88, SOS 50.55). The client has yet to play them (x68, after x66 and x63).
 
 Search move list:
 

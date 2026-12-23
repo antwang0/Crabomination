@@ -12085,3 +12085,46 @@ evaluation itself says the hit is worth, and changes 5 of 5. Check a rule on the
 **The client bundle, x66** (`.ladder/x66/run.sh`, pre-registered): P + `-ll-ms-do-ra-rg-cf-cr` against P, FRA on EV9, 4 cells of 30 games
 x 12 decks, bar "no loss" (pooled >= 49.5). Blunder set, 3 plays an item: 113.7 of 124 with the bundle, 113.3 without. Asked again at
 90 recorded places the findings name, 66 answers change; the unchanged client asked twice changes 11.
+
+## x67 / x68: the second round of corpus fixes; the six rules PASS on the scored bot (2026-12-23)
+
+What `docs/AI_IMPROVEMENTS.md` still had as small fixes. All off by default; names as in x65.
+
+| bit or suffix | what it does | finding |
+|---|---|---|
+| `heldbody` | no second answer for a creature an Aura already keeps tapped, unless it kills | 05.3 |
+| `tapplan` | auto-tap leaves the lands a card still castable this turn needs (matching pips to lands, not a colour rule) | 02.3 |
+| `lategift` | no flying or pump for the opponent's attacker after combat damage | 06.5 |
+| `killprice` | an optional discard is weighed against the creature it kills | 08.5 |
+| `landplan` | the land picker counts the mana spent this turn and next | 02.2 |
+| `fivelands` | a mulligan hand with five lands bottoms a land | 02.4 |
+| `-cr2` | those six for the client's rules | |
+| `-cf2` | a wide board's attack and block lists keep every creature (they were cut at 256, newest creatures first) | 04.3 |
+| `-pm3` | after combat, a creature or other permanent within 0.03 of passing is cast | 01.3 |
+| `-lp`, `-wp` | a pass that would end the second main phase plays the land, or uses the idle planeswalker | 02.1, 07.2 |
+
+**Gate x67** (`.ladder/x67/run.sh`, registered before any game), `fixes+rf:adopted,BITS` against `fra-fixes`, 125 games x 48 decks a
+cell, A win %, sweeps A / B in brackets:
+
+- *Screen*, FRA 43 / 97: `heldbody` 49.95 / 50.02, `tapplan` 50.10 / 50.02, `lategift` 50.00 / 50.00 (no game changes: the scored bot
+  never casts one there), `killprice` 50.03 / 50.05, `landplan` 50.57 / 50.03, `fivelands` 50.02 / 50.07. None under 49.8, all kept.
+- *Gate*, the six together: FRA 137 / 149 / 163 / 173 50.54 (107 / 75), 49.88 (122 / 129), 50.25 (119 / 104), 50.52 (125 / 94), pooled
+  **50.30 +- 0.24**; cube 50.88 (125 / 72), SOS 50.55 (100 / 67). Bar: every cell >= 49.8, FRA >= 50.0. **PASS**, and unlike x65 the
+  interval is above 50.
+
+Not in `RF_ADOPTED`, for the reason in x65: that constant also drives the client.
+
+*At the recorded places:* 46 places the findings name for these items, client pilot with and without `-cf2-cr2-pm3-lp-wp`: 30 answers
+change. One read as worse (g0339 @485, a creature no longer cast) and was noise: asked six more times each way, it is cast 5 of 6 with
+the switches and 1 of 6 without. Ask a place more than once before calling it.
+
+*The client's search does not need the land picker.* `corpus_regret --versus-scripted --rf adopted,landplan --classes land`, 750 of the
+corpus's 8,751 land drops: the picker names another land at 97, and playing it is worth +0.08 +- 0.56 points of win chance there (86 of
+the 97 are one basic for another: -0.11 +- 0.53). x64's picker lost 2.1 on a dual given up for a basic; this one does that twice in 750.
+So the picker is no longer worse than the search, but there is nothing to win by letting it settle the client's land.
+
+**The client bundle, x68** (`.ladder/x68/run.sh`, registered): the same shape and bar as x66, on top of x66's bundle if that is
+proposed, after x66 and x63.
+
+*The suite beside a gate.* `bot_vs_bot_commander_demo_terminates` hit its 120 s limit with two gates on the machine (load 9-15). It is one
+pinned game, 39 s alone, and `baseline` in both seats costs 0.04 % more instructions than before this round (callgrind).
