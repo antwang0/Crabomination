@@ -809,7 +809,9 @@ fn vendilion_clique_is_3_1_legendary_flash_flying() {
     let etb_disrupt = card.triggered_abilities.iter().any(|ta| {
         ta.event.kind == EventKind::EntersBattlefield
             && ta.event.scope == EventScope::SelfSource
-            && matches!(ta.effect, Effect::BottomChosenFromHandAndDraw { .. })
+            // "You **may** choose a nonland card from it."
+            && matches!(&ta.effect, Effect::MayPickFromHand { body }
+                if matches!(**body, Effect::BottomChosenFromHandAndDraw { .. }))
     });
     assert!(etb_disrupt, "Vendilion Clique should have its ETB bottom-and-draw trigger");
 }

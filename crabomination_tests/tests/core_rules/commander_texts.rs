@@ -494,3 +494,155 @@ fn eruption_spire_and_voidwalker() {
         ids.iter().map(|id| g.exile.iter().find(|c| c.id == *id).unwrap().may_play_until.is_some()).collect();
     assert_eq!(playable, [true, false]);
 }
+
+/// CR 707.9a — Fork's copy is red and only red; the spell it copies keeps its color.
+#[test]
+fn cr_707_9a_forks_copy_is_red() {
+    let mut g = pod();
+    flood(&mut g);
+    let cast = |g: &mut GameState, def: CardDefinition, target: Target| {
+        let id = g.add_card_to_hand(0, def);
+        g.priority.player_with_priority = 0;
+        let action = GameAction::CastSpell { card_id: id, target: Some(target), additional_targets: vec![], mode: None, x_value: None };
+        g.perform_action(action).unwrap();
+        id
+    };
+    let growth = {
+        let bear = ready(&mut g, 0, catalog::grizzly_bears());
+        cast(&mut g, catalog::giant_growth(), Target::Permanent(bear))
+    };
+    cast(&mut g, printed(catalog::fork), Target::Permanent(growth));
+    // One round of passes: Fork alone resolves.
+    for _ in 0..3 {
+        g.perform_action(GameAction::PassPriority).unwrap();
+    }
+    let colors: Vec<Vec<Color>> = g
+        .stack
+        .iter()
+        .filter_map(|s| match s {
+            crabomination::game::types::StackItem::Spell { card, .. } => Some(card.definition.printed_colors()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(colors, [vec![Color::Green], vec![Color::Red]]);
+}
+
+/// CR 727.5 — "all non-Aura permanent cards exiled with Karn", by either ability; the rest go into the decks.
+#[test]
+fn karn_restarts_with_what_he_exiled() {
+    let mut g = pod();
+    let karn = ready(&mut g, 0, printed(catalog::karn_liberated));
+    let source = EffectContext::for_ability(karn, 0, Some(Target::Player(1)));
+    let mut taken = Vec::new();
+    for def in [catalog::grizzly_bears(), catalog::lightning_bolt()] {
+        let id = g.add_card_to_hand(1, def);
+        g.resolve_effect(&printed(catalog::karn_liberated).loyalty_abilities[0].effect, &source).unwrap();
+        assert!(g.exile.iter().any(|c| c.id == id));
+        taken.push(id);
+    }
+    g.resolve_effect(&Effect::RestartGame { deploy_source_exiles: true }, &source).unwrap();
+    assert_eq!(g.battlefield_find(taken[0]).map(|c| c.controller), Some(0), "the +4's Bears");
+    assert!(!on_board(&g, taken[1]) && !g.exile.iter().any(|c| c.id == taken[1]), "a Bolt is no permanent card");
+}
+
+/// CR 406.3 — Doomsday Excruciator's exile is face down.
+#[test]
+fn doomsday_excruciator_exiles_face_down() {
+    let mut g = pod();
+    cast(&mut g, printed(catalog::doomsday_excruciator), &[], None, None).unwrap();
+    let islands: Vec<bool> = g.exile.iter().filter(|c| c.definition.name == "Island").map(|c| c.face_down).collect();
+    assert!(islands.len() >= 6 && islands.iter().all(|down| *down), "{islands:?}");
+}
+
+/// "You may exile a nonland card from it", "you may have that player lose 1 life": a person may not.
+#[test]
+fn a_person_may_decline_a_frozen_may() {
+    for (def, asks_cards) in [(catalog::elite_spellbinder as Card, true), (catalog::deep_cavern_bat, true)] {
+        let mut g = pod();
+        g.players[0].wants_ui = true;
+        g.players[0].manual_mana = true;
+        let bear = g.add_card_to_hand(1, catalog::grizzly_bears());
+        flood(&mut g);
+        let id = g.add_card_to_hand(0, printed(def));
+        g.perform_action(GameAction::CastSpell { card_id: id, target: None, additional_targets: vec![], mode: None, x_value: None })
+            .unwrap();
+        let mut asked = false;
+        for _ in 0..30 {
+            use crabomination::decision::{Decision, DecisionAnswer};
+            match g.pending_decision.as_ref().map(|d| d.decision.clone()) {
+                Some(Decision::ChooseTarget { .. }) => {
+                    g.submit_decision(DecisionAnswer::Target(Target::Player(1))).unwrap();
+                }
+                Some(Decision::ChooseCards { min: 0, .. }) => {
+                    asked = true;
+                    g.submit_decision(DecisionAnswer::Cards(vec![])).unwrap();
+                    break;
+                }
+                Some(other) => panic!("{other:?}"),
+                None => {
+                    g.perform_action(GameAction::PassPriority).unwrap();
+                }
+            }
+        }
+        assert_eq!(asked, asks_cards, "{}", def().name);
+        assert!(g.players[1].hand.iter().any(|c| c.id == bear), "{}", def().name);
+    }
+}
+
+/// CR 614.1a — Soul-Scar Mage: noncombat damage to an opponent's creature is -1/-1 counters, no damage at all.
+#[test]
+fn cr_614_1a_soul_scar_mage_shrinks_instead() {
+    let mut g = pod();
+    ready(&mut g, 0, printed(catalog::soul_scar_mage));
+    let theirs = ready(&mut g, 1, catalog::hill_giant());
+    let mine = ready(&mut g, 0, catalog::hill_giant());
+    for id in [theirs, mine] {
+        cast(&mut g, catalog::shock(), &[Target::Permanent(id)], None, None).unwrap();
+    }
+    let read = |id| {
+        let c = g.battlefield_find(id).unwrap();
+        (c.counter_count(CounterType::MinusOneMinusOne), c.damage)
+    };
+    assert_eq!((read(theirs), read(mine)), ((2, 0), (0, 2)));
+}
+
+/// The Crabomination takes a card from each of three zones and casts one of them free.
+#[test]
+fn crabomination_exiles_from_three_zones() {
+    let mut g = pod();
+    let in_hand = g.add_card_to_hand(1, catalog::island());
+    let buried = g.add_card_to_graveyard(1, catalog::island());
+    let library = g.players[1].library.len();
+    cast(&mut g, printed(catalog::crabomination), &[Target::Player(1)], None, None).unwrap();
+    let gone = |id| g.exile.iter().any(|c| c.id == id);
+    assert!(gone(in_hand) && gone(buried));
+    assert_eq!(g.players[1].library.len(), library - 1);
+}
+
+/// Parallax Nexus gives the cards back as it leaves.
+#[test]
+fn parallax_nexus_returns_the_cards() {
+    let mut g = pod();
+    let nexus = ready(&mut g, 0, printed(catalog::parallax_nexus));
+    g.battlefield_find_mut(nexus).unwrap().add_counters(CounterType::Fade, 5);
+    let taken: Vec<CardId> = (0..2).map(|_| g.add_card_to_hand(1, catalog::grizzly_bears())).collect();
+    for _ in 0..2 {
+        g.priority.player_with_priority = 0;
+        g.perform_action(GameAction::ActivateAbility {
+            card_id: nexus,
+            ability_index: 0,
+            target: Some(Target::Player(1)),
+            additional_targets: vec![],
+            x_value: None,
+            mode: None,
+        })
+        .unwrap();
+        drain_stack(&mut g);
+    }
+    assert!(g.players[1].hand.is_empty());
+    let ctx = EffectContext::for_ability(nexus, 0, Some(Target::Permanent(nexus)));
+    let ev = g.resolve_effect(&Effect::Destroy { what: Selector::Target(0) }, &ctx).unwrap();
+    g.dispatch_triggers_for_events(&ev);
+    drain_stack(&mut g);
+    assert!(taken.iter().all(|id| g.players[1].hand.iter().any(|c| c.id == *id)));
+}
