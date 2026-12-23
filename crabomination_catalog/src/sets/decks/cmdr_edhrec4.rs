@@ -3236,22 +3236,14 @@ fn forest() -> R {
 /// Bark of Doran — {1}{W} Equipment. +0/+1; while the bearer's toughness is
 /// greater than its power, it assigns combat damage by toughness. Equip {1}.
 pub fn bark_of_doran() -> CardDefinition {
-    use crate::card::{ConditionalEquipBonus, EquipBonus};
+    use crate::card::EquipBonus;
     equipment_card(
         "Bark of Doran",
         cost(&[generic(1), w()]),
         cost(&[generic(1)]),
         EquipBonus {
             toughness: 1,
-            conditional: vec![ConditionalEquipBonus {
-                host_filter: R::ToughnessGreaterThanPower,
-                power: 0,
-                toughness: 0,
-                keywords: vec![Keyword::AssignsCombatDamageByToughness],
-                condition: None,
-                set_base_pt: None,
-                activated_abilities: vec![],
-            }],
+            keywords: vec![Keyword::AssignsCombatDamageByGreaterToughness],
             ..Default::default()
         },
     )

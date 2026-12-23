@@ -920,10 +920,39 @@ Claimed: pod seeds 33160-33199.
 3χ. **Hundred-ninety-seventh (`01WRuXc2ga`): a person's choices during any action, copy keywords on the stack, 17 cards** — `game/rehearsal.rs` is the one place for a question that can't park: an action by or for a person is undone at its first unanswered question, posed, and rerun, so dredge, a Winter Orb's untap, a Gift's opponent, assist, enlist and costs are asked too. Some 40 arms ranked candidates and took the best without asking (`person_picks` and siblings; new gate `scripts/audit_silent_pick.py`). **(CR 702.40a …)** storm, replicate, gravestorm, conspire and casualty are triggers in Commander games (`game/cast_copies.rs`). **⚠ `ask_seat_*` after a `rehearsal.rs` question in one arm asks twice: log both (`ask_opponent`).** **⚠ Take an item off the stack with `lift_stack_item`, never `stack.remove`,** so a trigger can still copy it. 💡 `CRAB_POD_PERSON=<n>` with `CRAB_POD_FUZZ` is the fuzz for all of it. **OPEN:** ENGINE_BACKLOG hundred-ninety-seventh.
 5χ. **Gates (hundred-ninety-seventh, `01WRuXc2ga`, engine at `1a694c3`):** `crabomination_tests` 30,142 / 0 / 1 strict (290 s; precon long pole excluded; goldens and pod digests unchanged), the other crates' (client excluded) 1,874 / 0 / 15; release-fast typecheck clean; clippy (nightly, all targets, client excluded) no errors, only the old `needless_range_loop` family. `--bench` 194,086 and pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical, 0 stalls, `determinism ok`; games/s not compared. Release pods 33080-33098 × 2..8 seats: 30,200 games, **0 panics**. The final engine's 6,300 (33096-33097 with `CRAB_POD_PERSON=8` and FUZZ 1000 / 100, 33098 plain): four undecided, three drawn and one board cap (33097 8 seats, game 2 or 65; unread). The person fuzz lost questions before 33091, so count its coverage from there. ⚠ Read `CRAB_POD_TRACE=0`'s `REJECT` lines, not the panics alone: four of its five bugs crashed nothing. **Next seed: claim past 33159** (33099-33119 released; 33120-33159 the hundred-ninety-eighth's).
 
-## IN PROGRESS 2026-12-23 (Commander run, `modern_decks` two-hundred-first, `01WRuXc63J` routine)
+## IN PROGRESS 2026-12-23 (Commander run, `modern_decks` two-hundred-second, `01WRuXc3mB` routine) — the source changes while its ability waits
 
-Claimed: pod seeds 33240-33279; the five engine bugs of `corpora/fra-sealed-2026-12-22/findings/10-rules.md`; the OPEN rows of the
+Claimed: pod seeds 33280-33319; new `meta_sweep` relations `blink`, `retarget` (CR 400.7), `swiped` (CR 113.8), `blank` (CR 113.7a), `phased`
+(CR 702.26) and the engine bugs they show.
+
+## IN PROGRESS 2026-12-23 (Commander run, `modern_decks` two-hundred-first, `01WRuXc63J` routine) — declarations come first, the corpus's rules bugs, asked against unasked
+
+Claimed: pod seeds 33240-33279; the engine bugs of `corpora/fra-sealed-2026-12-22/findings/10-rules.md`; the OPEN rows of the
 hundred-ninety-seventh and hundred-ninety-ninth. Not the bot findings (01-09): those are measured one at a time by the ML session.
+
+- ✅ **Engine, CR 509.1 / 802.4a / 508.1 — in a pod nobody acts before the declarations** (`game/declare_first.rs`). The active player had
+  priority in the declare blockers step before a single block, and between one defender's blocks and the next's. The attacked players declare in turn
+  order now, spells, non-mana abilities and special actions are refused with `DeclareFirst` until each has, and the attack comes first in its step
+  the same way (Commander duels included). **"Attacks and isn't blocked" (CR 509.3g) and frenzy fired at the first defender's declaration for every
+  attacker, the ones another player had yet to block included, and again at each further one.** ⚠ Ask `block_declaration_due(seat)` for "is it this seat's
+  turn to block", `block_declarer_due()` in a simulation. The pod bots' pre-block removal moved to the declare attackers step.
+- ✅ **Corpus finding 10, 1-4 (every format):** a flashback names each target once (CR 115.3, `names_a_target_twice` for every cast path and the bots'
+  menu); a stun counter and other one-shot holds come off beside an untap static (CR 122.1d, `untap_static_holds`); "toughness greater than its
+  power" is `Keyword::AssignsCombatDamageByGreaterToughness`, compared as damage is assigned (CR 510.1a / 613.4: a layer-6 grant can't see layer 7;
+  Ghalta, Ancient Lumberknot, Bedrock Tortoise, Tapestry Warden, the Kingpin, Bark of Doran); a combat that asks two questions keeps its
+  events' triggers. With it: a trigger behind another's target ask is asked for its own (CR 603.3d; it was aimed by the engine), and the
+  active player has priority after such a combat (CR 510.3). **5 (acting before the declaration) is done for pods and Commander; a duel keeps
+  the old order** — `declarations_come_first()` is the switch, for the ML session to measure.
+- ✅ **Bot, pods — a return takes the best graveyard card** (corpus finding 08 #1): the ask was labelled `Cost`, so Eternal Witness fetched the
+  cheapest. `offboard_pick_value` says `Gain` in Commander games unless the slot exiles; `zone_picks::pick_from_graveyards` ranks. Duels unchanged.
+- 💡 **`meta_sweep asked`:** the catalog at a table that is asked and answers as the engine would, against one that isn't. A minute or five; only rows whose
+  *totals* differ (cards per zone, life, counters) or where an answer was refused are printed, some 130, nearly all a declined "may". It found:
+  - **CR 601.2c** — a further target offered and then refused (V.A.T.S.'s equal toughness, Chaotic Transformation's types): `fits` filters the ask.
+  - **CR 601.2c** — "up to" / "any number of target cards" in a graveyard: a prompting caster was refused with nothing there and couldn't name fewer
+    than one (Brought Back, March from the Tomb; `offboard_slot0_optional`).
+  - **CR 608.2c** — a mandatory pick asked as "up to": Hidetsugu and Kairi, Agonizing Memories, Doomsday, Memory Leak, Psychic Intrusion, an
+    exiled-with return (`choose_exactly_cards`). **⚠ `choose_up_to_cards` is for text that says "may" or "up to".**
+  - **CR 603.2c** — `DiscardedBatch` went out again at every question a resolution stopped for: Tinybones dealt 6, not 3.
 
 ## IN PROGRESS 2026-12-23 (Commander run, `modern_decks` two-hundredth, `01WRuXc3NF` routine)
 

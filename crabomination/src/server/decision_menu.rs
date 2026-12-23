@@ -152,10 +152,7 @@ pub fn menu_class(g: &GameState, seat: usize) -> Option<MenuClass> {
     let attack = g.step == TurnStep::DeclareAttackers
         && g.attack_declarer() == seat
         && g.attacking().is_empty();
-    let block = g.step == TurnStep::DeclareBlockers
-        && g.may_declare_blocks(seat)
-        && !g.attacking().is_empty()
-        && !g.blockers_declared();
+    let block = g.block_declaration_due(seat);
     if !attack && !block && g.player_with_priority() != seat {
         return None;
     }
@@ -196,10 +193,7 @@ fn generate(g: &GameState, seat: usize, w: &EvalWeights, keying: Option<Keying>)
     let attack = g.step == TurnStep::DeclareAttackers
         && g.attack_declarer() == seat
         && g.attacking().is_empty();
-    let block = g.step == TurnStep::DeclareBlockers
-        && g.may_declare_blocks(seat)
-        && !g.attacking().is_empty()
-        && !g.blockers_declared();
+    let block = g.block_declaration_due(seat);
     if !attack && !block && g.player_with_priority() != seat {
         return None;
     }
@@ -811,7 +805,10 @@ fn target_combinations(
     let mut combos: Vec<Vec<Option<Target>>> = vec![Vec::new()];
     if has_target && eff.requires_target() {
         let slots = eff.target_slot_count().max(1);
+        // CR 115.3 — "one or two target creatures" are two creatures.
+        let distinct = eff.distinct_target_range(None);
         for s in 0..slots as u8 {
+            let one_word = distinct.filter(|&(first, n)| s >= first && s - first < n).map(|(first, _)| usize::from(first));
             let Some(filter) = eff.target_filter_for_slot(s) else { break };
             let mut opts: Vec<Option<Target>> =
                 g.legal_targets_for_filter(filter, eff.accepts_player_target(), seat, card_id).into_iter().map(Some).collect();
@@ -823,6 +820,9 @@ fn target_combinations(
                 for o in &opts {
                     // A later slot can't be filled once an earlier one is empty.
                     if o.is_some() && base.last().is_some_and(|b: &Option<Target>| b.is_none()) {
+                        continue;
+                    }
+                    if o.is_some() && one_word.is_some_and(|first| base[first..].contains(o)) {
                         continue;
                     }
                     let mut c = base.clone();

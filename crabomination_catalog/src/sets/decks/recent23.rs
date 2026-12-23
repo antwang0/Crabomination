@@ -64,10 +64,9 @@ pub fn tapestry_warden() -> CardDefinition {
             effect: StaticEffect::GrantKeyword {
                 applies_to: Selector::EachPermanent(
                     SelectionRequirement::Creature
-                        .and(SelectionRequirement::ControlledByYou)
-                        .and(SelectionRequirement::ToughnessGreaterThanPower),
+                        .and(SelectionRequirement::ControlledByYou),
                 ),
-                keyword: Keyword::AssignsCombatDamageByToughness,
+                keyword: Keyword::AssignsCombatDamageByGreaterToughness,
             },
         }, StaticAbility {
             description: "Your creatures with toughness > power station using toughness",
@@ -100,10 +99,9 @@ pub fn ancient_lumberknot() -> CardDefinition {
             effect: StaticEffect::GrantKeyword {
                 applies_to: Selector::EachPermanent(
                     SelectionRequirement::Creature
-                        .and(SelectionRequirement::ControlledByYou)
-                        .and(SelectionRequirement::ToughnessGreaterThanPower),
+                        .and(SelectionRequirement::ControlledByYou),
                 ),
-                keyword: Keyword::AssignsCombatDamageByToughness,
+                keyword: Keyword::AssignsCombatDamageByGreaterToughness,
             },
         }],
         ..Default::default()

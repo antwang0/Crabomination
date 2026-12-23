@@ -2179,7 +2179,7 @@ fn bark_of_doran_hits_with_toughness() {
     let druid = ready(&mut g, 0, catalog::great_forest_druid());
     let bark = ready(&mut g, 0, catalog::bark_of_doran());
     equip_to(&mut g, bark, druid);
-    assert!(has_kw(&g, druid, Keyword::AssignsCombatDamageByToughness));
+    assert!(has_kw(&g, druid, Keyword::AssignsCombatDamageByGreaterToughness));
     let life = g.players[1].life;
     attack_with(&mut g, &[druid]);
     run_to(&mut g, 0, TurnStep::PostCombatMain);
