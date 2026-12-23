@@ -17,6 +17,9 @@ use std::sync::Arc;
 
 pub mod table;
 pub mod counterfactual;
+mod stack;
+
+pub use stack::StackedTrainer;
 
 use candle_core::{DType, Device, Result as CResult, Tensor};
 use candle_nn::{
@@ -572,13 +575,18 @@ fn embed(emb: &Embedding, ids: &Tensor) -> CResult<Tensor> {
     let w = emb.embeddings(); // [V, E]
     let (v, e) = w.dims2()?;
     let mut shape = ids.dims().to_vec();
+    shape.push(e);
+    one_hot(ids, v, w.dtype())?.matmul(w)?.reshape(shape)
+}
+
+/// `[J, V]`: a one-hot row per id in `ids`, flattened (see [`embed`]).
+fn one_hot(ids: &Tensor, v: usize, dtype: DType) -> CResult<Tensor> {
     let idx = ids.flatten_all()?.to_dtype(DType::U32)?.unsqueeze(1)?; // [J, 1]
     let j = idx.dim(0)?;
-    let ones = Tensor::ones((j, 1), w.dtype(), ids.device())?;
-    let onehot = Tensor::zeros((j, v), w.dtype(), ids.device())?;
-    onehot.scatter_set(&idx, &ones, 1)?; // [J, V]
-    shape.push(e);
-    onehot.matmul(w)?.reshape(shape)
+    let ones = Tensor::ones((j, 1), dtype, ids.device())?;
+    let onehot = Tensor::zeros((j, v), dtype, ids.device())?;
+    onehot.scatter_set(&idx, &ones, 1)?;
+    Ok(onehot)
 }
 
 thread_local! {
@@ -679,6 +687,36 @@ fn add_group_tag(h: &Tensor, group: &Embedding, g: usize) -> CResult<Tensor> {
     h.broadcast_add(&group.embeddings().narrow(0, g, 1)?)
 }
 
+/// Masked multi-head attention over the row-packed layout: `q`, `k` and `v`
+/// `[B, L, D]`, already projected, to the context `[B, L, D]`.
+fn attend_packed(q: Tensor, k: Tensor, v: Tensor, p: &PackedRows) -> CResult<Tensor> {
+    let (b, n, d) = q.dims3()?;
+    let heads = attn_heads();
+    let hd = d / heads;
+    let scale = 1.0 / (hd as f64).sqrt();
+    let split = |t: Tensor| -> CResult<Tensor> {
+        t.reshape((b, n, heads, hd))?.transpose(1, 2)?.contiguous()
+    };
+    let (q, k, v) = (split(q)?, split(k)?, split(v)?);
+    let half = attn_bf16() && q.device().is_cuda();
+    let (q, k, v) = if half {
+        (q.to_dtype(DType::BF16)?, k.to_dtype(DType::BF16)?, v.to_dtype(DType::BF16)?)
+    } else {
+        (q, k, v)
+    };
+    let scores = q.matmul(&k.transpose(2, 3)?)?;
+    let scores = if half { scores.to_dtype(DType::F32)? } else { scores };
+    let scores = (scores * scale)?;
+    let keybias = ((p.mask.reshape((b, 1, 1, n))? - 1.0)? * 1e9)?;
+    let attn = softmax_attn(&scores.broadcast_add(&keybias)?)?;
+    let ctx = if half {
+        attn.to_dtype(DType::BF16)?.matmul(&v)?.to_dtype(DType::F32)?
+    } else {
+        attn.matmul(&v)?
+    };
+    ctx.transpose(1, 2)?.contiguous()?.reshape((b, n, d))
+}
+
 impl AttnLayer {
     /// [`apply`](Self::apply) over the row-packed layout: one `[B, L, D]`
     /// sequence, the group tag from each slot's membership, padding keys
@@ -687,32 +725,7 @@ impl AttnLayer {
         let (b, n, d) = h.dims3()?;
         let tag = p.tag_hot.matmul(self.group.embeddings())?.reshape((b, n, d))?;
         let x = (h + tag)?;
-        let heads = attn_heads();
-        let hd = d / heads;
-        let scale = 1.0 / (hd as f64).sqrt();
-        let split = |t: Tensor| -> CResult<Tensor> {
-            t.reshape((b, n, heads, hd))?.transpose(1, 2)?.contiguous()
-        };
-        let q = split(self.q.forward(&x)?)?;
-        let k = split(self.k.forward(&x)?)?;
-        let v = split(self.v.forward(&x)?)?;
-        let half = attn_bf16() && h.device().is_cuda();
-        let (q, k, v) = if half {
-            (q.to_dtype(DType::BF16)?, k.to_dtype(DType::BF16)?, v.to_dtype(DType::BF16)?)
-        } else {
-            (q, k, v)
-        };
-        let scores = q.matmul(&k.transpose(2, 3)?)?;
-        let scores = if half { scores.to_dtype(DType::F32)? } else { scores };
-        let scores = (scores * scale)?;
-        let keybias = ((p.mask.reshape((b, 1, 1, n))? - 1.0)? * 1e9)?;
-        let attn = softmax_attn(&scores.broadcast_add(&keybias)?)?;
-        let ctx = if half {
-            attn.to_dtype(DType::BF16)?.matmul(&v)?.to_dtype(DType::F32)?
-        } else {
-            attn.matmul(&v)?
-        };
-        let ctx = ctx.transpose(1, 2)?.contiguous()?.reshape((b, n, d))?;
+        let ctx = attend_packed(self.q.forward(&x)?, self.k.forward(&x)?, self.v.forward(&x)?, p)?;
         h.add(&self.o.forward(&ctx)?)?.relu()
     }
 
@@ -868,6 +881,27 @@ impl TStackLayer {
     }
 }
 
+/// The trunk's input `[B, 2 * G * H + GLOBAL_FEATS]` from the packed objects'
+/// hidden states `[B, L, H]`. Pooling is per group through the membership
+/// matrix: the means are one batched matmul, the maxima a masked max over the
+/// slots.
+fn pool_packed(h: &Tensor, p: &PackedRows, global: &Tensor) -> CResult<Tensor> {
+    let hm = h.broadcast_mul(&p.mask)?;
+    let count = p.member.sum_keepdim(2)?; // [B,G,1]
+    let mean = p.member.matmul(&hm)?.broadcast_div(&count.maximum(1f64)?)?; // [B,G,H]
+    let sink = p.member.affine(1e9, -1e9)?.unsqueeze(3)?; // [B,G,L,1]
+    let mx = hm.unsqueeze(1)?.broadcast_add(&sink)?.max(2)?; // [B,G,H]
+    let mx = mx.broadcast_mul(&count.minimum(1f64)?)?;
+    let mut pooled: Vec<Tensor> = Vec::with_capacity(2 * NUM_GROUPS + 1);
+    for g in 0..NUM_GROUPS {
+        pooled.push(mean.narrow(1, g, 1)?.squeeze(1)?);
+        pooled.push(mx.narrow(1, g, 1)?.squeeze(1)?);
+    }
+    pooled.push(global.clone());
+    let refs: Vec<&Tensor> = pooled.iter().collect();
+    Tensor::cat(&refs, 1)
+}
+
 impl PlayModel {
     /// Returns `(win probability, life-diff, game-len, aux)` predictions
     /// — the first three `[B, 1]`, aux `[B, AUX_FEATS]` and present only
@@ -1004,8 +1038,6 @@ impl PlayModel {
     }
 
     /// [`trunk_parts`](Self::trunk_parts)' value on the row-packed layout.
-    /// Pooling is per group through the membership matrix: the means are
-    /// one batched matmul, the maxima a masked max over the slots.
     fn trunk_packed(&self, p: &PackedRows, global: &Tensor) -> CResult<Tensor> {
         assert!(self.tstack.is_none(), "the transformer stack takes the per-group layout");
         let e = embed(&self.emb, &p.ids)?; // [B,L,E]
@@ -1017,20 +1049,7 @@ impl PlayModel {
                 h = more.apply_packed(&h, p)?;
             }
         }
-        let hm = h.broadcast_mul(&p.mask)?;
-        let count = p.member.sum_keepdim(2)?; // [B,G,1]
-        let mean = p.member.matmul(&hm)?.broadcast_div(&count.maximum(1f64)?)?; // [B,G,H]
-        let sink = p.member.affine(1e9, -1e9)?.unsqueeze(3)?; // [B,G,L,1]
-        let mx = hm.unsqueeze(1)?.broadcast_add(&sink)?.max(2)?; // [B,G,H]
-        let mx = mx.broadcast_mul(&count.minimum(1f64)?)?;
-        let mut pooled: Vec<Tensor> = Vec::with_capacity(2 * NUM_GROUPS + 1);
-        for g in 0..NUM_GROUPS {
-            pooled.push(mean.narrow(1, g, 1)?.squeeze(1)?);
-            pooled.push(mx.narrow(1, g, 1)?.squeeze(1)?);
-        }
-        pooled.push(global.clone());
-        let refs: Vec<&Tensor> = pooled.iter().collect();
-        let t = Tensor::cat(&refs, 1)?;
+        let t = pool_packed(&h, p, global)?;
         let t1 = self.trunk1.forward(&t)?.relu()?;
         self.trunk2.forward(&t1)?.relu()
     }
@@ -1910,12 +1929,17 @@ pub fn prepare_pg_batch(rows: &[&DecisionRow]) -> PgBatch {
 /// saturation. Soft targets matter: at λ < 1 the target is a λ-return in
 /// [0, 1], for which BCE is still a proper scoring rule.
 fn binary_cross_entropy(p: &Tensor, t: &Tensor) -> CResult<Tensor> {
+    cross_entropy_terms(p, t)?.mean_all()
+}
+
+/// [`binary_cross_entropy`] before the mean, one term an element.
+fn cross_entropy_terms(p: &Tensor, t: &Tensor) -> CResult<Tensor> {
     const EPS: f64 = 1e-7;
     let p = p.clamp(EPS, 1.0 - EPS)?;
     let ones = p.ones_like()?;
     let pos = t.mul(&p.log()?)?;
     let neg = ones.sub(t)?.mul(&ones.sub(&p)?.log()?)?;
-    pos.add(&neg)?.neg()?.mean_all()
+    pos.add(&neg)?.neg()
 }
 
 impl Trainer {
@@ -1938,6 +1962,14 @@ impl Trainer {
     /// must be built, trained and saved on one thread.
     pub fn new_device_seeded(seed: u64) -> CResult<Device> {
         train_device_seeded(seed)
+    }
+
+    /// Restart `dev`'s initialisation draws from `seed`, so that several nets
+    /// built on one device start as they would on a
+    /// [`new_device_seeded`](Self::new_device_seeded) each. A no-op on the CPU,
+    /// which cannot be seeded.
+    pub fn reseed_device(dev: &Device, seed: u64) -> CResult<()> {
+        if dev.is_cuda() { dev.set_seed(seed) } else { Ok(()) }
     }
 
     /// [`new`](Self::new) on `dev`. Nets on one device take the same
@@ -3953,7 +3985,7 @@ mod tests {
         assert_ne!(dump(&a), dump(&b), "a different seed drew the same weights");
     }
 
-    fn small_cfg() -> NetConfig {
+    pub(crate) fn small_cfg() -> NetConfig {
         NetConfig {
             vocab: 12,
             emb_dim: 4,
@@ -3975,11 +4007,11 @@ mod tests {
         NetConfig { policy: true, ..small_cfg() }
     }
 
-    fn small_attn_cfg() -> NetConfig {
+    pub(crate) fn small_attn_cfg() -> NetConfig {
         NetConfig { attn: true, ..small_cfg() }
     }
 
-    fn random_state<R: Rng>(rng: &mut R, vocab: usize) -> EncodedState {
+    pub(crate) fn random_state<R: Rng>(rng: &mut R, vocab: usize) -> EncodedState {
         let mut s = EncodedState::default();
         for g in s.global.iter_mut() {
             *g = rng.random_range(-1.0..1.0);

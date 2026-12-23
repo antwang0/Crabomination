@@ -26,7 +26,7 @@
 //!                [--menu-decisions] [--policy-kinds] [--init-from W.safetensors]
 //!                [--mcts-fleet N] [--opp-head] [--search-value-weight F]
 //!                [--emb-dim N] [--obj-hidden N] [--h1 N] [--h2 N]
-//!                [--member-seeds A,B,..] [--no-deck-net]
+//!                [--member-seeds A,B,..] [--stack-members] [--no-deck-net]
 //!                [--gate-builder GAMES_PER_POOL] [--gate-builder-v3 GAMES_PER_POOL]
 //!
 //! The build net (Phase C) trains alongside the play net from the same
@@ -67,7 +67,8 @@ use crabomination::selfplay::{
 use crabomination::recommend::StopReason;
 use crabomination::server::bot::EvalWeights;
 use crabomination::server::encode::{Vocab, encode_deck};
-use crabomination_ml::{DeckNetConfig, DeckTrainer, NetConfig, SampleWindow, Trainer};
+use candle_core::Device;
+use crabomination_ml::{DeckNetConfig, DeckTrainer, NetConfig, SampleWindow, StackedTrainer, Trainer};
 use crabomination_nn::{DeckNet, DeckRow, TrainRow};
 use rand::rngs::StdRng;
 use rand::{RngExt, SeedableRng};
@@ -198,6 +199,12 @@ struct Args {
     /// `--steps-per-game` are per member, so k members cost one run's games
     /// and teacher forwards, not k. Empty = one net, `--seed`'s, in `--out`.
     member_seeds: Vec<u64>,
+    /// `--stack-members` (with `--member-seeds`): one learner steps every member
+    /// in one batched forward / backward (`StackedTrainer`), instead of a
+    /// learner thread each. The members move in lockstep; draws, labels,
+    /// checkpoints and files are per member as without it. Same numbers up to
+    /// float rounding, not bit for bit.
+    stack_members: bool,
     /// Skip the deck net that trains beside the value net (~10 % of a FRA
     /// run's learner time, x57); no `deck-latest.safetensors` is written.
     no_deck_net: bool,
@@ -520,6 +527,7 @@ fn parse_args() -> Args {
         out: PathBuf::from("nets"),
         seed: 0x0505_ACAD,
         member_seeds: Vec::new(),
+        stack_members: false,
         no_deck_net: false,
         use_best: None,
         actor_det: None,
@@ -718,6 +726,7 @@ fn parse_args() -> Args {
             "--ablate" => {
                 a.ablate = val().split(',').map(|s| s.trim().to_string()).collect();
             }
+            "--stack-members" => a.stack_members = true,
             "--member-seeds" => {
                 a.member_seeds = val().split(',').map(|x| x.trim().parse().expect("--member-seeds a,b,..")).collect();
             }
@@ -854,6 +863,14 @@ fn parse_args() -> Args {
         assert!(
             !a.record_decisions && !a.muon && a.relabel_new,
             "--member-seeds trains value nets only (no --record-decisions / --pg / --muon) and needs --relabel-mode new"
+        );
+    }
+    if a.stack_members {
+        assert!(a.member_seeds.len() > 1, "--stack-members stacks the nets of --member-seeds");
+        assert!(a.no_deck_net, "--stack-members trains no deck nets; add --no-deck-net");
+        assert!(
+            !a.aux && !a.opp_head && !a.policy_head && a.blocks == 0 && a.ema.is_none() && a.init_from.is_none(),
+            "--stack-members stacks the plain value net (no --aux / --opp-head / --policy-head / --blocks / --ema / --init-from)"
         );
     }
     a
@@ -1408,7 +1425,7 @@ fn actor_loop(shared: &Shared, args: &Args, vocab: &Vocab, deck_judge: Option<&D
 /// drained into `stats.jsonl` at each one. Added after round 11's runs
 /// reached only 1.56× of the 6× reuse cap and only arithmetic on the flags
 /// showed the λ-relabel pass was why.
-#[derive(Default)]
+#[derive(Default, Clone)]
 struct LearnerTiming {
     sample: std::time::Duration,
     step: std::time::Duration,
@@ -1460,6 +1477,24 @@ fn sample_owned(shared: &Shared, member: usize, n: usize, rng: &mut StdRng, labe
     let w = shared.window.lock().unwrap();
     let draws = if labelled { w.sample_labelled_with_targets(member, n, rng) } else { w.sample_with_targets(member, n, rng) };
     draws.into_iter().map(|(r, t)| (r.clone(), t)).collect()
+}
+
+/// `member`'s next value batch. `queue` holds the rest of a `--bucket` draw.
+fn draw_batch(shared: &Shared, member: usize, args: &Args, queue: &mut Vec<Vec<Draw>>, rng: &mut StdRng) -> Vec<Draw> {
+    if args.bucket > 1 || args.early_ply_weight < 1.0 {
+        if queue.is_empty() {
+            *queue = sample_bucketed(shared, member, args, rng);
+        }
+        queue.pop().expect("a bucketed batch")
+    } else if args.hard_beta > 0.0 {
+        let w = shared.window.lock().unwrap();
+        w.sample_weighted_with_targets(member, args.batch, args.hard_beta, rng)
+            .into_iter()
+            .map(|(r, t)| (r.clone(), t))
+            .collect()
+    } else {
+        sample_owned(shared, member, args.batch, rng, args.sample_labelled)
+    }
 }
 
 /// Wilson score interval (z = 1.96), same construction as bot_ladder's.
@@ -2084,6 +2119,211 @@ fn bench_learner(m: &Member, trainer: &mut crabomination_ml::Trainer) {
     }
 }
 
+/// `--bench-learner N --member-seeds .. --stack-members`: the stacked step
+/// against a learner thread a member (the default), on the same fixed rows from
+/// the same inits, interleaved for five rounds. Prints the time a step of the
+/// whole set takes in each round (another job on the GPU shows as a round out
+/// of line, so read the medians), and how far apart the two end up: the losses step
+/// by step and the weights at the end, beside two runs of the thread path and
+/// a run of it with every batch's rows reversed (the same mathematics, rounded
+/// in another order), which is what rounding alone does to it.
+fn bench_stack(args: &Args, vocab: &Vocab) {
+    const WARMUP: usize = 30;
+    type Weights = std::collections::BTreeMap<String, Vec<f32>>;
+    /// One run of the whole set.
+    struct Run {
+        ms: f64,
+        pack_ms: f64,
+        packed_ms: f64,
+        loss: Vec<Vec<f32>>, // member, step
+        start: Vec<Weights>,
+        end: Vec<Weights>,
+        auc: Vec<f32>,
+    }
+    let p = args.holdout_file.as_ref().expect("--bench-learner needs --holdout-file");
+    let bytes = std::fs::read(p).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
+    let rows = crabomination_nn::read_shard(&bytes).expect("not a shard");
+    drop(bytes);
+    let split = rows.len() * 3 / 4;
+    let ms = members(args);
+    let cfg = net_config(args, vocab.size());
+    let steps = args.bench_learner as usize;
+    let draw = |rng: &mut StdRng, reversed: bool| -> Vec<(&TrainRow, f32)> {
+        let mut b: Vec<(&TrainRow, f32)> = (0..args.batch)
+            .map(|_| {
+                let r = &rows[rng.random_range(0..split)];
+                (r, r.win)
+            })
+            .collect();
+        if reversed {
+            b.reverse();
+        }
+        b
+    };
+    let weights = |t: &Trainer| -> Weights {
+        let data = t.varmap.data().lock().unwrap();
+        data.iter().map(|(n, v)| (n.clone(), v.flatten_all().unwrap().to_vec1().expect("weights"))).collect()
+    };
+    let held: Vec<&TrainRow> = rows[split..].iter().collect();
+    let score = |t: &Trainer| {
+        let p = t.predict_win_batch(&held, 512).expect("predict");
+        auc(p.iter().zip(&held).map(|(&p, r)| (p, r.win)))
+    };
+    let threads = |reversed: bool| -> Run {
+        let barrier = std::sync::Barrier::new(ms.len());
+        let parts: Vec<_> = std::thread::scope(|scope| {
+            let handles: Vec<_> = ms
+                .iter()
+                .map(|m| {
+                    let (barrier, draw, weights, score, cfg) = (&barrier, &draw, &weights, &score, &cfg);
+                    scope.spawn(move || {
+                        let mut t = new_trainer(&m.args, cfg, None);
+                        let start = weights(&t);
+                        let mut rng = StdRng::seed_from_u64(m.args.seed);
+                        let mut loss = Vec::with_capacity(WARMUP + steps);
+                        let mut t0 = Instant::now();
+                        for k in 0..WARMUP + steps {
+                            if k == WARMUP {
+                                barrier.wait();
+                                t0 = Instant::now();
+                            }
+                            loss.push(t.train_step_with_targets(&draw(&mut rng, reversed)).expect("step").total);
+                        }
+                        let t1 = Instant::now();
+                        (t0, t1, loss, start, weights(&t), score(&t))
+                    })
+                })
+                .collect();
+            handles.into_iter().map(|h| h.join().expect("a learner thread")).collect()
+        });
+        let t0 = parts.iter().map(|p| p.0).min().unwrap();
+        let t1 = parts.iter().map(|p| p.1).max().unwrap();
+        let mut run =
+            Run { ms: 1e3 * (t1 - t0).as_secs_f64() / steps as f64, pack_ms: 0.0, packed_ms: 0.0, loss: vec![], start: vec![], end: vec![], auc: vec![] };
+        for (_, _, loss, start, end, auc) in parts {
+            run.loss.push(loss);
+            run.start.push(start);
+            run.end.push(end);
+            run.auc.push(auc);
+        }
+        run
+    };
+    // On a thread of its own, as a learner is: candle's CUDA stream is the thread's.
+    let stacked = || -> Run {
+        let body = || {
+            let dev = Trainer::new_device().expect("device");
+            let nets: Vec<Trainer> = ms.iter().map(|m| new_trainer(&m.args, &cfg, Some(&dev))).collect();
+            let mut stack = StackedTrainer::new(nets).expect("stack the members");
+            let start = stack.nets().unwrap().iter().map(weights).collect();
+            let mut rngs: Vec<StdRng> = ms.iter().map(|m| StdRng::seed_from_u64(m.args.seed)).collect();
+            let mut loss = vec![Vec::with_capacity(WARMUP + steps); ms.len()];
+            let mut t0 = Instant::now();
+            for k in 0..WARMUP + steps {
+                if k == WARMUP {
+                    t0 = Instant::now();
+                }
+                let batches: Vec<_> = rngs.iter_mut().map(|rng| draw(rng, false)).collect();
+                let parts = stack.train_step_with_targets(&batches).expect("stacked step");
+                loss.iter_mut().zip(parts).for_each(|(l, p)| l.push(p.total));
+            }
+            let ms = 1e3 * t0.elapsed().as_secs_f64() / steps as f64;
+            let nets = stack.nets().expect("the members' weights");
+            let (end, auc) = (nets.iter().map(weights).collect(), nets.iter().map(score).collect());
+            // Where the step goes: packing and uploading the set's rows, which
+            // the GPU waits for here and the thread path overlaps with other
+            // members' work, and the rest.
+            const REPS: usize = 40;
+            let batches: Vec<Vec<_>> =
+                (0..REPS).map(|_| rngs.iter_mut().map(|rng| draw(rng, false)).collect()).collect();
+            let t0 = Instant::now();
+            let packed: Vec<_> = batches.iter().map(|b| stack.pack(b).expect("pack")).collect();
+            let pack = t0.elapsed();
+            stack.step(&packed[0]).expect("drain the uploads");
+            let t0 = Instant::now();
+            packed.iter().for_each(|b| drop(stack.step(b).expect("step")));
+            let each = |t: std::time::Duration| 1e3 * t.as_secs_f64() / REPS as f64;
+            Run { ms, pack_ms: each(pack), packed_ms: each(t0.elapsed()), loss, start, end, auc }
+        };
+        std::thread::scope(|scope| scope.spawn(body).join().expect("the stacked learner"))
+    };
+    println!("bench: {} rows, {} members, batch {}, {steps} steps after {WARMUP}", rows.len(), ms.len(), args.batch);
+    let (mut a, mut b) = (Vec::new(), Vec::new());
+    for round in 1..=5 {
+        let (x, y) = (threads(false), stacked());
+        println!(
+            "round {round}: a step of the set {:.2} ms as threads, {:.2} ms stacked (pack and upload {:.2} ms, the \
+             step on a packed batch {:.2} ms)",
+            x.ms, y.ms, y.pack_ms, y.packed_ms
+        );
+        a.push(x);
+        b.push(y);
+    }
+    let reversed = threads(true);
+    let median = |r: &[Run], f: fn(&Run) -> f64| {
+        let mut v: Vec<f64> = r.iter().map(f).collect();
+        v.sort_by(f64::total_cmp);
+        v[v.len() / 2]
+    };
+    let (x, y, packed) = (median(&a, |r| r.ms), median(&b, |r| r.ms), median(&b, |r| r.packed_ms));
+    println!(
+        "median: threads {x:.2} ms, stacked {y:.2} ms, threads / stacked {:.3}x; with packing free at most {:.3}x",
+        x / y,
+        x / packed
+    );
+    assert!(a[0].start == b[0].start, "the two paths start from different weights");
+    // Largest loss difference over the members, by step range.
+    let marks: Vec<usize> = [1, 2, 3, 5, 10, 20, 30, 50, 100, 200, 300, 500, 1000, 2000]
+        .into_iter()
+        .filter(|&k| k < WARMUP + steps)
+        .chain([WARMUP + steps])
+        .collect();
+    let losses = |x: &Run, y: &Run| -> String {
+        let mut lo = 0;
+        marks
+            .iter()
+            .map(|&hi| {
+                let range = std::mem::replace(&mut lo, hi)..hi;
+                let d = x.loss.iter().zip(&y.loss).flat_map(|(x, y)| x[range.clone()].iter().zip(&y[range.clone()]));
+                format!(" {hi}:{:.1e}", d.map(|(x, y)| (x - y).abs()).fold(0f32, f32::max))
+            })
+            .collect()
+    };
+    // Per member: the distance between the two nets as a share of how far
+    // training moved the first one. `attn.k.bias` has no gradient but rounding
+    // (softmax ignores it), which Adam blows up to full steps that move no output.
+    let distance = |x: &Run, y: &Run| -> String {
+        (0..ms.len())
+            .map(|m| {
+                let (mut apart, mut moved, mut most) = (0f64, 0f64, (0f32, ""));
+                for (name, xs) in x.end[m].iter().filter(|(n, _)| *n != "attn.k.bias") {
+                    let (ys, zs) = (&y.end[m][name], &x.start[m][name]);
+                    for ((x, y), z) in xs.iter().zip(ys).zip(zs) {
+                        apart += ((x - y) as f64).powi(2);
+                        moved += ((x - z) as f64).powi(2);
+                        if (x - y).abs() > most.0 {
+                            most = ((x - y).abs(), name);
+                        }
+                    }
+                }
+                format!(" {:.2e} (max {:.1e} {})", (apart / moved).sqrt(), most.0, most.1)
+            })
+            .collect()
+    };
+    for (name, x, y) in [
+        ("threads vs threads again", &a[0], &a[1]),
+        ("stacked vs stacked again", &b[0], &b[1]),
+        ("threads vs stacked", &a[0], &b[0]),
+        ("threads vs threads, rows reversed", &a[0], &reversed),
+    ] {
+        println!("{name}: largest loss difference up to step{}", losses(x, y));
+        println!("{name}: weights apart / moved, a member:{}", distance(x, y));
+    }
+    let aucs = |r: &Run| r.auc.iter().map(|a| format!(" {a:.4}")).collect::<String>();
+    println!("held-out auc: threads{}, stacked{}, reversed{}", aucs(&a[0]), aucs(&b[0]), aucs(&reversed));
+    let last: Vec<f32> = a[0].loss.iter().map(|l| *l.last().unwrap()).collect();
+    println!("last losses, threads: {last:.4?}");
+}
+
 fn main() {
     let args = parse_args();
     assert!(
@@ -2166,6 +2406,10 @@ fn main() {
         pairwise(&args, &vocab, games);
         return;
     }
+    if args.bench_learner > 0 && args.stack_members {
+        bench_stack(&args, &vocab);
+        return;
+    }
     if args.bench_learner > 0 {
         // `--member-seeds`: that many learners at once, a thread each, as a
         // shared-stream run trains them.
@@ -2173,7 +2417,7 @@ fn main() {
             for m in members(&args) {
                 let vocab = &vocab;
                 scope.spawn(move || {
-                    let mut trainer = new_trainer(&m.args, &net_config(&m.args, vocab.size()));
+                    let mut trainer = new_trainer(&m.args, &net_config(&m.args, vocab.size()), None);
                     bench_learner(&m, &mut trainer);
                 });
             }
@@ -2467,6 +2711,7 @@ fn main() {
         let teachers_r = teachers.as_slice();
         let run = move |m: &Member| learn(m, vocab_r, shared_r, teachers_r, teach_inline);
         let (last, others) = members.split_last().expect("a member");
+        let others = if args.stack_members { &[] } else { others };
         let others: Vec<_> = others
             .iter()
             .map(|m| {
@@ -2477,7 +2722,11 @@ fn main() {
                     .expect("spawn learner")
             })
             .collect();
-        run(last);
+        if args.stack_members {
+            learn_stacked(&members, vocab_r, shared_r, teachers_r, teach_inline);
+        } else {
+            run(last);
+        }
         for h in others {
             h.join().expect("a learner thread");
         }
@@ -2525,7 +2774,8 @@ fn main() {
 }
 
 /// The learner's net, built as the flags ask, before any weights are loaded.
-fn new_trainer(args: &Args, cfg: &crabomination_ml::NetConfig) -> Trainer {
+/// It gets a device of its own, or shares `on`; `--seed`'s init is the same.
+fn new_trainer(args: &Args, cfg: &crabomination_ml::NetConfig, on: Option<&Device>) -> Trainer {
     let mut trainer = if args.muon {
         Trainer::new_muon(
             cfg,
@@ -2538,7 +2788,13 @@ fn new_trainer(args: &Args, cfg: &crabomination_ml::NetConfig) -> Trainer {
         .expect("muon trainer init")
     } else {
         // `--seed`'s init, whichever member's thread this is.
-        let dev = Trainer::new_device_seeded(args.seed).expect("trainer device");
+        let dev = match on {
+            Some(dev) => {
+                Trainer::reseed_device(dev, args.seed).expect("seed the shared device");
+                dev.clone()
+            }
+            None => Trainer::new_device_seeded(args.seed).expect("trainer device"),
+        };
         Trainer::new_on(cfg, args.lr, dev).expect("trainer init")
     };
     trainer.set_bce(args.bce);
@@ -2568,8 +2824,8 @@ struct Learner {
 
 /// Build a member's nets and load what the run starts from (a resume,
 /// `--init-from`, `--pg`'s pilot, `--seed-emb`). Call it on the thread that
-/// will train them.
-fn new_learner(m: &Member, vocab: &Vocab) -> Learner {
+/// will train them. `on`: see [`new_trainer`].
+fn new_learner(m: &Member, vocab: &Vocab, on: Option<&Device>) -> Learner {
     let (args, tag) = (&m.args, &m.tag);
     let pg_cfg = crabomination_ml::PgConfig {
         rho_max: args.pg_rho_max,
@@ -2609,7 +2865,7 @@ fn new_learner(m: &Member, vocab: &Vocab) -> Learner {
         }
         _ => net_config(args, vocab.size()),
     };
-    let mut trainer = new_trainer(args, &cfg);
+    let mut trainer = new_trainer(args, &cfg, on);
     if args.reset_unseen {
         trainer.track_seen_cards(cfg.vocab);
         eprintln!("{tag}unseen embedding rows save as the unknown row (--reset-unseen)");
@@ -2749,12 +3005,140 @@ fn teach_rows(teachers: &[Trainer], rows: &[&TrainRow]) -> Option<(Vec<f32>, Vec
     Some((mean, sd))
 }
 
+/// What a learner's throttles allow next ([`gate`]).
+enum Gate {
+    Step,
+    /// Nap, then ask again.
+    Wait,
+    /// The budget is spent and no more data is coming.
+    Stop,
+}
+
+/// Whether a learner `step` steps and `consumed` samples in may take another:
+/// the reuse cap, `--steps-per-game`, and, once the actors are done, the tail
+/// allowance (`tail`: samples consumed when they finished, and the allowance).
+fn gate(args: &Args, shared: &Shared, step: u64, consumed: u64, tail: &mut Option<(u64, u64)>) -> Gate {
+    // The throttle's unit: rows and the value batch, or — PG-only —
+    // decisions and the PG batch.
+    let pushed = if args.pg_only {
+        shared.decisions_pushed.load(Ordering::Relaxed)
+    } else {
+        shared.rows_pushed.load(Ordering::Relaxed)
+    };
+    let unit = if args.pg_only { args.pg_batch } else { args.batch } as u64;
+    let actors_live = shared.live_actors.load(Ordering::Relaxed) > 0;
+    // Once generation ends, the global reuse budget would pile every
+    // further sample onto the final window (~14× visits measured on
+    // the first release run). Grant the tail `--tail-reuse` passes
+    // over the window it has, then stop.
+    if !actors_live && tail.is_none() {
+        let wlen = if args.pg_only {
+            shared.decisions.lock().unwrap().len() as u64
+        } else {
+            shared.window.lock().unwrap().len() as u64
+        };
+        *tail = Some((consumed, (args.tail_reuse * wlen as f64) as u64));
+    }
+    if let Some((at, budget)) = *tail
+        && consumed - at + unit > budget
+    {
+        return Gate::Stop;
+    }
+    let budget = (args.reuse * pushed as f64) as u64;
+    // `--steps-per-game`, the learner's side: wait while it is
+    // ahead of the actors. Off once generation ends (the tail).
+    let games_done = shared.games_done.load(Ordering::Relaxed);
+    let pin_ahead = args.steps_per_game > 0.0 && actors_live && {
+        let origin = shared.pin_origin.load(Ordering::Relaxed);
+        origin != u64::MAX
+            && step as f64
+                >= args.steps_per_game * (games_done.saturating_sub(origin) + pin_slack(args)) as f64
+    };
+    if pushed < args.min_window || consumed + unit > budget || pin_ahead {
+        // With no more data coming, the reuse budget is spent.
+        return if actors_live { Gate::Wait } else { Gate::Stop };
+    }
+    // The first learner to step sets the origin for all of them.
+    let _ = shared.pin_origin.compare_exchange(u64::MAX, games_done, Ordering::Relaxed, Ordering::Relaxed);
+    Gate::Step
+}
+
+/// Whether the λ-returns are due a refresh, which is every `relabel_every`
+/// steps: computed through the net, they go stale as it learns, and each
+/// refresh is a forward pass over the window. Skipped at λ = 1. `starved`: a
+/// learner that had labels has none left.
+fn relabel_due(args: &Args, shared: &Shared, step: u64, starved: bool) -> bool {
+    args.lambda < 1.0
+        && (starved || step.is_multiple_of(args.relabel_every))
+        && shared.window.lock().unwrap().len() as u64 >= args.min_window
+}
+
+/// Refresh `member`'s λ-returns through its net, `trainer`.
+fn relabel(member: usize, args: &Args, shared: &Shared, trainer: &Trainer, teachers: &[Trainer], teach_inline: bool) {
+    // `CRAB_RELABEL_HOLD_LOCK=1`: hold the window lock across
+    // each chunk's forward, as before 2026-12-12 (the A/B arm).
+    let hold = std::env::var_os("CRAB_RELABEL_HOLD_LOCK").is_some();
+    let value_raw = |rows: &[&TrainRow]| trainer.predict_win_batch(rows, 512).unwrap_or_default();
+    let value = |rows: &[&TrainRow]| {
+        let _g = hold.then(|| shared.window.lock().unwrap());
+        value_raw(rows)
+    };
+    if !teach_inline {
+        // The teacher thread's (mean, spread), read here.
+        crabomination_ml::SampleWindow::relabel_taught_new_rows_chunked(
+            &shared.window,
+            member,
+            args.lambda,
+            args.teacher_alpha,
+            8192,
+            value,
+        );
+    } else if !teachers.is_empty() {
+        // x28: distill (alpha 1: the teacher mean) or the
+        // student's λ-return; the spread rides as hardness.
+        let alpha = args.teacher_alpha;
+        crabomination_ml::SampleWindow::relabel_teacher_new_rows_chunked(
+            &shared.window,
+            args.lambda,
+            alpha,
+            8192,
+            |rows: &[&TrainRow]| {
+                let _g = hold.then(|| shared.window.lock().unwrap());
+                let Some((mean, sd)) = teach_rows(teachers, rows) else { return Vec::new() };
+                let boot = if alpha >= 1.0 { mean.clone() } else { value_raw(rows) };
+                if boot.len() != rows.len() {
+                    return Vec::new();
+                }
+                (0..rows.len()).map(|i| (boot[i], mean[i], sd[i])).collect()
+            },
+        );
+    } else if args.relabel_new && std::env::var_os("CRAB_RELABEL_ONE_LOCK").is_none() {
+        // Chunked: actors push between chunks (x20 item 16).
+        crabomination_ml::SampleWindow::relabel_lambda_new_rows_chunked(
+            &shared.window,
+            member,
+            args.lambda,
+            8192,
+            value,
+        );
+    } else {
+        assert_eq!(member, 0, "the one-lock relabel labels member 0 only");
+        let mut w = shared.window.lock().unwrap();
+        if args.relabel_new {
+            w.relabel_lambda_new_rows(args.lambda, value_raw);
+        } else {
+            w.relabel_lambda(args.lambda, value_raw);
+        }
+        drop(w);
+    }
+}
+
 /// One member's learner, start to finish: relabel, sample, step and
 /// checkpoint until the budget, the tail or the stale stop ends it.
 fn learn(m: &Member, vocab: &Vocab, shared: &Shared, teachers: &[Trainer], teach_inline: bool) {
     let (args, tag, side) = (&m.args, &m.tag, &shared.learners[m.idx]);
     let start = shared.run_start;
-    let Learner { mut trainer, mut deck_trainer, pilot_trainer, pg_cfg } = new_learner(m, vocab);
+    let Learner { mut trainer, mut deck_trainer, pilot_trainer, pg_cfg } = new_learner(m, vocab, None);
     // Owned outside the scope so the prefetch worker can borrow it.
     let prefetch_stop_cell = AtomicBool::new(false);
     std::thread::scope(|scope| {
@@ -2835,120 +3219,21 @@ fn learn(m: &Member, vocab: &Vocab, shared: &Shared, teachers: &[Trainer], teach
             {
                 break;
             }
-            // The throttle's unit: rows and the value batch, or — PG-only —
-            // decisions and the PG batch.
-            let pushed = if pg_only {
-                shared.decisions_pushed.load(Ordering::Relaxed)
-            } else {
-                shared.rows_pushed.load(Ordering::Relaxed)
-            };
-            let unit = if pg_only { args.pg_batch } else { args.batch } as u64;
-            let actors_live = shared.live_actors.load(Ordering::Relaxed) > 0;
-            // Once generation ends, the global reuse budget would pile every
-            // further sample onto the final window (~14× visits measured on
-            // the first release run). Grant the tail `--tail-reuse` passes
-            // over the window it has, then stop.
-            if !actors_live && tail_budget.is_none() {
-                let wlen = if pg_only {
-                    shared.decisions.lock().unwrap().len() as u64
-                } else {
-                    shared.window.lock().unwrap().len() as u64
-                };
-                tail_budget = Some((consumed, (args.tail_reuse * wlen as f64) as u64));
-            }
-            if let Some((at, budget)) = tail_budget
-                && consumed - at + unit > budget
-            {
-                break;
-            }
-            let budget = (args.reuse * pushed as f64) as u64;
-            // `--steps-per-game`, the learner's side: wait while it is
-            // ahead of the actors. Off once generation ends (the tail).
-            let games_done = shared.games_done.load(Ordering::Relaxed);
-            let pin_ahead = args.steps_per_game > 0.0 && actors_live && {
-                let origin = shared.pin_origin.load(Ordering::Relaxed);
-                origin != u64::MAX
-                    && step as f64
-                        >= args.steps_per_game * (games_done.saturating_sub(origin) + pin_slack(args)) as f64
-            };
-            if pushed < args.min_window || consumed + unit > budget || pin_ahead {
-                if !actors_live {
-                    break; // no more data coming and the reuse budget is spent
-                }
-                let t0 = Instant::now();
-                std::thread::sleep(std::time::Duration::from_millis(args.learner_nap_ms));
-                timing.sleep += t0.elapsed();
-                continue;
-            }
-            // The first learner to step sets the origin for all of them.
-            let _ = shared.pin_origin.compare_exchange(u64::MAX, games_done, Ordering::Relaxed, Ordering::Relaxed);
-            if !pg_only {
-                // Refresh the λ-returns every `relabel_every` steps: computed
-                // through the net, they go stale as it learns, and each
-                // refresh is a forward pass over the window. Skipped at λ = 1.
-                let starved = was_labelled && shared.window.lock().unwrap().labelled(m.idx) == 0;
-                if args.lambda < 1.0
-                    && (starved || step.is_multiple_of(args.relabel_every))
-                    && shared.window.lock().unwrap().len() as u64 >= args.min_window
-                {
+            match gate(args, shared, step, consumed, &mut tail_budget) {
+                Gate::Step => {}
+                Gate::Wait => {
                     let t0 = Instant::now();
-                    // `CRAB_RELABEL_HOLD_LOCK=1`: hold the window lock across
-                    // each chunk's forward, as before 2026-12-12 (the A/B arm).
-                    let hold = std::env::var_os("CRAB_RELABEL_HOLD_LOCK").is_some();
-                    let value_raw =
-                        |rows: &[&TrainRow]| trainer.predict_win_batch(rows, 512).unwrap_or_default();
-                    let value = |rows: &[&TrainRow]| {
-                        let _g = hold.then(|| shared.window.lock().unwrap());
-                        value_raw(rows)
-                    };
-                    if !teach_inline {
-                        // The teacher thread's (mean, spread), read here.
-                        crabomination_ml::SampleWindow::relabel_taught_new_rows_chunked(
-                            &shared.window,
-                            m.idx,
-                            args.lambda,
-                            args.teacher_alpha,
-                            8192,
-                            value,
-                        );
-                    } else if !teachers.is_empty() {
-                        // x28: distill (alpha 1: the teacher mean) or the
-                        // student's λ-return; the spread rides as hardness.
-                        let alpha = args.teacher_alpha;
-                        crabomination_ml::SampleWindow::relabel_teacher_new_rows_chunked(
-                            &shared.window,
-                            args.lambda,
-                            alpha,
-                            8192,
-                            |rows: &[&TrainRow]| {
-                                let _g = hold.then(|| shared.window.lock().unwrap());
-                                let Some((mean, sd)) = teach_rows(teachers, rows) else { return Vec::new() };
-                                let boot = if alpha >= 1.0 { mean.clone() } else { value_raw(rows) };
-                                if boot.len() != rows.len() {
-                                    return Vec::new();
-                                }
-                                (0..rows.len()).map(|i| (boot[i], mean[i], sd[i])).collect()
-                            },
-                        );
-                    } else if args.relabel_new && std::env::var_os("CRAB_RELABEL_ONE_LOCK").is_none() {
-                        // Chunked: actors push between chunks (x20 item 16).
-                        crabomination_ml::SampleWindow::relabel_lambda_new_rows_chunked(
-                            &shared.window,
-                            m.idx,
-                            args.lambda,
-                            8192,
-                            value,
-                        );
-                    } else {
-                        assert_eq!(m.idx, 0, "the one-lock relabel labels member 0 only");
-                        let mut w = shared.window.lock().unwrap();
-                        if args.relabel_new {
-                            w.relabel_lambda_new_rows(args.lambda, value_raw);
-                        } else {
-                            w.relabel_lambda(args.lambda, value_raw);
-                        }
-                        drop(w);
-                    }
+                    std::thread::sleep(std::time::Duration::from_millis(args.learner_nap_ms));
+                    timing.sleep += t0.elapsed();
+                    continue;
+                }
+                Gate::Stop => break,
+            }
+            if !pg_only {
+                let starved = was_labelled && shared.window.lock().unwrap().labelled(m.idx) == 0;
+                if relabel_due(args, shared, step, starved) {
+                    let t0 = Instant::now();
+                    relabel(m.idx, args, shared, &trainer, teachers, teach_inline);
                     timing.relabel += t0.elapsed();
                 }
                 // Raw results are what the samplers fall back to with nothing
@@ -2966,22 +3251,7 @@ fn learn(m: &Member, vocab: &Vocab, shared: &Shared, teachers: &[Trainer], teach
                     raw_steps += none as u64;
                 }
                 let t0 = Instant::now();
-                let rows = if args.bucket > 1 || args.early_ply_weight < 1.0 {
-                    if bucket_queue.is_empty() {
-                        bucket_queue = sample_bucketed(shared, m.idx, args, &mut rng);
-                    }
-                    bucket_queue.pop().expect("a bucketed batch")
-                } else {
-                    if args.hard_beta > 0.0 {
-                        let w = shared.window.lock().unwrap();
-                        w.sample_weighted_with_targets(m.idx, args.batch, args.hard_beta, &mut rng)
-                            .into_iter()
-                            .map(|(r, t)| (r.clone(), t))
-                            .collect()
-                    } else {
-                        sample_owned(shared, m.idx, args.batch, &mut rng, args.sample_labelled)
-                    }
-                };
+                let rows = draw_batch(shared, m.idx, args, &mut bucket_queue, &mut rng);
                 timing.sample += t0.elapsed();
                 let refs: Vec<(&TrainRow, f32)> = rows.iter().map(|(r, t)| (&**r, *t)).collect();
                 if args.lr_cosine > 0 {
@@ -3218,6 +3488,168 @@ fn learn(m: &Member, vocab: &Vocab, shared: &Shared, teachers: &[Trainer], teach
             step, raw_steps, consumed
         );
     });
+}
+
+/// `--stack-members`: every member's learner in one, stepped together by a
+/// [`StackedTrainer`]. What [`learn`] does for the plain value recipe, with one
+/// budget and one step count for the set. A member that stops early
+/// (`--stop-after-stale`) keeps its published files and rides along unread
+/// until the last one stops.
+fn learn_stacked(ms: &[Member], vocab: &Vocab, shared: &Shared, teachers: &[Trainer], teach_inline: bool) {
+    /// One member's own share of the run's state.
+    struct Lane {
+        rng: StdRng,
+        queue: Vec<Vec<Draw>>,
+        loss_ema: [f32; 5],
+        best_auc: f32,
+        stale: u64,
+        done: bool,
+        prev: Interval,
+        stats_path: PathBuf,
+    }
+    // The members' flags differ in `seed` and `out` only.
+    let args = &ms[0].args;
+    let dev = Trainer::new_device().expect("the members' device");
+    let nets = ms.iter().map(|m| new_learner(m, vocab, Some(&dev)).trainer).collect();
+    let mut stack = StackedTrainer::new(nets).expect("stack the members");
+    eprintln!("{} members stacked into one learner step", ms.len());
+    let mut lanes: Vec<Lane> = ms
+        .iter()
+        .map(|m| Lane {
+            rng: StdRng::seed_from_u64(m.args.seed ^ 0x1EA4),
+            queue: Vec::new(),
+            loss_ema: [f32::NAN; 5],
+            best_auc: f32::NEG_INFINITY,
+            stale: 0,
+            done: false,
+            prev: Interval::default(),
+            stats_path: m.args.out.join("stats.jsonl"),
+        })
+        .collect();
+    let (mut step, mut consumed) = (0u64, 0u64);
+    let mut tail_budget = None::<(u64, u64)>;
+    let mut timing = LearnerTiming::default();
+    let labelled_draws = args.lambda < 1.0 && (args.sample_labelled || args.hard_beta > 0.0);
+    let (mut was_labelled, mut raw_steps) = (false, 0u64);
+    let nap = |timing: &mut LearnerTiming| {
+        let t0 = Instant::now();
+        std::thread::sleep(std::time::Duration::from_millis(args.learner_nap_ms));
+        timing.sleep += t0.elapsed();
+    };
+    // Publish every running member; the steps' timing is the set's.
+    let publish = |stack: &mut StackedTrainer, lanes: &mut [Lane], timing: &mut LearnerTiming, step, consumed| {
+        let nets = stack.nets().expect("the members' weights");
+        for ((m, net), lane) in ms.iter().zip(nets).zip(lanes).filter(|(_, lane)| !lane.done) {
+            let improved = checkpoint(
+                net,
+                None,
+                f32::NAN,
+                m,
+                shared,
+                step,
+                consumed,
+                lane.loss_ema,
+                shared.run_start,
+                &lane.stats_path,
+                &mut lane.best_auc,
+                [f32::NAN; 3],
+                [f32::NAN; 7],
+                None,
+                None,
+                &mut timing.clone(),
+                &mut lane.prev,
+            );
+            match improved {
+                Some(true) => lane.stale = 0,
+                Some(false) => lane.stale += 1,
+                None => {} // no holdout scored: says nothing either way
+            }
+        }
+        *timing = LearnerTiming::default();
+    };
+    while args.steps.is_none_or(|max| step < max) {
+        match gate(args, shared, step, consumed, &mut tail_budget) {
+            Gate::Step => {}
+            Gate::Wait => {
+                nap(&mut timing);
+                continue;
+            }
+            Gate::Stop => break,
+        }
+        let unlabelled = |lanes: &[Lane]| {
+            let w = shared.window.lock().unwrap();
+            ms.iter().zip(lanes).any(|(m, lane)| !lane.done && w.labelled(m.idx) == 0)
+        };
+        if relabel_due(args, shared, step, was_labelled && unlabelled(&lanes)) {
+            let t0 = Instant::now();
+            let nets = stack.nets().expect("the members' weights");
+            for ((m, net), _) in ms.iter().zip(nets).zip(&lanes).filter(|(_, lane)| !lane.done) {
+                relabel(m.idx, args, shared, net, teachers, teach_inline);
+            }
+            timing.relabel += t0.elapsed();
+        }
+        if labelled_draws {
+            // As in `learn`: raw results only before the first labels.
+            let none = unlabelled(&lanes);
+            if none && was_labelled {
+                nap(&mut timing);
+                continue;
+            }
+            was_labelled |= !none;
+            raw_steps += none as u64;
+        }
+        let t0 = Instant::now();
+        let draws: Vec<Vec<Draw>> = ms
+            .iter()
+            .zip(&mut lanes)
+            .map(|(m, lane)| draw_batch(shared, m.idx, args, &mut lane.queue, &mut lane.rng))
+            .collect();
+        timing.sample += t0.elapsed();
+        let batches: Vec<Vec<(&TrainRow, f32)>> =
+            draws.iter().map(|rows| rows.iter().map(|(r, t)| (&**r, *t)).collect()).collect();
+        if args.lr_cosine > 0 {
+            stack.set_lr_factor(crabomination_ml::cosine_lr_factor(step, args.lr_cosine));
+        }
+        let t0 = Instant::now();
+        let losses = stack.train_step_with_targets(&batches).expect("train step");
+        timing.step += t0.elapsed();
+        consumed += args.batch as u64;
+        step += 1;
+        for ((m, lane), loss) in ms.iter().zip(&mut lanes).zip(losses).filter(|((_, lane), _)| !lane.done) {
+            shared.learners[m.idx].step.store(step, Ordering::Relaxed);
+            for (ema, part) in lane.loss_ema.iter_mut().zip([loss.total, loss.win, loss.life, loss.len, loss.opp]) {
+                *ema = if ema.is_nan() { part } else { 0.99 * *ema + 0.01 * part };
+            }
+        }
+        if step.is_multiple_of(args.checkpoint_every) {
+            publish(&mut stack, &mut lanes, &mut timing, step, consumed);
+            for (m, lane) in ms.iter().zip(&mut lanes).filter(|(_, lane)| !lane.done) {
+                if args.stop_after_stale > 0 && lane.stale >= args.stop_after_stale {
+                    eprintln!(
+                        "{}early stop at step {step}: no holdout-AUC improvement in {} checkpoints \
+                         (best {:.4} is published as best.safetensors)",
+                        m.tag, lane.stale, lane.best_auc
+                    );
+                    lane.done = true;
+                    shared.learners[m.idx].done.store(true, Ordering::SeqCst);
+                }
+            }
+            if shared.learner_pace().is_none() {
+                shared.stop.store(true, Ordering::Relaxed);
+                break;
+            }
+        }
+    }
+    if step > 0 && !step.is_multiple_of(args.checkpoint_every) {
+        publish(&mut stack, &mut lanes, &mut timing, step, consumed);
+    }
+    for l in &shared.learners {
+        l.done.store(true, Ordering::SeqCst);
+    }
+    eprintln!(
+        "stacked learner done: {step} steps ({raw_steps} before the first labels), {consumed} rows consumed a member; \
+         waiting for actors..."
+    );
 }
 
 /// Counters as of the previous checkpoint, so each stats line reports the
