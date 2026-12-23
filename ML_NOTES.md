@@ -12075,6 +12075,28 @@ What is left, read case by case:
 - The flash creatures left mostly do something as they enter (Divining Duelist is 10 of 20), which the rule allows.
 - "Mana and a card unused" had only one fix aimed near it (the rollout bot's targeting), and it did not move.
 
+## x66: FRA card values re-rated with the play fixes on: a mixed reading, NOT switched on, the user's call (2026-12-23)
+
+The 2026-11-17 method unchanged (16,000 pools, `--explore 3`, 30 rounds x 2 pairs, seed 7, 30-deck cut, the rule pilot), once as
+`fra-fixes+pf:all` and once as `fra-fixes` for control. Pre-registered in `.ladder/x66/run.sh`: propose if the rated builder's
+best-of-16 decks on the new table beat the compiled one on both seeds with the mean above +0.3; single samples reported beside.
+
+| 2,000 pools x 8 pairs | seed 43 | seed 97 | pooled |
+|---|---|---|---|
+| best of 16 | 50.52 [49.96, 51.07] | 50.68 [50.13, 51.22] | **50.60** +- 0.39 |
+| single sample | 49.06 [48.49, 49.62] | 49.18 [48.60, 49.76] | **49.12** +- 0.40 |
+
+- **The rule says propose; the single samples say worse, by more than their noise.** In 2026-11-17's adoption both readings were up
+  (51.5 / 51.3 and 51.2 / 51.9). Not explained. Recommendation to the user: keep the compiled table.
+- **The play fixes hardly move a card.** New vs control: Spearman 0.994, sd of the differences 0.24 (Tenured Tethermage -2.54,
+  Charge the Sanctum +1.33, Icy Reception +1.16 are the only ones past 1). New vs compiled: 0.924, sd 0.93. So the moves are
+  the engine and bot fixes since November: Gideon's Memorial -8.60 -> -2.70, Medic's Kitesail -3.07 -> 2.12, Lich's Relic 0.29 ->
+  4.24, Hunter's Axe -2.82 -> 1.04, Vindictive Triumph -3.90 -> -0.17; the 2026-11-22 re-rate saw the same and failed its gate.
+- **What the table still does.** Sealed decks come from the learned builder, not from it. It drives the rated builder (a colour
+  restriction, the posterior's deck bank) and the bot's own reads of a card's worth (what to discard, what to take back:
+  `card_ratings::rated_score`). The race changed the builder only, so a switch would also need a strength check of the bot.
+- Spearman with Draftsim 0.364, with 17lands 0.353. Tables and the card-by-card comparison: `.ladder/x66/{pf,base}`, `compare.tsv`.
+
 ## x63: four members stacked into one learner step: the same nets, NOT faster, reverted (2026-12-23)
 
 No training. x58 read "four learners at once are only ~1.27x one after another" as a serial GPU step that batching the
