@@ -16,7 +16,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use crate::game::{GameAction, GameState, TurnStep};
-use crate::net::{ClientMsg, DebugAction, GameEventWire, ServerMsg, TableSettings};
+use crate::net::{AbsentSeat, ClientMsg, DebugAction, GameEventWire, ServerMsg, TableSettings};
 use crate::snapshot::GameSnapshot;
 
 /// Shared snapshot sink: the actor stores the latest authoritative state
@@ -74,7 +74,7 @@ pub type SnapshotSink = Arc<Mutex<SnapshotSinkState>>;
 /// tree spawns must state the size itself.
 ///
 /// ⚠ A stack overflow is a `SIGSEGV` with no message. Every such thread
-/// uses this one constant: `mcts`'s rollout workers, the lobby's match
+/// uses this one constant: `mcts`'s rollout workers, the lobby and its match
 /// driver, and `crabomination_server`'s bot-match and pair-match threads.
 /// Lazily committed on Linux, so an idle thread costs a page, not 32 MB.
 pub const ENGINE_STACK_BYTES: usize = 32 * 1024 * 1024;
@@ -173,6 +173,7 @@ pub mod puzzle_corpus;
 pub mod puzzle_fra;
 pub mod lobby;
 mod remote_bot;
+pub mod stand_in;
 mod decision_log;
 pub mod game_record;
 pub mod film;
@@ -192,8 +193,9 @@ pub mod ws;
 
 pub use bot::{Bot, EvalWeights, HeuristicBot};
 pub use mcts::{MctsBot, MctsConfig};
-pub use lobby::{serve_lobbies, serve_lobbies_with, ConnId, LobbyManager, LobbyOptions};
+pub use lobby::{serve_lobbies, serve_lobbies_with, spawn_lobbies, ConnId, LobbyManager, LobbyOptions};
 pub use remote_bot::RemoteBot;
+pub use stand_in::StandIn;
 #[cfg(not(target_arch = "wasm32"))]
 pub use tcp::{tcp_client, tcp_seat};
 #[cfg(not(target_arch = "wasm32"))]
@@ -536,6 +538,9 @@ pub struct MatchOptions {
     /// and every later broadcast.
     pub spectate_rx: Option<mpsc::Receiver<SeatChannel>>,
     pub reconnect_grace: Duration,
+    /// Bots for the seats of players who dropped, if the others want one
+    /// (`stand_in`). Only with `reattach_rx`.
+    pub stand_in: Option<StandIn>,
     /// The rope (`TableSettings::move_seconds`, or `CRAB_ACTION_TIMEOUT_SECS`).
     pub action_timeout: Option<Duration>,
     /// The chess clock (`CRAB_CHESS_CLOCK_SECS`).
@@ -557,6 +562,7 @@ impl Default for MatchOptions {
             reattach_rx: None,
             spectate_rx: None,
             reconnect_grace: RECONNECT_GRACE,
+            stand_in: None,
             action_timeout: action_timeout_from_env(),
             chess_clock: chess_clock_from_env(),
             journal: None,
@@ -623,6 +629,7 @@ pub fn run_match_with(
         reattach_rx,
         spectate_rx,
         reconnect_grace,
+        stand_in,
         action_timeout,
         chess_clock,
         journal,
@@ -681,9 +688,12 @@ pub fn run_match_with(
     // never tracked for liveness.
     let mut seat_epoch: Vec<u64> = vec![0; n];
     let mut connected: Vec<bool> = vec![false; n];
-    // When each dropped seat that is still in the game concedes unless it
-    // reattaches first (reconnectable matches only; see `RECONNECT_GRACE`).
-    let mut seat_gone_until: Vec<Option<Instant>> = vec![None; n];
+    // The seats still in the game whose player dropped (reconnectable matches
+    // only), and what the table last heard of them (`ServerMsg::Absent`).
+    let mut chairs = stand_in::Chairs::new(n, stand_in);
+    let mut absent_shown: Vec<AbsentSeat> = Vec::new();
+    // Someone just got here, and has yet to hear it.
+    let mut absent_untold = false;
     let mut human_seats = 0usize;
     // Each networked seat's connection, for its round trip, and when the
     // table next hears of them (`ServerMsg::Links`).
@@ -740,15 +750,11 @@ pub fn run_match_with(
                 human_seats += 1;
             }
             SeatOccupant::Away => {
-                if let Some(p) = state.players.get_mut(i) {
-                    p.manual_mana = true;
-                }
                 // Nobody at the other end, as after a drop: sends go nowhere.
                 seat_tx.push(Some(mpsc::channel().0));
                 bots.push(None);
-                if !state.players[i].eliminated {
-                    seat_gone_until[i] = Some(Instant::now() + reconnect_grace);
-                }
+                chairs.leave(i, reconnect_grace);
+                chairs.came_from_record(i);
                 human_seats += 1;
             }
             SeatOccupant::Bot(b) => {
@@ -786,6 +792,8 @@ pub fn run_match_with(
     if let Some(mut sink) = snapshot_sink.as_ref().and_then(|s| s.lock().ok()) {
         sink.record = record.path.clone();
     }
+    // A record can end with a bot in a player's seat: it is theirs again.
+    chairs.set_up(&mut state, &bots);
 
     // Reattach drain: forwards reconnecting `SeatChannel`s into the actor as
     // `Inbox::Attach`. Holding a `merged_tx` clone keeps the merged channel
@@ -890,6 +898,23 @@ pub fn run_match_with(
             broadcast_match_over(&state, &seat_tx, &spectator_tx);
             return capture_outcome(&state);
         }
+        // A bot that plays for someone leaves nobody waiting: not on a choice
+        // the engine keeps for people, nor on a turn its player controls.
+        if asked.is_none()
+            && let actor = state.acting_seat_for(expected_actor(&state, &GameAction::PassPriority))
+            && chairs.has_bot(actor)
+        {
+            let action = plainest_action(&state);
+            if handle_action(&mut state, actor, action, None, &seat_tx, &spectator_tx).accepted() {
+                last_progress_at = Instant::now();
+                publish_snapshot(&state, &snapshot_sink);
+                if state.is_game_over() {
+                    broadcast_match_over(&state, &seat_tx, &spectator_tx);
+                    return capture_outcome(&state);
+                }
+                continue;
+            }
+        }
         // The bots' thinking is nobody's time: the seat on the clock was billed
         // up to its message, and runs again from here. Its client has been
         // counting down meanwhile, so tell it if that shows.
@@ -911,22 +936,42 @@ pub fn run_match_with(
         hint::cancel_stale(&mut hint_jobs, &state);
         hint::prefetch(&mut hint_jobs, &state, |s| bots[s].is_none(), &seat_tx);
 
-        // A seat whose reconnect grace ran out concedes. Not while every
-        // human is gone — that is the whole-match grace below, which ends
-        // the match rather than handing it to whoever dropped last.
+        // A seat whose reconnect grace ran out concedes, unless the players
+        // still at it have had a bot sit down there. Not while every human is
+        // gone — that is the whole-match grace below, which ends the match
+        // rather than handing it to whoever dropped last.
+        chairs.go_round(&state, &connected, &bots, if reconnect_enabled { reconnect_grace } else { Duration::ZERO });
+        let voters: Vec<usize> = (0..n).filter(|&i| connected[i] && !state.players[i].eliminated).collect();
         if disconnect_deadline.is_none() {
             let now = Instant::now();
-            for (seat, gone) in seat_gone_until.iter_mut().enumerate() {
-                if gone.take_if(|t| *t <= now).is_some() {
-                    if concede_dropped_seat(&mut state, seat, "didn't reconnect", &seat_tx, &spectator_tx) {
-                        broadcast_match_over(&state, &seat_tx, &spectator_tx);
-                        return capture_outcome(&state);
-                    }
-                    publish_snapshot(&state, &snapshot_sink);
+            if let Some((seat, bot)) = chairs.next_bot(&voters, state.turn_number, history.latest(), now) {
+                bots[seat] = Some(bot);
+                chairs.set_up(&mut state, &bots);
+                decision_log::plays_themselves(seat, false);
+                paying[seat] = false;
+                ran_out[seat] = 0;
+                let text = format!("A bot plays for {} until they're back", state.players[seat].name);
+                broadcast_notice(&text, &seat_tx, &spectator_tx);
+                continue;
+            }
+            if let Some(seat) = chairs.time_up(now) {
+                if concede_dropped_seat(&mut state, seat, "didn't reconnect", &seat_tx, &spectator_tx) {
+                    broadcast_match_over(&state, &seat_tx, &spectator_tx);
+                    return capture_outcome(&state);
                 }
+                publish_snapshot(&state, &snapshot_sink);
+                continue;
+            }
+            // Who is away, whenever that is news: how long they have left is
+            // not.
+            let absent = chairs.absent(&state, &voters, now);
+            let news = |seats: &[AbsentSeat]| seats.iter().map(AbsentSeat::without_the_time).collect::<Vec<_>>();
+            if std::mem::take(&mut absent_untold) || news(&absent) != news(&absent_shown) {
+                send_to_all(ServerMsg::Absent { seats: absent.clone() }, &seat_tx, &spectator_tx);
+                absent_shown = absent;
             }
         }
-        let seat_deadline = seat_gone_until.iter().flatten().min().copied();
+        let seat_deadline = chairs.wake_at(&voters);
         // How good each player's connection is, for the table to see.
         let networked = links.iter().any(Option::is_some);
         if networked && Instant::now() >= links_due {
@@ -1069,15 +1114,7 @@ pub fn run_match_with(
                     if now >= deadline {
                         // Rope expired — act for the seat: AutoDecider's
                         // answer for a pending decision, else pass priority.
-                        let action = match state.pending_decision.as_ref() {
-                            Some(pd) => {
-                                use crate::decision::Decider;
-                                let answer =
-                                    crate::decision::AutoDecider.decide(&pd.decision);
-                                GameAction::SubmitDecision(answer)
-                            }
-                            None => GameAction::PassPriority,
-                        };
+                        let action = plainest_action(&state);
                         report_error(
                             actor,
                             "action timeout — the server acted for you",
@@ -1135,7 +1172,7 @@ pub fn run_match_with(
                     // rest of the table never waits on an empty chair.
                     let in_game = !state.players[seat].eliminated && !state.is_game_over();
                     if in_game && reconnect_enabled {
-                        seat_gone_until[seat] = Some(Instant::now() + reconnect_grace);
+                        chairs.leave(seat, reconnect_grace);
                         let name = &state.players[seat].name;
                         let secs = reconnect_grace.as_secs();
                         broadcast_notice(
@@ -1194,11 +1231,30 @@ pub fn run_match_with(
                         connected_humans += 1;
                     }
                     // Someone's back — cancel any pending grace expiry.
-                    disconnect_deadline = None;
-                    if seat_gone_until[seat].take().is_some() {
-                        let name = &state.players[seat].name;
-                        broadcast_notice(&format!("{name} reconnected"), &seat_tx, &spectator_tx);
+                    if let Some(deadline) = disconnect_deadline.take() {
+                        let left = deadline.saturating_duration_since(Instant::now());
+                        chairs.put_off(reconnect_grace.saturating_sub(left));
                     }
+                    // Theirs again, wherever the bot has got to.
+                    if bots[seat].take().is_some() {
+                        chairs.set_up(&mut state, &bots);
+                        decision_log::plays_themselves(seat, true);
+                    }
+                    let name = &state.players[seat].name;
+                    match chairs.come_back(seat) {
+                        Some(None) => broadcast_notice(&format!("{name} reconnected"), &seat_tx, &spectator_tx),
+                        Some(Some(turn)) => {
+                            // It has more to say to them than to the others.
+                            let them = seat_tx[seat].take();
+                            let text = format!("{name} is back");
+                            broadcast_notice(&text, &seat_tx, &spectator_tx);
+                            seat_tx[seat] = them;
+                            let text = format!("You're back. A bot has played for you since turn {turn}.");
+                            broadcast_notice(&text, &seat_tx[seat..=seat], &[]);
+                        }
+                        None => {}
+                    }
+                    absent_untold |= !absent_shown.is_empty();
                 }
                 continue;
             }
@@ -1223,6 +1279,7 @@ pub fn run_match_with(
                         }
                     });
                 }
+                absent_untold |= !absent_shown.is_empty();
                 spectator_tx.push(ch.tx);
                 live_spectators += 1;
                 continue;
@@ -1327,15 +1384,24 @@ pub fn run_match_with(
                 // seat that dropped and may come back can't answer, so it
                 // waits for them; a seat gone for good has no say.
                 let others = (0..n).filter(|&i| i != seat && bots[i].is_none());
-                if let Some(away) = others.clone().find(|&i| !connected[i] && seat_gone_until[i].is_some()) {
+                if let Some(away) = others.clone().find(|&i| chairs.is_empty(i)) {
                     let name = &state.players[away].name;
                     report_error(seat, &format!("{name} is away — a take-back waits for everyone at the table"), &seat_tx);
+                    continue;
+                }
+                // Nor can one a bot plays for, who hasn't seen the bot's part
+                // of the game: that much can go without them.
+                if let Some(away) = chairs.whose_moves(point.id) {
+                    let name = &state.players[away].name;
+                    let why = format!("that is from before a bot played for {name} — it waits until they're back");
+                    report_error(seat, &why, &seat_tx);
                     continue;
                 }
                 let waiting: Vec<usize> = others.filter(|&i| connected[i]).collect();
                 if waiting.is_empty() {
                     let to = Some(point.id);
                     if take_back(&mut state, &mut history, &mut bots, seat, to, &seat_tx, &spectator_tx) {
+                        chairs.set_up(&mut state, &bots);
                         paying.fill(false);
                         rope = None;
                         last_progress_at = Instant::now();
@@ -1385,6 +1451,7 @@ pub fn run_match_with(
                 // Everyone allowed it.
                 let a = asked.take().expect("matched above");
                 if take_back(&mut state, &mut history, &mut bots, a.by, Some(a.to), &seat_tx, &spectator_tx) {
+                    chairs.set_up(&mut state, &bots);
                     paying.fill(false);
                     last_progress_at = Instant::now();
                     publish_snapshot(&state, &snapshot_sink);
@@ -1408,6 +1475,11 @@ pub fn run_match_with(
                     }
                     last_progress_at = Instant::now();
                     publish_snapshot(&state, &snapshot_sink);
+                }
+            }
+            ClientMsg::VoteForBot { seat: absent, yes } => {
+                if voters.contains(&seat) {
+                    chairs.vote(seat, absent, yes);
                 }
             }
             ClientMsg::RequestHint => hint::request(&mut hint_jobs, &state, seat, &seat_tx),
@@ -1694,6 +1766,16 @@ fn concede_dropped_seat(
     let wire: Vec<GameEventWire> = crate::net::wire_events(&events);
     broadcast_update(state, &wire, seat_tx, spectator_tx);
     state.is_game_over()
+}
+
+/// What the server does for a seat nobody plays right now: the engine's own
+/// answer to what it was asked, or a pass.
+fn plainest_action(state: &GameState) -> GameAction {
+    use crate::decision::Decider;
+    match &state.pending_decision {
+        Some(pd) => GameAction::SubmitDecision(crate::decision::AutoDecider.decide(&pd.decision)),
+        None => GameAction::PassPriority,
+    }
 }
 
 /// Broadcast a single combined `Update` (events + post-action view) to every
@@ -2212,7 +2294,7 @@ mod tests {
         assert_eq!(outcome2.final_board_sizes[1], 0);
     }
 
-    fn drain_initial(seat: &ClientChannel) {
+    pub(super) fn drain_initial(seat: &ClientChannel) {
         // Discard YourSeat, MatchStarted, and initial View.
         for _ in 0..3 {
             let _ = seat.rx.recv();
@@ -2220,7 +2302,7 @@ mod tests {
     }
 
     /// The next message `f` picks, skipping the rest; a few seconds at most.
-    fn next_where(c: &ClientChannel, f: impl Fn(&ServerMsg) -> bool) -> ServerMsg {
+    pub(super) fn next_where(c: &ClientChannel, f: impl Fn(&ServerMsg) -> bool) -> ServerMsg {
         loop {
             let msg = c.rx.recv_timeout(Duration::from_secs(5)).expect("the server answers");
             if f(&msg) {

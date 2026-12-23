@@ -33,7 +33,7 @@ use crate::series::{self, Series};
 use super::game_record::{self, Journal, SeatRecord, TableRecord};
 use super::{
     run_match_with, MatchOptions, MatchOutcome, MctsBot, MctsConfig, Resumed, SeatChannel, SeatOccupant,
-    RECONNECT_GRACE, RESTART_GRACE,
+    StandIn, RECONNECT_GRACE, RESTART_GRACE,
 };
 
 /// The bot a lobby seat gets: the strongest adopted pilot. History and
@@ -803,6 +803,7 @@ impl LobbyManager {
             | ClientMsg::SubmitAuto(_)
             | ClientMsg::RequestUndo { .. }
             | ClientMsg::RespondUndo { .. }
+            | ClientMsg::VoteForBot { .. }
             | ClientMsg::RequestHint
             | ClientMsg::BotAnswer { .. }
             | ClientMsg::Debug(_) => LobbyOutcome::default(),
@@ -1622,6 +1623,20 @@ pub fn serve_lobbies<G>(new_conns: mpsc::Receiver<(ConnId, SeatChannel, G)>, on_
     serve_lobbies_with(new_conns, LobbyOptions { on_match_end, ..LobbyOptions::default() });
 }
 
+/// [`serve_lobbies_with`] on a thread of its own, with the engine's stack: it
+/// deals a lobby its decks itself, and some cards need more than a thread's
+/// usual 2 MB for that. Changing the seats of a Commander lobby could take
+/// the whole server down until 2026-12-23.
+pub fn spawn_lobbies<G: Send + 'static>(
+    new_conns: mpsc::Receiver<(ConnId, SeatChannel, G)>,
+    options: LobbyOptions,
+) -> std::io::Result<thread::JoinHandle<()>> {
+    thread::Builder::new()
+        .name("crab-lobby".into())
+        .stack_size(crate::server::ENGINE_STACK_BYTES)
+        .spawn(move || serve_lobbies_with(new_conns, options))
+}
+
 /// Threaded lobby driver. Owns the connections' [`SeatChannel`]s, feeds their
 /// inbound lobby commands to a [`LobbyManager`], delivers the outgoing
 /// messages, and spawns a match thread when a lobby fills.
@@ -2005,6 +2020,13 @@ impl<G> Driver<G> {
         });
     }
 
+    /// The bots for players who drop. The server's own, whoever runs the
+    /// others: one on a player's machine would show them the hand.
+    fn stand_in(&self, format: LobbyFormat, seats: usize) -> StandIn {
+        let kind = if self.options.bot_policy.server { BotKind::Standard } else { BotKind::Heuristic };
+        StandIn::new(move || build_bot(kind, seats, format))
+    }
+
     /// Register a match (its tokens, its spectating entry) and run it on a
     /// thread of its own.
     fn launch(&mut self, m: Launch<G>) {
@@ -2048,6 +2070,7 @@ impl<G> Driver<G> {
             reattach_rx: Some(m.reattach_rx),
             spectate_rx: Some(spectate_rx),
             reconnect_grace: if m.resumed.is_some() { RESTART_GRACE } else { RECONNECT_GRACE },
+            stand_in: Some(self.stand_in(m.format, seats)),
             journal,
             resumed: m.resumed,
             ..MatchOptions::default()

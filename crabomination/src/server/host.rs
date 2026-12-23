@@ -10,7 +10,7 @@ use std::sync::{mpsc, Arc};
 use std::thread;
 use std::time::Duration;
 
-use super::lobby::{serve_lobbies_with, ConnId, LobbyActivity, LobbyOptions};
+use super::lobby::{spawn_lobbies, ConnId, LobbyActivity, LobbyOptions};
 use super::{discovery, tcp_seat, ws_seat, SeatChannel};
 
 /// The port players connect to unless told otherwise. Browsers use the next
@@ -76,7 +76,7 @@ impl LobbyHost {
             stop: Arc::clone(&stop),
             ..LobbyOptions::default()
         };
-        thread::Builder::new().name("crab-lobby".into()).spawn(move || serve_lobbies_with(conn_rx, lobby))?;
+        spawn_lobbies(conn_rx, lobby)?;
         let accept = Accept {
             conn_tx,
             next_id: Arc::default(),

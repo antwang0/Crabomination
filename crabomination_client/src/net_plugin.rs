@@ -377,6 +377,8 @@ pub struct ServerLink {
     play_again: bool,
     /// Each seat's round trip (`ServerMsg::Links`).
     pub rtt_ms: Vec<Option<u32>>,
+    /// Whose player lost the connection.
+    pub away: crate::systems::stand_in::Away,
     /// The game log says cheats are on.
     cheats_told: bool,
 }
@@ -601,8 +603,9 @@ pub fn poll_net(
                 lobby.match_started = true;
                 got_game_msg = true;
                 // Heard again on a reconnect: a take-back the table still has
-                // to answer comes after it.
+                // to answer comes after it, and so does who is away.
                 takeback.asked = None;
+                link.away = Default::default();
             }
             ServerMsg::View(v) => {
                 if film {
@@ -812,6 +815,9 @@ pub fn poll_net(
                 link.series = series;
             }
             ServerMsg::Links { rtt_ms } => link.rtt_ms = rtt_ms,
+            ServerMsg::Absent { seats } => {
+                link.away = crate::systems::stand_in::Away::heard(seats, time.elapsed_secs_f64());
+            }
             // The transport answers these.
             ServerMsg::Ping { .. } => {}
             ServerMsg::NotUnderstood => {

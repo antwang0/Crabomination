@@ -56,6 +56,7 @@ pub mod puzzles;
 pub mod quality;
 pub mod scroll;
 pub mod settings_menu;
+pub mod stand_in;
 pub mod takeback;
 pub mod thinking;
 pub mod ui;

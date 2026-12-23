@@ -45,7 +45,11 @@ pub const SPECTATOR_SEAT: usize = usize::MAX;
 /// [`ClientMsg::NextGame`] and [`ClientMsg::Sideboard`]. An older client plays
 /// the first game of one, but can't say it is ready for the next unless it
 /// hosts the table.
-pub const PROTOCOL: u32 = 3;
+///
+/// 4: a bot in the seat of a player who dropped ([`ServerMsg::Absent`],
+/// [`ClientMsg::VoteForBot`]). An older client hears of it in the log, and has
+/// no say.
+pub const PROTOCOL: u32 = 4;
 
 /// The oldest protocol this build can still play with. Raise it to
 /// [`PROTOCOL`] when a change makes older peers misread the game.
@@ -176,6 +180,9 @@ pub enum ClientMsg {
     /// Answer the pending take-back request: allow it or decline it. From
     /// the seat that asked, a decline withdraws it.
     RespondUndo { accept: bool },
+    /// The sender wants a bot to play for `seat`, whose player dropped, or no
+    /// longer does ([`ServerMsg::Absent`]).
+    VoteForBot { seat: usize, yes: bool },
     /// "What would the bot do?" — answered with [`ServerMsg::Hint`] while
     /// the sender is the one to act (`server::hint`).
     RequestHint,
@@ -419,6 +426,42 @@ pub struct SpectatableInfo {
     pub turn: u32,
 }
 
+/// A seat whose player dropped ([`ServerMsg::Absent`]).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AbsentSeat {
+    pub seat: usize,
+    pub absence: Absence,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Absence {
+    /// Nobody has the seat. The player concedes in `seconds` unless they are
+    /// back.
+    Gone {
+        seconds: u32,
+        /// Who wants a bot to play for them ([`ClientMsg::VoteForBot`]).
+        votes: Vec<usize>,
+        /// How many have to. `0`: there is nobody to ask.
+        needed: usize,
+        /// That many do, and it sits down in so many seconds.
+        bot_in: Option<u32>,
+    },
+    /// A bot plays for them until they are back.
+    Bot,
+}
+
+impl AbsentSeat {
+    /// This, whatever the time.
+    pub fn without_the_time(&self) -> Self {
+        let mut same = self.clone();
+        if let Absence::Gone { seconds, bot_in, .. } = &mut same.absence {
+            *seconds = 0;
+            *bot_in = bot_in.map(|_| 0);
+        }
+        same
+    }
+}
+
 /// Direct-mutation cheats issued by the debug console. Each variant
 /// targets the sending seat. Unlike `GameAction`, these do not flow
 /// through `perform_action` — the server applies them as raw edits and
@@ -554,6 +597,9 @@ pub enum ServerMsg {
     /// how long it has to come back before it concedes), came back, or
     /// didn't.
     Notice { text: String },
+    /// Every seat without its player, whenever that changes: empty once all
+    /// are back.
+    Absent { seats: Vec<AbsentSeat> },
     /// Seat `by` took back `label`: the match was rewound to just before
     /// that action, undo point `to`. A full `View` follows; the client lays
     /// the table out afresh rather than animating time backwards, drops
@@ -618,6 +664,7 @@ impl ServerMsg {
             | ServerMsg::Links { .. }
             | ServerMsg::Table { .. }
             | ServerMsg::NotUnderstood => 1,
+            ServerMsg::Absent { .. } => 4,
             _ => 0,
         }
     }

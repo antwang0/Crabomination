@@ -75,6 +75,11 @@ impl UndoHistory {
         Self { next_id: id, points: VecDeque::new() }
     }
 
+    /// The last point there has been.
+    pub fn latest(&self) -> u64 {
+        self.next_id
+    }
+
     /// Keep a point for `seat`'s action `label`, taken in `before` (the state
     /// the action is about to change); returns its id. The oldest go past
     /// [`MAX_POINTS`].

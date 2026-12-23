@@ -621,6 +621,8 @@ fn main() {
                 systems::takeback::handle_undo_history_rows,
                 systems::takeback::sync_asked_banner,
                 systems::takeback::answer_take_backs,
+                systems::stand_in::sync_away_panel,
+                systems::stand_in::vote_for_a_bot,
                 systems::takeback::snap_rebuilt_table.after(sync_game_visuals),
             )
                 .run_if(in_state(AppState::InGame)),

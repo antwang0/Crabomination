@@ -2637,6 +2637,9 @@ fn replay_record(argv: &[String], i: usize) -> Result<(), String> {
             Line::Rewind { to, .. } => println!("{k:5}  -- taken back to before line {to}"),
             Line::Checkpoint { why, .. } => println!("{k:5}  -- checkpoint ({why})"),
             Line::Restored {} => println!("{k:5}  -- the server restarted"),
+            Line::Seat { seat, flags } => {
+                println!("{k:5}  -- seat {seat} is {} now", if flags.manual_mana { "its player's" } else { "a bot's" });
+            }
             Line::Clocks { .. } => {}
             Line::Turn(p) => println!(
                 "{k:5}  == turn {}, seat {} active; life {:?}, hands {:?}, libraries {:?}",

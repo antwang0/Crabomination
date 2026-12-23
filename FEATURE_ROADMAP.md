@@ -797,8 +797,10 @@ Each a small targeted feature; sweep batch by batch.
   (`RESTART_GRACE`). A seat that drops while the rest of
   the table plays on gets the same 60 s (`RECONNECT_GRACE`), then concedes
   (CR 104.3a) — a pod used to wait on it forever, the rope being off by
-  default; a non-reconnectable match (LAN host) concedes it at once. The
+  default; a non-reconnectable match concedes it at once. The
   table hears each step as a log line (`ServerMsg::Notice`).
+- ✅ **A bot for a player who dropped** (`server::stand_in`) — if most of the
+  others want one, until the player is back.
 - ✅ **Spectator mode** (read-only `ClientView` stream).
 - ✅ **Player identity** — editable display name reaches every seat + log lines,
   persisted across launches.

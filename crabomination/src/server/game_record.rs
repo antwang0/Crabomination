@@ -40,6 +40,9 @@
 //!   to a point the record doesn't know
 //! - `{"turn": {...}}` a [`Fingerprint`] when a new turn starts, so a replay
 //!   that drifts says where
+//! - `{"seat": {seat, flags}}` when a bot sits down for a player who dropped
+//!   ([`super::stand_in`]), and when they are back: it changes what an action
+//!   does
 //! - `{"clocks": {left_ms}}` the chess clocks, when one is handed over
 //! - `{"restored": {}}` in a journal, where a server picked the match up
 
@@ -56,6 +59,7 @@ use crate::game::{GameAction, GameError, GameEvent, GameState};
 use crate::net::{BotKind, LobbyFormat, TableSettings};
 
 use super::Resumed;
+use super::stand_in::SeatFlags;
 
 /// Bumped when a line's shape changes incompatibly.
 pub const VERSION: u32 = 1;
@@ -424,6 +428,13 @@ pub(crate) fn rewound(state: &GameState, id: u64) {
     }
 }
 
+/// `seat` changed hands, and is set up like this from now on.
+pub(crate) fn seat_flags(seat: usize, flags: &SeatFlags) {
+    if active() {
+        write_line(&serde_json::json!({ "seat": { "seat": seat, "flags": flags } }));
+    }
+}
+
 /// The chess clocks as one is handed over (`None`: an unclocked bot), so a
 /// restart doesn't refill them.
 pub(crate) fn clocks(left: &[Option<std::time::Duration>]) {
@@ -474,6 +485,7 @@ pub enum Line {
     Rewind { to: usize, rng: u64 },
     Checkpoint { why: String, rng: u64, state: Box<GameState> },
     Turn(Fingerprint),
+    Seat { seat: usize, flags: SeatFlags },
     Clocks { left_ms: Vec<Option<u64>> },
     Restored {},
 }
@@ -590,6 +602,10 @@ pub(super) fn apply_line(rec: &Recording, i: usize, line: &Line, state: &mut Gam
             if got != *print {
                 return Err(format!("line {i}: drifted at turn {}: recorded {print:?}, replay {got:?}", print.turn));
             }
+        }
+        Line::Seat { seat, flags } => {
+            let player = state.players.get_mut(*seat).ok_or_else(|| format!("line {i}: no seat {seat}"))?;
+            flags.put(player);
         }
         Line::Clocks { .. } | Line::Restored {} => {}
     }

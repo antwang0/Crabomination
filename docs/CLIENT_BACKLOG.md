@@ -468,6 +468,36 @@ card, or one between browsers.
   the deck builder loses the changes made there. The list of matches to watch
   doesn't say the score.
 
+## A bot for a player who dropped (2026-12-23) — shipped, with residuals
+
+`server/stand_in.rs`, `systems/stand_in.rs`, protocol 4.
+
+- ✅ **The vote.** At the top of the table: "Bob lost the connection. They concede
+  in 48 s." and Let a Bot Play. More than half of the players still in the game
+  have to want one (in a duel that is the opponent alone), and it sits down no
+  sooner than ten seconds after the drop, as most are back by then. Without the
+  votes the seat concedes, as before. Time with nobody at the table counts
+  against no one.
+- ✅ **Their seat stays theirs.** Whenever they are back, they play on from
+  where the bot has got to, and the log says since when it played. Until then
+  their row says Bot playing.
+- ✅ **Take-backs** stop at the point where the bot sat down, until the player
+  is there to be asked.
+- ✅ The record has each change of hands (`game_record::Line::Seat`): a person
+  taps their own lands and a bot has settings, which changes what an action
+  does. So a replay and a restarted server follow the game.
+- The bot always runs on the server, also where the server runs no others: on a
+  player's machine it would show them the hand.
+- ✅ Fixed on the way: hosting a Commander game, or changing its seats, could
+  crash the client. The lobby's thread deals the decks itself, and some cards
+  overflowed its 2 MB of stack (`lobby::spawn_lobbies`). The standalone server
+  had it too.
+- ⏳ After a server restart the seat waits for its player again, and a bot needs
+  a new vote. A client from before protocol 4 reads of it in the log and has no
+  vote, but counts as one of those asked.
+- ⏳ A player who is there but doesn't move can't be voted out; the host's turn
+  timer is for that.
+
 ## Replays (2026-12-23) — shipped, with residuals
 
 `replay/`: a finished game, played again on the table it was played on. History
@@ -1858,7 +1888,8 @@ Cross-references the detailed entries below where one exists.
 - ✅ **A player drops from a network game** (2026-09-26) — the log says so
   ("Ana disconnected — 60 s to reconnect before they concede", then
   "reconnected" or "didn't reconnect" + the concession) and the table plays
-  on; before, every other seat waited on the empty chair for good.
+  on; before, every other seat waited on the empty chair for good. Since
+  2026-12-23 the table can have a bot play for them, see above.
 - ✅ **Bo3 + sideboarding UI** — see "Best of three" above.
 - ✅ **Replay viewer** — see "Replays" above.
 - 🟡 **Accessibility pass** — ✅ rings differ in shape, not only colour

@@ -80,6 +80,10 @@ joining games.
 - A dropped connection is retried for five minutes. The server holds the seat
   for one minute, or for five after a restart of the server itself. If the
   hosting client goes down, **Rejoin Last Match** hosts the match again.
+- While a player is away, the others can pick **Let a Bot Play**. Once more
+  than half of them have, and the player has been gone for ten seconds, a bot
+  takes the seat instead of it conceding when the minute is up. The player gets
+  it back whenever they return.
 - **Over the internet** the host must forward TCP port 7777 (and 7778 for
   browsers) to their machine, and start the client with their public address
   in `CRAB_PUBLIC_ADDR`, such as `CRAB_PUBLIC_ADDR=203.0.113.7`, so the invite

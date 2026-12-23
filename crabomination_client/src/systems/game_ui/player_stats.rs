@@ -115,11 +115,11 @@ impl StatChipKind {
             | K::PhasedOut | K::Ante | K::Planar | K::Dungeon | K::AbilityWord => F::Info,
             K::Energy | K::Experience | K::Storm | K::Speed | K::Coven | K::Void | K::Descend
             | K::MazesEnd | K::LandDrop | K::Loyalty | K::AnyColorMana | K::Summon | K::Ring | K::OpenMana => F::Resource,
-            K::DeckLow | K::Rad | K::Controlled | K::Cursed | K::Crime | K::PingSlow => F::Threat,
+            K::DeckLow | K::Rad | K::Controlled | K::Cursed | K::Crime | K::PingSlow | K::Away => F::Threat,
             K::DrawCap | K::CombatCap | K::SpellLock | K::SkipCombat | K::Fog | K::NoLifegain => F::Lock,
             K::Shield | K::PlayerHexproof | K::Uncounterable | K::Redirect => F::Ward,
             K::Emblem | K::Monarch | K::Initiative | K::Blessing | K::Day | K::Night | K::TurnEffect
-            | K::DamageBonus | K::Cheats => F::Status,
+            | K::DamageBonus | K::Cheats | K::StandIn => F::Status,
         }
     }
 }
@@ -153,6 +153,10 @@ pub(super) enum StatChipKind {
     Ping,
     /// A ping slow enough to feel ([`SLOW_PING_MS`]).
     PingSlow,
+    /// This player lost the connection.
+    Away,
+    /// A bot plays for them until they are back.
+    StandIn,
     /// The table's host allows the debug console.
     Cheats,
     Hand,
@@ -249,6 +253,8 @@ pub(super) fn stat_chip_tip(kind: StatChipKind) -> Option<&'static str> {
         K::WinChance => "The value net's estimate of your chance to win (Settings: Win-chance meter)",
         K::Ping => "This player's ping: the round trip to the server",
         K::PingSlow => "This player's ping, the round trip to the server, is high: expect their moves to lag",
+        K::Away => "This player lost the connection and can still come back",
+        K::StandIn => "This player lost the connection. A bot plays for them until they're back",
         K::Cheats => "The host allows cheats at this table: any player can use the debug console",
         K::Hand => "Cards in hand / maximum hand size",
         K::Deck => "Cards left in library",
@@ -1040,11 +1046,18 @@ pub fn update_player_chip_target_outline(
 /// its effect.
 const SLOW_PING_MS: u32 = 250;
 
-/// `seat`'s ping, in a match on a server; nothing for a bot or an empty chair.
-fn spawn_ping_chip(row: &mut ChildSpawnerCommands, ui_fonts: &UiFonts, link: &ServerLink, seat: usize) {
-    if let Some(ms) = link.rtt_ms.get(seat).copied().flatten() {
-        let kind = if ms >= SLOW_PING_MS { StatChipKind::PingSlow } else { StatChipKind::Ping };
-        spawn_stat_chip(row, ui_fonts, kind, format!("{ms} ms"));
+/// `seat`'s ping, in a match on a server, or that its player is away; nothing
+/// for a bot.
+fn spawn_link_chip(row: &mut ChildSpawnerCommands, ui_fonts: &UiFonts, link: &ServerLink, seat: usize) {
+    use crabomination::net::Absence;
+    match (link.away.is_away(seat), link.rtt_ms.get(seat).copied().flatten()) {
+        (Some(Absence::Bot), _) => spawn_stat_chip(row, ui_fonts, StatChipKind::StandIn, "Bot playing".to_string()),
+        (Some(Absence::Gone { .. }), _) => spawn_stat_chip(row, ui_fonts, StatChipKind::Away, "Away".to_string()),
+        (None, Some(ms)) => {
+            let kind = if ms >= SLOW_PING_MS { StatChipKind::PingSlow } else { StatChipKind::Ping };
+            spawn_stat_chip(row, ui_fonts, kind, format!("{ms} ms"));
+        }
+        (None, None) => {}
     }
 }
 
@@ -1084,7 +1097,7 @@ pub fn update_player_stats_chips(
         if let Some(label) = win_chance_label(cv.win_estimate.filter(|_| gameplay.win_meter)) {
             spawn_stat_chip(row, &ui_fonts, StatChipKind::WinChance, label);
         }
-        spawn_ping_chip(row, &ui_fonts, &link, p.seat);
+        spawn_link_chip(row, &ui_fonts, &link, p.seat);
         if link.table.is_some_and(|t| t.allow_cheats) {
             spawn_stat_chip(row, &ui_fonts, StatChipKind::Cheats, "Cheats on".to_string());
         }
@@ -1849,7 +1862,7 @@ pub fn update_opponent_stats_rows(
                 if super::table_awareness::spawn_opponent_summary(row, &ui_fonts, &ticker, p, cv) {
                     return;
                 }
-                spawn_ping_chip(row, &ui_fonts, &link, p.seat);
+                spawn_link_chip(row, &ui_fonts, &link, p.seat);
                 if let Some(open) = open_mana_label(cv, p.seat) {
                     spawn_stat_chip(row, &ui_fonts, StatChipKind::OpenMana, open);
                 }

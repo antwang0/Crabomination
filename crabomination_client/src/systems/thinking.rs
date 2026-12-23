@@ -8,8 +8,9 @@
 //! [`THINKING_AFTER_SECS`], so a quick pass never flickers it on.
 
 use bevy::prelude::*;
+use crabomination::net::Absence;
 
-use crate::net_plugin::CurrentView;
+use crate::net_plugin::{CurrentView, ServerLink};
 use crate::systems::game_ui::table_awareness::short_name;
 use crate::theme::{self, UiFonts};
 
@@ -44,6 +45,7 @@ pub fn sync_thinking_chip(
     mut commands: Commands,
     time: Res<Time>,
     view: Res<CurrentView>,
+    link: Res<ServerLink>,
     ui_fonts: Res<UiFonts>,
     mut since: Local<f32>,
     chip: Query<Entity, With<ThinkingChip>>,
@@ -54,7 +56,9 @@ pub fn sync_thinking_chip(
         *since = now;
     }
     let waiting = view.0.as_ref().filter(|cv| !cv.read_only).and_then(|cv| {
-        let seat = waiting_on(cv)?;
+        // With nobody in the seat, nobody is thinking (`stand_in` says so).
+        let empty = |seat: &usize| matches!(link.away.is_away(*seat), Some(Absence::Gone { .. }));
+        let seat = waiting_on(cv).filter(|seat| !empty(seat))?;
         Some(cv.players.get(seat).map_or_else(|| format!("Seat {}", seat + 1), |p| short_name(&p.name)))
     });
     let label = match waiting {

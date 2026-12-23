@@ -108,6 +108,16 @@ impl Drop for DecisionShadowLog {
     }
 }
 
+/// `seat`'s player is back, or a bot plays for them (`stand_in`).
+pub(crate) fn plays_themselves(seat: usize, yes: bool) {
+    SINK.with(|s| {
+        if let Some(sink) = s.borrow_mut().as_mut().filter(|_| seat < 8) {
+            let bit = 1 << seat;
+            sink.human_mask = if yes { sink.human_mask | bit } else { sink.human_mask & !bit };
+        }
+    });
+}
+
 /// A line prepared against the pre-action state, committed only if the
 /// action actually applied — an action the engine rejects was never a
 /// decision, and describing it needs the state *before* `perform_action`

@@ -58,7 +58,7 @@ use std::time::{Duration, Instant};
 use crabomination::net::{LobbyFormat, TableSettings};
 use crabomination::server::lobby::LobbyActivity;
 use crabomination::server::{
-    discovery, run_match_with, serve_lobbies_with, tcp_seat, ws_seat, ConnId, HeuristicBot, LobbyOptions,
+    discovery, run_match_with, spawn_lobbies, tcp_seat, ws_seat, ConnId, HeuristicBot, LobbyOptions,
     MatchOptions, MatchOutcome, SeatOccupant, SnapshotSink,
 };
 
@@ -325,7 +325,7 @@ fn accept_with_deadline(
 }
 
 /// Lobby-mode accept loop: each connection takes a slot, becomes a
-/// `SeatChannel`, and goes with its slot guard to [`serve_lobbies`], so the cap
+/// `SeatChannel`, and goes with its slot guard to [`spawn_lobbies`], so the cap
 /// stays held through lobby and match.
 fn run_lobby_server(
     listener: &TcpListener,
@@ -361,7 +361,7 @@ fn run_lobby_server(
     let activity: Arc<LobbyActivity> = Arc::default();
     let _announcer = announce(listener, &activity);
     let options = LobbyOptions { on_match_end, save_dir, activity, ..LobbyOptions::default() };
-    thread::spawn(move || serve_lobbies_with(conn_rx, options));
+    spawn_lobbies(conn_rx, options).expect("could not start the lobby's thread");
 
     // Connection ids are shared across both transports so the lobby manager
     // never sees a collision.
