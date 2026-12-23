@@ -4741,14 +4741,32 @@ impl HeuristicBot {
             return Some(BotStep::plain(a));
         }
 
+        // CR 509.1 — in a pod nobody acts before blocks are declared, so the
+        // attacked seat's removal is for the declare attackers step.
+        if state.step == TurnStep::DeclareAttackers
+            && state.players.len() > 2
+            && !is_active
+            && state.stack.is_empty()
+            && let Some(a) = pick_defensive_removal_any(state, seat, &self.weights)
+        {
+            return Some(BotStep::plain(a));
+        }
+
         match state.step {
             TurnStep::DeclareBlockers if state.may_declare_blocks(seat) => {
-                if !self.blocks_declared && !state.attacking().is_empty() {
+                // At three or more seats the engine says whose turn it is.
+                let due = if state.players.len() > 2 {
+                    state.block_declaration_due(seat)
+                } else {
+                    !self.blocks_declared && !state.attacking().is_empty()
+                };
+                if due {
                     // Kill the biggest attacker BEFORE committing blocks —
                     // removal cast here shrinks the combat the blocks then
                     // answer. Validated actions only, so a resolved kill
                     // falls through to the block declaration next tick.
                     if !is_active
+                        && state.players.len() == 2
                         && let Some(a) = pick_defensive_removal_any(state, seat, &self.weights)
                     {
                         return Some(BotStep::plain(a));
@@ -20606,8 +20624,14 @@ fn simulate_attack_leaf(
             }
             TurnStep::DeclareBlockers if !declared.contains(&key) && !g.attacking().is_empty() => {
                 let turn = g.turn_number;
-                match (0..g.players.len())
-                    .find(|&s| g.may_declare_blocks(s) && !blocked.contains(&(turn, s)))
+                let next = if g.more_blocks_due() {
+                    g.block_declarer_due()
+                } else {
+                    (0..g.players.len()).find(|&s| g.may_declare_blocks(s))
+                };
+                match next
+                    .filter(|&s| !blocked.contains(&(turn, s)))
+                    .or_else(|| (0..g.players.len()).find(|&s| g.may_declare_blocks(s) && !blocked.contains(&(turn, s))))
                 {
                     Some(defender) => {
                         if each_defender {
@@ -26204,12 +26228,12 @@ fn simulate_through_combat(g: &mut GameState, fuel: &mut u32, w: &EvalWeights) -
                 let declarer = g.attack_declarer();
                 GameAction::DeclareAttackers(pick_attacks_w(g, declarer, w))
             }
-            TurnStep::DeclareBlockers if !blocks_submitted && !g.attacking().is_empty() => {
+            TurnStep::DeclareBlockers if (!blocks_submitted || g.more_blocks_due()) && !g.attacking().is_empty() => {
                 // The defender is not the priority holder at this point, so
                 // ask the engine which seat is actually owed the
                 // declaration. Getting this wrong silently leaves every
                 // attacker unblocked, which flatters the attack.
-                match (0..g.players.len()).find(|&s| g.may_declare_blocks(s)) {
+                match g.block_declarer_due() {
                     Some(defender) => {
                         blocks_submitted = true;
                         GameAction::DeclareBlockers(pick_blocks_with(g, defender, w.rating_fixes & RF_COMBAT != 0))
@@ -27650,12 +27674,11 @@ fn run_combat_window(g: &mut GameState, seat: usize, w: &EvalWeights) -> Option<
             continue;
         }
         let action = if g.step == TurnStep::DeclareBlockers
-            && !blocks_submitted
+            && (g.more_blocks_due() || !blocks_submitted && g.stack.is_empty())
             && !g.blockers_declared()
             && !g.attacking().is_empty()
-            && g.stack.is_empty()
         {
-            match (0..g.players.len()).find(|&s| g.may_declare_blocks(s)) {
+            match g.block_declarer_due() {
                 Some(defender) => {
                     blocks_submitted = true;
                     GameAction::DeclareBlockers(pick_blocks_with(g, defender, w.rating_fixes & RF_COMBAT != 0))

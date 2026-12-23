@@ -3039,6 +3039,7 @@ impl GameState {
 
         self.fire_declare_attackers_delayed();
         self.hold_declaration_trigger_order(p, stack_base);
+        self.declaring.attack = false;
         self.give_priority_to_active();
         Ok(events)
     }
@@ -3058,6 +3059,9 @@ impl GameState {
         if let Some(chooser) = self.block_chooser()
             && self.priority.player_with_priority != chooser
         {
+            return Err(block_reject(line!(), GameError::NotYourPriority));
+        }
+        if self.blocks_out_of_turn(&assignments) {
             return Err(block_reject(line!(), GameError::NotYourPriority));
         }
 
@@ -3731,7 +3735,8 @@ impl GameState {
 
         // All valid — apply (merge into existing block_map so multiple
         // defenders can submit independently in multiplayer).
-        self.blockers_declared = true;
+        let last = self.note_blocks_declared(&assignments);
+        self.blockers_declared = last;
         // CR 702.22h — blocking one member of a band blocks every other member
         // by that same blocker. Expanded before the apply loop so the added
         // pairs go through the same bookkeeping and events.
@@ -3793,9 +3798,25 @@ impl GameState {
                 c.pump(d, d);
             }
         }
-        // CR 509.3g — emit `AttackerWentUnblocked` for each attacker
-        // with no blockers assigned. Trigger source is the unblocked
-        // attacker; consumers can read it via `Selector::TriggerSource`.
+        if last {
+            self.sweep_unblocked_attackers(&mut events);
+        }
+        // CR 506.4 / 509.1h — a blocker its own block cost killed (Wall of
+        // Roots paying Archangel of Tithes' tax at 0/1) was declared, so its
+        // attacker is blocked, but it leaves combat.
+        let gone: SmallVec<[CardId; 2]> =
+            self.block_map.keys().copied().filter(|&b| self.battlefield_find(b).is_none()).collect();
+        for b in gone {
+            self.remove_from_combat(b);
+        }
+        self.priority_after_blocks();
+        Ok(events)
+    }
+
+    /// CR 509.3g — `AttackerWentUnblocked` for each attacker with no blockers,
+    /// once every defending player has declared. Trigger source is the
+    /// unblocked attacker; consumers can read it via `Selector::TriggerSource`.
+    pub(crate) fn sweep_unblocked_attackers(&mut self, events: &mut Vec<GameEvent>) {
         let mut frenzy_deltas: SmallVec<[(CardId, i32); 8]> = SmallVec::new();
         // One gather for the whole sweep. `computed_permanent` is `&self` and
         // this loop runs at depth 0, so unfrozen it rebuilds the full effect
@@ -3828,16 +3849,6 @@ impl GameState {
                 c.pump(d, 0);
             }
         }
-        // CR 506.4 / 509.1h — a blocker its own block cost killed (Wall of
-        // Roots paying Archangel of Tithes' tax at 0/1) was declared, so its
-        // attacker is blocked, but it leaves combat.
-        let gone: SmallVec<[CardId; 2]> =
-            self.block_map.keys().copied().filter(|&b| self.battlefield_find(b).is_none()).collect();
-        for b in gone {
-            self.remove_from_combat(b);
-        }
-        self.give_priority_to_active();
-        Ok(events)
     }
 
     // ── Combat resolution ─────────────────────────────────────────────────────

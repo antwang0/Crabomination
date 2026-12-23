@@ -152,10 +152,7 @@ pub fn menu_class(g: &GameState, seat: usize) -> Option<MenuClass> {
     let attack = g.step == TurnStep::DeclareAttackers
         && g.attack_declarer() == seat
         && g.attacking().is_empty();
-    let block = g.step == TurnStep::DeclareBlockers
-        && g.may_declare_blocks(seat)
-        && !g.attacking().is_empty()
-        && !g.blockers_declared();
+    let block = g.block_declaration_due(seat);
     if !attack && !block && g.player_with_priority() != seat {
         return None;
     }
@@ -196,10 +193,7 @@ fn generate(g: &GameState, seat: usize, w: &EvalWeights, keying: Option<Keying>)
     let attack = g.step == TurnStep::DeclareAttackers
         && g.attack_declarer() == seat
         && g.attacking().is_empty();
-    let block = g.step == TurnStep::DeclareBlockers
-        && g.may_declare_blocks(seat)
-        && !g.attacking().is_empty()
-        && !g.blockers_declared();
+    let block = g.block_declaration_due(seat);
     if !attack && !block && g.player_with_priority() != seat {
         return None;
     }

@@ -479,8 +479,11 @@ impl GameState {
     /// blocks. Previously the active player got priority first, so it could
     /// pump or cast into a board with no blocks yet (Undulating Witness's
     /// +1/-1 before the block: 25 Witnesses that would have lived died).
-    /// Pods keep the older order (several defenders declare in turn).
+    /// A pod's defenders each have their turn to (`game/declare_first.rs`).
     pub(crate) fn defender_declares_first(&self) -> bool {
+        if self.players.len() > 2 {
+            return self.more_blocks_due() && self.block_declaration_due(self.priority.player_with_priority);
+        }
         self.players.len() == 2
             && self.step == TurnStep::DeclareBlockers
             && !self.attacking.is_empty()
@@ -507,10 +510,17 @@ impl GameState {
     }
 
     pub fn pass_priority(&mut self) -> Result<Vec<GameEvent>, GameError> {
-        if self.defender_declares_first()
-            && let Ok(events) = self.declare_blockers(Vec::new())
-        {
-            return Ok(events);
+        if self.defender_declares_first() {
+            if let Ok(events) = self.declare_blockers(Vec::new()) {
+                return Ok(events);
+            }
+            if self.more_blocks_due() {
+                return Ok(self.forgo_blocks());
+            }
+        }
+        // The declarer's pass is an attack with nothing (CR 508.1a).
+        if self.declaring.attack && self.may_declare_attack(self.priority.player_with_priority) {
+            self.declaring.attack = false;
         }
         let alive = self.alive_count();
         self.priority.consecutive_passes += 1;
@@ -567,6 +577,7 @@ impl GameState {
             let unblocked: Vec<GameEvent> = self
                 .attacking
                 .iter()
+                .filter(|atk| self.blocker_count_of(atk.attacker) == 0)
                 .map(|atk| GameEvent::AttackerWentUnblocked { attacker: atk.attacker })
                 .collect();
             // Dispatched here, not via the returned events — the caller
@@ -681,6 +692,7 @@ impl GameState {
         &mut self,
         mut events: Vec<GameEvent>,
     ) -> Result<Vec<GameEvent>, GameError> {
+        self.declaring = Default::default();
         // CR 702.94 — a step-bounded Miracle window ("cast it now or lose
         // the chance") dies at the step transition; the alt-cost shares the
         // permission's lifetime.
@@ -1371,9 +1383,14 @@ impl GameState {
                 self.priority.player_with_priority = 1 - self.active_player_idx;
                 self.priority.consecutive_passes = 0;
             }
+            // CR 509.1 / 802.4a — each attacked player in turn order.
+            TurnStep::DeclareBlockers if self.players.len() > 2 && self.open_block_declarations() => {}
             _ => {
                 self.give_priority_to_active();
             }
+        }
+        if self.step == TurnStep::DeclareAttackers {
+            self.open_attack_declaration();
         }
 
         // CR 704.3 — SBAs are checked whenever a player would receive
@@ -7005,6 +7022,7 @@ impl GameState {
         if self.priority.player_with_priority == p {
             self.priority.player_with_priority = self.next_alive_seat(p);
         }
+        self.resettle_block_declarations(events);
         // CR 726.4 — if the monarch leaves the game, the active player
         // becomes the monarch; if the active player is the one leaving (or
         // there is no active player), the next player in turn order who can

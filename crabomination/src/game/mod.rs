@@ -128,6 +128,7 @@ mod attack_requirements;
 
 mod adventure_grant;
 mod cast_target_fit;
+pub mod declare_first;
 mod enchanted_control;
 mod damage_dealers;
 mod goad;
@@ -3277,6 +3278,9 @@ pub struct GameState {
     pub(crate) combat_damage_plan_step: Option<TurnStep>,
     /// Set to true once `declare_blockers` has been called during the current DeclareBlockers step.
     pub(crate) blockers_declared: bool,
+    /// The declarations this step still waits for (`game/declare_first.rs`).
+    #[serde(default)]
+    pub(crate) declaring: declare_first::Declaring,
     /// CR 510.1c — attackers that became blocked this combat. An attacker stays
     /// blocked even if every blocker leaves combat, and without trample assigns
     /// no damage. Cleared when combat ends.
@@ -4770,6 +4774,7 @@ impl Clone for GameState {
             next_id: self.next_id,
             combat_damage_plan_step: self.combat_damage_plan_step,
             blockers_declared: self.blockers_declared,
+            declaring: self.declaring,
             skip_first_draw: self.skip_first_draw,
             priority_to_actor: self.priority_to_actor,
             spells_cast_this_turn: self.spells_cast_this_turn,
@@ -4990,6 +4995,7 @@ impl GameState {
             combat_damage_assignment: Default::default(),
             combat_damage_plan_step: None,
             blockers_declared: false,
+            declaring: Default::default(),
             blocked_attackers: crate::copyvec::CopyVec::new(),
             blocks_declared_this_turn: crate::copyvec::CopyVec::new(),
             // Multiplayer (3+) doesn't skip the first draw — only the 2-player
@@ -21127,6 +21133,9 @@ impl GameState {
         }
         if self.pending_decision.is_some() {
             return Err(GameError::DecisionPending);
+        }
+        if let Some(e) = self.declaration_comes_first(&action) {
+            return Err(e);
         }
         // Revel in Silence-style lock: a silenced player can't cast spells
         // or activate loyalty abilities this turn. Gated here so every
