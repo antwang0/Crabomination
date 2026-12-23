@@ -37,6 +37,8 @@
 //!   meta_sweep own      ... or for seat 0's own: only one that says "you" may
 //!   meta_sweep muted    a permanent that lost all abilities changes neither turn
 //!                       and hears no event: every row is a bug (CR 613.1f)
+//!   meta_sweep masked   ... nor does one turned face down (CR 708.2a)
+//!   meta_sweep gone     ... nor one that was there and left, its triggers aside
 //!   meta_sweep person   ... and as people, who are asked during actions too
 //!
 //! `meta_sweep MODE ["Name|Name"]`, one row per difference (`-` the first run,
@@ -750,7 +752,7 @@ fn asked(def: &CardDefinition, ev: &str, person: bool) -> Option<Vec<String>> {
 /// Seat `who`'s own turn and what it does to itself and to seat 2, under seat
 /// 0's `def` or without it: untap, draw, three spells, a land, mana, a sweep of
 /// one-line effects, an attack, the end of the turn.
-fn turn_under(def: Option<&CardDefinition>, who: usize, muted: bool) -> Option<Vec<String>> {
+fn turn_under(def: Option<&CardDefinition>, who: usize, how: &str) -> Option<Vec<String>> {
     use crabomination::effect::{Duration, PlayerRef, Value};
     let mut b = match def {
         Some(def) => with(def, "combat"),
@@ -760,7 +762,7 @@ fn turn_under(def: Option<&CardDefinition>, who: usize, muted: bool) -> Option<V
     let bare = &base().g;
     let extra: Vec<CardId> = b.g.battlefield.iter().map(|c| c.id).filter(|&i| bare.battlefield_find(i).is_none()).collect();
     let (me, foe) = (b.seat[who], b.seat[2]);
-    if muted { mute(&mut b); }
+    silence(&mut b, how);
     let g = &mut b.g;
     g.decider = Box::new(Yes);
     let mut out = vec![];
@@ -832,30 +834,41 @@ fn turn_under(def: Option<&CardDefinition>, who: usize, muted: bool) -> Option<V
 }
 
 /// Seat `who`'s turn with and without seat 0's `def`, first difference first.
-fn beside(def: &CardDefinition, who: usize, muted: bool) -> Option<Vec<String>> {
+fn beside(def: &CardDefinition, who: usize, how: &str) -> Option<Vec<String>> {
     static BARE: [std::sync::OnceLock<Option<Vec<String>>>; 2] = [const { std::sync::OnceLock::new() }; 2];
-    let bare = BARE[who].get_or_init(|| turn_under(None, who, false)).clone()?;
-    let mut d = diff(bare, turn_under(Some(def), who, muted)?)?;
+    let bare = BARE[who].get_or_init(|| turn_under(None, who, "")).clone()?;
+    let mut d = diff(bare, turn_under(Some(def), who, how)?)?;
     d.truncate(6);
     Some(d)
 }
 
-/// The permanent under test loses all abilities, for good.
-fn mute(b: &mut Board) {
+/// Shuts the permanent under test up as `how` says, once the board has seen it.
+fn silence(b: &mut Board, how: &str) {
+    use crabomination::effect::Duration;
     let (me, src) = (b.me, b.src);
-    upon(&mut b.g, me, src, Effect::LoseAllAbilities { what: Selector::Target(0), duration: crabomination::effect::Duration::Permanent });
+    let effect = match how {
+        "muted" => Effect::LoseAllAbilities { what: Selector::Target(0), duration: Duration::Permanent },
+        "masked" => Effect::TurnFaceDown { what: Selector::Target(0) },
+        "gone" => Effect::Exile { what: Selector::Target(0) },
+        _ => return,
+    };
+    // A check of state-based actions bakes what statics lend.
+    upon(&mut b.g, me, src, Effect::Noop);
+    let _ = b.g.check_state_based_actions();
+    upon(&mut b.g, me, src, effect);
+    let _ = b.g.check_state_based_actions();
 }
 
-/// `ev` with a muted `def` in play and with nothing there.
-fn deaf(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
+/// `ev` with a silenced `def` in play and with nothing there.
+fn deaf(def: &CardDefinition, ev: &str, how: &str) -> Option<Vec<String>> {
     if ev.starts_with("act") { return None; }
-    if ev.contains("attack") || ev == "damage" { return toothless(def, ev); }
+    if ev.contains("attack") || ev == "damage" { return if how == "muted" { toothless(def, ev) } else { None }; }
     let bare = base();
     let mut a = Board { g: bare.g.clone(), me: bare.me, src: bare.src, seat: bare.seat };
     a.g.decider = Box::new(Yes);
     let mut b = with(def, ev);
-    mute(&mut b);
     let extra: Vec<CardId> = b.g.battlefield.iter().map(|c| c.id).filter(|&i| bare.g.battlefield_find(i).is_none()).collect();
+    silence(&mut b, how);
     fire(&mut a, ev)?;
     if fire(&mut b, ev).is_none() { return Some(vec!["refused".into()]); }
     if !drain(&mut a.g) || !drain(&mut b.g) { return None; }
@@ -874,7 +887,7 @@ fn toothless(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
     blank.soulbond_bonus = None;
     let mut a = with(&blank, ev);
     let mut b = with(def, ev);
-    mute(&mut b);
+    silence(&mut b, "muted");
     match (fire(&mut a, ev), fire(&mut b, ev)) {
         (Some(_), Some(_)) => {}
         (None, None) => return None,
@@ -956,11 +969,11 @@ fn main() {
                     "blinktgt" => changed(&def, ev, "targets", "blink"),
                     "swiped" | "blank" | "phased" => if ev == "self" { None } else { changed(&def, ev, "source", &mode) },
                     "zone" | "command" | "flashback" | "free" => if ev == "self" { zone(&def, &mode) } else { None },
-                    "theirs" | "own" => if ev == "etb" { beside(&def, usize::from(mode == "theirs"), false) } else { None },
-                    "muted" => match ev {
-                        "etb" => beside(&def, 0, true),
-                        "self" => beside(&def, 1, true),
-                        _ => deaf(&def, ev),
+                    "theirs" | "own" => if ev == "etb" { beside(&def, usize::from(mode == "theirs"), "") } else { None },
+                    "muted" | "masked" | "gone" => match ev {
+                        "etb" => beside(&def, 0, &mode),
+                        "self" => beside(&def, 1, &mode),
+                        _ => deaf(&def, ev, &mode),
                     },
                     "asked" | "person" => asked(&def, ev, mode == "person"),
                     "stolen" => if ev == "etb" || ev == "self" { None } else { stolen(&def, ev) },
