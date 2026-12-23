@@ -997,7 +997,15 @@ Claimed: pod seeds 33400-33439.
   card's own text: a Gift of Immortality or Cauldron of Souls on a commander still loses to the command zone.
 - **Not shown red first:** the Oubliette, Stitcher's Graft, "target permanent" and commander tests were written after their fixes; each class was seen failing in a sweep.
 
-@GATES205@
+- ✅ **Prompt, CR 601.2c — of "X target creatures", the ones named are X** (Runed Arch): a person who had named one was asked for X, and any other number refused.
+- ✅ **`GameState` under its size cap again** (`cow::tests::game_state_stays_small`, red since `c25656b`): Second Guess's spell id is on its caster (`Player::cast_turns_second_spell`).
+  ⚠ That guard is in the *engine's* lib tests, which a `crabomination_tests` run alone doesn't touch.
+
+**Gates:** `crabomination_tests` 30,613 / 0 / 1 strict on this run's closing engine, before its last merge (precon long pole excluded; goldens and pod digests unchanged); the other crates (client excluded) 1,902 / 1 / 15,
+the one the size cap above, fixed and passing since. After the last merge (`f9383cc`) only 341 related tests and the release typecheck were run. Release-fast at `f4cd712`: `--bench` 194,086 / 0 stalls / `determinism ok`; pools fixed / cube /
+sos / sealed 499,324 / 752,298 / 463,150 / 1,066,146 (were 499,324 / 752,312 / 463,138 / 1,066,464: CR 109.2 and the neighbours' rulings, not bisected). Speed was **not** measured against
+the engine before this run. Pods 33400-33407, 2-8 seats, plain / concede / 2 and 4 persons with fuzz: 17,600 games, **0 panics**, two draws (Descent into Avernus both). `REJECT`s left: one menace block in
+33406; Runed Arch's 63 in 33407 are fixed since. Clippy (nightly, client excluded): two stack-size estimates. 33408-33439 released.
 
 ### The Commander NEXT's line 3β′ as `01WRuXc3bw` (two-hundred-fifth) found it (moved verbatim, 2026-12-23)
 
