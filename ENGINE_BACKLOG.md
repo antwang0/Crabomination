@@ -880,6 +880,11 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 Claimed: metamorphic sweeps over the whole catalog (a trigger whose source or subject left in response reads last known information; the
 same board with the seats rotated plays the same) and the Scryfall-rulings census of cards seated 20 times or more; pod seeds 33160-33199.
 
+## IN PROGRESS 2026-12-23 (Commander run, `modern_decks` hundred-ninety-ninth, `01WRuXc3NF` routine)
+
+Claimed: pod seeds 33200-33239; card files `decks::cmdr_dec23_a` .. `_h`; every missing Commander-legal card at EDHREC rank 27,500 or later
+(no stickers, no Attractions); the hundred-ninety-eighth's two OPEN cards (Winter's Chill, Talruum Piper).
+
 ## LANDED 2026-12-22 (Commander run, `modern_decks` hundred-ninety-eighth, `01WRuXc5Ho` routine) — the 197th's OPEN row, picks for persons, 327 cards
 
 Claimed: pod seeds 33120-33159; card files `decks::cmdr_dec22_zc` .. `_zg`; EDHREC ranks 24,599-30,700 (the plain missing cards).
