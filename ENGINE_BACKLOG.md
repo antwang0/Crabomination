@@ -931,6 +931,10 @@ Claimed: pod seeds 33160-33199.
 3χ. **Hundred-ninety-seventh (`01WRuXc2ga`): a person's choices during any action, copy keywords on the stack, 17 cards** — `game/rehearsal.rs` is the one place for a question that can't park: an action by or for a person is undone at its first unanswered question, posed, and rerun, so dredge, a Winter Orb's untap, a Gift's opponent, assist, enlist and costs are asked too. Some 40 arms ranked candidates and took the best without asking (`person_picks` and siblings; new gate `scripts/audit_silent_pick.py`). **(CR 702.40a …)** storm, replicate, gravestorm, conspire and casualty are triggers in Commander games (`game/cast_copies.rs`). **⚠ `ask_seat_*` after a `rehearsal.rs` question in one arm asks twice: log both (`ask_opponent`).** **⚠ Take an item off the stack with `lift_stack_item`, never `stack.remove`,** so a trigger can still copy it. 💡 `CRAB_POD_PERSON=<n>` with `CRAB_POD_FUZZ` is the fuzz for all of it. **OPEN:** ENGINE_BACKLOG hundred-ninety-seventh.
 5χ. **Gates (hundred-ninety-seventh, `01WRuXc2ga`, engine at `1a694c3`):** `crabomination_tests` 30,142 / 0 / 1 strict (290 s; precon long pole excluded; goldens and pod digests unchanged), the other crates' (client excluded) 1,874 / 0 / 15; release-fast typecheck clean; clippy (nightly, all targets, client excluded) no errors, only the old `needless_range_loop` family. `--bench` 194,086 and pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical, 0 stalls, `determinism ok`; games/s not compared. Release pods 33080-33098 × 2..8 seats: 30,200 games, **0 panics**. The final engine's 6,300 (33096-33097 with `CRAB_POD_PERSON=8` and FUZZ 1000 / 100, 33098 plain): four undecided, three drawn and one board cap (33097 8 seats, game 2 or 65; unread). The person fuzz lost questions before 33091, so count its coverage from there. ⚠ Read `CRAB_POD_TRACE=0`'s `REJECT` lines, not the panics alone: four of its five bugs crashed nothing. **Next seed: claim past 33159** (33099-33119 released; 33120-33159 the hundred-ninety-eighth's).
 
+## IN PROGRESS 2026-12-23 (Commander run, `modern_decks` two-hundred-tenth, `01WRuXc5VV` routine) — stickers as one subsystem (CR 123)
+
+Claimed: pod seeds 33600-33639; `sticker.rs` (ability, P/T and art stickers, tickets as a cost) and Unfinity's 46 sticker cards, file `decks::cmdr_dec23_k`.
+
 ## LANDED 2026-12-23 (Commander run, `modern_decks` two-hundred-ninth, `01WRuXc4M8` routine) — the last fourteen Commander-legal cards outside the stickers
 
 Pod seeds 33560-33599; card file `decks::cmdr_dec23_j`.
@@ -993,15 +997,21 @@ Claimed: pod seeds 33520-33559; card file `decks::cmdr_dec23_h`.
   file (`oracle_cards`, `jsonl_download_uri`, gzipped) for `legalities.commander == "legal"` and take away the names `dump_cards` prints. Done: Sunglasses of Urza, Hipparion
   (`BlockTaxAgainstPower`), Soul Burn (`x_mana_also`), Spoils of War (`x_exact`: an X the card defines and charges for), Illusionary Terrain, Illuminated Folio, Raiding Party, Vodalian War Machine
   (`remembers_tapped`), Call to Arms, Imperiosaur and Security Rhox (`only_mana_from`, `game/mana_from.rs`: every other source out of reach, the floating mana put aside).
-  **Left, 14:** Word of Command, Piracy, Wish, Mirror-Shield Hoplite, Fatal Lore, Ice Cauldron, Illusionary Mask, Camouflage, Null Chamber, Benthic Explorers, Cyclopean Tomb, Ghostly Flame,
-  Suffocation, "Name Sticker" Goblin; and the sticker cards of Unfinity (some 45, and the sticker sheets), which want CR 123 as a whole.
+  The fourteen left are the two-hundred-ninth's; past them only Unfinity's sticker cards (CR 123).
 - ✅ **Prompt, CR 601.2f / 107.3a — a person's cast that can't be paid is refused before its targets are asked for** (`settle_target_asks`, on the probe): the X offered counted an ask as a payment (Comet
   Storm: X up to 1,022), and an unpayable multikick was found out after every target was named. Seen only with `CRAB_POD_TRACE=1` on a person pod: **⚠ the pod summary prints no `REJECT` without it.**
-- **OPEN (cards):** Veteran Bodyguard takes combat damage only; Titania's Song's last turn; North Star's one spell; Light Up the Night's flashback; Altar of the Lost; Close Encounter's chosen creature;
+- ✅ **Robustness — a board of a thousand copied tokens** (`game/ability_strip.rs`): Biowaste Blob tokens doubled past 2,300 beside an Imprisoned in the Moon, and every read of a static ran a layer pass for its
+  source: 8,405 actions took 120 s (6 seats 33530 game 131), 25 s now with the same outcome. A strip that names its permanents asks the layers about those alone; what remains is the state-based
+  actions' own whole-board pass. 💡 The pod summary's `slow game` line is the lead: read it.
+- **OPEN (cards):** Veteran Bodyguard takes combat damage only; Titania's Song's last turn; North Star's one spell; Light Up the Night's flashback; Close Encounter's chosen creature;
   Wickerwing Effigy's Bird. Frozen rows still out of the table: Elite Spellbinder's, Blood Seeker's and Revealing Eye's "may", Karn Liberated, Doomsday Excruciator, Fork's red copy, Conflagrate and
   Fireball (20 slots), the SOS "up to" slots.
 
-**Gates:** never filed by that run; the two-hundred-ninth's cover its tip.
+**Gates**, on the merged tip with the two-hundred-ninth's cards: whole suite but the client's (nightly, strict, precon long pole excluded: 24 minutes on this container's 4 cores and not done) 32,628 / 0 / 16, goldens and pod digests
+unchanged but for the one row its commit justifies; clippy over the workspace the two stack-size estimates; client and release-fast typecheck clean. Release-fast (stable): `--bench` 194,086, 0 stalls, `determinism ok`; pools
+499,324 / 752,298 / 463,150 / 1,066,146 as before; callgrind against `c0a800ba` (`--games 6`) `fixed` 1,235.2 -> 1,240.6 M (+0.43 %), `cube` 3,570.2 -> 3,588.6 M (+0.52 %), of which this run's own cards and fixes
++0.22 / +0.26 %. Pods 33520-33539, 2-8 seats, plain / the new cards dealt in / concede / 1, 2 and 4 persons with fuzz: 13,580 games, **0 panics, 0 stalls**, no `REJECT` after the prompt fix, three draws (Descent into Avernus
+kills everyone at once, CR 104.4a). Seeds 33540-33559 are released.
 
 ## LANDED 2026-12-23 (Commander run, `modern_decks` two-hundred-seventh, `01WRuXc4Pb` routine) — a Commander deck plays the printed text; one encoding, two printed texts
 

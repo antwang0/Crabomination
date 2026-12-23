@@ -257,6 +257,7 @@ mod draw_batch;
 mod library_arrivals;
 mod crew_loyalty;
 mod activation_locks;
+pub(crate) mod ability_strip;
 mod keyword_stack;
 mod exiled_ticks;
 mod keyword_ticks;
@@ -4563,6 +4564,11 @@ pub(crate) mod gather_partial {
 
     pub(crate) fn put(v: Partial) {
         PARTIAL.with(|p| *p.borrow_mut() = Some(v));
+    }
+
+    /// Whether the installed set strips abilities; an empty slot reads as printed.
+    pub(crate) fn strips() -> bool {
+        PARTIAL.with(|p| p.borrow().as_ref().is_some_and(|(_, gates)| gates.strips()))
     }
 
     /// Is a partial set installed *right now*? Read by the mid-gather fast
@@ -13378,26 +13384,27 @@ impl GameState {
         }
         // Mid-gather a computed read is the printed (or partial) view; keep it.
         if self.in_layer_gather.load(std::sync::atomic::Ordering::Relaxed) {
-            return self.computed_permanent(id).is_some_and(|c| c.lost_all_abilities);
+            return gather_partial::strips() && self.computed_permanent(id).is_some_and(|c| c.lost_all_abilities);
         }
         self.stripped_now(id)
     }
 
-    /// Is `id` stripped. The gathered set (the state-level gather memo: tiny,
-    /// a hit is a key compare) is scanned for a strip; only a board with one
-    /// pays a layer pass, for this card, cached per thread on (`gather_key`,
-    /// the set's `Arc`) — the memo holds the `Arc`, so its address can't be
+    /// Is `id` stripped. The gathered set's gates say whether anything strips;
+    /// only a card a strip may reach pays a layer pass, cached per thread on
+    /// (`gather_key`, the set's `Arc`) — the memo holds the `Arc`, so its address can't be
     /// reused, and a `GameState` field would break its size cap. Asking
     /// `computed_permanent` per read cost a Commander pod ~10 % of its Ir.
     fn stripped_now(&self, id: CardId) -> bool {
         struct Memo {
             key: GatherKey,
             fx: std::sync::Arc<Vec<ContinuousEffect>>,
+            reach: ability_strip::Reach,
             cards: SmallVec<[(CardId, bool); 16]>,
         }
         thread_local!(static STRIP: std::cell::RefCell<Option<Memo>> = const { std::cell::RefCell::new(None) });
         let (fx, gates) = self.gathered_effects_and_gates_shared();
-        if !fx.iter().any(|e| matches!(e.modification, Modification::RemoveAllAbilities | Modification::RemoveAllAbilitiesButMana)) {
+        debug_assert_eq!(gates.strips(), fx.iter().any(ability_strip::is_strip));
+        if !gates.strips() {
             return false;
         }
         let Some(card) = self.battlefield.find_by_id(id) else { return false };
@@ -13408,7 +13415,7 @@ impl GameState {
         }
         let cached = STRIP.with(|m| match &*m.borrow() {
             Some(m) if m.key == key && std::sync::Arc::ptr_eq(&m.fx, &fx) => {
-                m.cards.iter().find(|(c, _)| *c == id).map(|&(_, b)| b)
+                if m.reach.may_reach(id) { m.cards.iter().find(|(c, _)| *c == id).map(|&(_, b)| b) } else { Some(false) }
             }
             _ => None,
         });
@@ -13425,7 +13432,10 @@ impl GameState {
             let mut m = m.borrow_mut();
             match &mut *m {
                 Some(memo) if memo.key == key && std::sync::Arc::ptr_eq(&memo.fx, &fx) => memo.cards.push((id, b)),
-                slot => *slot = Some(Memo { key, fx, cards: smallvec::smallvec![(id, b)] }),
+                slot => {
+                    let reach = ability_strip::Reach::of(&fx);
+                    *slot = Some(Memo { key, fx, reach, cards: smallvec::smallvec![(id, b)] });
+                }
             }
         });
         b
@@ -13433,14 +13443,7 @@ impl GameState {
 
     /// The battlefield permanents `fx` strips of every ability.
     fn stripped_by(&self, fx: &[ContinuousEffect]) -> Vec<CardId> {
-        if !fx.iter().any(|e| matches!(e.modification, Modification::RemoveAllAbilities | Modification::RemoveAllAbilitiesButMana)) {
-            return Vec::new();
-        }
-        crate::game::layers::apply_layers(&self.battlefield, fx)
-            .into_iter()
-            .filter(|c| c.lost_all_abilities)
-            .map(|c| c.id)
-            .collect()
+        ability_strip::stripped_by(self.battlefield.iter(), fx)
     }
 
     /// CR 113.10b — the permanents whose printed triggered abilities are gone
@@ -18056,15 +18059,8 @@ impl GameState {
         // Samut kept giving the team haste (8 illegal attacks in one game).
         // Gated on a strip being present: one scan of the gathered set
         // otherwise.
-        if all_effects
-            .iter()
-            .any(|e| matches!(e.modification, Modification::RemoveAllAbilities | Modification::RemoveAllAbilitiesButMana))
-        {
-            let stripped: SmallVec<[CardId; 4]> = crate::game::layers::apply_layers(&self.battlefield, &all_effects)
-                .into_iter()
-                .filter(|c| c.lost_all_abilities)
-                .map(|c| c.id)
-                .collect();
+        if all_effects.iter().any(ability_strip::is_strip) {
+            let stripped = ability_strip::stripped_by(self.battlefield.iter(), &all_effects);
             if !stripped.is_empty() {
                 // CR 613.6 — an effect that started in an earlier layer keeps
                 // applying in layers 6-7: a stripped Bello's "is a 4/4 creature"
