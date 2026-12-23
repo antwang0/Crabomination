@@ -6895,6 +6895,7 @@ impl GameState {
             if x_value.is_none()
                 && self.players[p].manual_mana
                 && let Some(card) = self.find_card_anywhere(card_id)
+                && card.definition.x_exact.is_none()
                 && ((card.definition.cost.has_x() && !self.exile_cast_without_x(card))
                     || card.definition.additional_cost_pay_x_life
                     // "As an additional cost, discard X cards" (the Odyssey
@@ -8217,8 +8218,7 @@ impl GameState {
         &mut self,
         f: impl Fn(&mut Self) -> Result<Vec<GameEvent>, GameError>,
     ) -> Result<Vec<GameEvent>, GameError> {
-        let mut probe = self.clone();
-        f(&mut probe)?;
+        f(&mut self.clone())?;
         f(self)
     }
 
@@ -11787,6 +11787,14 @@ impl GameState {
                 return Err(GameError::SelectionRequirementViolated);
             }
         }
+        // CR 107.3c — an X the card defines is that number, whoever asked for another.
+        let x_value = match &card.definition.x_exact {
+            Some(v) => {
+                let ctx = crate::game::effects::EffectContext::for_trigger(card.id, p, None, 0);
+                Some(self.evaluate_value(v, &ctx).max(0) as u32)
+            }
+            None => x_value,
+        };
         // CR 601.2b — "X can't be 0." (Ertai's Meddling).
         if card.definition.x_nonzero && x_value.unwrap_or(0) == 0 {
             cast_census::rollback(line!());
@@ -11908,7 +11916,21 @@ impl GameState {
         };
         let mut cost = if base_cost.has_x() {
             match card.definition.x_mana_color {
-                Some(c) => base_cost.with_x_value_colored(x_value.unwrap_or(0), c),
+                Some(c) => {
+                    let mut paid = base_cost.with_x_value_colored(x_value.unwrap_or(0), c);
+                    // "Black and/or red mana on X": the printed pips come first, X's after them.
+                    if let Some(also) = card.definition.x_mana_also {
+                        let printed = base_cost.symbols.iter().filter(|s| **s == crate::mana::ManaSymbol::Colored(c)).count();
+                        let mut seen = 0;
+                        for s in paid.symbols.iter_mut().rev().filter(|s| **s == crate::mana::ManaSymbol::Colored(c)) {
+                            seen += 1;
+                            if seen > printed {
+                                *s = crate::mana::ManaSymbol::Hybrid(c, also);
+                            }
+                        }
+                    }
+                    paid
+                }
                 None => base_cost.with_x_value(x_value.unwrap_or(0)),
             }
         } else {
@@ -12175,7 +12197,10 @@ impl GameState {
         let reserved = self.reserve_for_cost(chosen_sacrifices.iter().flatten().copied());
         let paid = match no_mana_float {
             Some(float) => self.pay_without_mana(p, &cost, &spell_kind, float, snapshot),
-            None => self.try_pay_after_snapshot_mode(p, &cost, snapshot, forced_only, &spell_kind, spend_float_choice),
+            None => self.paying_only_from(p, card.definition.only_mana_from, |g| {
+                let auto = forced_only && g.players[p].manual_mana;
+                g.try_pay_after_snapshot_mode(p, &cost, snapshot, auto, &spell_kind, spend_float_choice)
+            }),
         };
         self.release_cost_reserve(reserved);
         let receipt = match paid {
@@ -16938,9 +16963,11 @@ impl GameState {
         let alt_snapshot = self.snapshot_payment_state(p);
         // CR 702.132a — assist applies to the cost being paid, alternative or not.
         let assist = self.take_assist(p, &card, &mut mana_cost, true);
-        let receipt = match self.try_pay_after_snapshot_mode(
-            p, &mana_cost, alt_snapshot, forced_only, &spell_kind, spend_float,
-        ) {
+        let only = alt.only_mana_from;
+        let receipt = match self.paying_only_from(p, only, |g| {
+            let auto = forced_only && g.players[p].manual_mana;
+            g.try_pay_after_snapshot_mode(p, &mana_cost, alt_snapshot, auto, &spell_kind, spend_float)
+        }) {
             Ok(r) => r,
             Err(e) => {
                 self.undo_assist(assist);
@@ -26973,6 +27000,11 @@ impl GameState {
             });
             if let Some(c) = self.battlefield.find_by_id_mut(other_cid) {
                 c.tapped = true;
+            }
+            if ability.remembers_tapped
+                && let Some(c) = self.battlefield.find_by_id_mut(card_id)
+            {
+                c.tapped_to_pay_this_turn.push(other_cid);
             }
         }
 

@@ -116,6 +116,8 @@ rest! {
     cant_regenerate_this_turn: bool,
     regeneration_control_grant: Option<usize>,
     regeneration_draws: Vec<u8>,
+    tapped_to_pay_this_turn: Vec<CardId>,
+    second_land_type: Option<crate::card::LandType>,
     skip_next_untap: bool,
     untap_locked_while_present: Option<CardId>,
     untap_lock_controller: Option<u8>,

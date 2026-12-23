@@ -952,7 +952,18 @@ Claimed: pod seeds 33520-33559; card file `decks::cmdr_dec23_h`.
 - ✅ **Eleven more rows in `commander_text`:** Damping Sphere (it turned every dual land that entered into a {C} land, and taxed the second spell alone: `LandsTappedForTwoOrMoreMakeOneColorless`,
   `AdditionalCostPerEarlierSpell`), Nowhere to Run (took shroud, left ward), Balefire Dragon, Concealing Curtains, Dauthi Voidwalker, Divergent Equation, Faerie Miscreant, Frilled Deathspitter, Restless
   Spire, Sundering Eruption, Triumph of Gerrard. Solemnity was right already.
-- 💡 **`meta_sweep nextslot`**: a person names slot 0, and whatever the next prompt offers is taken and nothing else is. @SWEEP@
+- 💡 **`meta_sweep nextslot`**: a person names slot 0, and whatever the next prompt offers is taken and nothing else is. Two seconds over the catalog, 21 rows, three bugs: an
+  answer outside the offer went through where a modal cast judges its targets on resolution (`submit_decision` refuses it now); "any target" beside a slot that names a graveyard took a
+  graveyard card (`is_board_only`: a player is no card, CR 109.2); a legendary sorcery with no legend asked for its targets and was then refused (CR 205.4e). Left, by design: Rise of the
+  Eldrazi asks before its {C} is tapped for.
+- ✅ **11 more cards** (`decks::cmdr_dec23_i`): **⚠ every "last missing cards" list so far had passed over two dozen printed, Commander-legal cards.** The oracle cache has no legality: ask Scryfall's bulk
+  file (`oracle_cards`, `jsonl_download_uri`, gzipped) for `legalities.commander == "legal"` and take away the names `dump_cards` prints. Done: Sunglasses of Urza, Hipparion
+  (`BlockTaxAgainstPower`), Soul Burn (`x_mana_also`), Spoils of War (`x_exact`: an X the card defines and charges for), Illusionary Terrain, Illuminated Folio, Raiding Party, Vodalian War Machine
+  (`remembers_tapped`), Call to Arms, Imperiosaur and Security Rhox (`only_mana_from`, `game/mana_from.rs`: every other source out of reach, the floating mana put aside).
+  **Left, 14:** Word of Command, Piracy, Wish, Mirror-Shield Hoplite, Fatal Lore, Ice Cauldron, Illusionary Mask, Camouflage, Null Chamber, Benthic Explorers, Cyclopean Tomb, Ghostly Flame,
+  Suffocation, "Name Sticker" Goblin; and the sticker cards of Unfinity (some 45, and the sticker sheets), which want CR 123 as a whole.
+- ✅ **Prompt, CR 601.2f / 107.3a — a person's cast that can't be paid is refused before its targets are asked for** (`settle_target_asks`, on the probe): the X offered counted an ask as a payment (Comet
+  Storm: X up to 1,022), and an unpayable multikick was found out after every target was named. Seen only with `CRAB_POD_TRACE=1` on a person pod: **⚠ the pod summary prints no `REJECT` without it.**
 - **OPEN (cards):** Veteran Bodyguard takes combat damage only; Titania's Song's last turn; North Star's one spell; Light Up the Night's flashback; Altar of the Lost; Close Encounter's chosen creature;
   Wickerwing Effigy's Bird. Frozen rows still out of the table: Elite Spellbinder's, Blood Seeker's and Revealing Eye's "may", Karn Liberated, Doomsday Excruciator, Fork's red copy, Conflagrate and
   Fireball (20 slots), the SOS "up to" slots.

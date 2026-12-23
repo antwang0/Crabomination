@@ -900,6 +900,7 @@ fn card_has_any_color_static(c: &CardInstance) -> bool {
             S::PlayersMaySpendManaAsAnyColor
                 | S::YouMaySpendManaAsAnyColor
                 | S::YourCardsAndManaAreColor { .. }
+                | S::YouMaySpendColorAsColor { .. }
                 | S::MaySpendManaAsAnyColorForNamedSpells
                 | S::MaySpendManaAsAnyColorForCreaturesWithChosenMv
                 | S::MaySpendManaAsAnyColorForCreatureSpells
@@ -1021,6 +1022,7 @@ fn card_has_block_tax_static(c: &CardInstance) -> bool {
                 sa.effect,
                 crate::effect::StaticEffect::BlockTaxToController { .. }
                     | crate::effect::StaticEffect::BlockTaxForEnchantedAttacker { .. }
+                    | crate::effect::StaticEffect::BlockTaxAgainstPower { .. }
             )
         })
 }

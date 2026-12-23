@@ -282,6 +282,29 @@ impl GameState {
         })
     }
 
+    /// CR 609.4b — `cost` with each pip `seat` may pay as though in another colour open to that
+    /// colour too (Sunglasses of Urza); `None` when nothing says so.
+    pub(crate) fn colors_spent_as(&self, seat: usize, cost: &crate::mana::ManaCost) -> Option<crate::mana::ManaCost> {
+        use crate::mana::ManaSymbol as S;
+        if !self.battlefield.has_any_color_static() {
+            return None;
+        }
+        let mut out: Option<crate::mana::ManaCost> = None;
+        for c in self.battlefield.iter().filter(|c| c.controller == seat) {
+            for sa in self.live_statics(c) {
+                let crate::effect::StaticEffect::YouMaySpendColorAsColor { from, to } = sa.effect else { continue };
+                for s in &mut out.get_or_insert_with(|| cost.clone()).symbols {
+                    *s = match *s {
+                        S::Colored(k) if k == to => S::Hybrid(to, from),
+                        S::Phyrexian(k) if k == to => S::PhyrexianHybrid(to, from),
+                        other => other,
+                    };
+                }
+            }
+        }
+        out
+    }
+
     /// A card's colors off the battlefield (hand, graveyard, exile, library, the
     /// stack): printed, then layer 5 — Mycosynth Lattice, Painter's Servant.
     pub(crate) fn off_battlefield_colors(&self, card: &CardInstance) -> crate::mana::ColorSet {

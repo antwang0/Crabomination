@@ -2436,6 +2436,18 @@ impl GameState {
                 .into_iter()
                 .filter(|&o| self.effective_life(o) * 2 < self.players[o].starting_life)
                 .count() as i32,
+            Value::MostCardsInAnOpponentsGraveyard { filter } => self
+                .opponents_of(ctx.controller)
+                .into_iter()
+                .map(|q| {
+                    self.players[q]
+                        .graveyard
+                        .iter()
+                        .filter(|c| self.evaluate_requirement_on_card(filter, c, ctx.controller))
+                        .count() as i32
+                })
+                .max()
+                .unwrap_or(0),
             Value::OpponentCount => self.opponents_of(ctx.controller).len() as i32,
             Value::CreaturesExiledFromControlThisTurn(who) => self
                 .resolve_players(who, ctx)
@@ -6154,6 +6166,27 @@ impl GameState {
                 .battlefield
                 .iter()
                 .any(|c| c.controller == ctx.controller && self.is_commander_instance(c)),
+            Predicate::ChosenColorLeadsForChosenPlayer => {
+                let Some(me) = ctx.source.and_then(|s| self.source_or_last_known(s)) else { return false };
+                let (Some(color), Some(seat)) = (me.chosen_color, me.chosen_player) else { return false };
+                let tally = |k: crate::mana::Color| {
+                    self.battlefield
+                        .iter()
+                        .filter(|c| c.controller == seat && !c.is_token && c.definition.printed_color_set().contains(k))
+                        .count()
+                };
+                let mine = tally(color);
+                crate::mana::Color::ALL.into_iter().all(|k| k == color || tally(k) < mine)
+            }
+            Predicate::TwoCardsInHandShareAColor => {
+                let mut seen = crate::mana::ColorSet::empty();
+                self.players[ctx.controller].hand.iter().any(|c| {
+                    let colors = self.off_battlefield_colors(c);
+                    let shared = colors.iter().any(|k| seen.contains(k));
+                    seen = seen.union(colors);
+                    shared
+                })
+            }
             Predicate::CastConditionHeld => {
                 ctx.cast_condition_held
                     || ctx.source.and_then(|s| self.battlefield_find(s)).is_some_and(|c| c.cast_condition_held)

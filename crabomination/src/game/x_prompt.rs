@@ -20,11 +20,18 @@ impl GameState {
         // "Tap your mana for it" is said of any board with a source left to
         // choose, one that makes nothing included (a Gyre Sage with no
         // counters): only tapping all of them tells.
-        let attempt = |x: u32| match pays(&mut self.clone(), x) {
+        let attempt = |x: u32| match {
+            let mut g = self.clone();
+            pays(&mut g, x).and_then(|_| {
+                // Asked for another target: the mana comes after the answer.
+                g.players[seat].manual_mana = false;
+                g.settle_target_asks()
+            })
+        } {
             Err(e @ GameError::ManualTapRequired { .. }) if !self.hand_mana_source_could_pay(seat, &any_mana) => {
                 let mut g = self.clone();
                 g.players[seat].manual_mana = false;
-                match pays(&mut g, x) {
+                match pays(&mut g, x).and_then(|_| g.settle_target_asks()) {
                     Err(short @ GameError::Mana(ManaError::InsufficientGeneric { .. })) => Err(short),
                     _ => Err(e),
                 }
@@ -34,7 +41,7 @@ impl GameState {
         // "X target creatures" (Runed Arch) stops at the targets there are: a
         // refusal X = 0 doesn't meet is X's doing. One it does meet leaves the
         // guess: the cast itself reports it.
-        let asks = |r: &Result<T, GameError>| matches!(r, Ok(_) | Err(GameError::ManualTapRequired { .. }));
+        let asks = |r: &Result<(), GameError>| matches!(r, Ok(_) | Err(GameError::ManualTapRequired { .. }));
         let short = |x: u32| match attempt(x) {
             Err(GameError::Mana(_)) => true,
             r => !asks(&r) && x > 0 && asks(&attempt(0)),

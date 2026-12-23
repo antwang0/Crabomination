@@ -56,7 +56,7 @@ impl GameState {
         let open = self.scratch.rehearsal.take().and_then(|r| r.open);
         let Some((player, decision)) = open else {
             if out.is_ok() {
-                self.hold_wrapped_cast(before, action);
+                self.hold_wrapped_cast(before, action)?;
             }
             return out;
         };
