@@ -837,13 +837,13 @@ fn copied_twice(def: &CardDefinition, ev: &str, how: &str) -> Option<Vec<String>
             for e in [
                 Effect::AddCounter { what: what(), kind: CounterType::PlusOnePlusOne, amount: Value::ONE },
                 Effect::GrantKeyword { what: what(), keyword: Keyword::Shadow, duration: rest },
-                Effect::GainActivatedAbility { what: what(), ability: Box::new(Default::default()), duration: rest },
+                Effect::GainActivatedAbility { what: what(), ability: Box::default(), duration: rest },
                 Effect::GrantTriggeredAbility { what: what(), trigger: Box::new(crabomination::effect::shortcut::etb(Effect::GainLife { who: Selector::You, amount: Value::ONE })), duration: rest },
                 Effect::BecomeColor { what: what(), colors: vec![crabomination::mana::Color::White], duration: rest, additive: false },
                 Effect::BecomeCreatureType { what: what(), creature_types: vec![CreatureType::Homarid], duration: rest },
                 Effect::SetBasePT { what: what(), power: Value::Const(7), toughness: Value::Const(7), duration: rest },
-                Effect::LoseAllAbilities { what: what(), duration: rest },
             ] {
+                // (Not its abilities: what the original does to its copy would go too.)
                 let at = EffectContext::for_spell(b.me, Some(Target::Permanent(model)), 0, 0);
                 let _ = g.resolve_effect(&e, &at);
             }

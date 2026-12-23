@@ -185,3 +185,28 @@ fn cr_701_19_a_stripped_mossbridge_troll_doesnt_regenerate() {
         assert_eq!(g.battlefield_find(troll).is_none(), stripped, "stripped: {stripped}");
     }
 }
+
+/// CR 704.3 — state-based actions wait for a player to receive priority. A copy of a legend that enters with a counter
+/// (or gets one) used to meet the legend rule before the effect that made it was done.
+#[test]
+fn cr_704_3_the_legend_rule_waits_for_the_resolution_to_end() {
+    use crabomination::card::{CounterType, SelectionRequirement as R};
+    use crabomination::effect::{Effect, PlayerRef, Selector, Value, shortcut::token_copy_of};
+    use crabomination::game::effects::EffectContext;
+    for def in [catalog::isamaru_hound_of_konda(), catalog::denry_klin_editor_in_chief()] {
+        let mut g = multi_player_game(3);
+        let name = def.name;
+        let model = g.add_card_to_battlefield(0, def);
+        let of_that_name = Selector::EachPermanent(R::HasName(name.into()));
+        let body = Effect::Seq(vec![
+            token_copy_of(PlayerRef::You, Value::ONE, Selector::This),
+            Effect::AddCounter { what: Selector::LastCreatedToken, kind: CounterType::PlusOnePlusOne, amount: Value::ONE },
+            Effect::GainLife { who: Selector::You, amount: Value::CountOf(std::sync::Arc::new(of_that_name)) },
+        ]);
+        let life = g.players[0].life;
+        g.resolve_effect(&body, &EffectContext::for_ability(model, 0, None)).unwrap();
+        assert_eq!(g.players[0].life, life + 2, "{name}: both are there as it resolves");
+        g.check_state_based_actions();
+        assert_eq!(g.battlefield.iter().filter(|c| c.definition.name == name).count(), 1, "{name}: then one is");
+    }
+}

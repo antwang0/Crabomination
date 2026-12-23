@@ -1995,3 +1995,22 @@ in `framing::hud_rects` — a slot system that reported real rects would let
 it use space an empty log or a short chip row leaves.
 
 ---
+
+## Client bot speed + live hint (2026-12-01)
+Client pilot, FRA sealed, release-fast, 1 game thread, `CRAB_MCTS_TIMING=1`:
+base p50 0.171 s / p90 0.350 s; breakdown simulation 92.5 %, net forward
+6.7 % (so forward batching can't pay: dropped). What landed:
+- `MctsConfig::menu_threads` (menu rollouts in parallel, seeded so the
+  answer is unchanged): mt4 p50 0.069 / p90 0.106, mt8 0.043 / 0.068. The
+  client uses cores-2 clamped 1..12 (`CRAB_BOT_MENU_THREADS`).
+- `stop_margin` / `stop_min_visits` (stop when the leader can't be caught):
+  sm10 p50 0.205, sm20 0.182, i.e. no gain, so it's off (`CRAB_BOT_STOP_MARGIN`).
+- Client cap of 2 s per decision (`CRAB_BOT_DEADLINE_MS`).
+- Hint: `server::hint` runs on a thread with a `mcts::with_progress` observer
+  and streams `ServerMsg::HintProgress` (leader, win %, runner-up,
+  done/budget). It is prefetched when the human gets priority
+  (`CRAB_HINT_PREFETCH`), and stale jobs are cancelled on a state change.
+- Horizon 2 vs 3 turns: p50 0.103 / p90 0.255, but strength is 49.2 / 48.0
+  (FRA, 48 decks × 20, s43 / s97). That fails, so it stays at 3 (`CRAB_BOT_HORIZON`).
+- Not applicable: subtree reuse. The root search is flat, so there is no
+  tree to keep, and an identical re-ask is the hint prefetch.
