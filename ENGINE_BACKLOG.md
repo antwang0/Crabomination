@@ -954,6 +954,8 @@ Pod seeds 33440-33479; card file `decks::cmdr_dec23_e`.
   SecondSpellCastThisTurn, PlayerDamagedBySourceThisGame}`, `Value::PlayersWhoRolledThisTurn`, `ExtraManaKind::Restricted`,
   `SpendRestriction::{CumulativeUpkeepOnly, ThreeColorSpells}`, `StaticEffect::{ExileOtherDyingCreaturesWithThis, ReplaceDrawWithRevealedCreatures,
   PreventCombatDamageToSelfExilingLibrary}`; resolutions in `effects/chosen_losses.rs` and `effects/single_card_verbs.rs`.
+- 💡 **`CRAB_POD_SALT_NAMES` paid for itself on its second use:** 40 two-seat games of the 14 new cards panicked on a 0/0 that had untapped for its last +1/+1
+  counter. **⚠ A change made in the untap step that no event tells of sets `scratch.phased_since_sweep`**, or the state-based check before upkeep is skipped.
 - 💡 **`meta_sweep recopied` / `touched`** (CR 707.2): a token copy of a token copy, and of an original with counters, grants, a colour, types and stats
   put on it. `touched` is read and right but for the legend rule: what is left is the original's own effect on its copy, or its death to a stat it was
   given. `recopied` was run over `etb` for a quarter of the catalog only, and most of its rows are the first copy's effect on the second.
