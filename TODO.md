@@ -374,6 +374,20 @@ The plan (snapshot ring, `SubmitAuto`, consent, view rewind) is in
 
 ## Bot / AI
 
+### IN PROGRESS 2026-12-23 (ML session): the 25-item batch, approved by the user
+From `corpora/fra-sealed-2026-12-22/findings`. No training run in it. Order: 13-15, 1-11 + one gate (x63), 12 + its own gate (x64), 16, 17;
+client and upkeep items while the gates run. Tick a line here when it lands.
+- Bot, duels: [ ] 1 loyalty X copies · [ ] 2 targeting rules for the rollout bot · [ ] 3 pumps held until blocks, none that can't matter · [ ] 4 best
+  graveyard card · [ ] 5 own buffs on opposing creatures · [ ] 6 big attackers into small deathtouch · [ ] 7 trample in the lethal-over-walkers
+  read · [ ] 8 all-out / walker attacks and every blocker offered · [ ] 9 first strike, haste, token sacrifices, surveilled lands · [ ] 10 flash
+  timing, unplayed lands, auto-tap · [ ] 11 `-wl`, FRA only · [ ] 12 anchor margin 0.05 with exceptions
+- Rules: [ ] 13 declarations first in duels (`declarations_come_first()`, CR 508.1 / 509.1)
+- Measuring: [ ] 14 corpus positions in the blunder set · [ ] 15 a mistake counter over any corpus · [ ] 16 same 200 decks, fixed bot · [ ] 17
+  re-rate the FRA cards (proposal only)
+- Client: [ ] 18 wrong / blocked actions · [ ] 19 wrong state shown · [ ] 20 keyboard and text · [ ] 21 opponent strength · [ ] 22 win chance on the
+  game-over screen
+- Upkeep: [ ] 23 four learners in one batched step · [ ] 24 two open PERF candidates · [ ] 25 suite on a full /tmp or a busy box
+
 ### The hidden-information model: the ladder gate is owed (2026-12-09)
 
 The suffixes `+known`, `+post` and `+evid` are built and census-measured
