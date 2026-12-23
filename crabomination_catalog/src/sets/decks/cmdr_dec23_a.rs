@@ -20,6 +20,7 @@ use crate::card::{
 use crate::effect::shortcut::{
     blocked_by_each, blocks, choose_one_then, chosen_one, dash, draw, etb, etb_explore,
     intervening_if, on_attack, on_dies, on_target_opponent, on_unblocked, revolt_value, target_any,
+    trade_damage,
 };
 use crate::effect::{
     Duration, Effect, ExtraManaKind, LookPick, PlayerRef, Predicate, Selector, StaticEffect, Value,
@@ -4779,19 +4780,7 @@ pub fn rime_dryad() -> CardDefinition {
 /// creature deals damage equal to its power to this creature.
 pub fn karplusan_yeti() -> CardDefinition {
     CardDefinition {
-        activated_abilities: vec![tap_act(
-            cost(&[]),
-            seq(vec![
-                Effect::DealDamageEqualToPower {
-                    source: Selector::This,
-                    target: tgt(R::Creature),
-                },
-                Effect::DealDamageEqualToPower {
-                    source: Selector::Target(0),
-                    target: Selector::This,
-                },
-            ]),
-        )],
+        activated_abilities: vec![tap_act(cost(&[]), trade_damage(tgt(R::Creature)))],
         ..creature(
             "Karplusan Yeti",
             cost(&[generic(3), r(), r()]),
