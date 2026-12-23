@@ -11540,6 +11540,7 @@ impl BoardFacts {
                     }
                     SE::FiveColorAlternativeCost
                     | SE::GenericAlternativeCostForFilter { .. }
+                    | SE::AlternativeCostForFilter { .. }
                     | SE::GrantWarpToHandCards { .. }
                     | SE::EnergyAlternativeCostForFilter { .. }
                     | SE::LifeAlternativeCostOncePerYourTurn { .. }
@@ -11547,6 +11548,7 @@ impl BoardFacts {
                     // Multiverse) were invisible here, so neither was used.
                     | SE::ZeroAlternativeCostOncePerTurn { .. }
                     | SE::ZeroAlternativeCostOncePerYourTurn { .. }
+                    | SE::FirstSpellOnOwnTurnFree
                     | SE::ZeroCostOncePerTurnMvAtMostSourceCounters(_)
                     // Henzie's granted blitz, Ashling's granted evoke.
                     | SE::GrantBlitzToSpells { .. }
@@ -15465,7 +15467,10 @@ fn main_phase_sinks<'a>(state: &'a GameState, seat: usize, w: &EvalWeights, have
 /// invisible to all of them; `sac_sinks_priced` is the gate and its doc has
 /// the board that found it.
 fn ability_sacrifices_a_permanent(ab: &crate::effect::ActivatedAbility) -> bool {
-    ab.sac_cost || ab.sac_other_filter.is_some() || ab.sac_other_second.is_some()
+    ab.sac_cost
+        || ab.sac_other_filter.is_some()
+        || ab.sac_other_second.is_some()
+        || !ab.sac_other_each.is_empty()
 }
 
 /// [`ability_sacrifices_a_permanent`] behind [`EvalWeights::sac_sinks_priced`],

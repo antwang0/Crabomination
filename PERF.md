@@ -3183,6 +3183,21 @@ the A/B base. ⚠ **Every reading below this line was taken on 1.95.0** — no
 1.99.0 baseline has been taken yet, so the first perf row on the new pin
 re-takes its own base rather than diffing against one of them.
 
+### 2026-12-23 (Commander run, `modern_decks` two-hundred-second `01WRuXc3mB`) — guardrail; a blinked permanent is a new object
+
+```text
+base b2529f2 against 8e8d72c + the names fix, both release-fast, callgrind, --games 6 --seed 11 --threads 1
+  fixed    255,414,690 ->   256,185,541   +0.30 %
+  cube     790,496,779 ->   792,880,523   +0.30 %
+  sealed   700,066,951 ->   701,673,532   +0.23 %
+  sos      574,226,537 ->   575,265,887   +0.18 %
+  --bench            194,086 decisions, 0 stalls, determinism ok
+  pools (--games 200 --seed 30710)  fixed / cube / sos 499,324 / 751,646 / 463,150 identical; sealed 1,065,920 -> 1,066,512 (a ruling)
+```
+
+Wall clock was not readable on this host: 16 pairs read +0.65 % median (sd 9.7), the next 48 read -6.1 % (sd 17.7) while both sides slowed by a sixth.
+The cost is the leave side: the last-known-information clone of an exiled or bounced permanent, and a dozen more registries asked whether they hold it.
+
 ### 2026-12-23 (Commander run, `modern_decks` hundred-ninety-ninth `01WRuXc64S`) — guardrail; departed attackers and sources
 
 A combat, a source's choices and a copied permanent are read from last-known information once the object has left.

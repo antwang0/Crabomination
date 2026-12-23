@@ -1421,6 +1421,7 @@ fn compute_permanent_pass(
                 CounterType::PlusTwoPlusTwo => (2, 2),
                 CounterType::PlusOnePlusTwo => (1, 2),
                 CounterType::MinusTwoMinusOne => (-2, -1),
+                CounterType::MinusTwoMinusTwo => (-2, -2),
                 _ => continue,
             };
             dp += p * n;
@@ -1966,7 +1967,7 @@ pub(crate) fn requirement_is_card_only(req: &SelectionRequirement) -> bool {
         | R::ControlledByOpponent | R::Colorless => true,
         // Color counts read the printed colors, like `HasColor` (Rienne's
         // "other multicolored creatures you control").
-        R::Multicolored | R::Monocolored => true,
+        R::Multicolored | R::Monocolored | R::ColorCount(_) => true,
         // An instance field like `is_token`. A leaf missing from this list
         // drops the whole static (`card_match_fallback` returns `None`).
         R::OwnedByYou => true,
@@ -2059,7 +2060,7 @@ fn requirement_leaf_bits(req: &SelectionRequirement) -> u8 {
         // An outlaw is a creature (CR 613.8 — an animated Assassin Treasure).
         R::IsOutlaw => leaf::CARD_TYPE | leaf::CREATURE_TYPE,
         R::HasCreatureType(_) => leaf::CREATURE_TYPE,
-        R::HasColor(_) | R::Colorless | R::Multicolored | R::Monocolored => leaf::COLOR,
+        R::HasColor(_) | R::Colorless | R::Multicolored | R::Monocolored | R::ColorCount(_) => leaf::COLOR,
         R::HasKeyword(_) | R::HasProtection | R::HasPartner => leaf::KEYWORD,
         R::And(a, b) | R::Or(a, b) => requirement_leaf_bits(a) | requirement_leaf_bits(b),
         R::Not(inner) => requirement_leaf_bits(inner),
@@ -2160,6 +2161,7 @@ pub(crate) fn requirement_matches_card_typed(
         // its (possibly colored) cost pips.
         R::Colorless => color_set().is_empty(),
         R::Multicolored => color_set().len() >= 2,
+        R::ColorCount(n) => color_set().len() == u32::from(*n),
         R::Monocolored => color_set().len() == 1,
         R::And(a, b) => {
             requirement_matches_card_typed(a, card, source_controller, types, ctypes, colors, keywords)

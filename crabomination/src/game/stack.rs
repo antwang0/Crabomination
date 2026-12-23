@@ -4400,7 +4400,9 @@ impl GameState {
     /// isn't the permanent's own counters, flags and locks.
     fn untap_static_holds(&self, card_id: crate::card::CardId) -> bool {
         use crate::effect::{Selector, StaticEffect};
-        let Some(card) = self.battlefield_find(card_id) else { return false };
+        if self.battlefield_find(card_id).is_none() {
+            return false;
+        }
         if self.cant_become_untapped(card_id) {
             return true;
         }
@@ -4413,12 +4415,12 @@ impl GameState {
                     c.attached_to == Some(card_id)
                 }
                 StaticEffect::PreventUntap { applies_to: Selector::EachPermanent(req) } => {
-                    card.controller == c.controller
-                        && self.evaluate_requirement(
-                            req,
-                            &crate::game::types::Target::Permanent(card_id),
-                            card.controller,
-                        )
+                    self.evaluate_requirement_static(
+                        req,
+                        &crate::game::types::Target::Permanent(card_id),
+                        c.controller,
+                        Some(c.id),
+                    )
                 }
                 StaticEffect::PreventUntapGlobal { applies_to, condition } => {
                     let hits = match applies_to {
@@ -4742,7 +4744,7 @@ impl GameState {
             // selector's match set into the blocked set. `Selector::This`
             // blocks the static's own source (Basalt/Grim Monolith);
             // `EachPermanent(req)` blocks every matching permanent.
-            let mut prevent_filters: Vec<SelectionRequirement> = Vec::new();
+            let mut prevent_filters: Vec<(SelectionRequirement, usize, crate::card::CardId)> = Vec::new();
             let mut global_prevent = false;
             // Same shape as `untappers` above: everything this walk can find
             // is a `static_abilities` entry, so a static-free board has none.
@@ -4759,7 +4761,7 @@ impl GameState {
                         }
                         StaticEffect::PreventUntap {
                             applies_to: crate::effect::Selector::EachPermanent(req),
-                        } => prevent_filters.push(req.clone()),
+                        } => prevent_filters.push((req.clone(), c.controller, c.id)),
                         // The global sibling reaches every seat and can be
                         // gated, so defer to the per-permanent walk.
                         StaticEffect::PreventUntapGlobal { .. } => global_prevent = true,
@@ -4793,11 +4795,12 @@ impl GameState {
                     if !untappers.contains(&c.controller) {
                         continue;
                     }
-                    for req in &prevent_filters {
-                        if self.evaluate_requirement(
+                    for (req, seat, src) in &prevent_filters {
+                        if self.evaluate_requirement_static(
                             req,
                             &crate::game::types::Target::Permanent(c.id),
-                            c.controller,
+                            *seat,
+                            Some(*src),
                         ) {
                             blocked.insert(c.id);
                             break;
@@ -6428,6 +6431,7 @@ impl GameState {
                     | crate::card::MayPlayDuration::TurnsHolderAttacksWithACommander { .. }
                     | crate::card::MayPlayDuration::TurnsHolderAttacksWithType { .. }
                     | crate::card::MayPlayDuration::TurnsHolderAttacks { .. }
+                    | crate::card::MayPlayDuration::TurnsSourceAttacks { .. }
                     | crate::card::MayPlayDuration::TurnsHolderAttacksWithThreeOrMore { .. }
                     | crate::card::MayPlayDuration::HolderTurnsAfterOpponentLostLife { .. }
                     | crate::card::MayPlayDuration::HolderTurnsAfterNontokenSacrifice { .. }
