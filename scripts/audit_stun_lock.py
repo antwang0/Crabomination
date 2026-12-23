@@ -31,6 +31,8 @@ REVIEWED = [
     ("actions.rs", "remove_counters(k, 1)"),           # "remove N counters from among" costs
     ("actions.rs", "remove_counters(k, take)"),        # the same costs' drain
     ("stack.rs", "current - max"),                     # CR 122.4 max-counters SBA (printed kind)
+    ("stack.rs", "remove_counters(kind, n)"),          # Freyalise's Winds' wind counters (printed kind)
+    ("stack.rs", "remove_counters(*kind, 1) == 0"),    # Bewitching Leechcraft's +1/+1 counter (printed kind)
     ("stack.rs", "counters.clear()"),                  # zone changes: the object left the battlefield
     ("exile_return.rs", "counters.clear()"),           # a returning exiled card
     ("effects/movement.rs", "counters.clear()"),       # a zone change

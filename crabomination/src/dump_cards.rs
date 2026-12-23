@@ -297,6 +297,8 @@ fn keyword_name(kw: &Keyword) -> Option<String> {
         | Keyword::CantBeBlockedIfDefenderControls(_)
         | Keyword::CantBeBlockedIfDefenderHasMostCreatures
         | Keyword::SplitSecondIfKicked
+        | Keyword::PaidNotKicked
+        | Keyword::UntapsByRemoving(_)
         | Keyword::CantBeBlockedUnlessDefenderSharedType(_)
         | Keyword::CantBeBlockedUnlessAttackingOwner
         | Keyword::CantBeEquipped

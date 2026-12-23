@@ -2562,7 +2562,7 @@ pub(crate) fn cost_reduction_for_spell_full_over<'a>(
                 // `kicked` before its cost is computed).
                 StaticEffect::FirstKickedSpellEachTurnCostsLess { amount }
                     if src.controller == caster
-                        && card.kicked
+                        && card.is_kicked_spell()
                         && state.players[caster].kicked_spells_cast_this_turn == 0 =>
                 {
                     reduction += amount;
@@ -7546,9 +7546,7 @@ impl GameState {
                 self.move_card_to(id, &crate::effect::ZoneDest::Exile, &ctx, &mut events);
             }
         } else if let Some(fid) = food {
-            events.push(GameEvent::PermanentSacrificed { card_id: fid, who: p });
-            let mut die = self.remove_to_graveyard_as_cost(fid);
-            events.append(&mut die);
+            self.sacrifice_as_cost(fid, p, &mut events);
         }
         events.push(GameEvent::Foraged { player: p });
         events
@@ -7806,8 +7804,8 @@ impl GameState {
                 _ => candidates[0].0,
             },
         };
-        let mut events = vec![GameEvent::PermanentSacrificed { card_id: chosen, who: p }];
-        events.append(&mut self.remove_to_graveyard_as_cost(chosen));
+        let mut events = Vec::new();
+        self.sacrifice_as_cost(chosen, p, &mut events);
         events
     }
 
@@ -8899,13 +8897,7 @@ impl GameState {
             if !ok {
                 return Err(GameError::InvalidTarget);
             }
-            if let Some(c) = self.dying_snapshot(sac) {
-                self.died_card_snapshots.insert(sac, c);
-                self.scratch.death_snapshot_hold = true;
-            }
-            events.push(GameEvent::PermanentSacrificed { card_id: sac, who: p });
-            let mut die = self.remove_to_graveyard_as_cost(sac);
-            events.append(&mut die);
+            self.sacrifice_as_cost(sac, p, &mut events);
             if let Some(c) = self.players[p].hand.iter_mut().find(|c| c.id == card_id) {
                 c.bargained = true;
             }
@@ -12095,7 +12087,7 @@ impl GameState {
         // Spell kind gates spend-restricted mana ("spend only to cast …")
         // by the cast card's types — see `CardDefinition::spell_kind`.
         let mut spell_kind = self.spell_kind_for(p, &card);
-        spell_kind.kicked = kicked;
+        spell_kind.kicked = kicked && !card.definition.keywords.has_kw(&crate::card::Keyword::PaidNotKicked);
         // A hop through the hand and a prepared copy aren't cast from it.
         spell_kind.from_hand = self.casting_hop.is_none()
             && !self.scratch.pending_prepare_copies.iter().any(|(c, _)| *c == card_id);
@@ -13612,7 +13604,7 @@ impl GameState {
             if fdef.card_types.contains(&crate::card::CardType::Sorcery) {
                 me.sorceries_cast_this_turn += 1;
             }
-            if card.kicked {
+            if card.is_kicked_spell() {
                 me.kicked_spells_cast_this_turn += 1;
             }
         }
@@ -16973,10 +16965,8 @@ impl GameState {
             && self.battlefield_find(sac_cid).is_some()
         {
             let toughness = self.computed_permanent(sac_cid).map_or(0, |cp| cp.toughness);
-            self.emerged_this_turn.push((card_id, toughness));
-            auto_events.push(GameEvent::PermanentSacrificed { card_id: sac_cid, who: p });
-            let mut die_evs = self.remove_to_graveyard_as_cost(sac_cid);
-            auto_events.append(&mut die_evs);
+            self.emerged_this_turn.push((card_id, toughness, sac_cid));
+            self.sacrifice_as_cost(sac_cid, p, &mut auto_events);
         }
 
         // CR 702.48 — Offering: sacrifice the offered creature now that the
@@ -16984,9 +16974,7 @@ impl GameState {
         if let Some((sac_cid, _)) = &offering_pick
             && self.battlefield_find(*sac_cid).is_some()
         {
-            auto_events.push(GameEvent::PermanentSacrificed { card_id: *sac_cid, who: p });
-            let mut die_evs = self.remove_to_graveyard_as_cost(*sac_cid);
-            auto_events.append(&mut die_evs);
+            self.sacrifice_as_cost(*sac_cid, p, &mut auto_events);
         }
 
         // Tap additional cost: tap the picked creatures now that mana/life
@@ -17032,9 +17020,7 @@ impl GameState {
         // that mana/life are paid (CR 701.16). Fires dies/sacrifice triggers.
         for sac_cid in &sacrifice_picks {
             if self.battlefield_find(*sac_cid).is_some() {
-                auto_events.push(GameEvent::PermanentSacrificed { card_id: *sac_cid, who: p });
-                let mut die_evs = self.remove_to_graveyard_as_cost(*sac_cid);
-                auto_events.append(&mut die_evs);
+                self.sacrifice_as_cost(*sac_cid, p, &mut auto_events);
             }
         }
 

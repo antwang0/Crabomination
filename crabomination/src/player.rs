@@ -1140,6 +1140,10 @@ pub struct PlayerData {
     /// (Morningtide's Light). Cleared as this player's turn begins.
     #[serde(default)]
     pub all_damage_prevented_until_next_turn: bool,
+    /// CR 614.9 — "until your next turn, all damage that would be dealt to creatures you control is dealt to that
+    /// creature instead" (Ascent of the Worthy).
+    #[serde(default)]
+    pub creature_damage_bearer: Option<crate::card::CardId>,
     /// "Until your next turn, you can't be attacked except by creatures with
     /// flying and/or islandwalk" (Island Sanctuary): only attackers matching
     /// the filter may attack this player. Cleared as this player's turn
@@ -2043,6 +2047,7 @@ impl Player {
             protected_from_everything: false,
             all_damage_prevented_this_turn: false,
             all_damage_prevented_until_next_turn: false,
+            creature_damage_bearer: None,
             attackable_only_by_until_next_turn: None,
             hand_locked_until_turn_of: None,
             nonmana_activations_this_turn: 0,

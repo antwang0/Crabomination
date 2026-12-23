@@ -1683,6 +1683,9 @@ pub enum StaticEffect {
     /// Activate only as a sorcery" (Back from the Brink). Offered on each creature card as a virtual
     /// `from_graveyard` ability, each at a cost of its own ({X} is 0, its ruling).
     GraveyardCreaturesMayBecomeTokens,
+    /// CR 614 — "If a permanent with a `0` counter on it would untap during its controller's untap step, remove all
+    /// `0` counters from it instead" (Freyalise's Winds).
+    CountersReplaceUntap(crate::card::CounterType),
     /// CR 702.141 — "Each [filter] card in your graveyard has encore {X},
     /// where X is its mana value." Sliver Gravemother. Surfaced beside the
     /// scavenge grant as a virtual `from_graveyard` ability. With

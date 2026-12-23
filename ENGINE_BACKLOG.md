@@ -935,13 +935,13 @@ Claimed: pod seeds 33160-33199.
 
 Claimed: pod seeds 33480-33519; card file `decks::cmdr_dec23_f`; of the two-hundred-sixth's OPEN cards, all of them.
 
-## LANDED 2026-12-23 (Commander run, `modern_decks` two-hundred-sixth, `01WRuXc5NV` routine) — 58 of the last missing cards, copies of copies
+## LANDED 2026-12-23 (Commander run, `modern_decks` two-hundred-sixth, `01WRuXc5NV` routine) — 72 of the last missing cards, copies of copies
 
 Pod seeds 33440-33479; card file `decks::cmdr_dec23_e`.
 
 - ✅ **58 cards** (`decks::cmdr_dec23_e`), each of the first 42 with a primitive or an odd shape of its own. **⚠ Count what is missing off `dump_cards`, not
   off the catalog's string literals:** a card whose name another card quotes (Jump, Exile, Stream of Life, Lore Weaver, Dovin, Domri; 16 of them)
-  read as there. By `dump_cards`, 56 Commander-legal cards are left, sticker and attraction cards aside.
+  read as there.
 - ✅ **Engine, CR 613.1f — "cards in graveyards lose all abilities"** (`game/graveyard_mute.rs`, Yixlid Jailer): the cards are rewritten as they arrive
   (`Graveyard::push`) and restored by whatever admits them next (every pile, the battlefield, the stack), so no reader had to be asked. "When this dies" still
   looks back (CR 603.10a); "from anywhere" doesn't fire. **⚠ A new container for cards calls `card.unmute()` as it admits one.** An effect that casts a
@@ -958,9 +958,19 @@ Pod seeds 33440-33479; card file `decks::cmdr_dec23_e`.
   put on it. `touched` is read and right but for the legend rule: what is left is the original's own effect on its copy, or its death to a stat it was
   given. `recopied` was run over `etb` for a quarter of the catalog only, and most of its rows are the first copy's effect on the second.
 - **Documented, not modelled:** Glass Asp and Quenchable Fire ask for the payment as the step begins, as Nafs Asp does; Snowfall's mana is added without asking.
-- **OPEN (cards):** Judgment of Alexander, Curse of Leeches, Celestial Dawn, Ascent of the Worthy, Paleontologist's Pick-Axe, Cherished Hatchling, Divine
-  Deflection, Raging River, Back from the Brink (a graveyard grant at each card's own cost), Spark Rupture, the land-mana swappers (Naked Singularity, Reality
-  Twist, Ritual of Subdual), Taste of Paradise / Undergrowth / Primitive Justice (a repeatable cost that is not a kicker), Scarecrow, Merseine and the rest.
+- ✅ **14 more** (`decks::cmdr_dec23_g`: Judgment of Alexander, Curse of Leeches, Ascent of the Worthy, Divine Deflection ..), with
+  `effects/shields.rs` (`Effect::{ShieldYouThisTurn, ShieldTeamDealing, BearYourCreaturesDamage, NoteCountersBefore, RemoveNewCountersAtNextCleanup}`),
+  `StaticEffect::CountersReplaceUntap`, `Keyword::{UntapsByRemoving, PaidNotKicked}` and `Predicate::SourceSacrificedToEmerge`.
+  **⚠ Whether a spell *is kicked* is `CardInstance::is_kicked_spell()`** (CR 702.33d); `.kicked` only says its optional cost was paid.
+- ✅ **Engine, CR 701.21a — a creature sacrificed to emerge, offering, bargain or an alternative cost died unheard** (every format): only `PermanentSacrificed`
+  was raised, so no Blood Artist and no "whenever you sacrifice a creature" saw it; nor a creature Saga's end (CR 714.4). Found by Foul Emissary's own test.
+  **⚠ Pay a sacrifice through `sacrifice_as_cost`** (`stack.rs`), not a hand-pushed event beside `remove_to_graveyard_as_cost`.
+- ⚠ **The client had stopped compiling again** (`CounterType::{Despair, Paralyzation}`, this run's): a new counter kind needs its two client arms, and the suite
+  doesn't build the client.
+- **OPEN (cards): the two-hundred-seventh has them.** What each wants, as far as this run read it: Celestial Dawn; Paleontologist's Pick-Axe; Cherished Hatchling (a
+  filtered flash grant and a this-turn "whenever you cast"); Raging River; Spark Rupture; Primitive Justice (two repeatable costs); Merseine (a cost read off the
+  host); Bat Colony (a Cave lane in the mana pool); Soldevi Sentry ("when it regenerates this way"); Stromgald Spy; Cunning Giant; the two Wiitigos ("since your last
+  upkeep"). ⚠ Read a card's whole text before calling it plain: Blorbian Buddy's second line makes a ticket counter, and the audit, not the reader, caught it.
 
 **Gates:** suite (`crabomination_tests`, nightly, strict, the precon long pole excluded) 30,610 / 0 / 1 with the goldens unchanged; clippy (nightly, all targets, client aside) no errors, the two known stack-size estimates; `--bench` 194,086 decisions, 0 stalls, `determinism ok`; pools fixed / cube / sos / sealed 499,324 / 752,298 / 463,150 / 1,066,146 (as `d821cb3` had them, so the neighbours' rulings and not this run's). Pods with `CRAB_POD_SALT=45`, 2-8 seats, plain / concede / 2 and 4 persons with fuzz, 33440-33456: 2,410 games, **0 panics**, one draw (Divine Intervention), no `REJECT` line in the traced 880. With only the 58 new cards dealt in (`CRAB_POD_SALT_NAMES`, debug assertions on), 33463-33472: 192 games, all decided, 0 panics, 0 `REJECT`.
 

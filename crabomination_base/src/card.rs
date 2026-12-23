@@ -778,6 +778,8 @@ pub enum CounterType {
     Fuse,
     /// Wind counter — Cyclone's escalating upkeep tally.
     Wind,
+    /// Cube counter — Delif's Cube banks one per unblocked attack; spend one to regenerate.
+    Cube,
     /// Pressure counter — Magma Mine's charge-then-blow tally. Distinct from
     /// `Charge` so a Charge-matters payoff doesn't read it.
     Pressure,
@@ -2138,6 +2140,12 @@ pub enum Keyword {
     /// CR 702.61 — split second only while the spell was kicked (Molten
     /// Disaster). Read by `stack_has_split_second` with `CardInstance.kicked`.
     SplitSecondIfKicked,
+    /// The card's `Kicker` / `Multikicker` is a plain "as an additional cost to cast this spell, you may pay …"
+    /// (Undergrowth): paid the same way, but the spell isn't kicked and has no kicker (CR 702.33d).
+    PaidNotKicked,
+    /// CR 614 — "If this creature would untap during your untap step, remove a `0` counter from it instead. If you do,
+    /// untap it" (Bewitching Leechcraft): with none to remove it stays tapped.
+    UntapsByRemoving(CounterType),
     /// CR 702.89 — Umbra armor (on an Aura): if the enchanted creature
     /// would be destroyed, instead remove all damage from it and destroy
     /// this Aura (Hyena Umbra, Spider Umbra).
@@ -9330,7 +9338,8 @@ impl CardDefinition {
     /// CR 702.33 — any kicker: a mana kicker, a "kicker and/or" pair, or a
     /// non-mana kicker cost.
     pub fn has_kicker_ability(&self) -> bool {
-        self.has_kicker().is_some() || !self.kicker_options.is_empty() || self.kicker_action_cost.is_some()
+        !self.keywords.has_kw(&Keyword::PaidNotKicked)
+            && (self.has_kicker().is_some() || !self.kicker_options.is_empty() || self.kicker_action_cost.is_some())
     }
 
     pub fn has_cycling_ability(&self) -> bool {
@@ -13393,6 +13402,11 @@ impl CardInstance {
         // A flickered or reanimated permanent was not cast: no kicker, X,
         // mana spent or cast zone (its ETB riders read none).
         self.forget_cast_history();
+    }
+
+    /// CR 702.33d — is this a kicked spell? Its optional cost was paid, and that cost is a kicker.
+    pub fn is_kicked_spell(&self) -> bool {
+        self.kicked && !self.definition.keywords.has_kw(&Keyword::PaidNotKicked)
     }
 
     /// CR 702.175 — see `SelectionRequirement::PaidGrantedOffspring`. A card
