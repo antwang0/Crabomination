@@ -2958,6 +2958,9 @@ pub enum StaticEffect {
     /// Isle) — the private sibling of [`TopOfLibraryRevealed`]: only the
     /// controller's own view carries `library_top`.
     MayLookAtOwnLibraryTop,
+    /// CR 708.5 — "you may look at face-down creatures you don't control any
+    /// time" (Lens of Clarity, Keeper of the Lens). Read by the client view.
+    MayLookAtTheirFaceDownCreatures,
     /// "When the chosen player loses the game, you win the game" (Shinryu,
     /// Transcendent Rival) — the player is the source's `chosen_player`; the
     /// SBA pass that eliminates them pushes the trigger (CR 603.2, 104.2a).

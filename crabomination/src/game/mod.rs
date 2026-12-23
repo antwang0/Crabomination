@@ -36076,6 +36076,7 @@ fn static_effect_to_effects(
             | StaticEffect::PlayFromLibraryTopByRemovingCounter { .. }
             | StaticEffect::TopOfLibraryRevealed
             | StaticEffect::MayLookAtOwnLibraryTop
+            | StaticEffect::MayLookAtTheirFaceDownCreatures
             | StaticEffect::YouWinWhenChosenPlayerLoses
             | StaticEffect::AllLibraryTopsRevealed
             // NamedSpellCantBeCast — consulted in cast_spell_with_convoke

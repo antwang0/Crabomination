@@ -4372,11 +4372,11 @@ impl GameState {
     /// `OpponentsSkipExtraTurns` (Trouble in Pairs) on a permanent another
     /// seat controls ("if an opponent would begin an extra turn"), or
     /// `PlayersSkipExtraTurns` (Gerrard's Hourglass Pendant), which binds
-    /// every seat. Printed statics only.
+    /// every seat.
     pub fn extra_turn_denied_for(&self, seat: usize) -> bool {
         use crate::effect::StaticEffect as SE;
         self.battlefield.iter().any(|c| {
-            c.definition.static_abilities.iter().any(|sa| match sa.effect {
+            self.live_statics(c).iter().any(|sa| match sa.effect {
                 SE::OpponentsSkipExtraTurns => !self.same_team(c.controller, seat),
                 SE::PlayersSkipExtraTurns => true,
                 _ => false,

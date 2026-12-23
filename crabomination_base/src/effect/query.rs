@@ -165,6 +165,7 @@ fn selector_parts(s: &Selector) -> SelectorParts<'_> {
         | S::RadianceGroup { subject: i }
         | S::OtherCreaturesControlledByControllerOf(i)
         | S::AttachedTo(i)
+        | S::SoulbondPartnerOf(i)
         | S::AttachedToMe(i)
         | S::BandedWith(i)
         | S::SharingNameWith(i)

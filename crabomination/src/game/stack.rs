@@ -4299,8 +4299,7 @@ impl GameState {
             .filter(|c| c.attached_to.is_some() && (c.attached_to == Some(src) || c.attached_to == to))
             .map(|c| {
                 let on_src = c.attached_to == Some(src);
-                c.definition
-                    .static_abilities
+                self.live_statics(c)
                     .iter()
                     .filter(|sa| match sa.effect {
                         SE::AttachedDealsDoubleCombatDamage => on_src,
