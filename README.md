@@ -97,8 +97,9 @@ joining games.
   it back whenever they return.
 - **React** (`Y`) says something without typing: `1` to `8` for "Nice!", "Good
   game!" and so on. It shows at your seat, as what you type does (`T`). You can
-  talk for two minutes after the game too. **Mute**, in the same menu and beside
-  each player in the lobby, hides what a player says.
+  talk for two minutes after the game too. While you draft or build a deck,
+  **Chat** at the bottom left has all of that. **Mute**, in the same menus and
+  beside each player in the lobby, hides what a player says.
 - **Over the internet** the host must forward TCP port 7777 (and 7778 for
   browsers) to their machine, and start the client with their public address
   in `CRAB_PUBLIC_ADDR`, such as `CRAB_PUBLIC_ADDR=203.0.113.7`, so the invite

@@ -28,6 +28,7 @@ use crate::menu::{AppState, MatchFormat, MenuFields, MenuStatus, NetMode, Pendin
 use crate::net_plugin::{LobbyState, NetOutbox};
 use crate::saved_decks::SavedDeck;
 use crate::series::{Series, game_line};
+use crate::systems::lobby_ui::sentence;
 use crate::ui_button::Interaction;
 use crate::ui_kit::{FieldEntered, FieldFocus, TextField, TypingSet, count};
 use cards::{Card, Cards, Filter, Kind, Order};
@@ -51,7 +52,7 @@ impl Plugin for DeckBuilderPlugin {
                 (
                     keys.before(TypingSet),
                     (
-                        (typed, load, press, act, paste, judge, net::think, search).chain(),
+                        (typed, load, press, act, hear_server, paste, judge, net::think, search).chain(),
                         (
                             screen::fill_fields,
                             screen::draw_cards,
@@ -559,6 +560,11 @@ fn keys(
     mut bench: ResMut<Bench>,
     mut todo: MessageWriter<Do>,
 ) {
+    // The table's chat has the keyboard.
+    if focus.0.is_some_and(|e| !fields.contains(e)) {
+        events.clear();
+        return;
+    }
     let Some((search, _, mut text)) = fields.iter_mut().find(|(_, f, _)| **f == Field::Search) else { return };
     let ctrl = held.any_pressed([KeyCode::ControlLeft, KeyCode::ControlRight, KeyCode::SuperLeft, KeyCode::SuperRight]);
     let shift = held.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
@@ -598,6 +604,20 @@ fn keys(
             _ => continue,
         };
         todo.write(Do(act));
+    }
+}
+
+/// What the server has to say while we are here: who has left, or that we
+/// can't say so much at once. The table says it too, once we are back.
+fn hear_server(lobby: Res<LobbyState>, mut bench: ResMut<Bench>, mut last: Local<Option<String>>) {
+    if *last == lobby.last_error || bench.between.as_ref().is_none_or(|b| !b.online) {
+        return;
+    }
+    let was = std::mem::replace(&mut *last, lobby.last_error.clone());
+    match &lobby.last_error {
+        Some(problem) => bench.said = sentence(problem),
+        None if was.is_some_and(|was| bench.said == sentence(&was)) => bench.said.clear(),
+        None => {}
     }
 }
 
@@ -975,7 +995,7 @@ mod tests {
                 .add_message::<Do>()
                 .add_message::<FieldEntered>()
                 .add_systems(Startup, enter)
-                .add_systems(Update, (typed, load, act, paste, judge, net::think, search, screen::fill_fields).chain());
+                .add_systems(Update, (typed, load, act, hear_server, paste, judge, net::think, search, screen::fill_fields).chain());
             app.world_mut().resource_mut::<MenuFields>().format = format;
             let field = || TextField { text: String::new(), hint: "", max: 60, accepts: |_| true };
             app.world_mut().spawn((field(), Field::Name));
@@ -1346,6 +1366,37 @@ mod tests {
         assert!(b.bench().advisor.is_some() && b.bench().filter.order == Order::Net);
         let first = b.bench().found[0].name;
         b.act(Act::Add(first));
+        // What the server says is there until something is done.
+        let said = |b: &mut Builder, what: Option<&str>| {
+            b.app.world_mut().resource_mut::<LobbyState>().last_error = what.map(String::from);
+            b.app.update();
+            b.bench().said.clone()
+        };
+        assert_eq!(said(&mut b, Some("Bob left: a bot has their seat now")), "Bob left: a bot has their seat now.");
+        assert_eq!(said(&mut b, None), "");
+        // While the keyboard is at the table's chat, none of its keys are the
+        // builder's.
+        let chat = b.app.world_mut().spawn_empty().id();
+        b.app.init_resource::<ButtonInput<KeyCode>>().add_message::<KeyboardInput>().add_systems(Update, keys);
+        let undo = |b: &mut Builder, at: Entity| {
+            b.app.world_mut().resource_mut::<FieldFocus>().0 = Some(at);
+            b.app.world_mut().resource_mut::<ButtonInput<KeyCode>>().press(KeyCode::ControlLeft);
+            b.app.world_mut().write_message(KeyboardInput {
+                key_code: KeyCode::KeyZ,
+                logical_key: Key::Character("z".into()),
+                state: bevy::input::ButtonState::Pressed,
+                text: None,
+                repeat: false,
+                window: Entity::PLACEHOLDER,
+            });
+            b.app.update();
+            b.app.update();
+            b.copies(first)
+        };
+        assert_eq!(undo(&mut b, chat), 1);
+        let search = b.search;
+        assert_eq!(undo(&mut b, search), 0);
+        b.act(Act::Redo);
         b.act(Act::Leave);
         assert!(b.goes_to(AppState::Lobby) && b.bench().over.is_none() && sent.try_recv().is_err());
 

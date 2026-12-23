@@ -13,6 +13,7 @@ use super::{Act, Bench, Between, Do, Field, HAND, Over, Seek, Supply};
 use crate::mana_text::{ManaText, mana_text};
 use crate::menu::{FormatPick, MatchFormat, MenuFields};
 use crate::scryfall::card_front_asset_path;
+use crate::systems::lobby_ui::chat_button;
 use crate::systems::ui_card_hover::{PreviewAnchor, UiCardHover};
 use crate::theme::{self, HoverTint, RADIUS_BUTTON, UiFonts};
 use crate::ui_button::Button;
@@ -347,6 +348,7 @@ fn turn_by_wheel(scroll: On<PointerScroll>, mut todo: MessageWriter<Do>, mut so_
 
 fn footer(p: &mut ChildSpawnerCommands, f: &UiFonts) {
     p.spawn(Node { flex_shrink: 0.0, min_height: Val::Px(18.0), ..row(12.0) }).with_children(|r| {
+        chat_button(r, f);
         r.spawn((text(f, "", 14.0, theme::ACCENT_ORANGE), Says::Status));
         spacer(r);
         r.spawn((note(f, ""), Says::Hint));

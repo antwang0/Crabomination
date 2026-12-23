@@ -707,8 +707,8 @@ pub fn poll_net(
             }
             ServerMsg::Chat { seat, name, text } => {
                 chat.0.push((seat, name, text));
-                // The drainers only run in Lobby/InGame; don't let the inbox
-                // grow unbounded in states where neither is active.
+                // Drained on a visit to a server and in a match; don't let the
+                // inbox grow unbounded in other states.
                 if chat.0.len() > 200 {
                     let excess = chat.0.len() - 200;
                     chat.0.drain(..excess);

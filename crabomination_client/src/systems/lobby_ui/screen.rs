@@ -97,7 +97,7 @@ pub(super) fn show_view(
         }
         View::Games => {
             visit.seen_games = true;
-            visit.chat.clear();
+            visit.talk = Default::default();
             frame(&mut commands, |p| games(p, f, &games_on(server, hosting.summary().is_some())));
         }
         View::Table(stage) => {
@@ -486,15 +486,7 @@ fn table(p: &mut ChildSpawnerCommands, f: &UiFonts, own_decks: bool, stage: Stag
                     overflow: Overflow::clip(),
                     ..column(4.0)
                 }));
-                p.spawn(row(0.0)).with_children(|r| {
-                    let field = TextField {
-                        text: String::new(),
-                        hint: "Say something",
-                        max: 200,
-                        accepts: |ch| !ch.is_control(),
-                    };
-                    ui::text_field(r, f, field, ChatField);
-                });
+                p.spawn(row(0.0)).with_children(|r| chat_field(r, f));
             });
             with_node(chat, |mut n| n.flex_grow = 1.0);
         },
@@ -897,7 +889,12 @@ fn deck_box(p: &mut ChildSpawnerCommands, f: &UiFonts, playing: Option<&str>, sa
     });
 }
 
-fn chat(p: &mut ChildSpawnerCommands, f: &UiFonts, said: &[(String, String)]) {
+pub(super) fn chat_field(r: &mut ChildSpawnerCommands, f: &UiFonts) {
+    let field = TextField { text: String::new(), hint: "Say something", max: 200, accepts: |ch| !ch.is_control() };
+    ui::text_field(r, f, field, ChatField);
+}
+
+pub(super) fn chat(p: &mut ChildSpawnerCommands, f: &UiFonts, said: &[(String, String)]) {
     if said.is_empty() {
         p.spawn(note(f, "Nobody has said anything yet."));
     }
@@ -1008,11 +1005,11 @@ fn start_bar(p: &mut ChildSpawnerCommands, f: &UiFonts, start: &Start, (begins, 
 // ── Keeping it current ───────────────────────────────────────────────────────
 
 /// The server's words for what went wrong, as a sentence.
-fn sentence(problem: &str) -> String {
+pub(crate) fn sentence(problem: &str) -> String {
     let mut chars = problem.chars();
     let first = chars.next().map(|c| c.to_uppercase().to_string()).unwrap_or_default();
     let end = if problem.ends_with(['.', '!', '?']) { "" } else { "." };
-    format!("⚠ {first}{}{end}", chars.as_str())
+    format!("{first}{}{end}", chars.as_str())
 }
 
 /// Fill the parts whose content has changed.
@@ -1045,7 +1042,7 @@ pub(super) fn fill_parts(
     for (e, part) in &parts {
         match (part, table) {
             (Part::Trouble, _) => {
-                let trouble = lobby.last_error.as_deref().map(sentence).unwrap_or_default();
+                let trouble = lobby.last_error.as_deref().map(|e| format!("⚠ {}", sentence(e))).unwrap_or_default();
                 fill(e, trouble.clone(), &mut |p| {
                     p.spawn(text(f, trouble.clone(), 14.0, theme::ACCENT_ORANGE));
                 });
@@ -1061,7 +1058,7 @@ pub(super) fn fill_parts(
                 let to_set = to_set(fields.format.to_lobby_format(), rules, &link, Stage::Open);
                 fill(e, format!("{rules:?} {to_set:?}"), &mut |p| rule_switches(p, f, rules, &to_set));
             }
-            (Part::Chat, _) => fill(e, format!("{:?}", visit.chat), &mut |p| chat(p, f, &visit.chat)),
+            (Part::Chat, _) => fill(e, format!("{:?}", visit.talk.said), &mut |p| chat(p, f, &visit.talk.said)),
             (_, None) => {}
             (Part::Title, Some((info, me))) => {
                 let title = match &info.series {
@@ -1284,7 +1281,7 @@ mod tests {
         (info.format, info.settings.draft, info.settings.set) = (LobbyFormat::Sealed, false, SealedSet::Fra);
         assert!(about(&info).starts_with("Sealed, Reality Fracture · best of three · "));
         assert_eq!((title(&info, true).as_str(), begins(&info).1), ("Ann's Sealed game", "Open Packs"));
-        assert_eq!(sentence("lobby is full"), "⚠ Lobby is full.");
+        assert_eq!(sentence("lobby is full"), "Lobby is full.");
         let labels = ["Ann", "Bot 1: Zellix (UR)", "Bottle", "Bot 2: Vraan (B)"].map(String::from);
         assert_eq!(versus(&labels), "Ann vs Bottle vs 2 bots");
         assert_eq!(versus(&["Ann".into(), "Bot".into()]), "Ann vs a bot");

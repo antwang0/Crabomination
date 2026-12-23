@@ -1529,6 +1529,7 @@ fn spawn_stats_footer(root: &mut ChildSpawnerCommands, ui_fonts: &UiFonts, picks
         Pickable::IGNORE,
     ))
     .with_children(|footer| {
+        crate::systems::lobby_ui::chat_button(footer, ui_fonts);
         // Colors block.
         footer
             .spawn((

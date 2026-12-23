@@ -339,6 +339,11 @@ const PER_LETTER: f64 = 0.04;
 const BUBBLE_LETTERS: usize = 90;
 const BUBBLE_WIDTH: f32 = 230.0;
 
+/// How long `text` is there to be read.
+pub fn stays_up(text: &str) -> f64 {
+    SHOW_SECS + PER_LETTER * text.chars().count().min(BUBBLE_LETTERS) as f64
+}
+
 /// The latest line of each seat, while it is up.
 #[derive(Resource, Default)]
 pub struct Bubbles {
@@ -358,12 +363,12 @@ impl Bubbles {
     /// `seat` said `text`, at `now`.
     pub fn say(&mut self, seat: usize, text: &str, now: f64) {
         self.up.retain(|b| b.seat != seat);
+        let until = now + stays_up(text);
         let letters = text.chars().count();
         let text = match letters {
             0..=BUBBLE_LETTERS => text.to_string(),
             _ => format!("{}…", text.chars().take(BUBBLE_LETTERS - 1).collect::<String>().trim_end()),
         };
-        let until = now + SHOW_SECS + PER_LETTER * letters.min(BUBBLE_LETTERS) as f64;
         self.count += 1;
         self.up.push(Bubble { seat, text, until, number: self.count });
     }

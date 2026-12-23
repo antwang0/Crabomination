@@ -26,11 +26,13 @@ use crate::saved_decks::{SavedDeck, suggested_name};
 use crate::systems::draft::draft_is_online;
 use crate::systems::reactions::Muted;
 use crate::ui_button::Interaction;
-use crate::ui_kit::{FieldEntered, FieldFocus, TextField, TypingSet, not_typing};
+use crate::ui_kit::{FieldEntered, TextField, TypingSet};
 
 mod screen;
-pub(crate) use screen::draft_line;
-use screen::{ChatField, CodeField};
+mod talk;
+use screen::CodeField;
+pub(crate) use screen::{draft_line, sentence};
+pub(crate) use talk::chat_button;
 
 pub struct LobbyUiPlugin;
 
@@ -38,6 +40,7 @@ impl Plugin for LobbyUiPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Visit>()
             .init_resource::<Muted>()
+            .add_plugins(talk::plugin)
             .add_systems(OnEnter(AppState::Lobby), connect_to_lobby_server)
             .add_systems(OnExit(AppState::Lobby), (screen::despawn, end_visit))
             .add_systems(
@@ -47,10 +50,6 @@ impl Plugin for LobbyUiPlugin {
                     settle,
                     watch_matches,
                     act.after(TypingSet),
-                    // After the fields have read the "T" that this one is.
-                    talk.run_if(not_typing).after(TypingSet),
-                    send_chat.after(TypingSet),
-                    hear_chat,
                     find_invite,
                     screen::show_view,
                     screen::fill_parts,
@@ -58,18 +57,16 @@ impl Plugin for LobbyUiPlugin {
                     .chain()
                     .run_if(in_state(AppState::Lobby)),
             )
-            // At the table a player may be in the deck builder, or in a draft.
-            .add_systems(
-                Update,
-                (watch_connection, remember_seat, watch_match_start).chain().run_if(
-                    in_state(AppState::Lobby)
-                        .or_else(in_state(AppState::DeckBuilder))
-                        .or_else(in_state(AppState::Drafting)),
-                ),
-            )
+            .add_systems(Update, (watch_connection, remember_seat, watch_match_start).chain().run_if(on_a_visit))
             .add_systems(Update, watch_draft.before(screen::show_view).run_if(in_state(AppState::Lobby).or_else(draft_is_online)))
             .add_systems(Update, call_back.run_if(in_state(AppState::DeckBuilder)));
     }
+}
+
+/// The screens of a visit: at the table a player may be in the deck builder,
+/// or in a draft.
+fn on_a_visit(state: Res<State<AppState>>) -> bool {
+    matches!(state.get(), AppState::Lobby | AppState::DeckBuilder | AppState::Drafting)
 }
 
 /// One visit to a server, from the menu and back or into a match.
@@ -88,8 +85,7 @@ struct Visit {
     copied: Option<String>,
     /// Your saved decks that are legal in the table's format.
     decks: Vec<SavedDeck>,
-    /// What was said at this table, as (who, what).
-    chat: Vec<(String, String)>,
+    talk: talk::Talk,
     /// Our name.
     name: String,
     /// What the server knows us by at the table of the last match, for when the
@@ -742,53 +738,6 @@ fn act(
     outbox.submit_msg(msg);
 }
 
-// ── Chat ─────────────────────────────────────────────────────────────────────
-
-/// How much of the chat is kept: more than fits.
-const CHAT_LINES: usize = 40;
-
-/// The key that opens the chat in a match goes to the table's chat too.
-fn talk(
-    keyboard: Res<ButtonInput<KeyCode>>,
-    binds: Res<crate::keybinds::Keybinds>,
-    fields: Query<Entity, With<ChatField>>,
-    mut focus: ResMut<FieldFocus>,
-) {
-    if binds.just_pressed(&keyboard, crate::keybinds::Action::Chat)
-        && let Ok(field) = fields.single()
-    {
-        focus.0 = Some(field);
-    }
-}
-
-/// Enter says it, and stays for the next line; with nothing typed, it is done.
-fn send_chat(
-    mut entered: MessageReader<FieldEntered>,
-    mut fields: Query<&mut TextField, With<ChatField>>,
-    mut focus: ResMut<FieldFocus>,
-    outbox: Option<Res<NetOutbox>>,
-) {
-    for FieldEntered(field) in entered.read() {
-        let (Ok(mut line), Some(outbox)) = (fields.get_mut(*field), &outbox) else { continue };
-        let text = std::mem::take(&mut line.text).trim().to_string();
-        if !text.is_empty() {
-            outbox.submit_msg(ClientMsg::Chat { text });
-            focus.0 = Some(*field);
-        }
-    }
-}
-
-fn hear_chat(mut inbox: ResMut<crate::net_plugin::ChatInbox>, mut visit: ResMut<Visit>, muted: Res<Muted>) {
-    if inbox.0.is_empty() {
-        return;
-    }
-    let said = inbox.0.drain(..).filter(|(seat, name, _)| !muted.is(*seat, name));
-    let said = said.map(|(_seat, name, text)| (name, text));
-    visit.chat.extend(said);
-    let over = visit.chat.len().saturating_sub(CHAT_LINES);
-    visit.chat.drain(..over);
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -817,6 +766,7 @@ mod tests {
             .init_resource::<Visit>()
             .init_resource::<Muted>()
             .init_resource::<Time<Real>>()
+            .init_resource::<Time>()
             .init_resource::<bevy::clipboard::Clipboard>()
             .init_resource::<MenuFields>()
             .init_resource::<crate::menu::MenuStatus>()
@@ -840,11 +790,11 @@ mod tests {
                     arrive.run_if(|v: Res<Visit>| v.dialing()),
                     settle,
                     act,
-                    hear_chat,
                 )
                     .chain()
                     .run_if(in_state(AppState::Lobby)),
             );
+        app.add_systems(Update, talk::hear.run_if(on_a_visit));
         // Each thread has its own place to save things here.
         app.edit_schedule(Update, |s| _ = s.set_executor(bevy::ecs::schedule::SingleThreadedExecutor::new()));
         app.world_mut().resource_mut::<NextState<AppState>>().set(AppState::Lobby);
@@ -974,10 +924,10 @@ mod tests {
         press(&mut ann, Act::Mute(1));
         until(&mut ann, |w| w.resource::<Muted>().is(1, "Bob"));
         say(&bob, "Hello?");
-        until(&mut bob, |w| w.resource::<Visit>().chat.len() == 1);
+        until(&mut bob, |w| w.resource::<Visit>().talk.said.len() == 1);
         say(&ann, "Quiet here.");
-        until(&mut ann, |w| !w.resource::<Visit>().chat.is_empty());
-        assert_eq!(ann.world().resource::<Visit>().chat, [("Ann".to_string(), "Quiet here.".to_string())]);
+        until(&mut ann, |w| !w.resource::<Visit>().talk.said.is_empty());
+        assert_eq!(ann.world().resource::<Visit>().talk.said, [("Ann".to_string(), "Quiet here.".to_string())]);
         press(&mut ann, Act::Start);
         let [anns, bobs] = concede(ann, bob);
 
@@ -1114,6 +1064,9 @@ mod tests {
                 assert!(!seen.contains(&View::Games), "{seen:?}");
                 until(&mut bob, |w| w.resource::<Visit>().arriving.is_none() && at(AppState::Drafting)(w));
                 dropped = pick(bob.world()) == 5;
+                // They can talk about it.
+                bob.world().resource::<NetOutbox>().submit_msg(ClientMsg::Chat { text: "Back!".into() });
+                until(&mut ann, |w| w.resource::<Visit>().talk.said == [("Bob".to_string(), "Back!".to_string())]);
             }
             for app in [&ann, &bob] {
                 app.world().resource::<NetOutbox>().submit_msg(ClientMsg::DraftPick { pick: now, card: 0 });
@@ -1193,6 +1146,8 @@ mod tests {
             let (info, _) = table(app);
             pools.push(unbuilt_pool(&info).expect("no deck yet").to_string());
         }
+        ann.world().resource::<NetOutbox>().submit_msg(ClientMsg::Chat { text: "Good luck!".into() });
+        until(&mut bob, |w| w.resource::<Visit>().talk.said == [("Ann".to_string(), "Good luck!".to_string())]);
         assert_ne!(pools[0], pools[1]);
         // Ann looks at the table, and stays there.
         ann.world_mut().resource_mut::<NextState<AppState>>().set(AppState::Lobby);

@@ -466,6 +466,29 @@ card, or one between browsers.
   the deck builder loses the changes made there. The list of matches to watch
   doesn't say the score.
 
+## Talking over a draft and a deck (2026-12-23) — shipped, with residuals
+
+`systems/lobby_ui/talk.rs`. The table's chat on the two screens it takes its
+players to. No new protocol. Checked live under Xvfb with two clients at 1024x640
+and 1600x900 in a Cube draft and with opened Sealed packs. Not checked live: a
+browser, a gamepad, more than two people.
+
+- ✅ **Chat** at the bottom left (`T` in a draft; in the deck builder typing finds
+  cards) opens a panel over the cards, only as high as what was said, with the
+  eight reactions and Mute for each player. Esc, or Enter with nothing typed,
+  closes it. It is there only with other people at the table.
+- ✅ **What comes in while it is closed** shows over the button for 4 to 7 seconds,
+  three lines at most, and the button counts it until it is read.
+- ✅ **A line being typed goes along** when the table moves on to the draft or the
+  deck builder, and so does the keyboard: the rest of the sentence was a search
+  for cards.
+- ✅ The deck builder says what the server has to say: who left, or that that was
+  too much chat at once. None of its shortcuts work while the chat has the
+  keyboard.
+- ⏳ The chat shows its last eight lines or so and can't be scrolled. What was said
+  at the table isn't in the match's log. The card shown large under the pointer
+  can cover the panel.
+
 ## Sealed with friends (2026-12-23) — shipped, with residuals
 
 `server/draft_table.rs` (`Opening`, `Built`), `systems/lobby_ui.rs`,
@@ -522,9 +545,9 @@ four players.
 - ✅ Fixed on the way: in a small window the first row of a pack was behind the
   header and couldn't be scrolled to, and the chips of your own row at the top
   of the table were squeezed rather than wrapped.
-- ⏳ There is no chat on the draft screen, nor reactions. A server restart loses
-  a draft and its decks. Someone with a client from before protocol 5 has to
-  update it before the draft can start, which the table says.
+- ⏳ A server restart loses a draft and its decks. Someone with a client from
+  before protocol 5 has to update it before the draft can start, which the table
+  says.
 
 ## A bot for a player who dropped (2026-12-23) — shipped, with residuals
 
