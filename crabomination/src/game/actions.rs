@@ -6868,7 +6868,12 @@ impl GameState {
                         (self.players[p].hand.len().saturating_sub(1)) as u32
                     }
                 } else {
-                    self.max_prompt_x(p, &card.definition.cost, None)
+                    // CR 903.8 — the commander tax comes off the top.
+                    let mut cost = card.definition.cost.clone();
+                    if self.casting_hop == Some((card_id, crate::game::HopFrom::CommandZone)) {
+                        cost.add_generic(self.commander_tax_for(card).0);
+                    }
+                    self.max_prompt_x(p, &cost, None)
                 };
                 let source_name = card.definition.name.to_string();
                 self.pending_decision = Some(Box::new(crate::game::types::PendingDecision {
@@ -11474,7 +11479,7 @@ impl GameState {
         // number of / N target …"), the same object can't be chosen twice.
         // Separate "target" clauses (a Seq of single-target effects) may share
         // a target, so this only fires for the divide/support-style effects.
-        if crate::game::cast_target_fit::names_a_target_twice(&card.definition.effect, target.as_ref(), &additional_targets, mode) {
+        if crate::game::cast_target_fit::names_a_target_twice(&card.definition.effect, target.as_ref(), &additional_targets, mode, &card.spree_modes) {
             cast_census::rollback(line!());
             self.players[p].hand.push(card);
             return Err(GameError::DuplicateTarget);
@@ -17130,7 +17135,7 @@ impl GameState {
         p: usize,
         card_id: CardId,
     ) -> bool {
-        if crate::game::cast_target_fit::names_a_target_twice(effect, target, additional_targets, mode) {
+        if crate::game::cast_target_fit::names_a_target_twice(effect, target, additional_targets, mode, &[]) {
             return true;
         }
         self.target_slots_scratch =

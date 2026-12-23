@@ -7269,8 +7269,11 @@ impl Effect {
     /// placed among an [`Effect::SlotGroups`]' consecutive groups, so Fiery
     /// Justice's divided damage may still hit the opponent its slot 0 named.
     pub fn distinct_target_range(&self, mode: Option<usize>) -> Option<(u8, u8)> {
-        let Effect::SlotGroups(v) = self else {
-            return self.distinct_target_count(mode).map(|n| (0, n));
+        let v = match self {
+            Effect::SlotGroups(v) => v,
+            // The groups beside an untargeted rider (Loaming Shaman's shuffle).
+            Effect::Seq(v) => return v.iter().find_map(|e| e.distinct_target_range(mode)),
+            _ => return self.distinct_target_count(mode).map(|n| (0, n)),
         };
         let mut first = 0u8;
         for m in v.iter().filter(|m| m.requires_target()) {
@@ -7336,6 +7339,7 @@ impl Effect {
             | Effect::MayTap { then: body, .. }
             | Effect::MayDiscard { then: body, .. }
             | Effect::MayDiscardMatching { then: body, .. }
+            | Effect::UnlessPlayerPays { then: body, .. }
             | Effect::MayPayLife { body, .. } => body.distinct_target_count(mode),
             _ => None,
         }
