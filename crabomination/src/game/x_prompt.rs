@@ -20,23 +20,24 @@ impl GameState {
         // "Tap your mana for it" is said of any board with a source left to
         // choose, one that makes nothing included (a Gyre Sage with no
         // counters): only tapping all of them tells.
-        let attempt = |x: u32| match {
+        let attempt = |x: u32| {
             let mut g = self.clone();
-            pays(&mut g, x).and_then(|_| {
+            let paid = pays(&mut g, x).and_then(|_| {
                 // Asked for another target: the mana comes after the answer.
                 g.players[seat].manual_mana = false;
                 g.settle_target_asks()
-            })
-        } {
-            Err(e @ GameError::ManualTapRequired { .. }) if !self.hand_mana_source_could_pay(seat, &any_mana) => {
-                let mut g = self.clone();
-                g.players[seat].manual_mana = false;
-                match pays(&mut g, x).and_then(|_| g.settle_target_asks()) {
-                    Err(short @ GameError::Mana(ManaError::InsufficientGeneric { .. })) => Err(short),
-                    _ => Err(e),
+            });
+            match paid {
+                Err(e @ GameError::ManualTapRequired { .. }) if !self.hand_mana_source_could_pay(seat, &any_mana) => {
+                    let mut g = self.clone();
+                    g.players[seat].manual_mana = false;
+                    match pays(&mut g, x).and_then(|_| g.settle_target_asks()) {
+                        Err(short @ GameError::Mana(ManaError::InsufficientGeneric { .. })) => Err(short),
+                        _ => Err(e),
+                    }
                 }
+                r => r,
             }
-            r => r,
         };
         // "X target creatures" (Runed Arch) stops at the targets there are: a
         // refusal X = 0 doesn't meet is X's doing. One it does meet leaves the

@@ -2060,7 +2060,7 @@ fn spawn_inprocess_bot(world: &mut World, format: MatchFormat) {
     let drafted = world.remove_resource::<DraftedDecks>();
     let deck = match (world.remove_resource::<ImportedDeck>(), drafted) {
         (Some(imported), _) => RematchDeck::Imported(imported),
-        (None, Some(drafted)) => RematchDeck::Drafted(drafted),
+        (None, Some(drafted)) => RematchDeck::Drafted(Box::new(drafted)),
         (None, None) => RematchDeck::Format,
     };
     deal_inprocess_bot(world, format, deck);
@@ -2157,7 +2157,7 @@ pub enum RematchDeck {
     Format,
     Imported(ImportedDeck),
     /// Your drafted deck and the drafter's you chose to play.
-    Drafted(DraftedDecks),
+    Drafted(Box<DraftedDecks>),
 }
 
 /// The match a finished draft plays: the two decks, with their seats' draft
