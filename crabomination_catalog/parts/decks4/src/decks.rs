@@ -1625,3 +1625,6 @@ mod cmdr_kit;
 #[path = "../../../src/sets/decks/cmdr_dec23_a.rs"]
 mod cmdr_dec23_a;
 pub use cmdr_dec23_a::*;
+#[path = "../../../src/sets/decks/cmdr_dec23_b.rs"]
+mod cmdr_dec23_b;
+pub use cmdr_dec23_b::*;

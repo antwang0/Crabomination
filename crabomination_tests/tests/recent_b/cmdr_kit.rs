@@ -23,6 +23,16 @@ pub fn pod(n: usize) -> GameState {
     g
 }
 
+/// [`pod`] as a Commander game: each seat's commander is out of the way, in exile.
+pub fn edh(n: usize) -> GameState {
+    let mut g = pod(n);
+    for seat in 0..n {
+        let id = g.add_card_to_exile(seat, catalog::isamaru_hound_of_konda());
+        g.players[seat].commanders.push(id);
+    }
+    g
+}
+
 pub fn flood(g: &mut GameState, seat: usize) {
     for c in Color::ALL {
         g.players[seat].mana_pool.add(c, 5);

@@ -9,13 +9,16 @@ use crate::card::{
     PlaneswalkerSubtype, SelectionRequirement as R, StaticAbility, Subtypes, TokenDefinition,
     TriggeredAbility, WardCost,
 };
-use crate::effect::shortcut::{cast_in_steps, etb, intervening_if, target_filtered};
+use crate::effect::shortcut::{
+    cast_in_steps, etb, intervening_if, recheck_filter, target_filtered,
+};
 use crate::effect::{
     DelayedTriggerKind, Duration, Effect, LibraryPosition, ManaPayload, PlayerRef, Predicate,
     Selector, StaticEffect, Value, ZoneDest,
 };
 use crate::game::types::TurnStep;
 use crate::mana::{Color, ManaCost};
+use crate::sets::search_library_and_or_graveyard;
 
 // ── Frames ──────────────────────────────────────────────────────────────────
 
@@ -683,4 +686,88 @@ pub(super) fn cast_another(c: Color) -> Predicate {
         ),
         n(1),
     )
+}
+
+/// "[mana]: Transform this creature. Activate only as a sorcery."
+pub(super) fn transforms(mana_cost: ManaCost) -> ActivatedAbility {
+    ActivatedAbility {
+        sorcery_speed: true,
+        ..act(
+            mana_cost,
+            Effect::Transform {
+                what: Selector::This,
+            },
+        )
+    }
+}
+
+/// The Hedge-Mage cycle: "When this enters, if you control two or more [land]s, you may …"
+pub(super) fn hedge(land: LandType, description: &str, effect: Effect) -> TriggeredAbility {
+    recheck_filter(filtered(
+        etb(may(description, effect)),
+        control_n(R::HasLandType(land), 2),
+    ))
+}
+
+/// The Trials of Amonkhet: "When a Cartouche you control enters, return this to its owner's hand."
+pub(super) fn cartouche_return() -> TriggeredAbility {
+    filtered(
+        on(
+            EventKind::EntersBattlefield,
+            EventScope::YourControl,
+            to_hand(Selector::This),
+        ),
+        subject(R::HasEnchantmentSubtype(EnchantmentSubtype::Cartouche)),
+    )
+}
+
+/// "You may search your library and/or graveyard for a card named …"
+pub(super) fn may_find(name: &'static str) -> Effect {
+    may(
+        &format!("Search for {name}?"),
+        search_library_and_or_graveyard(named(name)),
+    )
+}
+
+/// "You control a Desert or there is a Desert card in your graveyard."
+pub(super) fn desert_near() -> Predicate {
+    let desert = || R::HasLandType(LandType::Desert);
+    Predicate::Any(vec![control(desert()), buried(desert(), 1)])
+}
+
+/// At least `count` cards of `filter` in your graveyard.
+pub(super) fn buried(filter: R, count: i32) -> Predicate {
+    Predicate::ValueAtLeast(
+        Value::CardsInGraveyardMatching {
+            who: PlayerRef::You,
+            filter,
+        },
+        n(count),
+    )
+}
+
+pub(super) fn counters_on(what: Selector, kind: CounterType) -> Value {
+    Value::CountersOn {
+        what: arc(what),
+        kind,
+    }
+}
+
+/// "… has base power and toughness P/T until end of turn."
+pub(super) fn base_pt(what: Selector, power: i32, toughness: i32) -> Effect {
+    Effect::SetBasePT {
+        what,
+        power: n(power),
+        toughness: n(toughness),
+        duration: Duration::EndOfTurn,
+    }
+}
+
+/// "This becomes a [type] … until end of turn" in place of its creature types.
+pub(super) fn turns_into(what: Selector, types: Vec<CreatureType>) -> Effect {
+    Effect::BecomeCreatureType {
+        what,
+        creature_types: types,
+        duration: Duration::EndOfTurn,
+    }
 }
