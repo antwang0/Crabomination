@@ -359,6 +359,15 @@ pub struct ResumeInfo {
     /// Consecutive failed reconnect attempts; reset once messages flow again.
     pub attempts: u32,
     pub last_attempt: Option<Instant>,
+    /// The server refused the token, for this reason: trying again is no use.
+    pub rejected: Option<String>,
+}
+
+impl ResumeInfo {
+    /// A `Resume` is out and nothing of the match has come back yet.
+    fn reclaiming(&self) -> bool {
+        self.token.is_some() && self.attempts > 0
+    }
 }
 
 /// Events produced by the most recent server action, cleared each frame before
@@ -474,6 +483,14 @@ pub fn poll_net(
             ServerMsg::YourSeat(s) => {
                 seat.0 = s;
                 got_game_msg = true;
+                // A fresh seating, a reconnect included: a take-back request
+                // open when the link dropped was declined while we were away
+                // (the server sends one still open again right behind this),
+                // and a hint asked for was answered to the old link. Kept,
+                // the first stopped auto-pass and the second the Hint button
+                // for the rest of the game.
+                takeback.asked = None;
+                *hint = Default::default();
             }
             // The match is starting — the lobby browser uses this to leave the
             // browser and enter the game.
@@ -602,9 +619,14 @@ pub fn poll_net(
             // menu after a relaunch.
             ServerMsg::ResumeToken { token } => {
                 if let Some(addr) = &resume.server_addr {
-                    let format = active_format
+                    // The lobby's format: the token comes before the match
+                    // starts, when the last match's is still the active one.
+                    let format = lobby
+                        .joined
                         .as_ref()
-                        .map(|f| format!("{:?}", f.0))
+                        .map(|(info, _)| crate::menu::MatchFormat::from_lobby(info.format))
+                        .or(active_format.as_ref().map(|f| f.0))
+                        .map(|f| format!("{f:?}"))
                         .unwrap_or_default();
                     crate::storage::save(
                         RESUME_STORAGE_KEY,
@@ -629,6 +651,11 @@ pub fn poll_net(
             }
             ServerMsg::LobbyError { message } => {
                 eprintln!("lobby: {message}");
+                // The answer to a `Resume` the server won't take: the match
+                // is over, or its server restarted. Nothing else will come.
+                if resume.reclaiming() {
+                    resume.rejected = Some(message.clone());
+                }
                 lobby.last_error = Some(message);
             }
             ServerMsg::SpectatableList { matches } => {
@@ -658,7 +685,7 @@ pub fn poll_net(
     }
     // The reader thread exited (socket closed). If this is a reconnectable
     // match (we hold a resume token), flag it for `maybe_reconnect`.
-    if disconnected && resume.token.is_some() {
+    if resume.rejected.is_some() || (disconnected && resume.token.is_some()) {
         resume.lost = true;
     }
 }
@@ -679,9 +706,7 @@ pub fn teardown_net_session(
     mut pending_cast: ResMut<PendingManaCast>,
     mut lobby: ResMut<LobbyState>,
     mut resume: ResMut<ResumeInfo>,
-    mut takeback: ResMut<crate::systems::takeback::Takeback>,
 ) {
-    *takeback = Default::default();
     #[cfg(not(target_arch = "wasm32"))]
     if let Some(stream) = conn.0.take() {
         let _ = stream.shutdown(std::net::Shutdown::Both);
@@ -715,13 +740,16 @@ const MAX_RECONNECT_ATTEMPTS: u32 = 8;
 /// Mid-match reconnect: when a reconnectable match's link drops (`ResumeInfo.
 /// lost`), open a fresh connection to the server and re-claim the seat with
 /// the stored resume token. Backs off between tries and, after
-/// `MAX_RECONNECT_ATTEMPTS`, gives up and returns to the menu. Runs only while
-/// `lost` is set (see the run condition on registration).
+/// `MAX_RECONNECT_ATTEMPTS` or a refusal, gives up and returns to the menu.
+/// Runs only while `lost` is set (see the run condition on registration).
 pub fn maybe_reconnect(world: &mut World) {
-    let (token, addr, attempts, last) = {
+    let (token, addr, attempts, last, rejected) = {
         let r = world.resource::<ResumeInfo>();
-        (r.token.clone(), r.server_addr.clone(), r.attempts, r.last_attempt)
+        (r.token.clone(), r.server_addr.clone(), r.attempts, r.last_attempt, r.rejected.clone())
     };
+    if let Some(why) = rejected {
+        return give_up_reconnect(world, &format!("Couldn't rejoin the match: {why}."));
+    }
     let (Some(token), Some(addr)) = (token, addr) else {
         world.resource_mut::<ResumeInfo>().lost = false;
         return;
@@ -735,17 +763,7 @@ pub fn maybe_reconnect(world: &mut World) {
     }
 
     if attempts >= MAX_RECONNECT_ATTEMPTS {
-        eprintln!("reconnect: gave up after {attempts} attempts — returning to menu");
-        {
-            let mut r = world.resource_mut::<ResumeInfo>();
-            r.lost = false;
-            r.token = None;
-        }
-        crate::storage::remove(RESUME_STORAGE_KEY);
-        if let Some(mut ns) = world.get_resource_mut::<NextState<crate::menu::AppState>>() {
-            ns.set(crate::menu::AppState::Menu);
-        }
-        return;
+        return give_up_reconnect(world, &format!("Lost the connection to {addr}."));
     }
 
     eprintln!("reconnect: attempt {} to {addr}…", attempts + 1);
@@ -787,6 +805,21 @@ pub fn maybe_reconnect(world: &mut World) {
             eprintln!("reconnect: connect failed: {e}");
             world.resource_mut::<ResumeInfo>().lost = true;
         }
+    }
+}
+
+/// Stop reconnecting: drop the token — the persisted copy too, or the menu
+/// keeps offering a Rejoin that can't work — and go back to the menu, which
+/// says `why`.
+fn give_up_reconnect(world: &mut World, why: &str) {
+    eprintln!("reconnect: gave up — {why}");
+    *world.resource_mut::<ResumeInfo>() = ResumeInfo::default();
+    crate::storage::remove(RESUME_STORAGE_KEY);
+    if let Some(mut status) = world.get_resource_mut::<crate::menu::MenuStatus>() {
+        status.0 = why.to_string();
+    }
+    if let Some(mut ns) = world.get_resource_mut::<NextState<crate::menu::AppState>>() {
+        ns.set(crate::menu::AppState::Menu);
     }
 }
 
@@ -1526,6 +1559,77 @@ mod tests {
         world.init_resource::<crate::game::BlockingState>();
         world.init_resource::<crate::game::GameLog>();
         world
+    }
+
+    /// A server that won't take the resume token answers with a
+    /// `LobbyError` and keeps the connection open, so nothing ever dropped
+    /// to retry: the "reconnecting" banner stayed up for good. Now the
+    /// client goes back to the menu, says why, and drops the saved Rejoin.
+    #[test]
+    fn a_refused_resume_token_goes_back_to_the_menu() {
+        use crate::menu::{AppState, MenuStatus};
+        use bevy::ecs::system::RunSystemOnce;
+        let (tx, rx) = mpsc::channel();
+        tx.send(ServerMsg::LobbyError { message: "match already ended".into() }).unwrap();
+        let mut world = poll_world(rx);
+        world.init_resource::<MenuStatus>();
+        world.init_resource::<NextState<AppState>>();
+        assert!(crate::storage::save(RESUME_STORAGE_KEY, "host:1\ntoken\nCube"));
+        {
+            let mut r = world.resource_mut::<ResumeInfo>();
+            (r.token, r.server_addr, r.attempts) = (Some("token".into()), Some("host:1".into()), 1);
+        }
+        world.run_system_once(poll_net).unwrap();
+        assert!(world.resource::<ResumeInfo>().lost, "the reconnect loop runs to give up");
+        maybe_reconnect(&mut world);
+        assert!(world.resource::<MenuStatus>().0.contains("match already ended"));
+        assert!(matches!(world.resource::<NextState<AppState>>(), NextState::Pending(AppState::Menu)));
+        assert!(world.resource::<ResumeInfo>().token.is_none());
+        assert!(crate::storage::load(RESUME_STORAGE_KEY).is_none(), "no Rejoin offered for it");
+        drop(tx);
+    }
+
+    /// Browsing lobbies, an error is just an error.
+    #[test]
+    fn a_lobby_error_outside_a_reconnect_is_only_shown() {
+        use bevy::ecs::system::RunSystemOnce;
+        let (tx, rx) = mpsc::channel();
+        tx.send(ServerMsg::LobbyError { message: "lobby is full".into() }).unwrap();
+        let mut world = poll_world(rx);
+        world.run_system_once(poll_net).unwrap();
+        assert!(!world.resource::<ResumeInfo>().lost);
+        assert_eq!(world.resource::<LobbyState>().last_error.as_deref(), Some("lobby is full"));
+    }
+
+    /// A take-back request and a hint still open when the link dropped are
+    /// gone once the server seats this client again; a request the table is
+    /// still deciding comes right behind, and stands.
+    #[test]
+    fn a_reconnect_drops_the_request_and_hint_it_missed_the_answer_to() {
+        use bevy::ecs::system::RunSystemOnce;
+        use crate::systems::hint_button::SuggestedMove;
+        use crate::systems::takeback::{Asked, Takeback};
+        let open = Asked { by: 1, label: "cast Opt".into(), saw: vec![], waiting: vec![0], deadline: 60.0, answered: false };
+        let asked_again = ServerMsg::UndoRequested {
+            by: 1,
+            label: "cast Opt".into(),
+            saw: vec![],
+            seconds: 20,
+            waiting: vec![0],
+        };
+        for (resent, want) in [(None, false), (Some(asked_again), true)] {
+            let (tx, rx) = mpsc::channel();
+            tx.send(ServerMsg::YourSeat(0)).unwrap();
+            if let Some(msg) = resent {
+                tx.send(msg).unwrap();
+            }
+            let mut world = poll_world(rx);
+            world.resource_mut::<Takeback>().asked = Some(open.clone());
+            world.resource_mut::<SuggestedMove>().waiting = true;
+            world.run_system_once(poll_net).unwrap();
+            assert_eq!(world.resource::<Takeback>().asked.is_some(), want);
+            assert!(!world.resource::<SuggestedMove>().waiting);
+        }
     }
 
     /// The turns of the `TurnStarted` events this frame polled.

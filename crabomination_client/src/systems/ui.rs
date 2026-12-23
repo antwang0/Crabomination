@@ -28,15 +28,18 @@ use crate::scryfall;
 /// shown so the popup rebuilds when the hovered card changes under a held
 /// Alt (instead of showing the first card until Alt is released).
 #[derive(Component)]
+#[require(crate::systems::game_ui::InGameRoot)]
 pub struct PeekPopup {
     path: String,
 }
 
 #[derive(Component)]
+#[require(crate::systems::game_ui::InGameRoot)]
 pub struct GraveyardBrowser;
 
 /// Root marker for the exile-zone browser popup (toggled with V).
 #[derive(Component)]
+#[require(crate::systems::game_ui::InGameRoot)]
 pub struct ExileBrowser;
 
 /// One card tile inside the graveyard browser. Stores the card's
@@ -87,12 +90,15 @@ pub enum GraveyardRecast {
 /// Marker for the live name tooltip rendered above the graveyard
 /// browser whenever the user hovers a card tile.
 #[derive(Component)]
+#[require(crate::systems::game_ui::InGameRoot)]
 pub struct GraveyardCardNameTooltip;
 
 #[derive(Component)]
+#[require(crate::systems::game_ui::InGameRoot)]
 pub struct RevealPopup;
 
 #[derive(Component)]
+#[require(crate::systems::game_ui::InGameRoot)]
 pub struct PileTooltip {
     /// The message currently rendered. Tracked so `pile_tooltip` can
     /// detect when the hovered pile changes and refresh the text instead

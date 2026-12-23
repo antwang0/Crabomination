@@ -27,6 +27,7 @@ use crate::scryfall;
 use crate::theme::{self, HoverTint, UiFonts};
 
 #[derive(Component)]
+#[require(crate::systems::game_ui::InGameRoot)]
 pub struct DecisionModal;
 
 #[derive(Component)]
@@ -1461,6 +1462,7 @@ pub fn handle_randomizer_buttons(
 /// Marker on a modal-spell `Modes:` panel; despawned together when the
 /// pick is submitted or cancelled.
 #[derive(Component)]
+#[require(crate::systems::game_ui::InGameRoot)]
 pub struct ModalCastModal;
 
 #[derive(Component)]
@@ -1504,6 +1506,7 @@ pub fn spawn_mode_pick_ui(
             BackgroundColor(theme::OVERLAY_BG),
             Button,
             ModalCastModal,
+            GlobalZIndex(theme::layer::MODAL),
         ))
         .id();
     let panel = commands

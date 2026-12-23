@@ -290,16 +290,21 @@ unless they start with `crabomination/`.
   on their own turn).
 - **(V)** `AuditTarget` survives Leave Game: every later Play vs Bot / Rematch
   replays the audited card (`menu.rs:1954`).
-- Rematch knows only HumanVsBot / SpectateBotVsBot: after a lobby or LAN
+- ✅ 2026-12-23: Rematch knows only HumanVsBot / SpectateBotVsBot: after a lobby or LAN
   match it silently starts an offline bot game (and `std::thread::spawn` on
   wasm); after a puzzle, a Modern match under the old verdict banner; after
   a draft under Modern / Commander, the menu format (`game_over.rs:654`).
-- Cast pickers (ability menu, alt-cast, pay-times, split, spree, helpers)
-  aren't `InGameRoot` and outlive the rope, game over, even the match.
-- A take-back request open across a disconnect stays forever after the
+  Now `menu::restart_match` deals the same match or puzzle again; a lobby,
+  LAN or restored match has no Rematch button.
+- ✅ 2026-12-23: Cast pickers (ability menu, alt-cast, pay-times, split, spree, helpers)
+  aren't `InGameRoot` and outlive the rope, game over, even the match. Every
+  picker and modal root now requires `InGameRoot`; `systems/match_reset.rs`
+  closes a picker whose window is gone and clears match state on leaving.
+- ✅ 2026-12-23: A take-back request open across a disconnect stays forever after the
   reconnect; auto-pass stops for the rest of the game (`takeback.rs`).
-- A rejected resume token leaves "reconnecting (attempt 1 of 8)" up forever
-  and keeps offering the dead Rejoin (`net_plugin.rs:607`).
+- ✅ 2026-12-23: A rejected resume token leaves "reconnecting (attempt 1 of 8)" up forever
+  and keeps offering the dead Rejoin (`net_plugin.rs:607`). It now goes back
+  to the menu with the reason and forgets the token.
 
 **B. The board or a panel shows the wrong state**
 - ✅ 2026-12-20: **(V)** Battlefield rows are laid out by `owner`, not

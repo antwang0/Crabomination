@@ -34,7 +34,6 @@
 
 use std::collections::{HashMap, VecDeque};
 
-use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use crate::ui_button::{Button, Interaction};
 use crabomination::net::{ClientMsg, ClientView, ServerMsg, UndoPointView};
@@ -43,9 +42,10 @@ use serde::{Deserialize, Serialize};
 use crate::card::{Card, DrawCardAnimation, HandSlideAnimation, PlayCardAnimation, TapAnimation};
 use crate::config::ConfigStore;
 use crate::game::{GameLog, LogCut};
-use crate::net_plugin::{CurrentView, NetOutbox, PendingManaCast};
+use crate::net_plugin::{CurrentView, NetOutbox};
 use crate::systems::esc::{EscFocus, EscSurface};
 use crate::systems::game_ui::LifeHistory;
+use crate::systems::match_reset::{InProgress, Pickers};
 use crate::systems::match_stats::MatchStats;
 use crate::theme::{self, HoverTint, UiFonts};
 
@@ -523,52 +523,6 @@ pub fn answer_take_backs(
     }
 }
 
-/// Everything a rewind leaves stale in the client.
-#[derive(SystemParam)]
-pub struct RewindResets<'w> {
-    targeting: ResMut<'w, crate::game::TargetingState>,
-    legal_targets: ResMut<'w, crate::game::LegalTargets>,
-    pending_cast: ResMut<'w, PendingManaCast>,
-    blocking: ResMut<'w, crate::game::BlockingState>,
-    attacking: ResMut<'w, crate::game::AttackingState>,
-    ff: ResMut<'w, crate::systems::game_ui::FastForward>,
-    decisions: ResMut<'w, crate::systems::decision_ui::DecisionUiState>,
-    life_ticker: ResMut<'w, crate::systems::game_ui::life_ticker::LifeTicker>,
-    banner: ResMut<'w, crate::systems::game_ui::PhaseBannerTracker>,
-}
-
-impl RewindResets<'_> {
-    fn reset(&mut self) {
-        *self.targeting = Default::default();
-        *self.legal_targets = Default::default();
-        self.pending_cast.0 = None;
-        *self.blocking = Default::default();
-        *self.attacking = Default::default();
-        // The hold-priority toggle is the player's setting, not the game's.
-        let manual_priority = self.ff.manual_priority;
-        *self.ff = crate::systems::game_ui::FastForward { manual_priority, ..Default::default() };
-        // A modal for a decision the rewind took away goes; one the rewind
-        // brought back is put up afresh from the view.
-        *self.decisions = Default::default();
-        // Re-primed on the restored view: no "+3" for life the rewind gave
-        // back, no turn banner for the turn it went back to.
-        *self.life_ticker = Default::default();
-        *self.banner = Default::default();
-    }
-}
-
-/// The pickers and menus, closed by a rewind.
-#[derive(SystemParam)]
-pub struct Pickers<'w> {
-    alt_cast: ResMut<'w, crate::game::AltCastState>,
-    helper_tap: ResMut<'w, crate::game::HelperTapState>,
-    spree_cast: ResMut<'w, crate::game::SpreeCastState>,
-    split_cast: ResMut<'w, crate::game::SplitCastState>,
-    pay_times: ResMut<'w, crate::game::PayTimesState>,
-    ability_menu: ResMut<'w, crate::game::AbilityMenuState>,
-    hand_menu: ResMut<'w, crate::systems::game_ui::hand_menu::HandMenuState>,
-}
-
 /// Apply the marks and take-backs `poll_net` heard of, in order. At a mark,
 /// note where the log, stats and life graph are. At a take-back, put them
 /// back to its point's mark, log it, clear the table for a fresh layout,
@@ -583,7 +537,7 @@ pub fn apply_rewinds(
     mut view: ResMut<CurrentView>,
     cards: Query<Entity, With<Card>>,
     outbox: Option<Res<NetOutbox>>,
-    mut resets: RewindResets,
+    mut in_progress: InProgress,
     mut pickers: Pickers,
     (mut hold, mut snap): (ResMut<RewindHold>, ResMut<RewindSnap>),
     mut log: ResMut<crate::game::GameLog>,
@@ -637,16 +591,8 @@ pub fn apply_rewinds(
     for e in &cards {
         commands.entity(e).despawn();
     }
-    resets.reset();
-    crate::systems::game_ui::close_pickers(
-        &mut pickers.alt_cast,
-        &mut pickers.helper_tap,
-        &mut pickers.spree_cast,
-        &mut pickers.split_cast,
-        &mut pickers.pay_times,
-        &mut pickers.ability_menu,
-        &mut pickers.hand_menu,
-    );
+    in_progress.reset();
+    pickers.close();
     if let Some(outbox) = &outbox {
         outbox.forget_last_cast();
         hold.0 = Some(outbox.deliberate_count());
@@ -692,30 +638,10 @@ mod tests {
 
     /// An app running `apply_rewinds` over every resource it touches.
     fn rewind_app() -> App {
-        let mut app = App::new();
-        app.init_resource::<Takeback>()
-            .init_resource::<CurrentView>()
-            .init_resource::<RewindHold>()
+        let mut app = crate::systems::match_reset::tests::match_state_app();
+        app.init_resource::<RewindHold>()
             .init_resource::<RewindSnap>()
             .init_resource::<crate::game::GameLog>()
-            .init_resource::<MatchStats>()
-            .init_resource::<LifeHistory>()
-            .init_resource::<crate::game::TargetingState>()
-            .init_resource::<crate::game::LegalTargets>()
-            .init_resource::<PendingManaCast>()
-            .init_resource::<crate::game::BlockingState>()
-            .init_resource::<crate::game::AttackingState>()
-            .init_resource::<crate::systems::game_ui::FastForward>()
-            .init_resource::<crate::systems::decision_ui::DecisionUiState>()
-            .init_resource::<crate::systems::game_ui::life_ticker::LifeTicker>()
-            .init_resource::<crate::systems::game_ui::PhaseBannerTracker>()
-            .init_resource::<crate::game::AltCastState>()
-            .init_resource::<crate::game::HelperTapState>()
-            .init_resource::<crate::game::SpreeCastState>()
-            .init_resource::<crate::game::SplitCastState>()
-            .init_resource::<crate::game::PayTimesState>()
-            .init_resource::<crate::game::AbilityMenuState>()
-            .init_resource::<crate::systems::game_ui::hand_menu::HandMenuState>()
             .add_systems(Update, apply_rewinds);
         app
     }

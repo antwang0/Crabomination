@@ -51,6 +51,12 @@ impl LifeHistory {
         true
     }
 
+    /// Forget the game's samples; whether the panel is up is the player's.
+    pub fn start_over(&mut self) {
+        self.samples.clear();
+        self.revision = self.revision.wrapping_add(1);
+    }
+
     /// The last `WINDOW` samples for `seat`.
     fn window(&self, seat: usize) -> &[(u32, i32)] {
         let row = self.samples.get(&seat).map(Vec::as_slice).unwrap_or(&[]);

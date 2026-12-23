@@ -185,11 +185,25 @@ impl MatchFormat {
         matches!(self, MatchFormat::Sealed | MatchFormat::Cube)
     }
 
-    /// Build a fresh `GameState` for this format. Public so the
-    /// game-over "New Game" button can launch a follow-up match
-    /// without going back through the menu UI.
-    pub fn build_state_for_restart(self) -> GameState {
-        self.build_state()
+    /// The format a draft picked under this one plays as: the Modern and
+    /// Commander tabs draft the cube (`systems::draft`), so their match is a
+    /// Cube game.
+    pub(crate) fn drafted_as(self) -> MatchFormat {
+        match self {
+            MatchFormat::Modern | MatchFormat::Commander => MatchFormat::Cube,
+            other => other,
+        }
+    }
+
+    /// The format of a lobby's match.
+    pub(crate) fn from_lobby(format: crabomination::net::LobbyFormat) -> MatchFormat {
+        use crabomination::net::LobbyFormat as LF;
+        match format {
+            LF::Modern => MatchFormat::Modern,
+            LF::Cube => MatchFormat::Cube,
+            LF::Sos => MatchFormat::Sos,
+            LF::Commander => MatchFormat::Commander,
+        }
     }
 
     fn build_state(self) -> GameState {
@@ -1777,7 +1791,7 @@ fn handle_action_buttons(
         // Stash the underlying mode so the post-draft match plays as a
         // local-bot game.
         pending_draft.0 = format;
-        pending.0 = Some((NetMode::LocalBot, format));
+        pending.0 = Some((NetMode::LocalBot, format.drafted_as()));
         next_state.set(AppState::Drafting);
         return;
     }
@@ -1854,32 +1868,27 @@ pub fn start_net_session_from_menu(world: &mut World) {
         log.entries.clear();
     }
 
-    // Standing "Always Yes/No" trigger answers are per-game — card ids
-    // don't carry across matches.
-    world.insert_resource(crate::systems::decision_ui::AutoOptionalAnswers::default());
-
-    let (mode, format) = world
+    let (mode, mut format) = world
         .get_resource_mut::<PendingNetMode>()
         .and_then(|mut r| r.0.take())
         .unwrap_or((NetMode::LocalBot, MatchFormat::Modern));
 
-    // Stash the chosen format + mode kind so the game-over modal can
-    // (a) launch an equivalent rematch without revisiting the menu,
-    // and (b) decide whether to show the auto-rematch counter
-    // (Spectate Bot vs Bot only — Human vs Bot would be jarring).
+    // Stash the chosen format + mode kind so the game-over modal knows
+    // whether and how to deal a rematch, and the match history what was
+    // played. A lobby's match is in the lobby's format, not the menu's.
     //
     // These must be inserted even on the lobby path (already_connected): the
     // in-game game-over systems read `ActiveMatchFormat` as a required
     // resource every frame, so skipping them used to crash the moment a lobby
     // match started.
+    let lobby = world.get_resource::<crate::net_plugin::LobbyState>().and_then(|l| l.joined.as_ref().map(|(info, _)| info.format));
+    if already_connected && let Some(lobby) = lobby {
+        format = MatchFormat::from_lobby(lobby);
+    }
     world.insert_resource(crate::systems::game_over::ActiveMatchFormat(format));
     // Only a puzzle match carries a puzzle.
     world.insert_resource(crate::systems::puzzles::PuzzleRun::default());
-    let kind = match &mode {
-        NetMode::SpectateBots => crate::systems::game_over::ActiveMatchKind::SpectateBotVsBot,
-        _ => crate::systems::game_over::ActiveMatchKind::HumanVsBot,
-    };
-    world.insert_resource(kind);
+    world.insert_resource(match_kind(&mode, already_connected));
 
     // Lobby flow: the net session was already installed when we connected to
     // the lobby server, and the match is already running server-side — just
@@ -1892,16 +1901,7 @@ pub fn start_net_session_from_menu(world: &mut World) {
         NetMode::LocalBot => spawn_inprocess_bot(world, format),
         NetMode::SpectateBots => spawn_spectate_bots(world, format),
         NetMode::LayoutFixture { seats } => spawn_layout_fixture(world, seats),
-        NetMode::Puzzle { index } => {
-            let items = crabomination::server::blunder::items();
-            let Some(item) = items.get(index) else { return spawn_inprocess_bot(world, format) };
-            let (run, mut state) = crate::systems::puzzles::ActivePuzzle::new(item);
-            // The benchmark builds its positions with the engine's "P0" /
-            // "P1", which the HUD and log printed as the seats' names.
-            name_seats(&mut state, &menu_player_name(world), "Bot");
-            world.insert_resource(crate::systems::puzzles::PuzzleRun { active: Some(run) });
-            spawn_restored_state(world, state, 0);
-        }
+        NetMode::Puzzle { index } => spawn_puzzle(world, index),
         NetMode::LoadDebugState { path } => match spawn_loaded_debug_state(world, &path) {
             Ok(()) => eprintln!("net: loaded debug state from {}", path.display()),
             Err(e) => {
@@ -1941,6 +1941,52 @@ pub fn start_net_session_from_menu(world: &mut World) {
     }
 }
 
+/// What the game-over screen may do after a match started as `mode`
+/// (`connected`: the server is another machine's, reached through a lobby).
+fn match_kind(mode: &NetMode, connected: bool) -> crate::systems::game_over::ActiveMatchKind {
+    use crate::systems::game_over::ActiveMatchKind as Kind;
+    if connected {
+        return Kind::Remote;
+    }
+    match mode {
+        NetMode::LocalBot => Kind::HumanVsBot,
+        NetMode::SpectateBots => Kind::SpectateBotVsBot,
+        NetMode::Puzzle { index } => Kind::Puzzle(*index),
+        NetMode::HostLan { .. } | NetMode::Rejoin { .. } => Kind::Remote,
+        NetMode::LoadDebugState { .. } | NetMode::LayoutFixture { .. } => Kind::Restored,
+    }
+}
+
+/// Deal the game-over screen's rematch over the match just finished: the
+/// same decks against the bot, a fresh bot pair, or the same puzzle again.
+/// Nothing for a match this client can't deal
+/// (`ActiveMatchKind::rematch_label`).
+pub(crate) fn restart_match(world: &mut World, kind: crate::systems::game_over::ActiveMatchKind, format: MatchFormat) {
+    use crate::systems::game_over::ActiveMatchKind as Kind;
+    match kind {
+        Kind::HumanVsBot => {
+            let deck = world.get_resource::<RematchDeck>().cloned().unwrap_or_default();
+            deal_inprocess_bot(world, format, deck);
+        }
+        Kind::SpectateBotVsBot => spawn_spectate_bots(world, format),
+        Kind::Puzzle(index) => spawn_puzzle(world, index),
+        Kind::Remote | Kind::Restored => {}
+    }
+}
+
+/// Start benchmark item `index`'s position as a puzzle, judged by
+/// `systems::puzzles`.
+fn spawn_puzzle(world: &mut World, index: usize) {
+    let items = crabomination::server::blunder::items();
+    let Some(item) = items.get(index) else { return spawn_inprocess_bot(world, MatchFormat::Modern) };
+    let (run, mut state) = crate::systems::puzzles::ActivePuzzle::new(item);
+    // The benchmark builds its positions with the engine's "P0" / "P1",
+    // which the HUD and log printed as the seats' names.
+    name_seats(&mut state, &menu_player_name(world), "Bot");
+    world.insert_resource(crate::systems::puzzles::PuzzleRun { active: Some(run) });
+    spawn_restored_state(world, state, 0);
+}
+
 /// Stamp display names onto a freshly built local match state so the HUD
 /// and log read "Alice" / "Bot" instead of the engine's "P0" / "P1"
 /// placeholders. Seat 0 gets `seat0`; other seats get `other` (numbered
@@ -1968,6 +2014,19 @@ pub(crate) fn menu_player_name(world: &World) -> String {
 }
 
 fn spawn_inprocess_bot(world: &mut World, format: MatchFormat) {
+    // An imported deck outranks a draft; both are taken, so they never leak
+    // into a later match the menu starts.
+    let drafted = world.remove_resource::<DraftedDecks>();
+    let deck = match (world.remove_resource::<ImportedDeck>(), drafted) {
+        (Some(imported), _) => RematchDeck::Imported(imported),
+        (None, Some(drafted)) => RematchDeck::Drafted(drafted),
+        (None, None) => RematchDeck::Format,
+    };
+    deal_inprocess_bot(world, format, deck);
+}
+
+/// Start a match against the bot with `deck`, and keep it for the rematch.
+fn deal_inprocess_bot(world: &mut World, format: MatchFormat, deck: RematchDeck) {
     let (server_seat, ClientChannel { tx, rx }) = seat_pair();
     let sink: SnapshotSink = Arc::new(Mutex::new(SnapshotSinkState::default()));
     let sink_for_match = Arc::clone(&sink);
@@ -1979,55 +2038,31 @@ fn spawn_inprocess_bot(world: &mut World, format: MatchFormat) {
     //
     // Audit override: if the menu wrote a card name into `AuditTarget`
     // before entering InGame, build a tailored two-seat audit state
-    // around that card instead of the chosen format.
-    //
-    // Draft override: if the user just finished an 8-seat draft, the
-    // draft plugin will have written a `DraftedDecks` resource. Take
-    // and consume it so a follow-up rematch falls back to the format's
-    // random path. Drafted decks beat the audit + format paths.
+    // around that card instead of the chosen format. A drafted or an
+    // imported deck beats it.
     let audit_card: Option<String> = world
         .get_resource::<crate::audit::AuditTarget>()
         .and_then(|t| t.0.clone());
-    let drafted: Option<DraftedDecks> = world
-        .get_resource_mut::<DraftedDecks>()
-        .map(|r| (*r).clone());
-    if drafted.is_some() {
-        world.remove_resource::<DraftedDecks>();
-    }
     let human_name = menu_player_name(world);
-    let imported: Option<ImportedDeck> = world.remove_resource::<ImportedDeck>();
     let (pod_size, pod_decks) = world
         .get_resource::<MenuFields>()
         .map_or((4, PodDecks::default()), |f| (f.pod_size, f.pod_decks.clone()));
-    // An imported deck outranks a draft and an audit, which outrank the
-    // format's stock decks.
-    let state = if imported.is_some() || (drafted.is_none() && audit_card.is_none()) {
-        // Remembered so the game-over "New Game" deals this deck again
-        // rather than the format's stock one.
-        world.insert_resource(RematchDeck(imported.clone()));
-        build_local_match_state(format, imported, pod_size, pod_decks, &human_name)
-    } else if let Some(decks) = drafted {
-        world.insert_resource(RematchDeck(None));
-        let mut state = crabomination::draft::build_draft_match_state(
-            decks.player_deck,
-            decks.opponent_deck,
-            human_name,
-            decks.opponent_label,
-        );
-        for (seat, notes) in decks.notes.into_iter().enumerate() {
-            state.players[seat].draft_notes = notes;
+    let state = match (&deck, audit_card) {
+        (RematchDeck::Drafted(decks), _) => drafted_match_state(decks, human_name),
+        (RematchDeck::Imported(imported), _) => {
+            build_local_match_state(format, Some(imported.clone()), pod_size, pod_decks, &human_name)
         }
-        state
-    } else {
-        world.insert_resource(RematchDeck(None));
-        let name = audit_card.as_deref().unwrap_or_default();
-        let mut state = crate::audit::build_audit_state(name).unwrap_or_else(|| {
-            eprintln!("audit: unknown card '{name}', falling back to {:?}", format);
-            format.build_state()
-        });
-        name_seats(&mut state, &human_name, "Bot");
-        state
+        (RematchDeck::Format, Some(name)) => {
+            let mut state = crate::audit::build_audit_state(&name).unwrap_or_else(|| {
+                eprintln!("audit: unknown card '{name}', falling back to {:?}", format);
+                format.build_state()
+            });
+            name_seats(&mut state, &human_name, "Bot");
+            state
+        }
+        (RematchDeck::Format, None) => build_local_match_state(format, None, pod_size, pod_decks, &human_name),
     };
+    world.insert_resource(deck);
     honest_for(format, &state);
     crate::scryfall::want_match_art(&state);
     let occupants = local_occupants(server_seat, &state, format.is_limited());
@@ -2070,17 +2105,37 @@ pub(crate) fn local_occupants(
         .collect()
 }
 
-/// The deck the running human-vs-bot match was started with (`None` for the
-/// format's stock decks), kept so the game-over "New Game" deals it again.
-/// Drafted and audit matches don't set it: their rematch is the format's.
+/// The decks the running human-vs-bot match was started with, kept so the
+/// game-over Rematch deals them again.
 #[derive(Resource, Clone, Default)]
-pub struct RematchDeck(pub Option<ImportedDeck>);
+pub enum RematchDeck {
+    /// The format's stock decks (or the audited card's setup).
+    #[default]
+    Format,
+    Imported(ImportedDeck),
+    /// Your drafted deck and the drafter's you chose to play.
+    Drafted(DraftedDecks),
+}
+
+/// The match a finished draft plays: the two decks, with their seats' draft
+/// notes (CR 905.2b).
+fn drafted_match_state(decks: &DraftedDecks, human_name: String) -> GameState {
+    let mut state = crabomination::draft::build_draft_match_state(
+        decks.player_deck.clone(),
+        decks.opponent_deck.clone(),
+        human_name,
+        decks.opponent_label.clone(),
+    );
+    for (seat, notes) in decks.notes.iter().enumerate() {
+        state.players[seat].draft_notes = notes.clone();
+    }
+    state
+}
 
 /// A human-vs-bots state for `format`: an imported deck (a Commander list
 /// seats a 2-4 player pod; any other list meets the format's stock
-/// opponent), or the format's stock decks. Shared by the menu and the
-/// game-over "New Game", so both deal the same kind of game.
-pub(crate) fn build_local_match_state(
+/// opponent), or the format's stock decks.
+fn build_local_match_state(
     format: MatchFormat,
     imported: Option<ImportedDeck>,
     pod_size: usize,
@@ -2507,7 +2562,7 @@ mod tests {
         assert!(colors(&["--opponent-colors", "--bug"]).is_err());
     }
     use super::*;
-    use crate::systems::game_over::ActiveMatchFormat;
+    use crate::systems::game_over::{ActiveMatchFormat, ActiveMatchKind};
 
     /// Regression: on the lobby path the net session is already installed
     /// (`NetOutbox` present), so `start_net_session_from_menu` skips re-spawning
@@ -2533,6 +2588,97 @@ mod tests {
         );
         // The live session must be left untouched (not clobbered by a respawn).
         assert!(world.contains_resource::<NetOutbox>());
+    }
+
+    /// A lobby's match is filed under the lobby's format, not the menu's,
+    /// and offers no rematch: this client can't deal the others in.
+    #[test]
+    fn a_lobby_match_keeps_the_lobbys_format() {
+        use crabomination::net::{LobbyFormat, LobbyInfo};
+        let mut world = World::new();
+        let (tx, _rx) = std::sync::mpsc::channel();
+        world.insert_resource(NetOutbox::new(tx));
+        let info = LobbyInfo {
+            id: 1,
+            name: String::new(),
+            format: LobbyFormat::Commander,
+            host_name: String::new(),
+            member_names: vec![],
+            players: 2,
+            bots: 0,
+            capacity: 4,
+            member_decks: vec![],
+            bot_seats: vec![],
+            server_bots: true,
+            volunteer_bots: false,
+        };
+        world.insert_resource(crate::net_plugin::LobbyState { joined: Some((info, 0)), ..Default::default() });
+        start_net_session_from_menu(&mut world);
+        assert_eq!(world.resource::<ActiveMatchFormat>().0, MatchFormat::Commander);
+        assert_eq!(world.resource::<ActiveMatchKind>().rematch_label(), None);
+    }
+
+    /// Rematch is offered where it can deal the match just played, and
+    /// nowhere else: every other mode used to start a stock bot game.
+    #[test]
+    fn a_rematch_is_offered_only_where_it_deals_the_same_match() {
+        let label = |mode: NetMode| match_kind(&mode, false).rematch_label();
+        assert_eq!(label(NetMode::LocalBot), Some("Rematch"));
+        assert_eq!(label(NetMode::SpectateBots), Some("Rematch"));
+        assert_eq!(label(NetMode::Puzzle { index: 3 }), Some("Try Again"));
+        assert_eq!(match_kind(&NetMode::Puzzle { index: 3 }, false), ActiveMatchKind::Puzzle(3));
+        assert_eq!(label(NetMode::HostLan { port: 1 }), None);
+        assert_eq!(label(NetMode::Rejoin { addr: String::new(), token: String::new() }), None);
+        assert_eq!(label(NetMode::LayoutFixture { seats: 2 }), None);
+        assert_eq!(match_kind(&NetMode::LocalBot, true), ActiveMatchKind::Remote, "a lobby's match");
+    }
+
+    /// Trying a puzzle again starts the same puzzle, unjudged.
+    #[test]
+    fn trying_a_puzzle_again_starts_it_over() {
+        use crate::systems::puzzles::PuzzleRun;
+        let mut world = World::new();
+        spawn_puzzle(&mut world, 1);
+        let prompt = {
+            let mut run = world.resource_mut::<PuzzleRun>();
+            let p = run.active.as_mut().expect("a puzzle is on");
+            p.result = Some(vec!["attack".into()]);
+            p.prompt
+        };
+        restart_match(&mut world, ActiveMatchKind::Puzzle(1), MatchFormat::Modern);
+        let run = world.resource::<PuzzleRun>().active.as_ref().expect("still a puzzle");
+        assert_eq!((run.prompt, run.result.is_none()), (prompt, true));
+    }
+
+    /// A draft's rematch deals the same two drafted decks, whatever format
+    /// the menu was on; the draft itself is a cube one under Modern and
+    /// Commander.
+    #[test]
+    fn a_draft_rematch_deals_the_drafted_decks_again() {
+        let card: crabomination::cube::CardFactory = crabomination::catalog::plains;
+        let decks = DraftedDecks {
+            player_deck: vec![card; 40],
+            opponent_deck: vec![card; 41],
+            opponent_label: "Bot 3 (WU)".into(),
+            notes: Default::default(),
+        };
+        let state = drafted_match_state(&decks, "Ana".into());
+        assert_eq!(state.players.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), ["Ana", "Bot 3 (WU)"]);
+        assert_eq!(state.players[1].hand.len() + state.players[1].library.len(), 41);
+
+        let mut world = World::new();
+        world.insert_resource(decks);
+        spawn_inprocess_bot(&mut world, MatchFormat::Modern.drafted_as());
+        assert!(!world.contains_resource::<DraftedDecks>(), "taken, so the menu's next match isn't the draft's");
+        for _ in 0..2 {
+            match world.resource::<RematchDeck>() {
+                RematchDeck::Drafted(d) => assert_eq!(d.opponent_deck.len(), 41),
+                _ => panic!("the rematch forgot the drafted decks"),
+            }
+            restart_match(&mut world, ActiveMatchKind::HumanVsBot, MatchFormat::Cube);
+        }
+        assert_eq!(MatchFormat::Commander.drafted_as(), MatchFormat::Cube);
+        assert_eq!(MatchFormat::Sos.drafted_as(), MatchFormat::Sos);
     }
 
     /// Sealed reads the env override when set, and otherwise resolves a

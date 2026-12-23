@@ -265,11 +265,6 @@ fn plate_numeral_level(plate: Rect, hud: &[Rect]) -> f32 {
     }
 }
 
-/// A new match starts with nothing counting and nothing remembered.
-pub fn reset_life_ticker(mut ticker: ResMut<LifeTicker>) {
-    *ticker = LifeTicker::default();
-}
-
 /// Build a readout's text for `seat`'s life (`life`, counting per
 /// `ticker`), tagged so it counts.
 pub(super) fn readout_text(

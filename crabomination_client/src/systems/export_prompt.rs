@@ -23,6 +23,7 @@ pub struct ExportPromptState {
 /// Root entity of the prompt's UI tree. Despawned in
 /// [`teardown_export_prompt`] when the prompt closes.
 #[derive(Component)]
+#[require(crate::systems::game_ui::InGameRoot)]
 pub struct ExportPromptRoot;
 
 /// Marks the text node that displays the live message buffer plus a

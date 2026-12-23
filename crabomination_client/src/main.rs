@@ -586,7 +586,8 @@ fn main() {
         // panicked). The Undo button and `Z` ask for one.
         .add_systems(
             PreUpdate,
-            systems::takeback::apply_rewinds
+            (systems::takeback::apply_rewinds, systems::match_reset::drop_stale_pickers)
+                .chain()
                 .after(crate::net_plugin::poll_net)
                 .run_if(in_state(AppState::InGame)),
         )
@@ -680,7 +681,6 @@ fn main() {
             )
                 .run_if(in_state(AppState::InGame)),
         )
-        .add_systems(OnExit(AppState::InGame), systems::game_ui::life_ticker::reset_life_ticker)
         // HUD refresh (after game logic)
         .add_systems(
             Update,
@@ -1082,6 +1082,7 @@ fn main() {
             (
                 systems::game_over::cleanup_in_game_entities,
                 net_plugin::teardown_net_session,
+                systems::match_reset::reset_match_state,
             ),
         )
         // Run after sync_game_visuals so SwapFrontMaterial markers
