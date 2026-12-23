@@ -17616,8 +17616,7 @@ pub fn sengir_autocrat() -> CardDefinition {
                 toughness: 1,
                 card_types: vec![CardType::Creature],
                 colors: vec![Color::Black],
-                // "Serf" isn't in the CreatureType enum; the token keeps its
-                // printed name with no modeled subtype.
+                subtypes: crate::card::Subtypes { creature_types: vec![crate::card::CreatureType::Serf], ..Default::default() },
                 ..Default::default()
             }),
         }),
@@ -17625,7 +17624,7 @@ pub fn sengir_autocrat() -> CardDefinition {
             event: EventSpec::new(EventKind::PermanentLeavesBattlefield, EventScope::SelfSource),
             effect: Effect::Exile {
                 what: Selector::EachPermanent(
-                    SelectionRequirement::IsToken.and(SelectionRequirement::HasName("Serf".into())),
+                    SelectionRequirement::IsToken.and(SelectionRequirement::HasCreatureType(crate::card::CreatureType::Serf)),
                 ),
             },
         }],

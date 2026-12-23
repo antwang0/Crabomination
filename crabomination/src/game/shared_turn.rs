@@ -211,6 +211,12 @@ impl GameState {
         {
             return Err(GameError::CannotAttack(a.attacker));
         }
+        if let Some(a) = attacks.iter().find(|a| {
+            self.computed_permanent(a.attacker)
+                .is_some_and(|cp| super::combat::attack_partners(cp.keywords()) >= attacks.len())
+        }) {
+            return Err(GameError::CannotAttack(a.attacker));
+        }
         for q in 0..self.players.len() {
             if let Some(cap) = self.attacker_cap_against(q)
                 && attacks.iter().filter(|a| a.target == super::types::AttackTarget::Player(q)).count() > cap

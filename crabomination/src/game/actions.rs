@@ -24889,6 +24889,8 @@ impl GameState {
         let discard_picks: Vec<CardId> = if let Some((filter, count)) =
             ability.discard_cost.as_ref()
         {
+            // CR 601.2b — "with mana value X" is the X announced (Knollspine Invocation).
+            let filter = &filter.resolve_x(x_value.unwrap_or(0));
             // CR 107.3 — "Discard X cards:" pays the activation's X (Gix).
             let count = if ability.discard_cost_x { x_value.unwrap_or(0) } else { *count } as usize;
             if ability.discard_cost_same_name {

@@ -8561,7 +8561,7 @@ pub fn moonlace() -> CardDefinition {
         "Moonlace",
         cost(&[u()]),
         CardType::Instant,
-        Effect::BecomeColor { what: target_filtered(R::Permanent), colors: vec![], duration: Duration::Permanent, additive: false },
+        Effect::BecomeColor { what: target_filtered(R::Permanent.or(R::IsSpellOnStack)), colors: vec![], duration: Duration::Permanent, additive: false },
     )
 }
 

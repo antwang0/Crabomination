@@ -1324,6 +1324,7 @@ pub fn tetravus() -> CardDefinition {
         toughness: 1,
         card_types: vec![CardType::Artifact, CardType::Creature],
         keywords: vec![Keyword::Flying, Keyword::CantBeTargetedByAuras],
+        subtypes: crate::card::Subtypes { creature_types: vec![crate::card::CreatureType::Tetravite], ..Default::default() },
         ..Default::default()
     };
     CardDefinition {

@@ -2957,6 +2957,8 @@ pub enum GameEvent {
     PrizeClaimed { card_id: CardId, player: usize },
     /// `KeywordAct::DidAtRandom` — `player` did something at random (Chira).
     DidAtRandom { player: usize },
+    /// `KeywordAct::Clashed` — `player` took part in a clash (CR 701.30).
+    Clashed { player: usize, won: bool },
     /// `KeywordAct::FacedDilemma` — `player` chose one or more modes for a
     /// spell or ability (Elim Garak).
     FacedDilemma { player: usize },

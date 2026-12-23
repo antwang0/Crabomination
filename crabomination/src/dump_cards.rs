@@ -253,7 +253,8 @@ fn keyword_name(kw: &Keyword) -> Option<String> {
         | Keyword::CantAttackOrBlockUnlessCreatureDiedThisTurn
         | Keyword::CantAttackOrBlockUnlessDescend(_)
         | Keyword::CantAttackOrBlockUnlessCityBlessing
-        | Keyword::AttacksAlone | Keyword::CantAttackAlone | Keyword::CantAttackOrBlockAlone | Keyword::CantAttackUnlessCastCreatureThisTurn
+        | Keyword::AttacksAlone | Keyword::CantAttackAlone | Keyword::CantAttackOrBlockAlone
+        | Keyword::CantAttackUnlessOthersAttack(_) | Keyword::CantBlockUnlessOthersBlock(_) | Keyword::CantAttackUnlessCastCreatureThisTurn
         | Keyword::CantAttackUnlessLandTypeOnBattlefield(_)
         | Keyword::CantAttackUnlessDefenderControlsLandType(_)
         | Keyword::CantAttackUnlessLandCount(_, _)
@@ -263,6 +264,7 @@ fn keyword_name(kw: &Keyword) -> Option<String> {
         | Keyword::CantAttackUnlessGreaterPowerAttacks
         | Keyword::CantBlockUnlessGreaterPowerBlocks
         | Keyword::CantAttackIfDefenderHasUntappedLand
+        | Keyword::CantAttackIfDefenderControls(_)
         | Keyword::CantAttackAuraController
         | Keyword::CantAttackPlayerAttackedThisTurn
         | Keyword::AttackTriggerQuestCopy

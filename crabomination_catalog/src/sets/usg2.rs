@@ -2301,9 +2301,19 @@ pub fn opal_archangel() -> CardDefinition {
 }
 
 /// Opal Titan — {2}{W}{W}. A 4/4 Giant when an opponent casts a creature.
-/// The printed protection from that spell's colours is dropped.
+/// with protection from each of that spell's colors.
 pub fn opal_titan() -> CardDefinition {
-    opal("Opal Titan", cost(&[generic(2), w(), w()]), 4, 4, vec![CreatureType::Giant], vec![])
+    let mut def = opal("Opal Titan", cost(&[generic(2), w(), w()]), 4, 4, vec![CreatureType::Giant], vec![]);
+    let stands = std::mem::replace(&mut def.triggered_abilities[0].effect, Effect::Noop);
+    def.triggered_abilities[0].effect = Effect::Seq(vec![
+        stands,
+        Effect::GrantProtectionFromColorsOf {
+            what: Selector::This,
+            of: Selector::TriggerSource,
+            duration: Duration::Permanent,
+        },
+    ]);
+    def
 }
 
 /// Opal Acrolith — {2}{W}. A 2/4 Soldier when an opponent casts a creature;

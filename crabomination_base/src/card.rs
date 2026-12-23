@@ -461,6 +461,15 @@ pub enum CreatureType {
     Tosk,
     // Fifth Dawn (Moriok Rigger).
     Rigger,
+    // CR 205.3m types only a token ever has.
+    Caribou,
+    Deserter,
+    Orb,
+    Pentavite,
+    Prism,
+    Serf,
+    Splinter,
+    Tetravite,
 }
 
 /// Land subtypes (basic land types + others).
@@ -1233,6 +1242,12 @@ pub enum CounterType {
     Invasion,
     /// Embodiment of Flame's flame counters.
     Flame,
+    /// Fylgja's and Ursine Fylgja's healing counters.
+    Healing,
+    /// Tornado's and Daredevil Dragster's velocity counters.
+    Velocity,
+    /// Living Artifact's vitality counters.
+    Vitality,
 }
 
 /// Every zone a card can occupy.
@@ -2575,6 +2590,12 @@ pub enum Keyword {
     /// a batch where this is the *only* attacker (resp. only blocker this
     /// combat) is rejected.
     CantAttackOrBlockAlone,
+    /// CR 508.1c — "can't attack unless at least N other creatures attack"
+    /// (Orcish Conscripts' two).
+    CantAttackUnlessOthersAttack(u8),
+    /// CR 509.1b — "can't block unless at least N other creatures block"; one
+    /// is "can't block alone" (Craven Hulk).
+    CantBlockUnlessOthersBlock(u8),
     /// CR 508.1a restriction — "This creature can't attack unless you've cast
     /// a creature spell this turn" (Goblin Cohort, Goblin War Strike-era
     /// aggro). Enforced in `declare_attackers` against the controller's
@@ -2605,6 +2626,9 @@ pub enum Keyword {
     /// CR 508.1a restriction — "This creature can't attack if defending player
     /// controls an untapped land" (Branded Brawlers).
     CantAttackIfDefenderHasUntappedLand,
+    /// CR 508.1a — "can't attack if defending player controls a [filter]"
+    /// (Orgg's untapped creature with power 3 or greater).
+    CantAttackIfDefenderControls(std::sync::Arc<SelectionRequirement>),
     /// CR 508.1g cost — "This creature can't attack unless its controller pays
     /// {N}" (Brainwash). The attack-only sibling of
     /// `CantAttackOrBlockUnlessPay`; paid out of the same declare-attackers

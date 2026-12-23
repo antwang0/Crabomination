@@ -4671,6 +4671,12 @@ pub enum StaticEffect {
     /// Gosta Dirk, Lord Magnus). Global; blanks that one landwalk flavor for
     /// every player's attackers.
     LandwalkIgnored(crate::card::LandType),
+    /// "Creatures with landwalk abilities can be blocked as though they didn't
+    /// have those abilities" (Staff of the Ages): every flavor.
+    AllLandwalkIgnored,
+    /// CR 702.30a — "You may pay {0} rather than pay the echo cost for
+    /// permanents you control" (Thick-Skinned Goblin).
+    EchoCostsZero,
     /// CR 500.7 / 614 — "If an opponent would begin an extra turn, that player
     /// skips that turn instead" (Trouble in Pairs). It replaces the turn's
     /// beginning, so the extra turn is still spent (the charge comes off

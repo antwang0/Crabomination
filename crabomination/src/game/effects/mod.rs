@@ -4992,9 +4992,9 @@ impl GameState {
                 let colors: Vec<Color> = self
                     .resolve_selector(of, ctx)
                     .into_iter()
-                    .filter_map(|e| e.as_permanent_id())
-                    .filter_map(|id| self.computed_permanent(id))
-                    .flat_map(|cp| cp.colors)
+                    // "That spell's colors": Opal Titan's is on the stack.
+                    .filter_map(|e| e.as_permanent_id().or(e.as_card_id()))
+                    .flat_map(|id| self.card_colors_anywhere(id))
                     .fold(Vec::new(), |mut acc, c| {
                         if !acc.contains(&c) {
                             acc.push(c);
@@ -21854,6 +21854,7 @@ impl GameState {
                                 if *kind == CounterType::Oil {
                                     self.players[ctrl].oil_activity_this_turn = true;
                                 }
+                                self.counters_removed_this_effect += removed;
                                 events.push(GameEvent::CounterRemoved { card_id: cid, counter_type: *kind, count: removed });
                             }
                         }
@@ -36216,6 +36217,7 @@ impl GameState {
                 // `wants_ui` caster via a suspended `Decision::Discard`, otherwise
                 // the decider synchronously (AutoDecider takes the first match).
                 use crate::decision::Decision;
+                let filter = &filter.resolve_x(ctx.x_value);
                 let n = self.evaluate_value(count, ctx).max(0) as usize;
                 if n == 0 { return Ok(()); }
                 let picker = ctx.controller;
@@ -36321,6 +36323,7 @@ impl GameState {
                 // (Vendilion Clique), but the apply step bottoms the chosen
                 // card and draws a replacement for the chosen card's owner.
                 use crate::decision::Decision;
+                let filter = &filter.resolve_x(ctx.x_value);
                 let n = self.evaluate_value(count, ctx).max(0) as usize;
                 if n == 0 { return Ok(()); }
                 let picker = ctx.controller;
@@ -36367,6 +36370,7 @@ impl GameState {
                 // The library-top sibling of `BottomChosenFromHandAndDraw`
                 // (Painful Memories) — same caster-picks-from-hand shape.
                 use crate::decision::Decision;
+                let filter = &filter.resolve_x(ctx.x_value);
                 let n = self.evaluate_value(count, ctx).max(0) as usize;
                 if n == 0 { return Ok(()); }
                 let picker = ctx.controller;
@@ -37078,6 +37082,7 @@ impl GameState {
                 if let Some(w) = winner {
                     events.push(GameEvent::ClashWon { player: w });
                 }
+                events.extend(seats.map(|player| GameEvent::Clashed { player, won: winner == Some(player) }));
                 let payoff = if winner == Some(me) { Some(&**on_win) } else { on_lose.as_deref() };
                 if let Some(payoff) = payoff {
                     // "That player" in the payoff is the clashed opponent.
@@ -45061,6 +45066,13 @@ impl GameState {
                 pay_own_cost,
                 uncast_penalty,
             } => {
+                // "Until your next turn" is the exiling player's, whoever's card it is.
+                let duration = &match duration {
+                    crate::card::MayPlayDuration::UntilSeatsNextTurn { .. } => {
+                        crate::card::MayPlayDuration::UntilSeatsNextTurn { seat: ctx.controller }
+                    }
+                    d => *d,
+                };
                 self.arm_step_bounded_may_play(*duration);
                 // Atomic helper: move the top `count` cards of `who`'s library
                 // to exile and stamp `may_play_until` on each in one step.

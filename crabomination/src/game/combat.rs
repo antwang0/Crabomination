@@ -345,6 +345,16 @@ pub(crate) fn toxic_poison_value(kws: &[Keyword]) -> u32 {
         .sum()
 }
 
+/// CR 508.1c — how many other attackers a creature with `kws` needs beside it.
+pub(crate) fn attack_partners(kws: &[Keyword]) -> usize {
+    kws.iter().map(|k| if let Keyword::CantAttackUnlessOthersAttack(n) = k { *n as usize } else { 0 }).max().unwrap_or(0)
+}
+
+/// CR 509.1b — how many other blockers a creature with `kws` needs beside it.
+pub(crate) fn block_partners(kws: &[Keyword]) -> usize {
+    kws.iter().map(|k| if let Keyword::CantBlockUnlessOthersBlock(n) = k { *n as usize } else { 0 }).max().unwrap_or(0)
+}
+
 impl GameState {
     /// CR 702.22d/j — the qualities named by "bands with other [quality]" on
     /// any of `ids`, read from the computed keyword set so granted instances
@@ -897,6 +907,16 @@ impl GameState {
                 {
                     return Some((line!(), GameError::CannotAttack(id)));
                 }
+                // CR 508.1a — Orgg: not into this board.
+                Keyword::CantAttackIfDefenderControls(req)
+                    if defender.is_some_and(|d| {
+                        self.battlefield
+                            .iter()
+                            .any(|c| c.controller == d && self.evaluate_requirement_on_card(req, c, d))
+                    }) =>
+                {
+                    return Some((line!(), GameError::CannotAttack(id)));
+                }
                 // CR 508.1a — Vow of Duty: not the player (or a planeswalker
                 // of the player) who controls an attached Aura granting it.
                 Keyword::CantAttackAuraController
@@ -962,6 +982,7 @@ impl GameState {
                     | Keyword::CantAttackUnlessDefenderPoisoned
                     | Keyword::CantAttackUnlessDefenderControlsLandType(_)
                     | Keyword::CantAttackIfDefenderHasUntappedLand
+                    | Keyword::CantAttackIfDefenderControls(_)
                     | Keyword::CantAttackAuraController
                     | Keyword::CantAttackPlayer(_)
                     | Keyword::CantAttackOwner
@@ -1550,6 +1571,15 @@ impl GameState {
             return Err(attack_reject(line!(), GameError::CannotAttack(attacks[0].attacker)));
         }
 
+        // CR 508.1c — Orcish Conscripts: at least N others in the declaration.
+        if self.scratch.team_attack_share.is_none()
+            && let Some(a) = attacks.iter().find(|a| {
+                computed.iter().find(|c| c.id == a.attacker).is_some_and(|c| attack_partners(c.keywords()) >= attacks.len())
+            })
+        {
+            return Err(attack_reject(line!(), GameError::CannotAttack(a.attacker)));
+        }
+
         // CR 506.2 — Silent Arbiter: "No more than N creatures can attack each
         // combat." The cap covers the whole combat, so count attackers already
         // declared this combat alongside the incoming batch.
@@ -1756,6 +1786,19 @@ impl GameState {
             };
             // …and Okk with no bigger creature able to attack beside it.
             let power = |id: CardId| computed.iter().find(|x| x.id == id).map_or(0, |x| x.power);
+            // …and Orcish Conscripts without enough others able to join.
+            let unpartnered = |c: &crate::card::CardInstance| {
+                let need = attack_partners(computed_kw(c.id));
+                need > 0
+                    && self
+                        .battlefield
+                        .iter()
+                        .filter(|o| {
+                            o.controller == p && o.id != c.id && self.computed_is_creature(o) && able_to_attack(o)
+                        })
+                        .count()
+                        < need
+            };
             let okk_excused = |c: &crate::card::CardInstance| {
                 computed_kw(c.id).has_kw(&Keyword::CantAttackUnlessGreaterPowerAttacks)
                     && !self.battlefield.iter().any(|o| {
@@ -1769,7 +1812,7 @@ impl GameState {
             };
             if let Some(c) = missing.iter().find(|c| {
                 let capped = all_bound && self.attack_cap_leaves_no_room(p, c, computed_kw(c.id), &attacks, statics);
-                !(alone_excused(c) || okk_excused(c) || capped)
+                !(alone_excused(c) || (okk_excused(c) || unpartnered(c)) || capped)
             }) {
                 return Err(attack_reject(line!(), GameError::CannotAttack(c.id)));
             }
@@ -3221,6 +3264,12 @@ impl GameState {
                     }
                 }
             }
+            // CR 509.1b — Craven Hulk, Orcish Conscripts: at least N others.
+            for &(blocker_id, _) in &assignments {
+                if block_partners(kws_of(blocker_id)) >= all_blockers.len() {
+                    return Err(block_reject(line!(), GameError::CannotBlock(blocker_id)));
+                }
+            }
             // CR 509.1b — Okk's blocking half: needs a strictly bigger partner
             // among the whole combat's blockers. Nothing above mutates the
             // board, so this reads the pass taken at the top.
@@ -3391,7 +3440,8 @@ impl GameState {
                 self.same_team(b.controller, defender_idx)
                     && for_declarer(b.controller)
                     && !self.is_blocking(b.id)
-                    && !assignments.iter().any(|(bid, _)| *bid == b.id)
+                    && (!assignments.iter().any(|(bid, _)| *bid == b.id)
+                        || self.block_may_give_way(b.id, &assignments))
                     && self.block_requirement_able(b, atk.attacker)
                     && !self.block_spoken_for_elsewhere(b, atk.attacker, &assignments)
             });
@@ -3422,7 +3472,8 @@ impl GameState {
                         self.same_team(b.controller, defender_idx)
                     && for_declarer(b.controller)
                             && !self.is_blocking(b.id)
-                            && !assignments.iter().any(|(bid, _)| *bid == b.id)
+                            && (!assignments.iter().any(|(bid, _)| *bid == b.id)
+                        || self.block_may_give_way(b.id, &assignments))
                             && self.block_requirement_able(b, atk.attacker)
                             && !self.block_spoken_for_elsewhere(b, atk.attacker, &assignments)
                     })
@@ -3454,7 +3505,8 @@ impl GameState {
                 self.same_team(b.controller, defender_idx)
                     && for_declarer(b.controller)
                     && !self.is_blocking(b.id)
-                    && !assignments.iter().any(|(bid, _)| *bid == b.id)
+                    && (!assignments.iter().any(|(bid, _)| *bid == b.id)
+                        || self.block_may_give_way(b.id, &assignments))
                     && matches(b.id)
                     && self.block_requirement_able(b, atk.attacker)
                     && !self.block_spoken_for_elsewhere(b, atk.attacker, &assignments)
@@ -4302,7 +4354,19 @@ impl GameState {
         self.battlefield
             .iter()
             .flat_map(|c| self.live_statics(c))
-            .any(|sa| matches!(sa.effect, crate::effect::StaticEffect::LandwalkIgnored(t) if t == lt))
+            .any(|sa| match sa.effect {
+                crate::effect::StaticEffect::LandwalkIgnored(t) => t == lt,
+                crate::effect::StaticEffect::AllLandwalkIgnored => true,
+                _ => false,
+            })
+    }
+
+    /// Staff of the Ages: no landwalk ability of any flavor counts.
+    pub(crate) fn all_landwalk_ignored(&self) -> bool {
+        self.battlefield
+            .iter()
+            .flat_map(|c| self.live_statics(c))
+            .any(|sa| matches!(sa.effect, crate::effect::StaticEffect::AllLandwalkIgnored))
     }
 
     /// CR 510.1c — build the `Decision::CombatDamageOrder` asking the
@@ -7138,6 +7202,31 @@ impl GameState {
         };
         assignments.iter().any(|(bid, aid)| *bid == b.id && claims(*aid))
             || self.block_map.get(&b.id).is_some_and(|v| v.iter().copied().any(claims))
+    }
+
+    /// CR 509.1c — the declaration must obey as many requirements as it can, so
+    /// a block that answers none gives way to one that would: `b`, assigned
+    /// here to attackers that ask nothing of it, is as good as idle. Not when
+    /// leaving would strand a CR 509.1b count. Commander games; a duel keeps
+    /// the idle-body reading until the nets retrain.
+    pub(crate) fn block_may_give_way(&self, b: CardId, assignments: &[(CardId, CardId)]) -> bool {
+        self.commander_game()
+            && !self.is_blocking(b)
+            && assignments.iter().filter(|(bid, _)| *bid == b).all(|&(_, a)| {
+                let Some(cp) = self.computed_permanent(a) else { return true };
+                let left = self.blocker_count_of(a) + assignments.iter().filter(|(_, x)| *x == a).count() - 1;
+                let need = cp.keywords().iter().fold(1, |n, k| match k {
+                    Keyword::Menace => n.max(2),
+                    Keyword::CantBeBlockedExceptByN(m) => n.max(*m as usize),
+                    Keyword::CantBeBlockedUnlessAllBlock => usize::MAX,
+                    _ => n,
+                });
+                (left == 0 || left >= need)
+                    && self.must_be_blocked_by_at_least(a).is_none_or(|n| left >= n)
+                    && self
+                        .must_be_blocked_by(a)
+                        .is_none_or(|f| !self.evaluate_requirement_static(&f, &Target::Permanent(b), self.active_player_idx, None))
+            })
     }
 
     /// CR 509.1c — the creature an Equipment on `attacker` says must block
