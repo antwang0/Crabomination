@@ -504,10 +504,8 @@ pub fn jagged_poppet() -> CardDefinition {
     }
 }
 
-/// Rakdos Augermage — {B}{B}{R} 3/2 Human Wizard with first strike. `{T}: You
-/// discard a card, then target opponent reveals their hand and discards a card
-/// of your choice. Activate only as a sorcery.` (The printed "opponent chooses
-/// your discard" clause is approximated as your own discard.)
+/// Rakdos Augermage — {B}{B}{R} 3/2 Human Wizard with first strike. {T}: reveal your hand and
+/// discard a card of target opponent's choice, then the reverse. Sorcery speed.
 pub fn rakdos_augermage() -> CardDefinition {
     CardDefinition {
         name: "Rakdos Augermage",
@@ -524,10 +522,13 @@ pub fn rakdos_augermage() -> CardDefinition {
             tap_cost: true,
             sorcery_speed: true,
             effect: Effect::Seq(vec![
-                Effect::Discard {
-                    who: Selector::You,
-                    amount: Value::ONE,
-                    random: false,
+                Effect::AsPlayer {
+                    who: PlayerRef::Target(0),
+                    body: Box::new(Effect::DiscardChosen {
+                        from: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::This))),
+                        count: Value::ONE,
+                        filter: SelectionRequirement::Any,
+                    }),
                 },
                 Effect::DiscardChosen {
                     from: target_filtered(crate::card::SelectionRequirement::OpponentPlayer),

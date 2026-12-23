@@ -69,17 +69,15 @@ pub fn goblin_flectomancer() -> CardDefinition {
     }
 }
 
-/// Conjurer's Ban — {W}{B} Sorcery. Choose a card name; until your next turn,
-/// spells with the chosen name can't be cast and lands with the chosen name
-/// can't be played. Draw a card. (Modeled as the opponent-scoped cast lock;
-/// the symmetric "you too" and land-play clauses are omitted.)
+/// Conjurer's Ban — {W}{B} Sorcery. Choose a card name; until your next turn nobody can play a card
+/// with it. Draw a card.
 pub fn conjurers_ban() -> CardDefinition {
     CardDefinition {
         name: "Conjurer's Ban",
         cost: cost(&[w(), b()]),
         card_types: vec![CardType::Sorcery],
         effect: Effect::Seq(vec![
-            Effect::NameOpponentCastLock,
+            Effect::NamePlayLockForAll,
             Effect::Draw {
                 who: Selector::You,
                 amount: Value::ONE,

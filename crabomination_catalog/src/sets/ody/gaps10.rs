@@ -326,13 +326,13 @@ pub fn graceful_antelope() -> CardDefinition {
         keywords: vec![Keyword::Landwalk(LandType::Plains)],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource),
-            // The printed clause is "until this creature leaves the
-            // battlefield"; the engine has no such duration, so the change is
-            // permanent.
-            effect: Effect::BecomeBasicLand {
-                what: target_filtered(R::Land),
-                land_type: LandType::Plains,
-                duration: Duration::WhileSourceOnBattlefield,
+            effect: Effect::MayDo {
+                description: "Have the land become a Plains?".into(),
+                body: Box::new(Effect::BecomeBasicLand {
+                    what: target_filtered(R::Land),
+                    land_type: LandType::Plains,
+                    duration: Duration::WhileSourceOnBattlefield,
+                }),
             },
         }],
         ..creature("Graceful Antelope", cost(&[generic(2), w(), w()]), vec![CreatureType::Antelope], 1, 4)

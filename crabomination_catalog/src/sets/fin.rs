@@ -5845,10 +5845,8 @@ pub fn relentless_x_atm092() -> CardDefinition {
     }
 }
 
-/// Qutrub Forayer — {2}{B} 3/2 Zombie Horror. When it enters, choose one —
-/// destroy target creature that was dealt damage this turn; or exile up to two
-/// target cards from graveyards. (The "single graveyard" clause is approximated
-/// as any graveyards.)
+/// Qutrub Forayer — {2}{B} 3/2 Zombie Horror. When it enters, choose one — destroy target creature
+/// that was dealt damage this turn; or exile up to two target cards from a single graveyard.
 pub fn qutrub_forayer() -> CardDefinition {
     CardDefinition {
         name: "Qutrub Forayer",
@@ -5869,7 +5867,7 @@ pub fn qutrub_forayer() -> CardDefinition {
             Effect::ApplyToTargets {
                 max_targets: 2,
                 min_targets: 0,
-                filter: SelectionRequirement::InGraveyard,
+                filter: SelectionRequirement::InGraveyard.and(SelectionRequirement::SameGraveyardAsTargetSlot(0)),
                 effect: Box::new(Effect::Move {
                     what: Selector::Target(0),
                     to: ZoneDest::Exile,

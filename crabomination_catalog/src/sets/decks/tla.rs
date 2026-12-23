@@ -2755,9 +2755,8 @@ pub fn fire_nation_warship() -> CardDefinition {
     }
 }
 
-/// Earth Rumble Wrestlers — {3}{R/G} 3/4 Human Warrior Performer. Reach. Gets
-/// +1/+0 and trample while you control a land creature or a land entered this
-/// turn (the latter approximated by a land *played* this turn).
+/// Earth Rumble Wrestlers — {3}{R/G} 3/4 Human Warrior Performer. Reach. Gets +1/+0 and trample
+/// while you control a land creature or a land entered under your control this turn.
 pub fn earth_rumble_wrestlers() -> CardDefinition {
     CardDefinition {
         name: "Earth Rumble Wrestlers",
@@ -2779,7 +2778,7 @@ pub fn earth_rumble_wrestlers() -> CardDefinition {
                             .and(SelectionRequirement::Creature)
                             .and(SelectionRequirement::ControlledByYou),
                     )),
-                    Predicate::ValueAtLeast(Value::LandsPlayedThisTurn(PlayerRef::You), Value::ONE),
+                    Predicate::ValueAtLeast(Value::LandsEnteredThisTurn(PlayerRef::You), Value::ONE),
                 ]),
                 power: 1,
                 toughness: 0,

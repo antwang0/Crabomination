@@ -2911,7 +2911,7 @@ fn survey_mechan_sac_burn_and_draw() {
     let mut g = two_player_game();
     let mech = g.add_card_to_battlefield(0, catalog::survey_mechan());
     for _ in 0..4 { g.add_card_to_library(0, catalog::island()); }
-    for _ in 0..3 { g.add_card_to_battlefield(0, catalog::island()); }
+    for land in [catalog::island(), catalog::swamp(), catalog::forest()] { g.add_card_to_battlefield(0, land); }
     g.step = TurnStep::PreCombatMain;
     g.active_player_idx = 0;
     g.priority.player_with_priority = 0;
@@ -2920,8 +2920,8 @@ fn survey_mechan_sac_burn_and_draw() {
     let hand = g.players[0].hand.len();
     g.perform_action(GameAction::ActivateAbility {
         card_id: mech, ability_index: 0, target: Some(Target::Player(1)),
-        additional_targets: vec![], x_value: None, mode: None,
-    }).expect("activate Survey Mechan for {7} with three lands");
+        additional_targets: vec![Target::Player(0)], x_value: None, mode: None,
+    }).expect("activate Survey Mechan for {7} with three differently named lands");
     drain_stack(&mut g);
     assert_eq!(g.players[1].life, life1 - 3, "dealt 3 damage");
     assert_eq!(g.players[0].hand.len(), hand + 3, "drew three");

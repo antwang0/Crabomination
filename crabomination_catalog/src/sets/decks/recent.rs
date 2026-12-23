@@ -127,10 +127,9 @@ pub fn dawnhart_mentor() -> CardDefinition {
     }
 }
 
-/// Sungold Sentinel — {1}{W} 3/2 Human Soldier. ETB or attack: exile up to one
-/// target card from a graveyard. Coven — {1}{W}: it gains hexproof and can't
-/// be blocked this turn. Activate only with coven active. (The "from a chosen
-/// color" sub-clause is approximated as blanket hexproof + unblockable.)
+/// Sungold Sentinel — {1}{W} 3/2 Human Soldier. ETB or attack: exile up to one target card from a
+/// graveyard. Coven — {1}{W}: choose a color; hexproof from it, and creatures of it can't block
+/// this.
 pub fn sungold_sentinel() -> CardDefinition {
     use crate::card::ActivatedAbility;
     // "Up to one": optional, so it never takes its controller's own card (CR 601.2c).
@@ -163,18 +162,10 @@ pub fn sungold_sentinel() -> CardDefinition {
             condition: Some(Predicate::CovenActive {
                 who: PlayerRef::You,
             }),
-            effect: Effect::Seq(vec![
-                Effect::GrantKeyword {
-                    what: Selector::This,
-                    keyword: Keyword::Hexproof,
-                    duration: Duration::EndOfTurn,
-                },
-                Effect::GrantKeyword {
-                    what: Selector::This,
-                    keyword: Keyword::Unblockable,
-                    duration: Duration::EndOfTurn,
-                },
-            ]),
+            effect: Effect::GrantHexproofAndEvasionFromChosenColor {
+                what: Selector::This,
+                duration: Duration::EndOfTurn,
+            },
             ..Default::default()
         }],
         ..Default::default()
@@ -7102,9 +7093,8 @@ pub fn perennation() -> CardDefinition {
     }
 }
 
-/// Karakyk Guardian — {3}{G}{U}{R} 6/5 Dragon. Flying, vigilance, trample.
-/// (Its conditional hexproof-while-it-hasn't-dealt-damage rider is omitted —
-/// no lifetime damage-dealt tracking yet.)
+/// Karakyk Guardian — {3}{G}{U}{R} 6/5 Dragon. Flying, vigilance, trample; hexproof until it deals
+/// damage.
 pub fn karakyk_guardian() -> CardDefinition {
     CardDefinition {
         name: "Karakyk Guardian",
@@ -7117,6 +7107,13 @@ pub fn karakyk_guardian() -> CardDefinition {
         power: 6,
         toughness: 5,
         keywords: vec![Keyword::Flying, Keyword::Vigilance, Keyword::Trample],
+        static_abilities: vec![crate::card::StaticAbility {
+            description: "This creature has hexproof as long as it hasn't dealt damage yet.",
+            effect: crate::effect::StaticEffect::SelfHasKeywordWhilePredicate {
+                keyword: Keyword::Hexproof,
+                condition: Predicate::Not(Box::new(Predicate::SourceHasDealtDamage)),
+            },
+        }],
         ..Default::default()
     }
 }

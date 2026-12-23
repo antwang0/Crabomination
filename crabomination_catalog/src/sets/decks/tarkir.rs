@@ -619,9 +619,8 @@ pub fn strategic_betrayal() -> CardDefinition {
     }
 }
 
-/// Sonic Shrieker — {2}{R}{W}{B} 4/4 Dragon with Flying. ETB deal 2 damage to
-/// any target and gain 2 life. (The "if a player was dealt damage, they discard"
-/// rider is dropped — the headline drain is modeled.)
+/// Sonic Shrieker — {2}{R}{W}{B} 4/4 Dragon with Flying. ETB deal 2 damage to any target and gain 2
+/// life; a player dealt damage this way discards a card.
 pub fn sonic_shrieker() -> CardDefinition {
     CardDefinition {
         name: "Sonic Shrieker",
@@ -642,6 +641,14 @@ pub fn sonic_shrieker() -> CardDefinition {
             Effect::GainLife {
                 who: Selector::You,
                 amount: Value::Const(2),
+            },
+            Effect::If {
+                cond: Predicate::All(vec![
+                    Predicate::ValueAtLeast(Value::DamageDealtThisResolution, Value::ONE),
+                    Predicate::EntityMatches { what: Selector::Target(0), filter: SelectionRequirement::Player },
+                ]),
+                then: Box::new(Effect::Discard { who: Selector::Target(0), amount: Value::ONE, random: false }),
+                else_: Box::new(Effect::Noop),
             },
         ]))],
         ..Default::default()

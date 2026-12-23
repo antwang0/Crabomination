@@ -11,7 +11,7 @@ use crate::card::{
     TriggeredAbility, Value, WardCost,
 };
 use crate::effect::shortcut::{
-    each_opponent_creature, etb, magecraft_self_pump, on_attack, on_dies, on_other_dies,
+    etb, magecraft_self_pump, on_attack, on_dies, on_other_dies,
     target_filtered,
 };
 use crate::effect::{LookPick, Duration, PlayerRef, ZoneDest};
@@ -4618,9 +4618,8 @@ pub fn dreadlight_monstrosity() -> CardDefinition {
     }
 }
 
-/// Skulking Killer — {3}{B} 4/2 Vampire Assassin. ETB: target creature an
-/// opponent controls gets -2/-2 until end of turn if that opponent controls no
-/// other creatures (approximated as "opponents control fewer than two creatures").
+/// Skulking Killer — {3}{B} 4/2 Vampire Assassin. ETB: target creature an opponent controls gets
+/// -2/-2 until end of turn if that opponent controls no other creatures.
 pub fn skulking_killer() -> CardDefinition {
     CardDefinition {
         name: "Skulking Killer",
@@ -4634,7 +4633,10 @@ pub fn skulking_killer() -> CardDefinition {
         toughness: 2,
         triggered_abilities: vec![etb(Effect::If {
             cond: Predicate::Not(Box::new(Predicate::SelectorCountAtLeast {
-                sel: each_opponent_creature(),
+                sel: Selector::ControlledBy {
+                    who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
+                    filter: SelectionRequirement::Creature,
+                },
                 n: Value::Const(2),
             })),
             then: Box::new(Effect::PumpPT {
@@ -5029,10 +5031,9 @@ pub fn purifying_dragon() -> CardDefinition {
     }
 }
 
-/// Obsessive Astronomer — {1}{R} 2/2 Human Wizard. If it's neither day nor
-/// night, it becomes day as this enters. Whenever day becomes night or night
-/// becomes day, discard up to two cards, then draw that many (the up-to-two cap
-/// is approximated as discard any number).
+/// Obsessive Astronomer — {1}{R} 2/2 Human Wizard. If it's neither day nor night, it becomes day as
+/// this enters. Whenever day becomes night or night becomes day, discard up to two cards, then draw
+/// that many.
 pub fn obsessive_astronomer() -> CardDefinition {
     CardDefinition {
         name: "Obsessive Astronomer",
@@ -5056,7 +5057,7 @@ pub fn obsessive_astronomer() -> CardDefinition {
             TriggeredAbility {
                 event: EventSpec::new(EventKind::DayNightChanged, EventScope::AnyPlayer),
                 effect: Effect::Seq(vec![
-                    Effect::DiscardAnyNumber { who: Selector::You, filter: SelectionRequirement::Any , max: None},
+                    Effect::DiscardAnyNumber { who: Selector::You, filter: SelectionRequirement::Any , max: Some(Value::Const(2))},
                     Effect::Draw {
                         who: Selector::You,
                         amount: Value::CardsDiscardedThisEffect,

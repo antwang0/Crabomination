@@ -1248,8 +1248,12 @@ pub fn preacher() -> CardDefinition {
         keywords: vec![Keyword::MayChooseNotToUntap],
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
-            effect: Effect::GainControlWhileSourceTapped {
-                what: target_filtered(R::Creature.and(R::ControlledByOpponent)),
+            effect: Effect::OpponentChoosesPermanentThen {
+                filter: R::Creature,
+                body: Box::new(Effect::GainControlWhileSourceTapped { what: Selector::Target(0) }),
+                chooser: None,
+                theirs: true,
+                untargeted: false,
             },
             ..Default::default()
         }],

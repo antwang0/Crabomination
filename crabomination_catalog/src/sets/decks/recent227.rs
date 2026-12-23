@@ -63,10 +63,21 @@ pub fn visage_bandit() -> CardDefinition {
     }
 }
 
-/// Perimeter Enforcer — {1}{W} 1/1 Human Detective. Flying, lifelink. Whenever
-/// another Detective you control enters, this creature gets +1/+1 until end of
-/// turn. (The "or is turned face up" clause is omitted.)
+/// Perimeter Enforcer — {1}{W} 1/1 Human Detective. Flying, lifelink. Whenever another Detective
+/// you control enters or a Detective you control is turned face up, +1/+1 until end of turn.
 pub fn perimeter_enforcer() -> CardDefinition {
+    let detective = |kind, also| TriggeredAbility {
+        event: EventSpec::new(kind, EventScope::YourControl).with_filter(Predicate::EntityMatches {
+            what: Selector::TriggerSource,
+            filter: R::HasCreatureType(CreatureType::Detective).and(also),
+        }),
+        effect: Effect::PumpPT {
+            what: Selector::This,
+            power: Value::ONE,
+            toughness: Value::ONE,
+            duration: Duration::EndOfTurn,
+        },
+    };
     CardDefinition {
         name: "Perimeter Enforcer",
         cost: cost(&[generic(1), w()]),
@@ -78,19 +89,10 @@ pub fn perimeter_enforcer() -> CardDefinition {
         power: 1,
         toughness: 1,
         keywords: vec![Keyword::Flying, Keyword::Lifelink],
-        triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::EntersBattlefield, EventScope::YourControl)
-                .with_filter(Predicate::EntityMatches {
-                    what: Selector::TriggerSource,
-                    filter: R::HasCreatureType(CreatureType::Detective).and(R::OtherThanSource),
-                }),
-            effect: Effect::PumpPT {
-                what: Selector::This,
-                power: Value::Const(1),
-                toughness: Value::Const(1),
-                duration: Duration::EndOfTurn,
-            },
-        }],
+        triggered_abilities: vec![
+            detective(EventKind::EntersBattlefield, R::OtherThanSource),
+            detective(EventKind::TurnedFaceUp, R::Any),
+        ],
         ..Default::default()
     }
 }

@@ -632,7 +632,7 @@ pub fn decompose() -> CardDefinition {
         Effect::ApplyToTargets {
             max_targets: 3,
             min_targets: 0,
-            filter: R::InGraveyard,
+            filter: R::InGraveyard.and(R::SameGraveyardAsTargetSlot(0)),
             effect: Box::new(Effect::Move { what: Selector::Target(0), to: ZoneDest::Exile }),
         },
     )
