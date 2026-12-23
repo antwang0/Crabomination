@@ -99,3 +99,32 @@ fn cr_509_1c_true_lure_forces_all_blockers() {
     // Both assigned → accepted.
     g.perform_action(GameAction::DeclareBlockers(vec![(d1, atk), (d2, atk)])).expect("both block");
 }
+
+/// CR 509.1b / 509.1c — menace and "can't be blocked by more than one
+/// creature" leave no legal block, so a Lure asks for none: the empty
+/// declaration stands. Every one was refused (6-seat pod, seed 33406).
+#[test]
+fn cr_509_1c_a_lure_nothing_may_block_binds_nobody() {
+    use crabomination::card::Keyword;
+    let mut g = two_player_game();
+    let lured = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.clear_sickness(lured);
+    g.battlefield_find_mut(lured).unwrap().granted_keywords_eot.extend([
+        Keyword::AllMustBlock,
+        Keyword::Menace,
+        Keyword::CantBeBlockedByMoreThanOne,
+    ]);
+    let blockers = [(); 2].map(|_| g.add_card_to_battlefield(1, catalog::grizzly_bears()));
+    g.active_player_idx = 0;
+    g.priority.player_with_priority = 0;
+    g.step = TurnStep::DeclareAttackers;
+    g.perform_action(GameAction::DeclareAttackers(vec![Attack { attacker: lured, target: AttackTarget::Player(1) }])).unwrap();
+    for _ in 0..6 {
+        if g.step == TurnStep::DeclareBlockers { break; }
+        g.perform_action(GameAction::PassPriority).unwrap();
+    }
+    g.priority.player_with_priority = 1;
+    assert!(g.perform_action(GameAction::DeclareBlockers(vec![(blockers[0], lured)])).is_err(), "menace");
+    assert!(g.perform_action(GameAction::DeclareBlockers(blockers.map(|b| (b, lured)).to_vec())).is_err(), "no more than one");
+    g.perform_action(GameAction::DeclareBlockers(vec![])).expect("so nobody blocks");
+}
