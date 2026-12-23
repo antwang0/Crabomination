@@ -5610,7 +5610,7 @@ fn decide_pending_policy_inner(
         // that wastes every scry and surveil under bot play.
         // Bottom flood and unplayable spells, draw wants first.
         crate::decision::Decision::Scry { player, cards, mode } if *player == seat => {
-            let wanted = if w.fixes(play_fixes::SURVEIL) { hand_land_target(state, seat) } else { 5 };
+            let wanted = if w.fixes(play_fixes::SURVEIL) { play_fixes::lands_wanted(state, seat) } else { 5 };
             decide_scry(state, seat, cards, *mode, wanted)
         }
         // Prismatic Strands names the color hitting the bot hardest. The ask
@@ -10611,7 +10611,7 @@ fn may_discard_overpays(state: &GameState, seat: usize, source: CardId, descript
 /// school lands alone surveil in every college deck). The land logic is
 /// the discard ranker's (see [`hand_worst_first`]): a land is wanted
 /// while total sources — in play plus in hand — run below `lands_wanted`
-/// (five; the hand's own target under `play_fixes::SURVEIL`), surplus past it; a spell is kept unless its cost
+/// (five; what the hand waits for under `play_fixes::SURVEIL`), surplus past it; a spell is kept unless its cost
 /// sits more than two land drops beyond what the bot can see. Kept cards
 /// are ordered most-wanted first (index 0 is the next draw). Cards not
 /// in the bot's own library (an opponent-library scry) score neutral and

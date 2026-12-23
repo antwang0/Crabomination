@@ -76,6 +76,12 @@ fn bot_for(profile: &str) -> Option<Box<dyn Bot>> {
         let w = heuristic_weights(base)?;
         return Some(Box::new(HeuristicBot::with_weights(EvalWeights { rating_fixes: mask, ..w })));
     }
+    // `<profile>+pf:<names>`: a rule profile with those play fixes on
+    // (`pump,gift,...` or `all`); a menu profile has the `-pf` suffix.
+    if let Some((base, names)) = profile.split_once("+pf:") {
+        let mask = crabomination::server::bot::play_fixes::mask(names)?;
+        return Some(Box::new(HeuristicBot::with_weights(heuristic_weights(base)?.with_play_fixes(mask))));
+    }
     // `<profile>+cfix`: the profile with `EvalWeights::color_fixing` on.
     if let Some(base) = profile.strip_suffix("+cfix") {
         if let Some(cfg) = mcts_cfg(base) {

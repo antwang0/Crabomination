@@ -533,6 +533,14 @@ pub struct MctsConfig {
     /// Ladder suffix `-anm<hundredths>`; on wherever the menu search plays
     /// ([`MctsConfig::with_combat_fix`]).
     pub menu_anchor_material: bool,
+    /// Exceptions to a small [`menu_anchor`](Self::menu_anchor), so that it
+    /// neither hides a sure win nor repeats November's blunders: a pick that
+    /// wins every rollout is taken; when the anchor loses nearly every one,
+    /// anything clearly better is; and a pick that attacks into a deathtouch
+    /// blocker or chumps at a safe life total still has to clear 0.10
+    /// (`play_fixes::overrule_needs_more`). Ladder suffix `-ar`; off by
+    /// default.
+    pub menu_anchor_rules: bool,
     /// The hybrid move scoring (ML_NOTES "Six experiments", 2026-11-26): a
     /// root-only net in [`super::net_eval::SLOT_POLICY_B`] scores the whole
     /// list in one forward and only its top `menu_cut` moves (plus the
@@ -724,6 +732,7 @@ impl Default for MctsConfig {
             rollout_cheap_attacks_from: None,
             menu_anchor: -1.0,
             menu_anchor_material: false,
+            menu_anchor_rules: false,
             menu_cut: 0,
             policy_prompts: false,
             target_pick_bonus: 0.0,
@@ -849,7 +858,8 @@ impl MctsConfig {
 /// [`MctsConfig::rollout_cheap_attacks_from`]; `-xs` is
 /// [`MctsConfig::rollout_extra_slots`]; `-pf` puts the play fixes of
 /// 2026-12-23 on the pilot's weights and `-pf<mask>` some of them
-/// ([`play_fixes`](super::bot::play_fixes)).
+/// ([`play_fixes`](super::bot::play_fixes)); `-ar` is
+/// [`MctsConfig::menu_anchor_rules`].
 pub fn menu_profile(name: &str) -> Option<MctsConfig> {
     let rest = name.strip_prefix("mcts-net67-menu-")?;
     let mut parts = rest.split('-');
@@ -876,6 +886,8 @@ pub fn menu_profile(name: &str) -> Option<MctsConfig> {
     let mut search_guards = true;
     // 2026-12-20 PERF (V8): `ca<N>` cheap rollout attacks from depth N.
     let mut cheap_attacks_from = None;
+    // 2026-12-23: `ar` the exceptions to a small anchor margin.
+    let mut anchor_rules = false;
     for p in parts {
         if p == "crn" {
             crn = true;
@@ -897,6 +909,8 @@ pub fn menu_profile(name: &str) -> Option<MctsConfig> {
             rollout_prompts = true;
         } else if p == "xs" {
             extra_slots = true;
+        } else if p == "ar" {
+            anchor_rules = true;
         } else if let Some(n) = p.strip_prefix("pf")
             && let Some(mask) = if n.is_empty() { Some(super::bot::play_fixes::ALL) } else { n.parse::<u32>().ok() }
         {
@@ -1003,6 +1017,7 @@ pub fn menu_profile(name: &str) -> Option<MctsConfig> {
         rollout_cheap_attacks_from: cheap_attacks_from,
         menu_anchor: anchor,
         menu_anchor_material: anchor_material,
+        menu_anchor_rules: anchor_rules,
         menu_cut: cut,
         policy_prompts,
         win_discount,
@@ -2692,7 +2707,12 @@ impl MctsBot {
             let best = match anchor {
                 Some(a) if a != st.best && st.visits[a] > 0 => {
                     let gap = q(st.best) - q(a);
-                    if gap.is_nan() || gap <= self.cfg.menu_anchor { a } else { st.best }
+                    let margin = if self.cfg.menu_anchor_rules {
+                        self.anchor_margin(state, seat, (q(st.best), &arms[st.best]), (q(a), &arms[a]))
+                    } else {
+                        self.cfg.menu_anchor
+                    };
+                    if gap.is_nan() || gap <= margin { a } else { st.best }
                 }
                 _ => st.best,
             };
@@ -2793,6 +2813,23 @@ impl MctsBot {
             }
         }
         Some(pick)
+    }
+
+    /// How far above the anchor's mean the search's pick has to be under
+    /// [`MctsConfig::menu_anchor_rules`].
+    fn anchor_margin(&self, state: &GameState, seat: usize, pick: (f64, &GameAction), anchor: (f64, &GameAction)) -> f64 {
+        // `win_discount` pays a loss 0.02 a turn it is put off; two turns of
+        // that is a move that loses about every rollout.
+        let lost = 2.0 * self.cfg.win_discount + 1e-3;
+        if pick.0 >= CARRY_WIN_NOW && anchor.0 < CARRY_WIN_NOW {
+            0.0
+        } else if anchor.0 <= lost {
+            self.cfg.menu_anchor.min(0.01)
+        } else if super::bot::play_fixes::overrule_needs_more(state, seat, pick.1, anchor.1) {
+            self.cfg.menu_anchor.max(0.10)
+        } else {
+            self.cfg.menu_anchor
+        }
     }
 
     /// A menu window's arms, best-first, with their prior logits; the
@@ -3887,6 +3924,10 @@ mod tests {
         let material = menu_profile("mcts-net67-menu-mc-df-anm10").expect("the material anchor");
         assert!(material.menu_anchor_material && (material.menu_anchor - 0.10).abs() < 1e-9 && material.menu_arms == 8);
         assert!(!fixed.menu_anchor_material);
+        let ruled = menu_profile("mcts-net67-menu-mc-df-anm5-ar-pf").unwrap();
+        assert!(ruled.menu_anchor_rules && (ruled.menu_anchor - 0.05).abs() < 1e-9 && ruled.menu_arms == 8);
+        assert_eq!(ruled.weights.play_fixes, super::super::bot::play_fixes::ALL);
+        assert_eq!(menu_profile("mcts-net67-menu-mc-df-pf4").unwrap().weights.play_fixes, 4);
         let all = menu_profile("mcts-net67-menu-mc-df-anm10-wd2-ts-nn-ks").expect("the 2026-11-12 flags");
         assert!((all.win_discount - 0.02).abs() < 1e-9 && all.two_seat_leaf && all.menu_no_noise && all.menu_state_keys);
         assert!(all.menu_declare_fix && all.menu_anchor_material && (all.menu_anchor - 0.10).abs() < 1e-9);

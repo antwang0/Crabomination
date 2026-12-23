@@ -73,7 +73,17 @@ impl Check {
     pub fn ask(&self, bot: &mut dyn Bot) -> (bool, String) {
         let (seat, mut g) = (self.seat(), self.state.clone());
         bot.push_seat_flags(&mut g.players[seat]);
-        let a = bot.next_action(&g, seat).unwrap_or(GameAction::PassPriority);
+        let mut a = bot.next_action(&g, seat);
+        // A bot met mid-step doesn't know the declaration has been made, and
+        // makes one; asked again it goes on.
+        for _ in 0..2 {
+            let declares = matches!(a, Some(GameAction::DeclareAttackers(_) | GameAction::DeclareBlockers(_)));
+            if !declares || menu_class(&g, seat) == Some(MenuClass::Declare) {
+                break;
+            }
+            a = bot.next_action(&g, seat);
+        }
+        let a = a.unwrap_or(GameAction::PassPriority);
         let shown = super::game_record::describe(&g, &a);
         let text = format!("{shown} {a:?}");
         let ok = !self.avoid.iter().any(|x| text.contains(x.as_str()))

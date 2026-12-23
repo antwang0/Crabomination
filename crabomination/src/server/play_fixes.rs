@@ -273,8 +273,10 @@ pub(super) fn trick_riders_in_the_fight(eff: &Effect) -> (i32, bool) {
 }
 
 /// [`HASTE`]: the attack a creature could now make this turn because it has
-/// haste, in the eval's material units: its power when no untapped blocker
-/// kills it, half of that otherwise. Zero past our own first main phase.
+/// haste: its damage when no untapped blocker kills it, half of that
+/// otherwise. In the material eval's units, or on the net leaf's
+/// 0..10 000 (a win's share: all of the defender's life is 3 000). Zero past
+/// our own first main phase.
 pub(super) fn haste_term(state: &GameState, seat: usize, w: &EvalWeights) -> i32 {
     if !state.on_active_team(seat) || !matches!(state.step, TurnStep::PreCombatMain | TurnStep::BeginCombat) {
         return 0;
@@ -284,15 +286,20 @@ pub(super) fn haste_term(state: &GameState, seat: usize, w: &EvalWeights) -> i32
         .iter()
         .filter(|b| !state.same_team(b.controller, seat) && !b.tapped && state.computed_is_creature(b))
         .collect();
-    state
+    let half_hits = state
         .battlefield
         .iter()
         .filter(|c| c.controller == seat && c.summoning_sick && can_swing(state, c))
         .map(|c| {
-            let hit = attacker_damage_value(state, c.id).max(0).saturating_mul(3 * w.unit);
-            if block_outcomes(state, c, &blockers).0 { hit / 2 } else { hit }
+            let hit = attacker_damage_value(state, c.id).max(0);
+            if block_outcomes(state, c, &blockers).0 { hit } else { hit.saturating_mul(2) }
         })
-        .fold(0, i32::saturating_add)
+        .fold(0, i32::saturating_add);
+    if w.net_slot != 0 && w.net_blend_scale == 0 {
+        let life = state.effective_life(attack_target_player(state, seat, 0)).max(1);
+        return (1_500 * i64::from(half_hits) / i64::from(life)).min(3_000) as i32;
+    }
+    half_hits.saturating_mul(3 * w.unit) / 2
 }
 
 // ── Combat sums ────────────────────────────────────────────────────────
@@ -342,7 +349,12 @@ pub(super) fn damage_through_blocks(state: &GameState, attackers: &[CardId], blo
 /// [`MENU_SLOTS`]: does `seat` live through combat damage under this block
 /// plan, by the numbers on the table?
 pub(in crate::server) fn block_survives(state: &GameState, seat: usize, plan: &[(CardId, CardId)]) -> bool {
-    let through = state
+    damage_past_blocks(state, seat, plan) < state.effective_life(seat)
+}
+
+/// The combat damage `seat` takes under this block plan.
+fn damage_past_blocks(state: &GameState, seat: usize, plan: &[(CardId, CardId)]) -> i32 {
+    state
         .attacking()
         .iter()
         .filter(|a| matches!(a.target, crate::game::AttackTarget::Player(p) if p == seat))
@@ -369,8 +381,41 @@ pub(in crate::server) fn block_survives(state: &GameState, seat: usize, plan: &[
                 0
             };
             s.saturating_add(hit)
-        });
-    through < state.effective_life(seat)
+        })
+}
+
+/// The search's declaration does, where the rule's doesn't, one of the two
+/// things a small overrule margin got wrong in the blunder set (`-anm5`,
+/// 2026-11-27): it sends a creature into an untapped deathtouch blocker, or
+/// chumps while the rule's blocks leave ten life or more. Such a pick has to
+/// clear the old margin ([`MctsConfig::menu_anchor_rules`]).
+///
+/// [`MctsConfig::menu_anchor_rules`]: crate::server::mcts::MctsConfig::menu_anchor_rules
+pub(in crate::server) fn overrule_needs_more(state: &GameState, seat: usize, pick: &GameAction, rule: &GameAction) -> bool {
+    match (pick, rule) {
+        (GameAction::DeclareAttackers(p), GameAction::DeclareAttackers(r)) => {
+            let touch: Vec<&CardInstance> = state
+                .battlefield
+                .iter()
+                .filter(|b| !state.same_team(b.controller, seat) && b.can_block() && b.has_keyword(&Keyword::Deathtouch))
+                .collect();
+            p.iter()
+                .filter(|a| !r.iter().any(|x| x.attacker == a.attacker))
+                .filter_map(|a| state.battlefield_find(a.attacker))
+                .any(|c| block_outcomes(state, c, &touch).0)
+        }
+        (GameAction::DeclareBlockers(p), GameAction::DeclareBlockers(r)) => {
+            let chump = |&(b, a): &(CardId, CardId)| {
+                let (Some(b), Some(a)) = (state.battlefield_find(b), state.battlefield_find(a)) else { return false };
+                // From the attacker's side: does this blocker kill it, and
+                // from the blocker's, does it die?
+                !block_outcomes(state, a, &[b]).0 && block_outcomes(state, b, &[a]).0
+            };
+            p.iter().any(|x| !r.contains(x) && chump(x))
+                && state.effective_life(seat).saturating_sub(damage_past_blocks(state, seat, r)) >= 10
+        }
+        _ => false,
+    }
 }
 
 /// [`FLASH`]: a flash creature the search would cast in our own main phase
@@ -392,6 +437,13 @@ pub(super) fn flash_creature_too_early(state: &GameState, seat: usize, a: &GameA
         t.event.kind == crate::effect::EventKind::EntersBattlefield && t.effect.requires_target()
     });
     !(enters && state.step == TurnStep::PreCombatMain)
+}
+
+/// [`SURVEIL`]: the lands worth keeping one for: what the hand's priciest
+/// spell needs, five at least and seven at most.
+pub(super) fn lands_wanted(state: &GameState, seat: usize) -> usize {
+    let spells = state.players[seat].hand.iter().filter(|c| !c.definition.is_land());
+    spells.map(|c| c.definition.cost.cmc() as usize).max().unwrap_or(0).clamp(5, 7)
 }
 
 /// [`LAND_DROP`]: the land to play instead of passing our second main phase.
@@ -574,6 +626,28 @@ mod tests {
         assert!(block_survives(&g, 1, &[(ox, maw), (bear, wurm)]));
     }
 
+    /// Item 12: a small margin is not for walking into a deathtouch, or for
+    /// a chump at a safe life total.
+    #[test]
+    fn some_overrules_need_the_old_margin() {
+        let send = |v: &[CardId]| {
+            GameAction::DeclareAttackers(v.iter().map(|&a| Attack { attacker: a, target: AttackTarget::Player(1) }).collect())
+        };
+        let (g, mine, _) = board(TurnStep::DeclareAttackers, &[catalog::craw_wurm()], &[catalog::typhoid_rats()]);
+        assert!(overrule_needs_more(&g, 0, &send(&mine), &send(&[])));
+        assert!(!overrule_needs_more(&g, 0, &send(&[]), &send(&mine)), "staying home risks nothing");
+        let (g, mine, _) = board(TurnStep::DeclareAttackers, &[catalog::craw_wurm()], &[catalog::grizzly_bears()]);
+        assert!(!overrule_needs_more(&g, 0, &send(&mine), &send(&[])));
+
+        let (mut g, atk, blk) = board(TurnStep::DeclareBlockers, &[catalog::craw_wurm()], &[catalog::grizzly_bears()]);
+        g.set_attacking(vec![Attack { attacker: atk[0], target: AttackTarget::Player(1) }]);
+        let chump = GameAction::DeclareBlockers(vec![(blk[0], atk[0])]);
+        let none = GameAction::DeclareBlockers(vec![]);
+        assert!(overrule_needs_more(&g, 1, &chump, &none), "14 life after the hit");
+        g.players[1].life = 9;
+        assert!(!overrule_needs_more(&g, 1, &chump, &none), "3 life after it");
+    }
+
     /// 06.4: Charge the Sanctum's second mode is a counter and first strike
     /// besides its +2/+0.
     #[test]
@@ -601,6 +675,7 @@ mod tests {
         assert_eq!(haste_term(&g, 0, &w), 0, "it could attack anyway");
         g.battlefield_find_mut(mine[0]).unwrap().summoning_sick = true;
         assert!(haste_term(&g, 0, &w) > 0);
+        assert_eq!(haste_term(&g, 0, &EvalWeights { net_slot: 1, net_blend_scale: 0, ..w }), 150, "1 of 20 life");
         g.step = TurnStep::PostCombatMain;
         assert_eq!(haste_term(&g, 0, &w), 0);
     }
