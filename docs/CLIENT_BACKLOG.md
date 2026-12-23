@@ -350,8 +350,9 @@ unless they start with `crabomination/`.
   session if you leave while it's thinking.
 - Match history: pod games lost if you leave after elimination; puzzles and
   lobby games filed as Modern; a spectated lobby game filed as a loss.
-- Draft: moving any card re-splits the basics (a splash is lost); no way out
-  of a draft before the deck is built.
+- ✅ 2026-12-23: Draft: moving any card re-splits the basics (a splash is lost);
+  no way out of a draft before the deck is built. The basics now stay as they
+  are, and every draft screen has a leave button that asks once.
 
 **C. Keyboard / pad dead ends**
 - Hand-card picks (discard, Brainstorm, mulligan bottom) can't be done by
@@ -400,8 +401,9 @@ unless they start with `crabomination/`.
   ward twice with the mana value ("Ward {2}" for {1}{U}). Recast badges
   print "Flashback {3}" for {1}{R}{R}.
 - Legend-rule choice buttons are indistinguishable ("#1 — Thalia").
-- Draft opponent colours differ between the picker and the match; "Pick
-  17/15" after a Lore Seeker.
+- ✅ 2026-12-23: Draft opponent colours differ between the picker and the match;
+  "Pick 17/15" after a Lore Seeker. The bots' decks are built once, on the way
+  to the picker.
 - Host LAN on a busy port silently becomes a bot game; port 0 accepted.
   In-game render-quality changes aren't saved. Spectator chat is dropped
   silently.

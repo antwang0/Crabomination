@@ -270,7 +270,7 @@ owner→controller, the combat preview and chips, and the text items below
 - [ ] "→ target" for spells targeting spells; combat hints stale after declarations.
 - [ ] First-strike commander damage double-counted (client display only: the engine counts each damage step once — `cr_903_10a_first_and_double_strike_*`); turn-order strip ignores reversal; Hint dead after leaving mid-think.
 - [ ] Match history: pod losses lost on early leave; puzzles / lobby filed as Modern; spectated lobby game filed as a loss.
-- [ ] Draft: a card move re-splits basics (splash lost); no exit before the deck is built.
+- [x] Draft: a card move re-splits basics (splash lost); no exit before the deck is built.
 
 **Keyboard / pad**
 - [ ] Hand-card picks (discard, Brainstorm) not keyboard-reachable; `ModalRoots` lacks the mode picker, ability / hand menus, cast pickers.
