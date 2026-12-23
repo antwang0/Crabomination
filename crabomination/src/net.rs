@@ -494,6 +494,10 @@ pub struct ClientView {
     /// active player's teammates act and draw on this turn too.
     #[serde(default)]
     pub shared_team_turns: bool,
+    /// Turns pass the other way round the table (Aeon Engine), so a
+    /// turn-order display runs in descending seats.
+    #[serde(default)]
+    pub turn_order_reversed: bool,
     /// Master Warcraft — the seat that declares attackers *and* blockers this
     /// turn instead of the active/defending player. `None` in normal combat.
     #[serde(default)]

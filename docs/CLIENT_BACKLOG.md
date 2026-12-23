@@ -239,7 +239,7 @@ screenshot, "read" = in the code; nothing here was played by hand.
   spells and say play or draw.
 - **Raw ids in the log.** Seen: "Bot 1 drew #197" (with D's raw-text items).
 
-## Code audit, ten areas (2026-11-23) — open (sixteen fixed)
+## Code audit, ten areas (2026-11-23) — closed 2026-12-23
 
 ✅ Fixed the same day: the trample split, the keyboard selection eating
 mouse clicks (`kb_cursor::drop_kb_selection_on_mouse` + `PointerHovered`),
@@ -284,20 +284,27 @@ unless they start with `crabomination/`.
   (`ClientView::declares_blocks` is the duel rule; engine's
   `may_declare_blocks` was fixed). It now mirrors the engine via each
   attacker's `defending_player` and the seats' teams.
-- Next Turn / End Turn presses are dropped unless the viewer holds priority
-  and isn't blocking (`input.rs:418`, `:300`).
+- ✅ 2026-12-23: Next Turn / End Turn presses are dropped unless the viewer
+  holds priority and isn't blocking (`input.rs:418`, `:300`). Now
+  `FastForward::queue` keeps them for the viewer's next window (End Turn only
+  on their own turn).
 - **(V)** `AuditTarget` survives Leave Game: every later Play vs Bot / Rematch
   replays the audited card (`menu.rs:1954`).
-- Rematch knows only HumanVsBot / SpectateBotVsBot: after a lobby or LAN
+- ✅ 2026-12-23: Rematch knows only HumanVsBot / SpectateBotVsBot: after a lobby or LAN
   match it silently starts an offline bot game (and `std::thread::spawn` on
   wasm); after a puzzle, a Modern match under the old verdict banner; after
   a draft under Modern / Commander, the menu format (`game_over.rs:654`).
-- Cast pickers (ability menu, alt-cast, pay-times, split, spree, helpers)
-  aren't `InGameRoot` and outlive the rope, game over, even the match.
-- A take-back request open across a disconnect stays forever after the
+  Now `menu::restart_match` deals the same match or puzzle again; a lobby,
+  LAN or restored match has no Rematch button.
+- ✅ 2026-12-23: Cast pickers (ability menu, alt-cast, pay-times, split, spree, helpers)
+  aren't `InGameRoot` and outlive the rope, game over, even the match. Every
+  picker and modal root now requires `InGameRoot`; `systems/match_reset.rs`
+  closes a picker whose window is gone and clears match state on leaving.
+- ✅ 2026-12-23: A take-back request open across a disconnect stays forever after the
   reconnect; auto-pass stops for the rest of the game (`takeback.rs`).
-- A rejected resume token leaves "reconnecting (attempt 1 of 8)" up forever
-  and keeps offering the dead Rejoin (`net_plugin.rs:607`).
+- ✅ 2026-12-23: A rejected resume token leaves "reconnecting (attempt 1 of 8)" up forever
+  and keeps offering the dead Rejoin (`net_plugin.rs:607`). It now goes back
+  to the menu with the reason and forgets the token.
 
 **B. The board or a panel shows the wrong state**
 - ✅ 2026-12-20: **(V)** Battlefield rows are laid out by `owner`, not
@@ -306,16 +313,18 @@ unless they start with `crabomination/`.
   on owner. Layout, spawn, rebalance (moves a permanent that changes hands;
   `CardOwner` now = the seat it sits at), input, chips, piles, threat alarm
   all read `controller`; leaving cards fly to the graveyard that has them.
-- **(V)** Graveyard piles and player target zones are spawned once at startup
+- ✅ 2026-12-23: **(V)** Graveyard piles and player target zones are spawned once at startup
   for the 2-seat demo state (`main.rs:1205`): pod seats 2+ have none, and the
-  keyboard cursor can't select those players.
-- A crewed Vehicle / animated land keeps its spawn-time row and never shows
+  keyboard cursor can't select those players. `card::sync_seat_scaffolding` now
+  follows the view's seats.
+- ✅ 2026-12-23: A crewed Vehicle / animated land keeps its spawn-time row and never shows
   tapped (`visual_sync.rs:1186`).
-- A permanent that transforms or turns face up keeps its old art; a back-face
+- ✅ 2026-12-23: A permanent that transforms or turns face up keeps its old art; a back-face
   MDFC loads `<back>.jpg`, which the prefetch saves as `<back>_back.jpg`.
-- Cards going to exile fly to the library or graveyard pile.
-- Spectating a duel puts both boards on the far side (`layout.rs:168`).
-- Opponents' face-down hand cards leak into the next match.
+- ✅ 2026-12-23: Cards going to exile fly to the library or graveyard pile
+  (`visual_sync::gone_to` now looks the card up).
+- ✅ 2026-12-23: Spectating a duel puts both boards on the far side (`layout.rs:168`).
+- ✅ 2026-12-23: Opponents' face-down hand cards leak into the next match.
 - ✅ Combat preview now stops after regular damage. In the first-strike
   priority window it projects only the remaining regular damage step
   (`f44428c60`); the client batch's regression test
@@ -324,41 +333,47 @@ unless they start with `crabomination/`.
   turns red "unblocked" (`combat_badge.rs:96` ignores `blocking.declared`).
   The picker roles now need `!blocking.declared` (a client cause, not the
   preview's).
-- **(V)** "Zzz" shows through the opponent's turn on creatures that can block
+- ✅ 2026-12-23: **(V)** "Zzz" shows through the opponent's turn on creatures that can block
   (`keyword_label.rs:596`; the inspector already checks the active player).
-- Pods: the "threatened" alarm sums every opponent's power, by owner, so it's
+- ✅ 2026-12-23: Pods: the "threatened" alarm sums every opponent's power, by owner, so it's
   on at 40 life on turn 6 (`player_stats.rs:854`).
-- **(V)** Spectators see "Defeat." for any result (`game_over.rs:123`).
-- Alt peek never refreshes while held; an MDFC on its back face shows that
+- ✅ 2026-12-23: **(V)** Spectators see "Defeat." for any result (`game_over.rs:123`).
+- ✅ 2026-12-23: Alt peek never refreshes while held; an MDFC on its back face shows that
   face twice (`ui.rs:738`). Zone browsers don't refresh while open.
-- Rematch carries the life history and life ticker over ("+20" floaters);
+- ✅ 2026-12-23: Rematch carries the life history and life ticker over ("+20" floaters);
   `MatchStats` leaks into a puzzle's game-over screen.
-- Chess clock never reset, ticks on the game-over screen; the server bills a
-  human for a bot's think time. Rope toast vanishes after a manual-mana suspend.
-- Stack panel / hint show "→ target" for a spell that targets a spell.
-- Combat hints don't change after attacks / blocks are declared; Attack All
+- ✅ 2026-12-23: Chess clock never reset, ticks on the game-over screen; the
+  server bills a human for a bot's think time (`server::stop_clock`). Rope toast
+  vanishes after a manual-mana suspend.
+- ✅ 2026-12-23: Stack panel / hint show "→ target" for a spell that targets a spell.
+- ✅ 2026-12-23: Combat hints don't change after attacks / blocks are declared; Attack All
   reappears for held-back creatures.
-- First-strike commander damage counted twice for the lethal banner.
-- Turn-order strip ignores reversed turn order. Hint button dead for the
-  session if you leave while it's thinking.
-- Match history: pod games lost if you leave after elimination; puzzles and
-  lobby games filed as Modern; a spectated lobby game filed as a loss.
-- Draft: moving any card re-splits the basics (a splash is lost); no way out
-  of a draft before the deck is built.
+- ✅ 2026-12-23: First-strike commander damage counted twice for the lethal banner.
+- ✅ 2026-12-23: Turn-order strip ignores reversed turn order (now on the wire,
+  `ClientView::turn_order_reversed`). Hint button dead for the session if you
+  leave while it's thinking.
+- ✅ 2026-12-23: Match history: pod games lost if you leave after elimination;
+  puzzles and lobby games filed as Modern; a spectated lobby game filed as a
+  loss. Also: a teammate's win was filed as a loss, and audit boards were kept.
+- ✅ 2026-12-23: Draft: moving any card re-splits the basics (a splash is lost);
+  no way out of a draft before the deck is built. The basics now stay as they
+  are, and every draft screen has a leave button that asks once.
 
 **C. Keyboard / pad dead ends**
-- Hand-card picks (discard, Brainstorm, mulligan bottom) can't be done by
+- ✅ 2026-12-23: Hand-card picks (discard, Brainstorm, mulligan bottom) can't be done by
   keyboard. `ModalRoots` lacks the mode picker, ability menu, hand menu and
   the cast pickers. Focus starts on the modal's invisible full-screen root
-  and returns there after every move (`modal_keys.rs:37`).
-- Pad presses injected in `PreUpdate` unordered against `compute_esc_focus` /
+  and returns there after every move (`modal_keys.rs:37`). Focus now walks
+  the buttons, then the hand cards the pick may take.
+- ✅ 2026-12-23: Pad presses injected in `PreUpdate` unordered against `compute_esc_focus` /
   `modal_keyboard_nav` (may be missed). Remapping onto fixed keys
   (W/A/S/D, Enter, digits) gives no clash warning; Done is dead while
-  capturing; the cursor's A exemption is hard-coded.
-- Auto-rematch field isn't a text field (digits move the camera, Esc opens
+  capturing; the cursor's A exemption is hard-coded. (`gamepad::PadKeys`,
+  `Keybinds::fixed_clash`.)
+- ✅ 2026-12-23: Auto-rematch field isn't a text field (digits move the camera, Esc opens
   pause). X opens the bug prompt with "x" typed. An empty right-click hand
   menu counts as open and eats the next Esc.
-- **(V)** Menu text fields drop the space bar (no `Key::Space` arm) and refuse
+- ✅ 2026-12-23: **(V)** Menu text fields drop the space bar (no `Key::Space` arm) and refuse
   ':' in paths; `~` isn't expanded. A focused field keeps typing under the
   Settings / History / Puzzles overlays.
 
@@ -373,8 +388,9 @@ unless they start with `crabomination/`.
   lines already used `step_name`.
 - ✅ 2026-12-20: Brainstorm's prompt says "bottom" (it's top; told apart from
   the mulligan by `source_name`); OrderBottom tiles captioned "Top" (now
-  "Bottom"). Open: search wording reused for hand / graveyard / top-N picks.
-- Seat placeholders: "May play (P1)", "⛓ seat 1", "draws → P2",
+  "Bottom"). ✅ 2026-12-23: search wording reused for hand / graveyard /
+  top-N picks (`card_pick::search_wording`, from where the cards are).
+- ✅ 2026-12-23: Seat placeholders: "May play (P1)", "⛓ seat 1", "draws → P2",
   "Enchanting: player 2", "(blocking #7)".
 - ✅ 2026-12-20: **(V)** Draft and sealed matches name seat 0 "You"
   (`menu.rs:435`): "You loses 3 life", "You's graveyard", "Victory! You
@@ -383,21 +399,23 @@ unless they start with `crabomination/`.
   now "Player" anyway.
 - ✅ 2026-12-20: Plurals: **(V)** "1 land drops", **(V)** "Picked 1 cards",
   "1 picks", "(1 cards)", "1 spells · 1 lands", "+ 2 bot" (`crate::text`
-  helpers). Open: land-drop chip shows on opponents' turns.
-- Lobby: counts bots twice ("3/4 + 2 bot"), ignores the menu's format, offers a
+  helpers). ✅ 2026-12-23: land-drop chip shows on opponents' turns.
+- ✅ 2026-12-23: Lobby: counts bots twice ("3/4 + 2 bot"), ignores the menu's format, offers a
   Sealed that is SOS.
-- Labels that don't follow a rebind: "Space" in two hints, "Keep (K)",
+- ✅ 2026-12-23: Labels that don't follow a rebind (`keybinds::KeyHint`): "Space" in two hints, "Keep (K)",
   "Mulligan (M)", "Press V", "Export State (X)", "Life history (I)".
-- "▶ on the play" / "→ your priority" chips use the Danger colour.
-- Alt tooltip lists activated abilities twice, the equip-token block twice,
+- ✅ 2026-12-23: "▶ on the play" / "→ your priority" chips use the Danger colour.
+- ✅ 2026-12-23: Alt tooltip lists activated abilities twice, the equip-token block twice,
   ward twice with the mana value ("Ward {2}" for {1}{U}). Recast badges
   print "Flashback {3}" for {1}{R}{R}.
-- Legend-rule choice buttons are indistinguishable ("#1 — Thalia").
-- Draft opponent colours differ between the picker and the match; "Pick
-  17/15" after a Lore Seeker.
-- Host LAN on a busy port silently becomes a bot game; port 0 accepted.
+- ✅ 2026-12-23: Legend-rule choice buttons are indistinguishable ("#1 — Thalia").
+  Each names its size, counters, attachments and whether it is tapped or new.
+- ✅ 2026-12-23: Draft opponent colours differ between the picker and the match;
+  "Pick 17/15" after a Lore Seeker. The bots' decks are built once, on the way
+  to the picker.
+- ✅ 2026-12-23: Host LAN on a busy port silently becomes a bot game; port 0 accepted.
   In-game render-quality changes aren't saved. Spectator chat is dropped
-  silently.
+  silently. Also: leaving before an opponent joined kept the port busy.
 
 ## Seven bugs from a screenshot audit (2026-11-23) — shipped
 
@@ -457,12 +475,26 @@ match's events (casts and their targets, attackers, blockers, activations)
 and the final board, so a rejected submission never counts. Harness:
 `--puzzle N`.
 
+## Opponent strength (2026-12-23) — shipped
+
+The menu's "Opponent: Easy / Medium / Hard" button (`menu::BotStrength`,
+saved as `gameplay.bot_strength`, default Hard) picks the bots of a local
+game: Hard is the search pilot, Medium the rule-based bot with the FRA
+fixes, Easy the same bot on `EvalWeights::baseline`. No bot searches in a
+pod, so Medium and Hard are one bot there and the button says so. Hints,
+spectated bot games and a LAN host's bot seats don't read it. The gaps
+between the three have not been measured.
+
 ## Post-game turning points (2026-11-15) — shipped
 
 `systems::win_swings` keeps each duel's win-chance readings with the log
 line before each; the game-over screen lists the three biggest falls
 ("Turn 5: 62 % → 35 % after Bot 1 cast Wrath of God"; drops under 8 points
 are noise). Needs the meter's estimate (a duel, a net loaded).
+2026-12-23: above them, the same readings as a line, one point a turn
+(`spawn_win_graph`; hover a turn for its number, the listed turns dotted),
+left out under two turns of data. A take-back across a turn keeps the
+readings before it. `--game-over` stages the screen for a screenshot.
 
 ## Win-chance meter (2026-11-15) — shipped
 

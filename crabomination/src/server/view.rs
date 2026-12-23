@@ -150,6 +150,7 @@ fn project_for_inner(state: &GameState, viewer: Option<usize>) -> ClientView {
         combat_damage_prevented_this_turn: state.prevent_combat_damage_this_turn,
         permanents_enter_tapped_this_turn: state.permanents_enter_tapped_this_turn,
         shared_team_turns: state.shared_team_turns,
+        turn_order_reversed: state.turn_order_reversed,
         damage_rewritten_this_turn: state.damage_rewritten_this_turn(),
         vote_controller: state.vote_controller_this_turn,
         attack_tax_this_turn: state.attack_tax_this_turn,

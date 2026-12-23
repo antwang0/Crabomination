@@ -15,21 +15,16 @@ use super::observers::{on_card_out, on_card_over};
 use crate::game::GraveyardBrowserState;
 use crate::scryfall;
 
-/// Initialize shared mesh/material assets and spawn always-present scaffolding
-/// (per-seat graveyard piles and per-opponent target zones). Per-card entities
-/// are spawned on-demand by `sync_game_visuals` once a `ClientView` arrives.
-///
-/// `n_seats` and `viewer_seat` determine the per-seat layout: the viewer sits
-/// at the front of the table; each opponent gets a graveyard pile and a
-/// click-to-target zone at the back of the table.
+/// Initialize shared mesh/material assets and spawn the shared exile pile.
+/// What each seat has (its graveyard pile and target marker) comes with the
+/// table ([`sync_seat_scaffolding`]), and per-card entities are spawned
+/// on-demand by `sync_game_visuals` once a `ClientView` arrives.
 pub fn init_shared_assets(
     commands: &mut Commands,
     meshes: &mut ResMut<Assets<Mesh>>,
     materials: &mut ResMut<Assets<StandardMaterial>>,
     asset_server: &Res<AssetServer>,
     segments: usize,
-    n_seats: usize,
-    viewer_seat: usize,
 ) {
     let card_mesh_handle = card_mesh(meshes, segments);
     let border_mesh_handle = card_border_mesh(meshes, segments);
@@ -39,9 +34,7 @@ pub fn init_shared_assets(
     let hover_border_mesh = meshes.add(ring(super::HOVER_BORDER_WIDTH));
     let dying_border_mesh = meshes.add(ring(super::DYING_BORDER_WIDTH));
 
-    // Lives at the asset-dir root rather than under `cards/` because
-    // `cards/` is gitignored (downloaded card art).
-    let back_texture: Handle<Image> = asset_server.load("cardback.png");
+    let back_texture: Handle<Image> = asset_server.load(super::CARD_BACK_PATH);
     // Unlit so the card back shows its art at full fidelity, matching the
     // unlit faces (see `card_front_material`). A lit PBR face is dimmed by
     // the angled key light and has its blacks lifted by ambient, which reads
@@ -103,34 +96,12 @@ pub fn init_shared_assets(
         back_material: back_material.clone(),
     });
 
-    // One graveyard pile per seat. Hidden until non-empty.
-    for seat in 0..n_seats {
-        // Where it lies with no row grown; `sync_game_visuals` moves it.
-        let pos = graveyard_position(seat, viewer_seat, n_seats, &super::layout::Spread::default());
-        let rot = back_face_rotation(seat, viewer_seat, n_seats);
-        commands
-            .spawn((
-                Mesh3d(card_mesh_handle.clone()),
-                MeshMaterial3d(back_material.clone()),
-                Transform::from_translation(pos).with_rotation(rot),
-                Visibility::Hidden,
-                GraveyardPile { owner: seat },
-                CardHoverLift {
-                    current_lift: 0.0,
-                    target_lift: 0.0,
-                    base_translation: pos,
-                },
-            ))
-            .observe(on_pile_over)
-            .observe(on_pile_out)
-            .observe(on_graveyard_click);
-    }
-
     // The shared exile pile (CR 406.2 — one zone, one pile). Hidden until
     // something is exiled; clicking it opens the exile browser, which is
     // otherwise only reachable by knowing the `V` key.
     {
-        let pos = exile_position(n_seats, &super::layout::Spread::default());
+        // Where it lies on a duel's table; `sync_game_visuals` moves it.
+        let pos = exile_position(2, &super::layout::Spread::default());
         commands
             .spawn((
                 Mesh3d(card_mesh_handle.clone()),
@@ -149,22 +120,57 @@ pub fn init_shared_assets(
             .observe(on_pile_out)
             .observe(on_exile_click);
     }
+}
 
-    // Per-seat **player target marker** — a bare, invisible entity
-    // carrying the [`PlayerTargetZone`] tag for each seat. The player's
-    // visible representation is now the 2-D HUD panel (avatar / life /
-    // state), and mouse clicks are submitted from there
-    // (`poll_player_chip_clicks`); combat-lurch and targeting arrows
-    // point at the hand fan (`player_hand_anchor`).
-    //
-    // This marker exists only so keyboard targeting has an entity to
-    // stamp `CardHovered` onto: `kb_cursor::apply_keyboard_selection`
-    // places the selection here and `handle_game_input`'s
-    // `hovered_target_zone` query reads it to submit the Player target.
-    // The visual cue for the keyboard-selected seat lives on its 2-D
-    // panel (see `update_player_chip_target_outline`).
+/// Give every seat at the table its graveyard pile and its **player target
+/// marker**, and take them away with the match. Spawned once at startup for
+/// a two-player table, they left a pod's third and fourth players with no
+/// graveyard to click and no way to be picked from the keyboard.
+///
+/// The marker is a bare, invisible entity carrying [`PlayerTargetZone`]. The
+/// player's visible representation is the 2-D HUD panel (avatar / life /
+/// state), and mouse clicks are submitted from there
+/// (`poll_player_chip_clicks`); combat-lurch and targeting arrows point at
+/// the hand fan (`player_hand_anchor`). It exists only so keyboard targeting
+/// has an entity to stamp `CardHovered` onto:
+/// `kb_cursor::apply_keyboard_selection` places the selection here and
+/// `handle_game_input`'s `hovered_target_zone` query reads it to submit the
+/// Player target. The visual cue for the selected seat lives on its 2-D panel
+/// (`update_player_chip_target_outline`).
+pub fn sync_seat_scaffolding(
+    mut commands: Commands,
+    view: Res<crate::net_plugin::CurrentView>,
+    assets: Option<Res<CardMeshAssets>>,
+    existing: Query<Entity, Or<(With<GraveyardPile>, With<PlayerTargetZone>)>>,
+    mut table: Local<Option<(usize, usize)>>,
+) {
+    let seated = view.0.as_ref().map(|cv| (cv.your_seat, cv.players.len()));
+    // Laid out already, and still there (leaving a match clears the table).
+    if *table == seated && (seated.is_none() || !existing.is_empty()) {
+        return;
+    }
+    let Some(assets) = assets else { return };
+    *table = seated;
+    for entity in &existing {
+        commands.entity(entity).despawn();
+    }
+    let Some((viewer, n_seats)) = seated else { return };
     for seat in 0..n_seats {
         commands.spawn(PlayerTargetZone(seat));
+        // Hidden until non-empty; `sync_game_visuals` moves it as rows grow.
+        let pos = graveyard_position(seat, viewer, n_seats, &super::layout::Spread::default());
+        commands
+            .spawn((
+                Mesh3d(assets.card_mesh.clone()),
+                MeshMaterial3d(assets.back_material.clone()),
+                Transform::from_translation(pos).with_rotation(back_face_rotation(seat, viewer, n_seats)),
+                Visibility::Hidden,
+                GraveyardPile { owner: seat },
+                CardHoverLift { current_lift: 0.0, target_lift: 0.0, base_translation: pos },
+            ))
+            .observe(on_pile_over)
+            .observe(on_pile_out)
+            .observe(on_graveyard_click);
     }
 }
 
@@ -295,4 +301,38 @@ pub fn card_back_face_material(
         unlit: true,
         ..default()
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every seat of a pod has a graveyard pile and a keyboard target, the
+    /// next match's table replaces them, and leaving takes them away.
+    #[test]
+    fn every_seat_has_a_graveyard_and_a_target_marker() {
+        let mut app = App::new();
+        app.init_resource::<crate::net_plugin::CurrentView>()
+            .insert_resource(CardMeshAssets { card_mesh: Handle::default(), back_material: Handle::default() })
+            .add_systems(Update, sync_seat_scaffolding);
+        let mut seats = |n: Option<usize>| {
+            let state = crabomination::demo::build_commander_state_seeded(7);
+            app.world_mut().resource_mut::<crate::net_plugin::CurrentView>().0 = n.map(|n| {
+                let mut cv = crabomination::server::view::project(&state, 0);
+                cv.players.truncate(n);
+                cv
+            });
+            app.update();
+            app.update();
+            let world = app.world_mut();
+            let mut piles: Vec<usize> = world.query::<&GraveyardPile>().iter(world).map(|p| p.owner).collect();
+            let mut zones: Vec<usize> = world.query::<&PlayerTargetZone>().iter(world).map(|z| z.0).collect();
+            piles.sort_unstable();
+            zones.sort_unstable();
+            (piles, zones)
+        };
+        assert_eq!(seats(Some(4)), (vec![0, 1, 2, 3], vec![0, 1, 2, 3]));
+        assert_eq!(seats(Some(2)), (vec![0, 1], vec![0, 1]));
+        assert_eq!(seats(None), (vec![], vec![]));
+    }
 }

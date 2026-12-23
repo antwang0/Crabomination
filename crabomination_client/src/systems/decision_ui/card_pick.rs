@@ -76,6 +76,34 @@ impl CardPick {
     }
 }
 
+/// The prompt and the "none" label of a [`DecisionWire::SearchLibrary`],
+/// which also asks for a card off the top of a library, or out of a hand and
+/// a graveyard. A real search lists just the cards that fit and may come up
+/// short; a look at the top lists every card seen, with `eligible` the ones
+/// that may be taken (`None`: any). Whose library it is isn't on the wire.
+fn search_wording(cv: &ClientView, candidates: &[(CardId, String)], eligible: Option<&[CardId]>) -> (String, &'static str) {
+    let n = cards(candidates.len());
+    let me = cv.players.iter().find(|p| p.seat == cv.your_seat);
+    let in_hand = |id: &CardId| me.is_some_and(|p| p.hand.iter().any(|h| h.id() == *id));
+    let in_graveyard = |id: &CardId| cv.players.iter().any(|p| p.graveyard.iter().any(|c| c.id == *id));
+    let mut zones = [false; 3];
+    for (id, _) in candidates {
+        zones[if in_hand(id) { 0 } else if in_graveyard(id) { 1 } else { 2 }] = true;
+    }
+    match zones {
+        [true, false, false] => (format!("Choose a card from your hand ({n})"), "Choose none"),
+        [false, true, false] => (format!("Choose a card from the graveyard ({n})"), "Choose none"),
+        [true, true, false] => (format!("Choose a card from your hand or graveyard ({n})"), "Choose none"),
+        [_, _, true] if eligible.is_none_or(|e| e.len() < candidates.len()) => {
+            let top = if candidates.len() == 1 { "Take the top card of the library?".to_string() } else { format!("Choose one of the top {n} of the library") };
+            (top, "Choose none")
+        }
+        // Not "Search": a look at the top where every card fits reads the same.
+        [false, false, _] => (format!("Choose a card from the library ({n})"), "Find nothing"),
+        _ => (format!("Choose a card from the library or another zone ({n})"), "Find nothing"),
+    }
+}
+
 /// The card pick `wire` asks for, or `None` when it asks for something else.
 pub fn card_pick(cv: &ClientView, wire: &DecisionWire) -> Option<CardPick> {
     let hand: Vec<CardId> = cv
@@ -86,16 +114,19 @@ pub fn card_pick(cv: &ClientView, wire: &DecisionWire) -> Option<CardPick> {
         .unwrap_or_default();
     let in_hand = |cards: &[(CardId, String)]| !cards.is_empty() && cards.iter().all(|(id, _)| hand.contains(id));
     Some(match wire {
-        DecisionWire::SearchLibrary { candidates, eligible, .. } => CardPick {
-            prompt: format!("Search your library: choose a card ({})", cards(candidates.len())),
-            candidates: candidates.clone(),
-            eligible: eligible.clone(),
-            min: 0,
-            max: 1,
-            in_hand: false,
-            verb: "Take",
-            none: "Find nothing",
-        },
+        DecisionWire::SearchLibrary { candidates, eligible, .. } => {
+            let (prompt, none) = search_wording(cv, candidates, eligible.as_deref());
+            CardPick {
+                prompt,
+                candidates: candidates.clone(),
+                eligible: eligible.clone(),
+                min: 0,
+                max: 1,
+                in_hand: false,
+                verb: "Take",
+                none,
+            }
+        }
         // One decision, two ends of the library: the London mulligan
         // bottoms (a turn's own ask, no source card), a resolving effect
         // (Brainstorm, Scroll Rack) puts the cards on top. The prompt said
@@ -171,6 +202,13 @@ fn pending_pick(cv: &ClientView) -> Option<(CardPick, &DecisionWire)> {
     let pd = cv.pending_decision.as_ref().filter(|pd| pd.acting_player == cv.your_seat)?;
     let wire = pd.decision.as_ref()?;
     Some((card_pick(cv, wire)?, wire))
+}
+
+/// The cards the viewer may pick in the 3-D hand right now, in the order
+/// asked: the stops `modal_keys` adds after the banner's buttons.
+pub fn hand_picks(cv: &ClientView) -> Vec<CardId> {
+    let Some((pick, _)) = pending_pick(cv).filter(|(pick, _)| pick.in_hand) else { return Vec::new() };
+    pick.candidates.iter().map(|(id, _)| *id).filter(|id| pick.can_pick(*id)).collect()
 }
 
 /// A card tile in the pick grid.
@@ -249,7 +287,7 @@ fn spawn_hand_banner(commands: &mut Commands, ui_fonts: &UiFonts, pick: &CardPic
     let panel = spawn_modal_panel(commands, 320.0);
     commands.entity(panel).with_children(|p| {
         p.spawn((Text::new(pick.prompt.clone()), ui_fonts.tf(16.0), TextColor(theme::TEXT_PRIMARY)));
-        p.spawn((Text::new("Click the cards in your hand."), ui_fonts.tf(13.0), TextColor(theme::TEXT_SECONDARY)));
+        p.spawn((Text::new("Click the cards in your hand, or Tab to one and press Enter."), ui_fonts.tf(13.0), TextColor(theme::TEXT_SECONDARY)));
         spawn_footer(p, ui_fonts, pick, cancellable);
     });
 }
@@ -318,6 +356,8 @@ fn spawn_grid(commands: &mut Commands, asset_server: &AssetServer, ui_fonts: &Ui
                     max_height: Val::Vh(70.0),
                     min_height: Val::Px(0.0),
                     overflow: Overflow::scroll_y(),
+                    // Room inside the clip for a tile's focus ring.
+                    padding: UiRect::all(Val::Px(3.0)),
                     ..default()
                 },
                 Pickable::default(),
@@ -388,21 +428,29 @@ pub fn handle_card_pick_tiles(
     }
 }
 
-/// A click on a card in the 3-D hand picks or unpicks it, while a pick of
-/// the viewer's own hand cards is up. (`handle_game_input` stands aside
+/// A click on a card in the 3-D hand, or Enter / Space on the one the
+/// keyboard is on, picks or unpicks it while a pick of the viewer's own hand
+/// cards is up. (`handle_game_input` stands aside
 /// while any decision is pending, so the click doesn't play the card.)
 pub fn handle_card_pick_hand_click(
     view: Res<CurrentView>,
     mut state: ResMut<DecisionUiState>,
     mouse: Res<ButtonInput<MouseButton>>,
+    keyboard: Res<ButtonInput<KeyCode>>,
+    text_input: crate::systems::input_guard::TextInputGuard,
+    cursor: Res<crate::systems::kb_cursor::KeyboardCursor>,
     hovered_hand: Query<&crate::card::GameCardId, (With<crate::card::CardHovered>, With<crate::card::HandCard>)>,
 ) {
-    if !mouse.just_pressed(MouseButton::Left) {
-        return;
-    }
+    let key = !text_input.typing()
+        && keyboard.any_just_pressed([KeyCode::Enter, KeyCode::NumpadEnter, KeyCode::Space]);
+    let at = match cursor.selection {
+        Some(crate::systems::kb_cursor::KbSelection::Hand(id)) if key => Some(id),
+        _ if mouse.just_pressed(MouseButton::Left) => hovered_hand.iter().next().map(|g| g.0),
+        _ => None,
+    };
+    let Some(id) = at else { return };
     let Some(cv) = &view.0 else { return };
     let Some((pick, _)) = pending_pick(cv).filter(|(pick, _)| pick.in_hand) else { return };
-    let Some(id) = hovered_hand.iter().next().map(|g| g.0) else { return };
     if pick.can_pick(id) {
         toggle(&mut state.picked, id, pick.max);
     }
@@ -533,12 +581,20 @@ mod tests {
     /// an ineligible candidate can't be picked.
     #[test]
     fn a_search_may_find_nothing() {
-        let (cv, ..) = table();
+        let (cv, mine, _) = table();
         let ids = [CardId(901), CardId(902)];
-        let search = DecisionWire::SearchLibrary { player: 0, candidates: named(&ids), eligible: Some(vec![ids[1]]) };
+        let search = |cards: &[CardId], eligible| DecisionWire::SearchLibrary { player: 0, candidates: named(cards), eligible };
+        let found = card_pick(&cv, &search(&ids, Some(ids.to_vec()))).unwrap();
+        assert_eq!((found.confirm_label(0), found.confirm_label(1)), ("Find nothing", "Take"));
+        assert_eq!(found.prompt, "Choose a card from the library (2 cards)");
+        // The same wire off the top of the library, and out of a hand.
+        let top = card_pick(&cv, &search(&ids, None)).unwrap();
+        assert_eq!((top.prompt.as_str(), top.confirm_label(0)), ("Choose one of the top 2 cards of the library", "Choose none"));
+        assert_eq!(card_pick(&cv, &search(&mine[..1], None)).unwrap().prompt, "Choose a card from your hand (1 card)");
+
+        let search = search(&ids, Some(vec![ids[1]]));
         let pick = card_pick(&cv, &search).unwrap();
         assert!(pick.ready(0) && pick.ready(1) && !pick.ready(2));
-        assert_eq!((pick.confirm_label(0), pick.confirm_label(1)), ("Find nothing", "Take"));
         assert_eq!((pick.confirm_bg(0), pick.confirm_bg(1)), (theme::BUTTON_NEUTRAL_BG, theme::BUTTON_PRIMARY_BG));
         assert_eq!(pick.count_line(0), "0 chosen (up to 1)");
         assert!(!pick.can_pick(ids[0]) && pick.can_pick(ids[1]));

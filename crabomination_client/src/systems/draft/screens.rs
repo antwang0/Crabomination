@@ -264,6 +264,7 @@ pub(super) fn spawn_deckbuilding_screen(
                                 Pickable::IGNORE,
                             ));
                         });
+                    spawn_leave_button(right, ui_fonts, session.leaving);
                     if let Some(status) = &session.save_status {
                         right.spawn((
                             Text::new(status.clone()),
@@ -449,11 +450,9 @@ pub(super) fn spawn_opponent_select_screen(
                     if seat == session.user_seat {
                         continue;
                     }
-                    let colors = top_two_colors(&session.pod.picks[seat]);
                     let label = format!(
-                        "Bot {seat}\n{}{}\n{}",
-                        color_short(colors[0]),
-                        color_short(colors[1]),
+                        "Bot {seat}\n{}\n{}",
+                        session.opponent_colors(seat),
                         crate::text::count(session.pod.picks[seat].len(), "pick")
                     );
                     grid.spawn((
@@ -483,7 +482,6 @@ pub(super) fn spawn_opponent_select_screen(
 
             // Selected-opponent confirmation row + Play button.
             if let Some(seat) = session.chosen_opponent {
-                let colors = top_two_colors(&session.pod.picks[seat]);
                 root.spawn((
                     Node {
                         flex_direction: FlexDirection::Column,
@@ -496,11 +494,7 @@ pub(super) fn spawn_opponent_select_screen(
                 ))
                 .with_children(|row| {
                     row.spawn((
-                        Text::new(format!(
-                            "Selected: Bot {seat} ({}{})",
-                            color_short(colors[0]),
-                            color_short(colors[1]),
-                        )),
+                        Text::new(format!("Selected: Bot {seat} ({})", session.opponent_colors(seat))),
                         ui_fonts.tf(18.0),
                         TextColor(theme::ACCENT_GOLD),
                         Pickable::IGNORE,
@@ -536,24 +530,7 @@ pub(super) fn spawn_opponent_select_screen(
                 Pickable::IGNORE,
             ))
             .with_children(|row| {
-                row.spawn((
-                    Button,
-                    Node {
-                        padding: UiRect::axes(Val::Px(16.0), Val::Px(8.0)),
-                        ..default()
-                    },
-                    BackgroundColor(theme::BUTTON_NEUTRAL_BG),
-                    theme::HoverTint::new(theme::BUTTON_NEUTRAL_BG),
-                    DraftBackToMenuButton,
-                ))
-                .with_children(|b| {
-                    b.spawn((
-                        Text::new("Back to Menu"),
-                        ui_fonts.tf(14.0),
-                        TextColor(theme::TEXT_PRIMARY),
-                        Pickable::IGNORE,
-                    ));
-                });
+                spawn_leave_button(row, ui_fonts, session.leaving);
             });
         });
 }

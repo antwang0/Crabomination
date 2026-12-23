@@ -19,9 +19,9 @@ pub use components::{
     FrontFaceMesh, GameCardId, GraveyardPile, HandCard, HandSlideAnimation, HandZoom,
     MdfcFlipAnimation, OpponentHandCard, OpponentHandPointer, PileHovered, PlayCardAnimation,
     PlayerTargetZone, RevealPeekAnimation,
-    ReturnToDeckAnimation, ReturnToHandAnimation, SendToGraveyardAnimation,
+    FlyAwayAnimation, ReturnToHandAnimation, SendToGraveyardAnimation,
     StackCard, SwapFrontMaterial, TapAnimation, TapState,
-    CARD_HEIGHT, CARD_THICKNESS, CARD_WIDTH, DECK_CARD_Y_STEP, HOVER_LIFT_AMOUNT, HOVER_LIFT_SPEED, BF_HOVER_GROW, BF_HOVER_LIFT, pile_height, pile_step,
+    CARD_BACK_PATH, CARD_HEIGHT, CARD_THICKNESS, CARD_WIDTH, DECK_CARD_Y_STEP, HOVER_LIFT_AMOUNT, HOVER_LIFT_SPEED, BF_HOVER_GROW, BF_HOVER_LIFT, pile_height, pile_step,
 };
 pub use layout::{
     Spread, back_face_rotation, bf_card_transform, command_zone_card_transform, command_zone_open_end, deck_position,
@@ -33,4 +33,6 @@ pub use mesh::{
     HOVER_BORDER_WIDTH,
 };
 pub use observers::{on_opponent_hand_out, on_opponent_hand_over};
-pub use spawn::{card_back_face_material, card_front_material, init_shared_assets, spawn_single_card};
+pub use spawn::{
+    card_back_face_material, card_front_material, init_shared_assets, spawn_single_card, sync_seat_scaffolding,
+};

@@ -27,6 +27,8 @@
 //! mana AGE seconds before the shot ([`fire_impacts_for_screenshot`]);
 //! `--life-change` swings every seat's life total a
 //! moment before the screenshot, catching the life feedback in flight;
+//! `--game-over` ends the fixture game, client-side, with a win-chance
+//! series behind it;
 //! `--hand N` gives the viewer N cards in hand; `--decision scry|search|
 //! discard|bottom|choose|color|triggers` opens that decision's modal over the
 //! board, client-side (`bottom` is the put-back after a mulligan, `choose` a
@@ -116,6 +118,9 @@ pub struct HarnessArgs {
     /// `--life-change`: every seat's life total swings, client-side, a
     /// moment before the screenshot.
     pub life_change: bool,
+    /// `--game-over`: the game is over, lost, after a made-up win-chance
+    /// series ([`end_game_for_screenshot`]).
+    pub game_over: bool,
     /// `--impacts AGE`: deaths, damage, a dig and mana, fired client-side
     /// AGE seconds before the screenshot ([`fire_impacts_for_screenshot`]).
     pub impacts: Option<f32>,
@@ -207,6 +212,7 @@ impl HarnessArgs {
             combat: value("--combat").and_then(|v| CombatScene::parse(&v)),
             tokens: args.iter().any(|a| a == "--tokens"),
             life_change: args.iter().any(|a| a == "--life-change"),
+            game_over: args.iter().any(|a| a == "--game-over"),
             impacts: value("--impacts").and_then(|v| v.parse().ok()),
             partners: args.iter().any(|a| a == "--partners"),
             hand: value("--hand").and_then(|v| v.parse().ok()),
@@ -884,6 +890,39 @@ pub fn swing_life_for_screenshot(
         for (p, swing) in cv.players.iter_mut().zip(LIFE_SWINGS) {
             p.life += swing;
         }
+    }
+}
+
+/// `--game-over`: the view says seat 1 won, and the review has a series to
+/// draw. Runs after `poll_net`.
+pub fn end_game_for_screenshot(
+    args: Res<HarnessArgs>,
+    mut view: ResMut<crate::net_plugin::CurrentView>,
+    mut swings: ResMut<crate::systems::win_swings::WinSwings>,
+) {
+    if !args.game_over || view.0.as_ref().is_none_or(|cv| cv.game_over.is_some()) {
+        return;
+    }
+    let read = |turn: u32, percent: u32, after: &str| crate::systems::win_swings::Reading {
+        turn,
+        estimate: percent as f32 / 100.0,
+        after: after.into(),
+    };
+    swings.0 = vec![
+        read(1, 50, ""),
+        read(2, 54, "You cast Llanowar Elves"),
+        read(3, 48, "Bot cast Grizzly Bears"),
+        read(4, 66, "You cast Serra Angel"),
+        read(6, 71, "You attack with Serra Angel"),
+        read(7, 38, "Bot cast Wrath of God"),
+        read(8, 45, "You cast Grizzly Bears"),
+        read(9, 41, "Bot cast Shivan Dragon"),
+        read(10, 12, "Bot attacks with Shivan Dragon"),
+        read(11, 4, "Bot attacks with Shivan Dragon"),
+    ];
+    if let Some(cv) = view.0.as_mut() {
+        cv.turn = 11;
+        cv.game_over = Some(Some(1));
     }
 }
 

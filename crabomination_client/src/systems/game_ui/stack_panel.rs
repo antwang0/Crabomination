@@ -6,8 +6,10 @@ use crate::card::framing::STACK_PANEL_ROWS;
 
 // ── Stack panel ───────────────────────────────────────────────────────────────
 
-/// Resolve a `Target` to a display string given the current view.
-fn target_display(cv: &crabomination::net::ClientView, tgt: &Target) -> String {
+/// Resolve a `Target` to a display string given the current view. A card is
+/// looked for wherever a target can be: the table, the stack (a counterspell
+/// said only "target"), a graveyard, exile, a hand the viewer sees.
+pub(super) fn target_display(cv: &crabomination::net::ClientView, tgt: &Target) -> String {
     match tgt {
         Target::Player(s) => {
             if *s == cv.your_seat { "you".into() } else { player_name(cv, *s) }
@@ -18,12 +20,21 @@ fn target_display(cv: &crabomination::net::ClientView, tgt: &Target) -> String {
             .find(|p| p.id == *id)
             .map(|p| p.name.clone())
             .or_else(|| {
-                // Check graveyards (e.g. Goryo's Vengeance).
-                cv.players.iter().flat_map(|p| &p.graveyard)
-                    .find(|g| g.id == *id)
-                    .map(|g| g.name.clone())
+                cv.stack.iter().find_map(|item| match item {
+                    StackItemView::Known(k) if k.source == *id => Some(k.name.clone()),
+                    _ => None,
+                })
             })
-            .unwrap_or_else(|| "target".into()),
+            // A graveyard (e.g. Goryo's Vengeance).
+            .or_else(|| cv.players.iter().flat_map(|p| &p.graveyard).find(|g| g.id == *id).map(|g| g.name.clone()))
+            .or_else(|| cv.exile.iter().find(|c| c.id == *id).map(|c| c.name.clone()))
+            .or_else(|| {
+                cv.players.iter().flat_map(|p| &p.hand).find_map(|c| match c {
+                    crabomination::net::HandCardView::Known(k) if k.id == *id => Some(k.name.clone()),
+                    _ => None,
+                })
+            })
+            .unwrap_or_else(|| "a hidden card".into()),
     }
 }
 

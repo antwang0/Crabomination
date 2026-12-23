@@ -193,7 +193,8 @@ pub struct CardArtDir(pub std::path::PathBuf);
 impl CardArtDir {
     /// Whether real art for `name` has been downloaded.
     pub fn has_art(&self, name: &str) -> bool {
-        self.0.join("cards").join(card_filename(name)).is_file()
+        let file = if is_back_face(name) { card_back_face_filename(name) } else { card_filename(name) };
+        self.0.join("cards").join(file).is_file()
     }
 
     /// Whether `name`'s downloaded token art shows a token of these colours
@@ -225,8 +226,28 @@ impl CardArtDir {
     }
 }
 
-/// Asset path relative to the assets/ root, for use with Bevy's AssetServer.
+/// Whether `name` is a double-faced card's back face, whose art the prefetch
+/// saves under its own filename (`card_back_face_filename`). Remembered per
+/// name: the catalog lookup builds the whole card.
+fn is_back_face(name: &str) -> bool {
+    static KNOWN: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<String, bool>>> =
+        std::sync::LazyLock::new(Default::default);
+    let mut known = KNOWN.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if let Some(&back) = known.get(name) {
+        return back;
+    }
+    let back = crabomination::catalog::lookup_by_name(name)
+        .is_some_and(|d| d.name != name && d.back_face.is_some_and(|b| b.name == name));
+    known.insert(name.to_string(), back);
+    back
+}
+
+/// Asset path relative to the assets/ root, for use with Bevy's AssetServer:
+/// the art of the face called `name`, back faces included.
 pub fn card_asset_path(name: &str) -> String {
+    if is_back_face(name) {
+        return card_back_face_asset_path(name);
+    }
     let file = card_filename(name);
     note_image_requested(file.clone());
     format!("cards/{file}")
@@ -263,6 +284,10 @@ mod tests {
         assert_eq!(card_asset_path("Lightning Bolt"), "cards/lightning_bolt.jpg");
         assert_eq!(card_asset_path("Reduce // Rubble"), "cards/reduce____rubble.jpg");
         assert_eq!(card_back_face_asset_path("Timbercrown Pathway"), "cards/timbercrown_pathway_back.jpg");
+        // A back face by its own name (a permanent showing it) too: asked
+        // for as "timbercrown_pathway.jpg", it never had any art.
+        assert_eq!(card_asset_path("Timbercrown Pathway"), "cards/timbercrown_pathway_back.jpg");
+        assert_eq!(card_asset_path("Cragcrown Pathway"), "cards/cragcrown_pathway.jpg");
     }
 
     #[test]

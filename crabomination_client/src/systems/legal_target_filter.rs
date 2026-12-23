@@ -198,7 +198,7 @@ fn evaluate_player(req: &SelectionRequirement, p: &PlayerView, cv: &ClientView) 
 /// CR 102.2 — an opponent is a player not on your team (the engine's
 /// `same_team`). An old snapshot carries team 0 for every seat; read that
 /// as free-for-all.
-fn is_opponent(cv: &ClientView, p: &PlayerView) -> bool {
+pub(crate) fn is_opponent(cv: &ClientView, p: &PlayerView) -> bool {
     if p.seat == cv.your_seat {
         return false;
     }

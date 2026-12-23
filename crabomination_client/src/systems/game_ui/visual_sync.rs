@@ -3,6 +3,7 @@
 //! zones.
 
 use super::*;
+use crabomination::net::{ClientView, PermanentView};
 
 /// In-flight bf→{hand, graveyard} animation queries bundled together so
 /// `sync_game_visuals` stays under Bevy's 16-param tuple limit.
@@ -49,7 +50,13 @@ pub struct InFlightAnims<'w, 's> {
 /// only stats that differ from the printed ones). A printed card whose art
 /// simply hasn't downloaded yet keeps its art path, so the prefetch can
 /// hot-swap the real image in.
+///
+/// A face-down permanent shows a card back, and a double-faced one the face
+/// that is up (`card_asset_path` knows a back face by its name).
 fn battlefield_face_path(c: &crabomination::net::PermanentView, art: Option<&crate::scryfall::CardArtDir>) -> String {
+    if c.face_down {
+        return crate::card::CARD_BACK_PATH.to_string();
+    }
     let pt = c.is_creature().then_some((c.base_power, c.base_toughness));
     let drawn = match art {
         None => false,
@@ -112,6 +119,108 @@ pub fn apply_swap_front_material(
 }
 
 // ── Visual sync: reconcile 3D card entities with the server-projected view ───
+
+/// Where permanent `c` lies: in its controller's row for what it is now (a
+/// crewed Vehicle or an animated land is a creature, and comes forward), at
+/// its slot, turned if `tapped`.
+fn resting_transform(cv: &ClientView, c: &PermanentView, tapped: bool) -> Transform {
+    let (seat, viewer, n_seats) = (c.controller, cv.your_seat, cv.players.len());
+    let back_row = in_back_row(c);
+    let slot = if back_row {
+        back_row_card_transform(&cv.battlefield, seat, viewer, n_seats, c.id, tapped)
+    } else {
+        creature_card_transform(&cv.battlefield, seat, viewer, n_seats, c.id, tapped)
+    };
+    slot.unwrap_or_else(|| bf_card_transform(seat, viewer, n_seats, 0, 1, back_row, tapped))
+}
+
+/// Where a card that has left the hand or the battlefield is now, other
+/// than a hand.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum GoneTo {
+    /// This seat's graveyard: its owner's, wherever it had sat.
+    Graveyard(usize),
+    Exile,
+    /// `slot` of the `count` cards in `seat`'s command zone.
+    Command { seat: usize, slot: usize, count: usize },
+    /// Still on the battlefield, but it doesn't exist (CR 702.26d).
+    PhasedOut,
+    /// Nowhere in sight: shuffled or put back into a library.
+    Library,
+}
+
+fn gone_to(cv: &ClientView, id: CardId) -> GoneTo {
+    if let Some(p) = cv.players.iter().find(|p| p.graveyard.iter().any(|c| c.id == id)) {
+        return GoneTo::Graveyard(p.seat);
+    }
+    if cv.exile.iter().any(|c| c.id == id) {
+        return GoneTo::Exile;
+    }
+    for p in &cv.players {
+        if let Some(slot) = p.command.iter().position(|c| c.id() == id) {
+            return GoneTo::Command { seat: p.seat, slot, count: p.command.len() };
+        }
+        if p.phased_out.iter().any(|(phased, _)| *phased == id) {
+            return GoneTo::PhasedOut;
+        }
+    }
+    GoneTo::Library
+}
+
+/// Fly a card that left the hand or the battlefield to the pile it went to
+/// ([`gone_to`]); one that went back into a library goes to `seat`'s, whose
+/// side it lay on.
+fn send_off(
+    commands: &mut Commands,
+    entity: Entity,
+    from: &Transform,
+    cv: &ClientView,
+    spread: &crate::card::Spread,
+    id: CardId,
+    seat: usize,
+) {
+    let (viewer, n_seats) = (cv.your_seat, cv.players.len());
+    let mut card = commands.entity(entity);
+    card.remove::<(HandCard, BattlefieldCard, TapState, CardHovered)>().insert(Animating);
+    let to = match gone_to(cv, id) {
+        GoneTo::Graveyard(owner) => {
+            card.insert(SendToGraveyardAnimation {
+                progress: 0.0,
+                speed: 1.5,
+                start_translation: from.translation,
+                start_rotation: from.rotation,
+                target_translation: graveyard_position(owner, viewer, n_seats, spread),
+                target_rotation: back_face_rotation(owner, viewer, n_seats),
+                owner,
+            });
+            return;
+        }
+        GoneTo::PhasedOut => {
+            card.insert(crate::card::Vanishing::default());
+            return;
+        }
+        // The pile lies face up toward the camera (`init_shared_assets`).
+        GoneTo::Exile => Transform::from_translation(crate::card::exile_position(n_seats, spread))
+            .with_rotation(Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2)),
+        GoneTo::Command { seat, slot, count } => {
+            crate::card::command_zone_card_transform(seat, viewer, n_seats, slot, count, spread)
+        }
+        GoneTo::Library => {
+            let size = cv.players.iter().find(|p| p.seat == seat).map_or(0, |p| p.library.size);
+            let top = Vec3::Y * (crate::card::pile_height(size) + 0.5);
+            Transform::from_translation(deck_position(seat, viewer, n_seats) + top)
+                .with_rotation(back_face_rotation(seat, viewer, n_seats))
+        }
+    };
+    card.insert(crate::card::FlyAwayAnimation {
+        progress: 0.0,
+        speed: 1.5,
+        start_translation: from.translation,
+        start_rotation: from.rotation,
+        target_translation: to.translation,
+        target_rotation: to.rotation,
+    });
+}
 
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 /// Move a pile to rest at `pos` — only when it has moved. These run every
@@ -414,38 +523,14 @@ pub fn sync_game_visuals(
         } else { None }
     }).collect();
     let hand_ids: HashSet<CardId> = viewer_hand.iter().map(|c| c.id()).collect();
-    let bf_ids_by_owner: std::collections::HashMap<usize, HashSet<CardId>> = (0..n_seats)
-        .map(|seat| {
-            (
-                seat,
-                cv.battlefield.iter().filter(|c| c.controller == seat).map(|c| c.id).collect(),
-            )
-        })
-        .collect();
-    // Server data drives the owner seat here — fall back to an empty set
-    // rather than panicking on a seat outside 0..n_seats.
-    static EMPTY_BF_IDS: std::sync::LazyLock<HashSet<CardId>> =
-        std::sync::LazyLock::new(HashSet::new);
-    let bf_ids_for = |seat: usize| -> &HashSet<CardId> {
-        bf_ids_by_owner.get(&seat).unwrap_or(&EMPTY_BF_IDS)
-    };
     let hand_total = hand_ids.len();
     let all_bf_ids: HashSet<CardId> = cv.battlefield.iter().map(|c| c.id).collect();
     let visual_bf_ids: HashSet<CardId> = all_bf_entities.iter().map(|gid| gid.0).collect();
     // Opponent stack-card entities that already have a 3-D visual.
     let visual_opp_stack_ids: HashSet<CardId> =
         all_stack_entities.iter().map(|(_, gid, _)| gid.0).collect();
-    // IDs visible in any player's graveyard. Used to disambiguate where a
-    // disappeared hand card actually went: present in a graveyard → was
-    // discarded/resolved-as-spell → fly to graveyard. Absent → it was
-    // shuffled back to library (mulligan) → fly to deck pile.
-    let in_any_graveyard: HashSet<CardId> = cv
-        .players
-        .iter()
-        .flat_map(|p| p.graveyard.iter().map(|c| c.id))
-        .collect();
-    // Top-of-deck position for the viewer (used as the destination of a
-    // mulligan put-back animation and the start of fetch/tutor animations).
+    // Top-of-deck position for the viewer (the start of fetch/tutor
+    // animations).
     let viewer_deck_base = deck_position(viewer, viewer, n_seats);
     let viewer_deck_top_y = crate::card::pile_height(viewer_lib_size) + 0.5;
     let viewer_deck_top = Vec3::new(viewer_deck_base.x, viewer_deck_top_y, viewer_deck_base.z);
@@ -510,16 +595,9 @@ pub fn sync_game_visuals(
 
     // ── Viewer hand → Battlefield / Stack / graveyard transitions ───────────
     for (entity, game_id, transform, stack_card, _lift, flipped_marker) in &hand_cards {
-        if bf_ids_for(viewer).contains(&game_id.0) {
-            let bf_card = cv.battlefield.iter().find(|c| c.id == game_id.0);
-            let is_land = bf_card.is_some_and(in_back_row);
-            let target = if is_land {
-                back_row_card_transform(&cv.battlefield, viewer, viewer, n_seats, game_id.0)
-                    .unwrap_or_else(|| bf_card_transform(viewer, viewer, n_seats, 0, 1, true, false))
-            } else {
-                creature_card_transform(&cv.battlefield, viewer, viewer, n_seats, game_id.0, false)
-                    .unwrap_or_else(|| bf_card_transform(viewer, viewer, n_seats, 0, 1, false, false))
-            };
+        if let Some(bf) = cv.battlefield.iter().find(|c| c.id == game_id.0 && c.controller == viewer) {
+            let is_land = in_back_row(bf);
+            let target = resting_transform(cv, bf, false);
             // Flipped MDFC played as its back face: the engine swapped
             // the card's definition to the back face, so the bf card's
             // name is the back-face name. We need the front-child mesh
@@ -542,9 +620,7 @@ pub fn sync_game_visuals(
             } else {
                 transform.rotation
             };
-            if flipped_marker.is_some()
-                && let Some(bf) = bf_card
-            {
+            if flipped_marker.is_some() {
                 let new_front = card_back_face_material(&bf.name, &mut materials, &asset_server);
                 commands.entity(entity).insert(crate::card::SwapFrontMaterial {
                     new_front,
@@ -552,13 +628,12 @@ pub fn sync_game_visuals(
                 });
                 commands.entity(entity).remove::<crate::card::FlippedFace>();
             }
-            let is_token = bf_card.is_some_and(|c| c.is_token);
             commands
                 .entity(entity)
                 .remove::<HandCard>()
                 .remove::<StackCard>()
                 .remove::<CardHovered>()
-                .insert(BattlefieldCard { is_land, is_token })
+                .insert(BattlefieldCard { is_land, is_token: bf.is_token })
                 .insert(CardOwner(viewer))
                 .insert(TapState { tapped: false })
                 .insert(Animating)
@@ -593,52 +668,18 @@ pub fn sync_game_visuals(
                     });
             }
         } else if !hand_ids.contains(&game_id.0) {
-            // The hand card is no longer anywhere visible. If a graveyard
-            // now holds it the card was discarded or resolved as a spell —
-            // fly it to the graveyard. Otherwise it was shuffled back into a
-            // library (mulligan put-back) — fly it to the deck pile.
-            if in_any_graveyard.contains(&game_id.0) {
-                let gy_pos = graveyard_position(viewer, viewer, n_seats, &spread);
-                let gy_rot = back_face_rotation(viewer, viewer, n_seats);
-                commands
-                    .entity(entity)
-                    .remove::<HandCard>()
-                    .remove::<CardHovered>()
-                    .insert(Animating)
-                    .insert(SendToGraveyardAnimation {
-                        progress: 0.0,
-                        speed: 1.5,
-                        start_translation: transform.translation,
-                        start_rotation: transform.rotation,
-                        target_translation: gy_pos,
-                        target_rotation: gy_rot,
-                        owner: viewer,
-                    });
-            } else {
-                commands
-                    .entity(entity)
-                    .remove::<HandCard>()
-                    .remove::<CardHovered>()
-                    .insert(Animating)
-                    .insert(crate::card::ReturnToDeckAnimation {
-                        progress: 0.0,
-                        speed: 1.5,
-                        start_translation: transform.translation,
-                        start_rotation: transform.rotation,
-                        target_translation: viewer_deck_top,
-                        target_rotation: viewer_deck_back_rot,
-                    });
-            }
+            // Discarded, resolved, exiled, or (a mulligan) put back.
+            send_off(&mut commands, entity, transform, cv, &spread, game_id.0, viewer);
         }
     }
 
-    // ── Battlefield → {Hand, Graveyard, despawn} transitions ─────────────────
+    // ── Battlefield → {Hand, a pile, despawn} transitions ────────────────────
     // A permanent that has left the battlefield could have:
     //   • been bounced to its owner's hand (Unsummon, Boomerang) — fly back
     //     to the hand fan;
     //   • been a token whose state-based action removed it — despawn outright
     //     (no graveyard pile entry; CR 704.5d);
-    //   • died / been destroyed / sacrificed — fly to the graveyard pile.
+    //   • died, been exiled, tucked, … — fly to the pile it went to.
     let viewer_hand_ids: HashSet<CardId> = viewer_hand
         .iter()
         .map(|c| c.id())
@@ -736,27 +777,7 @@ pub fn sync_game_visuals(
                 });
             continue;
         }
-        // Default: fly to the owner's graveyard pile — the graveyard that
-        // has it (`CardOwner` is the seat it sat at, which for a stolen
-        // permanent is its controller's).
-        let gy_seat = gy_id_sets.iter().position(|s| s.contains(&game_id.0)).unwrap_or(owner.0);
-        let gy_pos = graveyard_position(gy_seat, viewer, n_seats, &spread);
-        let gy_rot = back_face_rotation(gy_seat, viewer, n_seats);
-        commands
-            .entity(entity)
-            .remove::<BattlefieldCard>()
-            .remove::<TapState>()
-            .remove::<CardHovered>()
-            .insert(Animating)
-            .insert(SendToGraveyardAnimation {
-                progress: 0.0,
-                speed: 1.5,
-                start_translation: transform.translation,
-                start_rotation: transform.rotation,
-                target_translation: gy_pos,
-                target_rotation: gy_rot,
-                owner: gy_seat,
-            });
+        send_off(&mut commands, entity, transform, cv, &spread, game_id.0, owner.0);
     }
 
     // ── Spawn new opponent battlefield cards (one pass per opponent seat) ───
@@ -764,22 +785,14 @@ pub fn sync_game_visuals(
         if seat == viewer {
             continue;
         }
-        let to_spawn: Vec<(CardId, String, bool, bool, bool, String)> = cv
-            .battlefield
-            .iter()
-            .filter(|c| {
-                c.controller == seat
-                    && !visual_bf_ids.contains(&c.id)
-                    // Already on-screen as a stack-card entity (transition step above handles it).
-                    && !visual_opp_stack_ids.contains(&c.id)
-            })
-            .map(|c| {
-                let face = battlefield_face_path(c, inflight.art.as_deref());
-                (c.id, c.name.clone(), in_back_row(c), c.tapped, c.is_token, face)
-            })
-            .collect();
-
-        for (card_id, card_name, is_land, tapped, is_token, face) in to_spawn {
+        let to_spawn = cv.battlefield.iter().filter(|c| {
+            c.controller == seat
+                && !visual_bf_ids.contains(&c.id)
+                // Already on-screen as a stack-card entity (transition step above handles it).
+                && !visual_opp_stack_ids.contains(&c.id)
+        });
+        for c in to_spawn {
+            let face = battlefield_face_path(c, inflight.art.as_deref());
             // Always animate to the *untapped* battlefield pose first. If the
             // engine state already has the card tapped (typical for a land
             // played-and-auto-tapped to pay a spell cost in the same tick),
@@ -787,14 +800,7 @@ pub fn sync_game_visuals(
             // on the next frame and queues the tap animation as a chained
             // follow-up. This used to spawn directly into the tapped pose,
             // making the tap invisible.
-            let target = if is_land {
-                back_row_card_transform(&cv.battlefield, seat, viewer, n_seats, card_id)
-                    .unwrap_or_else(|| bf_card_transform(seat, viewer, n_seats, 0, 1, true, false))
-            } else {
-                creature_card_transform(&cv.battlefield, seat, viewer, n_seats, card_id, false)
-                    .unwrap_or_else(|| bf_card_transform(seat, viewer, n_seats, 0, 1, false, false))
-            };
-            let _ = tapped; // tap state applied on the next sync pass.
+            let target = resting_transform(cv, c, false);
 
             // Consume one of this opponent's face-down hand visuals as the
             // animation start (so the card appears to fly out of their hand).
@@ -827,14 +833,14 @@ pub fn sync_game_visuals(
                 front_mat,
                 card_assets.back_material.clone(),
                 Transform::from_translation(start_pos).with_rotation(start_rot),
-                GameCardId(card_id),
-                &card_name,
+                GameCardId(c.id),
+                &c.name,
                 target.translation,
             );
             commands.entity(entity).insert((
                 // The previews show what the face shows.
                 crate::card::CardFrontTexture(face),
-                BattlefieldCard { is_land, is_token },
+                BattlefieldCard { is_land: in_back_row(c), is_token: c.is_token },
                 CardOwner(seat),
                 // Spawn untapped so the tap-state-sync pass below detects
                 // the engine vs visual mismatch and animates the tap.
@@ -936,13 +942,7 @@ pub fn sync_game_visuals(
         };
         let seat = bf_card.controller;
         let is_land = in_back_row(bf_card);
-        let target = if is_land {
-            back_row_card_transform(&cv.battlefield, seat, viewer, n_seats, game_id.0)
-                .unwrap_or_else(|| bf_card_transform(seat, viewer, n_seats, 0, 1, true, false))
-        } else {
-            creature_card_transform(&cv.battlefield, seat, viewer, n_seats, game_id.0, bf_card.tapped)
-                .unwrap_or_else(|| bf_card_transform(seat, viewer, n_seats, 0, 1, false, bf_card.tapped))
-        };
+        let target = resting_transform(cv, bf_card, bf_card.tapped);
         commands.entity(entity)
             .remove::<StackCard>()
             .insert(BattlefieldCard { is_land, is_token: bf_card.is_token })
@@ -1102,36 +1102,22 @@ pub fn sync_game_visuals(
     }
 
     // ── Spawn new viewer battlefield cards that don't have entities yet ──────
-    let viewer_to_spawn: Vec<(CardId, String, bool, bool, bool, String)> = cv
-        .battlefield
-        .iter()
-        .filter(|c| {
-            c.controller == viewer
-                && !visual_bf_ids.contains(&c.id)
-                && !hand_cards.iter().any(|(_, gid, _, _, _, _)| gid.0 == c.id)
-        })
-        .map(|c| {
-            let face = battlefield_face_path(c, inflight.art.as_deref());
-            (c.id, c.name.clone(), in_back_row(c), c.tapped, c.is_token, face)
-        })
-        .collect();
+    let viewer_to_spawn = cv.battlefield.iter().filter(|c| {
+        c.controller == viewer
+            && !visual_bf_ids.contains(&c.id)
+            && !hand_cards.iter().any(|(_, gid, _, _, _, _)| gid.0 == c.id)
+    });
 
     // Battlefield cards that didn't come from the viewer's hand (fetchlands,
     // tutors that drop directly onto the battlefield, reanimate, tokens) get
     // a `library → battlefield` arc animation starting from the top of the
     // viewer's deck pile, instead of teleporting in.
-    for (card_id, card_name, is_land, tapped, is_token, face) in viewer_to_spawn {
+    for c in viewer_to_spawn {
+        let face = battlefield_face_path(c, inflight.art.as_deref());
         // Same untapped-spawn pattern as the opponent path above: land at
         // the untapped pose, let tap-state-sync animate the tap on the
         // next frame if the engine state has the card already tapped.
-        let target = if is_land {
-            back_row_card_transform(&cv.battlefield, viewer, viewer, n_seats, card_id)
-                .unwrap_or_else(|| bf_card_transform(viewer, viewer, n_seats, 0, 1, true, false))
-        } else {
-            creature_card_transform(&cv.battlefield, viewer, viewer, n_seats, card_id, false)
-                .unwrap_or_else(|| bf_card_transform(viewer, viewer, n_seats, 0, 1, false, false))
-        };
-        let _ = tapped;
+        let target = resting_transform(cv, c, false);
         let front_mat = crate::card::spawn::card_face_material(&face, &mut materials, &asset_server);
         let entity = spawn_single_card(
             &mut commands,
@@ -1139,13 +1125,13 @@ pub fn sync_game_visuals(
             front_mat,
             card_assets.back_material.clone(),
             Transform::from_translation(viewer_deck_top).with_rotation(viewer_deck_back_rot),
-            GameCardId(card_id),
-            &card_name,
+            GameCardId(c.id),
+            &c.name,
             target.translation,
         );
         commands.entity(entity).insert((
             crate::card::CardFrontTexture(face),
-            BattlefieldCard { is_land, is_token },
+            BattlefieldCard { is_land: in_back_row(c), is_token: c.is_token },
             CardOwner(viewer),
             TapState { tapped: false },
             Animating,
@@ -1195,9 +1181,6 @@ pub fn sync_game_visuals(
 
     // ── Rebalance battlefield positions + sync tapped state ──────────────────
     for (entity, game_id, owner, bf, _transform, (tap_state, hover)) in &bf_cards {
-        if !all_bf_ids.contains(&game_id.0) { continue; }
-        let is_land = bf.is_land;
-
         let Some(game_card) = cv.battlefield.iter().find(|c| c.id == game_id.0) else { continue };
         let game_tapped = game_card.tapped;
         let visual_tapped = tap_state.is_some_and(|ts| ts.tapped);
@@ -1208,38 +1191,25 @@ pub fn sync_game_visuals(
         if owner.0 != seat {
             commands.entity(entity).insert(CardOwner(seat));
         }
+        // Crewed, animated, or a creature no longer: it changes rows. Kept at
+        // the row it spawned in, a Vehicle turned creature had no slot there,
+        // so it neither moved nor showed itself tapped.
+        let is_land = in_back_row(game_card);
+        if bf.is_land != is_land {
+            commands.entity(entity).insert(BattlefieldCard { is_land, is_token: bf.is_token });
+        }
 
-        let target = if is_land {
-            let Some(t) = back_row_card_transform(&cv.battlefield, seat, viewer, n_seats, game_id.0) else { continue };
-            let base_rot = t.rotation;
-            let tapped_rot = Quat::from_rotation_y(-std::f32::consts::FRAC_PI_2) * base_rot;
-            let rot = if game_tapped { tapped_rot } else { base_rot };
-            Transform { translation: t.translation, rotation: rot, scale: t.scale }
-        } else {
-            // Grouped placement — the same token-pile cascade the spawn
-            // path uses, so a rebalance never scatters a pile.
-            let Some(t) = creature_card_transform(&cv.battlefield, seat, viewer, n_seats, game_id.0, game_tapped) else { continue };
-            t
-        };
-
+        let target = resting_transform(cv, game_card, game_tapped);
         if game_tapped != visual_tapped {
-            // Row rotations depend only on the seat's edge and tap state,
-            // not the slot, so a 1-card probe transform supplies both.
-            let (untapped_rot, tapped_rot) = if is_land {
-                let base = back_row_card_transform(&cv.battlefield, seat, viewer, n_seats, game_id.0)
-                    .map(|t| t.rotation).unwrap_or(target.rotation);
-                (base, Quat::from_rotation_y(-std::f32::consts::FRAC_PI_2) * base)
-            } else {
-                (
-                    bf_card_transform(seat, viewer, n_seats, 0, 1, false, false).rotation,
-                    bf_card_transform(seat, viewer, n_seats, 0, 1, false, true).rotation,
-                )
-            };
-            let (start, end) = if game_tapped { (untapped_rot, tapped_rot) } else { (tapped_rot, untapped_rot) };
             commands
                 .entity(entity)
                 .insert(Animating)
-                .insert(TapAnimation { progress: 0.0, speed: 4.0, start_rotation: start, target_rotation: end })
+                .insert(TapAnimation {
+                    progress: 0.0,
+                    speed: 4.0,
+                    start_rotation: resting_transform(cv, game_card, visual_tapped).rotation,
+                    target_rotation: target.rotation,
+                })
                 .insert(TapState { tapped: game_tapped });
         }
 
@@ -1253,6 +1223,43 @@ pub fn sync_game_visuals(
             target_lift,
             base_translation: target.translation,
         });
+    }
+}
+
+/// Show each permanent's new face when it becomes another card: transformed,
+/// turned face up or down, made a copy. It kept the art it entered with.
+/// `seen` is the name and side each was last checked under, so the art
+/// directory is read only when one changes.
+pub fn sync_permanent_faces(
+    mut commands: Commands,
+    view: Res<CurrentView>,
+    art: Option<Res<crate::scryfall::CardArtDir>>,
+    asset_server: Res<AssetServer>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    cards: Query<(Entity, &GameCardId, &crate::card::CardFrontTexture), With<BattlefieldCard>>,
+    mut seen: Local<HashMap<CardId, (String, bool)>>,
+) {
+    if !view.is_changed() {
+        return;
+    }
+    let Some(cv) = &view.0 else {
+        seen.clear();
+        return;
+    };
+    seen.retain(|id, _| cv.battlefield.iter().any(|c| c.id == *id));
+    for (entity, id, showing) in &cards {
+        let Some(c) = cv.battlefield.iter().find(|c| c.id == id.0) else { continue };
+        if seen.get(&c.id).is_some_and(|(name, down)| *name == c.name && *down == c.face_down) {
+            continue;
+        }
+        seen.insert(c.id, (c.name.clone(), c.face_down));
+        let face = battlefield_face_path(c, art.as_deref());
+        if showing.0 != face {
+            commands.entity(entity).insert(crate::card::SwapFrontMaterial {
+                new_front: crate::card::spawn::card_face_material(&face, &mut materials, &asset_server),
+                new_path: face,
+            });
+        }
     }
 }
 
@@ -1446,5 +1453,68 @@ pub fn sync_command_zone(
             target.translation,
         );
         commands.entity(entity).insert(crate::card::CommandZoneCard { owner: *owner });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crabomination::card::CardId;
+
+    /// A two-player table's view, with a creature of each player's.
+    fn table() -> ClientView {
+        let mut state = crabomination::demo::build_demo_state_seeded(7);
+        for seat in 0..2 {
+            state.add_card_to_battlefield(seat, crabomination::catalog::grizzly_bears());
+        }
+        crabomination::server::view::project(&state, 0)
+    }
+
+    /// A Vehicle that is crewed is a creature: it comes forward and shows
+    /// itself tapped. It kept the back-row place it spawned in, where the
+    /// layout no longer had a slot for it.
+    #[test]
+    fn a_permanent_lies_in_the_row_for_what_it_is_now() {
+        let mut cv = table();
+        cv.battlefield[0].card_types = vec![CardType::Artifact];
+        let parked = resting_transform(&cv, &cv.battlefield[0], false);
+        cv.battlefield[0].card_types = vec![CardType::Artifact, CardType::Creature];
+        let crewed = resting_transform(&cv, &cv.battlefield[0], false);
+        assert!(crewed.translation.z.abs() < parked.translation.z.abs(), "it comes forward");
+        for types in [vec![CardType::Artifact], vec![CardType::Creature]] {
+            cv.battlefield[0].card_types = types;
+            let (up, down) = (resting_transform(&cv, &cv.battlefield[0], false), resting_transform(&cv, &cv.battlefield[0], true));
+            assert_eq!(up.translation, down.translation);
+            assert!((up.rotation.angle_between(down.rotation) - std::f32::consts::FRAC_PI_2).abs() < 1e-3);
+        }
+    }
+
+    /// A card that leaves flies to where it went: exile and the command zone
+    /// as well as a graveyard, whoever had it.
+    #[test]
+    fn a_card_flies_to_the_pile_it_went_to() {
+        let mut state = crabomination::demo::build_commander_state_seeded(7);
+        let exiled = state.add_card_to_exile(1, crabomination::catalog::grizzly_bears());
+        let dead = state.add_card_to_graveyard(1, crabomination::catalog::grizzly_bears());
+        let cv = crabomination::server::view::project(&state, 0);
+        assert_eq!(gone_to(&cv, exiled), GoneTo::Exile);
+        assert_eq!(gone_to(&cv, dead), GoneTo::Graveyard(1));
+        let commander = cv.players[2].command[0].id();
+        let count = cv.players[2].command.len();
+        assert_eq!(gone_to(&cv, commander), GoneTo::Command { seat: 2, slot: 0, count });
+        assert_eq!(gone_to(&cv, CardId(u32::MAX)), GoneTo::Library);
+    }
+
+    /// The face a permanent shows follows what it is: its back face's own
+    /// art once transformed, a card back while face down.
+    #[test]
+    fn a_turned_over_permanent_shows_its_other_face() {
+        let mut cv = table();
+        let bear = &mut cv.battlefield[0];
+        assert_eq!(battlefield_face_path(bear, None), "cards/grizzly_bears.jpg");
+        bear.name = "Timbercrown Pathway".into();
+        assert_eq!(battlefield_face_path(bear, None), "cards/timbercrown_pathway_back.jpg");
+        bear.face_down = true;
+        assert_eq!(battlefield_face_path(bear, None), crate::card::CARD_BACK_PATH);
     }
 }

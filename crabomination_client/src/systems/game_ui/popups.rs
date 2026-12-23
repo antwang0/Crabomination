@@ -66,6 +66,7 @@ impl CardMenuPlacement<'_, '_> {
 
 /// Root entity of the floating ability context menu.
 #[derive(Component)]
+#[require(crate::systems::game_ui::InGameRoot)]
 pub struct AbilityMenu;
 
 /// One item in the ability menu.
@@ -591,6 +592,7 @@ pub fn handle_ability_menu(
 // ── Alt-cast (pitch / evoke) modal ───────────────────────────────────────────
 
 #[derive(Component)]
+#[require(crate::systems::game_ui::InGameRoot)]
 pub struct AltCastModal;
 
 #[derive(Component)]
@@ -860,6 +862,7 @@ pub fn handle_alt_cast_buttons(
 // ── Squad / Replicate / Multikicker pay-times stepper ───────────────────────
 
 #[derive(Component)]
+#[require(crate::systems::game_ui::InGameRoot)]
 pub struct PayTimesModal;
 
 #[derive(Component)]
@@ -1157,6 +1160,7 @@ pub fn trigger_reveal_animation(
 
 /// Root entity of the split-card half-picker modal.
 #[derive(Component)]
+#[require(crate::systems::game_ui::InGameRoot)]
 pub struct SplitCastModal;
 
 /// A half-pick button: cast the right half or the fused whole.
@@ -1335,6 +1339,7 @@ pub fn handle_split_cast_buttons(
 // ── Spree / Tiered mode picker (CR 702.172) ─────────────────────────────────
 
 #[derive(Component)]
+#[require(crate::systems::game_ui::InGameRoot)]
 pub struct SpreeModal;
 
 #[derive(Component)]
@@ -1566,6 +1571,7 @@ pub fn handle_spree_cast_buttons(
 // ── Convoke / Improvise / waterbend helper picker ────────────────────────────
 
 #[derive(Component)]
+#[require(crate::systems::game_ui::InGameRoot)]
 pub struct HelperTapModal;
 
 #[derive(Component)]

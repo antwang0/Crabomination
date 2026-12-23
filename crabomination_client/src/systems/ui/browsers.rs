@@ -18,15 +18,15 @@ pub(crate) const CASTABLE_GREEN: Color = Color::srgb(0.20, 0.90, 0.35);
 /// route the server probes for `castable_graveyard`.
 pub(crate) fn graveyard_recast_of(c: &crabomination::net::GraveyardCardView) -> Option<(String, GraveyardRecast)> {
     Some(if let Some(fb) = &c.flashback_cost {
-        (format!("Flashback {{{}}}", fb.cmc()), GraveyardRecast::Flashback)
+        (format!("Flashback {}", fb.summary()), GraveyardRecast::Flashback)
     } else if let Some(mh) = &c.mayhem_cost {
-        (format!("Mayhem {{{}}}", mh.cmc()), GraveyardRecast::Mayhem)
+        (format!("Mayhem {}", mh.summary()), GraveyardRecast::Mayhem)
     } else if let Some(hm) = &c.harmonize_cost {
-        (format!("Harmonize {{{}}}", hm.cmc()), GraveyardRecast::Harmonize)
+        (format!("Harmonize {}", hm.summary()), GraveyardRecast::Harmonize)
     } else if let Some(db) = &c.disturb_cost {
-        (format!("Disturb {{{}}}", db.cmc()), GraveyardRecast::Disturb)
+        (format!("Disturb {}", db.summary()), GraveyardRecast::Disturb)
     } else if let Some((esc, n)) = &c.escape {
-        (format!("Escape {{{}}} +{n} exile", esc.cmc()), GraveyardRecast::Escape(*n))
+        (format!("Escape {} +{n} exile", esc.summary()), GraveyardRecast::Escape(*n))
     } else if c.retrace {
         ("Retrace".to_string(), GraveyardRecast::Retrace)
     } else {
@@ -42,6 +42,38 @@ pub(crate) fn graveyard_usable_now(cv: &crabomination::net::ClientView, id: crab
     cv.castable_graveyard.contains(&id) || cv.activatable_graveyard.iter().any(|(c, _)| *c == id)
 }
 
+/// A graveyard tile: the card's name, its recast badge ("Flashback {N}",
+/// "Retrace"), the cast a click makes (the viewer's own graveyard only),
+/// whether that needs a target, and whether the server's dry run would accept
+/// it right now — the tile gets the hand's green border and says so.
+type GraveyardTile = (String, Option<String>, Option<(crabomination::card::CardId, GraveyardRecast)>, bool, bool);
+
+/// The tiles for `owner`'s graveyard, newest first (the engine's last card is
+/// the graveyard's top).
+fn graveyard_tiles(cv: &crabomination::net::ClientView, owner: usize) -> Vec<GraveyardTile> {
+    let own_graveyard = cv.your_seat == owner;
+    let Some(p) = cv.players.iter().find(|p| p.seat == owner) else { return Vec::new() };
+    p.graveyard
+        .iter()
+        .rev()
+        .map(|c| {
+            let (badge, recast) = match graveyard_recast_of(c) {
+                Some((badge, recast)) => (Some(badge), Some(recast)),
+                None => (None, None),
+            };
+            let castable_now = own_graveyard && graveyard_usable_now(cv, c.id);
+            let badge = badge.map(|b| if castable_now { format!("{b} · click to cast") } else { b });
+            (c.name.clone(), badge, recast.filter(|_| own_graveyard).map(|r| (c.id, r)), c.needs_target, castable_now)
+        })
+        .collect()
+}
+
+/// How far down an open browser (`root`, whose child is its panel) is
+/// scrolled, to open its rebuilt self at the same place.
+fn browser_scroll(root: Entity, children: &Query<&Children>, scroll: &Query<&ScrollPosition>) -> ScrollPosition {
+    children.get(root).ok().and_then(|c| scroll.get(*c.first()?).ok()).cloned().unwrap_or_default()
+}
+
 pub fn graveyard_browser(
     mut commands: Commands,
     mut state: ResMut<GraveyardBrowserState>,
@@ -54,6 +86,8 @@ pub fn graveyard_browser(
     overlay_interaction: Query<&Interaction, (With<GraveyardBrowser>, With<Button>)>,
     text_input: crate::systems::input_guard::TextInputGuard,
     esc: Res<crate::systems::esc::EscFocus>,
+    (children, scroll): (Query<&Children>, Query<&ScrollPosition>),
+    mut shown: Local<Option<(usize, Vec<GraveyardTile>)>>,
 ) {
     if esc.owns(crate::systems::esc::EscSurface::GraveyardBrowser) {
         state.open = false;
@@ -68,7 +102,12 @@ pub fn graveyard_browser(
             .as_ref()
             .is_some_and(|cv| cv.pending_decision.is_none())
     {
-        let your_seat = view.0.as_ref().map(|cv| cv.your_seat).unwrap_or(0);
+        // A spectator has no graveyard: the near seat's.
+        let your_seat = view
+            .0
+            .as_ref()
+            .and_then(|cv| cv.players.iter().find(|p| p.seat == cv.your_seat))
+            .map_or(0, |p| p.seat);
         if state.open && state.owner == your_seat {
             state.open = false;
         } else {
@@ -86,7 +125,7 @@ pub fn graveyard_browser(
 
     let should_show = state.open;
 
-    if should_show && existing.is_empty() {
+    if should_show && (existing.is_empty() || view.is_changed() || state.is_changed()) {
         let owner = state.owner;
         let owner_name: String = view
             .0
@@ -95,29 +134,18 @@ pub fn graveyard_browser(
             .map(|p| p.name.clone())
             .unwrap_or_else(|| format!("Player {owner}"));
         let owner_label = format!("{owner_name}'s");
-
-        // (name, recast-badge, click-to-cast): badge is "Flashback {N}" /
-        // "Retrace" for cards castable from the graveyard; when the browser
-        // shows the viewer's own graveyard the tile also carries the recast
-        // action so clicking it casts the card.
-        let own_graveyard = view.0.as_ref().is_some_and(|cv| cv.your_seat == owner);
-        // The fifth field: the server's dry-run says this cast would be
-        // accepted right now (`castable_graveyard`) — the tile gets the
-        // hand's green border and says so.
-        let card_names: Vec<(String, Option<String>, Option<(crabomination::card::CardId, GraveyardRecast)>, bool, bool)> =
-            view.0.as_ref()
-            // Newest first: the engine's last card is the graveyard's top.
-            .map(|cv| cv.players[owner].graveyard.iter().rev().map(|c| {
-                let (badge, recast) = match graveyard_recast_of(c) {
-                    Some((badge, recast)) => (Some(badge), Some(recast)),
-                    None => (None, None),
-                };
-                let castable_now = own_graveyard && graveyard_usable_now(cv, c.id);
-                let badge = badge.map(|b| if castable_now { format!("{b} · click to cast") } else { b });
-                (c.name.clone(), badge, recast.filter(|_| own_graveyard).map(|r| (c.id, r)), c.needs_target, castable_now)
-            }).collect())
-            .unwrap_or_default();
+        let card_names = view.0.as_ref().map(|cv| graveyard_tiles(cv, owner)).unwrap_or_default();
+        // Open already: rebuilt only for a graveyard that has changed.
+        let mut at = ScrollPosition::default();
+        for entity in &existing {
+            if shown.as_ref().is_some_and(|(seat, tiles)| *seat == owner && *tiles == card_names) {
+                return;
+            }
+            at = browser_scroll(entity, &children, &scroll);
+            commands.entity(entity).despawn();
+        }
         let count = card_names.len();
+        *shown = Some((owner, card_names.clone()));
 
         let panel_width = BROWSER_CARD_WIDTH * BROWSER_COLS as f32 + 80.0;
 
@@ -153,6 +181,7 @@ pub fn graveyard_browser(
                 },
                 BackgroundColor(theme::PANEL_BG),
                 bevy::ui_widgets::ScrollArea,
+                at,
                 crate::systems::ui_card_hover::PreviewAnchor,
             ))
             .id();
@@ -261,9 +290,7 @@ pub fn graveyard_browser(
                                         ))
                                         .with_children(|b| {
                                             b.spawn((
-                                                Text::new(label.clone()),
-                                                ui_fonts.tf(10.0),
-                                                TextColor(theme::TEXT_PRIMARY),
+                                                crate::mana_text::mana_text(label.clone(), 10.0, theme::TEXT_PRIMARY),
                                                 Pickable::IGNORE,
                                             ));
                                         });
@@ -288,6 +315,14 @@ pub fn graveyard_browser(
     }
 }
 
+/// An exile tile: the card's owner, its name, its badges, whether it is face
+/// down, and the play a click makes.
+type ExileTile = (usize, String, Option<String>, bool, Option<(crabomination::card::CardId, GraveyardRecast)>);
+
+/// What the exile browser shows: whose cards, the tiles, and each seat's
+/// Attraction junkyard.
+type ExileShown = (Option<usize>, Vec<ExileTile>, Vec<Vec<String>>);
+
 /// Exile-zone browser: V toggles a popup listing every exiled card with
 /// badges for the engine state that matters (face down, may-play grants,
 /// Cipher encodes, linked "until X leaves" exiles). Mirrors the graveyard
@@ -306,6 +341,8 @@ pub fn exile_browser(
     esc: Res<crate::systems::esc::EscFocus>,
     mut state: ResMut<crate::game::ExileBrowserState>,
     card_names: Res<crate::game::CardNames>,
+    (children, scroll): (Query<&Children>, Query<&ScrollPosition>),
+    mut shown: Local<Option<ExileShown>>,
 ) {
     // Two ways in: the `V` key, and clicking the shared exile pile (which
     // flips `state.open`). The pile is the discoverable one — a browser
@@ -326,7 +363,7 @@ pub fn exile_browser(
         state.owner = None;
         return;
     }
-    if !existing.is_empty() || !state.open {
+    if !state.open || (!existing.is_empty() && !view.is_changed() && !state.is_changed()) {
         return;
     }
     let Some(cv) = view.0.as_ref() else { return };
@@ -339,13 +376,18 @@ pub fn exile_browser(
     // play it *right now* (`may_play_castable` is the same `would_accept`
     // dry-run as every other affordance), so the tile is clickable exactly
     // when the click would be accepted.
-    let entries: Vec<(
-        usize,
-        String,
-        Option<String>,
-        bool,
-        Option<(crabomination::card::CardId, GraveyardRecast)>,
-    )> = cv
+    let owner_label = |seat: usize| -> String {
+        if seat == cv.your_seat {
+            "You".to_string()
+        } else {
+            cv.players
+                .iter()
+                .find(|p| p.seat == seat)
+                .map(|p| p.name.clone())
+                .unwrap_or_else(|| format!("Seat {seat}"))
+        }
+    };
+    let entries: Vec<ExileTile> = cv
         .exile
         .iter()
         .filter(|c| owner_filter.is_none_or(|o| c.owner == o))
@@ -355,7 +397,7 @@ pub fn exile_browser(
                 badges.push("Face down".to_string());
             }
             if let Some(p) = c.may_play_recipient {
-                let who = if p == cv.your_seat { "you".to_string() } else { format!("P{p}") };
+                let who = if p == cv.your_seat { "you".to_string() } else { owner_label(p) };
                 // Surface airbend's flat {2} / miracle / Hostage-Taker alt cost.
                 badges.push(match c.may_play_alt_cost {
                     Some(n) => format!("May play ({who}) for {{{n}}}"),
@@ -414,6 +456,18 @@ pub fn exile_browser(
             (c.owner, c.name.clone(), badge, c.face_down, play)
         })
         .collect();
+    // Open already: rebuilt only for an exile zone that has changed.
+    let junkyards: Vec<Vec<String>> = cv.players.iter().map(|p| p.attraction_junkyard.clone()).collect();
+    let now = (owner_filter, entries.clone(), junkyards);
+    let mut at = ScrollPosition::default();
+    for entity in &existing {
+        if shown.as_ref() == Some(&now) {
+            return;
+        }
+        at = browser_scroll(entity, &children, &scroll);
+        commands.entity(entity).despawn();
+    }
+    *shown = Some(now);
     // Owner sections: the viewer first, then the remaining seats in order —
     // mirrors the graveyard browser's per-owner split instead of one
     // merged pile.
@@ -421,17 +475,6 @@ pub fn exile_browser(
     owners.sort_unstable();
     owners.dedup();
     owners.sort_by_key(|&o| (o != cv.your_seat, o));
-    let owner_label = |seat: usize| -> String {
-        if seat == cv.your_seat {
-            "You".to_string()
-        } else {
-            cv.players
-                .iter()
-                .find(|p| p.seat == seat)
-                .map(|p| p.name.clone())
-                .unwrap_or_else(|| format!("P{seat}"))
-        }
-    };
     let count = entries.len();
     let panel_width = BROWSER_CARD_WIDTH * BROWSER_COLS as f32 + 80.0;
 
@@ -467,6 +510,7 @@ pub fn exile_browser(
             },
             BackgroundColor(theme::PANEL_BG),
             bevy::ui_widgets::ScrollArea,
+            at,
             crate::systems::ui_card_hover::PreviewAnchor,
         ))
         .id();
@@ -633,7 +677,7 @@ pub fn exile_browser(
                 });
         }
         panel.spawn((
-            Text::new("Press V or Esc, or click outside to close"),
+            crate::keybinds::KeyHint(crate::keybinds::Action::Exile, "Press {key} or Esc, or click outside to close"),
             ui_fonts.tf(11.0),
             TextColor(theme::TEXT_MUTED),
             Pickable::IGNORE,

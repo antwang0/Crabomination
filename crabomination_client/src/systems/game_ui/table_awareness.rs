@@ -103,17 +103,22 @@ pub(super) struct TurnOrderEntry {
     pub eliminated: bool,
 }
 
-/// Seats in turn order (ascending seat, wrapping — the engine's
-/// `next_alive_seat` rotation), starting at the viewer so the strip reads
-/// "You → next → …". Eliminated seats stay in (struck through by the
+/// Seats in turn order (ascending seat, wrapping, or descending while the
+/// order is `reversed` — the engine's `next_alive_seat` rotation), starting
+/// at the viewer so the strip reads "You → next → …". Eliminated seats stay
+/// in (struck through by the
 /// renderer) so the table's shape doesn't jump when someone dies.
 pub(super) fn turn_order_entries(
     seats: &[(usize, String, bool)],
     viewer: usize,
     active: usize,
+    reversed: bool,
 ) -> Vec<TurnOrderEntry> {
     let mut sorted: Vec<&(usize, String, bool)> = seats.iter().collect();
     sorted.sort_by_key(|(s, ..)| *s);
+    if reversed {
+        sorted.reverse();
+    }
     let start = sorted.iter().position(|(s, ..)| *s == viewer).unwrap_or(0);
     sorted.rotate_left(start);
     sorted
@@ -226,12 +231,15 @@ pub(crate) fn plan_defender(cv: &ClientView, target: AttackTarget) -> Option<usi
     }
 }
 
-/// True while the viewer is assembling an attack plan this frame (their
-/// DeclareAttackers step, holding priority).
-fn planning_attack(cv: &ClientView) -> bool {
+/// True while the viewer has attackers to declare: their DeclareAttackers
+/// step, holding priority, and nothing attacking yet. Once the attack is in,
+/// the rest of the step is an ordinary response window (CR 508.2); picking
+/// went on through it, offering the creatures held back another attack.
+pub(crate) fn planning_attack(cv: &ClientView) -> bool {
     cv.step == TurnStep::DeclareAttackers
         && cv.declares_attacks(cv.your_seat)
         && cv.priority == cv.your_seat
+        && !cv.battlefield.iter().any(|c| c.attacking)
 }
 
 // ── Opponent summary (spawned into each opponent row) ────────────────────────
@@ -466,7 +474,7 @@ pub(super) fn spawn_turn_order_strip(
     }
     let seats: Vec<(usize, String, bool)> =
         cv.players.iter().map(|p| (p.seat, p.name.clone(), p.eliminated)).collect();
-    let entries = turn_order_entries(&seats, cv.your_seat, cv.active_player);
+    let entries = turn_order_entries(&seats, cv.your_seat, cv.active_player, cv.turn_order_reversed);
     col.spawn((
         Node {
             flex_direction: FlexDirection::Row,
@@ -875,13 +883,16 @@ mod tests {
             (3, "Dave".to_string(), true),
             (1, "Bob".to_string(), false),
         ];
-        let entries = turn_order_entries(&seats, 1, 2);
+        let entries = turn_order_entries(&seats, 1, 2, false);
         let order: Vec<usize> = entries.iter().map(|e| e.seat).collect();
         assert_eq!(order, vec![1, 2, 3, 0], "viewer first, then ascending with wrap");
         assert_eq!(entries[0].label, "You");
         assert!(entries[1].active && !entries[0].active);
         assert!(entries[2].eliminated);
         assert_eq!(turn_order_text(&entries), "You → ▶ Carol → ☠ Dave → Alice");
+        // Aeon Engine turns the order around.
+        let entries = turn_order_entries(&seats, 1, 2, true);
+        assert_eq!(turn_order_text(&entries), "You → Alice → ☠ Dave → ▶ Carol");
     }
 
     #[test]

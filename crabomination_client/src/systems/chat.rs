@@ -45,14 +45,23 @@ pub fn handle_chat_input(
     outbox: Option<Res<NetOutbox>>,
     console: Res<crate::systems::debug_console::DebugConsoleState>,
     export_prompt: Res<crate::systems::export_prompt::ExportPromptState>,
+    auto_rematch: Res<crate::systems::game_over::AutoRematchState>,
+    view: Res<crate::net_plugin::CurrentView>,
+    mut log: ResMut<GameLog>,
 ) {
     if !state.open {
         if binds.just_pressed(&keyboard, crate::keybinds::Action::Chat)
             && !console.card_input_focused
             && !export_prompt.active
+            && !auto_rematch.focused
         {
-            state.open = true;
-            state.buffer.clear();
+            // The server takes no line from a spectator.
+            if view.0.as_ref().is_some_and(|cv| cv.your_seat == crabomination::net::SPECTATOR_SEAT) {
+                log.push("Spectators can't chat");
+            } else {
+                state.open = true;
+                state.buffer.clear();
+            }
         }
         events.clear();
         return;
@@ -155,5 +164,35 @@ pub fn sync_chat_ui(
             commands.entity(e).despawn();
         }
         (None, None) => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::net_plugin::CurrentView;
+
+    /// A spectator's line is dropped by the server, so the bar says why
+    /// instead of taking one.
+    #[test]
+    fn a_spectator_is_told_it_cant_chat() {
+        for (seat, opens) in [(0, true), (crabomination::net::SPECTATOR_SEAT, false)] {
+            let mut cv = crabomination::server::view::project(&crabomination::demo::build_demo_state_seeded(7), 0);
+            cv.your_seat = seat;
+            let mut app = App::new();
+            app.add_message::<KeyboardInput>()
+                .init_resource::<ChatInputState>()
+                .init_resource::<GameLog>()
+                .init_resource::<ButtonInput<KeyCode>>()
+                .init_resource::<crate::keybinds::Keybinds>()
+                .init_resource::<crate::systems::debug_console::DebugConsoleState>()
+                .init_resource::<crate::systems::export_prompt::ExportPromptState>()
+                .init_resource::<crate::systems::game_over::AutoRematchState>()
+                .insert_resource(CurrentView(Some(cv)))
+                .add_systems(Update, handle_chat_input);
+            app.world_mut().resource_mut::<ButtonInput<KeyCode>>().press(KeyCode::KeyT);
+            app.update();
+            assert_eq!(app.world().resource::<ChatInputState>().open, opens);
+        }
     }
 }
